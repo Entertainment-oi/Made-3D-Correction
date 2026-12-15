@@ -1,0 +1,1645 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content"
+    />
+    <title>Made3D Studio Beta</title>
+    <meta name="description" content="Entorno interactivo con la librería 3D WebGL2 y WebGPU Made3D Beta (v0.1.0)." />
+    <link rel="icon" type="image/svg+xml" href="./public/icon.svg" />
+    <link rel="manifest" href="./manifest.json" />
+    <meta name="theme-color" content="#0d0e12" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Made3D Beta" />
+    <link rel="apple-touch-icon" href="./public/apple-touch-icon.png" />
+    <meta property="og:title" content="Made3D Studio Beta" />
+    <meta property="og:description" content="Entorno interactivo con la librería 3D WebGL2 y WebGPU Made3D Beta (v0.1.0)." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Lora:wght@400;500;600;700&family=Mountains+of+Christmas:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Lora:wght@400;500;600;700&family=Mountains+of+Christmas:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <script>
+      (function () {
+        var doc = document.documentElement;
+        doc.classList.add('is-booting');
+        try {
+          var nav = navigator;
+          var ua = String(nav.userAgent || '');
+          var isPhoneUA = /iphone|ipod|windows phone|iemobile|blackberry|bb10|opera mini|mobile.*firefox/i.test(ua) || (/android/i.test(ua) && /mobile/i.test(ua));
+          var isTabletUA = /ipad|tablet|playbook|silk/i.test(ua) || (/android/i.test(ua) && !/mobile/i.test(ua));
+          var isDesktop = nav.userAgentData && nav.userAgentData.mobile === false && /windows nt|macintosh|cros|x11|linux x86_64/i.test(ua);
+          var coarse = typeof window.matchMedia === 'function' ? Boolean(window.matchMedia('(pointer: coarse)').matches) : false;
+          var shortSide = Math.min(Number(window.screen && window.screen.width) || window.innerWidth || 9999, Number(window.screen && window.screen.height) || window.innerHeight || 9999);
+          var isPhone = Boolean((nav.userAgentData && nav.userAgentData.mobile) || isPhoneUA || (!isTabletUA && !isDesktop && coarse && Number(nav.maxTouchPoints || 0) > 0 && shortSide <= 600));
+          var isLayoutEditorHoriz = String(window.location.search || '').indexOf('layoutEditor=horizontal') !== -1;
+          var isLayoutEditorVert = String(window.location.search || '').indexOf('layoutEditor=vertical') !== -1;
+          if (isPhone) {
+            doc.classList.add('is-mobile-phone');
+            var iw = Number(window.innerWidth || 0);
+            var ih = Number(window.innerHeight || 0);
+            var cw = Number(doc.clientWidth || 0);
+            var ch = Number(doc.clientHeight || 0);
+            var vv = window.visualViewport;
+            var vvScale = vv && Number(vv.scale || 1);
+            var scaleMul = isFinite(vvScale) && vvScale > 1.05 && vvScale < 8 ? vvScale : 1;
+            var vvW = vv && Number(vv.width || 0) > 0 ? Number(vv.width) * scaleMul : 0;
+            var vvH = vv && Number(vv.height || 0) > 0 ? Number(vv.height) * scaleMul : 0;
+            var wC = [];
+            if (vvW >= 100) wC.push(vvW);
+            if (iw >= 100) wC.push(iw);
+            if (cw >= 100) wC.push(cw);
+            var hC = [];
+            if (vvH >= 100) hC.push(vvH);
+            if (ih >= 100) hC.push(ih);
+            if (ch >= 100) hC.push(ch);
+            var vpW = wC.length ? Math.min.apply(null, wC) : Math.max(0, iw, vvW, cw);
+            var vpH = hC.length ? Math.min.apply(null, hC) : Math.max(0, ih, vvH, ch);
+            var dpr = Number(window.devicePixelRatio || 1);
+            var sw = Number(window.screen && window.screen.width || 0);
+            var sh = Number(window.screen && window.screen.height || 0);
+            var saw = Number(window.screen && window.screen.availWidth || 0);
+            var sah = Number(window.screen && window.screen.availHeight || 0);
+            if (isFinite(dpr) && dpr > 1 && sw > 0 && sh > 0 && iw > 0 && ih > 0 && Math.min(sw, sh) > Math.min(iw, ih) * 1.4) {
+              sw /= dpr; sh /= dpr; saw /= dpr; sah /= dpr;
+            }
+            var vpPortrait = vpW > 0 && vpH > 0 ? vpW <= vpH : iw <= ih;
+            var scrW = sw > 0 && sh > 0 ? (vpPortrait ? Math.min(sw, sh) : Math.max(sw, sh)) : 0;
+            var scrH = sw > 0 && sh > 0 ? (vpPortrait ? Math.max(sw, sh) : Math.min(sw, sh)) : 0;
+            var avH = saw > 0 && sah > 0 ? (vpPortrait ? Math.max(saw, sah) : Math.min(saw, sah)) : 0;
+            var isPreloadBoot = String(window.location && window.location.search || '').indexOf('made3d_preload=1') !== -1;
+            var isShellChildBoot = false;
+            try { isShellChildBoot = Boolean(window.parent && window.parent !== window && window.parent.__MADE3D_SHELL_HOST__); } catch (_) { isShellChildBoot = false; }
+            var parentFsBoot = false;
+            if (isShellChildBoot) {
+              try { parentFsBoot = Boolean((window.parent.document && window.parent.document.fullscreenElement) || (window.parent.matchMedia && window.parent.matchMedia('(display-mode: fullscreen)').matches)); } catch (_) { parentFsBoot = false; }
+            }
+            var isDisplayFsBoot = Boolean(typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: fullscreen)').matches);
+            if (scrW >= 200 && scrH >= 200) {
+              if (vpW > scrW) vpW = scrW;
+              if (vpH > scrH) vpH = (!(isDisplayFsBoot || parentFsBoot) && avH >= 200 && avH < scrH) ? avH : scrH;
+            }
+            vpW = Math.round(vpW);
+            vpH = Math.round(vpH);
+            vpPortrait = vpW > 0 && vpH > 0 ? vpW <= vpH : iw <= ih;
+            var nativeDisplayFsBoot = isDisplayFsBoot && (scrH < 200 || vpH >= scrH - 64 || (avH >= 200 && avH < scrH - 24 && vpH > avH + 16));
+            var earlySeenFs = parentFsBoot || nativeDisplayFsBoot;
+            var isAndroidMobile = /android/i.test(ua) && !/iphone|ipad|ipod/i.test(ua) && (isPhone || /mobile/i.test(ua) || shortSide < 900);
+            var isStandaloneBoot = Boolean((typeof window.matchMedia === 'function' && (window.matchMedia('(display-mode: standalone)').matches || isDisplayFsBoot)) || nav.standalone === true);
+            try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('made3d_was_fullscreen'); } catch (_) {}
+            var fsVpMap = null;
+            try {
+              var fsVpRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('made3d_fs_vp_v1') : null;
+              if (!fsVpRaw && typeof localStorage !== 'undefined') fsVpRaw = localStorage.getItem('made3d_pwa_fs_vp_v1');
+              fsVpMap = fsVpRaw ? JSON.parse(fsVpRaw) : null;
+            } catch (_) { fsVpMap = null; }
+            var isCssRot = false;
+            var initBucket = vpPortrait ? 'portrait' : 'landscape';
+            var lockedFsInit = !isCssRot && (nativeDisplayFsBoot || parentFsBoot) && fsVpMap && fsVpMap[initBucket];
+            if (lockedFsInit && lockedFsInit.width >= 100 && lockedFsInit.height >= 100) {
+              var initDw = lockedFsInit.width - vpW, initDh = lockedFsInit.height - vpH;
+              var initSmallDip = initBucket === 'portrait' ? (initDw >= 0 && initDh >= 0 && initDh <= 180 && initDw <= 96) : (initDw >= 0 && initDh >= 0 && initDw <= 180 && initDh <= 96);
+              if ((initDw > 0 || initDh > 0) && initSmallDip && (nativeDisplayFsBoot || parentFsBoot)) {
+                vpW = Math.round(lockedFsInit.width);
+                vpH = Math.round(lockedFsInit.height);
+              }
+            }
+            if (vpW >= 100 && vpH >= 100) {
+              doc.style.setProperty('--app-vw', (isCssRot ? vpH : vpW) + 'px');
+              doc.style.setProperty('--app-vh', (isCssRot ? vpW : vpH) + 'px');
+            }
+            if (!isPreloadBoot && !isShellChildBoot && isAndroidMobile && typeof document.addEventListener === 'function') {
+              var earlyFsEnterTs = 0;
+              var lastEarlyPort = vpPortrait;
+              var syncEarlyViewport = function () {
+                try {
+                  var eIw = Number(window.innerWidth || 0), eIh = Number(window.innerHeight || 0);
+                  var eVv = window.visualViewport;
+                  var eVvW = eVv && Number(eVv.width || 0) > 0 ? Number(eVv.width) : 0;
+                  var eVvH = eVv && Number(eVv.height || 0) > 0 ? Number(eVv.height) : 0;
+                  var eW = eVvW >= 100 && eIw >= 100 ? Math.min(eVvW, eIw) : Math.max(eVvW, eIw);
+                  var eH = eVvH >= 100 && eIh >= 100 ? Math.min(eVvH, eIh) : Math.max(eVvH, eIh);
+                  if (eW >= 100 && eH >= 100) {
+                    var ePort = eW <= eH;
+                    var eRot = false;
+                    var eBucket = ePort ? 'portrait' : 'landscape';
+                    var eScrH = sw > 0 && sh > 0 ? (ePort ? Math.max(sw, sh) : Math.min(sw, sh)) : 0;
+                    var eAvH = saw > 0 && sah > 0 ? (ePort ? Math.max(saw, sah) : Math.min(saw, sah)) : 0;
+                    var eSysBars = eAvH >= 200 && eScrH >= 200 && eAvH < eScrH - 24 && eH <= eAvH + 16;
+                    var eNativeFsNow = isDisplayFsBoot && !eSysBars && (eScrH < 200 || eH >= eScrH - 64 || (eAvH >= 200 && eAvH < eScrH - 24 && eH > eAvH + 16));
+                    var curMap = {};
+                    try {
+                      var sRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('made3d_fs_vp_v1') : null;
+                      var lRaw = typeof localStorage !== 'undefined' ? localStorage.getItem('made3d_pwa_fs_vp_v1') : null;
+                      curMap = JSON.parse(sRaw || lRaw || '{}') || {};
+                    } catch (_) {}
+                    var lck = curMap && curMap[eBucket];
+                    if (document.fullscreenElement || eNativeFsNow) {
+                      earlySeenFs = true;
+                      if (!earlyFsEnterTs) earlyFsEnterTs = Date.now();
+                      if (!eRot) {
+                        var inAnim = Date.now() - earlyFsEnterTs < 350;
+                        var usedLocked = false;
+                        if (inAnim && lck && lck.width >= 100 && lck.height >= 100) {
+                          var aDw = lck.width - eW, aDh = lck.height - eH;
+                          var aDip = eBucket === 'portrait' ? (aDw >= 0 && aDh >= 0 && aDh <= 180 && aDw <= 96) : (aDw >= 0 && aDh >= 0 && aDw <= 180 && aDh <= 96);
+                          if ((aDw > 0 || aDh > 0) && aDip) {
+                            eW = lck.width;
+                            eH = lck.height;
+                            usedLocked = true;
+                          }
+                        }
+                        if (!usedLocked) {
+                          curMap[eBucket] = { width: Math.round(eW), height: Math.round(eH) };
+                          var serializedFs = JSON.stringify(curMap);
+                          try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('made3d_fs_vp_v1', serializedFs); } catch (_) {}
+                          try { if (typeof localStorage !== 'undefined') localStorage.setItem('made3d_pwa_fs_vp_v1', serializedFs); } catch (_) {}
+                        }
+                      }
+                    } else if (!eRot && earlySeenFs && !eSysBars && ePort === lastEarlyPort) {
+                      if (lck && lck.width >= 100 && lck.height >= 100) {
+                        var dW = lck.width - eW, dH = lck.height - eH;
+                        var sDip = dW >= 0 && dH >= 0 && dH <= 72 && dW <= 72;
+                        if ((dW > 0 || dH > 0) && sDip) {
+                          eW = lck.width;
+                          eH = lck.height;
+                        }
+                      }
+                    }
+                    lastEarlyPort = ePort;
+                    doc.style.setProperty('--app-vw', Math.round(eRot ? eH : eW) + 'px');
+                    doc.style.setProperty('--app-vh', Math.round(eRot ? eW : eH) + 'px');
+                  }
+                } catch (_) {}
+              };
+              document.addEventListener('fullscreenchange', function () {
+                if (document.fullscreenElement) {
+                  earlySeenFs = true;
+                  earlyFsEnterTs = Date.now();
+                }
+                syncEarlyViewport();
+              });
+            }
+            var savedCorners = localStorage.getItem('made3d_screen_corners_v1');
+            if (savedCorners === 'rounded') {
+              doc.classList.add('is-rounded-corners');
+              doc.classList.remove('is-square-corners');
+            } else if (savedCorners === 'square') {
+              doc.classList.add('is-square-corners');
+              doc.classList.remove('is-rounded-corners');
+            }
+            var isFsDisplayBoot = Boolean(isDisplayFsBoot || isStandaloneBoot || parentFsBoot || document.fullscreenElement);
+            if (isFsDisplayBoot) {
+              doc.classList.add('is-display-fullscreen');
+            }
+            var savedSafeRaw = (isFsDisplayBoot || localStorage.getItem('made3d_display_mode_v1') === 'fullscreen')
+              ? localStorage.getItem('made3d_safe_area_insets_v1')
+              : null;
+            if (savedSafeRaw) {
+              var parsedSafe = JSON.parse(savedSafeRaw);
+              var safeBucket = vpPortrait ? 'portrait' : 'landscape';
+              var bInsets = parsedSafe && parsedSafe[safeBucket];
+              if (bInsets) {
+                var safeEdges = ['top', 'right', 'bottom', 'left'];
+                for (var ei = 0; ei < safeEdges.length; ei++) {
+                  var edge = safeEdges[ei];
+                  var evalPx = Number(bInsets[edge]);
+                  if (isFinite(evalPx) && evalPx > 0 && evalPx <= 120) {
+                    doc.style.setProperty('--safe-env-' + edge, 'max(env(safe-area-inset-' + edge + ', 0px), ' + Math.round(evalPx) + 'px)');
+                  }
+                }
+              }
+            }
+          }
+          var defaultFontUi = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+          var defaultFontMono = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+          var presets = {
+            amber: { a: '#f59e0b', st: '#d97706', ink: '#fde68a', bg: '#0d0e12', be: '#14161d', pn: 'rgba(20, 22, 28, 0.94)', ps: '#16181f', ph: '#1c1f29', pe: '#1e212b' },
+            ocean: { a: '#38bdf8', st: '#0284c7', ink: '#bae6fd', bg: '#0a0f16', be: '#101723', pn: 'rgba(17, 24, 36, 0.94)', ps: '#131b29', ph: '#192335', pe: '#1c273b' },
+            emerald: { a: '#34d399', st: '#059669', ink: '#a7f3d0', bg: '#0a100e', be: '#101916', pn: 'rgba(17, 27, 23, 0.94)', ps: '#131f1b', ph: '#192823', pe: '#1c2d27' },
+            violet: { a: '#a78bfa', st: '#7c3aed', ink: '#ddd6fe', bg: '#0e0c14', be: '#151220', pn: 'rgba(22, 18, 34, 0.94)', ps: '#181425', ph: '#201a31', pe: '#241e38' },
+            crimson: { a: '#fb7185', st: '#e11d48', ink: '#fecdd3', bg: '#120c10', be: '#1a1217', pn: 'rgba(28, 19, 24, 0.94)', ps: '#1f151b', ph: '#281b23', pe: '#2c1e27' },
+            graphite: { a: '#94a3b8', st: '#64748b', ink: '#e2e8f0', bg: '#0c0d10', be: '#13151a', pn: 'rgba(20, 22, 27, 0.94)', ps: '#17191f', ph: '#1e2129', pe: '#222630' },
+            christmas: {
+              a: '#ef4444', st: '#b91c1c', ink: '#fde08e', bg: '#07120d', be: '#0d1e17', pn: 'rgba(13, 29, 22, 0.94)', ps: '#0f221a', ph: '#152e23', pe: '#193629',
+              fn: "'Lora', Georgia, 'Times New Roman', serif",
+              fd: "'Mountains of Christmas', 'Lora', Georgia, serif"
+            },
+            gta6: {
+              a: '#ff4da6', st: '#c026d3', ink: '#ffd6a5', bg: '#0c0814', be: '#140d22', pn: 'rgba(20, 13, 34, 0.94)', ps: '#170f26', ph: '#221638', pe: '#281a42',
+              fn: "'Chakra Petch', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+              fd: "'Anton', 'Chakra Petch', Impact, sans-serif"
+            }
+          };
+          var vars = null;
+          var savedThemeRaw = localStorage.getItem('made3d_theme_config_v1');
+          if (savedThemeRaw) {
+            var parsedTheme = JSON.parse(savedThemeRaw);
+            var hexByte = function (v) { var s = Math.max(0, Math.min(255, Math.round(v))).toString(16); return s.length < 2 ? '0' + s : s; };
+            var toHex = function (rgb) { return '#' + hexByte(rgb[0]) + hexByte(rgb[1]) + hexByte(rgb[2]); };
+            var parseHex = function (raw) {
+              var s = String(raw || '').trim();
+              if (!s) return null;
+              if (s.charAt(0) !== '#') s = '#' + s;
+              if (/^#[0-9a-f]{6}$/i.test(s)) {
+                var n = parseInt(s.slice(1), 16);
+                return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+              }
+              if (/^#[0-9a-f]{3}$/i.test(s)) {
+                return [parseInt(s[1] + s[1], 16), parseInt(s[2] + s[2], 16), parseInt(s[3] + s[3], 16)];
+              }
+              return null;
+            };
+            var getLum = function (rgb) {
+              var lin = function (c) { var s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+              return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+            };
+            var pid = parsedTheme && typeof parsedTheme.presetId === 'string' ? parsedTheme.presetId.trim() : '';
+            var p = presets[pid];
+            if (p) {
+              var prgb = parseHex(p.a);
+              vars = {
+                '--accent': p.a,
+                '--accent-strong': p.st,
+                '--accent-soft': 'rgba(' + prgb[0] + ', ' + prgb[1] + ', ' + prgb[2] + ', 0.16)',
+                '--accent-border': 'rgba(' + prgb[0] + ', ' + prgb[1] + ', ' + prgb[2] + ', 0.48)',
+                '--accent-ink': p.ink,
+                '--accent-contrast': getLum(prgb) > 0.36 ? '#111215' : '#f8fafc',
+                '--bg': p.bg,
+                '--bg-elev': p.be,
+                '--panel': p.pn,
+                '--panel-solid': p.ps,
+                '--panel-hover': p.ph,
+                '--panel-elev': p.pe,
+                '--font': p.fn || defaultFontUi,
+                '--font-display': p.fd || p.fn || defaultFontUi,
+                '--mono': p.mn || defaultFontMono
+              };
+              doc.dataset.themePreset = pid;
+            } else if (pid === 'custom') {
+              var crgb = parseHex(parsedTheme.customHex) || [245, 158, 11];
+              var rn = crgb[0] / 255, gn = crgb[1] / 255, bn = crgb[2] / 255;
+              var mx = Math.max(rn, gn, bn), mn = Math.min(rn, gn, bn), d = mx - mn;
+              var h = 0;
+              if (d > 1e-6) {
+                if (mx === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60;
+                else if (mx === gn) h = ((bn - rn) / d + 2) * 60;
+                else h = ((rn - gn) / d + 4) * 60;
+              }
+              var s = mx <= 1e-6 ? 0 : d / mx, v = mx;
+              var hsv2rgb = function (hh, ss, vv) {
+                var c = vv * ss, x = c * (1 - Math.abs(((hh / 60) % 2) - 1)), m = vv - c, rp = 0, gp = 0, bp = 0;
+                if (hh < 60) { rp = c; gp = x; }
+                else if (hh < 120) { rp = x; gp = c; }
+                else if (hh < 180) { gp = c; bp = x; }
+                else if (hh < 240) { gp = x; bp = c; }
+                else if (hh < 300) { rp = x; bp = c; }
+                else { rp = c; bp = x; }
+                return [Math.round((rp + m) * 255), Math.round((gp + m) * 255), Math.round((bp + m) * 255)];
+              };
+              var mixHex = function (baseRgb, t) {
+                return toHex([baseRgb[0] + (crgb[0] - baseRgb[0]) * t, baseRgb[1] + (crgb[1] - baseRgb[1]) * t, baseRgb[2] + (crgb[2] - baseRgb[2]) * t]);
+              };
+              var psHex = mixHex([22, 24, 31], 0.06);
+              var psRgb = parseHex(psHex);
+              vars = {
+                '--accent': toHex(crgb),
+                '--accent-strong': toHex(hsv2rgb(h, Math.min(1, s * 1.05), Math.max(0.18, v * 0.8))),
+                '--accent-soft': 'rgba(' + crgb[0] + ', ' + crgb[1] + ', ' + crgb[2] + ', 0.16)',
+                '--accent-border': 'rgba(' + crgb[0] + ', ' + crgb[1] + ', ' + crgb[2] + ', 0.48)',
+                '--accent-ink': toHex(hsv2rgb(h, Math.max(0.18, s * 0.45), Math.max(0.92, v))),
+                '--accent-contrast': getLum(crgb) > 0.36 ? '#111215' : '#f8fafc',
+                '--bg': mixHex([13, 14, 18], 0.04),
+                '--bg-elev': mixHex([20, 22, 29], 0.055),
+                '--panel': 'rgba(' + psRgb[0] + ', ' + psRgb[1] + ', ' + psRgb[2] + ', 0.94)',
+                '--panel-solid': psHex,
+                '--panel-hover': mixHex([28, 31, 41], 0.08),
+                '--panel-elev': mixHex([30, 33, 43], 0.085),
+                '--font': defaultFontUi,
+                '--font-display': defaultFontUi,
+                '--mono': defaultFontMono
+              };
+              doc.dataset.themePreset = 'custom';
+            }
+            if (vars) {
+              for (var k in vars) doc.style.setProperty(k, vars[k]);
+            }
+          }
+          if (typeof document.querySelectorAll === 'function') {
+            var iconRaw = localStorage.getItem('made3d_app_icon_v1');
+            var iconCfg = iconRaw ? JSON.parse(iconRaw) : null;
+            var iconPreset = iconCfg && iconCfg.mode === 'preset' && presets[iconCfg.presetId] ? presets[iconCfg.presetId] : null;
+            var iconPal = iconPreset || (vars ? { bg: vars['--bg'], ink: vars['--accent-ink'], a: vars['--accent'], st: vars['--accent-strong'] } : presets.amber);
+            var iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Made3D Studio Beta"><defs><linearGradient id="madeIconGrad" x1="140" y1="120" x2="370" y2="390" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="' + iconPal.ink + '"/><stop offset="55%" stop-color="' + iconPal.a + '"/><stop offset="100%" stop-color="' + iconPal.st + '"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="' + iconPal.bg + '"/><rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="4"/><path d="M242,126 Q256,118 270,126 L360,178 Q374,186 374,202 V310 Q374,326 360,334 L270,386 Q256,394 242,386 L152,334 Q138,326 138,310 V202 Q138,186 152,178 Z" fill="url(#madeIconGrad)"/><path d="M138,194 L256,262 L374,194 M256,262 V394" fill="none" stroke="' + iconPal.bg + '" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+            var iconUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+            window.__made3dBootIconUri = iconUri;
+            var iconLinks = document.querySelectorAll('link[rel="icon"]');
+            for (var li = 0; li < iconLinks.length; li++) iconLinks[li].setAttribute('href', iconUri);
+            if (typeof document.querySelector === 'function' && vars && vars['--bg']) {
+              var themeMeta = document.querySelector('meta[name="theme-color"]');
+              if (themeMeta) themeMeta.setAttribute('content', vars['--bg']);
+            }
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="./pages/style.css" />
+  </head>
+  <body>
+    <div id="app-boot-loader" class="app-boot-loader" role="status" aria-live="polite" aria-label="Cargando estudio 3D">
+      <div class="boot-loader-card">
+        <div class="boot-loader-brand">
+          <img src="./public/icon.svg" alt="Made3D Studio Beta" class="boot-loader-logo" />
+          <div class="boot-loader-spinner" aria-hidden="true"></div>
+        </div>
+        <div class="boot-loader-title">Made3D Studio <span class="brand-beta-badge">Beta</span></div>
+        <div id="app-boot-loader-text" class="boot-loader-text">Iniciando estudio 3D...</div>
+      </div>
+    </div>
+    <script>
+      try {
+        var msg = sessionStorage.getItem('made3d_transition_msg');
+        if (msg) {
+          var el = document.getElementById('app-boot-loader-text');
+          if (el) el.textContent = msg;
+        }
+        if (window.__made3dBootIconUri) {
+          var bootLogo = document.querySelector('#app-boot-loader .boot-loader-logo');
+          if (bootLogo) bootLogo.setAttribute('src', window.__made3dBootIconUri);
+        }
+      } catch (_) {}
+    </script>
+    <div class="app-shell">
+      <!-- Barra superior limpia -->
+      <header class="topbar">
+        <div id="topbar-left" class="topbar-left">
+          <a
+            href="./index.html"
+            id="btn-nav-projects"
+            class="top-menu-btn projects-nav-btn"
+            title="Abrir menú de proyectos"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+            <span class="projects-nav-label">Proyectos</span>
+          </a>
+
+          <button
+            type="button"
+            id="btn-nav-scene"
+            class="top-menu-btn"
+            data-popover-target="menu-scene"
+            aria-expanded="false"
+          >
+            <span>Archivo</span>
+            <svg class="chev-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            id="btn-nav-object"
+            class="top-menu-btn"
+            aria-expanded="false"
+            title="Propiedades del objeto"
+          >
+            <span>Objeto</span>
+            <svg class="chev-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            id="btn-nav-mode"
+            class="top-menu-btn mode-dropdown-btn"
+            data-popover-target="menu-mode"
+            aria-expanded="false"
+            title="Cambiar modo de trabajo"
+          >
+            <span id="mode-btn-label">General</span>
+            <svg class="chev-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="topbar-right" class="topbar-right">
+          <button
+            type="button"
+            id="btn-pwa-install"
+            class="top-menu-btn"
+            title="Instalar Made3D Studio Beta como aplicación"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span data-pwa-install-label>Instalar app</span>
+          </button>
+          <button
+            type="button"
+            id="btn-refresh-camera"
+            class="top-icon-btn"
+            title="Refrescar cámara"
+            aria-label="Refrescar cámara"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 0 1 15.36-6.36L21 8" />
+              <polyline points="21 3 21 8 16 8" />
+              <path d="M21 12a9 9 0 0 1-15.36 6.36L3 16" />
+              <polyline points="3 21 3 16 8 16" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            id="btn-quick-save-project"
+            class="top-icon-btn studio-project-btn"
+            title="Guardar proyecto y capturar icono actual"
+            aria-label="Guardar proyecto"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            id="btn-nav-tutorial"
+            class="top-icon-btn"
+            title="Tutoriales y guías paso a paso"
+            aria-label="Tutoriales"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            id="btn-nav-settings"
+            class="top-icon-btn"
+            data-popover-target="menu-settings"
+            aria-expanded="false"
+            title="Ajustes del visor y entorno"
+            aria-label="Ajustes"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            id="btn-nav-outliner"
+            class="top-icon-btn"
+            aria-expanded="false"
+            title="Jerarquía y propiedades"
+            aria-label="Jerarquía y propiedades"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+        </div>
+
+        <input
+          type="file"
+          id="model-file-input"
+          class="sr-only"
+          multiple
+          accept=".glb,.gltf,.fbx,.prisma,.prisma3d,.proj,.pclip,.pobject,.meta,.drc,.obj,.mtl,.ktx2,.bin,.png,.jpg,.jpeg,.webp,.gif,.bmp,.mp4,.webm,.mov,.m4v,.ogv,.mp3,.wav,.ogg,.m4a,.aac,.flac,.weba,.opus,.zip"
+        />
+      </header>
+
+      <div id="scene-save-drop-zone" class="scene-save-drop-zone" hidden>
+        <span class="scene-save-drop-icon" aria-hidden="true">✦</span>
+        <span class="scene-save-drop-label">Suelta para guardar en <strong>Escena › Mis Cosas</strong></span>
+      </div>
+
+      <!-- Área principal del visor -->
+      <main class="workspace">
+        <section id="viewport-wrap" class="viewport-wrap" aria-label="Visor 3D">
+          <canvas id="viewport" tabindex="0"></canvas>
+          <canvas id="edit-overlay" class="edit-overlay"></canvas>
+          <canvas id="sculpt-overlay" class="sculpt-overlay" hidden></canvas>
+          <canvas id="paint-overlay" class="paint-overlay" hidden></canvas>
+          <canvas id="rig-overlay" class="rig-overlay" hidden></canvas>
+
+          <!-- Indicador discreto de estado / grabación -->
+          <div id="loader-status" class="status-toast" hidden></div>
+
+          <div id="rec-indicator" class="rec-indicator" hidden>
+            <span class="rec-dot"></span>
+            <span id="rec-indicator-text">REC 00:00</span>
+          </div>
+
+          <div id="render-progress" class="render-progress" role="status" aria-live="polite" hidden>
+            <div class="render-progress-head">
+              <span id="render-progress-label" class="render-progress-label">Renderizando imagen...</span>
+              <span id="render-progress-pct" class="render-progress-pct">0%</span>
+            </div>
+            <div class="render-progress-track">
+              <div id="render-progress-fill" class="render-progress-fill"></div>
+            </div>
+            <div id="render-progress-sub" class="render-progress-sub"></div>
+          </div>
+
+          <div id="camera-viewfinder" class="camera-viewfinder" hidden>
+            <div id="vf-mask-top" class="vf-mask"></div>
+            <div id="vf-mask-bottom" class="vf-mask"></div>
+            <div id="vf-mask-left" class="vf-mask"></div>
+            <div id="vf-mask-right" class="vf-mask"></div>
+            <div id="vf-frame" class="vf-frame">
+              <span class="vf-corner vf-tl"></span>
+              <span class="vf-corner vf-tr"></span>
+              <span class="vf-corner vf-bl"></span>
+              <span class="vf-corner vf-br"></span>
+              <div id="vf-thirds" class="vf-thirds">
+                <span class="vf-line vf-v1"></span>
+                <span class="vf-line vf-v2"></span>
+                <span class="vf-line vf-h1"></span>
+                <span class="vf-line vf-h2"></span>
+              </div>
+            </div>
+            <div class="vf-top-hud">
+              <div class="vf-actions">
+                <div class="vf-action-group">
+                  <button type="button" id="btn-vf-render" class="vf-btn is-primary">Renderizar</button>
+                  <button type="button" id="btn-vf-video" class="vf-btn is-record">Grabar video</button>
+                </div>
+                <span class="vf-sep"></span>
+                <div class="vf-action-group">
+                  <button type="button" id="btn-vf-lock" class="vf-btn">Fijar vista</button>
+                  <button type="button" id="btn-vf-exit" class="vf-btn">Salir</button>
+                </div>
+              </div>
+              <div id="vf-label" class="vf-label">Cámara · 1920×1080</div>
+            </div>
+          </div>
+
+          <div id="gizmo-readout" class="gizmo-readout" hidden></div>
+
+
+          <!-- Mini-submenu contextual (mantener presionado el visor) -->
+          <div id="viewport-context-menu" class="vp-context-menu" role="menu" aria-label="Opciones rápidas del visor" hidden>
+            <div class="vp-ctx-head">
+              <span class="vp-ctx-title">Opciones del visor</span>
+            </div>
+            <button type="button" id="btn-ctx-neutral" class="vp-ctx-btn" role="menuitemcheckbox" aria-checked="false">
+              <span class="vp-ctx-main">
+                <span class="vp-ctx-label">Desactivar luces</span>
+                <small class="vp-ctx-sub">Neutro · sin reflejos ni sombras</small>
+              </span>
+              <span id="ctx-neutral-badge" class="vp-ctx-badge">Off</span>
+            </button>
+            <div class="vp-ctx-divider"></div>
+            <button type="button" id="btn-ctx-sun" class="vp-ctx-btn" role="menuitemcheckbox" aria-checked="false">
+              <span class="vp-ctx-label">Sol</span>
+              <span id="ctx-sun-badge" class="vp-ctx-badge">Off</span>
+            </button>
+            <button type="button" id="btn-ctx-shadows" class="vp-ctx-btn" role="menuitemcheckbox" aria-checked="false">
+              <span class="vp-ctx-label">Sombras</span>
+              <span id="ctx-shadows-badge" class="vp-ctx-badge">Off</span>
+            </button>
+            <button type="button" id="btn-ctx-env" class="vp-ctx-btn" role="menuitemcheckbox" aria-checked="false">
+              <span class="vp-ctx-label">Reflejos HDRI</span>
+              <span id="ctx-env-badge" class="vp-ctx-badge">Off</span>
+            </button>
+            <button type="button" id="btn-ctx-floor" class="vp-ctx-btn" role="menuitemcheckbox" aria-checked="true">
+              <span class="vp-ctx-label">Piso</span>
+              <span id="ctx-floor-badge" class="vp-ctx-badge">On</span>
+            </button>
+            <button type="button" id="btn-ctx-grid" class="vp-ctx-btn" role="menuitemcheckbox" aria-checked="true">
+              <span class="vp-ctx-label">Cuadrícula</span>
+              <span id="ctx-grid-badge" class="vp-ctx-badge">On</span>
+            </button>
+            <div class="vp-ctx-divider"></div>
+            <button type="button" id="btn-ctx-reset-cam" class="vp-ctx-btn" role="menuitem">
+              <span class="vp-ctx-label">Centrar cámara</span>
+            </button>
+          </div>
+
+          <!-- Botón de texto plano "ver cámara" (Pose y Animación) -->
+          <button type="button" id="btn-view-camera-quick" class="view-camera-text-btn" hidden>
+            ver cámara
+          </button>
+
+          <!-- ========================== MINI PANEL XYZ SOBRE DOCK (DOBLE CLIC EN MOVER/ROTAR/ESCALAR) ========================== -->
+          <div id="gizmo-xyz-panel" class="gizmo-xyz-panel" hidden>
+            <div class="xyz-panel-head">
+              <span id="gizmo-xyz-title" class="xyz-panel-title">Mover</span>
+              <button type="button" id="btn-gizmo-xyz-close" class="xyz-panel-close" aria-label="Cerrar coordenadas">×</button>
+            </div>
+            <div class="xyz-panel-fields">
+              <label class="xyz-field"><span class="axis-x">X</span><input type="number" id="gizmo-val-x" step="0.1" /></label>
+              <label class="xyz-field"><span class="axis-y">Y</span><input type="number" id="gizmo-val-y" step="0.1" /></label>
+              <label class="xyz-field"><span class="axis-z">Z</span><input type="number" id="gizmo-val-z" step="0.1" /></label>
+            </div>
+          </div>
+
+          <!-- ========================== DESHACER / REHACER FLOTANTE DERECHA ========================== -->
+          <div id="undo-redo-bar" class="undo-redo-bar" role="group" aria-label="Historial">
+            <button type="button" id="btn-undo" class="dock-btn is-icon-only" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled>
+              <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9 14L4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+              </svg>
+            </button>
+            <button type="button" id="btn-redo" class="dock-btn is-icon-only" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled>
+              <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M15 14l5-5-5-5" />
+                <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- ========================== BARRA INFERIOR DE GIZMO Y ACCIONES ========================== -->
+          <div id="bottom-dock" class="bottom-dock" data-dock-pos="left" role="toolbar" aria-label="Herramientas de transformación y acciones">
+            <div class="dock-group">
+              <button type="button" class="dock-btn seg-btn is-active" data-mode="select" data-layout-id="dock-mode-select" title="Cursor / Seleccionar (Q)">
+                <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M5 3l14 9-6 2-3 6-5-17z" />
+                </svg>
+                <span class="dock-label">Cursor</span>
+              </button>
+              <button type="button" class="dock-btn seg-btn" data-mode="translate" data-layout-id="dock-mode-translate" title="Mover (W · 2× clic para X/Y/Z)">
+                <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20" />
+                </svg>
+                <span class="dock-label">Mover</span>
+              </button>
+              <button type="button" class="dock-btn seg-btn" data-mode="rotate" data-layout-id="dock-mode-rotate" title="Rotar (E · 2× clic para X/Y/Z)">
+                <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
+                <span class="dock-label">Rotar</span>
+              </button>
+              <button type="button" class="dock-btn seg-btn" data-mode="scale" data-layout-id="dock-mode-scale" title="Escalar (R · 2× clic para X/Y/Z)">
+                <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                </svg>
+                <span class="dock-label">Escalar</span>
+              </button>
+            </div>
+
+            <span class="dock-sep"></span>
+
+            <div class="dock-group">
+              <button type="button" id="btn-dock-duplicate" class="dock-btn" title="Copiar selección" disabled>
+                <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                  <rect x="3" y="8" width="11" height="11" rx="1.8" />
+                  <rect x="9" y="4" width="11" height="11" rx="1.8" fill="rgba(22,24,29,0.75)" />
+                </svg>
+                <span class="dock-label">Copiar</span>
+              </button>
+              <button type="button" id="btn-toolbar-delete" class="dock-btn is-danger" title="Borrar selección (Supr)" aria-label="Borrar" disabled>
+                <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                </svg>
+                <span class="dock-label">Borrar</span>
+              </button>
+            </div>
+
+            <span class="dock-sep"></span>
+
+            <div class="dock-group">
+              <button type="button" id="btn-reset-camera" class="dock-btn" title="Centrar vista (F)">
+                <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+                  <circle cx="12" cy="12" r="2.5" />
+                </svg>
+                <span class="dock-label">Centrar</span>
+              </button>
+            </div>
+
+            <span id="dock-undo-sep" class="dock-sep dock-undo-sep" hidden></span>
+          </div>
+
+          <!-- ========================== MENÚS DESPLEGABLES ANIMADOS SUPERIORES ========================== -->
+          <div id="popover-backdrop" class="popover-backdrop" hidden></div>
+
+          <!-- Popover 1: ESCENA (Modelos [Importar, Exportar], Malla [Primitivas, Agregar], Mis Cosas) -->
+          <section id="menu-scene" class="top-popover" aria-label="Menú Escena" hidden>
+            <div class="popover-tabs popover-tabs-3">
+              <button type="button" class="subtab-btn is-active" data-scene-sec="modelos">Modelos</button>
+              <button type="button" class="subtab-btn" data-scene-sec="malla">Malla</button>
+              <button type="button" class="subtab-btn" data-scene-sec="mis-cosas">Mis Cosas</button>
+            </div>
+
+            <div id="scene-sec-modelos" class="popover-body">
+              <div class="menu-stack">
+                <button type="button" id="btn-import-model" class="menu-item-btn is-accent">
+                  <span>Importar modelo / imagen / video / audio</span>
+                  <small>.glb .fbx .prisma .png .mp4 .zip</small>
+                </button>
+                <button type="button" id="btn-export-sub-toggle" class="menu-item-btn">
+                  <span>Exportar...</span>
+                  <svg class="chev-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6" /></svg>
+                </button>
+                <div id="export-submenu" class="nested-submenu" hidden>
+                  <div class="field-row">
+                    <label class="field-label" for="export-scope">Qué exportar</label>
+                    <select id="export-scope" class="input-select">
+                      <option value="scene">Toda la escena</option>
+                      <option value="selected">Solo selección</option>
+                    </select>
+                  </div>
+                  <div class="action-grid">
+                    <button type="button" id="btn-export-glb" class="action-btn">.glb</button>
+                    <button type="button" id="btn-export-gltf" class="action-btn">.gltf</button>
+                    <button type="button" id="btn-export-obj" class="action-btn">.obj</button>
+                    <button type="button" id="btn-export-mtl" class="action-btn">.mtl</button>
+                  </div>
+                </div>
+                <div class="flyout-divider"></div>
+                <button type="button" id="btn-save-project" class="menu-item-btn">
+                  <span>Guardar proyecto</span>
+                  <small>Icono actual</small>
+                </button>
+                <button type="button" id="btn-save-project-as" class="menu-item-btn">
+                  <span>Guardar como nuevo</span>
+                  <small>Copia</small>
+                </button>
+                <button type="button" id="btn-open-projects" class="menu-item-btn">
+                  <span>Gestor de proyectos...</span>
+                  <small>Abrir / Exportar</small>
+                </button>
+                <div class="flyout-divider"></div>
+                <button type="button" id="btn-load-demo-scene" class="menu-item-btn is-accent">
+                  <span>Cargar escena demo (Showcase)</span>
+                  <small>Mallas, Shaders, IK, Partículas y Animación</small>
+                </button>
+              </div>
+            </div>
+
+            <div id="scene-sec-malla" class="popover-body" hidden>
+              <div class="popover-subtabs">
+                <button type="button" class="chip-tab is-active" data-malla-sub="primitivas">Primitivas</button>
+                <button type="button" class="chip-tab" data-malla-sub="agregar">Agregar</button>
+              </div>
+
+              <div id="malla-sub-primitivas" class="action-grid action-grid-3">
+                <button type="button" class="action-btn" data-add="box">Cubo</button>
+                <button type="button" class="action-btn" data-add="sphere">Esfera</button>
+                <button type="button" class="action-btn" data-add="cylinder">Cilindro</button>
+                <button type="button" class="action-btn" data-add="cone">Cono</button>
+                <button type="button" class="action-btn" data-add="capsule">Cápsula</button>
+                <button type="button" class="action-btn" data-add="torus">Toroide</button>
+                <button type="button" class="action-btn" data-add="torusKnot">Nudo</button>
+                <button type="button" class="action-btn" data-add="pyramid">Pirámide</button>
+                <button type="button" class="action-btn" data-add="plane">Plano</button>
+                <button type="button" class="action-btn" data-add="circle">Círculo</button>
+                <button type="button" class="action-btn" data-add="ring">Anillo</button>
+                <button type="button" class="action-btn" data-add="tetrahedron">Tetraedro</button>
+                <button type="button" class="action-btn" data-add="octahedron">Octaedro</button>
+                <button type="button" class="action-btn" data-add="dodecahedron">Dodecaedro</button>
+                <button type="button" class="action-btn" data-add="icosahedron">Icosaedro</button>
+                <button type="button" class="action-btn" data-add="clay">Arcilla</button>
+                <button type="button" class="action-btn is-accent is-span2" data-add="text">+ Texto 3D</button>
+              </div>
+
+              <div id="malla-sub-agregar" class="action-grid" hidden>
+                <button type="button" class="action-btn" data-add="dirLight">+ Sol</button>
+                <button type="button" class="action-btn" data-add="spotLight">+ Luz direccional</button>
+                <button type="button" class="action-btn" data-add="pointLight">+ Luz puntual</button>
+                <button type="button" class="action-btn" data-add="camera">+ Cámara</button>
+                <button type="button" class="action-btn" data-add="rig">+ Personaje IK</button>
+                <button type="button" class="action-btn is-accent" data-add="particles">+ Partículas</button>
+                <button type="button" class="action-btn is-accent" data-add="folder">+ Carpeta</button>
+              </div>
+            </div>
+
+            <div id="scene-sec-mythings" class="popover-body" hidden>
+              <div id="scene-mythings-dropzone" class="mythings-drop-hint">
+                Arrastra objetos, carpetas, huesos o texturas a <strong>Escena</strong> para guardarlos aquí.
+              </div>
+              <div id="scene-mythings-list" class="mythings-grid"></div>
+            </div>
+          </section>
+
+          <!-- Popover Modo de trabajo: General | Esculpido | Edición | Pintar | Shaders | Esqueleto -->
+          <section id="menu-mode" class="top-popover popover-mode" aria-label="Modo de trabajo" hidden>
+            <div class="menu-stack">
+              <button type="button" class="menu-item-btn mode-option-btn is-active" data-app-mode="pose">
+                <span>General</span>
+                <small>Objetos, escena y línea de tiempo</small>
+              </button>
+              <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="modelar">
+                <span>Esculpido</span>
+                <small>Pinceles 3D</small>
+              </button>
+              <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="edicion">
+                <span>Edición</span>
+                <small>Topología</small>
+              </button>
+              <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="pintar">
+                <span>Pintar</span>
+                <small>Textura y color 3D</small>
+              </button>
+              <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="shaders">
+                <span>Shaders</span>
+                <small>Nodos visuales</small>
+              </button>
+              <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="esqueleto">
+                <span>Esqueleto</span>
+                <small>Rigging y pesos</small>
+              </button>
+            </div>
+          </section>
+
+          <!-- Popover 3: AJUSTES (⚙) -->
+          <section id="menu-settings" class="top-popover popover-wide" aria-label="Ajustes de entorno y visor" hidden>
+            <div class="popover-subtabs" id="settings-subtabs">
+              <button type="button" class="chip-tab is-active" data-set-sub="hdri">HDRI</button>
+              <button type="button" class="chip-tab" data-set-sub="luces">Luces</button>
+              <button type="button" class="chip-tab" data-set-sub="escenario">Escenario</button>
+              <button type="button" class="chip-tab" data-set-sub="visor">Visor / Gizmo</button>
+            </div>
+
+            <div class="popover-scroll">
+              <div class="set-subpanel" data-set-panel="hdri">
+                <div class="field-row">
+                  <label class="field-label" for="env-preset">Mapa HDRI / IBL</label>
+                  <select id="env-preset" class="input-select">
+                    <option value="studio">Estudio limpio (Procedural)</option>
+                    <option value="outdoor">Cielo despejado (Procedural)</option>
+                    <option value="sunset">Atardecer cálido (Procedural)</option>
+                    <option value="overcast">Cielo difuso (Procedural)</option>
+                    <option value="night">Noche (Procedural)</option>
+                    <option value="custom" hidden>Archivo personalizado</option>
+                    <option value="none" selected>Desactivado</option>
+                  </select>
+                </div>
+                <div class="field-row"><label class="field-label" for="env-intensity">Intensidad IBL <span id="env-intensity-val" class="val-num">0.65</span></label><input type="range" id="env-intensity" min="0" max="2.5" step="0.05" value="0.65" /></div>
+                <div class="btn-row">
+                  <button type="button" id="btn-env-upload" class="action-btn">Cargar .hdr</button>
+                  <button type="button" id="btn-env-clear" class="action-btn">Quitar IBL</button>
+                </div>
+                <input type="file" id="env-file-input" class="sr-only" accept=".hdr,.png,.jpg,.jpeg,.webp" />
+              </div>
+
+              <div class="set-subpanel" data-set-panel="luces" hidden>
+                <label class="check-row"><input type="checkbox" id="neutral-lighting" checked /> Modo neutro (sin luces, reflejos ni sombras)</label>
+                <div class="flyout-divider"></div>
+                <div class="field-row"><label class="field-label" for="amb-intensity">Luz Ambiental <span id="amb-intensity-val" class="val-num">0.00</span></label><input type="range" id="amb-intensity" min="0" max="2" step="0.05" value="0" /></div>
+                <div class="flyout-divider"></div>
+                <label class="check-row"><input type="checkbox" id="dir-enabled" /> Activar Sol</label>
+                <div class="field-row"><label class="field-label" for="dir-intensity">Sol <span id="dir-intensity-val" class="val-num">0.0</span></label><input type="range" id="dir-intensity" min="0" max="4" step="0.05" value="0" /></div>
+                <div class="field-row"><label class="field-label" for="dir-color">Color del Sol</label><input type="color" id="dir-color" class="input-color" value="#fff3df" /></div>
+                <label class="check-row"><input type="checkbox" id="dir-shadows" /> Sombras del Sol</label>
+                <div class="field-row"><label class="field-label" for="dir-shadow-res">Resolución sombra <span id="dir-shadow-res-val" class="val-num">Off</span></label><select id="dir-shadow-res" class="input-select"></select></div>
+                <div class="field-row"><label class="field-label" for="dir-shadow-soft">Suavizado PCF <span id="dir-shadow-soft-val" class="val-num">1.25</span></label><input type="range" id="dir-shadow-soft" min="0" max="4" step="0.25" value="1.25" /></div>
+                <label class="check-row"><input type="checkbox" id="dir-orbit" /> Orbitar sol automáticamente</label>
+                <div class="flyout-divider"></div>
+                <div class="field-row"><label class="field-label" for="point-intensity">Luz Puntual <span id="point-intensity-val" class="val-num">0.0</span></label><input type="range" id="point-intensity" min="0" max="25" step="0.5" value="0" /></div>
+                <div class="field-row"><label class="field-label" for="point-color">Color Puntual</label><input type="color" id="point-color" class="input-color" value="#ffffff" /></div>
+                <label class="check-row"><input type="checkbox" id="point-shadows" /> Sombras Luz Puntual</label>
+              </div>
+
+              <div class="set-subpanel" data-set-panel="escenario" hidden>
+                <div class="field-row">
+                  <label class="field-label" for="bg-mode">Fondo del escenario</label>
+                  <select id="bg-mode" class="input-select">
+                    <option value="sky" selected>Cielo</option>
+                    <option value="solid">Color sólido</option>
+                  </select>
+                </div>
+                <div id="bg-color-row" class="field-row" hidden><label class="field-label" for="bg-color">Color de fondo</label><input type="color" id="bg-color" class="input-color" value="#000000" /></div>
+                <label class="check-row"><input type="checkbox" id="fog-enabled" checked /> Niebla atmosférica (Fog)</label>
+                <div class="field-row"><label class="field-label" for="fog-far">Distancia niebla <span id="fog-far-val" class="val-num">38</span></label><input type="range" id="fog-far" min="14" max="80" step="1" value="38" /></div>
+                <label class="check-row"><input type="checkbox" id="grid-visible" checked /> Mostrar rejilla</label>
+                <label class="check-row"><input type="checkbox" id="floor-visible" checked /> Mostrar piso de sombras</label>
+              </div>
+
+              <div class="set-subpanel" data-set-panel="visor" hidden>
+                <div class="field-row">
+                  <label class="field-label" for="camera-type">Cámara del visor</label>
+                  <select id="camera-type" class="input-select"><option value="perspective" selected>Perspectiva</option><option value="orthographic">Ortográfica</option></select>
+                </div>
+                <div class="field-row" id="fov-row"><label class="field-label" for="camera-fov">Campo visión (FOV) <span id="camera-fov-val" class="val-num">50°</span></label><input type="range" id="camera-fov" min="25" max="90" step="1" value="50" /></div>
+                <div class="field-row">
+                  <label class="field-label" for="render-quality">Calidad</label>
+                  <select id="render-quality" class="input-select"><option value="auto" selected>Automática</option><option value="high">Alta</option><option value="medium">Media</option><option value="low">Baja</option></select>
+                </div>
+                <div class="field-row">
+                  <label class="field-label" for="render-backend">Motor gráfico</label>
+                  <select id="render-backend" class="input-select"><option value="auto" selected>Auto (WebGPU/WebGL2)</option><option value="webgpu">WebGPU</option><option value="webgl2">WebGL2</option></select>
+                </div>
+                <div class="flyout-divider"></div>
+                <div class="field-row">
+                  <label class="field-label" for="gizmo-style-select">Estilo de gizmo</label>
+                  <select id="gizmo-style-select" class="input-select"><option value="made3d">Made3D (moderno)</option><option value="classic">Clásico (flechas)</option></select>
+                </div>
+                <div class="btn-row">
+                  <button type="button" id="btn-space" class="action-btn is-active">Espacio: Local</button>
+                  <button type="button" id="btn-snap" class="action-btn">Snap: Off</button>
+                  <button type="button" id="btn-edit-pivot" class="action-btn">Pivote: Off</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-foot">
+              <button
+                type="button"
+                id="btn-studio-display-mode"
+                class="menu-item-btn mobile-landscape-btn"
+                aria-pressed="false"
+                title="Cambiar entre vista normal y pantalla completa"
+              >
+                <span class="mobile-landscape-label">
+                  <svg class="btn-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+                  </svg>
+                  <span>Modo de pantalla</span>
+                </span>
+                <small id="studio-display-mode-state">Normal</small>
+              </button>
+            </div>
+          </section>
+
+          <button
+            type="button"
+            id="btn-right-dock-edge"
+            class="right-dock-edge-btn"
+            title="Mostrar jerarquía y propiedades"
+            aria-label="Mostrar jerarquía y propiedades"
+            aria-expanded="false"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <!-- Pills flotantes para restaurar panel en Shader Editor o UV Editor -->
+        </section>
+
+        <!-- ========================== PANEL LATERAL DERECHO (JERARQUÍA + PROPIEDADES) ========================== -->
+        <aside id="studio-right-dock" class="studio-right-dock" aria-label="Jerarquía y propiedades">
+          <div id="right-dock-resizer" class="right-dock-resizer" title="Arrastra para ajustar el ancho (doble clic para restaurar)"></div>
+
+          <div id="right-dock-head" class="right-dock-head">
+            <div class="right-dock-view-switch" role="tablist" aria-label="Vista del panel derecho">
+              <button type="button" id="btn-dock-view-split" class="right-dock-view-btn is-active" data-dock-view="split" title="Jerarquía arriba y propiedades abajo">Dividido</button>
+              <button type="button" id="btn-dock-view-outliner" class="right-dock-view-btn" data-dock-view="outliner" title="Solo jerarquía">Jerarquía</button>
+              <button type="button" id="btn-dock-view-object" class="right-dock-view-btn" data-dock-view="object" title="Solo propiedades del objeto">Objeto</button>
+            </div>
+            <button type="button" id="btn-right-dock-collapse" class="right-dock-collapse-btn" title="Ocultar panel derecho" aria-label="Ocultar panel derecho">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </button>
+          </div>
+
+          <div id="right-dock-panes" class="right-dock-panes" data-dock-view="split">
+            <div id="right-dock-top" class="right-dock-top">
+              <aside id="menu-outliner" class="outliner-drawer" aria-label="Lista de escena">
+                <div class="outliner-head">
+                  <h2 class="group-title">Jerarquía</h2>
+                  <div class="outliner-head-actions">
+                    <button type="button" id="btn-outliner-new-folder" class="mini-btn" title="Crear carpeta (o agrupar selección)">+ Carpeta</button>
+                    <button type="button" id="btn-clear-scene" class="link-btn">Limpiar</button>
+                    <button type="button" id="btn-close-outliner" class="xyz-panel-close" aria-label="Cerrar lista">×</button>
+                  </div>
+                </div>
+                <div id="outliner-root-drop" class="outliner-root-drop" hidden>Soltar aquí para sacar a la raíz de la escena</div>
+                <ul id="object-list" class="object-list"></ul>
+              </aside>
+            </div>
+
+            <div id="right-dock-splitter" class="right-dock-splitter" title="Arrastra para redimensionar Jerarquía / Objeto">
+              <span class="right-dock-splitter-grip" aria-hidden="true"></span>
+            </div>
+
+            <div id="right-dock-bottom" class="right-dock-bottom">
+              <!-- Inspector de Objeto (Material, Alisar, Formas, Texto, Cámara, Luz, Partículas, Audio, Carpeta, Pivote) -->
+              <section id="menu-object" class="top-popover popover-wide" aria-label="Menú Objeto">
+                <div id="object-empty" class="empty-state">
+                  <p class="empty-title">Sin selección</p>
+                  <p class="empty-sub">Toca un objeto, luz o cámara en el visor o en Jerarquía para editar sus propiedades.</p>
+                </div>
+
+                <div id="object-editor" hidden>
+                  <div class="obj-popover-head">
+                    <div>
+                      <div id="selected-name" class="group-title">Objeto</div>
+                      <span id="selected-type" class="meta-text">Mesh</span>
+                    </div>
+                    <div class="obj-quick-btns">
+                      <button type="button" id="btn-focus-obj" class="mini-btn">Enfocar</button>
+                      <button type="button" id="btn-duplicate-obj" class="mini-btn">Duplicar</button>
+                      <button type="button" id="btn-delete-obj" class="mini-btn is-danger">Eliminar</button>
+                    </div>
+                  </div>
+
+                  <div class="obj-visibility-bar">
+                    <label class="check-row"><input type="checkbox" id="obj-visible" checked /> Visible en escena</label>
+                  </div>
+
+                  <div id="obj-parent-row" class="obj-parent-bar">
+                    <label class="field-label" for="obj-parent-select">Padre</label>
+                    <div class="obj-parent-controls">
+                      <select id="obj-parent-select" class="input-select obj-parent-select"></select>
+                      <button type="button" id="btn-obj-unparent" class="mini-btn" title="Sacar a la raíz de la escena">Sacar</button>
+                    </div>
+                  </div>
+
+                  <div class="popover-subtabs" id="object-subtabs">
+                    <button type="button" class="chip-tab is-active" data-obj-sub="material" id="tab-btn-obj-material">Material</button>
+                    <button type="button" class="chip-tab" data-obj-sub="subsurf" id="tab-btn-obj-subsurf">Alisar</button>
+                    <button type="button" class="chip-tab" data-obj-sub="shapes" id="tab-btn-obj-shapes" hidden>Formas</button>
+                    <button type="button" class="chip-tab" data-obj-sub="text" id="tab-btn-obj-text" hidden>Texto 3D</button>
+                    <button type="button" class="chip-tab" data-obj-sub="camera" id="tab-btn-obj-camera" hidden>Cámara</button>
+                    <button type="button" class="chip-tab" data-obj-sub="light" id="tab-btn-obj-light" hidden>Luz</button>
+                    <button type="button" class="chip-tab" data-obj-sub="particles" id="tab-btn-obj-particles" hidden>Partículas</button>
+                    <button type="button" class="chip-tab" data-obj-sub="audio" id="tab-btn-obj-audio" hidden>Audio</button>
+                    <button type="button" class="chip-tab" data-obj-sub="folder" id="tab-btn-obj-folder" hidden>Carpeta</button>
+                    <button type="button" class="chip-tab" data-obj-sub="pivot" id="tab-btn-obj-pivot">Pivote</button>
+                  </div>
+
+                  <div class="popover-scroll">
+                    <!-- Subpanel Material -->
+                    <div id="material-group" class="obj-subpanel" data-obj-panel="material">
+                      <div id="mat-node-status-bar" class="mat-node-status-bar">
+                        <span id="mat-node-status-text" class="mat-node-status-text">Sin shader</span>
+                        <button type="button" id="btn-mat-remove-shader" class="mini-btn" disabled>Quitar shader</button>
+                      </div>
+                      <div class="field-row">
+                        <label class="field-label" for="mat-shader-type">Shader</label>
+                        <select id="mat-shader-type" class="input-select">
+                          <option value="standard">Standard (Blinn-Phong / PBR)</option>
+                          <option value="basic">Basic (Plano sin luz)</option>
+                          <option value="toon">Toon (Cel Shading / Anime)</option>
+                          <option value="hologram">Hologram (Sci-Fi)</option>
+                          <option value="matcap">MatCap (Escultura / Arcilla)</option>
+                          <option value="fresnel">Fresnel (Iridiscente)</option>
+                          <option value="dissolve">Dissolve (Desintegración)</option>
+                          <option value="mirror">Espejo (Tiempo Real)</option>
+                          <option value="node_shader">Personalizado (Nodos)</option>
+                        </select>
+                      </div>
+                      <div class="field-row">
+                        <label class="field-label" for="mat-color">Color base</label>
+                        <input type="color" id="mat-color" class="input-color" value="#4f86f7" />
+                      </div>
+                      <div class="mat-texture-block">
+                        <div class="field-row">
+                          <label class="field-label" for="mat-texture-preset">Textura (Color) <span id="mat-texture-state" class="meta-text">Sin textura</span></label>
+                          <select id="mat-texture-preset" class="input-select">
+                            <option value="none">Sin textura</option>
+                            <option value="checker">Tablero (Checker)</option>
+                            <option value="grid">Cuadrícula</option>
+                            <option value="stripes">Rayas</option>
+                            <option value="brick">Ladrillo</option>
+                            <option value="wood">Madera</option>
+                            <option value="noise">Piedra / Ruido</option>
+                            <option value="uv">Guía UV</option>
+                            <option value="custom" hidden>Imagen personalizada</option>
+                          </select>
+                        </div>
+                        <div class="mat-texture-actions">
+                          <button type="button" id="btn-mat-texture-upload" class="action-btn">Subir imagen...</button>
+                          <button type="button" id="btn-mat-texture-clear" class="action-btn" hidden>Quitar textura</button>
+                          <button type="button" id="btn-mat-edit-media" class="action-btn is-accent" hidden>Fondo / Chroma y Opacidad</button>
+                        </div>
+                        <input type="file" id="mat-map-file-input" class="sr-only" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.ktx2" />
+                      </div>
+                      <div id="row-mat-shininess" class="field-row">
+                        <label class="field-label" for="mat-shininess">Brillo especular <span id="mat-shininess-val" class="val-num">48</span></label>
+                        <input type="range" id="mat-shininess" min="4" max="124" step="1" value="48" />
+                      </div>
+                      <div id="row-mat-specular" class="field-row">
+                        <label class="field-label" for="mat-specular">Reflejo especular <span id="mat-specular-val" class="val-num">1.00</span></label>
+                        <input type="range" id="mat-specular" min="0" max="2" step="0.02" value="1" />
+                      </div>
+                      <div id="mat-pbr-block" class="mat-pbr-block">
+                        <label class="check-row"><input type="checkbox" id="mat-pbr" /> PBR Completo (Físico / GGX)</label>
+                        <div id="mat-pbr-controls" hidden>
+                          <div class="field-row">
+                            <label class="field-label" for="mat-roughness">Rugosidad <span id="mat-roughness-val" class="val-num">0.50</span></label>
+                            <input type="range" id="mat-roughness" min="0.04" max="1" step="0.01" value="0.50" />
+                          </div>
+                          <div class="field-row">
+                            <label class="field-label" for="mat-metalness">Metalicidad <span id="mat-metalness-val" class="val-num">0.00</span></label>
+                            <input type="range" id="mat-metalness" min="0" max="1" step="0.01" value="0" />
+                          </div>
+                          <div class="field-row">
+                            <label class="field-label" for="mat-normal-scale">Intensidad normal <span id="mat-normal-scale-val" class="val-num">1.00</span></label>
+                            <input type="range" id="mat-normal-scale" min="0" max="2.5" step="0.05" value="1" />
+                          </div>
+                          <div class="field-row">
+                            <label class="field-label" for="mat-ao-intensity">Oclusión AO <span id="mat-ao-intensity-val" class="val-num">1.00</span></label>
+                            <input type="range" id="mat-ao-intensity" min="0" max="2" step="0.05" value="1" />
+                          </div>
+                          <div class="field-row">
+                            <label class="field-label" for="mat-env-intensity">Intensidad IBL <span id="mat-env-intensity-val" class="val-num">1.00</span></label>
+                            <input type="range" id="mat-env-intensity" min="0" max="3" step="0.05" value="1" />
+                          </div>
+                        </div>
+                        <div id="mat-maps-section" class="mat-maps-section">
+                          <div class="mat-maps-title">Mapas PBR / Texturas</div>
+                          <div class="mat-maps-grid">
+                            <div class="mat-map-slot">
+                              <button type="button" class="mat-map-chip" data-mat-map="map"><span class="mat-map-name">Color</span><span class="mat-map-state" data-map-state="map">—</span></button>
+                              <button type="button" class="mat-map-clear" data-mat-map-clear="map" hidden>✕</button>
+                            </div>
+                            <div class="mat-map-slot">
+                              <button type="button" class="mat-map-chip" data-mat-map="normalMap"><span class="mat-map-name">Normal</span><span class="mat-map-state" data-map-state="normalMap">—</span></button>
+                              <button type="button" class="mat-map-clear" data-mat-map-clear="normalMap" hidden>✕</button>
+                            </div>
+                            <div class="mat-map-slot">
+                              <button type="button" class="mat-map-chip" data-mat-map="roughnessMap"><span class="mat-map-name">Rugos.</span><span class="mat-map-state" data-map-state="roughnessMap">—</span></button>
+                              <button type="button" class="mat-map-clear" data-mat-map-clear="roughnessMap" hidden>✕</button>
+                            </div>
+                            <div class="mat-map-slot">
+                              <button type="button" class="mat-map-chip" data-mat-map="metalnessMap"><span class="mat-map-name">Metal</span><span class="mat-map-state" data-map-state="metalnessMap">—</span></button>
+                              <button type="button" class="mat-map-clear" data-mat-map-clear="metalnessMap" hidden>✕</button>
+                            </div>
+                            <div class="mat-map-slot">
+                              <button type="button" class="mat-map-chip" data-mat-map="aoMap"><span class="mat-map-name">AO</span><span class="mat-map-state" data-map-state="aoMap">—</span></button>
+                              <button type="button" class="mat-map-clear" data-mat-map-clear="aoMap" hidden>✕</button>
+                            </div>
+                            <div class="mat-map-slot">
+                              <button type="button" class="mat-map-chip" data-mat-map="emissiveMap"><span class="mat-map-name">Emisivo</span><span class="mat-map-state" data-map-state="emissiveMap">—</span></button>
+                              <button type="button" class="mat-map-clear" data-mat-map-clear="emissiveMap" hidden>✕</button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <div id="row-mat-alpha-mode" class="field-row">
+                        <label class="field-label" for="mat-alpha-mode">Modo alfa</label>
+                        <select id="mat-alpha-mode" class="input-select">
+                          <option value="opaque">Opaco (Sólido)</option>
+                          <option value="mask">Recorte alfa (Cutout)</option>
+                          <option value="soft-cutout">Suave con profundidad (Pelaje)</option>
+                          <option value="blend">Transparente (Blend)</option>
+                        </select>
+                      </div>
+                      <div id="row-mat-alpha-test" class="field-row" hidden>
+                        <label class="field-label" for="mat-alpha-test">Recorte alfa <span id="mat-alpha-test-val" class="val-num">0.50</span></label>
+                        <input type="range" id="mat-alpha-test" min="0.01" max="0.99" step="0.01" value="0.50" />
+                      </div>
+                      <div class="field-row">
+                        <label class="field-label" for="mat-opacity">Opacidad <span id="mat-opacity-val" class="val-num">1.00</span></label>
+                        <input type="range" id="mat-opacity" min="0.05" max="1" step="0.01" value="1" />
+                      </div>
+                      <div id="row-mat-side" class="field-row">
+                        <label class="field-label" for="mat-side">Caras visibles</label>
+                        <select id="mat-side" class="input-select">
+                          <option value="front">Frontal</option>
+                          <option value="back">Trasera</option>
+                          <option value="double">Doble cara</option>
+                        </select>
+                      </div>
+                      <label class="check-row"><input type="checkbox" id="mat-wireframe" /> Mostrar alambre (Wireframe)</label>
+                      <label class="check-row"><input type="checkbox" id="obj-cast-shadow" checked /> Proyectar sombra</label>
+                      <label class="check-row"><input type="checkbox" id="obj-receive-shadow" checked /> Recibir sombra</label>
+                      <label class="check-row"><input type="checkbox" id="obj-auto-spin" /> Rotación automática</label>
+
+                      <div id="shader-params" hidden>
+                        <div class="shader-param-group" data-shader-group="toon" hidden>
+                          <div class="field-row"><label class="field-label" for="mat-toon-steps">Bandas Toon <span id="mat-toon-steps-val" class="val-num">3</span></label><input type="range" id="mat-toon-steps" min="2" max="6" step="1" value="3" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-toon-ink">Contorno tinta <span id="mat-toon-ink-val" class="val-num">0.22</span></label><input type="range" id="mat-toon-ink" min="0" max="0.6" step="0.02" value="0.22" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-toon-rim">Luz de borde <span id="mat-toon-rim-val" class="val-num">0.70</span></label><input type="range" id="mat-toon-rim" min="0" max="1.5" step="0.05" value="0.7" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-toon-shadow">Color sombra</label><input type="color" id="mat-toon-shadow" class="input-color" value="#4b4a7a" /></div>
+                        </div>
+                        <div class="shader-param-group" data-shader-group="hologram" hidden>
+                          <div class="field-row"><label class="field-label" for="mat-holo-density">Líneas scan <span id="mat-holo-density-val" class="val-num">18</span></label><input type="range" id="mat-holo-density" min="4" max="42" step="1" value="18" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-holo-glitch">Glitch <span id="mat-holo-glitch-val" class="val-num">0.35</span></label><input type="range" id="mat-holo-glitch" min="0" max="1" step="0.02" value="0.35" /></div>
+                        </div>
+                        <div class="shader-param-group" data-shader-group="matcap" hidden>
+                          <div class="field-row"><label class="field-label" for="mat-matcap-gloss">Brillo <span id="mat-matcap-gloss-val" class="val-num">0.55</span></label><input type="range" id="mat-matcap-gloss" min="0" max="1" step="0.02" value="0.55" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-matcap-metal">Metálico <span id="mat-matcap-metal-val" class="val-num">0.25</span></label><input type="range" id="mat-matcap-metal" min="0" max="1" step="0.02" value="0.25" /></div>
+                        </div>
+                        <div class="shader-param-group" data-shader-group="fresnel" hidden>
+                          <div class="field-row"><label class="field-label" for="mat-fresnel-intensity">Intensidad <span id="mat-fresnel-intensity-val" class="val-num">1.60</span></label><input type="range" id="mat-fresnel-intensity" min="0.2" max="3" step="0.05" value="1.6" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-fresnel-irid">Iridiscencia <span id="mat-fresnel-irid-val" class="val-num">0.55</span></label><input type="range" id="mat-fresnel-irid" min="0" max="1" step="0.02" value="0.55" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-fresnel-rim">Color borde</label><input type="color" id="mat-fresnel-rim" class="input-color" value="#38bdf8" /></div>
+                        </div>
+                        <div class="shader-param-group" data-shader-group="dissolve" hidden>
+                          <label class="check-row"><input type="checkbox" id="mat-dissolve-auto" checked /> Animación automática</label>
+                          <div id="row-dissolve-progress" class="field-row" hidden><label class="field-label" for="mat-dissolve-progress">Progreso <span id="mat-dissolve-progress-val" class="val-num">0.35</span></label><input type="range" id="mat-dissolve-progress" min="0" max="1" step="0.01" value="0.35" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-dissolve-edge">Color brasa</label><input type="color" id="mat-dissolve-edge" class="input-color" value="#ff5a1f" /></div>
+                        </div>
+                        <div class="shader-param-group" data-shader-group="mirror" hidden>
+                          <div class="field-row"><label class="field-label" for="mat-mirror-reflectivity">Reflectividad <span id="mat-mirror-reflectivity-val" class="val-num">0.92</span></label><input type="range" id="mat-mirror-reflectivity" min="0" max="1" step="0.02" value="0.92" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-mirror-roughness">Desenfoque <span id="mat-mirror-roughness-val" class="val-num">0.02</span></label><input type="range" id="mat-mirror-roughness" min="0" max="0.5" step="0.01" value="0.02" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-mirror-fresnel">Fresnel espejo <span id="mat-mirror-fresnel-val" class="val-num">0.35</span></label><input type="range" id="mat-mirror-fresnel" min="0" max="1" step="0.02" value="0.35" /></div>
+                          <div class="field-row"><label class="field-label" for="mat-mirror-distortion">Distorsión ondas <span id="mat-mirror-distortion-val" class="val-num">0.00</span></label><input type="range" id="mat-mirror-distortion" min="0" max="0.2" step="0.005" value="0" /></div>
+                          <div class="field-row">
+                            <label class="field-label" for="mat-mirror-mode">Modo reflejo</label>
+                            <select id="mat-mirror-mode" class="input-select">
+                              <option value="auto">Automático (Plano / 360°)</option>
+                              <option value="planar">Plano exacto</option>
+                              <option value="cube">Entorno 360° (Objetos 3D)</option>
+                            </select>
+                          </div>
+                          <div class="field-row">
+                            <label class="field-label" for="mat-mirror-resolution">Calidad reflejo</label>
+                            <select id="mat-mirror-resolution" class="input-select">
+                              <option value="256">256 px (Rápido)</option>
+                              <option value="512" selected>512 px (Estándar)</option>
+                              <option value="1024">1024 px (Alta)</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div class="shader-param-group node-shader-box" data-shader-group="node_shader" hidden>
+                          <div class="field-row">
+                            <label class="field-label" for="mat-node-shader-select">Shader asignado</label>
+                            <select id="mat-node-shader-select" class="input-select"></select>
+                          </div>
+                          <p class="node-shader-hint">Edita nodos visuales (Ruido, Voronoi, Fresnel, Ondas, Rampa de Color y Desplazamiento) en WebGL2 y WebGPU.</p>
+                          <div class="btn-row">
+                            <button type="button" id="btn-mat-open-shader-editor" class="action-btn is-accent">Abrir editor de nodos</button>
+                            <button type="button" id="btn-mat-apply-shader-scene" class="action-btn">Aplicar a escena</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Subpanel Alisar -->
+                    <div id="subsurf-group" class="obj-subpanel" data-obj-panel="subsurf" hidden>
+                      <div class="group-header">
+                        <span class="field-label">Subdivisión suave</span>
+                        <span id="subsurf-level-badge" class="meta-text">Original</span>
+                      </div>
+                      <div class="field-row">
+                        <span class="field-label">Nivel</span>
+                        <div class="subsurf-stepper">
+                          <button type="button" id="btn-subsurf-dec" class="stepper-btn">−</button>
+                          <span id="subsurf-level-val" class="stepper-value">×0</span>
+                          <button type="button" id="btn-subsurf-inc" class="stepper-btn">+</button>
+                        </div>
+                      </div>
+                      <div class="field-row">
+                        <label class="field-label" for="subsurf-smoothness">Suavidad (1–100%)</label>
+                        <div class="smoothness-control">
+                          <input type="range" id="subsurf-smoothness" min="1" max="100" step="1" value="100" />
+                          <label class="num-field smoothness-num"><input type="number" id="subsurf-smoothness-num" min="1" max="100" step="1" value="100" /><span>%</span></label>
+                        </div>
+                      </div>
+                      <label class="check-row"><input type="checkbox" id="subsurf-show-cage" checked /> Ver líneas al seleccionar</label>
+                      <label class="check-row"><input type="checkbox" id="subsurf-always-cage" /> Ver líneas siempre</label>
+                      <label class="check-row"><input type="checkbox" id="subsurf-smooth-shading" checked /> Sombreado suave</label>
+                      <div class="btn-row">
+                        <button type="button" id="btn-obj-enter-edit" class="action-btn is-accent">Editar malla</button>
+                        <button type="button" id="btn-subsurf-apply" class="action-btn">Aplicar</button>
+                      </div>
+                      <div class="flyout-divider"></div>
+                      <div class="group-header">
+                        <span class="field-label">Simplificar malla (WASM)</span>
+                        <span id="obj-simplify-badge" class="meta-text">—</span>
+                      </div>
+                      <div class="field-row">
+                        <label class="field-label" for="obj-simplify-ratio">Conservar polígonos <span id="obj-simplify-ratio-val" class="val-num">50%</span></label>
+                        <input type="range" id="obj-simplify-ratio" min="10" max="90" step="5" value="50" />
+                      </div>
+                      <div class="btn-row">
+                        <button type="button" id="btn-obj-simplify" class="action-btn">Reducir polígonos</button>
+                      </div>
+                    </div>
+
+                    <!-- Subpanel Texto 3D -->
+                    <div id="text-group" class="obj-subpanel" data-obj-panel="text" hidden>
+                      <div class="field-row"><label class="field-label" for="text-content">Contenido</label><textarea id="text-content" class="input-textarea" rows="2" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false"></textarea></div>
+                      <div class="field-row">
+                        <label class="field-label" for="text-font">Tipografía</label>
+                        <select id="text-font" class="input-select">
+                          <option value="Plus Jakarta Sans, system-ui, -apple-system, sans-serif">Sans (Plus Jakarta)</option>
+                          <option value="JetBrains Mono, monospace">Monoespaciada (JetBrains)</option>
+                          <option value="Georgia, Times New Roman, serif">Serif (Georgia)</option>
+                          <option value="Impact, Arial Black, sans-serif">Display (Impact)</option>
+                          <option value="cursive">Manuscrita</option>
+                        </select>
+                      </div>
+                      <div class="text-checks-row">
+                        <label class="check-row"><input type="checkbox" id="text-bold" checked /> Negrita</label>
+                        <label class="check-row"><input type="checkbox" id="text-italic" /> Cursiva</label>
+                      </div>
+                      <div class="field-row">
+                        <label class="field-label" for="text-align">Alineación</label>
+                        <select id="text-align" class="input-select"><option value="left">Izquierda</option><option value="center" selected>Centro</option><option value="right">Derecha</option></select>
+                      </div>
+                      <div class="field-row"><label class="field-label" for="text-size">Tamaño <span id="text-size-val" class="val-num">0.72</span></label><input type="range" id="text-size" min="0.2" max="2.5" step="0.02" value="0.72" /></div>
+                      <div class="field-row"><label class="field-label" for="text-depth">Profundidad <span id="text-depth-val" class="val-num">0.18</span></label><input type="range" id="text-depth" min="0.02" max="1" step="0.01" value="0.18" /></div>
+                      <div class="field-row"><label class="field-label" for="text-spacing">Espaciado <span id="text-spacing-val" class="val-num">0.00</span></label><input type="range" id="text-spacing" min="-0.1" max="0.4" step="0.01" value="0" /></div>
+                    </div>
+
+                    <!-- Subpanel Cámara (organizado por secciones) -->
+                    <div id="camera-group" class="obj-subpanel" data-obj-panel="camera" hidden>
+                      <div class="cam-section">
+                        <div class="cam-section-title">Vista en escena</div>
+                        <div class="btn-row">
+                          <button type="button" id="btn-cam-enter" class="action-btn is-accent">Entrar a cámara</button>
+                          <button type="button" id="btn-cam-align" class="action-btn">Alinear a vista</button>
+                        </div>
+                      </div>
+
+                      <div class="cam-section">
+                        <div class="cam-section-title">Lente y encuadre</div>
+                        <div class="field-row"><label class="field-label" for="scene-cam-fov">Lente (FOV) <span id="scene-cam-fov-val" class="val-num">50°</span></label><input type="range" id="scene-cam-fov" min="15" max="110" step="1" value="50" /></div>
+                        <div class="field-row">
+                          <label class="field-label" for="scene-cam-preset">Resolución</label>
+                          <select id="scene-cam-preset" class="input-select">
+                            <option value="1280x720">HD (1280×720)</option>
+                            <option value="1920x1080" selected>Full HD (1920×1080)</option>
+                            <option value="2560x1440">2K QHD (2560×1440)</option>
+                            <option value="3840x2160">4K UHD (3840×2160)</option>
+                            <option value="7680x4320">8K UHD (7680×4320)</option>
+                            <option value="1080x1080">Cuadrado (1080×1080)</option>
+                            <option value="1080x1920">Vertical (1080×1920)</option>
+                            <option value="custom">Personalizada</option>
+                          </select>
+                        </div>
+                        <div class="res-inputs">
+                          <label class="num-field"><span>W</span><input type="number" id="scene-cam-width" min="64" max="7680" step="2" value="1920" /></label>
+                          <label class="num-field"><span>H</span><input type="number" id="scene-cam-height" min="64" max="7680" step="2" value="1080" /></label>
+                        </div>
+                        <div class="cam-checks-grid">
+                          <label class="check-row"><input type="checkbox" id="scene-cam-thirds" checked /> Tercios</label>
+                          <label class="check-row"><input type="checkbox" id="scene-cam-include-grid" /> Rejilla</label>
+                          <label class="check-row"><input type="checkbox" id="scene-cam-lock" /> Fijar vista</label>
+                        </div>
+                      </div>
+
+                      <div class="cam-section">
+                        <div class="cam-section-title">Renderizar imagen</div>
+                        <div class="cam-inline-row">
+                          <select id="scene-cam-format" class="input-select"><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select>
+                          <button type="button" id="btn-cam-render" class="action-btn is-accent">Renderizar</button>
+                        </div>
+                      </div>
+
+                      <div class="cam-section">
+                        <div class="cam-section-title">Grabar video (línea de tiempo)</div>
+                        <div class="res-inputs">
+                          <div class="field-row"><label class="field-label" for="scene-cam-fps">FPS</label><input type="number" id="scene-cam-fps" class="input-select" min="12" max="60" value="30" /></div>
+                          <div class="field-row"><label class="field-label" for="scene-cam-duration" title="0 = detener automáticamente al terminar las animaciones de la escena">Duración (0=Auto)</label><input type="number" id="scene-cam-duration" class="input-select" min="0" value="0" /></div>
+                        </div>
+                        <div class="res-inputs">
+                          <div class="field-row"><label class="field-label" for="scene-cam-video-format">Formato</label><select id="scene-cam-video-format" class="input-select"><option value="auto" selected>Automático</option></select></div>
+                          <div class="field-row"><label class="field-label" for="scene-cam-video-mode">Captura</label><select id="scene-cam-video-mode" class="input-select"><option value="fixed" selected>FPS fijos</option><option value="realtime">Tiempo real</option></select></div>
+                        </div>
+                        <button type="button" id="btn-cam-video" class="action-btn btn-video btn-full">Grabar video</button>
+                      </div>
+                    </div>
+
+                    <!-- Subpanel Luz (para PointLight / SpotLight / DirectionalLight seleccionada) -->
+                    <div id="light-obj-group" class="obj-subpanel" data-obj-panel="light" hidden>
+                      <label class="check-row"><input type="checkbox" id="sel-light-enabled" checked /> Activar luz</label>
+                      <div class="field-row"><label class="field-label" for="sel-light-color">Color</label><input type="color" id="sel-light-color" class="input-color" value="#ffffff" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-light-intensity">Intensidad <span id="sel-light-intensity-val" class="val-num">1.0</span></label><input type="range" id="sel-light-intensity" min="0" max="30" step="0.1" value="1" /></div>
+                      <div id="sel-light-point-fields" hidden>
+                        <div class="field-row"><label class="field-label" for="sel-light-distance">Alcance <span id="sel-light-distance-val" class="val-num">18</span></label><input type="range" id="sel-light-distance" min="0" max="50" step="0.5" value="18" /></div>
+                        <div class="field-row"><label class="field-label" for="sel-light-decay">Caída (decay) <span id="sel-light-decay-val" class="val-num">2.0</span></label><input type="range" id="sel-light-decay" min="0" max="4" step="0.2" value="2" /></div>
+                      </div>
+                      <div id="sel-light-spot-fields" hidden>
+                        <div class="field-row"><label class="field-label" for="sel-light-angle">Ángulo del foco <span id="sel-light-angle-val" class="val-num">30°</span></label><input type="range" id="sel-light-angle" min="5" max="85" step="1" value="30" /></div>
+                        <div class="field-row"><label class="field-label" for="sel-light-penumbra">Suavizado de borde <span id="sel-light-penumbra-val" class="val-num">0.30</span></label><input type="range" id="sel-light-penumbra" min="0" max="1" step="0.05" value="0.3" /></div>
+                      </div>
+                      <div id="sel-light-dir-fields" hidden>
+                        <label class="check-row"><input type="checkbox" id="sel-light-shadows" checked /> Proyectar sombras</label>
+                        <div class="field-row"><label class="field-label" for="sel-light-shadow-soft">Suavizado <span id="sel-light-shadow-soft-val" class="val-num">1.25</span></label><input type="range" id="sel-light-shadow-soft" min="0" max="4" step="0.25" value="1.25" /></div>
+                      </div>
+                    </div>
+
+                    <!-- Subpanel Partículas -->
+                    <div id="particles-group" class="obj-subpanel" data-obj-panel="particles" hidden>
+                      <label class="check-row"><input type="checkbox" id="sel-particles-enabled" checked /> Activar emisión</label>
+                      <div class="field-row">
+                        <label class="field-label" for="sel-particles-preset">Preajuste</label>
+                        <select id="sel-particles-preset" class="input-select">
+                          <option value="sparks">Chispas</option>
+                          <option value="fire">Fuego</option>
+                          <option value="smoke">Humo</option>
+                          <option value="rain">Lluvia</option>
+                          <option value="snow">Nieve</option>
+                          <option value="bubbles">Burbujas</option>
+                          <option value="custom" hidden>Personalizado</option>
+                        </select>
+                      </div>
+                      <div class="field-row">
+                        <label class="field-label" for="sel-particles-shape">Forma de partícula</label>
+                        <select id="sel-particles-shape" class="input-select">
+                          <option value="quad">Sprite suave (2D cámara)</option>
+                          <option value="sphere">Esfera 3D</option>
+                          <option value="box">Cubo 3D</option>
+                          <option value="cone">Cono 3D</option>
+                        </select>
+                      </div>
+                      <div class="field-row">
+                        <label class="field-label" for="sel-particles-emitter-shape">Área de emisión</label>
+                        <select id="sel-particles-emitter-shape" class="input-select">
+                          <option value="point">Punto</option>
+                          <option value="sphere">Esfera</option>
+                          <option value="box">Caja / Nube</option>
+                          <option value="ring">Anillo</option>
+                        </select>
+                      </div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-radius">Radio del emisor <span id="sel-particles-radius-val" class="val-num">0.25</span></label><input type="range" id="sel-particles-radius" min="0" max="6" step="0.05" value="0.25" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-color">Color</label><input type="color" id="sel-particles-color" class="input-color" value="#ff9b2f" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-opacity">Opacidad <span id="sel-particles-opacity-val" class="val-num">0.96</span></label><input type="range" id="sel-particles-opacity" min="0" max="1" step="0.02" value="0.96" /></div>
+                      <div class="field-row">
+                        <label class="field-label" for="sel-particles-blending">Mezcla (Blending)</label>
+                        <select id="sel-particles-blending" class="input-select">
+                          <option value="additive">Aditiva (Brillo)</option>
+                          <option value="normal">Normal (Sólido / Humo)</option>
+                        </select>
+                      </div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-rate">Partículas / seg <span id="sel-particles-rate-val" class="val-num">44</span></label><input type="range" id="sel-particles-rate" min="1" max="200" step="1" value="44" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-max">Límite máximo <span id="sel-particles-max-val" class="val-num">240</span></label><input type="range" id="sel-particles-max" min="20" max="600" step="10" value="240" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-lifetime">Vida (s) <span id="sel-particles-lifetime-val" class="val-num">1.35</span></label><input type="range" id="sel-particles-lifetime" min="0.2" max="6" step="0.05" value="1.35" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-size">Tamaño inicial <span id="sel-particles-size-val" class="val-num">0.16</span></label><input type="range" id="sel-particles-size" min="0.02" max="1.5" step="0.02" value="0.16" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-size-end">Escala final <span id="sel-particles-size-end-val" class="val-num">0.08</span></label><input type="range" id="sel-particles-size-end" min="0" max="3" step="0.05" value="0.08" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-speed">Velocidad <span id="sel-particles-speed-val" class="val-num">3.4</span></label><input type="range" id="sel-particles-speed" min="0" max="12" step="0.1" value="3.4" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-spread">Dispersión <span id="sel-particles-spread-val" class="val-num">0.72</span></label><input type="range" id="sel-particles-spread" min="0" max="1" step="0.02" value="0.72" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-gravity">Gravedad <span id="sel-particles-gravity-val" class="val-num">-4.4</span></label><input type="range" id="sel-particles-gravity" min="-12" max="8" step="0.1" value="-4.4" /></div>
+                      <div class="field-row"><label class="field-label" for="sel-particles-turbulence">Turbulencia <span id="sel-particles-turbulence-val" class="val-num">0.65</span></label><input type="range" id="sel-particles-turbulence" min="0" max="2.5" step="0.05" value="0.65" /></div>
+                      <label class="check-row"><input type="checkbox" id="sel-particles-world-space" checked /> Espacio mundial (estela al mover)</label>
+                      <div class="btn-row">
+                        <button type="button" id="btn-particles-reset" class="action-btn">Reiniciar</button>
+                        <button type="button" id="btn-particles-open-shader" class="action-btn is-accent">Shader de nodos</button>
+                      </div>
+                    </div>
+
+                    <!-- Subpanel Audio -->
+                    <div id="audio-group" class="obj-subpanel" data-obj-panel="audio" hidden>
+                      <div class="field-row">
+                        <label class="field-label" for="audio-volume">Volumen <span id="audio-volume-val" class="val-num">100%</span></label>
+                        <input type="range" id="audio-volume" min="0" max="200" step="1" value="100" />
+                      </div>
+                      <label class="check-row"><input type="checkbox" id="audio-muted" /> Silenciar audio (Mute)</label>
+                      <div id="audio-info" class="folder-summary-box">0.0s · 1 tramo</div>
+                      <button type="button" id="btn-audio-open-anim" class="action-btn is-accent btn-full">Mostrar en línea de tiempo</button>
+                    </div>
+
+                    <!-- Subpanel Carpeta / Grupo -->
+                    <div id="folder-group" class="obj-subpanel" data-obj-panel="folder" hidden>
+                      <label class="check-row">
+                        <input type="checkbox" id="folder-select-group" checked />
+                        Seleccionar hijos como un solo modelo
+                      </label>
+                      <div id="folder-children-info" class="folder-summary-box">0 elementos dentro de esta carpeta.</div>
+                      <button type="button" id="btn-folder-ungroup" class="action-btn btn-full">Desagrupar carpeta</button>
+                    </div>
+
+                    <!-- Subpanel Pivote (sin coordenadas numéricas por indicación del usuario) -->
+                    <div id="pivot-group" class="obj-subpanel" data-obj-panel="pivot" hidden>
+                      <button type="button" id="btn-inspector-edit-pivot" class="action-btn btn-full">Editar pivote en visor</button>
+                      <div class="btn-row">
+                        <button type="button" id="btn-pivot-center" class="action-btn">Centro</button>
+                        <button type="button" id="btn-pivot-base" class="action-btn">Base</button>
+                        <button type="button" id="btn-pivot-reset" class="action-btn">Reset</button>
+                      </div>
+                    </div>
+
+                    <!-- Subpanel Formas (Shape Keys / Expresiones) -->
+                    <div id="shapes-group" class="obj-subpanel" data-obj-panel="shapes" hidden>
+                      <div class="group-header shapes-header">
+                        <div>
+                          <span class="field-label">Formas (Shape Keys)</span>
+                          <span id="shapes-count-badge" class="meta-text shapes-count-badge">0/32</span>
+                        </div>
+                        <button type="button" id="btn-shape-add" class="mini-btn is-primary shapes-add-btn" title="Crear nueva forma">+</button>
+                      </div>
+
+                      <div id="shape-create-box" class="shape-create-box" hidden>
+                        <input type="text" id="shape-new-name" class="input-text shape-name-input" placeholder="Nombre (ej. Sonrisa, Parpadeo)" maxlength="48" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false" />
+                        <div class="btn-row">
+                          <button type="button" id="btn-shape-create-confirm" class="action-btn is-accent">Aceptar</button>
+                          <button type="button" id="btn-shape-create-cancel" class="action-btn">Cancelar</button>
+                        </div>
+                      </div>
+
+                      <div class="shape-base-row">
+                        <span class="shape-base-name">Base</span>
+                        <span class="shape-base-tag">Neutra</span>
+                      </div>
+
+                      <div id="shapes-list" class="shapes-list"></div>
+                    </div>
+
+                    <div id="animation-group" class="panel-group" hidden>
+                      <div class="group-title">Animaciones</div>
+                      <div class="field-row"><label class="field-label" for="anim-clip-select">Clip</label><select id="anim-clip-select" class="input-select"></select></div>
+                      <div class="btn-row"><button type="button" id="btn-anim-play" class="action-btn">Pausar</button><button type="button" id="btn-anim-reset" class="action-btn">Reiniciar</button></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Vista completa de Shape Key cubriendo todo el panel Objeto -->
+                <div id="shape-key-detail" class="shape-key-detail" hidden>
+                  <div class="shape-detail-head">
+                    <button type="button" id="btn-shape-detail-back" class="shape-detail-back-btn" title="Volver al panel de Objeto" aria-label="Volver al panel de Objeto">
+                      <span id="shape-detail-back-icon"></span>
+                    </button>
+                    <input type="text" id="shape-detail-name" class="shape-detail-name-input" aria-label="Nombre de la forma" maxlength="48" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false" />
+                    <span id="shape-detail-badge" class="shape-detail-badge">Vacía</span>
+                  </div>
+
+                  <div id="shape-detail-confirm" class="shape-detail-confirm" hidden>
+                    <span class="shape-detail-confirm-text">¿Guardar cambios en esta forma antes de salir?</span>
+                    <div class="shape-detail-confirm-actions">
+                      <button type="button" id="btn-shape-detail-confirm-save" class="action-btn is-accent">Guardar</button>
+                      <button type="button" id="btn-shape-detail-confirm-discard" class="action-btn is-danger">Descartar</button>
+                      <button type="button" id="btn-shape-detail-confirm-keep" class="action-btn">Seguir</button>
+                    </div>
+                  </div>
+
+                  <div class="shape-detail-body">
+                    <div id="shape-detail-weight-section" class="shape-detail-card">
+                      <div class="shape-detail-card-head">
+                        <span class="field-label">Intensidad (0 – 1)</span>
+                        <span id="shape-detail-weight-val" class="shape-detail-weight-val">0.00</span>
+                      </div>
+                      <input type="range" id="shape-detail-weight" class="shape-detail-range" min="0" max="1" step="0.01" value="0" />
+                      <div class="shape-detail-weight-bar" id="shape-detail-weight-presets">
+                        <button type="button" class="mini-btn" data-shape-weight="0">0</button>
+                        <button type="button" class="mini-btn" data-shape-weight="0.5">0.5</button>
+                        <button type="button" class="mini-btn" data-shape-weight="1">1</button>
+                        <button type="button" id="btn-shape-detail-keyframe" class="mini-btn shape-keyframe-btn" title="Agregar keyframe en el tiempo actual">Keyframe</button>
+                      </div>
+                    </div>
+
+                    <div class="shape-detail-card">
+                      <span class="field-label">Modo para moldear esta forma</span>
+                      <div class="shape-detail-mode-row">
+                        <button type="button" id="btn-shape-detail-mode-sculpt" class="action-btn">Esculpido</button>
+                        <button type="button" id="btn-shape-detail-mode-edit" class="action-btn">Edición</button>
+                      </div>
+                      <p id="shape-detail-mode-hint" class="helper-text shape-detail-hint"></p>
+                    </div>
+
+                    <div class="shape-detail-primary-actions">
+                      <button type="button" id="btn-shape-detail-edit" class="action-btn is-accent btn-full">Editar forma</button>
+                      <div id="shape-detail-save-row" class="btn-row" hidden>
+                        <button type="button" id="btn-shape-detail-save" class="action-btn is-accent">Guardar forma</button>
+                        <button type="button" id="btn-shape-detail-cancel" class="action-btn">Descartar</button>
+                      </div>
+                    </div>
+
+                    <div class="shape-detail-card">
+                      <span class="field-label">Acciones</span>
+                      <div class="shape-detail-util-grid">
+                        <button type="button" id="btn-shape-detail-dup" class="action-btn">Duplicar</button>
+                        <button type="button" id="btn-shape-detail-mirror" class="action-btn" title="Reflejar el desplazamiento en el eje X">Espejo X</button>
+                        <button type="button" id="btn-shape-detail-reset" class="action-btn" title="Devolver esta forma a Base">Resetear</button>
+                        <button type="button" id="btn-shape-detail-delete" class="action-btn is-danger">Eliminar</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </aside>
+
+      </main>
+    </div>
+
+          <div id="drop-overlay" class="drop-overlay" hidden>
+            <div class="drop-card">
+              <h2 class="drop-title">Suelta tu archivo aquí</h2>
+              <p class="drop-sub">Compatible con .glb, .gltf, .fbx, .prisma, .drc, .obj, imágenes (.png/.jpg/.webp), videos (.mp4/.webm), audio (.mp3/.wav/.ogg) y .zip</p>
+            </div>
+          </div>
+
+          <div id="webgl-fallback" class="webgl-fallback" hidden>
+            <div class="fallback-card">
+              <h2 class="fallback-title">Contexto gráfico no disponible</h2>
+              <p id="webgl-fallback-msg" class="fallback-text">No se pudo inicializar WebGPU ni WebGL2 en este navegador.</p>
+              <button type="button" id="btn-retry-webgl" class="btn-primary">Reintentar</button>
+            </div>
+          </div>
+
+    <script type="module" src="./pages/app.js"></script>
+  </body>
+</html>

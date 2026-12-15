@@ -1,0 +1,1091 @@
+/* ============================================================
+   PANTALLA DE AVISO Y AJUSTES MODO MÓVIL HORIZONTAL (90°)
+   ============================================================ */
+@keyframes phoneTilt90 {
+  0%, 18% {
+    transform: rotate(0deg);
+  }
+  58%, 85% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.mobile-rotate-card {
+  width: min(360px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
+  align-items: center;
+  text-align: center;
+  padding: 20px 18px 16px;
+  gap: 10px;
+}
+
+.mobile-rotate-visual {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  border-radius: 18px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.mobile-rotate-phone {
+  width: 28px;
+  height: 46px;
+  border-radius: 6px;
+  border: 2px solid var(--accent-ink);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 4px 4px;
+  animation: phoneTilt90 2.4s var(--ease-out) infinite;
+}
+
+.mobile-rotate-screen {
+  width: 100%;
+  flex: 1;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  margin-bottom: 3px;
+}
+
+.mobile-rotate-dot {
+  width: 5px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-ink);
+}
+
+.mobile-rotate-deg {
+  position: absolute;
+  right: 6px;
+  bottom: 5px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+
+.mobile-rotate-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-rotate-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.mobile-rotate-countdown {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent-ink);
+}
+
+.mobile-rotate-foot {
+  width: 100%;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* Barra unificada de Gizmo + Undo/Redo en modo móvil 90° */
+html.is-mobile-landscape-90 .bottom-dock {
+  bottom: calc(10px + var(--safe-bottom));
+  padding: 4px 6px;
+  gap: 3px;
+  border-radius: 12px;
+}
+
+html.is-mobile-landscape-90 .bottom-dock .dock-btn {
+  height: 34px;
+  padding: 0 7px;
+}
+
+html.is-mobile-landscape-90 .bottom-dock .dock-btn.is-icon-only {
+  width: 34px;
+}
+
+html.is-mobile-landscape-90 .bottom-dock .undo-redo-bar,
+html.is-mobile-landscape-90 .bottom-dock .undo-redo-bar.is-top-left,
+html.is-mobile-landscape-90 .viewport-wrap.has-anim-cam-btn .bottom-dock .undo-redo-bar.is-top-left {
+  position: static;
+  inset: auto;
+  transform: none;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  height: auto;
+  gap: 3px;
+}
+
+html.is-mobile-landscape-90 .viewport-wrap > .undo-redo-bar {
+  right: calc(10px + var(--safe-right));
+  bottom: calc(56px + var(--safe-bottom));
+}
+
+html.is-mobile-landscape-90 .viewport-wrap > .undo-redo-bar.is-top-left {
+  top: 10px;
+  left: calc(54px + var(--safe-left));
+  right: auto;
+  bottom: auto;
+  height: 36px;
+  padding: 3px;
+}
+
+html.is-mobile-landscape-90 .viewport-wrap.has-anim-cam-btn > .undo-redo-bar.is-top-left {
+  left: calc(136px + var(--safe-left));
+}
+
+html.is-mobile-landscape-90 .gizmo-xyz-panel {
+  bottom: calc(56px + var(--safe-bottom));
+}
+
+html.is-mobile-landscape-90 .gizmo-readout {
+  bottom: calc(58px + var(--safe-bottom));
+}
+
+/* En modo edición 90°, pasar los 3 cubos (Cara/Arista/Vértice) al lado derecho */
+html.is-mobile-landscape-90 .edit-sel-bar {
+  left: auto;
+  right: calc(10px + var(--safe-right));
+  top: 10px;
+}
+
+/* Submenús, popovers y paneles laterales elevados y compactados para aprovechar mejor la altura horizontal */
+html.is-mobile-landscape-90 .top-popover {
+  top: calc(var(--topbar-h) + var(--safe-bar-top) + 4px);
+  width: min(370px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 56px);
+}
+
+html.is-mobile-landscape-90.has-m3d-vk-open .top-popover {
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 196px);
+}
+
+html.is-mobile-landscape-90 .top-popover.popover-wide {
+  width: min(440px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
+}
+
+html.is-mobile-landscape-90 .outliner-drawer {
+  top: calc(var(--topbar-h) + var(--safe-bar-top) + 4px);
+  right: calc(8px + var(--safe-right));
+  bottom: calc(54px + var(--safe-bottom));
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+}
+
+html.is-mobile-landscape-90 .float-bar {
+  top: calc(50% - 22px);
+  padding: 4px;
+  gap: 3px;
+}
+
+html.is-mobile-landscape-90 .float-bar-right {
+  width: 40px;
+  padding: 4px 2px;
+  gap: 3px;
+}
+
+html.is-mobile-landscape-90 .vslider-title {
+  font-size: 6.8px;
+  letter-spacing: -0.04em;
+}
+
+html.is-mobile-landscape-90 .vslider-wrap {
+  width: 24px;
+  height: 66px;
+}
+
+html.is-mobile-landscape-90 .v-range {
+  width: 66px;
+  height: 24px;
+}
+
+html.is-mobile-landscape-90 input[type="range"] {
+  touch-action: none;
+}
+
+html.is-mobile-landscape-90 .tool-cube-btn {
+  min-height: 36px;
+  padding: 3px;
+}
+
+html.is-mobile-landscape-90 .tool-cube-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+html.is-mobile-landscape-90 .paint-top-left {
+  top: 8px;
+  left: calc(8px + var(--safe-left));
+}
+
+html.is-mobile-landscape-90 .paint-uv-card {
+  top: 8px;
+  left: calc(8px + var(--safe-left));
+  width: 58px;
+  height: 58px;
+  padding: 3px;
+  border-radius: 10px;
+}
+
+html.is-mobile-landscape-90 .paint-uv-card:not([data-le-bar-pos]) {
+  left: calc(52px + var(--safe-left));
+}
+
+html.is-mobile-landscape-90 .paint-uv-mini-canvas {
+  border-radius: 7px;
+}
+
+html.is-mobile-landscape-90 .paint-uv-card-badge {
+  right: 4px;
+  bottom: 4px;
+  font-size: 7.5px;
+  padding: 1px 3px;
+}
+
+html.is-mobile-landscape-90 #paint-brush-bar {
+  top: 72px;
+  transform: none;
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 134px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+html.is-mobile-landscape-90 #sculpt-brush-bar,
+html.is-mobile-landscape-90 #rig-tool-bar {
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 68px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+html.is-mobile-landscape-90 #rig-tool-bar .brush-btn {
+  min-height: 36px;
+  padding: 3px 2px;
+}
+
+html.is-mobile-landscape-90 .brush-btn.rig-right-btn {
+  width: 30px;
+  min-height: 34px;
+  padding: 2px 1px;
+}
+
+html.is-mobile-landscape-90 .brush-btn.rig-right-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+html.is-mobile-landscape-90 .brush-btn.rig-right-btn span {
+  font-size: 7.5px;
+}
+
+html.is-mobile-landscape-90 .side-flyout,
+html.is-mobile-landscape-90 .side-flyout.flyout-wide {
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 72px);
+}
+
+html.is-mobile-landscape-90 #pop-sculpt-more,
+html.is-mobile-landscape-90 #pop-paint-more {
+  top: auto;
+  bottom: 0;
+  transform: none;
+}
+
+html.is-mobile-landscape-90 .paint-brushes-flyout {
+  left: calc(68px + var(--safe-left));
+  top: 72px;
+  transform: none;
+}
+
+html.is-mobile-landscape-90 .side-flyout.flyout-right.paint-color-flyout {
+  top: -10px;
+  bottom: auto;
+  max-height: none;
+}
+
+html.is-mobile-landscape-90 .paint-color-wheel-wrap {
+  width: var(--paint-wheel-size, 136px);
+  height: var(--paint-wheel-size, 136px);
+}
+
+/* En modo animación 90°, línea de tiempo más pequeña y elevada sobre la barra unificada */
+html.is-mobile-landscape-90 .anim-timeline {
+  width: min(640px, calc(var(--app-vw) - 20px - var(--safe-left) - var(--safe-right)));
+  bottom: calc(54px + var(--safe-bottom));
+  min-height: 74px;
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 96px);
+}
+
+html.is-mobile-landscape-90 .anim-tl-resize {
+  height: 12px;
+}
+
+html.is-mobile-landscape-90 .anim-tl-header {
+  padding: 1px 8px 4px;
+}
+
+html.is-mobile-landscape-90 .tl-icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+html.is-mobile-landscape-90 .viewport-wrap.is-anim-mode .gizmo-xyz-panel {
+  bottom: calc(54px + var(--anim-tl-height, 90px) + 8px + var(--safe-bottom));
+}
+
+html.is-mobile-landscape-90 .viewport-wrap.is-anim-mode .gizmo-readout {
+  bottom: calc(54px + var(--anim-tl-height, 90px) + 10px + var(--safe-bottom));
+}
+
+html.is-mobile-landscape-90 .anim-manager-popover,
+html.is-mobile-landscape-90 .paint-manager-popover {
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 82px);
+}
+
+html.is-mobile-landscape-90 .tl-popover {
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 105px);
+  overflow-y: auto;
+}
+
+.obj-visibility-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  flex-shrink: 0;
+}
+
+.mat-texture-block {
+  padding: 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mat-texture-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 6px;
+}
+
+/* Botón de Proyectos y botón de guardar en Topbar */
+.projects-nav-btn {
+  text-decoration: none;
+}
+
+.topbar-left,
+.topbar-right {
+  min-width: 0;
+}
+
+@media (max-width: 680px) {
+  .projects-nav-label {
+    display: none;
+  }
+  html:not(.is-mobile-landscape-90) [data-pwa-install-label] {
+    display: none;
+  }
+  html:not(.is-mobile-landscape-90) {
+    --topbar-h: 42px;
+  }
+  html:not(.is-mobile-landscape-90) .topbar {
+    padding: var(--safe-bar-top) calc(6px + var(--safe-right)) 0 calc(6px + var(--safe-left));
+    gap: clamp(4px, 1.1vw, 6px);
+    overflow: hidden;
+  }
+  html:not(.is-mobile-landscape-90) .topbar-left,
+  html:not(.is-mobile-landscape-90) .topbar-right {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    gap: clamp(3px, 0.9vw, 5px);
+  }
+  html:not(.is-mobile-landscape-90) .top-menu-btn,
+  html:not(.is-mobile-landscape-90) .top-icon-btn {
+    height: 32px;
+    border-radius: 8px;
+    min-width: 0;
+  }
+  html:not(.is-mobile-landscape-90) .top-menu-btn {
+    flex: 1.35 1 auto;
+    padding: 0 clamp(4px, 1.4vw, 8px);
+    font-size: clamp(10.5px, 2.9vw, 12.5px);
+    gap: clamp(2px, 0.6vw, 4px);
+  }
+  html:not(.is-mobile-landscape-90) .top-menu-btn > span:not(.chev-icon) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html:not(.is-mobile-landscape-90) .top-icon-btn,
+  html:not(.is-mobile-landscape-90) .projects-nav-btn,
+  html:not(.is-mobile-landscape-90) #btn-pwa-install {
+    flex: 1 1 32px;
+    width: auto;
+    max-width: 48px;
+    padding: 0 2px;
+  }
+  html:not(.is-mobile-landscape-90) .top-menu-btn svg:not(.chev-icon),
+  html:not(.is-mobile-landscape-90) .top-icon-btn svg:not(.chev-icon),
+  html:not(.is-mobile-landscape-90) .projects-nav-btn svg,
+  html:not(.is-mobile-landscape-90) #btn-pwa-install svg {
+    width: clamp(15px, 4.4vw, 18px);
+    height: clamp(15px, 4.4vw, 18px);
+    flex-shrink: 0;
+  }
+  html:not(.is-mobile-landscape-90) .chev-icon {
+    width: clamp(10px, 2.7vw, 12px);
+    height: clamp(10px, 2.7vw, 12px);
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 390px) {
+  html:not(.is-mobile-landscape-90) {
+    --topbar-h: 40px;
+  }
+  html:not(.is-mobile-landscape-90) .topbar {
+    padding: var(--safe-bar-top) calc(4px + var(--safe-right)) 0 calc(4px + var(--safe-left));
+    gap: 3px;
+  }
+  html:not(.is-mobile-landscape-90) .topbar-left,
+  html:not(.is-mobile-landscape-90) .topbar-right {
+    gap: 2.5px;
+  }
+  html:not(.is-mobile-landscape-90) .top-menu-btn,
+  html:not(.is-mobile-landscape-90) .top-icon-btn {
+    height: 30px;
+    border-radius: 7px;
+  }
+  html:not(.is-mobile-landscape-90) .top-menu-btn {
+    padding: 0 clamp(3px, 1.1vw, 6px);
+    font-size: clamp(10px, 2.85vw, 11.5px);
+    gap: 2px;
+  }
+  html:not(.is-mobile-landscape-90) .top-icon-btn,
+  html:not(.is-mobile-landscape-90) .projects-nav-btn,
+  html:not(.is-mobile-landscape-90) #btn-pwa-install {
+    flex: 1 1 28px;
+    width: auto;
+    max-width: 42px;
+    padding: 0 2px;
+  }
+  html:not(.is-mobile-landscape-90) .top-menu-btn svg:not(.chev-icon),
+  html:not(.is-mobile-landscape-90) .top-icon-btn svg:not(.chev-icon),
+  html:not(.is-mobile-landscape-90) .projects-nav-btn svg,
+  html:not(.is-mobile-landscape-90) #btn-pwa-install svg {
+    width: clamp(14.5px, 4.3vw, 17px);
+    height: clamp(14.5px, 4.3vw, 17px);
+  }
+  html:not(.is-mobile-landscape-90) .chev-icon {
+    width: clamp(9.5px, 2.6vw, 11px);
+    height: clamp(9.5px, 2.6vw, 11px);
+  }
+}
+
+html.is-mobile-landscape-90 .topbar {
+  width: 100%;
+  max-width: 100%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: var(--safe-bar-top) calc(12px + var(--safe-right)) 0 calc(12px + var(--safe-left));
+  gap: 6px;
+}
+
+html.is-mobile-landscape-90 .topbar-left,
+html.is-mobile-landscape-90 .topbar-right {
+  min-width: 0;
+  gap: 5px;
+}
+
+html.is-mobile-landscape-90 .projects-nav-label {
+  display: inline;
+}
+
+html.is-mobile-landscape-90 .projects-nav-btn {
+  width: auto;
+  padding: 0 9px;
+}
+
+html.is-mobile-landscape-90 .top-menu-btn {
+  padding: 0 9px;
+  font-size: 12px;
+  gap: 4px;
+}
+
+html.is-mobile-landscape-90 .top-icon-btn {
+  width: 30px;
+}
+
+html.is-mobile-landscape-90 .topbar,
+html.is-mobile-landscape-90 .top-popover,
+html.is-mobile-landscape-90 .outliner-drawer,
+html.is-mobile-landscape-90 .anim-timeline,
+html.is-mobile-landscape-90 .vp-context-menu {
+  backdrop-filter: none;
+}
+
+html.is-mobile-landscape-90 .studio-modal-card {
+  max-width: min(560px, calc(var(--app-vw) - 32px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(var(--app-vh) - 20px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  padding: 12px 14px;
+  gap: 8px;
+}
+
+/* Pantalla de carga entre vistas */
+@keyframes bootSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.app-boot-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(640px 320px at 50% 42%, var(--accent-soft), transparent 70%),
+    var(--bg);
+  opacity: 1;
+  transition: opacity 180ms ease;
+}
+
+.app-boot-loader.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-loader-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.boot-loader-brand {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.boot-loader-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+
+.boot-loader-spinner {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-top-color: var(--accent);
+  animation: bootSpin 780ms linear infinite;
+}
+
+.boot-loader-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.brand-beta-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.boot-loader-text {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+/* ============================================================
+   MENÚS COMPACTOS Y CÓMODOS EN MODO HORIZONTAL MÓVIL (90° y nativo)
+   ============================================================ */
+html.is-mobile-landscape-90 .popover-tabs {
+  padding: 5px 8px;
+  gap: 4px;
+}
+
+html.is-mobile-landscape-90 .subtab-btn {
+  height: 28px;
+  font-size: 12px;
+}
+
+html.is-mobile-landscape-90 .popover-subtabs {
+  padding: 5px 10px;
+  gap: 4px;
+}
+
+html.is-mobile-landscape-90 #scene-sec-malla .popover-subtabs {
+  padding: 0 0 5px;
+}
+
+html.is-mobile-landscape-90 .chip-tab {
+  padding: 4px 9px;
+  font-size: 11.5px;
+  min-height: 26px;
+}
+
+html.is-mobile-landscape-90 .popover-body,
+html.is-mobile-landscape-90 .popover-scroll {
+  padding: 8px 10px;
+  gap: 7px;
+}
+
+html.is-mobile-landscape-90 .obj-subpanel,
+html.is-mobile-landscape-90 .set-subpanel,
+html.is-mobile-landscape-90 .menu-stack {
+  gap: 6px;
+}
+
+html.is-mobile-landscape-90 .menu-item-btn {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+html.is-mobile-landscape-90 .action-grid {
+  gap: 5px;
+}
+
+html.is-mobile-landscape-90 .action-grid-3 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+html.is-mobile-landscape-90 .action-btn {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+html.is-mobile-landscape-90 .field-row {
+  gap: 3px;
+}
+
+html.is-mobile-landscape-90 .field-label {
+  font-size: 11.5px;
+}
+
+html.is-mobile-landscape-90 .input-select {
+  height: 28px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+
+html.is-mobile-landscape-90 .check-row {
+  font-size: 11.5px;
+  gap: 6px;
+  min-height: 24px;
+}
+
+html.is-mobile-landscape-90 .mat-texture-block,
+html.is-mobile-landscape-90 .mat-pbr-block,
+html.is-mobile-landscape-90 .nested-submenu,
+html.is-mobile-landscape-90 .cam-section {
+  padding: 6px 8px;
+  gap: 5px;
+}
+
+html.is-mobile-landscape-90 #object-editor:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  overflow: hidden;
+  overflow: clip;
+}
+
+html.is-mobile-landscape-90 .obj-popover-head {
+  grid-column: 1 / -1;
+  padding: 5px 10px;
+  gap: 6px;
+}
+
+html.is-mobile-landscape-90 .obj-popover-head > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+html.is-mobile-landscape-90 #selected-name {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.is-mobile-landscape-90 #selected-type {
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+html.is-mobile-landscape-90 .obj-quick-btns .mini-btn {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+html.is-mobile-landscape-90 .obj-visibility-bar {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px 4px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+html.is-mobile-landscape-90 .obj-visibility-bar .check-row {
+  white-space: nowrap;
+}
+
+html.is-mobile-landscape-90 #obj-parent-row:not([hidden]) {
+  padding: 4px 10px 4px 6px;
+  gap: 5px;
+  min-width: 0;
+}
+
+html.is-mobile-landscape-90 .obj-parent-select {
+  height: 26px;
+  padding: 2px 6px;
+  font-size: 11.5px;
+}
+
+html.is-mobile-landscape-90 #btn-obj-unparent {
+  min-height: 26px;
+  padding: 3px 7px;
+  font-size: 11px;
+}
+
+html.is-mobile-landscape-90 #object-subtabs {
+  grid-column: 1 / -1;
+}
+
+html.is-mobile-landscape-90 #object-editor > .popover-scroll {
+  grid-column: 1 / -1;
+}
+
+html.is-mobile-landscape-90 .settings-foot {
+  padding: 6px 10px;
+  gap: 6px;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+html.is-mobile-landscape-90 .settings-foot .action-btn {
+  flex: 1 1 0;
+  min-height: 30px;
+}
+
+html.is-mobile-landscape-90 .outliner-head {
+  padding: 6px 10px;
+}
+
+html.is-mobile-landscape-90 .object-list {
+  padding: 6px;
+  gap: 2px;
+}
+
+html.is-mobile-landscape-90 .object-item {
+  padding: 4px 7px 4px calc(7px + var(--tree-depth, 0) * 12px);
+}
+
+html.is-mobile-landscape-90 .scene-save-drop-zone {
+  top: calc(var(--topbar-h) + var(--safe-bar-top) + 6px);
+  padding: 6px 14px;
+  font-size: 11.5px;
+}
+
+html.is-mobile-landscape-90 .mythings-grid {
+  gap: 6px;
+}
+
+html.is-mobile-landscape-90 .mything-card {
+  padding: 6px;
+  gap: 4px;
+}
+
+@media (max-height: 540px) and (pointer: coarse) and (orientation: landscape) {
+  html:not(.is-mobile-landscape-90),
+  html.is-mobile-phone:not(.is-mobile-landscape-90) {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bar-top: env(safe-area-inset-top, 0px);
+    --topbar-h: 34px;
+  }
+
+  html:not(.is-mobile-landscape-90) .topbar {
+    height: calc(var(--topbar-h) + var(--safe-bar-top));
+    padding: var(--safe-bar-top) calc(10px + var(--safe-right)) 0 calc(10px + var(--safe-left));
+    gap: 6px;
+  }
+
+  html:not(.is-mobile-landscape-90) .topbar-left,
+  html:not(.is-mobile-landscape-90) .topbar-right {
+    gap: 5px;
+  }
+
+  html:not(.is-mobile-landscape-90) .top-menu-btn,
+  html:not(.is-mobile-landscape-90) .top-icon-btn {
+    height: 26px;
+    font-size: 11.5px;
+  }
+
+  html:not(.is-mobile-landscape-90) .top-menu-btn {
+    padding: 0 7px;
+  }
+
+  html:not(.is-mobile-landscape-90) .top-icon-btn {
+    width: 28px;
+  }
+
+  html:not(.is-mobile-landscape-90) .top-popover {
+    top: calc(var(--topbar-h) + var(--safe-bar-top) + 4px);
+    width: min(370px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
+    max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 58px);
+  }
+
+  html:not(.is-mobile-landscape-90) .top-popover.popover-wide {
+    width: min(440px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
+  }
+
+  html:not(.is-mobile-landscape-90) .top-popover.popover-mode .menu-stack {
+    max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 72px);
+  }
+
+  html:not(.is-mobile-landscape-90) .popover-tabs {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+
+  html:not(.is-mobile-landscape-90) .subtab-btn {
+    height: 28px;
+    font-size: 12px;
+  }
+
+  html:not(.is-mobile-landscape-90) .popover-subtabs {
+    padding: 5px 10px;
+    gap: 4px;
+  }
+
+  html:not(.is-mobile-landscape-90) #scene-sec-malla .popover-subtabs {
+    padding: 0 0 5px;
+  }
+
+  html:not(.is-mobile-landscape-90) .chip-tab {
+    padding: 4px 9px;
+    font-size: 11.5px;
+    min-height: 26px;
+  }
+
+  html:not(.is-mobile-landscape-90) .popover-body,
+  html:not(.is-mobile-landscape-90) .popover-scroll {
+    padding: 8px 10px;
+    gap: 7px;
+  }
+
+  html:not(.is-mobile-landscape-90) .obj-subpanel,
+  html:not(.is-mobile-landscape-90) .set-subpanel,
+  html:not(.is-mobile-landscape-90) .menu-stack {
+    gap: 6px;
+  }
+
+  html:not(.is-mobile-landscape-90) .menu-item-btn {
+    min-height: 32px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  html:not(.is-mobile-landscape-90) .action-grid {
+    gap: 5px;
+  }
+
+  html:not(.is-mobile-landscape-90) .action-grid-3 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  html:not(.is-mobile-landscape-90) .action-btn {
+    min-height: 30px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+
+  html:not(.is-mobile-landscape-90) .field-row {
+    gap: 3px;
+  }
+
+  html:not(.is-mobile-landscape-90) .field-label {
+    font-size: 11.5px;
+  }
+
+  html:not(.is-mobile-landscape-90) .input-select {
+    height: 28px;
+    padding: 3px 8px;
+    font-size: 11.5px;
+  }
+
+  html:not(.is-mobile-landscape-90) .check-row {
+    font-size: 11.5px;
+    gap: 6px;
+    min-height: 24px;
+  }
+
+  html:not(.is-mobile-landscape-90) .mat-texture-block,
+  html:not(.is-mobile-landscape-90) .mat-pbr-block,
+  html:not(.is-mobile-landscape-90) .nested-submenu,
+  html:not(.is-mobile-landscape-90) .cam-section {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+
+  html:not(.is-mobile-landscape-90) #object-editor:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    overflow: hidden;
+    overflow: clip;
+  }
+
+  html:not(.is-mobile-landscape-90) .obj-popover-head {
+    grid-column: 1 / -1;
+    padding: 5px 10px;
+    gap: 6px;
+  }
+
+  html:not(.is-mobile-landscape-90) .obj-popover-head > div:first-child {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  html:not(.is-mobile-landscape-90) #selected-name {
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  html:not(.is-mobile-landscape-90) #selected-type {
+    font-size: 10.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  html:not(.is-mobile-landscape-90) .obj-quick-btns .mini-btn {
+    min-height: 26px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  html:not(.is-mobile-landscape-90) .obj-visibility-bar {
+    display: flex;
+    align-items: center;
+    padding: 4px 8px 4px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  html:not(.is-mobile-landscape-90) .obj-visibility-bar .check-row {
+    white-space: nowrap;
+  }
+
+  html:not(.is-mobile-landscape-90) #obj-parent-row:not([hidden]) {
+    padding: 4px 10px 4px 6px;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  html:not(.is-mobile-landscape-90) .obj-parent-select {
+    height: 26px;
+    padding: 2px 6px;
+    font-size: 11.5px;
+  }
+
+  html:not(.is-mobile-landscape-90) #btn-obj-unparent {
+    min-height: 26px;
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+
+  html:not(.is-mobile-landscape-90) #object-subtabs {
+    grid-column: 1 / -1;
+  }
+
+  html:not(.is-mobile-landscape-90) #object-editor > .popover-scroll {
+    grid-column: 1 / -1;
+  }
+
+  html:not(.is-mobile-landscape-90) .settings-foot {
+    padding: 6px 10px;
+    gap: 6px;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  html:not(.is-mobile-landscape-90) .settings-foot .action-btn {
+    flex: 1 1 0;
+    min-height: 30px;
+  }
+
+  html:not(.is-mobile-landscape-90) .outliner-drawer {
+    top: calc(var(--topbar-h) + var(--safe-bar-top) + 4px);
+    bottom: calc(56px + var(--safe-bottom));
+  }
+
+  html:not(.is-mobile-landscape-90) .outliner-head {
+    padding: 6px 10px;
+  }
+
+  html:not(.is-mobile-landscape-90) .object-list {
+    padding: 6px;
+    gap: 2px;
+  }
+
+  html:not(.is-mobile-landscape-90) .object-item {
+    padding: 4px 7px 4px calc(7px + var(--tree-depth, 0) * 12px);
+  }
+}
