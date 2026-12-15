@@ -64,7 +64,7 @@
 }
 
 .studio-right-dock.is-overlay.is-collapsed {
-  transform: translateX(104%);
+  transform: translateX(100%);
   pointer-events: none;
   visibility: hidden;
   box-shadow: none;
@@ -737,14 +737,240 @@ html.is-layout-editor #btn-right-dock-edge {
 
 /* Deshacer / Rehacer en la barra del gizmo */
 #bottom-dock > #undo-redo-bar { position: static !important; display: flex; flex-direction: column; gap: 4px; inset: auto !important; height: auto !important; padding: 4px 0 0 !important; margin: 0; border: 0; border-top: 1px solid var(--border-strong); border-radius: 0; background: none; box-shadow: none; }
+#bottom-dock > .dock-undo-sep:not([hidden]) + #undo-redo-bar { border-top: 0; padding-top: 0 !important; }
 
-/* Menús Archivo y Agregar */
-#bm-menu { width: 220px; max-height: min(70%, calc(var(--app-vh, 100vh) * 0.75)); overflow-y: auto; padding: 4px; }
-#bm-menu[hidden] { display: none; }
-#bm-menu button { display: flex; justify-content: space-between; width: 100%; min-height: 34px; align-items: center; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 12px; text-align: left; flex-shrink: 0; }
-#bm-menu button:active { background: var(--accent-soft); }
-#bm-menu .bm-has-sub::after { content: '▸'; }
-#bm-menu .bm-sub { margin-left: 8px; border-left: 2px solid var(--border-strong); }
-#bm-menu .bm-sub[hidden] { display: none; }
-#bm-presets { display: flex; gap: 4px; margin: 6px 0; }
-#bm-presets button { flex: 1; min-height: 30px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--accent-soft); color: var(--text); font-size: 11px; }
+/* Menús Archivo y Agregar con estética Made3D y submenú lateral separado */
+.top-popover.bm-popover {
+  right: auto;
+  margin-inline: 0;
+  padding: 0;
+  overflow: hidden;
+  overflow: clip;
+  z-index: 56;
+}
+
+.top-popover.bm-popover[hidden] {
+  display: none;
+}
+
+.top-popover.bm-popover.bm-submenu {
+  z-index: 57;
+}
+
+.bm-submenu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+  flex-shrink: 0;
+}
+
+.bm-submenu-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+
+.bm-scroll {
+  padding: 6px;
+  gap: 0;
+}
+
+.bm-stack {
+  gap: 4px;
+}
+
+.bm-popover .menu-item-btn {
+  min-height: 36px;
+  padding: 6px 10px;
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.bm-popover .menu-item-btn:hover {
+  background: rgba(255, 255, 255, 0.085);
+  border-color: var(--border-strong);
+}
+
+.bm-popover .menu-item-btn.bm-has-sub .chev-icon {
+  opacity: 0.72;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.bm-popover .menu-item-btn.bm-has-sub.is-active .chev-icon {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.bm-divider {
+  margin: 4px 2px;
+}
+
+.bm-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+
+.bm-preset-btn {
+  flex: 1 1 0;
+  min-height: 30px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* ============================================================
+   HORIZONTAL MODE: LEFT GIZMO SECTION + VERTICAL-STYLE TIMELINE
+   + RIGHT PANEL COLLISION (vertical mode stays unchanged)
+   ============================================================ */
+.right-dock-edge-btn {
+  touch-action: none;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"]:not([hidden]):not(.is-dock-empty) {
+  position: absolute;
+  left: 0 !important;
+  right: auto !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  transform: none !important;
+  width: auto;
+  min-width: 82px;
+  max-width: min(146px, 28vw);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  justify-content: safe center;
+  gap: calc(4px * var(--le-bar-scale, 1));
+  padding: calc(10px * var(--le-bar-scale, 1)) 7px calc(10px + var(--safe-bottom)) calc(7px + var(--safe-left));
+  border-radius: 0;
+  border: none;
+  border-right: 1px solid var(--border-strong);
+  background: var(--panel);
+  backdrop-filter: blur(18px);
+  box-shadow: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  z-index: 33;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos="left"]::-webkit-scrollbar {
+  display: none;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos="left"] + .m3d-scrollbar-rail.is-x {
+  display: none !important;
+}
+
+@media (max-height: 480px) {
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos="left"]:not([hidden]):not(.is-dock-empty) {
+    gap: calc(3px * var(--le-bar-scale, 1));
+    padding-top: 6px;
+    padding-bottom: calc(6px + var(--safe-bottom));
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos="left"] [data-layout-id] {
+    height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
+    min-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
+    font-size: 11px;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos="left"] .undo-redo-bar.is-top-left .dock-btn {
+    height: calc(30px * var(--le-scale, 1));
+  }
+}
+
+/* Horizontal Timeline: vertical-mode appearance + edge-to-edge collision between left gizmo & right dock */
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap .anim-timeline,
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:has(#bottom-dock[data-dock-pos="left"]) .anim-timeline,
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(:has(#bottom-dock[data-dock-pos^="bottom"])) .anim-timeline {
+  left: var(--studio-left-section-w, 0px);
+  right: var(--studio-right-occupied-w, 0px);
+  bottom: 0;
+  top: auto;
+  width: auto;
+  max-width: none;
+  transform: none;
+  height: calc(var(--anim-tl-height, 148px) + var(--safe-bottom));
+  min-height: calc(110px + var(--safe-bottom));
+  max-height: calc(100% - 52px);
+  padding-bottom: var(--safe-bottom);
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  border-bottom: none;
+  border-top: 1px solid var(--border-strong);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.36);
+  transition: right 190ms cubic-bezier(0.22, 1, 0.36, 1), left 140ms ease;
+}
+
+html.is-studio-horizontal.is-right-dock-dragging:not(.is-layout-editor) .viewport-wrap .anim-timeline,
+html.is-studio-horizontal.is-right-dock-dragging:not(.is-layout-editor) .viewport-wrap .anim-tl-collapsed-bar {
+  transition: none !important;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .anim-tl-header {
+  gap: 6px;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .anim-tl-right {
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 4px;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .anim-tl-clip-label {
+  flex: 0 1 150px;
+  min-width: 0;
+}
+
+/* Collapsed timeline expand button stays clear of open right dock */
+html.is-studio-horizontal:not(.is-layout-editor) .anim-tl-collapsed-bar,
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:has(#bottom-dock) .anim-tl-collapsed-bar {
+  right: calc(8px + max(var(--safe-right), var(--studio-right-occupied-w, 0px))) !important;
+  transition: right 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Center floating readouts, XYZ input bar, & quick camera button in remaining viewport space */
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap.is-anim-mode .gizmo-xyz-panel {
+  left: calc(var(--studio-left-section-w, 0px) + (100% - var(--studio-left-section-w, 0px) - var(--studio-right-occupied-w, 0px)) * 0.5);
+  bottom: calc(var(--anim-tl-height, 148px) + var(--safe-bottom) + 10px);
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap.is-anim-mode .gizmo-readout {
+  left: calc(var(--studio-left-section-w, 0px) + (100% - var(--studio-left-section-w, 0px) - var(--studio-right-occupied-w, 0px)) * 0.5);
+  bottom: calc(var(--anim-tl-height, 148px) + var(--safe-bottom) + 12px);
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap.is-anim-mode.has-tl-collapsed .gizmo-xyz-panel {
+  bottom: calc(14px + var(--safe-bottom));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap.is-anim-mode.has-tl-collapsed .gizmo-readout {
+  bottom: calc(16px + var(--safe-bottom));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .view-camera-text-btn.is-pose {
+  left: calc(var(--studio-left-section-w, 0px) + (100% - var(--studio-left-section-w, 0px) - var(--studio-right-occupied-w, 0px)) * 0.5);
+}
+
+/* Keep submode left & right bars clear of horizontal left gizmo section & right dock */
+html.is-studio-horizontal:not(.is-layout-editor) .float-bar-left:not([data-le-bar-pos]),
+html.is-studio-horizontal:not(.is-layout-editor) .edit-sel-bar:not([data-le-bar-pos]),
+html.is-studio-horizontal:not(.is-layout-editor) .paint-top-left:not([data-le-bar-pos]),
+html.is-studio-horizontal:not(.is-layout-editor) .paint-uv-card:not([data-le-bar-pos]) {
+  left: calc(10px + max(var(--safe-left), var(--studio-left-section-w, 0px)));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .float-bar-right:not([data-le-bar-pos]) {
+  right: calc(10px + max(var(--safe-right), var(--studio-right-occupied-w, 0px)));
+}
+

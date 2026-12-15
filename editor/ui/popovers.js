@@ -1,5 +1,7 @@
 import { loadZipLoader } from '../../made3d.module.js';
+import { getVisibleViewportSize, isCssLandscape90 } from '../../src/core/viewportCoords.js';
 import { dom, setStatus } from '../dom.js';
+import { closeBlenderMenus } from './blenderMenus.js';
 import { viewport, sceneStore, cameraView, animState, sculpt, edit, rig, paint, shaderEditor } from '../store.js';
 import { history } from '../history.js';
 import { enterCameraView, addSceneCamera } from '../cameraView.js';
@@ -69,6 +71,7 @@ export function closeAllPopovers() {
     }
   }
   if (dom.popoverBackdrop) dom.popoverBackdrop.hidden = true;
+  closeBlenderMenus();
   closeWebOverlays();
 }
 
@@ -154,7 +157,20 @@ export function syncShapeModeLocks() {
   });
 }
 
+export function syncStudioOrientationClass() {
+  if (typeof document === 'undefined' || !document.documentElement) return false;
+  const win = typeof window !== 'undefined' ? window : null;
+  const vp = win ? getVisibleViewportSize(win, document) : { width: 1280, height: 720, isPortrait: false };
+  const w = vp.width > 0 ? vp.width : (win?.innerWidth || 1280);
+  const h = vp.height > 0 ? vp.height : (win?.innerHeight || 720);
+  const isHorizontal = Boolean(isCssLandscape90() || w > h);
+  document.documentElement.classList.toggle('is-studio-horizontal', isHorizontal);
+  document.documentElement.classList.toggle('is-studio-vertical', !isHorizontal);
+  return isHorizontal;
+}
+
 export function syncAppModeUI(mode = null) {
+  syncStudioOrientationClass();
   const requestedTimelineOpen = mode === 'animacion';
   const normalizedRequested = requestedTimelineOpen ? 'pose' : mode;
   const activeMode =

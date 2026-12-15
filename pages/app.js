@@ -112,7 +112,7 @@ import { initNativeLandscapeGuard } from '../editor/ui/mobileLandscape.js';
 import { initZoomGuard } from '../editor/ui/zoomGuard.js';
 import { ensureInitialStoragePrompt } from '../editor/ui/storagePrompt.js';
 import { initStudioTutorials } from '../editor/ui/tutorial.js';
-import { closeAllPopovers, syncAppModeUI } from '../editor/ui/popovers.js';
+import { closeAllPopovers, syncAppModeUI, syncStudioOrientationClass } from '../editor/ui/popovers.js';
 import { bindMyThingsUI, renderMyThingsList } from '../editor/ui/myThingsUI.js';
 import {
   applyLayoutConfigToDom,
@@ -126,7 +126,7 @@ import {
   initLayoutEditor,
 } from '../editor/ui/layoutEditor.js';
 import { ensureAllModePanels, ensureLazyPanel } from '../editor/ui/lazyPanels.js';
-import { initRightDock, syncRightDockState } from '../editor/ui/rightDock.js';
+import { initRightDock, syncRightDockState, syncStudioLayoutMetrics } from '../editor/ui/rightDock.js';
 import {
   bindAnimationUI,
   syncAnimationUI,
@@ -354,13 +354,16 @@ if (_layoutEditorMode) {
 }
 
 let lastAppliedStudioLayoutMode = '';
+let lastHorizontalOrientation = null;
 const syncSavedStudioLayout = () => {
+  lastHorizontalOrientation = syncStudioOrientationClass();
   if (_preload || _layoutEditorMode) return;
   const nextMode = getEffectiveStudioLayoutMode();
   lastAppliedStudioLayoutMode = nextMode;
   applyLayoutConfigToDom(readLayoutConfig(nextMode), document, {
     isLayoutEditor: false,
   });
+  queueMicrotask(() => syncStudioLayoutMetrics());
 };
 
 const handleCornerPromptChange = () => {
@@ -506,8 +509,10 @@ const resyncStudioOnReturn = (ev) => {
   if (!isFileImportOrPickerActive()) {
     syncStudioInitialPrompts();
   }
+  const nextHorizontal = syncStudioOrientationClass();
   const shouldUpdateLayout =
     Boolean(orientRes?.viewportChanged) ||
+    nextHorizontal !== lastHorizontalOrientation ||
     getEffectiveStudioLayoutMode() !== lastAppliedStudioLayoutMode ||
     isRecoverEvent ||
     ev?.type === 'made3d:orientationchange' ||
@@ -522,6 +527,7 @@ const resyncStudioOnReturn = (ev) => {
   if (shouldUpdateLayout) {
     syncSavedStudioLayout();
     syncRightDockState({ resize: true });
+    syncStudioLayoutMetrics({ scheduleRedraw: true });
     scheduleSettledResize();
   }
   if (ev && ev.persisted) {

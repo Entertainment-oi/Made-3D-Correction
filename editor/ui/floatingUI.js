@@ -95,44 +95,152 @@ function initDockTabs() {
   for (const b of rail.children) b.classList.toggle('is-active', b.dataset.key === 'object');
 }
 
-// Panel lateral: el agarradero de la orilla cambia el ancho; por debajo del mínimo lo mete.
-export function initDrawer(dock, close, setWidth) {
+// Panel lateral: el agarradero de la orilla cambia el ancho y desliza para abrir/cerrar,
+// ajustando en vivo la ocupación para que tope con la línea de tiempo.
+export function initDrawer(dock, close, setWidth, options = {}) {
   if (typeof document === 'undefined') return;
   initCameraFilters();
   initDockTabs();
   initBlenderMenus();
+
+  const {
+    open = null,
+    getStoredWidth = () => 304,
+    clampWidth = (w) => Math.max(240, Math.round(w)),
+    onLiveWidthChange = null,
+    onDragReveal = null,
+  } = options || {};
+
   const head = document.getElementById('right-dock-head');
   const hide = document.getElementById('btn-right-dock-collapse');
   if (head && hide) head.prepend(hide);
+
   const handle = document.getElementById('right-dock-resizer');
+  const edgeBtn = document.getElementById('btn-right-dock-edge');
   if (!dock?.style || !handle) return;
+
   const MIN = 240;
   let shift = 0;
   let start = null;
-  const slide = (v) => { shift = v; dock.style.setProperty('--dock-shift', `${v}px`); };
+  let edgeDrag = null;
+  let suppressEdgeClickUntil = 0;
+
+  const slide = (v) => {
+    shift = v;
+    dock.style.setProperty('--dock-shift', `${v}px`);
+  };
+
+  const setDraggingClass = (active) => {
+    document.documentElement?.classList?.toggle('is-right-dock-dragging', Boolean(active));
+  };
+
   handle.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    handle.setPointerCapture(e.pointerId);
-    start = { x: clientToViewportPoint(e).x, width: dock.offsetWidth - shift, wanted: dock.offsetWidth };
+    handle.setPointerCapture?.(e.pointerId);
+    const currentW = dock.offsetWidth || Number.parseFloat(dock.style.getPropertyValue('--right-dock-w')) || getStoredWidth();
+    start = {
+      pointerId: e.pointerId,
+      x: clientToViewportPoint(e).x,
+      width: currentW - shift,
+      wanted: currentW,
+    };
     dock.style.transition = 'none';
+    dock.classList.add('is-resizing');
+    setDraggingClass(true);
   });
+
   handle.addEventListener('pointermove', (e) => {
-    if (!start) return;
-    const wanted = start.width - (clientToViewportPoint(e).x - start.x);
-    start.wanted = Math.max(MIN, wanted);
-    dock.style.setProperty('--right-dock-w', `${start.wanted}px`);
-    slide(Math.max(0, Math.min(dock.offsetWidth, MIN - wanted)));
+    if (!start || e.pointerId !== start.pointerId) return;
+    const rawWanted = start.width - (clientToViewportPoint(e).x - start.x);
+    const effectiveW = rawWanted >= MIN ? clampWidth(rawWanted) : MIN;
+    start.wanted = effectiveW;
+    dock.style.setProperty('--right-dock-w', `${effectiveW}px`);
+    const nextShift = rawWanted < MIN ? Math.max(0, Math.min(effectiveW, MIN - rawWanted)) : 0;
+    slide(nextShift);
+    const visualW = Math.max(0, (dock.offsetWidth || effectiveW) - nextShift);
+    onLiveWidthChange?.(visualW);
   });
-  const end = () => {
-    if (!start) return;
-    setWidth?.(start.wanted);
+
+  const endResize = (e) => {
+    if (!start || e.pointerId !== start.pointerId) return;
+    const finalShift = shift;
+    const finalW = start.wanted;
+    const fullW = dock.offsetWidth || finalW;
     start = null;
+    dock.classList.remove('is-resizing');
     dock.style.transition = '';
-    if (shift > dock.offsetWidth * 0.55) {
-      slide(0);
-      close();
+    setDraggingClass(false);
+    slide(0);
+    if (finalShift > fullW * 0.48) {
+      setWidth?.(finalW, { skipSync: true });
+      close?.();
+    } else {
+      setWidth?.(finalW);
     }
   };
-  handle.addEventListener('pointerup', end);
-  handle.addEventListener('pointercancel', end);
+
+  handle.addEventListener('pointerup', endResize);
+  handle.addEventListener('pointercancel', endResize);
+
+  if (edgeBtn) {
+    edgeBtn.addEventListener('click', (e) => {
+      if (typeof performance !== 'undefined' && performance.now() < suppressEdgeClickUntil) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+
+    edgeBtn.addEventListener('pointerdown', (e) => {
+      const targetW = clampWidth(getStoredWidth());
+      edgeDrag = {
+        pointerId: e.pointerId,
+        startX: clientToViewportPoint(e).x,
+        moved: false,
+        targetW,
+      };
+      edgeBtn.setPointerCapture?.(e.pointerId);
+    });
+
+    edgeBtn.addEventListener('pointermove', (e) => {
+      if (!edgeDrag || e.pointerId !== edgeDrag.pointerId) return;
+      const dx = edgeDrag.startX - clientToViewportPoint(e).x;
+      if (!edgeDrag.moved && dx > 6) {
+        edgeDrag.moved = true;
+        setDraggingClass(true);
+        dock.style.transition = 'none';
+        dock.classList.remove('is-collapsed');
+        dock.setAttribute('aria-hidden', 'false');
+        dock.style.setProperty('--right-dock-w', `${edgeDrag.targetW}px`);
+        onDragReveal?.();
+      }
+      if (!edgeDrag.moved) return;
+      const exposed = Math.max(0, Math.min(edgeDrag.targetW, dx));
+      const nextShift = Math.max(0, edgeDrag.targetW - exposed);
+      slide(nextShift);
+      onLiveWidthChange?.(exposed);
+    });
+
+    const endEdgeDrag = (e) => {
+      if (!edgeDrag || e.pointerId !== edgeDrag.pointerId) return;
+      const dx = edgeDrag.startX - clientToViewportPoint(e).x;
+      const wasMoved = edgeDrag.moved;
+      const targetW = edgeDrag.targetW;
+      edgeDrag = null;
+      if (!wasMoved) return;
+      if (typeof performance !== 'undefined') {
+        suppressEdgeClickUntil = performance.now() + 260;
+      }
+      setDraggingClass(false);
+      dock.style.transition = '';
+      slide(0);
+      if (dx >= Math.min(72, targetW * 0.22)) {
+        open?.();
+      } else {
+        close?.();
+      }
+    };
+
+    edgeBtn.addEventListener('pointerup', endEdgeDrag);
+    edgeBtn.addEventListener('pointercancel', endEdgeDrag);
+  }
 }
