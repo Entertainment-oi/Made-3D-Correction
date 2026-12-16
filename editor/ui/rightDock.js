@@ -15,7 +15,7 @@ import { syncAllRanges } from './rangeControls.js';
 import { initDrawer } from './floatingUI.js';
 
 const STORAGE_KEY = 'made3d_right_dock_v1';
-const DEFAULT_WIDTH = 304;
+const DEFAULT_WIDTH = 274;
 const DEFAULT_SPLIT = 0.38;
 
 const dockState = {

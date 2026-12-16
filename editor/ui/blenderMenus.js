@@ -183,7 +183,17 @@ export function initBlenderMenus() {
   plus.setAttribute('aria-label', 'Agregar');
   plus.setAttribute('aria-expanded', 'false');
   plus.classList.remove('is-active');
-  plus.replaceChildren(Object.assign(document.createElement('span'), { textContent: 'Agregar' }));
+  const plusLabel = Object.assign(document.createElement('span'), { textContent: 'Agregar' });
+  const plusChev = file.querySelector('.chev-icon')?.cloneNode(true);
+  if (plusChev) {
+    plus.replaceChildren(plusLabel, plusChev);
+  } else {
+    plus.replaceChildren(plusLabel);
+    plus.insertAdjacentHTML(
+      'beforeend',
+      '<svg class="chev-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>'
+    );
+  }
   file.after(plus);
 
   const menu = Object.assign(document.createElement('section'), {
@@ -220,10 +230,13 @@ export function initBlenderMenus() {
   let openKey = null;
   let activeSubBtn = null;
   let activeTrigger = null;
+  let activeSubItemCount = 0;
 
   const closeSubmenu = () => {
     submenu.hidden = true;
+    submenu.classList.remove('is-grid');
     subStack.replaceChildren();
+    activeSubItemCount = 0;
     if (activeSubBtn) {
       activeSubBtn.classList.remove('is-active');
       activeSubBtn.setAttribute('aria-expanded', 'false');
@@ -248,11 +261,18 @@ export function initBlenderMenus() {
 
   _closeBlenderMenusFn = close;
 
+  const getMenuInsets = (insets) => ({
+    ...insets,
+    top: Math.max(Number(insets?.top || 0), Number(insets?.barTop || 0) + Number(insets?.topbarH || 42)),
+  });
+
   const positionMainMenu = (trigger) => {
     const { vp, insets, isRot90, innerWidth } = getViewportPlacementContext();
+    const menuInsets = getMenuInsets(insets);
     const anchorRect = rectToLogicalRect(trigger.getBoundingClientRect(), { isRot90, innerWidth });
-    const panelW = Math.min(232, Math.max(154, Math.round((vp.width || 360) * 0.46)));
-    const panelH = Math.min(400, Math.max(160, (vp.height || 640) - 96));
+    const panelW = Math.min(204, Math.max(142, Math.round((vp.width || 360) * 0.42)));
+    const availH = Math.max(120, (vp.height || 640) - menuInsets.top - (menuInsets.bottom || 0) - 16);
+    const panelH = Math.min(340, availH);
     const pos = computePopoverPosition({
       anchorLogicalRect: anchorRect,
       panelW,
@@ -260,24 +280,38 @@ export function initBlenderMenus() {
       viewportW: vp.width,
       viewportH: vp.height,
       margin: 8,
-      insets,
+      insets: menuInsets,
       preferSide: 'vertical',
     });
+    const clampedMaxH = Math.max(96, Math.min(pos.maxHeight, (vp.height || 640) - pos.top - (menuInsets.bottom || 0) - 8));
     menu.style.left = `${pos.left}px`;
     menu.style.top = `${pos.top}px`;
     menu.style.width = `${pos.width}px`;
-    menu.style.maxHeight = `${pos.maxHeight}px`;
+    menu.style.maxHeight = `${clampedMaxH}px`;
   };
 
-  const positionSubmenu = (parentBtn) => {
+  const positionSubmenu = (parentBtn, itemCount = activeSubItemCount) => {
     const { vp, insets, isRot90, innerWidth } = getViewportPlacementContext();
+    const menuInsets = getMenuInsets(insets);
     const menuRect = rectToLogicalRect(menu.getBoundingClientRect(), { isRot90, innerWidth });
     const btnRect = rectToLogicalRect(parentBtn.getBoundingClientRect(), { isRot90, innerWidth });
-    const subW = Math.min(236, Math.max(154, Math.round((vp.width || 360) * 0.48)));
+    const spaceRight = (vp.width || 640) - menuRect.right - (menuInsets.right || 0) - 14;
+    const spaceLeft = menuRect.left - (menuInsets.left || 0) - 14;
+    const availSideW = Math.max(spaceRight, spaceLeft);
+    const useGrid = itemCount >= 10 && availSideW >= 216;
+    submenu.classList.toggle('is-grid', useGrid);
+
+    const subW = useGrid
+      ? Math.min(286, Math.max(216, Math.floor(availSideW)))
+      : Math.min(206, Math.max(142, Math.round((vp.width || 360) * 0.44)));
+
+    const availH = Math.max(120, (vp.height || 640) - menuInsets.top - (menuInsets.bottom || 0) - 16);
+    const rows = useGrid ? Math.ceil(itemCount / 2) : Math.max(1, itemCount);
+    const estimatedH = Math.min(availH, rows * 32 + 42);
     const anchorRect = {
       left: menuRect.left,
       right: menuRect.right,
-      top: Math.max(menuRect.top, btnRect.top - 6),
+      top: Math.max(menuInsets.top + 8, Math.min(menuRect.top, btnRect.top - 4)),
       bottom: btnRect.bottom,
       width: menuRect.width,
       height: btnRect.height,
@@ -285,17 +319,18 @@ export function initBlenderMenus() {
     const pos = computePopoverPosition({
       anchorLogicalRect: anchorRect,
       panelW: subW,
-      panelH: Math.min(420, Math.max(160, (vp.height || 640) - 96)),
+      panelH: estimatedH,
       viewportW: vp.width,
       viewportH: vp.height,
       margin: 8,
-      insets,
+      insets: menuInsets,
       preferSide: 'horizontal',
     });
+    const clampedMaxH = Math.max(96, Math.min(pos.maxHeight, (vp.height || 640) - pos.top - (menuInsets.bottom || 0) - 8));
     submenu.style.left = `${pos.left}px`;
     submenu.style.top = `${pos.top}px`;
     submenu.style.width = `${pos.width}px`;
-    submenu.style.maxHeight = `${pos.maxHeight}px`;
+    submenu.style.maxHeight = `${clampedMaxH}px`;
   };
 
   const buildLeafButton = ([label, action, opts = null]) => {
@@ -321,13 +356,14 @@ export function initBlenderMenus() {
     }
     closeSubmenu();
     activeSubBtn = parentBtn;
+    activeSubItemCount = items.length;
     parentBtn.classList.add('is-active');
     parentBtn.setAttribute('aria-expanded', 'true');
     subTitle.textContent = label;
     subStack.replaceChildren(...items.map((entry) => buildLeafButton(entry)));
     submenu.hidden = false;
     subBody.scrollTop = 0;
-    positionSubmenu(parentBtn);
+    positionSubmenu(parentBtn, items.length);
   };
 
   const buildMainItems = (items) =>

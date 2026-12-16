@@ -44,6 +44,7 @@ import { renderObjectList } from '../outliner.js';
 import { syncGizmoXyzPanel } from '../gizmoPanel.js';
 import { syncRangeVisual } from '../rangeControls.js';
 import { syncViewportContextMenu } from '../viewportMenu.js';
+import { syncObjectVisibilityButton } from './parentSelector.js';
 import { readStudioPreferences, updateStudioPreferences } from '../studioPreferences.js';
 
 let _videoFormatsPopulated = false;
@@ -234,7 +235,7 @@ export function bindLightAndCameraControls() {
       assignExclusiveShadowCaster(l);
     }
     const casts = Boolean(lighting.shadowsEnabled && l.castShadow);
-    if (dom.objVisible) dom.objVisible.checked = isLightEnabled(l);
+    syncObjectVisibilityButton(l);
     if (dom.dirEnabled) dom.dirEnabled.checked = !lighting.neutralMode && isStageSunActive();
     if (dom.selLightShadows) dom.selLightShadows.checked = casts;
     if (dom.selLightShadowSoft) dom.selLightShadowSoft.disabled = !casts;
@@ -269,7 +270,7 @@ export function bindLightAndCameraControls() {
       if (!wasActive && lighting.shadowsEnabled && !hasAnyActiveShadowCaster()) {
         assignExclusiveShadowCaster(l);
       }
-      if (dom.objVisible) dom.objVisible.checked = true;
+      syncObjectVisibilityButton(l);
       if (dom.selLightEnabled) dom.selLightEnabled.checked = true;
       if (dom.dirEnabled) dom.dirEnabled.checked = !lighting.neutralMode && isStageSunActive();
       syncViewportContextMenu();

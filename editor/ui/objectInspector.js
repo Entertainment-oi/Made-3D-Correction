@@ -5,7 +5,11 @@ import { isLightEnabled } from '../sceneActions.js';
 import { syncViewCameraQuickBtn, syncAppModeUI, syncShapeModeLocks } from './popovers.js';
 import { syncGizmoXyzPanel } from './gizmoPanel.js';
 import { syncAllRanges, syncRangeVisual } from './rangeControls.js';
-import { syncParentSelectorUI, bindParentAndCommonControls } from './inspector/parentSelector.js';
+import {
+  syncParentSelectorUI,
+  syncObjectVisibilityButton,
+  bindParentAndCommonControls,
+} from './inspector/parentSelector.js';
 import {
   syncLightInspectorControls,
   syncCameraInspectorControls,
@@ -62,9 +66,7 @@ export function syncAnimatedInspectorValues() {
   const o = sceneStore.selected;
   if (!o) return;
 
-  if (dom.objVisible && document.activeElement !== dom.objVisible) {
-    dom.objVisible.checked = o.isLight ? isLightEnabled(o) : o.visible !== false;
-  }
+  syncObjectVisibilityButton(o);
   syncParentSelectorUI(o);
   if (dom.objCastShadow && document.activeElement !== dom.objCastShadow) {
     dom.objCastShadow.checked = o.hasShadowCaster();
@@ -131,6 +133,7 @@ export function syncSelectedUI() {
 
   if (dom.btnToolbarDelete) dom.btnToolbarDelete.disabled = !hasSelection;
   if (dom.btnDockDuplicate) dom.btnDockDuplicate.disabled = !canDup;
+  if (dom.btnObjVisible) dom.btnObjVisible.disabled = !hasSelection;
   if (dom.btnDeleteObj) dom.btnDeleteObj.disabled = !hasSelection;
   if (dom.btnDuplicateObj) dom.btnDuplicateObj.disabled = !canDup;
   if (dom.btnFocusObj) dom.btnFocusObj.disabled = !hasSelection;
@@ -227,7 +230,7 @@ export function syncSelectedUI() {
     switchObjectSubtab(_activeObjSub);
   }
 
-  if (dom.objVisible) dom.objVisible.checked = isLight ? isLightEnabled(o) : o.visible !== false;
+  syncObjectVisibilityButton(o);
 
   if (isAudio) {
     const am = o.userData.audioMedia;

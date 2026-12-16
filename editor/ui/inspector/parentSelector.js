@@ -30,6 +30,33 @@ import { syncViewportContextMenu } from '../viewportMenu.js';
 
 const _parentCandidateById = new Map();
 
+function makeObjEyeSvg(visible) {
+  return visible
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+}
+
+export function syncObjectVisibilityButton(o) {
+  const btn = dom.btnObjVisible;
+  if (!btn) return;
+  if (!o) {
+    btn.disabled = true;
+    btn.setAttribute('aria-pressed', 'true');
+    btn.classList.remove('is-hidden-state');
+    btn.title = 'Ocultar / Mostrar';
+    btn.setAttribute('aria-label', 'Ocultar o mostrar objeto');
+    btn.innerHTML = makeObjEyeSvg(true);
+    return;
+  }
+  const isVisible = o.isLight ? isLightEnabled(o) : o.visible !== false;
+  btn.disabled = false;
+  btn.setAttribute('aria-pressed', isVisible ? 'true' : 'false');
+  btn.classList.toggle('is-hidden-state', !isVisible);
+  btn.title = isVisible ? 'Ocultar' : 'Mostrar';
+  btn.setAttribute('aria-label', isVisible ? 'Ocultar objeto' : 'Mostrar objeto');
+  btn.innerHTML = makeObjEyeSvg(isVisible);
+}
+
 function isValidParentCandidate(node) {
   if (!node) return false;
   if (typeof node.isHelper === 'function' && node.isHelper()) return false;
@@ -129,12 +156,12 @@ export function bindParentAndCommonControls() {
     applyPivotPreset((o) => o.resetPivot(true), 'Pivote restablecido.')
   );
 
-  dom.objVisible?.addEventListener('change', (e) => {
+  dom.btnObjVisible?.addEventListener('click', () => {
     const o = sceneStore.selected;
     if (!o) return;
     if (o.isLight) {
       const wasEnabled = isLightEnabled(o);
-      const next = Boolean(e.target.checked);
+      const next = !wasEnabled;
       setLightVisibility(o, next);
       if (next && !wasEnabled && lighting.shadowsEnabled && !hasAnyActiveShadowCaster()) {
         assignExclusiveShadowCaster(o);
@@ -149,7 +176,7 @@ export function bindParentAndCommonControls() {
       syncShadowResolutionUI();
       syncViewportContextMenu();
     } else {
-      o.visible = e.target.checked;
+      o.visible = o.visible === false;
     }
     if (viewport.scene) {
       SkeletonHelper.invalidateScene(viewport.scene, {
@@ -157,6 +184,7 @@ export function bindParentAndCommonControls() {
         picker: viewport.picker,
       });
     }
+    syncObjectVisibilityButton(o);
     renderObjectList();
     recordAutoKeyframeIfNeeded([o], { properties: ['visible'] });
   });

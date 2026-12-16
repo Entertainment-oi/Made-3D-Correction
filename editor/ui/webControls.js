@@ -138,11 +138,12 @@ export function computePopoverPosition({
     }
     const h = Math.min(maxH, Number(panelH || 260));
     const top = Math.max(padTop, Math.min(safeVpH - h - padBottom, a.top));
+    const maxAvailH = Math.max(96, safeVpH - top - padBottom);
     return {
       left: Math.round(left),
       top: Math.round(top),
       width: Math.round(w),
-      maxHeight: Math.round(maxH),
+      maxHeight: Math.round(maxAvailH),
     };
   }
 

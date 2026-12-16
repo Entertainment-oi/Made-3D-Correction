@@ -319,7 +319,7 @@ const DOM_IDS = {
   objectEditor: 'object-editor',
   selectedName: 'selected-name',
   selectedType: 'selected-type',
-  objVisible: 'obj-visible',
+  btnObjVisible: 'btn-obj-visible',
   objParentRow: 'obj-parent-row',
   objParentSelect: 'obj-parent-select',
   btnObjUnparent: 'btn-obj-unparent',

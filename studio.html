@@ -1055,26 +1055,42 @@
 
                 <div id="object-editor" hidden>
                   <div class="obj-popover-head">
-                    <div>
+                    <div class="obj-head-identity">
                       <div id="selected-name" class="group-title">Objeto</div>
                       <span id="selected-type" class="meta-text">Mesh</span>
                     </div>
-                    <div class="obj-quick-btns">
-                      <button type="button" id="btn-focus-obj" class="mini-btn">Enfocar</button>
-                      <button type="button" id="btn-duplicate-obj" class="mini-btn">Duplicar</button>
-                      <button type="button" id="btn-delete-obj" class="mini-btn is-danger">Eliminar</button>
-                    </div>
-                  </div>
-
-                  <div class="obj-visibility-bar">
-                    <label class="check-row"><input type="checkbox" id="obj-visible" checked /> Visible en escena</label>
                   </div>
 
                   <div id="obj-parent-row" class="obj-parent-bar">
-                    <label class="field-label" for="obj-parent-select">Padre</label>
+                    <label class="field-label obj-parent-label" for="obj-parent-select">Padre</label>
                     <div class="obj-parent-controls">
-                      <select id="obj-parent-select" class="input-select obj-parent-select"></select>
-                      <button type="button" id="btn-obj-unparent" class="mini-btn" title="Sacar a la raíz de la escena">Sacar</button>
+                      <select id="obj-parent-select" class="input-select obj-parent-select" title="Carpeta o padre"></select>
+                      <button type="button" id="btn-obj-unparent" class="mini-btn obj-unparent-btn" title="Sacar a la raíz de la escena" aria-label="Sacar de padre">Sacar</button>
+                    </div>
+                    <div class="obj-quick-btns" role="group" aria-label="Acciones del objeto">
+                      <button type="button" id="btn-obj-visible" class="obj-action-icon-btn" title="Ocultar / Mostrar" aria-label="Ocultar o mostrar objeto" aria-pressed="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
+                          <circle cx="12" cy="12" r="3"/>
+                        </svg>
+                      </button>
+                      <button type="button" id="btn-focus-obj" class="obj-action-icon-btn" title="Enfocar" aria-label="Enfocar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="3"/>
+                          <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+                        </svg>
+                      </button>
+                      <button type="button" id="btn-duplicate-obj" class="obj-action-icon-btn" title="Copiar" aria-label="Copiar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="11" height="11" rx="2"/>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                        </svg>
+                      </button>
+                      <button type="button" id="btn-delete-obj" class="obj-action-icon-btn is-danger" title="Borrar" aria-label="Borrar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>
+                        </svg>
+                      </button>
                     </div>
                   </div>
 
