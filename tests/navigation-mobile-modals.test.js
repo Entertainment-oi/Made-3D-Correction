@@ -2924,3 +2924,95 @@ test('PWA projects hub boot stays decoupled from 3D serializer, denylists query 
   assert.equal(resOfflineFallback.status, 200, 'sw.js must serve cached HTML when fetch rejects/aborts');
 });
 
+test('viewport context menu fits inside horizontal mobile viewports with compact 2-column grid and safe clamping', async () => {
+  const animCss = readRoot('styles/animation-and-modals.css');
+  assert.match(animCss, /\.vp-context-menu\.is-compact-landscape:not\(\[hidden\]\)/);
+  assert.match(animCss, /@media \(max-height: 540px\) and \(orientation: landscape\)[\s\S]*?\.vp-context-menu:not\(\[hidden\]\)[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+
+  const env = installBrowserEnv({ innerWidth: 740, innerHeight: 340 });
+  const origCreateElement = env.documentObj.createElement;
+  env.documentObj.createElement = (tag) => {
+    const el = origCreateElement(tag);
+    if (String(tag).toLowerCase() === 'canvas') {
+      el.width = 0;
+      el.height = 0;
+      el.getContext = () => new Proxy({
+        fillStyle: '#000',
+        strokeStyle: '#000',
+        lineWidth: 1,
+        createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+      }, {
+        get(target, prop) {
+          if (prop in target) return target[prop];
+          return () => {};
+        },
+      });
+    }
+    return el;
+  };
+
+  let prevWrap;
+  let prevMenu;
+  let domRef = null;
+  try {
+    const { dom } = await import('../editor/dom.js');
+    const { openViewportContextMenu, closeViewportContextMenu } = await import('../editor/ui/viewportMenu.js');
+    domRef = dom;
+    prevWrap = dom.viewportWrap;
+    prevMenu = dom.viewportContextMenu;
+
+    const classes = new Set();
+    const mockMenu = {
+      hidden: true,
+      style: {},
+      get offsetWidth() {
+        return classes.has('is-compact-landscape') ? 316 : 236;
+      },
+      get offsetHeight() {
+        return classes.has('is-compact-landscape') ? 168 : 318;
+      },
+      classList: {
+        toggle(name, force) {
+          if (force) classes.add(name);
+          else classes.delete(name);
+        },
+        contains(name) {
+          return classes.has(name);
+        },
+      },
+      setAttribute() {},
+    };
+    const mockWrap = {
+      clientWidth: 740,
+      clientHeight: 280,
+      getBoundingClientRect() {
+        return { left: 0, top: 44, width: 740, height: 280 };
+      },
+    };
+
+    dom.viewportWrap = mockWrap;
+    dom.viewportContextMenu = mockMenu;
+
+    // Open near the bottom-right corner on a compact landscape screen
+    openViewportContextMenu(720, 310);
+
+    assert.equal(mockMenu.hidden, false);
+    assert.equal(classes.has('is-compact-landscape'), true);
+    assert.equal(mockMenu.style.maxHeight, '264px');
+    const left = parseInt(mockMenu.style.left, 10);
+    const top = parseInt(mockMenu.style.top, 10);
+    assert.ok(left >= 8 && left + 316 <= 740 - 8, `left=${left} must fit within 740px width`);
+    assert.ok(top >= 8 && top + 168 <= 280 - 8, `top=${top} must fit within 280px height`);
+
+    closeViewportContextMenu();
+    assert.equal(mockMenu.hidden, true);
+  } finally {
+    if (domRef) {
+      domRef.viewportWrap = prevWrap;
+      domRef.viewportContextMenu = prevMenu;
+    }
+    env.restore();
+  }
+});
+
+

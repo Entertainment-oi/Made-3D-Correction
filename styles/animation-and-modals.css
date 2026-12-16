@@ -574,6 +574,10 @@
   position: absolute;
   z-index: 62;
   width: 236px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   border-radius: var(--radius-md);
   background: var(--panel-solid);
@@ -671,6 +675,116 @@
 .vp-ctx-btn.is-active .vp-ctx-badge {
   background: var(--accent-soft);
   color: var(--accent-ink);
+}
+
+.vp-context-menu.is-compact-landscape:not([hidden]),
+html.is-mobile-landscape-90 .vp-context-menu:not([hidden]) {
+  width: min(316px, calc(100% - 16px));
+  padding: 5px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.vp-context-menu.is-compact-landscape .vp-ctx-head,
+html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-head {
+  grid-column: 1 / -1;
+  padding: 2px 6px 4px;
+  margin-bottom: 1px;
+}
+
+.vp-context-menu.is-compact-landscape #btn-ctx-neutral,
+html.is-mobile-landscape-90 .vp-context-menu #btn-ctx-neutral {
+  grid-column: 1 / -1;
+  padding: 5px 7px;
+}
+
+.vp-context-menu.is-compact-landscape .vp-ctx-divider,
+html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-divider {
+  grid-column: 1 / -1;
+  margin: 1px 2px;
+}
+
+.vp-context-menu.is-compact-landscape .vp-ctx-btn,
+html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-btn {
+  min-width: 0;
+  padding: 5px 7px;
+  gap: 5px;
+  min-height: 28px;
+}
+
+.vp-context-menu.is-compact-landscape .vp-ctx-label,
+html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-label {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vp-context-menu.is-compact-landscape .vp-ctx-sub,
+html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-sub {
+  font-size: 9.5px;
+  line-height: 1.15;
+}
+
+.vp-context-menu.is-compact-landscape .vp-ctx-badge,
+html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
+  padding: 1px 5px;
+  font-size: 9.5px;
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .vp-context-menu:not([hidden]) {
+    width: min(316px, calc(100% - 16px));
+    padding: 5px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .vp-context-menu .vp-ctx-head {
+    grid-column: 1 / -1;
+    padding: 2px 6px 4px;
+    margin-bottom: 1px;
+  }
+
+  .vp-context-menu #btn-ctx-neutral {
+    grid-column: 1 / -1;
+    padding: 5px 7px;
+  }
+
+  .vp-context-menu .vp-ctx-divider {
+    grid-column: 1 / -1;
+    margin: 1px 2px;
+  }
+
+  .vp-context-menu .vp-ctx-btn {
+    min-width: 0;
+    padding: 5px 7px;
+    gap: 5px;
+    min-height: 28px;
+  }
+
+  .vp-context-menu .vp-ctx-label {
+    min-width: 0;
+    font-size: 11px;
+    line-height: 1.15;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .vp-context-menu .vp-ctx-sub {
+    font-size: 9.5px;
+    line-height: 1.15;
+  }
+
+  .vp-context-menu .vp-ctx-badge {
+    padding: 1px 5px;
+    font-size: 9.5px;
+  }
 }
 
 /* ============================================================

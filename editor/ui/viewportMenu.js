@@ -44,6 +44,54 @@ export function closeViewportContextMenu() {
   }
 }
 
+let _lastMenuAnchor = null;
+
+function positionViewportContextMenu(clientX, clientY) {
+  const menu = dom.viewportContextMenu;
+  const wrap = dom.viewportWrap;
+  if (!menu || !wrap) return;
+
+  const wrapW = wrap.clientWidth || 320;
+  const wrapH = wrap.clientHeight || 240;
+  const [lx, ly] = clientToLocalPoint(wrap, { clientX, clientY }, wrapW, wrapH);
+
+  const safe = getLogicalSafeAreaInsets();
+  const pad = 8;
+  const minX = pad + safe.left;
+  const minY = pad;
+  const availW = Math.max(180, Math.floor(wrapW - minX - pad - safe.right));
+  const availH = Math.max(120, Math.floor(wrapH - minY - pad - safe.bottom));
+
+  const isCompactLandscape = (wrapW > wrapH && wrapH <= 500) || (wrapH < 340 && wrapW >= 340);
+  menu.classList?.toggle?.('is-compact-landscape', isCompactLandscape);
+  menu.style.maxWidth = `${availW}px`;
+  menu.style.maxHeight = `${availH}px`;
+
+  menu.hidden = false;
+  const menuW = Math.min(availW, menu.offsetWidth || (isCompactLandscape ? 316 : 236));
+  const menuH = Math.min(availH, menu.offsetHeight || (isCompactLandscape ? 170 : 240));
+  const maxX = Math.max(minX, wrapW - menuW - pad - safe.right);
+  const maxY = Math.max(minY, wrapH - menuH - pad - safe.bottom);
+
+  const left = Math.min(Math.max(minX, Math.round(lx - menuW * 0.5)), maxX);
+  const spaceAbove = ly - minY - 10;
+  const spaceBelow = (wrapH - pad - safe.bottom) - (ly + 10);
+  let rawTop;
+  if (spaceAbove >= menuH && (spaceAbove >= spaceBelow || ly > wrapH * 0.5)) {
+    rawTop = ly - menuH - 10;
+  } else if (spaceBelow >= menuH) {
+    rawTop = ly + 10;
+  } else if (spaceAbove > spaceBelow) {
+    rawTop = ly - menuH - 10;
+  } else {
+    rawTop = ly + 10;
+  }
+  const top = Math.min(Math.max(minY, Math.round(rawTop)), maxY);
+
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+}
+
 export function openViewportContextMenu(clientX, clientY) {
   const menu = dom.viewportContextMenu;
   const wrap = dom.viewportWrap;
@@ -51,28 +99,8 @@ export function openViewportContextMenu(clientX, clientY) {
 
   closeAllPopovers();
   syncViewportContextMenu();
-
-  menu.hidden = false;
-  const wrapW = wrap.clientWidth || 320;
-  const wrapH = wrap.clientHeight || 240;
-  const [lx, ly] = clientToLocalPoint(wrap, { clientX, clientY }, wrapW, wrapH);
-
-  const menuW = menu.offsetWidth || 228;
-  const menuH = menu.offsetHeight || 240;
-  const safe = getLogicalSafeAreaInsets();
-  const pad = 10;
-  const minX = pad + safe.left;
-  const maxX = Math.max(minX, wrapW - menuW - pad - safe.right);
-  const minY = pad;
-  const maxY = Math.max(minY, wrapH - menuH - pad - safe.bottom);
-
-  const left = Math.min(Math.max(minX, Math.round(lx - menuW * 0.5)), maxX);
-  const preferAbove = ly > menuH + 24;
-  const rawTop = preferAbove ? ly - menuH - 12 : ly + 12;
-  const top = Math.min(Math.max(minY, Math.round(rawTop)), maxY);
-
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
+  _lastMenuAnchor = { clientX, clientY };
+  positionViewportContextMenu(clientX, clientY);
 }
 
 export function bindViewportContextMenu() {
@@ -217,6 +245,12 @@ export function bindViewportContextMenu() {
       closeViewportContextMenu();
     }
   });
+
+  window.addEventListener('resize', () => {
+    if (!menu.hidden && _lastMenuAnchor) {
+      positionViewportContextMenu(_lastMenuAnchor.clientX, _lastMenuAnchor.clientY);
+    }
+  }, { passive: true });
 
   dom.btnCtxNeutral?.addEventListener('click', () => {
     setNeutralLightingMode(!lighting.neutralMode);
