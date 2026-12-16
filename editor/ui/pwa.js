@@ -8,6 +8,9 @@ let _iosModalEl = null;
 let _styleInjected = false;
 let _lastWindowBlurOrHideAt = 0;
 let _lastGestureLandscapeTryAt = 0;
+// Estado al pasar la app a segundo plano: si estaba en horizontal / pantalla completa,
+// al volver se restaura aunque el sistema haya soltado el bloqueo de orientación.
+let _resumeRestore = { pending: false, wasFs: false, wasLandscape: false };
 let _hasUserInteracted = false;
 
 function injectPWAStyles() {
@@ -342,6 +345,7 @@ export async function exitImmersiveFullscreen() {
     (typeof window !== 'undefined' ? window : null);
   const targetDoc = getShellHostDocument(typeof window !== 'undefined' ? window : null) || document;
   writeSessionFullscreenFlag(false);
+  _resumeRestore = { pending: false, wasFs: false, wasLandscape: false };
   _programmaticFullscreenExit = true;
   try {
     if (targetDoc?.fullscreenElement && typeof targetDoc.exitFullscreen === 'function') {
@@ -460,6 +464,26 @@ function bindAndroidImmersiveFullscreen() {
     _lastWindowBlurOrHideAt = Date.now();
   };
 
+  // Solo al ocultarse de verdad (segundo plano): recordar si estaba en horizontal / pantalla completa.
+  const rememberStateBeforeBackground = () => {
+    try {
+      const activeDoc = getShellHostDocument(window) || document;
+      const activeWin = getShellHostWindow(window) || window;
+      const fs = Boolean(activeDoc?.fullscreenElement || isNativeDisplayFullscreen(activeWin));
+      const vp = getVisibleViewportSize(activeWin, activeDoc);
+      const landscape = Boolean(
+        vp.width > 0 && vp.height > 0 ? !vp.isPortrait : isMobileLandscapeStored()
+      );
+      if (fs || landscape || isMobileLandscapeStored()) {
+        _resumeRestore = {
+          pending: true,
+          wasFs: _resumeRestore.wasFs || fs,
+          wasLandscape: _resumeRestore.wasLandscape || landscape || isMobileLandscapeStored(),
+        };
+      }
+    } catch (_) {}
+  };
+
   const dispatchViewportRecover = (detail) => {
     try {
       window.dispatchEvent(
@@ -476,6 +500,7 @@ function bindAndroidImmersiveFullscreen() {
     const isFs = Boolean(activeDoc?.fullscreenElement || isNativeDisplayFullscreen(activeWin));
     if (isFs) {
       _userExitedFullscreenThisSession = false;
+      _resumeRestore.wasFs = false;
       if (readDisplayModePreference() === 'fullscreen') {
         writeSessionFullscreenFlag(true);
       }
@@ -495,6 +520,7 @@ function bindAndroidImmersiveFullscreen() {
         return;
       }
       const droppedBySystemOverlay =
+        _resumeRestore.pending ||
         document.visibilityState !== 'visible' ||
         Date.now() - _lastWindowBlurOrHideAt < 2500;
       if (droppedBySystemOverlay && readDisplayModePreference() === 'fullscreen') {
@@ -520,6 +546,19 @@ function bindAndroidImmersiveFullscreen() {
     ) {
       _userExitedFullscreenThisSession = false;
     }
+    if (_resumeRestore.pending && !isFileImportOrPickerActive()) {
+      // Volvimos del segundo plano: la caída de pantalla completa/orientación fue del sistema, no del usuario.
+      _userExitedFullscreenThisSession = false;
+      if (!_isIOS && (_resumeRestore.wasLandscape || isMobileLandscapeStored())) {
+        for (const delay of [0, 250, 800, 1800]) {
+          setTimeout(() => {
+            if (document.visibilityState !== 'visible') return;
+            const vp = getVisibleViewportSize(getShellHostWindow(window) || window, getShellHostDocument(window) || document);
+            if (!vp.width || !vp.height || vp.isPortrait) void tryLockNativeLandscape({ force: true });
+          }, delay);
+        }
+      }
+    }
     if (!_isIOS && isMobileLandscapeStored()) {
       void tryLockNativeLandscape();
     }
@@ -543,10 +582,12 @@ function bindAndroidImmersiveFullscreen() {
     d?.addEventListener?.('fullscreenchange', onFullscreenChange);
   }
   window.addEventListener('blur', onWindowInterrupted);
+  window.addEventListener('pagehide', rememberStateBeforeBackground);
   window.addEventListener('focus', onWindowResumeFromSystemUI);
   window.addEventListener('pageshow', onWindowResumeFromSystemUI);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
+      rememberStateBeforeBackground();
       onWindowInterrupted();
     } else if (document.visibilityState === 'visible') {
       onWindowResumeFromSystemUI();
@@ -567,7 +608,11 @@ function bindAndroidImmersiveFullscreen() {
     const activeWin = getShellHostWindow(window) || window;
     const wantsLandscape = !_isIOS && isMobileLandscapeStored();
     const alreadyFs = Boolean(activeDoc?.fullscreenElement || isNativeDisplayFullscreen(activeWin));
+    const restoring = _resumeRestore.pending && !isTogglingDisplayMode;
+    if (restoring) _userExitedFullscreenThisSession = false;
+    const restoreFs = restoring && _resumeRestore.wasFs && !alreadyFs && isFullscreenSupported(window, document);
     const wantsFs =
+      restoreFs ||
       readDisplayModePreference() === 'fullscreen' &&
       !_userExitedFullscreenThisSession &&
       !isTogglingDisplayMode &&
@@ -589,14 +634,25 @@ function bindAndroidImmersiveFullscreen() {
       if (wantsLandscape && (!vp.width || !vp.height || vp.isPortrait)) {
         _lastGestureLandscapeTryAt = Date.now();
       }
-      void requestImmersiveFullscreen().then((entered) => {
-        if (!entered) {
+      void requestImmersiveFullscreen({ force: restoreFs }).then((entered) => {
+        if (entered) {
+          const vp2 = getVisibleViewportSize(activeWin, activeDoc);
+          if (wantsLandscape || _resumeRestore.wasLandscape) {
+            if (!vp2.width || !vp2.height || vp2.isPortrait) void tryLockNativeLandscape({ force: true });
+          }
+          _resumeRestore = { pending: false, wasFs: false, wasLandscape: false };
+        } else {
           tryLockIfPortrait();
         }
       });
       return;
     }
 
+    if (restoring && _resumeRestore.wasLandscape && !_isIOS) {
+      void tryLockNativeLandscape({ force: true }).then((ok) => {
+        if (ok) _resumeRestore = { pending: false, wasFs: false, wasLandscape: false };
+      });
+    }
     tryLockIfPortrait();
   };
 
