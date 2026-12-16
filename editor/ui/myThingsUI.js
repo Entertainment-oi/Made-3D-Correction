@@ -110,7 +110,7 @@ async function confirmSaveMyThingModal() {
     closeSaveMyThingModal();
     await renderMyThingsList();
     if (saved) {
-      setStatus(`"${saved.name}" guardado en Escena › Mis Cosas.`);
+      setStatus(`"${saved.name}" guardado en Agregar › Mis cosas.`);
     } else {
       setStatus('No se pudo guardar el elemento en Mis Cosas.', true);
     }
@@ -131,7 +131,7 @@ export async function saveTextureDirectlyToMyThings(tex) {
     });
     await renderMyThingsList();
     if (saved) {
-      setStatus(`Textura "${saved.name}" guardada en Escena › Mis Cosas.`);
+      setStatus(`Textura "${saved.name}" guardada en Agregar › Mis cosas.`);
     }
     return saved;
   } catch (err) {
@@ -183,7 +183,7 @@ function beginDragFromMyThingCard(item, cardEl, pointerId, startX, startY) {
     const hitEl = typeof document.elementFromPoint === 'function'
       ? document.elementFromPoint(ev.clientX, ev.clientY)
       : null;
-    const overSceneMenu = Boolean(hitEl?.closest?.('#menu-scene'));
+    const overSceneMenu = Boolean(hitEl?.closest?.('#bm-menu, #bm-submenu'));
     updateFloatingDragGhost(ev.clientX, ev.clientY, {
       hintText: overSceneMenu ? 'Arrastra al visor 3D' : 'Suelta para agregar a la escena',
       hintTone: overSceneMenu ? '' : 'scene',
@@ -196,7 +196,7 @@ function beginDragFromMyThingCard(item, cardEl, pointerId, startX, startY) {
     const hitEl = typeof document.elementFromPoint === 'function'
       ? document.elementFromPoint(ev.clientX, ev.clientY)
       : null;
-    const overSceneMenu = Boolean(hitEl?.closest?.('#menu-scene'));
+    const overSceneMenu = Boolean(hitEl?.closest?.('#bm-menu, #bm-submenu'));
     cleanup();
     if (!wasDragging || overSceneMenu) return;
     closeAllPopovers();
@@ -216,16 +216,23 @@ function beginDragFromMyThingCard(item, cardEl, pointerId, startX, startY) {
   window.addEventListener('pointercancel', onCancel, true);
 }
 
+// Contenedor de las tarjetas: vive dentro del panel "Mis cosas" del menú Agregar.
+function getMyThingsContainer() {
+  return typeof document !== 'undefined' ? document.getElementById('bm-mythings-list') : null;
+}
+
 export async function renderMyThingsList() {
-  if (!dom.sceneMyThingsList) return;
+  if (!getMyThingsContainer()) return;
   const items = await listMyThings();
-  dom.sceneMyThingsList.innerHTML = '';
+  const container = getMyThingsContainer();
+  if (!container) return; // el panel se cerró mientras cargaba
+  container.innerHTML = '';
 
   if (!items.length) {
     const empty = document.createElement('div');
     empty.className = 'mythings-empty';
     empty.textContent = 'Aún no tienes elementos guardados en Mis Cosas.';
-    dom.sceneMyThingsList.appendChild(empty);
+    container.appendChild(empty);
     return;
   }
 
@@ -359,7 +366,7 @@ export async function renderMyThingsList() {
 
     actions.append(btnUse, btnRen, btnDel);
     card.append(thumbWrap, nameEl, summaryEl, actions);
-    dom.sceneMyThingsList.appendChild(card);
+    container.appendChild(card);
   }
 }
 
@@ -390,24 +397,22 @@ function bindSaveMyThingModalDom() {
   });
 }
 
+// Sincroniza con la carpeta del dispositivo y repinta si entraron elementos nuevos.
+export async function refreshMyThingsFromDevice() {
+  try {
+    const res = await hydrateMyThingsFromDeviceFolder();
+    if (res?.imported > 0) await renderMyThingsList();
+  } catch {
+    /* sin carpeta del dispositivo: se ignora */
+  }
+}
+
 export function bindMyThingsUI() {
   if (_bound) return;
   _bound = true;
 
   registerLazyPanelBinder('saveMyThingModal', bindSaveMyThingModalDom);
   bindSaveMyThingModalDom();
-
-  const refreshFromDeviceFolder = () => {
-    void hydrateMyThingsFromDeviceFolder()
-      .then((res) => {
-        if (res?.imported > 0) return renderMyThingsList();
-        return null;
-      })
-      .catch(() => {});
-  };
-
-  dom.btnNavScene?.addEventListener('click', refreshFromDeviceFolder);
-  dom.sceneMyThingsTab?.addEventListener('click', refreshFromDeviceFolder);
 
   void hydrateMyThingsFromDeviceFolder()
     .catch(() => null)

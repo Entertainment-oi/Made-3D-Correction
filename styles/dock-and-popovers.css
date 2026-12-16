@@ -297,39 +297,6 @@ html.is-mobile-landscape-90 .top-popover.popover-mode .menu-stack {
   right: calc(12px + var(--safe-right));
 }
 
-.popover-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.popover-tabs.popover-tabs-3 {
-  grid-template-columns: repeat(3, 1fr);
-}
-
-.subtab-btn {
-  height: 30px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-dim);
-  transition: background 140ms ease, color 140ms ease;
-}
-
-.subtab-btn:hover {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.subtab-btn.is-active {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  border: 1px solid var(--accent-border);
-}
-
 .popover-subtabs {
   display: flex;
   gap: 4px;
@@ -406,10 +373,6 @@ html.is-mobile-landscape-90 .top-popover.popover-mode .menu-stack {
 .popover-body::-webkit-scrollbar-thumb:hover,
 .popover-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.42);
-}
-
-#scene-sec-malla .popover-subtabs {
-  padding: 0 0 8px;
 }
 
 .menu-stack {
@@ -494,24 +457,10 @@ html.is-mobile-landscape-90 .top-popover.popover-mode .menu-stack {
   flex-shrink: 0;
 }
 
-.nested-submenu {
-  padding: 10px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .action-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 6px;
-}
-
-.action-grid-3 {
-  grid-template-columns: repeat(3, 1fr);
 }
 
 .action-btn {
@@ -545,10 +494,6 @@ html.is-mobile-landscape-90 .top-popover.popover-mode .menu-stack {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   color: var(--accent-ink);
-}
-
-.action-btn.is-span2 {
-  grid-column: span 2;
 }
 
 .action-btn:disabled {
@@ -1491,7 +1436,7 @@ input[type="range"]:disabled {
 }
 
 /* ============================================================
-   VISUAL LIFT & DRAG GHOST + ESCENA "MIS COSAS" DROP TARGETS
+   VISUAL LIFT & DRAG GHOST + BOTÓN AGREGAR "MIS COSAS" DROP TARGETS
    ============================================================ */
 .top-menu-btn.is-scene-drop-ready {
   border-color: var(--accent-border);
@@ -1672,33 +1617,8 @@ input[type="range"]:disabled {
 }
 
 /* ============================================================
-   MIS COSAS (ESCENA)
+   MIS COSAS (MENÚ AGREGAR)
    ============================================================ */
-.mythings-drop-hint {
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px dashed var(--border-strong);
-  background: rgba(255, 255, 255, 0.03);
-  font-size: 11px;
-  line-height: 1.38;
-  color: var(--text-dim);
-  text-align: center;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.mythings-drop-hint.is-scene-drop-ready {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-.mythings-drop-hint.is-drop-target {
-  border-style: solid;
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
-}
-
 .mythings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

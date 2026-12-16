@@ -5,12 +5,12 @@ import {
   isCssLandscape90,
 } from '../../src/core/viewportCoords.js';
 import { dom } from '../dom.js';
-import { openPopover, closeAllPopovers } from './popovers.js';
+import { closeAllPopovers, addSceneItem, loadDemoScene } from './popovers.js';
 import { computePopoverPosition, rectToLogicalRect } from './webControls.js';
 
 const $ = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const tap = (selector) => () => document.querySelector(selector)?.click();
-const add = (label, kind) => [label, tap(`[data-add="${kind}"]`)];
+const add = (label, kind) => [label, () => addSceneItem(kind)];
 
 const CHEV_SVG =
   '<svg class="chev-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' +
@@ -115,14 +115,7 @@ const MENUS = {
       ],
     ],
     '---',
-    [
-      'Mis cosas',
-      () => {
-        openPopover('menu-scene', false);
-        document.querySelector('[data-scene-sec="mis-cosas"]')?.click();
-      },
-    ],
-    ['Escena demo', tap('#btn-load-demo-scene'), { accent: true }],
+    ['Escena demo', () => void loadDemoScene(), { accent: true }],
   ],
   add: [
     [
@@ -161,6 +154,9 @@ const MENUS = {
       ],
     ],
     ['Efectos', [add('Partículas', 'particles')]],
+    '---',
+    // Panel con las tarjetas guardadas (reemplaza a la antigua ventana "Escena › Mis Cosas").
+    ['Mis cosas', [], { panel: 'mythings' }],
   ],
 };
 
@@ -174,7 +170,7 @@ function getViewportPlacementContext() {
 
 export function initBlenderMenus() {
   const file = $('btn-nav-scene');
-  const host = $('menu-scene')?.parentElement;
+  const host = ($('menu-mode') || $('menu-settings'))?.parentElement || file?.parentElement;
   if (!file || !host || typeof document === 'undefined' || !document.addEventListener || $('bm-menu')) return;
 
   const plus = file.cloneNode(true);
@@ -231,12 +227,14 @@ export function initBlenderMenus() {
   let activeSubBtn = null;
   let activeTrigger = null;
   let activeSubItemCount = 0;
+  let activeSubPanel = false;
 
   const closeSubmenu = () => {
     submenu.hidden = true;
-    submenu.classList.remove('is-grid');
+    submenu.classList.remove('is-grid', 'is-panel');
     subStack.replaceChildren();
     activeSubItemCount = 0;
+    activeSubPanel = false;
     if (activeSubBtn) {
       activeSubBtn.classList.remove('is-active');
       activeSubBtn.setAttribute('aria-expanded', 'false');
@@ -298,12 +296,15 @@ export function initBlenderMenus() {
     const spaceRight = (vp.width || 640) - menuRect.right - (menuInsets.right || 0) - 14;
     const spaceLeft = menuRect.left - (menuInsets.left || 0) - 14;
     const availSideW = Math.max(spaceRight, spaceLeft);
-    const useGrid = itemCount >= 10 && availSideW >= 216;
+    const useGrid = !activeSubPanel && itemCount >= 10 && availSideW >= 216;
     submenu.classList.toggle('is-grid', useGrid);
+    submenu.classList.toggle('is-panel', activeSubPanel);
 
-    const subW = useGrid
-      ? Math.min(286, Math.max(216, Math.floor(availSideW)))
-      : Math.min(206, Math.max(142, Math.round((vp.width || 360) * 0.44)));
+    const subW = activeSubPanel
+      ? Math.min(264, Math.max(200, Math.round((vp.width || 360) * 0.6)))
+      : useGrid
+        ? Math.min(286, Math.max(216, Math.floor(availSideW)))
+        : Math.min(206, Math.max(142, Math.round((vp.width || 360) * 0.44)));
 
     const availH = Math.max(120, (vp.height || 640) - menuInsets.top - (menuInsets.bottom || 0) - 16);
     const rows = useGrid ? Math.ceil(itemCount / 2) : Math.max(1, itemCount);
@@ -349,21 +350,39 @@ export function initBlenderMenus() {
     return b;
   };
 
-  const openSubmenuFor = (label, items, parentBtn) => {
+  const buildMyThingsPanel = () => {
+    const grid = Object.assign(document.createElement('div'), {
+      id: 'bm-mythings-list',
+      className: 'mythings-grid bm-mythings-grid',
+    });
+    // Carga las tarjetas guardadas y sincroniza con la carpeta del dispositivo.
+    void import('./myThingsUI.js').then(async (mod) => {
+      await mod.renderMyThingsList();
+      await mod.refreshMyThingsFromDevice();
+    });
+    return grid;
+  };
+
+  const openSubmenuFor = (label, items, parentBtn, opts = null) => {
     if (activeSubBtn === parentBtn && !submenu.hidden) {
       closeSubmenu();
       return;
     }
     closeSubmenu();
     activeSubBtn = parentBtn;
-    activeSubItemCount = items.length;
+    activeSubPanel = opts?.panel === 'mythings';
+    activeSubItemCount = activeSubPanel ? 8 : items.length;
     parentBtn.classList.add('is-active');
     parentBtn.setAttribute('aria-expanded', 'true');
     subTitle.textContent = label;
-    subStack.replaceChildren(...items.map((entry) => buildLeafButton(entry)));
+    if (activeSubPanel) {
+      subStack.replaceChildren(buildMyThingsPanel());
+    } else {
+      subStack.replaceChildren(...items.map((entry) => buildLeafButton(entry)));
+    }
     submenu.hidden = false;
     subBody.scrollTop = 0;
-    positionSubmenu(parentBtn, items.length);
+    positionSubmenu(parentBtn, activeSubItemCount);
   };
 
   const buildMainItems = (items) =>
@@ -385,7 +404,7 @@ export function initBlenderMenus() {
       span.textContent = label;
       b.append(span);
       b.insertAdjacentHTML('beforeend', CHEV_SVG);
-      b.onclick = () => openSubmenuFor(label, action, b);
+      b.onclick = () => openSubmenuFor(label, action, b, opts);
       return b;
     });
 

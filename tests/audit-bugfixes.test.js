@@ -848,7 +848,9 @@ test('Modos Pose/Modelar renombrados a General/Esculpido, Animación unificada e
   assert.equal(/id="menu-mode"[\s\S]*?data-app-mode="animacion"/.test(studioHtml), false);
   assert.match(studioHtml, /id="bottom-dock"[^>]*data-dock-pos="left"/);
   assert.match(studioHtml, /id="studio-right-dock"[\s\S]*id="menu-outliner"[\s\S]*id="right-dock-splitter"[\s\S]*id="menu-object"/);
-  assert.match(html, /id="btn-tl-autokey"/);
+  // Auto-Key: botón en la barra mini colapsada + casilla en los ajustes de animación.
+  assert.match(html, /id="btn-tl-mini-autokey"/);
+  assert.match(html, /id="anim-set-autokey"/);
   assert.match(html, /id="btn-tl-collapse"/);
   assert.match(html, /id="anim-tl-collapsed-bar"/);
   assert.match(html, /id="sculpt-target-mesh"/);
@@ -1739,6 +1741,8 @@ test('Rediseño Studio: colapsar/expandir timeline, mapeo animacion->pose y pane
     querySelector: () => null,
     querySelectorAll: () => [],
     getElementById: () => null,
+    addEventListener() {},
+    removeEventListener() {},
   };
   const winObj = {
     innerWidth: 1280,
@@ -1757,7 +1761,8 @@ test('Rediseño Studio: colapsar/expandir timeline, mapeo animacion->pose y pane
     // 1. Desktop right dock defaults open in split view with both outliner and object visible
     initRightDock();
     assert.equal(isRightDockOpen(), true);
-    assert.equal(dom.studioRightDock.classList.contains('is-overlay'), false);
+    // El panel derecho siempre se desliza encima del visor (también en escritorio).
+    assert.equal(dom.studioRightDock.classList.contains('is-overlay'), true);
     assert.equal(dom.studioRightDock.classList.contains('is-collapsed'), false);
     assert.equal(dom.menuOutliner.hidden, false);
     assert.equal(dom.menuObject.hidden, false);

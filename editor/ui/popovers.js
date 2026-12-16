@@ -28,7 +28,6 @@ import { syncGizmoXyzPanel } from './gizmoPanel.js';
 import { switchObjectSubtab } from './objectInspector.js';
 import { syncAllRanges } from './rangeControls.js';
 import { closeWebOverlays } from './webControls.js';
-import { renderMyThingsList } from './myThingsUI.js';
 import {
   openRightDock,
   closeRightDock,
@@ -43,9 +42,8 @@ import {
 import { markFilePickerOpen, setFileImportBusy } from './pwa.js';
 import { ensureLazyPanel } from './lazyPanels.js';
 
-const POPOVER_IDS = ['menu-scene', 'menu-mode', 'menu-settings'];
+const POPOVER_IDS = ['menu-mode', 'menu-settings'];
 const POPOVER_BTNS = {
-  'menu-scene': () => dom.btnNavScene,
   'menu-mode': () => dom.btnNavMode,
   'menu-settings': () => dom.btnNavSettings,
 };
@@ -96,9 +94,7 @@ export function openPopover(id, toggle = true) {
   }
   closeAllPopovers();
   target.hidden = false;
-  if (id === 'menu-scene') {
-    void renderMyThingsList();
-  } else if (id === 'menu-mode') {
+  if (id === 'menu-mode') {
     syncShapeModeLocks();
   }
   syncAllRanges(target);
@@ -116,8 +112,7 @@ export function switchTab(tabName) {
     closeAllPopovers();
     openRightDock({ focusSection: 'object' });
     onObjectMenuOpened();
-  } else if (tabName === 'scene') openPopover('menu-scene', false);
-  else if (tabName === 'env') openPopover('menu-settings', false);
+  } else if (tabName === 'env') openPopover('menu-settings', false);
 }
 
 export function syncViewCameraQuickBtn() {
@@ -268,6 +263,32 @@ export function syncAppModeUI(mode = null) {
   }
 }
 
+// Acción de los ítems del menú "Agregar" (ya no dependen de botones ocultos en el DOM).
+export function addSceneItem(kind) {
+  closeAllPopovers();
+  if (kind === 'dirLight') addSceneLight('directional', { recordHistory: true });
+  else if (kind === 'spotLight') addSceneLight('spot', { recordHistory: true });
+  else if (kind === 'pointLight') addSceneLight('point', { recordHistory: true });
+  else if (kind === 'rig') addTestRig({ recordHistory: true });
+  else if (kind === 'particles') addParticleEmitter({ recordHistory: true });
+  else if (kind === 'folder') createFolder({ groupSelected: sceneStore.selectedList.length > 1, recordHistory: true });
+  else if (kind === 'camera') addSceneCamera({ recordHistory: true });
+  else if (kind === 'clay') addClaySphere({ recordHistory: true, enterSculpt: true });
+  else if (kind === 'text') addText3D({ recordHistory: true });
+  else addPrimitive(kind, { recordHistory: true });
+}
+
+export async function loadDemoScene() {
+  closeAllPopovers();
+  try {
+    setStatus('Cargando escena demo (Showcase)...', false);
+    const { loadShowcaseScene } = await import('../sceneActions.js');
+    await loadShowcaseScene();
+  } catch (err) {
+    setStatus(`Error al cargar demo: ${err?.message || err}`, true);
+  }
+}
+
 export function bindPopoverNav() {
   document.querySelectorAll('[data-popover-target]').forEach((btn) => {
     btn.addEventListener('click', () => openPopover(btn.dataset.popoverTarget, true));
@@ -284,50 +305,6 @@ export function bindPopoverNav() {
   });
   dom.popoverBackdrop?.addEventListener('click', closeAllPopovers);
   dom.btnCloseOutliner?.addEventListener('click', closeRightDock);
-
-  // Menú Escena: Modelos / Malla (Primitivas / Agregar) / Mis Cosas
-  document.querySelectorAll('[data-scene-sec]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const sec = btn.dataset.sceneSec;
-      document.querySelectorAll('[data-scene-sec]').forEach((b) => b.classList.toggle('is-active', b === btn));
-      const secModelos = document.getElementById('scene-sec-modelos');
-      const secMalla = document.getElementById('scene-sec-malla');
-      const secMyThings = document.getElementById('scene-sec-mythings');
-      if (secModelos) secModelos.hidden = sec !== 'modelos';
-      if (secMalla) secMalla.hidden = sec !== 'malla';
-      if (secMyThings) secMyThings.hidden = sec !== 'mis-cosas';
-      if (sec === 'mis-cosas') void renderMyThingsList();
-    });
-  });
-
-  document.querySelectorAll('[data-malla-sub]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const sub = btn.dataset.mallaSub;
-      document.querySelectorAll('[data-malla-sub]').forEach((b) => b.classList.toggle('is-active', b === btn));
-      const subPrim = document.getElementById('malla-sub-primitivas');
-      const subAdd = document.getElementById('malla-sub-agregar');
-      if (subPrim) subPrim.hidden = sub !== 'primitivas';
-      if (subAdd) subAdd.hidden = sub !== 'agregar';
-    });
-  });
-
-  dom.btnExportSubToggle?.addEventListener('click', () => {
-    if (dom.exportSubmenu) dom.exportSubmenu.hidden = !dom.exportSubmenu.hidden;
-  });
-
-  const btnDemoScene = document.getElementById('btn-load-demo-scene');
-  if (btnDemoScene) {
-    btnDemoScene.addEventListener('click', async () => {
-      closeAllPopovers();
-      try {
-        setStatus('Cargando escena demo (Showcase)...', false);
-        const { loadShowcaseScene } = await import('../sceneActions.js');
-        await loadShowcaseScene();
-      } catch (err) {
-        setStatus(`Error al cargar demo: ${err?.message || err}`, true);
-      }
-    });
-  }
 
   // Subtabs Objeto & Ajustes
   document.querySelectorAll('[data-obj-sub]').forEach((btn) => {
@@ -442,24 +419,6 @@ export function bindPopoverNav() {
     if (files && files.length) {
       handleModelFiles(files);
     }
-  });
-
-  // Primitivas y Agregar
-  document.querySelectorAll('.action-btn[data-add]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const kind = btn.dataset.add;
-      closeAllPopovers();
-      if (kind === 'dirLight') addSceneLight('directional', { recordHistory: true });
-      else if (kind === 'spotLight') addSceneLight('spot', { recordHistory: true });
-      else if (kind === 'pointLight') addSceneLight('point', { recordHistory: true });
-      else if (kind === 'rig') addTestRig({ recordHistory: true });
-      else if (kind === 'particles') addParticleEmitter({ recordHistory: true });
-      else if (kind === 'folder') createFolder({ groupSelected: sceneStore.selectedList.length > 1, recordHistory: true });
-      else if (kind === 'camera') addSceneCamera({ recordHistory: true });
-      else if (kind === 'clay') addClaySphere({ recordHistory: true, enterSculpt: true });
-      else if (kind === 'text') addText3D({ recordHistory: true });
-      else addPrimitive(kind, { recordHistory: true });
-    });
   });
 
   // Exportar con detección de animaciones

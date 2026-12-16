@@ -39,11 +39,7 @@ const DOM_IDS = {
   btnNavSettings: 'btn-nav-settings',
   btnNavOutliner: 'btn-nav-outliner',
   popoverBackdrop: 'popover-backdrop',
-  menuScene: 'menu-scene',
   sceneSaveDropZone: 'scene-save-drop-zone',
-  sceneSecMyThings: 'scene-sec-mythings',
-  sceneMyThingsDropzone: 'scene-mythings-dropzone',
-  sceneMyThingsList: 'scene-mythings-list',
   saveMyThingModal: 'save-my-thing-modal',
   saveMyThingTitle: 'save-my-thing-title',
   saveMyThingPreview: 'save-mything-preview',
@@ -70,8 +66,6 @@ const DOM_IDS = {
   btnDockViewSplit: 'btn-dock-view-split',
   btnDockViewOutliner: 'btn-dock-view-outliner',
   btnDockViewObject: 'btn-dock-view-object',
-  btnExportSubToggle: 'btn-export-sub-toggle',
-  exportSubmenu: 'export-submenu',
 
   // Edit Mode floating UI
   editSelBar: 'edit-sel-bar',

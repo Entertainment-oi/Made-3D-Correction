@@ -338,7 +338,7 @@ function beginPointerDrag(obj, li, pointerId, startClientX = 0, startClientY = 0
       sourceFolderGroup?.classList.remove('is-exit-warning');
       setDropTargetHighlight(null);
       updateFloatingDragGhost(clientX, clientY, {
-        hintText: 'Guardar en Escena › Mis Cosas',
+        hintText: 'Guardar en Agregar › Mis cosas',
         hintTone: 'scene',
       });
       return;

@@ -730,7 +730,6 @@ textarea:focus-visible {
 
 .boot-loader-title,
 .top-menu-btn,
-.popover-tabs .subtab-btn,
 .modal-head h2,
 .inspector-head,
 .outliner-head,
@@ -743,7 +742,6 @@ textarea:focus-visible {
 
 html[data-theme-preset='gta6'] .boot-loader-title,
 html[data-theme-preset='gta6'] .top-menu-btn,
-html[data-theme-preset='gta6'] .popover-tabs .subtab-btn,
 html[data-theme-preset='gta6'] .modal-head h2,
 html[data-theme-preset='gta6'] .inspector-head,
 html[data-theme-preset='gta6'] .outliner-head,

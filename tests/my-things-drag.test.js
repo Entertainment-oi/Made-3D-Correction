@@ -449,20 +449,17 @@ test('guardar y restaurar carpetas con objetos, huesos sueltos y texturas en Mis
   }
 });
 
-test('dragVisual crea fantasma elevado con insignia dinámica y resalta Escena al pasar encima', () => {
+test('dragVisual crea fantasma elevado con insignia dinámica y resalta Agregar al pasar encima', () => {
   const prevDoc = globalThis.document;
   const prevRaf = globalThis.requestAnimationFrame;
-  const prevBtnNavScene = dom.btnNavScene;
   const prevSaveDropZone = dom.sceneSaveDropZone;
-  const prevMyThingsDrop = dom.sceneMyThingsDropzone;
 
   const appShell = makeMockEl('div', 'app-shell');
   appShell.classList.add('app-shell');
   const body = makeMockEl('body');
-  const btnNavScene = makeMockEl('button', 'btn-nav-scene');
+  const btnNavScene = makeMockEl('button', 'btn-nav-add');
   const saveDropZone = makeMockEl('div', 'scene-save-drop-zone');
   saveDropZone.hidden = true;
-  const myThingsDrop = makeMockEl('div', 'scene-mythings-dropzone');
   const sourceItem = makeMockEl('li', 'source-item');
 
   let hoveredElement = null;
@@ -471,6 +468,9 @@ test('dragVisual crea fantasma elevado con insignia dinámica y resalta Escena a
     querySelector(sel) {
       if (sel === '.app-shell') return appShell;
       return null;
+    },
+    getElementById(id) {
+      return id === 'btn-nav-add' ? btnNavScene : null;
     },
     createElement(tag) {
       return makeMockEl(tag);
@@ -483,9 +483,7 @@ test('dragVisual crea fantasma elevado con insignia dinámica y resalta Escena a
     fn();
     return 1;
   };
-  dom.btnNavScene = btnNavScene;
   dom.sceneSaveDropZone = saveDropZone;
-  dom.sceneMyThingsDropzone = myThingsDrop;
 
   try {
     const ghost = startFloatingDragGhost({
@@ -505,7 +503,7 @@ test('dragVisual crea fantasma elevado con insignia dinámica y resalta Escena a
     assert.equal(btnNavScene.classList.contains('is-scene-drop-ready'), true);
     assert.equal(saveDropZone.hidden, false);
 
-    // Simular paso por encima del botón Escena
+    // Simular paso por encima del botón Agregar
     hoveredElement = btnNavScene;
     assert.equal(isPointOverSceneSaveDrop(40, 20), true);
     const overScene = updateSceneSaveDropHover(40, 20);
@@ -526,9 +524,7 @@ test('dragVisual crea fantasma elevado con insignia dinámica y resalta Escena a
     assert.equal(saveDropZone.hidden, true);
   } finally {
     endFloatingDragGhost();
-    dom.btnNavScene = prevBtnNavScene;
     dom.sceneSaveDropZone = prevSaveDropZone;
-    dom.sceneMyThingsDropzone = prevMyThingsDrop;
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
     if (prevRaf === undefined) delete globalThis.requestAnimationFrame;
@@ -538,8 +534,10 @@ test('dragVisual crea fantasma elevado con insignia dinámica y resalta Escena a
 
 test('cableado de studio.html, outliner.js, paintController.js y sw.js para Mis Cosas y arrastre visual', () => {
   const studioHtml = readRoot('studio.html');
-  assert.match(studioHtml, /data-scene-sec="mis-cosas"/);
-  assert.match(studioHtml, /id="scene-sec-mythings"/);
+  assert.doesNotMatch(studioHtml, /id="menu-scene"/);
+  assert.doesNotMatch(studioHtml, /data-scene-sec=/);
+  const blenderMenusSrc = readRoot('editor/ui/blenderMenus.js');
+  assert.match(blenderMenusSrc, /\['Mis cosas', \[\], \{ panel: 'mythings' \}\]/);
   assert.match(studioHtml, /id="scene-save-drop-zone"/);
 
   const saveModalTpl = readRoot('editor/ui/templates/saveMyThingModalTemplate.js');

@@ -5,6 +5,8 @@ export const MAX_PX_PER_SEC = 1600;
 export const LONG_PRESS_MS = 460;
 export const LONG_PRESS_MOVE_PX = 6;
 export const RULER_H = 24;
+// Altura mínima de la línea de tiempo: asa + cabecera compacta + regla (números) + un asomo de keyframes.
+export const TL_MIN_H = 8 + 22 + RULER_H + 14 + 2;
 export const VIDEO_ROW_H = 44;
 export const AUDIO_ROW_H = 38;
 

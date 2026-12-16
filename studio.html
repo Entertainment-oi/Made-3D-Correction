@@ -413,7 +413,6 @@
             type="button"
             id="btn-nav-scene"
             class="top-menu-btn"
-            data-popover-target="menu-scene"
             aria-expanded="false"
           >
             <span>Archivo</span>
@@ -547,7 +546,7 @@
 
       <div id="scene-save-drop-zone" class="scene-save-drop-zone" hidden>
         <span class="scene-save-drop-icon" aria-hidden="true">✦</span>
-        <span class="scene-save-drop-label">Suelta para guardar en <strong>Escena › Mis Cosas</strong></span>
+        <span class="scene-save-drop-label">Suelta para guardar en <strong>Agregar › Mis cosas</strong></span>
       </div>
 
       <!-- Área principal del visor -->
@@ -753,104 +752,21 @@
           <!-- ========================== MENÚS DESPLEGABLES ANIMADOS SUPERIORES ========================== -->
           <div id="popover-backdrop" class="popover-backdrop" hidden></div>
 
-          <!-- Popover 1: ESCENA (Modelos [Importar, Exportar], Malla [Primitivas, Agregar], Mis Cosas) -->
-          <section id="menu-scene" class="top-popover" aria-label="Menú Escena" hidden>
-            <div class="popover-tabs popover-tabs-3">
-              <button type="button" class="subtab-btn is-active" data-scene-sec="modelos">Modelos</button>
-              <button type="button" class="subtab-btn" data-scene-sec="malla">Malla</button>
-              <button type="button" class="subtab-btn" data-scene-sec="mis-cosas">Mis Cosas</button>
-            </div>
-
-            <div id="scene-sec-modelos" class="popover-body">
-              <div class="menu-stack">
-                <button type="button" id="btn-import-model" class="menu-item-btn is-accent">
-                  <span>Importar modelo / imagen / video / audio</span>
-                  <small>.glb .fbx .prisma .png .mp4 .zip</small>
-                </button>
-                <button type="button" id="btn-export-sub-toggle" class="menu-item-btn">
-                  <span>Exportar...</span>
-                  <svg class="chev-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6" /></svg>
-                </button>
-                <div id="export-submenu" class="nested-submenu" hidden>
-                  <div class="field-row">
-                    <label class="field-label" for="export-scope">Qué exportar</label>
-                    <select id="export-scope" class="input-select">
-                      <option value="scene">Toda la escena</option>
-                      <option value="selected">Solo selección</option>
-                    </select>
-                  </div>
-                  <div class="action-grid">
-                    <button type="button" id="btn-export-glb" class="action-btn">.glb</button>
-                    <button type="button" id="btn-export-gltf" class="action-btn">.gltf</button>
-                    <button type="button" id="btn-export-obj" class="action-btn">.obj</button>
-                    <button type="button" id="btn-export-mtl" class="action-btn">.mtl</button>
-                  </div>
-                </div>
-                <div class="flyout-divider"></div>
-                <button type="button" id="btn-save-project" class="menu-item-btn">
-                  <span>Guardar proyecto</span>
-                  <small>Icono actual</small>
-                </button>
-                <button type="button" id="btn-save-project-as" class="menu-item-btn">
-                  <span>Guardar como nuevo</span>
-                  <small>Copia</small>
-                </button>
-                <button type="button" id="btn-open-projects" class="menu-item-btn">
-                  <span>Gestor de proyectos...</span>
-                  <small>Abrir / Exportar</small>
-                </button>
-                <div class="flyout-divider"></div>
-                <button type="button" id="btn-load-demo-scene" class="menu-item-btn is-accent">
-                  <span>Cargar escena demo (Showcase)</span>
-                  <small>Mallas, Shaders, IK, Partículas y Animación</small>
-                </button>
-              </div>
-            </div>
-
-            <div id="scene-sec-malla" class="popover-body" hidden>
-              <div class="popover-subtabs">
-                <button type="button" class="chip-tab is-active" data-malla-sub="primitivas">Primitivas</button>
-                <button type="button" class="chip-tab" data-malla-sub="agregar">Agregar</button>
-              </div>
-
-              <div id="malla-sub-primitivas" class="action-grid action-grid-3">
-                <button type="button" class="action-btn" data-add="box">Cubo</button>
-                <button type="button" class="action-btn" data-add="sphere">Esfera</button>
-                <button type="button" class="action-btn" data-add="cylinder">Cilindro</button>
-                <button type="button" class="action-btn" data-add="cone">Cono</button>
-                <button type="button" class="action-btn" data-add="capsule">Cápsula</button>
-                <button type="button" class="action-btn" data-add="torus">Toroide</button>
-                <button type="button" class="action-btn" data-add="torusKnot">Nudo</button>
-                <button type="button" class="action-btn" data-add="pyramid">Pirámide</button>
-                <button type="button" class="action-btn" data-add="plane">Plano</button>
-                <button type="button" class="action-btn" data-add="circle">Círculo</button>
-                <button type="button" class="action-btn" data-add="ring">Anillo</button>
-                <button type="button" class="action-btn" data-add="tetrahedron">Tetraedro</button>
-                <button type="button" class="action-btn" data-add="octahedron">Octaedro</button>
-                <button type="button" class="action-btn" data-add="dodecahedron">Dodecaedro</button>
-                <button type="button" class="action-btn" data-add="icosahedron">Icosaedro</button>
-                <button type="button" class="action-btn" data-add="clay">Arcilla</button>
-                <button type="button" class="action-btn is-accent is-span2" data-add="text">+ Texto 3D</button>
-              </div>
-
-              <div id="malla-sub-agregar" class="action-grid" hidden>
-                <button type="button" class="action-btn" data-add="dirLight">+ Sol</button>
-                <button type="button" class="action-btn" data-add="spotLight">+ Luz direccional</button>
-                <button type="button" class="action-btn" data-add="pointLight">+ Luz puntual</button>
-                <button type="button" class="action-btn" data-add="camera">+ Cámara</button>
-                <button type="button" class="action-btn" data-add="rig">+ Personaje IK</button>
-                <button type="button" class="action-btn is-accent" data-add="particles">+ Partículas</button>
-                <button type="button" class="action-btn is-accent" data-add="folder">+ Carpeta</button>
-              </div>
-            </div>
-
-            <div id="scene-sec-mythings" class="popover-body" hidden>
-              <div id="scene-mythings-dropzone" class="mythings-drop-hint">
-                Arrastra objetos, carpetas, huesos o texturas a <strong>Escena</strong> para guardarlos aquí.
-              </div>
-              <div id="scene-mythings-list" class="mythings-grid"></div>
-            </div>
-          </section>
+          <!-- Acciones de Archivo: no es una ventana. Los menús Archivo/Agregar las disparan por código. -->
+          <div id="file-menu-actions" hidden aria-hidden="true">
+            <button type="button" id="btn-import-model">Importar</button>
+            <select id="export-scope">
+              <option value="scene">Toda la escena</option>
+              <option value="selected">Solo selección</option>
+            </select>
+            <button type="button" id="btn-export-glb">.glb</button>
+            <button type="button" id="btn-export-gltf">.gltf</button>
+            <button type="button" id="btn-export-obj">.obj</button>
+            <button type="button" id="btn-export-mtl">.mtl</button>
+            <button type="button" id="btn-save-project">Guardar proyecto</button>
+            <button type="button" id="btn-save-project-as">Guardar como nuevo</button>
+            <button type="button" id="btn-open-projects">Gestor de proyectos</button>
+          </div>
 
           <!-- Popover Modo de trabajo: General | Esculpido | Edición | Pintar | Shaders | Esqueleto -->
           <section id="menu-mode" class="top-popover popover-mode" aria-label="Modo de trabajo" hidden>

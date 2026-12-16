@@ -327,21 +327,21 @@ html.is-mobile-landscape-90 .paint-color-wheel-wrap {
 html.is-mobile-landscape-90 .anim-timeline {
   width: min(640px, calc(var(--app-vw) - 20px - var(--safe-left) - var(--safe-right)));
   bottom: calc(54px + var(--safe-bottom));
-  min-height: 80px;
+  min-height: 70px;
   max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 96px);
 }
 
 html.is-mobile-landscape-90 .anim-tl-resize {
-  height: 9px;
+  height: 12px;
 }
 
 html.is-mobile-landscape-90 .anim-tl-header {
-  padding: 1px 7px 2px;
+  padding: 1px 8px 4px;
 }
 
 html.is-mobile-landscape-90 .tl-icon-btn {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
 }
 
 html.is-mobile-landscape-90 .viewport-wrap.is-anim-mode .gizmo-xyz-panel {
@@ -643,26 +643,9 @@ html.is-mobile-landscape-90 .studio-modal-card {
   color: var(--text-dim);
 }
 
-/* ============================================================
-   MENÚS COMPACTOS Y CÓMODOS EN MODO HORIZONTAL MÓVIL (90° y nativo)
-   ============================================================ */
-html.is-mobile-landscape-90 .popover-tabs {
-  padding: 5px 8px;
-  gap: 4px;
-}
-
-html.is-mobile-landscape-90 .subtab-btn {
-  height: 28px;
-  font-size: 12px;
-}
-
 html.is-mobile-landscape-90 .popover-subtabs {
   padding: 5px 10px;
   gap: 4px;
-}
-
-html.is-mobile-landscape-90 #scene-sec-malla .popover-subtabs {
-  padding: 0 0 5px;
 }
 
 html.is-mobile-landscape-90 .chip-tab {
@@ -693,10 +676,6 @@ html.is-mobile-landscape-90 .action-grid {
   gap: 5px;
 }
 
-html.is-mobile-landscape-90 .action-grid-3 {
-  grid-template-columns: repeat(4, 1fr);
-}
-
 html.is-mobile-landscape-90 .action-btn {
   min-height: 30px;
   padding: 4px 8px;
@@ -725,7 +704,6 @@ html.is-mobile-landscape-90 .check-row {
 
 html.is-mobile-landscape-90 .mat-texture-block,
 html.is-mobile-landscape-90 .mat-pbr-block,
-html.is-mobile-landscape-90 .nested-submenu,
 html.is-mobile-landscape-90 .cam-section {
   padding: 6px 8px;
   gap: 5px;
@@ -896,23 +874,9 @@ html.is-mobile-landscape-90 .mything-card {
     max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 72px);
   }
 
-  html:not(.is-mobile-landscape-90) .popover-tabs {
-    padding: 5px 8px;
-    gap: 4px;
-  }
-
-  html:not(.is-mobile-landscape-90) .subtab-btn {
-    height: 28px;
-    font-size: 12px;
-  }
-
   html:not(.is-mobile-landscape-90) .popover-subtabs {
     padding: 5px 10px;
     gap: 4px;
-  }
-
-  html:not(.is-mobile-landscape-90) #scene-sec-malla .popover-subtabs {
-    padding: 0 0 5px;
   }
 
   html:not(.is-mobile-landscape-90) .chip-tab {
@@ -943,10 +907,6 @@ html.is-mobile-landscape-90 .mything-card {
     gap: 5px;
   }
 
-  html:not(.is-mobile-landscape-90) .action-grid-3 {
-    grid-template-columns: repeat(4, 1fr);
-  }
-
   html:not(.is-mobile-landscape-90) .action-btn {
     min-height: 30px;
     padding: 4px 8px;
@@ -974,9 +934,8 @@ html.is-mobile-landscape-90 .mything-card {
   }
 
   html:not(.is-mobile-landscape-90) .mat-texture-block,
-  html:not(.is-mobile-landscape-90) .mat-pbr-block,
-  html:not(.is-mobile-landscape-90) .nested-submenu,
-  html:not(.is-mobile-landscape-90) .cam-section {
+html:not(.is-mobile-landscape-90) .mat-pbr-block,
+html:not(.is-mobile-landscape-90) .cam-section {
     padding: 6px 8px;
     gap: 5px;
   }

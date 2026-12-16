@@ -35,19 +35,23 @@ function measureLogicalRect(el) {
   };
 }
 
+// Botón "Agregar": al soltar encima se guarda el elemento en Mis cosas.
+function getSaveDropButton() {
+  return typeof document !== 'undefined' && typeof document.getElementById === 'function'
+    ? document.getElementById('btn-nav-add')
+    : null;
+}
+
 function setSceneDropTargetsVisible(show) {
   _allowSceneDrop = Boolean(show);
-  if (dom.btnNavScene) {
-    dom.btnNavScene.classList.toggle('is-scene-drop-ready', _allowSceneDrop);
-    if (!_allowSceneDrop) dom.btnNavScene.classList.remove('is-scene-drop-hover');
+  const saveBtn = getSaveDropButton();
+  if (saveBtn) {
+    saveBtn.classList.toggle('is-scene-drop-ready', _allowSceneDrop);
+    if (!_allowSceneDrop) saveBtn.classList.remove('is-scene-drop-hover');
   }
   if (dom.sceneSaveDropZone) {
     dom.sceneSaveDropZone.hidden = !_allowSceneDrop;
     if (!_allowSceneDrop) dom.sceneSaveDropZone.classList.remove('is-drop-target');
-  }
-  if (dom.sceneMyThingsDropzone) {
-    dom.sceneMyThingsDropzone.classList.toggle('is-scene-drop-ready', _allowSceneDrop);
-    if (!_allowSceneDrop) dom.sceneMyThingsDropzone.classList.remove('is-drop-target');
   }
 }
 
@@ -57,23 +61,20 @@ export function isPointOverSceneSaveDrop(clientX, clientY) {
   }
   const hitEl = document.elementFromPoint(clientX, clientY);
   if (!hitEl || typeof hitEl.closest !== 'function') return false;
-  if (dom.btnNavScene && hitEl.closest('#btn-nav-scene')) return true;
+  if (hitEl.closest('#btn-nav-add')) return true;
   if (dom.sceneSaveDropZone && !dom.sceneSaveDropZone.hidden && hitEl.closest('#scene-save-drop-zone')) return true;
-  if (dom.sceneMyThingsDropzone && hitEl.closest('#scene-mythings-dropzone')) return true;
   return false;
 }
 
 export function updateSceneSaveDropHover(clientX, clientY) {
   const hovered = isPointOverSceneSaveDrop(clientX, clientY);
   _sceneDropActive = hovered;
-  if (dom.btnNavScene) {
-    dom.btnNavScene.classList.toggle('is-scene-drop-hover', hovered);
+  const saveBtn = getSaveDropButton();
+  if (saveBtn) {
+    saveBtn.classList.toggle('is-scene-drop-hover', hovered);
   }
   if (dom.sceneSaveDropZone && !dom.sceneSaveDropZone.hidden) {
     dom.sceneSaveDropZone.classList.toggle('is-drop-target', hovered);
-  }
-  if (dom.sceneMyThingsDropzone) {
-    dom.sceneMyThingsDropzone.classList.toggle('is-drop-target', hovered);
   }
   return hovered;
 }

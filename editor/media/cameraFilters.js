@@ -250,18 +250,16 @@ export function initCameraFilters() {
         signature = '';
       } }));
     }
-    const tabsClip = make('div', { id: 'tl-tabs-clip' });
     const tabs = make('div', { id: 'tl-tabs' });
     for (const [key, label] of [['filters', 'Filtros'], ['keys', 'Keyframes']]) {
       const b = make('button', { type: 'button', textContent: label, onclick: () => { tab = key; signature = ''; } });
       b.dataset.tab = key;
       tabs.appendChild(b);
     }
-    tabsClip.append(tabs);
     const scroll = make('div', { id: 'anim-tl-scroll' });
     track.before(scroll);
     scroll.append(track);
-    track.append(lane, tabsClip);
+    track.append(lane, tabs);
     $('anim-timeline').parentElement.appendChild(tools);
   };
 

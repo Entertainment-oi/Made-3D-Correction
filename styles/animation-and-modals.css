@@ -262,7 +262,7 @@
   transform: translateX(-50%);
   width: min(860px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
   height: var(--anim-tl-height, 148px);
-  min-height: 80px;
+  min-height: 68px;
   max-height: calc(var(--app-vh) - 68px - var(--safe-bottom));
   z-index: 34;
   display: flex;
@@ -290,7 +290,7 @@
 
 .anim-tl-resize {
   position: relative;
-  height: 9px;
+  height: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -302,12 +302,12 @@
 .anim-tl-resize::before {
   content: '';
   position: absolute;
-  inset: -7px 0 -2px 0;
+  inset: -6px 0 -2px 0;
 }
 
 .anim-tl-grip {
-  width: 34px;
-  height: 2.5px;
+  width: 42px;
+  height: 3.5px;
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.24);
   transition: background 140ms ease;
@@ -321,8 +321,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  padding: 1px 7px 2px;
+  gap: 8px;
+  padding: 2px 10px 6px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -330,7 +330,7 @@
 .anim-tl-controls {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   flex-shrink: 0;
 }
 
@@ -342,25 +342,24 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
   margin-left: auto;
 }
 
 .anim-tl-clip-label {
-  font-size: 10.5px;
-  line-height: 1.1;
+  font-size: 11.5px;
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 120px;
+  max-width: 150px;
 }
 
 .tl-icon-btn {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   border: 1px solid transparent;
   display: inline-flex;
   align-items: center;
@@ -370,8 +369,8 @@
 }
 
 .tl-icon-btn svg {
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
 }
 
 .tl-icon-btn:hover:not(:disabled) {
@@ -1018,8 +1017,8 @@
   }
 
   .anim-tl-header {
-    gap: 3px;
-    padding: 1px 7px 2px;
+    gap: 4px;
+    padding: 2px 8px 6px;
   }
 
   .anim-tl-controls {
@@ -1031,8 +1030,8 @@
   }
 
   .tl-icon-btn {
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
   }
 
   .undo-redo-bar.is-top-left {
@@ -1340,15 +1339,13 @@
 .anim-video-tools {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-wrap: nowrap;
 }
 
 .anim-video-tools .mini-btn {
-  height: 20px;
-  min-height: 20px;
-  padding: 0 5px;
-  font-size: 9.5px;
+  padding: 3px 7px;
+  font-size: 10.5px;
   white-space: nowrap;
 }
 

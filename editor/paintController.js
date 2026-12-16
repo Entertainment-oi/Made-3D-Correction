@@ -294,7 +294,7 @@ function beginPointerTexDrag(tex, spaceId, cardEl, pointerId, startClientX = 0, 
       sourceFolderEl?.classList.remove('is-exit-warning');
       setTexDropTargetHighlight(null);
       updateFloatingDragGhost(clientX, clientY, {
-        hintText: 'Guardar en Escena › Mis Cosas',
+        hintText: 'Guardar en Agregar › Mis cosas',
         hintTone: 'scene',
       });
       return;
