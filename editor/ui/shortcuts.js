@@ -49,7 +49,7 @@ import { renderObjectList } from './outliner.js';
 import { syncSelectedUI } from './objectInspector.js';
 import { syncGizmoXyzPanel } from './gizmoPanel.js';
 import { closePaintFlyouts } from '../paintController.js';
-import { closeRigWeightFlyouts } from '../rigController.js';
+import { closeRigWeightFlyouts, getRigContext, syncRigUI } from '../rigController.js';
 import { exitUvEditor } from '../paint/uvEditor.js';
 import {
   hasOpenShaderModal,
@@ -582,6 +582,14 @@ export function bindShortcutsAndModes() {
       return;
     }
     if ((sculpt.active || paint.active) && (e.key === '[' || e.key === ']')) return;
+    if (rig.active && rig.rigger.weightPaint && (e.key === '[' || e.key === ']')) {
+      e.preventDefault();
+      const ctx = getRigContext();
+      const nextSize = e.key === '[' ? rig.rigger.brushSize * 0.85 : rig.rigger.brushSize * 1.18;
+      rig.rigger.setBrushSize(nextSize, ctx?.hasSkinnedWeights ? ctx : null);
+      syncRigUI();
+      return;
+    }
 
     if (edit.active) {
       if (k === '1') { edit.editor.setSelectionMode('vertex'); syncEditUI(); return; }

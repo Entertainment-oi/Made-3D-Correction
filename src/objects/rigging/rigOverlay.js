@@ -368,8 +368,15 @@ export function drawRigOverlay(rigger, c, camera, W, H, bones = []) {
       c.stroke();
     };
 
+    c.save();
+    if (rigger.weightPaint) {
+      c.globalAlpha = rigger.isPainting ? 0.2 : 0.45;
+    }
     drawDiaBatch(diaNormal, false);
     drawLinBatch(linNormal, false);
+    if (rigger.weightPaint) {
+      c.globalAlpha = rigger.isPainting ? 0.48 : 0.88;
+    }
     drawDiaBatch(diaActive, true);
     drawLinBatch(linActive, true);
 
@@ -411,12 +418,20 @@ export function drawRigOverlay(rigger, c, camera, W, H, bones = []) {
       c.fill();
       c.stroke();
     };
-    drawCircleBatch(epBase, 4.2, '#38bdf8');
-    drawCircleBatch(epTips, 4.6, '#5eead4');
-    for (const [ikHex, list] of epIk) drawCircleBatch(list, 5.2, ikHex);
+    if (rigger.weightPaint) {
+      c.globalAlpha = rigger.isPainting ? 0.22 : 0.5;
+    }
+    const jointR = rigger.weightPaint ? 3.2 : 4.2;
+    const tipR = rigger.weightPaint ? 3.6 : 4.6;
+    drawCircleBatch(epBase, jointR, '#38bdf8');
+    drawCircleBatch(epTips, tipR, '#5eead4');
+    for (const [ikHex, list] of epIk) drawCircleBatch(list, rigger.weightPaint ? 4.0 : 5.2, ikHex);
+    if (rigger.weightPaint) {
+      c.globalAlpha = rigger.isPainting ? 0.55 : 0.92;
+    }
     for (let i = 0; i < epSelected.length; i++) {
       const { ep, isSelectedTip, ikHex } = epSelected[i];
-      const r = isSelectedTip ? 6.5 : ikHex ? 5.2 : ep.isTip ? 4.6 : 4.2;
+      const r = isSelectedTip ? 6.5 : ikHex ? (rigger.weightPaint ? 4.6 : 5.2) : ep.isTip ? tipR : jointR;
       c.beginPath();
       c.arc(ep.x, ep.y, r, 0, Math.PI * 2);
       c.fillStyle = ikHex || '#ffaa40';
@@ -425,11 +440,12 @@ export function drawRigOverlay(rigger, c, camera, W, H, bones = []) {
       c.fill();
       c.stroke();
       c.beginPath();
-      c.arc(ep.x, ep.y, 10, 0, Math.PI * 2);
+      c.arc(ep.x, ep.y, rigger.weightPaint ? 8.5 : 10, 0, Math.PI * 2);
       c.strokeStyle = 'rgba(255, 170, 64, 0.85)';
       c.lineWidth = 1.4;
       c.stroke();
     }
+    c.restore();
     c.restore();
   }
 
@@ -442,6 +458,27 @@ export function drawRigOverlay(rigger, c, camera, W, H, bones = []) {
         strength: rigger.brushStrength,
         dashed: true,
       });
+    }
+    if (Number.isFinite(rigger.hover.weight)) {
+      const cp = { x: 0, y: 0, w: 0 };
+      projectPoint(rigger.hover.point, camera, W, H, cp);
+      if (cp.w > 0.01 && cp.x >= 0 && cp.x <= W && cp.y >= 0 && cp.y <= H) {
+        const pct = Math.round(clamp(rigger.hover.weight, 0, 1) * 100);
+        const label = `${pct}%`;
+        const col = getWeightCursorColor(rigger.weightBrushMode);
+        const tx = clamp(cp.x + 14, 18, Math.max(18, W - 44));
+        const ty = clamp(cp.y - 16, 18, Math.max(18, H - 10));
+        c.save();
+        c.font = '600 11px "JetBrains Mono", ui-monospace, monospace';
+        c.textBaseline = 'middle';
+        c.lineJoin = 'round';
+        c.lineWidth = 3.5;
+        c.strokeStyle = 'rgba(8, 10, 16, 0.88)';
+        c.strokeText(label, tx, ty);
+        c.fillStyle = col;
+        c.fillText(label, tx, ty);
+        c.restore();
+      }
     }
   } else if (rigger.weightPaint && rigger._pointerScreen) {
     const pt = rigger._pointerScreen;

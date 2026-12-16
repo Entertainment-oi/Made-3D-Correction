@@ -236,6 +236,15 @@ a:focus-visible {
   overflow: hidden;
   background: var(
     --hub-bg-gradient,
+    radial-gradient(900px 420px at 14% -8%, var(--accent-soft), transparent 65%),
+    radial-gradient(760px 380px at 88% 0%, rgba(59, 130, 246, 0.06), transparent 60%),
+    var(--bg)
+  );
+}
+
+html:not([data-theme-preset]) .hub-shell {
+  background: var(
+    --hub-bg-gradient,
     radial-gradient(960px 480px at 10% -4%, rgba(22, 78, 99, 0.24), transparent 64%),
     radial-gradient(880px 460px at 92% 4%, rgba(76, 29, 149, 0.21), transparent 62%),
     radial-gradient(840px 500px at 52% 106%, rgba(112, 26, 117, 0.16), transparent 66%),
@@ -390,6 +399,10 @@ a:focus-visible {
 .hub-btn.is-primary:hover {
   background: var(--accent-strong);
   border-color: var(--accent-strong);
+  color: var(--accent-contrast);
+}
+
+html[data-theme-preset='sueno-cyber'] .hub-btn.is-primary:hover {
   color: #f8fafc;
 }
 

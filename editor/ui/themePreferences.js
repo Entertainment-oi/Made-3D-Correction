@@ -773,19 +773,23 @@ export function applyThemeToDocument(
   } catch (_) {
     explicitHubGradient = null;
   }
-  const defaultHubGradientForTheme =
-    !explicitHubGradient && built.presetId === 'sueno-cyber'
-      ? {
-          enabled: true,
-          presetId: 'sueno-cyber',
-          colors: ['#164e63', '#4c1d95', '#701a75'],
-          angle: 135,
-          style: 'mesh',
-          intensity: 0.74,
-        }
-      : null;
+  let hubGradientOverride = null;
+  if (built.presetId === 'sueno-cyber') {
+    if (!explicitHubGradient) {
+      hubGradientOverride = {
+        enabled: true,
+        presetId: 'sueno-cyber',
+        colors: ['#164e63', '#4c1d95', '#701a75'],
+        angle: 135,
+        style: 'mesh',
+        intensity: 0.74,
+      };
+    }
+  } else if (explicitHubGradient?.enabled && explicitHubGradient?.presetId === 'sueno-cyber') {
+    hubGradientOverride = { enabled: false };
+  }
   const hubGradient = applyHubGradientToDocument(
-    defaultHubGradientForTheme,
+    hubGradientOverride,
     targetDoc,
     built.vars['--bg']
   );

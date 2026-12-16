@@ -670,4 +670,46 @@ test('Weight Paint continuo estilo pintura: barrido en cápsula, envolvente sin 
   rigger.setWeightPaint(false, ctx, mesh);
 });
 
+test('Weight Paint mantiene caché espacial de raycast durante el trazo y refresca al finalizar', () => {
+  const { mesh, boneL } = createOffsetSkinnedBox(0, 0, 0);
+  const ctx = Rigger.collectContext(mesh, boneL);
+  const rigger = new Rigger();
+  assert.equal(rigger.setWeightPaint(true, ctx).ok, true);
+  assert.equal(rigger.selectWeightBone(boneL, ctx), true);
+
+  rigger.setWeightBrushMode('paint');
+  rigger.setBrushSize(0.65, ctx);
+  rigger.setBrushStrength(0.4);
+  rigger.setMirror(true);
+
+  const fakeRayGrid = { version: 1, tris: 12 };
+  const fakeWorldBB = { ver: 1 };
+  mesh._worldRayGrid = fakeRayGrid;
+  mesh._worldBB = fakeWorldBB;
+
+  const stroke = rigger.beginWeightStroke(mesh);
+  const changed = rigger.applyWeightBrushStrokeAt(mesh, new Vec3(-0.9, 0.2, 0.5), boneL, mesh, stroke);
+  assert.equal(changed, true);
+  stroke.changed = true;
+
+  assert.equal(mesh._worldRayGrid, fakeRayGrid);
+  assert.equal(mesh._worldBB, fakeWorldBB);
+  assert.equal(stroke.needsSkinRefresh, true);
+
+  const hover = rigger._mirrorHitInfo({
+    mesh,
+    point: new Vec3(-0.9, 0.2, 0.5),
+    normal: new Vec3(0, 0, 1),
+  }, mesh);
+  assert.ok(Number.isFinite(hover.weight) && hover.weight >= 0 && hover.weight <= 1);
+
+  const cmd = rigger.endWeightStroke(stroke, { getContext: () => ctx });
+  assert.ok(cmd);
+  assert.equal(stroke.needsSkinRefresh, false);
+  assert.equal(mesh._worldRayGrid, null);
+
+  rigger.setWeightPaint(false, ctx, mesh);
+});
+
+
 

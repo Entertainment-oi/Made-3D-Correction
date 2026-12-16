@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_THEME_CONFIG,
   DEFAULT_APP_ICON_CONFIG,
+  HUB_GRADIENT_STORAGE_KEY,
   THEME_PRESETS,
   normalizeHexColor,
   normalizeThemeConfig,
@@ -260,4 +261,63 @@ test('christmas and gta6 presets configure custom UI and display fonts', () => {
   assert.match(amber.vars['--font-display'], /Plus Jakarta Sans/);
 });
 
+test('switching from sueno-cyber to another preset or custom theme clears hub gradient overrides', () => {
+  const props = new Map();
+  const fakeDoc = {
+    documentElement: {
+      dataset: {},
+      style: {
+        setProperty: (k, v) => props.set(k, v),
+        removeProperty: (k) => props.delete(k),
+        getPropertyValue: (k) => props.get(k) || '',
+      },
+    },
+    querySelectorAll: () => [],
+    querySelector: () => null,
+  };
 
+  const prevLocalStorage = globalThis.localStorage;
+  const store = new Map([
+    [
+      HUB_GRADIENT_STORAGE_KEY,
+      JSON.stringify({
+        enabled: true,
+        presetId: 'sueno-cyber',
+        colors: ['#164e63', '#4c1d95', '#701a75'],
+      }),
+    ],
+  ]);
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+
+  try {
+    applyThemeToDocument({ presetId: 'sueno-cyber' }, fakeDoc);
+    assert.equal(fakeDoc.documentElement.dataset.themePreset, 'sueno-cyber');
+    assert.equal(fakeDoc.documentElement.dataset.hubGradient, 'on');
+    assert.ok(props.has('--hub-bg-gradient'));
+
+    for (const nextCfg of [
+      { presetId: 'amber' },
+      { presetId: 'christmas' },
+      { presetId: 'custom', customHex: '#22c55e' },
+    ]) {
+      applyThemeToDocument(nextCfg, fakeDoc);
+      assert.equal(fakeDoc.documentElement.dataset.themePreset, nextCfg.presetId);
+      assert.equal(fakeDoc.documentElement.dataset.hubGradient, undefined);
+      assert.equal(props.has('--hub-bg-gradient'), false);
+      assert.equal(props.get('--bg'), buildThemeCssVars(nextCfg).vars['--bg']);
+    }
+  } finally {
+    if (prevLocalStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevLocalStorage;
+  }
+
+  const projectsCss = fs.readFileSync(path.join(ROOT_DIR, 'pages/projects.css'), 'utf8');
+  const hubShellMatch = projectsCss.match(/^\.hub-shell\s*\{([^}]*--hub-bg-gradient[^}]*)\}/m);
+  assert.ok(hubShellMatch, 'Missing .hub-shell background rule in pages/projects.css');
+  assert.match(hubShellMatch[1], /var\(--accent-soft\)/);
+  assert.ok(!hubShellMatch[1].includes('rgba(22, 78, 99'), '.hub-shell fallback must not hardcode Sueño Cyber mesh');
+});

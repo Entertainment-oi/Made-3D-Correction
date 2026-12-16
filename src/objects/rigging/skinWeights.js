@@ -1169,7 +1169,9 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
   if (changed) {
     siAttr.needsUpdate = true;
     swAttr.needsUpdate = true;
-    skMesh.refreshSkinning();
+    if (!options.deferSkinRefresh) {
+      skMesh.refreshSkinning();
+    }
     if (options.refreshHeatmap !== false && bone) {
       updateMeshWeightHeatmap(skMesh, bone);
     }
