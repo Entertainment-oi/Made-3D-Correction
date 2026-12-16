@@ -92,7 +92,7 @@ export function syncParentSelectorUI(o) {
 
   const appendCandidates = (node, depth) => {
     if (!isValidParentCandidate(node)) return;
-    if (node === o || isDescendantOrSelf(node, o)) return;
+    if (node === o) return;
     const idStr = String(node.id);
     _parentCandidateById.set(idStr, node);
 

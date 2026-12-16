@@ -188,15 +188,22 @@ export class Picker {
     const ve = camera.matrixWorldInverse.elements;
     const isPersp = camera.fov !== undefined;
     const byBone = new Map();
+    const updated = new Set();
+    const ensureWorld = (o) => {
+      if (!o || updated.has(o)) return;
+      updated.add(o);
+      if (o.parent) ensureWorld(o.parent);
+      if (typeof o.updateWorldMatrix === 'function') o.updateWorldMatrix(false, false);
+    };
     for (const bone of this._bones(roots)) {
       if (!bone.visible) continue;
       if (!this._isPickAllowed(bone, camera)) continue;
-      bone.updateWorldMatrix(true, false);
+      ensureWorld(bone);
       const head0 = _v1.setFromMatrixPosition(bone.matrixWorld);
       const childBones = [];
       for (const c of bone.children) {
         if (c.isBone && c.visible && (c.isPickable ? c.isPickable() : (!c.userData || c.userData.pickable !== false))) {
-          c.updateWorldMatrix(true, false);
+          ensureWorld(c);
           childBones.push(c);
         }
       }

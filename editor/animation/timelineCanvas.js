@@ -801,6 +801,7 @@ function startInlineClipRename(clip, nameSpan) {
 export function renderAnimationManagerList() {
   const listEl = dom.animManagerList;
   if (!listEl) return;
+  if (dom.animManagerPopover && dom.animManagerPopover.hidden) return;
   const selected = sceneStore.selected || cameraView.activeSceneCam;
   const effectiveOwner = selected ? timeline.resolveClipOwner(selected) : null;
 

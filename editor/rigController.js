@@ -90,11 +90,21 @@ export function getRigContext() {
   if (sel && isInScene(sel)) {
     if (sel.isBone) {
       let owningSkinned = null;
-      viewport.scene?.traverse((n) => {
-        if (!owningSkinned && n.isSkinnedMesh && n.skeleton?.bones?.includes(sel)) {
-          owningSkinned = n;
-        }
-      });
+      const candRoot = findOwningUserRoot(sel);
+      if (candRoot && candRoot.traverse) {
+        candRoot.traverse((n) => {
+          if (!owningSkinned && n.isSkinnedMesh && n.skeleton?.bones?.includes(sel)) {
+            owningSkinned = n;
+          }
+        });
+      }
+      if (!owningSkinned) {
+        viewport.scene?.traverse((n) => {
+          if (!owningSkinned && n.isSkinnedMesh && n.skeleton?.bones?.includes(sel)) {
+            owningSkinned = n;
+          }
+        });
+      }
       if (owningSkinned) {
         root = findOwningUserRoot(owningSkinned) || owningSkinned;
       } else {
@@ -261,6 +271,28 @@ export function syncRigUI() {
   }
   if (ed.selectedBone && !isInScene(ed.selectedBone)) {
     ed.selectedBone = null;
+  }
+
+  if (!active) {
+    if (dom.rigToolBar) dom.rigToolBar.hidden = true;
+    if (dom.rigWeightsBar) dom.rigWeightsBar.hidden = true;
+    if (dom.rigIkBar) dom.rigIkBar.hidden = true;
+    if (dom.ikViewGizmo) dom.ikViewGizmo.hidden = true;
+    if (dom.rigOverlay) {
+      if (!dom.rigOverlay.hidden) {
+        const c = dom.rigOverlay.getContext('2d');
+        if (c) c.clearRect(0, 0, dom.rigOverlay.width, dom.rigOverlay.height);
+      }
+      dom.rigOverlay.hidden = true;
+    }
+    if (viewport.gizmo) {
+      const showGizmo = !sculpt.active && !edit.active && !paint.active && !(cameraView.activeSceneCam && sceneStore.selected === cameraView.activeSceneCam);
+      viewport.gizmo.enabled = !viewport.isLayoutEditor && showGizmo;
+      viewport.gizmo.visible = showGizmo;
+    }
+    dom.viewportWrap?.classList.remove('is-sculpt-cursor');
+    syncGizmoXyzPanel();
+    return;
   }
 
   const ctx = getRigContext();

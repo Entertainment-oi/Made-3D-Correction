@@ -384,7 +384,18 @@ export class GizmoRenderer2D {
       }
     };
     const walkSkinned = (n) => {
-      if (!n) return;
+      if (
+        !n ||
+        n.isGizmo ||
+        n.isSkeletonHelper ||
+        n.isGridHelper ||
+        n.isCameraHelper ||
+        n.isLightOverlay ||
+        n.isCameraOverlay ||
+        n.isParticleMesh
+      ) {
+        return;
+      }
       if (n.isSkinnedMesh && n.skeleton && Array.isArray(n.skeleton.bones)) {
         const bs = n.skeleton.bones;
         for (let i = 0; i < bs.length; i++) markBoneChain(bs[i]);

@@ -26,6 +26,10 @@ import { BASIC_FRAG, STANDARD_FRAG } from '../src/shaders/GLSL/builtin.js';
 import { TOON_FRAG, HOLOGRAM_FRAG, MATCAP_FRAG } from '../src/shaders/GLSL/stylized.js';
 import { NodeShaderMaterial } from '../src/materials/NodeShaderMaterial.js';
 import { chooseShadingBarPosition } from '../editor/ui/shadingBar.js';
+import { Bone } from '../src/objects/Bone.js';
+import { Skeleton } from '../src/objects/Skeleton.js';
+import { SkinnedMesh } from '../src/objects/SkinnedMesh.js';
+import { SkeletonHelper } from '../src/objects/SkeletonHelper.js';
 
 function createHeadlessRenderer() {
   const r = new Renderer({ _deferBackend: true, canvas: {} });
@@ -313,3 +317,115 @@ test('chooseShadingBarPosition prioritizes right, falls back to left, then cente
   assert.match(html, /data-shading="material"/);
   assert.match(html, /data-shading="rendered"/);
 });
+
+test('Renderer keeps skyOn enabled in wireframe and solid modes when backgroundMode is sky', () => {
+  const r = createHeadlessRenderer();
+  const scene = new Scene();
+  scene.backgroundMode = 'sky';
+  scene.environmentPreset = 'overcast';
+
+  const cube = new Mesh(new BoxGeometry(1, 1, 1), new StandardMaterial({ color: 0xffffff }));
+  scene.add(cube);
+
+  const cam = new PerspectiveCamera(50, 16 / 9, 0.1, 100);
+  cam.position.set(0, 1, 4);
+  cam.lookAt(0, 0, 0);
+
+  for (const mode of ['wireframe', 'solid', 'rendered']) {
+    r.render(scene, cam, { skipAdapt: true, shadingMode: mode });
+    assert.equal(r._skyOn, true, `expected _skyOn === true in ${mode} mode`);
+    assert.equal(r._skyPreset, 'overcast');
+  }
+
+  r.render(scene, cam, { skipAdapt: true, shadingMode: 'material' });
+  assert.equal(r._skyOn, false, 'material preview uses studio lighting without sky dome');
+
+  scene.backgroundMode = 'color';
+  for (const mode of ['wireframe', 'solid']) {
+    r.render(scene, cam, { skipAdapt: true, shadingMode: mode });
+    assert.equal(r._skyOn, false, `expected _skyOn === false when backgroundMode=color in ${mode}`);
+  }
+});
+
+test('SkinnedMesh raycast builds and reuses _worldBB and _worldRayGrid on dense >512-tri mesh', () => {
+  const geo = new SphereGeometry(1.2, 32, 24);
+  const vCount = geo.attributes.position.count;
+  const skinIndices = new Float32Array(vCount * 4);
+  const skinWeights = new Float32Array(vCount * 4);
+  for (let i = 0; i < vCount; i++) {
+    skinIndices[i * 4] = i % 2;
+    skinWeights[i * 4] = 1;
+  }
+  geo.setAttribute('skinIndex', skinIndices, 4);
+  geo.setAttribute('skinWeight', skinWeights, 4);
+
+  const root = new Bone('Root');
+  const child = new Bone('Child');
+  child.position.set(0, 0.5, 0);
+  root.add(child);
+  const skeleton = new Skeleton([root, child]);
+
+  const skinned = new SkinnedMesh(geo, new StandardMaterial({ color: 0xffffff }));
+  skinned.bind(skeleton);
+
+  const rc = new Raycaster();
+  rc.set(new Vec3(0, 0, 6), new Vec3(0, 0, -1));
+
+  const hits1 = [];
+  skinned.raycast(rc, hits1);
+  assert.ok(hits1.length >= 1, 'expected SkinnedMesh raycast hit');
+  assert.ok(skinned._worldBB, 'expected _worldBB to be built');
+  assert.ok(skinned._worldRayGrid, 'expected _worldRayGrid to be built for dense SkinnedMesh');
+  const firstGrid = skinned._worldRayGrid;
+  const firstVer = skinned._worldRayVer;
+
+  // Second raycast without changing bone transforms reuses cached _worldRayGrid
+  const hits2 = [];
+  rc.set(new Vec3(0.2, 0.1, 6), new Vec3(0, 0, -1));
+  skinned.raycast(rc, hits2);
+  assert.ok(hits2.length >= 1);
+  assert.equal(skinned._worldRayGrid, firstGrid, 'expected cached _worldRayGrid to be reused when pose unchanged');
+  assert.equal(skinned._worldRayVer, firstVer);
+
+  // Moving a bone invalidates cached world ray grid version and rebuilds _worldRayGrid
+  root.position.set(2, 0, 0);
+  root.updateMatrixWorld(true);
+  const hitsMoved = [];
+  rc.set(new Vec3(2, 0, 6), new Vec3(0, 0, -1));
+  skinned.raycast(rc, hitsMoved);
+  assert.ok(hitsMoved.length >= 1, 'expected raycast to hit moved SkinnedMesh');
+  assert.notEqual(skinned._worldRayVer, firstVer, 'expected _worldRayVer to advance after bone movement');
+  assert.notEqual(skinned._worldRayGrid, firstGrid, 'expected _worldRayGrid to rebuild after bone movement');
+});
+
+test('SkeletonHelper setTarget reuses _rigCache when switching between bones in the same rig', () => {
+  const scene = new Scene();
+  const root = new Bone('Hips');
+  const spine = new Bone('Spine');
+  const head = new Bone('Head');
+  root.add(spine);
+  spine.add(head);
+  scene.add(root);
+
+  const helper = new SkeletonHelper();
+  scene.add(helper);
+
+  helper.setTarget(root);
+  const cacheA = helper._rigCache;
+  assert.ok(cacheA, 'expected _rigCache to be populated');
+  assert.equal(cacheA.bones.length, 3);
+  assert.equal(cacheA.selectedBones.has(root), true);
+
+  const ikMap = helper._getIkChainMap(cacheA, scene);
+  assert.equal(cacheA._ikMap, ikMap, 'expected _ikMap cached on _rigCache');
+  assert.equal(helper._getIkChainMap(cacheA, scene), ikMap, 'expected subsequent _getIkChainMap to return cached map');
+
+  helper.setTarget(head);
+  assert.equal(helper._rigCache, cacheA, 'expected _rigCache reused when switching to bone in same rig');
+  assert.equal(cacheA.selectedBones.has(head), true);
+  assert.equal(cacheA.selectedBones.has(root), false);
+
+  helper.invalidateRig();
+  assert.notEqual(helper._rigCache, cacheA, 'expected invalidateRig to clear and rebuild _rigCache');
+});
+

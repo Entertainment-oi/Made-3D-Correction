@@ -116,11 +116,18 @@ export function syncShadowResolutionUI() {
 
 export function syncCameraHelperSelection() {
   if (!viewport.scene) return;
-  viewport.scene.traverse((n) => {
+  const walk = (n) => {
+    if (!n || n.isBone || n.isSkeletonHelper || n.isGizmo || n.isParticleMesh) return;
     if (n.isCameraHelper && typeof n.setSelected === 'function') {
       n.setSelected(Boolean(sceneStore.selected && n.camera === sceneStore.selected));
+      return;
     }
-  });
+    const ch = n.children;
+    if (Array.isArray(ch)) {
+      for (let i = 0; i < ch.length; i++) walk(ch[i]);
+    }
+  };
+  walk(viewport.scene);
 }
 
 export function selectObject(obj) {
@@ -134,23 +141,31 @@ export function selectObject(obj) {
       setEditMode(false);
     }
   }
+  let syncedByGizmo = false;
   if (viewport.gizmo) {
+    const targetArg = obj && !obj.isAudio ? obj : null;
+    const prevObjs = viewport.gizmo.objects || [];
+    const nextLen = targetArg ? 1 : 0;
+    const same = prevObjs.length === nextLen && (!targetArg || prevObjs[0] === targetArg);
     const rigHidingGizmo = isIkSetupActive() || (rig.active && (rig.rigger.boneTool || rig.rigger.weightPaint));
     viewport.gizmo.setMultiSelectMode?.(false);
-    viewport.gizmo.attach(obj && !obj.isAudio ? obj : null);
+    viewport.gizmo.attach(targetArg);
     viewport.gizmo.visible = !obj?.isAudio && !obj?.userData?.audioMedia && !sculpt.active && !edit.active && !paint.active && !rigHidingGizmo && !(cameraView.activeSceneCam && obj === cameraView.activeSceneCam);
+    syncedByGizmo = !same;
   }
-  syncCameraHelperSelection();
-  syncSelectedUI();
+  if (!syncedByGizmo) {
+    syncCameraHelperSelection();
+    syncSelectedUI();
+    syncEditUI();
+    history._hooks.syncPaintUI?.();
+    history._hooks.syncRigUI?.();
+    history._hooks.syncShaderUI?.(obj);
+    syncGizmoXyzPanel();
+    syncViewCameraQuickBtn();
+    syncAnimationUI();
+    renderObjectList();
+  }
   syncSculptUI();
-  syncEditUI();
-  history._hooks.syncPaintUI?.();
-  history._hooks.syncRigUI?.();
-  history._hooks.syncShaderUI?.(obj);
-  syncGizmoXyzPanel();
-  syncViewCameraQuickBtn();
-  syncAnimationUI();
-  renderObjectList();
 }
 
 function snapshotDetailMapsPose(cam) {

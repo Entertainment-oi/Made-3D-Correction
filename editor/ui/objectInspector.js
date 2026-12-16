@@ -32,6 +32,7 @@ import { drawTimelineCanvas, syncAnimationHeader } from '../animation/timelineCa
 import {
   isShapeKeySupported,
   syncShapeKeysUI,
+  syncShapeKeysListIfDirty,
   syncAnimatedShapeKeyValues,
   bindShapeKeysUI,
   registerShapeKeyHooks,
@@ -39,6 +40,13 @@ import {
 } from './inspector/shapeKeys.js';
 
 let _activeObjSub = 'material';
+let _inspectorDirty = true;
+
+export function syncSelectedUIIfDirty() {
+  if (_inspectorDirty) {
+    syncSelectedUI();
+  }
+}
 
 export function resetObjectInspectorShellScroll() {
   if (dom.menuObject) {
@@ -59,6 +67,9 @@ export function switchObjectSubtab(subName) {
   document.querySelectorAll('#menu-object [data-obj-panel]').forEach((panel) => {
     panel.hidden = panel.dataset.objPanel !== subName;
   });
+  if (subName === 'shapes') {
+    syncShapeKeysListIfDirty();
+  }
   resetObjectInspectorShellScroll();
 }
 
@@ -137,6 +148,15 @@ export function syncSelectedUI() {
   if (dom.btnDeleteObj) dom.btnDeleteObj.disabled = !hasSelection;
   if (dom.btnDuplicateObj) dom.btnDuplicateObj.disabled = !canDup;
   if (dom.btnFocusObj) dom.btnFocusObj.disabled = !hasSelection;
+
+  if (dom.menuObject && dom.menuObject.hidden) {
+    _inspectorDirty = true;
+    syncShapeKeysUI();
+    syncGizmoXyzPanel();
+    syncViewCameraQuickBtn();
+    return;
+  }
+  _inspectorDirty = false;
 
   if (!o) {
     closeShapeKeyDetail();

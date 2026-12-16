@@ -9,7 +9,7 @@ import { viewport, animState, sculpt, edit, paint, rig, shaderEditor, uvEditor }
 import { resizeRenderer, scheduleSettledResize } from '../viewport.js';
 import { drawTimelineCanvas } from '../animationController.js';
 import { renderObjectListIfDirty } from './outliner.js';
-import { syncSelectedUI } from './objectInspector.js';
+import { syncSelectedUIIfDirty } from './objectInspector.js';
 import { syncAllRanges } from './rangeControls.js';
 
 import { initDrawer } from './floatingUI.js';
@@ -259,7 +259,7 @@ export function syncRightDockState({ resize = false } = {}) {
 
   if (open) {
     renderObjectListIfDirty();
-    syncSelectedUI();
+    syncSelectedUIIfDirty();
     if (dom.menuObject) syncAllRanges(dom.menuObject);
   }
 
@@ -364,7 +364,7 @@ export function initRightDock() {
           if (dom.menuOutliner) dom.menuOutliner.hidden = dockState.view === 'object';
           if (dom.menuObject) dom.menuObject.hidden = dockState.view === 'outliner';
           renderObjectListIfDirty();
-          syncSelectedUI();
+          syncSelectedUIIfDirty();
           if (dom.menuObject) syncAllRanges(dom.menuObject);
         },
       }

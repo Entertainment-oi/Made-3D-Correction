@@ -19,6 +19,7 @@ let _detailMesh = null;
 let _editSession = null; // { mesh, index, name, basePos, baseNor, prevInfluences }
 let _createOpen = false;
 let _detailConfirmOpen = false;
+let _shapesListDirty = false;
 let _uiHooks = {
   syncAppModeUI: null,
   syncShapeModeLocks: null,
@@ -99,7 +100,7 @@ export function getShapeKeyNamesArray(mesh) {
   return names;
 }
 
-export function getShapeKeysList(mesh) {
+export function getShapeKeysList(mesh, { includeDelta = true } = {}) {
   if (!isShapeKeySupported(mesh)) return [];
   const posList = mesh.geometry.morphAttributes?.position;
   if (!Array.isArray(posList) || !posList.length) return [];
@@ -109,7 +110,7 @@ export function getShapeKeysList(mesh) {
     index,
     name: names[index] || `Forma ${index + 1}`,
     weight: Number.isFinite(inf[index]) ? inf[index] : 0,
-    hasDelta: hasNonZeroDelta(attr?.array),
+    hasDelta: includeDelta ? hasNonZeroDelta(attr?.array) : false,
   }));
 }
 
@@ -581,6 +582,12 @@ export function syncAnimatedShapeKeyValues(mesh) {
   }
 }
 
+export function syncShapeKeysListIfDirty() {
+  if (_shapesListDirty) {
+    syncShapeKeysUI();
+  }
+}
+
 export function syncShapeKeysUI() {
   const sel = sceneStore.selected;
 
@@ -595,16 +602,26 @@ export function syncShapeKeysUI() {
 
   const supported = isShapeKeySupported(sel);
   if (!supported) {
+    _shapesListDirty = false;
     if (dom.shapeKeyDetail) dom.shapeKeyDetail.hidden = true;
     return;
   }
 
+  const posList = sel.geometry.morphAttributes?.position;
+  const shapeCount = Array.isArray(posList) ? posList.length : 0;
+
   // Vista completa de detalle cubriendo todo #menu-object
   const showDetail = _detailMesh === sel && _detailIndex !== null;
   if (dom.shapeKeyDetail && dom.objectEditor) {
-    const list = getShapeKeysList(sel);
-    if (showDetail && _detailIndex >= 0 && _detailIndex < list.length) {
-      const item = list[_detailIndex];
+    if (showDetail && _detailIndex >= 0 && _detailIndex < shapeCount) {
+      const names = getShapeKeyNamesArray(sel);
+      const inf = Array.isArray(sel.morphTargetInfluences) ? sel.morphTargetInfluences : [];
+      const item = {
+        index: _detailIndex,
+        name: names[_detailIndex] || `Forma ${_detailIndex + 1}`,
+        weight: Number.isFinite(inf[_detailIndex]) ? inf[_detailIndex] : 0,
+        hasDelta: hasNonZeroDelta(posList[_detailIndex]?.array),
+      };
       const isEditingThis = Boolean(_editSession && _editSession.mesh === sel && _editSession.index === item.index);
       const curMode = getWorkMode();
 
@@ -654,14 +671,21 @@ export function syncShapeKeysUI() {
 
   // Vista de lista en la subpestaña Formas
   if (dom.shapeCreateBox) dom.shapeCreateBox.hidden = !_createOpen;
+  if (dom.shapesCountBadge) {
+    dom.shapesCountBadge.textContent = `${shapeCount}/${MAX_SHAPE_KEYS}`;
+  }
   if (!dom.shapesList) {
     return;
   }
 
-  const list = getShapeKeysList(sel);
-  if (dom.shapesCountBadge) {
-    dom.shapesCountBadge.textContent = `${list.length}/${MAX_SHAPE_KEYS}`;
+  const shapesPanel = dom.shapesList.closest?.('[data-obj-panel]');
+  if ((dom.menuObject && dom.menuObject.hidden) || (shapesPanel && shapesPanel.hidden)) {
+    _shapesListDirty = true;
+    return;
   }
+  _shapesListDirty = false;
+
+  const list = getShapeKeysList(sel, { includeDelta: false });
   dom.shapesList.innerHTML = '';
 
   if (!list.length) {

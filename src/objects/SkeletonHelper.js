@@ -350,8 +350,15 @@ export function collectRigFromTarget(target, sceneRoot = null) {
       }
     }
   };
+  const visitedSubtree = new Set();
+  const visitedSkeletons = new Set();
+  const visitedTops = new Set();
+  const topBones = new Set();
+  const sourceTargets = new Set();
+
   const addBoneSubtree = (bone) => {
-    if (!bone) return;
+    if (!bone || visitedSubtree.has(bone)) return;
+    visitedSubtree.add(bone);
     watchAncestors(bone);
     if (!bone.visible || !hasVisibleChain(bone, sceneRoot)) {
       watchSubtree(bone);
@@ -372,14 +379,19 @@ export function collectRigFromTarget(target, sceneRoot = null) {
     }
   };
   const addSkeletonBones = (sk) => {
-    if (!sk || !sk.bones) return;
+    if (!sk || !sk.bones || visitedSkeletons.has(sk)) return;
+    visitedSkeletons.add(sk);
     const bs = sk.bones;
     for (let i = 0; i < bs.length; i++) {
       const b = bs[i];
       if (!b) continue;
       let top = b;
       while (top.parent && top.parent.isBone) top = top.parent;
-      addBoneSubtree(top);
+      topBones.add(top);
+      if (!visitedTops.has(top)) {
+        visitedTops.add(top);
+        addBoneSubtree(top);
+      }
       if (b.isBone) watchBone(b);
     }
   };
@@ -398,6 +410,7 @@ export function collectRigFromTarget(target, sceneRoot = null) {
       if (hasVisibleChain(o, sceneRoot)) selectedBones.add(o);
       let top = o;
       while (top.parent && top.parent.isBone) top = top.parent;
+      topBones.add(top);
       addBoneSubtree(top);
       let searchRoot = sceneRoot;
       if (!searchRoot) {
@@ -414,6 +427,7 @@ export function collectRigFromTarget(target, sceneRoot = null) {
       }
       continue;
     }
+    sourceTargets.add(o);
     const walk = (n) => {
       if (!n) return;
       if (!n.visible) {
@@ -466,6 +480,10 @@ export function collectRigFromTarget(target, sceneRoot = null) {
     boneSet,
     selectedBones,
     levelMap,
+    _topBones: topBones,
+    _sourceTargets: sourceTargets,
+    _sceneRoot: sceneRoot || null,
+    _ikMap: null,
     _boneParents,
     _boneChildCounts,
     _boneVis,
@@ -643,10 +661,39 @@ export class SkeletonHelper extends Object3D {
     return this;
   }
 
+  _getIkChainMap(rig, sceneRoot = null) {
+    if (!rig) return { byBone: new Map(), chains: [] };
+    if (!rig._ikMap) {
+      rig._ikMap = collectIkChainMap(this.target, rig.bones, sceneRoot || rig._sceneRoot || null);
+    }
+    return rig._ikMap;
+  }
+
   setTarget(target) {
     const next = target || null;
     if (isSameRigTarget(this.target, next) && this._rigCache && !this._isRigCacheStale(this._rigCache)) {
       if (this.autoHide) this.visible = this._rigCache.bones.length > 0;
+      return this;
+    }
+    if (
+      next &&
+      !Array.isArray(next) &&
+      next.isBone &&
+      this._rigCache &&
+      !this._isRigCacheStale(this._rigCache) &&
+      this._rigCache.boneSet.has(next) &&
+      !Array.isArray(this.target) &&
+      this.target &&
+      (this.target.isBone ? this._rigCache.boneSet.has(this.target) : this._rigCache._sourceTargets?.has(this.target))
+    ) {
+      const rig = this._rigCache;
+      rig.selectedBones.clear();
+      if (hasVisibleChain(next, rig._sceneRoot)) rig.selectedBones.add(next);
+      this.target = next;
+      this._rigTargetSig = this._targetSignature(next, rig._sceneRoot);
+      this._lastSig = '';
+      if (this.autoHide) this.visible = rig.bones.length > 0;
+      if (this.parent) this.update();
       return this;
     }
     this.target = next;
@@ -753,7 +800,7 @@ export class SkeletonHelper extends Object3D {
     }
 
     const span = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ);
-    const { byBone: ikChainByBone, chains: ikChainList } = collectIkChainMap(this.target, bones, sceneRoot);
+    const { byBone: ikChainByBone, chains: ikChainList } = this._getIkChainMap(rig, sceneRoot);
     const rigScale = Math.max(0.35, (span || 1.6) * 0.6);
 
     // Agregar líneas estructurales IK, widgets de control y líneas de relación en el helper 3D
@@ -934,7 +981,7 @@ export class SkeletonHelper extends Object3D {
 
     const span = Number.isFinite(maxX - minX) ? Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) : 1.6;
     const rigScale = Math.max(0.35, (span || 1.6) * 0.6);
-    const { byBone: ikChainByBone, chains: ikChainList } = collectIkChainMap(this.target, bones, sceneRoot);
+    const { byBone: ikChainByBone, chains: ikChainList } = this._getIkChainMap(rig, sceneRoot);
 
     for (let i = 0; i < bones.length; i++) {
       const b = bones[i];

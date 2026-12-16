@@ -81,6 +81,8 @@ export class SkinnedMesh extends Mesh {
   invalidateSkinCache() {
     this._worldVersion = -1;
     this._worldPosAttr = null;
+    this._worldBB = null;
+    this._worldRayGrid = null;
     return this;
   }
 
@@ -88,6 +90,8 @@ export class SkinnedMesh extends Mesh {
     this.computeSkinPad();
     this._worldVersion = -1;
     this._worldPosAttr = null;
+    this._worldBB = null;
+    this._worldRayGrid = null;
     if (this.skeleton && (!this.skeleton.bones || !this.skeleton.bones.length)) {
       this.restoreBindPose();
       return this;
@@ -100,6 +104,8 @@ export class SkinnedMesh extends Mesh {
     this.geometry = geometry;
     this._worldVersion = -1;
     this._worldPosAttr = null;
+    this._worldBB = null;
+    this._worldRayGrid = null;
     if (!this._gpu && geometry && geometry.attributes && geometry.attributes.position) {
       this._bind = Float32Array.from(geometry.attributes.position.array);
       this._bindNormal = geometry.attributes.normal
@@ -388,7 +394,14 @@ export class SkinnedMesh extends Mesh {
     if (!geo || !geo.attributes.position) return;
     const sk = this.skeleton;
     if (!sk || !sk.bones || !sk.bones.length) return super.raycast(raycaster, intersects);
-    for (let i = 0; i < sk.bones.length; i++) if (sk.bones[i]) sk.bones[i].updateWorldMatrix(true, false);
+    const updatedBones = new Set();
+    const ensureBoneWorld = (o) => {
+      if (!o || updatedBones.has(o)) return;
+      updatedBones.add(o);
+      if (o.parent) ensureBoneWorld(o.parent);
+      if (typeof o.updateWorldMatrix === 'function') o.updateWorldMatrix(false, false);
+    };
+    for (let i = 0; i < sk.bones.length; i++) if (sk.bones[i]) ensureBoneWorld(sk.bones[i]);
     sk.update();
     const r = raycaster.ray;
     const boundR = sk.radius + this.skinPad * sk.maxScale;
@@ -423,6 +436,7 @@ export class SkinnedMesh extends Mesh {
       this._worldPosVer !== posAttr.version
     ) {
       this.computeSkinnedWorld(this._world, n);
+      this._worldRayVer = (this._worldRayVer || 0) + 1;
       this._worldVersion = sk.version;
       this._worldSkeleton = sk;
       this._worldCount = n;
@@ -436,6 +450,8 @@ export class SkinnedMesh extends Mesh {
         }
         this._worldBoneMats.set(bm);
       }
+    } else if (!Number.isInteger(this._worldRayVer)) {
+      this._worldRayVer = 1;
     }
     intersectGeometry(raycaster, intersects, geo, this.matrixWorld, this, null, this._world);
   }
