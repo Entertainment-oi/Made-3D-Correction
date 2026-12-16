@@ -947,7 +947,16 @@ export function downloadBlob(blob, filename) {
     subfolder: 'exportaciones',
     requestPermission: true,
     onSavedToFolder: (res) => {
-      setStatus(`Guardado en carpeta (${res.path})`);
+      const target = res.folderName ? `${res.folderName}/${res.path}` : res.path;
+      setStatus(`Guardado en carpeta: ${target}`);
+    },
+    onFolderError: (res) => {
+      const reason = res.folderReason === 'permission-denied'
+        ? 'sin permiso de escritura en la carpeta'
+        : res.folderReason === 'missing-handle'
+          ? 'carpeta desconectada (vuelve a vincularla en Configuración)'
+          : (res.folderError || 'no se pudo escribir en la carpeta');
+      setStatus(`No se guardó en carpeta (${reason}). Se descargó por el navegador.`, true);
     },
   });
 }

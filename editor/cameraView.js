@@ -1,6 +1,6 @@
 import { PerspectiveCamera, HistoryManager } from '../made3d.module.js';
 import { CameraHelper } from '../src/modules/helpers.js';
-import { dom, DEFAULT_HUD_HINT, setStatus, downloadBlob } from './dom.js';
+import { dom, DEFAULT_HUD_HINT, setStatus } from './dom.js';
 import {
   clock,
   viewport,
@@ -44,6 +44,7 @@ import {
 } from './media/audioExport.js';
 import { readStudioPreferences, updateStudioPreferences } from './ui/studioPreferences.js';
 import { markBrowserDownloadActive, recoverFullscreenAfterDownload } from './ui/pwa.js';
+import { saveOrDownloadBlob } from './deviceStorage.js';
 
 const _camCtrlSession = {
   controls: null,
@@ -207,16 +208,59 @@ function bindRenderPreviewModalDom() {
   dom.renderPreviewModal?.addEventListener('click', (e) => {
     if (e.target === dom.renderPreviewModal) closeRenderPreview();
   });
-  dom.btnRenderPreviewDownload?.addEventListener('click', () => {
-    const hadDownload = Boolean(_previewState.blob && _previewState.filename);
-    if (hadDownload) {
-      markBrowserDownloadActive(5000);
-      downloadBlob(_previewState.blob, _previewState.filename);
-      setStatus(`Descargado: ${_previewState.filename}`);
+  dom.btnRenderPreviewDownload?.addEventListener('click', async () => {
+    if (_previewState.saving) return;
+    const blob = _previewState.blob;
+    const filename = _previewState.filename;
+    if (!blob || !filename) {
+      closeRenderPreview();
+      return;
     }
-    closeRenderPreview({ afterDownload: hadDownload });
-    if (hadDownload) {
-      void recoverFullscreenAfterDownload({ force: true });
+    _previewState.saving = true;
+    const btn = dom.btnRenderPreviewDownload;
+    const prevLabel = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+    }
+    try {
+      markBrowserDownloadActive(5000);
+      const res = await saveOrDownloadBlob(blob, filename, {
+        subfolder: 'exportaciones',
+        requestPermission: true,
+      });
+      if (res.savedToFolder) {
+        const target = res.folderName ? `${res.folderName}/${res.path}` : res.path;
+        setStatus(`Guardado en carpeta: ${target}`);
+        closeRenderPreview({ afterDownload: true });
+      } else if (res.folderAttempted) {
+        const reason = res.folderReason === 'permission-denied'
+          ? 'sin permiso de escritura en la carpeta'
+          : res.folderReason === 'missing-handle'
+            ? 'carpeta desconectada (vuelve a vincularla en Configuración)'
+            : (res.folderError || 'no se pudo escribir en la carpeta');
+        if (res.downloaded) {
+          setStatus(`No se guardó en carpeta (${reason}). Se descargó por el navegador.`, true);
+          closeRenderPreview({ afterDownload: true });
+          void recoverFullscreenAfterDownload({ force: true });
+        } else {
+          setStatus(`No se pudo guardar en carpeta (${reason}).`, true);
+        }
+      } else if (res.downloaded) {
+        setStatus(`Descargado: ${filename}`);
+        closeRenderPreview({ afterDownload: true });
+        void recoverFullscreenAfterDownload({ force: true });
+      } else {
+        setStatus(`No se pudo descargar: ${filename}`, true);
+      }
+    } catch (err) {
+      setStatus(`Error al guardar: ${err?.message || err}`, true);
+    } finally {
+      _previewState.saving = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prevLabel || 'Descargar';
+      }
     }
   });
 }

@@ -489,5 +489,105 @@ test('renderCameraSnapshot marca pausedScheduler si el preview queda abierto y c
   }
 });
 
+test('Renderer.renderToCanvasAsync en WebGPU espera texturas pendientes en pasada 0 y usa pixelReadback estable', async () => {
+  const { Renderer } = await import('../src/render/Renderer.js');
+  const r = Object.create(Renderer.prototype);
+  r.isContextLost = () => false;
+  r.clampRenderSize = (w, h) => ({ width: w, height: h, clamped: false, maxWidth: 8192, maxHeight: 8192 });
+  r._computeTiledCapturePlan = () => null;
+  r.domElement = { width: 320, height: 180 };
+  r._w = 320;
+  r._h = 180;
+  r._t0 = 0;
+  r._resize = () => {};
+  r.shadowScale = 1;
+  r.shadingMode = 'rendered';
+  r.detailMapsEnabled = false;
+  r.neutralLighting = false;
 
+  const events = [];
+  let pendingTextures = true;
+  let beganPixelReadback = false;
+  let putImageDataPixels = null;
+  let frameReadyCanvas = null;
 
+  r.backend = {
+    type: 'webgpu',
+    alphaMode: 'opaque',
+    supportsNativeSsaa: true,
+    supportsOffscreenCapture: true,
+    beginOffscreenCapture(w, h, opts) {
+      beganPixelReadback = Boolean(opts?.pixelReadback);
+      events.push('beginOffscreen');
+      return true;
+    },
+    beginSsaaPass(p) {
+      events.push(`ssaa:${p}`);
+    },
+    endOffscreenCapture() {
+      events.push('endOffscreen');
+    },
+    hasPendingTextureUploads() {
+      return pendingTextures;
+    },
+    async waitForPendingTextures() {
+      events.push('waitTextures');
+      pendingTextures = false;
+    },
+    async readOffscreenRgba() {
+      events.push('readOffscreenRgba');
+      // 2x1 RGBA with alpha 120 to confirm opaque mode clamps alpha to 255
+      return { data: new Uint8Array([10, 20, 30, 120, 40, 50, 60, 0]), width: 2, height: 1 };
+    },
+    copyCanvasTo2D() {
+      throw new Error('copyCanvasTo2D no debe usarse en ruta WebGPU pixelReadback');
+    },
+  };
+  r.render = () => {
+    events.push('render');
+  };
+
+  const outCanvas = {
+    width: 0,
+    height: 0,
+    getContext() {
+      return {
+        createImageData(w, h) {
+          return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+        },
+        putImageData(img) {
+          putImageDataPixels = Array.from(img.data);
+          events.push('putImageData');
+        },
+      };
+    },
+  };
+
+  const scene = new Scene();
+  const cam = new PerspectiveCamera(50, 16 / 9, 0.1, 100);
+  const res = await r.renderToCanvasAsync(scene, cam, 2, 1, {
+    targetCanvas: outCanvas,
+    supersample: 2,
+    onFrameReady: (cv) => {
+      frameReadyCanvas = cv;
+    },
+  });
+
+  assert.equal(res, outCanvas);
+  assert.equal(frameReadyCanvas, outCanvas);
+  assert.equal(beganPixelReadback, true);
+  assert.deepEqual(putImageDataPixels, [10, 20, 30, 255, 40, 50, 60, 255]);
+  assert.deepEqual(events, [
+    'beginOffscreen',
+    'ssaa:0',
+    'render',
+    'waitTextures',
+    'ssaa:0',
+    'render',
+    'ssaa:1',
+    'render',
+    'readOffscreenRgba',
+    'putImageData',
+    'endOffscreen',
+  ]);
+});

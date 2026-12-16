@@ -21,6 +21,8 @@ import {
   removeMyThingFromDeviceFolder,
   syncControlsToDeviceFolder,
   saveExportToDeviceFolder,
+  saveOrDownloadBlob,
+  writeFileInSubfolder,
   syncAllExistingToDeviceFolder,
   readProjectsFromDeviceFolder,
   readMyThingsFromDeviceFolder,
@@ -635,4 +637,68 @@ test('ensureInitialStoragePrompt asks unconfigured users, highlights folder as R
   assert.match(swJs, /storagePrompt\.js/);
 });
 
+test('saveOrDownloadBlob returns folderName/path, reports permission errors, and writeFileInSubfolder retries Blob as Uint8Array', async () => {
+  const mem = createMemoryStorage();
+  const root = createMockDirectoryHandle('made');
+  writeStoragePreferences({ mode: 'folder', folderName: 'made' }, mem);
 
+  // 1) Successful save reports folderName and exportaciones/ path
+  let savedEvent = null;
+  const okRes = await saveOrDownloadBlob(new Blob(['png'], { type: 'image/png' }), 'render_1920x1080.png', {
+    subfolder: 'exportaciones',
+    storage: mem,
+    rootHandle: root,
+    onSavedToFolder: (ev) => { savedEvent = ev; },
+  });
+  assert.equal(okRes.savedToFolder, true);
+  assert.equal(okRes.downloaded, false);
+  assert.equal(okRes.folderName, 'made');
+  assert.equal(okRes.path, 'exportaciones/render_1920x1080.png');
+  assert.equal(savedEvent?.folderName, 'made');
+  assert.equal(root._dirs.get('exportaciones')._files.has('render_1920x1080.png'), true);
+
+  // 2) Denied permission reports folderAttempted + permission-denied via onFolderError
+  const deniedRoot = createMockDirectoryHandle('made');
+  deniedRoot.queryPermission = async () => 'prompt';
+  deniedRoot.requestPermission = async () => 'denied';
+  let errEvent = null;
+  const deniedRes = await saveOrDownloadBlob(new Blob(['png'], { type: 'image/png' }), 'test.png', {
+    subfolder: 'exportaciones',
+    storage: mem,
+    rootHandle: deniedRoot,
+    onFolderError: (ev) => { errEvent = ev; },
+  });
+  assert.equal(deniedRes.savedToFolder, false);
+  assert.equal(deniedRes.folderAttempted, true);
+  assert.equal(deniedRes.folderReason, 'permission-denied');
+  assert.equal(deniedRes.folderPermission, 'denied');
+  assert.equal(deniedRes.folderName, 'made');
+  assert.equal(errEvent?.folderReason, 'permission-denied');
+
+  // 3) writeFileInSubfolder retries with Uint8Array if writable.write(Blob) throws
+  let writtenChunk = null;
+  let attempts = 0;
+  const flakyFileHandle = {
+    async createWritable() {
+      return {
+        async write(chunk) {
+          attempts++;
+          if (attempts === 1) throw new TypeError('Blob write unsupported');
+          writtenChunk = chunk;
+        },
+        async close() {},
+        async abort() {},
+      };
+    },
+  };
+  const flakySubDir = {
+    async getFileHandle() { return flakyFileHandle; },
+  };
+  const flakyRoot = {
+    async getDirectoryHandle() { return flakySubDir; },
+  };
+  await writeFileInSubfolder(flakyRoot, 'exportaciones', 'retry.png', new Blob(['abc'], { type: 'image/png' }));
+  assert.equal(attempts, 2);
+  assert.ok(writtenChunk instanceof Uint8Array);
+  assert.equal(new TextDecoder().decode(writtenChunk), 'abc');
+});

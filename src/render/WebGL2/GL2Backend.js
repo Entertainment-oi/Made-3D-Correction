@@ -519,6 +519,7 @@ export class GL2Backend {
           gl.clear(gl.COLOR_BUFFER_BIT);
         }
         gl.enable(gl.BLEND);
+        gl.blendEquation(gl.FUNC_ADD);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.useProgram(ap.program);
         this.res.bindTex2D(0, cap.resolveTex);

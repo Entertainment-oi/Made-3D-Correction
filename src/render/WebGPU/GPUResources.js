@@ -80,6 +80,41 @@ export class GPUResources {
     this._ssaaAccumView = null;
     this._ssaaW = 0;
     this._ssaaH = 0;
+    this._pendingUploads = new Set();
+  }
+
+  _trackPendingUpload(promise) {
+    if (!promise || typeof promise.finally !== 'function') return;
+    if (!this._pendingUploads) this._pendingUploads = new Set();
+    this._pendingUploads.add(promise);
+    promise.finally(() => {
+      this._pendingUploads.delete(promise);
+    });
+  }
+
+  hasPendingTextureUploads() {
+    return Boolean(this._pendingUploads && this._pendingUploads.size > 0);
+  }
+
+  async waitForPendingTextures(timeoutMs = 5000) {
+    if (!this._pendingUploads || this._pendingUploads.size === 0) return;
+    const deadline = Date.now() + Math.max(50, timeoutMs);
+    for (let round = 0; round < 3 && this._pendingUploads.size > 0; round++) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      const pending = Array.from(this._pendingUploads);
+      let timer = 0;
+      try {
+        await Promise.race([
+          Promise.allSettled(pending),
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, remaining);
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
   }
 
   beginFrame() {
@@ -883,7 +918,7 @@ export class GPUResources {
       if (!isCompressed && tex.compressed && !t._fallbackMip0 && tex._decodeRgbaLevel0 && !t._fallbackRequested) {
         t._fallbackRequested = true;
         const targetVer = tex.version;
-        tex._decodeRgbaLevel0().then((mip0) => {
+        const p = tex._decodeRgbaLevel0().then((mip0) => {
           if (this.b._lost || this._tex.get(tex) !== t || tex.version !== targetVer) return;
           if (!mip0) return;
           t._fallbackMip0 = mip0;
@@ -893,6 +928,7 @@ export class GPUResources {
         }).catch(() => {
           if (!this.b._lost && this._tex.get(tex) === t) t._fallbackRequested = false;
         });
+        this._trackPendingUpload(p);
         return;
       }
 
@@ -1046,13 +1082,14 @@ export class GPUResources {
           if (cx) { cx.drawImage(img, 0, 0, w, h); uploadSource(cv, null); }
         }
       };
-      createImageBitmap(img, {
+      const p = createImageBitmap(img, {
         imageOrientation: orientation,
         premultiplyAlpha: 'none',
         colorSpaceConversion: 'none',
       })
         .then(handleBmp)
         .catch(() => createImageBitmap(img, { imageOrientation: orientation }).then(handleBmp).catch(handleFallbackCanvas));
+      this._trackPendingUpload(p);
     } else if (typeof document !== 'undefined') {
       const cv = document.createElement('canvas');
       cv.width = w; cv.height = h;

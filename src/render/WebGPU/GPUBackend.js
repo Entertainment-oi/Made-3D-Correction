@@ -262,6 +262,16 @@ export class GPUBackend {
     }
   }
 
+  hasPendingTextureUploads() {
+    return Boolean(this.res && typeof this.res.hasPendingTextureUploads === 'function' && this.res.hasPendingTextureUploads());
+  }
+
+  async waitForPendingTextures(timeoutMs = 5000) {
+    if (this.res && typeof this.res.waitForPendingTextures === 'function') {
+      await this.res.waitForPendingTextures(timeoutMs);
+    }
+  }
+
   async waitForGpu(timeoutMs = 1000) {
     if (this._lost || !this.device || !this.device.queue || typeof this.device.queue.onSubmittedWorkDone !== 'function') {
       return;

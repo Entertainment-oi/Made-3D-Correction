@@ -1746,35 +1746,100 @@ export class Renderer {
     }
   }
 
+  _blitRgbaToCanvas(outCanvas, rgba, w, h, opaque = true) {
+    if (!outCanvas || !rgba) return false;
+    if (outCanvas.width !== w) outCanvas.width = w;
+    if (outCanvas.height !== h) outCanvas.height = h;
+    const ctx2d = outCanvas._m3dCtx2d || (outCanvas._m3dCtx2d = (
+      outCanvas.getContext('2d', opaque ? { alpha: false } : undefined) ||
+      outCanvas.getContext('2d')
+    ));
+    if (!ctx2d || typeof ctx2d.putImageData !== 'function') return false;
+    const tightLen = w * h * 4;
+    if (rgba.length < tightLen) return false;
+    const pixels = new Uint8ClampedArray(tightLen);
+    pixels.set(rgba.subarray(0, tightLen));
+    if (opaque) {
+      for (let i = 3; i < tightLen; i += 4) pixels[i] = 255;
+    }
+    let imgData;
+    if (typeof ImageData === 'function') {
+      imgData = new ImageData(pixels, w, h);
+    } else if (typeof ctx2d.createImageData === 'function') {
+      imgData = ctx2d.createImageData(w, h);
+      imgData.data.set(pixels);
+    } else {
+      return false;
+    }
+    ctx2d.putImageData(imgData, 0, 0);
+    return true;
+  }
+
   async renderToCanvasAsync(scene, camera, width = 1920, height = 1080, opts = {}) {
     if (!scene || !camera || this.isContextLost()) return null;
+    const useAutoGpuReadback = Boolean(
+      opts.pixelReadback !== true &&
+      opts.skipTargetCopy !== true &&
+      this.backend?.type === 'webgpu' &&
+      typeof this.backend.readOffscreenRgba === 'function'
+    );
+    const waitTexturesIfPending = async (attempt) => {
+      if (
+        attempt < 2 &&
+        typeof this.backend?.hasPendingTextureUploads === 'function' &&
+        this.backend.hasPendingTextureUploads() &&
+        typeof this.backend.waitForPendingTextures === 'function'
+      ) {
+        await this.backend.waitForPendingTextures(5000);
+        return true;
+      }
+      return false;
+    };
+
     const tilePlan = this._computeTiledCapturePlan(width, height, opts);
     if (!tilePlan) {
-      const ctx = this._prepareSingleCapture(scene, camera, width, height, opts);
+      const capOpts = useAutoGpuReadback ? { ...opts, pixelReadback: true } : opts;
+      const ctx = this._prepareSingleCapture(scene, camera, width, height, capOpts);
       if (!ctx) return null;
       try {
         if (!opts._isTile && typeof opts.onStepProgress === 'function') {
           opts.onStepProgress({ fraction: 0, mode: 'pass', pass: 0, passes: ctx.effectiveSsaa });
         }
-        for (let p = 0; p < ctx.effectiveSsaa; p++) {
-          this._runSingleCapturePass(ctx, p);
-          if (!opts._isTile && typeof opts.onProgress === 'function') {
-            opts.onProgress(p + 1, ctx.effectiveSsaa);
+        for (let attempt = 0; attempt < 3; attempt++) {
+          let restarted = false;
+          for (let p = 0; p < ctx.effectiveSsaa; p++) {
+            this._runSingleCapturePass(ctx, p);
+            if (p === 0 && (await waitTexturesIfPending(attempt))) {
+              restarted = true;
+              break;
+            }
+            if (!opts._isTile && typeof opts.onProgress === 'function') {
+              opts.onProgress(p + 1, ctx.effectiveSsaa);
+            }
+            if (!opts._isTile && typeof opts.onStepProgress === 'function') {
+              opts.onStepProgress({
+                fraction: (p + 1) / ctx.effectiveSsaa,
+                mode: 'pass',
+                pass: p + 1,
+                passes: ctx.effectiveSsaa,
+              });
+            }
+            if (p + 1 < ctx.effectiveSsaa) {
+              await new Promise((r) => setTimeout(r, 0));
+            }
           }
-          if (!opts._isTile && typeof opts.onStepProgress === 'function') {
-            opts.onStepProgress({
-              fraction: (p + 1) / ctx.effectiveSsaa,
-              mode: 'pass',
-              pass: p + 1,
-              passes: ctx.effectiveSsaa,
-            });
-          }
-          if (p + 1 < ctx.effectiveSsaa) {
-            await new Promise((r) => setTimeout(r, 0));
-          }
+          if (!restarted) break;
         }
-        if (ctx.usedOffscreen && this.backend?.type === 'webgpu' && typeof this.backend.waitForGpu === 'function') {
-          await this.backend.waitForGpu(5000);
+        if (useAutoGpuReadback && ctx.usedOffscreen && ctx.opts.pixelReadback) {
+          const img = await this.backend.readOffscreenRgba();
+          if (img && img.data) {
+            const opaque = opts.opaque !== false && this.backend.alphaMode === 'opaque';
+            this._blitRgbaToCanvas(ctx.out, img.data, img.width || ctx.w, img.height || ctx.h, opaque);
+          }
+          if (typeof opts.onFrameReady === 'function') {
+            opts.onFrameReady(ctx.out, ctx.w, ctx.h);
+          }
+          return ctx.out;
         }
         return this._completeSingleCapture(ctx);
       } finally {
@@ -1791,31 +1856,46 @@ export class Renderer {
       }
       for (let i = 0; i < totalTiles; i++) {
         const tile = tilePlan.tiles[i];
-        const tileOpts = this._buildTileRenderOpts(tilePlan, tile, session, opts);
+        const baseTileOpts = this._buildTileRenderOpts(tilePlan, tile, session, opts);
+        const tileOpts = useAutoGpuReadback ? { ...baseTileOpts, pixelReadback: true } : baseTileOpts;
         const tileCtx = this._prepareSingleCapture(scene, camera, tile.w, tile.h, tileOpts);
         let cv = null;
         if (tileCtx) {
           try {
-            for (let p = 0; p < tileCtx.effectiveSsaa; p++) {
-              this._runSingleCapturePass(tileCtx, p);
-              if (typeof opts.onStepProgress === 'function') {
-                opts.onStepProgress({
-                  fraction: (i + (p + 1) / tileCtx.effectiveSsaa) / totalTiles,
-                  mode: 'tile',
-                  tile: i + 1,
-                  tiles: totalTiles,
-                  pass: p + 1,
-                  passes: tileCtx.effectiveSsaa,
-                });
+            for (let attempt = 0; attempt < 3; attempt++) {
+              let restarted = false;
+              for (let p = 0; p < tileCtx.effectiveSsaa; p++) {
+                this._runSingleCapturePass(tileCtx, p);
+                if (p === 0 && (await waitTexturesIfPending(attempt))) {
+                  restarted = true;
+                  break;
+                }
+                if (typeof opts.onStepProgress === 'function') {
+                  opts.onStepProgress({
+                    fraction: (i + (p + 1) / tileCtx.effectiveSsaa) / totalTiles,
+                    mode: 'tile',
+                    tile: i + 1,
+                    tiles: totalTiles,
+                    pass: p + 1,
+                    passes: tileCtx.effectiveSsaa,
+                  });
+                }
+                if (p + 1 < tileCtx.effectiveSsaa) {
+                  await new Promise((r) => setTimeout(r, 0));
+                }
               }
-              if (p + 1 < tileCtx.effectiveSsaa) {
-                await new Promise((r) => setTimeout(r, 0));
+              if (!restarted) break;
+            }
+            if (useAutoGpuReadback && tileCtx.usedOffscreen && tileCtx.opts.pixelReadback) {
+              const img = await this.backend.readOffscreenRgba();
+              if (img && img.data) {
+                const opaque = opts.opaque !== false && this.backend.alphaMode === 'opaque';
+                this._blitRgbaToCanvas(tileCtx.out, img.data, img.width || tileCtx.w, img.height || tileCtx.h, opaque);
               }
+              cv = tileCtx.out;
+            } else {
+              cv = this._completeSingleCapture(tileCtx);
             }
-            if (tileCtx.usedOffscreen && this.backend?.type === 'webgpu' && typeof this.backend.waitForGpu === 'function') {
-              await this.backend.waitForGpu(5000);
-            }
-            cv = this._completeSingleCapture(tileCtx);
           } finally {
             this._cleanupSingleCapture(tileCtx);
           }

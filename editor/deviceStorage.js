@@ -644,7 +644,16 @@ export async function writeFileInSubfolder(rootHandle, subfolderName, filename, 
   const fileHandle = await subDir.getFileHandle(safeName, { create: true });
   const writable = await fileHandle.createWritable();
   try {
-    await writable.write(dataOrBlob);
+    try {
+      await writable.write(dataOrBlob);
+    } catch (writeErr) {
+      if (dataOrBlob && typeof dataOrBlob.arrayBuffer === 'function') {
+        const bytes = new Uint8Array(await dataOrBlob.arrayBuffer());
+        await writable.write(bytes);
+      } else {
+        throw writeErr;
+      }
+    }
     await writable.close();
   } catch (err) {
     try {
@@ -710,18 +719,30 @@ export function serializeProjectForDeviceFile(record) {
   return JSON.stringify(payload);
 }
 
-async function resolveWritableFolderHandle({
+async function resolveWritableFolderHandleDetailed({
   rootHandle = null,
   requestPermission = false,
   storage = typeof localStorage !== 'undefined' ? localStorage : null,
 } = {}) {
   const prefs = readStoragePreferences(storage);
-  if (prefs.mode !== 'folder' && !rootHandle) return null;
+  if (prefs.mode !== 'folder' && !rootHandle) {
+    return { handle: null, reason: 'no-folder-mode', permission: null, folderName: prefs.folderName || '' };
+  }
   const handle = rootHandle || (await getSavedDirectoryHandle());
-  if (!handle) return null;
+  if (!handle) {
+    return { handle: null, reason: 'missing-handle', permission: null, folderName: prefs.folderName || '' };
+  }
+  const folderName = String(handle.name || prefs.folderName || '').trim();
   const perm = await verifyDirectoryPermission(handle, { request: requestPermission });
-  if (perm !== 'granted') return null;
-  return handle;
+  if (perm !== 'granted') {
+    return { handle: null, reason: 'permission-denied', permission: perm, folderName };
+  }
+  return { handle, reason: 'ok', permission: perm, folderName };
+}
+
+async function resolveWritableFolderHandle(options = {}) {
+  const res = await resolveWritableFolderHandleDetailed(options);
+  return res.handle;
 }
 
 export async function syncProjectToDeviceFolder(record, options = {}) {
@@ -877,16 +898,29 @@ export async function saveExportToDeviceFolder(filename, dataOrBlob, options = {
     ? options.subfolder
     : 'exportaciones';
   try {
-    const handle = await resolveWritableFolderHandle(options);
-    if (!handle) return { ok: false, skipped: true };
-    const written = await writeFileInSubfolder(handle, subfolder, filename, dataOrBlob);
+    const resolved = await resolveWritableFolderHandleDetailed(options);
+    if (!resolved.handle) {
+      return {
+        ok: false,
+        skipped: true,
+        reason: resolved.reason,
+        permission: resolved.permission,
+        folderName: resolved.folderName,
+      };
+    }
+    const written = await writeFileInSubfolder(resolved.handle, subfolder, filename, dataOrBlob);
     return {
       ok: true,
+      folderName: resolved.folderName,
       path: `${written.subfolder}/${written.filename}`,
       ...written,
     };
   } catch (err) {
-    return { ok: false, error: err?.message || String(err) };
+    return {
+      ok: false,
+      reason: 'write-error',
+      error: err?.message || String(err),
+    };
   }
 }
 
@@ -912,10 +946,13 @@ export function triggerBrowserDownload(blob, filename) {
   const a = document.createElement('a');
   a.href = url;
   a.download = sanitizeStorageFilename(filename, 'exportacion');
+  a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setTimeout(() => {
+    try { a.remove(); } catch (_) {}
+    try { URL.revokeObjectURL(url); } catch (_) {}
+  }, 4000);
   scheduleDownloadViewportRecovery();
   return true;
 }
@@ -927,23 +964,44 @@ export async function saveOrDownloadBlob(
     subfolder = 'exportaciones',
     requestPermission = true,
     onSavedToFolder = null,
+    onFolderError = null,
     onFallbackDownload = null,
+    storage = typeof localStorage !== 'undefined' ? localStorage : null,
+    rootHandle = null,
   } = {}
 ) {
-  const prefs = readStoragePreferences();
-  if (prefs.mode === 'folder') {
+  const prefs = readStoragePreferences(storage);
+  let folderAttempted = false;
+  let folderFailure = null;
+  if (prefs.mode === 'folder' || rootHandle) {
+    folderAttempted = true;
     const res = await saveExportToDeviceFolder(filename, blob, {
       subfolder,
       requestPermission,
+      storage,
+      rootHandle,
     });
     if (res.ok) {
       onSavedToFolder?.(res);
-      return { savedToFolder: true, downloaded: false, ...res };
+      return { savedToFolder: true, downloaded: false, folderAttempted: true, ...res };
     }
+    folderFailure = {
+      folderReason: res.reason || 'write-error',
+      folderPermission: res.permission || null,
+      folderName: res.folderName || prefs.folderName || '',
+      folderError: res.error || '',
+    };
+    onFolderError?.({ ...res, ...folderFailure });
   }
-  triggerBrowserDownload(blob, filename);
+  const downloaded = triggerBrowserDownload(blob, filename);
   onFallbackDownload?.(filename);
-  return { savedToFolder: false, downloaded: true, filename };
+  return {
+    savedToFolder: false,
+    downloaded,
+    filename,
+    folderAttempted,
+    ...(folderFailure || {}),
+  };
 }
 
 export async function readProjectsFromDeviceFolder(rootHandle) {
