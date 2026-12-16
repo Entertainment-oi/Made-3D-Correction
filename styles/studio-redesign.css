@@ -1446,15 +1446,56 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   bottom: calc(12px + var(--safe-bottom));
 }
 
-/* El aviso de renderizado va dentro del recuadro, abajo, para no tapar la barra delgada. */
+/* El aviso de renderizado va debajo del recuadro de la cámara (sin entrar en él),
+   y si hay barra de segundos de animación, queda justo encima de esa barra. */
 .viewport-wrap.is-camera-view .render-progress {
-  top: calc(var(--vf-bottom, 70%) - 10px);
+  top: calc(var(--vf-bottom, 70%) + 6px);
   bottom: auto;
   left: var(--vf-cx, 50%);
-  transform: translate(-50%, -100%);
-  width: min(300px, calc(var(--vf-w, 300px) - 16px));
-  padding: 6px 10px;
+  transform: translateX(-50%);
+  width: min(360px, var(--vf-w, 300px));
+  box-sizing: border-box;
+  padding: 5px 10px;
   gap: 4px;
+  border-radius: 8px;
+}
+
+.viewport-wrap.is-camera-view .render-progress-head {
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+
+.viewport-wrap.is-camera-view .render-progress-track {
+  height: 4px;
+}
+
+.viewport-wrap.is-camera-view .render-progress-sub {
+  font-size: 9.5px;
+  line-height: 1.1;
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress {
+  top: calc(var(--vf-bottom, 70%) + 6px);
+  padding: 4px 10px;
+  gap: 3px;
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-head {
+  font-size: 10px;
+  line-height: 1.1;
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-sub {
+  display: none;
+}
+
+/* Fuera de la vista de cámara, elevar la barra de render por encima de la línea de tiempo abierta. */
+.viewport-wrap.is-anim-mode:not(.is-camera-view):not(.has-tl-collapsed) .render-progress {
+  bottom: calc(var(--anim-tl-height, 148px) + 22px + var(--safe-bottom));
+}
+
+.viewport-wrap.is-anim-mode:not(.is-camera-view):not(.has-tl-collapsed):has(#bottom-dock[data-dock-pos^="bottom"]) .render-progress {
+  bottom: calc(var(--anim-tl-height, 148px) + 74px + var(--safe-bottom));
 }
 
 .vf-anim-bar {

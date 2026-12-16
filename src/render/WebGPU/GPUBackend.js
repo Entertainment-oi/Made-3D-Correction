@@ -902,6 +902,17 @@ export class GPUBackend {
     const srgb = r._colorSpace === 'srgb' && !rt && !isSrgbFormat;
     const inputSrgb = r._colorSpace === 'srgb' && (!rt || rt.colorSpace === 'srgb');
     if (r._skyOn) {
+      let skyG0 = g0;
+      if (r._skyEnv && r._skyEnv !== envTexForG0) {
+        const skyEnvRes = res.getTextureResource(r._skyEnv);
+        skyG0 = this._createGroup0(
+          sView,
+          sSamp,
+          skyEnvRes.view || this._dummyEnvView,
+          skyEnvRes.sampler || this._dummyEnvSamp
+        );
+        pass.setBindGroup(0, skyG0);
+      }
       const skyEntry = this.pipes.getSkyPipeline({
         wgslTemplate: SKY_WGSL,
         srgb,
@@ -912,6 +923,9 @@ export class GPUBackend {
       pass.setPipeline(skyEntry.pipeline);
       pass.draw(3, 1, 0, 0);
       r.info.calls++;
+      if (skyG0 !== g0) {
+        pass.setBindGroup(0, g0);
+      }
     }
     let lastPipe = null;
 

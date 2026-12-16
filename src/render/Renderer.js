@@ -618,7 +618,7 @@ export class Renderer {
       g.uSpotCount = this._nSpot;
     }
 
-    const skyOn = !isMaterialPreview && scene.backgroundMode === 'sky';
+    const skyOn = scene.backgroundMode === 'sky';
     const skyEnv = skyOn ? (scene.environment || null) : null;
     const skyPreset = skyEnv?.userData?.ibl?.preset || scene.environmentPreset || 'none';
     this._skyOn = skyOn;

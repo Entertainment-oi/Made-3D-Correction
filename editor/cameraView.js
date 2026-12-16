@@ -24,6 +24,7 @@ import {
   syncViewCameraQuickBtn,
 } from './inspectorUI.js';
 import { ensureLazyPanel, registerLazyPanelBinder } from './ui/lazyPanels.js';
+import { RENDER_PREVIEW_MODAL_HTML } from './ui/templates/renderPreviewModalTemplate.js';
 import { registerUserObject, captureSceneLightingOverrides } from './sceneActions.js';
 import {
   getMaxSceneAnimationDuration,
@@ -229,11 +230,27 @@ export function bindRenderPreviewModal() {
   bindRenderPreviewModalDom();
 }
 
+function mountRenderPreviewModalFallback() {
+  if (dom.renderPreviewModal) return true;
+  if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') {
+    return false;
+  }
+  const tpl = document.createElement('template');
+  tpl.innerHTML = RENDER_PREVIEW_MODAL_HTML.trim();
+  const before = document.getElementById('drop-overlay') || document.getElementById('webgl-fallback') || null;
+  if (before && before.parentNode === document.body) {
+    document.body.insertBefore(tpl.content, before);
+  } else {
+    document.body.appendChild(tpl.content);
+  }
+  return Boolean(dom.renderPreviewModal);
+}
+
 function showRenderPreviewNow({ kind = 'image', blob, filename, title = 'Resultado del render', metaText = '' }) {
   bindRenderPreviewModal();
   closeRenderPreview();
   if (!dom.renderPreviewModal) {
-    downloadBlob(blob, filename);
+    setStatus('No se pudo abrir la vista previa del render.', true);
     return;
   }
   const url = URL.createObjectURL(blob);
@@ -250,25 +267,27 @@ function showRenderPreviewNow({ kind = 'image', blob, filename, title = 'Resulta
   if (dom.renderPreviewMeta) dom.renderPreviewMeta.textContent = metaText;
   dom.renderPreviewModal.hidden = false;
   if (kind === 'video' && dom.renderPreviewVideo) {
+    if (dom.renderPreviewImg) dom.renderPreviewImg.hidden = true;
     dom.renderPreviewVideo.preload = 'auto';
     dom.renderPreviewVideo.src = url;
     dom.renderPreviewVideo.hidden = false;
     dom.renderPreviewVideo.play?.().catch(() => {});
   } else if (dom.renderPreviewImg) {
+    if (dom.renderPreviewVideo) dom.renderPreviewVideo.hidden = true;
     dom.renderPreviewImg.src = url;
     dom.renderPreviewImg.hidden = false;
   }
 }
 
-export function openRenderPreview(opts = {}) {
-  if (!opts?.blob) return Promise.resolve();
-  if (dom.renderPreviewModal) {
-    showRenderPreviewNow(opts);
-    return Promise.resolve();
+export async function openRenderPreview(opts = {}) {
+  if (!opts?.blob) return;
+  if (!dom.renderPreviewModal) {
+    await ensureLazyPanel('renderPreviewModal');
   }
-  return ensureLazyPanel('renderPreviewModal').then(() => {
-    showRenderPreviewNow(opts);
-  });
+  if (!dom.renderPreviewModal) {
+    mountRenderPreviewModalFallback();
+  }
+  showRenderPreviewNow(opts);
 }
 
 export function getCameraResolution(cam, opts = {}) {
@@ -427,26 +446,40 @@ function placeVfResChip(frame, vpW, vpH) {
   }
 }
 
+let _lastVfFrame = null;
+
 function placeVfAnimBar(frame, vpH) {
   const el = dom.vfAnimBar;
-  if (!el) return;
-  const top = Math.min(frame.bottom + 8, vpH - 22);
+  if (!el || !frame) return;
+  _lastVfFrame = { left: frame.left, bottom: frame.bottom, width: frame.width, vpH };
+  const top = _imageRenderActive
+    ? Math.min(vpH - 18, frame.bottom + 38)
+    : Math.min(frame.bottom + 8, vpH - 22);
   el.style.cssText = `left:${frame.left}px;top:${Math.max(0, top)}px;width:${frame.width}px;`;
 }
 
 let _vfAnimBarKey = '';
 function updateVfAnimBar() {
   const bar = dom.vfAnimBar;
-  if (!bar) return;
+  if (!bar) {
+    dom.viewportWrap?.classList?.remove('is-vf-anim-visible');
+    return;
+  }
   // La barra usa todas las animaciones de la escena, no solo la del objeto seleccionado.
   const clips = timeline.collectEvaluableClips(sceneStore.userObjects, sceneStore.animations);
   const dur = clips.reduce((max, c) => Math.max(max, Number(c.duration) || 0), 0);
   if (dur <= 0) {
     if (!bar.hidden) bar.hidden = true;
+    dom.viewportWrap?.classList?.remove('is-vf-anim-visible');
     _vfAnimBarKey = '';
     return;
   }
+  const wasHidden = bar.hidden;
   if (bar.hidden) bar.hidden = false;
+  dom.viewportWrap?.classList?.add('is-vf-anim-visible');
+  if (wasHidden && _lastVfFrame) {
+    placeVfAnimBar(_lastVfFrame, _lastVfFrame.vpH);
+  }
   const t = Math.max(0, Math.min(dur, Number(timeline.currentTime) || 0));
   const pct = Math.round((t / dur) * 1000) / 10;
   const key = `${pct}|${dur}`;
@@ -650,7 +683,8 @@ export function exitCameraView({ restoreSnapshot = true } = {}) {
   if (recorder.instance) {
     recorder.instance.viewportCamera = viewport.camera;
   }
-  if (dom.viewportWrap) dom.viewportWrap.classList.remove('is-camera-view');
+  if (dom.viewportWrap) dom.viewportWrap.classList.remove('is-camera-view', 'is-vf-anim-visible', 'is-rendering');
+  _lastVfFrame = null;
   if (dom.hudHint) dom.hudHint.textContent = DEFAULT_HUD_HINT;
   syncCameraHelperSelection();
   syncViewCameraQuickBtn();
@@ -661,8 +695,13 @@ export function exitCameraView({ restoreSnapshot = true } = {}) {
 let _imageRenderActive = false;
 
 function updateImageRenderProgressUI({ visible, pct = 0, label = '', sub = '' } = {}) {
+  const show = Boolean(visible);
   if (dom.renderProgress) {
-    dom.renderProgress.hidden = !visible;
+    dom.renderProgress.hidden = !show;
+  }
+  dom.viewportWrap?.classList?.toggle('is-rendering', show);
+  if (_lastVfFrame) {
+    placeVfAnimBar(_lastVfFrame, _lastVfFrame.vpH);
   }
   const clampedPct = Math.max(0, Math.min(100, Math.round(pct)));
   if (dom.renderProgressPct) {

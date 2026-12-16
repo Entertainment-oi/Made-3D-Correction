@@ -318,7 +318,7 @@ test('chooseShadingBarPosition prioritizes right, falls back to left, then cente
   assert.match(html, /data-shading="rendered"/);
 });
 
-test('Renderer keeps skyOn enabled in wireframe and solid modes when backgroundMode is sky', () => {
+test('Renderer keeps skyOn enabled in wireframe, solid, and material modes when backgroundMode is sky', () => {
   const r = createHeadlessRenderer();
   const scene = new Scene();
   scene.backgroundMode = 'sky';
@@ -331,17 +331,14 @@ test('Renderer keeps skyOn enabled in wireframe and solid modes when backgroundM
   cam.position.set(0, 1, 4);
   cam.lookAt(0, 0, 0);
 
-  for (const mode of ['wireframe', 'solid', 'rendered']) {
+  for (const mode of ['wireframe', 'solid', 'material', 'rendered']) {
     r.render(scene, cam, { skipAdapt: true, shadingMode: mode });
     assert.equal(r._skyOn, true, `expected _skyOn === true in ${mode} mode`);
     assert.equal(r._skyPreset, 'overcast');
   }
 
-  r.render(scene, cam, { skipAdapt: true, shadingMode: 'material' });
-  assert.equal(r._skyOn, false, 'material preview uses studio lighting without sky dome');
-
   scene.backgroundMode = 'color';
-  for (const mode of ['wireframe', 'solid']) {
+  for (const mode of ['wireframe', 'solid', 'material']) {
     r.render(scene, cam, { skipAdapt: true, shadingMode: mode });
     assert.equal(r._skyOn, false, `expected _skyOn === false when backgroundMode=color in ${mode}`);
   }
