@@ -387,9 +387,15 @@ scheduler.register('render', (_dt, ctx) => {
     const shadowSig = getShadowSceneSignature();
     const canReuseShadow = Boolean(shadowSig && shadowSig === _lastShadowSceneSig);
     _lastShadowSceneSig = shadowSig;
+    const isInteractiveStroke = Boolean(
+      (rig.active && (rig.rigger.isPainting || rig.rigger.weightPaint)) ||
+      (sculpt.active && sculpt.sculptor?.isStroking) ||
+      (paint.active && paint.painter?.isStroking)
+    );
     viewport.renderer.render(viewport.scene, ctx.activeViewportCam, {
       shadingMode: viewport.shadingMode || 'rendered',
       reuseShadowMap: Boolean(ctx.didCaptureFrame || reuseDuringPaint || canReuseShadow),
+      skipAdapt: isInteractiveStroke,
     });
   }
 });

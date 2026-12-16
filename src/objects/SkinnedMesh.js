@@ -136,11 +136,16 @@ export class SkinnedMesh extends Mesh {
     const n = Math.min(pos.count, (si.array.length / 4) | 0, (sw.array.length / 4) | 0);
     const be = this.bindMatrix.elements;
     const bp = new Float32Array(sk.bones.length * 3);
+    let cx = 0, cy = 0, cz = 0, vc = 0;
     for (let i = 0; i < sk.bones.length; i++) {
       const inv = sk.boneInverses[i];
       if (!inv) continue;
       _m.copyInverse(inv);
       bp[i * 3] = _m.elements[12]; bp[i * 3 + 1] = _m.elements[13]; bp[i * 3 + 2] = _m.elements[14];
+      cx += bp[i * 3]; cy += bp[i * 3 + 1]; cz += bp[i * 3 + 2]; vc++;
+    }
+    if (vc > 0) {
+      cx /= vc; cy /= vc; cz /= vc;
     }
     let max = 0;
     for (let i = 0; i < n; i++) {
@@ -148,12 +153,18 @@ export class SkinnedMesh extends Mesh {
       const x = be[0] * lx + be[4] * ly + be[8] * lz + be[12];
       const y = be[1] * lx + be[5] * ly + be[9] * lz + be[13];
       const z = be[2] * lx + be[6] * ly + be[10] * lz + be[14];
+      let hasBoneWeight = false;
       for (let j = 0; j < 4; j++) {
         if (!sw.array[i * 4 + j]) continue;
         const bi = Math.round(si.array[i * 4 + j]) | 0;
         if (bi < 0 || bi >= sk.bones.length) continue;
+        hasBoneWeight = true;
         const b = bi * 3;
         const d = Math.hypot(x - bp[b], y - bp[b + 1], z - bp[b + 2]);
+        if (d > max) max = d;
+      }
+      if (!hasBoneWeight && vc > 0) {
+        const d = Math.hypot(x - cx, y - cy, z - cz);
         if (d > max) max = d;
       }
     }

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   BoxGeometry,
+  CylinderGeometry,
   StandardMaterial,
   BufferAttribute,
   Mesh,
+  Scene,
   Renderer,
   Vec3,
   Quat,
@@ -17,6 +19,8 @@ import {
   Bone,
   Skeleton,
   weightToHeatRgb,
+  updateMeshWeightHeatmap,
+  applyWeightBrushAt,
   sampleVertexBoneWeight,
   pruneMeshSkinWeights,
   computeAutoSkinWeights,
@@ -26,6 +30,7 @@ import {
   mirrorWorldPoint,
   isPointOnMirrorCenter,
   worldToRootLocal,
+  pickRigSurface,
 } from '../src/objects/rigging/rigMath.js';
 import { Sculptor } from '../src/modules/sculpt.js';
 import { Painter } from '../src/modules/paint.js';
@@ -710,6 +715,398 @@ test('Weight Paint mantiene caché espacial de raycast durante el trazo y refres
 
   rigger.setWeightPaint(false, ctx, mesh);
 });
+
+function createSkinnedCylinder(radius = 0.5, height = 2, radialSeg = 16, heightSeg = 4) {
+  const geo = new CylinderGeometry(radius, radius, height, radialSeg, heightSeg);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+
+  const boneBase = new Bone('Cyl_Base');
+  boneBase.position.set(0, -height * 0.25, 0);
+  const boneTop = new Bone('Cyl_Top');
+  boneTop.position.set(0, height * 0.5, 0);
+  boneBase.add(boneTop);
+
+  const skeleton = new Skeleton([boneBase, boneTop]);
+  const mesh = new SkinnedMesh(geo, new StandardMaterial({ color: 0xffffff }));
+  mesh.add(boneBase);
+  mesh.bind(skeleton);
+  mesh.updateMatrixWorld(true);
+
+  const count = geo.attributes.position.count;
+  const skinIndex = new Float32Array(count * 4);
+  const skinWeight = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    skinIndex[i * 4] = 0;
+    skinWeight[i * 4] = 1;
+  }
+  geo.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
+  geo.setAttribute('skinWeight', new BufferAttribute(skinWeight, 4));
+  mesh.bind(skeleton);
+  return { mesh, skeleton, boneBase, boneTop };
+}
+
+test('Weight Paint en cilindro no traspasa al lado opuesto en paint, erase, fill, smooth ni espejo', () => {
+  const { mesh, boneBase, boneTop } = createSkinnedCylinder(0.5, 2, 16, 4);
+  const posArr = mesh.geometry.attributes.position.array;
+  const norArr = mesh.geometry.attributes.normal.array;
+  const si = mesh.geometry.attributes.skinIndex.array;
+  const sw = mesh.geometry.attributes.skinWeight.array;
+  const vCount = mesh.geometry.attributes.position.count;
+
+  const frontSideIndices = [];
+  const backSideIndices = [];
+  for (let i = 0; i < vCount; i++) {
+    const z = posArr[i * 3 + 2];
+    const nz = norArr[i * 3 + 2];
+    if (z > 0.35 && nz > 0.5) frontSideIndices.push(i);
+    if (z < -0.35 && nz < -0.5) backSideIndices.push(i);
+  }
+  assert.ok(frontSideIndices.length > 0 && backSideIndices.length > 0);
+
+  const weightOf = (vi, boneIdx) => {
+    let total = 0;
+    for (let j = 0; j < 4; j++) {
+      if (Math.round(si[vi * 4 + j]) === boneIdx) total += sw[vi * 4 + j];
+    }
+    return total;
+  };
+  const setUniformTopWeight = (wTop) => {
+    for (let i = 0; i < vCount; i++) {
+      si[i * 4] = 0;
+      sw[i * 4] = 1 - wTop;
+      si[i * 4 + 1] = 1;
+      sw[i * 4 + 1] = wTop;
+      si[i * 4 + 2] = 0;
+      sw[i * 4 + 2] = 0;
+      si[i * 4 + 3] = 0;
+      sw[i * 4 + 3] = 0;
+    }
+    mesh.geometry.attributes.skinIndex.needsUpdate = true;
+    mesh.geometry.attributes.skinWeight.needsUpdate = true;
+    mesh.refreshSkinning();
+  };
+
+  // Radio grande (> diámetro 1.0 del cilindro) para garantizar que sin filtro direccional traspasaría atrás
+  const bigRadius = 1.6;
+  const frontHit = new Vec3(0, 0, 0.5);
+  const frontNormal = new Vec3(0, 0, 1);
+  const viewDir = new Vec3(0, 0, 1);
+
+  // 1) Paint frontal con impacto oblicuo cerca de silueta: no debe traspasar a la cara opuesta
+  setUniformTopWeight(0);
+  const angledHit = new Vec3(0.42, 0, 0.27);
+  const angledNormal = new Vec3(0.84, 0, 0.54).normalize();
+  const angledView = new Vec3(-angledHit.x, 0, 4 - angledHit.z).normalize();
+  assert.equal(
+    applyWeightBrushAt(mesh, angledHit, boneTop, bigRadius, 0.85, 'paint', {
+      hitNormal: angledNormal,
+      viewDir: angledView,
+    }),
+    true
+  );
+  const paintedRightFront = frontSideIndices.some((i) => posArr[i * 3] >= -0.05 && weightOf(i, 1) > 0.35);
+  assert.equal(paintedRightFront, true);
+  for (const bi of backSideIndices) {
+    assert.ok(weightOf(bi, 1) < 1e-5, `Vértice trasero ${bi} se pintó por traspaso: ${weightOf(bi, 1)}`);
+  }
+
+  // 2) Erase frontal no debe borrar el lado opuesto del cilindro
+  setUniformTopWeight(1.0);
+  assert.equal(
+    applyWeightBrushAt(mesh, frontHit, boneTop, bigRadius, 0.9, 'erase', {
+      hitNormal: frontNormal,
+      viewDir,
+    }),
+    true
+  );
+  assert.equal(frontSideIndices.some((i) => weightOf(i, 1) < 0.4), true);
+  for (const bi of backSideIndices) {
+    assert.ok(Math.abs(weightOf(bi, 1) - 1.0) < 1e-5, `Vértice trasero ${bi} se borró por traspaso: ${weightOf(bi, 1)}`);
+  }
+
+  // 3) Fill frontal no debe rellenar el lado opuesto
+  setUniformTopWeight(0.2);
+  assert.equal(
+    applyWeightBrushAt(mesh, frontHit, boneTop, bigRadius, 0.9, 'fill', {
+      hitNormal: frontNormal,
+      viewDir,
+    }),
+    true
+  );
+  assert.equal(frontSideIndices.some((i) => weightOf(i, 1) > 0.65), true);
+  for (const bi of backSideIndices) {
+    assert.ok(Math.abs(weightOf(bi, 1) - 0.2) < 1e-5, `Vértice trasero ${bi} se rellenó por traspaso: ${weightOf(bi, 1)}`);
+  }
+
+  // 4) Smooth frontal suaviza el frente y deja intacta la parte trasera
+  for (let i = 0; i < vCount; i++) {
+    const wTop = posArr[i * 3 + 1] > 0.01 ? 1.0 : 0.0;
+    si[i * 4] = 0;
+    sw[i * 4] = 1 - wTop;
+    si[i * 4 + 1] = 1;
+    sw[i * 4 + 1] = wTop;
+    si[i * 4 + 2] = 0;
+    sw[i * 4 + 2] = 0;
+    si[i * 4 + 3] = 0;
+    sw[i * 4 + 3] = 0;
+  }
+  mesh.refreshSkinning();
+  assert.equal(
+    applyWeightBrushAt(mesh, frontHit, boneTop, bigRadius, 0.85, 'smooth', {
+      hitNormal: frontNormal,
+      viewDir,
+    }),
+    true
+  );
+  assert.equal(frontSideIndices.some((i) => Math.abs(posArr[i * 3 + 1]) < 0.05 && weightOf(i, 1) > 0.1 && weightOf(i, 1) < 0.9), true);
+  for (const bi of backSideIndices) {
+    const expected = posArr[bi * 3 + 1] > 0.01 ? 1.0 : 0.0;
+    assert.ok(Math.abs(weightOf(bi, 1) - expected) < 1e-5, `Smooth modificó vértice trasero ${bi}`);
+  }
+
+  // 5) Espejo desde Rigger.applyWeightBrushStrokeAt refleja normal/vista sin pintar el reverso
+  const { mesh: boxMesh, boneL, boneR } = createOffsetSkinnedBox(0, 0, 0);
+  const bPos = boxMesh.geometry.attributes.position.array;
+  const bNor = boxMesh.geometry.attributes.normal.array;
+  const bSi = boxMesh.geometry.attributes.skinIndex.array;
+  const bSw = boxMesh.geometry.attributes.skinWeight.array;
+  for (let i = 0; i < boxMesh.geometry.attributes.position.count; i++) {
+    bSi[i * 4] = 0;
+    bSw[i * 4] = 1;
+    bSi[i * 4 + 1] = 1;
+    bSw[i * 4 + 1] = 0;
+    bSi[i * 4 + 2] = 2;
+    bSw[i * 4 + 2] = 0;
+    bSi[i * 4 + 3] = 0;
+    bSw[i * 4 + 3] = 0;
+  }
+  boxMesh.refreshSkinning();
+  const rigger = new Rigger();
+  const boxCtx = Rigger.collectContext(boxMesh, boneL);
+  assert.equal(rigger.setWeightPaint(true, boxCtx).ok, true);
+  rigger.setMirror(true);
+  rigger.setWeightBrushMode('paint');
+  rigger.setBrushSize(2.6, boxCtx);
+  rigger.setBrushStrength(0.8);
+
+  const camPos = new Vec3(0, 0, 6);
+  const stroke = rigger.beginWeightStroke(boxMesh);
+  assert.equal(
+    rigger.applyWeightBrushStrokeAt(boxMesh, new Vec3(1.2, 0, 1.0), boneL, boxMesh, stroke, null, new Vec3(0, 0, 1), camPos),
+    true
+  );
+  let frontLPainted = false;
+  let frontRMirrored = false;
+  for (let i = 0; i < boxMesh.geometry.attributes.position.count; i++) {
+    const x = bPos[i * 3], z = bPos[i * 3 + 2], nz = bNor[i * 3 + 2];
+    if (z > 0.9 && nz > 0.8 && x > 0.5 && bSw[i * 4 + 1] + (Math.round(bSi[i * 4]) === 1 ? bSw[i * 4] : 0) > 0.3) {
+      frontLPainted = true;
+    }
+    if (z > 0.9 && nz > 0.8 && x < -0.5) {
+      for (let j = 0; j < 4; j++) {
+        if (Math.round(bSi[i * 4 + j]) === 2 && bSw[i * 4 + j] > 0.3) frontRMirrored = true;
+      }
+    }
+    if (z < -0.9 && nz < -0.8) {
+      for (let j = 0; j < 4; j++) {
+        const bi = Math.round(bSi[i * 4 + j]);
+        if ((bi === 1 || bi === 2) && bSw[i * 4 + j] > 1e-4) {
+          assert.fail(`Vértice trasero de caja (${x}, ${z}) se pintó en espejo`);
+        }
+      }
+    }
+  }
+  assert.equal(frontLPainted, true);
+  assert.equal(frontRMirrored, true);
+  rigger.setWeightPaint(false, boxCtx, boxMesh);
+});
+
+test('Weight Paint: bloquea detrás de oclusores, fija trazo en la malla inicial y prioriza superficie frente a huesos internos', () => {
+  const { mesh: cylMesh, boneBase, boneTop } = createSkinnedCylinder(0.6, 2, 16, 2);
+  const boneSide = new Bone('Side_Handle');
+  boneSide.position.set(1.5, 0.25, 0);
+  boneBase.add(boneSide);
+  cylMesh.updateMatrixWorld(true);
+
+  const { mesh: otherSkinned } = createOffsetSkinnedBox(0, 0, 0);
+  otherSkinned.position.set(2.4, 0, 0);
+  otherSkinned.updateMatrixWorld(true);
+
+  const occluder = new Mesh(new BoxGeometry(1.4, 1.4, 0.2), new StandardMaterial());
+  occluder.position.set(0, 0, 1.5);
+  occluder.visible = false;
+  occluder.updateMatrixWorld(true);
+
+  const scene = new Scene();
+  scene.add(cylMesh);
+  scene.add(otherSkinned);
+  scene.add(occluder);
+  scene.updateMatrixWorld(true);
+
+  const camera = new PerspectiveCamera(50, 1, 0.1, 100);
+  camera.position.set(0, 0, 6);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+
+  // 1) pickRigSurface respeta oclusores visibles
+  assert.ok(pickRigSurface(camera, 0, 0, [cylMesh], { occluders: [occluder] }));
+  occluder.visible = true;
+  assert.equal(pickRigSurface(camera, 0, 0, [cylMesh], { occluders: [occluder] }), null);
+  occluder.visible = false;
+
+  const W = 400;
+  const H = 400;
+  const projectScreen = (wp) => {
+    const p = wp.clone().project(camera);
+    return { clientX: (p.x * 0.5 + 0.5) * W, clientY: (-p.y * 0.5 + 0.5) * H };
+  };
+
+  const domListeners = new Map();
+  const winListeners = new Map();
+  const domElement = {
+    clientWidth: W,
+    clientHeight: H,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: H }),
+    addEventListener: (t, fn) => {
+      if (!domListeners.has(t)) domListeners.set(t, new Set());
+      domListeners.get(t).add(fn);
+    },
+    removeEventListener: (t, fn) => domListeners.get(t)?.delete(fn),
+    setPointerCapture: () => {},
+    hasPointerCapture: () => false,
+    releasePointerCapture: () => {},
+  };
+  const emitDom = (type, ev) => {
+    for (const fn of domListeners.get(type) || []) fn(ev);
+  };
+  const emitWin = (type, ev) => {
+    for (const fn of winListeners.get(type) || []) fn(ev);
+  };
+
+  const prevWindow = globalThis.window;
+  globalThis.window = {
+    addEventListener: (t, fn) => {
+      if (!winListeners.has(t)) winListeners.set(t, new Set());
+      winListeners.get(t).add(fn);
+    },
+    removeEventListener: (t, fn) => winListeners.get(t)?.delete(fn),
+  };
+
+  const rigger = new Rigger();
+  try {
+    const ctx = {
+      root: scene,
+      mesh: cylMesh,
+      meshes: [cylMesh, otherSkinned, occluder],
+      skinnedMeshes: [cylMesh, otherSkinned],
+      allBones: [boneBase, boneTop, boneSide],
+      hasSkinnedWeights: true,
+    };
+
+    rigger.attach({
+      domElement,
+      camera,
+      scene,
+      getContext: () => ctx,
+    });
+    rigger.setEnabled(true);
+    assert.equal(rigger.setWeightPaint(true, ctx).ok, true);
+    assert.equal(rigger.selectWeightBone(boneTop, ctx), true);
+    rigger.setWeightBrushMode('paint');
+    rigger.setBrushSize(0.7, ctx);
+    rigger.setBrushStrength(0.6);
+
+    // 2) Pintar justo sobre la superficie del cilindro donde pasa el hueso interno: debe pintar la malla, no seleccionar hueso
+    otherSkinned.visible = false;
+    const cylSwBefore = cylMesh.geometry.attributes.skinWeight.array.slice();
+    const centerPt = projectScreen(new Vec3(0, 0, 0.6));
+    emitDom('pointerdown', { pointerId: 1, pointerType: 'mouse', button: 0, target: domElement, ...centerPt });
+    emitWin('pointermove', { pointerId: 1, pointerType: 'mouse', ...projectScreen(new Vec3(0, 0.2, 0.6)) });
+    emitWin('pointerup', { pointerId: 1, pointerType: 'mouse', ...projectScreen(new Vec3(0, 0.2, 0.6)) });
+
+    let cylChanged = false;
+    const cylSwAfter = cylMesh.geometry.attributes.skinWeight.array;
+    for (let i = 0; i < cylSwBefore.length; i++) {
+      if (Math.abs(cylSwAfter[i] - cylSwBefore[i]) > 1e-4) {
+        cylChanged = true;
+        break;
+      }
+    }
+    assert.equal(cylChanged, true, 'El hueso interno no debe bloquear el pintado sobre la malla');
+
+    // 3) Tocar un hueso sobresaliente fuera de la malla sí lo selecciona
+    const sidePt = projectScreen(boneSide.getWorldPosition(new Vec3()));
+    emitDom('pointerdown', { pointerId: 2, pointerType: 'mouse', button: 0, target: domElement, ...sidePt });
+    emitWin('pointerup', { pointerId: 2, pointerType: 'mouse', ...sidePt });
+    assert.equal(rigger.selectedBone, boneSide);
+
+    // 4) Arrastrar desde cylMesh hacia otherSkinned mantiene el trazo bloqueado en cylMesh
+    assert.equal(rigger.selectWeightBone(boneTop, ctx), true);
+    otherSkinned.visible = true;
+    const otherSwBefore = otherSkinned.geometry.attributes.skinWeight.array.slice();
+    emitDom('pointerdown', { pointerId: 3, pointerType: 'mouse', button: 0, target: domElement, ...centerPt });
+    emitWin('pointermove', { pointerId: 3, pointerType: 'mouse', ...projectScreen(new Vec3(2.4, 0, 1.0)) });
+    emitWin('pointerup', { pointerId: 3, pointerType: 'mouse', ...projectScreen(new Vec3(2.4, 0, 1.0)) });
+    assert.deepEqual(otherSkinned.geometry.attributes.skinWeight.array, otherSwBefore);
+
+    // 5) Un oclusor visible delante de cylMesh impide pintar a través de él
+    occluder.visible = true;
+    const cylBeforeOcc = cylMesh.geometry.attributes.skinWeight.array.slice();
+    emitDom('pointerdown', { pointerId: 4, pointerType: 'mouse', button: 0, target: domElement, ...centerPt });
+    emitWin('pointermove', { pointerId: 4, pointerType: 'mouse', ...projectScreen(new Vec3(0.1, 0.1, 0.6)) });
+    emitWin('pointerup', { pointerId: 4, pointerType: 'mouse', ...projectScreen(new Vec3(0.1, 0.1, 0.6)) });
+    assert.deepEqual(cylMesh.geometry.attributes.skinWeight.array, cylBeforeOcc);
+
+    rigger.setWeightPaint(false, ctx, scene);
+  } finally {
+    rigger.detach();
+    globalThis.window = prevWindow;
+  }
+});
+
+test('Weight Paint evita parpadeo: Skeleton.version estable sin movimiento, skinPad > 0 sin pesos y heatmap sin dirty innecesario', () => {
+  const { mesh, skeleton, boneTop } = createSkinnedCylinder(0.5, 2, 12, 2);
+
+  // 1) Skeleton.update() no incrementa version si los huesos no se movieron
+  const verIdle = skeleton.version;
+  assert.ok(verIdle >= 1);
+  skeleton.update();
+  skeleton.update();
+  assert.equal(skeleton.version, verIdle);
+
+  boneTop.rotation.z = 0.35;
+  boneTop.updateMatrixWorld(true);
+  skeleton.update();
+  assert.ok(skeleton.version > verIdle);
+  boneTop.rotation.z = 0;
+  boneTop.updateMatrixWorld(true);
+  skeleton.update();
+
+  // 2) computeSkinPad conserva radio > 0 aunque todos los pesos estén en 0 (tras borrar pesos)
+  mesh.geometry.attributes.skinWeight.array.fill(0);
+  mesh.computeSkinPad();
+  assert.ok(mesh.skinPad > 0.5, `skinPad esperado > 0.5 sin pesos, obtenido ${mesh.skinPad}`);
+
+  // 3) updateMeshWeightHeatmap y enterWeightPaint no marcan needsUpdate cuando nada cambió
+  assert.equal(updateMeshWeightHeatmap(mesh, boneTop), true);
+  const colorAttr = mesh.geometry.attributes.color;
+  const colVerAfterCreate = colorAttr.version;
+  assert.equal(updateMeshWeightHeatmap(mesh, boneTop), true);
+  assert.equal(colorAttr.version, colVerAfterCreate);
+  assert.equal(updateMeshWeightHeatmap(mesh, boneTop, { force: true }), true);
+  assert.ok(colorAttr.version > colVerAfterCreate);
+
+  const rigger = new Rigger();
+  const ctx = Rigger.collectContext(mesh, boneTop);
+  assert.equal(rigger.setWeightPaint(true, ctx).ok, true);
+  const hmAttr = mesh.geometry.attributes.color;
+  const hmVer1 = hmAttr.version;
+  assert.equal(rigger.enterWeightPaint(ctx), true);
+  assert.equal(hmAttr.version, hmVer1);
+  rigger.setWeightPaint(false, ctx, mesh);
+});
+
 
 
 

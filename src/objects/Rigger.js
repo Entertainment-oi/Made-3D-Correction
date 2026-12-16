@@ -543,7 +543,7 @@ export class Rigger {
     return { x: f.x, y: f.y };
   }
 
-  _mirrorHitInfo(hit, root = null) {
+  _mirrorHitInfo(hit, root = null, worldPos = null) {
     if (!hit || !hit.point || !hit.normal) return null;
     const mirrorRoot = root || hit.mesh;
     const mirrorOpts = { axis: this.mirrorAxis, primaryMesh: hit.mesh };
@@ -554,7 +554,7 @@ export class Rigger {
     if (mirrorNormal.lengthSq() > 1e-8) mirrorNormal.normalize();
     else mirrorNormal.copy(hit.normal);
     const weight = this.weightPaint && this.selectedBone && hit.mesh?.isSkinnedMesh
-      ? sampleVertexBoneWeight(hit.mesh, hit.point, this.selectedBone)
+      ? sampleVertexBoneWeight(hit.mesh, hit.point, this.selectedBone, worldPos ? { worldPos } : {})
       : null;
     return {
       point: hit.point,
@@ -566,7 +566,7 @@ export class Rigger {
     };
   }
 
-  applyWeightBrushStrokeAt(skMesh, hitPoint, bone, root = null, stroke = null, explicitStartPoint = null) {
+  applyWeightBrushStrokeAt(skMesh, hitPoint, bone, root = null, stroke = null, explicitStartPoint = null, hitNormal = null, cameraPos = null) {
     if (!skMesh || !hitPoint) return false;
     const mode = this.weightBrushMode;
     if (mode === 'eyedropper') return false;
@@ -581,6 +581,10 @@ export class Rigger {
     const useStrokeMask = Boolean(activeStroke && mode !== 'smooth');
     const deferSkinRefresh = Boolean(activeStroke && !this.posePreview);
     const deferPrimaryHeatmap = Boolean(this.mirror);
+    const viewDir = cameraPos
+      ? new Vec3().subVectors(cameraPos, hitPoint)
+      : null;
+    if (viewDir && viewDir.lengthSq() > 1e-10) viewDir.normalize();
 
     let anyChanged = applyWeightBrushAt(
       skMesh,
@@ -594,7 +598,10 @@ export class Rigger {
         deferSkinRefresh,
         lockedBones: this.lockedBones,
         segmentEnd: segStart,
+        hitNormal,
+        viewDir: viewDir && viewDir.lengthSq() > 1e-10 ? viewDir : null,
         worldPos: activeStroke?.worldPos || null,
+        worldNormals: activeStroke?.worldNormals || null,
         strokeMask: useStrokeMask ? activeStroke.mask : null,
         startSi: useStrokeMask ? activeStroke.beforeIdx : null,
         startSw: useStrokeMask ? activeStroke.beforeWt : null,
@@ -604,16 +611,28 @@ export class Rigger {
     let mirrorRefreshedBoneHeatmap = false;
     if (this.mirror) {
       const mirrorRoot = root || skMesh;
-      const mirrorPt = mirrorWorldPoint(mirrorRoot, hitPoint, new Vec3(), {
+      const mirrorOpts = {
         axis: this.mirrorAxis,
         primaryMesh: skMesh,
-      });
+      };
+      const mirrorPt = mirrorWorldPoint(mirrorRoot, hitPoint, new Vec3(), mirrorOpts);
       const mirrorSegStart = segStart
-        ? mirrorWorldPoint(mirrorRoot, segStart, new Vec3(), {
-            axis: this.mirrorAxis,
-            primaryMesh: skMesh,
-          })
+        ? mirrorWorldPoint(mirrorRoot, segStart, new Vec3(), mirrorOpts)
         : null;
+      let mirrorNormal = null;
+      if (hitNormal && Number.isFinite(hitNormal.x) && Number.isFinite(hitNormal.y) && Number.isFinite(hitNormal.z)) {
+        const tipN = new Vec3().copy(hitPoint).add(hitNormal);
+        mirrorNormal = mirrorWorldPoint(mirrorRoot, tipN, new Vec3(), mirrorOpts).sub(mirrorPt);
+        if (mirrorNormal.lengthSq() > 1e-8) mirrorNormal.normalize();
+        else mirrorNormal = null;
+      }
+      let mirrorViewDir = null;
+      if (viewDir && viewDir.lengthSq() > 1e-10) {
+        const tipV = new Vec3().copy(hitPoint).add(viewDir);
+        mirrorViewDir = mirrorWorldPoint(mirrorRoot, tipV, new Vec3(), mirrorOpts).sub(mirrorPt);
+        if (mirrorViewDir.lengthSq() > 1e-8) mirrorViewDir.normalize();
+        else mirrorViewDir = null;
+      }
       const overlapCenter = hitPoint.distanceTo(mirrorPt) < this.brushSize * 0.35 &&
         (!segStart || !mirrorSegStart || segStart.distanceTo(mirrorSegStart) < this.brushSize * 0.35);
       const bones = skMesh.skeleton?.bones || [];
@@ -632,7 +651,10 @@ export class Rigger {
               deferSkinRefresh,
               lockedBones: this.lockedBones,
               segmentEnd: mirrorSegStart,
+              hitNormal: mirrorNormal,
+              viewDir: mirrorViewDir,
               worldPos: activeStroke?.worldPos || null,
+              worldNormals: activeStroke?.worldNormals || null,
             }
           );
           if (mirrorChanged) anyChanged = true;
@@ -655,7 +677,10 @@ export class Rigger {
               deferSkinRefresh,
               lockedBones: this.lockedBones,
               segmentEnd: mirrorSegStart,
+              hitNormal: mirrorNormal,
+              viewDir: mirrorViewDir,
               worldPos: activeStroke?.worldPos || null,
+              worldNormals: activeStroke?.worldNormals || null,
               strokeMask: mirrorMask,
               startSi: useStrokeMask ? activeStroke.beforeIdx : null,
               startSw: useStrokeMask ? activeStroke.beforeWt : null,
@@ -671,6 +696,11 @@ export class Rigger {
       if (anyChanged && !mirrorRefreshedBoneHeatmap && bone) {
         updateMeshWeightHeatmap(skMesh, bone);
       }
+    }
+
+    if (anyChanged) {
+      const saved = this._savedWeightState.get(skMesh);
+      if (saved) saved.lastHeatmapBone = this.selectedBone;
     }
 
     if (activeStroke) {
@@ -957,11 +987,26 @@ export class Rigger {
           });
         }
       }
+      const alreadyBound =
+        sm.material === saved.heatmapMaterial &&
+        sm.geometry?.attributes?.color === saved.heatmapAttr;
+      const siVer = sm.geometry?.attributes?.skinIndex?.version ?? -1;
+      const swVer = sm.geometry?.attributes?.skinWeight?.version ?? -1;
       sm.material = saved.heatmapMaterial;
       if (sm.geometry) {
         sm.geometry.attributes.color = saved.heatmapAttr;
       }
-      updateMeshWeightHeatmap(sm, this.selectedBone);
+      if (
+        !alreadyBound ||
+        saved.lastHeatmapBone !== this.selectedBone ||
+        saved.lastSiVer !== siVer ||
+        saved.lastSwVer !== swVer
+      ) {
+        updateMeshWeightHeatmap(sm, this.selectedBone);
+        saved.lastHeatmapBone = this.selectedBone;
+        saved.lastSiVer = siVer;
+        saved.lastSwVer = swVer;
+      }
     }
     return true;
   }
@@ -1001,8 +1046,12 @@ export class Rigger {
   refreshHeatmaps(context) {
     if (!this.weightPaint || !context) return false;
     for (const sm of context.skinnedMeshes) {
-      if (this._savedWeightState.has(sm)) {
+      const saved = this._savedWeightState.get(sm);
+      if (saved) {
         updateMeshWeightHeatmap(sm, this.selectedBone);
+        saved.lastHeatmapBone = this.selectedBone;
+        saved.lastSiVer = sm.geometry?.attributes?.skinIndex?.version ?? -1;
+        saved.lastSwVer = sm.geometry?.attributes?.skinWeight?.version ?? -1;
       }
     }
     return true;
@@ -1034,11 +1083,21 @@ export class Rigger {
     }
     skMesh.computeSkinnedWorld(skMesh._world, vCount);
 
+    let worldNormals = null;
+    if (geo.attributes.normal) {
+      if (!skMesh._worldNormals || skMesh._worldNormals.length < vCount * 3) {
+        skMesh._worldNormals = new Float32Array(vCount * 3);
+      }
+      skMesh.computeSkinnedWorldNormals(skMesh._worldNormals, vCount);
+      worldNormals = skMesh._worldNormals.slice();
+    }
+
     return {
       skMesh,
       beforeIdx: si.array.slice(),
       beforeWt: sw.array.slice(),
       worldPos: skMesh._world.slice(),
+      worldNormals,
       mask: new Float32Array(vCount),
       mirrorMask: new Float32Array(vCount),
       lastPoint: null,
@@ -1543,9 +1602,40 @@ export class Rigger {
       H: Math.max(1, (opts.referenceElement || domElement).clientHeight || 1),
     });
 
+    const resolveScene = () => (typeof opts.getScene === 'function' ? opts.getScene() : opts.scene);
+    const resolveCameraPos = (cam) => {
+      if (!cam) return null;
+      cam.updateMatrixWorld?.(true, false);
+      const ce = cam.matrixWorld?.elements;
+      return ce ? new Vec3(ce[12], ce[13], ce[14]) : (cam.position ? cam.position.clone() : null);
+    };
+    const resolveWeightOccluders = (ctx, targetMeshes) => {
+      const targetSet = new Set(targetMeshes || []);
+      const out = [];
+      const seen = new Set();
+      const pushIfOccluder = (m) => {
+        if (!m || seen.has(m) || targetSet.has(m)) return;
+        if (!isRigMesh(m) || m.isGizmo || m.isTransformGizmo || m.isParticleMesh) return;
+        seen.add(m);
+        out.push(m);
+      };
+      if (ctx?.meshes) {
+        for (let i = 0; i < ctx.meshes.length; i++) pushIfOccluder(ctx.meshes[i]);
+      }
+      const scene = resolveScene();
+      if (scene && typeof scene.traverse === 'function') {
+        scene.traverse(pushIfOccluder);
+      }
+      return out;
+    };
+
     const stepWeightMove = (cam, ctx, st, ndcX, ndcY) => {
-      const hit = ctx?.skinnedMeshes?.length
-        ? pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false })
+      const targets = st.weightStroke?.skMesh
+        ? [st.weightStroke.skMesh]
+        : (ctx?.skinnedMeshes || []);
+      const occluders = targets.length ? resolveWeightOccluders(ctx, targets) : null;
+      const hit = targets.length
+        ? pickRigSurface(cam, ndcX, ndcY, targets, { magnet: false, occluders })
         : null;
       if (hit) {
         if (st.eyedropper && this.selectedBone) {
@@ -1555,11 +1645,7 @@ export class Rigger {
           this.hover = this._mirrorHitInfo(hit, ctx?.root);
           return hit;
         }
-        if (!st.weightStroke || st.weightStroke.skMesh !== hit.mesh) {
-          if (st.weightStroke?.changed) {
-            const cmd = this.endWeightStroke(st.weightStroke, { getContext: resolveContext });
-            if (cmd) opts.onHistoryCommand?.(cmd);
-          }
+        if (!st.weightStroke) {
           st.weightStroke = this.beginWeightStroke(hit.mesh);
         }
         const ctrl = resolveControls();
@@ -1577,12 +1663,13 @@ export class Rigger {
         st.pendingStartPoint = null;
         st.pendingStartMesh = null;
 
+        const camPos = resolveCameraPos(cam);
         if (st.weightStroke && (this.selectedBone || this.weightBrushMode === 'smooth')) {
-          if (this.applyWeightBrushStrokeAt(hit.mesh, hit.point, this.selectedBone, ctx?.root, st.weightStroke, pendingStart)) {
+          if (this.applyWeightBrushStrokeAt(hit.mesh, hit.point, this.selectedBone, ctx?.root, st.weightStroke, pendingStart, hit.normal, camPos)) {
             st.weightStroke.changed = true;
           }
         }
-        this.hover = this._mirrorHitInfo(hit, ctx?.root);
+        this.hover = this._mirrorHitInfo(hit, ctx?.root, st.weightStroke?.worldPos || null);
       } else {
         if (st.weightStroke) st.weightStroke.lastPoint = null;
         st.pendingStartPoint = null;
@@ -1743,11 +1830,14 @@ export class Rigger {
         if (!ctx?.hasSkinnedWeights || !cam) return;
 
         const { W, H } = getDims();
-        const boneEp = pickEndpoint2D(lx, ly, W, H, cam, ctx.allBones, { touch: isTouch });
-        const boneSeg = boneEp ? boneEp.displayBone : pickBoneSegment2D(lx, ly, W, H, cam, ctx.allBones, { touch: isTouch });
         const ndcX = (lx / W) * 2 - 1;
         const ndcY = -(ly / H) * 2 + 1;
-        const hit = pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false });
+        const occluders = resolveWeightOccluders(ctx, ctx.skinnedMeshes);
+        const hit = pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false, occluders });
+        const boneEp = !hit ? pickEndpoint2D(lx, ly, W, H, cam, ctx.allBones, { touch: isTouch }) : null;
+        const boneSeg = !hit
+          ? (boneEp ? boneEp.displayBone : pickBoneSegment2D(lx, ly, W, H, cam, ctx.allBones, { touch: isTouch }))
+          : null;
 
         this._pointerScreen = { x: lx, y: ly };
         if (!hit && !boneSeg) {
@@ -1766,16 +1856,17 @@ export class Rigger {
         this._smoothFilter = { x: ndcX, y: ndcY, t: nowMs };
 
         const isEyedropper = this.weightBrushMode === 'eyedropper';
-        const startedOnMesh = Boolean(hit && !boneSeg);
+        const startedOnMesh = Boolean(hit);
         const stroke = startedOnMesh && !isEyedropper ? this.beginWeightStroke(hit.mesh) : null;
         let paintedNow = false;
+        const camPos = resolveCameraPos(cam);
         if (isEyedropper && startedOnMesh && this.selectedBone) {
-          const sampled = this.sampleWeightAt(hit.mesh, hit.point, this.selectedBone);
+          const sampled = this.sampleWeightAt(hit.mesh, hit.point, this.selectedBone, stroke?.worldPos ? { worldPos: stroke.worldPos } : {});
           this.setBrushStrength(Math.max(RIG_STRENGTH_MIN, sampled));
           this._emitStatus(`Peso muestreado (${this.selectedBone.name || 'Hueso'}): ${sampled.toFixed(2)}`);
           this._emitStateChange();
         } else if (startedOnMesh && stroke && (this.selectedBone || this.weightBrushMode === 'smooth')) {
-          if (this.applyWeightBrushStrokeAt(hit.mesh, hit.point, this.selectedBone, ctx.root, stroke)) {
+          if (this.applyWeightBrushStrokeAt(hit.mesh, hit.point, this.selectedBone, ctx.root, stroke, null, hit.normal, camPos)) {
             stroke.changed = true;
             paintedNow = true;
           }
@@ -1790,7 +1881,7 @@ export class Rigger {
         }
 
         this.isPainting = Boolean(startedOnMesh && !isEyedropper);
-        this.hover = hit ? this._mirrorHitInfo(hit, ctx.root) : null;
+        this.hover = hit ? this._mirrorHitInfo(hit, ctx.root, stroke?.worldPos || null) : null;
 
         this._pointerState = {
           mode: 'weights',
@@ -1801,8 +1892,8 @@ export class Rigger {
           startedOnMesh,
           isTouch,
           boneCandidate: boneSeg,
-          pendingStartPoint: hit && boneSeg && !isEyedropper ? hit.point.clone() : null,
-          pendingStartMesh: hit && boneSeg && !isEyedropper ? hit.mesh : null,
+          pendingStartPoint: null,
+          pendingStartMesh: null,
           weightStroke: stroke,
           paintedNow,
           eyedropper: isEyedropper && startedOnMesh,
@@ -1826,7 +1917,8 @@ export class Rigger {
         this._pointerScreen = { x: lx, y: ly };
         const ctx = resolveContext();
         if (ctx?.hasSkinnedWeights) {
-          const hit = pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false });
+          const occluders = resolveWeightOccluders(ctx, ctx.skinnedMeshes);
+          const hit = pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false, occluders });
           this.hover = hit ? this._mirrorHitInfo(hit, ctx.root) : null;
         }
       }

@@ -423,7 +423,7 @@ function getBoneWeightForVertex(si, sw, vertexIndex, boneIndex) {
  * Actualiza el atributo `color` de la geometría de un `SkinnedMesh` para mostrar el mapa
  * de calor de influencias del hueso indicado.
  */
-export function updateMeshWeightHeatmap(skMesh, bone) {
+export function updateMeshWeightHeatmap(skMesh, bone, options = {}) {
   if (!skMesh || !skMesh.geometry || !skMesh.skeleton) return false;
   const geo = skMesh.geometry;
   const pos = geo.attributes.position;
@@ -434,17 +434,25 @@ export function updateMeshWeightHeatmap(skMesh, bone) {
   const boneIndex = skMesh.skeleton.bones.indexOf(bone);
   const vCount = pos.count;
   let colorAttr = geo.attributes.color;
+  let created = false;
   if (!colorAttr || colorAttr.itemSize !== 3 || colorAttr.count !== vCount) {
     colorAttr = new BufferAttribute(new Float32Array(vCount * 3), 3);
     geo.attributes.color = colorAttr;
+    created = true;
   }
   const arr = colorAttr.array;
+  let dirty = created || Boolean(options.force);
 
   for (let v = 0; v < vCount; v++) {
+    const o = v * 3;
+    const r0 = arr[o], g0 = arr[o + 1], b0 = arr[o + 2];
     const w = boneIndex >= 0 ? getBoneWeightForVertex(si, sw, v, boneIndex) : 0;
-    weightToHeatRgb(w, arr, v * 3);
+    weightToHeatRgb(w, arr, o);
+    if (!dirty && (Math.abs(arr[o] - r0) > 1e-6 || Math.abs(arr[o + 1] - g0) > 1e-6 || Math.abs(arr[o + 2] - b0) > 1e-6)) {
+      dirty = true;
+    }
   }
-  colorAttr.needsUpdate = true;
+  if (dirty) colorAttr.needsUpdate = true;
   return true;
 }
 
@@ -543,7 +551,7 @@ function buildLockedBoneIndexSet(bones, lockedBones) {
 /**
  * Muestra el peso del hueso indicado en el vértice más cercano a `hitPoint`.
  */
-export function sampleVertexBoneWeight(skMesh, hitPoint, bone) {
+export function sampleVertexBoneWeight(skMesh, hitPoint, bone, options = {}) {
   if (!skMesh || !skMesh.geometry || !skMesh.skeleton || !hitPoint || !bone) return 0;
   const bones = skMesh.skeleton.bones || [];
   const boneIndex = bones.indexOf(bone);
@@ -556,15 +564,50 @@ export function sampleVertexBoneWeight(skMesh, hitPoint, bone) {
   if (!posAttr || !siAttr || !swAttr || !posAttr.count) return 0;
 
   const vCount = posAttr.count;
-  for (let i = 0; i < bones.length; i++) {
-    bones[i]?.updateWorldMatrix(true, false);
+  let worldPos;
+  if (options.worldPos && options.worldPos.length >= vCount * 3) {
+    worldPos = options.worldPos;
+  } else {
+    for (let i = 0; i < bones.length; i++) {
+      bones[i]?.updateWorldMatrix(true, false);
+    }
+    skMesh.skeleton.update();
+    if (!skMesh._world || skMesh._world.length < vCount * 3) {
+      skMesh._world = new Float32Array(vCount * 3);
+    }
+    const sk = skMesh.skeleton;
+    const bm = sk.boneMatrices;
+    const bmLen = bm ? bm.length : 0;
+    const be = skMesh.bindMatrix.elements;
+    let dirty = skMesh._worldSkeleton !== sk || skMesh._worldCount !== vCount || skMesh._worldPosAttr !== posAttr || skMesh._worldPosVer !== posAttr.version || !skMesh._worldBindMat || !skMesh._worldBoneMats || skMesh._worldBoneMats.length !== bmLen;
+    if (!dirty) {
+      for (let i = 0; i < 16; i++) {
+        if (skMesh._worldBindMat[i] !== be[i]) { dirty = true; break; }
+      }
+    }
+    if (!dirty && bmLen > 0) {
+      for (let i = 0; i < bmLen; i++) {
+        if (skMesh._worldBoneMats[i] !== bm[i]) { dirty = true; break; }
+      }
+    }
+    if (dirty) {
+      skMesh.computeSkinnedWorld(skMesh._world, vCount);
+      skMesh._worldSkeleton = sk;
+      skMesh._worldCount = vCount;
+      skMesh._worldPosAttr = posAttr;
+      skMesh._worldPosVer = posAttr.version;
+      skMesh._worldVersion = sk.version;
+      if (!skMesh._worldBindMat) skMesh._worldBindMat = new Float32Array(16);
+      skMesh._worldBindMat.set(be);
+      if (bmLen > 0) {
+        if (!skMesh._worldBoneMats || skMesh._worldBoneMats.length !== bmLen) {
+          skMesh._worldBoneMats = new Float32Array(bmLen);
+        }
+        skMesh._worldBoneMats.set(bm);
+      }
+    }
+    worldPos = skMesh._world;
   }
-  skMesh.skeleton.update();
-  if (!skMesh._world || skMesh._world.length < vCount * 3) {
-    skMesh._world = new Float32Array(vCount * 3);
-  }
-  skMesh.computeSkinnedWorld(skMesh._world, vCount);
-  const worldPos = skMesh._world;
 
   let bestV = 0;
   let bestD2 = Infinity;
@@ -782,6 +825,66 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
   const segMinZ = (az < bz ? az : bz) - radius;
   const segMaxZ = (az > bz ? az : bz) + radius;
 
+  const hitNorm = options.hitNormal;
+  let hasHitNormal = false;
+  let hnx = 0, hny = 0, hnz = 0;
+  if (hitNorm && Number.isFinite(hitNorm.x) && Number.isFinite(hitNorm.y) && Number.isFinite(hitNorm.z)) {
+    const hLen = Math.hypot(hitNorm.x, hitNorm.y, hitNorm.z);
+    if (hLen > 1e-6) {
+      hnx = hitNorm.x / hLen;
+      hny = hitNorm.y / hLen;
+      hnz = hitNorm.z / hLen;
+      hasHitNormal = true;
+    }
+  }
+  const vDir = options.viewDir;
+  let hasViewDir = false;
+  let vx = 0, vy = 0, vz = 0;
+  if (vDir && Number.isFinite(vDir.x) && Number.isFinite(vDir.y) && Number.isFinite(vDir.z)) {
+    const vLen = Math.hypot(vDir.x, vDir.y, vDir.z);
+    if (vLen > 1e-6) {
+      vx = vDir.x / vLen;
+      vy = vDir.y / vLen;
+      vz = vDir.z / vLen;
+      hasViewDir = true;
+    }
+  }
+  const checkView = hasViewDir && (!hasHitNormal || (hnx * vx + hny * vy + hnz * vz) > 0.02);
+  let worldNormals = null;
+  if ((hasHitNormal || checkView) && geo.attributes.normal) {
+    if (options.worldNormals && options.worldNormals.length >= vCount * 3) {
+      worldNormals = options.worldNormals;
+    } else {
+      if (options.worldPos && options.worldPos.length >= vCount * 3) {
+        for (let i = 0; i < bones.length; i++) bones[i]?.updateWorldMatrix(true, false);
+        skMesh.skeleton.update();
+      }
+      if (!skMesh._worldNormals || skMesh._worldNormals.length < vCount * 3) {
+        skMesh._worldNormals = new Float32Array(vCount * 3);
+      }
+      skMesh.computeSkinnedWorldNormals(skMesh._worldNormals, vCount);
+      worldNormals = skMesh._worldNormals;
+    }
+  }
+
+  const vertexFacesBrush = (vi) => {
+    if (!worldNormals) return true;
+    const no = vi * 3;
+    const nx = worldNormals[no], ny = worldNormals[no + 1], nz = worldNormals[no + 2];
+    if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nz)) return true;
+    if (nx * nx + ny * ny + nz * nz <= 1e-8) return true;
+    if (hasHitNormal && (nx * hnx + ny * hny + nz * hnz) < -0.05) return false;
+    if (checkView && (nx * vx + ny * vy + nz * vz) <= 0.01) return false;
+    return true;
+  };
+  const groupFacesBrush = (start, end, weldMembers) => {
+    if (!worldNormals) return true;
+    for (let k = start; k < end; k++) {
+      if (vertexFacesBrush(weldMembers[k])) return true;
+    }
+    return false;
+  };
+
   const strokeMask = options.strokeMask && options.strokeMask.length >= vCount ? options.strokeMask : null;
   const startSi = strokeMask && options.startSi && options.startSi.length >= vCount * 4 ? options.startSi : null;
   const startSw = strokeMask && options.startSw && options.startSw.length >= vCount * 4 ? options.startSw : null;
@@ -822,6 +925,7 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         ? pointSegmentDistanceSq3D(wx, wy, wz, ax, ay, az, bx, by, bz)
         : ((wx - ax) * (wx - ax) + (wy - ay) * (wy - ay) + (wz - az) * (wz - az));
       if (d2 >= r2) continue;
+      if (!groupFacesBrush(weldOffsets[w], weldOffsets[w + 1], weldMembers)) continue;
 
       const adjStart = adjOffsets[w];
       const adjEnd = adjOffsets[w + 1];
@@ -1140,11 +1244,12 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
           ? pointSegmentDistanceSq3D(wx, wy, wz, ax, ay, az, bx, by, bz)
           : ((wx - ax) * (wx - ax) + (wy - ay) * (wy - ay) + (wz - az) * (wz - az));
         if (d2 >= r2) continue;
+        const start = weldOffsets[w];
+        const end = weldOffsets[w + 1];
+        if (!groupFacesBrush(start, end, weldMembers)) continue;
         const t = Math.sqrt(d2) / radius;
         const falloff = evalWeightFalloff(t);
         if (falloff <= 1e-5) continue;
-        const start = weldOffsets[w];
-        const end = weldOffsets[w + 1];
         for (let k = start; k < end; k++) {
           if (editVertex(weldMembers[k], falloff)) changed = true;
         }
@@ -1158,6 +1263,7 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
           ? pointSegmentDistanceSq3D(wx, wy, wz, ax, ay, az, bx, by, bz)
           : ((wx - ax) * (wx - ax) + (wy - ay) * (wy - ay) + (wz - az) * (wz - az));
         if (d2 >= r2) continue;
+        if (!vertexFacesBrush(v)) continue;
         const t = Math.sqrt(d2) / radius;
         const falloff = evalWeightFalloff(t);
         if (falloff <= 1e-5) continue;

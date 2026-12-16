@@ -426,14 +426,36 @@ export function getBoneTipWorld(bone, attach = 'tail', out = new Vec3()) {
   return bone.getWorldTail(out);
 }
 
-export function pickRigSurface(camera, ndcX, ndcY, meshes, { magnet = false } = {}) {
+export function pickRigSurface(camera, ndcX, ndcY, meshes, { magnet = false, occluders = null } = {}) {
   if (!camera || !meshes || !meshes.length) return null;
+  const targets = [];
+  const targetSet = new Set();
+  for (let i = 0; i < meshes.length; i++) {
+    const m = meshes[i];
+    if (!m || m.visible === false || !isNodeChainVisible(m) || targetSet.has(m)) continue;
+    targetSet.add(m);
+    targets.push(m);
+  }
+  if (!targets.length) return null;
+
+  const pickList = targets.slice();
+  if (occluders && occluders.length) {
+    const seenOcc = new Set(targetSet);
+    for (let i = 0; i < occluders.length; i++) {
+      const m = occluders[i];
+      if (!m || m.visible === false || seenOcc.has(m) || !isNodeChainVisible(m)) continue;
+      seenOcc.add(m);
+      pickList.push(m);
+    }
+  }
+
   _raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
-  const hits = _raycaster.intersectObjects(meshes, false);
+  const hits = _raycaster.intersectObjects(pickList, false);
   if (!hits.length) return null;
 
   const first = hits[0];
   const hitMesh = first.object;
+  if (!targetSet.has(hitMesh)) return null;
   const finalPoint = first.point.clone();
 
   if (magnet && hitMesh) {

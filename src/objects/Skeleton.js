@@ -46,22 +46,38 @@ export class Skeleton extends EventEmitter {
   // Recalcula las matrices de los huesos (llámalo tras moverlos).
   update() {
     const n = this.bones.length;
-    if (this.boneMatrices.length !== n * 16) this.boneMatrices = new Float32Array(n * 16);
+    let changed = false;
+    if (this.boneMatrices.length !== n * 16) {
+      this.boneMatrices = new Float32Array(n * 16);
+      changed = true;
+    }
     const bm = this.boneMatrices;
     let cx = 0, cy = 0, cz = 0, ms = 0, validCount = 0;
     for (let i = 0; i < n; i++) {
       const bone = this.bones[i];
       const o = i * 16;
       if (!bone) {
-        bm.fill(0, o, o + 16);
-        bm[o] = 1; bm[o + 5] = 1; bm[o + 10] = 1; bm[o + 15] = 1;
+        for (let k = 0; k < 16; k++) {
+          const val = (k === 0 || k === 5 || k === 10 || k === 15) ? 1 : 0;
+          if (bm[o + k] !== val) {
+            bm[o + k] = val;
+            changed = true;
+          }
+        }
         continue;
       }
       const we = bone.matrixWorld.elements;
       const inv = this.boneInverses[i];
       if (inv) _m.multiplyMatrices(bone.matrixWorld, inv);
       else _m.copy(bone.matrixWorld);
-      bm.set(_m.elements, o);
+      const me = _m.elements;
+      for (let k = 0; k < 16; k++) {
+        const val = me[k];
+        if (bm[o + k] !== val) {
+          bm[o + k] = val;
+          changed = true;
+        }
+      }
       cx += we[12]; cy += we[13]; cz += we[14];
       validCount++;
       const s = Math.max(bm[o] * bm[o] + bm[o + 1] * bm[o + 1] + bm[o + 2] * bm[o + 2],
@@ -83,7 +99,7 @@ export class Skeleton extends EventEmitter {
     } else {
       this.center.set(0, 0, 0); this.radius = 0; this.maxScale = 1;
     }
-    this.version++;
+    if (changed || this.version === 0) this.version++;
     return this;
   }
 
