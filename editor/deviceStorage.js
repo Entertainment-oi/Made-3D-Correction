@@ -635,13 +635,84 @@ export async function getDeviceStorageStatus({
   };
 }
 
-export async function writeFileInSubfolder(rootHandle, subfolderName, filename, dataOrBlob) {
+function splitStorageFilenameParts(safeName) {
+  const str = String(safeName || 'archivo');
+  const dotIdx = str.lastIndexOf('.');
+  if (dotIdx > 0 && dotIdx < str.length - 1) {
+    return { stem: str.slice(0, dotIdx), ext: str.slice(dotIdx) };
+  }
+  return { stem: str, ext: '' };
+}
+
+async function entryExistsInDirectory(subDir, filename) {
+  if (subDir && typeof subDir.getFileHandle === 'function') {
+    try {
+      await subDir.getFileHandle(filename, { create: false });
+      return true;
+    } catch (err) {
+      if (err?.name === 'TypeMismatchError') return true;
+    }
+  }
+  if (subDir && typeof subDir.getDirectoryHandle === 'function') {
+    try {
+      await subDir.getDirectoryHandle(filename, { create: false });
+      return true;
+    } catch (err) {
+      if (err?.name === 'TypeMismatchError') return true;
+    }
+  }
+  return false;
+}
+
+async function resolveUniqueFilenameInDirectory(subDir, safeName) {
+  const existingLower = new Set();
+  let hasListing = false;
+  try {
+    if (typeof subDir?.keys === 'function') {
+      hasListing = true;
+      for await (const entryName of subDir.keys()) {
+        if (typeof entryName === 'string') existingLower.add(entryName.toLowerCase());
+      }
+    } else if (typeof subDir?.entries === 'function') {
+      hasListing = true;
+      for await (const [entryName] of subDir.entries()) {
+        if (typeof entryName === 'string') existingLower.add(entryName.toLowerCase());
+      }
+    }
+  } catch (_) {
+    hasListing = false;
+  }
+
+  const exists = async (candidate) => {
+    if (hasListing && existingLower.has(candidate.toLowerCase())) return true;
+    return entryExistsInDirectory(subDir, candidate);
+  };
+
+  if (!(await exists(safeName))) return safeName;
+
+  const { stem, ext } = splitStorageFilenameParts(safeName);
+  const maxStemLen = Math.max(1, 140 - ext.length - 12);
+  const cleanStem = stem.slice(0, maxStemLen) || 'archivo';
+
+  for (let index = 1; index <= 999; index++) {
+    const candidate = sanitizeStorageFilename(`${cleanStem}_(${index})${ext}`, 'archivo');
+    if (!(await exists(candidate))) return candidate;
+  }
+
+  const fallbackTag = Date.now().toString(36);
+  return sanitizeStorageFilename(`${cleanStem}_${fallbackTag}${ext}`, 'archivo');
+}
+
+export async function writeFileInSubfolder(rootHandle, subfolderName, filename, dataOrBlob, { uniqueName = false } = {}) {
   if (!rootHandle || !REQUIRED_STORAGE_FOLDERS.includes(subfolderName)) {
     throw new Error('Subcarpeta de almacenamiento inválida.');
   }
   const safeName = sanitizeStorageFilename(filename, 'archivo');
   const subDir = await rootHandle.getDirectoryHandle(subfolderName, { create: true });
-  const fileHandle = await subDir.getFileHandle(safeName, { create: true });
+  const targetName = uniqueName
+    ? await resolveUniqueFilenameInDirectory(subDir, safeName)
+    : safeName;
+  const fileHandle = await subDir.getFileHandle(targetName, { create: true });
   const writable = await fileHandle.createWritable();
   try {
     try {
@@ -663,7 +734,7 @@ export async function writeFileInSubfolder(rootHandle, subfolderName, filename, 
     }
     throw err;
   }
-  return { subfolder: subfolderName, filename: safeName };
+  return { subfolder: subfolderName, filename: targetName };
 }
 
 export async function removeProjectFilesById(rootHandle, projectId) {
@@ -908,7 +979,9 @@ export async function saveExportToDeviceFolder(filename, dataOrBlob, options = {
         folderName: resolved.folderName,
       };
     }
-    const written = await writeFileInSubfolder(resolved.handle, subfolder, filename, dataOrBlob);
+    const written = await writeFileInSubfolder(resolved.handle, subfolder, filename, dataOrBlob, {
+      uniqueName: options.uniqueName !== false,
+    });
     return {
       ok: true,
       folderName: resolved.folderName,

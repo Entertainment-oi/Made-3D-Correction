@@ -701,4 +701,30 @@ test('saveOrDownloadBlob returns folderName/path, reports permission errors, and
   assert.equal(attempts, 2);
   assert.ok(writtenChunk instanceof Uint8Array);
   assert.equal(new TextDecoder().decode(writtenChunk), 'abc');
+
+  // 4) Repeated exports with the same filename never overwrite prior files in exportaciones/
+  const dup1 = await saveOrDownloadBlob(new Blob(['img-2'], { type: 'image/png' }), 'render_1920x1080.png', {
+    subfolder: 'exportaciones',
+    storage: mem,
+    rootHandle: root,
+  });
+  const dup2 = await saveOrDownloadBlob(new Blob(['img-3'], { type: 'image/png' }), 'render_1920x1080.png', {
+    subfolder: 'exportaciones',
+    storage: mem,
+    rootHandle: root,
+  });
+  assert.equal(dup1.savedToFolder, true);
+  assert.equal(dup1.filename, 'render_1920x1080_(1).png');
+  assert.equal(dup1.path, 'exportaciones/render_1920x1080_(1).png');
+  assert.equal(dup2.savedToFolder, true);
+  assert.equal(dup2.filename, 'render_1920x1080_(2).png');
+  assert.equal(dup2.path, 'exportaciones/render_1920x1080_(2).png');
+
+  const exportsDir = root._dirs.get('exportaciones');
+  assert.equal(exportsDir._files.has('render_1920x1080.png'), true);
+  assert.equal(exportsDir._files.has('render_1920x1080_(1).png'), true);
+  assert.equal(exportsDir._files.has('render_1920x1080_(2).png'), true);
+  assert.equal(await (await exportsDir._files.get('render_1920x1080.png').getFile()).text(), 'png');
+  assert.equal(await (await exportsDir._files.get('render_1920x1080_(1).png').getFile()).text(), 'img-2');
+  assert.equal(await (await exportsDir._files.get('render_1920x1080_(2).png').getFile()).text(), 'img-3');
 });
