@@ -210,7 +210,7 @@ function bindAnimationModeDom() {
       setStatus('Agrega o selecciona un objeto primero.', true);
       return;
     }
-    const clip = createClipForObject(owner, '', { duration: 3.0, select: true });
+    const clip = createClipForObject(owner, '', { duration: 1.0, select: true });
     setStatus(`Animación "${clip.name}" creada para ${owner.name || 'objeto'}.`);
   });
 

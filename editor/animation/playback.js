@@ -57,7 +57,7 @@ export function restoreClipState(clip, snap) {
   evaluateActiveAnimationsAt(timeline.currentTime);
 }
 
-export function createClipForObject(obj, name = '', { duration = timeline.defaultDuration || 3.0, select = true } = {}) {
+export function createClipForObject(obj, name = '', { duration = timeline.defaultDuration || 1.0, select = true } = {}) {
   const rawTarget = obj || sceneStore.selected || cameraView.activeSceneCam || null;
   const owner = rawTarget ? timeline.resolveClipOwner(rawTarget) : null;
   const clip = timeline.createClip(owner, name, { duration, select });
@@ -242,6 +242,8 @@ export function getTimelinePlaybackDuration() {
 }
 
 export function stepAnimationTimeline(dt) {
+  // En vista de cámara se reproducen todas las animaciones, hasta la más larga.
+  timeline.playAll = Boolean(cameraView.activeSceneCam);
   const stepRes = timeline.step(dt, sceneStore.userObjects, sceneStore.animations, viewport.scene);
   syncAllVideoMediaFrames(viewport.scene, stepRes.currentTime, stepRes.playing);
   syncAllAudioMediaPlayback(sceneStore.userObjects, stepRes.currentTime, stepRes.playing, timeline.speed || 1);

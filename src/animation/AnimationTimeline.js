@@ -88,7 +88,7 @@ export class AnimationTimeline {
     this.allClips = [];
     this.currentClip = null;
     this.currentTime = 0;
-    this.defaultDuration = opts.defaultDuration ?? 3.0;
+    this.defaultDuration = opts.defaultDuration ?? 1.0;
     this.playing = false;
     this.speed = opts.speed ?? 1;
     this.loopMode = opts.loopMode || 'repeat';
@@ -318,10 +318,10 @@ export class AnimationTimeline {
     if (selVideoEnd > 0.2) {
       return selVideoEnd;
     }
-    return this.defaultDuration || 3.0;
+    return this.defaultDuration || 1.0;
   }
 
-  createClip(obj, name = '', { duration = this.defaultDuration || 3.0, select = true } = {}) {
+  createClip(obj, name = '', { duration = this.defaultDuration || 1.0, select = true } = {}) {
     const owner = obj ? this.resolveClipOwner(obj) : null;
     const list = owner ? this._getClipListRef(owner) : [];
     const nextIndex = (owner ? list.length : this.allClips.length) + 1;
@@ -351,7 +351,7 @@ export class AnimationTimeline {
     if (owner) {
       this.activeClipByObject.set(owner, clip);
     }
-    const dur = Math.max(0.2, clip.duration > 0 ? clip.duration : (this.defaultDuration || 3.0));
+    const dur = Math.max(0.2, clip.duration > 0 ? clip.duration : (this.defaultDuration || 1.0));
     if (this.currentTime > dur) this.currentTime = dur;
     this.evaluateAt(this.currentTime, roots, fallbackRoot);
     return clip;
@@ -419,7 +419,7 @@ export class AnimationTimeline {
     const registered = [];
     for (const clip of clips) {
       if (!clip) continue;
-      if (!(clip.duration > 0)) clip.duration = 3.0;
+      if (!(clip.duration > 0)) clip.duration = 1.0;
       if (!list.includes(clip)) list.push(clip);
       if (!this.allClips.includes(clip)) this.allClips.push(clip);
       this.clipOwners.set(clip, root);
@@ -533,17 +533,17 @@ export class AnimationTimeline {
   }
 
   getPlaybackDuration(roots = [], extraClips = []) {
-    if (this.currentClip && this.currentClip.duration > 0) {
+    if (!this.playAll && this.currentClip && this.currentClip.duration > 0) {
       return this.currentClip.duration;
     }
     const selVideoEnd = getNodeVideoMediaEnd(this.activeSelection);
-    if (selVideoEnd > 0.2) {
+    if (!this.playAll && selVideoEnd > 0.2) {
       return selVideoEnd;
     }
     const clips = this.collectEvaluableClips(roots, extraClips);
     const maxClipDur = AnimationClip.getMaxDuration(clips);
     const maxMediaDur = collectMaxVideoDuration(roots, this.activeSelection);
-    return Math.max(maxClipDur, maxMediaDur) || this.defaultDuration || 3.0;
+    return Math.max(maxClipDur, maxMediaDur) || this.defaultDuration || 1.0;
   }
 
   hasAnyKeyframes(roots = [], extraClips = []) {
@@ -639,7 +639,7 @@ export class AnimationTimeline {
     const beforeState = createdNewClip ? this.captureStateSnapshot() : null;
     if (!clip) {
       const videoEnd = getNodeVideoMediaEnd(obj);
-      const baseDur = Math.max(this.defaultDuration || 3.0, videoEnd);
+      const baseDur = Math.max(this.defaultDuration || 1.0, videoEnd);
       clip = this.createClip(obj, '', { duration: Math.max(baseDur, Math.ceil(time + 0.5)), select: true });
     } else {
       this.currentClip = clip;
@@ -757,7 +757,7 @@ export class AnimationTimeline {
     const beforeState = createdNewClip ? this.captureStateSnapshot() : null;
     if (!clip) {
       const videoEnd = getNodeVideoMediaEnd(obj);
-      const baseDur = Math.max(this.defaultDuration || 3.0, videoEnd);
+      const baseDur = Math.max(this.defaultDuration || 1.0, videoEnd);
       clip = this.createClip(obj, '', { duration: Math.max(baseDur, Math.ceil(time + 0.5)), select: true });
     } else {
       this.currentClip = clip;

@@ -438,9 +438,10 @@ let _vfAnimBarKey = '';
 function updateVfAnimBar() {
   const bar = dom.vfAnimBar;
   if (!bar) return;
-  const clip = timeline.currentClip;
-  const dur = clip && typeof timeline.getActiveDuration === 'function' ? Number(timeline.getActiveDuration()) || 0 : 0;
-  if (!clip || dur <= 0) {
+  // La barra usa todas las animaciones de la escena, no solo la del objeto seleccionado.
+  const clips = timeline.collectEvaluableClips(sceneStore.userObjects, sceneStore.animations);
+  const dur = clips.reduce((max, c) => Math.max(max, Number(c.duration) || 0), 0);
+  if (dur <= 0) {
     if (!bar.hidden) bar.hidden = true;
     _vfAnimBarKey = '';
     return;
