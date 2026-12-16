@@ -19,7 +19,7 @@ export const TOOL_COLORS = {
   pinch: '#f472b6',
 };
 
-export function applySculptBrushAt(sculptor, geo, topo, tool, cx, cy, cz, lnx, lny, lnz, r, invert, isMirrorPass) {
+export function applySculptBrushAt(sculptor, geo, topo, tool, cx, cy, cz, lnx, lny, lnz, r, invert, isMirrorPass, symCenter = null) {
   const pos = geo.attributes.position.array;
   const nor = geo.attributes.normal.array;
   const {
@@ -30,6 +30,9 @@ export function applySculptBrushAt(sculptor, geo, topo, tool, cx, cy, cz, lnx, l
 
   const r2 = r * r;
   const symAxis = sculptor._getSymmetryAxisIndex();
+  const scx = symCenter?.x || 0;
+  const scy = symCenter?.y || 0;
+  const scz = symCenter?.z || 0;
   let activeCount = 0;
 
   let avgNx = 0, avgNy = 0, avgNz = 0;
@@ -45,9 +48,9 @@ export function applySculptBrushAt(sculptor, geo, topo, tool, cx, cy, cz, lnx, l
     if (d2 >= r2) continue;
 
     if (isMirrorPass && symAxis >= 0) {
-      const px = symAxis === 0 ? -cx : cx;
-      const py = symAxis === 1 ? -cy : cy;
-      const pz = symAxis === 2 ? -cz : cz;
+      const px = symAxis === 0 ? 2 * scx - cx : cx;
+      const py = symAxis === 1 ? 2 * scy - cy : cy;
+      const pz = symAxis === 2 ? 2 * scz - cz : cz;
       const d2Other = (vx - px) ** 2 + (vy - py) ** 2 + (vz - pz) ** 2;
       if (d2Other < d2) continue;
     }

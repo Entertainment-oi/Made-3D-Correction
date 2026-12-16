@@ -372,9 +372,9 @@ export function computeAutoSkinWeights(geo, meshWorldMatrix, bones, options = {}
  */
 export function weightToHeatRgb(w, out, offset = 0) {
   if (!(w > 0.001)) {
-    out[offset] = 0.45;
-    out[offset + 1] = 0.45;
-    out[offset + 2] = 0.48;
+    out[offset] = 0.14;
+    out[offset + 1] = 0.16;
+    out[offset + 2] = 0.20;
     return out;
   }
   const t = clamp(w, 0, 1);
@@ -526,19 +526,204 @@ export function formatRigStrength(strength) {
   return clamped < 0.1 ? clamped.toFixed(3) : clamped.toFixed(2);
 }
 
+function buildLockedBoneIndexSet(bones, lockedBones) {
+  const lockedIdxSet = new Set();
+  if (!lockedBones || !bones?.length) return lockedIdxSet;
+  for (const item of lockedBones) {
+    if (typeof item === 'number' && Number.isInteger(item) && item >= 0 && item < bones.length) {
+      lockedIdxSet.add(item);
+    } else if (item && bones.includes(item)) {
+      const idx = bones.indexOf(item);
+      if (idx >= 0) lockedIdxSet.add(idx);
+    }
+  }
+  return lockedIdxSet;
+}
+
 /**
- * Pinta o borra pesos de un hueso sobre los vértices dentro de un radio esférico alrededor de `hitPoint`.
+ * Muestra el peso del hueso indicado en el vértice más cercano a `hitPoint`.
+ */
+export function sampleVertexBoneWeight(skMesh, hitPoint, bone) {
+  if (!skMesh || !skMesh.geometry || !skMesh.skeleton || !hitPoint || !bone) return 0;
+  const bones = skMesh.skeleton.bones || [];
+  const boneIndex = bones.indexOf(bone);
+  if (boneIndex < 0) return 0;
+
+  const geo = skMesh.geometry;
+  const posAttr = geo.attributes.position;
+  const siAttr = geo.attributes.skinIndex;
+  const swAttr = geo.attributes.skinWeight;
+  if (!posAttr || !siAttr || !swAttr || !posAttr.count) return 0;
+
+  const vCount = posAttr.count;
+  for (let i = 0; i < bones.length; i++) {
+    bones[i]?.updateWorldMatrix(true, false);
+  }
+  skMesh.skeleton.update();
+  if (!skMesh._world || skMesh._world.length < vCount * 3) {
+    skMesh._world = new Float32Array(vCount * 3);
+  }
+  skMesh.computeSkinnedWorld(skMesh._world, vCount);
+  const worldPos = skMesh._world;
+
+  let bestV = 0;
+  let bestD2 = Infinity;
+  const hx = hitPoint.x, hy = hitPoint.y, hz = hitPoint.z;
+  for (let v = 0; v < vCount; v++) {
+    const o = v * 3;
+    const dx = worldPos[o] - hx;
+    const dy = worldPos[o + 1] - hy;
+    const dz = worldPos[o + 2] - hz;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestV = v;
+    }
+  }
+  return clamp(getBoneWeightForVertex(siAttr.array, swAttr.array, bestV, boneIndex), 0, 1);
+}
+
+/**
+ * Elimina influencias débiles debajo de `threshold` respetando huesos bloqueados y manteniendo
+ * al menos una influencia por vértice.
+ */
+export function pruneMeshSkinWeights(skMesh, { threshold = 0.02, bone = null, lockedBones = null } = {}) {
+  if (!skMesh || !skMesh.geometry || !skMesh.skeleton) {
+    return { changed: false, prunedVertices: 0, beforeIdx: null, beforeWt: null, afterIdx: null, afterWt: null };
+  }
+  const geo = skMesh.geometry;
+  const posAttr = geo.attributes.position;
+  const siAttr = geo.attributes.skinIndex;
+  const swAttr = geo.attributes.skinWeight;
+  const bones = skMesh.skeleton.bones || [];
+  if (!posAttr || !siAttr || !swAttr || !bones.length) {
+    return { changed: false, prunedVertices: 0, beforeIdx: null, beforeWt: null, afterIdx: null, afterWt: null };
+  }
+
+  const si = siAttr.array;
+  const sw = swAttr.array;
+  const vCount = posAttr.count;
+  const beforeIdx = si.slice();
+  const beforeWt = sw.slice();
+  const targetBoneIdx = bone ? bones.indexOf(bone) : -1;
+  const lockedIdxSet = buildLockedBoneIndexSet(bones, lockedBones);
+  const cutoff = clamp(Number(threshold) || 0.02, 0.001, 0.49);
+
+  let prunedVertices = 0;
+
+  for (let v = 0; v < vCount; v++) {
+    const b4 = v * 4;
+    const keptLockedIdx = [];
+    const keptLockedWt = [];
+    const unlockedIdx = [];
+    const unlockedWt = [];
+    let lockedSum = 0;
+    let totalEntries = 0;
+
+    for (let j = 0; j < 4; j++) {
+      const w = sw[b4 + j];
+      const bi = Math.round(si[b4 + j]) | 0;
+      if (!Number.isFinite(w) || w <= 1e-6 || bi < 0 || bi >= bones.length) continue;
+      totalEntries++;
+      if (lockedIdxSet.has(bi)) {
+        keptLockedIdx.push(bi);
+        keptLockedWt.push(w);
+        lockedSum += w;
+      } else {
+        unlockedIdx.push(bi);
+        unlockedWt.push(w);
+      }
+    }
+
+    if (totalEntries <= 1 || !unlockedIdx.length) continue;
+
+    const keptUnlockedIdx = [];
+    const keptUnlockedWt = [];
+    let droppedAny = false;
+    let maxUnlockedIdx = -1;
+    let maxUnlockedWt = -1;
+
+    for (let k = 0; k < unlockedIdx.length; k++) {
+      if (unlockedWt[k] > maxUnlockedWt) {
+        maxUnlockedWt = unlockedWt[k];
+        maxUnlockedIdx = k;
+      }
+      const matchesBoneFilter = targetBoneIdx < 0 || unlockedIdx[k] === targetBoneIdx;
+      if (matchesBoneFilter && unlockedWt[k] < cutoff) {
+        droppedAny = true;
+      } else {
+        keptUnlockedIdx.push(unlockedIdx[k]);
+        keptUnlockedWt.push(unlockedWt[k]);
+      }
+    }
+
+    if (!droppedAny) continue;
+
+    if (keptLockedIdx.length === 0 && keptUnlockedIdx.length === 0 && maxUnlockedIdx >= 0) {
+      keptUnlockedIdx.push(unlockedIdx[maxUnlockedIdx]);
+      keptUnlockedWt.push(unlockedWt[maxUnlockedIdx]);
+    }
+    if (keptLockedIdx.length + keptUnlockedIdx.length === totalEntries) continue;
+
+    const availableBudget = Math.max(0, 1 - lockedSum);
+    let keptUnlockedSum = 0;
+    for (let k = 0; k < keptUnlockedWt.length; k++) keptUnlockedSum += keptUnlockedWt[k];
+    if (keptUnlockedIdx.length > 0 && keptUnlockedSum <= 1e-6) continue;
+
+    const outIdx = [...keptLockedIdx];
+    const outWt = [...keptLockedWt];
+    if (keptUnlockedIdx.length > 0 && availableBudget > 1e-6) {
+      const scale = availableBudget / keptUnlockedSum;
+      for (let k = 0; k < keptUnlockedIdx.length; k++) {
+        outIdx.push(keptUnlockedIdx[k]);
+        outWt.push(keptUnlockedWt[k] * scale);
+      }
+    }
+
+    for (let j = 0; j < 4; j++) {
+      if (j < outIdx.length) {
+        si[b4 + j] = outIdx[j];
+        sw[b4 + j] = outWt[j];
+      } else {
+        si[b4 + j] = 0;
+        sw[b4 + j] = 0;
+      }
+    }
+    prunedVertices++;
+  }
+
+  const changed = prunedVertices > 0;
+  if (changed) {
+    siAttr.needsUpdate = true;
+    swAttr.needsUpdate = true;
+    skMesh.refreshSkinning();
+  }
+  return {
+    changed,
+    prunedVertices,
+    beforeIdx,
+    beforeWt,
+    afterIdx: changed ? si.slice() : beforeIdx,
+    afterWt: changed ? sw.slice() : beforeWt,
+  };
+}
+
+/**
+ * Pinta, rellena, suaviza o borra pesos de un hueso sobre los vértices dentro de un radio esférico alrededor de `hitPoint`.
  */
 export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.42, modeOrErase = false, options = {}) {
   if (!skMesh || !skMesh.geometry || !skMesh.skeleton || !hitPoint) return false;
   const mode = typeof modeOrErase === 'string'
-    ? (modeOrErase === 'erase' || modeOrErase === 'smooth' ? modeOrErase : 'paint')
+    ? (modeOrErase === 'erase' || modeOrErase === 'smooth' || modeOrErase === 'fill' ? modeOrErase : 'paint')
     : (modeOrErase ? 'erase' : 'paint');
 
   const bones = skMesh.skeleton.bones || [];
   const boneIndex = bone ? bones.indexOf(bone) : -1;
   if (mode !== 'smooth' && boneIndex < 0) return false;
   if (mode === 'smooth' && !bones.length) return false;
+
+  const lockedIdxSet = buildLockedBoneIndexSet(bones, options.lockedBones);
+  if (mode !== 'smooth' && lockedIdxSet.has(boneIndex)) return false;
 
   const geo = skMesh.geometry;
   const posAttr = geo.attributes.position;
@@ -574,6 +759,8 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
     const bCur = [];
     const bAvg = [];
     const bBlend = [];
+    const lockedIds = [];
+    const lockedWts = [];
 
     const addWeightEntry = (id, curAdd, avgAdd) => {
       for (let i = 0; i < bIds.length; i++) {
@@ -610,6 +797,9 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
       bIds.length = 0;
       bCur.length = 0;
       bAvg.length = 0;
+      lockedIds.length = 0;
+      lockedWts.length = 0;
+      let lockedSum = 0;
 
       const rb4 = rep * 4;
       for (let j = 0; j < 4; j++) {
@@ -617,8 +807,17 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         if (!Number.isFinite(cw) || cw <= 1e-6) continue;
         const bi = Math.round(prevSi[rb4 + j]) | 0;
         if (bi < 0 || bi >= bones.length) continue;
-        addWeightEntry(bi, cw, 0);
+        if (lockedIdxSet.has(bi)) {
+          lockedIds.push(bi);
+          lockedWts.push(cw);
+          lockedSum += cw;
+        } else {
+          addWeightEntry(bi, cw, 0);
+        }
       }
+
+      const availableBudget = Math.max(0, 1 - lockedSum);
+      if (availableBudget <= 1e-5) continue;
 
       let avgSum = 0;
       const invDeg = 1 / deg;
@@ -630,15 +829,15 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
           const nwVal = prevSw[nb4 + j];
           if (!Number.isFinite(nwVal) || nwVal <= 1e-6) continue;
           const bi = Math.round(prevSi[nb4 + j]) | 0;
-          if (bi < 0 || bi >= bones.length) continue;
+          if (bi < 0 || bi >= bones.length || lockedIdxSet.has(bi)) continue;
           const contrib = nwVal * invDeg;
           addWeightEntry(bi, 0, contrib);
           avgSum += contrib;
         }
       }
 
-      if (avgSum <= 1e-6) continue;
-      const normAvg = 1 / avgSum;
+      if (avgSum <= 1e-6 || !bIds.length) continue;
+      const normAvg = availableBudget / avgSum;
 
       bBlend.length = bIds.length;
       for (let i = 0; i < bIds.length; i++) {
@@ -654,19 +853,34 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         }
       }
 
-      const keep = Math.min(4, bIds.length);
+      const maxUnlocked = Math.max(0, 4 - lockedIds.length);
+      const keep = Math.min(maxUnlocked, bIds.length);
       let keepSum = 0;
       for (let i = 0; i < keep; i++) {
         if (bBlend[i] > 1e-5) keepSum += bBlend[i];
       }
       if (keepSum <= 1e-6) continue;
 
+      const outIdx = [];
+      const outWt = [];
+      for (let i = 0; i < lockedIds.length && outIdx.length < 4; i++) {
+        outIdx.push(lockedIds[i]);
+        outWt.push(lockedWts[i]);
+      }
+      const unlockedScale = availableBudget / keepSum;
+      for (let i = 0; i < keep && outIdx.length < 4; i++) {
+        if (bBlend[i] > 1e-5) {
+          outIdx.push(bIds[i]);
+          outWt.push(bBlend[i] * unlockedScale);
+        }
+      }
+
       const start = weldOffsets[w];
       const end = weldOffsets[w + 1];
       let vertChanged = false;
       for (let j = 0; j < 4; j++) {
-        const nextIdx = j < keep && bBlend[j] > 1e-5 ? bIds[j] : 0;
-        const nextWt = j < keep && bBlend[j] > 1e-5 ? bBlend[j] / keepSum : 0;
+        const nextIdx = j < outIdx.length ? outIdx[j] : 0;
+        const nextWt = j < outWt.length ? outWt[j] : 0;
         if (
           Math.abs(nextWt - prevSw[rb4 + j]) > 1e-5 ||
           (nextWt > 1e-5 && (Math.round(prevSi[rb4 + j]) | 0) !== nextIdx)
@@ -680,9 +894,9 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
       for (let k = start; k < end; k++) {
         const b4 = weldMembers[k] * 4;
         for (let j = 0; j < 4; j++) {
-          if (j < keep && bBlend[j] > 1e-5) {
-            si[b4 + j] = bIds[j];
-            sw[b4 + j] = bBlend[j] / keepSum;
+          if (j < outIdx.length) {
+            si[b4 + j] = outIdx[j];
+            sw[b4 + j] = outWt[j];
           } else {
             si[b4 + j] = 0;
             sw[b4 + j] = 0;
@@ -693,15 +907,16 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
     }
   } else {
     let fallbackBoneIndex = -1;
-    if (mode === 'erase' && bones.length > 1) {
+    if ((mode === 'erase' || mode === 'fill') && bones.length > 1) {
       if (bone.parent && bone.parent.isBone) {
-        fallbackBoneIndex = bones.indexOf(bone.parent);
+        const pi = bones.indexOf(bone.parent);
+        if (pi >= 0 && !lockedIdxSet.has(pi)) fallbackBoneIndex = pi;
       }
       if (fallbackBoneIndex < 0 && bone.children) {
         for (const ch of bone.children) {
           if (ch && ch.isBone) {
             const ci = bones.indexOf(ch);
-            if (ci >= 0 && ci !== boneIndex) {
+            if (ci >= 0 && ci !== boneIndex && !lockedIdxSet.has(ci)) {
               fallbackBoneIndex = ci;
               break;
             }
@@ -709,18 +924,22 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         }
       }
       if (fallbackBoneIndex < 0) {
-        fallbackBoneIndex = bones.findIndex((b, idx) => idx !== boneIndex && Boolean(b));
+        fallbackBoneIndex = bones.findIndex((b, idx) => idx !== boneIndex && Boolean(b) && !lockedIdxSet.has(idx));
       }
     }
 
     const idxs = new Int32Array(4);
     const wts = new Float32Array(4);
+    const lockedIdxs = new Int32Array(4);
+    const lockedWts = new Float32Array(4);
 
-    const editVertex = (v, amount) => {
+    const editVertex = (v, falloff) => {
       const b4 = v * 4;
       let curW = 0;
       let sumOther = 0;
       let count = 0;
+      let lockedCount = 0;
+      let lockedSum = 0;
 
       for (let j = 0; j < 4; j++) {
         const w = sw[b4 + j];
@@ -728,6 +947,21 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         if (!Number.isFinite(w) || w <= 1e-6 || bi < 0 || bi >= bones.length) continue;
         if (bi === boneIndex) {
           curW += w;
+        } else if (lockedIdxSet.has(bi)) {
+          let merged = false;
+          for (let k = 0; k < lockedCount; k++) {
+            if (lockedIdxs[k] === bi) {
+              lockedWts[k] += w;
+              merged = true;
+              break;
+            }
+          }
+          if (!merged && lockedCount < 4) {
+            lockedIdxs[lockedCount] = bi;
+            lockedWts[lockedCount] = w;
+            lockedCount++;
+          }
+          lockedSum += w;
         } else {
           let merged = false;
           for (let k = 0; k < count; k++) {
@@ -746,6 +980,10 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         }
       }
 
+      const availableBudget = Math.max(0, 1 - lockedSum);
+      if (availableBudget <= 1e-5) return false;
+
+      const amount = strength * falloff;
       let nextW;
       if (mode === 'erase') {
         if (curW <= 1e-6) return false;
@@ -756,15 +994,30 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
           nextW = Math.max(0, curW - amount);
           if (nextW < 0.015) nextW = 0;
           idxs[0] = fallbackBoneIndex;
-          wts[0] = 1 - nextW;
+          wts[0] = Math.max(0, availableBudget - nextW);
           count = 1;
           sumOther = wts[0];
         } else {
           return false;
         }
+      } else if (mode === 'fill') {
+        const targetW = clamp(strength, 0, availableBudget);
+        const blend = clamp(falloff, 0, 1);
+        nextW = clamp(curW + (targetW - curW) * blend, 0, availableBudget);
+        if (targetW <= 0.005 && nextW < 0.015) nextW = 0;
+        if (nextW < availableBudget - 1e-5 && sumOther <= 1e-5) {
+          if (fallbackBoneIndex >= 0) {
+            idxs[0] = fallbackBoneIndex;
+            wts[0] = Math.max(0, availableBudget - nextW);
+            count = 1;
+            sumOther = wts[0];
+          } else {
+            nextW = availableBudget;
+          }
+        }
       } else {
-        nextW = Math.min(1, curW + amount);
-        if (sumOther <= 1e-5) nextW = 1;
+        nextW = Math.min(availableBudget, curW + amount);
+        if (sumOther <= 1e-5) nextW = availableBudget;
       }
 
       if (Math.abs(nextW - curW) <= 1e-5) return false;
@@ -772,15 +1025,20 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
       const outIdx = [];
       const outWt = [];
 
-      if (nextW > 1e-5) {
+      for (let k = 0; k < lockedCount && outIdx.length < 4; k++) {
+        outIdx.push(lockedIdxs[k]);
+        outWt.push(lockedWts[k]);
+      }
+
+      if (nextW > 1e-5 && outIdx.length < 4) {
         outIdx.push(boneIndex);
         outWt.push(nextW);
       }
 
-      if (count > 0) {
-        const remainingTarget = nextW > 1e-5 ? Math.max(0, 1 - nextW) : 1;
+      if (count > 0 && outIdx.length < 4) {
+        const remainingTarget = nextW > 1e-5 ? Math.max(0, availableBudget - nextW) : availableBudget;
         if (remainingTarget > 1e-5 && sumOther > 1e-6) {
-          const maxOther = nextW > 1e-5 ? 3 : 4;
+          const maxOther = 4 - outIdx.length;
           if (count > maxOther) {
             for (let a = 0; a < count - 1; a++) {
               for (let b = a + 1; b < count; b++) {
@@ -837,11 +1095,10 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         if (d2 >= r2) continue;
         const t = Math.sqrt(d2) / radius;
         const falloff = (1 - t * t) * (1 - t * t);
-        const amount = strength * falloff;
         const start = weldOffsets[w];
         const end = weldOffsets[w + 1];
         for (let k = start; k < end; k++) {
-          if (editVertex(weldMembers[k], amount)) changed = true;
+          if (editVertex(weldMembers[k], falloff)) changed = true;
         }
       }
     } else {
@@ -854,7 +1111,7 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         if (d2 >= r2) continue;
         const t = Math.sqrt(d2) / radius;
         const falloff = (1 - t * t) * (1 - t * t);
-        if (editVertex(v, strength * falloff)) changed = true;
+        if (editVertex(v, falloff)) changed = true;
       }
     }
   }

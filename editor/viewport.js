@@ -150,7 +150,7 @@ export function selectObject(obj) {
     const prevObjs = viewport.gizmo.objects || [];
     const nextLen = targetArg ? 1 : 0;
     const same = prevObjs.length === nextLen && (!targetArg || prevObjs[0] === targetArg);
-    const rigHidingGizmo = isIkSetupActive() || (rig.active && (rig.rigger.boneTool || rig.rigger.weightPaint));
+    const rigHidingGizmo = isIkSetupActive() || (rig.active && (rig.rigger.boneTool || (rig.rigger.weightPaint && !rig.rigger.posePreview)));
     viewport.gizmo.setMultiSelectMode?.(false);
     viewport.gizmo.attach(targetArg);
     viewport.gizmo.visible = !obj?.isAudio && !obj?.userData?.audioMedia && !sculpt.active && !edit.active && !paint.active && !rigHidingGizmo && !(cameraView.activeSceneCam && obj === cameraView.activeSceneCam);
@@ -462,7 +462,7 @@ export function buildGizmo(style) {
     const list = gizmo.objects ? gizmo.objects.slice() : [];
     sceneStore.selectedList = list;
     sceneStore.selected = e.object || (list.length ? list[list.length - 1] : null);
-    const rigHidingGizmo = isIkSetupActive() || (rig.active && (rig.rigger.boneTool || rig.rigger.weightPaint));
+    const rigHidingGizmo = isIkSetupActive() || (rig.active && (rig.rigger.boneTool || (rig.rigger.weightPaint && !rig.rigger.posePreview)));
     if (rigHidingGizmo || sculpt.active || edit.active || paint.active) {
       gizmo.visible = false;
     } else if (cameraView.activeSceneCam) {
@@ -556,7 +556,7 @@ export function buildGizmo(style) {
   if (viewport.isLayoutEditor) {
     gizmo.enabled = false;
   }
-  if (sculpt.active || edit.active || paint.active || isIkSetupActive() || (rig.active && (rig.rigger.boneTool || rig.rigger.weightPaint))) {
+  if (sculpt.active || edit.active || paint.active || isIkSetupActive() || (rig.active && (rig.rigger.boneTool || (rig.rigger.weightPaint && !rig.rigger.posePreview)))) {
     gizmo.enabled = false;
     gizmo.visible = false;
   }
@@ -580,7 +580,7 @@ export function setGizmoStyle(style) {
 export function setGizmoMode(mode) {
   if (sculpt.active) setSculptMode(false);
   if (paint.active) history._hooks.setPaintMode?.(false);
-  if (rig.active && (rig.rigger.boneTool || rig.rigger.weightPaint)) {
+  if (rig.active && (rig.rigger.boneTool || (rig.rigger.weightPaint && !rig.rigger.posePreview))) {
     rig.rigger.boneTool = false;
     rig.rigger.weightPaint = false;
     rig.rigger.hover = null;

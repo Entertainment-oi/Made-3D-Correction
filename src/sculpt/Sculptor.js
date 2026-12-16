@@ -76,6 +76,22 @@ export class Sculptor {
     return -1;
   }
 
+  _getSymmetryCenter(mesh, out = new Vec3()) {
+    if (this._stroke && this._stroke.mesh === mesh && this._stroke.symCenter) {
+      return out.copy(this._stroke.symCenter);
+    }
+    const geo = mesh?.geometry;
+    const bb = geo?.getBoundingBox?.();
+    if (bb && bb.min && bb.max && Number.isFinite(bb.min.x) && Number.isFinite(bb.max.x)) {
+      return out.set(
+        (bb.min.x + bb.max.x) * 0.5,
+        (bb.min.y + bb.max.y) * 0.5,
+        (bb.min.z + bb.max.z) * 0.5
+      );
+    }
+    return out.set(0, 0, 0);
+  }
+
   pickSurface(camera, ndcX, ndcY, target) {
     if (!camera || !target) return null;
     _raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
@@ -100,11 +116,12 @@ export class Sculptor {
     let mirrorPoint = null;
     let mirrorNormal = null;
     if (axis >= 0) {
+      const symCenter = this._getSymmetryCenter(mesh, _v1);
       _invMat.copyInverse(mesh.matrixWorld);
       const lp = _v0.copy(hit.point).applyMatrix4(_invMat);
-      if (axis === 0) lp.x = -lp.x;
-      else if (axis === 1) lp.y = -lp.y;
-      else lp.z = -lp.z;
+      if (axis === 0) lp.x = 2 * symCenter.x - lp.x;
+      else if (axis === 1) lp.y = 2 * symCenter.y - lp.y;
+      else lp.z = 2 * symCenter.z - lp.z;
       mirrorPoint = lp.clone().applyMatrix4(mesh.matrixWorld);
 
       const wn = hit.normal || new Vec3(0, 1, 0);
@@ -160,6 +177,7 @@ export class Sculptor {
     if (!geo.attributes.normal) computeWeldedNormals(geo, topo);
 
     const beforePos = posAttr.array.slice();
+    const symCenter = this._getSymmetryCenter(mesh, new Vec3());
     const { localPt, localN, localRadius } = this._worldToLocalPointAndNormal(mesh, hit.point, hit.normal);
 
     const stroke = {
@@ -167,6 +185,7 @@ export class Sculptor {
       geometry: geo,
       topo,
       beforePos,
+      symCenter,
       prevDirty: Boolean(mesh._subsurfDirtyFromGeometry),
       prevModFlag: Boolean(geo._modifiedBySculpt),
       prevGenFlag: Boolean(geo._isGeneratedSubsurf),
@@ -194,9 +213,9 @@ export class Sculptor {
       const r = localRadius;
       const r2 = r * r;
       const cx = localPt.x, cy = localPt.y, cz = localPt.z;
-      const mx = symAxis === 0 ? -cx : cx;
-      const my = symAxis === 1 ? -cy : cy;
-      const mz = symAxis === 2 ? -cz : cz;
+      const mx = symAxis === 0 ? 2 * symCenter.x - cx : cx;
+      const my = symAxis === 1 ? 2 * symCenter.y - cy : cy;
+      const mz = symAxis === 2 ? 2 * symCenter.z - cz : cz;
       const useMirror = symAxis >= 0 && Math.hypot(cx - mx, cy - my, cz - mz) > 1e-4;
 
       const { W, weldOffsets, weldMembers } = topo;
@@ -244,17 +263,17 @@ export class Sculptor {
         geo, topo, activeTool,
         localPt.x, localPt.y, localPt.z,
         localN.x, localN.y, localN.z,
-        localRadius, invert, false
+        localRadius, invert, false, symCenter
       );
       if (symAxis >= 0) {
-        const sx = symAxis === 0 ? -localPt.x : localPt.x;
-        const sy = symAxis === 1 ? -localPt.y : localPt.y;
-        const sz = symAxis === 2 ? -localPt.z : localPt.z;
+        const sx = symAxis === 0 ? 2 * symCenter.x - localPt.x : localPt.x;
+        const sy = symAxis === 1 ? 2 * symCenter.y - localPt.y : localPt.y;
+        const sz = symAxis === 2 ? 2 * symCenter.z - localPt.z : localPt.z;
         if (Math.hypot(localPt.x - sx, localPt.y - sy, localPt.z - sz) > localRadius * 0.12) {
           const snx = symAxis === 0 ? -localN.x : localN.x;
           const sny = symAxis === 1 ? -localN.y : localN.y;
           const snz = symAxis === 2 ? -localN.z : localN.z;
-          this._applyBrushAt(geo, topo, activeTool, sx, sy, sz, snx, sny, snz, localRadius, invert, true);
+          this._applyBrushAt(geo, topo, activeTool, sx, sy, sz, snx, sny, snz, localRadius, invert, true, symCenter);
         }
       }
       posAttr.needsUpdate = true;
@@ -269,7 +288,7 @@ export class Sculptor {
   stepStroke(camera, ndcX, ndcY, opts = {}) {
     const s = this._stroke;
     if (!s || !camera) return null;
-    const { mesh, geometry: geo, topo } = s;
+    const { mesh, geometry: geo, topo, symCenter } = s;
     const posAttr = geo.attributes.position;
     const pos = posAttr.array;
 
@@ -320,7 +339,15 @@ export class Sculptor {
       posAttr.needsUpdate = true;
       computeWeldedNormals(geo, topo);
       markGeometrySculpted(mesh, geo);
-      return { mesh, point: curWorld.clone(), normal: n.clone(), mirrorPoint: null };
+      let mirrorPoint = null;
+      if (symAxis >= 0 && symCenter) {
+        const lp = _v0.copy(curWorld).applyMatrix4(_invMat);
+        if (symAxis === 0) lp.x = 2 * symCenter.x - lp.x;
+        else if (symAxis === 1) lp.y = 2 * symCenter.y - lp.y;
+        else lp.z = 2 * symCenter.z - lp.z;
+        mirrorPoint = lp.clone().applyMatrix4(mesh.matrixWorld);
+      }
+      return { mesh, point: curWorld.clone(), normal: n.clone(), mirrorPoint };
     }
 
     const hit = this.pickSurface(camera, ndcX, ndcY, mesh);
@@ -341,17 +368,17 @@ export class Sculptor {
       const py = s.lastLocalPt.y + (localPt.y - s.lastLocalPt.y) * alpha;
       const pz = s.lastLocalPt.z + (localPt.z - s.lastLocalPt.z) * alpha;
 
-      this._applyBrushAt(geo, topo, activeTool, px, py, pz, localN.x, localN.y, localN.z, localRadius, invert, false);
+      this._applyBrushAt(geo, topo, activeTool, px, py, pz, localN.x, localN.y, localN.z, localRadius, invert, false, symCenter);
 
       if (symAxis >= 0) {
-        const sx = symAxis === 0 ? -px : px;
-        const sy = symAxis === 1 ? -py : py;
-        const sz = symAxis === 2 ? -pz : pz;
+        const sx = symAxis === 0 ? 2 * symCenter.x - px : px;
+        const sy = symAxis === 1 ? 2 * symCenter.y - py : py;
+        const sz = symAxis === 2 ? 2 * symCenter.z - pz : pz;
         if (Math.hypot(px - sx, py - sy, pz - sz) > localRadius * 0.12) {
           const snx = symAxis === 0 ? -localN.x : localN.x;
           const sny = symAxis === 1 ? -localN.y : localN.y;
           const snz = symAxis === 2 ? -localN.z : localN.z;
-          this._applyBrushAt(geo, topo, activeTool, sx, sy, sz, snx, sny, snz, localRadius, invert, true);
+          this._applyBrushAt(geo, topo, activeTool, sx, sy, sz, snx, sny, snz, localRadius, invert, true, symCenter);
         }
       }
     }
@@ -363,8 +390,8 @@ export class Sculptor {
     return hit;
   }
 
-  _applyBrushAt(geo, topo, tool, cx, cy, cz, lnx, lny, lnz, r, invert, isMirrorPass) {
-    applySculptBrushAt(this, geo, topo, tool, cx, cy, cz, lnx, lny, lnz, r, invert, isMirrorPass);
+  _applyBrushAt(geo, topo, tool, cx, cy, cz, lnx, lny, lnz, r, invert, isMirrorPass, symCenter = null) {
+    applySculptBrushAt(this, geo, topo, tool, cx, cy, cz, lnx, lny, lnz, r, invert, isMirrorPass, symCenter);
   }
 
   endStroke() {

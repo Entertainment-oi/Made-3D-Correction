@@ -123,11 +123,14 @@ export function drawPainterCursor(painter, ctx, camera, width, height) {
   drawRing3D(hit.point, hit.normal, rWorld, false, 0.96);
 
   if (painter.symmetry !== 'none' && !isSpecial && hit.localPoint && hit.mesh) {
+    const symCenter = typeof painter.getSymmetryCenter === 'function'
+      ? painter.getSymmetryCenter(hit.mesh)
+      : { x: 0, y: 0, z: 0 };
     const symLocal = hit.localPoint.clone();
     const symN = (hit.localNormal || new Vec3(0, 1, 0)).clone();
-    if (painter.symmetry === 'x') { symLocal.x = -symLocal.x; symN.x = -symN.x; }
-    else if (painter.symmetry === 'y') { symLocal.y = -symLocal.y; symN.y = -symN.y; }
-    else if (painter.symmetry === 'z') { symLocal.z = -symLocal.z; symN.z = -symN.z; }
+    if (painter.symmetry === 'x') { symLocal.x = 2 * symCenter.x - symLocal.x; symN.x = -symN.x; }
+    else if (painter.symmetry === 'y') { symLocal.y = 2 * symCenter.y - symLocal.y; symN.y = -symN.y; }
+    else if (painter.symmetry === 'z') { symLocal.z = 2 * symCenter.z - symLocal.z; symN.z = -symN.z; }
     if (symLocal.distanceTo(hit.localPoint) > 1e-3) {
       const symWorld = symLocal.applyMatrix4(hit.mesh.matrixWorld);
       const me = hit.mesh.matrixWorld.elements;

@@ -237,30 +237,134 @@ export function rootLocalToWorld(root, localPt, out = new Vec3()) {
   return out.copy(localPt).applyMatrix4(root.matrixWorld);
 }
 
-export function mirrorWorldPoint(root, worldPt, out = new Vec3()) {
+const _vSymCenter = new Vec3();
+const _mMeshToRoot = new Mat4();
+
+export function computeModelSymmetryCenter(root, primaryMesh = null, out = new Vec3()) {
+  const meshes = [];
+  if (primaryMesh && isRigMesh(primaryMesh)) {
+    meshes.push(primaryMesh);
+  } else if (root) {
+    if (isRigMesh(root)) meshes.push(root);
+    else {
+      const collected = collectRigMeshes(root);
+      for (const m of collected) meshes.push(m);
+    }
+  }
+  if (!meshes.length || !root) return out.set(0, 0, 0);
+
+  root.updateWorldMatrix?.(true, false);
+  _invMat.copyInverse(root.matrixWorld);
+
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  const pt = new Vec3();
+
+  for (const m of meshes) {
+    const bb = m.geometry?.getBoundingBox?.();
+    if (!bb || !bb.min || !bb.max || !Number.isFinite(bb.min.x)) continue;
+    m.updateWorldMatrix?.(true, false);
+    _mMeshToRoot.multiplyMatrices(_invMat, m.matrixWorld);
+    for (let ix = 0; ix < 2; ix++) {
+      const x = ix ? bb.max.x : bb.min.x;
+      for (let iy = 0; iy < 2; iy++) {
+        const y = iy ? bb.max.y : bb.min.y;
+        for (let iz = 0; iz < 2; iz++) {
+          const z = iz ? bb.max.z : bb.min.z;
+          pt.set(x, y, z).applyMatrix4(_mMeshToRoot);
+          if (pt.x < minX) minX = pt.x;
+          if (pt.y < minY) minY = pt.y;
+          if (pt.z < minZ) minZ = pt.z;
+          if (pt.x > maxX) maxX = pt.x;
+          if (pt.y > maxY) maxY = pt.y;
+          if (pt.z > maxZ) maxZ = pt.z;
+        }
+      }
+    }
+  }
+
+  if (!Number.isFinite(minX)) return out.set(0, 0, 0);
+  return out.set((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5);
+}
+
+export function computeModelAxisSpan(root, primaryMesh = null, axis = 'x') {
+  const meshes = [];
+  if (primaryMesh && isRigMesh(primaryMesh)) {
+    meshes.push(primaryMesh);
+  } else if (root) {
+    if (isRigMesh(root)) meshes.push(root);
+    else {
+      const collected = collectRigMeshes(root);
+      for (const m of collected) meshes.push(m);
+    }
+  }
+  if (!meshes.length || !root) return 0;
+
+  root.updateWorldMatrix?.(true, false);
+  _invMat.copyInverse(root.matrixWorld);
+
+  let minV = Infinity;
+  let maxV = -Infinity;
+  const pt = new Vec3();
+  const ax = axis === 'y' || axis === 'z' ? axis : 'x';
+
+  for (const m of meshes) {
+    const bb = m.geometry?.getBoundingBox?.();
+    if (!bb || !bb.min || !bb.max || !Number.isFinite(bb.min.x)) continue;
+    m.updateWorldMatrix?.(true, false);
+    _mMeshToRoot.multiplyMatrices(_invMat, m.matrixWorld);
+    for (let ix = 0; ix < 2; ix++) {
+      const x = ix ? bb.max.x : bb.min.x;
+      for (let iy = 0; iy < 2; iy++) {
+        const y = iy ? bb.max.y : bb.min.y;
+        for (let iz = 0; iz < 2; iz++) {
+          const z = iz ? bb.max.z : bb.min.z;
+          pt.set(x, y, z).applyMatrix4(_mMeshToRoot);
+          const v = pt[ax];
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+      }
+    }
+  }
+  return Number.isFinite(minV) ? Math.abs(maxV - minV) : 0;
+}
+
+export function mirrorWorldPoint(root, worldPt, out = new Vec3(), opts = {}) {
+  const axis = opts.axis === 'y' || opts.axis === 'z' ? opts.axis : 'x';
+  const center = opts.center || (opts.useOrigin ? null : computeModelSymmetryCenter(root, opts.primaryMesh || null, _vSymCenter));
+  const pivot = center ? center[axis] : 0;
   const local = worldToRootLocal(root, worldPt, _vC);
-  local.x = -local.x;
+  local[axis] = 2 * pivot - local[axis];
   return rootLocalToWorld(root, local, out);
 }
 
-export function getMirrorCenterThreshold(root, primaryMesh = null) {
+export function getMirrorCenterThreshold(root, primaryMesh = null, opts = {}) {
+  const axis = opts.axis === 'y' || opts.axis === 'z' ? opts.axis : 'x';
+  const span = computeModelAxisSpan(root, primaryMesh, axis);
+  if (span > 0) {
+    return Math.max(0.015, span * 0.028);
+  }
   const m = primaryMesh || root;
   if (!m) return 0.025;
   const geo = primaryMesh?.geometry;
   if (geo) {
     const bb = geo.getBoundingBox?.();
     if (bb) {
-      const spanX = Math.abs(bb.max.x - bb.min.x);
-      return Math.max(0.015, spanX * 0.028);
+      const spanA = Math.abs(bb.max[axis] - bb.min[axis]);
+      return Math.max(0.015, spanA * 0.028);
     }
   }
   return 0.025;
 }
 
-export function isPointOnMirrorCenter(root, worldPt, primaryMesh = null) {
+export function isPointOnMirrorCenter(root, worldPt, primaryMesh = null, opts = {}) {
   if (!root) return true;
+  const axis = opts.axis === 'y' || opts.axis === 'z' ? opts.axis : 'x';
+  const center = opts.center || (opts.useOrigin ? null : computeModelSymmetryCenter(root, primaryMesh, _vSymCenter));
+  const pivot = center ? center[axis] : 0;
   const local = worldToRootLocal(root, worldPt, _vC);
-  return Math.abs(local.x) <= getMirrorCenterThreshold(root, primaryMesh);
+  return Math.abs(local[axis] - pivot) <= getMirrorCenterThreshold(root, primaryMesh, opts);
 }
 
 export function orientBoneWorld(bone, worldHead, worldTail) {

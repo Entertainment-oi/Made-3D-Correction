@@ -49,6 +49,7 @@ import { renderObjectList } from './outliner.js';
 import { syncSelectedUI } from './objectInspector.js';
 import { syncGizmoXyzPanel } from './gizmoPanel.js';
 import { closePaintFlyouts } from '../paintController.js';
+import { closeRigWeightFlyouts } from '../rigController.js';
 import { exitUvEditor } from '../paint/uvEditor.js';
 import {
   hasOpenShaderModal,
@@ -137,6 +138,7 @@ function bindEditModeDom() {
       dom.btnSculptMore?.classList.remove('is-active');
       dom.sculptParamsBar?.classList.remove('has-open-flyout');
       closePaintFlyouts();
+      closeRigWeightFlyouts();
     });
   });
 
@@ -338,6 +340,7 @@ function bindSculptModeDom() {
       dom.btnSculptMore?.classList.remove('is-active');
       dom.sculptParamsBar?.classList.remove('has-open-flyout');
       closePaintFlyouts();
+      closeRigWeightFlyouts();
     });
   });
 
@@ -405,6 +408,7 @@ export function bindShortcutsAndModes() {
     dom.btnSculptMore?.classList.remove('is-active');
     dom.sculptParamsBar?.classList.remove('has-open-flyout');
     closePaintFlyouts();
+    closeRigWeightFlyouts();
   });
 
   // Alisar (Subsurf) en popover Objeto (siempre presente en studio.html)

@@ -2,14 +2,70 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
+  BoxGeometry,
   StandardMaterial,
+  BufferAttribute,
+  Mesh,
   Renderer,
   Vec3,
+  Quat,
+  PerspectiveCamera,
 } from '../made3d.module.js';
-import { Rigger, SkinnedMesh } from '../src/modules/rigging.js';
+import {
+  Rigger,
+  SkinnedMesh,
+  Bone,
+  Skeleton,
+  weightToHeatRgb,
+  sampleVertexBoneWeight,
+  pruneMeshSkinWeights,
+  computeAutoSkinWeights,
+} from '../src/modules/rigging.js';
+import {
+  computeModelSymmetryCenter,
+  mirrorWorldPoint,
+  isPointOnMirrorCenter,
+  worldToRootLocal,
+} from '../src/objects/rigging/rigMath.js';
+import { Sculptor } from '../src/modules/sculpt.js';
+import { Painter } from '../src/modules/paint.js';
+import { createShapeKey, startShapeKeyEdit, saveShapeKeyEdit, mirrorShapeKeyX } from '../editor/ui/inspector/shapeKeys.js';
 import { buildSource } from '../src/shaders/GLSL/prelude.js';
 import { preprocessWgsl } from '../src/shaders/WGSL/prelude.js';
 import { GL2Backend } from '../src/render/WebGL2/GL2Backend.js';
+
+function createOffsetSkinnedBox(offsetX = 10, offsetY = 0, offsetZ = 0) {
+  const geo = new BoxGeometry(4, 2, 2, 4, 2, 2);
+  const pos = geo.attributes.position.array;
+  const vCount = geo.attributes.position.count;
+  for (let i = 0; i < vCount; i++) {
+    pos[i * 3] += offsetX;
+    pos[i * 3 + 1] += offsetY;
+    pos[i * 3 + 2] += offsetZ;
+  }
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+
+  const root = new Bone('Hips');
+  root.position.set(offsetX, offsetY, offsetZ);
+  const boneL = new Bone('Arm_L');
+  boneL.position.set(1.2, 0, 0);
+  const boneR = new Bone('Arm_R');
+  boneR.position.set(-1.2, 0, 0);
+  root.add(boneL);
+  root.add(boneR);
+
+  const skeleton = new Skeleton([root, boneL, boneR]);
+  const mesh = new SkinnedMesh(geo, new StandardMaterial({ color: 0xffffff }));
+  mesh.add(root);
+  mesh.bind(skeleton);
+  mesh.updateMatrixWorld(true);
+  const { skinIndex, skinWeight } = computeAutoSkinWeights(geo, mesh.matrixWorld, skeleton.bones);
+  geo.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
+  geo.setAttribute('skinWeight', new BufferAttribute(skinWeight, 4));
+  mesh.bind(skeleton);
+  return { mesh, skeleton, rootBone: root, boneL, boneR };
+}
 
 test('StandardMaterial con isWeightHeatmap activa USE_WEIGHT_HEATMAP, clave única y compilación GLSL/WGSL sin apagar el heatmap', () => {
   const normalMat = new StandardMaterial({ color: 0xffffff, vertexColors: true });
@@ -145,11 +201,11 @@ test('enterWeightPaint omite huesos raíz sin pesos, conserva colores y permite 
   assert.ok(colorAttr);
   assert.equal(colorAttr.itemSize, 3);
 
-  // Confirmar que hay vértices coloreados (no todo gris uniforme 0.45, 0.45, 0.48)
+  // Confirmar que hay vértices coloreados (no todo pizarra uniforme 0.14, 0.16, 0.20)
   let hasWarmOrCoolInfluence = false;
   for (let i = 0; i < colorAttr.array.length; i += 3) {
     const r = colorAttr.array[i], g = colorAttr.array[i + 1], b = colorAttr.array[i + 2];
-    if (Math.abs(r - 0.45) > 0.05 || Math.abs(g - 0.45) > 0.05 || Math.abs(b - 0.48) > 0.05) {
+    if (Math.abs(r - 0.14) > 0.05 || Math.abs(g - 0.16) > 0.05 || Math.abs(b - 0.20) > 0.05) {
       hasWarmOrCoolInfluence = true;
       break;
     }
@@ -187,9 +243,11 @@ test('enterWeightPaint omite huesos raíz sin pesos, conserva colores y permite 
   const cmd = rigger.endWeightStroke(stroke, { getContext: () => ctxFromRootBone });
   assert.ok(cmd);
 
-  // Deshacer restaura pesos y mapa de calor (vuelve a gris para rootBone)
+  // Deshacer restaura pesos y mapa de calor (vuelve a gris pizarra para rootBone)
   cmd.undo();
-  assert.ok(Math.abs(colorAttr.array[0] - 0.45) < 1e-4);
+  assert.ok(Math.abs(colorAttr.array[0] - 0.14) < 1e-4);
+  assert.ok(Math.abs(colorAttr.array[1] - 0.16) < 1e-4);
+  assert.ok(Math.abs(colorAttr.array[2] - 0.20) < 1e-4);
 
   // Rehacer reaplica pesos pintados y mapa de calor
   cmd.redo();
@@ -201,10 +259,335 @@ test('enterWeightPaint omite huesos raíz sin pesos, conserva colores y permite 
   assert.equal(skinnedMesh.geometry.attributes.color, undefined);
 });
 
-test('selectObject en viewport.js y onSelectBone en rigController.js mantienen sincronizado el hueso en Pintar pesos', () => {
+test('Weight Paint: Fill, Eyedropper, bloqueo de huesos, limpieza de pesos bajos y radio adaptativo', () => {
+  assert.deepEqual(weightToHeatRgb(0, [0, 0, 0]), [0.14, 0.16, 0.20]);
+
+  const { mesh, boneL, boneR } = createOffsetSkinnedBox(0, 0, 0);
+  const ctx = Rigger.collectContext(mesh, boneL);
+  const rigger = new Rigger();
+  assert.equal(rigger.setWeightPaint(true, ctx).ok, true);
+
+  // Radio adaptativo escala según el tamaño del modelo
+  const boundsSmall = rigger.getWeightBrushBounds(ctx);
+  assert.ok(boundsSmall.min > 0 && boundsSmall.max > boundsSmall.min);
+  const bigGeo = new BoxGeometry(20, 20, 20);
+  const bigMesh = new SkinnedMesh(bigGeo, new StandardMaterial());
+  const boundsBig = rigger.getWeightBrushBounds({ skinnedMeshes: [bigMesh] });
+  assert.ok(boundsBig.max > boundsSmall.max * 4);
+  rigger.setBrushSize(boundsBig.max * 5, { skinnedMeshes: [bigMesh] });
+  assert.equal(rigger.brushSize, boundsBig.max);
+  rigger.setBrushSize(0.8, ctx);
+
+  // Seleccionar un vértice cercano a boneL
+  const posArr = mesh.geometry.attributes.position.array;
+  let targetVi = 0;
+  let bestX = -Infinity;
+  for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+    if (posArr[i * 3] > bestX) {
+      bestX = posArr[i * 3];
+      targetVi = i;
+    }
+  }
+  const hitPt = new Vec3(posArr[targetVi * 3], posArr[targetVi * 3 + 1], posArr[targetVi * 3 + 2]);
+
+  // Modo fill converge hacia el strength exacto
+  rigger.setWeightBrushMode('fill');
+  rigger.setBrushStrength(0.65);
+  rigger.applyWeightBrushStrokeAt(mesh, hitPt, boneL, mesh);
+  const sampled = rigger.sampleWeightAt(mesh, hitPt, boneL);
+  assert.ok(sampled > 0.3 && sampled <= 1.0);
+  assert.equal(rigger.sampledWeight, sampled);
+
+  // Bloqueo de hueso impide modificaciones directas sobre ese hueso
+  rigger.setBoneLocked(boneL, true);
+  assert.equal(rigger.isBoneLocked(boneL), true);
+  const beforeLockWeight = sampleVertexBoneWeight(mesh, hitPt, boneL);
+  rigger.setWeightBrushMode('erase');
+  assert.equal(rigger.applyWeightBrushStrokeAt(mesh, hitPt, boneL, mesh), false);
+  assert.ok(Math.abs(sampleVertexBoneWeight(mesh, hitPt, boneL) - beforeLockWeight) < 1e-6);
+
+  // Pintar otro hueso también respeta el peso del hueso bloqueado
+  rigger.setWeightBrushMode('paint');
+  rigger.applyWeightBrushStrokeAt(mesh, hitPt, boneR, mesh);
+  assert.ok(Math.abs(sampleVertexBoneWeight(mesh, hitPt, boneL) - beforeLockWeight) < 1e-5);
+  rigger.setBoneLocked(boneL, false);
+
+  // Limpiar pesos residuales < 0.02 + Undo/Redo
+  const si = mesh.geometry.attributes.skinIndex.array;
+  const sw = mesh.geometry.attributes.skinWeight.array;
+  si[0] = 1; sw[0] = 0.99;
+  si[1] = 2; sw[1] = 0.01;
+  si[2] = 0; sw[2] = 0;
+  si[3] = 0; sw[3] = 0;
+  const pruneRes = rigger.pruneWeights(ctx, { threshold: 0.02, allBones: true });
+  assert.equal(pruneRes.ok, true);
+  assert.ok(pruneRes.prunedVertices >= 1);
+  assert.equal(sw[1], 0);
+  assert.ok(Math.abs(sw[0] - 1) < 1e-5);
+
+  pruneRes.command.undo();
+  assert.ok(Math.abs(sw[1] - 0.01) < 1e-5);
+  pruneRes.command.redo();
+  assert.equal(sw[1], 0);
+
+  rigger.setWeightPaint(false, ctx, mesh);
+});
+
+test('Weight Paint: Probar pose y Pose neutra conservan la pose previa al entrar', () => {
+  const { mesh, boneL } = createOffsetSkinnedBox(0, 0, 0);
+  const initialRotZ = 0.55;
+  boneL.rotation.z = initialRotZ;
+  mesh.updateMatrixWorld(true);
+
+  const ctx = Rigger.collectContext(mesh, boneL);
+  const rigger = new Rigger();
+  assert.equal(rigger.setWeightPaint(true, ctx).ok, true);
+  // Al entrar a Weight Paint debe haber pasado a pose neutra temporalmente
+  assert.ok(Math.abs(boneL.rotation.z) < 1e-4);
+
+  // Activar Probar pose permite rotar el hueso sin salir de Pintar pesos
+  assert.equal(rigger.setPosePreview(true, ctx), true);
+  assert.equal(rigger.weightPaint, true);
+  assert.equal(rigger.posePreview, true);
+  boneL.rotation.z = -0.4;
+
+  // Pose neutra resetea durante Probar pose sin borrar _savedBonePoses original
+  assert.equal(rigger.resetBindPoseInWeightPaint(ctx), true);
+  assert.ok(Math.abs(boneL.rotation.z) < 1e-4);
+
+  // Salir de Weight Paint restaura la pose previa del usuario (initialRotZ)
+  rigger.setWeightPaint(false, ctx, mesh);
+  assert.equal(rigger.posePreview, false);
+  assert.ok(Math.abs(boneL.rotation.z - initialRotZ) < 1e-4);
+});
+
+test('Simetría centrada en el modelo: Sculptor, Painter, Rigger (X/Y/Z y huesos) y Shape Keys funcionan fuera del origen 0', () => {
+  // 1) Sculptor con malla desplazada al centro X=10 (no en 0)
+  const sculptGeo = new BoxGeometry(4, 2, 2, 4, 2, 2);
+  const sPos = sculptGeo.attributes.position.array;
+  for (let i = 0; i < sculptGeo.attributes.position.count; i++) sPos[i * 3] += 10;
+  sculptGeo.computeBoundingBox();
+  const sculptMesh = new Mesh(sculptGeo, new StandardMaterial());
+  sculptMesh.updateMatrixWorld(true);
+
+  const sculptor = new Sculptor({ tool: 'draw', symmetry: 'x', radius: 0.75, strength: 0.8 });
+  const symCenterS = sculptor._getSymmetryCenter(sculptMesh);
+  assert.ok(Math.abs(symCenterS.x - 10) < 1e-4);
+
+  const cam = new PerspectiveCamera(50, 1, 0.1, 100);
+  cam.position.set(11, 0, 6);
+  cam.lookAt(11, 0, 0);
+  cam.updateMatrixWorld(true);
+  const camHit = sculptor.pickSurface(cam, 0, 0, sculptMesh);
+  assert.ok(camHit);
+  assert.ok(camHit.mirrorPoint);
+  assert.ok(Math.abs(camHit.mirrorPoint.x - 9) < 0.15, `mirrorPoint.x esperado ~9, obtenido ${camHit.mirrorPoint.x}`);
+
+  const beforeSculpt = sPos.slice();
+  assert.equal(sculptor.beginStroke(sculptMesh, { point: new Vec3(12, 0, 0), normal: new Vec3(1, 0, 0) }), true);
+  // Debe haber deformado tanto x=12 como su espejo en x=8
+  let movedPlus = false;
+  let movedMinus = false;
+  for (let i = 0; i < sculptGeo.attributes.position.count; i++) {
+    const x0 = beforeSculpt[i * 3];
+    const delta = Math.abs(sPos[i * 3] - x0);
+    if (delta > 1e-4 && Math.abs(x0 - 12) < 0.1) movedPlus = true;
+    if (delta > 1e-4 && Math.abs(x0 - 8) < 0.1) movedMinus = true;
+  }
+  assert.equal(movedPlus, true);
+  assert.equal(movedMinus, true);
+
+  // 2) Painter en modo vértice con malla desplazada al centro (10, -4, 6) en X, Y y Z
+  const paintGeo = new BoxGeometry(4, 4, 4, 2, 2, 2);
+  const pPos = paintGeo.attributes.position.array;
+  for (let i = 0; i < paintGeo.attributes.position.count; i++) {
+    pPos[i * 3] += 10;
+    pPos[i * 3 + 1] -= 4;
+    pPos[i * 3 + 2] += 6;
+  }
+  paintGeo.computeBoundingBox();
+  const paintMesh = new Mesh(paintGeo, new StandardMaterial({ color: 0xffffff }));
+  paintMesh.updateMatrixWorld(true);
+
+  const painter = new Painter({ paintMode: 'vertex', symmetry: 'x', radius: 0.9, strength: 1, color: '#ff0000' });
+  const pCenter = painter.getSymmetryCenter(paintMesh);
+  assert.ok(Math.abs(pCenter.x - 10) < 1e-4);
+  assert.ok(Math.abs(pCenter.y - -4) < 1e-4);
+  assert.ok(Math.abs(pCenter.z - 6) < 1e-4);
+
+  assert.equal(
+    painter.beginStroke(paintMesh, { localPoint: new Vec3(12, -4, 6), localNormal: new Vec3(1, 0, 0) }),
+    true
+  );
+  const colArr = paintGeo.attributes.color.array;
+  const colStride = paintGeo.attributes.color.itemSize;
+  let paintedPlusX = false;
+  let paintedMinusX = false;
+  for (let i = 0; i < paintGeo.attributes.position.count; i++) {
+    const x = pPos[i * 3];
+    const r = colArr[i * colStride];
+    const g = colArr[i * colStride + 1];
+    if (r > 0.8 && g < 0.3 && Math.abs(x - 12) < 0.1) paintedPlusX = true;
+    if (r > 0.8 && g < 0.3 && Math.abs(x - 8) < 0.1) paintedMinusX = true;
+  }
+  assert.equal(paintedPlusX, true);
+  assert.equal(paintedMinusX, true);
+
+  // 3) Rigger (huesos + pesos) con SkinnedMesh desplazado y rotado fuera de 0
+  const { mesh: rigMesh, skeleton, boneL, boneR } = createOffsetSkinnedBox(10, 0, 0);
+  rigMesh.position.set(3, -2, 5);
+  rigMesh.rotation.y = Math.PI * 0.25;
+  rigMesh.updateMatrixWorld(true);
+
+  const centerLocal = computeModelSymmetryCenter(rigMesh, rigMesh);
+  assert.ok(Math.abs(centerLocal.x - 10) < 1e-4);
+
+  const worldCenter = centerLocal.clone().applyMatrix4(rigMesh.matrixWorld);
+  assert.equal(isPointOnMirrorCenter(rigMesh, worldCenter, rigMesh, { axis: 'x' }), true);
+
+  const worldRightOfCenter = new Vec3(11.4, 0, 0).applyMatrix4(rigMesh.matrixWorld);
+  assert.equal(isPointOnMirrorCenter(rigMesh, worldRightOfCenter, rigMesh, { axis: 'x' }), false);
+  const worldMirrored = mirrorWorldPoint(rigMesh, worldRightOfCenter, new Vec3(), { axis: 'x', primaryMesh: rigMesh });
+  const localMirrored = worldToRootLocal(rigMesh, worldMirrored, new Vec3());
+  assert.ok(Math.abs(localMirrored.x - 8.6) < 1e-4);
+
+  // Creación de hueso en espejo centrada en el modelo usando cámara y tapBoneTool(x, y, W, H, cam, ctx)
+  const rigger = new Rigger();
+  rigger.mirror = true;
+  rigger.mirrorAxis = 'x';
+  const tapCam = new PerspectiveCamera(50, 1, 0.1, 100);
+  const lookTarget = worldCenter.clone();
+  const rigFwdZ = new Vec3(0, 0, 1).applyQuaternion(rigMesh.quaternion);
+  tapCam.position.copy(lookTarget).add(rigFwdZ.clone().multiplyScalar(8));
+  tapCam.lookAt(lookTarget);
+  tapCam.updateMatrixWorld(true);
+
+  const W = 400, H = 400;
+  const projectToScreen = (wp) => {
+    const p = wp.clone().project(tapCam);
+    return { x: (p.x * 0.5 + 0.5) * W, y: (-p.y * 0.5 + 0.5) * H };
+  };
+  const tapCtx = Rigger.collectContext(rigMesh, rigMesh);
+  const tapStartWorld = new Vec3(11.3, 0.6, 1.0).applyMatrix4(rigMesh.matrixWorld);
+  const tapEndWorld = new Vec3(11.8, 0.85, 1.0).applyMatrix4(rigMesh.matrixWorld);
+  const pStart = projectToScreen(tapStartWorld);
+  const tapRes = rigger.tapBoneTool(pStart.x, pStart.y, W, H, tapCam, tapCtx);
+  assert.equal(tapRes.action, 'startRoot');
+  assert.ok(tapRes.bone);
+  assert.ok(tapRes.mirrorBone);
+
+  const tapCtx2 = Rigger.collectContext(rigMesh, tapRes.bone);
+  const pEnd = projectToScreen(tapEndWorld);
+  const mirTapEnd = rigger.tapBoneTool(pEnd.x, pEnd.y, W, H, tapCam, tapCtx2);
+  assert.equal(mirTapEnd.action, 'chainChild');
+  assert.ok(mirTapEnd.mirrorBone);
+  const mLocalPos = worldToRootLocal(rigMesh, mirTapEnd.mirrorBone.getWorldPosition(new Vec3()), new Vec3());
+  const origLocalPos = worldToRootLocal(rigMesh, mirTapEnd.bone.getWorldPosition(new Vec3()), new Vec3());
+  assert.ok(Math.abs((mLocalPos.x + origLocalPos.x) * 0.5 - 10) < 0.05, `Centro X esperado ~10, obtenido ${(mLocalPos.x + origLocalPos.x) * 0.5}`);
+
+  // Eje Y también refleja respecto al centro del modelo (centerLocal.y === 0, centro X sigue siendo 10)
+  const worldUpperRight = new Vec3(11.4, 0.7, 0).applyMatrix4(rigMesh.matrixWorld);
+  const mirrorYWorld = mirrorWorldPoint(rigMesh, worldUpperRight, new Vec3(), { axis: 'y', primaryMesh: rigMesh });
+  const mirrorYLocal = worldToRootLocal(rigMesh, mirrorYWorld, new Vec3());
+  assert.ok(Math.abs(mirrorYLocal.x - 11.4) < 1e-4);
+  assert.ok(Math.abs(mirrorYLocal.y - -0.7) < 1e-4);
+
+  // Pintura de pesos en espejo centrada en el modelo (Arm_L <-> Arm_R)
+  const rigCtx = Rigger.collectContext(rigMesh, boneL);
+  assert.equal(rigger.setWeightPaint(true, rigCtx).ok, true);
+  rigger.mirror = true;
+  rigger.mirrorAxis = 'x';
+  rigger.setBrushSize(0.75, rigCtx);
+  rigger.setBrushStrength(0.4);
+  rigger.setWeightBrushMode('fill');
+
+  const hitWorldL = new Vec3(12, 0, 0).applyMatrix4(rigMesh.matrixWorld);
+  const hitWorldR = new Vec3(8, 0, 0).applyMatrix4(rigMesh.matrixWorld);
+  const beforeL = sampleVertexBoneWeight(rigMesh, hitWorldL, boneL);
+  const beforeR = sampleVertexBoneWeight(rigMesh, hitWorldR, boneR);
+  assert.equal(rigger.applyWeightBrushStrokeAt(rigMesh, hitWorldL, boneL, rigMesh), true);
+  const afterL = sampleVertexBoneWeight(rigMesh, hitWorldL, boneL);
+  const afterR = sampleVertexBoneWeight(rigMesh, hitWorldR, boneR);
+  assert.ok(afterL < beforeL && afterR < beforeR, `Esperado descenso simétrico: L ${beforeL}->${afterL}, R ${beforeR}->${afterR}`);
+  rigger.setWeightPaint(false, rigCtx, rigMesh);
+
+  // 4) Shape Keys: mirrorShapeKeyX centrada en la geometría fuera del 0
+  const skGeo = new BoxGeometry(4, 2, 2);
+  const skPos = skGeo.attributes.position.array;
+  for (let i = 0; i < skGeo.attributes.position.count; i++) skPos[i * 3] += 10;
+  skGeo.computeBoundingBox();
+  const skMesh = new Mesh(skGeo, new StandardMaterial({ color: 0xffffff }));
+  const sk = createShapeKey(skMesh, 'Asimetrica');
+  assert.equal(startShapeKeyEdit(skMesh, sk.index), true);
+  let viRight = -1;
+  let viLeft = -1;
+  for (let i = 0; i < skGeo.attributes.position.count; i++) {
+    if (Math.abs(skPos[i * 3] - 12) < 1e-4 && Math.abs(skPos[i * 3 + 1] - 1) < 1e-4 && Math.abs(skPos[i * 3 + 2] - 1) < 1e-4) {
+      if (viRight < 0) viRight = i;
+      skPos[i * 3] += 0.35;
+      skPos[i * 3 + 1] += 0.5;
+    }
+    if (viLeft < 0 && Math.abs(skPos[i * 3] - 8) < 1e-4 && Math.abs(skPos[i * 3 + 1] - 1) < 1e-4 && Math.abs(skPos[i * 3 + 2] - 1) < 1e-4) {
+      viLeft = i;
+    }
+  }
+  assert.ok(viRight >= 0 && viLeft >= 0);
+  assert.equal(saveShapeKeyEdit(), true);
+  assert.equal(mirrorShapeKeyX(skMesh, sk.index).ok, true);
+  const deltaArr = skGeo.morphAttributes.position[sk.index].array;
+  assert.ok(Math.abs(deltaArr[viLeft * 3] - -0.35) < 1e-4);
+  assert.ok(Math.abs(deltaArr[viLeft * 3 + 1] - 0.5) < 1e-4);
+});
+
+test('selectObject en viewport.js, UI de pesos en rigModeTemplate/dom/layoutConfig/i18n y shortcuts mantienen todo sincronizado', () => {
   const viewportSrc = fs.readFileSync(new URL('../editor/viewport.js', import.meta.url), 'utf8');
   const rigCtrlSrc = fs.readFileSync(new URL('../editor/rigController.js', import.meta.url), 'utf8');
+  const templateSrc = fs.readFileSync(new URL('../editor/ui/templates/rigModeTemplate.js', import.meta.url), 'utf8');
+  const domSrc = fs.readFileSync(new URL('../editor/dom.js', import.meta.url), 'utf8');
+  const layoutSrc = fs.readFileSync(new URL('../editor/ui/layoutConfig.js', import.meta.url), 'utf8');
+  const i18nSrc = fs.readFileSync(new URL('../editor/ui/i18nDictionary.js', import.meta.url), 'utf8');
+  const shortcutsSrc = fs.readFileSync(new URL('../editor/ui/shortcuts.js', import.meta.url), 'utf8');
 
   assert.match(viewportSrc, /rig\.active\s*&&\s*rig\.rigger\.weightPaint\s*&&\s*obj\?\.isBone[\s\S]*rig\.rigger\.selectWeightBone\(obj\)/);
+  assert.match(viewportSrc, /rig\.rigger\.weightPaint\s*&&\s*!rig\.rigger\.posePreview/);
   assert.match(rigCtrlSrc, /onSelectBone:\s*\(bone\)\s*=>/);
+  assert.match(rigCtrlSrc, /export function closeRigWeightFlyouts\(/);
+  assert.match(shortcutsSrc, /closeRigWeightFlyouts/);
+
+  for (const id of [
+    'btn-rig-weights-more',
+    'pop-rig-weights-more',
+    'btn-rig-prev-bone',
+    'rig-weight-bone-select',
+    'btn-rig-next-bone',
+    'btn-rig-mode-fill',
+    'btn-rig-mode-eyedropper',
+    'btn-rig-lock-bone',
+    'btn-rig-prune-weights',
+    'btn-rig-pose-preview',
+    'btn-rig-pose-reset',
+    'btn-rig-weights-mirror',
+    'rig-mirror-axis',
+  ]) {
+    assert.ok(templateSrc.includes(id), `Falta ${id} en rigModeTemplate.js`);
+  }
+
+  for (const key of [
+    'btnRigWeightsMore',
+    'popRigWeightsMore',
+    'rigWeightBoneSelect',
+    'btnRigLockBone',
+    'btnRigPruneWeights',
+    'btnRigPosePreview',
+    'btnRigPoseReset',
+    'btnRigWeightsMirror',
+    'rigMirrorAxis',
+  ]) {
+    assert.ok(domSrc.includes(key), `Falta ${key} en dom.js`);
+  }
+
+  assert.ok(layoutSrc.includes("'btn-rig-weights-more'"));
+  assert.ok(i18nSrc.includes("'Probar pose'"));
+  assert.ok(i18nSrc.includes("'Gotero'"));
 });
+

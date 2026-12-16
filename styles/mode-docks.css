@@ -45,16 +45,16 @@ html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-b
   justify-self: center;
 }
 
-html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-orient="horizontal"] .tool-slot-right {
+html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] .tool-slot-right {
   flex: 0 0 auto;
 }
 
 /* Submenús de las barras superiores: se abren hacia abajo, alineados al borde */
-html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-pos^="top-"] .tool-slot {
+html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-pos^="top-"] .tool-slot {
   position: static;
 }
 
-html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-pos^="top-"] .side-flyout.flyout-right {
+html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-pos^="top-"] .side-flyout.flyout-right {
   top: calc(100% + 8px);
   bottom: auto;
   left: 0;
@@ -63,12 +63,12 @@ html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-pos^="top-"] .s
   animation: none;
 }
 
-html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-pos="top-right"] .side-flyout.flyout-right {
+html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-pos="top-right"] .side-flyout.flyout-right {
   left: auto;
   right: 0;
 }
 
-html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-pos^="top-"] .side-flyout.flyout-right:not(.paint-color-flyout) {
+html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-pos^="top-"] .side-flyout.flyout-right:not(.paint-color-flyout) {
   max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 96px);
 }
 

@@ -72,6 +72,62 @@ export const RIG_MODE_HTML = `
               </svg>
               <span>Borrar</span>
             </button>
+            <div class="tool-slot tool-slot-right">
+              <button type="button" id="btn-rig-weights-more" class="tool-cube-btn" title="Opciones de pesos">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <circle cx="5" cy="12" r="2" />
+                  <circle cx="12" cy="12" r="2" />
+                  <circle cx="19" cy="12" r="2" />
+                </svg>
+              </button>
+              <div id="pop-rig-weights-more" class="side-flyout flyout-right flyout-wide" hidden>
+                <div class="flyout-header">
+                  <span class="flyout-title">Opciones de pesos</span>
+                  <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
+                </div>
+                <div class="flyout-slider-row">
+                  <span class="flyout-label">Hueso activo</span>
+                  <div class="rig-bone-nav">
+                    <button type="button" id="btn-rig-prev-bone" class="mini-btn rig-bone-step-btn" title="Hueso anterior">‹</button>
+                    <select id="rig-weight-bone-select" class="input-select-compact flyout-mesh-select" aria-label="Seleccionar hueso para pintar pesos"></select>
+                    <button type="button" id="btn-rig-next-bone" class="mini-btn rig-bone-step-btn" title="Siguiente hueso">›</button>
+                  </div>
+                </div>
+                <div class="rig-weight-legend" aria-label="Leyenda del mapa de calor">
+                  <span class="rig-legend-zero" title="Sin influencia (0.0)">0</span>
+                  <div class="rig-legend-bar" title="Mapa de calor de peso (0.0 a 1.0)"></div>
+                  <div class="rig-legend-labels">
+                    <span>0</span><span>0.25</span><span>0.5</span><span>0.75</span><span>1.0</span>
+                  </div>
+                </div>
+                <div class="flyout-divider"></div>
+                <div class="rig-mode-grid3">
+                  <button type="button" id="btn-rig-mode-paint" class="mini-btn is-active" title="Sumar peso suavemente">Pintar</button>
+                  <button type="button" id="btn-rig-mode-fill" class="mini-btn" title="Aplicar peso fijo (Fuerza = objetivo)">Rellenar</button>
+                  <button type="button" id="btn-rig-mode-eyedropper" class="mini-btn" title="Tomar muestra de peso en la malla">Gotero</button>
+                </div>
+                <div class="flyout-grid2">
+                  <button type="button" id="btn-rig-lock-bone" class="mini-btn" title="Proteger pesos del hueso activo">Bloquear</button>
+                  <button type="button" id="btn-rig-prune-weights" class="mini-btn" title="Eliminar pesos menores a 0.02">Limpiar bajos</button>
+                </div>
+                <div class="flyout-divider"></div>
+                <div class="flyout-grid2">
+                  <button type="button" id="btn-rig-pose-preview" class="mini-btn" title="Rotar huesos con el gizmo sin salir de Pesos">Probar pose</button>
+                  <button type="button" id="btn-rig-pose-reset" class="mini-btn" title="Volver al estado base sin deformación">Pose neutra</button>
+                </div>
+                <div class="flyout-slider-row">
+                  <span class="flyout-label">Simetría (modelo)</span>
+                  <div class="flyout-grid2">
+                    <button type="button" id="btn-rig-weights-mirror" class="mini-btn" title="Activar/desactivar simetría">Espejo</button>
+                    <select id="rig-mirror-axis" class="input-select-compact" aria-label="Eje de simetría de rig y pesos">
+                      <option value="x">Eje X</option>
+                      <option value="y">Eje Y</option>
+                      <option value="z">Eje Z</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- ========================== MODO IK 2D: BARRA IZQUIERDA Y FLECHAS 3D ========================== -->

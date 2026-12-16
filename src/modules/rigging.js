@@ -16,6 +16,8 @@ export {
   weightToHeatRgb,
   updateMeshWeightHeatmap,
   applyWeightBrushAt,
+  sampleVertexBoneWeight,
+  pruneMeshSkinWeights,
   bindMeshesToSkeleton,
   rigSliderToStrength,
   rigStrengthToSlider,

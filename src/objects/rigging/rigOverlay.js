@@ -115,23 +115,8 @@ export function pickBoneSegment2D(localX, localY, W, H, camera, bones, { touch =
   return bestBone;
 }
 
-export function drawBrushCircle2D(c, camera, W, H, center, normal, radius, modeOrErase = false) {
-  let ax = 1, ay = 0, az = 0;
-  if (Math.abs(normal.x) > 0.85) {
-    ax = 0; ay = 1; az = 0;
-  }
-  let ux = ay * normal.z - az * normal.y;
-  let uy = az * normal.x - ax * normal.z;
-  let uz = ax * normal.y - ay * normal.x;
-  const ul = Math.hypot(ux, uy, uz) || 1;
-  ux /= ul; uy /= ul; uz /= ul;
-  const vx = normal.y * uz - normal.z * uy;
-  const vy = normal.z * ux - normal.x * uz;
-  const vz = normal.x * uy - normal.y * ux;
-
-  const steps = 32;
+function projectBrushLoop(c, camera, W, H, center, ux, uy, uz, vx, vy, vz, radius, steps = 32) {
   const p = { x: 0, y: 0, w: 0 };
-  c.save();
   c.beginPath();
   let started = false;
   for (let i = 0; i <= steps; i++) {
@@ -152,18 +137,70 @@ export function drawBrushCircle2D(c, camera, W, H, center, normal, radius, modeO
       c.lineTo(p.x, p.y);
     }
   }
-  c.closePath();
+  if (started) c.closePath();
+  return started;
+}
+
+export function drawBrushCircle2D(c, camera, W, H, center, normal, radius, modeOrErase = false, opts = {}) {
+  let ax = 1, ay = 0, az = 0;
+  if (Math.abs(normal.x) > 0.85) {
+    ax = 0; ay = 1; az = 0;
+  }
+  let ux = ay * normal.z - az * normal.y;
+  let uy = az * normal.x - ax * normal.z;
+  let uz = ax * normal.y - ay * normal.x;
+  const ul = Math.hypot(ux, uy, uz) || 1;
+  ux /= ul; uy /= ul; uz /= ul;
+  const vx = normal.y * uz - normal.z * uy;
+  const vy = normal.z * ux - normal.x * uz;
+  const vz = normal.x * uy - normal.y * ux;
+
   const mode = typeof modeOrErase === 'string' ? modeOrErase : (modeOrErase ? 'erase' : 'paint');
-  c.lineWidth = 2.0;
-  c.strokeStyle = mode === 'erase'
+  const strokeCol = mode === 'erase'
     ? 'rgba(248, 113, 113, 0.92)'
     : mode === 'smooth'
     ? 'rgba(56, 189, 248, 0.92)'
+    : mode === 'fill'
+    ? 'rgba(52, 211, 153, 0.92)'
+    : mode === 'eyedropper'
+    ? 'rgba(192, 132, 252, 0.92)'
     : 'rgba(250, 204, 21, 0.92)';
-  c.stroke();
-  c.lineWidth = 1.0;
-  c.strokeStyle = 'rgba(15, 17, 22, 0.65)';
-  c.stroke();
+
+  c.save();
+  if (opts.dashed) c.setLineDash([5, 4]);
+  if (projectBrushLoop(c, camera, W, H, center, ux, uy, uz, vx, vy, vz, radius, 32)) {
+    c.lineWidth = opts.dashed ? 1.5 : 2.0;
+    c.strokeStyle = strokeCol;
+    c.stroke();
+    if (!opts.dashed) {
+      c.lineWidth = 1.0;
+      c.strokeStyle = 'rgba(15, 17, 22, 0.65)';
+      c.stroke();
+    }
+  }
+
+  if (!opts.dashed && mode !== 'eyedropper') {
+    const strength = clamp(Number(opts.strength ?? 0.42), 0, 1);
+    const innerR = radius * clamp(0.18 + 0.55 * strength, 0.14, 0.88);
+    c.setLineDash([4, 4]);
+    if (projectBrushLoop(c, camera, W, H, center, ux, uy, uz, vx, vy, vz, innerR, 24)) {
+      c.lineWidth = 1.1;
+      c.globalAlpha = 0.65;
+      c.strokeStyle = strokeCol;
+      c.stroke();
+    }
+  }
+
+  const centerP = { x: 0, y: 0, w: 0 };
+  projectPoint(center, camera, W, H, centerP);
+  if (centerP.w > 0.01) {
+    c.setLineDash([]);
+    c.globalAlpha = opts.dashed ? 0.65 : 0.95;
+    c.beginPath();
+    c.arc(centerP.x, centerP.y, opts.dashed ? 2.0 : 2.6, 0, Math.PI * 2);
+    c.fillStyle = strokeCol;
+    c.fill();
+  }
   c.restore();
 }
 
@@ -388,7 +425,15 @@ export function drawRigOverlay(rigger, c, camera, W, H, bones = []) {
   }
 
   if (rigger.weightPaint && rigger.hover && rigger.hover.point && rigger.hover.normal) {
-    drawBrushCircle2D(c, camera, W, H, rigger.hover.point, rigger.hover.normal, rigger.brushSize, rigger.weightBrushMode);
+    drawBrushCircle2D(c, camera, W, H, rigger.hover.point, rigger.hover.normal, rigger.brushSize, rigger.weightBrushMode, {
+      strength: rigger.brushStrength,
+    });
+    if (rigger.mirror && rigger.hover.mirrorPoint && rigger.hover.mirrorNormal && rigger.weightBrushMode !== 'eyedropper') {
+      drawBrushCircle2D(c, camera, W, H, rigger.hover.mirrorPoint, rigger.hover.mirrorNormal, rigger.brushSize, rigger.weightBrushMode, {
+        strength: rigger.brushStrength,
+        dashed: true,
+      });
+    }
   }
   return true;
 }

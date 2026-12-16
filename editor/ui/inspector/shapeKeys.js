@@ -280,11 +280,12 @@ export function mirrorShapeKeyX(mesh, index) {
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
   const span = Math.max(1e-3, maxX - minX, maxY - minY, maxZ - minZ);
+  const cx = Number.isFinite(minX) && Number.isFinite(maxX) ? (minX + maxX) * 0.5 : 0;
   const maxDistSq = Math.pow(span * 0.04, 2);
 
   let matched = 0;
   for (let i = 0; i < vCount; i++) {
-    const tx = -basePos[i * 3];
+    const tx = 2 * cx - basePos[i * 3];
     const ty = basePos[i * 3 + 1];
     const tz = basePos[i * 3 + 2];
     let best = i;
@@ -299,7 +300,7 @@ export function mirrorShapeKeyX(mesh, index) {
         best = j;
       }
     }
-    if (best !== i || Math.abs(basePos[i * 3]) <= span * 0.01) matched++;
+    if (best !== i || Math.abs(basePos[i * 3] - cx) <= span * 0.01) matched++;
     const i3 = i * 3;
     const b3 = best * 3;
     dstP[i3] = -srcP[b3];

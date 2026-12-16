@@ -254,6 +254,64 @@ export function bindRigToMesh() {
   return true;
 }
 
+export function closeRigWeightFlyouts() {
+  if (dom.popRigWeightsMore) dom.popRigWeightsMore.hidden = true;
+  dom.btnRigWeightsMore?.classList.remove('is-active');
+  dom.rigWeightsBar?.classList.remove('has-open-flyout');
+}
+
+function getWeightSelectableBones(ctx) {
+  const out = [];
+  const seen = new Set();
+  for (const sm of ctx?.skinnedMeshes || []) {
+    for (const b of sm?.skeleton?.bones || []) {
+      if (b && b.isBone && !seen.has(b)) {
+        seen.add(b);
+        out.push(b);
+      }
+    }
+  }
+  if (!out.length) {
+    for (const b of ctx?.allBones || []) {
+      if (b && b.isBone && !seen.has(b)) {
+        seen.add(b);
+        out.push(b);
+      }
+    }
+  }
+  return out;
+}
+
+function syncRigWeightBoneSelect(ctx, ed) {
+  const sel = dom.rigWeightBoneSelect;
+  if (!sel || typeof document === 'undefined') return;
+  const bones = getWeightSelectableBones(ctx);
+  sel.innerHTML = '';
+  if (!bones.length) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'Sin huesos';
+    sel.appendChild(opt);
+    sel.disabled = true;
+    if (dom.btnRigPrevBone) dom.btnRigPrevBone.disabled = true;
+    if (dom.btnRigNextBone) dom.btnRigNextBone.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  if (dom.btnRigPrevBone) dom.btnRigPrevBone.disabled = bones.length <= 1;
+  if (dom.btnRigNextBone) dom.btnRigNextBone.disabled = bones.length <= 1;
+
+  for (let i = 0; i < bones.length; i++) {
+    const b = bones[i];
+    const opt = document.createElement('option');
+    opt.value = String(b.id ?? i);
+    const lockedPrefix = ed.isBoneLocked(b) ? '🔒 ' : '';
+    opt.textContent = `${lockedPrefix}${b.name || `Hueso #${b.id ?? i + 1}`}`;
+    opt.selected = b === ed.selectedBone;
+    sel.appendChild(opt);
+  }
+}
+
 export function syncRigUI() {
   if (isIkSetupActive()) {
     if (dom.rigToolBar) dom.rigToolBar.hidden = true;
@@ -274,6 +332,7 @@ export function syncRigUI() {
   }
 
   if (!active) {
+    closeRigWeightFlyouts();
     if (dom.rigToolBar) dom.rigToolBar.hidden = true;
     if (dom.rigWeightsBar) dom.rigWeightsBar.hidden = true;
     if (dom.rigIkBar) dom.rigIkBar.hidden = true;
@@ -307,6 +366,7 @@ export function syncRigUI() {
     viewport.isLayoutEditor && active && viewport._leRigSubmode === 'weights'
   );
   const showWeightsBar = Boolean(active && (ed.weightPaint || editorWeightsPreview));
+  if (!showWeightsBar) closeRigWeightFlyouts();
 
   if (dom.rigToolBar) dom.rigToolBar.hidden = !active;
   if (dom.rigWeightsBar) dom.rigWeightsBar.hidden = !showWeightsBar;
@@ -315,6 +375,8 @@ export function syncRigUI() {
 
   if (dom.btnRigBone) dom.btnRigBone.classList.toggle('is-active', active && ed.boneTool);
   if (dom.btnRigMirror) dom.btnRigMirror.classList.toggle('is-active', ed.mirror);
+  if (dom.btnRigWeightsMirror) dom.btnRigWeightsMirror.classList.toggle('is-active', ed.mirror);
+  if (dom.rigMirrorAxis) dom.rigMirrorAxis.value = ed.mirrorAxis;
   if (dom.btnRigMagnet) dom.btnRigMagnet.classList.toggle('is-active', ed.magnet);
   if (dom.btnRigBind) dom.btnRigBind.disabled = !ctx.mesh || ctx.allBones.length === 0;
   if (dom.btnRigWeights) {
@@ -327,13 +389,49 @@ export function syncRigUI() {
   if (dom.btnRigEraser) {
     dom.btnRigEraser.classList.toggle('is-active', ed.weightBrushMode === 'erase');
   }
+  if (dom.btnRigModePaint) {
+    dom.btnRigModePaint.classList.toggle('is-active', ed.weightBrushMode === 'paint');
+  }
+  if (dom.btnRigModeFill) {
+    dom.btnRigModeFill.classList.toggle('is-active', ed.weightBrushMode === 'fill');
+  }
+  if (dom.btnRigModeEyedropper) {
+    dom.btnRigModeEyedropper.classList.toggle('is-active', ed.weightBrushMode === 'eyedropper');
+  }
+
+  const isLocked = ed.isBoneLocked(ed.selectedBone);
+  if (dom.btnRigLockBone) {
+    dom.btnRigLockBone.disabled = !ed.selectedBone;
+    dom.btnRigLockBone.classList.toggle('is-active', isLocked);
+    dom.btnRigLockBone.textContent = isLocked ? 'Desbloquear' : 'Bloquear';
+  }
+  if (dom.btnRigPruneWeights) {
+    dom.btnRigPruneWeights.disabled = !ctx.hasSkinnedWeights;
+  }
+  if (dom.btnRigPosePreview) {
+    dom.btnRigPosePreview.disabled = !ctx.hasSkinnedWeights || !ed.weightPaint;
+    dom.btnRigPosePreview.classList.toggle('is-active', Boolean(ed.weightPaint && ed.posePreview));
+  }
+  if (dom.btnRigPoseReset) {
+    dom.btnRigPoseReset.disabled = !ctx.hasSkinnedWeights || !ed.weightPaint;
+  }
+
+  if (showWeightsBar) {
+    syncRigWeightBoneSelect(ctx, ed);
+  }
 
   if (dom.rigBrushSize) {
+    if (ctx?.hasSkinnedWeights) {
+      const bounds = ed.getWeightBrushBounds(ctx);
+      dom.rigBrushSize.min = String(bounds.min);
+      dom.rigBrushSize.max = String(bounds.max);
+      dom.rigBrushSize.step = String(bounds.step);
+    }
     dom.rigBrushSize.value = String(ed.brushSize);
     syncRangeVisual(dom.rigBrushSize);
   }
   if (dom.rigBrushSizeVal) {
-    dom.rigBrushSizeVal.textContent = ed.brushSize.toFixed(2);
+    dom.rigBrushSizeVal.textContent = ed.brushSize < 0.1 ? ed.brushSize.toFixed(3) : ed.brushSize.toFixed(2);
   }
   if (dom.rigBrushStrength) {
     dom.rigBrushStrength.value = rigStrengthToSlider(ed.brushStrength).toFixed(3);
@@ -343,7 +441,7 @@ export function syncRigUI() {
     dom.rigBrushStrengthVal.textContent = formatRigStrength(ed.brushStrength);
   }
 
-  const interactiveOverlay = active && (ed.boneTool || ed.weightPaint);
+  const interactiveOverlay = active && (ed.boneTool || (ed.weightPaint && !ed.posePreview));
   if (dom.rigOverlay) {
     dom.rigOverlay.hidden = !active;
     if (!active) {
@@ -358,7 +456,7 @@ export function syncRigUI() {
     viewport.gizmo.enabled = !viewport.isLayoutEditor && showGizmo;
     viewport.gizmo.visible = showGizmo;
   }
-  dom.viewportWrap?.classList.toggle('is-sculpt-cursor', active && ed.weightPaint);
+  dom.viewportWrap?.classList.toggle('is-sculpt-cursor', active && ed.weightPaint && !ed.posePreview);
   syncGizmoXyzPanel();
 }
 
@@ -602,15 +700,26 @@ function bindRigModeDom() {
     syncRigUI();
   });
 
-  dom.btnRigMirror?.addEventListener('click', () => {
+  const toggleMirror = () => {
     const on = ed.setMirror(!ed.mirror);
+    const axisLabel = ed.mirrorAxis.toUpperCase();
     setStatus(
       on
         ? (ed.weightPaint
-            ? 'Espejo activado: pintará pesos simétricos en ambos lados.'
-            : 'Espejo activado: clonará los huesos en ambos lados.')
+            ? `Espejo ${axisLabel} activado: pintará pesos simétricos respecto al modelo.`
+            : `Espejo ${axisLabel} activado: clonará los huesos respecto al modelo.`)
         : 'Espejo desactivado.'
     );
+    syncRigUI();
+  };
+
+  dom.btnRigMirror?.addEventListener('click', toggleMirror);
+  dom.btnRigWeightsMirror?.addEventListener('click', toggleMirror);
+
+  dom.rigMirrorAxis?.addEventListener('change', (e) => {
+    const axis = ed.setMirrorAxis(e.target.value);
+    ed.hover = null;
+    setStatus(`Eje de simetría cambiado a ${axis.toUpperCase()} (centro del modelo).`);
     syncRigUI();
   });
 
@@ -629,13 +738,20 @@ function bindRigModeDom() {
     if (nextWeights) pauseAnimationsForRig();
     const ctx = getRigContext();
     const res = ed.setWeightPaint(nextWeights, ctx, viewport.scene);
+    if (res.ok && nextWeights && ctx.hasSkinnedWeights) {
+      const bounds = ed.getWeightBrushBounds(ctx);
+      if (ed.brushSize < bounds.min || ed.brushSize > bounds.max) {
+        ed.setBrushSize(bounds.recommended, ctx);
+      }
+    }
     setStatus(res.message, !res.ok);
     syncRigUI();
   });
 
   dom.rigBrushSize?.addEventListener('input', (e) => {
-    const v = ed.setBrushSize(e.target.value);
-    if (dom.rigBrushSizeVal) dom.rigBrushSizeVal.textContent = v.toFixed(2);
+    const ctx = getRigContext();
+    const v = ed.setBrushSize(e.target.value, ctx.hasSkinnedWeights ? ctx : null);
+    if (dom.rigBrushSizeVal) dom.rigBrushSizeVal.textContent = v < 0.1 ? v.toFixed(3) : v.toFixed(2);
   });
 
   dom.rigBrushStrength?.addEventListener('input', (e) => {
@@ -653,6 +769,121 @@ function bindRigModeDom() {
   dom.btnRigEraser?.addEventListener('click', () => {
     const on = ed.setEraser(!ed.eraser);
     setStatus(on ? 'Borrador de pesos activado.' : 'Borrador de pesos desactivado (modo pintar).');
+    syncRigUI();
+  });
+
+  dom.btnRigWeightsMore?.addEventListener('click', () => {
+    if (!dom.popRigWeightsMore) return;
+    const willOpen = dom.popRigWeightsMore.hidden;
+    dom.popRigWeightsMore.hidden = !willOpen;
+    dom.btnRigWeightsMore.classList.toggle('is-active', willOpen);
+    dom.rigWeightsBar?.classList.toggle('has-open-flyout', willOpen);
+  });
+
+  dom.rigWeightsBar?.querySelectorAll('[data-close-flyout]').forEach((btn) => {
+    btn.addEventListener('click', closeRigWeightFlyouts);
+  });
+
+  const selectBoneForWeights = (bone) => {
+    if (!bone) return;
+    const ctx = getRigContext();
+    ed.selectWeightBone(bone, ctx);
+    sceneStore.selected = bone;
+    sceneStore.selectedList = [bone];
+    if (viewport.gizmo && ed.posePreview) {
+      viewport.gizmo.attach(bone);
+    }
+    renderObjectList();
+    syncSelectedUI();
+    syncRigUI();
+    setStatus(`Pesos del hueso: ${bone.name || `Hueso #${bone.id}`}`);
+  };
+
+  dom.rigWeightBoneSelect?.addEventListener('change', (e) => {
+    const val = String(e.target.value || '');
+    const bones = getWeightSelectableBones(getRigContext());
+    const found = bones.find((b, idx) => String(b.id ?? idx) === val);
+    if (found) selectBoneForWeights(found);
+  });
+
+  const stepWeightBone = (dir) => {
+    const bones = getWeightSelectableBones(getRigContext());
+    if (!bones.length) return;
+    const curIdx = bones.indexOf(ed.selectedBone);
+    const nextIdx = curIdx < 0 ? 0 : (curIdx + dir + bones.length) % bones.length;
+    selectBoneForWeights(bones[nextIdx]);
+  };
+  dom.btnRigPrevBone?.addEventListener('click', () => stepWeightBone(-1));
+  dom.btnRigNextBone?.addEventListener('click', () => stepWeightBone(1));
+
+  dom.btnRigModePaint?.addEventListener('click', () => {
+    ed.setWeightBrushMode('paint');
+    setStatus('Modo pintar pesos activado.');
+    syncRigUI();
+  });
+  dom.btnRigModeFill?.addEventListener('click', () => {
+    ed.setWeightBrushMode('fill');
+    setStatus(`Modo rellenar activado (objetivo: ${formatRigStrength(ed.brushStrength)}).`);
+    syncRigUI();
+  });
+  dom.btnRigModeEyedropper?.addEventListener('click', () => {
+    ed.setWeightBrushMode('eyedropper');
+    setStatus('Gotero de pesos: toca la malla para muestrear el peso del hueso activo.');
+    syncRigUI();
+  });
+
+  dom.btnRigLockBone?.addEventListener('click', () => {
+    if (!ed.selectedBone) return;
+    const locked = ed.toggleLockBone(ed.selectedBone);
+    setStatus(
+      locked
+        ? `Hueso "${ed.selectedBone.name || 'Hueso'}" bloqueado contra cambios.`
+        : `Hueso "${ed.selectedBone.name || 'Hueso'}" desbloqueado.`
+    );
+    syncRigUI();
+  });
+
+  dom.btnRigPruneWeights?.addEventListener('click', () => {
+    const ctx = getRigContext();
+    const res = ed.pruneWeights(ctx, { threshold: 0.02, allBones: true });
+    if (!res.ok) {
+      setStatus('No hay influencias menores a 0.02 para limpiar.');
+      return;
+    }
+    history.push(res.command);
+    setStatus(`Pesos bajos limpiados en ${res.prunedVertices} vértice(s).`);
+    syncRigUI();
+  });
+
+  dom.btnRigPosePreview?.addEventListener('click', () => {
+    const ctx = getRigContext();
+    const next = ed.setPosePreview(!ed.posePreview, ctx);
+    if (next) {
+      const target = (ed.selectedBone && isInScene(ed.selectedBone))
+        ? ed.selectedBone
+        : sceneStore.selected;
+      if (target && viewport.gizmo) {
+        sceneStore.selected = target;
+        sceneStore.selectedList = [target];
+        viewport.gizmo.attach(target);
+        if (viewport.gizmo.mode === 'translate' || viewport.gizmo.mode === 'select') {
+          viewport.gizmo.setMode('rotate');
+          document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.dataset.mode === 'rotate');
+          });
+        }
+      }
+      setStatus('Prueba de pose activa: rota el hueso con el gizmo o sigue pintando pesos.');
+    } else {
+      setStatus('Pose restaurada a estado neutro para editar pesos.');
+    }
+    syncRigUI();
+  });
+
+  dom.btnRigPoseReset?.addEventListener('click', () => {
+    const ctx = getRigContext();
+    const snapped = ed.resetBindPoseInWeightPaint(ctx);
+    setStatus(snapped ? 'Esqueleto regresado a pose neutra.' : 'El esqueleto ya está en pose neutra.');
     syncRigUI();
   });
 }

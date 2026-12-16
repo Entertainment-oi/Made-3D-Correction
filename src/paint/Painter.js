@@ -929,27 +929,46 @@ export class Painter {
     d.bx = bx / bLen; d.by = by / bLen; d.bz = bz / bLen;
   }
 
-  _fillSymmetryDabs(localPoint, localNormal, tangentVec = null) {
+  getSymmetryCenter(mesh, out = new Vec3()) {
+    if (this._stroke && this._stroke.mesh === mesh && this._stroke.symCenter) {
+      return out.copy(this._stroke.symCenter);
+    }
+    const geo = mesh?.geometry;
+    const bb = geo?.getBoundingBox?.();
+    if (bb && bb.min && bb.max && Number.isFinite(bb.min.x) && Number.isFinite(bb.max.x)) {
+      return out.set(
+        (bb.min.x + bb.max.x) * 0.5,
+        (bb.min.y + bb.max.y) * 0.5,
+        (bb.min.z + bb.max.z) * 0.5
+      );
+    }
+    return out.set(0, 0, 0);
+  }
+
+  _fillSymmetryDabs(localPoint, localNormal, tangentVec = null, symCenter = null) {
     const d0 = this._symDabs[0];
     d0.cx = localPoint.x; d0.cy = localPoint.y; d0.cz = localPoint.z;
     d0.nx = localNormal.x; d0.ny = localNormal.y; d0.nz = localNormal.z;
     this._fillTangentBasis(d0, tangentVec);
+    const scx = symCenter?.x || 0;
+    const scy = symCenter?.y || 0;
+    const scz = symCenter?.z || 0;
     let count = 1;
     const d1 = this._symDabs[1];
-    if (this.symmetry === 'x' && Math.abs(localPoint.x) > 1e-4) {
-      d1.cx = -localPoint.x; d1.cy = localPoint.y; d1.cz = localPoint.z;
+    if (this.symmetry === 'x' && Math.abs(localPoint.x - scx) > 1e-4) {
+      d1.cx = 2 * scx - localPoint.x; d1.cy = localPoint.y; d1.cz = localPoint.z;
       d1.nx = -localNormal.x; d1.ny = localNormal.y; d1.nz = localNormal.z;
       d1.tx = -d0.tx; d1.ty = d0.ty; d1.tz = d0.tz;
       d1.bx = -d0.bx; d1.by = d0.by; d1.bz = d0.bz;
       count = 2;
-    } else if (this.symmetry === 'y' && Math.abs(localPoint.y) > 1e-4) {
-      d1.cx = localPoint.x; d1.cy = -localPoint.y; d1.cz = localPoint.z;
+    } else if (this.symmetry === 'y' && Math.abs(localPoint.y - scy) > 1e-4) {
+      d1.cx = localPoint.x; d1.cy = 2 * scy - localPoint.y; d1.cz = localPoint.z;
       d1.nx = localNormal.x; d1.ny = -localNormal.y; d1.nz = localNormal.z;
       d1.tx = d0.tx; d1.ty = -d0.ty; d1.tz = d0.tz;
       d1.bx = d0.bx; d1.by = -d0.by; d1.bz = d0.bz;
       count = 2;
-    } else if (this.symmetry === 'z' && Math.abs(localPoint.z) > 1e-4) {
-      d1.cx = localPoint.x; d1.cy = localPoint.y; d1.cz = -localPoint.z;
+    } else if (this.symmetry === 'z' && Math.abs(localPoint.z - scz) > 1e-4) {
+      d1.cx = localPoint.x; d1.cy = localPoint.y; d1.cz = 2 * scz - localPoint.z;
       d1.nx = localNormal.x; d1.ny = localNormal.y; d1.nz = -localNormal.z;
       d1.tx = d0.tx; d1.ty = d0.ty; d1.tz = -d0.tz;
       d1.bx = d0.bx; d1.by = d0.by; d1.bz = -d0.bz;
@@ -1066,6 +1085,7 @@ export class Painter {
 
     const mode = this.paintMode === 'vertex' ? 'vertex' : 'texture';
     Painter.ensureUniqueResources(mesh, scene);
+    const symCenter = this.getSymmetryCenter(mesh, new Vec3());
 
     if (mode === 'vertex') {
       const colAttr = Painter.ensureVertexColors(mesh, { scene });
@@ -1083,6 +1103,7 @@ export class Painter {
         dabSeed: 1,
         mesh,
         geometry: mesh.geometry,
+        symCenter,
         colAttr,
         startSnap,
         baseSnap: mesh.geometry._paintBaseColors || startSnap,
@@ -1125,6 +1146,7 @@ export class Painter {
         dabSeed: 1,
         mesh,
         geometry: mesh.geometry,
+        symCenter,
         texture: tex,
         width: mip.width,
         height: mip.height,
@@ -1350,18 +1372,21 @@ export class Painter {
     seg.maxZ = (az > bz ? az : bz) + pad;
   }
 
-  _cloneMirroredSegment(src, dst, sym, pad) {
+  _cloneMirroredSegment(src, dst, sym, pad, symCenter = null) {
     let ax = src.ax, ay = src.ay, az = src.az;
     let bx = src.bx, by = src.by, bz = src.bz;
     let nx = src.nx, ny = src.ny, nz = src.nz;
     let tx = src.tx, ty = src.ty, tz = src.tz;
     let bxv = src.bxv, byv = src.byv, bzv = src.bzv;
+    const scx = symCenter?.x || 0;
+    const scy = symCenter?.y || 0;
+    const scz = symCenter?.z || 0;
     if (sym === 'x') {
-      ax = -ax; bx = -bx; nx = -nx; tx = -tx; bxv = -bxv;
+      ax = 2 * scx - ax; bx = 2 * scx - bx; nx = -nx; tx = -tx; bxv = -bxv;
     } else if (sym === 'y') {
-      ay = -ay; by = -by; ny = -ny; ty = -ty; byv = -byv;
+      ay = 2 * scy - ay; by = 2 * scy - by; ny = -ny; ty = -ty; byv = -byv;
     } else if (sym === 'z') {
-      az = -az; bz = -bz; nz = -nz; tz = -tz; bzv = -bzv;
+      az = 2 * scz - az; bz = 2 * scz - bz; nz = -nz; tz = -tz; bzv = -bzv;
     }
     const abx = bx - ax, aby = by - ay, abz = bz - az;
     dst.ax = ax; dst.ay = ay; dst.az = az;
@@ -1414,17 +1439,19 @@ export class Painter {
 
     let totalSegs = segCount;
     const sym = this.symmetry;
+    const symCenter = st.symCenter || this.getSymmetryCenter(st.mesh, new Vec3());
     if (sym === 'x' || sym === 'y' || sym === 'z') {
+      const centerCoord = sym === 'x' ? symCenter.x : sym === 'y' ? symCenter.y : symCenter.z;
       let mirrorAxisSign = false;
       for (let i = 0; i < segCount; i++) {
         const s = this._segPool[i];
         const v0 = sym === 'x' ? s.ax : sym === 'y' ? s.ay : s.az;
         const v1 = sym === 'x' ? s.bx : sym === 'y' ? s.by : s.bz;
-        if (Math.abs(v0) > 1e-4 || Math.abs(v1) > 1e-4) { mirrorAxisSign = true; break; }
+        if (Math.abs(v0 - centerCoord) > 1e-4 || Math.abs(v1 - centerCoord) > 1e-4) { mirrorAxisSign = true; break; }
       }
       if (mirrorAxisSign) {
         for (let i = 0; i < segCount; i++) {
-          this._cloneMirroredSegment(this._segPool[i], this._segPool[segCount + i], sym, localR);
+          this._cloneMirroredSegment(this._segPool[i], this._segPool[segCount + i], sym, localR, symCenter);
         }
         totalSegs = segCount * 2;
       }
@@ -1450,7 +1477,8 @@ export class Painter {
     const symCount = this._fillSymmetryDabs(
       localPoint,
       localNormal,
-      st.hasTangent ? st.lastTangent : null
+      st.hasTangent ? st.lastTangent : null,
+      st.symCenter || null
     );
     st.dabSeed = ((st.dabSeed || 0) + 1) | 0;
     if (st.brushPreset === 'splatter') {

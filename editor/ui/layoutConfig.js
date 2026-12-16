@@ -306,6 +306,7 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
       'rig-param-strength',
       'btn-rig-smooth-weights',
       'btn-rig-eraser',
+      'btn-rig-weights-more',
     ]),
   },
   'rig-ik-bar': {
@@ -429,6 +430,7 @@ export const MODE_LAYOUT_ITEM_META = Object.freeze({
   'rig-param-strength': { workspace: 'esqueleto', rigSub: 'weights', barId: 'rig-weights-bar', label: 'Slider Fuerza', isSlider: true },
   'btn-rig-smooth-weights': { workspace: 'esqueleto', rigSub: 'weights', barId: 'rig-weights-bar', label: 'Suavizar pesos' },
   'btn-rig-eraser': { workspace: 'esqueleto', rigSub: 'weights', barId: 'rig-weights-bar', label: 'Borrar pesos' },
+  'btn-rig-weights-more': { workspace: 'esqueleto', rigSub: 'weights', barId: 'rig-weights-bar', label: 'Opciones ⋯' },
   'btn-ik-mirror': { workspace: 'esqueleto', rigSub: 'ik', barId: 'rig-ik-bar', label: 'Espejo IK' },
   'btn-ik-accept': { workspace: 'esqueleto', rigSub: 'ik', barId: 'rig-ik-bar', label: 'Aceptar IK' },
   'btn-ik-cancel': { workspace: 'esqueleto', rigSub: 'ik', barId: 'rig-ik-bar', label: 'Cancelar IK' },

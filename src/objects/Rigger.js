@@ -15,6 +15,7 @@ import {
   collectRigBones,
   collectRigContext,
   collectRigMeshes,
+  computeModelSymmetryCenter,
   getBoneTipWorld,
   getMirrorCenterThreshold,
   hasChildBone,
@@ -37,8 +38,10 @@ import {
   computeAutoSkinWeights,
   findFirstWeightedBone,
   formatRigStrength,
+  pruneMeshSkinWeights,
   rigSliderToStrength,
   rigStrengthToSlider,
+  sampleVertexBoneWeight,
   updateMeshWeightHeatmap,
   weightToHeatRgb,
 } from './rigging/skinWeights.js';
@@ -60,6 +63,8 @@ export {
   weightToHeatRgb,
   updateMeshWeightHeatmap,
   applyWeightBrushAt,
+  sampleVertexBoneWeight,
+  pruneMeshSkinWeights,
   bindMeshesToSkeleton,
   rigSliderToStrength,
   rigStrengthToSlider,
@@ -80,13 +85,20 @@ export class Rigger {
     this.enabled = Boolean(opts.enabled);
     this.boneTool = Boolean(opts.boneTool);
     this.mirror = Boolean(opts.mirror);
+    this.mirrorAxis = opts.mirrorAxis === 'y' || opts.mirrorAxis === 'z' ? opts.mirrorAxis : 'x';
     this.magnet = Boolean(opts.magnet);
     this.weightPaint = Boolean(opts.weightPaint);
-    this.weightBrushMode = opts.weightBrushMode === 'erase' || opts.weightBrushMode === 'smooth'
-      ? opts.weightBrushMode
-      : (opts.eraser ? 'erase' : 'paint');
+    this.posePreview = false;
+    this.weightBrushMode =
+      opts.weightBrushMode === 'erase' ||
+      opts.weightBrushMode === 'smooth' ||
+      opts.weightBrushMode === 'fill' ||
+      opts.weightBrushMode === 'eyedropper'
+        ? opts.weightBrushMode
+        : (opts.eraser ? 'erase' : 'paint');
     this.brushSize = opts.brushSize ?? 0.4;
     this.brushStrength = opts.brushStrength ?? 0.2;
+    this.sampledWeight = null;
 
     this.activeTipBone = null;
     this.activeTipAttach = 'head';
@@ -94,6 +106,7 @@ export class Rigger {
     this.hover = null;
     this.isPainting = false;
 
+    this.lockedBones = new Set();
     this._mirrorPairs = new WeakMap();
     this._savedWeightState = new WeakMap();
     this._savedBonePoses = new Map();
@@ -145,16 +158,16 @@ export class Rigger {
     return rootLocalToWorld(root, localPt, out);
   }
 
-  static mirrorWorldPoint(root, worldPt, out = new Vec3()) {
-    return mirrorWorldPoint(root, worldPt, out);
+  static mirrorWorldPoint(root, worldPt, out = new Vec3(), opts = {}) {
+    return mirrorWorldPoint(root, worldPt, out, opts);
   }
 
-  static getMirrorCenterThreshold(root, primaryMesh = null) {
-    return getMirrorCenterThreshold(root, primaryMesh);
+  static getMirrorCenterThreshold(root, primaryMesh = null, opts = {}) {
+    return getMirrorCenterThreshold(root, primaryMesh, opts);
   }
 
-  static isPointOnMirrorCenter(root, worldPt, primaryMesh = null) {
-    return isPointOnMirrorCenter(root, worldPt, primaryMesh);
+  static isPointOnMirrorCenter(root, worldPt, primaryMesh = null, opts = {}) {
+    return isPointOnMirrorCenter(root, worldPt, primaryMesh, opts);
   }
 
   static orientBoneWorld(bone, worldHead, worldTail) {
@@ -230,10 +243,55 @@ export class Rigger {
     }
   }
 
-  setBrushSize(v) {
+  getWeightBrushBounds(context = null) {
+    const meshes = context?.skinnedMeshes?.length
+      ? context.skinnedMeshes
+      : context?.meshes?.length
+      ? context.meshes
+      : [];
+    if (!meshes.length) {
+      return { min: 0.04, max: 3.0, step: 0.02, recommended: 0.4 };
+    }
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    const pt = new Vec3();
+    for (const m of meshes) {
+      const bb = m?.geometry?.getBoundingBox?.();
+      if (!bb || !bb.min || !bb.max || !Number.isFinite(bb.min.x)) continue;
+      m.updateWorldMatrix?.(true, false);
+      for (let ix = 0; ix < 2; ix++) {
+        const x = ix ? bb.max.x : bb.min.x;
+        for (let iy = 0; iy < 2; iy++) {
+          const y = iy ? bb.max.y : bb.min.y;
+          for (let iz = 0; iz < 2; iz++) {
+            const z = iz ? bb.max.z : bb.min.z;
+            pt.set(x, y, z).applyMatrix4(m.matrixWorld);
+            if (pt.x < minX) minX = pt.x;
+            if (pt.y < minY) minY = pt.y;
+            if (pt.z < minZ) minZ = pt.z;
+            if (pt.x > maxX) maxX = pt.x;
+            if (pt.y > maxY) maxY = pt.y;
+            if (pt.z > maxZ) maxZ = pt.z;
+          }
+        }
+      }
+    }
+    if (!Number.isFinite(minX)) {
+      return { min: 0.04, max: 3.0, step: 0.02, recommended: 0.4 };
+    }
+    const worldRadius = Math.max(0.05, Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) * 0.5);
+    const min = Number(Math.max(0.005, Math.min(0.08, worldRadius * 0.025)).toFixed(3));
+    const max = Number(Math.max(1.5, worldRadius * 1.45).toFixed(2));
+    const step = Number(Math.max(0.002, (max - min) / 140).toFixed(3));
+    const recommended = Number(clamp(worldRadius * 0.24, min, max).toFixed(2));
+    return { min, max, step, recommended };
+  }
+
+  setBrushSize(v, context = null) {
     const num = Number(v);
     if (!Number.isFinite(num)) return this.brushSize;
-    this.brushSize = clamp(num, 0.05, 3.0);
+    const { min, max } = context ? this.getWeightBrushBounds(context) : { min: 0.005, max: 25.0 };
+    this.brushSize = clamp(num, min, max);
     return this.brushSize;
   }
 
@@ -249,13 +307,21 @@ export class Rigger {
     return this.mirror;
   }
 
+  setMirrorAxis(axis) {
+    this.mirrorAxis = axis === 'y' || axis === 'z' ? axis : 'x';
+    return this.mirrorAxis;
+  }
+
   setMagnet(on) {
     this.magnet = Boolean(on);
     return this.magnet;
   }
 
   setWeightBrushMode(mode) {
-    this.weightBrushMode = mode === 'erase' || mode === 'smooth' ? mode : 'paint';
+    this.weightBrushMode =
+      mode === 'erase' || mode === 'smooth' || mode === 'fill' || mode === 'eyedropper'
+        ? mode
+        : 'paint';
     return this.weightBrushMode;
   }
 
@@ -264,48 +330,126 @@ export class Rigger {
     return this.eraser;
   }
 
+  isBoneLocked(bone) {
+    return Boolean(bone && this.lockedBones.has(bone));
+  }
+
+  setBoneLocked(bone, on) {
+    if (!bone || !bone.isBone) return false;
+    if (on) this.lockedBones.add(bone);
+    else this.lockedBones.delete(bone);
+    return this.lockedBones.has(bone);
+  }
+
+  toggleLockBone(bone = this.selectedBone) {
+    if (!bone || !bone.isBone) return false;
+    return this.setBoneLocked(bone, !this.lockedBones.has(bone));
+  }
+
+  sampleWeightAt(skMesh, hitPoint, bone = this.selectedBone) {
+    const sampled = sampleVertexBoneWeight(skMesh, hitPoint, bone);
+    this.sampledWeight = sampled;
+    return sampled;
+  }
+
+  pruneWeights(context, { threshold = 0.02, allBones = true } = {}) {
+    const meshes = context?.skinnedMeshes;
+    if (!meshes || !meshes.length) {
+      return { ok: false, prunedVertices: 0, command: null };
+    }
+    const meshRecords = [];
+    let totalPruned = 0;
+    for (const sm of meshes) {
+      const res = pruneMeshSkinWeights(sm, {
+        threshold,
+        bone: allBones ? null : this.selectedBone,
+        lockedBones: this.lockedBones,
+      });
+      if (res.changed) {
+        totalPruned += res.prunedVertices;
+        meshRecords.push({
+          skMesh: sm,
+          beforeIdx: res.beforeIdx,
+          beforeWt: res.beforeWt,
+          afterIdx: res.afterIdx,
+          afterWt: res.afterWt,
+        });
+      }
+    }
+    if (!meshRecords.length) {
+      return { ok: false, prunedVertices: 0, command: null };
+    }
+    this.refreshHeatmaps(context);
+    const applyRecords = (useAfter) => {
+      for (const rec of meshRecords) {
+        const si = rec.skMesh.geometry?.attributes?.skinIndex;
+        const sw = rec.skMesh.geometry?.attributes?.skinWeight;
+        if (!si || !sw) continue;
+        si.array.set(useAfter ? rec.afterIdx : rec.beforeIdx);
+        sw.array.set(useAfter ? rec.afterWt : rec.beforeWt);
+        si.needsUpdate = true;
+        sw.needsUpdate = true;
+        rec.skMesh.refreshSkinning();
+        if (this.weightPaint) updateMeshWeightHeatmap(rec.skMesh, this.selectedBone);
+      }
+    };
+    return {
+      ok: true,
+      prunedVertices: totalPruned,
+      command: {
+        type: 'weightPaint',
+        label: 'Limpiar pesos bajos',
+        undo: () => applyRecords(false),
+        redo: () => applyRecords(true),
+      },
+    };
+  }
+
   resolveMirrorBone(bone, bones = [], root = null, primaryMesh = null) {
     if (!bone || !bones || !bones.length) return null;
     const boneSet = new Set(bones);
+    const axis = this.mirrorAxis;
 
-    const paired = this._mirrorPairs.get(bone);
-    if (paired && boneSet.has(paired) && this._isNodeAlive(paired)) {
-      return paired;
-    }
-
-    const name = typeof bone.name === 'string' ? bone.name : '';
-    if (name) {
-      const candidates = new Set();
-      const suffixMatch = name.match(/^(.*)([._:\-\s])([LlRr])$/);
-      if (suffixMatch) {
-        const opp = suffixMatch[3] === 'L' ? 'R' : suffixMatch[3] === 'R' ? 'L' : suffixMatch[3] === 'l' ? 'r' : 'l';
-        candidates.add(`${suffixMatch[1]}${suffixMatch[2]}${opp}`);
+    if (axis === 'x') {
+      const paired = this._mirrorPairs.get(bone);
+      if (paired && boneSet.has(paired) && this._isNodeAlive(paired)) {
+        return paired;
       }
-      const prefixMatch = name.match(/^([LlRr])([._:\-\s])(.*)$/);
-      if (prefixMatch) {
-        const opp = prefixMatch[1] === 'L' ? 'R' : prefixMatch[1] === 'R' ? 'L' : prefixMatch[1] === 'l' ? 'r' : 'l';
-        candidates.add(`${opp}${prefixMatch[2]}${prefixMatch[3]}`);
-      }
-      const wordMatch = name.replace(/(Left|Right|LEFT|RIGHT|left|right|Izq|Der|IZQ|DER|izq|der)/g, (tok) => {
-        if (tok === 'Left') return 'Right';
-        if (tok === 'Right') return 'Left';
-        if (tok === 'LEFT') return 'RIGHT';
-        if (tok === 'RIGHT') return 'LEFT';
-        if (tok === 'left') return 'right';
-        if (tok === 'right') return 'left';
-        if (tok === 'Izq') return 'Der';
-        if (tok === 'Der') return 'Izq';
-        if (tok === 'IZQ') return 'DER';
-        if (tok === 'DER') return 'IZQ';
-        if (tok === 'izq') return 'der';
-        return 'izq';
-      });
-      if (wordMatch !== name) candidates.add(wordMatch);
 
-      if (candidates.size > 0) {
-        for (const cand of bones) {
-          if (cand && cand !== bone && candidates.has(cand.name)) {
-            return cand;
+      const name = typeof bone.name === 'string' ? bone.name : '';
+      if (name) {
+        const candidates = new Set();
+        const suffixMatch = name.match(/^(.*)([._:\-\s])([LlRr])$/);
+        if (suffixMatch) {
+          const opp = suffixMatch[3] === 'L' ? 'R' : suffixMatch[3] === 'R' ? 'L' : suffixMatch[3] === 'l' ? 'r' : 'l';
+          candidates.add(`${suffixMatch[1]}${suffixMatch[2]}${opp}`);
+        }
+        const prefixMatch = name.match(/^([LlRr])([._:\-\s])(.*)$/);
+        if (prefixMatch) {
+          const opp = prefixMatch[1] === 'L' ? 'R' : prefixMatch[1] === 'R' ? 'L' : prefixMatch[1] === 'l' ? 'r' : 'l';
+          candidates.add(`${opp}${prefixMatch[2]}${prefixMatch[3]}`);
+        }
+        const wordMatch = name.replace(/(Left|Right|LEFT|RIGHT|left|right|Izq|Der|IZQ|DER|izq|der)/g, (tok) => {
+          if (tok === 'Left') return 'Right';
+          if (tok === 'Right') return 'Left';
+          if (tok === 'LEFT') return 'RIGHT';
+          if (tok === 'RIGHT') return 'LEFT';
+          if (tok === 'left') return 'right';
+          if (tok === 'right') return 'left';
+          if (tok === 'Izq') return 'Der';
+          if (tok === 'Der') return 'Izq';
+          if (tok === 'IZQ') return 'DER';
+          if (tok === 'DER') return 'IZQ';
+          if (tok === 'izq') return 'der';
+          return 'izq';
+        });
+        if (wordMatch !== name) candidates.add(wordMatch);
+
+        if (candidates.size > 0) {
+          for (const cand of bones) {
+            if (cand && cand !== bone && candidates.has(cand.name)) {
+              return cand;
+            }
           }
         }
       }
@@ -313,18 +457,19 @@ export class Rigger {
 
     const refRoot = root || primaryMesh;
     if (refRoot) {
+      const symCenter = computeModelSymmetryCenter(refRoot, primaryMesh);
+      const pivot = symCenter[axis];
       bone.updateWorldMatrix(true, false);
       const boneWorld = bone.getWorldPosition(new Vec3());
       const localBone = worldToRootLocal(refRoot, boneWorld, new Vec3());
-      const centerThresh = getMirrorCenterThreshold(refRoot, primaryMesh);
-      if (Math.abs(localBone.x) <= centerThresh) {
+      const centerThresh = getMirrorCenterThreshold(refRoot, primaryMesh, { axis });
+      if (Math.abs(localBone[axis] - pivot) <= centerThresh) {
         return bone;
       }
 
-      const targetLocalX = -localBone.x;
-      const targetLocalY = localBone.y;
-      const targetLocalZ = localBone.z;
-      const maxTolerance = Math.max(0.15, Math.abs(localBone.x) * 0.65);
+      const targetLocal = localBone.clone();
+      targetLocal[axis] = 2 * pivot - localBone[axis];
+      const maxTolerance = Math.max(0.15, Math.abs(localBone[axis] - pivot) * 0.65);
       let bestBone = null;
       let bestDist = Infinity;
 
@@ -333,9 +478,9 @@ export class Rigger {
         cand.updateWorldMatrix(true, false);
         const candLocal = worldToRootLocal(refRoot, cand.getWorldPosition(_vD), _vC);
         const dist = Math.hypot(
-          candLocal.x - targetLocalX,
-          candLocal.y - targetLocalY,
-          candLocal.z - targetLocalZ
+          candLocal.x - targetLocal.x,
+          candLocal.y - targetLocal.y,
+          candLocal.z - targetLocal.z
         );
         if (dist <= maxTolerance && dist < bestDist) {
           bestDist = dist;
@@ -348,10 +493,34 @@ export class Rigger {
     return null;
   }
 
+  _mirrorHitInfo(hit, root = null) {
+    if (!hit || !hit.point || !hit.normal) return null;
+    const mirrorRoot = root || hit.mesh;
+    const mirrorOpts = { axis: this.mirrorAxis, primaryMesh: hit.mesh };
+    const mirrorPoint = mirrorWorldPoint(mirrorRoot, hit.point, new Vec3(), mirrorOpts);
+    const tipWorld = hit.point.clone().add(hit.normal);
+    const mirrorTip = mirrorWorldPoint(mirrorRoot, tipWorld, new Vec3(), mirrorOpts);
+    const mirrorNormal = mirrorTip.sub(mirrorPoint);
+    if (mirrorNormal.lengthSq() > 1e-8) mirrorNormal.normalize();
+    else mirrorNormal.copy(hit.normal);
+    return {
+      point: hit.point,
+      normal: hit.normal,
+      mesh: hit.mesh,
+      mirrorPoint,
+      mirrorNormal,
+    };
+  }
+
   applyWeightBrushStrokeAt(skMesh, hitPoint, bone, root = null) {
     if (!skMesh || !hitPoint) return false;
     const mode = this.weightBrushMode;
+    if (mode === 'eyedropper') return false;
     if (mode !== 'smooth' && !bone) return false;
+    if (mode !== 'smooth' && this.isBoneLocked(bone)) {
+      this._emitStatus(`Hueso "${bone.name || 'Hueso'}" bloqueado: desbloquéalo para editar sus pesos.`, true);
+      return false;
+    }
 
     let anyChanged = applyWeightBrushAt(
       skMesh,
@@ -360,12 +529,15 @@ export class Rigger {
       this.brushSize,
       this.brushStrength,
       mode,
-      { refreshHeatmap: true }
+      { refreshHeatmap: true, lockedBones: this.lockedBones }
     );
 
     if (this.mirror) {
       const mirrorRoot = root || skMesh;
-      const mirrorPt = mirrorWorldPoint(mirrorRoot, hitPoint, new Vec3());
+      const mirrorPt = mirrorWorldPoint(mirrorRoot, hitPoint, new Vec3(), {
+        axis: this.mirrorAxis,
+        primaryMesh: skMesh,
+      });
       const overlapCenter = hitPoint.distanceTo(mirrorPt) < this.brushSize * 0.35;
       const bones = skMesh.skeleton?.bones || [];
 
@@ -378,13 +550,13 @@ export class Rigger {
             this.brushSize,
             this.brushStrength,
             'smooth',
-            { refreshHeatmap: true }
+            { refreshHeatmap: true, lockedBones: this.lockedBones }
           );
           if (mirrorChanged) anyChanged = true;
         }
       } else {
         const mirrorBone = this.resolveMirrorBone(bone, bones, mirrorRoot, skMesh);
-        if (mirrorBone && !(mirrorBone === bone && overlapCenter)) {
+        if (mirrorBone && !this.isBoneLocked(mirrorBone) && !(mirrorBone === bone && overlapCenter)) {
           const mirrorChanged = applyWeightBrushAt(
             skMesh,
             mirrorPt,
@@ -392,7 +564,7 @@ export class Rigger {
             this.brushSize,
             this.brushStrength,
             mode,
-            { refreshHeatmap: mirrorBone === bone }
+            { refreshHeatmap: mirrorBone === bone, lockedBones: this.lockedBones }
           );
           if (mirrorChanged) {
             anyChanged = true;
@@ -412,6 +584,7 @@ export class Rigger {
     this.boneTool = next;
     if (next && this.weightPaint) {
       this.weightPaint = false;
+      this.posePreview = false;
       this.hover = null;
       this.restoreWeightPaint(sceneForRestore);
     }
@@ -426,6 +599,7 @@ export class Rigger {
       }
       this.boneTool = false;
       this.weightPaint = true;
+      this.posePreview = false;
       this.enterWeightPaint(context);
       return {
         ok: true,
@@ -433,9 +607,28 @@ export class Rigger {
       };
     }
     this.weightPaint = false;
+    this.posePreview = false;
     this.hover = null;
     this.restoreWeightPaint(sceneForRestore || context?.skinnedMeshes);
     return { ok: true, message: 'Editor de pesos cerrado.' };
+  }
+
+  setPosePreview(on, context = null) {
+    if (!this.weightPaint) {
+      this.posePreview = false;
+      return false;
+    }
+    const next = Boolean(on);
+    this.posePreview = next;
+    if (!next && context) {
+      this._snapToBindPose(context);
+    }
+    return this.posePreview;
+  }
+
+  resetBindPoseInWeightPaint(context = null) {
+    if (!context) return false;
+    return this._snapToBindPose(context);
   }
 
   _getNodeDepth(node) {
@@ -448,18 +641,11 @@ export class Rigger {
     return depth;
   }
 
-  _captureAndResetBindPose(context) {
-    const meshes = context?.skinnedMeshes;
-    if (!meshes || !meshes.length) return false;
-
+  _computeBindPoseTargets(meshes) {
     const meshWorld = new Mat4();
     const bindInv = new Mat4();
     const invBoneInv = new Mat4();
     const curSkin = new Mat4();
-    const targetWorld = new Mat4();
-    const parentInv = new Mat4();
-    const localMat = new Mat4();
-
     const boneTargets = new Map();
     let needsReset = false;
 
@@ -503,19 +689,13 @@ export class Rigger {
         }
       }
     }
+    return { boneTargets, needsReset };
+  }
 
-    if (!needsReset || !boneTargets.size) return false;
-
-    for (const bone of boneTargets.keys()) {
-      if (!this._savedBonePoses.has(bone)) {
-        this._savedBonePoses.set(bone, {
-          position: bone.position.clone(),
-          quaternion: bone.quaternion.clone(),
-          scale: bone.scale.clone(),
-        });
-      }
-    }
-
+  _applyBindPoseTargets(meshes, boneTargets) {
+    const targetWorld = new Mat4();
+    const parentInv = new Mat4();
+    const localMat = new Mat4();
     const sortedBones = Array.from(boneTargets.keys()).sort(
       (a, b) => this._getNodeDepth(a) - this._getNodeDepth(b)
     );
@@ -539,6 +719,34 @@ export class Rigger {
         sm.refreshSkinning();
       }
     }
+  }
+
+  _snapToBindPose(context) {
+    const meshes = context?.skinnedMeshes;
+    if (!meshes || !meshes.length) return false;
+    const { boneTargets, needsReset } = this._computeBindPoseTargets(meshes);
+    if (!needsReset || !boneTargets.size) return false;
+    this._applyBindPoseTargets(meshes, boneTargets);
+    return true;
+  }
+
+  _captureAndResetBindPose(context) {
+    const meshes = context?.skinnedMeshes;
+    if (!meshes || !meshes.length) return false;
+    const { boneTargets, needsReset } = this._computeBindPoseTargets(meshes);
+    if (!needsReset || !boneTargets.size) return false;
+
+    for (const bone of boneTargets.keys()) {
+      if (!this._savedBonePoses.has(bone)) {
+        this._savedBonePoses.set(bone, {
+          position: bone.position.clone(),
+          quaternion: bone.quaternion.clone(),
+          scale: bone.scale.clone(),
+        });
+      }
+    }
+
+    this._applyBindPoseTargets(meshes, boneTargets);
     return true;
   }
 
@@ -588,7 +796,9 @@ export class Rigger {
   enterWeightPaint(context) {
     if (!context || !context.hasSkinnedWeights) return false;
 
-    this._captureAndResetBindPose(context);
+    if (!this.posePreview) {
+      this._captureAndResetBindPose(context);
+    }
 
     if (!this.selectedBone || !context.skinnedMeshes.some((sm) => sm.skeleton.bones.includes(this.selectedBone))) {
       this.selectedBone = findFirstWeightedBone(context.skinnedMeshes, context.selectedBone)
@@ -647,6 +857,7 @@ export class Rigger {
   }
 
   restoreWeightPaint(sceneOrMeshes = null) {
+    this.posePreview = false;
     const restoreNode = (n) => {
       if (!n) return;
       const saved = this._savedWeightState.get(n);
@@ -735,6 +946,8 @@ export class Rigger {
       ? 'Borrar pesos'
       : this.weightBrushMode === 'smooth'
       ? 'Suavizar pesos'
+      : this.weightBrushMode === 'fill'
+      ? 'Rellenar pesos'
       : 'Pintar pesos';
 
     return {
@@ -802,15 +1015,16 @@ export class Rigger {
         if (this.mirror) {
           activeTip.updateWorldMatrix(true, false);
           const activeW = activeTip.getWorldPosition(new Vec3());
-          let mParent = this._mirrorPairs.get(activeTip);
+          const mirrorOpts = { axis: this.mirrorAxis, primaryMesh: context.mesh };
+          let mParent = this.mirrorAxis === 'x' ? this._mirrorPairs.get(activeTip) : null;
           if (!mParent) {
-            if (isPointOnMirrorCenter(context.root, activeW, context.mesh)) {
+            if (isPointOnMirrorCenter(context.root, activeW, context.mesh, mirrorOpts)) {
               mParent = activeTip;
             } else {
               mParent = this.resolveMirrorBone(activeTip, context.allBones, context.root, context.mesh);
             }
           }
-          let mTarget = this._mirrorPairs.get(ep.bone);
+          let mTarget = this.mirrorAxis === 'x' ? this._mirrorPairs.get(ep.bone) : null;
           if (!mTarget) {
             mTarget = this.resolveMirrorBone(ep.bone, context.allBones, context.root, context.mesh);
           }
@@ -905,9 +1119,10 @@ export class Rigger {
     if (!parentContainer) return { action: 'noContainer' };
 
     if (!activeTip) {
-      const useMirror = this.mirror && !isPointOnMirrorCenter(context.root, worldPt, context.mesh);
+      const mirrorOpts = { axis: this.mirrorAxis, primaryMesh: context.mesh };
+      const useMirror = this.mirror && !isPointOnMirrorCenter(context.root, worldPt, context.mesh, mirrorOpts);
       const b0 = new Bone();
-      b0.name = this._nextBoneName(context.allBones, useMirror ? '_L' : '');
+      b0.name = this._nextBoneName(context.allBones, useMirror && this.mirrorAxis === 'x' ? '_L' : '');
       parentContainer.add(b0);
       setBoneWorldPosition(b0, worldPt);
 
@@ -915,13 +1130,17 @@ export class Rigger {
       let bm = null;
 
       if (useMirror) {
-        const mPt = mirrorWorldPoint(context.root, worldPt, new Vec3());
+        const mPt = mirrorWorldPoint(context.root, worldPt, new Vec3(), mirrorOpts);
         bm = new Bone();
-        bm.name = b0.name.replace(/_L$/, '_R');
+        bm.name = this.mirrorAxis === 'x'
+          ? b0.name.replace(/_L$/, '_R')
+          : `${b0.name}_Sym`;
         parentContainer.add(bm);
         setBoneWorldPosition(bm, mPt);
-        this._mirrorPairs.set(b0, bm);
-        this._mirrorPairs.set(bm, b0);
+        if (this.mirrorAxis === 'x') {
+          this._mirrorPairs.set(b0, bm);
+          this._mirrorPairs.set(bm, b0);
+        }
         added.push({ obj: bm, parent: parentContainer, index: parentContainer.children.indexOf(bm) });
       }
 
@@ -966,21 +1185,22 @@ export class Rigger {
 
     activeTip.updateWorldMatrix(true, false);
     const activeW = activeTip.getWorldPosition(new Vec3());
-    const isSymmetricTarget = this.mirror && !isPointOnMirrorCenter(context.root, worldPt, context.mesh);
+    const mirrorOpts = { axis: this.mirrorAxis, primaryMesh: context.mesh };
+    const isSymmetricTarget = this.mirror && !isPointOnMirrorCenter(context.root, worldPt, context.mesh, mirrorOpts);
 
     let mirrorParent = null;
     if (isSymmetricTarget) {
-      const twin = this._mirrorPairs.get(activeTip)
+      const twin = (this.mirrorAxis === 'x' ? this._mirrorPairs.get(activeTip) : null)
         || this.resolveMirrorBone(activeTip, context.allBones, context.root, context.mesh);
       if (twin && this._isNodeAlive(twin)) {
         mirrorParent = twin;
-      } else if (isPointOnMirrorCenter(context.root, activeW, context.mesh)) {
+      } else if (isPointOnMirrorCenter(context.root, activeW, context.mesh, mirrorOpts)) {
         mirrorParent = activeTip;
       }
     }
 
     const bChild = new Bone();
-    bChild.name = this._nextBoneName(context.allBones, mirrorParent ? '_L' : '');
+    bChild.name = this._nextBoneName(context.allBones, mirrorParent && this.mirrorAxis === 'x' ? '_L' : '');
     activeTip.add(bChild);
     setBoneWorldPosition(bChild, worldPt);
 
@@ -988,13 +1208,17 @@ export class Rigger {
     let bMirror = null;
 
     if (mirrorParent) {
-      const mPt = mirrorWorldPoint(context.root, worldPt, new Vec3());
+      const mPt = mirrorWorldPoint(context.root, worldPt, new Vec3(), mirrorOpts);
       bMirror = new Bone();
-      bMirror.name = bChild.name.replace(/_L$/, '_R');
+      bMirror.name = this.mirrorAxis === 'x'
+        ? bChild.name.replace(/_L$/, '_R')
+        : `${bChild.name}_Sym`;
       mirrorParent.add(bMirror);
       setBoneWorldPosition(bMirror, mPt);
-      this._mirrorPairs.set(bChild, bMirror);
-      this._mirrorPairs.set(bMirror, bChild);
+      if (this.mirrorAxis === 'x') {
+        this._mirrorPairs.set(bChild, bMirror);
+        this._mirrorPairs.set(bMirror, bChild);
+      }
       added.push({ obj: bMirror, parent: mirrorParent, index: mirrorParent.children.indexOf(bMirror) });
     }
 
@@ -1121,6 +1345,7 @@ export class Rigger {
       this._pointers.clear();
       this.isPainting = false;
       this.weightPaint = false;
+      this.posePreview = false;
       this.boneTool = false;
       this.hover = null;
       this.restoreWeightPaint();
@@ -1215,7 +1440,7 @@ export class Rigger {
             };
 
             let mirrorBone = null;
-            if (this.mirror && !isPointOnMirrorCenter(ctx.root, startWorld, ctx.mesh)) {
+            if (this.mirror && !isPointOnMirrorCenter(ctx.root, startWorld, ctx.mesh, { axis: this.mirrorAxis })) {
               const resolved = this.resolveMirrorBone(bone, ctx.allBones, ctx.root, ctx.mesh);
               if (resolved && resolved !== bone && this._isNodeAlive(resolved)) {
                 mirrorBone = resolved;
@@ -1262,6 +1487,10 @@ export class Rigger {
       }
 
       if (this.weightPaint) {
+        const gizmo = typeof opts.getGizmo === 'function' ? opts.getGizmo() : opts.gizmo;
+        if (this.posePreview && gizmo && gizmo.enabled && (gizmo.drag || gizmo.pick?.(lx, ly))) {
+          return;
+        }
         const ctx = resolveContext();
         const cam = resolveCamera();
         if (!ctx?.hasSkinnedWeights || !cam) return;
@@ -1281,17 +1510,23 @@ export class Rigger {
           ctrl.enabled = false;
         }
 
-        const stroke = hit ? this.beginWeightStroke(hit.mesh) : null;
+        const isEyedropper = this.weightBrushMode === 'eyedropper';
+        const stroke = hit && !isEyedropper ? this.beginWeightStroke(hit.mesh) : null;
         let paintedNow = false;
-        if (hit && !boneSeg && stroke && (this.selectedBone || this.weightBrushMode === 'smooth')) {
+        if (isEyedropper && hit && !boneSeg && this.selectedBone) {
+          const sampled = this.sampleWeightAt(hit.mesh, hit.point, this.selectedBone);
+          this.setBrushStrength(Math.max(RIG_STRENGTH_MIN, sampled));
+          this._emitStatus(`Peso muestreado (${this.selectedBone.name || 'Hueso'}): ${sampled.toFixed(2)}`);
+          this._emitStateChange();
+        } else if (hit && !boneSeg && stroke && (this.selectedBone || this.weightBrushMode === 'smooth')) {
           if (this.applyWeightBrushStrokeAt(hit.mesh, hit.point, this.selectedBone, ctx.root)) {
             stroke.changed = true;
             paintedNow = true;
           }
         }
 
-        this.isPainting = Boolean(hit && !boneSeg);
-        if (hit) this.hover = { point: hit.point, normal: hit.normal, mesh: hit.mesh };
+        this.isPainting = Boolean(hit && !boneSeg && !isEyedropper);
+        this.hover = hit ? this._mirrorHitInfo(hit, ctx.root) : null;
 
         this._pointerState = {
           mode: 'weights',
@@ -1303,6 +1538,7 @@ export class Rigger {
           boneCandidate: boneSeg,
           weightStroke: stroke,
           paintedNow,
+          eyedropper: isEyedropper && Boolean(hit && !boneSeg),
           controlsPaused: Boolean(ctrl),
           controlsWereEnabled,
         };
@@ -1322,7 +1558,7 @@ export class Rigger {
         const ctx = resolveContext();
         if (ctx?.hasSkinnedWeights) {
           const hit = pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false });
-          this.hover = hit ? { point: hit.point, normal: hit.normal, mesh: hit.mesh } : null;
+          this.hover = hit ? this._mirrorHitInfo(hit, ctx.root) : null;
         }
       }
 
@@ -1350,7 +1586,10 @@ export class Rigger {
 
         if (drag.mirrorBone) {
           const mRoot = ctx?.root || ctx?.mesh || drag.bone;
-          const mWorld = mirrorWorldPoint(mRoot, targetWorld, new Vec3());
+          const mWorld = mirrorWorldPoint(mRoot, targetWorld, new Vec3(), {
+            axis: this.mirrorAxis,
+            primaryMesh: ctx?.mesh,
+          });
           setBoneWorldPosition(drag.mirrorBone, mWorld, true);
           for (const c of drag.mirrorChildren) {
             setBoneWorldPosition(c.bone, c.startWorld, true);
@@ -1379,9 +1618,15 @@ export class Rigger {
         const hit = ctx?.skinnedMeshes?.length
           ? pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false })
           : null;
-        this.hover = hit ? { point: hit.point, normal: hit.normal, mesh: hit.mesh } : null;
+        this.hover = hit ? this._mirrorHitInfo(hit, ctx?.root) : null;
 
         if (hit) {
+          if (this._pointerState.eyedropper && this.selectedBone) {
+            const sampled = this.sampleWeightAt(hit.mesh, hit.point, this.selectedBone);
+            this.setBrushStrength(Math.max(RIG_STRENGTH_MIN, sampled));
+            this._emitStateChange();
+            return;
+          }
           if (!this._pointerState.weightStroke || this._pointerState.weightStroke.skMesh !== hit.mesh) {
             if (this._pointerState.weightStroke?.changed) {
               const cmd = this.endWeightStroke(this._pointerState.weightStroke, { getContext: resolveContext });
@@ -1507,6 +1752,12 @@ export class Rigger {
       }
 
       if (st.mode === 'weights') {
+        if (st.eyedropper) {
+          this.setWeightBrushMode('fill');
+          this._emitStatus(`Rellenar activado con peso ${(this.brushStrength).toFixed(2)}.`);
+          this._emitStateChange();
+          return;
+        }
         if (!st.moved && st.boneCandidate) {
           const ctx = resolveContext();
           this.selectWeightBone(st.boneCandidate, ctx);
