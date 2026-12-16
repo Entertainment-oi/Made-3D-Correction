@@ -106,7 +106,7 @@ html body #paint-uv-card[data-le-bar-pos="top-right"] {
   }
 
   html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] .vslider-group {
-    min-width: calc(82px * var(--le-scale, 1) * var(--le-btn-len, 1));
+    min-width: calc(88px * var(--le-scale, 1) * var(--le-btn-len, 1));
   }
 }
 
@@ -141,12 +141,13 @@ html.is-studio-horizontal:not(.is-layout-editor) body :is(#sculpt-brush-bar, #pa
   }
 
   html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] .vslider-group {
-    min-width: 72px;
+    min-width: 74px;
     padding-inline: 4px;
   }
 
   html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] :is(.vslider-wrap, .v-range) {
-    width: 62px;
+    width: 66px;
+    height: 26px;
   }
 }
 

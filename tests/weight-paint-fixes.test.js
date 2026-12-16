@@ -591,3 +591,83 @@ test('selectObject en viewport.js, UI de pesos en rigModeTemplate/dom/layoutConf
   assert.ok(i18nSrc.includes("'Gotero'"));
 });
 
+test('Weight Paint continuo estilo pintura: barrido en cápsula, envolvente sin manchas y cancelWeightStroke', () => {
+  const { mesh, rootBone, boneL } = createOffsetSkinnedBox(0, 0, 0);
+  const posAttr = mesh.geometry.attributes.position;
+  const posArr = posAttr.array;
+
+  // Buscar un vértice cercano al centro superior (x ≈ 0, y ≈ 1, z ≈ 1) y verificar que inicialmente tiene peso 0 en boneL
+  // mejor aún, usar rootBone limpiando primero sus pesos a 0 para medir incremento exacto
+  const si = mesh.geometry.attributes.skinIndex.array;
+  const sw = mesh.geometry.attributes.skinWeight.array;
+  const boneLIdx = mesh.skeleton.bones.indexOf(boneL);
+  const rootIdx = mesh.skeleton.bones.indexOf(rootBone);
+  for (let i = 0; i < posAttr.count; i++) {
+    si[i * 4] = boneLIdx; sw[i * 4] = 1.0;
+    si[i * 4 + 1] = rootIdx; sw[i * 4 + 1] = 0.0;
+    si[i * 4 + 2] = 0; sw[i * 4 + 2] = 0.0;
+    si[i * 4 + 3] = 0; sw[i * 4 + 3] = 0.0;
+  }
+  mesh.geometry.attributes.skinIndex.needsUpdate = true;
+  mesh.geometry.attributes.skinWeight.needsUpdate = true;
+  mesh.refreshSkinning();
+
+  const ctx = Rigger.collectContext(mesh, rootBone);
+  const rigger = new Rigger();
+  assert.equal(rigger.setWeightPaint(true, ctx).ok, true);
+  assert.equal(rigger.selectWeightBone(rootBone, ctx), true);
+
+  // 1) Barrido continuo en cápsula: pintar un segmento de (-1.8, 1, 1) a (1.8, 1, 1) con radio pequeño (0.45)
+  // El vértice central (0, 1, 1) está a distancia 1.8 > 0.45 de ambos extremos, pero a distancia 0 del segmento
+  rigger.setWeightBrushMode('paint');
+  rigger.setBrushSize(0.45, ctx);
+  rigger.setBrushStrength(0.35);
+
+  const stroke1 = rigger.beginWeightStroke(mesh);
+  const ptStart = new Vec3(-1.8, 1, 1);
+  const ptEnd = new Vec3(1.8, 1, 1);
+  assert.equal(rigger.applyWeightBrushStrokeAt(mesh, ptStart, rootBone, mesh, stroke1), true);
+  assert.equal(rigger.applyWeightBrushStrokeAt(mesh, ptEnd, rootBone, mesh, stroke1), true);
+  stroke1.changed = true;
+
+  const midWeight = sampleVertexBoneWeight(mesh, new Vec3(0, 1, 1), rootBone);
+  assert.ok(
+    Math.abs(midWeight - 0.35) < 0.02,
+    `Esperado peso ~0.35 en vértice intermedio de la cápsula, obtenido ${midWeight}`
+  );
+
+  // 2) Envolvente sin manchas dentro del mismo trazo: pasar repetidamente por el mismo punto NO acumula N * fuerza
+  const stationaryPt = new Vec3(0, 1, 1);
+  for (let k = 0; k < 6; k++) {
+    rigger.applyWeightBrushStrokeAt(mesh, stationaryPt, rootBone, mesh, stroke1);
+  }
+  const afterRepeatedSameStroke = sampleVertexBoneWeight(mesh, stationaryPt, rootBone);
+  assert.ok(
+    Math.abs(afterRepeatedSameStroke - 0.35) < 0.02,
+    `Esperado tope limpio ~0.35 en mismo trazo sin acumular manchas, obtenido ${afterRepeatedSameStroke}`
+  );
+  rigger.endWeightStroke(stroke1, { getContext: () => ctx });
+
+  // Un segundo trazo separado sí acumula limpiamente sobre el resultado del primero (0.35 -> 0.70)
+  const stroke2 = rigger.beginWeightStroke(mesh);
+  assert.equal(rigger.applyWeightBrushStrokeAt(mesh, stationaryPt, rootBone, mesh, stroke2), true);
+  stroke2.changed = true;
+  const afterSecondStroke = sampleVertexBoneWeight(mesh, stationaryPt, rootBone);
+  assert.ok(
+    Math.abs(afterSecondStroke - 0.70) < 0.02,
+    `Esperado ~0.70 en segundo trazo, obtenido ${afterSecondStroke}`
+  );
+
+  // 3) cancelWeightStroke revierte el trazo inconcluso (ej. gesto multi-touch) al estado previo
+  assert.equal(rigger.cancelWeightStroke(stroke2, { getContext: () => ctx }), true);
+  assert.equal(stroke2.changed, false);
+  const afterCancel = sampleVertexBoneWeight(mesh, stationaryPt, rootBone);
+  assert.ok(
+    Math.abs(afterCancel - 0.35) < 0.02,
+    `Esperado ~0.35 tras cancelWeightStroke, obtenido ${afterCancel}`
+  );
+
+  rigger.setWeightPaint(false, ctx, mesh);
+});
+
+

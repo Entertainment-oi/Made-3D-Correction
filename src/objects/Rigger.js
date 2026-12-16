@@ -104,6 +104,7 @@ export class Rigger {
     this.activeTipAttach = 'head';
     this.selectedBone = null;
     this.hover = null;
+    this._pointerScreen = null;
     this.isPainting = false;
 
     this.lockedBones = new Set();
@@ -512,7 +513,7 @@ export class Rigger {
     };
   }
 
-  applyWeightBrushStrokeAt(skMesh, hitPoint, bone, root = null) {
+  applyWeightBrushStrokeAt(skMesh, hitPoint, bone, root = null, stroke = null, explicitStartPoint = null) {
     if (!skMesh || !hitPoint) return false;
     const mode = this.weightBrushMode;
     if (mode === 'eyedropper') return false;
@@ -522,6 +523,10 @@ export class Rigger {
       return false;
     }
 
+    const activeStroke = stroke && stroke.skMesh === skMesh ? stroke : null;
+    const segStart = explicitStartPoint || activeStroke?.lastPoint || null;
+    const useStrokeMask = Boolean(activeStroke && mode !== 'smooth');
+
     let anyChanged = applyWeightBrushAt(
       skMesh,
       hitPoint,
@@ -529,7 +534,15 @@ export class Rigger {
       this.brushSize,
       this.brushStrength,
       mode,
-      { refreshHeatmap: true, lockedBones: this.lockedBones }
+      {
+        refreshHeatmap: true,
+        lockedBones: this.lockedBones,
+        segmentEnd: segStart,
+        worldPos: activeStroke?.worldPos || null,
+        strokeMask: useStrokeMask ? activeStroke.mask : null,
+        startSi: useStrokeMask ? activeStroke.beforeIdx : null,
+        startSw: useStrokeMask ? activeStroke.beforeWt : null,
+      }
     );
 
     if (this.mirror) {
@@ -538,7 +551,14 @@ export class Rigger {
         axis: this.mirrorAxis,
         primaryMesh: skMesh,
       });
-      const overlapCenter = hitPoint.distanceTo(mirrorPt) < this.brushSize * 0.35;
+      const mirrorSegStart = segStart
+        ? mirrorWorldPoint(mirrorRoot, segStart, new Vec3(), {
+            axis: this.mirrorAxis,
+            primaryMesh: skMesh,
+          })
+        : null;
+      const overlapCenter = hitPoint.distanceTo(mirrorPt) < this.brushSize * 0.35 &&
+        (!segStart || !mirrorSegStart || segStart.distanceTo(mirrorSegStart) < this.brushSize * 0.35);
       const bones = skMesh.skeleton?.bones || [];
 
       if (mode === 'smooth') {
@@ -550,13 +570,21 @@ export class Rigger {
             this.brushSize,
             this.brushStrength,
             'smooth',
-            { refreshHeatmap: true, lockedBones: this.lockedBones }
+            {
+              refreshHeatmap: true,
+              lockedBones: this.lockedBones,
+              segmentEnd: mirrorSegStart,
+              worldPos: activeStroke?.worldPos || null,
+            }
           );
           if (mirrorChanged) anyChanged = true;
         }
       } else {
         const mirrorBone = this.resolveMirrorBone(bone, bones, mirrorRoot, skMesh);
         if (mirrorBone && !this.isBoneLocked(mirrorBone) && !(mirrorBone === bone && overlapCenter)) {
+          const mirrorMask = useStrokeMask
+            ? (mirrorBone === bone ? activeStroke.mask : activeStroke.mirrorMask)
+            : null;
           const mirrorChanged = applyWeightBrushAt(
             skMesh,
             mirrorPt,
@@ -564,7 +592,15 @@ export class Rigger {
             this.brushSize,
             this.brushStrength,
             mode,
-            { refreshHeatmap: mirrorBone === bone, lockedBones: this.lockedBones }
+            {
+              refreshHeatmap: mirrorBone === bone,
+              lockedBones: this.lockedBones,
+              segmentEnd: mirrorSegStart,
+              worldPos: activeStroke?.worldPos || null,
+              strokeMask: mirrorMask,
+              startSi: useStrokeMask ? activeStroke.beforeIdx : null,
+              startSw: useStrokeMask ? activeStroke.beforeWt : null,
+            }
           );
           if (mirrorChanged) {
             anyChanged = true;
@@ -574,6 +610,10 @@ export class Rigger {
           }
         }
       }
+    }
+
+    if (activeStroke) {
+      activeStroke.lastPoint = hitPoint.clone();
     }
 
     return anyChanged;
@@ -907,15 +947,55 @@ export class Rigger {
 
   beginWeightStroke(skMesh) {
     if (!skMesh || !skMesh.geometry) return null;
-    const si = skMesh.geometry.attributes.skinIndex;
-    const sw = skMesh.geometry.attributes.skinWeight;
-    if (!si || !sw) return null;
+    const geo = skMesh.geometry;
+    const si = geo.attributes.skinIndex;
+    const sw = geo.attributes.skinWeight;
+    const pos = geo.attributes.position;
+    if (!si || !sw || !pos) return null;
+
+    const vCount = pos.count;
+    const bones = skMesh.skeleton?.bones || [];
+    for (let i = 0; i < bones.length; i++) {
+      bones[i]?.updateWorldMatrix(true, false);
+    }
+    skMesh.skeleton?.update?.();
+    if (!skMesh._world || skMesh._world.length < vCount * 3) {
+      skMesh._world = new Float32Array(vCount * 3);
+    }
+    skMesh.computeSkinnedWorld(skMesh._world, vCount);
+
     return {
       skMesh,
       beforeIdx: si.array.slice(),
       beforeWt: sw.array.slice(),
+      worldPos: skMesh._world.slice(),
+      mask: new Float32Array(vCount),
+      mirrorMask: new Float32Array(vCount),
+      lastPoint: null,
       changed: false,
     };
+  }
+
+  cancelWeightStroke(stroke, opts = {}) {
+    if (!stroke || !stroke.skMesh || !stroke.skMesh.geometry) return false;
+    const skMesh = stroke.skMesh;
+    const geo = skMesh.geometry;
+    const si = geo.attributes.skinIndex;
+    const sw = geo.attributes.skinWeight;
+    if (!si || !sw) return false;
+    if (stroke.changed) {
+      si.array.set(stroke.beforeIdx);
+      sw.array.set(stroke.beforeWt);
+      si.needsUpdate = true;
+      sw.needsUpdate = true;
+      skMesh.refreshSkinning();
+      const ctx = typeof opts.getContext === 'function' ? opts.getContext() : null;
+      if (ctx) this.refreshHeatmaps(ctx);
+      else if (this.weightPaint) updateMeshWeightHeatmap(skMesh, this.selectedBone);
+      stroke.changed = false;
+    }
+    stroke.lastPoint = null;
+    return true;
   }
 
   endWeightStroke(stroke, opts = {}) {
@@ -1394,12 +1474,17 @@ export class Rigger {
         if (this._pointerState?.controlsPaused && ctrl) {
           ctrl.enabled = resolveControlsEnabled();
         }
-        if (this._pointerState?.weightStroke?.changed) {
-          const cmd = this.endWeightStroke(this._pointerState.weightStroke, { getContext: resolveContext });
-          if (cmd) opts.onHistoryCommand?.(cmd);
+        if (this._pointerState?.mode === 'weights' && this._pointerState.weightStroke) {
+          if (!this._pointerState.moved) {
+            this.cancelWeightStroke(this._pointerState.weightStroke, { getContext: resolveContext });
+          } else if (this._pointerState.weightStroke.changed) {
+            const cmd = this.endWeightStroke(this._pointerState.weightStroke, { getContext: resolveContext });
+            if (cmd) opts.onHistoryCommand?.(cmd);
+          }
         }
         this._pointerState = null;
         this.isPainting = false;
+        this._pointerScreen = null;
         return;
       }
 
@@ -1502,7 +1587,11 @@ export class Rigger {
         const ndcY = -(ly / H) * 2 + 1;
         const hit = pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false });
 
-        if (!hit && !boneSeg) return;
+        this._pointerScreen = { x: lx, y: ly };
+        if (!hit && !boneSeg) {
+          this.hover = null;
+          return;
+        }
 
         const controlsWereEnabled = ctrl ? ctrl.enabled : true;
         if (ctrl) {
@@ -1511,7 +1600,7 @@ export class Rigger {
         }
 
         const isEyedropper = this.weightBrushMode === 'eyedropper';
-        const stroke = hit && !isEyedropper ? this.beginWeightStroke(hit.mesh) : null;
+        const stroke = hit && !boneSeg && !isEyedropper ? this.beginWeightStroke(hit.mesh) : null;
         let paintedNow = false;
         if (isEyedropper && hit && !boneSeg && this.selectedBone) {
           const sampled = this.sampleWeightAt(hit.mesh, hit.point, this.selectedBone);
@@ -1519,7 +1608,7 @@ export class Rigger {
           this._emitStatus(`Peso muestreado (${this.selectedBone.name || 'Hueso'}): ${sampled.toFixed(2)}`);
           this._emitStateChange();
         } else if (hit && !boneSeg && stroke && (this.selectedBone || this.weightBrushMode === 'smooth')) {
-          if (this.applyWeightBrushStrokeAt(hit.mesh, hit.point, this.selectedBone, ctx.root)) {
+          if (this.applyWeightBrushStrokeAt(hit.mesh, hit.point, this.selectedBone, ctx.root, stroke)) {
             stroke.changed = true;
             paintedNow = true;
           }
@@ -1536,6 +1625,8 @@ export class Rigger {
           moved: false,
           isTouch,
           boneCandidate: boneSeg,
+          pendingStartPoint: hit && boneSeg && !isEyedropper ? hit.point.clone() : null,
+          pendingStartMesh: hit && boneSeg && !isEyedropper ? hit.mesh : null,
           weightStroke: stroke,
           paintedNow,
           eyedropper: isEyedropper && Boolean(hit && !boneSeg),
@@ -1555,6 +1646,7 @@ export class Rigger {
       const ndcY = -(ly / H) * 2 + 1;
 
       if (this.weightPaint && !this._pointerState && e.pointerType === 'mouse') {
+        this._pointerScreen = { x: lx, y: ly };
         const ctx = resolveContext();
         if (ctx?.hasSkinnedWeights) {
           const hit = pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false });
@@ -1614,6 +1706,7 @@ export class Rigger {
       }
 
       if (this._pointerState.mode === 'weights' && this._pointerState.moved) {
+        this._pointerScreen = { x: lx, y: ly };
         const ctx = resolveContext();
         const hit = ctx?.skinnedMeshes?.length
           ? pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false })
@@ -1641,11 +1734,23 @@ export class Rigger {
             this._pointerState.controlsPaused = true;
           }
           this.isPainting = true;
+          const pendingStart =
+            this._pointerState.pendingStartPoint &&
+            (!this._pointerState.pendingStartMesh || this._pointerState.pendingStartMesh === hit.mesh)
+              ? this._pointerState.pendingStartPoint
+              : null;
+          this._pointerState.pendingStartPoint = null;
+          this._pointerState.pendingStartMesh = null;
+
           if (this._pointerState.weightStroke && (this.selectedBone || this.weightBrushMode === 'smooth')) {
-            if (this.applyWeightBrushStrokeAt(hit.mesh, hit.point, this.selectedBone, ctx?.root)) {
+            if (this.applyWeightBrushStrokeAt(hit.mesh, hit.point, this.selectedBone, ctx?.root, this._pointerState.weightStroke, pendingStart)) {
               this._pointerState.weightStroke.changed = true;
             }
           }
+        } else if (this._pointerState.weightStroke) {
+          this._pointerState.weightStroke.lastPoint = null;
+          this._pointerState.pendingStartPoint = null;
+          this._pointerState.pendingStartMesh = null;
         }
       }
     };
@@ -1657,6 +1762,7 @@ export class Rigger {
       const st = this._pointerState;
       this._pointerState = null;
       this.isPainting = false;
+      if (st.isTouch) this._pointerScreen = null;
 
       if (st.controlsPaused) {
         const ctrl = resolveControls();
@@ -1785,7 +1891,15 @@ export class Rigger {
       this.isPainting = false;
     };
 
+    const onPointerLeave = () => {
+      if (!this._pointerState) {
+        this.hover = null;
+        this._pointerScreen = null;
+      }
+    };
+
     domElement.addEventListener('pointerdown', onPointerDown);
+    domElement.addEventListener('pointerleave', onPointerLeave);
     if (typeof window !== 'undefined') {
       window.addEventListener('pointermove', onPointerMove);
       window.addEventListener('pointerup', endPointer);
@@ -1795,6 +1909,7 @@ export class Rigger {
 
     this._cleanup = () => {
       domElement.removeEventListener('pointerdown', onPointerDown);
+      domElement.removeEventListener('pointerleave', onPointerLeave);
       if (typeof window !== 'undefined') {
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', endPointer);

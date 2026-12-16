@@ -74,6 +74,21 @@ export function syncAllRanges(root = typeof document !== 'undefined' ? document 
 
 let _bound = false;
 
+export function isVerticalRangeInput(input, rect = null, isRot90 = false) {
+  if (!input || !input.classList?.contains?.('v-range')) return false;
+  const bar =
+    typeof input.closest === 'function'
+      ? input.closest('[data-mode-bar-id], [data-le-bar-orient]')
+      : null;
+  const barOrient = bar?.getAttribute?.('data-le-bar-orient');
+  if (barOrient === 'horizontal') return false;
+  if (barOrient === 'vertical') return true;
+  if (rect && rect.width > 0 && rect.height > 0) {
+    return isRot90 ? rect.width > rect.height : rect.height > rect.width;
+  }
+  return true;
+}
+
 export function bindRangeControls() {
   if (_bound || typeof document === 'undefined' || typeof window === 'undefined') return;
   _bound = true;
@@ -93,9 +108,9 @@ export function bindRangeControls() {
 
   const updateFromEvent = (input, e) => {
     const rect = input.getBoundingClientRect();
-    const isVertical = input.classList.contains('v-range');
     const isRot90 = isCssLandscape90();
-    const localLen = isVertical ? input.offsetHeight || 0 : input.offsetWidth || 0;
+    const isVertical = isVerticalRangeInput(input, rect, isRot90);
+    const localLen = input.offsetWidth || input.offsetHeight || 0;
     const ratio = computeRangeRatio(rect, e, { isVertical, isRot90, localLen });
     const nextVal = ratioToInputValue(input, ratio);
     const nextStr = String(nextVal);
@@ -110,10 +125,14 @@ export function bindRangeControls() {
     'pointerdown',
     (e) => {
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
-      const target = e.target;
+      const rawTarget = e.target;
+      const wrapInput = rawTarget?.classList?.contains?.('vslider-wrap')
+        ? rawTarget.querySelector?.('input[type="range"].v-range')
+        : null;
+      const target = wrapInput || rawTarget;
       if (!target || target.tagName !== 'INPUT' || target.type !== 'range' || target.disabled) return;
-      const isVertical = target.classList.contains('v-range');
-      if (!isVertical && !isCssLandscape90()) return;
+      const isVRange = target.classList.contains('v-range');
+      if (!isVRange && !isCssLandscape90()) return;
 
       e.preventDefault();
       try {

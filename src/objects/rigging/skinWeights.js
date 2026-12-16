@@ -708,11 +708,22 @@ export function pruneMeshSkinWeights(skMesh, { threshold = 0.02, bone = null, lo
   };
 }
 
+function evalWeightFalloff(t) {
+  if (t >= 1) return 0;
+  if (t <= 0) return 1;
+  const inner = 0.12;
+  if (t <= inner) return 1;
+  const u = (1 - t) / (1 - inner);
+  return u * u * u * (u * (u * 6 - 15) + 10);
+}
+
 /**
- * Pinta, rellena, suaviza o borra pesos de un hueso sobre los vértices dentro de un radio esférico alrededor de `hitPoint`.
+ * Pinta, rellena, suaviza o borra pesos de un hueso sobre los vértices dentro de un radio
+ * esférico o cápsula `[hitPoint -> segmentEnd]`.
  */
 export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.42, modeOrErase = false, options = {}) {
   if (!skMesh || !skMesh.geometry || !skMesh.skeleton || !hitPoint) return false;
+  if (!(radius > 1e-6)) return false;
   const mode = typeof modeOrErase === 'string'
     ? (modeOrErase === 'erase' || modeOrErase === 'smooth' || modeOrErase === 'fill' ? modeOrErase : 'paint')
     : (modeOrErase ? 'erase' : 'paint');
@@ -734,20 +745,47 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
   const vCount = posAttr.count;
   const si = siAttr.array;
   const sw = swAttr.array;
-  for (let i = 0; i < bones.length; i++) {
-    bones[i]?.updateWorldMatrix(true, false);
-  }
-  skMesh.skeleton.update();
 
-  if (!skMesh._world || skMesh._world.length < vCount * 3) {
-    skMesh._world = new Float32Array(vCount * 3);
+  let worldPos;
+  if (options.worldPos && options.worldPos.length >= vCount * 3) {
+    worldPos = options.worldPos;
+  } else {
+    for (let i = 0; i < bones.length; i++) {
+      bones[i]?.updateWorldMatrix(true, false);
+    }
+    skMesh.skeleton.update();
+    if (!skMesh._world || skMesh._world.length < vCount * 3) {
+      skMesh._world = new Float32Array(vCount * 3);
+    }
+    skMesh.computeSkinnedWorld(skMesh._world, vCount);
+    worldPos = skMesh._world;
   }
-  skMesh.computeSkinnedWorld(skMesh._world, vCount);
-  const worldPos = skMesh._world;
 
   const topo = prepareSculptGeometry(geo);
   const r2 = radius * radius;
-  const hx = hitPoint.x, hy = hitPoint.y, hz = hitPoint.z;
+  const ax = hitPoint.x, ay = hitPoint.y, az = hitPoint.z;
+  const segEnd = options.segmentEnd;
+  const hasSeg = Boolean(
+    segEnd &&
+    Number.isFinite(segEnd.x) &&
+    Number.isFinite(segEnd.y) &&
+    Number.isFinite(segEnd.z) &&
+    ((segEnd.x - ax) ** 2 + (segEnd.y - ay) ** 2 + (segEnd.z - az) ** 2) > 1e-10
+  );
+  const bx = hasSeg ? segEnd.x : ax;
+  const by = hasSeg ? segEnd.y : ay;
+  const bz = hasSeg ? segEnd.z : az;
+  const segMinX = (ax < bx ? ax : bx) - radius;
+  const segMaxX = (ax > bx ? ax : bx) + radius;
+  const segMinY = (ay < by ? ay : by) - radius;
+  const segMaxY = (ay > by ? ay : by) + radius;
+  const segMinZ = (az < bz ? az : bz) - radius;
+  const segMaxZ = (az > bz ? az : bz) + radius;
+
+  const strokeMask = options.strokeMask && options.strokeMask.length >= vCount ? options.strokeMask : null;
+  const startSi = strokeMask && options.startSi && options.startSi.length >= vCount * 4 ? options.startSi : null;
+  const startSw = strokeMask && options.startSw && options.startSw.length >= vCount * 4 ? options.startSw : null;
+
   let changed = false;
 
   if (mode === 'smooth') {
@@ -778,10 +816,11 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
     for (let w = 0; w < W; w++) {
       const rep = weldMembers[weldOffsets[w]];
       const o = rep * 3;
-      const dx = worldPos[o] - hx;
-      const dy = worldPos[o + 1] - hy;
-      const dz = worldPos[o + 2] - hz;
-      const d2 = dx * dx + dy * dy + dz * dz;
+      const wx = worldPos[o], wy = worldPos[o + 1], wz = worldPos[o + 2];
+      if (wx < segMinX || wx > segMaxX || wy < segMinY || wy > segMaxY || wz < segMinZ || wz > segMaxZ) continue;
+      const d2 = hasSeg
+        ? pointSegmentDistanceSq3D(wx, wy, wz, ax, ay, az, bx, by, bz)
+        : ((wx - ax) * (wx - ax) + (wy - ay) * (wy - ay) + (wz - az) * (wz - az));
       if (d2 >= r2) continue;
 
       const adjStart = adjOffsets[w];
@@ -790,7 +829,7 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
       if (deg <= 0) continue;
 
       const t = Math.sqrt(d2) / radius;
-      const falloff = (1 - t * t) * (1 - t * t);
+      const falloff = evalWeightFalloff(t);
       const alpha = clamp(strength * falloff, 0, 1);
       if (alpha <= 1e-5) continue;
 
@@ -934,6 +973,12 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
     const lockedWts = new Float32Array(4);
 
     const editVertex = (v, falloff) => {
+      if (strokeMask) {
+        const prevMask = strokeMask[v];
+        if (falloff <= prevMask + 1e-5) return false;
+        strokeMask[v] = falloff;
+      }
+
       const b4 = v * 4;
       let curW = 0;
       let sumOther = 0;
@@ -983,15 +1028,16 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
       const availableBudget = Math.max(0, 1 - lockedSum);
       if (availableBudget <= 1e-5) return false;
 
+      const baseW = startSi && startSw ? getBoneWeightForVertex(startSi, startSw, v, boneIndex) : curW;
       const amount = strength * falloff;
       let nextW;
       if (mode === 'erase') {
-        if (curW <= 1e-6) return false;
+        if (baseW <= 1e-6) return false;
         if (sumOther > 1e-5) {
-          nextW = Math.max(0, curW - amount);
+          nextW = Math.max(0, baseW - amount);
           if (nextW < 0.015) nextW = 0;
         } else if (fallbackBoneIndex >= 0) {
-          nextW = Math.max(0, curW - amount);
+          nextW = Math.max(0, baseW - amount);
           if (nextW < 0.015) nextW = 0;
           idxs[0] = fallbackBoneIndex;
           wts[0] = Math.max(0, availableBudget - nextW);
@@ -1003,7 +1049,7 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
       } else if (mode === 'fill') {
         const targetW = clamp(strength, 0, availableBudget);
         const blend = clamp(falloff, 0, 1);
-        nextW = clamp(curW + (targetW - curW) * blend, 0, availableBudget);
+        nextW = clamp(baseW + (targetW - baseW) * blend, 0, availableBudget);
         if (targetW <= 0.005 && nextW < 0.015) nextW = 0;
         if (nextW < availableBudget - 1e-5 && sumOther <= 1e-5) {
           if (fallbackBoneIndex >= 0) {
@@ -1016,7 +1062,7 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
           }
         }
       } else {
-        nextW = Math.min(availableBudget, curW + amount);
+        nextW = Math.min(availableBudget, baseW + amount);
         if (sumOther <= 1e-5) nextW = availableBudget;
       }
 
@@ -1088,13 +1134,15 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
       for (let w = 0; w < W; w++) {
         const rep = weldMembers[weldOffsets[w]];
         const o = rep * 3;
-        const dx = worldPos[o] - hx;
-        const dy = worldPos[o + 1] - hy;
-        const dz = worldPos[o + 2] - hz;
-        const d2 = dx * dx + dy * dy + dz * dz;
+        const wx = worldPos[o], wy = worldPos[o + 1], wz = worldPos[o + 2];
+        if (wx < segMinX || wx > segMaxX || wy < segMinY || wy > segMaxY || wz < segMinZ || wz > segMaxZ) continue;
+        const d2 = hasSeg
+          ? pointSegmentDistanceSq3D(wx, wy, wz, ax, ay, az, bx, by, bz)
+          : ((wx - ax) * (wx - ax) + (wy - ay) * (wy - ay) + (wz - az) * (wz - az));
         if (d2 >= r2) continue;
         const t = Math.sqrt(d2) / radius;
-        const falloff = (1 - t * t) * (1 - t * t);
+        const falloff = evalWeightFalloff(t);
+        if (falloff <= 1e-5) continue;
         const start = weldOffsets[w];
         const end = weldOffsets[w + 1];
         for (let k = start; k < end; k++) {
@@ -1104,13 +1152,15 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
     } else {
       for (let v = 0; v < vCount; v++) {
         const o = v * 3;
-        const dx = worldPos[o] - hx;
-        const dy = worldPos[o + 1] - hy;
-        const dz = worldPos[o + 2] - hz;
-        const d2 = dx * dx + dy * dy + dz * dz;
+        const wx = worldPos[o], wy = worldPos[o + 1], wz = worldPos[o + 2];
+        if (wx < segMinX || wx > segMaxX || wy < segMinY || wy > segMaxY || wz < segMinZ || wz > segMaxZ) continue;
+        const d2 = hasSeg
+          ? pointSegmentDistanceSq3D(wx, wy, wz, ax, ay, az, bx, by, bz)
+          : ((wx - ax) * (wx - ax) + (wy - ay) * (wy - ay) + (wz - az) * (wz - az));
         if (d2 >= r2) continue;
         const t = Math.sqrt(d2) / radius;
-        const falloff = (1 - t * t) * (1 - t * t);
+        const falloff = evalWeightFalloff(t);
+        if (falloff <= 1e-5) continue;
         if (editVertex(v, falloff)) changed = true;
       }
     }

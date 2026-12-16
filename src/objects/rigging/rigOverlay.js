@@ -141,6 +141,18 @@ function projectBrushLoop(c, camera, W, H, center, ux, uy, uz, vx, vy, vz, radiu
   return started;
 }
 
+function getWeightCursorColor(mode) {
+  return mode === 'erase'
+    ? 'rgba(248, 113, 113, 0.96)'
+    : mode === 'smooth'
+    ? 'rgba(56, 189, 248, 0.96)'
+    : mode === 'fill'
+    ? 'rgba(52, 211, 153, 0.96)'
+    : mode === 'eyedropper'
+    ? 'rgba(192, 132, 252, 0.96)'
+    : 'rgba(250, 204, 21, 0.96)';
+}
+
 export function drawBrushCircle2D(c, camera, W, H, center, normal, radius, modeOrErase = false, opts = {}) {
   let ax = 1, ay = 0, az = 0;
   if (Math.abs(normal.x) > 0.85) {
@@ -156,37 +168,29 @@ export function drawBrushCircle2D(c, camera, W, H, center, normal, radius, modeO
   const vz = normal.x * uy - normal.y * ux;
 
   const mode = typeof modeOrErase === 'string' ? modeOrErase : (modeOrErase ? 'erase' : 'paint');
-  const strokeCol = mode === 'erase'
-    ? 'rgba(248, 113, 113, 0.92)'
-    : mode === 'smooth'
-    ? 'rgba(56, 189, 248, 0.92)'
-    : mode === 'fill'
-    ? 'rgba(52, 211, 153, 0.92)'
-    : mode === 'eyedropper'
-    ? 'rgba(192, 132, 252, 0.92)'
-    : 'rgba(250, 204, 21, 0.92)';
+  const strokeCol = getWeightCursorColor(mode);
+  const isDashed = Boolean(opts.dashed || mode === 'erase' || mode === 'fill');
 
   c.save();
-  if (opts.dashed) c.setLineDash([5, 4]);
-  if (projectBrushLoop(c, camera, W, H, center, ux, uy, uz, vx, vy, vz, radius, 32)) {
+  if (isDashed) c.setLineDash([5, 4]);
+  if (projectBrushLoop(c, camera, W, H, center, ux, uy, uz, vx, vy, vz, radius, 40)) {
+    c.lineWidth = opts.dashed ? 2.6 : 3.4;
+    c.strokeStyle = 'rgba(8, 10, 16, 0.78)';
+    c.stroke();
+
     c.lineWidth = opts.dashed ? 1.5 : 2.0;
     c.strokeStyle = strokeCol;
     c.stroke();
-    if (!opts.dashed) {
-      c.lineWidth = 1.0;
-      c.strokeStyle = 'rgba(15, 17, 22, 0.65)';
-      c.stroke();
-    }
   }
 
   if (!opts.dashed && mode !== 'eyedropper') {
-    const strength = clamp(Number(opts.strength ?? 0.42), 0, 1);
-    const innerR = radius * clamp(0.18 + 0.55 * strength, 0.14, 0.88);
-    c.setLineDash([4, 4]);
-    if (projectBrushLoop(c, camera, W, H, center, ux, uy, uz, vx, vy, vz, innerR, 24)) {
+    const strength = clamp(Number(opts.strength ?? 0.2), 0, 1);
+    const innerR = radius * clamp(0.16 + 0.68 * strength, 0.14, 0.88);
+    c.setLineDash([]);
+    if (projectBrushLoop(c, camera, W, H, center, ux, uy, uz, vx, vy, vz, innerR, 30)) {
       c.lineWidth = 1.1;
-      c.globalAlpha = 0.65;
-      c.strokeStyle = strokeCol;
+      c.globalAlpha = 0.52;
+      c.strokeStyle = '#ffffff';
       c.stroke();
     }
   }
@@ -195,9 +199,14 @@ export function drawBrushCircle2D(c, camera, W, H, center, normal, radius, modeO
   projectPoint(center, camera, W, H, centerP);
   if (centerP.w > 0.01) {
     c.setLineDash([]);
-    c.globalAlpha = opts.dashed ? 0.65 : 0.95;
+    c.globalAlpha = opts.dashed ? 0.65 : 0.96;
     c.beginPath();
-    c.arc(centerP.x, centerP.y, opts.dashed ? 2.0 : 2.6, 0, Math.PI * 2);
+    c.arc(centerP.x, centerP.y, opts.dashed ? 2.6 : 3.4, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(8, 10, 16, 0.72)';
+    c.fill();
+
+    c.beginPath();
+    c.arc(centerP.x, centerP.y, opts.dashed ? 1.8 : 2.2, 0, Math.PI * 2);
     c.fillStyle = strokeCol;
     c.fill();
   }
@@ -433,6 +442,35 @@ export function drawRigOverlay(rigger, c, camera, W, H, bones = []) {
         strength: rigger.brushStrength,
         dashed: true,
       });
+    }
+  } else if (rigger.weightPaint && rigger._pointerScreen) {
+    const pt = rigger._pointerScreen;
+    if (Number.isFinite(pt.x) && Number.isFinite(pt.y) && pt.x >= 0 && pt.y >= 0 && pt.x <= W && pt.y <= H) {
+      const col = getWeightCursorColor(rigger.weightBrushMode);
+      const rPx = rigger.weightBrushMode === 'eyedropper'
+        ? 10
+        : Math.max(10, Math.min(64, rigger.brushSize * Math.min(W, H) * 0.08));
+      c.save();
+      c.setLineDash([4, 4]);
+      c.strokeStyle = 'rgba(8, 10, 16, 0.72)';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(pt.x, pt.y, rPx, 0, Math.PI * 2);
+      c.stroke();
+
+      c.strokeStyle = col;
+      c.lineWidth = 1.75;
+      c.globalAlpha = 0.85;
+      c.beginPath();
+      c.arc(pt.x, pt.y, rPx, 0, Math.PI * 2);
+      c.stroke();
+
+      c.setLineDash([]);
+      c.fillStyle = col;
+      c.beginPath();
+      c.arc(pt.x, pt.y, 2.3, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
     }
   }
   return true;

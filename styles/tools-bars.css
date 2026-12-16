@@ -69,8 +69,7 @@
 }
 
 #sculpt-brush-bar,
-#paint-brush-bar,
-#rig-weights-bar {
+#paint-brush-bar {
   max-height: calc(var(--app-vh) - 140px - var(--safe-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -78,8 +77,7 @@
 }
 
 #sculpt-brush-bar::-webkit-scrollbar,
-#paint-brush-bar::-webkit-scrollbar,
-#rig-weights-bar::-webkit-scrollbar {
+#paint-brush-bar::-webkit-scrollbar {
   display: none;
 }
 
@@ -1385,6 +1383,8 @@
   align-items: center;
   gap: 2px;
   width: 100%;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .vslider-title {
@@ -1416,6 +1416,8 @@
   justify-content: center;
   padding: 0;
   overflow: visible;
+  touch-action: none;
+  cursor: pointer;
 }
 
 .v-range {

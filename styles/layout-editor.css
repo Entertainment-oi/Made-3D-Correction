@@ -1310,13 +1310,13 @@ html body [data-mode-bar-id][data-le-bar-orient="horizontal"] {
   gap: 5px;
 }
 
-html body :is(#sculpt-brush-bar, #paint-brush-bar, #rig-tool-bar, #rig-ik-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] {
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #rig-tool-bar, #rig-ik-bar)[data-le-bar-orient="horizontal"] {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
 }
 
-html body :is(#edit-tool-bar, #sculpt-params-bar, #paint-params-bar)[data-le-bar-orient="horizontal"] {
+html body :is(#edit-tool-bar, #sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] {
   flex-wrap: wrap;
   overflow: visible;
 }
@@ -1334,20 +1334,22 @@ html body [data-mode-bar-id][data-le-bar-orient="horizontal"] .brush-btn.rig-rig
 
 html body [data-mode-bar-id][data-le-bar-orient="horizontal"] .vslider-group {
   width: auto;
-  min-width: calc(74px * var(--le-scale, 1) * var(--le-btn-len, 1));
-  padding: 2px 4px;
+  min-width: calc(92px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  padding: 3px 6px 2px;
   gap: 2px;
 }
 
 html body [data-mode-bar-id][data-le-bar-orient="horizontal"] .vslider-wrap {
-  width: calc(72px * var(--le-scale, 1) * var(--le-btn-len, 1));
-  height: calc(24px * var(--le-scale, 1));
+  width: calc(84px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  height: calc(28px * var(--le-scale, 1));
+  touch-action: none;
 }
 
 html body [data-mode-bar-id][data-le-bar-orient="horizontal"] .vslider-wrap .v-range {
-  width: calc(72px * var(--le-scale, 1) * var(--le-btn-len, 1));
-  height: calc(24px * var(--le-scale, 1));
+  width: calc(84px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  height: calc(28px * var(--le-scale, 1));
   transform: translate(-50%, -50%);
+  touch-action: none;
 }
 
 html body [data-mode-bar-id][data-le-bar-orient="vertical"] {
@@ -1362,7 +1364,7 @@ html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-b
   padding: 8px 4px;
 }
 
-html body :is(#sculpt-brush-bar, #paint-brush-bar, #rig-weights-bar)[data-le-bar-orient="vertical"] {
+html body :is(#sculpt-brush-bar, #paint-brush-bar)[data-le-bar-orient="vertical"] {
   overflow-y: auto;
   overflow-x: hidden;
 }
