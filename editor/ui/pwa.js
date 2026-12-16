@@ -899,7 +899,15 @@ export function initPWA({ onInstalled } = {}) {
     );
   };
 
-  if ('serviceWorker' in navigator) {
+  const isPreloadOrShellChild = (() => {
+    try {
+      const search = String(window.location?.search || '');
+      if (search.includes('made3d_preload=1')) return true;
+    } catch (_) {}
+    return isShellChildWindow(window);
+  })();
+
+  if ('serviceWorker' in navigator && !isPreloadOrShellChild) {
     const hadController = Boolean(navigator.serviceWorker.controller);
     let reloadedForController = false;
     let activeRegistration = null;

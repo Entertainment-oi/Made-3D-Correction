@@ -404,14 +404,43 @@ export function createBlankProjectSceneData(template = 'empty') {
   return serialized;
 }
 
-export async function renderThumbnailFromSceneData(sceneData, { width = 360, height = 202 } = {}) {
+export async function renderThumbnailFromSceneData(
+  sceneData,
+  { width = 360, height = 202, timeoutMs = 3000 } = {}
+) {
   if (!sceneData || typeof document === 'undefined') return null;
   let renderer = null;
-  try {
+  let timedOut = false;
+  let timer = null;
+
+  const disposeRenderer = () => {
+    const target = renderer;
+    renderer = null;
+    if (!target) return;
+    try {
+      target.backend?.gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+    } catch (_) { /* ignore */ }
+    try {
+      target.dispose?.();
+    } catch (_) { /* ignore */ }
+  };
+
+  const renderWork = async () => {
     const cv = document.createElement('canvas');
     cv.width = width;
     cv.height = height;
-    renderer = await Renderer.create({ canvas: cv, backend: 'webgl2', quality: 'medium', antialias: true });
+    const createdRenderer = await Renderer.create({
+      canvas: cv,
+      backend: 'webgl2',
+      quality: 'medium',
+      antialias: true,
+    });
+    if (timedOut) {
+      try { createdRenderer?.backend?.gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.(); } catch (_) {}
+      try { createdRenderer?.dispose?.(); } catch (_) {}
+      return null;
+    }
+    renderer = createdRenderer;
 
     const scene = new Scene();
     const rawBg = sceneData.stage?.bgColor || '#000000';
@@ -512,8 +541,11 @@ export async function renderThumbnailFromSceneData(sceneData, { width = 360, hei
           scene.environment = null;
         }
       },
-      setNeutralLightingMode: (on) => { renderer.neutralLighting = Boolean(on); },
+      setNeutralLightingMode: (on) => {
+        if (renderer) renderer.neutralLighting = Boolean(on);
+      },
     });
+    if (timedOut) return null;
 
     const cam = fakeViewport.camera || fakeViewport.perspCam;
     const vc = sceneData.viewportCamera || {};
@@ -527,16 +559,36 @@ export async function renderThumbnailFromSceneData(sceneData, { width = 360, hei
       includeGrid: false,
       opaque: true,
     });
-    if (!outCv) return null;
-    const webp = await canvasToDataUrlAsync(outCv, 'image/webp', 0.72);
-    return webp && webp.startsWith('data:image/webp') ? webp : await canvasToDataUrlAsync(outCv, 'image/jpeg', 0.76);
+    if (!outCv || timedOut) return null;
+    const webp = await canvasToDataUrlAsync(outCv, 'image/webp', 0.72, 1200);
+    if (webp && webp.startsWith('data:image/webp')) return webp;
+    if (timedOut) return null;
+    return await canvasToDataUrlAsync(outCv, 'image/jpeg', 0.76, 1200);
+  };
+
+  try {
+    const workPromise = renderWork().catch(() => null);
+    if (typeof setTimeout === 'function' && timeoutMs > 0) {
+      return await Promise.race([
+        workPromise,
+        new Promise((resolve) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            resolve(null);
+          }, timeoutMs);
+          timer?.unref?.();
+        }),
+      ]);
+    }
+    return await workPromise;
   } catch (_) {
     return null;
   } finally {
-    try {
-      renderer?.backend?.gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
-    } catch (_) { /* ignore */ }
-    try { renderer?.dispose(); } catch (_) { /* ignore */ }
+    if (timer && typeof clearTimeout === 'function') {
+      clearTimeout(timer);
+      timer = null;
+    }
+    disposeRenderer();
   }
 }
 

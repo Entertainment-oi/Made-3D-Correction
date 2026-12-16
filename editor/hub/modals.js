@@ -8,9 +8,16 @@ import {
 let _serializerPromise = null;
 function loadProjectSerializer() {
   if (!_serializerPromise) {
-    _serializerPromise = import('../projectSerializer.js').catch((err) => {
+    _serializerPromise = import('../projectSerializer.js').catch(async (firstErr) => {
       _serializerPromise = null;
-      throw err;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw firstErr;
+      }
+      await new Promise((r) => setTimeout(r, 120));
+      return import('../projectSerializer.js').catch((retryErr) => {
+        _serializerPromise = null;
+        throw retryErr || firstErr;
+      });
     });
   }
   return _serializerPromise;
@@ -28,6 +35,21 @@ import {
   buildCardMetaText,
 } from './state.js';
 import { refreshProjects } from './cards.js';
+
+function setNewProjectBtnBusy(busy) {
+  const btn = ui.btnConfirmNew || (typeof document !== 'undefined' ? document.getElementById('btn-confirm-new-project') : null);
+  if (!btn) return;
+  if (busy) {
+    if (!btn.dataset.idleLabel) {
+      btn.dataset.idleLabel = btn.textContent || 'Crear proyecto';
+    }
+    btn.disabled = true;
+    btn.textContent = 'Creando...';
+  } else {
+    btn.disabled = false;
+    btn.textContent = btn.dataset.idleLabel || 'Crear proyecto';
+  }
+}
 
 export function openNewProjectModal() {
   if (ui.newName) {
@@ -48,14 +70,17 @@ export function openNewProjectModal() {
       btn.classList.toggle('is-active', btn.dataset.template === 'cube');
     }
   }
+  setNewProjectBtnBusy(false);
+  void loadProjectSerializer().catch(() => null);
   openModal(ui.modalNew);
   setTimeout(() => ui.newName?.focus(), 30);
 }
 
 export async function handleCreateNewProject(e) {
-  e.preventDefault();
+  e?.preventDefault?.();
   if (state.busy) return;
   state.busy = true;
+  setNewProjectBtnBusy(true);
   try {
     const customName = ui.newName?.value.trim() || '';
     const openNow = ui.newOpenNow ? ui.newOpenNow.checked : true;
@@ -67,7 +92,7 @@ export async function handleCreateNewProject(e) {
     const sceneData = createBlankProjectSceneData(template);
     const objectCount = (sceneData.nodes || []).length;
     const clipCount = (sceneData.clips || []).length;
-    const thumbnail = await renderThumbnailFromSceneData(sceneData);
+    const thumbnail = await Promise.resolve(renderThumbnailFromSceneData(sceneData)).catch(() => null);
     const created = await createProject({
       name: customName,
       template,
@@ -79,8 +104,14 @@ export async function handleCreateNewProject(e) {
 
     closeAllModals();
     if (openNow) {
-      openProjectInStudio(created.id);
-      return;
+      try {
+        await openProjectInStudio(created.id);
+        return;
+      } catch (navErr) {
+        await refreshProjects().catch(() => null);
+        showToast(`Proyecto "${created.name}" creado, pero no se pudo abrir el estudio: ${navErr?.message || navErr}`, true);
+        return;
+      }
     }
 
     await refreshProjects();
@@ -88,6 +119,7 @@ export async function handleCreateNewProject(e) {
   } catch (err) {
     showToast(`No se pudo crear el proyecto: ${err?.message || err}`, true);
   } finally {
+    setNewProjectBtnBusy(false);
     state.busy = false;
   }
 }

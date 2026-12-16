@@ -717,15 +717,33 @@ if (!_preload) {
   });
 }
 
-if (await initEngine()) {
-  applyStudioPreferencesToUI(readStudioPreferences());
-  if (!_preload && !_layoutEditorMode) {
-    await ensureLazyPanel('animation');
+let engineReady = false;
+try {
+  engineReady = await initEngine();
+} catch (engineErr) {
+  console.error('[studio] Error inicializando motor gráfico:', engineErr);
+  engineReady = false;
+}
+
+if (engineReady) {
+  try {
+    applyStudioPreferencesToUI(readStudioPreferences());
+    if (!_preload && !_layoutEditorMode) {
+      await ensureLazyPanel('animation').catch(() => false);
+    }
+    bindUI();
+    bindAnimationUI();
+    bindMyThingsUI();
+    await initStudioProject({ preload: _preload });
+  } catch (bootErr) {
+    console.error('[studio] Error durante el arranque del estudio:', bootErr);
+    if (!_preload) {
+      try {
+        setStatus(`Aviso al iniciar el estudio: ${bootErr?.message || bootErr}`, true);
+      } catch (_) {}
+    }
   }
-  bindUI();
-  bindAnimationUI();
-  bindMyThingsUI();
-  await initStudioProject({ preload: _preload });
+
   if (_preload) {
     if (viewport.renderer && viewport.scene && viewport.camera) {
       try {
@@ -737,22 +755,32 @@ if (await initEngine()) {
       viewport.renderer?.dispose?.();
     } catch (_) {}
   } else {
-    if (_layoutEditorMode) {
-      await ensureAllModePanels();
-      initLayoutEditor();
-    } else {
-      syncSavedStudioLayout();
-      initRightDock();
-      syncAppModeUI(viewport.appMode || 'pose');
-      initShadingBar();
+    try {
+      if (_layoutEditorMode) {
+        await ensureAllModePanels().catch(() => []);
+        initLayoutEditor();
+      } else {
+        syncSavedStudioLayout();
+        initRightDock();
+        syncAppModeUI(viewport.appMode || 'pose');
+        initShadingBar();
+      }
+    } catch (layoutErr) {
+      console.error('[studio] Error preparando interfaz del estudio:', layoutErr);
     }
 
-    if (await settleFullscreenBeforeBoot()) {
-      if (viewport.gizmo) viewport.gizmo._rect = null;
-      resizeRenderer();
-    }
-    scheduler.start();
-    syncStudioInitialPrompts();
+    try {
+      if (await settleFullscreenBeforeBoot()) {
+        if (viewport.gizmo) viewport.gizmo._rect = null;
+        resizeRenderer();
+      }
+    } catch (_) {}
+    try {
+      scheduler.start();
+    } catch (_) {}
+    try {
+      syncStudioInitialPrompts();
+    } catch (_) {}
     let studioBootDone = false;
     let studioBootTimer = 0;
     const completeStudioBoot = () => {
@@ -771,11 +799,18 @@ if (await initEngine()) {
       studioBootTimer = setTimeout(completeStudioBoot, 140);
       studioBootTimer?.unref?.();
     }
+    if (typeof requestAnimationFrame !== 'function' && typeof setTimeout !== 'function') {
+      completeStudioBoot();
+    }
   }
 } else if (_preload) {
   notifyPreloadReady('studio', { engineOk: false });
 } else {
-  await settleFullscreenBeforeBoot();
-  syncStudioInitialPrompts();
+  try {
+    await settleFullscreenBeforeBoot();
+  } catch (_) {}
+  try {
+    syncStudioInitialPrompts();
+  } catch (_) {}
   finishPageBoot();
 }

@@ -97,7 +97,7 @@ export async function dataUrlToArrayBuffer(dataUrl) {
   return null;
 }
 
-export async function decodeAudioDataSafe(arrayBuffer) {
+export async function decodeAudioDataSafe(arrayBuffer, timeoutMs = 4000) {
   if (!arrayBuffer || !(arrayBuffer.byteLength > 0)) return null;
   const ctx = getAudioContext();
   if (!ctx || typeof ctx.decodeAudioData !== 'function') return null;
@@ -105,16 +105,29 @@ export async function decodeAudioDataSafe(arrayBuffer) {
     const copy = arrayBuffer.slice(0);
     const audioBuffer = await new Promise((resolve, reject) => {
       let settled = false;
+      let timer = null;
+      const cleanup = () => {
+        if (timer && typeof clearTimeout === 'function') {
+          clearTimeout(timer);
+          timer = null;
+        }
+      };
       const onOk = (buf) => {
         if (settled) return;
         settled = true;
+        cleanup();
         resolve(buf);
       };
       const onErr = (err) => {
         if (settled) return;
         settled = true;
+        cleanup();
         reject(err || new Error('Sin audio decodificable.'));
       };
+      if (typeof setTimeout === 'function' && timeoutMs > 0) {
+        timer = setTimeout(() => onErr(new Error('Tiempo agotado al decodificar audio.')), timeoutMs);
+        timer?.unref?.();
+      }
       const maybePromise = ctx.decodeAudioData(copy, onOk, onErr);
       if (maybePromise && typeof maybePromise.then === 'function') {
         maybePromise.then(onOk, onErr);

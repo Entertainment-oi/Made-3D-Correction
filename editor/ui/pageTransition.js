@@ -428,6 +428,7 @@ async function navigateShellHost(
         }
         window.removeEventListener('message', onReadyMessage);
         frame.removeEventListener?.('load', onFrameLoad);
+        frame.removeEventListener?.('error', onFrameError);
       };
 
       const done = () => {
@@ -452,8 +453,13 @@ async function navigateShellHost(
         loadGraceTimer = setTimeout(done, 2600);
       };
 
+      const onFrameError = () => {
+        done();
+      };
+
       window.addEventListener('message', onReadyMessage);
       frame.addEventListener?.('load', onFrameLoad);
+      frame.addEventListener?.('error', onFrameError);
       mainTimer = setTimeout(done, maxWait);
 
       frame.src = resolvedUrl;
@@ -537,6 +543,7 @@ export async function navigateWithPreload(
       };
       _navResetTimer = setTimeout(() => {
         resetNavigationState();
+        finishPageBoot({ immediate: true });
       }, 10000);
       try {
         hostWin?.postMessage(payload, window.location.origin);

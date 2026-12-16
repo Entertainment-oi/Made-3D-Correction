@@ -475,13 +475,18 @@
           if (!document.documentElement.classList.contains('is-booting')) return;
           var target = ev && ev.target;
           var isScriptErr = target && target.tagName === 'SCRIPT';
-          if (isScriptErr && tryAutoRecoverFromModuleFailure()) return;
+          var isPreloadErr = ev && ev.type === 'vite:preloadError';
+          if ((isScriptErr || isPreloadErr) && tryAutoRecoverFromModuleFailure()) {
+            if (isPreloadErr && typeof ev.preventDefault === 'function') ev.preventDefault();
+            return;
+          }
           showBootRecovery('No se pudieron cargar los proyectos correctamente.');
         }
 
         if (typeof window.addEventListener === 'function') {
           window.addEventListener('error', onBootFailure, true);
           window.addEventListener('unhandledrejection', onBootFailure);
+          window.addEventListener('vite:preloadError', onBootFailure);
         }
 
         if (typeof setTimeout === 'function') {

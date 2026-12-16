@@ -8,13 +8,49 @@ export function alignUp(val, align) {
   return Math.ceil(val / align) * align;
 }
 
+function withGpuTimeout(promise, timeoutMs, message) {
+  if (typeof setTimeout !== 'function' || !timeoutMs || timeoutMs <= 0) {
+    return promise;
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(message));
+    }, timeoutMs);
+    timer?.unref?.();
+    Promise.resolve(promise).then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 export async function createGPUContext(canvas, opts = {}) {
   if (typeof navigator === 'undefined' || !navigator.gpu) {
     throw new Error('Made3D: WebGPU no está disponible en este navegador.');
   }
-  const adapter = await navigator.gpu.requestAdapter({
-    powerPreference: opts.powerPreference || 'high-performance',
-  });
+  const timeoutMs = Number.isFinite(Number(opts.webgpuTimeoutMs))
+    ? Number(opts.webgpuTimeoutMs)
+    : 2500;
+  const adapter = await withGpuTimeout(
+    navigator.gpu.requestAdapter({
+      powerPreference: opts.powerPreference || 'high-performance',
+    }),
+    timeoutMs,
+    'Made3D: tiempo de espera agotado al solicitar el adaptador WebGPU.'
+  );
   if (!adapter) {
     throw new Error('Made3D: no se encontró un adaptador WebGPU compatible.');
   }
@@ -26,7 +62,11 @@ export async function createGPUContext(canvas, opts = {}) {
   ];
   const requiredFeatures = optionalFeatures.filter((f) => adapter.features.has(f));
 
-  const device = await adapter.requestDevice({ requiredFeatures });
+  const device = await withGpuTimeout(
+    adapter.requestDevice({ requiredFeatures }),
+    timeoutMs,
+    'Made3D: tiempo de espera agotado al inicializar el dispositivo WebGPU.'
+  );
   const context = canvas.getContext('webgpu');
   if (!context) {
     throw new Error('Made3D: no se pudo obtener el contexto WebGPU del canvas.');

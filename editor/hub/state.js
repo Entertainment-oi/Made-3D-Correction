@@ -35,10 +35,12 @@ export const ui = {
   templateGrid: document.getElementById('template-grid'),
   newOpenNow: document.getElementById('new-project-open-now'),
   newOpenNowLabel: document.getElementById('new-open-now-label'),
+  btnConfirmNew: document.getElementById('btn-confirm-new-project'),
 
   modalRename: document.getElementById('modal-rename-project'),
   formRename: document.getElementById('form-rename-project'),
   renameInput: document.getElementById('rename-project-input'),
+  btnConfirmRename: document.getElementById('btn-confirm-rename'),
 
   modalExport: document.getElementById('modal-export-project'),
   exportSubtitle: document.getElementById('export-project-subtitle'),
@@ -127,10 +129,10 @@ export function closeAllModals() {
 }
 
 export function openProjectInStudio(id) {
-  if (!id) return;
+  if (!id) return Promise.resolve();
   setActiveProjectId(id);
   const url = `./studio.html?project=${encodeURIComponent(String(id))}`;
-  void navigateWithPreload(url, {
+  return navigateWithPreload(url, {
     targetKind: 'studio',
     message: 'Abriendo estudio 3D...',
     preloadMessage: 'Verificando orientación y cargando escena...',

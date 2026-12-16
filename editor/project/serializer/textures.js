@@ -3,34 +3,57 @@ import { isInternalHelperNode } from './buffers.js';
 
 const _texDataUrlCache = new WeakMap();
 
-export function canvasToDataUrlAsync(cv, mime = 'image/png', quality) {
+export function canvasToDataUrlAsync(cv, mime = 'image/png', quality, timeoutMs = 1500) {
   return new Promise((resolve) => {
     if (!cv) {
       resolve(null);
       return;
     }
+    let settled = false;
+    let timer = null;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      if (timer && typeof clearTimeout === 'function') {
+        clearTimeout(timer);
+        timer = null;
+      }
+      resolve(val ?? null);
+    };
+    const fallbackSync = () => {
+      try {
+        finish(cv.toDataURL(mime, quality));
+      } catch (_) {
+        finish(null);
+      }
+    };
     if (typeof cv.toBlob === 'function' && typeof FileReader !== 'undefined') {
+      if (typeof setTimeout === 'function' && timeoutMs > 0) {
+        timer = setTimeout(fallbackSync, timeoutMs);
+        timer?.unref?.();
+      }
       try {
         cv.toBlob((blob) => {
+          if (settled) return;
           if (!blob) {
-            try { resolve(cv.toDataURL(mime, quality)); } catch (_) { resolve(null); }
+            fallbackSync();
             return;
           }
-          const reader = new FileReader();
-          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(blob);
+          try {
+            const reader = new FileReader();
+            reader.onload = () => finish(typeof reader.result === 'string' ? reader.result : null);
+            reader.onerror = () => fallbackSync();
+            reader.readAsDataURL(blob);
+          } catch (_) {
+            fallbackSync();
+          }
         }, mime, quality);
         return;
       } catch (_) {
         /* fallback sync */
       }
     }
-    try {
-      resolve(cv.toDataURL(mime, quality));
-    } catch (_) {
-      resolve(null);
-    }
+    fallbackSync();
   });
 }
 
@@ -213,16 +236,36 @@ export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport 
   }
 }
 
-export function loadImageAsync(dataUrl) {
+export function loadImageAsync(dataUrl, timeoutMs = 3000) {
   return new Promise((resolve) => {
     if (!dataUrl || typeof Image === 'undefined') {
       resolve(null);
       return;
     }
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    let settled = false;
+    let timer = null;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      img.onload = null;
+      img.onerror = null;
+      if (timer && typeof clearTimeout === 'function') {
+        clearTimeout(timer);
+        timer = null;
+      }
+      resolve(result);
+    };
+    if (typeof setTimeout === 'function' && timeoutMs > 0) {
+      timer = setTimeout(() => finish(null), timeoutMs);
+      timer?.unref?.();
+    }
+    img.onload = () => finish(img);
+    img.onerror = () => finish(null);
     img.src = dataUrl;
+    if (img.complete && img.naturalWidth > 0) {
+      finish(img);
+    }
   });
 }
 

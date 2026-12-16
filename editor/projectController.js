@@ -259,26 +259,34 @@ export async function initStudioProject({ preload = false } = {}) {
     projectState.currentProject = loaded;
     if (!preload) setActiveProjectId(loaded.id);
     if (loaded.sceneData) {
-      await restoreProjectSceneData(loaded.sceneData, {
-        viewport,
-        sceneStore,
-        lighting,
-        cameraView,
-        timeline,
-        dom,
-        clearUserObjects,
-        setCameraMeta,
-        markUserNode,
-        applyEnvironmentPreset,
-        setNeutralLightingMode,
-        syncSelectedUI,
-        syncShadowResolutionUI,
-        syncAnimationUI,
-        renderObjectList,
-        selectObject,
-        enterCameraView,
-        history,
-      });
+      try {
+        await restoreProjectSceneData(loaded.sceneData, {
+          viewport,
+          sceneStore,
+          lighting,
+          cameraView,
+          timeline,
+          dom,
+          clearUserObjects,
+          setCameraMeta,
+          markUserNode,
+          applyEnvironmentPreset,
+          setNeutralLightingMode,
+          syncSelectedUI,
+          syncShadowResolutionUI,
+          syncAnimationUI,
+          renderObjectList,
+          selectObject,
+          enterCameraView,
+          history,
+        });
+      } catch (restoreErr) {
+        console.error('[projectController] Error restaurando proyecto guardado:', restoreErr);
+        initDefaultScene();
+        if (!preload) {
+          setStatus('No se pudo restaurar la escena completa; se cargó una escena segura.', true);
+        }
+      }
     } else {
       initDefaultScene();
     }
@@ -300,15 +308,22 @@ export async function initStudioProject({ preload = false } = {}) {
   } else {
     initDefaultScene();
     if (!preload) {
-      const created = await saveCurrentProject({ silent: true, asNew: true });
-      if (created) {
-        try {
-          const createdUrl = `${window.location.pathname}?project=${encodeURIComponent(created.id)}`;
-          window.history.replaceState(null, '', createdUrl);
-          syncShellHistoryUrl(createdUrl);
-        } catch (_) {
-          /* ignore */
+      try {
+        const created = await saveCurrentProject({ silent: true, asNew: true, fast: true });
+        if (created) {
+          try {
+            const createdUrl = `${window.location.pathname}?project=${encodeURIComponent(created.id)}`;
+            window.history.replaceState(null, '', createdUrl);
+            syncShellHistoryUrl(createdUrl);
+          } catch (_) {
+            /* ignore */
+          }
+          requestAnimationFrame(() => {
+            void saveCurrentProject({ silent: true });
+          });
         }
+      } catch (createErr) {
+        console.error('[projectController] No se pudo crear proyecto inicial en segundo plano:', createErr);
       }
     }
   }

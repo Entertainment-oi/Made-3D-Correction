@@ -1050,7 +1050,7 @@ export async function restoreProjectSceneData(sceneData, {
     timeline.currentTime = tlState.currentTime || 0;
     sceneStore.animations = timeline.getAllClips();
     if (mediaRestores.length) {
-      await Promise.all(
+      await Promise.allSettled(
         mediaRestores.map((n) =>
           n.userData?.audioMedia
             ? restoreAudioMediaRuntime(n, viewport.scene)
@@ -1062,7 +1062,7 @@ export async function restoreProjectSceneData(sceneData, {
       timeline.evaluateAt(timeline.currentTime, sceneStore.userObjects, viewport.scene);
     }
   } else if (mediaRestores.length) {
-    await Promise.all(
+    await Promise.allSettled(
       mediaRestores.map((n) =>
         n.userData?.audioMedia ? restoreAudioMediaRuntime(n, viewport.scene) : restoreMediaNodeRuntime(n, 0)
       )

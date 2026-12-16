@@ -233,6 +233,9 @@ export class Renderer {
   static async create(opts = {}) {
     const pref = (opts.backend || 'auto').toLowerCase();
     const renderer = new Renderer({ ...opts, _deferBackend: true });
+    const webgpuTimeoutMs = Number.isFinite(Number(opts.webgpuTimeoutMs))
+      ? Number(opts.webgpuTimeoutMs)
+      : 2800;
 
     const tryWebGPU = async () => {
       if (typeof navigator === 'undefined' || !navigator.gpu) {
@@ -242,13 +245,45 @@ export class Renderer {
       return GPUBackend.create(renderer, opts);
     };
 
+    const tryWebGPUWithTimeout = () => {
+      if (typeof setTimeout !== 'function' || webgpuTimeoutMs <= 0) {
+        return tryWebGPU();
+      }
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(new Error('Made3D: tiempo de espera agotado al iniciar WebGPU.'));
+        }, webgpuTimeoutMs);
+        timer?.unref?.();
+        tryWebGPU().then(
+          (backend) => {
+            if (settled) {
+              try { backend?.dispose?.(); } catch (_) {}
+              return;
+            }
+            settled = true;
+            clearTimeout(timer);
+            resolve(backend);
+          },
+          (err) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            reject(err);
+          }
+        );
+      });
+    };
+
     if (pref === 'webgpu') {
       renderer.backend = await tryWebGPU();
     } else if (pref === 'webgl2') {
       renderer.backend = new GL2Backend(renderer, opts);
     } else {
       try {
-        renderer.backend = await tryWebGPU();
+        renderer.backend = await tryWebGPUWithTimeout();
       } catch (gpuErr) {
         try {
           renderer.backend = new GL2Backend(renderer, opts);

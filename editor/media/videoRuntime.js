@@ -486,36 +486,93 @@ export function readFileAsDataUrl(file) {
   });
 }
 
-export function loadImageElement(src) {
+export function loadImageElement(src, timeoutMs = 4000) {
   return new Promise((resolve, reject) => {
+    if (!src || typeof Image === 'undefined') {
+      reject(new Error('Imagen no disponible.'));
+      return;
+    }
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('No se pudo decodificar la imagen.'));
+    let settled = false;
+    let timer = null;
+    const cleanup = () => {
+      img.onload = null;
+      img.onerror = null;
+      if (timer && typeof clearTimeout === 'function') {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    const finishOk = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(img);
+    };
+    const finishErr = (msg) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(msg));
+    };
+    if (typeof setTimeout === 'function' && timeoutMs > 0) {
+      timer = setTimeout(() => finishErr('Tiempo de espera agotado al decodificar la imagen.'), timeoutMs);
+      timer?.unref?.();
+    }
+    img.onload = finishOk;
+    img.onerror = () => finishErr('No se pudo decodificar la imagen.');
     img.src = src;
+    if (img.complete && img.naturalWidth > 0) {
+      finishOk();
+    }
   });
 }
 
-export function loadVideoElement(src) {
+export function loadVideoElement(src, timeoutMs = 4500) {
   return new Promise((resolve, reject) => {
+    if (!src || typeof document === 'undefined') {
+      reject(new Error('Video no disponible.'));
+      return;
+    }
     const video = document.createElement('video');
     attachRuntimeToVideoElement(video);
+    let settled = false;
+    let timer = null;
     const cleanup = () => {
       video.removeEventListener('loadeddata', onReady);
       video.removeEventListener('error', onErr);
+      if (timer && typeof clearTimeout === 'function') {
+        clearTimeout(timer);
+        timer = null;
+      }
     };
     const onReady = () => {
+      if (settled) return;
+      settled = true;
       cleanup();
       resolve(video);
     };
-    const onErr = () => {
+    const onErr = (msg = 'No se pudo cargar o decodificar el video.') => {
+      if (settled) return;
+      settled = true;
       cleanup();
-      reject(new Error('No se pudo cargar o decodificar el video.'));
+      reject(new Error(typeof msg === 'string' ? msg : 'No se pudo cargar o decodificar el video.'));
     };
+    if (typeof setTimeout === 'function' && timeoutMs > 0) {
+      timer = setTimeout(() => {
+        if (video.readyState >= 1) onReady();
+        else onErr('Tiempo de espera agotado al cargar el video.');
+      }, timeoutMs);
+      timer?.unref?.();
+    }
     video.addEventListener('loadeddata', onReady, { once: true });
     video.addEventListener('error', onErr, { once: true });
     video.src = src;
     try { video.load(); } catch {}
+    if (video.readyState >= 2) {
+      onReady();
+    }
   });
 }
 

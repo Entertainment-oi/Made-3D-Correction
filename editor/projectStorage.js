@@ -173,65 +173,85 @@ export function formatRelativeTime(timestamp) {
   }
 }
 
-export async function listProjects() {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let timer = null;
-    const finishOk = (rows) => {
-      if (settled) return;
-      settled = true;
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
-      resolve(rows);
-    };
-    const finishErr = (err) => {
-      if (settled) return;
-      settled = true;
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
-      reject(err);
-    };
-    if (typeof setTimeout === 'function') {
-      timer = setTimeout(() => {
-        finishErr(new Error('Tiempo de espera agotado leyendo los proyectos.'));
-      }, IDB_TX_TIMEOUT_MS);
-      timer?.unref?.();
-    }
+async function runIdbTransaction(mode, errorMsg, executor, timeoutMs = IDB_TX_TIMEOUT_MS) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const db = await openDatabase();
     try {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      tx.onerror = () => finishErr(tx.error || new Error('Error listando proyectos.'));
-      tx.onabort = () => finishErr(tx.error || new Error('Transacción cancelada listando proyectos.'));
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.getAll();
-      req.onsuccess = () => {
-        const rows = (Array.isArray(req.result) ? req.result : []).filter(
-          (row) => String(row?.editorType || '').trim().toLowerCase() !== 'boxel'
-        );
-        rows.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-        finishOk(rows);
-      };
-      req.onerror = () => finishErr(req.error || new Error('Error listando proyectos.'));
+      return await new Promise((resolve, reject) => {
+        let settled = false;
+        let timer = null;
+        const cleanup = () => {
+          if (timer && typeof clearTimeout === 'function') {
+            clearTimeout(timer);
+            timer = null;
+          }
+        };
+        const finishOk = (val) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve(val);
+        };
+        const finishErr = (err) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(err);
+        };
+        if (typeof setTimeout === 'function' && timeoutMs > 0) {
+          timer = setTimeout(() => {
+            finishErr(new Error(`Tiempo de espera agotado: ${errorMsg}`));
+          }, timeoutMs);
+          timer?.unref?.();
+        }
+        try {
+          const tx = db.transaction(STORE_NAME, mode);
+          tx.onerror = () => finishErr(tx.error || new Error(errorMsg));
+          tx.onabort = () => finishErr(tx.error || new Error(errorMsg));
+          const store = tx.objectStore(STORE_NAME);
+          executor(store, tx, finishOk, finishErr);
+        } catch (err) {
+          _dbPromise = null;
+          finishErr(err || new Error(errorMsg));
+        }
+      });
     } catch (err) {
-      _dbPromise = null;
-      finishErr(err || new Error('Error listando proyectos.'));
+      lastErr = err;
+      const msg = String(err?.message || err || '');
+      const isClosing =
+        err?.name === 'InvalidStateError' ||
+        /closing|closed|not open|transaction/i.test(msg);
+      if (attempt === 0 && isClosing) {
+        _dbPromise = null;
+        continue;
+      }
+      throw err;
     }
+  }
+  throw lastErr || new Error(errorMsg);
+}
+
+export async function listProjects() {
+  return runIdbTransaction('readonly', 'Error listando proyectos.', (store, _tx, finishOk, finishErr) => {
+    const req = store.getAll();
+    req.onsuccess = () => {
+      const rows = (Array.isArray(req.result) ? req.result : []).filter(
+        (row) => String(row?.editorType || '').trim().toLowerCase() !== 'boxel'
+      );
+      rows.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      finishOk(rows);
+    };
+    req.onerror = () => finishErr(req.error || new Error('Error listando proyectos.'));
   });
 }
 
 export async function getProject(id) {
   if (!id) return null;
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const store = tx.objectStore(STORE_NAME);
+  return runIdbTransaction('readonly', 'Error leyendo el proyecto.', (store, _tx, finishOk, finishErr) => {
     const req = store.get(id);
-    req.onsuccess = () => resolve(req.result || null);
-    req.onerror = () => reject(req.error || new Error('Error leyendo el proyecto.'));
+    req.onsuccess = () => finishOk(req.result || null);
+    req.onerror = () => finishErr(req.error || new Error('Error leyendo el proyecto.'));
   });
 }
 
@@ -242,7 +262,6 @@ export async function saveProject(
   if (!record || !record.id) {
     throw new Error('El proyecto necesita un identificador válido.');
   }
-  const db = await openDatabase();
   const now = Date.now();
   const clean = {
     id: String(record.id),
@@ -258,13 +277,16 @@ export async function saveProject(
   };
   clean.sizeBytes = estimateProjectBytes(clean);
 
-  const saved = await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    const req = store.put(clean);
-    req.onsuccess = () => resolve(clean);
-    req.onerror = () => reject(req.error || new Error('No se pudo guardar el proyecto.'));
-  });
+  const saved = await runIdbTransaction(
+    'readwrite',
+    'No se pudo guardar el proyecto.',
+    (store, _tx, finishOk, finishErr) => {
+      const req = store.put(clean);
+      req.onsuccess = () => finishOk(clean);
+      req.onerror = () => finishErr(req.error || new Error('No se pudo guardar el proyecto.'));
+    },
+    8000
+  );
 
   if (!skipDeviceSync) {
     const syncPromise = syncProjectToDeviceFolder(saved, { requestPermission: requestFolderPermission });
@@ -344,19 +366,20 @@ export async function duplicateProject(id) {
 
 export async function deleteProject(id) {
   if (!id) return false;
-  const db = await openDatabase();
-  const deleted = await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    const req = store.delete(id);
-    req.onsuccess = () => {
-      if (getActiveProjectId() === id) {
-        setActiveProjectId('');
-      }
-      resolve(true);
-    };
-    req.onerror = () => reject(req.error || new Error('No se pudo eliminar el proyecto.'));
-  });
+  const deleted = await runIdbTransaction(
+    'readwrite',
+    'No se pudo eliminar el proyecto.',
+    (store, _tx, finishOk, finishErr) => {
+      const req = store.delete(id);
+      req.onsuccess = () => {
+        if (getActiveProjectId() === id) {
+          setActiveProjectId('');
+        }
+        finishOk(true);
+      };
+      req.onerror = () => finishErr(req.error || new Error('No se pudo eliminar el proyecto.'));
+    }
+  );
   if (deleted) {
     void removeProjectFromDeviceFolder(id);
   }
@@ -365,13 +388,10 @@ export async function deleteProject(id) {
 
 export async function clearAllProjects({ clearDeviceFolder = true } = {}) {
   const existing = await listProjects().catch(() => []);
-  const db = await openDatabase();
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
+  await runIdbTransaction('readwrite', 'No se pudieron borrar los proyectos.', (store, _tx, finishOk, finishErr) => {
     const req = store.clear();
-    req.onsuccess = () => resolve(true);
-    req.onerror = () => reject(req.error || new Error('No se pudieron borrar los proyectos.'));
+    req.onsuccess = () => finishOk(true);
+    req.onerror = () => finishErr(req.error || new Error('No se pudieron borrar los proyectos.'));
   });
   setActiveProjectId('');
 
