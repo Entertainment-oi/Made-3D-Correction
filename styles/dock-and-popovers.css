@@ -1634,6 +1634,10 @@ input[type="range"]:disabled {
 }
 
 .mything-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1718,10 +1722,24 @@ input[type="range"]:disabled {
 }
 
 .mything-actions .action-btn {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 26px;
   padding: 3px 6px;
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mything-actions {
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.mything-card .object-rename-input {
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .mything-icon-btn {

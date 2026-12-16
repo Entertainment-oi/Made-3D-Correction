@@ -855,57 +855,57 @@ html.is-layout-editor #btn-right-dock-edge {
 #tl-tabs button { height: 24px; min-width: 76px; }
 #anim-tl-filters::after { content: ''; position: absolute; top: 100%; height: 64px; width: 1px; }
 
-/* Compactar cabecera y pestañas cuando el usuario baja la línea de tiempo.
+/* Cabecera de herramientas SIEMPRE compacta: no cambia con el tamaño de la línea de tiempo.
    Límite mínimo: asa (8) + cabecera (22) + regla con los números (24) + asomo de keyframes (14). */
 .anim-timeline.is-tl-compact {
   min-height: 70px;
 }
 
-.anim-timeline.is-tl-compact .anim-tl-resize {
+html body #anim-timeline .anim-tl-resize {
   height: 8px;
 }
 
-.anim-timeline.is-tl-compact .anim-tl-grip {
+html body #anim-timeline .anim-tl-grip {
   height: 3px;
   width: 34px;
 }
 
-.anim-timeline.is-tl-compact .anim-tl-header {
+html body #anim-timeline .anim-tl-header {
   height: 22px;
   box-sizing: border-box;
   padding: 0 8px;
   gap: 4px;
 }
 
-.anim-timeline.is-tl-compact .anim-tl-controls {
+html body #anim-timeline .anim-tl-controls {
   gap: 1px;
 }
 
-.anim-timeline.is-tl-compact .tl-icon-btn {
-  width: 20px;
-  height: 20px;
+html body #anim-timeline .tl-icon-btn {
+  width: calc(20px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  height: calc(20px * var(--le-scale, 1));
   border-radius: 6px;
 }
 
-.anim-timeline.is-tl-compact .tl-icon-btn svg {
+html body #anim-timeline .tl-icon-btn svg {
   width: 13px;
   height: 13px;
 }
 
-.anim-timeline.is-tl-compact .anim-tl-right {
+html body #anim-timeline .anim-tl-right {
   gap: 4px;
 }
 
-.anim-timeline.is-tl-compact .anim-tl-clip-label {
+html body #anim-timeline .anim-tl-clip-label {
   font-size: 10px;
   max-width: 110px;
 }
 
-.anim-timeline.is-tl-compact .anim-video-tools {
+html body #anim-timeline .anim-video-tools {
   gap: 2px;
 }
 
-.anim-timeline.is-tl-compact .anim-video-tools .mini-btn {
+html body #anim-timeline .anim-video-tools .mini-btn {
   height: 18px;
   min-height: 0;
   padding: 0 6px;
