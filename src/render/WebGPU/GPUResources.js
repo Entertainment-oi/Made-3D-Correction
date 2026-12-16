@@ -608,21 +608,58 @@ export class GPUResources {
     const version = g.index ? g.index.version : pos.version;
     if (w.version !== version || w.indexAttr !== g.index || w.posAttr !== pos) {
       const tris = Math.floor((idx ? idx.length : pos.count) / 3);
-      const lines = new Uint32Array(Math.max(2, tris * 6));
-      if (idx) {
-        for (let t = 0; t < tris; t++) {
-          const i = t * 3, o = t * 6;
-          lines[o] = idx[i]; lines[o + 1] = idx[i + 1];
-          lines[o + 2] = idx[i + 1]; lines[o + 3] = idx[i + 2];
-          lines[o + 4] = idx[i + 2]; lines[o + 5] = idx[i];
+      let edgeCount = 0;
+      let lines;
+      if (tris > 0) {
+        const cap = tris * 3;
+        let mask = 16;
+        while (mask < cap * 2) mask <<= 1;
+        mask -= 1;
+        const buckets = new Int32Array(mask + 1);
+        buckets.fill(-1);
+        const edgeA = new Uint32Array(cap);
+        const edgeB = new Uint32Array(cap);
+        const addEdge = (u, v) => {
+          if (u === v) return;
+          const lo = u < v ? u : v;
+          const hi = u < v ? v : u;
+          let h = ((lo * 73856093) ^ (hi * 19349663)) & mask;
+          while (true) {
+            const ei = buckets[h];
+            if (ei === -1) {
+              buckets[h] = edgeCount;
+              edgeA[edgeCount] = lo;
+              edgeB[edgeCount] = hi;
+              edgeCount++;
+              return;
+            }
+            if (edgeA[ei] === lo && edgeB[ei] === hi) return;
+            h = (h + 1) & mask;
+          }
+        };
+        if (idx) {
+          for (let t = 0; t < tris; t++) {
+            const i = t * 3;
+            const a = idx[i], b = idx[i + 1], c = idx[i + 2];
+            addEdge(a, b);
+            addEdge(b, c);
+            addEdge(c, a);
+          }
+        } else {
+          for (let t = 0; t < tris; t++) {
+            const i = t * 3;
+            addEdge(i, i + 1);
+            addEdge(i + 1, i + 2);
+            addEdge(i + 2, i);
+          }
+        }
+        lines = new Uint32Array(Math.max(2, edgeCount * 2));
+        for (let e = 0; e < edgeCount; e++) {
+          lines[e * 2] = edgeA[e];
+          lines[e * 2 + 1] = edgeB[e];
         }
       } else {
-        for (let t = 0; t < tris; t++) {
-          const i = t * 3, o = t * 6;
-          lines[o] = i; lines[o + 1] = i + 1;
-          lines[o + 2] = i + 1; lines[o + 3] = i + 2;
-          lines[o + 4] = i + 2; lines[o + 5] = i;
-        }
+        lines = new Uint32Array(2);
       }
       if (!w.buf || w.byteSize < lines.byteLength) {
         if (w.buf) w.buf.destroy();
@@ -633,7 +670,7 @@ export class GPUResources {
         w.byteSize = Math.max(8, lines.byteLength);
       }
       this.device.queue.writeBuffer(w.buf, 0, lines);
-      w.count = tris * 6;
+      w.count = edgeCount * 2;
       w.version = version;
       w.indexAttr = g.index;
       w.posAttr = pos;

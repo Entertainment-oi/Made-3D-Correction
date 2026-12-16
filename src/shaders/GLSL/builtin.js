@@ -35,6 +35,30 @@ uniform float uFogFar;
 uniform float uFogDensity;
 #endif
 void main() {
+  #ifdef USE_WIREFRAME
+  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(uColor), 0.22);
+  fragColor = vec4(m3dOutput(wCol), 0.82);
+  return;
+  #elif defined(USE_SOLID)
+  vec3 dp1s = dFdx(vWorldPos);
+  vec3 dp2s = dFdy(vWorldPos);
+  vec3 nsRaw = cross(dp1s, dp2s);
+  float nsl = dot(nsRaw, nsRaw);
+  vec3 ns = nsl > 1e-12 ? nsRaw * inversesqrt(nsl) : vec3(0.0, 1.0, 0.0);
+  vec3 vds = uCameraPos - vWorldPos;
+  float vls = dot(vds, vds);
+  vec3 vDir = vls > 1e-10 ? vds * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
+  if (dot(ns, vDir) < 0.0) ns = -ns;
+  vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
+  vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
+  float key = max(dot(ns, keyDir), 0.0);
+  float rim = max(dot(ns, rimDir), 0.0);
+  float hemi = ns.y * 0.5 + 0.5;
+  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
+  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim);
+  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  return;
+  #else
   vec4 c = vec4(m3dInput(uColor), uOpacity);
   #ifdef USE_MAP
   c *= texture(uMap, vUv);
@@ -65,6 +89,7 @@ void main() {
   float outAlpha = c.a;
   #endif
   fragColor = vec4(m3dOutput(outc), outAlpha);
+  #endif
 }`;
 
 export const STANDARD_VERT = `
@@ -304,6 +329,30 @@ float pointShadowAt(vec3 wp, float ndl, vec3 lightPos) {
 #endif
 
 void main() {
+  #ifdef USE_WIREFRAME
+  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(uColor), 0.22);
+  fragColor = vec4(m3dOutput(wCol), 0.82);
+  return;
+  #elif defined(USE_SOLID)
+  float nls = dot(vNormal, vNormal);
+  vec3 ns = nls > 1e-10 ? vNormal * inversesqrt(nls) : vec3(0.0, 1.0, 0.0);
+  bool m3dFrontS = (vModelSign >= 0.0) ? gl_FrontFacing : !gl_FrontFacing;
+  if (!m3dFrontS) ns = -ns;
+  vec3 vds = uCameraPos - vWorldPos;
+  float vls = dot(vds, vds);
+  vec3 vDir = vls > 1e-10 ? vds * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
+  vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
+  vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
+  float key = max(dot(ns, keyDir), 0.0);
+  float rim = max(dot(ns, rimDir), 0.0);
+  float hemi = ns.y * 0.5 + 0.5;
+  vec3 hs = normalize(keyDir + vDir);
+  float specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
+  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3(specS);
+  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  return;
+  #else
   vec4 base = vec4(m3dInput(uColor), uOpacity);
   #ifdef USE_MAP
   base *= texture(uMap, vUv);
@@ -641,6 +690,7 @@ void main() {
   float outAlpha = base.a;
   #endif
   fragColor = vec4(m3dOutput(outc), outAlpha);
+  #endif
 }`;
 
 // Programa de profundidad del paso de sombras: solo escribe la profundidad.

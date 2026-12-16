@@ -2,6 +2,7 @@ import { Mat4 } from '../math/Mat4.js';
 import { Vec3 } from '../math/Vec3.js';
 import { Frustum } from './Frustum.js';
 import { Texture } from '../textures/Texture.js';
+import { createProceduralEnvironment } from '../textures/EnvironmentLoader.js';
 import { PerspectiveCamera } from '../cameras/Camera.js';
 import { RenderTarget } from './RenderTarget.js';
 import { GL2Backend } from './WebGL2/GL2Backend.js';
@@ -213,6 +214,9 @@ export class Renderer {
     this.shadowsEnabled = opts.shadowsEnabled !== undefined ? Boolean(opts.shadowsEnabled) : true;
     this.detailMapsEnabled = opts.detailMapsEnabled !== undefined ? Boolean(opts.detailMapsEnabled) : true;
     this._detailMapsOn = this.detailMapsEnabled;
+    this.shadingMode = opts.shadingMode || null;
+    this._shadingMode = null;
+    this._studioEnv = null;
     this.backend = null;
 
     if (!opts._deferBackend) {
@@ -477,13 +481,19 @@ export class Renderer {
 
   render(scene, camera, opts = {}) {
     if (this.isContextLost()) return;
+    const shadingMode = opts.shadingMode !== undefined ? opts.shadingMode : (this.shadingMode || null);
+    this._shadingMode = shadingMode;
+    const isWireframeShading = shadingMode === 'wireframe';
+    const isSolidShading = shadingMode === 'solid';
+    const isMaterialPreview = shadingMode === 'material';
+    const isRenderedShading = shadingMode === 'rendered';
     if (!opts._reflectionPass) {
       scene.updateMatrixWorld();
       if (!opts.preserveCameraMatrices) {
         if (!camera.parent) camera.updateMatrixWorld();
         camera.updateViewMatrix();
       }
-      if (!this._renderingReflection && opts.renderReflections !== false) {
+      if (!this._renderingReflection && opts.renderReflections !== false && !isWireframeShading && !isSolidShading) {
         this._renderMirrorReflections(scene, camera, opts);
       }
     } else {
@@ -493,6 +503,7 @@ export class Renderer {
         camera.updateViewMatrix();
       }
     }
+    this._shadingMode = shadingMode;
 
     const info = this.info;
     if (!opts.skipAdapt && !opts._reflectionPass) this._adapt();
@@ -532,7 +543,31 @@ export class Renderer {
     this._shadowLightIndex = -1;
     this._shadowLight = null;
     this._collect(scene);
-    if (this.neutralLighting) {
+    if (isWireframeShading || isSolidShading) {
+      g.uAmbient[0] = g.uAmbient[1] = g.uAmbient[2] = 0;
+      g.uDirCount = 0;
+      g.uPointCount = 0;
+      g.uSpotCount = 0;
+      this._nDir = 0;
+      this._nPoint = 0;
+      this._nSpot = 0;
+      this._shadowLightIndex = -1;
+      this._shadowLight = null;
+    } else if (isMaterialPreview) {
+      g.uDirCount = 2;
+      g.uDirDir[0] = -0.49; g.uDirDir[1] = -0.69; g.uDirDir[2] = -0.53;
+      g.uDirColor[0] = 1.12; g.uDirColor[1] = 1.09; g.uDirColor[2] = 1.04;
+      g.uDirDir[3] = 0.68; g.uDirDir[4] = 0.28; g.uDirDir[5] = -0.68;
+      g.uDirColor[3] = 0.42; g.uDirColor[4] = 0.48; g.uDirColor[5] = 0.58;
+      g.uAmbient[0] = 0.16; g.uAmbient[1] = 0.17; g.uAmbient[2] = 0.19;
+      g.uPointCount = 0;
+      g.uSpotCount = 0;
+      this._nDir = 2;
+      this._nPoint = 0;
+      this._nSpot = 0;
+      this._shadowLightIndex = -1;
+      this._shadowLight = null;
+    } else if (this.neutralLighting) {
       g.uAmbient[0] = g.uAmbient[1] = g.uAmbient[2] = 1;
       g.uDirCount = 0;
       g.uPointCount = 0;
@@ -548,14 +583,14 @@ export class Renderer {
       g.uSpotCount = this._nSpot;
     }
 
-    const skyOn = scene.backgroundMode === 'sky';
+    const skyOn = !isWireframeShading && !isSolidShading && !isMaterialPreview && scene.backgroundMode === 'sky';
     const skyEnv = skyOn ? (scene.environment || null) : null;
     const skyPreset = skyEnv?.userData?.ibl?.preset || scene.environmentPreset || 'none';
     this._skyOn = skyOn;
     this._skyEnv = skyEnv;
     this._skyPreset = skyPreset;
 
-    const fog = scene.fog;
+    const fog = !isWireframeShading && !isSolidShading && !isMaterialPreview ? scene.fog : null;
     this._fogOn = !!fog;
     if (fog) {
       if (skyOn) {
@@ -573,13 +608,16 @@ export class Renderer {
       g.uFogDensity = fog.density || 0;
     }
 
-    const useDetailMaps =
-      opts.detailMapsEnabled !== undefined ? Boolean(opts.detailMapsEnabled) : this.detailMapsEnabled !== false;
+    const useDetailMaps = isWireframeShading || isSolidShading
+      ? false
+      : (isMaterialPreview || isRenderedShading)
+        ? (opts.detailMapsEnabled !== undefined ? Boolean(opts.detailMapsEnabled) : true)
+        : (opts.detailMapsEnabled !== undefined ? Boolean(opts.detailMapsEnabled) : this.detailMapsEnabled !== false);
     this._detailMapsOn = useDetailMaps;
 
     this._shadowOn = false;
     info.shadowMapSize = 0;
-    if (useDetailMaps && this._shadowLightIndex >= 0 && this._shadowLight) {
+    if (useDetailMaps && !isMaterialPreview && this._shadowLightIndex >= 0 && this._shadowLight) {
       let sm = null;
       const isPointShadow = this._shadowLight.type === 'point' || this._shadowLight.isPointLight;
       const prevShadow = this._lastShadowInfo;
@@ -655,11 +693,19 @@ export class Renderer {
       g.uShadowLight = -1;
     }
 
-    const envTex = this.neutralLighting ? null : (scene.environment || null);
+    let envTex = null;
+    let studioIntensity = null;
+    if (isMaterialPreview) {
+      if (!this._studioEnv) this._studioEnv = createProceduralEnvironment('studio', 128, 64);
+      envTex = this._studioEnv;
+      studioIntensity = 1.15;
+    } else if (!isWireframeShading && !isSolidShading && (isRenderedShading || !this.neutralLighting)) {
+      envTex = scene.environment || null;
+    }
     if (envTex) {
       g.uEnvMap = envTex;
       g.uEnvHasMap = 1;
-      g.uEnvIntensity = scene.environmentIntensity ?? 1.0;
+      g.uEnvIntensity = studioIntensity !== null ? studioIntensity : (scene.environmentIntensity ?? 1.0);
       const ibl = envTex.userData && envTex.userData.ibl ? envTex.userData.ibl : null;
       g.uEnvMaxMip = ibl && typeof ibl.maxMip === 'number'
         ? ibl.maxMip
@@ -935,6 +981,14 @@ export class Renderer {
     return getSkyHorizonSrgb(envTex);
   }
 
+  _isShadingSubject(mesh) {
+    if (!mesh) return false;
+    if (mesh.isHelper && mesh.isHelper()) return false;
+    return !mesh.isGizmo && !mesh.isTransformGizmo && !mesh.isGridHelper
+      && !mesh.isSkeletonHelper && !mesh.isCameraHelper && !mesh.isParticleMesh
+      && !mesh.isFloor;
+  }
+
   _collect(obj) {
     if (!obj.visible) return;
     if (obj.onBeforeRender) obj.onBeforeRender(this, this._cam);
@@ -942,6 +996,9 @@ export class Renderer {
     if (obj.isMesh) {
       this._addMesh(obj);
       if (
+        this._shadingMode !== 'wireframe' &&
+        this._shadingMode !== 'solid' &&
+        this._shadingMode !== 'material' &&
         obj.castShadow &&
         obj.geometry &&
         obj.geometry.attributes.position &&
@@ -950,7 +1007,13 @@ export class Renderer {
       ) {
         this._casters.push(obj);
       }
-    } else if (obj.isLight && !this.neutralLighting) {
+    } else if (
+      obj.isLight &&
+      this._shadingMode !== 'wireframe' &&
+      this._shadingMode !== 'solid' &&
+      this._shadingMode !== 'material' &&
+      !this.neutralLighting
+    ) {
       this._addLight(obj);
     }
     const ch = obj.children;
@@ -959,6 +1022,7 @@ export class Renderer {
 
   _addMesh(mesh) {
     if (mesh === this._reflectionExcludeMesh) return;
+    if (this._shadingMode === 'wireframe' && mesh.isFloor) return;
     const geo = mesh.geometry, mat = mesh.material;
     if (!geo || !mat || mat.visible === false || !geo.attributes.position) return;
     const instanced = !!mesh.isInstancedMesh, e = mesh.matrixWorld.elements;
@@ -993,7 +1057,10 @@ export class Renderer {
     }
     const v = this._ve;
     const depth = -(v[2] * x + v[6] * y + v[10] * z + v[14]);
-    const drawMode = mesh.drawMode || (mat.wireframe ? 'wireframe' : 'triangles');
+    const isSubject = this._isShadingSubject(mesh);
+    const wireframeOverride = this._shadingMode === 'wireframe' && isSubject;
+    const solidOverride = this._shadingMode === 'solid' && isSubject;
+    const drawMode = wireframeOverride ? 'wireframe' : (mesh.drawMode || (mat.wireframe ? 'wireframe' : 'triangles'));
     const pushItem = (alphaPass, queue) => {
       let it = this._pool[this._poolN];
       if (!it) {
@@ -1009,7 +1076,11 @@ export class Renderer {
       queue.push(it);
     };
 
-    if (mat.softCutout && drawMode === 'triangles') {
+    if (wireframeOverride) {
+      pushItem('all', this._transparent);
+    } else if (solidOverride) {
+      pushItem('all', this._opaque);
+    } else if (mat.softCutout && drawMode === 'triangles') {
       pushItem('core', this._opaque);
       pushItem('fringe', this._transparent);
     } else {
@@ -1288,6 +1359,8 @@ export class Renderer {
     const prevDetailMaps = this.detailMapsEnabled;
     const hasShadowScaleOverride = opts.shadowScale !== undefined;
     const prevShadowScale = this.shadowScale;
+    const hasShadingOverride = opts.shadingMode !== undefined;
+    const prevShadingMode = this.shadingMode;
 
     const out = opts.targetCanvas || (typeof document !== 'undefined' ? document.createElement('canvas') : null);
     if (!out) return null;
@@ -1330,6 +1403,8 @@ export class Renderer {
       prevDetailMaps,
       hasShadowScaleOverride,
       prevShadowScale,
+      hasShadingOverride,
+      prevShadingMode,
       prevW,
       prevH,
       prevStyle,
@@ -1362,6 +1437,9 @@ export class Renderer {
       }
       if (hasShadowScaleOverride) {
         this.shadowScale = Math.max(0.25, Number(opts.shadowScale) || 1);
+      }
+      if (hasShadingOverride) {
+        this.shadingMode = opts.shadingMode;
       }
       if (typeof opts.onBeforeCapture === 'function') {
         const res = opts.onBeforeCapture(scene, camera);
@@ -1462,7 +1540,7 @@ export class Renderer {
   }
 
   _runSingleCapturePass(ctx, p) {
-    const { scene, camera, opts, w, h, baseProj, effectiveSsaa, jitters, captureTime, hasDetailOverride } = ctx;
+    const { scene, camera, opts, w, h, baseProj, effectiveSsaa, jitters, captureTime, hasDetailOverride, hasShadingOverride } = ctx;
     if (effectiveSsaa > 1) {
       this.backend.beginSsaaPass(p, effectiveSsaa);
     }
@@ -1487,6 +1565,7 @@ export class Renderer {
       skipAdapt: true,
       time: captureTime,
       ...(hasDetailOverride ? { detailMapsEnabled: opts.detailMapsEnabled } : {}),
+      ...(hasShadingOverride ? { shadingMode: opts.shadingMode } : {}),
       reuseShadowMap: p > 0,
     });
   }
@@ -1533,6 +1612,9 @@ export class Renderer {
     }
     if (ctx.hasShadowScaleOverride) {
       this.shadowScale = ctx.prevShadowScale;
+    }
+    if (ctx.hasShadingOverride) {
+      this.shadingMode = ctx.prevShadingMode;
     }
     if (ctx.usedOffscreen && typeof this.backend.endOffscreenCapture === 'function') {
       this.backend.endOffscreenCapture();
@@ -1873,6 +1955,10 @@ export class Renderer {
     if (this._dummyBlackTex) {
       this._dummyBlackTex.dispose();
       this._dummyBlackTex = null;
+    }
+    if (this._studioEnv) {
+      this._studioEnv.dispose();
+      this._studioEnv = null;
     }
     if (this.backend) {
       this.backend.dispose();

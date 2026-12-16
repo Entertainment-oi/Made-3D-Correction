@@ -249,6 +249,7 @@ const DOM_IDS = {
   btnRigChoiceX: 'btn-rig-choice-x',
 
   undoRedoBar: 'undo-redo-bar',
+  shadingBar: 'viewport-shading-bar',
   bottomDock: 'bottom-dock',
   dockUndoSep: 'dock-undo-sep',
 

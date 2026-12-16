@@ -1598,6 +1598,29 @@ uniform int uShadowLight;
 ${GLSL_SHARED_HELPERS}
 ${GLSL_FRAGMENT_LIGHTING}
 void main() {
+  #ifdef USE_WIREFRAME
+  fragColor = vec4(m3dOutput(vec3(0.76, 0.82, 0.90)), 0.82);
+  return;
+  #elif defined(USE_SOLID)
+  float nls = dot(vNormal, vNormal);
+  vec3 ns = nls > 1e-10 ? vNormal * inversesqrt(nls) : vec3(0.0, 1.0, 0.0);
+  bool m3dFrontS = (vModelSign >= 0.0) ? gl_FrontFacing : !gl_FrontFacing;
+  if (!m3dFrontS) ns = -ns;
+  vec3 vds = uCameraPos - vWorldPos;
+  float vls = dot(vds, vds);
+  vec3 vDir = vls > 1e-10 ? vds * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
+  vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
+  vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
+  float key = max(dot(ns, keyDir), 0.0);
+  float rim = max(dot(ns, rimDir), 0.0);
+  float hemi = ns.y * 0.5 + 0.5;
+  vec3 hs = normalize(keyDir + vDir);
+  float specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
+  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3(specS);
+  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  return;
+  #else
   float nlBase = dot(vNormal, vNormal);
   vec3 nBase = nlBase > 1e-10 ? vNormal * inversesqrt(nlBase) : vec3(0.0, 1.0, 0.0);
   bool m3dFront = (vModelSign >= 0.0) ? gl_FrontFacing : !gl_FrontFacing;
@@ -1630,6 +1653,7 @@ ${glslFragStage.lines.join('\n')}
   float outAlpha = finalAlpha;
   #endif
   fragColor = vec4(m3dOutput(outc), outAlpha);
+  #endif
 }`.trim();
 
   // Build WGSL unified vertex + fragment shader
@@ -1674,6 +1698,27 @@ ${hasDisplacement ? wgslVertLines.join('\n') + `\n  displacedPos = v.pos + (${wg
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4<f32> {
+#ifdef USE_WIREFRAME
+  return vec4<f32>(m3dOutput(vec3<f32>(0.76, 0.82, 0.90)), 0.82);
+#elif defined(USE_SOLID)
+  let nls = dot(in.vNormal, in.vNormal);
+  var ns = select(vec3<f32>(0.0, 1.0, 0.0), in.vNormal * inverseSqrt(nls), nls > 1e-10);
+  let m3dFrontS = select(!frontFacing, frontFacing, in.vModelSign >= 0.0);
+  if (!m3dFrontS) { ns = -ns; }
+  let vds = uGlobals.cameraPos_time.xyz - in.vWorldPos;
+  let vls = dot(vds, vds);
+  let vDir = select(vec3<f32>(0.0, 0.0, 1.0), vds * inverseSqrt(vls), vls > 1e-10);
+  let keyDir = normalize(vec3<f32>(0.45, 0.78, 0.48));
+  let rimDir = normalize(vec3<f32>(-0.62, -0.25, 0.55));
+  let key = max(dot(ns, keyDir), 0.0);
+  let rim = max(dot(ns, rimDir), 0.0);
+  let hemi = ns.y * 0.5 + 0.5;
+  let hs = normalize(keyDir + vDir);
+  let specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  let clay = m3dInput(vec3<f32>(0.56, 0.58, 0.62));
+  let solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3<f32>(specS);
+  return vec4<f32>(m3dOutput(solidLit), 1.0);
+#else
   let nlBase = dot(in.vNormal, in.vNormal);
   let nBaseRaw = select(vec3<f32>(0.0, 1.0, 0.0), in.vNormal * inverseSqrt(nlBase), nlBase > 1e-10);
   let m3dFront = select(!frontFacing, frontFacing, in.vModelSign >= 0.0);
@@ -1700,6 +1745,7 @@ ${wgslFragStage.lines.join('\n')}
   let outAlpha = finalAlpha;
 #endif
   return vec4<f32>(m3dOutput(outc), outAlpha);
+#endif
 }`.trim();
 
   // Extract representative material summary (for GLTF/OBJ fallback & inspector preview)

@@ -22,6 +22,7 @@ export const viewport = {
   ktx2Loader: null,
   dracoLoader: null,
   appMode: 'pose', // 'pose' (General + Línea de tiempo) | 'modelar' (Esculpido) | 'edicion' | 'pintar' | 'shaders' | 'esqueleto'
+  shadingMode: 'rendered', // 'wireframe' | 'solid' | 'material' | 'rendered'
   gizmoXyzOpen: false,
   openPopover: null,
   scheduler: null,

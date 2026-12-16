@@ -127,6 +127,7 @@ import {
 } from '../editor/ui/layoutEditor.js';
 import { ensureAllModePanels, ensureLazyPanel } from '../editor/ui/lazyPanels.js';
 import { initRightDock, syncRightDockState, syncStudioLayoutMetrics } from '../editor/ui/rightDock.js';
+import { initShadingBar, placeViewportShadingBar } from '../editor/ui/shadingBar.js';
 import {
   bindAnimationUI,
   syncAnimationUI,
@@ -310,6 +311,69 @@ scheduler.register('videoRecorder', (dt, ctx) => {
   }
 });
 
+let _lastShadowSceneSig = '';
+
+function getShadowSceneSignature() {
+  const dir = lighting.dirLight;
+  const r = viewport.renderer;
+  const shading = viewport.shadingMode || 'rendered';
+  if (shading !== 'rendered') return '';
+  if (
+    lighting.orbitLight ||
+    timeline.playing ||
+    sceneStore.animPlaying ||
+    sceneStore.spinObjects.size > 0 ||
+    viewport.gizmo?.dragging ||
+    (paint.active && paint.painter?.isStroking) ||
+    (sculpt.active && sculpt.sculptor?.isStroking) ||
+    (edit.active && edit.editor?.isTransforming) ||
+    (rig.active && rig.isDraggingBone)
+  ) {
+    return '';
+  }
+
+  let hash = 2166136261;
+  const mix = (v) => {
+    const n = Math.round((Number(v) || 0) * 1000) | 0;
+    hash = Math.imul(hash ^ n, 16777619) >>> 0;
+  };
+
+  mix(r?.shadowScale || 1);
+  mix(r?.detailMapsEnabled === false ? 0 : 1);
+  mix(r?.shadowsEnabled === false ? 0 : 1);
+  if (dir) {
+    mix(dir.visible ? 1 : 0);
+    mix(dir.castShadow ? 1 : 0);
+    mix(dir.intensity);
+    const de = dir.matrixWorld?.elements;
+    if (de) {
+      mix(de[12]); mix(de[13]); mix(de[14]);
+      mix(de[8]); mix(de[9]); mix(de[10]);
+    }
+  }
+
+  const objs = sceneStore.userObjects;
+  mix(objs.length);
+  for (let i = 0; i < objs.length; i++) {
+    const obj = objs[i];
+    if (!obj) continue;
+    mix(obj.visible ? 1 : 0);
+    mix(obj.castShadow ? 1 : 0);
+    const mw = obj.matrixWorld?.elements;
+    if (mw) {
+      mix(mw[0]); mix(mw[5]); mix(mw[10]);
+      mix(mw[12]); mix(mw[13]); mix(mw[14]);
+    }
+    if (obj.isLight) {
+      mix(obj.intensity);
+      mix(obj.range || 0);
+    } else if (obj.geometry?._v !== undefined) {
+      mix(obj.geometry._v);
+    }
+  }
+  return `${hash}:${objs.length}`;
+}
+
 scheduler.register('render', (_dt, ctx) => {
   if (ctx.skipRender) return;
   if (!ctx.alreadyRenderedViewport && viewport.renderer && viewport.scene && ctx.activeViewportCam) {
@@ -320,8 +384,12 @@ scheduler.register('render', (_dt, ctx) => {
       !timeline.playing &&
       !sceneStore.animPlaying &&
       sceneStore.spinObjects.size === 0;
+    const shadowSig = getShadowSceneSignature();
+    const canReuseShadow = Boolean(shadowSig && shadowSig === _lastShadowSceneSig);
+    _lastShadowSceneSig = shadowSig;
     viewport.renderer.render(viewport.scene, ctx.activeViewportCam, {
-      reuseShadowMap: Boolean(ctx.didCaptureFrame || reuseDuringPaint),
+      shadingMode: viewport.shadingMode || 'rendered',
+      reuseShadowMap: Boolean(ctx.didCaptureFrame || reuseDuringPaint || canReuseShadow),
     });
   }
 });
@@ -577,6 +645,7 @@ const resyncStudioOnReturn = (ev) => {
     syncSavedStudioLayout();
     syncRightDockState({ resize: true });
     syncStudioLayoutMetrics({ scheduleRedraw: true });
+    placeViewportShadingBar();
     scheduleSettledResize();
   }
   if (ev && ev.persisted) {
@@ -675,6 +744,7 @@ if (await initEngine()) {
       syncSavedStudioLayout();
       initRightDock();
       syncAppModeUI(viewport.appMode || 'pose');
+      initShadingBar();
     }
 
     if (await settleFullscreenBeforeBoot()) {

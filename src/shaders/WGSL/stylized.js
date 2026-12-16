@@ -52,6 +52,28 @@ fn m3dToonBand(raw: f32, steps: f32, sm: f32) -> f32 {
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4<f32> {
+#ifdef USE_WIREFRAME
+  let wCol = mix(vec3<f32>(0.76, 0.82, 0.90), m3dInput(uMat.color.rgb), 0.22);
+  return vec4<f32>(m3dOutput(wCol), 0.82);
+#elif defined(USE_SOLID)
+  let nls = dot(in.vNormal, in.vNormal);
+  var ns = select(vec3<f32>(0.0, 1.0, 0.0), in.vNormal * inverseSqrt(nls), nls > 1e-10);
+  let m3dFrontS = select(!frontFacing, frontFacing, in.vModelSign >= 0.0);
+  if (!m3dFrontS) { ns = -ns; }
+  let vds = uGlobals.cameraPos_time.xyz - in.vWorldPos;
+  let vls = dot(vds, vds);
+  let vDir = select(vec3<f32>(0.0, 0.0, 1.0), vds * inverseSqrt(vls), vls > 1e-10);
+  let keyDir = normalize(vec3<f32>(0.45, 0.78, 0.48));
+  let rimDir = normalize(vec3<f32>(-0.62, -0.25, 0.55));
+  let key = max(dot(ns, keyDir), 0.0);
+  let rim = max(dot(ns, rimDir), 0.0);
+  let hemi = ns.y * 0.5 + 0.5;
+  let hs = normalize(keyDir + vDir);
+  let specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  let clay = m3dInput(vec3<f32>(0.56, 0.58, 0.62));
+  let solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3<f32>(specS);
+  return vec4<f32>(m3dOutput(solidLit), 1.0);
+#else
   var base = vec4<f32>(m3dInput(uMat.color.rgb), uMat.color.a);
 #ifdef USE_MAP
   base = base * textureSample(uMap, uMapSampler, in.vUv);
@@ -217,6 +239,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) 
   let outAlpha = base.a;
 #endif
   return vec4<f32>(m3dOutput(outc), outAlpha);
+#endif
 }
 `;
 
@@ -269,6 +292,28 @@ fn vs_main(vin: VertexInput) -> VsOut {
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4<f32> {
+#ifdef USE_WIREFRAME
+  let wCol = mix(vec3<f32>(0.76, 0.82, 0.90), m3dInput(uMat.color.rgb), 0.22);
+  return vec4<f32>(m3dOutput(wCol), 0.82);
+#elif defined(USE_SOLID)
+  let nls = dot(in.vNormal, in.vNormal);
+  var ns = select(vec3<f32>(0.0, 1.0, 0.0), in.vNormal * inverseSqrt(nls), nls > 1e-10);
+  let m3dFrontS = select(!frontFacing, frontFacing, in.vModelSign >= 0.0);
+  if (!m3dFrontS) { ns = -ns; }
+  let vds = uGlobals.cameraPos_time.xyz - in.vWorldPos;
+  let vls = dot(vds, vds);
+  let vDir = select(vec3<f32>(0.0, 0.0, 1.0), vds * inverseSqrt(vls), vls > 1e-10);
+  let keyDir = normalize(vec3<f32>(0.45, 0.78, 0.48));
+  let rimDir = normalize(vec3<f32>(-0.62, -0.25, 0.55));
+  let key = max(dot(ns, keyDir), 0.0);
+  let rim = max(dot(ns, rimDir), 0.0);
+  let hemi = ns.y * 0.5 + 0.5;
+  let hs = normalize(keyDir + vDir);
+  let specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  let clay = m3dInput(vec3<f32>(0.56, 0.58, 0.62));
+  let solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3<f32>(specS);
+  return vec4<f32>(m3dOutput(solidLit), 1.0);
+#else
   var base = vec4<f32>(m3dInput(uMat.color.rgb), uMat.color.a);
 #ifdef USE_MAP
   base = base * textureSample(uMap, uMapSampler, in.vUv);
@@ -318,6 +363,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) 
   let outAlpha = alpha;
 #endif
   return vec4<f32>(m3dOutput(outc), outAlpha);
+#endif
 }
 `;
 
@@ -365,6 +411,25 @@ fn vs_main(vin: VertexInput) -> VsOut {
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4<f32> {
+#ifdef USE_WIREFRAME
+  let wCol = mix(vec3<f32>(0.76, 0.82, 0.90), m3dInput(uMat.color.rgb), 0.22);
+  return vec4<f32>(m3dOutput(wCol), 0.82);
+#elif defined(USE_SOLID)
+  let vls = dot(in.vViewNormal, in.vViewNormal);
+  var vns = select(vec3<f32>(0.0, 0.0, 1.0), in.vViewNormal * inverseSqrt(vls), vls > 1e-10);
+  let m3dFrontS = select(!frontFacing, frontFacing, in.vModelSign >= 0.0);
+  if (!m3dFrontS) { vns = -vns; }
+  let keyDir = normalize(vec3<f32>(0.42, 0.68, 0.60));
+  let rimDir = normalize(vec3<f32>(-0.62, -0.25, 0.45));
+  let key = max(dot(vns, keyDir), 0.0);
+  let rim = max(dot(vns, rimDir), 0.0);
+  let hemi = vns.y * 0.5 + 0.5;
+  let hs = normalize(keyDir + vec3<f32>(0.0, 0.0, 1.0));
+  let specS = pow(max(dot(vns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  let clay = m3dInput(vec3<f32>(0.56, 0.58, 0.62));
+  let solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3<f32>(specS);
+  return vec4<f32>(m3dOutput(solidLit), 1.0);
+#else
   var base = vec4<f32>(m3dInput(uMat.color.rgb), uMat.color.a);
 #ifdef USE_MAP
   base = base * textureSample(uMap, uMapSampler, in.vUv);
@@ -426,6 +491,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) 
   let outAlpha = base.a;
 #endif
   return vec4<f32>(m3dOutput(outc), outAlpha);
+#endif
 }
 `;
 
@@ -467,6 +533,28 @@ fn m3dRainbow(t: f32) -> vec3<f32> {
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4<f32> {
+#ifdef USE_WIREFRAME
+  let wCol = mix(vec3<f32>(0.76, 0.82, 0.90), m3dInput(uMat.color.rgb), 0.22);
+  return vec4<f32>(m3dOutput(wCol), 0.82);
+#elif defined(USE_SOLID)
+  let nls = dot(in.vNormal, in.vNormal);
+  var ns = select(vec3<f32>(0.0, 1.0, 0.0), in.vNormal * inverseSqrt(nls), nls > 1e-10);
+  let m3dFrontS = select(!frontFacing, frontFacing, in.vModelSign >= 0.0);
+  if (!m3dFrontS) { ns = -ns; }
+  let vds = uGlobals.cameraPos_time.xyz - in.vWorldPos;
+  let vls = dot(vds, vds);
+  let vDir = select(vec3<f32>(0.0, 0.0, 1.0), vds * inverseSqrt(vls), vls > 1e-10);
+  let keyDir = normalize(vec3<f32>(0.45, 0.78, 0.48));
+  let rimDir = normalize(vec3<f32>(-0.62, -0.25, 0.55));
+  let key = max(dot(ns, keyDir), 0.0);
+  let rim = max(dot(ns, rimDir), 0.0);
+  let hemi = ns.y * 0.5 + 0.5;
+  let hs = normalize(keyDir + vDir);
+  let specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  let clay = m3dInput(vec3<f32>(0.56, 0.58, 0.62));
+  let solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3<f32>(specS);
+  return vec4<f32>(m3dOutput(solidLit), 1.0);
+#else
   var base = vec4<f32>(m3dInput(uMat.color.rgb), uMat.color.a);
 #ifdef USE_MAP
   base = base * textureSample(uMap, uMapSampler, in.vUv);
@@ -517,6 +605,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) 
   let outAlpha = alpha;
 #endif
   return vec4<f32>(m3dOutput(outc), outAlpha);
+#endif
 }
 `;
 
@@ -581,6 +670,28 @@ fn m3dNoise3(x: vec3<f32>) -> f32 {
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4<f32> {
+#ifdef USE_WIREFRAME
+  let wCol = mix(vec3<f32>(0.76, 0.82, 0.90), m3dInput(uMat.color.rgb), 0.22);
+  return vec4<f32>(m3dOutput(wCol), 0.82);
+#elif defined(USE_SOLID)
+  let nls = dot(in.vNormal, in.vNormal);
+  var ns = select(vec3<f32>(0.0, 1.0, 0.0), in.vNormal * inverseSqrt(nls), nls > 1e-10);
+  let m3dFrontS = select(!frontFacing, frontFacing, in.vModelSign >= 0.0);
+  if (!m3dFrontS) { ns = -ns; }
+  let vds = uGlobals.cameraPos_time.xyz - in.vWorldPos;
+  let vls = dot(vds, vds);
+  let vDir = select(vec3<f32>(0.0, 0.0, 1.0), vds * inverseSqrt(vls), vls > 1e-10);
+  let keyDir = normalize(vec3<f32>(0.45, 0.78, 0.48));
+  let rimDir = normalize(vec3<f32>(-0.62, -0.25, 0.55));
+  let key = max(dot(ns, keyDir), 0.0);
+  let rim = max(dot(ns, rimDir), 0.0);
+  let hemi = ns.y * 0.5 + 0.5;
+  let hs = normalize(keyDir + vDir);
+  let specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  let clay = m3dInput(vec3<f32>(0.56, 0.58, 0.62));
+  let solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3<f32>(specS);
+  return vec4<f32>(m3dOutput(solidLit), 1.0);
+#else
   var base = vec4<f32>(m3dInput(uMat.color.rgb), uMat.color.a);
 #ifdef USE_MAP
   base = base * textureSample(uMap, uMapSampler, in.vUv);
@@ -721,6 +832,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) 
   let outAlpha = base.a;
 #endif
   return vec4<f32>(m3dOutput(outc), outAlpha);
+#endif
 }
 `;
 
@@ -841,6 +953,28 @@ fn m3dSamplePlanarReflection(clipPos: vec4<f32>, rough: f32, waveOff: vec2<f32>)
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4<f32> {
+#ifdef USE_WIREFRAME
+  let wCol = mix(vec3<f32>(0.76, 0.82, 0.90), m3dInput(uMat.color.rgb), 0.22);
+  return vec4<f32>(m3dOutput(wCol), 0.82);
+#elif defined(USE_SOLID)
+  let nls = dot(in.vNormal, in.vNormal);
+  var ns = select(vec3<f32>(0.0, 1.0, 0.0), in.vNormal * inverseSqrt(nls), nls > 1e-10);
+  let m3dFrontS = select(!frontFacing, frontFacing, in.vModelSign >= 0.0);
+  if (!m3dFrontS) { ns = -ns; }
+  let vds = uGlobals.cameraPos_time.xyz - in.vWorldPos;
+  let vls = dot(vds, vds);
+  let vDir = select(vec3<f32>(0.0, 0.0, 1.0), vds * inverseSqrt(vls), vls > 1e-10);
+  let keyDir = normalize(vec3<f32>(0.45, 0.78, 0.48));
+  let rimDir = normalize(vec3<f32>(-0.62, -0.25, 0.55));
+  let key = max(dot(ns, keyDir), 0.0);
+  let rim = max(dot(ns, rimDir), 0.0);
+  let hemi = ns.y * 0.5 + 0.5;
+  let hs = normalize(keyDir + vDir);
+  let specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  let clay = m3dInput(vec3<f32>(0.56, 0.58, 0.62));
+  let solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3<f32>(specS);
+  return vec4<f32>(m3dOutput(solidLit), 1.0);
+#else
   var base = vec4<f32>(m3dInput(uMat.color.rgb), uMat.color.a);
 #ifdef USE_MAP
   base = base * textureSample(uMap, uMapSampler, in.vUv);
@@ -1012,5 +1146,6 @@ fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) 
   let outAlpha = base.a;
 #endif
   return vec4<f32>(m3dOutput(outc), outAlpha);
+#endif
 }
 `;

@@ -193,6 +193,30 @@ float m3dToonBand(float raw, float steps, float sm) {
 }
 
 void main() {
+  #ifdef USE_WIREFRAME
+  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(uColor), 0.22);
+  fragColor = vec4(m3dOutput(wCol), 0.82);
+  return;
+  #elif defined(USE_SOLID)
+  float nls = dot(vNormal, vNormal);
+  vec3 ns = nls > 1e-10 ? vNormal * inversesqrt(nls) : vec3(0.0, 1.0, 0.0);
+  bool m3dFrontS = (vModelSign >= 0.0) ? gl_FrontFacing : !gl_FrontFacing;
+  if (!m3dFrontS) ns = -ns;
+  vec3 vds = uCameraPos - vWorldPos;
+  float vls = dot(vds, vds);
+  vec3 vDir = vls > 1e-10 ? vds * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
+  vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
+  vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
+  float key = max(dot(ns, keyDir), 0.0);
+  float rim = max(dot(ns, rimDir), 0.0);
+  float hemi = ns.y * 0.5 + 0.5;
+  vec3 hs = normalize(keyDir + vDir);
+  float specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
+  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3(specS);
+  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  return;
+  #else
   vec4 base = vec4(m3dInput(uColor), uOpacity);
   #ifdef USE_MAP
   base *= texture(uMap, vUv);
@@ -338,6 +362,7 @@ void main() {
   float outAlpha = base.a;
   #endif
   fragColor = vec4(m3dOutput(outc), outAlpha);
+  #endif
 }`;
 
 // 2) HOLOGRAM (Holograma Sci-Fi con scanlines animadas, Fresnel y glitch)
@@ -403,6 +428,30 @@ uniform sampler2D uMap;
 ${FOG_HELPER}
 
 void main() {
+  #ifdef USE_WIREFRAME
+  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(uColor), 0.22);
+  fragColor = vec4(m3dOutput(wCol), 0.82);
+  return;
+  #elif defined(USE_SOLID)
+  float nls = dot(vNormal, vNormal);
+  vec3 ns = nls > 1e-10 ? vNormal * inversesqrt(nls) : vec3(0.0, 1.0, 0.0);
+  bool m3dFrontS = (vModelSign >= 0.0) ? gl_FrontFacing : !gl_FrontFacing;
+  if (!m3dFrontS) ns = -ns;
+  vec3 vds = uCameraPos - vWorldPos;
+  float vls = dot(vds, vds);
+  vec3 vDir = vls > 1e-10 ? vds * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
+  vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
+  vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
+  float key = max(dot(ns, keyDir), 0.0);
+  float rim = max(dot(ns, rimDir), 0.0);
+  float hemi = ns.y * 0.5 + 0.5;
+  vec3 hs = normalize(keyDir + vDir);
+  float specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
+  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3(specS);
+  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  return;
+  #else
   vec4 base = vec4(m3dInput(uColor), uOpacity);
   #ifdef USE_MAP
   base *= texture(uMap, vUv);
@@ -454,6 +503,7 @@ void main() {
   float outAlpha = alpha;
   #endif
   fragColor = vec4(m3dOutput(outc), outAlpha);
+  #endif
 }`;
 
 // 3) MATCAP (Material Capture: soporta textura o estudio procedural en GLSL)
@@ -504,6 +554,27 @@ uniform sampler2D uMatcap;
 ${FOG_HELPER}
 
 void main() {
+  #ifdef USE_WIREFRAME
+  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(uColor), 0.22);
+  fragColor = vec4(m3dOutput(wCol), 0.82);
+  return;
+  #elif defined(USE_SOLID)
+  float vls = dot(vViewNormal, vViewNormal);
+  vec3 vns = vls > 1e-10 ? vViewNormal * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
+  bool m3dFrontS = (vModelSign >= 0.0) ? gl_FrontFacing : !gl_FrontFacing;
+  if (!m3dFrontS) vns = -vns;
+  vec3 keyDir = normalize(vec3(0.42, 0.68, 0.60));
+  vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.45));
+  float key = max(dot(vns, keyDir), 0.0);
+  float rim = max(dot(vns, rimDir), 0.0);
+  float hemi = vns.y * 0.5 + 0.5;
+  vec3 hs = normalize(keyDir + vec3(0.0, 0.0, 1.0));
+  float specS = pow(max(dot(vns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
+  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3(specS);
+  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  return;
+  #else
   vec4 base = vec4(m3dInput(uColor), uOpacity);
   #ifdef USE_MAP
   base *= texture(uMap, vUv);
@@ -569,6 +640,7 @@ void main() {
   float outAlpha = base.a;
   #endif
   fragColor = vec4(m3dOutput(outc), outAlpha);
+  #endif
 }`;
 
 // 4) FRESNEL / IRIDESCENCE (Campo de energía / cristal iridiscente animado)
@@ -621,6 +693,30 @@ vec3 m3dRainbow(float t) {
 }
 
 void main() {
+  #ifdef USE_WIREFRAME
+  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(uColor), 0.22);
+  fragColor = vec4(m3dOutput(wCol), 0.82);
+  return;
+  #elif defined(USE_SOLID)
+  float nls = dot(vNormal, vNormal);
+  vec3 ns = nls > 1e-10 ? vNormal * inversesqrt(nls) : vec3(0.0, 1.0, 0.0);
+  bool m3dFrontS = (vModelSign >= 0.0) ? gl_FrontFacing : !gl_FrontFacing;
+  if (!m3dFrontS) ns = -ns;
+  vec3 vds = uCameraPos - vWorldPos;
+  float vls = dot(vds, vds);
+  vec3 vDir = vls > 1e-10 ? vds * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
+  vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
+  vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
+  float key = max(dot(ns, keyDir), 0.0);
+  float rim = max(dot(ns, rimDir), 0.0);
+  float hemi = ns.y * 0.5 + 0.5;
+  vec3 hs = normalize(keyDir + vDir);
+  float specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
+  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3(specS);
+  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  return;
+  #else
   vec4 base = vec4(m3dInput(uColor), uOpacity);
   #ifdef USE_MAP
   base *= texture(uMap, vUv);
@@ -674,6 +770,7 @@ void main() {
   float outAlpha = alpha;
   #endif
   fragColor = vec4(m3dOutput(outc), outAlpha);
+  #endif
 }`;
 
 // 5) DISSOLVE (Desintegración procedural 3D con borde incandescente + iluminación/sombras)
@@ -771,6 +868,30 @@ float m3dNoise3(vec3 x) {
 }
 
 void main() {
+  #ifdef USE_WIREFRAME
+  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(uColor), 0.22);
+  fragColor = vec4(m3dOutput(wCol), 0.82);
+  return;
+  #elif defined(USE_SOLID)
+  float nls = dot(vNormal, vNormal);
+  vec3 ns = nls > 1e-10 ? vNormal * inversesqrt(nls) : vec3(0.0, 1.0, 0.0);
+  bool m3dFrontS = (vModelSign >= 0.0) ? gl_FrontFacing : !gl_FrontFacing;
+  if (!m3dFrontS) ns = -ns;
+  vec3 vds = uCameraPos - vWorldPos;
+  float vls = dot(vds, vds);
+  vec3 vDir = vls > 1e-10 ? vds * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
+  vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
+  vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
+  float key = max(dot(ns, keyDir), 0.0);
+  float rim = max(dot(ns, rimDir), 0.0);
+  float hemi = ns.y * 0.5 + 0.5;
+  vec3 hs = normalize(keyDir + vDir);
+  float specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
+  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3(specS);
+  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  return;
+  #else
   vec3 p = vLocalPos * max(0.1, uNoiseScale);
   float nVal = 0.68 * m3dNoise3(p) + 0.32 * m3dNoise3(p * 2.13 + vec3(4.2, 1.7, 8.9));
   float thresh = uAutoAnimate > 0.5
@@ -895,6 +1016,7 @@ void main() {
   float outAlpha = base.a;
   #endif
   fragColor = vec4(m3dOutput(outc), outAlpha);
+  #endif
 }`;
 
 // 6) MIRROR (Reflejos en tiempo real: plano y entorno 360 grados)
@@ -1038,6 +1160,30 @@ vec3 m3dSamplePlanarReflection(vec4 clipPos, float rough, vec2 waveOff) {
 #endif
 
 void main() {
+  #ifdef USE_WIREFRAME
+  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(uColor), 0.22);
+  fragColor = vec4(m3dOutput(wCol), 0.82);
+  return;
+  #elif defined(USE_SOLID)
+  float nls = dot(vNormal, vNormal);
+  vec3 ns = nls > 1e-10 ? vNormal * inversesqrt(nls) : vec3(0.0, 1.0, 0.0);
+  bool m3dFrontS = (vModelSign >= 0.0) ? gl_FrontFacing : !gl_FrontFacing;
+  if (!m3dFrontS) ns = -ns;
+  vec3 vds = uCameraPos - vWorldPos;
+  float vls = dot(vds, vds);
+  vec3 vDir = vls > 1e-10 ? vds * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
+  vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
+  vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
+  float key = max(dot(ns, keyDir), 0.0);
+  float rim = max(dot(ns, rimDir), 0.0);
+  float hemi = ns.y * 0.5 + 0.5;
+  vec3 hs = normalize(keyDir + vDir);
+  float specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
+  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
+  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3(specS);
+  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  return;
+  #else
   vec4 base = vec4(m3dInput(uColor), uOpacity);
   #ifdef USE_MAP
   base *= texture(uMap, vUv);
@@ -1191,4 +1337,5 @@ void main() {
   float outAlpha = base.a;
   #endif
   fragColor = vec4(m3dOutput(outc), outAlpha);
+  #endif
 }`;

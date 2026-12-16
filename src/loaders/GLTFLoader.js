@@ -489,7 +489,12 @@ class GLTFParser {
         }
         if (at.JOINTS_0 !== undefined && at.WEIGHTS_0 !== undefined) {
           const j = await this.accessor(at.JOINTS_0), w = this.toFloat(await this.accessor(at.WEIGHTS_0)).slice();
-          const ji = Float32Array.from(j.array, (val) => (Number.isFinite(val) && val >= 0 ? Math.round(val) : 0));
+          const jArr = j.array;
+          const ji = new Float32Array(jArr.length);
+          for (let k = 0; k < jArr.length; k++) {
+            const val = jArr[k];
+            ji[k] = Number.isFinite(val) && val >= 0 ? Math.round(val) : 0;
+          }
           for (let k = 0; k < w.length; k += 4) {   // los pesos deben sumar 1
             for (let c = 0; c < 4; c++) {
               const v = w[k + c];

@@ -61,25 +61,48 @@ export function buildSilhouetteCache(geo) {
   const diag = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) || 1;
   const invEps = 1 / Math.max(1e-6, diag * 1e-5);
 
-  const vertMap = new Map();
+  let weldCap = 16;
+  while (weldCap < vCount * 2) weldCap <<= 1;
+  const weldMask = weldCap - 1;
+  const weldBuckets = new Int32Array(weldCap);
+  weldBuckets.fill(-1);
+  const qxArr = new Float64Array(vCount);
+  const qyArr = new Float64Array(vCount);
+  const qzArr = new Float64Array(vCount);
   const weldOf = new Int32Array(vCount);
-  const repRawList = [];
+  const repRawTemp = new Int32Array(vCount);
+  let W = 0;
   for (let i = 0; i < vCount; i++) {
     const o = i * 3;
-    const key = `${Math.round(pos[o] * invEps)},${Math.round(pos[o + 1] * invEps)},${Math.round(pos[o + 2] * invEps)}`;
-    let w = vertMap.get(key);
-    if (w === undefined) {
-      w = repRawList.length;
-      vertMap.set(key, w);
-      repRawList.push(i);
+    const qx = Math.round(pos[o] * invEps) || 0;
+    const qy = Math.round(pos[o + 1] * invEps) || 0;
+    const qz = Math.round(pos[o + 2] * invEps) || 0;
+    let slot = (Math.imul(qx | 0, 73856093) ^ Math.imul(qy | 0, 19349663) ^ Math.imul(qz | 0, 83492791)) & weldMask;
+    let w;
+    while (true) {
+      const id = weldBuckets[slot];
+      if (id === -1) {
+        w = W++;
+        weldBuckets[slot] = w;
+        qxArr[w] = qx;
+        qyArr[w] = qy;
+        qzArr[w] = qz;
+        repRawTemp[w] = i;
+        break;
+      }
+      if (qxArr[id] === qx && qyArr[id] === qy && qzArr[id] === qz) {
+        w = id;
+        break;
+      }
+      slot = (slot + 1) & weldMask;
     }
     weldOf[i] = w;
   }
 
-  const W = repRawList.length;
-  const repRawIndex = new Int32Array(repRawList);
+  const repRawIndex = repRawTemp.subarray(0, W).slice();
   const rawTris = idx ? (idx.length / 3) | 0 : (vCount / 3) | 0;
-  const triList = [];
+  const triWTemp = new Int32Array(rawTris * 3);
+  let triCount = 0;
 
   for (let t = 0; t < rawTris; t++) {
     const t3 = t * 3;
@@ -95,38 +118,56 @@ export function buildSilhouetteCache(geo) {
     const ny = e1z * e2x - e1x * e2z;
     const nz = e1x * e2y - e1y * e2x;
     if (nx * nx + ny * ny + nz * nz <= 1e-20) continue;
-    triList.push(wa, wb, wc);
+    const w3 = triCount * 3;
+    triWTemp[w3] = wa;
+    triWTemp[w3 + 1] = wb;
+    triWTemp[w3 + 2] = wc;
+    triCount++;
   }
 
-  const triCount = (triList.length / 3) | 0;
-  const triW = new Int32Array(triList);
+  const triW = triCount === rawTris ? triWTemp : triWTemp.subarray(0, triCount * 3).slice();
 
-  const edgeMap = new Map();
-  const edgeAList = [];
-  const edgeBList = [];
-  const edgeT0List = [];
-  const edgeT1List = [];
+  const maxEdges = Math.max(1, triCount * 3);
+  let edgeCap = 16;
+  const minEdgeCap = Math.ceil(maxEdges * 1.35);
+  while (edgeCap < minEdgeCap) edgeCap <<= 1;
+  const edgeMask = edgeCap - 1;
+  const edgeBuckets = new Int32Array(edgeCap);
+  edgeBuckets.fill(-1);
+  const edgeATemp = new Int32Array(maxEdges);
+  const edgeBTemp = new Int32Array(maxEdges);
+  const edgeT0Temp = new Int32Array(maxEdges);
+  const edgeT1Temp = new Int32Array(maxEdges);
+  let edgeCount = 0;
   let edgeExtraFaces = null;
 
   const addEdge = (u, v, triIdx) => {
     const lo = u < v ? u : v;
     const hi = u < v ? v : u;
-    const key = lo * W + hi;
-    const existing = edgeMap.get(key);
-    if (existing === undefined) {
-      const ei = edgeAList.length;
-      edgeMap.set(key, ei);
-      edgeAList.push(lo);
-      edgeBList.push(hi);
-      edgeT0List.push(triIdx);
-      edgeT1List.push(-1);
-    } else if (edgeT1List[existing] < 0) {
-      edgeT1List[existing] = triIdx;
-    } else {
-      if (!edgeExtraFaces) edgeExtraFaces = new Map();
-      let arr = edgeExtraFaces.get(existing);
-      if (!arr) { arr = []; edgeExtraFaces.set(existing, arr); }
-      arr.push(triIdx);
+    let slot = (Math.imul(lo, 73856093) ^ Math.imul(hi, 19349663)) & edgeMask;
+    while (true) {
+      const existing = edgeBuckets[slot];
+      if (existing === -1) {
+        const ei = edgeCount++;
+        edgeBuckets[slot] = ei;
+        edgeATemp[ei] = lo;
+        edgeBTemp[ei] = hi;
+        edgeT0Temp[ei] = triIdx;
+        edgeT1Temp[ei] = -1;
+        return;
+      }
+      if (edgeATemp[existing] === lo && edgeBTemp[existing] === hi) {
+        if (edgeT1Temp[existing] < 0) {
+          edgeT1Temp[existing] = triIdx;
+        } else {
+          if (!edgeExtraFaces) edgeExtraFaces = new Map();
+          let arr = edgeExtraFaces.get(existing);
+          if (!arr) { arr = []; edgeExtraFaces.set(existing, arr); }
+          arr.push(triIdx);
+        }
+        return;
+      }
+      slot = (slot + 1) & edgeMask;
     }
   };
 
@@ -138,7 +179,6 @@ export function buildSilhouetteCache(geo) {
     addEdge(wc, wa, t);
   }
 
-  const edgeCount = edgeAList.length;
   return {
     vCount,
     idxVer,
@@ -147,10 +187,10 @@ export function buildSilhouetteCache(geo) {
     triCount,
     triW,
     edgeCount,
-    edgeA: new Int32Array(edgeAList),
-    edgeB: new Int32Array(edgeBList),
-    edgeT0: new Int32Array(edgeT0List),
-    edgeT1: new Int32Array(edgeT1List),
+    edgeA: edgeATemp.subarray(0, edgeCount).slice(),
+    edgeB: edgeBTemp.subarray(0, edgeCount).slice(),
+    edgeT0: edgeT0Temp.subarray(0, edgeCount).slice(),
+    edgeT1: edgeT1Temp.subarray(0, edgeCount).slice(),
     edgeExtraFaces,
     weldPos: new Float32Array(W * 3),
     triNormals: new Float32Array(triCount * 3),

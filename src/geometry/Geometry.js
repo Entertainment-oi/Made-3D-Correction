@@ -120,7 +120,10 @@ export class Geometry extends EventEmitter {
       const e1x = p[b * 3] - ax, e1y = p[b * 3 + 1] - ay, e1z = p[b * 3 + 2] - az;
       const e2x = p[c * 3] - ax, e2y = p[c * 3 + 1] - ay, e2z = p[c * 3 + 2] - az;
       const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
-      for (const v of [a, b, c]) { n[v * 3] += nx; n[v * 3 + 1] += ny; n[v * 3 + 2] += nz; }
+      const ao = a * 3, bo = b * 3, co = c * 3;
+      n[ao] += nx; n[ao + 1] += ny; n[ao + 2] += nz;
+      n[bo] += nx; n[bo + 1] += ny; n[bo + 2] += nz;
+      n[co] += nx; n[co + 1] += ny; n[co + 2] += nz;
     }
     for (let i = 0; i < n.length; i += 3) {
       const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1;
@@ -159,16 +162,38 @@ export class Geometry extends EventEmitter {
       const eps = Math.max(1e-6, diag * 1e-5);
       const invEps = 1 / eps;
 
-      const weldMap = new Map();
+      let weldCap = 16;
+      while (weldCap < vCount * 2) weldCap <<= 1;
+      const weldMask = weldCap - 1;
+      const weldBuckets = new Int32Array(weldCap);
+      weldBuckets.fill(-1);
+      const qxArr = new Float64Array(vCount);
+      const qyArr = new Float64Array(vCount);
+      const qzArr = new Float64Array(vCount);
       const weldOf = new Int32Array(vCount);
       let nextW = 0;
       for (let i = 0; i < vCount; i++) {
         const o = i * 3;
-        const key = `${Math.round((p[o] - cx0) * invEps)},${Math.round((p[o + 1] - cy0) * invEps)},${Math.round((p[o + 2] - cz0) * invEps)}`;
-        let w = weldMap.get(key);
-        if (w === undefined) {
-          w = nextW++;
-          weldMap.set(key, w);
+        const qx = Math.round((p[o] - cx0) * invEps) || 0;
+        const qy = Math.round((p[o + 1] - cy0) * invEps) || 0;
+        const qz = Math.round((p[o + 2] - cz0) * invEps) || 0;
+        let slot = (Math.imul(qx | 0, 73856093) ^ Math.imul(qy | 0, 19349663) ^ Math.imul(qz | 0, 83492791)) & weldMask;
+        let w;
+        while (true) {
+          const id = weldBuckets[slot];
+          if (id === -1) {
+            w = nextW++;
+            weldBuckets[slot] = w;
+            qxArr[w] = qx;
+            qyArr[w] = qy;
+            qzArr[w] = qz;
+            break;
+          }
+          if (qxArr[id] === qx && qyArr[id] === qy && qzArr[id] === qz) {
+            w = id;
+            break;
+          }
+          slot = (slot + 1) & weldMask;
         }
         weldOf[i] = w;
       }
@@ -200,16 +225,17 @@ export class Geometry extends EventEmitter {
         unite(wb, wc);
       }
 
-      const rootToComp = new Map();
+      const rootToComp = new Int32Array(nextW);
+      rootToComp.fill(-1);
       triComp = new Int32Array(tris);
       numComps = 0;
       for (let t = 0; t < tris; t++) {
         const t3 = t * 3;
         const r = find(weldOf[idx ? idx[t3] : t3]);
-        let c = rootToComp.get(r);
-        if (c === undefined) {
+        let c = rootToComp[r];
+        if (c === -1) {
           c = numComps++;
-          rootToComp.set(r, c);
+          rootToComp[r] = c;
         }
         triComp[t] = c;
       }
@@ -226,9 +252,42 @@ export class Geometry extends EventEmitter {
       const totalEdges = new Int32Array(numComps);
       const boundaryEdges = new Int32Array(numComps);
 
-      const edgeMap = new Map();
-      const edgeComps = [];
-      const edgeCountsArr = [];
+      const maxEdgeEntries = tris * 3;
+      let edgeCap = 16;
+      const minEdgeCap = Math.ceil(maxEdgeEntries * 1.35);
+      while (edgeCap < minEdgeCap) edgeCap <<= 1;
+      const edgeMask = edgeCap - 1;
+      const edgeBuckets = new Int32Array(edgeCap);
+      edgeBuckets.fill(-1);
+      const edgeLo = new Int32Array(maxEdgeEntries);
+      const edgeHi = new Int32Array(maxEdgeEntries);
+      const edgeComps = new Int32Array(maxEdgeEntries);
+      const edgeCountsArr = new Uint8Array(maxEdgeEntries);
+      let numEdges = 0;
+
+      const addEdge = (u, v, comp) => {
+        if (u === v) return;
+        const lo = u < v ? u : v;
+        const hi = u < v ? v : u;
+        let slot = (Math.imul(lo, 73856093) ^ Math.imul(hi, 19349663)) & edgeMask;
+        while (true) {
+          const id = edgeBuckets[slot];
+          if (id === -1) {
+            const ei = numEdges++;
+            edgeBuckets[slot] = ei;
+            edgeLo[ei] = lo;
+            edgeHi[ei] = hi;
+            edgeComps[ei] = comp;
+            edgeCountsArr[ei] = 1;
+            return;
+          }
+          if (edgeLo[id] === lo && edgeHi[id] === hi) {
+            if (edgeCountsArr[id] < 255) edgeCountsArr[id]++;
+            return;
+          }
+          slot = (slot + 1) & edgeMask;
+        }
+      };
 
       for (let t = 0; t < tris; t++) {
         const c = triComp[t];
@@ -238,19 +297,22 @@ export class Geometry extends EventEmitter {
         const ic = idx ? idx[t3 + 2] : t3 + 2;
         const a3 = ia * 3, b3 = ib * 3, c3 = ic * 3;
 
-        for (const o of [a3, b3, c3]) {
-          const vx = p[o], vy = p[o + 1], vz = p[o + 2];
-          if (vx < minX[c]) minX[c] = vx;
-          if (vx > maxX[c]) maxX[c] = vx;
-          if (vy < minY[c]) minY[c] = vy;
-          if (vy > maxY[c]) maxY[c] = vy;
-          if (vz < minZ[c]) minZ[c] = vz;
-          if (vz > maxZ[c]) maxZ[c] = vz;
-        }
+        const ax = p[a3], ay = p[a3 + 1], az = p[a3 + 2];
+        const bx = p[b3], by = p[b3 + 1], bz = p[b3 + 2];
+        const cxv = p[c3], cyv = p[c3 + 1], czv = p[c3 + 2];
+        if (ax < minX[c]) minX[c] = ax; if (ax > maxX[c]) maxX[c] = ax;
+        if (ay < minY[c]) minY[c] = ay; if (ay > maxY[c]) maxY[c] = ay;
+        if (az < minZ[c]) minZ[c] = az; if (az > maxZ[c]) maxZ[c] = az;
+        if (bx < minX[c]) minX[c] = bx; if (bx > maxX[c]) maxX[c] = bx;
+        if (by < minY[c]) minY[c] = by; if (by > maxY[c]) maxY[c] = by;
+        if (bz < minZ[c]) minZ[c] = bz; if (bz > maxZ[c]) maxZ[c] = bz;
+        if (cxv < minX[c]) minX[c] = cxv; if (cxv > maxX[c]) maxX[c] = cxv;
+        if (cyv < minY[c]) minY[c] = cyv; if (cyv > maxY[c]) maxY[c] = cyv;
+        if (czv < minZ[c]) minZ[c] = czv; if (czv > maxZ[c]) maxZ[c] = czv;
 
         if (nArr) {
-          const e1x = p[b3] - p[a3], e1y = p[b3 + 1] - p[a3 + 1], e1z = p[b3 + 2] - p[a3 + 2];
-          const e2x = p[c3] - p[a3], e2y = p[c3 + 1] - p[a3 + 1], e2z = p[c3 + 2] - p[a3 + 2];
+          const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+          const e2x = cxv - ax, e2y = cyv - ay, e2z = czv - az;
           const cx = e1y * e2z - e1z * e2y;
           const cy = e1z * e2x - e1x * e2z;
           const cz = e1x * e2y - e1y * e2x;
@@ -268,25 +330,12 @@ export class Geometry extends EventEmitter {
         }
 
         const wa = weldOf[ia], wb = weldOf[ib], wc = weldOf[ic];
-        const pairs = [[wa, wb], [wb, wc], [wc, wa]];
-        for (let k = 0; k < 3; k++) {
-          const u = pairs[k][0], v = pairs[k][1];
-          if (u === v) continue;
-          const lo = u < v ? u : v;
-          const hi = u < v ? v : u;
-          const ek = `${lo},${hi}`;
-          const eIdx = edgeMap.get(ek);
-          if (eIdx === undefined) {
-            edgeMap.set(ek, edgeComps.length);
-            edgeComps.push(c);
-            edgeCountsArr.push(1);
-          } else {
-            edgeCountsArr[eIdx]++;
-          }
-        }
+        addEdge(wa, wb, c);
+        addEdge(wb, wc, c);
+        addEdge(wc, wa, c);
       }
 
-      for (let e = 0; e < edgeComps.length; e++) {
+      for (let e = 0; e < numEdges; e++) {
         const c = edgeComps[e];
         totalEdges[c]++;
         if (edgeCountsArr[e] === 1) boundaryEdges[c]++;

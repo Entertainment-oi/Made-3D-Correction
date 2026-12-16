@@ -41,6 +41,7 @@ export class VideoRecorder extends EventEmitter {
     this.maxSize = opts.maxSize || 4096;
     this.neutralLighting = opts.neutralLighting;
     this.detailMapsEnabled = opts.detailMapsEnabled;
+    this.shadingMode = opts.shadingMode;
     this.onBeforeCapture = typeof opts.onBeforeCapture === 'function' ? opts.onBeforeCapture : null;
     this.onAfterCapture = typeof opts.onAfterCapture === 'function' ? opts.onAfterCapture : null;
     this.hasAudio = Boolean(opts.hasAudio);
@@ -286,6 +287,7 @@ export class VideoRecorder extends EventEmitter {
           opaque: true,
           ...(this.neutralLighting !== undefined ? { neutralLighting: this.neutralLighting } : {}),
           ...(this.detailMapsEnabled !== undefined ? { detailMapsEnabled: this.detailMapsEnabled } : {}),
+          ...(this.shadingMode !== undefined ? { shadingMode: this.shadingMode } : {}),
           ...(this.onBeforeCapture ? { onBeforeCapture: this.onBeforeCapture } : {}),
           ...(this.onAfterCapture ? { onAfterCapture: this.onAfterCapture } : {}),
           skipTargetCopy: true,
@@ -334,6 +336,7 @@ export class VideoRecorder extends EventEmitter {
       opaque: true,
       ...(this.neutralLighting !== undefined ? { neutralLighting: this.neutralLighting } : {}),
       ...(this.detailMapsEnabled !== undefined ? { detailMapsEnabled: this.detailMapsEnabled } : {}),
+      ...(this.shadingMode !== undefined ? { shadingMode: this.shadingMode } : {}),
       ...(this.onBeforeCapture ? { onBeforeCapture: this.onBeforeCapture } : {}),
       ...(this.onAfterCapture ? { onAfterCapture: this.onAfterCapture } : {}),
     });
@@ -449,6 +452,7 @@ export class VideoRecorder extends EventEmitter {
         opaque: true,
         ...(this.neutralLighting !== undefined ? { neutralLighting: this.neutralLighting } : {}),
         ...(this.detailMapsEnabled !== undefined ? { detailMapsEnabled: this.detailMapsEnabled } : {}),
+        ...(this.shadingMode !== undefined ? { shadingMode: this.shadingMode } : {}),
         ...(this.onBeforeCapture ? { onBeforeCapture: this.onBeforeCapture } : {}),
         ...(this.onAfterCapture ? { onAfterCapture: this.onAfterCapture } : {}),
         skipTargetCopy: true,
@@ -497,6 +501,7 @@ export class VideoRecorder extends EventEmitter {
       opaque: true,
       ...(this.neutralLighting !== undefined ? { neutralLighting: this.neutralLighting } : {}),
       ...(this.detailMapsEnabled !== undefined ? { detailMapsEnabled: this.detailMapsEnabled } : {}),
+      ...(this.shadingMode !== undefined ? { shadingMode: this.shadingMode } : {}),
       ...(this.onBeforeCapture ? { onBeforeCapture: this.onBeforeCapture } : {}),
       ...(this.onAfterCapture ? { onAfterCapture: this.onAfterCapture } : {}),
     });
@@ -605,6 +610,7 @@ export class VideoRecorder extends EventEmitter {
       opaque: true,
       ...(this.neutralLighting !== undefined ? { neutralLighting: this.neutralLighting } : {}),
       ...(this.detailMapsEnabled !== undefined ? { detailMapsEnabled: this.detailMapsEnabled } : {}),
+      ...(this.shadingMode !== undefined ? { shadingMode: this.shadingMode } : {}),
       ...(this.onBeforeCapture ? { onBeforeCapture: this.onBeforeCapture } : {}),
       ...(this.onAfterCapture ? { onAfterCapture: this.onAfterCapture } : {}),
       skipTargetCopy: !useGpuReadback,

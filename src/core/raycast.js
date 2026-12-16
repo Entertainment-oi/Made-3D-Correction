@@ -6,6 +6,133 @@ import { Vec2 } from '../math/Vec2.js';
 import { Mat4 } from '../math/Mat4.js';
 
 const _invMat = new Mat4();
+let _raySeen = new Uint32Array(0);
+let _rayStamp = 0;
+
+function _nextRaySeen(tris) {
+  if (_raySeen.length < tris) {
+    _raySeen = new Uint32Array(tris);
+    _rayStamp = 0;
+  }
+  _rayStamp++;
+  if (_rayStamp >= 0xfffffffe) {
+    _raySeen.fill(0);
+    _rayStamp = 1;
+  }
+  return _rayStamp;
+}
+
+function _buildRayGrid(geo, arr, idx, tris, bb) {
+  const pad = 1e-4;
+  const minX = bb.min.x - pad, minY = bb.min.y - pad, minZ = bb.min.z - pad;
+  const maxX = bb.max.x + pad, maxY = bb.max.y + pad, maxZ = bb.max.z + pad;
+  const dx = Math.max(1e-4, maxX - minX);
+  const dy = Math.max(1e-4, maxY - minY);
+  const dz = Math.max(1e-4, maxZ - minZ);
+  const maxD = Math.max(dx, dy, dz);
+  const effX = Math.max(dx, maxD * 0.05);
+  const effY = Math.max(dy, maxD * 0.05);
+  const effZ = Math.max(dz, maxD * 0.05);
+  const targetCells = Math.min(4096, Math.max(64, tris >> 1));
+  const scale = Math.cbrt(targetCells / (effX * effY * effZ));
+  let nx = Math.max(1, Math.min(24, Math.round(dx * scale)));
+  let ny = Math.max(1, Math.min(24, Math.round(dy * scale)));
+  let nz = Math.max(1, Math.min(24, Math.round(dz * scale)));
+  while (nx * ny * nz > 4096) {
+    if (nx >= ny && nx >= nz && nx > 1) nx--;
+    else if (ny >= nz && ny > 1) ny--;
+    else if (nz > 1) nz--;
+    else break;
+  }
+  const cellX = dx / nx, cellY = dy / ny, cellZ = dz / nz;
+  const invX = nx / dx, invY = ny / dy, invZ = nz / dz;
+  const numCells = nx * ny * nz;
+  const counts = new Int32Array(numCells);
+  const overflowList = [];
+
+  for (let t = 0; t < tris; t++) {
+    const t3 = t * 3;
+    const ia = idx ? idx[t3] : t3, ib = idx ? idx[t3 + 1] : t3 + 1, ic = idx ? idx[t3 + 2] : t3 + 2;
+    const a3 = ia * 3, b3 = ib * 3, c3 = ic * 3;
+    const ax = arr[a3], ay = arr[a3 + 1], az = arr[a3 + 2];
+    const bx = arr[b3], by = arr[b3 + 1], bz = arr[b3 + 2];
+    const cx = arr[c3], cy = arr[c3 + 1], cz = arr[c3 + 2];
+    const tminX = ax < bx ? (ax < cx ? ax : cx) : (bx < cx ? bx : cx);
+    const tminY = ay < by ? (ay < cy ? ay : cy) : (by < cy ? by : cy);
+    const tminZ = az < bz ? (az < cz ? az : cz) : (bz < cz ? bz : cz);
+    const tmaxX = ax > bx ? (ax > cx ? ax : cx) : (bx > cx ? bx : cx);
+    const tmaxY = ay > by ? (ay > cy ? ay : cy) : (by > cy ? by : cy);
+    const tmaxZ = az > bz ? (az > cz ? az : cz) : (bz > cz ? bz : cz);
+    let ix0 = ((tminX - minX) * invX) | 0; if (ix0 < 0) ix0 = 0; else if (ix0 >= nx) ix0 = nx - 1;
+    let ix1 = ((tmaxX - minX) * invX) | 0; if (ix1 < 0) ix1 = 0; else if (ix1 >= nx) ix1 = nx - 1;
+    let iy0 = ((tminY - minY) * invY) | 0; if (iy0 < 0) iy0 = 0; else if (iy0 >= ny) iy0 = ny - 1;
+    let iy1 = ((tmaxY - minY) * invY) | 0; if (iy1 < 0) iy1 = 0; else if (iy1 >= ny) iy1 = ny - 1;
+    let iz0 = ((tminZ - minZ) * invZ) | 0; if (iz0 < 0) iz0 = 0; else if (iz0 >= nz) iz0 = nz - 1;
+    let iz1 = ((tmaxZ - minZ) * invZ) | 0; if (iz1 < 0) iz1 = 0; else if (iz1 >= nz) iz1 = nz - 1;
+    const span = (ix1 - ix0 + 1) * (iy1 - iy0 + 1) * (iz1 - iz0 + 1);
+    if (span > 192) {
+      overflowList.push(t);
+      continue;
+    }
+    for (let z = iz0; z <= iz1; z++) {
+      const zOff = z * nx * ny;
+      for (let y = iy0; y <= iy1; y++) {
+        const yzOff = zOff + y * nx;
+        for (let x = ix0; x <= ix1; x++) counts[yzOff + x]++;
+      }
+    }
+  }
+
+  const offsets = new Int32Array(numCells + 1);
+  for (let i = 0; i < numCells; i++) offsets[i + 1] = offsets[i] + counts[i];
+  const triList = new Int32Array(offsets[numCells]);
+  const writePos = offsets.slice(0, numCells);
+
+  for (let t = 0; t < tris; t++) {
+    const t3 = t * 3;
+    const ia = idx ? idx[t3] : t3, ib = idx ? idx[t3 + 1] : t3 + 1, ic = idx ? idx[t3 + 2] : t3 + 2;
+    const a3 = ia * 3, b3 = ib * 3, c3 = ic * 3;
+    const ax = arr[a3], ay = arr[a3 + 1], az = arr[a3 + 2];
+    const bx = arr[b3], by = arr[b3 + 1], bz = arr[b3 + 2];
+    const cx = arr[c3], cy = arr[c3 + 1], cz = arr[c3 + 2];
+    const tminX = ax < bx ? (ax < cx ? ax : cx) : (bx < cx ? bx : cx);
+    const tminY = ay < by ? (ay < cy ? ay : cy) : (by < cy ? by : cy);
+    const tminZ = az < bz ? (az < cz ? az : cz) : (bz < cz ? bz : cz);
+    const tmaxX = ax > bx ? (ax > cx ? ax : cx) : (bx > cx ? bx : cx);
+    const tmaxY = ay > by ? (ay > cy ? ay : cy) : (by > cy ? by : cy);
+    const tmaxZ = az > bz ? (az > cz ? az : cz) : (bz > cz ? bz : cz);
+    let ix0 = ((tminX - minX) * invX) | 0; if (ix0 < 0) ix0 = 0; else if (ix0 >= nx) ix0 = nx - 1;
+    let ix1 = ((tmaxX - minX) * invX) | 0; if (ix1 < 0) ix1 = 0; else if (ix1 >= nx) ix1 = nx - 1;
+    let iy0 = ((tminY - minY) * invY) | 0; if (iy0 < 0) iy0 = 0; else if (iy0 >= ny) iy0 = ny - 1;
+    let iy1 = ((tmaxY - minY) * invY) | 0; if (iy1 < 0) iy1 = 0; else if (iy1 >= ny) iy1 = ny - 1;
+    let iz0 = ((tminZ - minZ) * invZ) | 0; if (iz0 < 0) iz0 = 0; else if (iz0 >= nz) iz0 = nz - 1;
+    let iz1 = ((tmaxZ - minZ) * invZ) | 0; if (iz1 < 0) iz1 = 0; else if (iz1 >= nz) iz1 = nz - 1;
+    if ((ix1 - ix0 + 1) * (iy1 - iy0 + 1) * (iz1 - iz0 + 1) > 192) continue;
+    for (let z = iz0; z <= iz1; z++) {
+      const zOff = z * nx * ny;
+      for (let y = iy0; y <= iy1; y++) {
+        const yzOff = zOff + y * nx;
+        for (let x = ix0; x <= ix1; x++) {
+          const ci = yzOff + x;
+          triList[writePos[ci]++] = t;
+        }
+      }
+    }
+  }
+
+  return {
+    version: geo.version,
+    tris,
+    minX, minY, minZ,
+    maxX, maxY, maxZ,
+    cellX, cellY, cellZ,
+    invX, invY, invZ,
+    nx, ny, nz,
+    offsets,
+    triList,
+    overflowTris: overflowList.length ? new Int32Array(overflowList) : null,
+  };
+}
 
 /**
  * Intersección rayo-triángulo (Möller–Trumbore). Devuelve { t, u, v } o null.
@@ -105,7 +232,7 @@ export function pointSegment2D(px, py, ax, ay, bx, by) {
  * Lanza el rayo contra los triángulos de una geometría y añade los impactos a `intersects`.
  * Optimizado estilo Three.js:
  * - Si no hay `worldPositions`, transforma el rayo UNA vez a espacio local, descarta contra el AABB
- *   local de la geometría y recorre triángulos sin multiplicar matrices por vértice.
+ *   local de la geometría y recorre triángulos (con rejilla espacial 3D para mallas pesadas).
  */
 export function intersectGeometry(raycaster, intersects, geo, worldMatrix, object, extra, worldPositions) {
   if (!geo || !geo.attributes.position) return;
@@ -144,10 +271,7 @@ export function intersectGeometry(raycaster, intersects, geo, worldMatrix, objec
       return;
     }
 
-    // En espacio local la geometría conserva su giro original aunque worldMatrix tenga escala negativa
-    // (el rayo ya fue transformado por inv(worldMatrix) y el renderer invierte el culling en mundo para coincidir).
-
-    for (let t = 0; t < tris; t++) {
+    const testLocalTri = (t) => {
       const t3 = t * 3;
       const ia = idx ? idx[t3] : t3, ib = idx ? idx[t3 + 1] : t3 + 1, ic = idx ? idx[t3 + 2] : t3 + 2;
       const a3 = ia * 3, b3 = ib * 3, c3 = ic * 3;
@@ -156,7 +280,7 @@ export function intersectGeometry(raycaster, intersects, geo, worldMatrix, objec
       const lcx = arr[c3], lcy = arr[c3 + 1], lcz = arr[c3 + 2];
 
       const hit = rayTriangle(ox, oy, oz, dx, dy, dz, lax, lay, laz, lbx, lby, lbz, lcx, lcy, lcz, cull);
-      if (!hit) continue;
+      if (!hit) return;
 
       const u = hit.u, v = hit.v, w = 1 - u - v;
       const lx = lax * w + lbx * u + lcx * v;
@@ -166,16 +290,14 @@ export function intersectGeometry(raycaster, intersects, geo, worldMatrix, objec
       const wy = we[1] * lx + we[5] * ly + we[9] * lz + we[13];
       const wz = we[2] * lx + we[6] * ly + we[10] * lz + we[14];
       const distance = (wx - rox) * rdx + (wy - roy) * rdy + (wz - roz) * rdz;
-      if (distance < near || distance > far) continue;
+      if (distance < near || distance > far) return;
 
-      // Normal local y mundial solo para los triángulos realmente impactados.
       const le1x = lbx - lax, le1y = lby - lay, le1z = lbz - laz;
       const le2x = lcx - lax, le2y = lcy - lay, le2z = lcz - laz;
       let fnx = le1y * le2z - le1z * le2y, fny = le1z * le2x - le1x * le2z, fnz = le1x * le2y - le1y * le2x;
       const fnl = Math.hypot(fnx, fny, fnz) || 1;
       fnx /= fnl; fny /= fnl; fnz /= fnl;
 
-      // Normal en mundo = transpose(inv(M3)) * localNormal
       let wnx = ie[0] * fnx + ie[1] * fny + ie[2] * fnz;
       let wny = ie[4] * fnx + ie[5] * fny + ie[6] * fnz;
       let wnz = ie[8] * fnx + ie[9] * fny + ie[10] * fnz;
@@ -201,7 +323,97 @@ export function intersectGeometry(raycaster, intersects, geo, worldMatrix, objec
       };
       if (extra) Object.assign(res, extra);
       intersects.push(res);
+    };
+
+    if (bb && tris >= 512) {
+      let grid = geo._rayGrid;
+      if (!grid || grid.version !== geo.version || grid.tris !== tris) {
+        grid = geo._rayGrid = _buildRayGrid(geo, arr, idx, tris, bb);
+      }
+      const { minX, minY, minZ, maxX, maxY, maxZ, nx, ny, nz, cellX, cellY, cellZ, invX, invY, invZ, offsets, triList, overflowTris } = grid;
+      let tmin = 0, tmax = Infinity;
+      if (Math.abs(dx) < 1e-12) {
+        if (ox < minX || ox > maxX) return;
+      } else {
+        const inv = 1 / dx;
+        let t1 = (minX - ox) * inv, t2 = (maxX - ox) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+      }
+      if (Math.abs(dy) < 1e-12) {
+        if (oy < minY || oy > maxY) return;
+      } else {
+        const inv = 1 / dy;
+        let t1 = (minY - oy) * inv, t2 = (maxY - oy) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+      }
+      if (Math.abs(dz) < 1e-12) {
+        if (oz < minZ || oz > maxZ) return;
+      } else {
+        const inv = 1 / dz;
+        let t1 = (minZ - oz) * inv, t2 = (maxZ - oz) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+      }
+      if (tmin > tmax || tmax < 0) return;
+
+      const stamp = _nextRaySeen(tris);
+      const tStart = tmin > 0 ? tmin : 0;
+      const sx = ox + dx * tStart, sy = oy + dy * tStart, sz = oz + dz * tStart;
+      let ix = ((sx - minX) * invX) | 0; if (ix < 0) ix = 0; else if (ix >= nx) ix = nx - 1;
+      let iy = ((sy - minY) * invY) | 0; if (iy < 0) iy = 0; else if (iy >= ny) iy = ny - 1;
+      let iz = ((sz - minZ) * invZ) | 0; if (iz < 0) iz = 0; else if (iz >= nz) iz = nz - 1;
+
+      const stepX = dx > 1e-12 ? 1 : dx < -1e-12 ? -1 : 0;
+      const stepY = dy > 1e-12 ? 1 : dy < -1e-12 ? -1 : 0;
+      const stepZ = dz > 1e-12 ? 1 : dz < -1e-12 ? -1 : 0;
+      const tDeltaX = stepX !== 0 ? cellX / Math.abs(dx) : Infinity;
+      const tDeltaY = stepY !== 0 ? cellY / Math.abs(dy) : Infinity;
+      const tDeltaZ = stepZ !== 0 ? cellZ / Math.abs(dz) : Infinity;
+      let tMaxX = stepX > 0 ? (minX + (ix + 1) * cellX - ox) / dx : stepX < 0 ? (minX + ix * cellX - ox) / dx : Infinity;
+      let tMaxY = stepY > 0 ? (minY + (iy + 1) * cellY - oy) / dy : stepY < 0 ? (minY + iy * cellY - oy) / dy : Infinity;
+      let tMaxZ = stepZ > 0 ? (minZ + (iz + 1) * cellZ - oz) / dz : stepZ < 0 ? (minZ + iz * cellZ - oz) / dz : Infinity;
+      const nxy = nx * ny;
+
+      while (ix >= 0 && ix < nx && iy >= 0 && iy < ny && iz >= 0 && iz < nz) {
+        const ci = iz * nxy + iy * nx + ix;
+        const start = offsets[ci], end = offsets[ci + 1];
+        for (let k = start; k < end; k++) {
+          const t = triList[k];
+          if (_raySeen[t] === stamp) continue;
+          _raySeen[t] = stamp;
+          testLocalTri(t);
+        }
+        if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
+          if (tMaxX > tmax + 1e-4) break;
+          ix += stepX;
+          tMaxX += tDeltaX;
+        } else if (tMaxY <= tMaxZ) {
+          if (tMaxY > tmax + 1e-4) break;
+          iy += stepY;
+          tMaxY += tDeltaY;
+        } else {
+          if (tMaxZ > tmax + 1e-4) break;
+          iz += stepZ;
+          tMaxZ += tDeltaZ;
+        }
+      }
+      if (overflowTris) {
+        for (let k = 0; k < overflowTris.length; k++) {
+          const t = overflowTris[k];
+          if (_raySeen[t] === stamp) continue;
+          _raySeen[t] = stamp;
+          testLocalTri(t);
+        }
+      }
+      return;
     }
+
+    for (let t = 0; t < tris; t++) testLocalTri(t);
     return;
   }
 
