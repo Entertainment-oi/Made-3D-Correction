@@ -1454,7 +1454,9 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   left: var(--vf-cx, 50%);
   transform: translateX(-50%);
   width: min(360px, var(--vf-w, 300px));
+  max-width: calc(100% - 16px);
   box-sizing: border-box;
+  overflow: hidden;
   padding: 5px 10px;
   gap: 4px;
   border-radius: 8px;
@@ -1474,15 +1476,49 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   line-height: 1.1;
 }
 
+/* Cuando también se muestra la barra de animación debajo del recuadro,
+   la barra de render adopta una sola línea compacta de 20px con relleno integrado. */
 .viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress {
   top: calc(var(--vf-bottom, 70%) + 6px);
-  padding: 4px 10px;
-  gap: 3px;
+  bottom: auto;
+  width: min(var(--vf-w, 300px), calc(100% - 16px));
+  height: 20px;
+  padding: 0;
+  gap: 0;
+  border-radius: 10px;
+  background: rgba(15, 17, 24, 0.82);
+  justify-content: center;
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-track {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  border-radius: 0;
+  background: transparent;
+  z-index: 0;
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-fill {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--accent) 78%, transparent);
 }
 
 .viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-head {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  padding: 0 9px;
+  box-sizing: border-box;
   font-size: 10px;
-  line-height: 1.1;
+  line-height: 1;
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-pct {
+  color: #fef3c7;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
 }
 
 .viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-sub {

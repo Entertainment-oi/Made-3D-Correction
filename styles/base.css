@@ -538,6 +538,8 @@ textarea:focus-visible {
   transform: translateX(-50%);
   z-index: 56;
   width: min(300px, calc(var(--app-vw) - 32px - var(--safe-left) - var(--safe-right)));
+  box-sizing: border-box;
+  overflow: hidden;
   padding: 9px 12px;
   border-radius: 10px;
   background: var(--panel);
@@ -554,25 +556,30 @@ textarea:focus-visible {
   display: none !important;
 }
 
-.viewport-wrap.is-camera-view .render-progress {
-  bottom: calc(20px + var(--safe-bottom));
-}
-
-.viewport-wrap.is-camera-view.is-anim-mode .render-progress {
-  bottom: calc(var(--anim-tl-height, 148px) + 22px + var(--safe-bottom));
-}
-
 .render-progress-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--text, #eef0f4);
+}
+
+.render-progress-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .render-progress-pct {
+  flex: 0 0 auto;
+  white-space: nowrap;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   color: var(--accent-ink);
@@ -595,9 +602,11 @@ textarea:focus-visible {
 }
 
 .render-progress-sub {
+  width: 100%;
+  min-width: 0;
   font-family: var(--mono);
   font-size: 10.5px;
-  color: var(--ink-dim);
+  color: var(--text-dim, #9aa3b2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

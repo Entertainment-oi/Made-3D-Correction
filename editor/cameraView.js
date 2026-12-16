@@ -452,9 +452,12 @@ function placeVfAnimBar(frame, vpH) {
   const el = dom.vfAnimBar;
   if (!el || !frame) return;
   _lastVfFrame = { left: frame.left, bottom: frame.bottom, width: frame.width, vpH };
-  const top = _imageRenderActive
-    ? Math.min(vpH - 18, frame.bottom + 38)
-    : Math.min(frame.bottom + 8, vpH - 22);
+  let top = Math.min(frame.bottom + 8, vpH - 22);
+  if (_imageRenderActive) {
+    const rpEl = dom.renderProgress;
+    const rpH = rpEl && !rpEl.hidden && rpEl.offsetHeight > 0 ? rpEl.offsetHeight : 20;
+    top = frame.bottom + 6 + rpH + 6;
+  }
   el.style.cssText = `left:${frame.left}px;top:${Math.max(0, top)}px;width:${frame.width}px;`;
 }
 
@@ -702,6 +705,11 @@ function updateImageRenderProgressUI({ visible, pct = 0, label = '', sub = '' } 
   dom.viewportWrap?.classList?.toggle('is-rendering', show);
   if (_lastVfFrame) {
     placeVfAnimBar(_lastVfFrame, _lastVfFrame.vpH);
+    if (show && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (_lastVfFrame) placeVfAnimBar(_lastVfFrame, _lastVfFrame.vpH);
+      });
+    }
   }
   const clampedPct = Math.max(0, Math.min(100, Math.round(pct)));
   if (dom.renderProgressPct) {
