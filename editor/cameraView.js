@@ -41,7 +41,7 @@ import {
   encodeAudioBufferToWebCodecs,
   createRealtimeAudioStreamBundle,
 } from './media/audioExport.js';
-import { readStudioPreferences } from './ui/studioPreferences.js';
+import { readStudioPreferences, updateStudioPreferences } from './ui/studioPreferences.js';
 import { markBrowserDownloadActive, recoverFullscreenAfterDownload } from './ui/pwa.js';
 
 const _camCtrlSession = {
@@ -372,14 +372,163 @@ export function updateViewfinderOverlay() {
     if (dom.vfFrame) dom.vfFrame.style.cssText = `left:${frame.left}px;top:${frame.top}px;width:${frame.width}px;height:${frame.height}px;`;
 
     if (dom.vfThirds) dom.vfThirds.hidden = !showThirds;
-    if (dom.vfLabel) dom.vfLabel.textContent = `${camName} · ${rw}×${rh} · FOV ${fovDeg}°`;
+    if (dom.vfLabel) {
+      dom.vfLabel.textContent = `${rw}×${rh}`;
+      dom.vfLabel.title = `${camName} · ${rw}×${rh} · FOV ${fovDeg}° — toca para cambiar la resolución`;
+    }
+    if (dom.vfResTitle) dom.vfResTitle.textContent = `${camName} · FOV ${fovDeg}°`;
+    syncVfResPanelValues(rw, rh);
+    placeVfResChip(frame, vpW, vpH);
+    placeVfAnimBar(frame, vpH);
+    if (dom.viewportWrap) {
+      dom.viewportWrap.style.setProperty('--vf-bottom', `${frame.bottom}px`);
+      dom.viewportWrap.style.setProperty('--vf-cx', `${frame.left + frame.width / 2}px`);
+      dom.viewportWrap.style.setProperty('--vf-w', `${frame.width}px`);
+    }
     if (dom.btnVfLock) {
       dom.btnVfLock.classList.toggle('is-active', locked);
       dom.btnVfLock.textContent = locked ? 'Cámara fijada' : 'Fijar cámara';
     }
   }
 
+  bindVfResolutionPanel();
+  updateVfAnimBar();
+
   return { vpW, vpH, frameW: frame.width, frameH: frame.height };
+}
+
+// ---------------------------------------------------------------------------
+// Resolución en la vista de cámara (botón a la izquierda + panel de ajustes)
+// ---------------------------------------------------------------------------
+let _vfResBound = false;
+let _vfResFocused = false;
+
+function syncVfResPanelValues(rw, rh) {
+  if (!_vfResFocused) {
+    if (dom.vfResW) dom.vfResW.value = rw;
+    if (dom.vfResH) dom.vfResH.value = rh;
+  }
+  const key = `${rw}x${rh}`;
+  dom.vfResPresets?.querySelectorAll('button[data-res]').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.res === key);
+  });
+}
+
+function placeVfResChip(frame, vpW, vpH) {
+  const el = dom.vfRes;
+  if (!el) return;
+  // Con margen suficiente a la izquierda del recuadro va al costado; si no, justo encima del recuadro.
+  if (frame.left >= 74) {
+    el.classList.remove('is-above');
+    el.style.cssText = `left:8px;top:${Math.max(8, frame.top)}px;`;
+  } else {
+    el.classList.add('is-above');
+    el.style.cssText = `left:${Math.max(8, frame.left)}px;top:${Math.max(8, frame.top - 30)}px;`;
+  }
+}
+
+function placeVfAnimBar(frame, vpH) {
+  const el = dom.vfAnimBar;
+  if (!el) return;
+  const top = Math.min(frame.bottom + 8, vpH - 22);
+  el.style.cssText = `left:${frame.left}px;top:${Math.max(0, top)}px;width:${frame.width}px;`;
+}
+
+let _vfAnimBarKey = '';
+function updateVfAnimBar() {
+  const bar = dom.vfAnimBar;
+  if (!bar) return;
+  const clip = timeline.currentClip;
+  const dur = clip && typeof timeline.getActiveDuration === 'function' ? Number(timeline.getActiveDuration()) || 0 : 0;
+  if (!clip || dur <= 0) {
+    if (!bar.hidden) bar.hidden = true;
+    _vfAnimBarKey = '';
+    return;
+  }
+  if (bar.hidden) bar.hidden = false;
+  const t = Math.max(0, Math.min(dur, Number(timeline.currentTime) || 0));
+  const pct = Math.round((t / dur) * 1000) / 10;
+  const key = `${pct}|${dur}`;
+  if (key === _vfAnimBarKey) return;
+  _vfAnimBarKey = key;
+  if (dom.vfAnimFill) dom.vfAnimFill.style.width = `${pct}%`;
+  if (dom.vfAnimText) dom.vfAnimText.textContent = `${t.toFixed(2)} / ${dur.toFixed(2)} s`;
+}
+
+function applyVfResolution(rawW, rawH) {
+  const cam = cameraView.activeSceneCam;
+  if (!cam) return;
+  const w = Number(rawW);
+  const h = Number(rawH);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return;
+  const clampedReq = {
+    renderWidth: Math.max(64, Math.min(7680, Math.round(w))),
+    renderHeight: Math.max(64, Math.min(7680, Math.round(h))),
+  };
+  const res = getCameraResolution(clampedReq);
+  cam.renderWidth = res.w;
+  cam.renderHeight = res.h;
+  cam.aspect = res.w / res.h;
+  updateStudioPreferences({ cameraWidth: res.w, cameraHeight: res.h });
+  if (dom.sceneCamWidth) dom.sceneCamWidth.value = res.w;
+  if (dom.sceneCamHeight) dom.sceneCamHeight.value = res.h;
+  if (dom.sceneCamPreset) {
+    const key = `${res.w}x${res.h}`;
+    dom.sceneCamPreset.value = [...dom.sceneCamPreset.options].some((o) => o.value === key) ? key : 'custom';
+  }
+  _vfResFocused = false;
+  updateSceneCameraProps(cam);
+  history._hooks.onProjectDirty?.();
+  if (dom.vfResNote) {
+    dom.vfResNote.textContent =
+      res.w !== clampedReq.renderWidth || res.h !== clampedReq.renderHeight
+        ? `Ajustada a ${res.w}×${res.h} (límite de este dispositivo)`
+        : '';
+  }
+}
+
+function setVfResPanelOpen(open) {
+  if (!dom.vfResPanel || !dom.vfLabel) return;
+  dom.vfResPanel.hidden = !open;
+  dom.vfLabel.setAttribute('aria-expanded', open ? 'true' : 'false');
+  dom.vfLabel.classList.toggle('is-open', open);
+  if (!open) {
+    _vfResFocused = false;
+    if (dom.vfResNote) dom.vfResNote.textContent = '';
+  } else {
+    _lastVfKey = '';
+  }
+}
+
+function bindVfResolutionPanel() {
+  if (_vfResBound || !dom.vfLabel || !dom.vfResPanel) return;
+  _vfResBound = true;
+  dom.vfLabel.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setVfResPanelOpen(dom.vfResPanel.hidden);
+  });
+  dom.vfResPresets?.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('button[data-res]');
+    if (!btn) return;
+    const [w, h] = btn.dataset.res.split('x').map((n) => parseInt(n, 10));
+    applyVfResolution(w, h);
+  });
+  const markFocus = () => { _vfResFocused = true; };
+  dom.vfResW?.addEventListener('focus', markFocus);
+  dom.vfResH?.addEventListener('focus', markFocus);
+  const applyCustom = () => applyVfResolution(dom.vfResW?.value, dom.vfResH?.value);
+  dom.vfResApply?.addEventListener('click', applyCustom);
+  for (const input of [dom.vfResW, dom.vfResH]) {
+    input?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); applyCustom(); input.blur(); }
+    });
+  }
+  // Tocar fuera del panel lo cierra.
+  document.addEventListener('pointerdown', (e) => {
+    if (dom.vfResPanel.hidden) return;
+    if (e.target.closest?.('#vf-res')) return;
+    setVfResPanelOpen(false);
+  }, true);
 }
 
 export function updateSceneCameraProps(cam) {
@@ -458,6 +607,7 @@ export function exitCameraView({ restoreSnapshot = true } = {}) {
   flushPendingCameraControlSession();
   const prevCam = cameraView.activeSceneCam;
   cameraView.activeSceneCam = null;
+  setVfResPanelOpen(false);
   if (dom.cameraViewfinder) dom.cameraViewfinder.hidden = true;
   if (viewport.controls) viewport.controls.enabled = true;
 

@@ -606,7 +606,38 @@
                   <button type="button" id="btn-vf-exit" class="vf-btn">Salir</button>
                 </div>
               </div>
-              <div id="vf-label" class="vf-label">Cámara · 1920×1080</div>
+            </div>
+
+            <!-- Resolución: botón a la izquierda; al tocarlo se abre el panel de ajustes -->
+            <div id="vf-res" class="vf-res">
+              <button type="button" id="vf-label" class="vf-label vf-res-chip" aria-expanded="false" aria-controls="vf-res-panel" title="Cambiar resolución">1920×1080</button>
+              <div id="vf-res-panel" class="vf-res-panel" hidden>
+                <div id="vf-res-title" class="vf-res-title">Cámara</div>
+                <div class="vf-res-presets" id="vf-res-presets">
+                  <button type="button" data-res="1280x720">HD<small>1280×720</small></button>
+                  <button type="button" data-res="1920x1080">Full HD<small>1920×1080</small></button>
+                  <button type="button" data-res="2560x1440">2K<small>2560×1440</small></button>
+                  <button type="button" data-res="3840x2160">4K<small>3840×2160</small></button>
+                  <button type="button" data-res="1080x1080">Cuadrado<small>1080×1080</small></button>
+                  <button type="button" data-res="1080x1920">Vertical<small>1080×1920</small></button>
+                </div>
+                <div class="vf-res-custom">
+                  <span class="vf-res-custom-label">Personalizada</span>
+                  <div class="vf-res-custom-row">
+                    <input id="vf-res-w" type="number" inputmode="numeric" min="64" max="7680" step="1" aria-label="Ancho" />
+                    <span>×</span>
+                    <input id="vf-res-h" type="number" inputmode="numeric" min="64" max="7680" step="1" aria-label="Alto" />
+                    <button type="button" id="vf-res-apply" class="vf-res-apply">Aplicar</button>
+                  </div>
+                </div>
+                <div id="vf-res-note" class="vf-res-note"></div>
+              </div>
+            </div>
+
+            <!-- Barra delgada bajo el recuadro: solo muestra el avance de la animación -->
+            <div id="vf-anim-bar" class="vf-anim-bar" aria-hidden="true" hidden>
+              <div id="vf-anim-fill" class="vf-anim-fill"></div>
+              <span id="vf-anim-text" class="vf-anim-text">0.00 / 3.00 s</span>
             </div>
           </div>
 

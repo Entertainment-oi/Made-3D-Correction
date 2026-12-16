@@ -1429,3 +1429,214 @@ html.is-studio-horizontal:not(.is-layout-editor) .float-bar-right:not([data-le-b
   right: calc(10px + max(var(--safe-right), var(--studio-right-occupied-w, 0px)));
 }
 
+
+
+/* ============================================================
+   VISTA DE CÁMARA: barra delgada de avance, resolución a la izquierda
+   ============================================================ */
+/* Se ocultan la línea de tiempo completa, el botón para abrirla, el del panel lateral y "ver cámara". */
+.viewport-wrap.is-camera-view .anim-timeline,
+.viewport-wrap.is-camera-view .anim-tl-collapsed-bar,
+.viewport-wrap.is-camera-view .right-dock-edge-btn,
+html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
+  display: none !important;
+}
+
+.viewport-wrap.is-camera-view.is-anim-mode .rec-indicator {
+  bottom: calc(12px + var(--safe-bottom));
+}
+
+/* El aviso de renderizado va dentro del recuadro, abajo, para no tapar la barra delgada. */
+.viewport-wrap.is-camera-view .render-progress {
+  top: calc(var(--vf-bottom, 70%) - 10px);
+  bottom: auto;
+  left: var(--vf-cx, 50%);
+  transform: translate(-50%, -100%);
+  width: min(300px, calc(var(--vf-w, 300px) - 16px));
+  padding: 6px 10px;
+  gap: 4px;
+}
+
+.vf-anim-bar {
+  position: absolute;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: rgba(15, 17, 24, 0.72);
+  border: 1px solid var(--border-strong);
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.vf-anim-bar[hidden] {
+  display: none;
+}
+
+.vf-anim-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.vf-anim-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 9px var(--mono);
+  color: #f1f5f9;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+/* Resolución: botón compacto a la izquierda + panel de ajustes */
+.vf-res {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.vf-res-chip {
+  pointer-events: auto;
+  cursor: pointer;
+  border: 1px solid var(--border-strong);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.vf-res-chip.is-open {
+  border-color: var(--accent);
+}
+
+.vf-res-panel {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  width: 214px;
+  max-width: calc(var(--app-vw) - 24px);
+  max-height: calc(var(--app-vh) - 120px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+  color: var(--text);
+}
+
+.vf-res-panel[hidden] {
+  display: none;
+}
+
+.vf-res-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vf-res-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.vf-res-presets button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.045);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.vf-res-presets button small {
+  font: 500 9.5px var(--mono);
+  color: var(--text-dim);
+}
+
+.vf-res-presets button.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+
+.vf-res-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vf-res-custom-label {
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+
+.vf-res-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vf-res-custom-row input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-solid);
+  color: inherit;
+  font: 500 11px var(--mono);
+}
+
+.vf-res-apply {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.vf-res-note {
+  font-size: 10px;
+  color: var(--accent-ink);
+}
+
+.vf-res-note:empty {
+  display: none;
+}
+
+
+/* "ver cámara": abajo y centrado; sube con la barra de animación (posición calculada en popovers.js). */
+html body .viewport-wrap .view-camera-text-btn.is-pose {
+  top: auto !important;
+  bottom: var(--vcb-bottom, calc(14px + var(--safe-bottom))) !important;
+}
+
+html body .viewport-wrap .view-camera-text-btn.is-pose.is-vcb-clipped {
+  display: none !important;
+}

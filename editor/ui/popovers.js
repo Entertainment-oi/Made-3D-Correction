@@ -133,6 +133,84 @@ export function syncViewCameraQuickBtn() {
     const xyzOpen = activeMode === 'pose' && Boolean(viewport.gizmoXyzOpen) && Boolean(dom.gizmoXyzPanel && !dom.gizmoXyzPanel.hidden);
     dom.viewportWrap.classList.toggle('has-xyz-open', xyzOpen);
   }
+  scheduleViewCameraBtnPlacement();
+}
+
+// "ver cámara": abajo y centrado. Sube junto con la barra de animación (o dock inferior / panel XYZ).
+// Si en horizontal ya no cabe (llega al tope) se oculta; en vertical se queda pegado al tope sin ocultarse.
+const VCB_GAP = 8;
+const VCB_TOP_LIMIT = 56;
+let _vcbRaf = 0;
+let _vcbBound = false;
+
+function topInWrap(el, wrap) {
+  if (el.offsetParent === wrap) return el.offsetTop;
+  return el.getBoundingClientRect().top - wrap.getBoundingClientRect().top;
+}
+
+function isShown(el) {
+  if (!el || el.hidden) return false;
+  const cs = getComputedStyle(el);
+  return cs.display !== 'none' && cs.visibility !== 'hidden';
+}
+
+export function placeViewCameraBtn() {
+  const btn = dom.btnViewCameraQuick;
+  const wrap = dom.viewportWrap;
+  if (!btn || !wrap || btn.hidden) return;
+  const wrapH = wrap.clientHeight;
+  if (!wrapH) return;
+  let occupied = 0;
+  const consider = (el) => {
+    if (!isShown(el)) return;
+    occupied = Math.max(occupied, wrapH - topInWrap(el, wrap));
+  };
+  if (!dom.animTimeline?.classList.contains('is-leaving')) consider(dom.animTimeline);
+  if (String(dom.bottomDock?.dataset?.dockPos || '').startsWith('bottom')) consider(dom.bottomDock);
+  consider(dom.gizmoXyzPanel);
+  let bottom = occupied > 0 ? occupied + VCB_GAP : 14;
+  const btnH = btn.offsetHeight || 30;
+  const maxBottom = wrapH - btnH - VCB_TOP_LIMIT;
+  const landscape = typeof window.matchMedia === 'function' && window.matchMedia('(orientation: landscape)').matches;
+  let clipped = false;
+  if (bottom > maxBottom) {
+    if (landscape) clipped = true;
+    else bottom = Math.max(14, maxBottom);
+  }
+  btn.style.setProperty(
+    '--vcb-bottom',
+    occupied > 0 || bottom !== 14 ? `${Math.round(bottom)}px` : 'calc(14px + var(--safe-bottom))'
+  );
+  btn.classList.toggle('is-vcb-clipped', clipped);
+}
+
+function scheduleViewCameraBtnPlacement() {
+  bindViewCameraBtnObservers();
+  if (_vcbRaf || typeof requestAnimationFrame !== 'function') return;
+  _vcbRaf = requestAnimationFrame(() => {
+    _vcbRaf = 0;
+    placeViewCameraBtn();
+  });
+}
+
+function bindViewCameraBtnObservers() {
+  if (_vcbBound || !dom.viewportWrap || !dom.btnViewCameraQuick) return;
+  _vcbBound = true;
+  const run = () => scheduleViewCameraBtnPlacement();
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(run);
+    for (const el of [dom.viewportWrap, dom.animTimeline, dom.bottomDock, dom.gizmoXyzPanel]) {
+      if (el) ro.observe(el);
+    }
+  }
+  if (typeof MutationObserver === 'function') {
+    const mo = new MutationObserver(run);
+    for (const el of [dom.animTimeline, dom.bottomDock, dom.gizmoXyzPanel, dom.btnViewCameraQuick]) {
+      if (el) mo.observe(el, { attributes: true, attributeFilter: ['hidden', 'class', 'style', 'data-dock-pos'] });
+    }
+  }
+  window.addEventListener('resize', run);
+  window.addEventListener('orientationchange', run);
 }
 
 export function syncShapeModeLocks() {
