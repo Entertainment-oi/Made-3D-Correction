@@ -1773,6 +1773,9 @@ export class Renderer {
             await new Promise((r) => setTimeout(r, 0));
           }
         }
+        if (ctx.usedOffscreen && this.backend?.type === 'webgpu' && typeof this.backend.waitForGpu === 'function') {
+          await this.backend.waitForGpu(5000);
+        }
         return this._completeSingleCapture(ctx);
       } finally {
         this._cleanupSingleCapture(ctx);
@@ -1808,6 +1811,9 @@ export class Renderer {
               if (p + 1 < tileCtx.effectiveSsaa) {
                 await new Promise((r) => setTimeout(r, 0));
               }
+            }
+            if (tileCtx.usedOffscreen && this.backend?.type === 'webgpu' && typeof this.backend.waitForGpu === 'function') {
+              await this.backend.waitForGpu(5000);
             }
             cv = this._completeSingleCapture(tileCtx);
           } finally {

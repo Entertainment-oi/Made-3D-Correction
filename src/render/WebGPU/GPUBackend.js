@@ -188,6 +188,8 @@ export class GPUBackend {
       if (typeof document === 'undefined') return false;
       if (!this._recCanvas) {
         this._recCanvas = document.createElement('canvas');
+        this._recCanvas.width = w;
+        this._recCanvas.height = h;
         this._recContext = this._recCanvas.getContext('webgpu');
         if (!this._recContext) {
           this._recCanvas = null;
@@ -199,9 +201,10 @@ export class GPUBackend {
           alphaMode: this.alphaMode,
           usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
         });
+      } else {
+        if (this._recCanvas.width !== w) this._recCanvas.width = w;
+        if (this._recCanvas.height !== h) this._recCanvas.height = h;
       }
-      if (this._recCanvas.width !== w) this._recCanvas.width = w;
-      if (this._recCanvas.height !== h) this._recCanvas.height = h;
       this._offscreenCapture = { w, h, pixelReadback: false, ssaaCount, passIdx: 0 };
       return true;
     } catch (_) {
@@ -1157,7 +1160,12 @@ export class GPUBackend {
       outCanvas.getContext('2d')
     ));
     if (ctx) {
-      if (!opaque) ctx.clearRect(0, 0, w, h);
+      if (opaque) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        ctx.clearRect(0, 0, w, h);
+      }
       ctx.drawImage(src, 0, 0, dw, dh, 0, 0, w, h);
     }
   }

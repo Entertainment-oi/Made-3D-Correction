@@ -512,6 +512,7 @@ export class GL2Backend {
         gl.disable(gl.DEPTH_TEST);
         gl.depthMask(false);
         gl.disable(gl.CULL_FACE);
+        gl.colorMask(true, true, true, true);
         if (gc.passIdx === 0) {
           gl.disable(gl.BLEND);
           gl.clearColor(0, 0, 0, 0);
@@ -977,8 +978,14 @@ export class GL2Backend {
 
     const dw = gl.drawingBufferWidth || this.renderer.domElement.width || w;
     const dh = gl.drawingBufferHeight || this.renderer.domElement.height || h;
-    if (gl && typeof gl.flush === 'function') gl.flush();
-    if (!opaque) ctx.clearRect(0, 0, w, h);
+    if (gl && typeof gl.finish === 'function') gl.finish();
+    else if (gl && typeof gl.flush === 'function') gl.flush();
+    if (opaque) {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      ctx.clearRect(0, 0, w, h);
+    }
     ctx.drawImage(this.renderer.domElement, 0, 0, dw, dh, 0, 0, w, h);
   }
 

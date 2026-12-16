@@ -1,3 +1,5 @@
+import { initTypingPreview } from './typingPreview.js';
+
 export const ALLOWED_ZOOM_SELECTOR =
   '#viewport, #gl-canvas, #uv-stage-wrap, #shader-node-stage';
 
@@ -144,6 +146,7 @@ export function initZoomGuard(
   }
 
   const cleanupKeyboardGuard = initKeyboardSuggestionGuard(doc, win);
+  const cleanupTypingPreview = initTypingPreview(doc, win);
 
   const onWheel = (e) => {
     if ((e.ctrlKey || e.metaKey) && !isAllowedZoomTarget(e.target)) {
@@ -203,6 +206,7 @@ export function initZoomGuard(
 
   const cleanup = () => {
     cleanupKeyboardGuard();
+    cleanupTypingPreview();
     win.removeEventListener?.('wheel', onWheel, { capture: true });
     doc.removeEventListener?.('touchstart', onTouchMulti, { capture: true });
     doc.removeEventListener?.('touchmove', onTouchMulti, { capture: true });
