@@ -7,6 +7,7 @@ import {
 } from '../../src/modules/paint.js';
 
 export const THEME_STORAGE_KEY = 'made3d_theme_config_v1';
+export const HUB_GRADIENT_STORAGE_KEY = 'made3d_hub_gradient_v1';
 export const APP_ICON_STORAGE_KEY = 'made3d_app_icon_v1';
 export const EDITOR_LAYOUT_MODE_KEY = 'made3d_editor_layout_target_v1';
 
@@ -16,7 +17,127 @@ export const DEFAULT_FONT_DISPLAY = DEFAULT_FONT_UI;
 export const DEFAULT_FONT_MONO =
   "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
+export const HUB_GRADIENT_PRESETS = [
+  {
+    id: 'sueno-cyber',
+    name: 'Sueño Cyber Oscuro',
+    description: 'Cian petróleo, índigo profundo y ciruela oscuro sobre obsidiana',
+    colors: ['#164e63', '#4c1d95', '#701a75'],
+    angle: 135,
+    style: 'mesh',
+    intensity: 0.74,
+  },
+  {
+    id: 'aurora',
+    name: 'Aurora Boreal',
+    description: 'Cian glacial, índigo eléctrico y menta boreal',
+    colors: ['#22d3ee', '#818cf8', '#34d399'],
+    angle: 135,
+    style: 'mesh',
+    intensity: 0.78,
+  },
+  {
+    id: 'cyber-sunset',
+    name: 'Atardecer Cyber',
+    description: 'Magenta neón, ámbar dorado y violeta nocturno',
+    colors: ['#ff4da6', '#f59e0b', '#8b5cf6'],
+    angle: 130,
+    style: 'mesh',
+    intensity: 0.82,
+  },
+  {
+    id: 'solar-obsidian',
+    name: 'Obsidiana Solar',
+    description: 'Ámbar fundido, coral intenso y oro cálido',
+    colors: ['#f59e0b', '#ef4444', '#fbbf24'],
+    angle: 140,
+    style: 'mesh',
+    intensity: 0.76,
+  },
+  {
+    id: 'deep-ocean',
+    name: 'Océano Abisal',
+    description: 'Azul cielo, cobalto profundo y turquesa',
+    colors: ['#38bdf8', '#2563eb', '#06b6d4'],
+    angle: 145,
+    style: 'mesh',
+    intensity: 0.8,
+  },
+  {
+    id: 'emerald-mist',
+    name: 'Esmeralda Mística',
+    description: 'Verde esmeralda, jade y destello aguamarina',
+    colors: ['#34d399', '#10b981', '#22d3ee'],
+    angle: 125,
+    style: 'mesh',
+    intensity: 0.76,
+  },
+  {
+    id: 'sakura-night',
+    name: 'Sakura Nocturna',
+    description: 'Rosa cerezo, orquídea suave y carmesí',
+    colors: ['#fb7185', '#e879f9', '#f43f5e'],
+    angle: 135,
+    style: 'mesh',
+    intensity: 0.8,
+  },
+  {
+    id: 'cosmic-nebula',
+    name: 'Nebulosa Cósmica',
+    description: 'Lila estelar, azul índigo y fucsia espacial',
+    colors: ['#c084fc', '#6366f1', '#ec4899'],
+    angle: 150,
+    style: 'mesh',
+    intensity: 0.84,
+  },
+  {
+    id: 'magma-ruby',
+    name: 'Magma & Rubí',
+    description: 'Naranja volcánico, rubí y púrpura oscuro',
+    colors: ['#fb923c', '#e11d48', '#9333ea'],
+    angle: 120,
+    style: 'linear',
+    intensity: 0.75,
+  },
+  {
+    id: 'electric-mint',
+    name: 'Menta Eléctrica',
+    description: 'Lima neón, turquesa vivo y azul eléctrico',
+    colors: ['#a3e635', '#2dd4bf', '#0ea5e9'],
+    angle: 135,
+    style: 'linear',
+    intensity: 0.74,
+  },
+  {
+    id: 'ice-prism',
+    name: 'Prisma Glacial',
+    description: 'Hielo cristalino, lavanda suave y rosa polar',
+    colors: ['#67e8f9', '#a5b4fc', '#f0abfc'],
+    angle: 140,
+    style: 'radial',
+    intensity: 0.78,
+  },
+];
+
 export const THEME_PRESETS = [
+  {
+    id: 'sueno-cyber',
+    name: 'Sueño Cyber',
+    description: 'Oscuro elegante con malla cian, índigo y ciruela',
+    accent: '#22d3ee',
+    accentStrong: '#7c3aed',
+    accentInk: '#a5f3fc',
+    bg: '#08090f',
+    bgElev: '#0e111a',
+    panel: 'rgba(14, 16, 25, 0.94)',
+    panelSolid: '#10131e',
+    panelHover: '#171b2b',
+    panelElev: '#1b2033',
+    swatchGradient: 'linear-gradient(135deg, #164e63 0%, #4c1d95 52%, #701a75 100%)',
+    font: DEFAULT_FONT_UI,
+    fontDisplay: DEFAULT_FONT_DISPLAY,
+    mono: DEFAULT_FONT_MONO,
+  },
   {
     id: 'amber',
     name: 'Ámbar Studio',
@@ -158,13 +279,13 @@ export const THEME_PRESETS = [
 ];
 
 export const DEFAULT_THEME_CONFIG = {
-  presetId: 'amber',
-  customHex: '#f59e0b',
+  presetId: 'sueno-cyber',
+  customHex: '#22d3ee',
 };
 
 export const DEFAULT_APP_ICON_CONFIG = {
   mode: 'theme',
-  presetId: 'amber',
+  presetId: 'sueno-cyber',
 };
 
 export function normalizeHexColor(raw, fallback = DEFAULT_THEME_CONFIG.customHex) {
@@ -448,6 +569,186 @@ export function applyAppIconToDocument(
   return { iconConfig: resolvedIcon, palette, svg, dataUri };
 }
 
+export const DEFAULT_HUB_GRADIENT_CONFIG = {
+  enabled: false,
+  presetId: 'sueno-cyber',
+  colors: ['#164e63', '#4c1d95', '#701a75'],
+  angle: 135,
+  style: 'mesh',
+  intensity: 0.74,
+};
+
+export function normalizeHubGradientConfig(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...DEFAULT_HUB_GRADIENT_CONFIG,
+      colors: [...DEFAULT_HUB_GRADIENT_CONFIG.colors],
+    };
+  }
+  const presetId = typeof raw.presetId === 'string' ? raw.presetId.trim() : '';
+  const preset = HUB_GRADIENT_PRESETS.find((p) => p.id === presetId);
+  const rawColors = Array.isArray(raw.colors)
+    ? raw.colors
+    : preset
+      ? preset.colors
+      : DEFAULT_HUB_GRADIENT_CONFIG.colors;
+  const colors = rawColors
+    .slice(0, 3)
+    .map((c, idx) =>
+      normalizeHexColor(
+        c,
+        (preset?.colors || DEFAULT_HUB_GRADIENT_CONFIG.colors)[idx] || '#22d3ee'
+      )
+    );
+  while (colors.length < 2) {
+    colors.push(colors[0] || '#818cf8');
+  }
+  const angleNum = Number(raw.angle);
+  const angle = Number.isFinite(angleNum)
+    ? ((Math.round(angleNum) % 360) + 360) % 360
+    : preset?.angle ?? DEFAULT_HUB_GRADIENT_CONFIG.angle;
+  const style =
+    raw.style === 'linear' || raw.style === 'radial' || raw.style === 'mesh'
+      ? raw.style
+      : preset?.style ?? DEFAULT_HUB_GRADIENT_CONFIG.style;
+  const intNum = Number(raw.intensity);
+  const intensity = Number.isFinite(intNum)
+    ? Math.max(0.2, Math.min(1, Math.round(intNum * 100) / 100))
+    : preset?.intensity ?? DEFAULT_HUB_GRADIENT_CONFIG.intensity;
+  return {
+    enabled: Boolean(raw.enabled),
+    presetId: preset ? preset.id : presetId === 'custom' ? 'custom' : 'custom',
+    colors,
+    angle,
+    style,
+    intensity,
+  };
+}
+
+export function readHubGradientConfig(
+  storage = typeof localStorage !== 'undefined' ? localStorage : null
+) {
+  if (!storage || typeof storage.getItem !== 'function') {
+    return normalizeHubGradientConfig(null);
+  }
+  try {
+    const raw = storage.getItem(HUB_GRADIENT_STORAGE_KEY);
+    if (!raw) return normalizeHubGradientConfig(null);
+    return normalizeHubGradientConfig(JSON.parse(raw));
+  } catch (_) {
+    return normalizeHubGradientConfig(null);
+  }
+}
+
+export function writeHubGradientConfig(
+  config,
+  storage = typeof localStorage !== 'undefined' ? localStorage : null
+) {
+  const normalized = normalizeHubGradientConfig(config);
+  if (storage && typeof storage.setItem === 'function') {
+    try {
+      storage.setItem(HUB_GRADIENT_STORAGE_KEY, JSON.stringify(normalized));
+    } catch (_) {
+      /* ignore storage errors */
+    }
+  }
+  return normalized;
+}
+
+export function clearHubGradientConfig(
+  storage = typeof localStorage !== 'undefined' ? localStorage : null
+) {
+  if (storage && typeof storage.removeItem === 'function') {
+    try {
+      storage.removeItem(HUB_GRADIENT_STORAGE_KEY);
+    } catch (_) {
+      /* ignore storage errors */
+    }
+  }
+  return normalizeHubGradientConfig(null);
+}
+
+export function buildHubGradientCssVars(rawGradient, baseBgHex = '#0d0e12') {
+  const cfg = normalizeHubGradientConfig(rawGradient);
+  const c1 = cfg.colors[0] || '#22d3ee';
+  const c2 = cfg.colors[1] || '#818cf8';
+  const c3 = cfg.colors[2] || c2;
+  const rgb1 = parseHexColor(c1);
+  const rgb2 = parseHexColor(c2);
+  const rgb3 = parseHexColor(c3);
+  const bg = normalizeHexColor(baseBgHex, '#0d0e12');
+  const k = cfg.intensity;
+  const rgba = (rgb, alpha) =>
+    `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.max(0.04, Math.min(0.85, alpha)).toFixed(3)})`;
+
+  const accentGradient =
+    cfg.colors.length >= 3
+      ? `linear-gradient(${cfg.angle}deg, ${c1} 0%, ${c2} 52%, ${c3} 100%)`
+      : `linear-gradient(${cfg.angle}deg, ${c1} 0%, ${c2} 100%)`;
+
+  let hubBgGradient;
+  if (cfg.style === 'linear') {
+    hubBgGradient = [
+      `linear-gradient(${cfg.angle}deg, ${rgba(rgb1, 0.24 * k)} 0%, ${rgba(rgb2, 0.22 * k)} 52%, ${rgba(rgb3, 0.2 * k)} 100%)`,
+      `radial-gradient(880px 440px at 14% -6%, ${rgba(rgb1, 0.22 * k)}, transparent 65%)`,
+      bg,
+    ].join(', ');
+  } else if (cfg.style === 'radial') {
+    hubBgGradient = [
+      `radial-gradient(1050px 560px at 50% 0%, ${rgba(rgb1, 0.34 * k)}, transparent 68%)`,
+      `radial-gradient(820px 520px at 84% 78%, ${rgba(rgb2, 0.28 * k)}, transparent 66%)`,
+      `radial-gradient(760px 480px at 12% 88%, ${rgba(rgb3, 0.22 * k)}, transparent 68%)`,
+      bg,
+    ].join(', ');
+  } else {
+    hubBgGradient = [
+      `radial-gradient(960px 480px at 10% -4%, ${rgba(rgb1, 0.32 * k)}, transparent 64%)`,
+      `radial-gradient(880px 460px at 92% 4%, ${rgba(rgb2, 0.28 * k)}, transparent 62%)`,
+      `radial-gradient(840px 500px at 52% 106%, ${rgba(rgb3, 0.22 * k)}, transparent 66%)`,
+      bg,
+    ].join(', ');
+  }
+
+  return {
+    config: cfg,
+    vars: {
+      '--hub-bg-gradient': hubBgGradient,
+      '--accent-gradient': accentGradient,
+      '--hub-card-glow': rgba(rgb2, 0.34),
+    },
+  };
+}
+
+export function applyHubGradientToDocument(
+  gradientConfig = null,
+  doc = typeof document !== 'undefined' ? document : null,
+  baseBgHex = null
+) {
+  const resolved = gradientConfig
+    ? normalizeHubGradientConfig(gradientConfig)
+    : readHubGradientConfig();
+  if (!doc?.documentElement?.style) return { config: resolved, vars: null };
+  const style = doc.documentElement.style;
+  if (!resolved.enabled) {
+    if (doc.documentElement.dataset) {
+      delete doc.documentElement.dataset.hubGradient;
+    }
+    style.removeProperty?.('--hub-bg-gradient');
+    style.removeProperty?.('--accent-gradient');
+    style.removeProperty?.('--hub-card-glow');
+    return { config: resolved, vars: null };
+  }
+  const bg = baseBgHex || style.getPropertyValue?.('--bg') || '#0d0e12';
+  const built = buildHubGradientCssVars(resolved, bg);
+  for (const [key, val] of Object.entries(built.vars)) {
+    style.setProperty(key, val);
+  }
+  if (doc.documentElement.dataset) {
+    doc.documentElement.dataset.hubGradient = 'on';
+  }
+  return built;
+}
+
 export function applyThemeToDocument(
   config = null,
   doc = typeof document !== 'undefined' ? document : null
@@ -462,8 +763,34 @@ export function applyThemeToDocument(
     }
     targetDoc.documentElement.dataset.themePreset = built.presetId;
   }
+  let explicitHubGradient = null;
+  try {
+    const rawHub =
+      typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function'
+        ? localStorage.getItem(HUB_GRADIENT_STORAGE_KEY)
+        : null;
+    if (rawHub) explicitHubGradient = JSON.parse(rawHub);
+  } catch (_) {
+    explicitHubGradient = null;
+  }
+  const defaultHubGradientForTheme =
+    !explicitHubGradient && built.presetId === 'sueno-cyber'
+      ? {
+          enabled: true,
+          presetId: 'sueno-cyber',
+          colors: ['#164e63', '#4c1d95', '#701a75'],
+          angle: 135,
+          style: 'mesh',
+          intensity: 0.74,
+        }
+      : null;
+  const hubGradient = applyHubGradientToDocument(
+    defaultHubGradientForTheme,
+    targetDoc,
+    built.vars['--bg']
+  );
   const appIcon = applyAppIconToDocument(built, null, targetDoc);
-  return { config: resolvedConfig, ...built, appIcon };
+  return { config: resolvedConfig, ...built, hubGradient, appIcon };
 }
 
 export function syncThemeAcrossTabs(onThemeUpdated = null) {
@@ -473,7 +800,12 @@ export function syncThemeAcrossTabs(onThemeUpdated = null) {
     if (typeof onThemeUpdated === 'function') onThemeUpdated(applied);
   };
   const onStorage = (e) => {
-    if (!e.key || e.key === THEME_STORAGE_KEY || e.key === APP_ICON_STORAGE_KEY) {
+    if (
+      !e.key ||
+      e.key === THEME_STORAGE_KEY ||
+      e.key === HUB_GRADIENT_STORAGE_KEY ||
+      e.key === APP_ICON_STORAGE_KEY
+    ) {
       refresh();
     }
   };

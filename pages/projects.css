@@ -1,20 +1,20 @@
 :root {
-  --bg: #0d0e12;
-  --bg-elev: #14161d;
-  --panel: rgba(20, 22, 28, 0.94);
-  --panel-solid: #16181f;
-  --panel-hover: #1c1f29;
-  --panel-elev: #1e212b;
+  --bg: #08090f;
+  --bg-elev: #0e111a;
+  --panel: rgba(14, 16, 25, 0.94);
+  --panel-solid: #10131e;
+  --panel-hover: #171b2b;
+  --panel-elev: #1b2033;
   --border: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.17);
   --text: #eef0f4;
   --text-dim: #a0a7b5;
   --text-muted: #6c7385;
-  --accent: #f59e0b;
-  --accent-strong: #d97706;
-  --accent-soft: rgba(245, 158, 11, 0.16);
-  --accent-border: rgba(245, 158, 11, 0.48);
-  --accent-ink: #fde68a;
+  --accent: #22d3ee;
+  --accent-strong: #7c3aed;
+  --accent-soft: rgba(34, 211, 238, 0.16);
+  --accent-border: rgba(34, 211, 238, 0.48);
+  --accent-ink: #a5f3fc;
   --accent-contrast: #111215;
   --danger: #ef4444;
   --danger-soft: rgba(239, 68, 68, 0.14);
@@ -234,10 +234,13 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background:
-    radial-gradient(900px 420px at 14% -8%, var(--accent-soft), transparent 65%),
-    radial-gradient(760px 380px at 88% 0%, rgba(59, 130, 246, 0.06), transparent 60%),
-    var(--bg);
+  background: var(
+    --hub-bg-gradient,
+    radial-gradient(960px 480px at 10% -4%, rgba(22, 78, 99, 0.24), transparent 64%),
+    radial-gradient(880px 460px at 92% 4%, rgba(76, 29, 149, 0.21), transparent 62%),
+    radial-gradient(840px 500px at 52% 106%, rgba(112, 26, 117, 0.16), transparent 66%),
+    var(--bg)
+  );
 }
 
 .hub-scroll {
@@ -387,6 +390,11 @@ a:focus-visible {
 .hub-btn.is-primary:hover {
   background: var(--accent-strong);
   border-color: var(--accent-strong);
+  color: #f8fafc;
+}
+
+html[data-hub-gradient='on'] .hub-btn.is-primary {
+  box-shadow: 0 6px 18px -6px var(--hub-card-glow, transparent);
 }
 
 .hub-btn.is-danger {
@@ -502,6 +510,13 @@ a:focus-visible {
   border-color: var(--border-strong);
   transform: translateY(-2px);
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.42);
+}
+
+html[data-hub-gradient='on'] .project-card:hover {
+  border-color: var(--accent-border);
+  box-shadow:
+    0 14px 30px rgba(0, 0, 0, 0.48),
+    0 0 26px -8px var(--hub-card-glow, transparent);
 }
 
 .project-card.is-active-project {

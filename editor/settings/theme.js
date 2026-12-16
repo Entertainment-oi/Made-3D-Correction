@@ -16,6 +16,7 @@ import {
   THEME_PRESETS,
   readThemeConfig,
   writeThemeConfig,
+  clearHubGradientConfig,
   readAppIconConfig,
   writeAppIconConfig,
   buildAppIconDataUri,
@@ -335,6 +336,7 @@ export function initThemeSection() {
   }
 
   function applyAndSaveTheme(nextConfig, { syncHsv = false } = {}) {
+    clearHubGradientConfig();
     const saved = writeThemeConfig(nextConfig);
     const applied = applyThemeToDocument(saved);
     syncThemeUI(applied, { syncHsv });
