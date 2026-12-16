@@ -45,6 +45,7 @@ import {
   getActiveMediaTrackKind,
   setActiveMediaTrackKind,
   getVideoTimelineLayout,
+  getTimelineHeightBounds,
   drawTimelineCanvas,
   syncAnimationHeader,
   renderAnimationManagerList,
@@ -473,23 +474,24 @@ function bindAnimationModeDom() {
       e.preventDefault();
       dom.animTlResize.setPointerCapture(e.pointerId);
       const pt = clientToViewportPoint(e);
-      const isMob90 = isCssLandscape90();
-      const startH = isMob90 ? (animState.mobileTimelineHeight ?? 90) : animState.timelineHeight;
+      const { minH, maxH, isMob90, isHoriz, safeBottom } = getTimelineHeightBounds();
+      const renderedH = Math.round((dom.animTimeline.clientHeight || 0) - (isHoriz ? safeBottom : 0));
+      const rawStartH = renderedH > 0
+        ? renderedH
+        : (isMob90 ? (animState.mobileTimelineHeight ?? 90) : animState.timelineHeight);
+      const startH = Math.max(minH, Math.min(maxH, rawStartH));
       resizeDrag = { pointerId: e.pointerId, startY: pt.y, startH, isMob90 };
     });
     dom.animTlResize.addEventListener('pointermove', (e) => {
       if (!resizeDrag || e.pointerId !== resizeDrag.pointerId) return;
       const pt = clientToViewportPoint(e);
       const dy = resizeDrag.startY - pt.y;
-      const { height: vpH } = getLogicalViewportSize();
-      const minH = resizeDrag.isMob90 ? 74 : 110;
-      const maxH = resizeDrag.isMob90
-        ? Math.max(96, Math.min(220, vpH - 140))
-        : Math.max(160, Math.min(420, vpH - 190));
+      const { minH, maxH } = getTimelineHeightBounds();
       const nextH = Math.round(Math.max(minH, Math.min(maxH, resizeDrag.startH + dy)));
       if (resizeDrag.isMob90) animState.mobileTimelineHeight = nextH;
       else animState.timelineHeight = nextH;
       dom.animTimeline.style.setProperty('--anim-tl-height', `${nextH}px`);
+      dom.animTimeline.classList.toggle('is-tl-compact', nextH <= 104);
       drawTimelineCanvas();
     });
     const endResize = (e) => {

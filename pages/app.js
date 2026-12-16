@@ -353,17 +353,66 @@ if (_layoutEditorMode) {
   viewport.isLayoutEditor = true;
 }
 
+const HORIZ_LEFT_DOCK_MIGRATION_KEY = 'made3d_horiz_left_dock_v1';
+function migrateLegacyHorizontalDockConfig() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    if (localStorage.getItem(HORIZ_LEFT_DOCK_MIGRATION_KEY) === '1') return;
+
+    const layoutKey = `${LAYOUT_CONFIG_STORAGE_PREFIX}horizontal`;
+    const rawLayout = localStorage.getItem(layoutKey);
+    if (rawLayout) {
+      const parsed = JSON.parse(rawLayout);
+      if (parsed && typeof parsed === 'object' && parsed.gizmoDockPosition === 'bottom-center') {
+        parsed.gizmoDockPosition = 'left';
+        localStorage.setItem(layoutKey, JSON.stringify(parsed));
+      }
+    }
+
+    const profilesKey = `${LAYOUT_PROFILES_STORAGE_PREFIX}horizontal`;
+    const rawProfiles = localStorage.getItem(profilesKey);
+    if (rawProfiles) {
+      const parsedProf = JSON.parse(rawProfiles);
+      if (parsedProf && Array.isArray(parsedProf.profiles)) {
+        let changed = false;
+        for (const prof of parsedProf.profiles) {
+          if (
+            prof?.config &&
+            prof.config.gizmoDockPosition === 'bottom-center' &&
+            (prof.isDefault || prof.id === 'default-horizontal' || prof.id === parsedProf.activeProfileId)
+          ) {
+            prof.config.gizmoDockPosition = 'left';
+            changed = true;
+          }
+        }
+        if (changed) {
+          localStorage.setItem(profilesKey, JSON.stringify(parsedProf));
+        }
+      }
+    }
+
+    localStorage.setItem(HORIZ_LEFT_DOCK_MIGRATION_KEY, '1');
+  } catch (_) {
+    /* ignore storage migration errors */
+  }
+}
+
 let lastAppliedStudioLayoutMode = '';
 let lastHorizontalOrientation = null;
 const syncSavedStudioLayout = () => {
   lastHorizontalOrientation = syncStudioOrientationClass();
   if (_preload || _layoutEditorMode) return;
+  migrateLegacyHorizontalDockConfig();
   const nextMode = getEffectiveStudioLayoutMode();
   lastAppliedStudioLayoutMode = nextMode;
   applyLayoutConfigToDom(readLayoutConfig(nextMode), document, {
     isLayoutEditor: false,
   });
+  syncStudioLayoutMetrics();
   queueMicrotask(() => syncStudioLayoutMetrics());
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => syncStudioLayoutMetrics({ scheduleRedraw: true }));
+  }
 };
 
 const handleCornerPromptChange = () => {

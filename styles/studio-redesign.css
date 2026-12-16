@@ -385,7 +385,12 @@
    ============================================================ */
 .viewport-wrap .anim-timeline {
   width: min(820px, calc(100% - 24px - var(--safe-left) - var(--safe-right)));
-  max-height: calc(100% - 92px - var(--safe-bottom));
+  min-height: 68px;
+  max-height: calc(100% - 22px - var(--safe-bottom));
+}
+
+.viewport-wrap:has(#bottom-dock[data-dock-pos^="bottom"]) .anim-timeline {
+  max-height: calc(100% - 76px - var(--safe-bottom));
 }
 
 .viewport-wrap:not(:has(#bottom-dock[data-dock-pos^="bottom"])) .anim-timeline {
@@ -654,7 +659,7 @@ html.is-layout-editor #btn-right-dock-edge {
 #btn-tl-filter[hidden], #anim-tl-filters[hidden], #fx-tools[hidden], #fx-toggle[hidden] { display: none !important; }
 #anim-tl-scroll { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 #anim-tl-scroll.has-fx { overflow-y: auto; }
-#anim-tl-scroll > .anim-tl-track-wrap { flex: 1 0 70px; }
+#anim-tl-scroll > .anim-tl-track-wrap { flex: 1 1 20px; min-height: 20px; }
 #anim-tl-filters { position: relative; flex: 0 0 auto; overflow: hidden; }
 #fx-tools { display: flex; flex: 0 0 auto; gap: 4px; padding: 3px 8px; }
 #fx-tools button { flex: 1; height: 26px; border: 0; border-radius: 7px; background: var(--accent-soft); color: var(--text); font-size: 11px; }
@@ -707,6 +712,29 @@ html.is-layout-editor #btn-right-dock-edge {
 #tl-tabs { left: 16px; bottom: 14px; }
 #tl-tabs button { height: 24px; min-width: 76px; }
 #anim-tl-filters::after { content: ''; position: absolute; top: 100%; height: 64px; width: 1px; }
+
+/* Compactar pestañas y cabecera cuando el usuario baja la línea de tiempo */
+.anim-timeline.is-tl-compact .anim-tl-resize {
+  height: 12px;
+}
+
+.anim-timeline.is-tl-compact .anim-tl-header {
+  padding: 1px 8px 4px;
+}
+
+.anim-timeline.is-tl-compact #tl-tabs {
+  left: 8px;
+  bottom: 3px;
+  flex-direction: row;
+  gap: 4px;
+}
+
+.anim-timeline.is-tl-compact #tl-tabs button {
+  height: 19px;
+  min-width: 58px;
+  padding: 0 6px;
+  font-size: 9.5px;
+}
 
 /* Panel lateral: agarradero, botón de ocultar y secciones */
 .studio-right-dock.is-overlay { padding-left: 50px; }
@@ -871,27 +899,26 @@ html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[dat
 }
 
 @media (max-height: 480px) {
-  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos="left"]:not([hidden]):not(.is-dock-empty) {
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"]:not([hidden]):not(.is-dock-empty) {
     gap: calc(3px * var(--le-bar-scale, 1));
     padding-top: 6px;
     padding-bottom: calc(6px + var(--safe-bottom));
   }
 
-  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos="left"] [data-layout-id] {
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] [data-layout-id] {
     height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
     min-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
     font-size: 11px;
   }
 
-  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos="left"] .undo-redo-bar.is-top-left .dock-btn {
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] .undo-redo-bar.is-top-left .dock-btn {
     height: calc(30px * var(--le-scale, 1));
   }
 }
 
 /* Horizontal Timeline: vertical-mode appearance + edge-to-edge collision between left gizmo & right dock */
-html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap .anim-timeline,
-html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:has(#bottom-dock[data-dock-pos="left"]) .anim-timeline,
-html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(:has(#bottom-dock[data-dock-pos^="bottom"])) .anim-timeline {
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(:has(#bottom-dock[data-dock-pos^="bottom"])) .anim-timeline,
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:has(#bottom-dock[data-dock-pos="left"]) .anim-timeline {
   left: var(--studio-left-section-w, 0px);
   right: var(--studio-right-occupied-w, 0px);
   bottom: 0;
@@ -900,8 +927,8 @@ html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(:has(#bottom
   max-width: none;
   transform: none;
   height: calc(var(--anim-tl-height, 148px) + var(--safe-bottom));
-  min-height: calc(110px + var(--safe-bottom));
-  max-height: calc(100% - 52px);
+  min-height: calc(68px + var(--safe-bottom));
+  max-height: calc(100% - 14px);
   padding-bottom: var(--safe-bottom);
   border-radius: 0;
   border-left: none;

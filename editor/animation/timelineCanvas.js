@@ -923,6 +923,33 @@ export function setTimelineCollapsed(collapsed, { persist = true } = {}) {
   }
 }
 
+export function getTimelineHeightBounds() {
+  const isMob90 = isCssLandscape90();
+  const { height: vpH } = getLogicalViewportSize();
+  const wrapH = dom.viewportWrap?.clientHeight || Math.max(200, (vpH || 720) - 44);
+  const dockPos = dom.bottomDock?.dataset?.dockPos || 'left';
+  const isHoriz =
+    typeof document !== 'undefined' &&
+    Boolean(document.documentElement?.classList?.contains('is-studio-horizontal'));
+  const hasBottomDock =
+    !isHoriz &&
+    dockPos.startsWith('bottom') &&
+    Boolean(dom.bottomDock && !dom.bottomDock.hidden);
+  let safeBottom = 0;
+  if (isHoriz && dom.animTimeline && typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    try {
+      safeBottom = parseFloat(window.getComputedStyle(dom.animTimeline).paddingBottom) || 0;
+    } catch (_) {}
+  }
+  const topReserve = isMob90 ? 64 : (isHoriz ? 16 : 22);
+  const bottomReserve = hasBottomDock ? 68 : 0;
+  const minH = isMob90 ? 64 : Math.min(68, Math.max(52, wrapH - 60));
+  const maxH = isMob90
+    ? Math.max(120, Math.round(wrapH - 64))
+    : Math.max(180, Math.round(wrapH - topReserve - bottomReserve - safeBottom));
+  return { minH, maxH, isMob90, isHoriz, safeBottom };
+}
+
 export function syncAnimationUI() {
   const targetSel = sceneStore.selected || cameraView.activeSceneCam || null;
   if (targetSel !== animUiState.lastSyncedSelection) {
@@ -939,12 +966,11 @@ export function syncAnimationUI() {
   }
 
   if (dom.animTimeline) {
-    const isMob90 = isCssLandscape90();
-    const { height: vpH } = getLogicalViewportSize();
-    const h = isMob90
-      ? Math.max(74, Math.min(Math.max(96, vpH - 150), animState.mobileTimelineHeight ?? 90))
-      : animState.timelineHeight;
+    const { minH, maxH, isMob90 } = getTimelineHeightBounds();
+    const rawH = isMob90 ? (animState.mobileTimelineHeight ?? 90) : animState.timelineHeight;
+    const h = Math.round(Math.max(minH, Math.min(maxH, rawH)));
     dom.animTimeline.style.setProperty('--anim-tl-height', `${h}px`);
+    dom.animTimeline.classList.toggle('is-tl-compact', h <= 104);
   }
   syncAnimationHeader();
   renderAnimationManagerList();

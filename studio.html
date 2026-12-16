@@ -39,6 +39,12 @@
         var doc = document.documentElement;
         doc.classList.add('is-booting');
         try {
+          var earlyW = Number(window.innerWidth || doc.clientWidth || 1280);
+          var earlyH = Number(window.innerHeight || doc.clientHeight || 720);
+          doc.classList.toggle('is-studio-horizontal', earlyW > earlyH);
+          doc.classList.toggle('is-studio-vertical', earlyW <= earlyH);
+        } catch (_) {}
+        try {
           var nav = navigator;
           var ua = String(nav.userAgent || '');
           var isPhoneUA = /iphone|ipod|windows phone|iemobile|blackberry|bb10|opera mini|mobile.*firefox/i.test(ua) || (/android/i.test(ua) && /mobile/i.test(ua));
