@@ -594,6 +594,28 @@ function bindAndroidImmersiveFullscreen() {
     }
   });
 
+  // Si debía estar en horizontal y la pantalla pasa a vertical, intentar bloquear horizontal solo,
+  // sin esperar un toque (funciona mientras siga en pantalla completa o como app instalada).
+  let _lastAutoRelockAt = 0;
+  const autoRelockLandscape = () => {
+    if (_isIOS || document.visibilityState !== 'visible') return;
+    if (_keepPortraitAfterFsToggle || isFileImportOrPickerActive()) return;
+    if (!isMobileLandscapeStored() && !_resumeRestore.wasLandscape) return;
+    const activeDoc = getShellHostDocument(window) || document;
+    const activeWin = getShellHostWindow(window) || window;
+    const vp = getVisibleViewportSize(activeWin, activeDoc);
+    if (vp.width > 0 && vp.height > 0 && !vp.isPortrait) return;
+    const now = Date.now();
+    if (now - _lastAutoRelockAt < 350) return;
+    _lastAutoRelockAt = now;
+    void tryLockNativeLandscape({ force: true });
+  };
+  try {
+    window.screen?.orientation?.addEventListener?.('change', autoRelockLandscape);
+  } catch (_) {}
+  window.addEventListener('resize', autoRelockLandscape);
+  window.addEventListener('orientationchange', autoRelockLandscape);
+
   const markUserInteracted = () => {
     _hasUserInteracted = true;
   };
