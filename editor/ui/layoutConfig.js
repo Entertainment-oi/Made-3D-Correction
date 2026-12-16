@@ -1,7 +1,7 @@
 import { isCssLandscape90, isMobilePhoneDevice, getVisibleViewportSize } from '../../src/core/viewportCoords.js';
 import { scheduleControlsSyncToDeviceFolder } from '../deviceStorage.js';
 
-export const LAYOUT_CONFIG_VERSION = 1;
+export const LAYOUT_CONFIG_VERSION = 2;
 export const LAYOUT_CONFIG_STORAGE_PREFIX = 'made3d_editor_layout_v1_';
 export const LAYOUT_PROFILES_STORAGE_PREFIX = 'made3d_editor_profiles_v1_';
 
@@ -123,8 +123,11 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
     label: 'Pinceles de esculpido',
     shortLabel: 'Pinceles',
     longMenu: true,
-    defaultAnchor: 'left',
-    defaultOrient: 'vertical',
+    defaultAnchor: 'bottom-center',
+    legacyAnchor: 'left',
+    defaultOrient: 'horizontal',
+    legacyOrient: 'vertical',
+    docked: true,
     supportsOrient: true,
     hideable: false,
     defaultItems: Object.freeze([
@@ -145,8 +148,11 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
     label: 'Radio, Fuerza y Opciones',
     shortLabel: 'Ajustes',
     longMenu: true,
-    defaultAnchor: 'right',
-    defaultOrient: 'vertical',
+    defaultAnchor: 'top-left',
+    legacyAnchor: 'right',
+    defaultOrient: 'horizontal',
+    legacyOrient: 'vertical',
+    docked: true,
     supportsOrient: true,
     hideable: false,
     defaultItems: Object.freeze([
@@ -160,8 +166,11 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
     label: 'Caras / Aristas / Vértices',
     shortLabel: 'Selección',
     longMenu: false,
-    defaultAnchor: 'top-left',
+    defaultAnchor: 'top-right',
+    legacyAnchor: 'top-left',
     defaultOrient: 'horizontal',
+    legacyOrient: 'horizontal',
+    docked: true,
     supportsOrient: true,
     hideable: false,
     defaultItems: Object.freeze([
@@ -175,8 +184,11 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
     label: 'Herramientas de edición',
     shortLabel: 'Edición',
     longMenu: true,
-    defaultAnchor: 'left',
-    defaultOrient: 'vertical',
+    defaultAnchor: 'bottom-center',
+    legacyAnchor: 'left',
+    defaultOrient: 'horizontal',
+    legacyOrient: 'vertical',
+    docked: true,
     supportsOrient: true,
     hideable: false,
     defaultItems: Object.freeze([
@@ -191,8 +203,11 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
   'paint-top-left': {
     workspace: 'pintar',
     label: 'Menú de texturas',
-    defaultAnchor: 'top-left',
+    defaultAnchor: 'top-right',
+    legacyAnchor: 'top-left',
     defaultOrient: 'horizontal',
+    legacyOrient: 'horizontal',
+    docked: true,
     supportsOrient: false,
     isWidget: true,
     hideable: true,
@@ -201,8 +216,11 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
   'paint-uv-card': {
     workspace: 'pintar',
     label: 'Vista previa UV',
-    defaultAnchor: 'top-left',
+    defaultAnchor: 'top-right',
+    legacyAnchor: 'top-left',
     defaultOrient: 'horizontal',
+    legacyOrient: 'horizontal',
+    docked: true,
     supportsOrient: false,
     isWidget: true,
     hideable: true,
@@ -213,8 +231,11 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
     label: 'Pinceles de pintura',
     shortLabel: 'Pinceles',
     longMenu: true,
-    defaultAnchor: 'left',
-    defaultOrient: 'vertical',
+    defaultAnchor: 'bottom-center',
+    legacyAnchor: 'left',
+    defaultOrient: 'horizontal',
+    legacyOrient: 'vertical',
+    docked: true,
     supportsOrient: true,
     hideable: false,
     defaultItems: Object.freeze([
@@ -232,8 +253,11 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
     label: 'Color, Radio y Opciones',
     shortLabel: 'Ajustes',
     longMenu: true,
-    defaultAnchor: 'right',
-    defaultOrient: 'vertical',
+    defaultAnchor: 'top-left',
+    legacyAnchor: 'right',
+    defaultOrient: 'horizontal',
+    legacyOrient: 'vertical',
+    docked: true,
     supportsOrient: true,
     hideable: false,
     defaultItems: Object.freeze([
@@ -249,8 +273,11 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
     label: 'Herramientas FK',
     shortLabel: 'Huesos',
     longMenu: true,
-    defaultAnchor: 'left',
-    defaultOrient: 'vertical',
+    defaultAnchor: 'bottom-center',
+    legacyAnchor: 'left',
+    defaultOrient: 'horizontal',
+    legacyOrient: 'vertical',
+    docked: true,
     supportsOrient: true,
     hideable: false,
     defaultItems: Object.freeze([
@@ -267,8 +294,11 @@ export const MODE_LAYOUT_BAR_META = Object.freeze({
     label: 'Pincel de pesos',
     shortLabel: 'Pesos',
     longMenu: true,
-    defaultAnchor: 'right',
-    defaultOrient: 'vertical',
+    defaultAnchor: 'top-left',
+    legacyAnchor: 'right',
+    defaultOrient: 'horizontal',
+    legacyOrient: 'vertical',
+    docked: true,
     supportsOrient: true,
     hideable: false,
     defaultItems: Object.freeze([
@@ -568,6 +598,14 @@ export function normalizeModeBarConfig(barId, raw) {
   };
 }
 
+// v1 guardaba la posición antigua de fábrica: se pasa a la nueva sin tocar lo que el usuario movió.
+function migrateModeBar(barId, bar, version) {
+  const meta = MODE_LAYOUT_BAR_META[barId];
+  if (version !== 1 || !meta?.docked || !bar) return bar;
+  if (bar.anchor !== meta.legacyAnchor || bar.orientation !== meta.legacyOrient) return bar;
+  return { ...bar, anchor: meta.defaultAnchor, orientation: meta.defaultOrient };
+}
+
 export function normalizeLayoutConfig(raw, fallbackMode = 'horizontal') {
   const base = createDefaultLayoutConfig(fallbackMode);
   if (!raw || typeof raw !== 'object') return base;
@@ -624,7 +662,7 @@ export function normalizeLayoutConfig(raw, fallbackMode = 'horizontal') {
   const modeBars = {};
   const rawModeBars = raw.modeBars && typeof raw.modeBars === 'object' ? raw.modeBars : {};
   for (const barId of ALL_MODE_BAR_IDS) {
-    modeBars[barId] = normalizeModeBarConfig(barId, rawModeBars[barId]);
+    modeBars[barId] = normalizeModeBarConfig(barId, migrateModeBar(barId, rawModeBars[barId], raw.version));
   }
 
   const modeItems = {};
@@ -1335,6 +1373,8 @@ export function isBarCollapsible(barId, config) {
   if (barCfg.collapsible === 'on') return true;
   if (barCfg.collapsible === 'off') return false;
   const anchor = barCfg.anchor || meta.defaultAnchor;
+  // En su sitio de fábrica, una barra acoplada no lleva botón de plegar.
+  if (meta.docked && anchor === meta.defaultAnchor) return false;
   if (!meta.longMenu) return false;
   return anchor.startsWith('top-') || anchor === 'bottom-left' || anchor === 'bottom-right' || anchor !== meta.defaultAnchor;
 }
@@ -1894,12 +1934,15 @@ export function applyModeLayoutsToDom(
       barCfg.offsetY === 0;
 
     if (barEl.dataset) {
-      if (isDefaultPos) {
+      // Las barras acopladas usan siempre las reglas de anclaje, también en su posición de fábrica.
+      if (isDefaultPos && !meta.docked) {
         delete barEl.dataset.leBarPos;
         delete barEl.dataset.leBarOrient;
       } else {
         barEl.dataset.leBarPos = barCfg.anchor;
-        barEl.dataset.leBarOrient = barCfg.orientation;
+        // Los widgets (☰, textura UV) conservan su propio tamaño: solo necesitan el anclaje.
+        if (meta.isWidget && meta.docked) delete barEl.dataset.leBarOrient;
+        else barEl.dataset.leBarOrient = barCfg.orientation;
       }
       if (barCfg.scale !== 1) {
         barEl.dataset.leBarScaled = 'true';

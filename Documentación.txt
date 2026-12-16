@@ -284,3 +284,17 @@ El selector superior (#menu-mode) organiza el estudio en 6 modos:
   - Compilar build producción  : npm run build
   - Servidor de desarrollo     : npm run dev  (puerto 3000)
 ================================================================================
+
+--------------------------------------------------------------------------------
+2026-12-15 — NUEVA POSICIÓN DE LAS BARRAS POR MODO
+--------------------------------------------------------------------------------
+  - Esculpido: pinceles abajo; radio, fuerza y ⋯ arriba a la izquierda.
+  - Edición: herramientas abajo; Caras/Aristas/Vértices arriba a la derecha.
+  - Pintar: herramientas abajo; color, radio, opacidad y ⋯ arriba a la izquierda;
+    ☰ en la esquina superior derecha con la textura UV al lado (debajo si el
+    ancho es ≤ 600 px).
+  - Esqueleto FK: herramientas abajo; pesos arriba a la izquierda.
+  - Shaders e IK: sin cambios.
+  Archivos: editor/ui/layoutConfig.js (anclajes, `docked`, migración v1→v2),
+  styles/mode-docks.css (nuevo), editor/paintController.js (submenú de pinceles),
+  sw.js (caché v40). Los diseños guardados que el usuario movió se respetan.

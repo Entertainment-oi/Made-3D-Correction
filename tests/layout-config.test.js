@@ -720,14 +720,14 @@ test('updateModeBarConfig enforces allowedAnchors, hideable guard, bounds clampi
   assert.equal(cfg.modeBars['anim-timeline'].anchor, 'top-center');
 
   cfg = resetModeBar(cfg, 'sculpt-brush-bar');
-  assert.equal(cfg.modeBars['sculpt-brush-bar'].anchor, 'left');
+  assert.equal(cfg.modeBars['sculpt-brush-bar'].anchor, 'bottom-center');
   assert.equal(cfg.modeBars['sculpt-brush-bar'].offsetX, 0);
 });
 
 test('flipModeBarsSide mirrors left/right anchors and X offsets for left-handed ergonomics', () => {
   let cfg = createDefaultLayoutConfig('horizontal');
-  cfg = updateModeBarConfig(cfg, 'sculpt-brush-bar', { offsetX: 24 });
-  cfg = updateModeBarConfig(cfg, 'sculpt-params-bar', { offsetX: -12 });
+  cfg = updateModeBarConfig(cfg, 'sculpt-brush-bar', { anchor: 'left', offsetX: 24 });
+  cfg = updateModeBarConfig(cfg, 'sculpt-params-bar', { anchor: 'right', offsetX: -12 });
 
   cfg = flipModeBarsSide(cfg, 'modelar');
   assert.equal(cfg.modeBars['sculpt-brush-bar'].anchor, 'right');
@@ -1025,3 +1025,16 @@ test('layout editor removes floating quick-nav banner and disables topbar mode d
 });
 
 
+
+test('v1 layouts move factory-positioned mode bars to the new docks and keep user choices', () => {
+  const cfg = normalizeLayoutConfig({
+    version: 1,
+    modeBars: {
+      'sculpt-brush-bar': { anchor: 'left', orientation: 'vertical' },
+      'paint-brush-bar': { anchor: 'right', orientation: 'vertical' },
+    },
+  });
+  assert.equal(cfg.modeBars['sculpt-brush-bar'].anchor, 'bottom-center');
+  assert.equal(cfg.modeBars['sculpt-brush-bar'].orientation, 'horizontal');
+  assert.equal(cfg.modeBars['paint-brush-bar'].anchor, 'right');
+});

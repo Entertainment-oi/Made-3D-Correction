@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v39';
+const CACHE_NAME = 'made3d-studio-static-v40';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -26,6 +26,7 @@ const CORE_PRECACHE_ASSETS = [
   './styles/uv-editor.css',
   './styles/web-controls.css',
   './styles/studio-redesign.css',
+  './styles/mode-docks.css',
   './editor/ui/floatingUI.js',
   './editor/ui/blenderMenus.js',
   './src/render/dofBlur.js',

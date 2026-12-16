@@ -1,0 +1,165 @@
+/* ============================================================
+   BARRAS ACOPLADAS: herramientas abajo, ajustes arriba
+   (la posición la define data-le-bar-pos en layoutConfig.js)
+   ============================================================ */
+
+/* Relieve compartido: canto de luz arriba y sombra profunda */
+html body [data-mode-bar-id][data-le-bar-orient="horizontal"]:not(#anim-timeline, #rig-ik-bar) {
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -2px 0 rgba(0, 0, 0, 0.28);
+}
+
+/* Barras de herramientas inferiores */
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-orient="horizontal"] {
+  justify-content: safe center;
+}
+
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-orient="horizontal"] :is(.brush-btn, .tool-cube-btn:not(.is-sub)) {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 50px;
+  min-height: 44px;
+}
+
+/* Sliders: cápsula hundida con nombre y valor sobre la pista */
+html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] {
+  flex-wrap: nowrap;
+}
+
+html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] .vslider-group {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  align-items: baseline;
+  column-gap: 4px;
+  row-gap: 0;
+  min-width: calc(86px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  padding: 4px 7px 1px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] .vslider-wrap {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+
+html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-orient="horizontal"] .tool-slot-right {
+  flex: 0 0 auto;
+}
+
+/* Submenús de las barras superiores: se abren hacia abajo, alineados al borde */
+html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-pos^="top-"] .tool-slot {
+  position: static;
+}
+
+html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-pos^="top-"] .side-flyout.flyout-right {
+  top: calc(100% + 8px);
+  bottom: auto;
+  left: 0;
+  right: auto;
+  transform: none;
+  animation: none;
+}
+
+html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-pos="top-right"] .side-flyout.flyout-right {
+  left: auto;
+  right: 0;
+}
+
+html body :is(#sculpt-params-bar, #paint-params-bar)[data-le-bar-pos^="top-"] .side-flyout.flyout-right:not(.paint-color-flyout) {
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 96px);
+}
+
+/* Submenús de edición: encima de la barra inferior, sin salirse */
+html body #edit-tool-bar[data-le-bar-pos^="bottom-"] .side-flyout {
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 100px);
+  animation: none;
+}
+
+html body #edit-tool-bar[data-le-bar-pos^="bottom-"] .cut-subbar {
+  flex-direction: row;
+  top: auto;
+}
+
+/* Pintar: ☰ en la esquina derecha y la textura junto a él */
+html body #paint-top-left[data-le-bar-pos="top-right"] .paint-manager-popover {
+  left: auto;
+  right: 0;
+}
+
+html body #paint-uv-card[data-le-bar-pos="top-right"] {
+  right: calc(58px + var(--safe-right));
+}
+
+/* Pantallas angostas: la textura baja debajo del ☰ para no chocar con los sliders */
+@media (max-width: 600px) {
+  html body #paint-uv-card[data-le-bar-pos="top-right"] {
+    top: 62px;
+    right: calc(12px + var(--safe-right));
+  }
+
+  html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] .vslider-group {
+    min-width: calc(82px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  }
+}
+
+/* Horizontal: el dock izquierdo (y el panel derecho) flotan sobre el viewport; se respeta su ancho */
+html.is-studio-horizontal body {
+  --dock-l: max(var(--safe-left), var(--studio-left-section-w, 0px));
+  --dock-r: max(var(--safe-right), var(--studio-right-occupied-w, 0px));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-pos="top-left"] {
+  left: calc(10px + var(--dock-l));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) body :is(#edit-sel-bar, #paint-top-left)[data-le-bar-pos="top-right"] {
+  right: calc(10px + var(--dock-r));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) body #paint-uv-card[data-le-bar-pos="top-right"] {
+  right: calc(56px + var(--dock-r));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-pos="bottom-center"] {
+  left: calc(var(--dock-l) + (100% - var(--dock-l) - var(--dock-r)) * 0.5);
+  max-width: calc(100% - var(--dock-l) - var(--dock-r) - 16px);
+}
+
+/* Celulares muy angostos (≤ 390 px): sliders más cortos */
+@media (max-width: 390px) {
+  html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] {
+    gap: 3px;
+    padding: 4px;
+  }
+
+  html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] .vslider-group {
+    min-width: 72px;
+    padding-inline: 4px;
+  }
+
+  html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] :is(.vslider-wrap, .v-range) {
+    width: 62px;
+  }
+}
+
+/* La barra inferior mide lo que sus botones: una sola fila, con deslizamiento si no cabe */
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-orient="horizontal"][data-le-bar-pos="bottom-center"] {
+  width: max-content !important;
+}
+
+html body #edit-tool-bar[data-le-bar-orient="horizontal"] {
+  flex-wrap: nowrap;
+}
+
+/* El aviso de estado baja para no tapar las barras de arriba */
+.viewport-wrap:has([data-le-bar-pos^="top-"][data-mode-bar-id]:not([hidden], #anim-top-left, #anim-timeline, #ik-view-gizmo)) .status-toast {
+  top: 76px;
+}

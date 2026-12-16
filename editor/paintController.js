@@ -1194,6 +1194,19 @@ function positionPaintBrushFlyout() {
   flyout.style.right = 'auto';
   flyout.style.top = `${Math.round(clamped)}px`;
   flyout.style.transform = 'translateY(-50%)';
+
+  // Barra de pinceles abajo: el submenú se abre encima del botón Pincel.
+  if (dom.paintBrushBar?.dataset?.leBarPos?.startsWith('bottom')) {
+    const centerX = btnRelLeft + btnRect.width * 0.5 - flyW * 0.5;
+    const maxLeft = Math.max(10, wrapRect.width - flyW - 10);
+    const spaceAbove = btnRect.top - wrapRect.top - 20;
+    flyout.style.left = `${Math.round(Math.max(10, Math.min(maxLeft, centerX)))}px`;
+    flyout.style.maxHeight = `${Math.round(spaceAbove)}px`;
+    flyout.style.top = `${Math.round(Math.max(10, spaceAbove + 10 - Math.min(estH, spaceAbove)))}px`;
+    flyout.style.transform = 'none';
+  } else {
+    flyout.style.maxHeight = '';
+  }
 }
 
 function openPaintBrushFlyout() {
