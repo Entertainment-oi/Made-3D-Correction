@@ -54,6 +54,7 @@ export class SurfaceMaterial extends Material {
       if (this._map.texCoord === 1) d.USE_MAP_UV1 = 1;
     }
     if (this.vertexColors) d.USE_COLOR = 1;
+    if (this.isWeightHeatmap) d.USE_WEIGHT_HEATMAP = 1;
     if (this._alphaTest > 0 || this._softCutout) d.USE_ALPHATEST = 1;
     return d;
   }
@@ -62,6 +63,7 @@ export class SurfaceMaterial extends Material {
       this.type +
       (this._map ? (this._map.texCoord === 1 ? ':map1' : ':map') : '') +
       (this.vertexColors ? ':color' : '') +
+      (this.isWeightHeatmap ? ':whm' : '') +
       ((this._alphaTest > 0 || this._softCutout) ? ':at' : '')
     );
   }

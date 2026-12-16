@@ -1037,7 +1037,7 @@ export class Renderer {
         obj.castShadow &&
         obj.geometry &&
         obj.geometry.attributes.position &&
-        (!obj.material || (obj.material.visible !== false && !(obj.material.transparent && !(obj.material.alphaTest > 0)))) &&
+        (!obj.material || (obj.material.visible !== false && !obj.material.isWeightHeatmap && !(obj.material.transparent && !(obj.material.alphaTest > 0)))) &&
         (!obj.drawMode || obj.drawMode === 'triangles')
       ) {
         this._casters.push(obj);
@@ -1092,7 +1092,7 @@ export class Renderer {
     }
     const v = this._ve;
     const depth = -(v[2] * x + v[6] * y + v[10] * z + v[14]);
-    const isSubject = this._isShadingSubject(mesh);
+    const isSubject = this._isShadingSubject(mesh) && !mat.isWeightHeatmap;
     const wireframeOverride = this._shadingMode === 'wireframe' && isSubject;
     const solidOverride = this._shadingMode === 'solid' && isSubject;
     const drawMode = wireframeOverride ? 'wireframe' : (mesh.drawMode || (mat.wireframe ? 'wireframe' : 'triangles'));

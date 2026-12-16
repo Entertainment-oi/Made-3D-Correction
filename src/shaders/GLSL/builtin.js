@@ -424,7 +424,12 @@ void main() {
 
   vec3 outc = vec3(0.0);
 
-  #ifdef USE_NEUTRAL
+  #ifdef USE_WEIGHT_HEATMAP
+  float hmKey = max(dot(n, normalize(vec3(0.42, 0.78, 0.46))), 0.0);
+  float hmFill = max(dot(n, viewDir), 0.0);
+  float hmHemi = n.y * 0.5 + 0.5;
+  outc = base.rgb * (0.58 + 0.10 * hmHemi + 0.20 * hmKey + 0.16 * hmFill);
+  #elif defined(USE_NEUTRAL)
   outc = base.rgb;
   #else
   #ifdef USE_PBR

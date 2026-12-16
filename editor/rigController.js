@@ -558,6 +558,14 @@ export function bindRigControls() {
     isNodeAlive: isInScene,
     onHistoryCommand: (cmd) => history.push(cmd),
     onStatus: (msg, warn) => setStatus(msg, warn),
+    onSelectBone: (bone) => {
+      if (!bone || !isInScene(bone)) return;
+      sceneStore.selected = bone;
+      sceneStore.selectedList = [bone];
+      renderObjectList();
+      syncSelectedUI();
+      syncGizmoXyzPanel();
+    },
     onStateChange: syncRigUI,
   });
 

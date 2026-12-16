@@ -24,6 +24,7 @@ export class Material {
     this.shininess = o.shininess ?? 0;         // 0 = sin especular; >0 = brillo (Blinn-Phong)
     this.specular = o.specular ?? 1;           // intensidad del especular
     this.lit = false;                          // los materiales con luz admiten sombras y especular
+    this.isWeightHeatmap = Boolean(o.isWeightHeatmap);
     this.vertexShader = '';
     this.fragmentShader = '';
     this.wgslShader = '';
@@ -92,6 +93,7 @@ export class Material {
       receiveShadow: this.receiveShadow,
       shininess: this.getShininess(),
       specular: this.specular,
+      isWeightHeatmap: this.isWeightHeatmap,
       ...overrides,
     };
   }

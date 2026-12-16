@@ -448,6 +448,58 @@ export function updateMeshWeightHeatmap(skMesh, bone) {
   return true;
 }
 
+function boneHasWeights(sm, bone) {
+  const bones = sm?.skeleton?.bones;
+  const geo = sm?.geometry;
+  const pos = geo?.attributes?.position;
+  const si = geo?.attributes?.skinIndex?.array;
+  const sw = geo?.attributes?.skinWeight?.array;
+  if (!bones || !pos || !si || !sw) return false;
+  const boneIndex = bones.indexOf(bone);
+  if (boneIndex < 0) return false;
+  for (let v = 0; v < pos.count; v++) {
+    if (getBoneWeightForVertex(si, sw, v, boneIndex) > 1e-5) return true;
+  }
+  return false;
+}
+
+/**
+ * Devuelve el primer hueso con influencias reales (> 0) en las mallas con skinning.
+ * Si `preferredBone` ya tiene pesos, lo respeta.
+ */
+export function findFirstWeightedBone(skinnedMeshes = [], preferredBone = null) {
+  const meshes = Array.isArray(skinnedMeshes) ? skinnedMeshes : (skinnedMeshes ? [skinnedMeshes] : []);
+  if (preferredBone && meshes.some((sm) => boneHasWeights(sm, preferredBone))) {
+    return preferredBone;
+  }
+  for (const sm of meshes) {
+    const bones = sm?.skeleton?.bones;
+    const geo = sm?.geometry;
+    const pos = geo?.attributes?.position;
+    const si = geo?.attributes?.skinIndex?.array;
+    const sw = geo?.attributes?.skinWeight?.array;
+    if (!bones?.length || !pos || !si || !sw) continue;
+    const totals = new Float64Array(bones.length);
+    const vCount = pos.count;
+    for (let v = 0; v < vCount; v++) {
+      const b4 = v * 4;
+      for (let j = 0; j < 4; j++) {
+        const w = sw[b4 + j];
+        const bi = Math.round(si[b4 + j]) | 0;
+        if (Number.isFinite(w) && w > 1e-5 && bi >= 0 && bi < bones.length) {
+          totals[bi] += w;
+        }
+      }
+    }
+    for (let i = 0; i < bones.length; i++) {
+      if (bones[i] && totals[i] > 1e-5) return bones[i];
+    }
+  }
+  return (preferredBone && meshes.some((sm) => sm?.skeleton?.bones?.includes(preferredBone)) ? preferredBone : null)
+    || meshes[0]?.skeleton?.bones?.[0]
+    || null;
+}
+
 export const RIG_STRENGTH_MIN = 0.005;
 export const RIG_STRENGTH_MAX = 1.0;
 

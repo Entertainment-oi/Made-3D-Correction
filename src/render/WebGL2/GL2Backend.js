@@ -612,10 +612,11 @@ export class GL2Backend {
     const r = this.renderer;
     const srgb = r._colorSpace === 'srgb' && !r._rt;
     const inputSrgb = r._colorSpace === 'srgb' && !srgb && Boolean(r._rt && r._rt.colorSpace === 'srgb');
-    const fog = !wireframeMode && !solidMode && r._fogOn && material.fog !== false;
-    const neutral = !wireframeMode && !solidMode && Boolean(r.neutralLighting && material.lit);
-    const noDetail = r._detailMapsOn === false || wireframeMode || solidMode;
-    const shadow = !wireframeMode && !solidMode && !neutral && r._shadowOn && material.lit && material.receiveShadow !== false && !noShadow;
+    const isHeatmap = Boolean(material.isWeightHeatmap);
+    const fog = !wireframeMode && !solidMode && !isHeatmap && r._fogOn && material.fog !== false;
+    const neutral = !wireframeMode && !solidMode && !isHeatmap && Boolean(r.neutralLighting && material.lit);
+    const noDetail = r._detailMapsOn === false || wireframeMode || solidMode || isHeatmap;
+    const shadow = !wireframeMode && !solidMode && !isHeatmap && !neutral && r._shadowOn && material.lit && material.receiveShadow !== false && !noShadow;
     let progs = material._progs;
     if (!progs || material._progsOwner !== r || material._progsEpoch !== r._epoch || progs.length < PROG_SLOT_COUNT) {
       progs = material._progs = new Array(PROG_SLOT_COUNT).fill(null);
@@ -855,7 +856,7 @@ export class GL2Backend {
     const shMode = r._shadingMode || r.shadingMode || null;
     const isSubject = !mesh.isGizmo && !mesh.isTransformGizmo && !mesh.isGridHelper
       && !mesh.isSkeletonHelper && !mesh.isCameraHelper && !mesh.isParticleMesh
-      && !(mesh.isHelper && mesh.isHelper()) && !mesh.isFloor;
+      && !(mesh.isHelper && mesh.isHelper()) && !mesh.isFloor && !m.isWeightHeatmap;
     const wireframeMode = shMode === 'wireframe' && isSubject;
     const solidMode = !wireframeMode && shMode === 'solid' && isSubject;
     const shadingOverride = wireframeMode ? 1 : (solidMode ? 2 : 0);

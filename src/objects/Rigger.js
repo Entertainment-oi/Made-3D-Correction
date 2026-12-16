@@ -35,6 +35,7 @@ import {
   applyWeightBrushAt,
   bindMeshesToSkeleton,
   computeAutoSkinWeights,
+  findFirstWeightedBone,
   formatRigStrength,
   rigSliderToStrength,
   rigStrengthToSlider,
@@ -590,29 +591,53 @@ export class Rigger {
     this._captureAndResetBindPose(context);
 
     if (!this.selectedBone || !context.skinnedMeshes.some((sm) => sm.skeleton.bones.includes(this.selectedBone))) {
-      this.selectedBone = context.skinnedMeshes[0]?.skeleton?.bones?.[0] || null;
+      this.selectedBone = findFirstWeightedBone(context.skinnedMeshes, context.selectedBone)
+        || context.skinnedMeshes[0]?.skeleton?.bones?.[0]
+        || null;
     }
 
     for (const sm of context.skinnedMeshes) {
       const vCount = sm.geometry?.attributes?.position?.count || 0;
       let saved = this._savedWeightState.get(sm);
+      const origMat = saved ? saved.material : sm.material;
+      const baseMat = Array.isArray(origMat) ? origMat.find(Boolean) : origMat;
+      const side = baseMat?.side || 'front';
       if (!saved) {
         const origColorAttr = sm.geometry?.attributes?.color || null;
         const heatmapAttr = new BufferAttribute(new Float32Array(vCount * 3), 3);
+        const heatmapMaterial = new StandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          shininess: 0,
+          fog: false,
+          receiveShadow: false,
+          side,
+          isWeightHeatmap: true,
+        });
         saved = {
           material: sm.material,
           colorAttr: origColorAttr,
           heatmapAttr,
+          heatmapMaterial,
         };
         this._savedWeightState.set(sm, saved);
-        sm.material = new StandardMaterial({
-          color: 0xffffff,
-          vertexColors: true,
-          shininess: 16,
-        });
-      } else if (!saved.heatmapAttr || saved.heatmapAttr.count !== vCount) {
-        saved.heatmapAttr = new BufferAttribute(new Float32Array(vCount * 3), 3);
+      } else {
+        if (!saved.heatmapAttr || saved.heatmapAttr.count !== vCount) {
+          saved.heatmapAttr = new BufferAttribute(new Float32Array(vCount * 3), 3);
+        }
+        if (!saved.heatmapMaterial) {
+          saved.heatmapMaterial = new StandardMaterial({
+            color: 0xffffff,
+            vertexColors: true,
+            shininess: 0,
+            fog: false,
+            receiveShadow: false,
+            side,
+            isWeightHeatmap: true,
+          });
+        }
       }
+      sm.material = saved.heatmapMaterial;
       if (sm.geometry) {
         sm.geometry.attributes.color = saved.heatmapAttr;
       }

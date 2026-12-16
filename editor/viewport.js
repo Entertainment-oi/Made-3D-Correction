@@ -134,6 +134,9 @@ export function selectObject(obj) {
   if (dom.gizmoReadout) dom.gizmoReadout.hidden = true;
   sceneStore.selected = obj || null;
   sceneStore.selectedList = obj ? [obj] : [];
+  if (rig.active && rig.rigger.weightPaint && obj?.isBone) {
+    rig.rigger.selectWeightBone(obj);
+  }
   if (edit.active) {
     if (obj && MeshEditor.isEditable(obj)) {
       if (edit.editor.mesh !== obj) edit.editor.setMesh(obj);

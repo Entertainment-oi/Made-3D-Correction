@@ -294,7 +294,12 @@ fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) 
 
   var outc = vec3<f32>(0.0);
 
-#ifdef USE_NEUTRAL
+#ifdef USE_WEIGHT_HEATMAP
+  let hmKey = max(dot(n, normalize(vec3<f32>(0.42, 0.78, 0.46))), 0.0);
+  let hmFill = max(dot(n, viewDir), 0.0);
+  let hmHemi = n.y * 0.5 + 0.5;
+  outc = base.rgb * (0.58 + 0.10 * hmHemi + 0.20 * hmKey + 0.16 * hmFill);
+#elif defined(USE_NEUTRAL)
   outc = base.rgb;
 #else
 #ifdef USE_PBR

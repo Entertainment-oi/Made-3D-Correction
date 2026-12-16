@@ -605,15 +605,16 @@ export class GPUBackend {
     const shMode = r._shadingMode || r.shadingMode || null;
     const isSubject = !mesh.isGizmo && !mesh.isTransformGizmo && !mesh.isGridHelper
       && !mesh.isSkeletonHelper && !mesh.isCameraHelper && !mesh.isParticleMesh
-      && !(mesh.isHelper && mesh.isHelper()) && !mesh.isFloor;
+      && !(mesh.isHelper && mesh.isHelper()) && !mesh.isFloor && !m.isWeightHeatmap;
     const wireframeMode = shMode === 'wireframe' && isSubject;
     const solidMode = !wireframeMode && shMode === 'solid' && isSubject;
 
     const baseDefs = m.getDefines();
-    const fog = !wireframeMode && !solidMode && r._fogOn && m.fog !== false;
-    const neutral = !wireframeMode && !solidMode && Boolean(r.neutralLighting && m.lit);
-    const noDetail = r._detailMapsOn === false || wireframeMode || solidMode;
-    const shadow = !wireframeMode && !solidMode && !neutral && r._shadowOn && m.lit && m.receiveShadow !== false && mesh.receiveShadow !== false;
+    const isHeatmap = Boolean(m.isWeightHeatmap);
+    const fog = !wireframeMode && !solidMode && !isHeatmap && r._fogOn && m.fog !== false;
+    const neutral = !wireframeMode && !solidMode && !isHeatmap && Boolean(r.neutralLighting && m.lit);
+    const noDetail = r._detailMapsOn === false || wireframeMode || solidMode || isHeatmap;
+    const shadow = !wireframeMode && !solidMode && !isHeatmap && !neutral && r._shadowOn && m.lit && m.receiveShadow !== false && mesh.receiveShadow !== false;
     const defs = Object.assign({}, baseDefs);
     if (noDetail) {
       delete defs.USE_NORMALMAP;
