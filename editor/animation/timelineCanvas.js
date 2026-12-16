@@ -185,7 +185,7 @@ export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
   const videoTop = RULER_H;
   const audioTop = RULER_H + videoRowH;
   const kfTop = RULER_H + videoRowH + audioRowH + (animState.fxHeight || 0);
-  const kfBodyH = Math.max(24, (canvasHeight || 120) - kfTop);
+  const kfBodyH = Math.max(20, (canvasHeight || 120) - kfTop);
   return {
     videoNode,
     audioNode,
@@ -943,7 +943,7 @@ export function getTimelineHeightBounds() {
   }
   const topReserve = isMob90 ? 64 : (isHoriz ? 16 : 22);
   const bottomReserve = hasBottomDock ? 68 : 0;
-  const minH = isMob90 ? 64 : Math.min(68, Math.max(52, wrapH - 60));
+  const minH = isMob90 ? 80 : Math.min(80, Math.max(66, wrapH - 60));
   const maxH = isMob90
     ? Math.max(120, Math.round(wrapH - 64))
     : Math.max(180, Math.round(wrapH - topReserve - bottomReserve - safeBottom));

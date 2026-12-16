@@ -327,21 +327,21 @@ html.is-mobile-landscape-90 .paint-color-wheel-wrap {
 html.is-mobile-landscape-90 .anim-timeline {
   width: min(640px, calc(var(--app-vw) - 20px - var(--safe-left) - var(--safe-right)));
   bottom: calc(54px + var(--safe-bottom));
-  min-height: 74px;
+  min-height: 80px;
   max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 96px);
 }
 
 html.is-mobile-landscape-90 .anim-tl-resize {
-  height: 12px;
+  height: 9px;
 }
 
 html.is-mobile-landscape-90 .anim-tl-header {
-  padding: 1px 8px 4px;
+  padding: 1px 7px 2px;
 }
 
 html.is-mobile-landscape-90 .tl-icon-btn {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 
 html.is-mobile-landscape-90 .viewport-wrap.is-anim-mode .gizmo-xyz-panel {
