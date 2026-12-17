@@ -1,6 +1,6 @@
 // PANEL DE DIAGNÓSTICO TEMPORAL (quitar cuando se resuelva el problema de la barra marrón).
 // Muestra, en una esquina, los valores reales de pantalla mientras se desliza la barra del sistema.
-export const DEBUG_VIEWPORT_BUILD = 'diag-1';
+export const DEBUG_VIEWPORT_BUILD = 'diag-2';
 const DEBUG_VIEWPORT_ENABLED = true;
 
 let _installed = false;
@@ -57,6 +57,26 @@ export function installViewportDebug() {
         ` appvh ${cs.getPropertyValue('--app-vh').trim() || '-'} appvw ${cs.getPropertyValue('--app-vw').trim() || '-'}`
       );
     };
+    let lastBad = '';
+    const isBad = (w) => {
+      const s = w.screen;
+      const scrH = Math.min(s.width, s.height);
+      const scrW = Math.max(s.width, s.height);
+      const land = w.innerWidth > w.innerHeight;
+      const dpr = w.devicePixelRatio || 1;
+      const rawH = land ? Math.min(s.width, s.height) : Math.max(s.width, s.height);
+      const H = rawH > w.innerHeight * 1.4 ? rawH / dpr : rawH;
+      void scrH; void scrW;
+      const vv = w.visualViewport;
+      const rect = w.document.documentElement.getBoundingClientRect();
+      const reasons = [];
+      if (w.innerHeight < H - 8) reasons.push('innerH<screenH');
+      if (vv && (vv.offsetTop > 0.5 || vv.pageTop > 0.5)) reasons.push('vv-offset');
+      if (Math.abs(rect.top) > 0.5) reasons.push('html-top');
+      if (w.scrollY > 0.5) reasons.push('scrollY');
+      if (mode(w) !== 'fullscreen') reasons.push('mode!=fs');
+      return reasons;
+    };
     const render = () => {
       try {
         const s = top.screen;
@@ -71,7 +91,14 @@ export function installViewportDebug() {
           text += frameInfo(window, 'CHILD') + '\n';
         }
         text += 'ev ' + events.join(' ');
-        el.textContent = text;
+        const why = isBad(top);
+        const cs0 = top.getComputedStyle(top.document.documentElement);
+        text += `\nreal innerH ${top.innerHeight} vs appvh ${cs0.getPropertyValue('--app-vh').trim() || '-'}`;
+        if (why.length) {
+          const t = new Date();
+          lastBad = `BAD ${t.getMinutes()}:${String(t.getSeconds()).padStart(2, '0')} [${why.join(',')}]\n` + text.split('\n').slice(1, 9).join('\n');
+        }
+        el.textContent = (why.length ? '!! BAD AHORA: ' + why.join(',') + '\n' : 'ok\n') + text + (lastBad ? '\n-----\n' + lastBad : '');
       } catch (e) {
         el.textContent = 'debug error: ' + e;
       }
