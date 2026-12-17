@@ -128,6 +128,7 @@ export class Renderer {
     this._interactionScale = 1;
     this._wasInteracting = false;
     this._lastSceneTriangles = 0;
+    this.interactionMeshLod = Boolean(opts.interactionMeshLod);
     this._onLodReady = null;
     this._lodOptions = null;
     this._maxTexDimCache = 0;
@@ -400,6 +401,7 @@ export class Renderer {
   }
 
   _getLodOptions() {
+    if (!this.interactionMeshLod) return null;
     if (this._lodOptions) return this._lodOptions;
     const q = this._quality;
     const tier = this.deviceTier || 'medium';
@@ -460,6 +462,10 @@ export class Renderer {
     const minFloor = (q === 'low' || tier === 'ultra-low') ? 0.35 : (this.isMobile ? 0.45 : 0.55);
     this.maxPixelRatio = max;
     this.minPixelRatio = Math.min(minFloor, max);
+    this.minInteractionPixelRatio = Math.min(
+      (q === 'low' || tier === 'ultra-low') ? 0.25 : (this.isMobile ? 0.32 : 0.4),
+      this.minPixelRatio
+    );
     this.adaptive = q === 'auto';
     this._ceil = Infinity;
     this._target = 1000 / this.targetFps;
@@ -521,7 +527,8 @@ export class Renderer {
 
   _effectivePixelRatio() {
     if (this.interacting && this.adaptive && !this._rt && !this._lockedCaptureSize && this._interactionScale < 0.999) {
-      return Math.max(this.minPixelRatio, this.pixelRatio * this._interactionScale);
+      const floor = this.minInteractionPixelRatio > 0 ? this.minInteractionPixelRatio : this.minPixelRatio;
+      return Math.max(floor, this.pixelRatio * this._interactionScale);
     }
     return this.pixelRatio;
   }
@@ -531,6 +538,7 @@ export class Renderer {
     if (this._lockedCaptureSize) {
       if (c.width !== this._lockedCaptureSize.width) c.width = this._lockedCaptureSize.width;
       if (c.height !== this._lockedCaptureSize.height) c.height = this._lockedCaptureSize.height;
+      if (c.style && c.style.imageRendering) c.style.imageRendering = '';
       this.info.pixelRatio = this.pixelRatio;
       return;
     }
@@ -539,15 +547,41 @@ export class Renderer {
     const nh = Math.max(1, Math.floor(this._h * effRatio));
     if (c.width !== nw) c.width = nw;
     if (c.height !== nh) c.height = nh;
-    if (this._style && c.style) {
-      c.style.width = this._w + 'px';
-      c.style.height = this._h + 'px';
-      this._styled = true;
+    if (c.style) {
+      const wantPixelated = Boolean(this.interacting && this.adaptive && !this._rt && effRatio < this.pixelRatio * 0.92);
+      const nextRendering = wantPixelated ? 'pixelated' : '';
+      if (c.style.imageRendering !== nextRendering) {
+        c.style.imageRendering = nextRendering;
+      }
+      if (this._style) {
+        c.style.width = this._w + 'px';
+        c.style.height = this._h + 'px';
+        this._styled = true;
+      }
     }
     this.info.pixelRatio = effRatio;
   }
 
-  _adapt(nowArg) {
+  _computeInteractionScale(load, target) {
+    const tris = this._lastSceneTriangles || 0;
+    const ms = this._renderMsEma || 0;
+    const tier = this.deviceTier || 'medium';
+    if (tier === 'ultra-low') {
+      if (tris > 80000 || ms > 26 || load > target * 1.45) return 0.32;
+      if (tris > 12000 || ms > 12 || load > target * 1.1) return 0.44;
+      return 0.65;
+    }
+    if (tier === 'low' || this.isMobile) {
+      if (tris > 150000 || ms > 28 || load > target * 1.45) return 0.36;
+      if (tris > 35000 || ms > 14 || load > target * 1.15) return 0.52;
+      return 0.85;
+    }
+    if (tris > 350000 || ms > 28 || load > target * 1.5) return 0.44;
+    if (tris > 100000 || ms > 16 || load > target * 1.2) return 0.62;
+    return 1;
+  }
+
+  _adapt(nowArg, forceInteractionCheck = false) {
     const now = typeof nowArg === 'number' ? nowArg : performance.now();
     let dt = 0;
     if (this._last) {
@@ -559,52 +593,52 @@ export class Renderer {
       }
     }
     this._last = now;
-    if (!this.adaptive || dt >= 250) return;
+    if (!this.adaptive) {
+      if (forceInteractionCheck) this._resize();
+      return;
+    }
 
     const target = this._target;
     const renderLoad = this._renderMsEma > 0 ? this._renderMsEma * 1.45 : 0;
     const load = Math.max(this._ema || 0, renderLoad);
-    const heavySpike = this._renderMsEma > 42 || load > target * 2.1;
-    const sinceAdapt = now - (this._lastAdaptAt || 0);
+    let resized = forceInteractionCheck;
 
-    // En teléfonos de bajos recursos reacciona por tiempo (~320 ms) y no tras decenas de cuadros lentos.
-    if (this._n < 8 && !heavySpike) return;
-    if (sinceAdapt < (heavySpike ? 160 : 320)) return;
-
-    let resized = false;
-    if (load > target * 1.28) {
-      const step = load > target * 2.1 ? 0.25 : 0.15;
-      if (this.pixelRatio > this.minPixelRatio + 1e-4) {
-        if (this._dropFrom === null) this._dropFrom = this.pixelRatio;
-        this._ceil = this.pixelRatio - 0.01;
-        this.pixelRatio = Math.max(this.minPixelRatio, this.pixelRatio - step);
-        this._lastAdaptAt = now;
-        this._cool = 0;
-        resized = true;
-      } else {
-        this._target = Math.max(target, Math.min(80, load));
-        this._ceil = this.minPixelRatio;
-        this._lastAdaptAt = now;
-        this._cool = 0;
-        this._dropFrom = null;
-      }
-    } else if (load < target * 1.05 && this.pixelRatio < Math.min(this.maxPixelRatio, this._ceil)) {
-      this.pixelRatio = Math.min(this.maxPixelRatio, this._ceil, this.pixelRatio + 0.08);
-      this._lastAdaptAt = now;
-      this._cool = 0;
-      resized = true;
-    }
-
-    const wantIntScale = (
-      this.deviceTier === 'ultra-low'
-        ? (this._lastSceneTriangles > 15000 || load > target * 1.15 ? 0.58 : 1)
-        : (this._lastSceneTriangles > 120000 || this._renderMsEma > 20 || load > target * 1.25 ? 0.72 : 1)
-    );
+    const wantIntScale = this._computeInteractionScale(load, target);
     if (Math.abs(wantIntScale - this._interactionScale) > 0.01) {
       this._interactionScale = wantIntScale;
       resized = true;
     }
-    if (resized || this._wasInteracting !== Boolean(this.interacting)) {
+
+    if (dt > 0 && dt < 250) {
+      const heavySpike = this._renderMsEma > 42 || load > target * 2.1;
+      const sinceAdapt = now - (this._lastAdaptAt || 0);
+      if ((this._n >= 8 || heavySpike) && sinceAdapt >= (heavySpike ? 160 : 320)) {
+        if (load > target * 1.28) {
+          const step = load > target * 2.1 ? 0.25 : 0.15;
+          if (this.pixelRatio > this.minPixelRatio + 1e-4) {
+            if (this._dropFrom === null) this._dropFrom = this.pixelRatio;
+            this._ceil = this.pixelRatio - 0.01;
+            this.pixelRatio = Math.max(this.minPixelRatio, this.pixelRatio - step);
+            this._lastAdaptAt = now;
+            this._cool = 0;
+            resized = true;
+          } else {
+            this._target = Math.max(target, Math.min(80, load));
+            this._ceil = this.minPixelRatio;
+            this._lastAdaptAt = now;
+            this._cool = 0;
+            this._dropFrom = null;
+          }
+        } else if (load < target * 1.05 && this.pixelRatio < Math.min(this.maxPixelRatio, this._ceil)) {
+          this.pixelRatio = Math.min(this.maxPixelRatio, this._ceil, this.pixelRatio + 0.08);
+          this._lastAdaptAt = now;
+          this._cool = 0;
+          resized = true;
+        }
+      }
+    }
+
+    if (resized) {
       this._resize();
     }
   }
@@ -624,7 +658,7 @@ export class Renderer {
       const interactionChanged = this._wasInteracting !== nextInteracting;
       this.interacting = nextInteracting;
       if (!opts.skipAdapt) {
-        this._adapt(renderStartAt);
+        this._adapt(renderStartAt, interactionChanged);
       } else if (interactionChanged) {
         this._resize();
       }

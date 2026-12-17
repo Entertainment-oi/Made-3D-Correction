@@ -273,7 +273,7 @@ export class GL2Outline {
         res.bindVAO(gg.vao);
         if (mode === 'triangles') {
           const r = backend.renderer;
-          if (r && r.interacting) {
+          if (r && r.interactionMeshLod && r.interacting) {
             const lod = getLodIndex(mesh.geometry, typeof r._getLodOptions === 'function' ? r._getLodOptions() : null);
             if (lod) {
               if (!gg.lodBuf) { gg.lodBuf = gl.createBuffer(); gg.lodData = null; }

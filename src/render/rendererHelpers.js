@@ -71,8 +71,8 @@ export function getMaxTextureDimForTier(tier, quality, isMobile, hwMax = 4096) {
   if (quality === 'low' || tier === 'ultra-low') {
     return Math.min(safeHw, 1024);
   }
-  if (quality === 'auto' && (tier === 'low' || isMobile)) {
-    return Math.min(safeHw, tier === 'low' ? 1536 : 2048);
+  if (quality === 'auto' && (tier === 'low' || tier === 'medium' || isMobile)) {
+    return Math.min(safeHw, 2048);
   }
   if (quality === 'medium') {
     return Math.min(safeHw, 2048);

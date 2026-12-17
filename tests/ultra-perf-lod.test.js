@@ -157,7 +157,7 @@ test('detectDeviceTier and getMaxTextureDimForTier enforce ultra-low caps and do
 });
 
 test('Renderer adapts resolution during slow interaction, snaps crisp at rest, throttles shadows, and culls sub-pixel meshes', () => {
-  const r = createHeadlessRenderer({ quality: 'auto' });
+  const r = createHeadlessRenderer({ quality: 'auto', canvas: { width: 800, height: 600, style: {} } });
   r.deviceTier = 'ultra-low';
   r.setQuality('auto');
   r.maxPixelRatio = 2;
@@ -172,16 +172,19 @@ test('Renderer adapts resolution during slow interaction, snaps crisp at rest, t
   r._lastAdaptAt = 0;
   r._ema = 38;
   r._renderMsEma = 32;
-  r._adapt(1000);
+  r._adapt(1000, true);
   const droppedDpr = r.pixelRatio;
   assert.ok(droppedDpr < 1.0, `expected ultra-low DPR drop under 32ms frame, got ${droppedDpr}`);
 
   const interactiveEff = r._effectivePixelRatio();
-  assert.ok(interactiveEff <= droppedDpr, 'expected interactive scale <= dropped DPR');
+  assert.ok(interactiveEff < droppedDpr, 'expected pixelated scale < DPR while interacting');
+  assert.equal(r.domElement.style.imageRendering, 'pixelated');
 
-  // Settled frame restores crisp DPR
+  // Settled frame restores crisp DPR and removes pixelated styling
   r.interacting = false;
+  r._resize();
   assert.equal(r._effectivePixelRatio(), r.pixelRatio);
+  assert.equal(r.domElement.style.imageRendering, '');
 
   // Shadow throttling & sub-pixel culling check
   const scene = new Scene();
@@ -295,8 +298,8 @@ test('GL2Backend uses UNSIGNED_SHORT for Uint16 LOD and GL2Resources clamps non-
   r.isMobile = true;
   const backend = new GL2Backend(r, gl);
 
-  // Test LOD Uint16 path (scheduled asynchronously via getLodIndex + _onLodReady)
-  const geo = createDenseGridGeometry(460, 460, { totalVertsCap: 60000 }); // > 400k tris, vertices capped <= 60000 so LOD is Uint16Array!
+  // Test default behavior: NEVER deform mesh geometry while interacting
+  const geo = createDenseGridGeometry(460, 460, { totalVertsCap: 60000 }); // > 400k tris, vertices capped <= 60000
   const mesh = new Mesh(geo, new StandardMaterial());
   const gg = {
     vao: fakeVao,
@@ -307,6 +310,14 @@ test('GL2Backend uses UNSIGNED_SHORT for Uint16 LOD and GL2Resources clamps non-
     lodBuf: null,
     lodData: null,
   };
+  assert.equal(r.interactionMeshLod, false);
+  r.interacting = true;
+  backend._issue(mesh, gg, false, 'triangles');
+  assert.equal(calls.drawElements.length, 1);
+  assert.equal(calls.drawElements[0].count, geo.index.array.length, 'default mode must keep full intact mesh while moving');
+
+  // Opt-in LOD Uint16 path (scheduled asynchronously via getLodIndex + _onLodReady)
+  r.interactionMeshLod = true;
   const lodReady = new Promise((resolve) => {
     const keepAlive = setTimeout(() => resolve(null), 2000);
     r._onLodReady = (g, res) => {
@@ -314,7 +325,6 @@ test('GL2Backend uses UNSIGNED_SHORT for Uint16 LOD and GL2Resources clamps non-
       resolve(res);
     };
   });
-  r.interacting = true;
   backend._issue(mesh, gg, false, 'triangles');
   const builtLod = await lodReady;
   assert.ok(builtLod, 'expected async LOD build to finish');

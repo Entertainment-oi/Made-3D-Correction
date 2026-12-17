@@ -372,9 +372,10 @@ export class GPUBackend {
       return;
     }
 
-    const lodOpts = typeof r._getLodOptions === 'function' ? r._getLodOptions() : null;
-    const lod = mode === 'triangles' && !instBuf ? getLodIndex(geo, lodOpts) : null;
-    if (lod && r.interacting) {
+    const lod = mode === 'triangles' && !instBuf && r.interactionMeshLod && r.interacting
+      ? getLodIndex(geo, typeof r._getLodOptions === 'function' ? r._getLodOptions() : null)
+      : null;
+    if (lod) {
       if (gg.lodData !== lod) {
         gg.lodBuf?.destroy();
         const padded = padFloatBytes(lod);
@@ -866,7 +867,8 @@ export class GPUBackend {
     }
 
     const isLargeMobile = Boolean(r.isMobile) && (w * h > 3_700_000);
-    const allowLiveMsaa = r._quality === 'high' || (r._quality === 'auto' && !r.isMobile);
+    const interactivePixelated = Boolean(r.interacting && r.adaptive && (r.deviceTier === 'ultra-low' || r._interactionScale < 0.95));
+    const allowLiveMsaa = !interactivePixelated && (r._quality === 'high' || (r._quality === 'auto' && !r.isMobile));
     const wantMsaa =
       !rt &&
       this._antialias !== false &&

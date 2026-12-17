@@ -829,10 +829,10 @@ export class GL2Backend {
     }
     res.bindVAO(gg.vao);
     if (mode === 'triangles') {
-      // Se pide siempre (así se prepara en reposo), se usa solo en movimiento.
-      const lodOpts = typeof r._getLodOptions === 'function' ? r._getLodOptions() : null;
-      const lod = getLodIndex(mesh.geometry, lodOpts);
-      if (lod && r.interacting) {
+      const lod = r.interactionMeshLod && r.interacting
+        ? getLodIndex(mesh.geometry, typeof r._getLodOptions === 'function' ? r._getLodOptions() : null)
+        : null;
+      if (lod) {
         if (!gg.lodBuf) { gg.lodBuf = gl.createBuffer(); gg.lodData = null; }
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gg.lodBuf);
         if (gg.lodData !== lod) {
