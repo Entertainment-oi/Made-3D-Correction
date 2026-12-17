@@ -261,7 +261,10 @@ test('christmas and gta6 presets configure custom UI and display fonts', () => {
   assert.match(amber.vars['--font-display'], /Plus Jakarta Sans/);
 });
 
-test('switching from sueno-cyber to another preset or custom theme clears hub gradient overrides', () => {
+test('switching from glassmorphism to another preset or custom theme clears hub gradient overrides', () => {
+  assert.equal(THEME_PRESETS.some((p) => p.id === 'sueno-cyber'), false);
+  assert.equal(normalizeThemeConfig({ presetId: 'sueno-cyber' }).presetId, 'glassmorphism');
+
   const props = new Map();
   const fakeDoc = {
     documentElement: {
@@ -282,8 +285,8 @@ test('switching from sueno-cyber to another preset or custom theme clears hub gr
       HUB_GRADIENT_STORAGE_KEY,
       JSON.stringify({
         enabled: true,
-        presetId: 'sueno-cyber',
-        colors: ['#164e63', '#4c1d95', '#701a75'],
+        presetId: 'glassmorphism',
+        colors: ['#2b4570', '#3f477d', '#58427a'],
       }),
     ],
   ]);
@@ -294,8 +297,8 @@ test('switching from sueno-cyber to another preset or custom theme clears hub gr
   };
 
   try {
-    applyThemeToDocument({ presetId: 'sueno-cyber' }, fakeDoc);
-    assert.equal(fakeDoc.documentElement.dataset.themePreset, 'sueno-cyber');
+    applyThemeToDocument({ presetId: 'glassmorphism' }, fakeDoc);
+    assert.equal(fakeDoc.documentElement.dataset.themePreset, 'glassmorphism');
     assert.equal(fakeDoc.documentElement.dataset.hubGradient, 'on');
     assert.ok(props.has('--hub-bg-gradient'));
 
@@ -319,5 +322,5 @@ test('switching from sueno-cyber to another preset or custom theme clears hub gr
   const hubShellMatch = projectsCss.match(/^\.hub-shell\s*\{([^}]*--hub-bg-gradient[^}]*)\}/m);
   assert.ok(hubShellMatch, 'Missing .hub-shell background rule in pages/projects.css');
   assert.match(hubShellMatch[1], /var\(--accent-soft\)/);
-  assert.ok(!hubShellMatch[1].includes('rgba(22, 78, 99'), '.hub-shell fallback must not hardcode Sueño Cyber mesh');
+  assert.ok(!hubShellMatch[1].includes('rgba(22, 78, 99'), '.hub-shell fallback must not hardcode old mesh');
 });

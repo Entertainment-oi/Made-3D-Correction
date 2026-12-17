@@ -233,7 +233,7 @@
           var defaultFontUi = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
           var defaultFontMono = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
           var presets = {
-            'sueno-cyber': { a: '#22d3ee', st: '#7c3aed', ink: '#a5f3fc', bg: '#08090f', be: '#0e111a', pn: 'rgba(14, 16, 25, 0.94)', ps: '#10131e', ph: '#171b2b', pe: '#1b2033' },
+            glassmorphism: { a: '#5b78bd', st: '#745ca3', ink: '#c7d2f2', bg: '#090c14', be: '#0f1423', pn: 'rgba(18, 24, 44, 0.72)', ps: '#12182b', ph: '#1a223b', pe: '#202948' },
             amber: { a: '#f59e0b', st: '#d97706', ink: '#fde68a', bg: '#0d0e12', be: '#14161d', pn: 'rgba(20, 22, 28, 0.94)', ps: '#16181f', ph: '#1c1f29', pe: '#1e212b' },
             ocean: { a: '#38bdf8', st: '#0284c7', ink: '#bae6fd', bg: '#0a0f16', be: '#101723', pn: 'rgba(17, 24, 36, 0.94)', ps: '#131b29', ph: '#192335', pe: '#1c273b' },
             emerald: { a: '#34d399', st: '#059669', ink: '#a7f3d0', bg: '#0a100e', be: '#101916', pn: 'rgba(17, 27, 23, 0.94)', ps: '#131f1b', ph: '#192823', pe: '#1c2d27' },
@@ -349,7 +349,7 @@
             var iconRaw = localStorage.getItem('made3d_app_icon_v1');
             var iconCfg = iconRaw ? JSON.parse(iconRaw) : null;
             var iconPreset = iconCfg && iconCfg.mode === 'preset' && presets[iconCfg.presetId] ? presets[iconCfg.presetId] : null;
-            var iconPal = iconPreset || (vars ? { bg: vars['--bg'], ink: vars['--accent-ink'], a: vars['--accent'], st: vars['--accent-strong'] } : presets['sueno-cyber']);
+            var iconPal = iconPreset || (vars ? { bg: vars['--bg'], ink: vars['--accent-ink'], a: vars['--accent'], st: vars['--accent-strong'] } : presets.glassmorphism);
             var iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Made3D Studio Beta"><defs><linearGradient id="madeIconGrad" x1="140" y1="120" x2="370" y2="390" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="' + iconPal.ink + '"/><stop offset="55%" stop-color="' + iconPal.a + '"/><stop offset="100%" stop-color="' + iconPal.st + '"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="' + iconPal.bg + '"/><rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="4"/><path d="M242,126 Q256,118 270,126 L360,178 Q374,186 374,202 V310 Q374,326 360,334 L270,386 Q256,394 242,386 L152,334 Q138,326 138,310 V202 Q138,186 152,178 Z" fill="url(#madeIconGrad)"/><path d="M138,194 L256,262 L374,194 M256,262 V394" fill="none" stroke="' + iconPal.bg + '" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/></svg>';
             var iconUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
             window.__made3dBootIconUri = iconUri;
@@ -1599,7 +1599,7 @@
             <input type="checkbox" data-reset-category="theme" checked />
             <div class="editor-reset-option-copy">
               <strong>Tema y colores</strong>
-              <small>Vuelve al tema Sueño Cyber y limpia el color personalizado.</small>
+              <small>Vuelve al tema Glassmorphism y limpia el color personalizado.</small>
             </div>
           </label>
 

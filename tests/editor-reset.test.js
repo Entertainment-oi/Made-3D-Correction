@@ -170,8 +170,8 @@ test('performEditorReset deletes projects before clearing device folder handle w
 
   // Theme reset also restores default CSS vars on documentElement
   assert.equal(storage.getItem(THEME_STORAGE_KEY), null);
-  assert.equal(fakeDoc.documentElement.dataset.themePreset, 'sueno-cyber');
-  assert.equal(docStyleVars.get('--accent'), '#22d3ee');
+  assert.equal(fakeDoc.documentElement.dataset.themePreset, 'glassmorphism');
+  assert.equal(docStyleVars.get('--accent'), '#5b78bd');
 
   // Display, storage, and tutorials cleared
   assert.equal(storage.getItem(TUTORIAL_STORAGE_KEY), null);

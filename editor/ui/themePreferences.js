@@ -19,13 +19,13 @@ export const DEFAULT_FONT_MONO =
 
 export const HUB_GRADIENT_PRESETS = [
   {
-    id: 'sueno-cyber',
-    name: 'Sueño Cyber Oscuro',
-    description: 'Cian petróleo, índigo profundo y ciruela oscuro sobre obsidiana',
-    colors: ['#164e63', '#4c1d95', '#701a75'],
+    id: 'glassmorphism',
+    name: 'Cristal Azul-Morado',
+    description: 'Bruma suave de azul pizarra, índigo y violeta empolvado sobre vidrio oscuro',
+    colors: ['#2b4570', '#3f477d', '#58427a'],
     angle: 135,
     style: 'mesh',
-    intensity: 0.74,
+    intensity: 0.68,
   },
   {
     id: 'aurora',
@@ -121,19 +121,19 @@ export const HUB_GRADIENT_PRESETS = [
 
 export const THEME_PRESETS = [
   {
-    id: 'sueno-cyber',
-    name: 'Sueño Cyber',
-    description: 'Oscuro elegante con malla cian, índigo y ciruela',
-    accent: '#22d3ee',
-    accentStrong: '#7c3aed',
-    accentInk: '#a5f3fc',
-    bg: '#08090f',
-    bgElev: '#0e111a',
-    panel: 'rgba(14, 16, 25, 0.94)',
-    panelSolid: '#10131e',
-    panelHover: '#171b2b',
-    panelElev: '#1b2033',
-    swatchGradient: 'linear-gradient(135deg, #164e63 0%, #4c1d95 52%, #701a75 100%)',
+    id: 'glassmorphism',
+    name: 'Glassmorphism',
+    description: 'Vidrio esmerilado elegante de azul a morado suave',
+    accent: '#5b78bd',
+    accentStrong: '#745ca3',
+    accentInk: '#c7d2f2',
+    bg: '#090c14',
+    bgElev: '#0f1423',
+    panel: 'rgba(18, 24, 44, 0.72)',
+    panelSolid: '#12182b',
+    panelHover: '#1a223b',
+    panelElev: '#202948',
+    swatchGradient: 'linear-gradient(135deg, #4b6aa3 0%, #6069ab 52%, #745ca3 100%)',
     font: DEFAULT_FONT_UI,
     fontDisplay: DEFAULT_FONT_DISPLAY,
     mono: DEFAULT_FONT_MONO,
@@ -279,13 +279,13 @@ export const THEME_PRESETS = [
 ];
 
 export const DEFAULT_THEME_CONFIG = {
-  presetId: 'sueno-cyber',
-  customHex: '#22d3ee',
+  presetId: 'glassmorphism',
+  customHex: '#5b78bd',
 };
 
 export const DEFAULT_APP_ICON_CONFIG = {
   mode: 'theme',
-  presetId: 'sueno-cyber',
+  presetId: 'glassmorphism',
 };
 
 export function normalizeHexColor(raw, fallback = DEFAULT_THEME_CONFIG.customHex) {
@@ -571,11 +571,11 @@ export function applyAppIconToDocument(
 
 export const DEFAULT_HUB_GRADIENT_CONFIG = {
   enabled: false,
-  presetId: 'sueno-cyber',
-  colors: ['#164e63', '#4c1d95', '#701a75'],
+  presetId: 'glassmorphism',
+  colors: ['#2b4570', '#3f477d', '#58427a'],
   angle: 135,
   style: 'mesh',
-  intensity: 0.74,
+  intensity: 0.68,
 };
 
 export function normalizeHubGradientConfig(raw) {
@@ -774,18 +774,21 @@ export function applyThemeToDocument(
     explicitHubGradient = null;
   }
   let hubGradientOverride = null;
-  if (built.presetId === 'sueno-cyber') {
+  if (built.presetId === 'glassmorphism') {
     if (!explicitHubGradient) {
       hubGradientOverride = {
         enabled: true,
-        presetId: 'sueno-cyber',
-        colors: ['#164e63', '#4c1d95', '#701a75'],
+        presetId: 'glassmorphism',
+        colors: ['#2b4570', '#3f477d', '#58427a'],
         angle: 135,
         style: 'mesh',
-        intensity: 0.74,
+        intensity: 0.68,
       };
     }
-  } else if (explicitHubGradient?.enabled && explicitHubGradient?.presetId === 'sueno-cyber') {
+  } else if (
+    explicitHubGradient?.enabled &&
+    (explicitHubGradient?.presetId === 'glassmorphism' || explicitHubGradient?.presetId === 'sueno-cyber')
+  ) {
     hubGradientOverride = { enabled: false };
   }
   const hubGradient = applyHubGradientToDocument(
