@@ -676,6 +676,7 @@ const DOM_IDS = {
   cameraFovVal: 'camera-fov-val',
   renderQuality: 'render-quality',
   renderBackend: 'render-backend',
+  pixelateOnRotate: 'pixelate-on-rotate',
 
   cameraViewfinder: 'camera-viewfinder',
   vfMaskTop: 'vf-mask-top',

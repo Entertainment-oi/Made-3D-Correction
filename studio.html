@@ -1082,6 +1082,12 @@
                   <select id="render-backend" class="input-select"><option value="auto" selected>Auto (WebGPU/WebGL2)</option><option value="webgpu">WebGPU</option><option value="webgl2">WebGL2</option></select>
                 </div>
                 <div class="flyout-divider"></div>
+                <div class="cam-section">
+                  <div class="cam-section-title">Rendimiento al rotar</div>
+                  <label class="check-row"><input type="checkbox" id="pixelate-on-rotate" checked /> Pixelar el modelo al rotar</label>
+                  <p class="setting-hint">Reduce temporalmente la resolución mientras rotas la cámara para mover modelos pesados con mayor fluidez en dispositivos modestos; al detenerte, vuelve a su nitidez completa sin deformar la malla.</p>
+                </div>
+                <div class="flyout-divider"></div>
                 <div class="field-row">
                   <label class="field-label" for="gizmo-style-select">Estilo de gizmo</label>
                   <select id="gizmo-style-select" class="input-select"><option value="made3d">Made3D (moderno)</option><option value="classic">Clásico (flechas)</option></select>

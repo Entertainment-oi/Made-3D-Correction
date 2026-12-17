@@ -180,6 +180,16 @@ test('Renderer adapts resolution during slow interaction, snaps crisp at rest, t
   assert.ok(interactiveEff < droppedDpr, 'expected pixelated scale < DPR while interacting');
   assert.equal(r.domElement.style.imageRendering, 'pixelated');
 
+  // Disabling pixelateOnRotate keeps crisp native DPR even while interacting
+  r.setPixelateOnRotate(false);
+  assert.equal(r._effectivePixelRatio(), r.pixelRatio);
+  assert.equal(r.domElement.style.imageRendering, '');
+
+  // Re-enabling pixelateOnRotate restores interactive pixelation immediately
+  r.setPixelateOnRotate(true);
+  assert.ok(r._effectivePixelRatio() < r.pixelRatio);
+  assert.equal(r.domElement.style.imageRendering, 'pixelated');
+
   // Settled frame restores crisp DPR and removes pixelated styling
   r.interacting = false;
   r._resize();

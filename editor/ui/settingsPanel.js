@@ -414,6 +414,12 @@ export function bindSettingsPanel() {
     syncShadowResolutionUI();
     updateStudioPreferences({ renderQuality: e.target.value });
   });
+  dom.pixelateOnRotate?.addEventListener('change', (e) => {
+    const enabled = Boolean(e.target.checked);
+    viewport.renderer?.setPixelateOnRotate?.(enabled);
+    resizeRenderer();
+    updateStudioPreferences({ pixelateOnRotate: enabled });
+  });
   dom.renderBackend?.addEventListener('change', async (e) => {
     const pref = e.target.value;
     const prevBackend = viewport.renderer ? viewport.renderer.backendType : 'webgl2';

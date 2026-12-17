@@ -397,6 +397,9 @@ export function applyStudioPreferencesToUI(prefs = readStudioPreferences()) {
   if (dom.renderQuality) {
     dom.renderQuality.value = prefs.renderQuality;
   }
+  if (dom.pixelateOnRotate) {
+    dom.pixelateOnRotate.checked = Boolean(prefs.pixelateOnRotate);
+  }
   if (dom.renderBackend) {
     const resolvedBackend =
       prefs.renderBackend === 'webgpu' && viewport.renderer && !viewport.renderer.isWebGPU
@@ -657,6 +660,7 @@ export async function initEngine(backendPref = null) {
         canvas: dom.canvas,
         backend: requestedBackend,
         quality: prefs.renderQuality,
+        pixelateOnRotate: prefs.pixelateOnRotate,
         antialias: true,
         neutralLighting: Boolean(lighting.neutralMode),
         shadowsEnabled: Boolean(lighting.shadowsEnabled),
@@ -668,6 +672,7 @@ export async function initEngine(backendPref = null) {
         canvas: dom.canvas,
         backend: 'auto',
         quality: prefs.renderQuality,
+        pixelateOnRotate: prefs.pixelateOnRotate,
         antialias: true,
         neutralLighting: Boolean(lighting.neutralMode),
         shadowsEnabled: Boolean(lighting.shadowsEnabled),
@@ -813,6 +818,7 @@ export async function switchRenderBackend(backendPref = 'auto') {
   nextCanvas.tabIndex = oldCanvas.tabIndex;
 
   const quality = oldRenderer ? oldRenderer.quality : 'auto';
+  const pixelateOnRotate = oldRenderer ? oldRenderer.pixelateOnRotate : readStudioPreferences().pixelateOnRotate;
   const clearColor = oldRenderer ? oldRenderer.clearColor.slice() : [0, 0, 0];
   const colorSpace = oldRenderer ? oldRenderer.colorSpace : 'srgb';
 
@@ -824,6 +830,7 @@ export async function switchRenderBackend(backendPref = 'auto') {
     canvas: nextCanvas,
     backend: backendPref,
     quality,
+    pixelateOnRotate,
     colorSpace,
     antialias: true,
     neutralLighting: Boolean(lighting.neutralMode),

@@ -556,6 +556,13 @@ html.is-mobile-landscape-90 .top-popover.popover-mode .menu-stack {
   gap: 9px;
 }
 
+.setting-hint {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.38;
+  color: var(--text-muted);
+}
+
 .field-row {
   display: flex;
   flex-direction: column;

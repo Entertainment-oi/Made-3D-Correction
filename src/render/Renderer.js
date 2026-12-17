@@ -129,6 +129,7 @@ export class Renderer {
     this._wasInteracting = false;
     this._lastSceneTriangles = 0;
     this.interactionMeshLod = Boolean(opts.interactionMeshLod);
+    this.pixelateOnRotate = opts.pixelateOnRotate !== undefined ? Boolean(opts.pixelateOnRotate) : true;
     this._onLodReady = null;
     this._lodOptions = null;
     this._maxTexDimCache = 0;
@@ -525,8 +526,26 @@ export class Renderer {
     this._resize();
   }
 
+  setPixelateOnRotate(enabled) {
+    this.pixelateOnRotate = Boolean(enabled);
+    if (!this.pixelateOnRotate) {
+      this._interactionScale = 1;
+    } else {
+      const load = Math.max(this._ema || 0, this._renderMsEma > 0 ? this._renderMsEma * 1.45 : 0);
+      this._interactionScale = this._computeInteractionScale(load, this._target);
+    }
+    this._resize();
+    return this.pixelateOnRotate;
+  }
+
   _effectivePixelRatio() {
-    if (this.interacting && this.adaptive && !this._rt && !this._lockedCaptureSize && this._interactionScale < 0.999) {
+    if (
+      this.interacting &&
+      this.pixelateOnRotate &&
+      !this._rt &&
+      !this._lockedCaptureSize &&
+      this._interactionScale < 0.999
+    ) {
       const floor = this.minInteractionPixelRatio > 0 ? this.minInteractionPixelRatio : this.minPixelRatio;
       return Math.max(floor, this.pixelRatio * this._interactionScale);
     }
@@ -548,7 +567,12 @@ export class Renderer {
     if (c.width !== nw) c.width = nw;
     if (c.height !== nh) c.height = nh;
     if (c.style) {
-      const wantPixelated = Boolean(this.interacting && this.adaptive && !this._rt && effRatio < this.pixelRatio * 0.92);
+      const wantPixelated = Boolean(
+        this.interacting &&
+        this.pixelateOnRotate &&
+        !this._rt &&
+        effRatio < this.pixelRatio * 0.92
+      );
       const nextRendering = wantPixelated ? 'pixelated' : '';
       if (c.style.imageRendering !== nextRendering) {
         c.style.imageRendering = nextRendering;
@@ -563,6 +587,7 @@ export class Renderer {
   }
 
   _computeInteractionScale(load, target) {
+    if (!this.pixelateOnRotate) return 1;
     const tris = this._lastSceneTriangles || 0;
     const ms = this._renderMsEma || 0;
     const tier = this.deviceTier || 'medium';
@@ -594,6 +619,14 @@ export class Renderer {
     }
     this._last = now;
     if (!this.adaptive) {
+      const target = this._target;
+      const renderLoad = this._renderMsEma > 0 ? this._renderMsEma * 1.45 : 0;
+      const load = Math.max(this._ema || 0, renderLoad);
+      const wantIntScale = this._computeInteractionScale(load, target);
+      if (Math.abs(wantIntScale - this._interactionScale) > 0.01) {
+        this._interactionScale = wantIntScale;
+        forceInteractionCheck = true;
+      }
       if (forceInteractionCheck) this._resize();
       return;
     }

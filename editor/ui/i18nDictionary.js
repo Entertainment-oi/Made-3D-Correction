@@ -304,6 +304,9 @@ export const ES_TO_EN = Object.freeze({
 
   // Studio Menus, Scene, Env, Camera, Lights, Viewport
   'Visor / Gizmo': 'Viewport / Gizmo',
+  'Rendimiento al rotar': 'Rotation performance',
+  'Pixelar el modelo al rotar': 'Pixelate model while rotating',
+  'Reduce temporalmente la resolución mientras rotas la cámara para mover modelos pesados con mayor fluidez en dispositivos modestos; al detenerte, vuelve a su nitidez completa sin deformar la malla.': 'Temporarily lowers resolution while orbiting the camera to move heavy models more smoothly on modest devices; when you stop, full sharpness returns without deforming the mesh.',
   'Estilo de gizmo': 'Gizmo style',
   'Made3D (moderno)': 'Made3D (modern)',
   'Clásico (flechas)': 'Classic (arrows)',

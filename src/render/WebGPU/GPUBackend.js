@@ -867,7 +867,11 @@ export class GPUBackend {
     }
 
     const isLargeMobile = Boolean(r.isMobile) && (w * h > 3_700_000);
-    const interactivePixelated = Boolean(r.interacting && r.adaptive && (r.deviceTier === 'ultra-low' || r._interactionScale < 0.95));
+    const interactivePixelated = Boolean(
+      r.interacting &&
+      r.pixelateOnRotate !== false &&
+      (r.deviceTier === 'ultra-low' || r._interactionScale < 0.95)
+    );
     const allowLiveMsaa = !interactivePixelated && (r._quality === 'high' || (r._quality === 'auto' && !r.isMobile));
     const wantMsaa =
       !rt &&

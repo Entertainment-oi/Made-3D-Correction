@@ -679,6 +679,10 @@ const syncStudioPreferencesFromStorage = () => {
     viewport.renderer.setQuality(prefs.renderQuality);
     syncShadowResolutionUI();
   }
+  if (viewport.renderer && viewport.renderer.pixelateOnRotate !== Boolean(prefs.pixelateOnRotate)) {
+    viewport.renderer.setPixelateOnRotate?.(prefs.pixelateOnRotate);
+    markViewportDirty(3);
+  }
   applyStudioPreferencesToUI(prefs);
   syncCameraRenderPreferencesUI(prefs);
 };

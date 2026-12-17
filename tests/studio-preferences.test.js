@@ -95,6 +95,7 @@ test('normalizeStudioPreferences validates, clamps, and falls back cleanly on in
     snapOn: 1,
     renderQuality: 'ultra-fake',
     renderBackend: 'webgpu',
+    pixelateOnRotate: false,
     viewportCameraType: 'orthographic',
     viewportCameraFov: 120,
     cameraWidth: 12000,
@@ -114,6 +115,7 @@ test('normalizeStudioPreferences validates, clamps, and falls back cleanly on in
     snapOn: true,
     renderQuality: 'auto',
     renderBackend: 'webgpu',
+    pixelateOnRotate: false,
     viewportCameraType: 'orthographic',
     viewportCameraFov: 90,
     cameraWidth: 7680,
@@ -279,8 +281,13 @@ test('Studio modules, app bootstrap, and sw.js wire persistent preferences and d
   assert.match(settingsCode, /updateStudioPreferences\(\{\s*viewportCameraType:/);
   assert.match(settingsCode, /updateStudioPreferences\(\{\s*viewportCameraFov:\s*fov\s*\}\)/);
   assert.match(settingsCode, /updateStudioPreferences\(\{\s*renderQuality:\s*e\.target\.value\s*\}\)/);
+  assert.match(settingsCode, /updateStudioPreferences\(\{\s*pixelateOnRotate:\s*enabled\s*\}\)/);
   assert.match(settingsCode, /updateStudioPreferences\(\{\s*renderBackend:\s*pref\s*\}\)/);
   assert.match(settingsCode, /history\._hooks\.onProjectDirty\?\.\(\)/);
+
+  const studioHtml = fs.readFileSync(path.join(ROOT_DIR, 'studio.html'), 'utf8');
+  assert.match(studioHtml, /id="pixelate-on-rotate"[^>]*checked/);
+  assert.match(studioHtml, /Pixelar el modelo al rotar/);
 
   const lightCameraCode = fs.readFileSync(path.join(ROOT_DIR, 'editor/ui/inspector/lightCamera.js'), 'utf8');
   assert.match(lightCameraCode, /updateStudioPreferences\(\{\s*cameraWidth:/);

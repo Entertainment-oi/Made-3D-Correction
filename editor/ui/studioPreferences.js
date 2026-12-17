@@ -15,6 +15,7 @@ export const DEFAULT_STUDIO_PREFERENCES = Object.freeze({
   snapOn: false,
   renderQuality: 'auto',
   renderBackend: 'auto',
+  pixelateOnRotate: true,
   viewportCameraType: 'perspective',
   viewportCameraFov: 50,
   cameraWidth: 1920,
@@ -73,6 +74,10 @@ export function normalizeStudioPreferences(raw) {
     renderBackend: VALID_RENDER_BACKENDS.includes(raw.renderBackend)
       ? raw.renderBackend
       : DEFAULT_STUDIO_PREFERENCES.renderBackend,
+    pixelateOnRotate:
+      raw.pixelateOnRotate === undefined
+        ? DEFAULT_STUDIO_PREFERENCES.pixelateOnRotate
+        : Boolean(raw.pixelateOnRotate),
     viewportCameraType: VALID_CAMERA_TYPES.includes(raw.viewportCameraType)
       ? raw.viewportCameraType
       : DEFAULT_STUDIO_PREFERENCES.viewportCameraType,
