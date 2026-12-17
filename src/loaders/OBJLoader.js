@@ -76,11 +76,15 @@ export class OBJLoader {
       const f = findFile(lib);
       if (f) mtl += '\n' + (await f.text());
     }
+    const texCache = new Map();
     const textureLoader = (path) => {
       const f = findFile(path);
       if (!f) { console.warn(`OBJLoader: falta la imagen ${path}`); return null; }
+      if (texCache.has(f)) return texCache.get(f);
       const u = URL.createObjectURL(f);
       const tex = Texture.load(u);
+      tex.name = f.name || String(path || '').split('/').pop() || 'Textura';
+      tex.userData = { ...(tex.userData || {}), customName: tex.name };
       const img = tex.image;
       if (img && typeof img.addEventListener === 'function') {
         const revoke = () => URL.revokeObjectURL(u);
@@ -92,6 +96,7 @@ export class OBJLoader {
         img.onload = () => { if (prevLoad) prevLoad(); URL.revokeObjectURL(u); };
         img.onerror = () => { if (prevErr) prevErr(); URL.revokeObjectURL(u); };
       }
+      texCache.set(f, tex);
       return tex;
     };
     return this.parse(text, { ...opts, mtl, textureLoader });
@@ -153,7 +158,15 @@ export class OBJLoader {
     const root = new Object3D();
     const made = {};
     const materialFor = (name) => {
-      if (!(name in made)) made[name] = mats[name] || new StandardMaterial({ color: 0xcccccc });
+      if (!(name in made)) {
+        if (mats[name]) {
+          made[name] = mats[name];
+        } else {
+          const fallback = new StandardMaterial({ color: 0xcccccc });
+          fallback.userData = { isLoaderDefault: true };
+          made[name] = fallback;
+        }
+      }
       return made[name];
     };
     let n = 0;

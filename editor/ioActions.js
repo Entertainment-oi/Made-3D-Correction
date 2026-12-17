@@ -56,6 +56,11 @@ import {
 } from './media/audioRuntime.js';
 import { setFileImportBusy } from './ui/pwa.js';
 import { inspectExportTextureStats, createMergedTexturesExportTarget } from './paint/exportMerge.js';
+import {
+  registerImportedTexture,
+  ensureEditableMaterialForTarget,
+  indexImportedModelMaterialsAndTextures,
+} from './ui/inspector/materialLibrary.js';
 
 export function buildExportTarget() {
   const scope = dom.exportScope?.value;
@@ -627,12 +632,18 @@ async function handleModelFilesInternal(files) {
       const tex = await viewport.ktx2Loader.loadFile(ktx2File, { colorSpace: 'srgb' });
       tex.name = ktx2File.name;
       tex.userData = { customName: ktx2File.name };
+      registerImportedTexture(tex, { name: ktx2File.name });
       const mats = sceneStore.selected?.collectMaterials?.() || [];
       const dims = `${tex.width || 0}x${tex.height || 0}`;
       const fmtTag = tex.compressed ? 'comprimida GPU' : 'RGBA32';
       if (mats.length) {
-        for (const mat of mats) {
-          if ('map' in mat) mat.map = tex;
+        const { material: primaryEditable } = ensureEditableMaterialForTarget(sceneStore.selected, mats[0]);
+        if (primaryEditable && 'map' in primaryEditable) {
+          primaryEditable.map = tex;
+        } else {
+          for (const mat of mats) {
+            if ('map' in mat) mat.map = tex;
+          }
         }
         syncSelectedUI();
         recordAutoKeyframeIfNeeded([sceneStore.selected], { properties: ['material.map'] });
@@ -684,13 +695,16 @@ async function handleModelFilesInternal(files) {
           userData: { customName: imgFile.name, isChromaMediaTexture: true },
         });
         tex.needsUpdate = true;
-        for (const mat of selectedMats) {
-          if ('map' in mat) mat.map = tex;
+        registerImportedTexture(tex, { name: imgFile.name });
+        const { material: primaryEditable } = ensureEditableMaterialForTarget(sceneStore.selected, selectedMats[0]);
+        const targetMat = primaryEditable || selectedMats[0];
+        if (targetMat) {
+          if ('map' in targetMat) targetMat.map = tex;
           if (choice.chroma?.preset && choice.chroma.preset !== 'none') {
-            mat.transparent = true;
+            targetMat.transparent = true;
           }
-          if (typeof mat.setOpacity === 'function') mat.setOpacity(choice.opacity);
-          else mat.opacity = choice.opacity;
+          if (typeof targetMat.setOpacity === 'function') targetMat.setOpacity(choice.opacity);
+          else targetMat.opacity = choice.opacity;
         }
         syncSelectedUI();
         recordAutoKeyframeIfNeeded([sceneStore.selected], { properties: ['material.map', 'material.opacity'] });
@@ -859,6 +873,8 @@ async function handleModelFilesInternal(files) {
   try {
     let root = null;
     let clips = [];
+    let loaderTextures = [];
+    let loaderMaterials = [];
 
     if (/\.(prisma|prisma3d|proj)$/i.test(mainModel.name)) {
       const { PrismaLoader } = await loadPrismaLoader();
@@ -880,7 +896,9 @@ async function handleModelFilesInternal(files) {
         geo.computeNormals();
       }
       geo.ensureOutwardWinding({ hadExplicitNormals: hadNor });
-      const mesh = new Mesh(geo, new StandardMaterial({ color: 0xcbd5e1, roughness: 0.55 }));
+      const drcMat = new StandardMaterial({ color: 0xcbd5e1, roughness: 0.55 });
+      drcMat.userData = { isLoaderDefault: true };
+      const mesh = new Mesh(geo, drcMat);
       mesh.name = mainModel.name.replace(/\.drc$/i, '') || 'Modelo Draco';
       root = mesh;
     } else if (/\.fbx$/i.test(mainModel.name)) {
@@ -889,10 +907,15 @@ async function handleModelFilesInternal(files) {
       const fbx = await loader.loadFile(mainModel, extras);
       root = fbx.scene;
       clips = fbx.animations || [];
+      loaderTextures = fbx.textures || [];
+      loaderMaterials = fbx.materials || [];
     } else if (/\.obj$/i.test(mainModel.name)) {
       const { OBJLoader } = await loadOBJLoader();
       const loader = new OBJLoader();
       root = await loader.loadFile(mainModel, extras);
+      if (root?.userData?.materials) {
+        loaderMaterials = Object.values(root.userData.materials);
+      }
     } else {
       const { GLTFLoader } = await loadGLTFLoader();
       const loader = new GLTFLoader({
@@ -922,6 +945,13 @@ async function handleModelFilesInternal(files) {
     if (importedHasLights && lighting.neutralMode) {
       setNeutralLightingMode(false, { silent: true });
     }
+
+    await indexImportedModelMaterialsAndTextures(root, {
+      extraFiles: extras,
+      loaderTextures,
+      loaderMaterials,
+      modelName: mainModel.name,
+    });
 
     const beforeSceneMeta = history.captureSceneMeta();
     const { cmd } = registerUserObject(root, mainModel.name, true);

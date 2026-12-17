@@ -44,6 +44,7 @@ export function serializeMaterialPool(matPool, matMap, texPool, texMap, mat) {
     shininess: typeof mat.getShininess === 'function' ? mat.getShininess() : (mat.shininess ?? 36),
     specular: mat.specular ?? 1,
     map: serializeTexturePool(texPool, texMap, mat.map),
+    isDefaultMaterial: Boolean(mat.userData?.isDefaultMaterial),
   };
 
   if (mat.type === 'standard') {
@@ -238,6 +239,9 @@ export function deserializeMaterialEntry(d, textures) {
   }
   if (d.opacity !== undefined && d.opacity < 0.999) {
     mat.setOpacity(d.opacity);
+  }
+  if (d.isDefaultMaterial) {
+    mat.userData = { ...(mat.userData || {}), isDefaultMaterial: true, matId: 'mat_default' };
   }
   return mat;
 }

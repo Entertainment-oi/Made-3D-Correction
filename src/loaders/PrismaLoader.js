@@ -1245,6 +1245,7 @@ export class PrismaLoader {
       roughness: 0.65,
       shininess: 24,
     });
+    defaultMaterial.userData = { isLoaderDefault: true };
 
     // Construir jerarquía de objetos
     const objectsById = new Map();

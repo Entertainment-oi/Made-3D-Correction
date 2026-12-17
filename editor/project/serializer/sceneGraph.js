@@ -59,6 +59,12 @@ import {
   restoreShaderLibraryData,
   ensureShaderAssetForMaterial,
 } from '../../shader/shaderLibrary.js';
+import {
+  isDefaultMaterial,
+  registerSharedMaterial,
+  registerImportedTexture,
+  syncMaterialLibraryFromScene,
+} from '../../ui/inspector/materialLibrary.js';
 
 export function serializeStudioScene({
   viewport,
@@ -471,6 +477,12 @@ export function serializeStudioScene({
     paintTextureEntries: (Array.isArray(sceneStore.paintTextures) ? sceneStore.paintTextures : [])
       .map((t) => serializeTexturePool(textures, texMap, t))
       .filter((idx) => idx != null),
+    importedTextureEntries: (Array.isArray(sceneStore.importedTextures) ? sceneStore.importedTextures : [])
+      .map((t) => serializeTexturePool(textures, texMap, t))
+      .filter((idx) => idx != null),
+    materialLibraryEntries: (Array.isArray(sceneStore.materials) ? sceneStore.materials : [])
+      .map((m) => serializeMaterialPool(materials, matMap, textures, texMap, m))
+      .filter((idx) => idx != null),
     materials,
     shaderLibrary: exportShaderLibraryData(),
     nodes,
@@ -834,6 +846,29 @@ export async function restoreProjectSceneData(sceneData, {
       }
     }
   }
+  sceneStore.importedTextures = [];
+  if (Array.isArray(sceneData.importedTextureEntries)) {
+    for (const idx of sceneData.importedTextureEntries) {
+      const it = textures[idx];
+      if (it && it.isTexture) registerImportedTexture(it);
+    }
+  }
+  sceneStore.defaultMaterial = null;
+  sceneStore.materials = [];
+  sceneStore.materialCounter = 0;
+  for (const m of materials) {
+    if (m && isDefaultMaterial(m)) {
+      sceneStore.defaultMaterial = m;
+      break;
+    }
+  }
+  if (Array.isArray(sceneData.materialLibraryEntries)) {
+    for (const idx of sceneData.materialLibraryEntries) {
+      const mat = materials[idx];
+      if (mat) registerSharedMaterial(mat);
+    }
+  }
+  syncMaterialLibraryFromScene();
 
   // Entorno
   const env = sceneData.environment || {};

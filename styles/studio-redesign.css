@@ -1235,10 +1235,22 @@ html:not(.is-layout-editor) input[type="range"]:not(.v-range) {
 
 html:not(.is-layout-editor) .mat-texture-block,
 html:not(.is-layout-editor) .mat-pbr-block,
-html:not(.is-layout-editor) .cam-section {
+html:not(.is-layout-editor) .cam-section,
+html:not(.is-layout-editor) .mat-section-body {
   padding: 6px;
   gap: 5px;
   border-radius: 8px;
+}
+
+html:not(.is-layout-editor) .mat-section-header {
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+html:not(.is-layout-editor) .mat-circle-btn,
+html:not(.is-layout-editor) .mat-add-circle-btn {
+  width: 28px;
+  height: 28px;
 }
 
 html:not(.is-layout-editor) .mat-maps-grid {

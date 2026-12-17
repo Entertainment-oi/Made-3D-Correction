@@ -1237,201 +1237,249 @@
                   <div class="popover-scroll">
                     <!-- Subpanel Material -->
                     <div id="material-group" class="obj-subpanel" data-obj-panel="material">
-                      <div id="mat-node-status-bar" class="mat-node-status-bar">
-                        <span id="mat-node-status-text" class="mat-node-status-text">Sin shader</span>
-                        <button type="button" id="btn-mat-remove-shader" class="mini-btn" disabled>Quitar shader</button>
-                      </div>
-                      <div class="field-row">
-                        <label class="field-label" for="mat-shader-type">Shader</label>
-                        <select id="mat-shader-type" class="input-select">
-                          <option value="standard">Standard (Blinn-Phong / PBR)</option>
-                          <option value="basic">Basic (Plano sin luz)</option>
-                          <option value="toon">Toon (Cel Shading / Anime)</option>
-                          <option value="hologram">Hologram (Sci-Fi)</option>
-                          <option value="matcap">MatCap (Escultura / Arcilla)</option>
-                          <option value="fresnel">Fresnel (Iridiscente)</option>
-                          <option value="dissolve">Dissolve (Desintegración)</option>
-                          <option value="mirror">Espejo (Tiempo Real)</option>
-                          <option value="node_shader">Personalizado (Nodos)</option>
-                        </select>
-                      </div>
-                      <div class="field-row">
-                        <label class="field-label" for="mat-color">Color base</label>
-                        <input type="color" id="mat-color" class="input-color" value="#4f86f7" />
-                      </div>
-                      <div class="mat-texture-block">
-                        <div class="field-row">
-                          <label class="field-label" for="mat-texture-preset">Textura (Color) <span id="mat-texture-state" class="meta-text">Sin textura</span></label>
-                          <select id="mat-texture-preset" class="input-select">
-                            <option value="none">Sin textura</option>
-                            <option value="checker">Tablero (Checker)</option>
-                            <option value="grid">Cuadrícula</option>
-                            <option value="stripes">Rayas</option>
-                            <option value="brick">Ladrillo</option>
-                            <option value="wood">Madera</option>
-                            <option value="noise">Piedra / Ruido</option>
-                            <option value="uv">Guía UV</option>
-                            <option value="custom" hidden>Imagen personalizada</option>
-                          </select>
-                        </div>
-                        <div class="mat-texture-actions">
-                          <button type="button" id="btn-mat-texture-upload" class="action-btn">Subir imagen...</button>
-                          <button type="button" id="btn-mat-texture-clear" class="action-btn" hidden>Quitar textura</button>
-                          <button type="button" id="btn-mat-edit-media" class="action-btn is-accent" hidden>Fondo / Chroma y Opacidad</button>
-                        </div>
-                        <input type="file" id="mat-map-file-input" class="sr-only" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.ktx2" />
-                      </div>
-                      <div id="row-mat-shininess" class="field-row">
-                        <label class="field-label" for="mat-shininess">Brillo especular <span id="mat-shininess-val" class="val-num">48</span></label>
-                        <input type="range" id="mat-shininess" min="4" max="124" step="1" value="48" />
-                      </div>
-                      <div id="row-mat-specular" class="field-row">
-                        <label class="field-label" for="mat-specular">Reflejo especular <span id="mat-specular-val" class="val-num">1.00</span></label>
-                        <input type="range" id="mat-specular" min="0" max="2" step="0.02" value="1" />
-                      </div>
-                      <div id="mat-pbr-block" class="mat-pbr-block">
-                        <label class="check-row"><input type="checkbox" id="mat-pbr" /> PBR Completo (Físico / GGX)</label>
-                        <div id="mat-pbr-controls" hidden>
-                          <div class="field-row">
-                            <label class="field-label" for="mat-roughness">Rugosidad <span id="mat-roughness-val" class="val-num">0.50</span></label>
-                            <input type="range" id="mat-roughness" min="0.04" max="1" step="0.01" value="0.50" />
-                          </div>
-                          <div class="field-row">
-                            <label class="field-label" for="mat-metalness">Metalicidad <span id="mat-metalness-val" class="val-num">0.00</span></label>
-                            <input type="range" id="mat-metalness" min="0" max="1" step="0.01" value="0" />
-                          </div>
-                          <div class="field-row">
-                            <label class="field-label" for="mat-normal-scale">Intensidad normal <span id="mat-normal-scale-val" class="val-num">1.00</span></label>
-                            <input type="range" id="mat-normal-scale" min="0" max="2.5" step="0.05" value="1" />
-                          </div>
-                          <div class="field-row">
-                            <label class="field-label" for="mat-ao-intensity">Oclusión AO <span id="mat-ao-intensity-val" class="val-num">1.00</span></label>
-                            <input type="range" id="mat-ao-intensity" min="0" max="2" step="0.05" value="1" />
-                          </div>
-                          <div class="field-row">
-                            <label class="field-label" for="mat-env-intensity">Intensidad IBL <span id="mat-env-intensity-val" class="val-num">1.00</span></label>
-                            <input type="range" id="mat-env-intensity" min="0" max="3" step="0.05" value="1" />
-                          </div>
-                        </div>
-                        <div id="mat-maps-section" class="mat-maps-section">
-                          <div class="mat-maps-title">Mapas PBR / Texturas</div>
-                          <div class="mat-maps-grid">
-                            <div class="mat-map-slot">
-                              <button type="button" class="mat-map-chip" data-mat-map="map"><span class="mat-map-name">Color</span><span class="mat-map-state" data-map-state="map">—</span></button>
-                              <button type="button" class="mat-map-clear" data-mat-map-clear="map" hidden>✕</button>
-                            </div>
-                            <div class="mat-map-slot">
-                              <button type="button" class="mat-map-chip" data-mat-map="normalMap"><span class="mat-map-name">Normal</span><span class="mat-map-state" data-map-state="normalMap">—</span></button>
-                              <button type="button" class="mat-map-clear" data-mat-map-clear="normalMap" hidden>✕</button>
-                            </div>
-                            <div class="mat-map-slot">
-                              <button type="button" class="mat-map-chip" data-mat-map="roughnessMap"><span class="mat-map-name">Rugos.</span><span class="mat-map-state" data-map-state="roughnessMap">—</span></button>
-                              <button type="button" class="mat-map-clear" data-mat-map-clear="roughnessMap" hidden>✕</button>
-                            </div>
-                            <div class="mat-map-slot">
-                              <button type="button" class="mat-map-chip" data-mat-map="metalnessMap"><span class="mat-map-name">Metal</span><span class="mat-map-state" data-map-state="metalnessMap">—</span></button>
-                              <button type="button" class="mat-map-clear" data-mat-map-clear="metalnessMap" hidden>✕</button>
-                            </div>
-                            <div class="mat-map-slot">
-                              <button type="button" class="mat-map-chip" data-mat-map="aoMap"><span class="mat-map-name">AO</span><span class="mat-map-state" data-map-state="aoMap">—</span></button>
-                              <button type="button" class="mat-map-clear" data-mat-map-clear="aoMap" hidden>✕</button>
-                            </div>
-                            <div class="mat-map-slot">
-                              <button type="button" class="mat-map-chip" data-mat-map="emissiveMap"><span class="mat-map-name">Emisivo</span><span class="mat-map-state" data-map-state="emissiveMap">—</span></button>
-                              <button type="button" class="mat-map-clear" data-mat-map-clear="emissiveMap" hidden>✕</button>
+                      <details id="mat-section-material" class="mat-section" open>
+                        <summary class="mat-section-header">
+                          <span>Material</span>
+                          <span class="mat-section-meta" id="mat-active-name">Por defecto</span>
+                          <span class="mat-section-chevron" aria-hidden="true">▾</span>
+                        </summary>
+                        <div class="mat-section-body">
+                          <div class="mat-library-wrap">
+                            <div id="mat-library-bar" class="mat-library-bar" role="list" aria-label="Materiales compartidos">
+                              <div id="mat-library-circles" class="mat-library-circles"></div>
+                              <button type="button" id="btn-mat-add-circle" class="mat-add-circle-btn" title="Nuevo material" aria-label="Agregar material">+</button>
                             </div>
                           </div>
-                        </div>
-                      </div>
-                      <div id="row-mat-alpha-mode" class="field-row">
-                        <label class="field-label" for="mat-alpha-mode">Modo alfa</label>
-                        <select id="mat-alpha-mode" class="input-select">
-                          <option value="opaque">Opaco (Sólido)</option>
-                          <option value="mask">Recorte alfa (Cutout)</option>
-                          <option value="soft-cutout">Suave con profundidad (Pelaje)</option>
-                          <option value="blend">Transparente (Blend)</option>
-                        </select>
-                      </div>
-                      <div id="row-mat-alpha-test" class="field-row" hidden>
-                        <label class="field-label" for="mat-alpha-test">Recorte alfa <span id="mat-alpha-test-val" class="val-num">0.50</span></label>
-                        <input type="range" id="mat-alpha-test" min="0.01" max="0.99" step="0.01" value="0.50" />
-                      </div>
-                      <div class="field-row">
-                        <label class="field-label" for="mat-opacity">Opacidad <span id="mat-opacity-val" class="val-num">1.00</span></label>
-                        <input type="range" id="mat-opacity" min="0.05" max="1" step="0.01" value="1" />
-                      </div>
-                      <div id="row-mat-side" class="field-row">
-                        <label class="field-label" for="mat-side">Caras visibles</label>
-                        <select id="mat-side" class="input-select">
-                          <option value="front">Frontal</option>
-                          <option value="back">Trasera</option>
-                          <option value="double">Doble cara</option>
-                        </select>
-                      </div>
-                      <label class="check-row"><input type="checkbox" id="mat-wireframe" /> Mostrar alambre (Wireframe)</label>
-                      <label class="check-row"><input type="checkbox" id="obj-cast-shadow" checked /> Proyectar sombra</label>
-                      <label class="check-row"><input type="checkbox" id="obj-receive-shadow" checked /> Recibir sombra</label>
-                      <label class="check-row"><input type="checkbox" id="obj-auto-spin" /> Rotación automática</label>
 
-                      <div id="shader-params" hidden>
-                        <div class="shader-param-group" data-shader-group="toon" hidden>
-                          <div class="field-row"><label class="field-label" for="mat-toon-steps">Bandas Toon <span id="mat-toon-steps-val" class="val-num">3</span></label><input type="range" id="mat-toon-steps" min="2" max="6" step="1" value="3" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-toon-ink">Contorno tinta <span id="mat-toon-ink-val" class="val-num">0.22</span></label><input type="range" id="mat-toon-ink" min="0" max="0.6" step="0.02" value="0.22" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-toon-rim">Luz de borde <span id="mat-toon-rim-val" class="val-num">0.70</span></label><input type="range" id="mat-toon-rim" min="0" max="1.5" step="0.05" value="0.7" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-toon-shadow">Color sombra</label><input type="color" id="mat-toon-shadow" class="input-color" value="#4b4a7a" /></div>
-                        </div>
-                        <div class="shader-param-group" data-shader-group="hologram" hidden>
-                          <div class="field-row"><label class="field-label" for="mat-holo-density">Líneas scan <span id="mat-holo-density-val" class="val-num">18</span></label><input type="range" id="mat-holo-density" min="4" max="42" step="1" value="18" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-holo-glitch">Glitch <span id="mat-holo-glitch-val" class="val-num">0.35</span></label><input type="range" id="mat-holo-glitch" min="0" max="1" step="0.02" value="0.35" /></div>
-                        </div>
-                        <div class="shader-param-group" data-shader-group="matcap" hidden>
-                          <div class="field-row"><label class="field-label" for="mat-matcap-gloss">Brillo <span id="mat-matcap-gloss-val" class="val-num">0.55</span></label><input type="range" id="mat-matcap-gloss" min="0" max="1" step="0.02" value="0.55" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-matcap-metal">Metálico <span id="mat-matcap-metal-val" class="val-num">0.25</span></label><input type="range" id="mat-matcap-metal" min="0" max="1" step="0.02" value="0.25" /></div>
-                        </div>
-                        <div class="shader-param-group" data-shader-group="fresnel" hidden>
-                          <div class="field-row"><label class="field-label" for="mat-fresnel-intensity">Intensidad <span id="mat-fresnel-intensity-val" class="val-num">1.60</span></label><input type="range" id="mat-fresnel-intensity" min="0.2" max="3" step="0.05" value="1.6" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-fresnel-irid">Iridiscencia <span id="mat-fresnel-irid-val" class="val-num">0.55</span></label><input type="range" id="mat-fresnel-irid" min="0" max="1" step="0.02" value="0.55" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-fresnel-rim">Color borde</label><input type="color" id="mat-fresnel-rim" class="input-color" value="#38bdf8" /></div>
-                        </div>
-                        <div class="shader-param-group" data-shader-group="dissolve" hidden>
-                          <label class="check-row"><input type="checkbox" id="mat-dissolve-auto" checked /> Animación automática</label>
-                          <div id="row-dissolve-progress" class="field-row" hidden><label class="field-label" for="mat-dissolve-progress">Progreso <span id="mat-dissolve-progress-val" class="val-num">0.35</span></label><input type="range" id="mat-dissolve-progress" min="0" max="1" step="0.01" value="0.35" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-dissolve-edge">Color brasa</label><input type="color" id="mat-dissolve-edge" class="input-color" value="#ff5a1f" /></div>
-                        </div>
-                        <div class="shader-param-group" data-shader-group="mirror" hidden>
-                          <div class="field-row"><label class="field-label" for="mat-mirror-reflectivity">Reflectividad <span id="mat-mirror-reflectivity-val" class="val-num">0.92</span></label><input type="range" id="mat-mirror-reflectivity" min="0" max="1" step="0.02" value="0.92" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-mirror-roughness">Desenfoque <span id="mat-mirror-roughness-val" class="val-num">0.02</span></label><input type="range" id="mat-mirror-roughness" min="0" max="0.5" step="0.01" value="0.02" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-mirror-fresnel">Fresnel espejo <span id="mat-mirror-fresnel-val" class="val-num">0.35</span></label><input type="range" id="mat-mirror-fresnel" min="0" max="1" step="0.02" value="0.35" /></div>
-                          <div class="field-row"><label class="field-label" for="mat-mirror-distortion">Distorsión ondas <span id="mat-mirror-distortion-val" class="val-num">0.00</span></label><input type="range" id="mat-mirror-distortion" min="0" max="0.2" step="0.005" value="0" /></div>
                           <div class="field-row">
-                            <label class="field-label" for="mat-mirror-mode">Modo reflejo</label>
-                            <select id="mat-mirror-mode" class="input-select">
-                              <option value="auto">Automático (Plano / 360°)</option>
-                              <option value="planar">Plano exacto</option>
-                              <option value="cube">Entorno 360° (Objetos 3D)</option>
+                            <label class="field-label" for="mat-color">Color base</label>
+                            <input type="color" id="mat-color" class="input-color" value="#e2e8f0" />
+                          </div>
+
+                          <div class="mat-texture-block">
+                            <div class="mat-tex-trigger-row">
+                              <button type="button" id="btn-mat-open-tex-menu" class="mat-tex-trigger-btn">
+                                <span id="mat-tex-swatch" class="mat-tex-swatch" aria-hidden="true"></span>
+                                <span class="mat-tex-trigger-copy">
+                                  <span class="mat-tex-trigger-label">Textura</span>
+                                  <span id="mat-texture-state" class="meta-text">Sin textura</span>
+                                </span>
+                                <span class="mat-tex-trigger-caret" aria-hidden="true">▾</span>
+                              </button>
+                              <button type="button" id="btn-mat-texture-clear" class="mat-tex-quick-clear" title="Quitar textura" aria-label="Quitar textura" hidden>✕</button>
+                            </div>
+                            <button type="button" id="btn-mat-edit-media" class="action-btn is-accent" hidden>Fondo / Chroma y Opacidad</button>
+                            <input type="file" id="mat-map-file-input" class="sr-only" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.ktx2" />
+
+                            <div id="mat-tex-picker-menu" class="mat-tex-picker-menu" hidden>
+                              <div class="mat-tex-picker-head">
+                                <button type="button" id="btn-mat-tex-cancel" class="mat-tex-cancel-btn" title="Cancelar" aria-label="Cancelar">✕</button>
+                                <span id="mat-tex-picker-title" class="mat-tex-picker-title">Textura (Color)</span>
+                                <button type="button" id="btn-mat-tex-confirm" class="mat-tex-confirm-btn" title="Aplicar textura" aria-label="Aplicar textura">✓</button>
+                              </div>
+                              <div class="mat-tex-picker-actions">
+                                <button type="button" id="btn-mat-tex-import" class="action-btn is-accent">+ Importar textura...</button>
+                              </div>
+                              <div id="mat-tex-picker-list" class="mat-tex-picker-list"></div>
+                            </div>
+                          </div>
+                        </div>
+                      </details>
+
+                      <details id="mat-section-pbr" class="mat-section">
+                        <summary class="mat-section-header">
+                          <span>PBR y Mapas</span>
+                          <span class="mat-section-chevron" aria-hidden="true">▾</span>
+                        </summary>
+                        <div class="mat-section-body">
+                          <div id="row-mat-shininess" class="field-row">
+                            <label class="field-label" for="mat-shininess">Brillo especular <span id="mat-shininess-val" class="val-num">48</span></label>
+                            <input type="range" id="mat-shininess" min="4" max="124" step="1" value="48" />
+                          </div>
+                          <div id="row-mat-specular" class="field-row">
+                            <label class="field-label" for="mat-specular">Reflejo especular <span id="mat-specular-val" class="val-num">1.00</span></label>
+                            <input type="range" id="mat-specular" min="0" max="2" step="0.02" value="1" />
+                          </div>
+                          <div id="mat-pbr-block" class="mat-pbr-block">
+                            <label class="check-row"><input type="checkbox" id="mat-pbr" /> PBR Completo (Físico / GGX)</label>
+                            <div id="mat-pbr-controls" hidden>
+                              <div class="field-row">
+                                <label class="field-label" for="mat-roughness">Rugosidad <span id="mat-roughness-val" class="val-num">0.50</span></label>
+                                <input type="range" id="mat-roughness" min="0.04" max="1" step="0.01" value="0.50" />
+                              </div>
+                              <div class="field-row">
+                                <label class="field-label" for="mat-metalness">Metalicidad <span id="mat-metalness-val" class="val-num">0.00</span></label>
+                                <input type="range" id="mat-metalness" min="0" max="1" step="0.01" value="0" />
+                              </div>
+                              <div class="field-row">
+                                <label class="field-label" for="mat-normal-scale">Intensidad normal <span id="mat-normal-scale-val" class="val-num">1.00</span></label>
+                                <input type="range" id="mat-normal-scale" min="0" max="2.5" step="0.05" value="1" />
+                              </div>
+                              <div class="field-row">
+                                <label class="field-label" for="mat-ao-intensity">Oclusión AO <span id="mat-ao-intensity-val" class="val-num">1.00</span></label>
+                                <input type="range" id="mat-ao-intensity" min="0" max="2" step="0.05" value="1" />
+                              </div>
+                              <div class="field-row">
+                                <label class="field-label" for="mat-env-intensity">Intensidad IBL <span id="mat-env-intensity-val" class="val-num">1.00</span></label>
+                                <input type="range" id="mat-env-intensity" min="0" max="3" step="0.05" value="1" />
+                              </div>
+                            </div>
+                            <div id="mat-maps-section" class="mat-maps-section">
+                              <div class="mat-maps-title">Mapas PBR / Texturas</div>
+                              <div class="mat-maps-grid">
+                                <div class="mat-map-slot">
+                                  <button type="button" class="mat-map-chip" data-mat-map="map"><span class="mat-map-name">Color</span><span class="mat-map-state" data-map-state="map">—</span></button>
+                                  <button type="button" class="mat-map-clear" data-mat-map-clear="map" hidden>✕</button>
+                                </div>
+                                <div class="mat-map-slot">
+                                  <button type="button" class="mat-map-chip" data-mat-map="normalMap"><span class="mat-map-name">Normal</span><span class="mat-map-state" data-map-state="normalMap">—</span></button>
+                                  <button type="button" class="mat-map-clear" data-mat-map-clear="normalMap" hidden>✕</button>
+                                </div>
+                                <div class="mat-map-slot">
+                                  <button type="button" class="mat-map-chip" data-mat-map="roughnessMap"><span class="mat-map-name">Rugos.</span><span class="mat-map-state" data-map-state="roughnessMap">—</span></button>
+                                  <button type="button" class="mat-map-clear" data-mat-map-clear="roughnessMap" hidden>✕</button>
+                                </div>
+                                <div class="mat-map-slot">
+                                  <button type="button" class="mat-map-chip" data-mat-map="metalnessMap"><span class="mat-map-name">Metal</span><span class="mat-map-state" data-map-state="metalnessMap">—</span></button>
+                                  <button type="button" class="mat-map-clear" data-mat-map-clear="metalnessMap" hidden>✕</button>
+                                </div>
+                                <div class="mat-map-slot">
+                                  <button type="button" class="mat-map-chip" data-mat-map="aoMap"><span class="mat-map-name">AO</span><span class="mat-map-state" data-map-state="aoMap">—</span></button>
+                                  <button type="button" class="mat-map-clear" data-mat-map-clear="aoMap" hidden>✕</button>
+                                </div>
+                                <div class="mat-map-slot">
+                                  <button type="button" class="mat-map-chip" data-mat-map="emissiveMap"><span class="mat-map-name">Emisivo</span><span class="mat-map-state" data-map-state="emissiveMap">—</span></button>
+                                  <button type="button" class="mat-map-clear" data-mat-map-clear="emissiveMap" hidden>✕</button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </details>
+
+                      <details id="mat-section-surface" class="mat-section">
+                        <summary class="mat-section-header">
+                          <span>Superficie y Sombreado</span>
+                          <span class="mat-section-chevron" aria-hidden="true">▾</span>
+                        </summary>
+                        <div class="mat-section-body">
+                          <div id="row-mat-alpha-mode" class="field-row">
+                            <label class="field-label" for="mat-alpha-mode">Modo alfa</label>
+                            <select id="mat-alpha-mode" class="input-select">
+                              <option value="opaque">Opaco (Sólido)</option>
+                              <option value="mask">Recorte alfa (Cutout)</option>
+                              <option value="soft-cutout">Suave con profundidad (Pelaje)</option>
+                              <option value="blend">Transparente (Blend)</option>
                             </select>
                           </div>
+                          <div id="row-mat-alpha-test" class="field-row" hidden>
+                            <label class="field-label" for="mat-alpha-test">Recorte alfa <span id="mat-alpha-test-val" class="val-num">0.50</span></label>
+                            <input type="range" id="mat-alpha-test" min="0.01" max="0.99" step="0.01" value="0.50" />
+                          </div>
                           <div class="field-row">
-                            <label class="field-label" for="mat-mirror-resolution">Calidad reflejo</label>
-                            <select id="mat-mirror-resolution" class="input-select">
-                              <option value="256">256 px (Rápido)</option>
-                              <option value="512" selected>512 px (Estándar)</option>
-                              <option value="1024">1024 px (Alta)</option>
+                            <label class="field-label" for="mat-opacity">Opacidad <span id="mat-opacity-val" class="val-num">1.00</span></label>
+                            <input type="range" id="mat-opacity" min="0.05" max="1" step="0.01" value="1" />
+                          </div>
+                          <div id="row-mat-side" class="field-row">
+                            <label class="field-label" for="mat-side">Caras visibles</label>
+                            <select id="mat-side" class="input-select">
+                              <option value="front">Frontal</option>
+                              <option value="back">Trasera</option>
+                              <option value="double">Doble cara</option>
                             </select>
                           </div>
+                          <label class="check-row"><input type="checkbox" id="mat-wireframe" /> Mostrar alambre (Wireframe)</label>
+                          <label class="check-row"><input type="checkbox" id="obj-cast-shadow" checked /> Proyectar sombra</label>
+                          <label class="check-row"><input type="checkbox" id="obj-receive-shadow" checked /> Recibir sombra</label>
+                          <label class="check-row"><input type="checkbox" id="obj-auto-spin" /> Rotación automática</label>
                         </div>
-                        <div class="shader-param-group node-shader-box" data-shader-group="node_shader" hidden>
+                      </details>
+
+                      <details id="mat-section-shader" class="mat-section">
+                        <summary class="mat-section-header">
+                          <span>Shader</span>
+                          <span class="mat-section-chevron" aria-hidden="true">▾</span>
+                        </summary>
+                        <div class="mat-section-body">
+                          <div id="mat-node-status-bar" class="mat-node-status-bar">
+                            <span id="mat-node-status-text" class="mat-node-status-text">Sin shader</span>
+                            <button type="button" id="btn-mat-remove-shader" class="mini-btn" disabled>Quitar shader</button>
+                          </div>
                           <div class="field-row">
-                            <label class="field-label" for="mat-node-shader-select">Shader asignado</label>
-                            <select id="mat-node-shader-select" class="input-select"></select>
+                            <label class="field-label" for="mat-shader-type">Shader</label>
+                            <select id="mat-shader-type" class="input-select">
+                              <option value="standard">Standard (Blinn-Phong / PBR)</option>
+                              <option value="basic">Basic (Plano sin luz)</option>
+                              <option value="toon">Toon (Cel Shading / Anime)</option>
+                              <option value="hologram">Hologram (Sci-Fi)</option>
+                              <option value="matcap">MatCap (Escultura / Arcilla)</option>
+                              <option value="fresnel">Fresnel (Iridiscente)</option>
+                              <option value="dissolve">Dissolve (Desintegración)</option>
+                              <option value="mirror">Espejo (Tiempo Real)</option>
+                              <option value="node_shader">Personalizado (Nodos)</option>
+                            </select>
                           </div>
-                          <p class="node-shader-hint">Edita nodos visuales (Ruido, Voronoi, Fresnel, Ondas, Rampa de Color y Desplazamiento) en WebGL2 y WebGPU.</p>
-                          <div class="btn-row">
-                            <button type="button" id="btn-mat-open-shader-editor" class="action-btn is-accent">Abrir editor de nodos</button>
-                            <button type="button" id="btn-mat-apply-shader-scene" class="action-btn">Aplicar a escena</button>
+                          <div id="shader-params" hidden>
+                            <div class="shader-param-group" data-shader-group="toon" hidden>
+                              <div class="field-row"><label class="field-label" for="mat-toon-steps">Bandas Toon <span id="mat-toon-steps-val" class="val-num">3</span></label><input type="range" id="mat-toon-steps" min="2" max="6" step="1" value="3" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-toon-ink">Contorno tinta <span id="mat-toon-ink-val" class="val-num">0.22</span></label><input type="range" id="mat-toon-ink" min="0" max="0.6" step="0.02" value="0.22" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-toon-rim">Luz de borde <span id="mat-toon-rim-val" class="val-num">0.70</span></label><input type="range" id="mat-toon-rim" min="0" max="1.5" step="0.05" value="0.7" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-toon-shadow">Color sombra</label><input type="color" id="mat-toon-shadow" class="input-color" value="#4b4a7a" /></div>
+                            </div>
+                            <div class="shader-param-group" data-shader-group="hologram" hidden>
+                              <div class="field-row"><label class="field-label" for="mat-holo-density">Líneas scan <span id="mat-holo-density-val" class="val-num">18</span></label><input type="range" id="mat-holo-density" min="4" max="42" step="1" value="18" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-holo-glitch">Glitch <span id="mat-holo-glitch-val" class="val-num">0.35</span></label><input type="range" id="mat-holo-glitch" min="0" max="1" step="0.02" value="0.35" /></div>
+                            </div>
+                            <div class="shader-param-group" data-shader-group="matcap" hidden>
+                              <div class="field-row"><label class="field-label" for="mat-matcap-gloss">Brillo <span id="mat-matcap-gloss-val" class="val-num">0.55</span></label><input type="range" id="mat-matcap-gloss" min="0" max="1" step="0.02" value="0.55" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-matcap-metal">Metálico <span id="mat-matcap-metal-val" class="val-num">0.25</span></label><input type="range" id="mat-matcap-metal" min="0" max="1" step="0.02" value="0.25" /></div>
+                            </div>
+                            <div class="shader-param-group" data-shader-group="fresnel" hidden>
+                              <div class="field-row"><label class="field-label" for="mat-fresnel-intensity">Intensidad <span id="mat-fresnel-intensity-val" class="val-num">1.60</span></label><input type="range" id="mat-fresnel-intensity" min="0.2" max="3" step="0.05" value="1.6" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-fresnel-irid">Iridiscencia <span id="mat-fresnel-irid-val" class="val-num">0.55</span></label><input type="range" id="mat-fresnel-irid" min="0" max="1" step="0.02" value="0.55" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-fresnel-rim">Color borde</label><input type="color" id="mat-fresnel-rim" class="input-color" value="#38bdf8" /></div>
+                            </div>
+                            <div class="shader-param-group" data-shader-group="dissolve" hidden>
+                              <label class="check-row"><input type="checkbox" id="mat-dissolve-auto" checked /> Animación automática</label>
+                              <div id="row-dissolve-progress" class="field-row" hidden><label class="field-label" for="mat-dissolve-progress">Progreso <span id="mat-dissolve-progress-val" class="val-num">0.35</span></label><input type="range" id="mat-dissolve-progress" min="0" max="1" step="0.01" value="0.35" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-dissolve-edge">Color brasa</label><input type="color" id="mat-dissolve-edge" class="input-color" value="#ff5a1f" /></div>
+                            </div>
+                            <div class="shader-param-group" data-shader-group="mirror" hidden>
+                              <div class="field-row"><label class="field-label" for="mat-mirror-reflectivity">Reflectividad <span id="mat-mirror-reflectivity-val" class="val-num">0.92</span></label><input type="range" id="mat-mirror-reflectivity" min="0" max="1" step="0.02" value="0.92" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-mirror-roughness">Desenfoque <span id="mat-mirror-roughness-val" class="val-num">0.02</span></label><input type="range" id="mat-mirror-roughness" min="0" max="0.5" step="0.01" value="0.02" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-mirror-fresnel">Fresnel espejo <span id="mat-mirror-fresnel-val" class="val-num">0.35</span></label><input type="range" id="mat-mirror-fresnel" min="0" max="1" step="0.02" value="0.35" /></div>
+                              <div class="field-row"><label class="field-label" for="mat-mirror-distortion">Distorsión ondas <span id="mat-mirror-distortion-val" class="val-num">0.00</span></label><input type="range" id="mat-mirror-distortion" min="0" max="0.2" step="0.005" value="0" /></div>
+                              <div class="field-row">
+                                <label class="field-label" for="mat-mirror-mode">Modo reflejo</label>
+                                <select id="mat-mirror-mode" class="input-select">
+                                  <option value="auto">Automático (Plano / 360°)</option>
+                                  <option value="planar">Plano exacto</option>
+                                  <option value="cube">Entorno 360° (Objetos 3D)</option>
+                                </select>
+                              </div>
+                              <div class="field-row">
+                                <label class="field-label" for="mat-mirror-resolution">Calidad reflejo</label>
+                                <select id="mat-mirror-resolution" class="input-select">
+                                  <option value="256">256 px (Rápido)</option>
+                                  <option value="512" selected>512 px (Estándar)</option>
+                                  <option value="1024">1024 px (Alta)</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div class="shader-param-group node-shader-box" data-shader-group="node_shader" hidden>
+                              <div class="field-row">
+                                <label class="field-label" for="mat-node-shader-select">Shader asignado</label>
+                                <select id="mat-node-shader-select" class="input-select"></select>
+                              </div>
+                              <p class="node-shader-hint">Edita nodos visuales (Ruido, Voronoi, Fresnel, Ondas, Rampa de Color y Desplazamiento) en WebGL2 y WebGPU.</p>
+                              <div class="btn-row">
+                                <button type="button" id="btn-mat-open-shader-editor" class="action-btn is-accent">Abrir editor de nodos</button>
+                                <button type="button" id="btn-mat-apply-shader-scene" class="action-btn">Aplicar a escena</button>
+                              </div>
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      </details>
                     </div>
 
                     <!-- Subpanel Alisar -->

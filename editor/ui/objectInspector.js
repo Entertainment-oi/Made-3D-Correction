@@ -20,6 +20,7 @@ import {
   syncAnimatedMaterialControls,
   syncMaterialInspectorControls,
   bindMaterialInspectorControls,
+  getActiveInspectorMaterial,
 } from './inspector/material.js';
 import {
   syncParticleInspectorControls,
@@ -121,7 +122,7 @@ export function syncAnimatedInspectorValues() {
     syncParticleInspectorControls(o, { respectFocus: true });
   }
 
-  const mat = o.getPrimaryMaterial?.();
+  const mat = getActiveInspectorMaterial(o) || o.getPrimaryMaterial?.();
   if (mat) {
     syncAnimatedMaterialControls(mat);
   }
@@ -205,7 +206,7 @@ export function syncSelectedUI() {
 
   syncParentSelectorUI(o);
 
-  const mat = !isCam && !isLight && !isFolder && !isAudio ? o.getPrimaryMaterial?.() : null;
+  const mat = !isCam && !isLight && !isFolder && !isAudio ? (getActiveInspectorMaterial(o) || o.getPrimaryMaterial?.()) : null;
   const isTextMesh = Boolean(o.isMesh && o.geometry?.isTextGeometry);
   const hasSubsurf = Boolean(!isCam && !isLight && !isFolder && !isAudio && !isParticles && o.isMesh);
   const hasShapes = isShapeKeySupported(o);

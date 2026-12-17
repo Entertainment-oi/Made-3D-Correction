@@ -103,6 +103,11 @@ import {
   stopAllAudioMediaPlayback,
 } from '../media/audioRuntime.js';
 import { cloneVideoSegments } from '../media/videoSegments.js';
+import {
+  getOrCreateDefaultMaterial,
+  registerSharedMaterial,
+  isDefaultMaterial,
+} from '../ui/inspector/materialLibrary.js';
 
 export function clearUserObjects({ dispose = false, keepSceneLights = false } = {}) {
   if (viewport.gizmo?.drag) viewport.gizmo.cancel();
@@ -157,6 +162,10 @@ export function clearUserObjects({ dispose = false, keepSceneLights = false } = 
     sceneStore.shaderCounter = 0;
     sceneStore.textureSpaces = {};
     sceneStore.paintTextures = [];
+    sceneStore.defaultMaterial = null;
+    sceneStore.materials = [];
+    sceneStore.importedTextures = [];
+    sceneStore.materialCounter = 0;
     shaderEditor.activeShaderId = null;
     shaderEditor.pendingSocket = null;
   }
@@ -247,6 +256,19 @@ export function duplicateSelected() {
   const audioRestores = [];
   copy.traverse?.((node) => {
     if (!node) return;
+    if (node.isMesh && node.material) {
+      const registerOrRestoreDefault = (m) => {
+        if (!m) return m;
+        if (isDefaultMaterial(m)) return getOrCreateDefaultMaterial();
+        registerSharedMaterial(m);
+        return m;
+      };
+      if (Array.isArray(node.material)) {
+        node.material = node.material.map(registerOrRestoreDefault);
+      } else {
+        node.material = registerOrRestoreDefault(node.material);
+      }
+    }
     if (node.isBone) {
       hasBones = true;
       if (
@@ -882,22 +904,39 @@ export function addPrimitive(kind, opts = {}) {
       break;
   }
 
-  const palette = [0x4f86f7, 0xf59e0b, 0x10b981, 0xec4899, 0x8b5cf6, 0x06b6d4];
-  const color = opts.color ?? palette[sceneStore.objectCounter % palette.length];
+  const hasExplicitMatOpts =
+    opts.material != null ||
+    opts.color != null ||
+    Boolean(opts.textured) ||
+    Boolean(opts.hasPbr) ||
+    opts.shininess != null ||
+    opts.roughness != null ||
+    opts.metalness != null;
 
-  const mat = new StandardMaterial({
-    color,
-    shininess: opts.shininess ?? 36,
-    side: doubleSided ? 'double' : 'front',
-    map: opts.textured ? proceduralTexture : null,
-    ...(opts.hasPbr
-      ? {
-          hasPbr: true,
-          roughness: opts.roughness ?? 0.5,
-          metalness: opts.metalness ?? 0,
-        }
-      : {}),
-  });
+  let mat;
+  if (opts.material && opts.material.isMaterial) {
+    mat = opts.material;
+    registerSharedMaterial(mat);
+  } else if (!hasExplicitMatOpts) {
+    mat = getOrCreateDefaultMaterial();
+  } else {
+    const palette = [0x4f86f7, 0xf59e0b, 0x10b981, 0xec4899, 0x8b5cf6, 0x06b6d4];
+    const color = opts.color ?? palette[sceneStore.objectCounter % palette.length];
+    mat = new StandardMaterial({
+      color,
+      shininess: opts.shininess ?? 36,
+      side: doubleSided ? 'double' : 'front',
+      map: opts.textured ? proceduralTexture : null,
+      ...(opts.hasPbr
+        ? {
+            hasPbr: true,
+            roughness: opts.roughness ?? 0.5,
+            metalness: opts.metalness ?? 0,
+          }
+        : {}),
+    });
+    registerSharedMaterial(mat);
+  }
 
   const mesh = new Mesh(geo, mat);
   if (!mesh.userData) mesh.userData = {};
@@ -937,12 +976,22 @@ export async function addText3D(opts = {}) {
     letterSpacing: opts.letterSpacing ?? 0,
   });
 
-  const palette = [0x4f86f7, 0xf59e0b, 0x10b981, 0xec4899, 0x8b5cf6, 0x06b6d4];
-  const color = opts.color ?? palette[sceneStore.objectCounter % palette.length];
-  const mat = new StandardMaterial({
-    color,
-    shininess: opts.shininess ?? 44,
-  });
+  const hasExplicitMatOpts = opts.material != null || opts.color != null || opts.shininess != null;
+  let mat;
+  if (opts.material && opts.material.isMaterial) {
+    mat = opts.material;
+    registerSharedMaterial(mat);
+  } else if (!hasExplicitMatOpts) {
+    mat = getOrCreateDefaultMaterial();
+  } else {
+    const palette = [0x4f86f7, 0xf59e0b, 0x10b981, 0xec4899, 0x8b5cf6, 0x06b6d4];
+    const color = opts.color ?? palette[sceneStore.objectCounter % palette.length];
+    mat = new StandardMaterial({
+      color,
+      shininess: opts.shininess ?? 44,
+    });
+    registerSharedMaterial(mat);
+  }
 
   const mesh = new Mesh(geo, mat);
   mesh.castShadow = true;
@@ -1010,6 +1059,10 @@ export function initDefaultScene() {
   sceneStore.particleCounter = 0;
   sceneStore.textureSpaces = {};
   sceneStore.paintTextures = [];
+  sceneStore.defaultMaterial = null;
+  sceneStore.materials = [];
+  sceneStore.importedTextures = [];
+  sceneStore.materialCounter = 0;
   setStatus('');
 
   if (lighting.ambientLight) {

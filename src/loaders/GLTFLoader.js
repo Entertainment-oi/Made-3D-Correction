@@ -391,7 +391,13 @@ class GLTFParser {
 
   // ---------- materiales ----------
   async material(i) {
-    if (i === undefined) return (this.cache.defaultMat ||= new StandardMaterial({ color: 0xcccccc }));
+    if (i === undefined) {
+      if (!this.cache.defaultMat) {
+        this.cache.defaultMat = new StandardMaterial({ color: 0xcccccc });
+        this.cache.defaultMat.userData = { isLoaderDefault: true };
+      }
+      return this.cache.defaultMat;
+    }
     return (this.cache.materials[i] ||= (async () => {
       const d = this.json.materials[i], p = d.pbrMetallicRoughness || {}, ext = d.extensions || {};
       const unlit = !!ext.KHR_materials_unlit;
