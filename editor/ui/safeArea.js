@@ -698,17 +698,36 @@ export function bindSafeAreaSync(onChange = null) {
     }
   };
 
+  const clampRootScroll = (e) => {
+    if (e && e.target && e.target !== document && e.target !== document.documentElement && e.target !== document.body) {
+      return;
+    }
+    const activeEl = document.activeElement;
+    const isTyping = Boolean(
+      activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') && !activeEl.readOnly
+    );
+    if (isTyping) return;
+    const rootEl = document.documentElement;
+    if (window.scrollX || window.scrollY || rootEl?.scrollTop || document.body?.scrollTop) {
+      window.scrollTo?.(0, 0);
+      if (rootEl) rootEl.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+    }
+  };
+
   const vv = window.visualViewport;
   const hostDoc = getShellHostDocument(window);
   const watchHostFs = Boolean(hostDoc && hostDoc !== document);
   window.addEventListener('load', runSettleSync);
   window.addEventListener('resize', runSync);
+  window.addEventListener('scroll', clampRootScroll, { passive: true });
   window.addEventListener('orientationchange', runSettleSync);
   window.addEventListener('pageshow', runSettleSync);
   window.addEventListener('focus', runSettleSync);
   window.addEventListener('storage', onStorage);
   vv?.addEventListener?.('resize', runSync);
   vv?.addEventListener?.('scroll', runSync);
+  document.addEventListener?.('scroll', clampRootScroll, { passive: true });
   document.addEventListener?.('fullscreenchange', runSettleSync);
   if (watchHostFs) {
     hostDoc.addEventListener?.('fullscreenchange', runSettleSync);
@@ -727,12 +746,14 @@ export function bindSafeAreaSync(onChange = null) {
     }
     window.removeEventListener('load', runSettleSync);
     window.removeEventListener('resize', runSync);
+    window.removeEventListener('scroll', clampRootScroll);
     window.removeEventListener('orientationchange', runSettleSync);
     window.removeEventListener('pageshow', runSettleSync);
     window.removeEventListener('focus', runSettleSync);
     window.removeEventListener('storage', onStorage);
     vv?.removeEventListener?.('resize', runSync);
     vv?.removeEventListener?.('scroll', runSync);
+    document.removeEventListener?.('scroll', clampRootScroll);
     document.removeEventListener?.('fullscreenchange', runSettleSync);
     if (watchHostFs) {
       hostDoc.removeEventListener?.('fullscreenchange', runSettleSync);

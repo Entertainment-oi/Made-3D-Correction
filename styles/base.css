@@ -163,10 +163,13 @@ html,
 body {
   margin: 0;
   padding: 0;
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+  overscroll-behavior-y: none;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
@@ -178,11 +181,15 @@ body {
 
 html.is-shell-host,
 html.is-shell-host body {
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
+  overscroll-behavior: none;
+  overscroll-behavior-y: none;
   background: var(--bg);
 }
 
@@ -303,12 +310,17 @@ textarea:focus-visible {
    LAYOUT SHELL
    ============================================================ */
 .app-shell {
+  position: fixed;
+  top: 0;
+  left: 0;
   width: var(--app-vw);
   max-width: 100%;
   height: var(--app-vh);
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .topbar {
@@ -327,6 +339,8 @@ textarea:focus-visible {
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   backdrop-filter: blur(12px);
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
 .topbar-left,
@@ -412,6 +426,7 @@ textarea:focus-visible {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .viewport-wrap {
@@ -420,6 +435,7 @@ textarea:focus-visible {
   height: 100%;
   background: var(--bg);
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .viewport-wrap.is-sculpt-cursor,

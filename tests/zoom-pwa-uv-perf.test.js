@@ -329,3 +329,162 @@ test('zoomGuard and stylesheets prevent browser image callout menu and native dr
   assert.match(myThingsUiSrc, /thumbWrap\.addEventListener\('contextmenu'/);
 });
 
+test('zoomGuard: blocks single-finger downward pull on headers and at scrollTop=0 while keeping inner scroll working', async () => {
+  const { canTouchScrollInDirection } = await import('../editor/ui/zoomGuard.js');
+
+  const bodyEl = { nodeType: 1, tagName: 'BODY', parentElement: null };
+  const docEl = { nodeType: 1, tagName: 'HTML', parentElement: null };
+
+  const headerEl = {
+    nodeType: 1,
+    tagName: 'HEADER',
+    id: '',
+    scrollHeight: 44,
+    clientHeight: 44,
+    scrollWidth: 800,
+    clientWidth: 800,
+    scrollTop: 0,
+    scrollLeft: 0,
+    parentElement: bodyEl,
+  };
+  const headerChild = {
+    nodeType: 1,
+    tagName: 'SPAN',
+    id: '',
+    scrollHeight: 20,
+    clientHeight: 20,
+    scrollWidth: 100,
+    clientWidth: 100,
+    scrollTop: 0,
+    scrollLeft: 0,
+    parentElement: headerEl,
+  };
+  const scrollListEl = {
+    nodeType: 1,
+    tagName: 'DIV',
+    id: 'hub-scroll',
+    scrollHeight: 1200,
+    clientHeight: 400,
+    scrollWidth: 800,
+    clientWidth: 800,
+    scrollTop: 0,
+    scrollLeft: 0,
+    parentElement: bodyEl,
+  };
+  const scrollItemEl = {
+    nodeType: 1,
+    tagName: 'DIV',
+    id: '',
+    scrollHeight: 60,
+    clientHeight: 60,
+    scrollWidth: 200,
+    clientWidth: 200,
+    scrollTop: 0,
+    scrollLeft: 0,
+    parentElement: scrollListEl,
+  };
+  const viewportEl = {
+    nodeType: 1,
+    tagName: 'DIV',
+    id: 'viewport',
+    parentElement: bodyEl,
+  };
+
+  const styleMap = new Map([
+    [headerEl, { touchAction: 'none', overflowY: 'visible', overflowX: 'visible' }],
+    [headerChild, { touchAction: 'auto', overflowY: 'visible', overflowX: 'visible' }],
+    [scrollListEl, { touchAction: 'pan-y', overflowY: 'auto', overflowX: 'hidden' }],
+    [scrollItemEl, { touchAction: 'pan-y', overflowY: 'visible', overflowX: 'visible' }],
+  ]);
+
+  const win = {
+    ...createMockEventTarget(),
+    getComputedStyle: (el) => styleMap.get(el) || { touchAction: 'auto', overflowY: 'visible', overflowX: 'visible' },
+  };
+  const doc = {
+    ...createMockEventTarget(),
+    body: bodyEl,
+    documentElement: docEl,
+  };
+
+  // Direct direction check
+  assert.equal(canTouchScrollInDirection(headerChild, 0, 20, doc, win), false);
+  assert.equal(canTouchScrollInDirection(scrollItemEl, 0, 20, doc, win), false, 'pulling down at scrollTop=0 cannot scroll');
+  assert.equal(canTouchScrollInDirection(scrollItemEl, 0, -20, doc, win), true, 'scrolling down content from scrollTop=0 is allowed');
+
+  scrollListEl.scrollTop = 120;
+  assert.equal(canTouchScrollInDirection(scrollItemEl, 0, 20, doc, win), true, 'pulling down while scrolled down is allowed');
+
+  const cleanup = initZoomGuard(doc, win);
+  try {
+    // 1. Touchstart on single finger is never prevented (so taps/clicks still work)
+    assert.equal(
+      doc.dispatch('touchstart', {
+        target: headerChild,
+        touches: [{ identifier: 1, clientX: 200, clientY: 16, target: headerChild }],
+      }),
+      false
+    );
+    // Swiping down on header prevents default browser drag/overscroll
+    assert.equal(
+      doc.dispatch('touchmove', {
+        target: headerChild,
+        touches: [{ identifier: 1, clientX: 200, clientY: 44, target: headerChild }],
+      }),
+      true
+    );
+    doc.dispatch('touchend', { touches: [] });
+
+    // 2. Scrollable container at scrollTop === 0: pulling down is blocked, dragging up to scroll content is allowed
+    scrollListEl.scrollTop = 0;
+    doc.dispatch('touchstart', {
+      target: scrollItemEl,
+      touches: [{ identifier: 2, clientX: 300, clientY: 100, target: scrollItemEl }],
+    });
+    assert.equal(
+      doc.dispatch('touchmove', {
+        target: scrollItemEl,
+        touches: [{ identifier: 2, clientX: 300, clientY: 130, target: scrollItemEl }],
+      }),
+      true,
+      'downward swipe at scrollTop=0 must call preventDefault'
+    );
+    assert.equal(
+      doc.dispatch('touchmove', {
+        target: scrollItemEl,
+        touches: [{ identifier: 2, clientX: 300, clientY: 80, target: scrollItemEl }],
+      }),
+      false,
+      'upward swipe to scroll list down must not be prevented'
+    );
+
+    // When scrolled down, pulling back up toward top is allowed
+    scrollListEl.scrollTop = 80;
+    assert.equal(
+      doc.dispatch('touchmove', {
+        target: scrollItemEl,
+        touches: [{ identifier: 2, clientX: 300, clientY: 110, target: scrollItemEl }],
+      }),
+      false,
+      'pulling down when scrollTop > 0 must be allowed'
+    );
+    doc.dispatch('touchend', { touches: [] });
+
+    // 3. Interactive stages (#viewport) are left untouched
+    doc.dispatch('touchstart', {
+      target: viewportEl,
+      touches: [{ identifier: 3, clientX: 400, clientY: 200, target: viewportEl }],
+    });
+    assert.equal(
+      doc.dispatch('touchmove', {
+        target: viewportEl,
+        touches: [{ identifier: 3, clientX: 400, clientY: 240, target: viewportEl }],
+      }),
+      false
+    );
+    doc.dispatch('touchend', { touches: [] });
+  } finally {
+    cleanup();
+  }
+});
+

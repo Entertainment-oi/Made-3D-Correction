@@ -136,6 +136,89 @@ export function initKeyboardSuggestionGuard(
   };
 }
 
+const INTERACTIVE_TOUCH_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const INTERACTIVE_TOUCH_IDS = new Set([
+  'viewport',
+  'gl-canvas',
+  'uv-stage-wrap',
+  'shader-node-stage',
+  'uv-split-resizer',
+  'shader-split-resizer',
+]);
+const INTERACTIVE_TOUCH_CLASSES = [
+  'm3d-scrollbar-rail',
+  'paint-color-wheel-wrap',
+  'anim-tl-canvas',
+  'anim-tl-resize',
+];
+
+function isInteractiveTouchControl(target, doc) {
+  let el = resolveTargetElement(target);
+  while (el && el !== doc?.body && el !== doc?.documentElement) {
+    const tag = String(el.tagName || '').toUpperCase();
+    if (INTERACTIVE_TOUCH_TAGS.has(tag)) return true;
+    if (
+      el.isContentEditable === true ||
+      el.getAttribute?.('contenteditable') === 'true' ||
+      el.getAttribute?.('contenteditable') === ''
+    ) {
+      return true;
+    }
+    if (el.id && INTERACTIVE_TOUCH_IDS.has(el.id)) return true;
+    const cl = el.classList;
+    if (cl && typeof cl.contains === 'function') {
+      for (let i = 0; i < INTERACTIVE_TOUCH_CLASSES.length; i++) {
+        if (cl.contains(INTERACTIVE_TOUCH_CLASSES[i])) return true;
+      }
+    }
+    el = el.parentElement || null;
+  }
+  return false;
+}
+
+function isScrollableOverflow(val) {
+  return val === 'auto' || val === 'scroll' || val === 'overlay';
+}
+
+export function canTouchScrollInDirection(target, stepDx, stepDy, doc, win) {
+  let el = resolveTargetElement(target);
+  const absX = Math.abs(stepDx);
+  const absY = Math.abs(stepDy);
+  if (absX < 0.01 && absY < 0.01) return true;
+
+  while (el && el !== doc?.body && el !== doc?.documentElement) {
+    const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(el) : null;
+    const touchAction = String(cs?.touchAction || '');
+    if (!touchAction.includes('none')) {
+      const sh = Number(el.scrollHeight || 0);
+      const ch = Number(el.clientHeight || 0);
+      const sw = Number(el.scrollWidth || 0);
+      const cw = Number(el.clientWidth || 0);
+      const overflowY = cs ? String(cs.overflowY || '') : 'auto';
+      const overflowX = cs ? String(cs.overflowX || '') : 'auto';
+
+      const allowsY =
+        absY > 0 && sh - ch > 1 && touchAction !== 'pan-x' && isScrollableOverflow(overflowY);
+      const allowsX =
+        absX > 0 && sw - cw > 1 && touchAction !== 'pan-y' && isScrollableOverflow(overflowX);
+
+      if (allowsY && (absY >= absX * 0.5 || !allowsX)) {
+        const st = Number(el.scrollTop || 0);
+        if (stepDy > 0 && st > 0.5) return true;
+        if (stepDy < 0 && st < sh - ch - 0.5) return true;
+      }
+
+      if (allowsX && (absX >= absY * 0.5 || !allowsY)) {
+        const sl = Number(el.scrollLeft || 0);
+        if (stepDx > 0 && sl > 0.5) return true;
+        if (stepDx < 0 && sl < sw - cw - 0.5) return true;
+      }
+    }
+    el = el.parentElement || null;
+  }
+  return false;
+}
+
 export function initZoomGuard(
   doc = typeof document !== 'undefined' ? document : null,
   win = typeof window !== 'undefined' ? window : null
@@ -148,15 +231,72 @@ export function initZoomGuard(
   const cleanupKeyboardGuard = initKeyboardSuggestionGuard(doc, win);
   const cleanupTypingPreview = initTypingPreview(doc, win);
 
+  let activeSingleTouch = null;
+
   const onWheel = (e) => {
     if ((e.ctrlKey || e.metaKey) && !isAllowedZoomTarget(e.target)) {
       e.preventDefault();
     }
   };
 
-  const onTouchMulti = (e) => {
-    if (e.touches && e.touches.length >= 2 && !isMultiTouchZoomAllowed(e)) {
+  const onTouchStart = (e) => {
+    if (e.touches && e.touches.length >= 2) {
+      activeSingleTouch = null;
+      if (!isMultiTouchZoomAllowed(e)) {
+        e.preventDefault();
+      }
+      return;
+    }
+    if (e.touches && e.touches.length === 1) {
+      const t = e.touches[0];
+      activeSingleTouch = {
+        id: t.identifier ?? 0,
+        lastX: Number(t.clientX ?? 0),
+        lastY: Number(t.clientY ?? 0),
+        target: resolveTargetElement(t.target || e.target),
+      };
+    }
+  };
+
+  const onTouchMove = (e) => {
+    if (e.touches && e.touches.length >= 2) {
+      activeSingleTouch = null;
+      if (!isMultiTouchZoomAllowed(e)) {
+        e.preventDefault();
+      }
+      return;
+    }
+    if (!e.touches || e.touches.length !== 1 || !activeSingleTouch) return;
+
+    let t = e.touches[0];
+    if (t.identifier !== undefined && activeSingleTouch.id !== t.identifier) {
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].identifier === activeSingleTouch.id) {
+          t = e.touches[i];
+          break;
+        }
+      }
+    }
+
+    const nextX = Number(t.clientX ?? 0);
+    const nextY = Number(t.clientY ?? 0);
+    const stepDx = nextX - activeSingleTouch.lastX;
+    const stepDy = nextY - activeSingleTouch.lastY;
+    activeSingleTouch.lastX = nextX;
+    activeSingleTouch.lastY = nextY;
+
+    const targetEl = activeSingleTouch.target || resolveTargetElement(t.target || e.target);
+    if (isInteractiveTouchControl(targetEl, doc)) {
+      return;
+    }
+    if (!canTouchScrollInDirection(targetEl, stepDx, stepDy, doc, win)) {
       e.preventDefault();
+    }
+  };
+
+  const onTouchEndOrCancel = (e) => {
+    if (!e.touches || e.touches.length === 0) {
+      activeSingleTouch = null;
     }
   };
 
@@ -195,8 +335,10 @@ export function initZoomGuard(
   };
 
   win.addEventListener?.('wheel', onWheel, { passive: false, capture: true });
-  doc.addEventListener?.('touchstart', onTouchMulti, { passive: false, capture: true });
-  doc.addEventListener?.('touchmove', onTouchMulti, { passive: false, capture: true });
+  doc.addEventListener?.('touchstart', onTouchStart, { passive: false, capture: true });
+  doc.addEventListener?.('touchmove', onTouchMove, { passive: false, capture: true });
+  doc.addEventListener?.('touchend', onTouchEndOrCancel, { passive: true, capture: true });
+  doc.addEventListener?.('touchcancel', onTouchEndOrCancel, { passive: true, capture: true });
   doc.addEventListener?.('gesturestart', onGesture, { passive: false, capture: true });
   doc.addEventListener?.('gesturechange', onGesture, { passive: false, capture: true });
   doc.addEventListener?.('gestureend', onGesture, { passive: false, capture: true });
@@ -208,8 +350,10 @@ export function initZoomGuard(
     cleanupKeyboardGuard();
     cleanupTypingPreview();
     win.removeEventListener?.('wheel', onWheel, { capture: true });
-    doc.removeEventListener?.('touchstart', onTouchMulti, { capture: true });
-    doc.removeEventListener?.('touchmove', onTouchMulti, { capture: true });
+    doc.removeEventListener?.('touchstart', onTouchStart, { capture: true });
+    doc.removeEventListener?.('touchmove', onTouchMove, { capture: true });
+    doc.removeEventListener?.('touchend', onTouchEndOrCancel, { capture: true });
+    doc.removeEventListener?.('touchcancel', onTouchEndOrCancel, { capture: true });
     doc.removeEventListener?.('gesturestart', onGesture, { capture: true });
     doc.removeEventListener?.('gesturechange', onGesture, { capture: true });
     doc.removeEventListener?.('gestureend', onGesture, { capture: true });

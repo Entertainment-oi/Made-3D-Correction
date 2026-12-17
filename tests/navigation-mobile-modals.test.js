@@ -3141,6 +3141,31 @@ test('landscape status-bar peek to check the time keeps top/bottom safe-area and
     const restoreRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
     assert.equal(props.get('--app-vh'), '390px');
     assert.equal(restoreRes.insets.top, 0);
+
+    // Root stylesheets lock html/body and app/hub/settings shells as fixed non-sliding layers
+    const baseCss = readRoot('styles/base.css');
+    const projectsCss = readRoot('pages/projects.css');
+    const settingsCss = readRoot('pages/settings.css');
+    assert.match(baseCss, /html,\s*body\s*\{[\s\S]*position:\s*fixed;\s*inset:\s*0;[\s\S]*overscroll-behavior-y:\s*none;/);
+    assert.match(baseCss, /\.app-shell\s*\{[\s\S]*position:\s*fixed;\s*top:\s*0;\s*left:\s*0;[\s\S]*overscroll-behavior:\s*none;/);
+    assert.match(baseCss, /\.topbar\s*\{[\s\S]*touch-action:\s*none;\s*overscroll-behavior:\s*none;/);
+    assert.match(projectsCss, /\.hub-shell\s*\{[\s\S]*position:\s*fixed;\s*top:\s*0;\s*left:\s*0;[\s\S]*overscroll-behavior:\s*none;/);
+    assert.match(projectsCss, /\.hub-header\s*\{[\s\S]*touch-action:\s*none;\s*overscroll-behavior:\s*none;/);
+    assert.match(settingsCss, /\.settings-shell\s*\{[\s\S]*position:\s*fixed;\s*top:\s*0;\s*left:\s*0;[\s\S]*overscroll-behavior:\s*none;/);
+    assert.match(settingsCss, /\.settings-header\s*\{[\s\S]*touch-action:\s*none;\s*overscroll-behavior:\s*none;/);
+
+    // bindSafeAreaSync must clamp any accidental root scroll back to (0, 0) immediately
+    let scrolledTo = null;
+    env.windowObj.scrollY = 42;
+    env.windowObj.scrollTo = (x, y) => {
+      scrolledTo = [x, y];
+      env.windowObj.scrollX = x;
+      env.windowObj.scrollY = y;
+    };
+    const cleanupBind = safeMod.bindSafeAreaSync();
+    env.windowObj.dispatchEvent({ type: 'scroll', target: env.documentObj });
+    assert.deepEqual(scrolledTo, [0, 0]);
+    cleanupBind();
   } finally {
     Date.now = realNow;
     env.restore();
