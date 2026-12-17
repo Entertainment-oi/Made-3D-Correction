@@ -100,6 +100,12 @@ function bindEvents() {
     }
   });
 
+  ui.newName?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      ui.newName?.blur?.();
+    }
+  });
   ui.formNew?.addEventListener('submit', (e) => void handleCreateNewProject(e));
   ui.formRename?.addEventListener('submit', (e) => void handleRenameSubmit(e));
   ui.btnExportMade3d?.addEventListener('click', () => void handleExportMade3d());

@@ -390,7 +390,7 @@ function injectStyles(doc) {
   style.textContent = `
     .m3d-typing-preview {
       position: fixed;
-      bottom: var(--m3d-tp-bottom, calc(var(--safe-bottom, 0px) + 8px));
+      bottom: max(var(--m3d-tp-bottom, calc(var(--safe-bottom, 0px) + 8px)), calc(env(keyboard-inset-height, 0px) + 6px));
       left: calc(var(--m3d-tp-left, 0px) + var(--m3d-tp-w, 100vw) * 0.5);
       transform: translateX(-50%);
       width: min(640px, calc(var(--m3d-tp-w, 100vw) - 16px - var(--safe-left, 0px) - var(--safe-right, 0px)));
@@ -737,6 +737,14 @@ export function initTypingPreview(
   root.appendChild(passwordBox);
   doc.body.appendChild(root);
 
+  const fixedProbe = doc.createElement('div');
+  fixedProbe.setAttribute?.('aria-hidden', 'true');
+  if (fixedProbe.style) {
+    fixedProbe.style.cssText =
+      'position:fixed;inset:0;margin:0;padding:0;border:0;visibility:hidden;pointer-events:none;z-index:-1;';
+  }
+  doc.body.appendChild(fixedProbe);
+
   let activeEl = null;
   let rafId = 0;
   let delHoldDelayTimer = 0;
@@ -829,7 +837,16 @@ export function initTypingPreview(
     }
 
     const w = Math.max(240, Math.round(metrics.vvW || metrics.innerW || 640));
-    const icbH = Math.max(metrics.clientH || 0, metrics.innerH || 0, metrics.vvH || 0);
+    let fixedBottom = 0;
+    if (typeof fixedProbe.getBoundingClientRect === 'function') {
+      try {
+        const probeRect = fixedProbe.getBoundingClientRect();
+        if (probeRect && Number.isFinite(probeRect.bottom) && probeRect.bottom >= 80) {
+          fixedBottom = probeRect.bottom;
+        }
+      } catch (_) {}
+    }
+    const icbH = fixedBottom || Math.max(metrics.clientH || 0, metrics.innerH || 0, metrics.vvH || 0);
     const effectiveVvH =
       metrics.innerH - metrics.vvH <= 40 && metrics.vkRectH > 40
         ? Math.max(100, metrics.vvH - metrics.vkRectH)
@@ -930,7 +947,8 @@ export function initTypingPreview(
     editorEl.classList.toggle('is-mono', isMono);
     editorEl.placeholder = placeholder;
     editorEl.inputMode = getTargetInputMode(activeEl, kind);
-    editorEl.enterKeyHint = isMultiline ? 'enter' : (kind === 'search' ? 'search' : 'done');
+    const explicitEnterHint = String(activeEl.getAttribute?.('enterkeyhint') || '').trim().toLowerCase();
+    editorEl.enterKeyHint = explicitEnterHint || (isMultiline ? 'enter' : (kind === 'search' ? 'search' : 'done'));
 
     const editorFocused = doc.activeElement === editorEl;
     if (!editorFocused) {
@@ -954,7 +972,7 @@ export function initTypingPreview(
     if (!activeEl || editorEl.hidden) return;
     if (doc.activeElement === editorEl) return;
     const kind = getInputKind(activeEl);
-    if (kind === 'password' || kind === 'number') return;
+    if (kind === 'password') return;
 
     _protectedBlurTargets.add(activeEl);
     const { value, start, end } = getFieldValueAndSelection(activeEl);
@@ -1117,7 +1135,10 @@ export function initTypingPreview(
         }
       } catch (_) {}
 
-      if (!prevented && target.form && typeof target.form.requestSubmit === 'function') {
+      const noEnterSubmit =
+        target.dataset?.noEnterSubmit === 'true' ||
+        target.getAttribute?.('data-no-enter-submit') === 'true';
+      if (!prevented && !noEnterSubmit && target.form && typeof target.form.requestSubmit === 'function') {
         try {
           target.form.requestSubmit();
         } catch (_) {}
@@ -1295,6 +1316,7 @@ export function initTypingPreview(
     delBtn.removeEventListener('contextmenu', onDelContextMenu);
     doneBtn.removeEventListener('pointerdown', onDonePointerDown);
     doneBtn.removeEventListener('click', onDoneClick);
+    fixedProbe.remove?.();
     root.remove?.();
   };
 

@@ -914,6 +914,11 @@ export class GizmoBase extends Object3D {
         }
       }
     }
+    if (this.drag && this.drag.type === 'rotate' && pid !== this.drag.id) {
+      e.stopImmediatePropagation?.();
+      e.preventDefault?.();
+      return;
+    }
     this._pointers.add(pid);
     this._pointerTypes.set(pid, pType);
     this._clearLongPress();

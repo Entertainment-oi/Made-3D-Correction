@@ -7,7 +7,9 @@ import {
   Scene,
   Vec3,
   RAD2DEG,
+  PerspectiveCamera,
 } from '../made3d.module.js';
+import { GizmoMade3d, GizmoRenderer2D } from '../src/modules/gizmo.js';
 import { MeshEditor, restoreMeshModelingState } from '../src/modules/modeling.js';
 import {
   Bone,
@@ -376,3 +378,131 @@ test('Panel numérico del Gizmo transforma huesos FK e IK, refresca SkinnedMesh/
     history.clear();
   }
 });
+
+test('Gizmo de rotar oculta los demás aros y bloquea punteros extra mientras un eje está activo', () => {
+  const renderer2d = new GizmoRenderer2D();
+  const strokes = [];
+  const mockCtx = {
+    globalAlpha: 1,
+    strokeStyle: '',
+    fillStyle: '',
+    shadowBlur: 0,
+    lineWidth: 1,
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() { strokes.push(this.strokeStyle); },
+    fillRect() { strokes.push(this.fillStyle); },
+    arc() {},
+    fill() {},
+    closePath() {},
+  };
+  const fakeGizmoLook = {
+    look: { line: 2, lineHot: 3, head: 8, box: 5, ring: 2.5, ringHot: 4, quadFill: 0.2 },
+    editPivot: false,
+    _mode: 'rotate',
+  };
+  const ringShape = {
+    kind: 'ring',
+    key: 'rx',
+    c: '#ff3b30',
+    f: 1,
+    pts: [
+      { x: 10, y: 10, w: 1, front: true },
+      { x: 20, y: 20, w: 1, front: true },
+    ],
+  };
+
+  // Durante rotate drag, el aro inactivo (!hot) no se dibuja
+  strokes.length = 0;
+  renderer2d.drawShape(mockCtx, fakeGizmoLook, ringShape, false, { type: 'rotate', key: 'ry' });
+  assert.equal(strokes.length, 0);
+
+  // El aro activo (hot === true) sí se dibuja
+  renderer2d.drawShape(mockCtx, fakeGizmoLook, ringShape, true, { type: 'rotate', key: 'rx' });
+  assert.ok(strokes.length > 0);
+
+  // En otro modo como translate, los ejes inactivos siguen dibujándose atenuados
+  strokes.length = 0;
+  renderer2d.drawShape(
+    mockCtx,
+    fakeGizmoLook,
+    { kind: 'arrow', key: 'x', c: '#ff3b30', f: 1, a: { x: 0, y: 0 }, b: { x: 20, y: 0 } },
+    false,
+    { type: 'translate', key: 'y' }
+  );
+  assert.ok(strokes.length > 0);
+
+  // Bloqueo de segundo puntero durante rotación en GizmoBase
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const mockOv = {
+    width: 400,
+    height: 300,
+    style: {},
+    getContext: () => mockCtx,
+    remove() {},
+  };
+  globalThis.document = {
+    createElement: () => mockOv,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  globalThis.window = {
+    devicePixelRatio: 1,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  let gizmo = null;
+  try {
+    const mockDom = {
+      width: 400,
+      height: 300,
+      clientWidth: 400,
+      clientHeight: 300,
+      offsetLeft: 0,
+      offsetTop: 0,
+      style: {},
+      parentNode: null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      setPointerCapture: () => {},
+      hasPointerCapture: () => false,
+      releasePointerCapture: () => {},
+    };
+    const cam = new PerspectiveCamera(45, 400 / 300, 0.1, 100);
+    cam.position.set(0, 0, 5);
+    cam.updateMatrixWorld();
+
+    gizmo = new GizmoMade3d(cam, mockDom, { mode: 'rotate', autoSelect: false });
+    let cancelled = false;
+    gizmo.cancel = () => { cancelled = true; };
+    gizmo.drag = { type: 'rotate', key: 'ry', id: 10 };
+    gizmo._pointers.add(10);
+
+    let stopped = false;
+    let prevented = false;
+    gizmo._down({
+      pointerId: 22,
+      pointerType: 'touch',
+      isPrimary: false,
+      clientX: 120,
+      clientY: 140,
+      stopImmediatePropagation: () => { stopped = true; },
+      preventDefault: () => { prevented = true; },
+    });
+
+    assert.equal(stopped, true);
+    assert.equal(prevented, true);
+    assert.equal(cancelled, false);
+    assert.equal(gizmo.drag?.key, 'ry');
+    assert.equal(gizmo._pointers.has(22), false);
+  } finally {
+    gizmo?.dispose?.();
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+

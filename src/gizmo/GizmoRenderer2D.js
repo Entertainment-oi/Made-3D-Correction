@@ -599,6 +599,7 @@ export class GizmoRenderer2D {
   }
 
   drawShape(c, gizmo, s, hot, d) {
+    if (d && d.type === 'rotate' && !hot) return;
     const k = gizmo.look;
     const col = hot ? HOT : s.c;
     const ga = s.f * (d && !hot ? 0.16 : 1);

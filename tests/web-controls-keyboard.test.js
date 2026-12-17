@@ -404,3 +404,80 @@ test('typingPreview en horizontal posiciona encima del teclado, soporta 5 línea
   }
 });
 
+test('typingPreview transfiere foco de inputs numéricos (#gizmo-val-x) sobre el teclado y evita auto-enviar nuevo proyecto con Enter', async () => {
+  for (const page of ['../index.html', '../studio.html', '../settings.html']) {
+    const html = readFileSync(new URL(page, import.meta.url), 'utf8');
+    assert.ok(html.includes('interactive-widget=resizes-visual'), `${page} debe usar resizes-visual`);
+  }
+
+  const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const newNameMatch = indexHtml.match(/<input[^>]*id="new-project-name"[^>]*>/);
+  assert.ok(newNameMatch);
+  assert.ok(newNameMatch[0].includes('enterkeyhint="enter"'));
+  assert.ok(newNameMatch[0].includes('data-no-enter-submit="true"'));
+
+  const projectsJs = readFileSync(new URL('../pages/projects.js', import.meta.url), 'utf8');
+  assert.ok(projectsJs.includes("ui.newName?.addEventListener('keydown'"));
+
+  const { initTypingPreview, isTypingPreviewProtectingBlur } = await import('../editor/ui/typingPreview.js');
+  const { doc, win, makeEl } = createTypingPreviewDomHarness({
+    innerW: 844,
+    innerH: 390,
+    vvH: 190,
+    vvTop: 0,
+  });
+
+  const cleanup = initTypingPreview(doc, win);
+  try {
+    // 1. Numeric input inside Gizmo XYZ panel hands off focus above the keyboard
+    const numInput = makeEl('input');
+    numInput.id = 'gizmo-val-x';
+    numInput.type = 'number';
+    numInput.value = '1.25';
+    doc.body.appendChild(numInput);
+
+    numInput.focus();
+
+    const previewRoot = doc.getElementById('m3d-typing-preview');
+    const editorEl = previewRoot.children[1];
+    assert.equal(previewRoot.hidden, false);
+    assert.equal(doc.activeElement, editorEl);
+    assert.equal(editorEl.inputMode, 'decimal');
+    assert.equal(isTypingPreviewProtectingBlur(numInput), true);
+    assert.equal(previewRoot.style.getPropertyValue('--m3d-tp-bottom'), '206px');
+
+    editorEl.value = '-2.5';
+    editorEl.dispatchEvent({ type: 'input' });
+    assert.equal(numInput.value, '-2.5');
+
+    // 2. New-project name input uses enterkeyhint="enter" and does not submit form on Enter
+    let submitCalled = 0;
+    const projectInput = makeEl('input');
+    projectInput.id = 'new-project-name';
+    projectInput.type = 'text';
+    projectInput.value = 'Mi nave';
+    projectInput.setAttribute('enterkeyhint', 'enter');
+    projectInput.setAttribute('data-no-enter-submit', 'true');
+    projectInput.dataset = { noEnterSubmit: 'true' };
+    projectInput.form = {
+      requestSubmit() {
+        submitCalled += 1;
+      },
+    };
+    doc.body.appendChild(projectInput);
+
+    projectInput.focus();
+    assert.equal(doc.activeElement, editorEl);
+    assert.equal(editorEl.enterKeyHint, 'enter');
+
+    editorEl.dispatchEvent({
+      type: 'keydown',
+      key: 'Enter',
+      preventDefault: () => {},
+    });
+    assert.equal(submitCalled, 0);
+    assert.equal(previewRoot.hidden, true);
+  } finally {
+    cleanup();
+  }
+});

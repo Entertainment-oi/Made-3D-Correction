@@ -39,6 +39,7 @@ import { recordAutoKeyframeIfNeeded } from '../animationController.js';
 import { isIkSetupActive } from '../rig/ikSetup.js';
 import { closeAllPopovers, syncViewCameraQuickBtn } from './popovers.js';
 import { updateStudioPreferences } from './studioPreferences.js';
+import { isTypingPreviewProtectingBlur } from './typingPreview.js';
 
 const _ikWorldPos = new Vec3();
 const _editCentroid = new Vec3();
@@ -129,7 +130,10 @@ export function syncGizmoXyzPanel() {
   dom.gizmoXyzPanel.hidden = false;
   syncViewCameraQuickBtn();
 
-  const focused = document.activeElement?.closest('#gizmo-xyz-panel');
+  const focused = Boolean(
+    document.activeElement?.closest('#gizmo-xyz-panel') ||
+    [dom.gizmoValX, dom.gizmoValY, dom.gizmoValZ].some((el) => isTypingPreviewProtectingBlur(el))
+  );
   if (focused) return;
 
   const step = mode === 'rotate' ? '1' : '0.1';
