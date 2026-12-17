@@ -184,21 +184,14 @@ export function isNativeDisplayFullscreen(win = typeof window !== 'undefined' ? 
     const scrH = sw > 0 && sh > 0 ? (isPortrait ? Math.max(sw, sh) : Math.min(sw, sh)) : 0;
     const avH = saw > 0 && sah > 0 ? (isPortrait ? Math.max(saw, sah) : Math.min(saw, sah)) : 0;
     if (scrH >= 200 && vpH >= 100) {
-      return vpH >= scrH - 64 || (avH >= 200 && avH < scrH - 24 && vpH > avH + 16);
+      // En horizontal la pantalla completa real ocupa toda la altura: si falta una franja (barra de
+      // estado fija que empuja la página hacia abajo) ya NO está en pantalla completa. Antes se toleraban
+      // 64 px y la app creía seguir en pantalla completa, así que nunca volvía a ocultar la barra.
+      const tolerance = isPortrait ? 64 : 14;
+      return vpH >= scrH - tolerance || (avH >= 200 && avH < scrH - 24 && vpH > avH + 16);
     }
   } catch (_) {}
   return true;
-}
-
-// App instalada con "display: fullscreen" en el manifest: Android ya la mantiene en pantalla completa
-// y las barras del sistema solo se asoman un momento. Pedir además requestFullscreen() ahí hacía que
-// la pantalla se moviera y se re-acomodara con cada toque o al volver de un selector de archivos.
-export function isManifestDisplayFullscreen(win = typeof window !== 'undefined' ? window : null) {
-  try {
-    return Boolean(win?.matchMedia?.('(display-mode: fullscreen)')?.matches);
-  } catch (_) {
-    return false;
-  }
 }
 
 function detectIOS() {
@@ -300,11 +293,7 @@ export async function requestImmersiveFullscreen({ force = false, lockOrientatio
     (typeof window !== 'undefined' ? window : null);
   const targetDoc = getShellHostDocument(typeof window !== 'undefined' ? window : null) || document;
   const pref = readDisplayModePreference();
-  if (
-    targetDoc?.fullscreenElement ||
-    isNativeDisplayFullscreen(targetWin) ||
-    (!force && pref === 'fullscreen' && isManifestDisplayFullscreen(targetWin))
-  ) {
+  if (targetDoc?.fullscreenElement || isNativeDisplayFullscreen(targetWin)) {
     writeSessionFullscreenFlag(pref === 'fullscreen');
     if (lockOrientation && !detectIOS() && isMobileLandscapeStored()) {
       const vp = getVisibleViewportSize(targetWin, targetDoc);
@@ -584,11 +573,7 @@ function bindAndroidImmersiveFullscreen() {
     ) {
       const activeDoc = getShellHostDocument(window) || document;
       const activeWin = getShellHostWindow(window) || window;
-      if (
-        !activeDoc?.fullscreenElement &&
-        !isNativeDisplayFullscreen(activeWin) &&
-        !isManifestDisplayFullscreen(activeWin)
-      ) {
+      if (!activeDoc?.fullscreenElement && !isNativeDisplayFullscreen(activeWin)) {
         void requestImmersiveFullscreen();
       }
     }
@@ -635,6 +620,29 @@ function bindAndroidImmersiveFullscreen() {
   window.addEventListener('resize', autoRelockLandscape);
   window.addEventListener('orientationchange', autoRelockLandscape);
 
+  // Si una barra del sistema queda fija (la página baja), se intenta volver a pantalla completa en cuanto
+  // cambia el tamaño; si el navegador pide un toque, se recupera con el siguiente.
+  let _barRestoreTimer = 0;
+  let _lastBarRestoreAt = 0;
+  const restoreImmersiveIfBarStuck = () => {
+    if (_barRestoreTimer) clearTimeout(_barRestoreTimer);
+    _barRestoreTimer = setTimeout(() => {
+      _barRestoreTimer = 0;
+      if (_isIOS || document.visibilityState !== 'visible') return;
+      if (readDisplayModePreference() !== 'fullscreen' || _userExitedFullscreenThisSession) return;
+      if (isFileImportOrPickerActive() || _programmaticFullscreenExit) return;
+      const activeDoc = getShellHostDocument(window) || document;
+      const activeWin = getShellHostWindow(window) || window;
+      if (activeDoc?.fullscreenElement || isNativeDisplayFullscreen(activeWin)) return;
+      const now = Date.now();
+      if (now - _lastBarRestoreAt < 800) return;
+      _lastBarRestoreAt = now;
+      void requestImmersiveFullscreen();
+    }, 150);
+  };
+  window.addEventListener('resize', restoreImmersiveIfBarStuck);
+  window.visualViewport?.addEventListener?.('resize', restoreImmersiveIfBarStuck);
+
   const markUserInteracted = () => {
     _hasUserInteracted = true;
   };
@@ -648,11 +656,7 @@ function bindAndroidImmersiveFullscreen() {
     const activeDoc = getShellHostDocument(window) || document;
     const activeWin = getShellHostWindow(window) || window;
     const wantsLandscape = !_isIOS && isMobileLandscapeStored();
-    const alreadyFs = Boolean(
-      activeDoc?.fullscreenElement ||
-        isNativeDisplayFullscreen(activeWin) ||
-        isManifestDisplayFullscreen(activeWin)
-    );
+    const alreadyFs = Boolean(activeDoc?.fullscreenElement || isNativeDisplayFullscreen(activeWin));
     const restoring = _resumeRestore.pending && !isTogglingDisplayMode;
     if (restoring) _userExitedFullscreenThisSession = false;
     const restoreFs = restoring && _resumeRestore.wasFs && !alreadyFs && isFullscreenSupported(window, document);
