@@ -432,12 +432,13 @@ export function syncSafeAreaInsets({
           bucket === 'portrait'
             ? dw >= 0 && dh >= 0 && dh <= 180 && dw <= 96
             : dw >= 0 && dh >= 0 && dw <= 180 && dh <= 96;
-        const peekDip = dw >= 0 && dh >= 0 && dw <= 72 && dh <= 72;
-        if ((dw > 0 || dh > 0) && ((smallDip && inFsAnimation) || peekDip)) {
+        if ((dw > 0 || dh > 0) && smallDip && inFsAnimation) {
           vpW = locked.width;
           vpH = locked.height;
         } else if (vpW >= 100 && vpH >= 100) {
-          writeFullscreenSessionViewport(bucket, vpW, vpH, win, storage);
+          if (!(bucket === 'landscape' && systemBarsVisible)) {
+            writeFullscreenSessionViewport(bucket, vpW, vpH, win, storage);
+          }
         }
       } else if (vpW >= 100 && vpH >= 100) {
         writeFullscreenSessionViewport(bucket, vpW, vpH, win, storage);
@@ -448,7 +449,7 @@ export function syncSafeAreaInsets({
     vpW >= 100 &&
     vpH >= 100 &&
     displayModePref !== 'normal' &&
-    (!systemBarsVisible || (bucket === 'landscape' && _seenFullscreenInPage && _lastSyncBucket === 'landscape')) &&
+    !systemBarsVisible &&
     (_lastSyncBucket === '' || _lastSyncBucket === bucket) &&
     (_seenFullscreenInPage || isNativeDisplayFs)
   ) {

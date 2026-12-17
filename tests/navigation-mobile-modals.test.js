@@ -3121,18 +3121,26 @@ test('landscape status-bar peek to check the time keeps top/bottom safe-area and
     env.windowObj.innerHeight = 358;
     env.windowObj.screen = { width: 844, height: 390, availWidth: 844, availHeight: 358 };
     const peekRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
-    assert.equal(props.get('--app-vh'), '390px', 'Status-bar peek dip after 350ms must not shrink --app-vh');
-    assert.equal(peekRes.insets.top, 0, 'Status-bar peek must not inject top safe-area inset in landscape');
+    assert.equal(props.get('--app-vh'), '358px', 'Status-bar peek must adapt --app-vh to actual visible WebView height so UI does not overflow off bottom');
+    assert.equal(peekRes.insets.top, 0, 'Status-bar peek must not inject extra top safe-area inset in landscape');
     assert.equal(peekRes.insets.bottom, 0, 'Status-bar peek must not jump bottom safe-area inset in landscape');
     assert.equal(props.has('--safe-env-top'), false);
-    assert.equal(peekRes.changed, false);
 
-    // Even if fullscreen momentarily reports false with availHeight dipped during swipe-down peek <=72px, height stays pinned
+    // Even if fullscreen reports false with availHeight dipped during peek, --app-vh fits the visible window
     env.documentObj.fullscreenElement = null;
-    env.windowObj.innerHeight = 322; // 68px dip (<72px) & >64px below scrH
+    env.windowObj.innerHeight = 322;
     const dropPeekRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
-    assert.equal(props.get('--app-vh'), '390px');
+    assert.equal(props.get('--app-vh'), '322px');
     assert.equal(dropPeekRes.insets.top, 0);
+
+    // When status bar auto-hides, --app-vh restores cleanly to full 390px
+    liveInsets = { top: 0, right: 24, bottom: 0, left: 24 };
+    env.documentObj.fullscreenElement = env.htmlEl;
+    env.windowObj.innerHeight = 390;
+    env.windowObj.screen = { width: 844, height: 390, availWidth: 844, availHeight: 390 };
+    const restoreRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '390px');
+    assert.equal(restoreRes.insets.top, 0);
   } finally {
     Date.now = realNow;
     env.restore();
