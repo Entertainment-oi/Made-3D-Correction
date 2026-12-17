@@ -190,6 +190,17 @@ export function isNativeDisplayFullscreen(win = typeof window !== 'undefined' ? 
   return true;
 }
 
+// App instalada con "display: fullscreen" en el manifest: Android ya la mantiene en pantalla completa
+// y las barras del sistema solo se asoman un momento. Pedir además requestFullscreen() ahí hacía que
+// la pantalla se moviera y se re-acomodara con cada toque o al volver de un selector de archivos.
+export function isManifestDisplayFullscreen(win = typeof window !== 'undefined' ? window : null) {
+  try {
+    return Boolean(win?.matchMedia?.('(display-mode: fullscreen)')?.matches);
+  } catch (_) {
+    return false;
+  }
+}
+
 function detectIOS() {
   if (typeof navigator === 'undefined') return false;
   const ua = String(navigator.userAgent || '').toLowerCase();
@@ -289,7 +300,11 @@ export async function requestImmersiveFullscreen({ force = false, lockOrientatio
     (typeof window !== 'undefined' ? window : null);
   const targetDoc = getShellHostDocument(typeof window !== 'undefined' ? window : null) || document;
   const pref = readDisplayModePreference();
-  if (targetDoc?.fullscreenElement || isNativeDisplayFullscreen(targetWin)) {
+  if (
+    targetDoc?.fullscreenElement ||
+    isNativeDisplayFullscreen(targetWin) ||
+    (!force && pref === 'fullscreen' && isManifestDisplayFullscreen(targetWin))
+  ) {
     writeSessionFullscreenFlag(pref === 'fullscreen');
     if (lockOrientation && !detectIOS() && isMobileLandscapeStored()) {
       const vp = getVisibleViewportSize(targetWin, targetDoc);
@@ -569,7 +584,11 @@ function bindAndroidImmersiveFullscreen() {
     ) {
       const activeDoc = getShellHostDocument(window) || document;
       const activeWin = getShellHostWindow(window) || window;
-      if (!activeDoc?.fullscreenElement && !isNativeDisplayFullscreen(activeWin)) {
+      if (
+        !activeDoc?.fullscreenElement &&
+        !isNativeDisplayFullscreen(activeWin) &&
+        !isManifestDisplayFullscreen(activeWin)
+      ) {
         void requestImmersiveFullscreen();
       }
     }
@@ -629,7 +648,11 @@ function bindAndroidImmersiveFullscreen() {
     const activeDoc = getShellHostDocument(window) || document;
     const activeWin = getShellHostWindow(window) || window;
     const wantsLandscape = !_isIOS && isMobileLandscapeStored();
-    const alreadyFs = Boolean(activeDoc?.fullscreenElement || isNativeDisplayFullscreen(activeWin));
+    const alreadyFs = Boolean(
+      activeDoc?.fullscreenElement ||
+        isNativeDisplayFullscreen(activeWin) ||
+        isManifestDisplayFullscreen(activeWin)
+    );
     const restoring = _resumeRestore.pending && !isTogglingDisplayMode;
     if (restoring) _userExitedFullscreenThisSession = false;
     const restoreFs = restoring && _resumeRestore.wasFs && !alreadyFs && isFullscreenSupported(window, document);
