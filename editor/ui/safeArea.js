@@ -22,6 +22,10 @@ let _seenFullscreenInPage = false;
 let _wasFullscreenLastSync = false;
 let _lastFsEnterAt = 0;
 let _lastSyncBucket = '';
+let _lastTouchAt = 0;
+// Al deslizar desde arriba, Android muestra las barras unos segundos: mientras tanto
+// se conserva el tamaño de pantalla completa para que la app no se mueva ni se encoja.
+const BAR_PEEK_HOLD_MS = 6000;
 let _fullscreenVpCache = { portrait: null, landscape: null };
 
 function createZeroInsets() {
@@ -425,6 +429,8 @@ export function syncSafeAreaInsets({
       const savedFs = readFullscreenSessionViewport(win, storage);
       const locked = savedFs[bucket];
       const inFsAnimation = Date.now() - _lastFsEnterAt < 350;
+      const holdLockedSize =
+        inFsAnimation || (bucket === 'landscape' && Date.now() - _lastTouchAt < BAR_PEEK_HOLD_MS);
       if (!nativeTyping && isLockedWithinScreen(locked)) {
         const dw = locked.width - vpW;
         const dh = locked.height - vpH;
@@ -432,7 +438,7 @@ export function syncSafeAreaInsets({
           bucket === 'portrait'
             ? dw >= 0 && dh >= 0 && dh <= 180 && dw <= 96
             : dw >= 0 && dh >= 0 && dw <= 180 && dh <= 96;
-        if ((dw > 0 || dh > 0) && smallDip && inFsAnimation) {
+        if ((dw > 0 || dh > 0) && smallDip && holdLockedSize) {
           vpW = locked.width;
           vpH = locked.height;
         } else if (vpW >= 100 && vpH >= 100) {
@@ -449,7 +455,7 @@ export function syncSafeAreaInsets({
     vpW >= 100 &&
     vpH >= 100 &&
     displayModePref !== 'normal' &&
-    !systemBarsVisible &&
+    (!systemBarsVisible || (bucket === 'landscape' && Date.now() - _lastTouchAt < BAR_PEEK_HOLD_MS)) &&
     (_lastSyncBucket === '' || _lastSyncBucket === bucket) &&
     (_seenFullscreenInPage || isNativeDisplayFs)
   ) {
@@ -661,6 +667,24 @@ export function bindSafeAreaSync(onChange = null) {
   // Las barras del sistema se ocultan solas unos segundos después, a veces sin
   // avisar con ningún evento: se vuelve a comprobar y se quita cualquier desplazamiento.
   let lateSyncs = [];
+  // Un solo aviso de re-acomodo a la vez (y con pausa entre avisos): antes cada cambio
+  // disparaba otro re-acomodo y, al repetir el gesto, la app se quedaba trabada.
+  let recoverTimer = 0;
+  let lastRecoverAt = 0;
+  const queueRecover = () => {
+    if (recoverTimer || typeof CustomEvent !== 'function') return;
+    const wait = Math.max(0, 900 - (Date.now() - lastRecoverAt));
+    recoverTimer = setTimeout(() => {
+      recoverTimer = 0;
+      lastRecoverAt = Date.now();
+      window.dispatchEvent?.(new CustomEvent('made3d:recover-viewport-layout', { detail: { reason: 'system-bars' } }));
+    }, wait);
+  };
+  const markTouch = () => {
+    _lastTouchAt = Date.now();
+  };
+  const touchEvents = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointerdown'];
+  for (const name of touchEvents) window.addEventListener(name, markTouch, { passive: true, capture: true });
   const realign = () => {
     const el = document.activeElement;
     if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.readOnly) return;
@@ -670,9 +694,7 @@ export function bindSafeAreaSync(onChange = null) {
       if (root) root.scrollTop = 0;
       if (document.body) document.body.scrollTop = 0;
     }
-    if (runSync().changed && typeof CustomEvent === 'function') {
-      window.dispatchEvent?.(new CustomEvent('made3d:recover-viewport-layout', { detail: { reason: 'system-bars' } }));
-    }
+    if (runSync().changed) queueRecover();
   };
   const scheduleRealign = () => {
     lateSyncs.forEach(clearTimeout);
@@ -736,6 +758,8 @@ export function bindSafeAreaSync(onChange = null) {
 
   _boundCleanup = () => {
     lateSyncs.forEach(clearTimeout);
+    if (recoverTimer) clearTimeout(recoverTimer);
+    for (const name of touchEvents) window.removeEventListener(name, markTouch, { capture: true });
     for (const name of realignEvents) window.removeEventListener(name, scheduleRealign);
     if (lateTimer) clearTimeout(lateTimer);
     if (settleTimer) clearTimeout(settleTimer);

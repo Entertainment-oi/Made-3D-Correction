@@ -116,6 +116,12 @@ html.is-mobile-phone.is-display-fullscreen.is-rounded-corners {
     --safe-top: 0px;
     --safe-bar-top: 0px;
   }
+
+  /* El valor nativo también se anula: así nada más en la app puede bajar con la barra. */
+  html.is-mobile-phone,
+  html.is-display-fullscreen {
+    --safe-env-top: 0px;
+  }
 }
 
 @media (pointer: coarse) and (orientation: portrait) {
