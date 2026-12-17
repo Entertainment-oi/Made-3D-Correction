@@ -19,6 +19,7 @@ import { syncAnimationUI, recordAutoKeyframeIfNeeded } from '../animationControl
 import { closeAllPopovers } from './popovers.js';
 import { syncSelectedUI } from './objectInspector.js';
 import { syncViewportContextMenu } from './viewportMenu.js';
+import { isTypingPreviewProtectingBlur } from './typingPreview.js';
 import {
   startFloatingDragGhost,
   updateFloatingDragGhost,
@@ -521,7 +522,10 @@ function startInlineRename(obj, nameSpan) {
     if (e.key === 'Enter') { e.preventDefault(); commit(true); }
     else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
   });
-  input.addEventListener('blur', () => commit(true));
+  input.addEventListener('blur', () => {
+    if (isTypingPreviewProtectingBlur(input)) return;
+    commit(true);
+  });
 }
 
 export function renderObjectListIfDirty() {

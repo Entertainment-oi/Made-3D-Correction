@@ -2,6 +2,7 @@ import { isCssLandscape90, getLogicalViewportSize } from '../../made3d.module.js
 import { dom, setStatus } from '../dom.js';
 import { viewport, sceneStore, cameraView, timeline, animState } from '../store.js';
 import { syncRangeVisual } from '../ui/rangeControls.js';
+import { isTypingPreviewProtectingBlur } from '../ui/typingPreview.js';
 import {
   RULER_H,
   TL_MIN_H,
@@ -795,7 +796,10 @@ function startInlineClipRename(clip, nameSpan) {
     if (e.key === 'Enter') { e.preventDefault(); commit(true); }
     else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
   });
-  input.addEventListener('blur', () => commit(true));
+  input.addEventListener('blur', () => {
+    if (isTypingPreviewProtectingBlur(input)) return;
+    commit(true);
+  });
 }
 
 export function renderAnimationManagerList() {

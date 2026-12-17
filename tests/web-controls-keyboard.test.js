@@ -93,3 +93,314 @@ test('ajustes ya no incluye el teclado virtual personalizado y usa teclado nativ
   assert.equal(settingsHtml.includes('id="pref-pane-teclado"'), false);
   assert.equal(settingsHtml.includes('id="mobile-rotate-modal"'), false);
 });
+
+function createTypingPreviewDomHarness({ innerW = 844, innerH = 390, vvH = 190, vvTop = 0 } = {}) {
+  const docListeners = new Map();
+  const winListeners = new Map();
+  const vvListeners = new Map();
+
+  function makeClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) { set.delete(c); return false; }
+          set.add(c); return true;
+        }
+        if (force) set.add(c); else set.delete(c);
+        return Boolean(force);
+      },
+      contains: (c) => set.has(c),
+    };
+  }
+
+  function makeStyle() {
+    const props = {};
+    return {
+      setProperty: (k, v) => { props[k] = v; },
+      removeProperty: (k) => { delete props[k]; },
+      getPropertyValue: (k) => props[k] || '',
+      _props: props,
+    };
+  }
+
+  function makeEl(tagName) {
+    const listeners = new Map();
+    const attrs = new Map();
+    const el = {
+      nodeType: 1,
+      tagName: tagName.toUpperCase(),
+      id: '',
+      className: '',
+      classList: makeClassList(),
+      style: makeStyle(),
+      children: [],
+      parentElement: null,
+      hidden: false,
+      disabled: false,
+      readOnly: false,
+      type: tagName === 'input' ? 'text' : '',
+      value: '',
+      textContent: '',
+      placeholder: '',
+      selectionStart: 0,
+      selectionEnd: 0,
+      scrollHeight: 60,
+      attributes: attrs,
+      get firstChild() { return this.children[0] || null; },
+      appendChild(child) {
+        child.parentElement = el;
+        this.children.push(child);
+        return child;
+      },
+      removeChild(child) {
+        const idx = this.children.indexOf(child);
+        if (idx >= 0) this.children.splice(idx, 1);
+        return child;
+      },
+      remove() {
+        if (el.parentElement) el.parentElement.removeChild(el);
+      },
+      contains(other) {
+        if (other === el) return true;
+        return el.children.some((c) => c === other || (typeof c.contains === 'function' && c.contains(other)));
+      },
+      closest() { return null; },
+      setAttribute(k, v) {
+        attrs.set(k, String(v));
+        if (k === 'id') el.id = String(v);
+      },
+      getAttribute(k) {
+        return attrs.has(k) ? attrs.get(k) : null;
+      },
+      setSelectionRange(s, e) {
+        el.selectionStart = s;
+        el.selectionEnd = e;
+      },
+      focus() {
+        const prev = doc.activeElement;
+        if (prev && prev !== el) {
+          doc.activeElement = el;
+          prev.dispatchEvent({ type: 'blur', target: prev, relatedTarget: el });
+          doc.dispatchEvent({ type: 'focusout', target: prev, relatedTarget: el });
+        } else {
+          doc.activeElement = el;
+        }
+        doc.dispatchEvent({ type: 'focusin', target: el, relatedTarget: prev });
+      },
+      blur() {
+        if (doc.activeElement === el) {
+          doc.activeElement = doc.body;
+          el.dispatchEvent({ type: 'blur', target: el, relatedTarget: null });
+          doc.dispatchEvent({ type: 'focusout', target: el, relatedTarget: null });
+        }
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = listeners.get(type);
+        if (!arr) return;
+        const i = arr.indexOf(fn);
+        if (i >= 0) arr.splice(i, 1);
+      },
+      dispatchEvent(ev) {
+        const event = ev || { type: '' };
+        if (!event.target) event.target = el;
+        let cancelled = false;
+        event.preventDefault = () => { cancelled = true; };
+        const arr = [...(listeners.get(event.type) || [])];
+        for (const fn of arr) fn(event);
+        if (event.bubbles && el.parentElement) {
+          el.parentElement.dispatchEvent(event);
+        }
+        return !cancelled;
+      },
+    };
+    return el;
+  }
+
+  const head = makeEl('head');
+  const body = makeEl('body');
+  const documentElement = makeEl('html');
+  documentElement.setAttribute('lang', 'es');
+  documentElement.classList.add('is-studio-horizontal', 'is-mobile-phone');
+  documentElement.clientWidth = innerW;
+  documentElement.clientHeight = innerH;
+  documentElement.appendChild(head);
+  documentElement.appendChild(body);
+
+  const findById = (node, id) => {
+    if (node.id === id) return node;
+    for (const c of node.children || []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return null;
+  };
+
+  const doc = {
+    documentElement,
+    head,
+    body,
+    activeElement: body,
+    createElement: (tag) => makeEl(tag),
+    createTextNode: (text) => ({ nodeType: 3, textContent: String(text), parentElement: null }),
+    getElementById: (id) => findById(documentElement, id),
+    querySelector: () => null,
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = docListeners.get(type);
+      if (!arr) return;
+      const i = arr.indexOf(fn);
+      if (i >= 0) arr.splice(i, 1);
+    },
+    dispatchEvent(ev) {
+      const arr = [...(docListeners.get(ev.type) || [])];
+      for (const fn of arr) fn(ev);
+    },
+  };
+
+  const vv = {
+    width: innerW,
+    height: vvH,
+    offsetTop: vvTop,
+    offsetLeft: 0,
+    addEventListener: (t, fn) => {
+      if (!vvListeners.has(t)) vvListeners.set(t, []);
+      vvListeners.get(t).push(fn);
+    },
+    removeEventListener: (t, fn) => {
+      const arr = vvListeners.get(t);
+      if (arr) {
+        const i = arr.indexOf(fn);
+        if (i >= 0) arr.splice(i, 1);
+      }
+    },
+  };
+
+  const win = {
+    innerWidth: innerW,
+    innerHeight: innerH,
+    visualViewport: vv,
+    navigator: { maxTouchPoints: 5, userAgent: 'Mozilla/5.0 (Linux; Android 14)' },
+    screen: { width: innerW, height: innerH, orientation: { angle: 90 } },
+    matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }),
+    Event: class MockEvent {
+      constructor(type, opts = {}) {
+        this.type = type;
+        this.bubbles = Boolean(opts.bubbles);
+        this.cancelable = Boolean(opts.cancelable);
+      }
+    },
+    KeyboardEvent: class MockKeyboardEvent {
+      constructor(type, opts = {}) {
+        this.type = type;
+        this.key = opts.key || '';
+        this.code = opts.code || '';
+        this.bubbles = Boolean(opts.bubbles);
+        this.cancelable = Boolean(opts.cancelable);
+      }
+    },
+    FocusEvent: class MockFocusEvent {
+      constructor(type, opts = {}) {
+        this.type = type;
+        this.bubbles = Boolean(opts.bubbles);
+      }
+    },
+    addEventListener: (t, fn) => {
+      if (!winListeners.has(t)) winListeners.set(t, []);
+      winListeners.get(t).push(fn);
+    },
+    removeEventListener: (t, fn) => {
+      const arr = winListeners.get(t);
+      if (arr) {
+        const i = arr.indexOf(fn);
+        if (i >= 0) arr.splice(i, 1);
+      }
+    },
+  };
+
+  return { doc, win, makeEl };
+}
+
+test('typingPreview en horizontal posiciona encima del teclado, soporta 5 líneas + scroll horizontal, selección, borrar continuo y salto con Enter', async () => {
+  const { initTypingPreview, isTypingPreviewProtectingBlur } = await import('../editor/ui/typingPreview.js');
+  const { doc, win, makeEl } = createTypingPreviewDomHarness({
+    innerW: 844,
+    innerH: 390,
+    vvH: 190,
+    vvTop: 0,
+  });
+
+  const cleanup = initTypingPreview(doc, win);
+  try {
+    const styleEl = doc.getElementById('m3d-typing-preview-styles');
+    assert.ok(styleEl);
+    assert.ok(styleEl.textContent.includes('5 * 1.35em'));
+    assert.ok(styleEl.textContent.includes('overflow-x: auto'));
+    assert.ok(styleEl.textContent.includes('overflow-wrap: normal'));
+    assert.ok(styleEl.textContent.includes('var(--panel-solid'));
+
+    const targetArea = makeEl('textarea');
+    targetArea.id = 'text-content';
+    targetArea.value = 'Hola mundo';
+    targetArea.setSelectionRange(10, 10);
+    doc.body.appendChild(targetArea);
+
+    targetArea.focus();
+
+    const previewRoot = doc.getElementById('m3d-typing-preview');
+    assert.ok(previewRoot);
+    assert.equal(previewRoot.hidden, false);
+    // Keyboard is 200px tall (390 - 190); preview sits 6px above keyboard = 206px from bottom
+    assert.equal(previewRoot.style.getPropertyValue('--m3d-tp-bottom'), '206px');
+
+    const editorEl = previewRoot.children[1];
+    assert.equal(editorEl.tagName, 'TEXTAREA');
+    assert.equal(doc.activeElement, editorEl);
+    assert.equal(isTypingPreviewProtectingBlur(targetArea), true);
+    assert.equal(editorEl.enterKeyHint, 'enter');
+
+    // Selecting any slice and editing syncs back to target
+    editorEl.setSelectionRange(5, 10);
+    editorEl.value = 'Hola Made3D';
+    editorEl.setSelectionRange(11, 11);
+    editorEl.dispatchEvent({ type: 'input' });
+    assert.equal(targetArea.value, 'Hola Made3D');
+
+    // Enter on multiline keeps newline (does not close) and enter button inserts '\n'
+    let enterPrevented = false;
+    editorEl.dispatchEvent({
+      type: 'keydown',
+      key: 'Enter',
+      preventDefault: () => { enterPrevented = true; },
+    });
+    assert.equal(enterPrevented, false);
+    assert.equal(previewRoot.hidden, false);
+
+    const actions = previewRoot.children[0].children[1];
+    const enterBtn = actions.children[0];
+    const delBtn = actions.children[1];
+    assert.equal(enterBtn.hidden, false);
+
+    enterBtn.dispatchEvent({ type: 'click' });
+    assert.equal(targetArea.value, 'Hola Made3D\n');
+
+    // Holding delete continuously removes characters
+    delBtn.dispatchEvent({ type: 'pointerdown', pointerId: 1 });
+    assert.equal(targetArea.value, 'Hola Made3D');
+    await new Promise((r) => setTimeout(r, 470));
+    delBtn.dispatchEvent({ type: 'pointerup', pointerId: 1 });
+    assert.ok(targetArea.value.length <= 'Hola Made3D'.length - 2);
+  } finally {
+    cleanup();
+  }
+});
+

@@ -23,6 +23,7 @@ import {
 import { renderPaintManagerList } from '../paintController.js';
 import { syncSelectedUI } from './objectInspector.js';
 import { ensureLazyPanel, registerLazyPanelBinder } from './lazyPanels.js';
+import { isTypingPreviewProtectingBlur } from './typingPreview.js';
 import { renderObjectList } from './outliner.js';
 
 let _bound = false;
@@ -317,7 +318,10 @@ export async function renderMyThingsList() {
         if (e.key === 'Enter') { e.preventDefault(); void commit(true); }
         else if (e.key === 'Escape') { e.preventDefault(); void commit(false); }
       });
-      inp.addEventListener('blur', () => void commit(true));
+      inp.addEventListener('blur', () => {
+        if (isTypingPreviewProtectingBlur(inp)) return;
+        void commit(true);
+      });
       nameEl = inp;
       requestAnimationFrame(() => {
         inp.focus();

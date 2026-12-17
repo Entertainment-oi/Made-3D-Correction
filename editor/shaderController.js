@@ -2,6 +2,7 @@ import { clientToLocalPoint } from '../made3d.module.js';
 import { dom, setStatus } from './dom.js';
 import { viewport, sceneStore, shaderEditor, lighting } from './store.js';
 import { ensureLazyPanel, registerLazyPanelBinder } from './ui/lazyPanels.js';
+import { isTypingPreviewProtectingBlur } from './ui/typingPreview.js';
 import {
   SHADER_NODE_CATEGORIES,
   SHADER_NODE_DEFS,
@@ -372,7 +373,10 @@ function startInlineShaderRename(asset, nameSpan) {
     if (e.key === 'Enter') { e.preventDefault(); commit(true); }
     else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
   });
-  input.addEventListener('blur', () => commit(true));
+  input.addEventListener('blur', () => {
+    if (isTypingPreviewProtectingBlur(input)) return;
+    commit(true);
+  });
 }
 
 export function renderShaderManagerList() {
