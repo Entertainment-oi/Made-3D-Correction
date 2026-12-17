@@ -15,6 +15,8 @@ import {
   cmpTransparent,
   s2l,
   detectMobile,
+  detectDeviceTier,
+  getMaxTextureDimForTier,
   getSkyHorizonSrgb,
   buildLightView,
   computePointShadowMatrices,
@@ -78,6 +80,7 @@ export class Renderer {
   constructor(opts = {}) {
     this.domElement = opts.canvas || document.createElement('canvas');
     this.isMobile = detectMobile();
+    this.deviceTier = detectDeviceTier();
     this.targetFps = opts.targetFps || 60;
     this.clearColor = [0, 0, 0];
     this.contextLost = false;
@@ -86,6 +89,7 @@ export class Renderer {
     this._colorSpace = opts.colorSpace || 'srgb';
     this.info = {
       backend: 'webgl2',
+      deviceTier: this.deviceTier,
       calls: 0,
       triangles: 0,
       lines: 0,
@@ -94,6 +98,7 @@ export class Renderer {
       instances: 0,
       pixelRatio: 1,
       fps: 0,
+      renderMs: 0,
       shadowMapSize: 0,
       memory: { geometries: 0, textures: 0, programs: 0, instanceBuffers: 0 },
     };
@@ -117,7 +122,15 @@ export class Renderer {
     this._ve = null;
     this._t0 = performance.now();
     this._last = 0;
+    this._lastAdaptAt = 0;
     this._ema = 0;
+    this._renderMsEma = 0;
+    this._interactionScale = 1;
+    this._wasInteracting = false;
+    this._lastSceneTriangles = 0;
+    this._onLodReady = null;
+    this._lodOptions = null;
+    this._maxTexDimCache = 0;
     this._cool = 0;
     this._ceil = Infinity;
     this._n = 0;
@@ -225,6 +238,8 @@ export class Renderer {
         throw new Error('Made3D: WebGPU se inicializa de forma asíncrona. Usa `await Renderer.create({ ...opts, backend: "webgpu" })`.');
       }
       this.backend = new GL2Backend(this, opts);
+      this.deviceTier = detectDeviceTier(this.backend.gl || null);
+      this.info.deviceTier = this.deviceTier;
       this.info.backend = this.backend.type;
       this.setQuality(this._quality);
     }
@@ -295,6 +310,8 @@ export class Renderer {
       }
     }
 
+    renderer.deviceTier = detectDeviceTier(renderer.backend?.gl || null);
+    renderer.info.deviceTier = renderer.deviceTier;
     renderer.info.backend = renderer.backend.type;
     renderer.setQuality(renderer._quality);
     return renderer;
@@ -382,16 +399,52 @@ export class Renderer {
     };
   }
 
+  _getLodOptions() {
+    if (this._lodOptions) return this._lodOptions;
+    const q = this._quality;
+    const tier = this.deviceTier || 'medium';
+    let minTriangles = 180000;
+    let targetTriangles = 80000;
+    if (q === 'low' || (q === 'auto' && tier === 'ultra-low')) {
+      minTriangles = 18000;
+      targetTriangles = 14000;
+    } else if ((q === 'auto' && (tier === 'low' || this.isMobile)) || (q === 'medium' && this.isMobile)) {
+      minTriangles = 32000;
+      targetTriangles = 24000;
+    } else if (q === 'medium' || q === 'auto') {
+      minTriangles = 90000;
+      targetTriangles = 48000;
+    }
+    this._lodOptions = {
+      minTriangles,
+      targetTriangles,
+      onReady: typeof this._onLodReady === 'function' ? this._onLodReady : null,
+    };
+    return this._lodOptions;
+  }
+
+  _getMaxTextureDim() {
+    if (this._maxTexDimCache > 0) return this._maxTexDimCache;
+    const caps = this.getCapabilities();
+    const hwMax = caps && caps.maxTextureSize > 0 ? caps.maxTextureSize : 4096;
+    this._maxTexDimCache = getMaxTextureDimForTier(this.deviceTier, this._quality, this.isMobile, hwMax);
+    return this._maxTexDimCache;
+  }
+
   get quality() { return this._quality; }
   setQuality(q) {
     this._quality = q;
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    const tier = this.deviceTier || 'medium';
     let max;
     switch (q) {
       case 'high': max = Math.min(dpr, 3); break;
       case 'medium': max = Math.min(dpr, 1.5); break;
-      case 'low': max = Math.min(dpr, 1) * 0.75; break;
-      default: max = this.isMobile ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
+      case 'low': max = Math.min(dpr, 1) * (tier === 'ultra-low' ? 0.65 : 0.75); break;
+      default:
+        max = tier === 'ultra-low'
+          ? Math.min(dpr, 1.0)
+          : (this.isMobile ? Math.min(dpr, tier === 'low' ? 1.25 : 1.5) : Math.min(dpr, 2));
     }
     if (this._shadowScaleOverride !== undefined) {
       this.shadowScale = this._shadowScaleOverride;
@@ -400,17 +453,23 @@ export class Renderer {
         case 'high': this.shadowScale = 2; break;
         case 'medium': this.shadowScale = 1; break;
         case 'low': this.shadowScale = 0.5; break;
-        default: this.shadowScale = this.isMobile ? 0.5 : 1;
+        default: this.shadowScale = tier === 'ultra-low' ? 0.35 : (this.isMobile ? 0.5 : 1);
       }
     }
     if (this._ratioOverride) max = this._ratioOverride;
+    const minFloor = (q === 'low' || tier === 'ultra-low') ? 0.35 : (this.isMobile ? 0.45 : 0.55);
     this.maxPixelRatio = max;
-    this.minPixelRatio = Math.min(0.6, max);
+    this.minPixelRatio = Math.min(minFloor, max);
     this.adaptive = q === 'auto';
     this._ceil = Infinity;
     this._target = 1000 / this.targetFps;
     this._n = 0;
     this._ema = 0;
+    this._renderMsEma = 0;
+    this._lastAdaptAt = 0;
+    this._interactionScale = 1;
+    this._lodOptions = null;
+    this._maxTexDimCache = 0;
     this._cool = 0;
     this._dropFrom = null;
     this.pixelRatio = max;
@@ -460,6 +519,13 @@ export class Renderer {
     this._resize();
   }
 
+  _effectivePixelRatio() {
+    if (this.interacting && this.adaptive && !this._rt && !this._lockedCaptureSize && this._interactionScale < 0.999) {
+      return Math.max(this.minPixelRatio, this.pixelRatio * this._interactionScale);
+    }
+    return this.pixelRatio;
+  }
+
   _resize() {
     const c = this.domElement;
     if (this._lockedCaptureSize) {
@@ -468,8 +534,9 @@ export class Renderer {
       this.info.pixelRatio = this.pixelRatio;
       return;
     }
-    const nw = Math.max(1, Math.floor(this._w * this.pixelRatio));
-    const nh = Math.max(1, Math.floor(this._h * this.pixelRatio));
+    const effRatio = this._effectivePixelRatio();
+    const nw = Math.max(1, Math.floor(this._w * effRatio));
+    const nh = Math.max(1, Math.floor(this._h * effRatio));
     if (c.width !== nw) c.width = nw;
     if (c.height !== nh) c.height = nh;
     if (this._style && c.style) {
@@ -477,52 +544,92 @@ export class Renderer {
       c.style.height = this._h + 'px';
       this._styled = true;
     }
-    this.info.pixelRatio = this.pixelRatio;
+    this.info.pixelRatio = effRatio;
   }
 
-  _adapt() {
-    const now = performance.now();
+  _adapt(nowArg) {
+    const now = typeof nowArg === 'number' ? nowArg : performance.now();
     let dt = 0;
     if (this._last) {
       dt = now - this._last;
-      if (dt > 0 && dt < 2000) {
-        this._ema = this._ema ? this._ema * 0.85 + dt * 0.15 : dt;
+      if (dt > 0 && dt < 250) {
+        this._ema = this._ema ? this._ema * 0.8 + dt * 0.2 : dt;
         this._n++;
         this.info.fps = Math.max(1, Math.round(1000 / this._ema));
       }
     }
     this._last = now;
-    if (!this.adaptive || dt >= 250 || this._n < 60 || ++this._cool < 45) return;
+    if (!this.adaptive || dt >= 250) return;
+
     const target = this._target;
-    if (this._ema > target * 1.3) {
-      if (this.pixelRatio > this.minPixelRatio) {
+    const renderLoad = this._renderMsEma > 0 ? this._renderMsEma * 1.45 : 0;
+    const load = Math.max(this._ema || 0, renderLoad);
+    const heavySpike = this._renderMsEma > 42 || load > target * 2.1;
+    const sinceAdapt = now - (this._lastAdaptAt || 0);
+
+    // En teléfonos de bajos recursos reacciona por tiempo (~320 ms) y no tras decenas de cuadros lentos.
+    if (this._n < 8 && !heavySpike) return;
+    if (sinceAdapt < (heavySpike ? 160 : 320)) return;
+
+    let resized = false;
+    if (load > target * 1.28) {
+      const step = load > target * 2.1 ? 0.25 : 0.15;
+      if (this.pixelRatio > this.minPixelRatio + 1e-4) {
         if (this._dropFrom === null) this._dropFrom = this.pixelRatio;
         this._ceil = this.pixelRatio - 0.01;
-        this.pixelRatio = Math.max(this.minPixelRatio, this.pixelRatio - 0.15);
+        this.pixelRatio = Math.max(this.minPixelRatio, this.pixelRatio - step);
+        this._lastAdaptAt = now;
         this._cool = 0;
-        this._resize();
+        resized = true;
       } else {
-        this._target = this._ema;
+        this._target = Math.max(target, Math.min(80, load));
         this._ceil = this.minPixelRatio;
+        this._lastAdaptAt = now;
         this._cool = 0;
         this._dropFrom = null;
       }
-    } else if (this._ema < target * 1.08 && this.pixelRatio < Math.min(this.maxPixelRatio, this._ceil)) {
-      this.pixelRatio = Math.min(this.maxPixelRatio, this._ceil, this.pixelRatio + 0.1);
+    } else if (load < target * 1.05 && this.pixelRatio < Math.min(this.maxPixelRatio, this._ceil)) {
+      this.pixelRatio = Math.min(this.maxPixelRatio, this._ceil, this.pixelRatio + 0.08);
+      this._lastAdaptAt = now;
       this._cool = 0;
+      resized = true;
+    }
+
+    const wantIntScale = (
+      this.deviceTier === 'ultra-low'
+        ? (this._lastSceneTriangles > 15000 || load > target * 1.15 ? 0.58 : 1)
+        : (this._lastSceneTriangles > 120000 || this._renderMsEma > 20 || load > target * 1.25 ? 0.72 : 1)
+    );
+    if (Math.abs(wantIntScale - this._interactionScale) > 0.01) {
+      this._interactionScale = wantIntScale;
+      resized = true;
+    }
+    if (resized || this._wasInteracting !== Boolean(this.interacting)) {
       this._resize();
     }
   }
 
   render(scene, camera, opts = {}) {
     if (this.isContextLost()) return;
+    const isMainFrame = !opts._reflectionPass;
+    const renderStartAt = isMainFrame ? performance.now() : 0;
     const shadingMode = opts.shadingMode !== undefined ? opts.shadingMode : (this.shadingMode || null);
     this._shadingMode = shadingMode;
     const isWireframeShading = shadingMode === 'wireframe';
     const isSolidShading = shadingMode === 'solid';
     const isMaterialPreview = shadingMode === 'material';
     const isRenderedShading = shadingMode === 'rendered';
-    if (!opts._reflectionPass) {
+    if (isMainFrame) {
+      const nextInteracting = Boolean(opts.interacting);
+      const interactionChanged = this._wasInteracting !== nextInteracting;
+      this.interacting = nextInteracting;
+      if (!opts.skipAdapt) {
+        this._adapt(renderStartAt);
+      } else if (interactionChanged) {
+        this._resize();
+      }
+      this._wasInteracting = nextInteracting;
+
       scene.updateMatrixWorld();
       if (!opts.preserveCameraMatrices) {
         if (!camera.parent) camera.updateMatrixWorld();
@@ -541,7 +648,6 @@ export class Renderer {
     this._shadingMode = shadingMode;
 
     const info = this.info;
-    if (!opts.skipAdapt && !opts._reflectionPass) this._adapt();
     info.calls = 0;
     info.triangles = 0;
     info.lines = 0;
@@ -656,15 +762,25 @@ export class Renderer {
       let sm = null;
       const isPointShadow = this._shadowLight.type === 'point' || this._shadowLight.isPointLight;
       const prevShadow = this._lastShadowInfo;
-      if (
-        opts.reuseShadowMap &&
+      const canAutoReuse = Boolean(
         prevShadow &&
         prevShadow.scene === scene &&
         prevShadow.light === this._shadowLight &&
-        prevShadow.frame === this._frame - 1 &&
         Boolean(prevShadow.isPoint) === Boolean(isPointShadow) &&
         prevShadow.size === this.getShadowMapSize(this._shadowLight) &&
         typeof this.backend.reuseShadowMap === 'function'
+      );
+      const interactionThrottleShadow = Boolean(
+        canAutoReuse &&
+        this.interacting &&
+        this.adaptive &&
+        !this._rt &&
+        (this.deviceTier === 'ultra-low' || this._renderMsEma > 26 || (this.isMobile && this._lastSceneTriangles > 120000)) &&
+        (this._frame - prevShadow.frame) <= (this.deviceTier === 'ultra-low' ? 4 : 2)
+      );
+      if (
+        canAutoReuse &&
+        ((opts.reuseShadowMap && prevShadow.frame === this._frame - 1) || interactionThrottleShadow)
       ) {
         this._shadowRange.near = prevShadow.near;
         this._shadowRange.far = prevShadow.far;
@@ -672,7 +788,7 @@ export class Renderer {
           this._shadowLight,
           isPointShadow ? prevShadow.lightVPs : prevShadow.lightVP
         );
-        if (sm) prevShadow.frame = this._frame;
+        if (sm && opts.reuseShadowMap) prevShadow.frame = this._frame;
       } else {
         const lightVP = this._lightMatrix(this._shadowLight);
         sm = this.backend.renderShadowMap(this._shadowLight, this._casters, lightVP);
@@ -785,6 +901,15 @@ export class Renderer {
     for (let i = 0; i < this._transparent.length; i++) this.backend.drawItem(this._transparent[i]);
     this.backend.endMainPass();
 
+    if (isMainFrame) {
+      this._lastSceneTriangles = info.triangles;
+      const renderMs = performance.now() - renderStartAt;
+      this.info.renderMs = renderMs;
+      if (renderMs > 0 && renderMs < 1000) {
+        this._renderMsEma = this._renderMsEma ? this._renderMsEma * 0.8 + renderMs * 0.2 : renderMs;
+      }
+    }
+
     if (!this._rt && !opts._reflectionPass && this._afterRender.length) {
       for (let i = 0; i < this._afterRender.length; i++) {
         this._afterRender[i].onAfterRender(this, scene, camera);
@@ -849,6 +974,19 @@ export class Renderer {
     this._collectMirrorPairs(scene, pairs);
     if (!pairs.length) return;
 
+    if (
+      opts.interacting &&
+      !this._rt &&
+      (this.deviceTier === 'ultra-low' || this._quality === 'low' || (this.isMobile && this._renderMsEma > 18)) &&
+      (this._frame % (this.deviceTier === 'ultra-low' ? 4 : 3) !== 0)
+    ) {
+      let allWarm = true;
+      for (let i = 0; i < pairs.length; i++) {
+        if (!pairs[i].mat.reflectionMap) { allWarm = false; break; }
+      }
+      if (allWarm) return;
+    }
+
     const ce = camera.matrixWorld.elements;
     const camPos = [ce[12], ce[13], ce[14]];
     const timeVal = typeof opts.time === 'number' && Number.isFinite(opts.time)
@@ -876,7 +1014,8 @@ export class Renderer {
         const reqMode = mat.reflectionMode || 'auto';
         const usePlanar = reqMode === 'planar' || (reqMode === 'auto' && worldPlane.isPlanar);
         const rawRes = Math.max(128, Math.min(2048, Math.round(Number(mat.resolution) || 512)));
-        const res = this.isMobile ? Math.min(rawRes, 512) : rawRes;
+        const tierCap = (this.deviceTier === 'ultra-low' || this._quality === 'low') ? 256 : (this.isMobile ? 512 : rawRes);
+        const res = Math.min(rawRes, tierCap);
         const targetKey = `${mesh.id}:${mat.id}:${usePlanar ? 'p' : 'c'}`;
 
         if (usePlanar) {
@@ -1094,6 +1233,28 @@ export class Renderer {
     }
     const v = this._ve;
     const depth = -(v[2] * x + v[6] * y + v[10] * z + v[14]);
+    if (
+      this.interacting &&
+      !this._rt &&
+      bs &&
+      !instanced &&
+      !mesh.isFloor &&
+      !mesh.isGizmo &&
+      !mesh.isTransformGizmo &&
+      !(mesh.isHelper && mesh.isHelper()) &&
+      !(mesh.userData && mesh.userData.noSmallCull)
+    ) {
+      const projY = this._cam?.projectionMatrix?.elements?.[5] || 0;
+      const wr = bs.radius * mesh.matrixWorld.getMaxScale();
+      if (projY > 0 && depth > wr * 1.2) {
+        const screenPx = (wr * projY * 0.5 * (this._h || 300)) / depth;
+        const pxThresh = this.deviceTier === 'ultra-low' ? 2.4 : (this.isMobile ? 1.4 : 0.75);
+        if (screenPx < pxThresh) {
+          this.info.culled++;
+          return;
+        }
+      }
+    }
     const isSubject = this._isShadingSubject(mesh) && !mat.isWeightHeatmap;
     const wireframeOverride = this._shadingMode === 'wireframe' && isSubject;
     const solidOverride = this._shadingMode === 'solid' && isSubject;

@@ -29,6 +29,7 @@ import {
   resizeRenderer,
   scheduleSettledResize,
   syncDetailMapsCameraState,
+  markViewportDirty,
 } from '../editor/viewport.js';
 import {
   updateViewfinderOverlay,
@@ -274,6 +275,7 @@ scheduler.register('cameraViewfinder', (_dt, ctx) => {
 });
 
 scheduler.register('particles', (dt, ctx) => {
+  ctx.hasActiveParticles = false;
   if (!viewport.scene) return;
   const billboardCam =
     recorder.instance && recorder.instance.recording && !recorder.stopping && recorder.camera
@@ -282,6 +284,9 @@ scheduler.register('particles', (dt, ctx) => {
   viewport.scene.traverse((n) => {
     if (n?.isParticleEmitter) {
       n.step(dt, billboardCam);
+      if (n.visible !== false && ((n.enabled && n.rate > 0) || (n._particles && n._particles.length > 0))) {
+        ctx.hasActiveParticles = true;
+      }
     }
   });
 });
@@ -392,9 +397,67 @@ function getShadowSceneSignature() {
   return `${hash}:${objs.length}`;
 }
 
+let _wasCamMoving = false;
+let _lastMainRenderAt = -Infinity;
+const IDLE_HEARTBEAT_MS = 480;
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const wakeViewport = () => markViewportDirty(4);
+  const wakeMove = (e) => {
+    if ((e && e.buttons) || sculpt.active || paint.active || edit.active || rig.active || viewport.gizmo?.drag) {
+      markViewportDirty(3);
+    }
+  };
+  window.addEventListener('pointerdown', wakeViewport, { passive: true, capture: true });
+  window.addEventListener('pointerup', wakeViewport, { passive: true, capture: true });
+  window.addEventListener('pointercancel', wakeViewport, { passive: true, capture: true });
+  window.addEventListener('pointermove', wakeMove, { passive: true, capture: true });
+  window.addEventListener('wheel', wakeViewport, { passive: true, capture: true });
+  window.addEventListener('keydown', wakeViewport, { passive: true, capture: true });
+  window.addEventListener('keyup', wakeViewport, { passive: true, capture: true });
+  document.addEventListener('input', wakeViewport, { passive: true, capture: true });
+  document.addEventListener('change', wakeViewport, { passive: true, capture: true });
+  window.addEventListener('drop', wakeViewport, { passive: true, capture: true });
+}
+
 scheduler.register('render', (_dt, ctx) => {
   if (ctx.skipRender) return;
   if (!ctx.alreadyRenderedViewport && viewport.renderer && viewport.scene && ctx.activeViewportCam) {
+    const camMoving = isCameraMoving(ctx.activeViewportCam);
+    const settledNow = _wasCamMoving && !camMoving;
+    _wasCamMoving = camMoving;
+
+    const isInteractiveStroke = Boolean(
+      (rig.active && (rig.rigger.isPainting || rig.rigger.weightPaint)) ||
+      (sculpt.active && sculpt.sculptor?.isStroking) ||
+      (paint.active && paint.painter?.isStroking)
+    );
+    const hasLiveMotion = Boolean(
+      camMoving ||
+      settledNow ||
+      ctx.didCaptureFrame ||
+      lighting.orbitLight ||
+      timeline.playing ||
+      sceneStore.animPlaying ||
+      sceneStore.spinObjects.size > 0 ||
+      ctx.hasActiveParticles ||
+      viewport.gizmo?.drag ||
+      viewport.gizmo?.dragging ||
+      (edit.active && (edit.editor?.drag || edit.editor?.isTransforming)) ||
+      (rig.active && rig.isDraggingBone) ||
+      isInteractiveStroke ||
+      (viewport._dirtyFrames && viewport._dirtyFrames > 0)
+    );
+
+    const now = performance.now();
+    if (!hasLiveMotion && now - _lastMainRenderAt < IDLE_HEARTBEAT_MS) {
+      ctx.idleSkipped = true;
+      return;
+    }
+    ctx.idleSkipped = false;
+    if (viewport._dirtyFrames > 0) viewport._dirtyFrames--;
+    _lastMainRenderAt = now;
+
     const reuseDuringPaint =
       paint.active &&
       paint.painter.isStroking &&
@@ -405,33 +468,32 @@ scheduler.register('render', (_dt, ctx) => {
     const shadowSig = getShadowSceneSignature();
     const canReuseShadow = Boolean(shadowSig && shadowSig === _lastShadowSceneSig);
     _lastShadowSceneSig = shadowSig;
-    const isInteractiveStroke = Boolean(
-      (rig.active && (rig.rigger.isPainting || rig.rigger.weightPaint)) ||
-      (sculpt.active && sculpt.sculptor?.isStroking) ||
-      (paint.active && paint.painter?.isStroking)
-    );
     viewport.renderer.render(viewport.scene, ctx.activeViewportCam, {
       shadingMode: viewport.shadingMode || 'rendered',
       reuseShadowMap: Boolean(ctx.didCaptureFrame || reuseDuringPaint || canReuseShadow),
       skipAdapt: isInteractiveStroke,
-      interacting: isCameraMoving(ctx.activeViewportCam),
+      interacting: camMoving,
     });
   }
 });
 
 scheduler.register('editOverlay', (_dt, ctx) => {
+  if (ctx.idleSkipped) return;
   renderEditOverlay(ctx.activeViewportCam);
 });
 
 scheduler.register('sculptOverlay', (_dt, ctx) => {
+  if (ctx.idleSkipped) return;
   renderSculptOverlay(ctx.activeViewportCam);
 });
 
 scheduler.register('paintOverlay', (_dt, ctx) => {
+  if (ctx.idleSkipped) return;
   renderPaintOverlay(ctx.activeViewportCam);
 });
 
 scheduler.register('rigOverlay', (_dt, ctx) => {
+  if (ctx.idleSkipped) return;
   renderRigOverlay(ctx.activeViewportCam);
 });
 

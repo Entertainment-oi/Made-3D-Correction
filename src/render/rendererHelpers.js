@@ -32,6 +32,116 @@ export function detectMobile() {
     (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 }
 
+const WEAK_GPU_RE = /mali-[234]|mali-t[678]|mali-g3[01]|mali-g5[012]|adreno\s*\(?(?:tm)?\)?\s*[234]|adreno\s*\(?(?:tm)?\)?\s*50[0-9]|adreno\s*\(?(?:tm)?\)?\s*61[02]|powervr\s*(?:rogue\s*)?ge8|sgx|tegra\s*[234]|swiftshader|llvmpipe|vivante|videocore/i;
+
+export function detectDeviceTier(gl = null) {
+  const isMobile = detectMobile();
+  const nav = typeof navigator !== 'undefined' ? navigator : null;
+  const mem = Number(nav?.deviceMemory) || 0;
+  const cores = Number(nav?.hardwareConcurrency) || 0;
+
+  let gpuStr = '';
+  if (gl && typeof gl.getParameter === 'function') {
+    try {
+      const dbg = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
+      gpuStr = String(
+        (dbg && dbg.UNMASKED_RENDERER_WEBGL && gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) ||
+        gl.getParameter(gl.RENDERER) ||
+        ''
+      );
+    } catch (_) { /* ignore */ }
+  }
+
+  const weakGpu = gpuStr ? WEAK_GPU_RE.test(gpuStr) : false;
+
+  if (weakGpu || (mem > 0 && mem <= 2) || (cores > 0 && cores <= 2)) {
+    return 'ultra-low';
+  }
+  if (isMobile && ((mem > 0 && mem <= 4) || (cores > 0 && cores <= 4))) {
+    return 'low';
+  }
+  if (isMobile || (mem > 0 && mem <= 4) || (cores > 0 && cores <= 4)) {
+    return 'medium';
+  }
+  return 'high';
+}
+
+export function getMaxTextureDimForTier(tier, quality, isMobile, hwMax = 4096) {
+  const safeHw = hwMax > 0 ? hwMax : 4096;
+  if (quality === 'low' || tier === 'ultra-low') {
+    return Math.min(safeHw, 1024);
+  }
+  if (quality === 'auto' && (tier === 'low' || isMobile)) {
+    return Math.min(safeHw, tier === 'low' ? 1536 : 2048);
+  }
+  if (quality === 'medium') {
+    return Math.min(safeHw, 2048);
+  }
+  return safeHw;
+}
+
+export function downscaleRgbaMip0(data, w, h, maxDim) {
+  if (!data || !(w > maxDim || h > maxDim) || !(maxDim >= 64)) return null;
+  const scale = Math.min(maxDim / w, maxDim / h);
+  const nw = Math.max(1, Math.round(w * scale));
+  const nh = Math.max(1, Math.round(h * scale));
+  if (nw === w && nh === h) return null;
+  const out = new Uint8Array(nw * nh * 4);
+  const stepX = w / nw;
+  const stepY = h / nh;
+  for (let y = 0; y < nh; y++) {
+    const sy0 = Math.min(h - 1, Math.floor(y * stepY));
+    const sy1 = Math.min(h - 1, Math.max(sy0, Math.floor((y + 1) * stepY - 1e-4)));
+    for (let x = 0; x < nw; x++) {
+      const sx0 = Math.min(w - 1, Math.floor(x * stepX));
+      const sx1 = Math.min(w - 1, Math.max(sx0, Math.floor((x + 1) * stepX - 1e-4)));
+      let r = 0, g = 0, b = 0, a = 0, cnt = 0;
+      for (let py = sy0; py <= sy1; py++) {
+        const row = py * w;
+        for (let px = sx0; px <= sx1; px++) {
+          const o = (row + px) * 4;
+          r += data[o];
+          g += data[o + 1];
+          b += data[o + 2];
+          a += data[o + 3];
+          cnt++;
+        }
+      }
+      const di = (y * nw + x) * 4;
+      const inv = 1 / Math.max(1, cnt);
+      out[di] = Math.round(r * inv);
+      out[di + 1] = Math.round(g * inv);
+      out[di + 2] = Math.round(b * inv);
+      out[di + 3] = Math.round(a * inv);
+    }
+  }
+  return { width: nw, height: nh, data: out };
+}
+
+export function downscaleImageSource(img, w, h, maxDim) {
+  if (!img || !(w > maxDim || h > maxDim) || !(maxDim >= 64)) return null;
+  if (typeof document === 'undefined') return null;
+  const scale = Math.min(maxDim / w, maxDim / h);
+  const nw = Math.max(1, Math.round(w * scale));
+  const nh = Math.max(1, Math.round(h * scale));
+  if (nw === w && nh === h) return null;
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = nw;
+    cv.height = nh;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return null;
+    if ('imageSmoothingEnabled' in ctx) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'medium';
+    }
+    ctx.drawImage(img, 0, 0, nw, nh);
+    return { canvas: cv, width: nw, height: nh };
+  } catch (_) {
+    return null;
+  }
+}
+
 export function getSkyHorizonSrgb(envTex) {
   if (!envTex) return [0.584, 0.708, 0.844];
   const ud = envTex.userData || (envTex.userData = {});

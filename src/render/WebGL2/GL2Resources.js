@@ -1,3 +1,5 @@
+import { downscaleRgbaMip0, downscaleImageSource } from '../rendererHelpers.js';
+
 export const LOC = { position: 0, normal: 1, uv: 2, color: 7, skinIndex: 8, skinWeight: 9, uv1: 10 };
 export const INST = 3; // aInstance ocupa las ubicaciones 3..6
 
@@ -851,10 +853,25 @@ export class GL2Resources {
     gl.texParameteri(T, gl.TEXTURE_WRAP_T, wrap[tex.wrapT] || gl.REPEAT);
     gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, tex.magFilter === 'nearest' ? gl.NEAREST : gl.LINEAR);
 
+    const r = this.b.renderer;
+    const maxDim = typeof r._getMaxTextureDim === 'function' ? r._getMaxTextureDim() : 0;
+    const allowDownscale =
+      maxDim >= 64 &&
+      !tex.compressed &&
+      !tex.isEnvironment &&
+      !tex._dirtyRect &&
+      !tex._deferMipmaps &&
+      !tex.userData?.isPaintTexture &&
+      !tex.userData?.noDownscale;
+
     let min = gl.LINEAR;
     if (tex.mipmaps && tex.mipmaps.length > 0) {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, tex.compressed ? false : tex.flipY);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      let uploadedW = tex.mipmaps[0].width;
+      let uploadedH = tex.mipmaps[0].height;
+      let uploadedMips = tex.mipmaps.length;
+
       if (tex.compressed) {
         const fmt = (srgb && tex.srgbFormat) ? tex.srgbFormat : tex.format;
         for (let level = 0; level < tex.mipmaps.length; level++) {
@@ -868,14 +885,25 @@ export class GL2Resources {
         }
       } else {
         const fmt = srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
-        for (let level = 0; level < tex.mipmaps.length; level++) {
-          const mip = tex.mipmaps[level];
-          gl.texImage2D(T, level, fmt, mip.width, mip.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, mip.data);
+        const mip0 = tex.mipmaps[0];
+        const scaled = (allowDownscale && mip0.data && (mip0.width > maxDim || mip0.height > maxDim))
+          ? downscaleRgbaMip0(mip0.data, mip0.width, mip0.height, maxDim)
+          : null;
+        if (scaled) {
+          gl.texImage2D(T, 0, fmt, scaled.width, scaled.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, scaled.data);
+          uploadedW = scaled.width;
+          uploadedH = scaled.height;
+          uploadedMips = 1;
+        } else {
+          for (let level = 0; level < tex.mipmaps.length; level++) {
+            const mip = tex.mipmaps[level];
+            gl.texImage2D(T, level, fmt, mip.width, mip.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, mip.data);
+          }
         }
       }
       gl.texParameteri(T, gl.TEXTURE_BASE_LEVEL, 0);
-      if (tex.mipmaps.length > 1) {
-        gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, tex.mipmaps.length - 1);
+      if (uploadedMips > 1) {
+        gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, uploadedMips - 1);
         min = tex.minFilter === 'nearest' ? gl.NEAREST : tex.minFilter === 'linear' ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR;
       } else if (!tex.compressed && !tex._deferMipmaps && tex.minFilter === 'linear-mipmap') {
         gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 1000);
@@ -885,28 +913,41 @@ export class GL2Resources {
         gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 0);
         min = tex.minFilter === 'nearest' ? gl.NEAREST : gl.LINEAR;
       }
-      t.w = tex.mipmaps[0].width;
-      t.h = tex.mipmaps[0].height;
+      t.w = uploadedW;
+      t.h = uploadedH;
       t.compressed = Boolean(tex.compressed);
-      t.mipLen = tex.mipmaps.length;
+      t.mipLen = uploadedMips;
     } else {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, tex.flipY);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.texImage2D(T, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tex.image);
+      let uploadSource = tex.image;
+      let upW = tex.image?.naturalWidth || tex.image?.videoWidth || tex.image?.width || 0;
+      let upH = tex.image?.naturalHeight || tex.image?.videoHeight || tex.image?.height || 0;
+      if (allowDownscale && uploadSource && (upW > maxDim || upH > maxDim)) {
+        const scaled = downscaleImageSource(uploadSource, upW, upH, maxDim);
+        if (scaled) {
+          uploadSource = scaled.canvas || scaled.source;
+          upW = scaled.width;
+          upH = scaled.height;
+        }
+      }
+      gl.texImage2D(T, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uploadSource);
       gl.texParameteri(T, gl.TEXTURE_BASE_LEVEL, 0);
       gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 1000);
       if (tex.minFilter === 'nearest') min = gl.NEAREST;
       else if (tex.minFilter === 'linear-mipmap') { gl.generateMipmap(T); min = gl.LINEAR_MIPMAP_LINEAR; }
-      t.w = tex.image?.naturalWidth || tex.image?.videoWidth || tex.image?.width || 0;
-      t.h = tex.image?.naturalHeight || tex.image?.videoHeight || tex.image?.height || 0;
+      t.w = upW;
+      t.h = upH;
       t.compressed = false;
       t.mipLen = 0;
     }
 
     gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, min);
     t.minFilterMode = null;
-    if (this.b._aniso && min === gl.LINEAR_MIPMAP_LINEAR) {
-      gl.texParameterf(T, this.b._aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(this.b._aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    const lowTier = r._quality === 'low' || r.deviceTier === 'ultra-low';
+    const anisoVal = !lowTier && this.b._maxAniso > 1 ? this.b._maxAniso : 0;
+    if (this.b._aniso && min === gl.LINEAR_MIPMAP_LINEAR && anisoVal > 1) {
+      gl.texParameterf(T, this.b._aniso.TEXTURE_MAX_ANISOTROPY_EXT, anisoVal);
     }
     t.version = tex.version; t.loaded = true; t.srgb = srgb;
     tex._dirtyRect = null;

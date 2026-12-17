@@ -125,6 +125,9 @@ export class GL2Backend {
     this._glCapture = null;
     this.res.reset();
     this._aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    this._maxAniso = (this._aniso && typeof gl.getParameter === 'function')
+      ? Math.min(4, Number(gl.getParameter(this._aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) || 1)
+      : 1;
     this.renderer._epoch++;
     this._cur = null;
     this._lastMat = null;
@@ -827,7 +830,8 @@ export class GL2Backend {
     res.bindVAO(gg.vao);
     if (mode === 'triangles') {
       // Se pide siempre (así se prepara en reposo), se usa solo en movimiento.
-      const lod = getLodIndex(mesh.geometry);
+      const lodOpts = typeof r._getLodOptions === 'function' ? r._getLodOptions() : null;
+      const lod = getLodIndex(mesh.geometry, lodOpts);
       if (lod && r.interacting) {
         if (!gg.lodBuf) { gg.lodBuf = gl.createBuffer(); gg.lodData = null; }
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gg.lodBuf);
@@ -835,7 +839,8 @@ export class GL2Backend {
           gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lod, gl.STATIC_DRAW);
           gg.lodData = lod;
         }
-        gl.drawElements(gl.TRIANGLES, lod.length, gl.UNSIGNED_INT, 0);
+        const lodType = lod instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
+        gl.drawElements(gl.TRIANGLES, lod.length, lodType, 0);
         // El índice es estado del VAO: se restaura el original.
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gg.indexed ? gg.indexBuf : null);
         r.info.triangles += lod.length / 3;

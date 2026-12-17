@@ -55,8 +55,13 @@ function getWrapSize() {
   return { w: Math.max(1, Math.floor(rect.width)), h: Math.max(1, Math.floor(rect.height)) };
 }
 
+export function markViewportDirty(frames = 4) {
+  viewport._dirtyFrames = Math.max(viewport._dirtyFrames || 0, Math.max(1, frames | 0));
+}
+
 export function resizeRenderer() {
   if (!viewport.renderer || !dom.viewportWrap) return;
+  markViewportDirty(3);
   if (viewport.gizmo) {
     viewport.gizmo._rect = null;
   }
@@ -169,6 +174,7 @@ export function selectObject(obj) {
     renderObjectList();
   }
   syncSculptUI();
+  markViewportDirty(3);
 }
 
 function snapshotDetailMapsPose(cam) {
@@ -294,6 +300,7 @@ export function refreshCamera() {
   if (dom.btnRefreshCam) {
     dom.btnRefreshCam.classList.add('is-active');
   }
+  markViewportDirty(3);
   return activeCam;
 }
 
@@ -336,6 +343,7 @@ export function resetCamera() {
   }
   resizeRenderer();
   hideDetailMaps();
+  markViewportDirty(4);
 }
 
 export function focusOnObject(obj) {
@@ -345,6 +353,7 @@ export function focusOnObject(obj) {
   }
   viewport.controls?.focusOnObject(obj);
   hideDetailMaps();
+  markViewportDirty(4);
 }
 
 export function syncEditPivotUI() {
@@ -442,12 +451,14 @@ export function buildGizmo(style) {
 
   gizmo.addEventListener('editPivotChange', () => {
     syncEditPivotUI();
+    markViewportDirty(3);
   });
 
   gizmo.addEventListener('spaceChange', ({ value }) => {
     edit.editor.setSpace(value);
     syncGizmoSpaceUI(value);
     updateStudioPreferences({ gizmoSpace: value });
+    markViewportDirty(3);
   });
 
   gizmo.addEventListener('multiSelectChange', (e) => {
@@ -456,6 +467,7 @@ export function buildGizmo(style) {
     }
     syncSelectedUI();
     renderObjectList();
+    markViewportDirty(3);
   });
 
   gizmo.addEventListener('select', (e) => {
@@ -480,6 +492,7 @@ export function buildGizmo(style) {
     syncViewCameraQuickBtn();
     syncAnimationUI();
     renderObjectList();
+    markViewportDirty(3);
   });
 
   gizmo.addEventListener('boxselect-armed', () => {
@@ -512,14 +525,17 @@ export function buildGizmo(style) {
 
   gizmo.addEventListener('objectChange', () => {
     syncGizmoXyzPanel();
+    markViewportDirty(3);
   });
 
   gizmo.addEventListener('dragstart', () => {
     updateReadout(gizmo);
+    markViewportDirty(4);
   });
 
   gizmo.addEventListener('drag', () => {
     updateReadout(gizmo);
+    markViewportDirty(4);
   });
 
   gizmo.addEventListener('dragend', (e) => {
@@ -537,6 +553,7 @@ export function buildGizmo(style) {
       });
     }
     history.updateButtons();
+    markViewportDirty(4);
   });
 
   viewport.gizmo = gizmo;
@@ -567,6 +584,7 @@ export function buildGizmo(style) {
   syncEditPivotUI();
   syncGizmoSpaceUI(gizmo.space);
   history.updateButtons();
+  markViewportDirty(3);
 }
 
 export function setGizmoStyle(style) {
@@ -575,6 +593,7 @@ export function setGizmoStyle(style) {
   buildGizmo(normalized);
   if (dom.gizmoStyleSelect) dom.gizmoStyleSelect.value = normalized;
   updateStudioPreferences({ gizmoStyle: normalized });
+  markViewportDirty(3);
 }
 
 export function setGizmoMode(mode) {
@@ -598,6 +617,7 @@ export function setGizmoMode(mode) {
     });
     syncEditUI();
     syncGizmoXyzPanel();
+    markViewportDirty(3);
     return;
   }
   if (viewport.gizmo) {
@@ -610,6 +630,7 @@ export function setGizmoMode(mode) {
   syncEditPivotUI();
   syncGizmoXyzPanel();
   syncAnimationHeader();
+  markViewportDirty(3);
 }
 
 export function setEditPivotMode(on) {
@@ -620,6 +641,7 @@ export function setEditPivotMode(on) {
   const next = Boolean(on);
   if (viewport.gizmo) viewport.gizmo.setEditPivot(next);
   syncEditPivotUI();
+  markViewportDirty(3);
 }
 
 export async function initEngine(backendPref = null) {
@@ -657,7 +679,9 @@ export async function initEngine(backendPref = null) {
     };
     renderer.onContextRestored = () => {
       hideFallback();
+      markViewportDirty(4);
     };
+    renderer._onLodReady = () => markViewportDirty(3);
     viewport.renderer = renderer;
     renderer.shadingMode = viewport.shadingMode || 'rendered';
     hideDetailMaps();
@@ -700,6 +724,9 @@ export async function initEngine(backendPref = null) {
   controls.panSpeed = 1.15;
   controls.dampingFactor = 0.18;
   controls.update();
+  controls.addEventListener?.('start', () => markViewportDirty(6));
+  controls.addEventListener?.('change', () => markViewportDirty(4));
+  controls.addEventListener?.('end', () => markViewportDirty(6));
   viewport.controls = controls;
   bindCameraViewControls(controls);
 
@@ -772,6 +799,7 @@ export async function initEngine(backendPref = null) {
   window.addEventListener('orientationchange', scheduleSettledResize);
   window.visualViewport?.addEventListener?.('resize', scheduleSettledResize);
   document.addEventListener('fullscreenchange', scheduleSettledResize);
+  markViewportDirty(6);
 
   return true;
 }
@@ -808,7 +836,9 @@ export async function switchRenderBackend(backendPref = 'auto') {
   };
   nextRenderer.onContextRestored = () => {
     hideFallback();
+    markViewportDirty(4);
   };
+  nextRenderer._onLodReady = () => markViewportDirty(3);
 
   const prevCtrl = viewport.controls;
   const ctrlCam = prevCtrl?.camera || viewport.camera;
@@ -829,6 +859,9 @@ export async function switchRenderBackend(backendPref = 'auto') {
   if (prevCtrl) nextCtrl.copySettingsFrom(prevCtrl);
   nextCtrl.enabled = !(cameraView.activeSceneCam && cameraView.camViewLocked);
   nextCtrl.update();
+  nextCtrl.addEventListener?.('start', () => markViewportDirty(6));
+  nextCtrl.addEventListener?.('change', () => markViewportDirty(4));
+  nextCtrl.addEventListener?.('end', () => markViewportDirty(6));
   viewport.controls = nextCtrl;
   bindCameraViewControls(nextCtrl);
 
@@ -839,5 +872,6 @@ export async function switchRenderBackend(backendPref = 'auto') {
   resizeRenderer();
   syncShadowResolutionUI();
   hideFallback();
+  markViewportDirty(6);
   return nextRenderer;
 }

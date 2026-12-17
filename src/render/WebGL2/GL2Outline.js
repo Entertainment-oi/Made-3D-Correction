@@ -1,6 +1,7 @@
 import { Program } from './GL2Program.js';
 import { buildSource } from '../../shaders/GLSL/prelude.js';
 import { resolveEffectiveSide } from '../rendererHelpers.js';
+import { getLodIndex } from '../interactionLod.js';
 
 const _gpu = new WeakMap();
 
@@ -271,6 +272,22 @@ export class GL2Outline {
       } else {
         res.bindVAO(gg.vao);
         if (mode === 'triangles') {
+          const r = backend.renderer;
+          if (r && r.interacting) {
+            const lod = getLodIndex(mesh.geometry, typeof r._getLodOptions === 'function' ? r._getLodOptions() : null);
+            if (lod) {
+              if (!gg.lodBuf) { gg.lodBuf = gl.createBuffer(); gg.lodData = null; }
+              gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gg.lodBuf);
+              if (gg.lodData !== lod) {
+                gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lod, gl.STATIC_DRAW);
+                gg.lodData = lod;
+              }
+              const lodType = lod instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
+              gl.drawElements(gl.TRIANGLES, lod.length, lodType, 0);
+              gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gg.indexed ? gg.indexBuf : null);
+              continue;
+            }
+          }
           if (gg.indexed) gl.drawElements(gl.TRIANGLES, gg.count, gg.indexType, 0);
           else gl.drawArrays(gl.TRIANGLES, 0, gg.count);
         } else {

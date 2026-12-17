@@ -19,6 +19,7 @@ import {
   runComputeSculptBrushTask,
 } from './GPUBackendHelpers.js';
 import { resolveEffectiveSide } from '../rendererHelpers.js';
+import { padFloatBytes } from './GPUArenas.js';
 
 export class GPUBackend {
   constructor(renderer, gpuCtx, opts = {}) {
@@ -371,15 +372,18 @@ export class GPUBackend {
       return;
     }
 
-    const lod = mode === 'triangles' && !instBuf ? getLodIndex(geo) : null;
+    const lodOpts = typeof r._getLodOptions === 'function' ? r._getLodOptions() : null;
+    const lod = mode === 'triangles' && !instBuf ? getLodIndex(geo, lodOpts) : null;
     if (lod && r.interacting) {
       if (gg.lodData !== lod) {
         gg.lodBuf?.destroy();
-        gg.lodBuf = this.device.createBuffer({ size: lod.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-        this.device.queue.writeBuffer(gg.lodBuf, 0, lod);
+        const padded = padFloatBytes(lod);
+        gg.lodBuf = this.device.createBuffer({ size: padded.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+        this.device.queue.writeBuffer(gg.lodBuf, 0, padded);
         gg.lodData = lod;
+        gg.lodFormat = lod instanceof Uint16Array ? 'uint16' : 'uint32';
       }
-      pass.setIndexBuffer(gg.lodBuf, 'uint32');
+      pass.setIndexBuffer(gg.lodBuf, gg.lodFormat || 'uint32');
       pass.drawIndexed(lod.length, 1);
       if (trackStats) { r.info.calls++; r.info.drawn++; r.info.triangles += lod.length / 3; }
       return;

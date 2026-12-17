@@ -282,7 +282,7 @@ export class SelectionOutline {
       if (ty1 > meshMaxY) meshMaxY = ty1;
     }
 
-    const useBoundaryFilter = validTris > 0;
+    const useBoundaryFilter = validTris > 0 && triCount <= 45000;
     if (useBoundaryFilter) {
       const N = 24;
       this._gridHead.fill(-1);
@@ -731,7 +731,8 @@ export class SelectionOutline {
     const sh = sy1 - sy0;
 
     // Con mallas enormes, el contorno (un dibujado extra) se omite mientras se mueve la cámara.
-    const heavy = (m) => (m.geometry?.attributes?.position?.count || 0) > 200000;
+    const vertLimit = renderer.deviceTier === 'ultra-low' ? 20000 : (renderer.isMobile ? 50000 : 180000);
+    const heavy = (m) => (m.geometry?.attributes?.position?.count || 0) > vertLimit;
     if (renderer.interacting && (actMeshes.some(heavy) || secMeshes.some(heavy))) {
       secMeshes.length = 0;
       actMeshes.length = 0;

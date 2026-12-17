@@ -10,6 +10,7 @@ import {
   flipRowsRgba,
   writeMaterialUniformSlot,
 } from './GPUArenas.js';
+import { downscaleRgbaMip0, downscaleImageSource } from '../rendererHelpers.js';
 
 export { DynamicUniformArena, ShadowTextureGPU };
 
@@ -257,6 +258,7 @@ export class GPUResources {
   }
 
   getSampler(tex) {
+    const r = this.b.renderer;
     const wrapS = tex?.wrapS || 'repeat';
     const wrapT = tex?.wrapT || 'repeat';
     const deferMips = Boolean(tex?._deferMipmaps);
@@ -264,7 +266,8 @@ export class GPUResources {
       ? 'linear'
       : (tex?.minFilter || 'linear-mipmap');
     const magF = tex?.magFilter || 'linear';
-    const aniso = minF === 'linear-mipmap' ? 4 : 1;
+    const lowTier = Boolean(r && (r._quality === 'low' || r.deviceTier === 'ultra-low'));
+    const aniso = (minF === 'linear-mipmap' && !lowTier) ? (r?.isMobile ? 2 : 4) : 1;
     const key = `${wrapS}|${wrapT}|${minF}|${magF}|${aniso}|${deferMips ? 1 : 0}`;
     let s = this._samplers.get(key);
     if (s) return s;
@@ -863,7 +866,7 @@ export class GPUResources {
       t = {
         gpuTex: null, view: null, version: -1, loaded: false, srgb: null, uploading: false,
         _fallbackMip0: null, _fallbackVersion: -1, _fallbackDirty: false,
-        _samp: null, _sampWrapS: null, _sampWrapT: null, _sampMin: null, _sampMag: null, _sampDefer: null, _sampIsMobile: null,
+        _samp: null, _sampWrapS: null, _sampWrapT: null, _sampMin: null, _sampMag: null, _sampDefer: null, _sampIsMobile: null, _sampLowTier: null,
         _res: { view: null, sampler: null },
         onDispose,
       };
@@ -879,6 +882,7 @@ export class GPUResources {
     if (!t.view) return this.getWhiteTexture();
     const defer = Boolean(tex._deferMipmaps);
     const isMob = Boolean(r.isMobile);
+    const lowTier = Boolean(r._quality === 'low' || r.deviceTier === 'ultra-low');
     if (
       !t._samp ||
       t._sampWrapS !== tex.wrapS ||
@@ -886,7 +890,8 @@ export class GPUResources {
       t._sampMin !== tex.minFilter ||
       t._sampMag !== tex.magFilter ||
       t._sampDefer !== defer ||
-      t._sampIsMobile !== isMob
+      t._sampIsMobile !== isMob ||
+      t._sampLowTier !== lowTier
     ) {
       t._samp = this.getSampler(tex);
       t._sampWrapS = tex.wrapS;
@@ -895,6 +900,7 @@ export class GPUResources {
       t._sampMag = tex.magFilter;
       t._sampDefer = defer;
       t._sampIsMobile = isMob;
+      t._sampLowTier = lowTier;
     }
     t._res.view = t.view;
     t._res.sampler = t._samp;
@@ -902,6 +908,8 @@ export class GPUResources {
   }
 
   _uploadTexture(tex, t, srgb) {
+    const r = this.b.renderer;
+    const maxDim = typeof r._getMaxTextureDim === 'function' ? r._getMaxTextureDim() : 0;
     const defaultFmt = srgb ? 'rgba8unorm-srgb' : 'rgba8unorm';
     if (tex.mipmaps && tex.mipmaps.length > 0) {
       if (t._fallbackVersion !== tex.version) {
@@ -934,13 +942,13 @@ export class GPUResources {
       }
 
       const activeMipmaps = t._fallbackMip0 ? [t._fallbackMip0] : tex.mipmaps;
-      const wantMips = !isCompressed && activeMipmaps.length === 1 && tex.minFilter === 'linear-mipmap'
+      const rawWantMips = !isCompressed && activeMipmaps.length === 1 && tex.minFilter === 'linear-mipmap'
         ? (Math.floor(Math.log2(Math.max(w, h))) + 1)
         : activeMipmaps.length;
       const isHalfFloat = !isCompressed &&
         !srgb &&
         !t._fallbackMip0 &&
-        wantMips === activeMipmaps.length &&
+        rawWantMips === activeMipmaps.length &&
         activeMipmaps.every((m) => m.halfData instanceof Uint16Array);
       if (isHalfFloat) fmt = 'rgba16float';
 
@@ -958,7 +966,7 @@ export class GPUResources {
         t.w === w &&
         t.h === h &&
         t.fmt === fmt &&
-        t.wantMips === wantMips
+        t.wantMips === rawWantMips
       ) {
         const mip = activeMipmaps[0];
         const rx = Math.max(0, Math.min(w - 1, dirty.minX | 0));
@@ -974,8 +982,8 @@ export class GPUResources {
           { offset: (ry * w + rx) * 4, bytesPerRow: w * 4, rowsPerImage: rh },
           [rw, rh, 1]
         );
-        if (!tex._deferMipmaps && wantMips > 1) {
-          this._generateMipmaps(t.gpuTex, fmt, w, h, wantMips);
+        if (!tex._deferMipmaps && rawWantMips > 1) {
+          this._generateMipmaps(t.gpuTex, fmt, w, h, rawWantMips);
         }
         t.version = tex.version;
         t._fallbackDirty = false;
@@ -983,16 +991,40 @@ export class GPUResources {
         return;
       }
 
+      let uploadMipmaps = activeMipmaps;
+      let uploadW = w;
+      let uploadH = h;
+      const allowMipDownscale =
+        maxDim >= 64 &&
+        !isCompressed &&
+        !isHalfFloat &&
+        !tex.isEnvironment &&
+        !dirty &&
+        !tex._deferMipmaps &&
+        !tex.userData?.isPaintTexture &&
+        !tex.userData?.noDownscale;
+      if (allowMipDownscale && activeMipmaps[0]?.data && (w > maxDim || h > maxDim)) {
+        const scaled = downscaleRgbaMip0(activeMipmaps[0].data, w, h, maxDim);
+        if (scaled) {
+          uploadMipmaps = [{ width: scaled.width, height: scaled.height, data: scaled.data }];
+          uploadW = scaled.width;
+          uploadH = scaled.height;
+        }
+      }
+      const wantMips = !isCompressed && uploadMipmaps.length === 1 && tex.minFilter === 'linear-mipmap'
+        ? (Math.floor(Math.log2(Math.max(uploadW, uploadH))) + 1)
+        : uploadMipmaps.length;
+
       if (t.gpuTex) t.gpuTex.destroy();
       const usage = (isCompressed || isHalfFloat)
         ? (GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST)
         : (GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT);
 
-      t.gpuTex = this.device.createTexture({ size: [w, h, 1], mipLevelCount: wantMips, format: fmt, usage });
+      t.gpuTex = this.device.createTexture({ size: [uploadW, uploadH, 1], mipLevelCount: wantMips, format: fmt, usage });
 
       const blockBytes = (fmt.startsWith('bc1') || fmt.startsWith('etc2-rgb')) ? 8 : 16;
-      for (let level = 0; level < activeMipmaps.length; level++) {
-        const mip = activeMipmaps[level];
+      for (let level = 0; level < uploadMipmaps.length; level++) {
+        const mip = uploadMipmaps[level];
         if (isCompressed) {
           const bw = Math.max(1, Math.ceil(mip.width / 4));
           const bh = Math.max(1, Math.ceil(mip.height / 4));
@@ -1020,11 +1052,11 @@ export class GPUResources {
           );
         }
       }
-      if (wantMips > activeMipmaps.length && !isCompressed && !tex._deferMipmaps) {
-        this._generateMipmaps(t.gpuTex, fmt, w, h, wantMips);
+      if (wantMips > uploadMipmaps.length && !isCompressed && !tex._deferMipmaps) {
+        this._generateMipmaps(t.gpuTex, fmt, uploadW, uploadH, wantMips);
       }
       t.view = t.gpuTex.createView();
-      t.w = w; t.h = h; t.fmt = fmt; t.wantMips = wantMips;
+      t.w = uploadW; t.h = uploadH; t.fmt = fmt; t.wantMips = wantMips;
       t.version = tex.version; t.loaded = true; t.srgb = srgb; t._fallbackDirty = false;
       tex._dirtyRect = null;
       this._invalidateGroup2Cache();
@@ -1035,24 +1067,41 @@ export class GPUResources {
     if (!img) return;
     const w = img.naturalWidth || img.videoWidth || img.width || 1;
     const h = img.naturalHeight || img.videoHeight || img.height || 1;
-    const wantMips = tex.minFilter === 'linear-mipmap' ? (Math.floor(Math.log2(Math.max(w, h))) + 1) : 1;
+    const allowImgDownscale =
+      maxDim >= 64 &&
+      !tex.isEnvironment &&
+      !tex._dirtyRect &&
+      !tex._deferMipmaps &&
+      !tex.userData?.isPaintTexture &&
+      !tex.userData?.noDownscale;
+    const needsResize = allowImgDownscale && (w > maxDim || h > maxDim);
+    let upW = w;
+    let upH = h;
+    if (needsResize) {
+      const s = maxDim / Math.max(w, h);
+      upW = Math.max(1, Math.round(w * s));
+      upH = Math.max(1, Math.round(h * s));
+    }
+    const wantMips = tex.minFilter === 'linear-mipmap' ? (Math.floor(Math.log2(Math.max(upW, upH))) + 1) : 1;
 
-    const uploadSource = (src, ownedBitmap) => {
+    const uploadSource = (src, ownedBitmap, sw = upW, sh = upH) => {
+      const mips = tex.minFilter === 'linear-mipmap' ? (Math.floor(Math.log2(Math.max(sw, sh))) + 1) : 1;
       if (t.gpuTex) t.gpuTex.destroy();
       t.gpuTex = this.device.createTexture({
-        size: [w, h, 1],
-        mipLevelCount: wantMips,
+        size: [sw, sh, 1],
+        mipLevelCount: mips,
         format: defaultFmt,
         usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
       });
       this.device.queue.copyExternalImageToTexture(
         { source: src, flipY: ownedBitmap ? false : Boolean(tex.flipY) },
         { texture: t.gpuTex, premultipliedAlpha: false },
-        [w, h, 1]
+        [sw, sh, 1]
       );
       if (ownedBitmap && ownedBitmap.close) ownedBitmap.close();
-      if (wantMips > 1) this._generateMipmaps(t.gpuTex, defaultFmt, w, h, wantMips);
+      if (mips > 1) this._generateMipmaps(t.gpuTex, defaultFmt, sw, sh, mips);
       t.view = t.gpuTex.createView();
+      t.w = sw; t.h = sh; t.wantMips = mips;
       t.version = tex.version; t.loaded = true; t.srgb = srgb;
       t.uploading = false;
       this._invalidateGroup2Cache();
@@ -1060,7 +1109,14 @@ export class GPUResources {
 
     if (typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement
         || typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) {
-      uploadSource(img, null);
+      if (needsResize) {
+        const scaled = downscaleImageSource(img, w, h, maxDim);
+        if (scaled) {
+          uploadSource(scaled.canvas || scaled.source, null, scaled.width, scaled.height);
+          return;
+        }
+      }
+      uploadSource(img, null, w, h);
     } else if (typeof createImageBitmap === 'function') {
       t.uploading = true;
       const targetVer = tex.version;
@@ -1071,31 +1127,39 @@ export class GPUResources {
           t.uploading = false;
           return;
         }
-        uploadSource(bmp, bmp);
+        uploadSource(bmp, bmp, bmp?.width || upW, bmp?.height || upH);
       };
       const handleFallbackCanvas = () => {
         t.uploading = false;
         if (this.b._lost || this._tex.get(tex) !== t || tex.version !== targetVer) return;
         if (typeof document !== 'undefined') {
           const cv = document.createElement('canvas');
-          cv.width = w; cv.height = h;
+          cv.width = upW; cv.height = upH;
           const cx = cv.getContext('2d');
-          if (cx) { cx.drawImage(img, 0, 0, w, h); uploadSource(cv, null); }
+          if (cx) { cx.drawImage(img, 0, 0, upW, upH); uploadSource(cv, null, upW, upH); }
         }
       };
-      const p = createImageBitmap(img, {
+      const bmpOpts = {
         imageOrientation: orientation,
         premultiplyAlpha: 'none',
         colorSpaceConversion: 'none',
-      })
+      };
+      if (needsResize) {
+        bmpOpts.resizeWidth = upW;
+        bmpOpts.resizeHeight = upH;
+        bmpOpts.resizeQuality = 'medium';
+      }
+      const p = createImageBitmap(img, bmpOpts)
         .then(handleBmp)
-        .catch(() => createImageBitmap(img, { imageOrientation: orientation }).then(handleBmp).catch(handleFallbackCanvas));
+        .catch(() => createImageBitmap(img, needsResize
+          ? { imageOrientation: orientation, resizeWidth: upW, resizeHeight: upH }
+          : { imageOrientation: orientation }).then(handleBmp).catch(handleFallbackCanvas));
       this._trackPendingUpload(p);
     } else if (typeof document !== 'undefined') {
       const cv = document.createElement('canvas');
-      cv.width = w; cv.height = h;
+      cv.width = upW; cv.height = upH;
       const cx = cv.getContext('2d');
-      if (cx) { cx.drawImage(img, 0, 0, w, h); uploadSource(cv, null); }
+      if (cx) { cx.drawImage(img, 0, 0, upW, upH); uploadSource(cv, null, upW, upH); }
     }
   }
 
