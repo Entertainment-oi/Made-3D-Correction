@@ -349,6 +349,35 @@ export class HistoryManager extends EventEmitter {
       }
     };
     for (const cmd of droppedCmds) disposeCmd(cmd);
+    this._disposeOrphanedTextures(droppedCmds);
+  }
+
+  // Libera de la GPU las texturas de objetos borrados que ya no se pueden recuperar.
+  // Si alguna volviera a usarse, el motor la sube de nuevo.
+  _disposeOrphanedTextures(droppedCmds) {
+    const collect = (cmd, out) => {
+      if (!cmd) return;
+      if (cmd.type === 'batch' && Array.isArray(cmd.commands)) {
+        for (const sub of cmd.commands) collect(sub, out);
+        return;
+      }
+      const roots = [cmd.obj, ...(cmd.removals || []).map((r) => r?.obj)];
+      for (const root of roots) {
+        root?.traverse?.((n) => {
+          for (const m of [].concat(n?.material || [])) {
+            for (const v of Object.values(m)) if (v?.isTexture) out.add(v);
+          }
+        });
+      }
+    };
+    const dropped = new Set();
+    for (const c of droppedCmds) collect(c, dropped);
+    if (!dropped.size) return;
+    const used = new Set();
+    for (const c of this.undoStack) collect(c, used);
+    for (const c of this.redoStack) collect(c, used);
+    collect({ obj: this.getScene() }, used);
+    for (const t of dropped) if (!used.has(t)) t.dispose?.();
   }
 
   _enforceBudget() {

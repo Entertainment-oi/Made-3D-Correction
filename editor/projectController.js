@@ -65,6 +65,7 @@ export const projectState = {
   dirty: false,
   cameraDirty: false,
   saving: false,
+  loadFailed: false, // si un proyecto no cargó, no se escribe encima
   savePromise: null,
   saveTimer: 0,
   idleHandle: 0,
@@ -134,6 +135,10 @@ export async function saveCurrentProject({
 } = {}) {
   if (viewport.isLayoutEditor || getLayoutEditorMode()) return null;
   if (!viewport.scene || !viewport.renderer) return null;
+  if (projectState.loadFailed && !asNew) {
+    if (!silent) setStatus('Este proyecto no cargó bien: no se guarda encima. Reinicia Made o usa "Guardar como".', true);
+    return null;
+  }
   if (projectState.saving && projectState.savePromise) {
     await projectState.savePromise;
     if (!asNew && !customName && !projectState.dirty && !projectState.cameraDirty) {
@@ -204,6 +209,7 @@ export async function saveCurrentProject({
       }
 
       projectState.currentProject = saved;
+      projectState.loadFailed = false;
       projectState.dirty = false;
       projectState.cameraDirty = false;
       setActiveProjectId(saved.id);
@@ -248,10 +254,15 @@ export async function initStudioProject({ preload = false } = {}) {
   }
 
   let loaded = null;
+  projectState.loadFailed = false;
   if (!isNewFlag) {
     const lookupId = targetId || getActiveProjectId();
     if (lookupId) {
-      loaded = await getProject(lookupId).catch(() => null);
+      loaded = await getProject(lookupId).catch((err) => {
+        console.error('[projectController] No se pudo leer el proyecto:', err);
+        projectState.loadFailed = true;
+        return null;
+      });
     }
   }
 
@@ -282,6 +293,7 @@ export async function initStudioProject({ preload = false } = {}) {
         });
       } catch (restoreErr) {
         console.error('[projectController] Error restaurando proyecto guardado:', restoreErr);
+        projectState.loadFailed = true;
         initDefaultScene();
         if (!preload) {
           setStatus('No se pudo restaurar la escena completa; se cargó una escena segura.', true);
@@ -307,7 +319,9 @@ export async function initStudioProject({ preload = false } = {}) {
     }
   } else {
     initDefaultScene();
-    if (!preload) {
+    if (projectState.loadFailed) {
+      setStatus('No se pudo leer tu proyecto. No se ha borrado: cierra Made y vuelve a abrirla.', true);
+    } else if (!preload) {
       try {
         const created = await saveCurrentProject({ silent: true, asNew: true, fast: true });
         if (created) {

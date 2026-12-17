@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v42';
+const CACHE_NAME = 'made3d-studio-static-v43';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -257,6 +257,23 @@ const CORE_PRECACHE_ASSETS = [
   './src/render/RenderTarget.js',
   './src/render/Renderer.js',
   './src/render/interactionLod.js',
+  './editor/ui/inspector/shapeKeys.js',
+  './editor/ui/lazyPanels.js',
+  './editor/ui/shadingBar.js',
+  './editor/ui/typingPreview.js',
+  './editor/ui/templates/animationModeTemplate.js',
+  './editor/ui/templates/editModeTemplate.js',
+  './editor/ui/templates/exportModalTemplate.js',
+  './editor/ui/templates/mediaModalTemplate.js',
+  './editor/ui/templates/paintModeTemplate.js',
+  './editor/ui/templates/renderPreviewModalTemplate.js',
+  './editor/ui/templates/rigModeTemplate.js',
+  './editor/ui/templates/saveMyThingModalTemplate.js',
+  './editor/ui/templates/sculptModeTemplate.js',
+  './editor/ui/templates/shaderEditorTemplate.js',
+  './editor/ui/templates/uvEditorTemplate.js',
+  './wasm/made-optimize/js/made_optimize.js',
+  './wasm/made-texture/js/made_texture.js',
   './src/render/VideoMuxer.js',
   './src/render/VideoRecorder.js',
   './src/render/WebGL2/GL2Backend.js',
@@ -529,6 +546,21 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+
+  // Letras de Google: se guardan la primera vez y después funcionan sin internet.
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    event.respondWith(
+      (async () => {
+        const fonts = await caches.open('made3d-fonts-v1');
+        const hit = await fonts.match(request.url);
+        if (hit) return hit;
+        const res = await fetch(request.url, { mode: 'cors', credentials: 'omit' });
+        if (res.ok) await fonts.put(request.url, res.clone());
+        return res;
+      })()
+    );
+    return;
+  }
 
   if (
     url.origin === self.location.origin &&

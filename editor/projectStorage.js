@@ -9,7 +9,7 @@ const STORE_NAME = 'projects';
 const ACTIVE_PROJECT_KEY = 'made3d_active_project_id';
 
 const IDB_OPEN_TIMEOUT_MS = 4000;
-const IDB_TX_TIMEOUT_MS = 4000;
+const IDB_TX_TIMEOUT_MS = 30000; // los proyectos pesados tardan
 
 let _dbPromise = null;
 
@@ -255,6 +255,16 @@ export async function getProject(id) {
   });
 }
 
+let _persistAsked = false;
+// Pide al navegador que no borre los proyectos cuando le falte espacio.
+function requestPersistentStorage() {
+  if (_persistAsked) return;
+  _persistAsked = true;
+  try {
+    globalThis.navigator?.storage?.persist?.()?.catch?.(() => {});
+  } catch (_) {}
+}
+
 export async function saveProject(
   record,
   { requestFolderPermission = false, skipDeviceSync = false, awaitDeviceSync = false } = {}
@@ -276,16 +286,18 @@ export async function saveProject(
     sizeBytes: 0,
   };
   clean.sizeBytes = estimateProjectBytes(clean);
+  requestPersistentStorage();
 
   const saved = await runIdbTransaction(
     'readwrite',
     'No se pudo guardar el proyecto.',
-    (store, _tx, finishOk, finishErr) => {
+    (store, tx, finishOk, finishErr) => {
       const req = store.put(clean);
-      req.onsuccess = () => finishOk(clean);
+      // Solo está guardado de verdad cuando la transacción termina.
+      tx.oncomplete = () => finishOk(clean);
       req.onerror = () => finishErr(req.error || new Error('No se pudo guardar el proyecto.'));
     },
-    8000
+    60000
   );
 
   if (!skipDeviceSync) {
