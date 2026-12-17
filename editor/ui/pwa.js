@@ -651,19 +651,30 @@ function bindAndroidImmersiveFullscreen() {
   };
   // Con la barra fija la ventana mide menos que la pantalla: en cuanto el dedo se levanta
   // (gesto válido para el navegador) se fuerza volver a ocultar la barra.
-  const forceHideBarOnTouchEnd = () => {
-    if (_isIOS || document.visibilityState !== 'visible') return;
-    if (readDisplayModePreference() !== 'fullscreen' || isFileImportOrPickerActive()) return;
+  let _gateCount = 0;
+  const setGate = (m) => {
+    try { (window.top || window).__m3dGate = `${m} n${_gateCount}`; } catch (_) {}
+  };
+  const forceHideBarOnTouchEnd = (e) => {
+    _gateCount += 1;
+    const ev = (e && e.type) || '?';
+    if (_isIOS) return setGate(ev + ' ios');
+    if (document.visibilityState !== 'visible') return setGate(ev + ' hidden');
+    const pref = readDisplayModePreference();
+    if (pref !== 'fullscreen') return setGate(ev + ' pref=' + pref);
+    if (isFileImportOrPickerActive()) return setGate(ev + ' picker');
     const activeWin = getShellHostWindow(window) || window;
-    if (isNativeDisplayFullscreen(activeWin)) return;
+    if (isNativeDisplayFullscreen(activeWin)) return setGate(ev + ' nativeFs=true');
     const now = Date.now();
-    if (now - _lastBarRestoreAt < 500) return;
+    if (now - _lastBarRestoreAt < 500) return setGate(ev + ' throttled');
     _lastBarRestoreAt = now;
     _userExitedFullscreenThisSession = false;
+    setGate(ev + ' CALL');
     void requestImmersiveFullscreen({ force: true });
   };
-  window.addEventListener('touchend', forceHideBarOnTouchEnd, { passive: true, capture: true });
-  window.addEventListener('pointerup', forceHideBarOnTouchEnd, { passive: true, capture: true });
+  for (const n of ['touchstart', 'touchend', 'touchcancel', 'pointerup', 'pointercancel', 'click']) {
+    window.addEventListener(n, forceHideBarOnTouchEnd, { passive: true, capture: true });
+  }
   window.addEventListener('resize', restoreImmersiveIfBarStuck);
   window.visualViewport?.addEventListener?.('resize', restoreImmersiveIfBarStuck);
 
