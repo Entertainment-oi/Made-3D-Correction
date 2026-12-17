@@ -777,6 +777,8 @@ export class Renderer {
     if (this._skyOn && typeof this.backend.drawSky === 'function') {
       this.backend.drawSky();
     }
+    // La sombra se calcula siempre con la malla completa; solo el pase principal usa la ligera.
+    this.interacting = Boolean(opts.interacting);
     this._opaque.sort(cmpOpaque);
     this._transparent.sort(cmpTransparent);
     for (let i = 0; i < this._opaque.length; i++) this.backend.drawItem(this._opaque[i]);

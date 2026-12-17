@@ -655,6 +655,7 @@ export class GL2Resources {
     if (gg.onDispose) g.off('dispose', gg.onDispose);
     for (const k in gg.buffers) gl.deleteBuffer(gg.buffers[k].buf);
     if (gg.indexBuf) gl.deleteBuffer(gg.indexBuf);
+    if (gg.lodBuf) gl.deleteBuffer(gg.lodBuf);
     gl.deleteVertexArray(gg.vao);
     if (gg.wire) { gl.deleteBuffer(gg.wire.buf); gl.deleteVertexArray(gg.wire.vao); }
     if (this._vao === gg.vao) this._vao = null;

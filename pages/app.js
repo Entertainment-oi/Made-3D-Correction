@@ -313,6 +313,24 @@ scheduler.register('videoRecorder', (dt, ctx) => {
 
 let _lastShadowSceneSig = '';
 
+const _lastCamState = new Float64Array(32);
+let _camMovedAt = -Infinity;
+
+// Verdadero mientras la cámara se mueve (y 180 ms después).
+function isCameraMoving(cam) {
+  const v = cam.matrixWorld.elements;
+  const p = cam.projectionMatrix.elements;
+  let moved = false;
+  for (let i = 0; i < 16; i++) {
+    if (Math.abs(_lastCamState[i] - v[i]) > 1e-5 || Math.abs(_lastCamState[16 + i] - p[i]) > 1e-5) moved = true;
+    _lastCamState[i] = v[i];
+    _lastCamState[16 + i] = p[i];
+  }
+  const now = performance.now();
+  if (moved) _camMovedAt = now;
+  return now - _camMovedAt < 180;
+}
+
 function getShadowSceneSignature() {
   const dir = lighting.dirLight;
   const r = viewport.renderer;
@@ -396,6 +414,7 @@ scheduler.register('render', (_dt, ctx) => {
       shadingMode: viewport.shadingMode || 'rendered',
       reuseShadowMap: Boolean(ctx.didCaptureFrame || reuseDuringPaint || canReuseShadow),
       skipAdapt: isInteractiveStroke,
+      interacting: isCameraMoving(ctx.activeViewportCam),
     });
   }
 });

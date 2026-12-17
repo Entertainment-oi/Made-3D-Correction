@@ -746,6 +746,7 @@ export class GPUResources {
     if (gg.onDispose) g.off('dispose', gg.onDispose);
     for (const k in gg.buffers) gg.buffers[k].buf.destroy();
     if (gg.indexBuf) gg.indexBuf.destroy();
+    if (gg.lodBuf) gg.lodBuf.destroy();
     if (gg.wire && gg.wire.buf) gg.wire.buf.destroy();
     if (gg.loopWire && gg.loopWire.buf) gg.loopWire.buf.destroy();
     this._geo.delete(g);

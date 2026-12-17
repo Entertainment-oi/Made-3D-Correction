@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v40';
+const CACHE_NAME = 'made3d-studio-static-v41';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -256,6 +256,7 @@ const CORE_PRECACHE_ASSETS = [
   './src/render/Frustum.js',
   './src/render/RenderTarget.js',
   './src/render/Renderer.js',
+  './src/render/interactionLod.js',
   './src/render/VideoMuxer.js',
   './src/render/VideoRecorder.js',
   './src/render/WebGL2/GL2Backend.js',

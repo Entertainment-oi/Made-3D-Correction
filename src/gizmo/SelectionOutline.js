@@ -730,6 +730,14 @@ export class SelectionOutline {
     const sw = sx1 - sx0;
     const sh = sy1 - sy0;
 
+    // Con mallas enormes, el contorno (un dibujado extra) se omite mientras se mueve la cámara.
+    const heavy = (m) => (m.geometry?.attributes?.position?.count || 0) > 200000;
+    if (renderer.interacting && (actMeshes.some(heavy) || secMeshes.some(heavy))) {
+      secMeshes.length = 0;
+      actMeshes.length = 0;
+      return;
+    }
+
     renderer.renderOutline({
       camera,
       secMeshes,

@@ -1,3 +1,4 @@
+import { getLodIndex } from '../interactionLod.js';
 import {
   createGPUContext,
   GPUPipelineCache,
@@ -367,6 +368,20 @@ export class GPUBackend {
           r.info.lines += (lw.count / 2) * instCount;
         }
       }
+      return;
+    }
+
+    const lod = mode === 'triangles' && !instBuf ? getLodIndex(geo) : null;
+    if (lod && r.interacting) {
+      if (gg.lodData !== lod) {
+        gg.lodBuf?.destroy();
+        gg.lodBuf = this.device.createBuffer({ size: lod.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+        this.device.queue.writeBuffer(gg.lodBuf, 0, lod);
+        gg.lodData = lod;
+      }
+      pass.setIndexBuffer(gg.lodBuf, 'uint32');
+      pass.drawIndexed(lod.length, 1);
+      if (trackStats) { r.info.calls++; r.info.drawn++; r.info.triangles += lod.length / 3; }
       return;
     }
 

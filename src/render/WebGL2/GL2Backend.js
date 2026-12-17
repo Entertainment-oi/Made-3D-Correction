@@ -1,3 +1,4 @@
+import { getLodIndex } from '../interactionLod.js';
 import { Program, setUniform } from './GL2Program.js';
 import { LOC, GL2Resources } from './GL2Resources.js';
 import { GL2Outline } from './GL2Outline.js';
@@ -825,6 +826,22 @@ export class GL2Backend {
     }
     res.bindVAO(gg.vao);
     if (mode === 'triangles') {
+      // Se pide siempre (así se prepara en reposo), se usa solo en movimiento.
+      const lod = getLodIndex(mesh.geometry);
+      if (lod && r.interacting) {
+        if (!gg.lodBuf) { gg.lodBuf = gl.createBuffer(); gg.lodData = null; }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gg.lodBuf);
+        if (gg.lodData !== lod) {
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lod, gl.STATIC_DRAW);
+          gg.lodData = lod;
+        }
+        gl.drawElements(gl.TRIANGLES, lod.length, gl.UNSIGNED_INT, 0);
+        // El índice es estado del VAO: se restaura el original.
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gg.indexed ? gg.indexBuf : null);
+        r.info.triangles += lod.length / 3;
+        r.info.calls++; r.info.drawn++;
+        return;
+      }
       if (gg.indexed) gl.drawElements(gl.TRIANGLES, gg.count, gg.indexType, 0);
       else gl.drawArrays(gl.TRIANGLES, 0, gg.count);
       r.info.triangles += gg.count / 3;
