@@ -829,9 +829,13 @@ html.is-mobile-landscape-90 .mything-card {
 
 @media (max-height: 540px) and (pointer: coarse) and (orientation: landscape) {
   html:not(.is-mobile-landscape-90),
-  html.is-mobile-phone:not(.is-mobile-landscape-90) {
-    --safe-top: env(safe-area-inset-top, 0px);
-    --safe-bar-top: env(safe-area-inset-top, 0px);
+  html.is-mobile-phone:not(.is-mobile-landscape-90),
+  html.is-display-fullscreen:not(.is-mobile-landscape-90),
+  html.is-mobile-phone.is-rounded-corners:not(.is-mobile-landscape-90),
+  html.is-mobile-phone.is-display-fullscreen:not(.is-mobile-landscape-90):not(.is-square-corners),
+  html.is-mobile-phone.is-display-fullscreen.is-rounded-corners:not(.is-mobile-landscape-90) {
+    --safe-top: 0px;
+    --safe-bar-top: 0px;
     --topbar-h: 34px;
   }
 

@@ -481,3 +481,96 @@ test('typingPreview transfiere foco de inputs numéricos (#gizmo-val-x) sobre el
     cleanup();
   }
 });
+
+test('typingPreview en iframe hijo (#m3d-shell-frame) lee y escucha el visualViewport del host para subir encima del teclado', async () => {
+  const { initTypingPreview } = await import('../editor/ui/typingPreview.js');
+  // Simular iframe hijo cuyo propio visualViewport queda fijo en 390px mientras el host encoge a 190px
+  const { doc, win, makeEl } = createTypingPreviewDomHarness({
+    innerW: 844,
+    innerH: 390,
+    vvH: 390,
+    vvTop: 0,
+  });
+
+  const hostVvListeners = new Map();
+  const hostWinListeners = new Map();
+  const hostVv = {
+    width: 844,
+    height: 390,
+    offsetTop: 0,
+    offsetLeft: 0,
+    addEventListener(t, fn) {
+      if (!hostVvListeners.has(t)) hostVvListeners.set(t, []);
+      hostVvListeners.get(t).push(fn);
+    },
+    removeEventListener(t, fn) {
+      const arr = hostVvListeners.get(t);
+      if (arr) {
+        const i = arr.indexOf(fn);
+        if (i >= 0) arr.splice(i, 1);
+      }
+    },
+    dispatchEvent(ev) {
+      for (const fn of [...(hostVvListeners.get(ev.type) || [])]) fn(ev);
+    },
+  };
+  const hostWin = {
+    innerWidth: 844,
+    innerHeight: 390,
+    visualViewport: hostVv,
+    document: { documentElement: { clientWidth: 844, clientHeight: 390 } },
+    navigator: win.navigator,
+    screen: win.screen,
+    matchMedia: win.matchMedia,
+    addEventListener(t, fn) {
+      if (!hostWinListeners.has(t)) hostWinListeners.set(t, []);
+      hostWinListeners.get(t).push(fn);
+    },
+    removeEventListener(t, fn) {
+      const arr = hostWinListeners.get(t);
+      if (arr) {
+        const i = arr.indexOf(fn);
+        if (i >= 0) arr.splice(i, 1);
+      }
+    },
+  };
+  hostWin.parent = hostWin;
+  win.parent = hostWin;
+  win.frameElement = {
+    clientLeft: 0,
+    clientTop: 0,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 844, height: 390, bottom: 390 }),
+  };
+
+  const cleanup = initTypingPreview(doc, win);
+  try {
+    const xyzX = makeEl('input');
+    xyzX.id = 'gizmo-val-x';
+    xyzX.type = 'number';
+    xyzX.value = '0.00';
+    doc.body.appendChild(xyzX);
+
+    // Focus inicial antes de abrir teclado
+    xyzX.focus();
+    const previewRoot = doc.getElementById('m3d-typing-preview');
+    assert.equal(previewRoot.hidden, false);
+    assert.equal(previewRoot.style.getPropertyValue('--m3d-tp-bottom'), '8px');
+
+    // El teclado se abre en la ventana host (topWin) -> hostVv.height baja a 190 mientras win.vv.height sigue en 390
+    hostVv.height = 190;
+    hostVv.dispatchEvent({ type: 'resize' });
+    assert.equal(previewRoot.style.getPropertyValue('--m3d-tp-bottom'), '206px');
+
+    // También si el navegador hace pan vertical (offsetTop > 0)
+    hostVv.offsetTop = 80;
+    hostVv.dispatchEvent({ type: 'scroll' });
+    assert.equal(previewRoot.style.getPropertyValue('--m3d-tp-bottom'), '126px');
+  } finally {
+    cleanup();
+  }
+
+  assert.equal((hostVvListeners.get('resize') || []).length, 0);
+  assert.equal((hostVvListeners.get('scroll') || []).length, 0);
+  assert.equal((hostWinListeners.get('resize') || []).length, 0);
+});
+

@@ -163,7 +163,15 @@
                         if (inAnim && lck && lck.width >= 100 && lck.height >= 100) {
                           var aDw = lck.width - eW, aDh = lck.height - eH;
                           var aDip = eBucket === 'portrait' ? (aDw >= 0 && aDh >= 0 && aDh <= 180 && aDw <= 96) : (aDw >= 0 && aDh >= 0 && aDw <= 180 && aDh <= 96);
-                          if ((aDw > 0 || aDh > 0) && aDip) {
+                          var aPeek = aDw >= 0 && aDh >= 0 && aDw <= 72 && aDh <= 72;
+                          if ((aDw > 0 || aDh > 0) && ((inAnim && aDip) || aPeek)) {
+                            eW = lck.width;
+                            eH = lck.height;
+                            usedLocked = true;
+                          }
+                        } else if (lck && lck.width >= 100 && lck.height >= 100) {
+                          var pDw = lck.width - eW, pDh = lck.height - eH;
+                          if ((pDw > 0 || pDh > 0) && pDw >= 0 && pDh >= 0 && pDw <= 72 && pDh <= 72) {
                             eW = lck.width;
                             eH = lck.height;
                             usedLocked = true;
@@ -223,6 +231,7 @@
                 var safeEdges = ['top', 'right', 'bottom', 'left'];
                 for (var ei = 0; ei < safeEdges.length; ei++) {
                   var edge = safeEdges[ei];
+                  if (safeBucket === 'landscape' && edge === 'top') continue;
                   var evalPx = Number(bInsets[edge]);
                   if (isFinite(evalPx) && evalPx > 0 && evalPx <= 120) {
                     doc.style.setProperty('--safe-env-' + edge, 'max(env(safe-area-inset-' + edge + ', 0px), ' + Math.round(evalPx) + 'px)');

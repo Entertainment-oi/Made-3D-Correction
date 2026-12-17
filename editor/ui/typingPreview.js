@@ -142,8 +142,48 @@ function getFieldLabel(el, doc, isEn) {
   return isEn ? 'Field' : 'Campo';
 }
 
+function getSameOriginWindowChain(win) {
+  const chain = [];
+  const seen = new Set();
+  let cur = win;
+  while (cur && !seen.has(cur)) {
+    seen.add(cur);
+    chain.push(cur);
+    try {
+      const parent = cur.parent;
+      if (!parent || parent === cur) break;
+      void parent.document;
+      cur = parent;
+    } catch (_) {
+      break;
+    }
+  }
+  return chain;
+}
+
+function getFrameOffsetInTop(chain) {
+  let offsetLeft = 0;
+  let offsetTop = 0;
+  for (let i = 0; i < chain.length - 1; i++) {
+    const frameEl = chain[i]?.frameElement;
+    if (frameEl && typeof frameEl.getBoundingClientRect === 'function') {
+      try {
+        const rect = frameEl.getBoundingClientRect();
+        if (rect && Number.isFinite(rect.left) && Number.isFinite(rect.top)) {
+          offsetLeft += rect.left + (Number(frameEl.clientLeft) || 0);
+          offsetTop += rect.top + (Number(frameEl.clientTop) || 0);
+        }
+      } catch (_) {}
+    }
+  }
+  return { offsetLeft, offsetTop };
+}
+
 function getViewportMetrics(doc, win) {
-  const vv = win?.visualViewport || null;
+  const chain = getSameOriginWindowChain(win);
+  const topWin = chain[chain.length - 1] || win;
+  const { offsetLeft: frameOffsetLeft, offsetTop: frameOffsetTop } = getFrameOffsetInTop(chain);
+
   const root = doc?.documentElement || null;
   const cl = root?.classList || null;
   const isRotated90 = Boolean(cl?.contains?.('is-mobile-landscape-90'));
@@ -151,24 +191,41 @@ function getViewportMetrics(doc, win) {
 
   const innerW = Number(win?.innerWidth || root?.clientWidth || 0);
   const innerH = Number(win?.innerHeight || root?.clientHeight || 0);
+  const clientW = Number(root?.clientWidth || innerW || 0);
   const clientH = Number(root?.clientHeight || innerH || 0);
-  const vvW = Number(vv?.width || innerW);
-  const vvH = Number(vv?.height || innerH);
+
+  const topDocEl = topWin?.document?.documentElement || null;
+  const topInnerW = Number(topWin?.innerWidth || topDocEl?.clientWidth || innerW);
+  const topInnerH = Number(topWin?.innerHeight || topDocEl?.clientHeight || innerH);
+
+  const vv = topWin?.visualViewport || win?.visualViewport || null;
+  const vvW = Number(vv?.width || topInnerW);
+  const vvH = Number(vv?.height || topInnerH);
   const vvTop = Number(vv?.offsetTop || 0);
   const vvLeft = Number(vv?.offsetLeft || 0);
-  const vkRectH = Number(win?.navigator?.virtualKeyboard?.boundingRect?.height || 0);
-  const screenW = Number(win?.screen?.width || 0);
-  const screenH = Number(win?.screen?.height || 0);
-  const keyboardInset = Math.max(0, innerH - vvH, vkRectH);
+  const vkRectH = Number(
+    topWin?.navigator?.virtualKeyboard?.boundingRect?.height ||
+      win?.navigator?.virtualKeyboard?.boundingRect?.height ||
+      0
+  );
+  const screenW = Number(topWin?.screen?.width || win?.screen?.width || 0);
+  const screenH = Number(topWin?.screen?.height || win?.screen?.height || 0);
+  const keyboardInset = Math.max(0, topInnerH - vvH, innerH - vvH, vkRectH);
 
   let isHorizontal = isRotated90 || hasHorizontalClass;
   if (!isHorizontal) {
-    if (innerW > 0 && innerH > 0 && innerW > innerH) {
+    if ((innerW > 0 && innerH > 0 && innerW > innerH) || (topInnerW > 0 && topInnerH > 0 && topInnerW > topInnerH)) {
       isHorizontal = true;
     } else if (vvW > 0 && vvH > 0 && vvW > vvH) {
       isHorizontal = true;
     } else if (keyboardInset > 80 && screenW > 0 && screenH > 0) {
-      const angle = Number(win?.screen?.orientation?.angle ?? win?.orientation ?? 0);
+      const angle = Number(
+        topWin?.screen?.orientation?.angle ??
+          win?.screen?.orientation?.angle ??
+          topWin?.orientation ??
+          win?.orientation ??
+          0
+      );
       if (Math.abs(angle) === 90 || Math.abs(angle) === 270) {
         isHorizontal = true;
       }
@@ -177,12 +234,12 @@ function getViewportMetrics(doc, win) {
 
   let hasCoarsePointer = false;
   try {
-    hasCoarsePointer = Boolean(win?.matchMedia?.('(pointer: coarse)')?.matches);
+    hasCoarsePointer = Boolean((topWin || win)?.matchMedia?.('(pointer: coarse)')?.matches);
   } catch (_) {}
 
   const isPhone = (() => {
     try {
-      return isMobilePhoneDevice({ window: win, navigator: win?.navigator });
+      return isMobilePhoneDevice({ window: topWin || win, navigator: (topWin || win)?.navigator });
     } catch (_) {
       return false;
     }
@@ -193,7 +250,12 @@ function getViewportMetrics(doc, win) {
     isHorizontal,
     innerW,
     innerH,
+    clientW,
     clientH,
+    topInnerW,
+    topInnerH,
+    frameOffsetLeft,
+    frameOffsetTop,
     vvW,
     vvH,
     vvTop,
@@ -750,30 +812,23 @@ export function initTypingPreview(
   let delHoldDelayTimer = 0;
   let delHoldRepeatTimer = 0;
   let delRepeatCount = 0;
-  let settleTimerA = 0;
-  let settleTimerB = 0;
+  let settleTimers = [];
 
   const clearSettleTimers = () => {
-    if (settleTimerA) {
-      clearTimeout(settleTimerA);
-      settleTimerA = 0;
-    }
-    if (settleTimerB) {
-      clearTimeout(settleTimerB);
-      settleTimerB = 0;
+    while (settleTimers.length) {
+      clearTimeout(settleTimers.pop());
     }
   };
 
   const scheduleKeyboardSettle = () => {
     clearSettleTimers();
-    settleTimerA = setTimeout(() => {
-      settleTimerA = 0;
-      if (activeEl) render();
-    }, 120);
-    settleTimerB = setTimeout(() => {
-      settleTimerB = 0;
-      if (activeEl) render();
-    }, 300);
+    for (const ms of [50, 160, 320, 550]) {
+      const tid = setTimeout(() => {
+        settleTimers = settleTimers.filter((id) => id !== tid);
+        if (activeEl) render();
+      }, ms);
+      settleTimers.push(tid);
+    }
   };
 
   const stopDeleteHold = () => {
@@ -836,29 +891,35 @@ export function initTypingPreview(
       return;
     }
 
-    const w = Math.max(240, Math.round(metrics.vvW || metrics.innerW || 640));
     let fixedBottom = 0;
+    let fixedWidth = 0;
     if (typeof fixedProbe.getBoundingClientRect === 'function') {
       try {
         const probeRect = fixedProbe.getBoundingClientRect();
         if (probeRect && Number.isFinite(probeRect.bottom) && probeRect.bottom >= 80) {
           fixedBottom = probeRect.bottom;
         }
+        if (probeRect && Number.isFinite(probeRect.width) && probeRect.width >= 160) {
+          fixedWidth = probeRect.width;
+        }
       } catch (_) {}
     }
     const icbH = fixedBottom || Math.max(metrics.clientH || 0, metrics.innerH || 0, metrics.vvH || 0);
+    const frameW = Math.round(fixedWidth || metrics.clientW || metrics.innerW || metrics.vvW || 640);
+    const w = Math.max(240, Math.min(frameW || metrics.vvW || 640, Math.round(metrics.vvW || metrics.innerW || 640)));
     const effectiveVvH =
-      metrics.innerH - metrics.vvH <= 40 && metrics.vkRectH > 40
+      metrics.topInnerH - metrics.vvH <= 40 && metrics.vkRectH > 40
         ? Math.max(100, metrics.vvH - metrics.vkRectH)
         : metrics.vvH;
-    const visibleBottom = metrics.vvTop + effectiveVvH;
+    const visibleBottom = metrics.vvTop + effectiveVvH - (metrics.frameOffsetTop || 0);
+    const visibleLeft = Math.max(0, Math.round(metrics.vvLeft - (metrics.frameOffsetLeft || 0)));
     const hasKeyboard = metrics.keyboardInset > 40;
     const gap = hasKeyboard ? 6 : 8;
     const bottomPx = Math.max(gap, Math.round(icbH - visibleBottom + gap));
     const maxH = Math.max(96, Math.round(effectiveVvH - 12));
 
     root.style.setProperty('--m3d-tp-bottom', `${bottomPx}px`);
-    root.style.setProperty('--m3d-tp-left', `${Math.max(0, Math.round(metrics.vvLeft))}px`);
+    root.style.setProperty('--m3d-tp-left', `${visibleLeft}px`);
     root.style.setProperty('--m3d-tp-w', `${w}px`);
     root.style.setProperty('--m3d-tp-max-h', `${maxH}px`);
   };
@@ -1244,8 +1305,11 @@ export function initTypingPreview(
     }
   };
 
-  const vv = win.visualViewport || null;
-  const vk = win.navigator?.virtualKeyboard || null;
+  const onViewportChange = () => {
+    if (activeEl) scheduleRender();
+  };
+
+  const ancestorWindows = getSameOriginWindowChain(win);
   doc.addEventListener('focusin', onFocusIn, { capture: true });
   doc.addEventListener('focusout', onFocusOut, { capture: true });
   doc.addEventListener('input', onInputOrCaret, { capture: true });
@@ -1254,12 +1318,16 @@ export function initTypingPreview(
   doc.addEventListener('mouseup', onInputOrCaret, { capture: true });
   doc.addEventListener('touchend', onInputOrCaret, { capture: true });
   doc.addEventListener('selectionchange', onInputOrCaret);
-  win.addEventListener?.('resize', onInputOrCaret);
-  win.addEventListener?.('orientationchange', onInputOrCaret);
   win.addEventListener?.('blur', stopDeleteHold);
-  vv?.addEventListener?.('resize', onInputOrCaret);
-  vv?.addEventListener?.('scroll', onInputOrCaret);
-  vk?.addEventListener?.('geometrychange', onInputOrCaret);
+  for (const w of ancestorWindows) {
+    try {
+      w.addEventListener?.('resize', onViewportChange);
+      w.addEventListener?.('orientationchange', onViewportChange);
+      w.visualViewport?.addEventListener?.('resize', onViewportChange);
+      w.visualViewport?.addEventListener?.('scroll', onViewportChange);
+      w.navigator?.virtualKeyboard?.addEventListener?.('geometrychange', onViewportChange);
+    } catch (_) {}
+  }
 
   editorEl.addEventListener('input', onEditorInput);
   editorEl.addEventListener('change', onEditorChange);
@@ -1296,12 +1364,16 @@ export function initTypingPreview(
     doc.removeEventListener('mouseup', onInputOrCaret, { capture: true });
     doc.removeEventListener('touchend', onInputOrCaret, { capture: true });
     doc.removeEventListener('selectionchange', onInputOrCaret);
-    win.removeEventListener?.('resize', onInputOrCaret);
-    win.removeEventListener?.('orientationchange', onInputOrCaret);
     win.removeEventListener?.('blur', stopDeleteHold);
-    vv?.removeEventListener?.('resize', onInputOrCaret);
-    vv?.removeEventListener?.('scroll', onInputOrCaret);
-    vk?.removeEventListener?.('geometrychange', onInputOrCaret);
+    for (const w of ancestorWindows) {
+      try {
+        w.removeEventListener?.('resize', onViewportChange);
+        w.removeEventListener?.('orientationchange', onViewportChange);
+        w.visualViewport?.removeEventListener?.('resize', onViewportChange);
+        w.visualViewport?.removeEventListener?.('scroll', onViewportChange);
+        w.navigator?.virtualKeyboard?.removeEventListener?.('geometrychange', onViewportChange);
+      } catch (_) {}
+    }
 
     editorEl.removeEventListener('input', onEditorInput);
     editorEl.removeEventListener('change', onEditorChange);

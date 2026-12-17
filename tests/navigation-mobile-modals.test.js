@@ -3015,4 +3015,129 @@ test('viewport context menu fits inside horizontal mobile viewports with compact
   }
 });
 
+test('landscape status-bar peek to check the time keeps top/bottom safe-area and --app-vh pinned without shifting UI down', async () => {
+  for (const cssPath of ['styles/base.css', 'styles/mobile-landscape.css', 'pages/projects.css', 'pages/settings.css']) {
+    const css = readRoot(cssPath);
+    assert.match(
+      css,
+      /@media\s*\(max-height:\s*540px\)\s*and\s*\(pointer:\s*coarse\)\s*and\s*\(orientation:\s*landscape\)[\s\S]*--safe-top:\s*0px;[\s\S]*--safe-bar-top:\s*0px;/,
+      `${cssPath} must lock --safe-top and --safe-bar-top to 0px in mobile landscape`
+    );
+    if (cssPath !== 'styles/mobile-landscape.css') {
+      assert.match(css, /overscroll-behavior:\s*none;/, `${cssPath} must disable root overscroll pull`);
+    }
+  }
+
+  // Boot scripts must ignore stale cached landscape.top inset
+  const cachedLandscapeTop = JSON.stringify({
+    portrait: { top: 32, right: 0, bottom: 24, left: 0 },
+    landscape: { top: 32, right: 24, bottom: 0, left: 24 },
+  });
+  for (const page of ['index.html', 'studio.html', 'settings.html']) {
+    const html = readRoot(page);
+    const match = html.match(/<head>[\s\S]*?<script>([\s\S]*?)<\/script>/);
+    assert.ok(match, `Missing <head> boot script in ${page}`);
+    const props = {};
+    const ls = new Map([
+      ['made3d_display_mode_v1', 'fullscreen'],
+      ['made3d_safe_area_insets_v1', cachedLandscapeTop],
+    ]);
+    vm.runInNewContext(match[1], {
+      document: {
+        documentElement: {
+          dataset: {},
+          classList: createMockClassList(),
+          style: { setProperty: (k, v) => { props[k] = v; } },
+        },
+        addEventListener: () => {},
+      },
+      navigator: {
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile Safari/537.36',
+        maxTouchPoints: 5,
+      },
+      window: {
+        innerWidth: 844,
+        innerHeight: 390,
+        screen: { width: 844, height: 390, availWidth: 844, availHeight: 390 },
+        location: { search: '' },
+        matchMedia: (q) => ({ matches: q.includes('display-mode: fullscreen') || q.includes('pointer: coarse') }),
+      },
+      localStorage: {
+        getItem: (k) => (ls.has(k) ? ls.get(k) : null),
+        setItem: (k, v) => ls.set(k, String(v)),
+        removeItem: (k) => ls.delete(k),
+      },
+      sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    });
+    assert.equal(props['--safe-env-top'], undefined, `${page} must not restore landscape top inset on boot`);
+    assert.equal(props['--safe-env-left'], 'max(env(safe-area-inset-left, 0px), 24px)');
+  }
+
+  const env = installBrowserEnv({
+    innerWidth: 844,
+    innerHeight: 390,
+    initialStorage: {
+      made3d_mobile_landscape_90: '1',
+      made3d_display_mode_v1: 'fullscreen',
+    },
+  });
+  const props = new Map();
+  env.htmlEl.style = {
+    setProperty: (k, v) => props.set(k, v),
+    getPropertyValue: (k) => props.get(k) || '',
+    removeProperty: (k) => props.delete(k),
+  };
+  env.windowObj.screen = { width: 844, height: 390, availWidth: 844, availHeight: 390 };
+  env.windowObj.matchMedia = (q) => ({
+    matches: q.includes('display-mode: fullscreen') || q.includes('pointer: coarse'),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+  env.documentObj.fullscreenElement = env.htmlEl;
+
+  let liveInsets = { top: 0, right: 24, bottom: 0, left: 24 };
+  env.windowObj.getComputedStyle = () => ({
+    paddingTop: `${liveInsets.top}px`,
+    paddingRight: `${liveInsets.right}px`,
+    paddingBottom: `${liveInsets.bottom}px`,
+    paddingLeft: `${liveInsets.left}px`,
+  });
+
+  const realNow = Date.now;
+  let fakeNow = 1000000;
+  Date.now = () => fakeNow;
+
+  try {
+    const safeMod = await import(`../editor/ui/safeArea.js?peeklock=${realNow}`);
+    const initRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '390px');
+    assert.equal(initRes.insets.top, 0);
+    assert.equal(initRes.insets.bottom, 0);
+
+    // Advance well past initial 350ms fullscreen animation window, then simulate Android status-bar peek:
+    // env(safe-area-inset-top) spikes to 32px, env(safe-area-inset-bottom) spikes to 24px, availHeight & innerHeight dip by 32px.
+    fakeNow += 10000;
+    liveInsets = { top: 32, right: 24, bottom: 24, left: 24 };
+    env.windowObj.innerHeight = 358;
+    env.windowObj.screen = { width: 844, height: 390, availWidth: 844, availHeight: 358 };
+    const peekRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '390px', 'Status-bar peek dip after 350ms must not shrink --app-vh');
+    assert.equal(peekRes.insets.top, 0, 'Status-bar peek must not inject top safe-area inset in landscape');
+    assert.equal(peekRes.insets.bottom, 0, 'Status-bar peek must not jump bottom safe-area inset in landscape');
+    assert.equal(props.has('--safe-env-top'), false);
+    assert.equal(peekRes.changed, false);
+
+    // Even if fullscreen momentarily reports false with availHeight dipped during swipe-down peek <=72px, height stays pinned
+    env.documentObj.fullscreenElement = null;
+    env.windowObj.innerHeight = 322; // 68px dip (<72px) & >64px below scrH
+    const dropPeekRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '390px');
+    assert.equal(dropPeekRes.insets.top, 0);
+  } finally {
+    Date.now = realNow;
+    env.restore();
+  }
+});
+
+
 

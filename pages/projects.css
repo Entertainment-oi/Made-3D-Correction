@@ -98,8 +98,8 @@ html.is-mobile-phone.is-display-fullscreen.is-rounded-corners:not(.is-mobile-lan
   html.is-mobile-phone.is-rounded-corners,
   html.is-mobile-phone.is-display-fullscreen:not(.is-mobile-landscape-90):not(.is-square-corners),
   html.is-mobile-phone.is-display-fullscreen.is-rounded-corners:not(.is-mobile-landscape-90) {
-    --safe-top: env(safe-area-inset-top, 0px);
-    --safe-bar-top: env(safe-area-inset-top, 0px);
+    --safe-top: 0px;
+    --safe-bar-top: 0px;
   }
 }
 
@@ -151,6 +151,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);

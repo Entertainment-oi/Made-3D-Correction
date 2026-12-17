@@ -432,7 +432,8 @@ export function syncSafeAreaInsets({
           bucket === 'portrait'
             ? dw >= 0 && dh >= 0 && dh <= 180 && dw <= 96
             : dw >= 0 && dh >= 0 && dw <= 180 && dh <= 96;
-        if ((dw > 0 || dh > 0) && smallDip && inFsAnimation) {
+        const peekDip = dw >= 0 && dh >= 0 && dw <= 72 && dh <= 72;
+        if ((dw > 0 || dh > 0) && ((smallDip && inFsAnimation) || peekDip)) {
           vpW = locked.width;
           vpH = locked.height;
         } else if (vpW >= 100 && vpH >= 100) {
@@ -447,7 +448,7 @@ export function syncSafeAreaInsets({
     vpW >= 100 &&
     vpH >= 100 &&
     displayModePref !== 'normal' &&
-    !systemBarsVisible &&
+    (!systemBarsVisible || (bucket === 'landscape' && _seenFullscreenInPage && _lastSyncBucket === 'landscape')) &&
     (_lastSyncBucket === '' || _lastSyncBucket === bucket) &&
     (_seenFullscreenInPage || isNativeDisplayFs)
   ) {
@@ -493,8 +494,28 @@ export function syncSafeAreaInsets({
     if (hostLive) live = hostLive;
   }
   let storageUpdated = false;
+  const lockLandscapeTop =
+    bucket === 'landscape' &&
+    Boolean(isDisplayFullscreen || _seenFullscreenInPage || displayModePref === 'fullscreen');
+  const isLandscapeBarPeek =
+    bucket === 'landscape' &&
+    Boolean(isDisplayFullscreen || _seenFullscreenInPage) &&
+    Boolean((live && live.top > 0) || systemBarsVisible);
+  if (lockLandscapeTop && currentBucket.top !== 0) {
+    currentBucket.top = 0;
+    if (shouldRestoreCachedInsets) {
+      storageUpdated = true;
+    }
+  }
   if (live) {
     for (const edge of EDGES) {
+      if (edge === 'top' && lockLandscapeTop) {
+        currentBucket.top = 0;
+        continue;
+      }
+      if (isLandscapeBarPeek) {
+        continue;
+      }
       if (
         // En horizontal se sigue el valor real: si no, las barras del sistema que
         // aparecen un momento al deslizar quedaban guardadas y la app desacomodada.
@@ -587,6 +608,18 @@ export function bindSafeAreaSync(onChange = null) {
   };
 
   const runSync = () => {
+    const activeEl = document.activeElement;
+    const isTyping = Boolean(
+      activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') && !activeEl.readOnly
+    );
+    if (!isTyping) {
+      const rootEl = document.documentElement;
+      if (window.scrollX || window.scrollY || rootEl?.scrollTop || document.body?.scrollTop) {
+        window.scrollTo?.(0, 0);
+        if (rootEl) rootEl.scrollTop = 0;
+        if (document.body) document.body.scrollTop = 0;
+      }
+    }
     const res = syncSafeAreaInsets();
     if (res.changed) {
       markSettling();

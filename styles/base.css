@@ -105,6 +105,17 @@ html.is-mobile-phone.is-display-fullscreen.is-rounded-corners {
     --safe-bar-top: env(safe-area-inset-top, 0px);
     --topbar-h: 34px;
   }
+
+  /* Al deslizar para ver la hora en horizontal, Android inyecta env(safe-area-inset-top) temporalmente;
+     lo fijamos en 0px para que la app no baje ni salte. */
+  html.is-mobile-phone,
+  html.is-display-fullscreen,
+  html.is-mobile-phone.is-rounded-corners,
+  html.is-mobile-phone.is-display-fullscreen:not(.is-square-corners),
+  html.is-mobile-phone.is-display-fullscreen.is-rounded-corners {
+    --safe-top: 0px;
+    --safe-bar-top: 0px;
+  }
 }
 
 @media (pointer: coarse) and (orientation: portrait) {
@@ -155,6 +166,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
