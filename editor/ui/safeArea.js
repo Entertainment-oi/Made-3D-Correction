@@ -496,7 +496,9 @@ export function syncSafeAreaInsets({
   if (live) {
     for (const edge of EDGES) {
       if (
-        (bucket === 'landscape' && edge === 'top') ||
+        // En horizontal se sigue el valor real: si no, las barras del sistema que
+        // aparecen un momento al deslizar quedaban guardadas y la app desacomodada.
+        bucket === 'landscape' ||
         (bucket === 'portrait' && (edge === 'left' || edge === 'right'))
       ) {
         if (currentBucket[edge] !== live[edge]) {
@@ -622,6 +624,29 @@ export function bindSafeAreaSync(onChange = null) {
     }
   };
 
+  // Las barras del sistema se ocultan solas unos segundos después, a veces sin
+  // avisar con ningún evento: se vuelve a comprobar y se quita cualquier desplazamiento.
+  let lateSyncs = [];
+  const realign = () => {
+    const el = document.activeElement;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.readOnly) return;
+    const root = document.documentElement;
+    if (window.scrollX || window.scrollY || root?.scrollTop || document.body?.scrollTop) {
+      window.scrollTo?.(0, 0);
+      if (root) root.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+    }
+    if (runSync().changed && typeof CustomEvent === 'function') {
+      window.dispatchEvent?.(new CustomEvent('made3d:recover-viewport-layout', { detail: { reason: 'system-bars' } }));
+    }
+  };
+  const scheduleRealign = () => {
+    lateSyncs.forEach(clearTimeout);
+    lateSyncs = [350, 1200, 2500, 4500].map((ms) => setTimeout(realign, ms));
+  };
+  const realignEvents = ['resize', 'focus', 'pageshow', 'orientationchange', 'touchend', 'touchcancel', 'pointercancel'];
+  for (const name of realignEvents) window.addEventListener(name, scheduleRealign, { passive: true });
+
   runSync();
   if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(runSync);
@@ -657,6 +682,8 @@ export function bindSafeAreaSync(onChange = null) {
   document.addEventListener?.('visibilitychange', onVisibility);
 
   _boundCleanup = () => {
+    lateSyncs.forEach(clearTimeout);
+    for (const name of realignEvents) window.removeEventListener(name, scheduleRealign);
     if (lateTimer) clearTimeout(lateTimer);
     if (settleTimer) clearTimeout(settleTimer);
     if (settlingCssTimer) clearTimeout(settlingCssTimer);
