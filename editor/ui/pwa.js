@@ -318,16 +318,25 @@ export async function requestImmersiveFullscreen({ force = false, lockOrientatio
     return _inFlightFullscreenPromise;
   }
   _inFlightFullscreenPromise = (async () => {
+    const _dbg = (m) => {
+      try { (window.top || window).__m3dFs = `${Date.now() % 100000} ${m}`; } catch (_) {}
+    };
+    _dbg('req');
     try {
       await targetEl.requestFullscreen({ navigationUI: 'hide' });
-    } catch (_) {
+      _dbg('ok1');
+    } catch (e1) {
+      _dbg('err1 ' + (e1 && e1.name));
       try {
         await targetEl.requestFullscreen();
-      } catch (__) {
+        _dbg('ok2');
+      } catch (e2) {
+        _dbg('err2 ' + (e2 && e2.name));
         return false;
       }
     }
     const active = Boolean(targetDoc?.fullscreenElement || isNativeDisplayFullscreen(targetWin));
+    _dbg('done active=' + active + ' fsEl=' + Boolean(targetDoc?.fullscreenElement));
     if (active) {
       _userExitedFullscreenThisSession = false;
       writeSessionFullscreenFlag(true);
@@ -640,6 +649,21 @@ function bindAndroidImmersiveFullscreen() {
       void requestImmersiveFullscreen();
     }, 150);
   };
+  // Con la barra fija la ventana mide menos que la pantalla: en cuanto el dedo se levanta
+  // (gesto válido para el navegador) se fuerza volver a ocultar la barra.
+  const forceHideBarOnTouchEnd = () => {
+    if (_isIOS || document.visibilityState !== 'visible') return;
+    if (readDisplayModePreference() !== 'fullscreen' || isFileImportOrPickerActive()) return;
+    const activeWin = getShellHostWindow(window) || window;
+    if (isNativeDisplayFullscreen(activeWin)) return;
+    const now = Date.now();
+    if (now - _lastBarRestoreAt < 500) return;
+    _lastBarRestoreAt = now;
+    _userExitedFullscreenThisSession = false;
+    void requestImmersiveFullscreen({ force: true });
+  };
+  window.addEventListener('touchend', forceHideBarOnTouchEnd, { passive: true, capture: true });
+  window.addEventListener('pointerup', forceHideBarOnTouchEnd, { passive: true, capture: true });
   window.addEventListener('resize', restoreImmersiveIfBarStuck);
   window.visualViewport?.addEventListener?.('resize', restoreImmersiveIfBarStuck);
 

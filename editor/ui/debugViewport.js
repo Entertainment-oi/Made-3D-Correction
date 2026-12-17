@@ -1,6 +1,6 @@
 // PANEL DE DIAGNÓSTICO TEMPORAL (quitar cuando se resuelva el problema de la barra marrón).
 // Muestra, en una esquina, los valores reales de pantalla mientras se desliza la barra del sistema.
-export const DEBUG_VIEWPORT_BUILD = 'diag-2';
+export const DEBUG_VIEWPORT_BUILD = 'diag-3';
 const DEBUG_VIEWPORT_ENABLED = true;
 
 let _installed = false;
@@ -90,7 +90,7 @@ export function installViewportDebug() {
           text += `frame top ${fmt(r?.top)} h ${fmt(r?.height)}\n`;
           text += frameInfo(window, 'CHILD') + '\n';
         }
-        text += 'ev ' + events.join(' ');
+        text += 'ev ' + events.join(' ') + '\nfs ' + (top.__m3dFs || '-');
         const why = isBad(top);
         const cs0 = top.getComputedStyle(top.document.documentElement);
         text += `\nreal innerH ${top.innerHeight} vs appvh ${cs0.getPropertyValue('--app-vh').trim() || '-'}`;
