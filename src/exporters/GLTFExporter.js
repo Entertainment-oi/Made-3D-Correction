@@ -764,10 +764,15 @@ export class GLTFExporter {
         }
         doneMeshes++;
         if (onProgress && totalMeshes > 0) {
-          const r = 0.08 + 0.78 * Math.min(1, doneMeshes / totalMeshes);
-          onProgress(r, `Exportando malla ${doneMeshes}/${totalMeshes}: ${obj.name || ''}`);
-          if (doneMeshes === 1 || doneMeshes % 3 === 0 || doneMeshes === totalMeshes) {
-            await new Promise((res) => setTimeout(res, 0));
+          const nowEx = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+          if (!this._lastExYield) this._lastExYield = nowEx;
+          if (doneMeshes === 1 || doneMeshes === totalMeshes || nowEx - this._lastExYield >= 40) {
+            const r = 0.08 + 0.78 * Math.min(1, doneMeshes / totalMeshes);
+            onProgress(r, `Exportando malla ${doneMeshes}/${totalMeshes}: ${obj.name || ''}`);
+            if (doneMeshes < totalMeshes) {
+              await new Promise((res) => setTimeout(res, 0));
+              this._lastExYield = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+            }
           }
         }
       }

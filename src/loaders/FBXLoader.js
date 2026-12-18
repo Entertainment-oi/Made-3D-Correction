@@ -1674,16 +1674,20 @@ export class FBXLoader {
       const reader = file.stream().getReader();
       const chunks = [];
       let got = 0;
-      let lastReport = 0;
+      const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+      let lastYield = now();
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         chunks.push(value);
         got += value.byteLength;
-        if (got - lastReport >= 1024 * 1024 || got >= total) {
-          lastReport = got;
+        const t = now();
+        if (t - lastYield >= 40 || got >= total) {
           onProgress((got / total) * 0.45, `Leyendo ${file.name}…`, got, total);
-          await new Promise((r) => setTimeout(r, 0));
+          if (got < total) {
+            await new Promise((r) => setTimeout(r, 0));
+            lastYield = now();
+          }
         }
       }
       const all = new Uint8Array(got);

@@ -120,8 +120,15 @@ function estimateValueBytes(val, depth = 0) {
   if (typeof val === 'number' || typeof val === 'boolean') return 8;
   if (ArrayBuffer.isView(val)) return val.byteLength || 0;
   if (Array.isArray(val)) {
+    const len = val.length;
+    if (len > 256) {
+      const first = val[0];
+      if (first == null || typeof first === 'number' || typeof first === 'boolean') {
+        return 16 + len * 8;
+      }
+    }
     let sum = 16;
-    for (let i = 0; i < val.length; i++) {
+    for (let i = 0; i < len; i++) {
       sum += estimateValueBytes(val[i], depth + 1);
     }
     return sum;
@@ -316,7 +323,10 @@ export async function saveProject(
   );
 
   if (!skipDeviceSync) {
-    const syncPromise = syncProjectToDeviceFolder(saved, { requestPermission: requestFolderPermission });
+    const syncPromise = syncProjectToDeviceFolder(saved, {
+      requestPermission: requestFolderPermission,
+      background: !awaitDeviceSync,
+    });
     if (awaitDeviceSync) {
       await syncPromise;
     } else {

@@ -218,7 +218,8 @@ export async function handleExportMade3d() {
       },
     };
     const blob = await buildProjectJsonBlob(payload, {
-      onProgress: (r, msg) => progress.update({ pct: 15 + r * 75, label: msg }),
+      onProgress: (r, msg, doneBytes, totalBytes) =>
+        progress.update({ pct: 15 + r * 75, label: msg, doneBytes, totalBytes }),
     });
     progress.update({ pct: 94, label: `Guardando "${record.name}.made3d"…`, doneBytes: blob.size, totalBytes: blob.size });
     downloadBlob(blob, `${sanitizeFileName(record.name)}.made3d`);

@@ -181,16 +181,20 @@ export class ZipLoader {
       const reader = file.stream().getReader();
       const chunks = [];
       let got = 0;
-      let lastReport = 0;
+      const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+      let lastYield = now();
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         chunks.push(value);
         got += value.byteLength;
-        if (got - lastReport >= 512 * 1024 || got >= total) {
-          lastReport = got;
+        const t = now();
+        if (t - lastYield >= 40 || got >= total) {
           onProgress((got / total) * 0.25, `Leyendo ${file.name}…`, got, total);
-          await new Promise((r) => setTimeout(r, 0));
+          if (got < total) {
+            await new Promise((r) => setTimeout(r, 0));
+            lastYield = now();
+          }
         }
       }
       const all = new Uint8Array(got);
@@ -273,10 +277,15 @@ export class ZipLoader {
 
       rawEntries.push({ path: rawPath, bytes: outBytes });
       if (onProgress) {
-        const shortName = rawPath.split('/').pop() || rawPath;
-        onProgress(readBase + span * ((i + 1) / entryCount), `Extrayendo ${shortName}…`);
-        if (totalEntries > 6 || compSize > 512 * 1024) {
-          await new Promise((r) => setTimeout(r, 0));
+        const nowZ = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+        if (!this._lastZipYield) this._lastZipYield = nowZ;
+        if (i === 0 || i + 1 === entryCount || nowZ - this._lastZipYield >= 40) {
+          const shortName = rawPath.split('/').pop() || rawPath;
+          onProgress(readBase + span * ((i + 1) / entryCount), `Extrayendo ${shortName} (${i + 1}/${entryCount})…`);
+          if (i + 1 < entryCount) {
+            await new Promise((r) => setTimeout(r, 0));
+            this._lastZipYield = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+          }
         }
       }
     }

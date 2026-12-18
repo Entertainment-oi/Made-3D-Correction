@@ -1,35 +1,74 @@
-// Barra de progreso precisa (1–100%) para importar y exportar modelos y proyectos en Made3D.
+// Barra de progreso precisa (1–100%) con MB reales, velocidad (MB/s) y tiempo restante.
 // Se crea de forma autónoma (no depende del HTML de cada página) y también recibe eventos
 // del puente nativo de Android (window.__made3dNativeProgress).
 
 const OVERLAY_ID = 'm3d-transfer-progress';
 let _activeController = null;
 let _nativeCloseTimer = null;
+let _suppressNativeCount = 0;
 
 function clampPct(value) {
   const n = Number(value);
-  if (!Number.isFinite(n)) return 1;
-  return Math.max(1, Math.min(100, Math.round(n)));
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function nowMs() {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
 }
 
 export function formatTransferBytes(bytes = 0) {
   const n = Math.max(0, Number(bytes) || 0);
   if (n < 1024) return `${Math.round(n)} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
   return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+export function formatTransferSpeed(bytesPerSec = 0) {
+  const v = Math.max(0, Number(bytesPerSec) || 0);
+  if (!Number.isFinite(v) || v <= 0) return '';
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(0)} KB/s`;
+  return `${(v / (1024 * 1024)).toFixed(1)} MB/s`;
+}
+
+export function formatTransferEta(seconds = 0) {
+  const s = Math.ceil(Number(seconds) || 0);
+  if (!Number.isFinite(s) || s <= 0 || s > 36000) return '';
+  if (s < 60) return `~${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `~${m}m ${rem}s`;
+}
+
+export function setNativeTransferProgressSuppressed(suppressed) {
+  if (suppressed) _suppressNativeCount++;
+  else _suppressNativeCount = Math.max(0, _suppressNativeCount - 1);
 }
 
 export function yieldToUI() {
   return new Promise((resolve) => {
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => setTimeout(resolve, 0));
-    } else if (typeof setTimeout === 'function') {
+    if (typeof setTimeout === 'function') {
       setTimeout(resolve, 0);
     } else {
       resolve();
     }
   });
+}
+
+// Helper para ceder el hilo solo cuando ya pasaron >= budgetMs (evita miles de sleeps de setTimeout).
+export function createYieldBudget(budgetMs = 36) {
+  let last = nowMs();
+  return async (force = false) => {
+    const t = nowMs();
+    if (force || t - last >= budgetMs) {
+      last = t;
+      await yieldToUI();
+      last = nowMs();
+    }
+  };
 }
 
 function el(tag, css, text) {
@@ -42,6 +81,8 @@ function el(tag, css, text) {
 function createNoopController() {
   return {
     update() {},
+    setForcePct() {},
+    beginStage() {},
     setPhase() {
       return () => {};
     },
@@ -61,7 +102,7 @@ export function getActiveTransferProgress() {
 export function openTransferProgress({
   title = 'Procesando…',
   label = 'Preparando…',
-  initialPct = 1,
+  initialPct = 0,
   note = 'No cierres la app mientras termina el proceso.',
   accent = '#5aa2ff',
 } = {}) {
@@ -79,7 +120,7 @@ export function openTransferProgress({
     const root = el(
       'div',
       'position:fixed;inset:0;z-index:2147483100;display:flex;align-items:center;justify-content:center;' +
-        'background:rgba(8,9,12,.76);padding:16px;box-sizing:border-box;backdrop-filter:blur(4px);'
+        'background:rgba(8,9,12,.76);padding:16px;box-sizing:border-box;'
     );
     root.id = OVERLAY_ID;
     root.setAttribute('role', 'alertdialog');
@@ -87,7 +128,7 @@ export function openTransferProgress({
 
     const card = el(
       'div',
-      'width:min(430px,100%);box-sizing:border-box;padding:20px 22px;border-radius:16px;' +
+      'width:min(440px,100%);box-sizing:border-box;padding:20px 22px;border-radius:16px;' +
         'background:#181a21;color:#f2f3f7;border:1px solid rgba(255,255,255,.14);' +
         'font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 20px 56px rgba(0,0,0,.55);'
     );
@@ -97,16 +138,17 @@ export function openTransferProgress({
       'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;'
     );
     const titleEl = el('div', 'font-weight:700;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', title);
+    const startPct = clampPct(initialPct);
     const pctBadge = el(
       'div',
       `font-weight:700;font-size:15px;color:${accent};font-variant-numeric:tabular-nums;flex-shrink:0;`,
-      `${clampPct(initialPct)}%`
+      `${startPct}%`
     );
     headerRow.append(titleEl, pctBadge);
 
     const labelEl = el(
       'div',
-      'font-size:13px;opacity:.88;margin-bottom:12px;word-break:break-word;min-height:18px;',
+      'font-size:13px;opacity:.9;margin-bottom:12px;word-break:break-word;min-height:18px;',
       label
     );
 
@@ -114,22 +156,21 @@ export function openTransferProgress({
       'div',
       'height:12px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;position:relative;'
     );
-    const startPct = clampPct(initialPct);
     const fill = el(
       'div',
       `height:100%;width:${startPct}%;border-radius:999px;background:linear-gradient(90deg,${accent},#7dc3ff);` +
-        'transition:width .08s linear;'
+        'transition:width .06s linear;'
     );
     track.appendChild(fill);
 
     const metaRow = el(
       'div',
       'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;' +
-        'font-size:12px;opacity:.75;font-variant-numeric:tabular-nums;min-height:16px;'
+        'font-size:12px;opacity:.8;font-variant-numeric:tabular-nums;min-height:16px;'
     );
     const bytesEl = el('div', '', '');
-    const stepTextEl = el('div', 'text-align:right;', `${startPct} / 100`);
-    metaRow.append(bytesEl, stepTextEl);
+    const speedEl = el('div', 'text-align:right;white-space:nowrap;', '');
+    metaRow.append(bytesEl, speedEl);
 
     const noteEl = el('div', 'margin-top:10px;font-size:11.5px;opacity:.62;', note || '');
 
@@ -140,29 +181,76 @@ export function openTransferProgress({
     let closed = false;
     let currentPct = startPct;
     let closeTimer = null;
+    let speedStartMs = nowMs();
+    let speedStartBytes = 0;
+    let lastTotalBytes = 0;
+    let lastSpeedBps = 0;
 
-    const applyUpdate = ({ pct, label: nextLabel, doneBytes, totalBytes, detail, title: nextTitle } = {}) => {
+    const resetSpeedWindow = (doneBytes = 0, totalBytes = 0) => {
+      speedStartMs = nowMs();
+      speedStartBytes = Math.max(0, Number(doneBytes) || 0);
+      lastTotalBytes = Math.max(0, Number(totalBytes) || 0);
+      lastSpeedBps = 0;
+    };
+
+    const applyUpdate = ({
+      pct,
+      label: nextLabel,
+      doneBytes,
+      totalBytes,
+      detail,
+      title: nextTitle,
+      reset = false,
+      allowDecrease = false,
+    } = {}) => {
       if (closed) return;
       if (nextTitle != null) titleEl.textContent = String(nextTitle);
       if (nextLabel != null && nextLabel !== '') labelEl.textContent = String(nextLabel);
 
+      const hasDone = Number.isFinite(Number(doneBytes));
+      const hasTotal = Number.isFinite(Number(totalBytes)) && Number(totalBytes) > 0;
+      const doneNum = hasDone ? Math.max(0, Number(doneBytes)) : null;
+      const totalNum = hasTotal ? Number(totalBytes) : null;
+
+      if (reset) {
+        currentPct = 0;
+        resetSpeedWindow(doneNum || 0, totalNum || 0);
+      }
+
       if (pct != null && Number.isFinite(Number(pct))) {
-        // Evitamos retroceder visualmente durante la misma operación salvo que se pase forceReset.
-        currentPct = Math.max(currentPct, clampPct(pct));
-      } else if (Number.isFinite(doneBytes) && Number.isFinite(totalBytes) && totalBytes > 0) {
-        currentPct = Math.max(currentPct, clampPct((doneBytes / totalBytes) * 100));
+        const nextPct = clampPct(pct);
+        currentPct = reset || allowDecrease ? nextPct : Math.max(currentPct, nextPct);
+      } else if (hasDone && hasTotal) {
+        const computed = clampPct((doneNum / totalNum) * 100);
+        currentPct = reset || allowDecrease ? computed : Math.max(currentPct, computed);
       }
 
       fill.style.width = `${currentPct}%`;
       pctBadge.textContent = `${currentPct}%`;
-      stepTextEl.textContent = `${currentPct} / 100`;
 
       if (detail != null) {
         bytesEl.textContent = String(detail);
-      } else if (Number.isFinite(doneBytes) && Number.isFinite(totalBytes) && totalBytes > 0) {
-        bytesEl.textContent = `${formatTransferBytes(doneBytes)} / ${formatTransferBytes(totalBytes)}`;
-      } else if (Number.isFinite(doneBytes) && doneBytes > 0) {
-        bytesEl.textContent = formatTransferBytes(doneBytes);
+        speedEl.textContent = '';
+      } else if (hasDone && hasTotal) {
+        const shownDone = Math.min(doneNum, totalNum);
+        bytesEl.textContent = `${formatTransferBytes(shownDone)} / ${formatTransferBytes(totalNum)}`;
+
+        // Si cambió el tamaño total (nueva fase/archivo), reiniciamos la ventana de velocidad.
+        if (Math.abs(totalNum - lastTotalBytes) > 1024 || shownDone < speedStartBytes) {
+          resetSpeedWindow(shownDone, totalNum);
+        }
+        const elapsedSec = (nowMs() - speedStartMs) / 1000;
+        if (elapsedSec >= 0.25 && shownDone > speedStartBytes) {
+          const inst = (shownDone - speedStartBytes) / elapsedSec;
+          lastSpeedBps = lastSpeedBps > 0 ? lastSpeedBps * 0.4 + inst * 0.6 : inst;
+        }
+        const speedText = formatTransferSpeed(lastSpeedBps);
+        const remaining = lastSpeedBps > 0 && shownDone < totalNum ? (totalNum - shownDone) / lastSpeedBps : 0;
+        const etaText = formatTransferEta(remaining);
+        speedEl.textContent = speedText ? (etaText ? `${speedText} · ${etaText}` : speedText) : '';
+      } else if (hasDone && doneNum > 0) {
+        bytesEl.textContent = formatTransferBytes(doneNum);
+        speedEl.textContent = '';
       }
     };
 
@@ -170,11 +258,21 @@ export function openTransferProgress({
       update: applyUpdate,
       setForcePct(pct, extra = {}) {
         if (closed) return;
-        currentPct = clampPct(pct);
-        applyUpdate({ ...extra, pct: currentPct });
+        applyUpdate({ ...extra, pct, allowDecrease: true });
+      },
+      beginStage(nextLabel, { doneBytes = 0, totalBytes = 0, pct = 0, title: nextTitle } = {}) {
+        if (closed) return;
+        applyUpdate({
+          title: nextTitle,
+          label: nextLabel,
+          doneBytes,
+          totalBytes,
+          pct,
+          reset: true,
+        });
       },
       setPhase(start, end, phaseLabel) {
-        const s = Math.max(1, Math.min(100, Number(start) || 1));
+        const s = Math.max(0, Math.min(100, Number(start) || 0));
         const e = Math.max(s, Math.min(100, Number(end) || s));
         applyUpdate({ pct: s, label: phaseLabel });
         return (ratio, subLabel, doneBytes, totalBytes) => {
@@ -193,13 +291,17 @@ export function openTransferProgress({
         currentPct = 100;
         fill.style.background = 'linear-gradient(90deg,#34d399,#6ee7b7)';
         pctBadge.style.color = '#34d399';
-        applyUpdate({ pct: 100, label: doneLabel });
+        fill.style.width = '100%';
+        pctBadge.textContent = '100%';
+        labelEl.textContent = String(doneLabel);
+        speedEl.textContent = '';
       },
       fail(errMsg = 'Ocurrió un error') {
         if (closed) return;
         fill.style.background = 'linear-gradient(90deg,#ef4444,#f87171)';
         pctBadge.style.color = '#f87171';
         labelEl.textContent = String(errMsg);
+        speedEl.textContent = '';
       },
       close() {
         if (closed) return;
@@ -237,43 +339,47 @@ export function installNativeTransferProgressHook() {
   window.__made3dNativeProgressInstalled = true;
   window.__made3dNativeProgress = function (info) {
     if (!info || typeof info !== 'object') return;
+    if (_suppressNativeCount > 0) return;
+
     const { kind = 'save', name = '', done = 0, total = 0, pct = null } = info;
-    const computedPct = pct != null ? clampPct(pct) : (total > 0 ? clampPct((done / total) * 100) : 1);
+    const computedPct = pct != null ? clampPct(pct) : (total > 0 ? clampPct((done / total) * 100) : 0);
     const labelMap = {
       download: name ? `Guardando en Descargas: ${name}` : 'Guardando en Descargas…',
-      read: name ? `Leyendo desde el dispositivo: ${name}` : 'Leyendo archivo…',
-      write: name ? `Guardando en carpeta: ${name}` : 'Guardando archivo…',
+      read: name ? `Leyendo del dispositivo: ${name}` : 'Leyendo archivo…',
+      write: name ? `Escribiendo en carpeta: ${name}` : 'Guardando archivo…',
       save: name ? `Guardando: ${name}` : 'Guardando archivo…',
     };
     const label = labelMap[kind] || labelMap.save;
 
     if (_activeController && _activeController.isOpen()) {
-      // Si ya hay un overlay abierto (por ej. import/export), actualizamos la etiqueta y bytes sin romper la fase.
-      if (kind === 'download' || kind === 'write') {
-        _activeController.update({
-          pct: Math.max(_activeController.getPct(), computedPct),
-          label,
-          doneBytes: done,
-          totalBytes: total,
-        });
-      } else if (kind === 'read' && total > 0) {
-        _activeController.update({
-          label,
-          doneBytes: done,
-          totalBytes: total,
-        });
-      }
+      // Si ya hay un overlay abierto, mostramos el progreso REAL en bytes sin quedarnos clavados en 100%.
+      const allowDecrease = kind === 'download' || kind === 'write' || kind === 'read';
+      _activeController.update({
+        pct: total > 0 ? computedPct : undefined,
+        label,
+        doneBytes: done,
+        totalBytes: total,
+        allowDecrease: allowDecrease && total > 0 && done < total,
+      });
       if ((kind === 'download' || kind === 'write') && total > 0 && done >= total) {
+        if (_nativeCloseTimer) clearTimeout(_nativeCloseTimer);
         _nativeCloseTimer = setTimeout(() => {
           if (_activeController && _activeController.isOpen() && _activeController.getPct() >= 100) {
             _activeController.close();
           }
-        }, 450);
+        }, 420);
       }
       return;
     }
 
-    // Si no había overlay abierto (ej. descarga directa en Android), abrimos uno temporal.
+    // Si hay una ventana de vinculación de carpeta abierta, no la tapamos con otro overlay.
+    if (typeof document !== 'undefined' && document.getElementById('m3d-sync-progress')) {
+      try {
+        window.__made3dSyncNativeProgress?.({ kind, name, done, total, pct: computedPct });
+      } catch (_) {}
+      return;
+    }
+
     if (kind === 'download' || kind === 'write' || kind === 'read') {
       const ctrl = openTransferProgress({
         title: kind === 'read' ? 'Leyendo archivo' : 'Guardando exportación',
@@ -281,10 +387,10 @@ export function installNativeTransferProgressHook() {
         initialPct: computedPct,
         note: 'Transfiriendo datos en el dispositivo…',
       });
-      ctrl.update({ pct: computedPct, label, doneBytes: done, totalBytes: total });
+      ctrl.update({ pct: computedPct, label, doneBytes: done, totalBytes: total, allowDecrease: true });
       if (total > 0 && done >= total) {
         ctrl.complete(kind === 'read' ? 'Archivo leído' : `Guardado: ${name || 'archivo'}`);
-        ctrl.closeLater(550);
+        ctrl.closeLater(480);
       }
     }
   };

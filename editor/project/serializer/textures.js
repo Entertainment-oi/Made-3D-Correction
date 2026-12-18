@@ -158,15 +158,21 @@ export function textureImageToDataUrl(tex) {
   }
 }
 
+let _sampleCanvas = null;
+let _sampleCtx = null;
+
 function canvasLooksOpaque(cv) {
   try {
-    const sample = document.createElement('canvas');
-    sample.width = 32;
-    sample.height = 32;
-    const sctx = sample.getContext('2d', { willReadFrequently: true });
-    if (!sctx) return false;
-    sctx.drawImage(cv, 0, 0, 32, 32);
-    const data = sctx.getImageData(0, 0, 32, 32).data;
+    if (!_sampleCanvas) {
+      _sampleCanvas = document.createElement('canvas');
+      _sampleCanvas.width = 16;
+      _sampleCanvas.height = 16;
+      _sampleCtx = _sampleCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    if (!_sampleCtx) return false;
+    _sampleCtx.clearRect(0, 0, 16, 16);
+    _sampleCtx.drawImage(cv, 0, 0, 16, 16);
+    const data = _sampleCtx.getImageData(0, 0, 16, 16).data;
     for (let i = 3; i < data.length; i += 4) {
       if (data[i] < 250) return false;
     }
@@ -180,14 +186,14 @@ async function encodeTextureCanvasOptimal(cv, tex) {
   const w = cv?.width || 0;
   const h = cv?.height || 0;
   const isLinear = tex?.colorSpace === 'linear';
-  const isLargeColor = !isLinear && (w * h >= 512 * 512);
+  const isLargeColor = !isLinear && (w * h >= 256 * 256);
   if (isLargeColor && canvasLooksOpaque(cv)) {
-    const webp = await canvasToDataUrlAsync(cv, 'image/webp', 0.9, 3000);
+    const webp = await canvasToDataUrlAsync(cv, 'image/webp', 0.86, 2500);
     if (webp && webp.startsWith('data:image/webp')) return webp;
-    const jpg = await canvasToDataUrlAsync(cv, 'image/jpeg', 0.92, 3000);
+    const jpg = await canvasToDataUrlAsync(cv, 'image/jpeg', 0.88, 2500);
     if (jpg && jpg.startsWith('data:image/jpeg')) return jpg;
   }
-  return canvasToDataUrlAsync(cv, 'image/png', undefined, 3500);
+  return canvasToDataUrlAsync(cv, 'image/png', undefined, 3000);
 }
 
 export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport, onProgress = null } = {}) {
@@ -245,7 +251,13 @@ export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport,
   const total = tasks.length;
   if (!total) return;
 
-  // Procesar secuencialmente evita crear decenas de canvas 4K simultáneos y previene OOM en móviles.
+  const nowMs = () =>
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  let lastYield = nowMs();
+
+  // Procesar secuencialmente evita crear decenas de canvas 4K simultáneos; cede solo cada ~36ms.
   for (let i = 0; i < total; i++) {
     const tex = tasks[i];
     const ver = tex.version;
@@ -271,11 +283,13 @@ export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport,
     } catch (_) {
       /* ignore failed texture */
     }
+    const t = nowMs();
     if (typeof onProgress === 'function') {
       onProgress((i + 1) / total, `Procesando textura ${i + 1}/${total}${tex.name ? `: ${tex.name}` : ''}…`);
     }
-    if (typeof setTimeout === 'function') {
+    if (t - lastYield >= 36 && typeof setTimeout === 'function' && i < total - 1) {
       await new Promise((r) => setTimeout(r, 0));
+      lastYield = nowMs();
     }
   }
 }

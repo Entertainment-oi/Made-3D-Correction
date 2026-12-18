@@ -156,16 +156,20 @@ export class GLTFLoader {
       const reader = file.stream().getReader();
       const chunks = [];
       let got = 0;
-      let lastReport = 0;
+      const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+      let lastYield = now();
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         chunks.push(value);
         got += value.byteLength;
-        if (got - lastReport >= 1024 * 1024 || got >= total) {
-          lastReport = got;
+        const t = now();
+        if (t - lastYield >= 40 || got >= total) {
           onProgress((got / total) * 0.35, `Leyendo ${file.name}…`, got, total);
-          await new Promise((r) => setTimeout(r, 0));
+          if (got < total) {
+            await new Promise((r) => setTimeout(r, 0));
+            lastYield = now();
+          }
         }
       }
       const all = new Uint8Array(got);
@@ -766,15 +770,21 @@ class GLTFParser {
 
     const totalMeshNodes = (j.nodes || []).reduce((acc, nd) => acc + (nd && nd.mesh !== undefined ? 1 : 0), 0);
     let doneMeshNodes = 0;
+    const nowMesh = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+    let lastMeshYield = nowMesh();
     for (const [i, d] of (j.nodes || []).entries()) {
       if (d.mesh === undefined) continue;
       doneMeshNodes++;
       const md = j.meshes[d.mesh];
       if (this.onProgress && totalMeshNodes > 0) {
-        const r = 0.1 + 0.8 * (doneMeshNodes / totalMeshNodes);
-        this.onProgress(r, `Cargando malla ${doneMeshNodes}/${totalMeshNodes}: ${md?.name || ''}`);
-        if (doneMeshNodes === 1 || doneMeshNodes % 3 === 0 || doneMeshNodes === totalMeshNodes) {
-          await new Promise((res) => setTimeout(res, 0));
+        const t = nowMesh();
+        if (doneMeshNodes === 1 || doneMeshNodes === totalMeshNodes || t - lastMeshYield >= 40) {
+          const r = 0.1 + 0.8 * (doneMeshNodes / totalMeshNodes);
+          this.onProgress(r, `Cargando malla ${doneMeshNodes}/${totalMeshNodes}: ${md?.name || ''}`);
+          if (doneMeshNodes < totalMeshNodes) {
+            await new Promise((res) => setTimeout(res, 0));
+            lastMeshYield = nowMesh();
+          }
         }
       }
       const instExt = d.extensions && d.extensions.EXT_mesh_gpu_instancing;

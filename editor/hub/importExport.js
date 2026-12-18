@@ -25,16 +25,20 @@ async function readTextFileWithProgress(file, onProgress) {
     const decoder = new TextDecoder('utf-8');
     const chunks = [];
     let got = 0;
-    let lastReport = 0;
+    const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+    let lastYield = now();
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       chunks.push(decoder.decode(value, { stream: true }));
       got += value.byteLength;
-      if (got - lastReport >= 1024 * 1024 || got >= total) {
-        lastReport = got;
+      const t = now();
+      if (t - lastYield >= 40 || got >= total) {
         onProgress?.(got / total, `Leyendo ${file.name}…`, got, total);
-        await yieldToUI();
+        if (got < total) {
+          await yieldToUI();
+          lastYield = now();
+        }
       }
     }
     chunks.push(decoder.decode());

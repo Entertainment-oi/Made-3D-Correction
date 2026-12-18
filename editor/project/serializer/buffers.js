@@ -1,5 +1,11 @@
 export const PROJECT_FORMAT_VERSION = 1;
 
+function nowMs() {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
 export function isInternalHelperNode(node) {
   if (!node) return true;
   if (typeof node.isHelper === 'function' && node.isHelper()) return true;
@@ -92,110 +98,174 @@ export function ensureJsonSerializableSceneData(sceneData) {
 
 /**
  * Serializa un objeto proyecto completo (incluidos typed arrays de 60MB+) en un Blob JSON
- * por fragmentos sin construir jamás un único string gigantesco en memoria.
+ * ultra rápido: emite la estructura JSON de forma SÍNCRONA (sin crear cientos de miles de Promesas)
+ * y solo codifica/cede el hilo en bloques grandes de Base64 cada ~36ms, reportando MB reales.
  */
 export async function buildProjectJsonBlob(payload, { onProgress = null } = {}) {
-  const parts = [];
-  let totalNodes = 0;
-  let doneNodes = 0;
+  // 1) Recorrido síncrono: arma segmentos de texto + marcadores de typed arrays en memoria mínima.
+  const segments = [];
+  const typedJobs = [];
+  let textBuf = '';
+  let totalBytes = 0;
 
-  // Conteo rápido para estimar progreso real.
-  const countTyped = (val, depth = 0) => {
-    if (!val || typeof val !== 'object' || depth > 24) return;
-    if (val.__m3dTyped && ArrayBuffer.isView(val.data)) {
-      totalNodes++;
-      return;
-    }
-    if (ArrayBuffer.isView(val)) {
-      totalNodes++;
-      return;
-    }
-    if (Array.isArray(val)) {
-      for (let i = 0; i < val.length; i++) countTyped(val[i], depth + 1);
-      return;
-    }
-    for (const k of Object.keys(val)) countTyped(val[k], depth + 1);
-  };
-  if (onProgress) countTyped(payload);
-  const denom = Math.max(1, totalNodes);
-
-  const emitTypedBase64 = async (typeName, typed) => {
-    parts.push(`{"__m3dTyped":${JSON.stringify(typeName)},"b64":"`);
-    const bytes = new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength);
-    // Múltiplo de 3 para que cada trozo Base64 sea válido y concatenable.
-    const step = 3 * 65536; // 192 KB
-    for (let off = 0; off < bytes.byteLength; off += step) {
-      const end = Math.min(off + step, bytes.byteLength);
-      parts.push(uint8ToBase64(bytes.subarray(off, end)));
-      if (bytes.byteLength > 512 * 1024 && off + step < bytes.byteLength) {
-        await new Promise((r) => setTimeout(r, 0));
-      }
-    }
-    parts.push('"}');
-    doneNodes++;
-    if (onProgress) {
-      onProgress(Math.min(0.98, doneNodes / denom), `Empaquetando geometría ${doneNodes}/${denom}…`);
+  const flushText = () => {
+    if (textBuf) {
+      segments.push(textBuf);
+      textBuf = '';
     }
   };
 
-  const emit = async (val, depth = 0) => {
+  const emitSync = (val, depth = 0) => {
     if (val === undefined) {
-      parts.push('null');
+      textBuf += 'null';
       return;
     }
     if (val === null || typeof val === 'boolean') {
-      parts.push(String(val));
+      textBuf += String(val);
       return;
     }
     if (typeof val === 'number') {
-      parts.push(Number.isFinite(val) ? String(val) : 'null');
+      textBuf += Number.isFinite(val) ? String(val) : 'null';
       return;
     }
     if (typeof val === 'string') {
-      parts.push(JSON.stringify(val));
+      const jsonStr = JSON.stringify(val);
+      if (jsonStr.length > 65536) {
+        flushText();
+        segments.push(jsonStr);
+        totalBytes += jsonStr.length;
+      } else {
+        textBuf += jsonStr;
+      }
       return;
     }
     if (depth > 48) {
-      parts.push('null');
+      textBuf += 'null';
       return;
     }
     if (val.__m3dTyped && ArrayBuffer.isView(val.data)) {
-      await emitTypedBase64(val.__m3dTyped, val.data);
+      textBuf += `{"__m3dTyped":${JSON.stringify(val.__m3dTyped)},"b64":"`;
+      flushText();
+      const idx = segments.length;
+      segments.push('');
+      const bytes = new Uint8Array(val.data.buffer, val.data.byteOffset, val.data.byteLength);
+      typedJobs.push({ idx, bytes });
+      totalBytes += Math.ceil((bytes.byteLength * 4) / 3);
+      textBuf += '"}';
       return;
     }
     if (ArrayBuffer.isView(val)) {
-      await emitTypedBase64(val.constructor?.name || 'Float32Array', val);
+      const typeName = val.constructor?.name || 'Float32Array';
+      textBuf += `{"__m3dTyped":${JSON.stringify(typeName)},"b64":"`;
+      flushText();
+      const idx = segments.length;
+      segments.push('');
+      const bytes = new Uint8Array(val.buffer, val.byteOffset, val.byteLength);
+      typedJobs.push({ idx, bytes });
+      totalBytes += Math.ceil((bytes.byteLength * 4) / 3);
+      textBuf += '"}';
       return;
     }
     if (Array.isArray(val)) {
-      parts.push('[');
+      textBuf += '[';
       for (let i = 0; i < val.length; i++) {
-        if (i > 0) parts.push(',');
-        await emit(val[i], depth + 1);
+        if (i > 0) textBuf += ',';
+        emitSync(val[i], depth + 1);
       }
-      parts.push(']');
+      textBuf += ']';
       return;
     }
     if (typeof val === 'object') {
       const keys = Object.keys(val);
-      parts.push('{');
+      textBuf += '{';
       let wrote = 0;
       for (let i = 0; i < keys.length; i++) {
         const k = keys[i];
         const v = val[k];
         if (v === undefined || typeof v === 'function') continue;
-        if (wrote > 0) parts.push(',');
-        parts.push(JSON.stringify(k) + ':');
-        await emit(v, depth + 1);
+        if (wrote > 0) textBuf += ',';
+        textBuf += JSON.stringify(k) + ':';
+        emitSync(v, depth + 1);
         wrote++;
       }
-      parts.push('}');
+      textBuf += '}';
       return;
     }
-    parts.push('null');
+    textBuf += 'null';
   };
 
-  await emit(payload, 0);
-  onProgress?.(1, 'Archivo listo');
-  return new Blob(parts, { type: 'application/json' });
+  emitSync(payload, 0);
+  flushText();
+
+  // Contar bytes exactos de texto ya emitido + Base64 estimado para que MB/MB sean 100% reales.
+  let doneBytes = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    if (s) doneBytes += s.length;
+  }
+  let exactTotal = doneBytes;
+  for (let i = 0; i < typedJobs.length; i++) {
+    exactTotal += Math.ceil((typedJobs[i].bytes.byteLength * 4) / 3);
+  }
+  const totalOut = Math.max(exactTotal, 1);
+
+  if (onProgress) {
+    onProgress(doneBytes / totalOut, 'Empaquetando datos del proyecto…', doneBytes, totalOut);
+  }
+
+  // 2) Codificar los typed arrays en bloques grandes (384 KB, múltiplo de 3) cediendo solo cada ~36ms.
+  const STEP = 3 * 131072; // 384 KB
+  let lastYield = nowMs();
+
+  for (let j = 0; j < typedJobs.length; j++) {
+    const { idx, bytes } = typedJobs[j];
+    const len = bytes.byteLength;
+    if (len <= STEP) {
+      const b64 = uint8ToBase64(bytes);
+      segments[idx] = b64;
+      doneBytes += b64.length;
+    } else {
+      const chunks = [];
+      for (let off = 0; off < len; off += STEP) {
+        const end = Math.min(off + STEP, len);
+        const b64 = uint8ToBase64(bytes.subarray(off, end));
+        chunks.push(b64);
+        doneBytes += b64.length;
+        const t = nowMs();
+        if (t - lastYield >= 36) {
+          if (onProgress) {
+            onProgress(
+              Math.min(0.99, doneBytes / totalOut),
+              `Empaquetando geometría (${j + 1}/${typedJobs.length})…`,
+              doneBytes,
+              totalOut
+            );
+          }
+          await new Promise((r) => setTimeout(r, 0));
+          lastYield = nowMs();
+        }
+      }
+      segments[idx] = chunks.join('');
+    }
+
+    const t = nowMs();
+    if (t - lastYield >= 36 || j === typedJobs.length - 1) {
+      if (onProgress) {
+        onProgress(
+          Math.min(0.99, doneBytes / totalOut),
+          `Empaquetando geometría (${j + 1}/${typedJobs.length})…`,
+          doneBytes,
+          totalOut
+        );
+      }
+      if (j < typedJobs.length - 1) {
+        await new Promise((r) => setTimeout(r, 0));
+        lastYield = nowMs();
+      }
+    }
+  }
+
+  const blob = new Blob(segments, { type: 'application/json' });
+  onProgress?.(1, 'Archivo listo', blob.size, blob.size);
+  return blob;
 }

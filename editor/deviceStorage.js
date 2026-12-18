@@ -1,6 +1,7 @@
 import { ensureJsonSerializableSceneData, buildProjectJsonBlob } from './project/serializer/buffers.js';
 import { markBrowserDownloadActive } from './ui/pwa.js';
 import { openSyncProgress } from './ui/syncProgress.js';
+import { setNativeTransferProgressSuppressed } from './ui/transferProgress.js';
 
 export const STORAGE_PREFS_KEY = 'made3d_storage_mode_v1';
 export const REQUIRED_STORAGE_FOLDERS = Object.freeze([
@@ -840,36 +841,45 @@ async function resolveWritableFolderHandle(options = {}) {
 
 export async function syncProjectToDeviceFolder(record, options = {}) {
   if (!record || !record.id) return { ok: false, skipped: true };
+  const suppressNative = Boolean(options.background);
+  if (suppressNative) setNativeTransferProgressSuppressed(true);
   try {
     const handle = await resolveWritableFolderHandle(options);
     if (!handle) return { ok: false, skipped: true };
-    await removeProjectFilesById(handle, record.id);
+    if (!options.skipRemoveCheck) {
+      await removeProjectFilesById(handle, record.id);
+    }
     const filename = buildProjectStorageFilename(record);
-    const payload = {
-      format: 'made3d-project',
-      version: 1,
-      exportedAt: Date.now(),
-      project: {
-        id: String(record.id),
-        name: record.name || 'Proyecto sin título',
-        createdAt: Number(record.createdAt) || Date.now(),
-        updatedAt: Number(record.updatedAt) || Date.now(),
-        thumbnail: record.thumbnail || null,
-        objectCount: Math.max(0, Number(record.objectCount) || 0),
-        clipCount: Math.max(0, Number(record.clipCount) || 0),
-        template: record.template || null,
-        sceneData: record.sceneData || null,
-      },
-    };
-    // Blob por fragmentos evita JSON.stringify de un solo string gigante en proyectos >60MB.
-    const dataBlob =
-      typeof Blob === 'function'
-        ? await buildProjectJsonBlob(payload, { onProgress: options?.onProgress || null })
-        : serializeProjectForDeviceFile(record);
+    let dataBlob = options.prebuiltBlob || null;
+    if (!dataBlob) {
+      const payload = {
+        format: 'made3d-project',
+        version: 1,
+        exportedAt: Date.now(),
+        project: {
+          id: String(record.id),
+          name: record.name || 'Proyecto sin título',
+          createdAt: Number(record.createdAt) || Date.now(),
+          updatedAt: Number(record.updatedAt) || Date.now(),
+          thumbnail: record.thumbnail || null,
+          objectCount: Math.max(0, Number(record.objectCount) || 0),
+          clipCount: Math.max(0, Number(record.clipCount) || 0),
+          template: record.template || null,
+          sceneData: record.sceneData || null,
+        },
+      };
+      // Blob por fragmentos evita JSON.stringify de un solo string gigante en proyectos >60MB.
+      dataBlob =
+        typeof Blob === 'function'
+          ? await buildProjectJsonBlob(payload, { onProgress: options?.onProgress || null })
+          : serializeProjectForDeviceFile(record);
+    }
     const written = await writeFileInSubfolder(handle, 'proyectos', filename, dataBlob);
     return { ok: true, ...written };
   } catch (err) {
     return { ok: false, error: err?.message || String(err) };
+  } finally {
+    if (suppressNative) setNativeTransferProgressSuppressed(false);
   }
 }
 
@@ -1160,11 +1170,62 @@ export async function readProjectsFromDeviceFolder(rootHandle, { skipIds = null,
       toRead.push(entry);
     }
     let done = 0;
+    const nowMs = () =>
+      typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
     for (const entry of toRead) {
-      await onProgress?.({ done, total: toRead.length, name: entry.name });
+      await onProgress?.({ done, total: toRead.length, name: entry.name, doneBytes: 0, totalBytes: 0 });
       try {
         const file = await entry.getFile();
-        const text = await file.text();
+        const totalBytes = Number(file?.size) || 0;
+        let text = '';
+        if (totalBytes > 2 * 1024 * 1024 && typeof file.stream === 'function') {
+          const reader = file.stream().getReader();
+          const decoder = new TextDecoder('utf-8');
+          const chunks = [];
+          let got = 0;
+          let lastYield = nowMs();
+          for (;;) {
+            const { done: eof, value } = await reader.read();
+            if (eof) break;
+            chunks.push(decoder.decode(value, { stream: true }));
+            got += value.byteLength;
+            const t = nowMs();
+            if (t - lastYield >= 40 || got >= totalBytes) {
+              await onProgress?.({
+                done,
+                total: toRead.length,
+                name: entry.name,
+                doneBytes: got,
+                totalBytes,
+                label: `Leyendo ${entry.name}…`,
+              });
+              lastYield = nowMs();
+            }
+          }
+          chunks.push(decoder.decode());
+          text = chunks.join('');
+        } else {
+          text = await file.text();
+          if (totalBytes > 0) {
+            await onProgress?.({
+              done,
+              total: toRead.length,
+              name: entry.name,
+              doneBytes: totalBytes,
+              totalBytes,
+            });
+          }
+        }
+        await onProgress?.({
+          done,
+          total: toRead.length,
+          name: entry.name,
+          doneBytes: totalBytes,
+          totalBytes,
+          label: `Analizando ${entry.name}…`,
+        });
         const parsed = JSON.parse(text);
         if (parsed?.format === 'made3d-project' && parsed?.project) {
           const p = parsed.project;
@@ -1178,7 +1239,7 @@ export async function readProjectsFromDeviceFolder(rootHandle, { skipIds = null,
       }
       done++;
     }
-    await onProgress?.({ done, total: toRead.length, name: '' });
+    await onProgress?.({ done, total: toRead.length, name: '', doneBytes: 0, totalBytes: 0 });
   } catch (_) {
     /* folder absent */
   }
@@ -1241,8 +1302,8 @@ export async function syncAllExistingToDeviceFolder({
 } = {}) {
   const overlay = showProgress ? openSyncProgress() : null;
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-  const report = async (step, label, done = null, total = null) => {
-    const info = { step, steps: SYNC_STEPS, label, done, total };
+  const report = async (step, label, done = null, total = null, extra = null) => {
+    const info = { step, steps: SYNC_STEPS, label, done, total, ...(extra || {}) };
     overlay?.update(info);
     try {
       onProgress?.(info);
@@ -1309,24 +1370,46 @@ async function runSyncAllExisting({
     const folderProjects = await readProjectsFromDeviceFolder(handle, {
       skipIds: localIds,
       report: folderReport,
-      onProgress: ({ done, total, name }) =>
-        report(2, name ? `Leyendo proyecto: ${name}` : 'Proyectos de la carpeta leídos', done, total),
+      onProgress: ({ done, total, name, doneBytes, totalBytes, label }) =>
+        report(
+          2,
+          label || (name ? `Leyendo proyecto: ${name}` : 'Proyectos de la carpeta leídos'),
+          done,
+          total,
+          totalBytes > 0 ? { doneBytes, totalBytes } : null
+        ),
     });
     const byId = new Map(currentProjects.map((p) => [p.id, p]));
     let importedCount = 0;
     let i = 0;
     for (const fp of folderProjects) {
-      i++;
-      if (!fp.id) continue;
+      if (!fp.id) {
+        i++;
+        continue;
+      }
       const localMatch = byId.get(fp.id);
       if (!localMatch) {
-        await report(3, `Importando "${fp.name || 'proyecto'}" al navegador…`, i, folderProjects.length);
+        await report(
+          3,
+          `Guardando "${fp.name || 'proyecto'}" en el navegador…`,
+          i,
+          folderProjects.length,
+          { pct: Math.round((i / Math.max(1, folderProjects.length)) * 100) }
+        );
         const saved = await importProjectFn(fp);
         if (saved) {
           byId.set(saved.id, saved);
           importedCount++;
         }
       }
+      i++;
+      await report(
+        3,
+        `Importado "${fp.name || 'proyecto'}"`,
+        i,
+        folderProjects.length,
+        { pct: Math.round((i / Math.max(1, folderProjects.length)) * 100) }
+      );
     }
     if (importedCount > 0) {
       currentProjects = Array.from(byId.values());
@@ -1339,19 +1422,40 @@ async function runSyncAllExisting({
   let skippedProjects = 0;
   let pIdx = 0;
   for (const proj of currentProjects) {
-    pIdx++;
     if (presentIds.has(sanitizeStorageId(proj?.id))) {
       skippedProjects++;
+      pIdx++;
       continue;
     }
-    await report(4, `Guardando "${proj?.name || 'proyecto'}" en la carpeta…`, pIdx, currentProjects.length);
+    await report(
+      4,
+      `Preparando "${proj?.name || 'proyecto'}" para tu carpeta…`,
+      pIdx,
+      currentProjects.length,
+      { pct: 0 }
+    );
     const res = await syncProjectToDeviceFolder(proj, {
       rootHandle: handle,
       storage,
+      skipRemoveCheck: true,
+      onProgress: (_r, msg, doneBytes, totalBytes) => {
+        void report(4, msg || `Empaquetando "${proj?.name || 'proyecto'}"…`, pIdx, currentProjects.length, {
+          doneBytes,
+          totalBytes,
+        });
+      },
     });
     if (res.ok) writtenProjects++;
+    pIdx++;
+    await report(
+      4,
+      `Guardado "${proj?.name || 'proyecto'}"`,
+      pIdx,
+      currentProjects.length,
+      { pct: Math.round((pIdx / Math.max(1, currentProjects.length)) * 100) }
+    );
   }
-  await report(4, 'Proyectos al día', currentProjects.length, currentProjects.length);
+  await report(4, 'Proyectos al día', currentProjects.length, currentProjects.length, { pct: 100 });
 
   // 3. Leer elementos de Mis cosas existentes del dispositivo que falten en el navegador
   await report(5, 'Sincronizando "Mis cosas"…');
