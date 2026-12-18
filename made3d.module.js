@@ -1,7 +1,7 @@
 // Made3D — núcleo ligero (sin cargar cargadores, exportadores, modelado, esculpido, gizmos, texto ni video).
 // Uso: import { Scene, PerspectiveCamera, Renderer, loadModule, ... } from './made3d.module.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 // math
 export * from './src/math/utils.js';
@@ -121,13 +121,50 @@ export function loadModule(name) {
   }
   let pending = _moduleCache.get(key);
   if (!pending) {
-    pending = factory().catch((err) => {
-      _moduleCache.delete(key);
-      throw err;
-    });
+    pending = factory()
+      .then((mod) => {
+        _clearChunkReloadFlag();
+        return mod;
+      })
+      .catch((err) => {
+        _moduleCache.delete(key);
+        if (_isChunkLoadError(err) && _reloadOnceForFreshChunks()) {
+          // La página se está recargando: dejamos la promesa pendiente para no mostrar un error falso.
+          return new Promise(() => {});
+        }
+        throw err;
+      });
     _moduleCache.set(key, pending);
   }
   return pending;
+}
+
+// ───────── Recuperación ante fragmentos con hash viejo (tras un despliegue nuevo) ─────────
+const _CHUNK_RELOAD_KEY = 'made3d:chunk-reload-at';
+
+function _isChunkLoadError(err) {
+  const msg = String((err && err.message) || err || '');
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i.test(msg);
+}
+
+function _clearChunkReloadFlag() {
+  try {
+    sessionStorage.removeItem(_CHUNK_RELOAD_KEY);
+  } catch (_) {}
+}
+
+// Recarga la página una sola vez (máx. 1 vez cada 60 s) para traer los archivos nuevos.
+function _reloadOnceForFreshChunks() {
+  if (typeof window === 'undefined' || !window.location) return false;
+  try {
+    const last = Number(sessionStorage.getItem(_CHUNK_RELOAD_KEY) || 0);
+    if (last && Date.now() - last < 60000) return false;
+    sessionStorage.setItem(_CHUNK_RELOAD_KEY, String(Date.now()));
+  } catch (_) {
+    return false;
+  }
+  window.location.reload();
+  return true;
 }
 
 /**

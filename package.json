@@ -1,7 +1,7 @@
 {
   "name": "made3d-studio",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "./made3d.module.js",
   "module": "./made3d.module.js",

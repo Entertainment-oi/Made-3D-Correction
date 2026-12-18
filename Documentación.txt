@@ -1,7 +1,7 @@
 ================================================================================
 MADE3D STUDIO — DOCUMENTACIÓN TÉCNICA Y BITÁCORA DE SESIONES
 ================================================================================
-Versión base del proyecto: 0.1.0 (ES Modules · WebGPU + WebGL2 · Vite)
+Versión base del proyecto: 0.2.0 (ES Modules · WebGPU + WebGL2 · Vite)
 Última actualización: 2026-12-02
 
 Propósito de este archivo:

@@ -2,7 +2,7 @@ import { VERSION } from '../../made3d.module.js';
 import { showToast } from './state.js';
 
 export function initInfoSection() {
-  const versionText = `v${VERSION || '0.1.0'} Beta`;
+  const versionText = `v${VERSION || '0.2.0'} Beta`;
   const heroVersionEl = document.getElementById('info-app-version');
   const detailVersionEl = document.getElementById('info-detail-version');
   if (heroVersionEl) heroVersionEl.textContent = versionText;

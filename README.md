@@ -1,4 +1,4 @@
-# Made3D (`v0.1.0`)
+# Made3D (`v0.2.0`)
 
 Motor ligero de gráficos **3D con doble backend WebGPU + WebGL2** escrito íntegramente en JavaScript puro (**ES Modules**, sin dependencias obligatorias de ejecución) con API familiar estilo Three.js y editor visual adaptable a **portátil y móvil**.
 
@@ -187,7 +187,7 @@ import {
   loadEnvironment,
 } from './made3d.module.js';
 
-console.log('Made3D', VERSION); // '0.1.0'
+console.log('Made3D', VERSION); // '0.2.0'
 
 const canvas = document.getElementById('viewport');
 const renderer = await Renderer.create({
@@ -242,7 +242,7 @@ animate();
 ## Estructura del repositorio
 
 ```text
-├── made3d.module.js          # Punto de entrada ligero del núcleo + loaders perezosos `import()` (VERSION = '0.1.0')
+├── made3d.module.js          # Punto de entrada ligero del núcleo + loaders perezosos `import()` (VERSION = '0.2.0')
 ├── made3d.full.js            # Barril completo opcional (re-exporta núcleo + todos los submódulos)
 ├── index.html                # Shell del editor visual Made3D Studio (portátil + móvil)
 ├── style.css                 # Sistema de diseño oscuro 60-30-10 y layouts responsivos
