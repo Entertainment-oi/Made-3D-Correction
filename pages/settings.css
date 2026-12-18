@@ -99,6 +99,7 @@ html.is-mobile-phone.is-display-fullscreen.is-rounded-corners {
   html.is-mobile-phone.is-display-fullscreen.is-rounded-corners {
     --safe-top: 0px;
     --safe-bar-top: 0px;
+    --safe-env-top: 0px;
   }
 }
 

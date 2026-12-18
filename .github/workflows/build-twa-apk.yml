@@ -1,0 +1,161 @@
+name: Build Android TWA APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Versión visible de la app (appVersionName)'
+        required: false
+        default: '1.0.0'
+      version_code:
+        description: 'Código entero de compilación (appVersionCode)'
+        required: false
+        default: '1'
+      package_id:
+        description: 'Package ID de Android'
+        required: false
+        default: 'io.github.entertainmentoi.made3dstudio'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_MANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDK_MANAGER" ]; then
+            yes | "$SDK_MANAGER" --licenses >/dev/null 2>&1 || true
+          fi
+
+      - name: Install Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+
+      - name: Configure Bubblewrap paths
+        run: |
+          bubblewrap updateConfig \
+            --jdkPath="$JAVA_HOME" \
+            --androidSdkPath="$ANDROID_HOME"
+
+      - name: Prepare signing keystore
+        env:
+          TWA_KEYSTORE_BASE64: ${{ secrets.TWA_KEYSTORE_BASE64 }}
+          TWA_KEYSTORE_PASSWORD: ${{ secrets.TWA_KEYSTORE_PASSWORD }}
+          TWA_KEY_PASSWORD: ${{ secrets.TWA_KEY_PASSWORD }}
+          TWA_KEY_ALIAS: ${{ secrets.TWA_KEY_ALIAS }}
+        run: |
+          if [ -n "$TWA_KEYSTORE_BASE64" ]; then
+            echo "$TWA_KEYSTORE_BASE64" | base64 --decode > android-twa/android.keystore
+            KEY_ALIAS="${TWA_KEY_ALIAS:-made3d}"
+            STORE_PW="$TWA_KEYSTORE_PASSWORD"
+            KEY_PW="${TWA_KEY_PASSWORD:-$TWA_KEYSTORE_PASSWORD}"
+            echo "KEYSTORE_MODE=secret" >> "$GITHUB_ENV"
+          else
+            KEY_ALIAS="made3d"
+            STORE_PW="$(openssl rand -hex 16)"
+            KEY_PW="$STORE_PW"
+            echo "::add-mask::$STORE_PW"
+            keytool -genkeypair -v \
+              -keystore android-twa/android.keystore \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$STORE_PW" \
+              -keypass "$KEY_PW" \
+              -dname "CN=Made3D Studio, OU=Mobile, O=Made3D, L=Web, S=Web, C=ES"
+            echo "KEYSTORE_MODE=ephemeral" >> "$GITHUB_ENV"
+          fi
+          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "BUBBLEWRAP_KEYSTORE_PASSWORD=$STORE_PW" >> "$GITHUB_ENV"
+          echo "BUBBLEWRAP_KEY_PASSWORD=$KEY_PW" >> "$GITHUB_ENV"
+
+      - name: Apply workflow inputs to twa-manifest.json
+        env:
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          INPUT_PACKAGE_ID: ${{ inputs.package_id }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const file = "android-twa/twa-manifest.json";
+            const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+            if (process.env.INPUT_PACKAGE_ID) manifest.packageId = process.env.INPUT_PACKAGE_ID.trim();
+            if (process.env.INPUT_VERSION_NAME) {
+              manifest.appVersionName = process.env.INPUT_VERSION_NAME.trim();
+              manifest.appVersion = manifest.appVersionName;
+            }
+            const code = Number.parseInt(process.env.INPUT_VERSION_CODE || "", 10);
+            if (Number.isFinite(code) && code > 0) manifest.appVersionCode = code;
+            manifest.signingKey = {
+              path: "./android.keystore",
+              alias: process.env.KEY_ALIAS || "made3d"
+            };
+            fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
+          '
+
+      - name: Generate and build TWA APK
+        working-directory: android-twa
+        run: |
+          bubblewrap update --skipVersionUpgrade
+          bubblewrap build --skipPwaValidation
+
+      - name: Publish SHA-256 fingerprint & assetlinks.json summary
+        run: |
+          SHA256=$(keytool -list -v \
+            -keystore android-twa/android.keystore \
+            -alias "$KEY_ALIAS" \
+            -storepass "$BUBBLEWRAP_KEYSTORE_PASSWORD" \
+            | grep -m1 "SHA256:" \
+            | sed 's/.*SHA256:[[:space:]]*//')
+          PACKAGE_ID=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("android-twa/twa-manifest.json","utf8")).packageId)')
+          {
+            echo "## Made3D Studio TWA APK listo"
+            echo ""
+            echo "- **Package ID:** \`${PACKAGE_ID}\`"
+            echo "- **Keystore:** \`${KEYSTORE_MODE}\` (usa los secretos \`TWA_KEYSTORE_BASE64\`, \`TWA_KEYSTORE_PASSWORD\`, \`TWA_KEY_PASSWORD\` y \`TWA_KEY_ALIAS\` para firmar siempre con la misma clave)"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            echo ""
+            echo "### Plantilla \`assetlinks.json\`"
+            echo '```json'
+            echo '['
+            echo '  {'
+            echo '    "relation": ["delegate_permission/common.handle_all_urls"],'
+            echo '    "target": {'
+            echo '      "namespace": "android_app",'
+            echo "      \"package_name\": \"${PACKAGE_ID}\","
+            echo '      "sha256_cert_fingerprints": ['
+            echo "        \"${SHA256}\""
+            echo '      ]'
+            echo '    }'
+            echo '  }'
+            echo ']'
+            echo '```'
+            echo ""
+            echo "> Nota para GitHub Pages: Android busca este archivo en \`https://entertainment-oi.github.io/.well-known/assetlinks.json\` (en la raíz del dominio de tu repositorio \`entertainment-oi.github.io\`) para ocultar la barra del navegador dentro de la TWA."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: made3d-studio-twa-apk
+          path: |
+            android-twa/app-release-signed.apk
+            android-twa/app-release-bundle.aab
+          if-no-files-found: warn

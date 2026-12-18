@@ -100,6 +100,7 @@ html.is-mobile-phone.is-display-fullscreen.is-rounded-corners:not(.is-mobile-lan
   html.is-mobile-phone.is-display-fullscreen.is-rounded-corners:not(.is-mobile-landscape-90) {
     --safe-top: 0px;
     --safe-bar-top: 0px;
+    --safe-env-top: 0px;
   }
 }
 

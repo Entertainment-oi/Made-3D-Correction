@@ -488,3 +488,32 @@ test('zoomGuard: blocks single-finger downward pull on headers and at scrollTop=
   }
 });
 
+test('Android TWA configuration, Digital Asset Links template, and GitHub Actions APK workflow are valid', () => {
+  const assetLinks = JSON.parse(fs.readFileSync('public/.well-known/assetlinks.json', 'utf8'));
+  assert.equal(Array.isArray(assetLinks), true);
+  assert.equal(assetLinks.length >= 1, true);
+  assert.deepEqual(assetLinks[0].relation, ['delegate_permission/common.handle_all_urls']);
+  assert.equal(assetLinks[0].target.namespace, 'android_app');
+  assert.equal(assetLinks[0].target.package_name, 'io.github.entertainmentoi.made3dstudio');
+  assert.equal(Array.isArray(assetLinks[0].target.sha256_cert_fingerprints), true);
+  assert.equal(assetLinks[0].target.sha256_cert_fingerprints.length >= 1, true);
+
+  const twa = JSON.parse(fs.readFileSync('android-twa/twa-manifest.json', 'utf8'));
+  assert.equal(twa.packageId, 'io.github.entertainmentoi.made3dstudio');
+  assert.equal(twa.host, 'entertainment-oi.github.io');
+  assert.equal(twa.startUrl, '/Made-3D-Correction/');
+  assert.equal(twa.webManifestUrl, 'https://entertainment-oi.github.io/Made-3D-Correction/manifest.json');
+  assert.equal(twa.fullScopeUrl, 'https://entertainment-oi.github.io/Made-3D-Correction/');
+  assert.equal(twa.display, 'fullscreen');
+  assert.deepEqual(twa.displayOverride, ['fullscreen', 'standalone']);
+
+  const workflow = fs.readFileSync('.github/workflows/build-twa-apk.yml', 'utf8');
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /@bubblewrap\/cli/);
+  assert.match(workflow, /bubblewrap update --skipVersionUpgrade/);
+  assert.match(workflow, /bubblewrap build --skipPwaValidation/);
+  assert.match(workflow, /app-release-signed\.apk/);
+
+  const viteCfg = fs.readFileSync('vite.config.js', 'utf8');
+  assert.match(viteCfg, /\.well-known\/assetlinks\.json/);
+});

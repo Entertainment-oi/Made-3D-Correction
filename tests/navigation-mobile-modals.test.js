@@ -3210,7 +3210,7 @@ test('landscape status-bar peek to check the time keeps top/bottom safe-area and
   }
 });
 
-test('Landscape notification bar peek in normal browser holds 360px height across 360->323 dip for BAR_PEEK_HOLD_MS', async () => {
+test('Landscape notification bar peek in normal browser holds 360px height across 360->323 dip indefinitely without timer until bar closes', async () => {
   const env = installBrowserEnv({
     innerWidth: 800,
     innerHeight: 360,
@@ -3232,11 +3232,12 @@ test('Landscape notification bar peek in normal browser holds 360px height acros
     removeEventListener: () => {},
   });
   env.documentObj.fullscreenElement = null;
+  let liveInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   env.windowObj.getComputedStyle = () => ({
-    paddingTop: '0px',
-    paddingRight: '0px',
-    paddingBottom: '0px',
-    paddingLeft: '0px',
+    paddingTop: `${liveInsets.top}px`,
+    paddingRight: `${liveInsets.right}px`,
+    paddingBottom: `${liveInsets.bottom}px`,
+    paddingLeft: `${liveInsets.left}px`,
   });
 
   const realNow = Date.now;
@@ -3250,23 +3251,60 @@ test('Landscape notification bar peek in normal browser holds 360px height acros
 
     // Notification bar pulled down in landscape: window height shrinks 360 -> 323 (-37px)
     fakeNow += 500;
+    liveInsets = { top: 37, right: 0, bottom: 0, left: 0 };
     env.windowObj.innerHeight = 323;
     env.windowObj.screen = { width: 800, height: 360, availWidth: 800, availHeight: 323 };
-    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    const dipRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
     assert.equal(props.get('--app-vh'), '360px');
     assert.equal(env.htmlEl.classList.contains('is-bar-peek'), true);
+    assert.equal(dipRes.insets.top, 0);
+    assert.equal(props.has('--safe-env-top'), false);
 
-    // Still holds at +3s without jumping or recalculating
-    fakeNow += 2500;
-    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    // Holds at +3s, +10s, and +60s with NO timer releasing the anchored 360px height
+    for (const deltaMs of [2500, 10000, 60000]) {
+      fakeNow += deltaMs;
+      const heldRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+      assert.equal(props.get('--app-vh'), '360px');
+      assert.equal(env.htmlEl.classList.contains('is-bar-peek'), true);
+      assert.equal(heldRes.insets.top, 0);
+      assert.equal(props.has('--safe-env-top'), false);
+    }
+
+    // Even if height re-accommodates to 360 while live top inset briefly lags, top stays 0 and bottom anchor remains active
+    env.windowObj.innerHeight = 360;
+    env.windowObj.screen = { width: 800, height: 360, availWidth: 800, availHeight: 360 };
+    const lagRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
     assert.equal(props.get('--app-vh'), '360px');
     assert.equal(env.htmlEl.classList.contains('is-bar-peek'), true);
+    assert.equal(lagRes.insets.top, 0);
+    assert.equal(props.has('--safe-env-top'), false);
 
-    // Once hold window expires (6000ms) and bar stays open, sync updates cleanly
-    fakeNow += 4000;
-    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
-    assert.equal(props.get('--app-vh'), '323px');
+    // Once the notification bar finishes closing, is-bar-peek clears cleanly and --app-vh stays 360px
+    liveInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+    const restoredRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '360px');
     assert.equal(env.htmlEl.classList.contains('is-bar-peek'), false);
+    assert.equal(restoredRes.insets.top, 0);
+    assert.equal(props.has('--safe-env-top'), false);
+
+    // VisualViewport downward push (offsetTop > 0) must also be clamped back to (0, 0)
+    let scrolledTo = null;
+    env.windowObj.visualViewport = {
+      width: 800,
+      height: 360,
+      scale: 1,
+      offsetTop: 28,
+      offsetLeft: 0,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    env.windowObj.scrollTo = (x, y) => {
+      scrolledTo = [x, y];
+      env.windowObj.visualViewport.offsetTop = y;
+    };
+    const cleanup = safeMod.bindSafeAreaSync();
+    assert.deepEqual(scrolledTo, [0, 0]);
+    cleanup();
   } finally {
     Date.now = realNow;
     env.restore();

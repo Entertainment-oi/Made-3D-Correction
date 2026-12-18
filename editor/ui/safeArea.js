@@ -22,16 +22,11 @@ let _seenFullscreenInPage = false;
 let _wasFullscreenLastSync = false;
 let _lastFsEnterAt = 0;
 let _lastSyncBucket = '';
-let _lastTouchAt = 0;
 // Alto horizontal estable (sin barra del sistema encogiendo la ventana) y dimensiones asociadas.
 let _stableLandscapeH = 0;
 let _stableLandscapeW = 0;
 let _stableLandscapeScrW = 0;
 let _stableLandscapeScrH = 0;
-let _barPeekHoldUntil = 0;
-// Al deslizar desde arriba, Android muestra las barras unos segundos: mientras tanto
-// se conserva el tamaño de pantalla completa para que la app no se mueva ni se encoja.
-const BAR_PEEK_HOLD_MS = 6000;
 let _fullscreenVpCache = { portrait: null, landscape: null };
 
 function createZeroInsets() {
@@ -332,7 +327,6 @@ export function syncSafeAreaInsets({
     _stableLandscapeW = 0;
     _stableLandscapeScrW = 0;
     _stableLandscapeScrH = 0;
-    _barPeekHoldUntil = 0;
     _fullscreenVpCache = { portrait: null, landscape: null };
     classChanged = syncClassToggle(root?.classList, 'is-rounded-corners', false) || classChanged;
     classChanged = syncClassToggle(root?.classList, 'is-square-corners', false) || classChanged;
@@ -442,8 +436,7 @@ export function syncSafeAreaInsets({
       const savedFs = readFullscreenSessionViewport(win, storage);
       const locked = savedFs[bucket];
       const inFsAnimation = Date.now() - _lastFsEnterAt < 350;
-      const holdLockedSize =
-        inFsAnimation || (bucket === 'landscape' && Date.now() - _lastTouchAt < BAR_PEEK_HOLD_MS);
+      const holdLockedSize = inFsAnimation || bucket === 'landscape';
       if (!nativeTyping && isLockedWithinScreen(locked)) {
         const dw = locked.width - vpW;
         const dh = locked.height - vpH;
@@ -476,7 +469,7 @@ export function syncSafeAreaInsets({
     vpW >= 100 &&
     vpH >= 100 &&
     displayModePref !== 'normal' &&
-    (!systemBarsVisible || (bucket === 'landscape' && Date.now() - _lastTouchAt < BAR_PEEK_HOLD_MS)) &&
+    (!systemBarsVisible || bucket === 'landscape') &&
     (_lastSyncBucket === '' || _lastSyncBucket === bucket) &&
     (_seenFullscreenInPage || isNativeDisplayFs)
   ) {
@@ -522,9 +515,7 @@ export function syncSafeAreaInsets({
     if (hostLive) live = hostLive;
   }
   let storageUpdated = false;
-  const lockLandscapeTop =
-    bucket === 'landscape' &&
-    Boolean(isDisplayFullscreen || _seenFullscreenInPage || displayModePref === 'fullscreen');
+  const lockLandscapeTop = bucket === 'landscape';
   const isLandscapeDipNow =
     bucket === 'landscape' &&
     _stableLandscapeH > 0 &&
@@ -595,7 +586,6 @@ export function syncSafeAreaInsets({
     if (screenChanged || largeWidthJump) {
       _stableLandscapeH = 0;
       _stableLandscapeW = 0;
-      _barPeekHoldUntil = 0;
     }
     if (scrW > 0 && scrH > 0) {
       _stableLandscapeScrW = scrW;
@@ -607,7 +597,6 @@ export function syncSafeAreaInsets({
     if (liveH > _stableLandscapeH && (scrH <= 0 || liveH <= scrH + 2)) {
       _stableLandscapeH = liveH;
     }
-    const inFsLike = Boolean(isDisplayFullscreen || _seenFullscreenInPage);
     const inPersistentFs = Boolean(
       isDisplayFullscreen || isFullscreenNow || (_seenFullscreenInPage && displayModePref !== 'normal')
     );
@@ -623,27 +612,17 @@ export function syncSafeAreaInsets({
     const dh = _stableLandscapeH > 0 ? _stableLandscapeH - liveH : 0;
     const isDip = _stableLandscapeH > 0 && dh > 0 && dh <= 160;
     const hasTopBar = Boolean((live && live.top > 0) || systemBarsVisible);
-    if (isDip) {
-      if (!_barPeekHoldUntil) {
-        _barPeekHoldUntil = Date.now() + BAR_PEEK_HOLD_MS;
-      }
-      if (inPersistentFs || Date.now() < _barPeekHoldUntil) {
-        barAnchor = true;
-        vpH = _stableLandscapeH;
-      }
-    } else {
-      _barPeekHoldUntil = 0;
-      if (inFsLike && _stableLandscapeH > 0 && dh === 0 && hasTopBar) {
-        barAnchor = true;
-        vpH = _stableLandscapeH;
-      }
+    // Sin temporizador: mientras la barra siga abierta o inyecte margen superior,
+    // mantenemos el alto anterior anclado abajo hasta que la ventana se reacomode sola.
+    if (isDip || (_stableLandscapeH > 0 && dh === 0 && hasTopBar)) {
+      barAnchor = true;
+      vpH = _stableLandscapeH;
     }
   } else if (bucket !== 'landscape') {
     _stableLandscapeH = 0;
     _stableLandscapeW = 0;
     _stableLandscapeScrW = 0;
     _stableLandscapeScrH = 0;
-    _barPeekHoldUntil = 0;
   }
   classChanged = syncClassToggle(root?.classList, 'is-bar-peek', barAnchor) || classChanged;
 
@@ -710,19 +689,38 @@ export function bindSafeAreaSync(onChange = null) {
     }, 240);
   };
 
-  const runSync = () => {
+  const resetRootViewportScroll = () => {
     const activeEl = document.activeElement;
     const isTyping = Boolean(
       activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') && !activeEl.readOnly
     );
-    if (!isTyping) {
-      const rootEl = document.documentElement;
-      if (window.scrollX || window.scrollY || rootEl?.scrollTop || document.body?.scrollTop) {
-        window.scrollTo?.(0, 0);
-        if (rootEl) rootEl.scrollTop = 0;
-        if (document.body) document.body.scrollTop = 0;
+    if (isTyping) return;
+    const rootEl = document.documentElement;
+    const vv = window.visualViewport;
+    if (
+      window.scrollX ||
+      window.scrollY ||
+      rootEl?.scrollTop ||
+      rootEl?.scrollLeft ||
+      document.body?.scrollTop ||
+      document.body?.scrollLeft ||
+      vv?.offsetTop ||
+      vv?.offsetLeft
+    ) {
+      window.scrollTo?.(0, 0);
+      if (rootEl) {
+        rootEl.scrollTop = 0;
+        rootEl.scrollLeft = 0;
+      }
+      if (document.body) {
+        document.body.scrollTop = 0;
+        document.body.scrollLeft = 0;
       }
     }
+  };
+
+  const runSync = () => {
+    resetRootViewportScroll();
     const res = syncSafeAreaInsets();
     if (res.changed) {
       markSettling();
@@ -776,20 +774,8 @@ export function bindSafeAreaSync(onChange = null) {
       window.dispatchEvent?.(new CustomEvent('made3d:recover-viewport-layout', { detail: { reason: 'system-bars' } }));
     }, wait);
   };
-  const markTouch = () => {
-    _lastTouchAt = Date.now();
-  };
-  const touchEvents = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointerdown'];
-  for (const name of touchEvents) window.addEventListener(name, markTouch, { passive: true, capture: true });
   const realign = () => {
-    const el = document.activeElement;
-    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.readOnly) return;
-    const root = document.documentElement;
-    if (window.scrollX || window.scrollY || root?.scrollTop || document.body?.scrollTop) {
-      window.scrollTo?.(0, 0);
-      if (root) root.scrollTop = 0;
-      if (document.body) document.body.scrollTop = 0;
-    }
+    resetRootViewportScroll();
     if (runSync().changed) queueRecover();
   };
   const scheduleRealign = () => {
@@ -820,17 +806,7 @@ export function bindSafeAreaSync(onChange = null) {
     if (e && e.target && e.target !== document && e.target !== document.documentElement && e.target !== document.body) {
       return;
     }
-    const activeEl = document.activeElement;
-    const isTyping = Boolean(
-      activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') && !activeEl.readOnly
-    );
-    if (isTyping) return;
-    const rootEl = document.documentElement;
-    if (window.scrollX || window.scrollY || rootEl?.scrollTop || document.body?.scrollTop) {
-      window.scrollTo?.(0, 0);
-      if (rootEl) rootEl.scrollTop = 0;
-      if (document.body) document.body.scrollTop = 0;
-    }
+    resetRootViewportScroll();
   };
 
   const vv = window.visualViewport;
@@ -855,7 +831,6 @@ export function bindSafeAreaSync(onChange = null) {
   _boundCleanup = () => {
     lateSyncs.forEach(clearTimeout);
     if (recoverTimer) clearTimeout(recoverTimer);
-    for (const name of touchEvents) window.removeEventListener(name, markTouch, { capture: true });
     for (const name of realignEvents) window.removeEventListener(name, scheduleRealign);
     if (lateTimer) clearTimeout(lateTimer);
     if (settleTimer) clearTimeout(settleTimer);

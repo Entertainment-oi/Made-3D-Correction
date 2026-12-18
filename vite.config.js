@@ -13,9 +13,12 @@ const PUBLIC_ICON_FILES = [
   'pwa-maskable-512x512.png',
 ];
 
+const PUBLIC_WELL_KNOWN_FILES = ['.well-known/assetlinks.json'];
+
 function getIconMimeType(filename) {
   if (filename.endsWith('.svg')) return 'image/svg+xml; charset=utf-8';
   if (filename.endsWith('.png')) return 'image/png';
+  if (filename.endsWith('.json')) return 'application/json; charset=utf-8';
   return 'application/octet-stream';
 }
 
@@ -34,20 +37,23 @@ export default defineConfig(() => {
             }
             const [pathname] = req.url.split('?');
             const cleanPath = String(pathname || '').replace(/^\/+/, '');
-            const iconName = cleanPath.startsWith('public/')
+            const relName = cleanPath.startsWith('public/')
               ? cleanPath.slice('public/'.length)
               : cleanPath;
-            if (!PUBLIC_ICON_FILES.includes(iconName)) {
+            if (
+              !PUBLIC_ICON_FILES.includes(relName) &&
+              !PUBLIC_WELL_KNOWN_FILES.includes(relName)
+            ) {
               next();
               return;
             }
-            const filePath = path.resolve(__dirname, 'public', iconName);
+            const filePath = path.resolve(__dirname, 'public', relName);
             if (!fs.existsSync(filePath)) {
               next();
               return;
             }
             res.statusCode = 200;
-            res.setHeader('Content-Type', getIconMimeType(iconName));
+            res.setHeader('Content-Type', getIconMimeType(relName));
             res.setHeader('Cache-Control', 'no-cache');
             if (req.method === 'HEAD') {
               res.end();
@@ -64,6 +70,21 @@ export default defineConfig(() => {
               type: 'asset',
               fileName: `public/${iconName}`,
               source: fs.readFileSync(filePath),
+            });
+          }
+          for (const wkName of PUBLIC_WELL_KNOWN_FILES) {
+            const filePath = path.resolve(__dirname, 'public', wkName);
+            if (!fs.existsSync(filePath)) continue;
+            const source = fs.readFileSync(filePath);
+            this.emitFile({
+              type: 'asset',
+              fileName: wkName,
+              source,
+            });
+            this.emitFile({
+              type: 'asset',
+              fileName: `public/${wkName}`,
+              source,
             });
           }
         },
