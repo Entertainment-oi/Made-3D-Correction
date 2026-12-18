@@ -1,6 +1,6 @@
 // PANEL DE DIAGNÓSTICO TEMPORAL (quitar cuando se resuelva el problema de la barra marrón).
 // Muestra, en una esquina, los valores reales de pantalla mientras se desliza la barra del sistema.
-export const DEBUG_VIEWPORT_BUILD = 'diag-7';
+export const DEBUG_VIEWPORT_BUILD = 'diag-8';
 const DEBUG_VIEWPORT_ENABLED = true;
 
 let _installed = false;
@@ -38,6 +38,7 @@ export function installViewportDebug() {
       try { fe = tdoc.fullscreenElement ? 1 : 0; } catch (_) {}
       events.push(`${ts} ${name} ${ori(top).replace('landscape', 'L').replace('portrait', 'P').replace('-primary', '1').replace('-secondary', '2')} h${top.innerHeight} fs${fe}`);
       if (events.length > 9) events.shift();
+      checkPortrait(name);
     };
     const mode = (w) => {
       for (const m of ['fullscreen', 'standalone', 'minimal-ui', 'browser']) {
@@ -70,6 +71,21 @@ export function installViewportDebug() {
       );
     };
     let lastBad = '';
+    let portraitHit = '';
+    let portraitHits = 0;
+    const checkPortrait = (why) => {
+      try {
+        const isP = /portrait/.test(ori(top)) || top.innerWidth < top.innerHeight;
+        if (!isP) return;
+        const d = new Date();
+        const ts = `${String(d.getSeconds()).padStart(2, '0')}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+        portraitHits += 1;
+        portraitHit =
+          `PORTRAIT #${portraitHits} @${ts} (${why}) ori ${ori(top)} in ${top.innerWidth}x${top.innerHeight} vis ${tdoc.visibilityState} focus ${tdoc.hasFocus()} fsEl ${tdoc.fullscreenElement ? 1 : 0}\n` +
+          'ev ' + events.join('\n   ') + '\n' +
+          'lock ' + ((top.__m3dLockList || []).join('\n     ') || '-');
+      } catch (_) {}
+    };
     const isBad = (w) => {
       const s = w.screen;
       const scrH = Math.min(s.width, s.height);
@@ -112,7 +128,7 @@ export function installViewportDebug() {
           const t = new Date();
           lastBad = `BAD ${t.getMinutes()}:${String(t.getSeconds()).padStart(2, '0')} [${why.join(',')}]\n` + text.split('\n').slice(1, 12).join('\n');
         }
-        el.textContent = (why.length ? '!! BAD AHORA: ' + why.join(',') + '\n' : 'ok\n') + text + (lastBad ? '\n-----\n' + lastBad : '');
+        el.textContent = (portraitHit ? portraitHit + '\n=====\n' : '') + (why.length ? '!! BAD AHORA: ' + why.join(',') + '\n' : 'ok\n') + text + (lastBad ? '\n-----\n' + lastBad : '');
       } catch (e) {
         el.textContent = 'debug error: ' + e;
       }
@@ -147,6 +163,7 @@ export function installViewportDebug() {
         render();
       });
     } catch (_) {}
+    top.setInterval(() => checkPortrait('poll'), 30);
     top.setInterval(render, 400);
     render();
   } catch (_) {
