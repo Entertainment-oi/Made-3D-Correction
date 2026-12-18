@@ -365,54 +365,10 @@ export function initMediaTabs() {
     return true;
   };
 
-  const info = (kind, node) => {
-    const meta = metaOf(kind, node);
-    const chips = [];
-    const chip = (t, cls) => chips.push(make('span', { textContent: t, className: cls || '' }));
-
-    // Varios audios: una ficha por pista para elegir cuál editar (todas suenan a la vez).
-    if (kind === 'audio') {
-      const all = getTimelineAudioNodes();
-      if (all.length > 1) {
-        const picker = make('div', { className: 'media-track-picker' });
-        for (const n of all) {
-          const b = make('button', { type: 'button', textContent: n.name || 'Audio', title: n.userData?.audioMedia?.name || '' });
-          b.classList.toggle('is-active', n === node);
-          b.onclick = () => {
-            setActiveAudioNode(n);
-            setActiveMediaTrackKind('audio');
-            signature = '';
-            closeWindow();
-            syncAnimationHeader();
-            drawTimelineCanvas();
-          };
-          picker.appendChild(b);
-        }
-        chips.push(picker);
-      }
-    }
-
-    chip(node?.name || KINDS[kind].label, 'media-chip-name');
-    if (kind === 'audio') {
-      chip(`Volumen ${Math.round((meta.volume ?? 1) * 100)}%`);
-      if (meta.muted) chip('Silenciado');
-    }
-    if (kind !== 'image') {
-      const seg = selectedSegment(meta);
-      if (seg) chip(`Velocidad ${getSegmentSpeed(seg).toFixed(2)}×`);
-      chip(`${meta.segments?.length || 0} tramo${(meta.segments?.length || 0) === 1 ? '' : 's'}`);
-    }
-    if (kind !== 'audio') chip(`Opacidad ${Math.round((meta.opacity ?? 1) * 100)}%`);
-    const hint = make('p', {
-      textContent:
-        kind === 'image'
-          ? 'Usa Editar para opacidad y fondo · Nombre para organizar'
-          : kind === 'audio' && getTimelineAudioNodes().length > 1
-          ? 'Todas las pistas suenan a la vez · toca un tramo para elegir la pista · Nombre para renombrar'
-          : 'Toca un tramo arriba · usa la barra para editarlo · Nombre para renombrar',
-    });
-    return [...chips, hint];
-  };
+  // El panel de abajo ya no lleva fichas ni textos: el nombre va dentro del tramo
+  // (audio / vídeo). Solo la imagen, que no tiene tramo, muestra su nombre.
+  const info = (kind, node) =>
+    kind === 'image' ? [make('span', { textContent: node?.name || KINDS.image.label, className: 'media-chip-name' })] : [];
 
   const tick = () => {
     requestAnimationFrame(tick);

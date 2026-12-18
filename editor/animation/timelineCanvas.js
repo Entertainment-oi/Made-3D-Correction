@@ -208,6 +208,30 @@ export function getActiveTimelineAudioNode() {
   return getActiveTimelineMediaNodes().audioNode;
 }
 
+// Nombre del medio escrito DENTRO de su tramo (recortado con "…" si no cabe).
+function drawMediaSegmentName(ctx, name, x0, x1, laneY, canvasW, suffix = '') {
+  const left = Math.max(x0, 0) + 8;
+  const maxW = Math.min(x1, canvasW) - left - 8;
+  if (maxW < 28) return;
+  ctx.save();
+  ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  let text = `${String(name || '')}${suffix}`;
+  if (ctx.measureText(text).width > maxW - 8) {
+    while (text.length > 1 && ctx.measureText(`${text}…`).width > maxW - 8) text = text.slice(0, -1);
+    text = `${text}…`;
+  }
+  const tw = Math.min(maxW, ctx.measureText(text).width + 8);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.beginPath();
+  ctx.roundRect(left, laneY + 2, tw, 13, 4);
+  ctx.fill();
+  ctx.fillStyle = '#f1f5f9';
+  ctx.fillText(text, left + 4, laneY + 8.5);
+  ctx.restore();
+}
+
 export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
   const { videoNode, audioNode, activeKind } = getActiveTimelineMediaNodes();
   // Cada fila de medios solo se dibuja en su propia pestaña (Vídeo / Audio),
@@ -437,15 +461,15 @@ export function drawTimelineCanvas() {
         }
       }
 
-      if (segW > 46) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-        ctx.fillRect(sx0 + 6, laneY + 2, Math.min(segW - 12, 96), 13);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = '600 9px "JetBrains Mono", monospace';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`${seg.sourceStart.toFixed(1)}-${seg.sourceEnd.toFixed(1)}s${getSegmentSpeed(seg) !== 1 ? ` ×${getSegmentSpeed(seg)}` : ''}`, sx0 + 9, laneY + 8.5);
-      }
+      drawMediaSegmentName(
+        ctx,
+        videoNode.name || vm.name,
+        sx0,
+        sx1,
+        laneY,
+        w,
+        getSegmentSpeed(seg) !== 1 ? ` ×${getSegmentSpeed(seg)}` : ''
+      );
 
       ctx.restore();
 
@@ -467,11 +491,6 @@ export function drawTimelineCanvas() {
       requestVideoFilmstripThumbnails(videoNode, missingThumbTimes.slice(0, 14), () => drawTimelineCanvas());
     }
 
-    ctx.font = '600 9.5px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = isTrackActive ? 'rgba(186, 230, 253, 0.92)' : 'rgba(226, 232, 240, 0.65)';
-    ctx.fillText('Video', 8, videoTop + 10);
   }
 
   for (const audioRow of audioRows) {
@@ -534,15 +553,15 @@ export function drawTimelineCanvas() {
         ctx.fillRect(bx, midY - bh * 0.5, barW, bh);
       }
 
-      if (segW > 48) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        ctx.fillRect(sx0 + 6, laneY + 2, Math.min(segW - 12, 96), Math.min(12, laneH - 4));
-        ctx.fillStyle = isMuted ? '#cbd5e1' : '#d1fae5';
-        ctx.font = '600 8.5px "JetBrains Mono", monospace';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`${seg.sourceStart.toFixed(1)}-${seg.sourceEnd.toFixed(1)}s${getSegmentSpeed(seg) !== 1 ? ` ×${getSegmentSpeed(seg)}` : ''}`, sx0 + 9, laneY + 8);
-      }
+      drawMediaSegmentName(
+        ctx,
+        `${isMuted ? '🔇 ' : ''}${rowNode.name || am.name}`,
+        sx0,
+        sx1,
+        laneY,
+        w,
+        getSegmentSpeed(seg) !== 1 ? ` ×${getSegmentSpeed(seg)}` : ''
+      );
 
       ctx.restore();
 
@@ -564,18 +583,6 @@ export function drawTimelineCanvas() {
       ctx.fill();
     }
 
-    ctx.font = '600 9.5px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = isMuted
-      ? 'rgba(248, 113, 113, 0.85)'
-      : isTrackActive
-      ? 'rgba(167, 243, 208, 0.95)'
-      : 'rgba(209, 250, 229, 0.68)';
-    // Nombre de la pista (el que le puso el usuario, o el del archivo).
-    const trackName = String(rowNode.name || am.name || 'Audio');
-    const shown = trackName.length > 26 ? `${trackName.slice(0, 25)}…` : trackName;
-    ctx.fillText(isMuted ? `${shown} (silenciado)` : shown, 8, rowTop + 9);
   }
 
   // Filas de pistas aisladas al objeto/hueso seleccionado
