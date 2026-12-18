@@ -193,8 +193,11 @@ export function initThemeSection() {
       thumb.width = 34;
       thumb.height = 34;
       thumb.alt = titleText;
+      const gradSuffix = isAuto ? 'auto' : presetId;
       thumb.src = buildAppIconDataUri(palette, {
-        gradientId: `madeThumb_${isAuto ? 'auto' : presetId}`,
+        gradientId: `madeThumb_${gradSuffix}`,
+        outerGradientId: `madeThumbOuter_${gradSuffix}`,
+        themePalette,
       });
 
       const meta = document.createElement('div');

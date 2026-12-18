@@ -284,8 +284,8 @@ export const DEFAULT_THEME_CONFIG = {
 };
 
 export const DEFAULT_APP_ICON_CONFIG = {
-  mode: 'theme',
-  presetId: 'glassmorphism',
+  mode: 'preset',
+  presetId: 'amber',
 };
 
 export function normalizeHexColor(raw, fallback = DEFAULT_THEME_CONFIG.customHex) {
@@ -426,14 +426,22 @@ export function normalizeAppIconConfig(raw) {
   if (!raw || typeof raw !== 'object') {
     return { ...DEFAULT_APP_ICON_CONFIG };
   }
-  const mode = raw.mode === 'preset' ? 'preset' : 'theme';
+  const mode =
+    raw.mode === 'theme'
+      ? 'theme'
+      : raw.mode === 'preset'
+        ? 'preset'
+        : DEFAULT_APP_ICON_CONFIG.mode;
   const rawPresetId = typeof raw.presetId === 'string' ? raw.presetId.trim() : '';
   const preset = THEME_PRESETS.find((p) => p.id === rawPresetId);
-  if (mode === 'preset' && preset) {
-    return {
-      mode: 'preset',
-      presetId: preset.id,
-    };
+  if (mode === 'preset') {
+    if (preset) {
+      return {
+        mode: 'preset',
+        presetId: preset.id,
+      };
+    }
+    return { ...DEFAULT_APP_ICON_CONFIG };
   }
   return {
     mode: 'theme',
@@ -500,15 +508,30 @@ export function resolveAppIconPalette(themeResult = null, iconConfig = null) {
 
 export function buildAppIconSvg(
   palette,
-  { gradientId = 'madeIconGrad', ariaLabel = 'Made3D Studio Beta' } = {}
+  {
+    gradientId = 'madeIconGrad',
+    outerGradientId = null,
+    themePalette = null,
+    ariaLabel = 'Made3D Studio Beta',
+  } = {}
 ) {
-  const bg = normalizeHexColor(palette?.bg, '#0d0e12');
+  const outerId = outerGradientId || `${gradientId}Outer`;
+  const outerSource = themePalette || palette;
+  const bg = normalizeHexColor(themePalette?.bg || palette?.bg, '#0d0e12');
+  const outerInk = normalizeHexColor(outerSource?.ink, '#c7d2f2');
+  const outerAccent = normalizeHexColor(outerSource?.accent, '#5b78bd');
+  const outerStrong = normalizeHexColor(outerSource?.accentStrong, '#745ca3');
   const ink = normalizeHexColor(palette?.ink, '#fde68a');
   const accent = normalizeHexColor(palette?.accent, '#f59e0b');
   const accentStrong = normalizeHexColor(palette?.accentStrong, '#d97706');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="${ariaLabel}">
   <defs>
-    <linearGradient id="${gradientId}" x1="140" y1="120" x2="370" y2="390" gradientUnits="userSpaceOnUse">
+    <linearGradient id="${outerId}" x1="112" y1="92" x2="400" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="${outerInk}" />
+      <stop offset="55%" stop-color="${outerAccent}" />
+      <stop offset="100%" stop-color="${outerStrong}" />
+    </linearGradient>
+    <linearGradient id="${gradientId}" x1="176" y1="168" x2="336" y2="344" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="${ink}" />
       <stop offset="55%" stop-color="${accent}" />
       <stop offset="100%" stop-color="${accentStrong}" />
@@ -516,8 +539,12 @@ export function buildAppIconSvg(
   </defs>
   <rect width="512" height="512" rx="116" fill="${bg}" />
   <rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="4" />
-  <path d="M242,126 Q256,118 270,126 L360,178 Q374,186 374,202 V310 Q374,326 360,334 L270,386 Q256,394 242,386 L152,334 Q138,326 138,310 V202 Q138,186 152,178 Z" fill="url(#${gradientId})" />
-  <path d="M138,194 L256,262 L374,194 M256,262 V394" fill="none" stroke="${bg}" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" />
+  <g transform="translate(56 56) scale(6.25)" fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <polygon points="32,7 53.65,19.5 53.65,44.5 32,57 10.35,44.5 10.35,19.5" stroke="url(#${outerId})" />
+    <polygon points="21.61,26 32,32 32,44 21.61,38" stroke="url(#${gradientId})" />
+    <polygon points="32,32 42.39,26 42.39,38 32,44" stroke="url(#${gradientId})" />
+    <polygon points="32,20 42.39,26 32,32 21.61,26" stroke="url(#${gradientId})" />
+  </g>
 </svg>`;
 }
 
@@ -531,9 +558,16 @@ export function applyAppIconToDocument(
   iconConfig = null,
   doc = typeof document !== 'undefined' ? document : null
 ) {
+  const resolvedTheme = themeResult?.vars ? themeResult : buildThemeCssVars(readThemeConfig());
+  const themePalette = {
+    bg: resolvedTheme.vars['--bg'],
+    ink: resolvedTheme.vars['--accent-ink'],
+    accent: resolvedTheme.vars['--accent'],
+    accentStrong: resolvedTheme.vars['--accent-strong'],
+  };
   const resolvedIcon = normalizeAppIconConfig(iconConfig || readAppIconConfig());
-  const palette = resolveAppIconPalette(themeResult, resolvedIcon);
-  const svg = buildAppIconSvg(palette);
+  const palette = resolveAppIconPalette(resolvedTheme, resolvedIcon);
+  const svg = buildAppIconSvg(palette, { themePalette });
   const dataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
   if (doc) {

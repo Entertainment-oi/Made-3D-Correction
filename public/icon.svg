@@ -1,6 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Made3D Studio Beta">
   <defs>
-    <linearGradient id="madeIconGrad" x1="140" y1="120" x2="370" y2="390" gradientUnits="userSpaceOnUse">
+    <linearGradient id="madeIconOuterGrad" x1="112" y1="92" x2="400" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c7d2f2" />
+      <stop offset="55%" stop-color="#5b78bd" />
+      <stop offset="100%" stop-color="#745ca3" />
+    </linearGradient>
+    <linearGradient id="madeIconGrad" x1="176" y1="168" x2="336" y2="344" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#fde68a" />
       <stop offset="55%" stop-color="#f59e0b" />
       <stop offset="100%" stop-color="#d97706" />
@@ -8,6 +13,10 @@
   </defs>
   <rect width="512" height="512" rx="116" fill="#0d0e12" />
   <rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="4" />
-  <path d="M242,126 Q256,118 270,126 L360,178 Q374,186 374,202 V310 Q374,326 360,334 L270,386 Q256,394 242,386 L152,334 Q138,326 138,310 V202 Q138,186 152,178 Z" fill="url(#madeIconGrad)" />
-  <path d="M138,194 L256,262 L374,194 M256,262 V394" fill="none" stroke="#0d0e12" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" />
+  <g transform="translate(56 56) scale(6.25)" fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <polygon points="32,7 53.65,19.5 53.65,44.5 32,57 10.35,44.5 10.35,19.5" stroke="url(#madeIconOuterGrad)" />
+    <polygon points="21.61,26 32,32 32,44 21.61,38" stroke="url(#madeIconGrad)" />
+    <polygon points="32,32 42.39,26 42.39,38 32,44" stroke="url(#madeIconGrad)" />
+    <polygon points="32,20 42.39,26 32,32 21.61,26" stroke="url(#madeIconGrad)" />
+  </g>
 </svg>

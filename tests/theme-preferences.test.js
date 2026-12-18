@@ -219,9 +219,18 @@ test('app icon adapts SVG 4 to active theme or selected preset and updates icon/
   assert.equal(presetPalette.presetId, 'crimson');
   assert.equal(presetPalette.accent, '#fb7185');
 
-  const svg = buildAppIconSvg(presetPalette);
-  assert.ok(svg.includes('stop-color="#fb7185"'));
-  assert.ok(svg.includes('stroke="#120c10"'));
+  const themePalette = {
+    bg: customTheme.vars['--bg'],
+    ink: customTheme.vars['--accent-ink'],
+    accent: customTheme.vars['--accent'],
+    accentStrong: customTheme.vars['--accent-strong'],
+  };
+  const svg = buildAppIconSvg(presetPalette, { themePalette });
+  assert.ok(svg.includes('points="32,7 53.65,19.5 53.65,44.5 32,57 10.35,44.5 10.35,19.5"'));
+  assert.ok(svg.includes('points="21.61,26 32,32 32,44 21.61,38"'));
+  assert.ok(svg.includes('stop-color="#22d3ee"')); // outer hexagon = active theme
+  assert.ok(svg.includes('stop-color="#fb7185"')); // inner cube = selected icon color
+  assert.ok(svg.includes(`fill="${customTheme.vars['--bg']}"`));
 
   const iconLink = { href: './public/icon.svg', setAttribute: (k, v) => { if (k === 'href') iconLink.href = v; } };
   const logoImg = { src: './public/icon.svg', setAttribute: (k, v) => { if (k === 'src') logoImg.src = v; } };
@@ -240,7 +249,9 @@ test('app icon adapts SVG 4 to active theme or selected preset and updates icon/
   assert.equal(fakeDoc.documentElement.dataset.appIconMode, 'preset');
   assert.equal(fakeDoc.documentElement.dataset.appIconPreset, 'emerald');
   assert.ok(iconLink.href.startsWith('data:image/svg+xml;charset=utf-8,'));
-  assert.ok(decodeURIComponent(iconLink.href).includes('%2334d399') || decodeURIComponent(iconLink.href).includes('#34d399'));
+  const decodedHref = decodeURIComponent(iconLink.href);
+  assert.ok(decodedHref.includes('#22d3ee'));
+  assert.ok(decodedHref.includes('#34d399'));
   assert.equal(logoImg.src, applied.dataUri);
   assert.equal(themeMeta.content, customTheme.vars['--bg']);
 });
