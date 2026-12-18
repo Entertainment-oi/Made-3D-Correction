@@ -555,10 +555,11 @@ export function syncSafeAreaInsets({
     vpW = iw;
   }
 
-  // Barra de estado que aparece al deslizar en horizontal: Android encoge la ventana (p. ej. 360 -> 323)
-  // y la web quedaba más abajo. Mantenemos el alto de diseño anterior y subimos el .app-shell lo que
-  // la ventana bajó, para que el contenido siga en su sitio y la barra tape solo la parte de arriba.
-  let barPeekShift = 0;
+  // Barra de estado que aparece al deslizar en horizontal: Android encoge la ventana desde arriba
+  // (p. ej. 360 -> 323) y la web bajaba. En vez de reaccionar a cada cambio (la ventana parpadea y se
+  // veía subir y bajar), el shell se ancla al borde INFERIOR de la ventana con un alto de diseño fijo:
+  // el fondo de la ventana no se mueve, así que el contenido tampoco; la barra solo tapa la parte de arriba.
+  let barAnchor = false;
   if (bucket === 'landscape' && !nativeTyping && ih >= 100 && iw >= 100) {
     const inFsLike = Boolean(isDisplayFullscreen || _seenFullscreenInPage);
     if (Math.abs(iw - _stableLandscapeW) > 2) {
@@ -566,8 +567,8 @@ export function syncSafeAreaInsets({
       _stableLandscapeW = iw;
     }
     const dh = _stableLandscapeH - ih;
-    if (inFsLike && _stableLandscapeH > 0 && dh >= 8 && dh <= 96) {
-      barPeekShift = Math.round(dh);
+    if (inFsLike && _stableLandscapeH > 0 && dh >= 0 && dh <= 96) {
+      barAnchor = true;
       vpH = _stableLandscapeH;
     } else if (ih > _stableLandscapeH && (scrH <= 0 || ih <= scrH + 2)) {
       _stableLandscapeH = ih;
@@ -576,8 +577,7 @@ export function syncSafeAreaInsets({
     _stableLandscapeH = 0;
     _stableLandscapeW = 0;
   }
-  const barPeekActive = barPeekShift > 0;
-  classChanged = syncClassToggle(root?.classList, 'is-bar-peek', barPeekActive) || classChanged;
+  classChanged = syncClassToggle(root?.classList, 'is-bar-peek', barAnchor) || classChanged;
 
   let cssChanged = false;
   const style = root?.style;
@@ -611,12 +611,6 @@ export function syncSafeAreaInsets({
         style.setProperty?.('--app-vh', targetAppVh);
         cssChanged = true;
       }
-    }
-    const prevShift = typeof style.getPropertyValue === 'function' ? style.getPropertyValue('--bar-peek-shift') : '';
-    const nextShift = `${barPeekShift}px`;
-    if (prevShift !== nextShift) {
-      style.setProperty?.('--bar-peek-shift', nextShift);
-      cssChanged = true;
     }
   }
 
