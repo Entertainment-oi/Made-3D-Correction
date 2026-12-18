@@ -27,6 +27,7 @@ import {
   findLinkedAudioNode,
   findActiveAudioMediaNode,
   getAudioMediaPeakSlice,
+  collectSceneAudioNodes,
 } from '../media/audioRuntime.js';
 import {
   getSegmentTimelineEnd,
@@ -129,6 +130,31 @@ function findLinkedVideoNodeForAudio(audioNode, roots = []) {
   return fallbackByName;
 }
 
+// Varios audios pueden convivir (y sonar a la vez). Cuando tocas el tramo de otra
+// pista de audio, esa pista pasa a ser la "activa" para la barra y la ventana de edición.
+let _audioOverride = null;
+let _audioOverrideSel = null;
+
+export function setActiveAudioNode(node) {
+  _audioOverride = node?.userData?.audioMedia ? node : null;
+  _audioOverrideSel = sceneStore.selected || null;
+}
+
+// Todas las pistas de audio de la escena, en el orden en que existen.
+export function getTimelineAudioNodes() {
+  return collectSceneAudioNodes(sceneStore.userObjects);
+}
+
+// Fin más lejano entre el video activo y TODOS los audios (para la duración de la línea de tiempo).
+export function getAllMediaTimelineEnd() {
+  const { videoNode } = getActiveTimelineMediaNodes();
+  let end = getVideoMediaTotalEnd(videoNode?.userData?.videoMedia);
+  for (const n of getTimelineAudioNodes()) {
+    end = Math.max(end, getVideoMediaTotalEnd(n.userData.audioMedia));
+  }
+  return end;
+}
+
 export function getActiveTimelineMediaNodes() {
   const sel = sceneStore.selected;
   let videoNode = null;
@@ -148,6 +174,18 @@ export function getActiveTimelineMediaNodes() {
       ? findLinkedAudioNode(videoNode, sceneStore.userObjects) ||
         findActiveAudioMediaNode(null, sceneStore.userObjects)
       : findActiveAudioMediaNode(null, sceneStore.userObjects);
+  }
+
+  if (audioNode && _audioOverride) {
+    const stillThere =
+      _audioOverrideSel === (sel || null) && collectSceneAudioNodes(sceneStore.userObjects).includes(_audioOverride);
+    if (stillThere) {
+      audioNode = _audioOverride;
+      if (sel?.userData?.audioMedia) videoNode = findLinkedVideoNodeForAudio(audioNode, sceneStore.userObjects);
+    } else {
+      _audioOverride = null;
+      _audioOverrideSel = null;
+    }
   }
 
   let activeKind = null;
@@ -173,25 +211,37 @@ export function getActiveTimelineAudioNode() {
 export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
   const { videoNode, audioNode, activeKind } = getActiveTimelineMediaNodes();
   const hasVideoRow = Boolean(videoNode?.userData?.videoMedia);
-  const hasAudioRow = Boolean(audioNode?.userData?.audioMedia);
+  const audioNodes = audioNode?.userData?.audioMedia ? getTimelineAudioNodes() : [];
+  if (audioNode && !audioNodes.includes(audioNode)) audioNodes.push(audioNode);
+  const audioCount = audioNodes.length;
+  const hasAudioRow = audioCount > 0;
   const avail = Math.max(36, (canvasHeight || 120) - RULER_H);
   const videoRowH = hasVideoRow
     ? hasAudioRow
       ? Math.min(38, Math.max(26, Math.floor(avail * 0.34)))
       : Math.min(VIDEO_ROW_H, Math.max(30, Math.floor(avail * 0.56)))
     : 0;
-  const audioRowH = hasAudioRow
+  // Alto de UNA pista de audio (igual que antes cuando solo hay una).
+  const singleAudioH = hasAudioRow
     ? hasVideoRow
       ? Math.min(34, Math.max(24, Math.floor(avail * 0.30)))
       : Math.min(AUDIO_ROW_H, Math.max(28, Math.floor(avail * 0.52)))
     : 0;
+  // Con varias pistas se reparten el espacio (mínimo 20px cada una).
+  const audioRowH =
+    audioCount > 1
+      ? Math.max(20, Math.min(singleAudioH, Math.floor(Math.max(singleAudioH, avail * 0.7) / audioCount)))
+      : singleAudioH;
   const videoTop = RULER_H;
   const audioTop = RULER_H + videoRowH;
-  const kfTop = RULER_H + videoRowH + audioRowH + (animState.fxHeight || 0);
+  const audioRows = audioNodes.map((node, i) => ({ node, top: audioTop + i * audioRowH, h: audioRowH }));
+  const kfTop = RULER_H + videoRowH + audioRowH * audioCount + (animState.fxHeight || 0);
   const kfBodyH = Math.max(24, (canvasHeight || 120) - kfTop);
   return {
     videoNode,
     audioNode,
+    audioNodes,
+    audioRows,
     activeKind,
     hasVideoRow,
     hasAudioRow,
@@ -325,6 +375,7 @@ export function drawTimelineCanvas() {
     activeKind,
     hasVideoRow,
     hasAudioRow,
+    audioRows,
     videoTop,
     videoRowH,
     audioTop,
@@ -420,21 +471,25 @@ export function drawTimelineCanvas() {
     ctx.fillText('Video', 8, videoTop + 10);
   }
 
-  if (hasAudioRow && audioNode?.userData?.audioMedia) {
-    const am = audioNode.userData.audioMedia;
+  for (const audioRow of audioRows) {
+    const rowNode = audioRow.node;
+    const am = rowNode?.userData?.audioMedia;
+    if (!am) continue;
+    const rowTop = audioRow.top;
+    const rowH = audioRow.h;
     const segments = Array.isArray(am.segments) ? am.segments : [];
-    const laneY = audioTop + 4;
-    const laneH = Math.max(16, audioRowH - 8);
-    const isTrackActive = activeKind === 'audio';
-    const isMuted = Boolean(am.muted) || audioNode.visible === false;
+    const laneY = rowTop + 3;
+    const laneH = Math.max(14, rowH - 6);
+    const isTrackActive = activeKind === 'audio' && rowNode === audioNode;
+    const isMuted = Boolean(am.muted) || rowNode.visible === false;
     const volScale = Math.max(0, Math.min(1.35, Number(am.volume ?? 1)));
 
     ctx.fillStyle = 'rgba(7, 29, 31, 0.56)';
-    ctx.fillRect(0, audioTop, w, audioRowH);
+    ctx.fillRect(0, rowTop, w, rowH);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.beginPath();
-    ctx.moveTo(0, kfTop);
-    ctx.lineTo(w, kfTop);
+    ctx.moveTo(0, rowTop + rowH);
+    ctx.lineTo(w, rowTop + rowH);
     ctx.stroke();
 
     for (const seg of segments) {
@@ -478,7 +533,7 @@ export function drawTimelineCanvas() {
 
       if (segW > 48) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        ctx.fillRect(sx0 + 6, laneY + 2, Math.min(segW - 12, 96), 12);
+        ctx.fillRect(sx0 + 6, laneY + 2, Math.min(segW - 12, 96), Math.min(12, laneH - 4));
         ctx.fillStyle = isMuted ? '#cbd5e1' : '#d1fae5';
         ctx.font = '600 8.5px "JetBrains Mono", monospace';
         ctx.textAlign = 'left';
@@ -514,7 +569,10 @@ export function drawTimelineCanvas() {
       : isTrackActive
       ? 'rgba(167, 243, 208, 0.95)'
       : 'rgba(209, 250, 229, 0.68)';
-    ctx.fillText(isMuted ? 'Audio (Silenciado)' : 'Audio', 8, audioTop + 9);
+    // Nombre de la pista (el que le puso el usuario, o el del archivo).
+    const trackName = String(rowNode.name || am.name || 'Audio');
+    const shown = trackName.length > 26 ? `${trackName.slice(0, 25)}…` : trackName;
+    ctx.fillText(isMuted ? `${shown} (silenciado)` : shown, 8, rowTop + 9);
   }
 
   // Filas de pistas aisladas al objeto/hueso seleccionado

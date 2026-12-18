@@ -10,13 +10,15 @@ import {
   getActiveMediaTrackKind,
   setActiveMediaTrackKind,
   getVideoTimelineLayout,
+  getTimelineAudioNodes,
+  setActiveAudioNode,
+  getAllMediaTimelineEnd,
   drawTimelineCanvas,
   syncAnimationHeader,
 } from '../animation/timelineCanvas.js';
 import {
   cloneVideoSegments,
   getSegmentSpeed,
-  getVideoMediaTotalEnd,
   setVideoSegmentSpeed,
   MIN_SEGMENT_SPEED,
   MAX_SEGMENT_SPEED,
@@ -63,12 +65,8 @@ function selectedSegment(meta) {
 
 // Vuelve a calcular todo lo que depende de los tramos (duración, sonido, cuadro, dibujo).
 function refreshAfterSegments(kind, node) {
-  const { videoNode, audioNode } = getActiveTimelineMediaNodes();
-  timeline.defaultDuration = Math.max(
-    0.2,
-    getVideoMediaTotalEnd(videoNode?.userData?.videoMedia),
-    getVideoMediaTotalEnd(audioNode?.userData?.audioMedia)
-  );
+  // La duración cuenta TODOS los audios (varios pueden sonar a la vez).
+  timeline.defaultDuration = Math.max(0.2, getAllMediaTimelineEnd());
   if (kind === 'audio') {
     syncAllAudioMediaPlayback(sceneStore.userObjects, timeline.currentTime, timeline.playing, timeline.speed || 1);
   } else {
@@ -124,6 +122,68 @@ export function initMediaTabs() {
     row.append(text, input);
     box.appendChild(row);
     return input;
+  };
+
+  // ---------- Nombres ----------
+  // `node.name` es el nombre que tú ves y organizas (Outliner, línea de tiempo).
+  // `meta.name` es el archivo original y NO se toca: así el audio de un vídeo sigue enlazado.
+  const refreshNames = async () => {
+    signature = '';
+    try {
+      const [{ renderObjectList }, { syncSelectedUI }, { syncAnimationUI }] = await Promise.all([
+        import('../ui/outliner.js'),
+        import('../ui/objectInspector.js'),
+        import('../animationController.js'),
+      ]);
+      renderObjectList();
+      syncSelectedUI();
+      syncAnimationUI();
+    } catch {
+      // la interfaz se refresca sola en el siguiente cuadro
+    }
+    syncAnimationHeader();
+    drawTimelineCanvas();
+  };
+
+  const renameMedia = (kind, node, raw) => {
+    const next = String(raw ?? '').trim().slice(0, 80);
+    const prev = node.name;
+    if (!next || next === prev) return false;
+    node.name = next;
+    history.push({
+      type: 'mediaRename',
+      label: `Renombrar ${KINDS[kind].label.toLowerCase()}`,
+      undo: () => { node.name = prev; void refreshNames(); },
+      redo: () => { node.name = next; void refreshNames(); },
+    });
+    void refreshNames();
+    setStatus(`${KINDS[kind].label} renombrado a "${next}".`);
+    return true;
+  };
+
+  const nameControl = (box, kind, node, { focus = false } = {}) => {
+    const meta = metaOf(kind, node);
+    const row = make('label');
+    row.appendChild(make('span', { textContent: 'Nombre' }));
+    const input = make('input', { type: 'text', value: node.name || '', maxLength: 80, className: 'media-name-input' });
+    input.autocomplete = 'off';
+    input.onchange = () => {
+      renameMedia(kind, node, input.value);
+      input.value = node.name || '';
+      file.textContent = fileLine();
+    };
+    // Que las teclas de escribir no disparen atajos del editor.
+    input.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    };
+    input.onkeyup = (e) => e.stopPropagation();
+    row.appendChild(input);
+    box.appendChild(row);
+    const fileLine = () => `Archivo: ${meta?.name || node.name || '—'}`;
+    const file = make('p', { className: 'media-file-name', textContent: fileLine() });
+    box.appendChild(file);
+    if (focus) setTimeout(() => { input.focus(); input.select(); }, 30);
   };
 
   const speedControl = (box, kind, node) => {
@@ -208,6 +268,7 @@ export function initMediaTabs() {
     const meta = metaOf(kind, node);
     if (!meta) return;
     const box = openWindow(`Editar ${KINDS[kind].label.toLowerCase()}`);
+    nameControl(box, kind, node);
     if (kind === 'audio') {
       slider(
         box,
@@ -230,10 +291,16 @@ export function initMediaTabs() {
     }
   };
 
+  const openRename = (kind, node) => {
+    const box = openWindow(`Renombrar ${KINDS[kind].label.toLowerCase()}`);
+    nameControl(box, kind, node, { focus: true });
+  };
+
   // ---------- Barra flotante ----------
   const actionsFor = (kind) => {
     const A = {
       edit: ['Editar', (node) => openEditor(kind, node)],
+      name: ['Nombre', (node) => openRename(kind, node)],
       split: ['Dividir', () => dom.btnVideoSplit?.click(), () => dom.btnVideoSplit?.disabled],
       del: ['Borrar', (node, meta) => {
         if ((meta.segments?.length || 0) > 1) return dom.btnVideoCut?.click();
@@ -242,9 +309,9 @@ export function initMediaTabs() {
       join: ['Juntar', () => dom.btnVideoCloseGaps?.click(), () => dom.btnVideoCloseGaps?.disabled],
       bg: ['Fondo', (node) => backgroundButtonRun(node)],
     };
-    if (kind === 'audio') return [A.edit, A.split, A.del, A.join];
-    if (kind === 'video') return [A.edit, A.split, A.del, A.join, A.bg];
-    return [A.edit, A.bg, A.del];
+    if (kind === 'audio') return [A.edit, A.name, A.split, A.del, A.join];
+    if (kind === 'video') return [A.edit, A.name, A.split, A.del, A.join, A.bg];
+    return [A.edit, A.name, A.bg, A.del];
   };
   const backgroundButtonRun = async (node) => {
     const { openMediaEditorForNode } = await import('../ioActions.js');
@@ -300,8 +367,33 @@ export function initMediaTabs() {
   const info = (kind, node) => {
     const meta = metaOf(kind, node);
     const chips = [];
-    const chip = (t) => chips.push(make('span', { textContent: t }));
-    chip(node?.name || KINDS[kind].label);
+    const chip = (t, cls) => chips.push(make('span', { textContent: t, className: cls || '' }));
+
+    // Varios audios: una ficha por pista para elegir cuál editar (todas suenan a la vez).
+    if (kind === 'audio') {
+      const all = getTimelineAudioNodes();
+      if (all.length > 1) {
+        const picker = make('div', { className: 'media-track-picker' });
+        for (const n of all) {
+          const b = make('button', { type: 'button', textContent: n.name || 'Audio', title: n.userData?.audioMedia?.name || '' });
+          b.classList.toggle('is-active', n === node);
+          b.onclick = () => {
+            setActiveAudioNode(n);
+            setActiveMediaTrackKind('audio');
+            signature = '';
+            closeWindow();
+            syncAnimationHeader();
+            drawTimelineCanvas();
+          };
+          picker.appendChild(b);
+        }
+        chips.push(picker);
+      }
+    }
+
+    chip(node?.name || KINDS[kind].label, 'media-chip-name');
+    const fileName = meta?.name || '';
+    if (fileName && fileName !== node?.name) chip(`Archivo: ${fileName}`);
     if (kind === 'audio') {
       chip(`Volumen ${Math.round((meta.volume ?? 1) * 100)}%`);
       if (meta.muted) chip('Silenciado');
@@ -313,7 +405,12 @@ export function initMediaTabs() {
     }
     if (kind !== 'audio') chip(`Opacidad ${Math.round((meta.opacity ?? 1) * 100)}%`);
     const hint = make('p', {
-      textContent: kind === 'image' ? 'Usa Editar para opacidad y fondo' : 'Toca un tramo arriba · usa la barra para editarlo',
+      textContent:
+        kind === 'image'
+          ? 'Usa Editar para opacidad y fondo · Nombre para organizar'
+          : kind === 'audio' && getTimelineAudioNodes().length > 1
+          ? 'Todas las pistas suenan a la vez · toca un tramo para elegir la pista · Nombre para renombrar'
+          : 'Toca un tramo arriba · usa la barra para editarlo · Nombre para renombrar',
     });
     return [...chips, hint];
   };
@@ -369,7 +466,8 @@ export function initMediaTabs() {
       const top = getVideoTimelineLayout(scroll.firstElementChild.clientHeight).kfTop;
       const node = inMedia ? have[tab] : null;
       const meta = node ? metaOf(tab, node) : null;
-      const next = `${tab}|${node?.id}|${top}|${JSON.stringify(meta && { v: meta.volume, m: meta.muted, o: meta.opacity, s: meta.segments, sel: meta.selectedSegmentId })}`;
+      const names = tab === 'audio' ? getTimelineAudioNodes().map((n) => `${n.id}:${n.name}`).join(',') : '';
+      const next = `${tab}|${node?.id}|${node?.name}|${names}|${top}|${JSON.stringify(meta && { v: meta.volume, m: meta.muted, o: meta.opacity, s: meta.segments, sel: meta.selectedSegmentId })}`;
       if (next !== signature || lastTab !== tab) {
         signature = next;
         lastTab = tab;

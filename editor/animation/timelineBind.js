@@ -44,6 +44,8 @@ import {
   getActiveTimelineMediaNodes,
   getActiveMediaTrackKind,
   setActiveMediaTrackKind,
+  setActiveAudioNode,
+  getAllMediaTimelineEnd,
   getVideoTimelineLayout,
   getTimelineHeightBounds,
   drawTimelineCanvas,
@@ -90,11 +92,8 @@ function getEditMediaTarget() {
 }
 
 function getMaxTimelineMediaEnd() {
-  const { videoNode, audioNode } = getActiveTimelineMediaNodes();
-  return Math.max(
-    getVideoMediaTotalEnd(videoNode?.userData?.videoMedia),
-    getVideoMediaTotalEnd(audioNode?.userData?.audioMedia)
-  );
+  // Cuenta TODOS los audios de la escena, no solo el que está activo.
+  return getAllMediaTimelineEnd();
 }
 
 function syncMediaTimelineDurationAfterEdit(node, prevEnd) {
@@ -165,15 +164,15 @@ function hitTestMediaSegment(x, y, handleTol = 11) {
     );
     if (hitV) return hitV;
   }
-  if (layout.hasAudioRow && layout.audioNode?.userData?.audioMedia) {
+  for (const row of layout.audioRows || []) {
     const hitA = hitTestMediaSegmentsInRow(
       'audio',
-      layout.audioNode,
-      layout.audioNode.userData.audioMedia,
+      row.node,
+      row.node?.userData?.audioMedia,
       x,
       y,
-      layout.audioTop,
-      layout.audioRowH,
+      row.top,
+      row.h,
       handleTol
     );
     if (hitA) return hitA;
@@ -585,6 +584,7 @@ function bindAnimationModeDom() {
       if (mediaHit) {
         const { kind, node, meta, seg, part } = mediaHit;
         setActiveMediaTrackKind(kind);
+        if (kind === 'audio') setActiveAudioNode(node);
         meta.selectedSegmentId = seg.id;
         syncAnimationHeader();
         drawTimelineCanvas();

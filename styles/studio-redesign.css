@@ -1866,3 +1866,19 @@ html.is-layout-editor .viewport-shading-bar,
 #media-edit-window label { display: flex; flex-direction: column; gap: 4px; }
 #media-edit-window label span { display: flex; justify-content: space-between; }
 .media-win-btn { height: 32px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--accent-soft); color: var(--text); font-size: 11px; }
+
+/* ===== Varias pistas de audio + nombres ===== */
+#anim-tl-media .media-chip-name { font-weight: 700; }
+#anim-tl-media .media-track-picker { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 5px; }
+#anim-tl-media .media-track-picker button {
+  height: 22px; max-width: 160px; padding: 0 10px; border-radius: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border: 1px solid var(--fx, var(--border-strong)); background: transparent; color: var(--text); font-size: 10px;
+}
+#anim-tl-media .media-track-picker button.is-active {
+  background: color-mix(in srgb, var(--fx, #888) 38%, transparent); font-weight: 700;
+}
+#media-edit-window .media-name-input {
+  height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-strong);
+  background: var(--accent-soft); color: var(--text); font-size: 12px; box-sizing: border-box; width: 100%;
+}
+#media-edit-window .media-file-name { margin: -4px 0 0; font-size: 10px; opacity: 0.6; word-break: break-all; }

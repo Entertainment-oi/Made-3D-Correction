@@ -668,10 +668,12 @@ async function handleModelFilesInternal(files) {
     !mainModel && !ktx2File && !imgFile
       ? files.find((f) => /\.(mp4|webm|mov|m4v|ogv)$/i.test(f.name))
       : null;
-  const audioFile =
+  // Si eliges varios audios a la vez, se importan todos (cada uno es su propia pista).
+  const audioFiles =
     !mainModel && !ktx2File && !imgFile && !videoFile
-      ? files.find((f) => isAudioFile(f))
-      : null;
+      ? files.filter((f) => isAudioFile(f))
+      : [];
+  const audioFile = audioFiles[0] || null;
 
   if (!mainModel && ktx2File) {
     setStatus(`Transcodificando textura KTX2: ${ktx2File.name}...`);
@@ -873,42 +875,56 @@ async function handleModelFilesInternal(files) {
   }
 
   if (!mainModel && audioFile) {
-    setStatus(`Cargando audio: ${audioFile.name}...`);
-    try {
-      const buffer = await readFileAsArrayBuffer(audioFile);
-      const extracted = await tryExtractAudioFromMediaFile(audioFile, buffer);
-      if (!extracted) {
-        throw new Error(`No se pudo decodificar la pista de audio de "${audioFile.name}".`);
+    const imported = [];
+    const failed = [];
+    for (let i = 0; i < audioFiles.length; i++) {
+      const file = audioFiles[i];
+      setStatus(`Cargando audio ${i + 1}/${audioFiles.length}: ${file.name}...`);
+      try {
+        const buffer = await readFileAsArrayBuffer(file);
+        const extracted = await tryExtractAudioFromMediaFile(file, buffer);
+        if (!extracted) {
+          throw new Error(`No se pudo decodificar la pista de audio de "${file.name}".`);
+        }
+        const mimeType = file.type || 'audio/mpeg';
+        const dataUrl = arrayBufferToDataUrl(buffer, mimeType);
+        const audioNode = createAudioMediaNode({
+          audioBuffer: extracted.audioBuffer,
+          dataUrl,
+          mimeType,
+          name: file.name,
+          duration: extracted.duration,
+          peaks: extracted.peaks,
+        });
+
+        const prevSelected = sceneStore.selected;
+        const reg = registerUserObject(audioNode, audioNode.name, true);
+        if (reg?.cmd) reg.cmd.prevSelected = prevSelected;
+
+        const totalEnd = getVideoMediaTotalEnd(audioNode.userData.audioMedia);
+        if (totalEnd > 0.2 && totalEnd > (timeline.defaultDuration || 0)) {
+          timeline.defaultDuration = totalEnd;
+        }
+        imported.push(audioNode);
+      } catch (err) {
+        failed.push(err?.message || `Error al cargar audio "${file.name}".`);
       }
-      const mimeType = audioFile.type || 'audio/mpeg';
-      const dataUrl = arrayBufferToDataUrl(buffer, mimeType);
-      const audioNode = createAudioMediaNode({
-        audioBuffer: extracted.audioBuffer,
-        dataUrl,
-        mimeType,
-        name: audioFile.name,
-        duration: extracted.duration,
-        peaks: extracted.peaks,
-      });
+    }
 
-      const prevSelected = sceneStore.selected;
-      const reg = registerUserObject(audioNode, audioNode.name, true);
-      if (reg?.cmd) reg.cmd.prevSelected = prevSelected;
-
-      const totalEnd = getVideoMediaTotalEnd(audioNode.userData.audioMedia);
-      if (totalEnd > 0.2 && totalEnd > (timeline.defaultDuration || 0)) {
-        timeline.defaultDuration = totalEnd;
-      }
-
-      selectObject(audioNode);
+    if (imported.length) {
+      selectObject(imported[imported.length - 1]);
       if (viewport.appMode !== 'pose') {
         syncAppModeUI('pose');
       }
       setTimelineCollapsed(false);
       setTimelineTime(0);
-      setStatus(`Audio importado: ${audioNode.name} (${totalEnd.toFixed(1)}s)`);
-    } catch (err) {
-      setStatus(err?.message || `Error al cargar audio "${audioFile.name}".`, true);
+      const names = imported.length === 1 ? imported[0].name : `${imported.length} audios`;
+      setStatus(
+        `Audio importado: ${names}${failed.length ? ` · ${failed.length} no se pudo cargar` : ''}. Todas las pistas suenan a la vez.`,
+        Boolean(failed.length && !imported.length)
+      );
+    } else {
+      setStatus(failed[0] || `Error al cargar audio "${audioFile.name}".`, true);
     }
     return;
   }
