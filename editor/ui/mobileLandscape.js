@@ -52,6 +52,14 @@ export function writeMobileLandscapePreference(enabled, storage = getDefaultStor
   return next;
 }
 
+function isMobileLandscapeExplicitlyOff(storage = getDefaultStorage()) {
+  try {
+    return Boolean(storage && typeof storage.getItem === 'function' && storage.getItem(MOBILE_LANDSCAPE_STORAGE_KEY) === '0');
+  } catch (_) {
+    return false;
+  }
+}
+
 function isIOSDevice() {
   if (typeof navigator === 'undefined') return false;
   const ua = String(navigator.userAgent || '').toLowerCase();
@@ -415,7 +423,10 @@ export function initNativeLandscapeGuard() {
       if (canLockNativeLandscape()) {
         void tryLockNativeLandscape({ origin: 'mobileLandscape:416' });
       }
-    } else if (isPhone && !readMobileLandscapePreference()) {
+    } else if (isPhone && isMobileLandscapeExplicitlyOff()) {
+      // Solo liberar la orientación si el usuario eligió vertical a propósito.
+      // Sin preferencia guardada se conserva el bloqueo horizontal del manifest/TWA
+      // (liberarlo con lock('any') hacía que la app girara a vertical al arrancar).
       tryUnlockNativeOrientation();
     }
   };
@@ -631,7 +642,7 @@ export function createMobileLandscapeController({
     if (isMobilePhoneDevice()) {
       if (prefEnabled && canLockNativeLandscape()) {
         void tryLockNativeLandscape({ origin: 'mobileLandscape:633' });
-      } else if (!prefEnabled) {
+      } else if (isMobileLandscapeExplicitlyOff()) {
         tryUnlockNativeOrientation();
       }
     }
