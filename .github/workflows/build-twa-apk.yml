@@ -119,6 +119,76 @@ jobs:
             });
           '
 
+      - name: Configure native sticky-immersive & cutout support
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const twaManifest = JSON.parse(fs.readFileSync("android-twa/twa-manifest.json", "utf8"));
+            const packageId = String(twaManifest.packageId || "io.github.entertainmentoi.made3dstudio").trim();
+            const javaDir = path.join("android-twa/app/src/main/java", ...packageId.split("."));
+            fs.mkdirSync(javaDir, { recursive: true });
+            const javaSrc = [
+              `package ${packageId};`,
+              "",
+              "import android.os.Build;",
+              "import android.os.Bundle;",
+              "import android.view.Window;",
+              "import android.view.WindowManager;",
+              "import androidx.browser.trusted.TrustedWebActivityDisplayMode;",
+              "import com.google.androidbrowserhelper.trusted.LauncherActivity;",
+              "",
+              "public class Made3dLauncherActivity extends LauncherActivity {",
+              "    @Override",
+              "    protected void onCreate(Bundle savedInstanceState) {",
+              "        super.onCreate(savedInstanceState);",
+              "        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {",
+              "            Window window = getWindow();",
+              "            if (window != null) {",
+              "                WindowManager.LayoutParams attrs = window.getAttributes();",
+              "                attrs.layoutInDisplayCutoutMode =",
+              "                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;",
+              "                window.setAttributes(attrs);",
+              "            }",
+              "        }",
+              "    }",
+              "",
+              "    @Override",
+              "    protected TrustedWebActivityDisplayMode getDisplayMode() {",
+              "        int cutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P",
+              "            ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES",
+              "            : 0;",
+              "        return new TrustedWebActivityDisplayMode.ImmersiveMode(true, cutoutMode);",
+              "    }",
+              "}",
+              "",
+            ].join("\n");
+            fs.writeFileSync(path.join(javaDir, "Made3dLauncherActivity.java"), javaSrc, "utf8");
+
+            const manifestPath = "android-twa/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(manifestPath, "utf8");
+            const launcherFqn = "com.google.androidbrowserhelper.trusted.LauncherActivity";
+            const customActivityName = `${packageId}.Made3dLauncherActivity`;
+            if (!xml.includes(launcherFqn)) {
+              throw new Error(`No se encontró ${launcherFqn} en AndroidManifest.xml`);
+            }
+            xml = xml.replace(launcherFqn, customActivityName);
+            const activityPattern = new RegExp(`(<activity[^>]*${customActivityName.replace(/\./g, "\\.")}[^>]*>)`);
+            xml = xml.replace(activityPattern, (tag) => {
+              if (tag.includes("android:configChanges=")) {
+                return tag.replace(
+                  /android:configChanges="[^"]*"/,
+                  "android:configChanges=\"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode\""
+                );
+              }
+              return tag.replace(
+                ">",
+                "\n            android:configChanges=\"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode\">"
+              );
+            });
+            fs.writeFileSync(manifestPath, xml, "utf8");
+          '
+
       - name: Compile and sign TWA APK
         working-directory: android-twa
         run: |

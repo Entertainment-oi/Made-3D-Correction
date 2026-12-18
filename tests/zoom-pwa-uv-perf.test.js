@@ -504,16 +504,22 @@ test('Android TWA configuration, Digital Asset Links template, and GitHub Action
   assert.equal(twa.startUrl, '/Made-3D-Correction/');
   assert.equal(twa.webManifestUrl, 'https://entertainment-oi.github.io/Made-3D-Correction/manifest.json');
   assert.equal(twa.fullScopeUrl, 'https://entertainment-oi.github.io/Made-3D-Correction/');
-  assert.equal(twa.display, 'fullscreen');
-  assert.deepEqual(twa.displayOverride, ['fullscreen', 'standalone']);
+  assert.equal(twa.display, 'fullscreen-sticky');
+  assert.deepEqual(twa.displayOverride, ['fullscreen-sticky', 'fullscreen', 'standalone']);
+  assert.equal(twa.orientation, 'landscape');
 
   const workflow = fs.readFileSync('.github/workflows/build-twa-apk.yml', 'utf8');
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /@bubblewrap\/core/);
   assert.match(workflow, /createTwaProject/);
+  assert.match(workflow, /Made3dLauncherActivity/);
+  assert.match(workflow, /ImmersiveMode\(true,\s*cutoutMode\)/);
+  assert.match(workflow, /LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES/);
+  assert.match(workflow, /android:configChanges/);
   assert.match(workflow, /\.\/gradlew assembleRelease/);
   assert.match(workflow, /app-release-signed\.apk/);
 
   const viteCfg = fs.readFileSync('vite.config.js', 'utf8');
   assert.match(viteCfg, /\.well-known\/assetlinks\.json/);
+  assert.match(viteCfg, /orientation:\s*['"]landscape['"]/);
 });

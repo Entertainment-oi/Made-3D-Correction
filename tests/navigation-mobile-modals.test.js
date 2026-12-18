@@ -3489,5 +3489,68 @@ test('tryLockNativeLandscape serializes fullscreenchange/immersive-entered/autoR
   }
 });
 
+test('TWA / WebAPK (display-mode: fullscreen) never invokes DOM requestFullscreen on peek, tap, or background resume', async () => {
+  const env = installBrowserEnv({
+    innerWidth: 804,
+    innerHeight: 323,
+    initialStorage: {
+      made3d_mobile_landscape_90: '1',
+      made3d_display_mode_v1: 'fullscreen',
+    },
+  });
+  let domFsCalls = 0;
+  let lockCalls = 0;
+  let currentOrientation = 'landscape-primary';
+  env.windowObj.screen = {
+    width: 804,
+    height: 360,
+    availWidth: 804,
+    availHeight: 323,
+    orientation: {
+      get type() {
+        return currentOrientation;
+      },
+      lock: async () => {
+        lockCalls += 1;
+      },
+      unlock: () => {},
+    },
+  };
+  env.windowObj.matchMedia = (q) => ({
+    matches: q.includes('display-mode: fullscreen') || q.includes('pointer: coarse'),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+  env.documentObj.documentElement.requestFullscreen = async () => {
+    domFsCalls += 1;
+    env.documentObj.fullscreenElement = env.documentObj.documentElement;
+  };
+  env.documentObj.querySelectorAll = () => [];
 
+  try {
+    const pwaMod = await import(`../editor/ui/pwa.js?twaguard=${Date.now()}`);
+    pwaMod.initPWA();
 
+    // Status bar peek reduces height 360 -> 323; passive gesture tap + background resume must NEVER call DOM requestFullscreen()
+    env.documentObj.dispatch('pointerup', { target: env.documentObj.documentElement });
+    await pwaMod.requestImmersiveFullscreen();
+    env.documentObj.visibilityState = 'hidden';
+    env.documentObj.dispatch('visibilitychange');
+    env.documentObj.visibilityState = 'visible';
+    env.documentObj.dispatch('visibilitychange');
+    env.documentObj.dispatch('pointerup', { target: env.documentObj.documentElement });
+
+    assert.equal(domFsCalls, 0, 'Must never hijack sticky-immersive TWA/WebAPK with HTML5 DOM requestFullscreen');
+
+    // If orientation drifts to portrait inside TWA container, guard still locks landscape without DOM fullscreen
+    const beforeLocks = lockCalls;
+    currentOrientation = 'portrait-primary';
+    env.windowObj.innerWidth = 360;
+    env.windowObj.innerHeight = 804;
+    await pwaMod.requestImmersiveFullscreen();
+    assert.ok(lockCalls > beforeLocks, 'TWA guard should still lock landscape natively when portrait');
+    assert.equal(domFsCalls, 0);
+  } finally {
+    env.restore();
+  }
+});
