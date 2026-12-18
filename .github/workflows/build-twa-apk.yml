@@ -55,7 +55,7 @@ jobs:
           TWA_KEY_ALIAS: ${{ secrets.TWA_KEY_ALIAS }}
         run: |
           if [ -n "$TWA_KEYSTORE_BASE64" ]; then
-            echo "$TWA_KEYSTORE_BASE64" | base64 --decode > android-twa/android.keystore
+            printf '%s' "$TWA_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android-twa/android.keystore
             KEY_ALIAS="${TWA_KEY_ALIAS:-made3d}"
             STORE_PW="$TWA_KEYSTORE_PASSWORD"
             KEY_PW="${TWA_KEY_PASSWORD:-$TWA_KEYSTORE_PASSWORD}"
@@ -128,7 +128,8 @@ jobs:
             const packageId = String(twaManifest.packageId || "io.github.entertainmentoi.made3dstudio").trim();
             const javaDir = path.join("android-twa/app/src/main/java", ...packageId.split("."));
             fs.mkdirSync(javaDir, { recursive: true });
-            const javaSrc = [
+            const hasLocalLauncher = fs.existsSync(path.join(javaDir, "LauncherActivity.java"));
+            const javaLines = [
               `package ${packageId};`,
               "",
               "import android.os.Build;",
@@ -136,12 +137,15 @@ jobs:
               "import android.view.Window;",
               "import android.view.WindowManager;",
               "import androidx.browser.trusted.TrustedWebActivityDisplayMode;",
-              "import com.google.androidbrowserhelper.trusted.LauncherActivity;",
+            ];
+            if (!hasLocalLauncher) {
+              javaLines.push("import com.google.androidbrowserhelper.trusted.LauncherActivity;");
+            }
+            javaLines.push(
               "",
               "public class Made3dLauncherActivity extends LauncherActivity {",
               "    @Override",
               "    protected void onCreate(Bundle savedInstanceState) {",
-              "        super.onCreate(savedInstanceState);",
               "        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {",
               "            Window window = getWindow();",
               "            if (window != null) {",
@@ -151,6 +155,7 @@ jobs:
               "                window.setAttributes(attrs);",
               "            }",
               "        }",
+              "        super.onCreate(savedInstanceState);",
               "    }",
               "",
               "    @Override",
@@ -161,31 +166,50 @@ jobs:
               "        return new TrustedWebActivityDisplayMode.ImmersiveMode(true, cutoutMode);",
               "    }",
               "}",
-              "",
-            ].join("\n");
-            fs.writeFileSync(path.join(javaDir, "Made3dLauncherActivity.java"), javaSrc, "utf8");
+              ""
+            );
+            fs.writeFileSync(path.join(javaDir, "Made3dLauncherActivity.java"), javaLines.join("\n"), "utf8");
 
             const manifestPath = "android-twa/app/src/main/AndroidManifest.xml";
             let xml = fs.readFileSync(manifestPath, "utf8");
-            const launcherFqn = "com.google.androidbrowserhelper.trusted.LauncherActivity";
             const customActivityName = `${packageId}.Made3dLauncherActivity`;
-            if (!xml.includes(launcherFqn)) {
-              throw new Error(`No se encontró ${launcherFqn} en AndroidManifest.xml`);
-            }
-            xml = xml.replace(launcherFqn, customActivityName);
-            const activityPattern = new RegExp(`(<activity[^>]*${customActivityName.replace(/\./g, "\\.")}[^>]*>)`);
-            xml = xml.replace(activityPattern, (tag) => {
-              if (tag.includes("android:configChanges=")) {
-                return tag.replace(
-                  /android:configChanges="[^"]*"/,
-                  "android:configChanges=\"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode\""
-                );
+            const targetNames = new Set([
+              "com.google.androidbrowserhelper.trusted.LauncherActivity",
+              `${packageId}.LauncherActivity`,
+              ".LauncherActivity",
+              "LauncherActivity",
+            ]);
+            const cfgChanges = "orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode";
+            const patchTag = (tag) => {
+              let next = tag.replace(/android:name\s*=\s*(["\x27])[^"\x27]*\1/, `android:name="${customActivityName}"`);
+              if (/android:configChanges\s*=/.test(next)) {
+                next = next.replace(/android:configChanges\s*=\s*(["\x27])[^"\x27]*\1/, `android:configChanges="${cfgChanges}"`);
+              } else {
+                next = next.replace(/>$/, `\n            android:configChanges="${cfgChanges}">`);
               }
-              return tag.replace(
-                ">",
-                "\n            android:configChanges=\"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode\">"
-              );
+              return next;
+            };
+            let patched = false;
+            xml = xml.replace(/<activity\b[^>]*>/g, (tag) => {
+              const nameMatch = tag.match(/android:name\s*=\s*(["\x27])([^"\x27]*)\1/);
+              if (nameMatch && targetNames.has(nameMatch[2])) {
+                patched = true;
+                return patchTag(tag);
+              }
+              return tag;
             });
+            if (!patched) {
+              xml = xml.replace(/<activity\b[^>]*>[\s\S]*?<\/activity>/g, (block) => {
+                if (!patched && block.includes("android.intent.category.LAUNCHER")) {
+                  patched = true;
+                  return block.replace(/<activity\b[^>]*>/, patchTag);
+                }
+                return block;
+              });
+            }
+            if (!patched) {
+              throw new Error("No se encontró la actividad launcher en AndroidManifest.xml");
+            }
             fs.writeFileSync(manifestPath, xml, "utf8");
           '
 
