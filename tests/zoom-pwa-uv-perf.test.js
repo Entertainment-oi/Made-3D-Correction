@@ -509,9 +509,9 @@ test('Android TWA configuration, Digital Asset Links template, and GitHub Action
 
   const workflow = fs.readFileSync('.github/workflows/build-twa-apk.yml', 'utf8');
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /@bubblewrap\/cli/);
-  assert.match(workflow, /bubblewrap update --skipVersionUpgrade/);
-  assert.match(workflow, /bubblewrap build --skipPwaValidation/);
+  assert.match(workflow, /@bubblewrap\/core/);
+  assert.match(workflow, /createTwaProject/);
+  assert.match(workflow, /\.\/gradlew assembleRelease/);
   assert.match(workflow, /app-release-signed\.apk/);
 
   const viteCfg = fs.readFileSync('vite.config.js', 'utf8');

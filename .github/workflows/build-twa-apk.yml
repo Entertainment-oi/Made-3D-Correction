@@ -32,7 +32,7 @@ jobs:
           node-version: 22
 
       - name: Setup Java JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -44,14 +44,8 @@ jobs:
             yes | "$SDK_MANAGER" --licenses >/dev/null 2>&1 || true
           fi
 
-      - name: Install Bubblewrap CLI
-        run: npm install -g @bubblewrap/cli
-
-      - name: Configure Bubblewrap paths
-        run: |
-          bubblewrap updateConfig \
-            --jdkPath="$JAVA_HOME" \
-            --androidSdkPath="$ANDROID_HOME"
+      - name: Install Bubblewrap core (non-interactive)
+        run: npm install --prefix /tmp/bw --no-save --no-audit --no-fund @bubblewrap/core
 
       - name: Prepare signing keystore
         env:
@@ -110,11 +104,42 @@ jobs:
             fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
           '
 
-      - name: Generate and build TWA APK
+      - name: Generate Android TWA project
+        run: |
+          NODE_PATH=/tmp/bw/node_modules node -e '
+            const path = require("path");
+            const { TwaManifest, TwaGenerator, ConsoleLog } = require("@bubblewrap/core");
+            (async () => {
+              const twaManifest = await TwaManifest.fromFile(path.resolve("android-twa/twa-manifest.json"));
+              const twaGenerator = new TwaGenerator();
+              await twaGenerator.createTwaProject(path.resolve("android-twa"), twaManifest, new ConsoleLog("twa"));
+            })().catch((err) => {
+              console.error(err);
+              process.exit(1);
+            });
+          '
+
+      - name: Compile and sign TWA APK
         working-directory: android-twa
         run: |
-          bubblewrap update --skipVersionUpgrade
-          bubblewrap build --skipPwaValidation
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools"/* | sort -V | tail -n1)
+          UNSIGNED_APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n1)
+          if [ -z "$UNSIGNED_APK" ]; then
+            echo "No se encontró ningún APK compilado en app/build/outputs/apk/release"
+            exit 1
+          fi
+          "$BUILD_TOOLS/zipalign" -p -f 4 "$UNSIGNED_APK" app-release-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks android.keystore \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "env:BUBBLEWRAP_KEYSTORE_PASSWORD" \
+            --key-pass "env:BUBBLEWRAP_KEY_PASSWORD" \
+            --out app-release-signed.apk \
+            app-release-aligned.apk
 
       - name: Publish SHA-256 fingerprint & assetlinks.json summary
         run: |
@@ -155,7 +180,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: made3d-studio-twa-apk
-          path: |
-            android-twa/app-release-signed.apk
-            android-twa/app-release-bundle.aab
-          if-no-files-found: warn
+          path: android-twa/app-release-signed.apk
+          if-no-files-found: error
