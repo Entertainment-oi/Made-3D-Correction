@@ -300,6 +300,18 @@ export async function saveDirectoryHandle(handle) {
   }
 }
 
+// En la app Android (WebView) la carpeta elegida es un objeto propio (made3d_native_bridge.js).
+// IndexedDB solo guarda sus datos, no sus métodos: el puente los vuelve a montar al leerla.
+function rehydrateSavedHandle(saved) {
+  if (!saved || typeof saved !== 'object' || !saved.__m3dNative) return saved;
+  try {
+    const fn = typeof window !== 'undefined' ? window.__made3dRehydrateHandle : null;
+    return typeof fn === 'function' ? fn(saved) || null : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 export async function getSavedDirectoryHandle() {
   if (typeof indexedDB === 'undefined') return null;
   try {
@@ -319,7 +331,7 @@ export async function getSavedDirectoryHandle() {
       tx.onabort = () => done(null);
       const store = tx.objectStore(HANDLE_STORE_NAME);
       const req = store.get(ROOT_HANDLE_KEY);
-      req.onsuccess = () => done(req.result || null);
+      req.onsuccess = () => done(rehydrateSavedHandle(req.result || null));
       req.onerror = () => done(null);
     });
   } catch (_) {
