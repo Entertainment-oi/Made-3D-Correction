@@ -290,8 +290,17 @@ export function tryUnlockNativeOrientation() {
   const targetWin = getShellHostWindow(window) || window;
   const targetScreen = targetWin?.screen || (typeof screen !== 'undefined' ? screen : null);
   try {
-    if (targetScreen?.orientation && typeof targetScreen.orientation.unlock === 'function') {
-      targetScreen.orientation.unlock();
+    const o = targetScreen?.orientation;
+    // El manifest base es "landscape": unlock() volvería a horizontal y el modo vertical no funcionaría.
+    // lock('any') permite todas las orientaciones mientras se elige vertical.
+    if (o && typeof o.lock === 'function') {
+      m3dLockLog(`unlock->any ${o.type}/${o.angle}`);
+      try { if (typeof o.unlock === 'function') o.unlock(); } catch (_) {}
+      Promise.resolve(o.lock('any')).catch(() => {});
+      return true;
+    }
+    if (o && typeof o.unlock === 'function') {
+      o.unlock();
       return true;
     }
   } catch (_) {

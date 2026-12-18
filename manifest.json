@@ -7,7 +7,7 @@
   "background_color": "#0d0e12",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
-  "orientation": "any",
+  "orientation": "landscape",
   "start_url": "./",
   "scope": "./",
   "lang": "es",

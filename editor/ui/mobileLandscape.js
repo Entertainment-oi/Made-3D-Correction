@@ -315,11 +315,11 @@ function ensureOverlayElement() {
       _androidNormalExitSeenPortrait = false;
       _androidNormalExitAt = 0;
       writeMobileLandscapePreference(true);
-      let locked = await tryLockNativeLandscape({ force: true });
+      let locked = await tryLockNativeLandscape({ force: true, origin: 'mobileLandscape:318' });
       if (!locked && isFullscreenSupported()) {
         const fsRes = await applyDisplayModePreference('fullscreen', { fromUserClick: true });
         if (fsRes?.active) {
-          locked = await tryLockNativeLandscape({ force: true });
+          locked = await tryLockNativeLandscape({ force: true, origin: 'mobileLandscape:322' });
         }
       }
       dispatchOrientationPreferenceEvent(true, { fromApply: true });
@@ -413,7 +413,7 @@ export function initNativeLandscapeGuard() {
     const isPhone = isMobilePhoneDevice();
     if (isPhone && readMobileLandscapePreference()) {
       if (canLockNativeLandscape()) {
-        void tryLockNativeLandscape();
+        void tryLockNativeLandscape({ origin: 'mobileLandscape:416' });
       }
     } else if (isPhone && !readMobileLandscapePreference()) {
       tryUnlockNativeOrientation();
@@ -466,7 +466,7 @@ export function initNativeLandscapeGuard() {
     if (now - _lastGestureTryAt < 80) return;
     _lastGestureTryAt = now;
     if (canLockNativeLandscape()) {
-      void tryLockNativeLandscape();
+      void tryLockNativeLandscape({ origin: 'mobileLandscape:469' });
     }
   };
 
@@ -571,11 +571,11 @@ export function createMobileLandscapeController({
     writeMobileLandscapePreference(true);
     let locked = false;
     if (!isIOSDevice()) {
-      locked = await tryLockNativeLandscape({ force: true });
+      locked = await tryLockNativeLandscape({ force: true, origin: 'mobileLandscape:574' });
       if (!locked && isFullscreenSupported()) {
         const fsOk = await requestImmersiveFullscreen({ force: true });
         if (fsOk) {
-          locked = await tryLockNativeLandscape({ force: true });
+          locked = await tryLockNativeLandscape({ force: true, origin: 'mobileLandscape:578' });
         }
       }
     }
@@ -630,7 +630,7 @@ export function createMobileLandscapeController({
     const prefEnabled = readMobileLandscapePreference();
     if (isMobilePhoneDevice()) {
       if (prefEnabled && canLockNativeLandscape()) {
-        void tryLockNativeLandscape();
+        void tryLockNativeLandscape({ origin: 'mobileLandscape:633' });
       } else if (!prefEnabled) {
         tryUnlockNativeOrientation();
       }

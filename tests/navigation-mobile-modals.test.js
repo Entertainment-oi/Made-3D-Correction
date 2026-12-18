@@ -342,12 +342,14 @@ test('createMobileLandscapeController uses native Android orientation lock when 
     assert.equal(ctrl.getDeviceState().isCssRotated, false);
     assert.equal(ctrl.getDeviceState().preferenceEnabled, false);
     assert.equal(await tryLockNativeLandscape(), false);
-    assert.deepEqual(lockCalls, []);
+    // Manifest base is landscape: portrait mode releases with unlock() plus lock('any'), never lock('landscape')
+    assert.ok(lockCalls.every((m) => m === 'any'));
 
     // Enabling horizontal mode on Android locks native landscape without showing the iOS rotate overlay
     await ctrl.enable();
     assert.ok(lockCalls.length >= 1);
-    assert.ok(lockCalls.every((m) => m === 'landscape'));
+    assert.ok(lockCalls.some((m) => m === 'landscape'));
+    assert.equal(lockCalls[lockCalls.length - 1], 'landscape');
     assert.equal(ctrl.getDeviceState().preferenceEnabled, true);
     assert.equal(androidEnv.htmlEl.classList.contains('needs-native-rotate'), false);
 
