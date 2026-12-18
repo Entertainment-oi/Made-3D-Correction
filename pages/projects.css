@@ -254,12 +254,19 @@ a:focus-visible {
   );
 }
 
-/* Barra de estado deslizada en horizontal: el shell permanece anclado arriba (top: 0) con el alto
-   de diseño fijo (--app-vh) y sin recálculo; lo que excede abajo simplemente se recorta (ver safeArea.js). */
+/* Barra de estado/notificaciones deslizada en horizontal: Android empuja la ventana hacia abajo;
+   al anclar al borde inferior (bottom: 0) con el alto anterior (--app-vh), el contenido conserva
+   su posición física en pantalla sin deslizarse hacia abajo ni recalcularse (ver safeArea.js). */
+html.is-bar-peek {
+  --safe-top: 0px;
+  --safe-bar-top: 0px;
+  --safe-env-top: 0px;
+}
+
 html.is-bar-peek .hub-shell,
 html.is-bar-peek.is-shell-host #m3d-shell-frame {
-  top: 0;
-  bottom: auto;
+  top: auto;
+  bottom: 0;
   height: var(--app-vh);
   max-height: none;
 }

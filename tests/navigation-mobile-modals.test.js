@@ -3164,20 +3164,28 @@ test('landscape status-bar peek to check the time keeps top/bottom safe-area and
     assert.equal(restoreRes.insets.top, 0);
 
     // Root stylesheets lock html/body and app/hub/settings shells as fixed non-sliding layers
-    // and anchor is-bar-peek at top: 0 (clipping bottom) so nothing jumps upward or reflows
+    // and anchor is-bar-peek at bottom: 0 (top: auto) so Android status/notification bar pushing the
+    // viewport downward never slides the app down on screen.
     const baseCss = readRoot('styles/base.css');
     const projectsCss = readRoot('pages/projects.css');
     const settingsCss = readRoot('pages/settings.css');
     assert.match(baseCss, /html,\s*body\s*\{[\s\S]*position:\s*fixed;\s*inset:\s*0;[\s\S]*overscroll-behavior-y:\s*none;/);
     assert.match(baseCss, /\.app-shell\s*\{[\s\S]*position:\s*fixed;\s*top:\s*0;\s*left:\s*0;[\s\S]*overscroll-behavior:\s*none;/);
-    assert.match(baseCss, /html\.is-bar-peek \.app-shell,\s*\n?html\.is-bar-peek\.is-shell-host #m3d-shell-frame\s*\{[\s\S]*top:\s*0;[\s\S]*bottom:\s*auto;[\s\S]*height:\s*var\(--app-vh\);/);
+    assert.match(baseCss, /html\.is-bar-peek\s*\{[\s\S]*--safe-top:\s*0px;[\s\S]*--safe-bar-top:\s*0px;[\s\S]*--safe-env-top:\s*0px;/);
+    assert.match(baseCss, /html\.is-bar-peek \.app-shell,\s*\n?html\.is-bar-peek\.is-shell-host #m3d-shell-frame\s*\{[\s\S]*top:\s*auto;[\s\S]*bottom:\s*0;[\s\S]*height:\s*var\(--app-vh\);/);
     assert.match(baseCss, /\.topbar\s*\{[\s\S]*touch-action:\s*none;\s*overscroll-behavior:\s*none;/);
     assert.match(projectsCss, /\.hub-shell\s*\{[\s\S]*position:\s*fixed;\s*top:\s*0;\s*left:\s*0;[\s\S]*overscroll-behavior:\s*none;/);
-    assert.match(projectsCss, /html\.is-bar-peek \.hub-shell,\s*\n?html\.is-bar-peek\.is-shell-host #m3d-shell-frame\s*\{[\s\S]*top:\s*0;[\s\S]*bottom:\s*auto;[\s\S]*height:\s*var\(--app-vh\);/);
+    assert.match(projectsCss, /html\.is-bar-peek\s*\{[\s\S]*--safe-top:\s*0px;[\s\S]*--safe-bar-top:\s*0px;[\s\S]*--safe-env-top:\s*0px;/);
+    assert.match(projectsCss, /html\.is-bar-peek \.hub-shell,\s*\n?html\.is-bar-peek\.is-shell-host #m3d-shell-frame\s*\{[\s\S]*top:\s*auto;[\s\S]*bottom:\s*0;[\s\S]*height:\s*var\(--app-vh\);/);
     assert.match(projectsCss, /\.hub-header\s*\{[\s\S]*touch-action:\s*none;\s*overscroll-behavior:\s*none;/);
     assert.match(settingsCss, /\.settings-shell\s*\{[\s\S]*position:\s*fixed;\s*top:\s*0;\s*left:\s*0;[\s\S]*overscroll-behavior:\s*none;/);
-    assert.match(settingsCss, /html\.is-bar-peek \.settings-shell,\s*\n?html\.is-bar-peek\.is-shell-host #m3d-shell-frame\s*\{[\s\S]*top:\s*0;[\s\S]*bottom:\s*auto;[\s\S]*height:\s*var\(--app-vh\);/);
+    assert.match(settingsCss, /html\.is-bar-peek\s*\{[\s\S]*--safe-top:\s*0px;[\s\S]*--safe-bar-top:\s*0px;[\s\S]*--safe-env-top:\s*0px;/);
+    assert.match(settingsCss, /html\.is-bar-peek \.settings-shell,\s*\n?html\.is-bar-peek\.is-shell-host #m3d-shell-frame\s*\{[\s\S]*top:\s*auto;[\s\S]*bottom:\s*0;[\s\S]*height:\s*var\(--app-vh\);/);
     assert.match(settingsCss, /\.settings-header\s*\{[\s\S]*touch-action:\s*none;\s*overscroll-behavior:\s*none;/);
+
+    // Persistent shell iframe must not inline inset:0 / height:100% so CSS is-bar-peek rules take effect
+    const pageTransitionJs = readRoot('editor/ui/pageTransition.js');
+    assert.equal(pageTransitionJs.includes("frame.style.cssText =\n      'position:fixed;inset:0;width:100%;height:100%;"), false);
 
     // Boot scripts must yield to safeArea.js once bound/booted
     for (const page of ['index.html', 'studio.html', 'settings.html']) {

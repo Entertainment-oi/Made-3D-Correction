@@ -530,7 +530,7 @@ export function syncSafeAreaInsets({
     _stableLandscapeH > 0 &&
     rawVpH > 0 &&
     _stableLandscapeH - rawVpH > 0 &&
-    _stableLandscapeH - rawVpH <= 140;
+    _stableLandscapeH - rawVpH <= 160;
   const isLandscapeBarPeek =
     bucket === 'landscape' &&
     Boolean(isDisplayFullscreen || _seenFullscreenInPage || isLandscapeDipNow) &&
@@ -607,12 +607,21 @@ export function syncSafeAreaInsets({
     if (liveH > _stableLandscapeH && (scrH <= 0 || liveH <= scrH + 2)) {
       _stableLandscapeH = liveH;
     }
-    const dh = _stableLandscapeH > 0 ? _stableLandscapeH - liveH : 0;
     const inFsLike = Boolean(isDisplayFullscreen || _seenFullscreenInPage);
     const inPersistentFs = Boolean(
       isDisplayFullscreen || isFullscreenNow || (_seenFullscreenInPage && displayModePref !== 'normal')
     );
-    const isDip = _stableLandscapeH > 0 && dh > 0 && dh <= 140;
+    if (inPersistentFs && _stableLandscapeH <= liveH) {
+      const lockedLandscape = readFullscreenSessionViewport(win, storage).landscape;
+      if (isLockedWithinScreen(lockedLandscape) && lockedLandscape.height > _stableLandscapeH) {
+        _stableLandscapeH = lockedLandscape.height;
+        if (lockedLandscape.width > _stableLandscapeW) {
+          _stableLandscapeW = lockedLandscape.width;
+        }
+      }
+    }
+    const dh = _stableLandscapeH > 0 ? _stableLandscapeH - liveH : 0;
+    const isDip = _stableLandscapeH > 0 && dh > 0 && dh <= 160;
     const hasTopBar = Boolean((live && live.top > 0) || systemBarsVisible);
     if (isDip) {
       if (!_barPeekHoldUntil) {

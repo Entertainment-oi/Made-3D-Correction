@@ -407,7 +407,7 @@ async function navigateShellHost(
     frame.setAttribute('title', targetKind === 'studio' ? 'Made3D Studio' : 'Made3D');
     frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write');
     frame.style.cssText =
-      'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;background:var(--bg,#0d0e12);z-index:150;';
+      'border:0;margin:0;padding:0;background:var(--bg,#0d0e12);z-index:150;';
 
     let readyTitle = '';
     const maxWait = Math.max(Number(timeoutMs) || 8000, 10000);
