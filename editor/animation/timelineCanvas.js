@@ -208,10 +208,33 @@ export function getActiveTimelineAudioNode() {
   return getActiveTimelineMediaNodes().audioNode;
 }
 
+// Agarraderas de recorte, iguales a las de los filtros: franja ancha de color con rayitas oscuras.
+function drawMediaHandles(ctx, sx0, sx1, laneY, laneH, color) {
+  const segW = sx1 - sx0;
+  const hw = Math.min(14, Math.max(8, segW * 0.34));
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(sx0, laneY, hw, laneH, [6, 0, 0, 6]);
+  ctx.roundRect(sx1 - hw, laneY, hw, laneH, [0, 6, 6, 0]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+  ctx.lineWidth = 1;
+  const gy0 = laneY + Math.min(10, laneH * 0.28);
+  const gy1 = laneY + laneH - Math.min(10, laneH * 0.28);
+  for (const gx of [sx0 + hw * 0.38, sx0 + hw * 0.62, sx1 - hw * 0.62, sx1 - hw * 0.38]) {
+    ctx.beginPath();
+    ctx.moveTo(gx, gy0);
+    ctx.lineTo(gx, gy1);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // Nombre del medio escrito DENTRO de su tramo (recortado con "…" si no cabe).
 function drawMediaSegmentName(ctx, name, x0, x1, laneY, canvasW, suffix = '') {
-  const left = Math.max(x0, 0) + 8;
-  const maxW = Math.min(x1, canvasW) - left - 8;
+  const left = Math.max(x0, 0) + 18;
+  const maxW = Math.min(x1, canvasW) - left - 18;
   if (maxW < 28) return;
   ctx.save();
   ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
@@ -284,6 +307,8 @@ export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
 export function hitTestTimelineKeyframe(clip, x, y, hitTol = 13) {
   const { kfTop, kfBodyH } = getVideoTimelineLayout(_tlHeight);
   if (!clip || y <= kfTop) return null;
+  // En Audio / Vídeo / Imagen / Filtros la zona de keyframes está tapada: no se pueden tocar a ciegas.
+  if ((animState.tlTab || 'keys') !== 'keys') return null;
   const ctx = getEffectiveClipContext();
   const target = clip === ctx.clip ? ctx.filterTarget : null;
   const owner = clip === ctx.clip ? ctx.owner : getClipOwner(clip);
@@ -479,12 +504,7 @@ export function drawTimelineCanvas() {
       ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
       ctx.stroke();
 
-      const handleW = Math.min(8, Math.max(4, segW * 0.18));
-      ctx.fillStyle = isSel ? '#38bdf8' : '#94a3b8';
-      ctx.beginPath();
-      ctx.roundRect(sx0, laneY, handleW, laneH, [5, 0, 0, 5]);
-      ctx.roundRect(sx1 - handleW, laneY, handleW, laneH, [0, 5, 5, 0]);
-      ctx.fill();
+      drawMediaHandles(ctx, sx0, sx1, laneY, laneH, isSel ? '#38bdf8' : '#94a3b8');
     }
 
     if (missingThumbTimes.length) {
@@ -575,12 +595,7 @@ export function drawTimelineCanvas() {
       ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
       ctx.stroke();
 
-      const handleW = Math.min(8, Math.max(4, segW * 0.18));
-      ctx.fillStyle = isSel ? '#10b981' : isMuted ? '#94a3b8' : '#34d399';
-      ctx.beginPath();
-      ctx.roundRect(sx0, laneY, handleW, laneH, [5, 0, 0, 5]);
-      ctx.roundRect(sx1 - handleW, laneY, handleW, laneH, [0, 5, 5, 0]);
-      ctx.fill();
+      drawMediaHandles(ctx, sx0, sx1, laneY, laneH, isSel ? '#10b981' : isMuted ? '#94a3b8' : '#34d399');
     }
 
   }

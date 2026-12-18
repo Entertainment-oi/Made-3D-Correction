@@ -135,16 +135,13 @@ function hitTestMediaSegmentsInRow(kind, node, meta, x, y, top, rowH, handleTol)
   for (const seg of segs) {
     const x0 = timeToX(seg.timelineStart);
     const x1 = timeToX(getSegmentTimelineEnd(seg));
-    if (x < x0 - handleTol || x > x1 + handleTol) continue;
-    if (Math.abs(x - x0) <= handleTol && (x1 - x0 > handleTol * 1.4 || x <= (x0 + x1) * 0.5)) {
-      return { kind, node, meta, seg, part: 'trimStart' };
-    }
-    if (Math.abs(x - x1) <= handleTol) {
-      return { kind, node, meta, seg, part: 'trimEnd' };
-    }
-    if (x >= x0 && x <= x1) {
-      return { kind, node, meta, seg, part: 'move' };
-    }
+    // Mismas agarraderas anchas que los filtros: los extremos recortan, el centro mueve.
+    const hw = Math.min(Math.max(14, handleTol * 0.8), Math.max(8, (x1 - x0) * 0.34));
+    const slack = 4;
+    if (x < x0 - slack || x > x1 + slack) continue;
+    if (x <= x0 + hw) return { kind, node, meta, seg, part: 'trimStart' };
+    if (x >= x1 - hw) return { kind, node, meta, seg, part: 'trimEnd' };
+    return { kind, node, meta, seg, part: 'move' };
   }
   return null;
 }
@@ -651,6 +648,8 @@ function bindAnimationModeDom() {
       };
       holdTimer = setTimeout(() => {
         if (!tlDrag || tlDrag.pointerId !== e.pointerId || tlDrag.moved) return;
+        // En las pestañas de Audio / Vídeo / Filtros no hay keyframes a la vista.
+        if ((animState.tlTab || 'keys') !== 'keys') return;
         tlDrag.holdTriggered = true;
         lastHoldOpenedAt = performance.now();
         openKeyframeContextMenu({ x, y, hit: null, clip });
@@ -785,6 +784,12 @@ function bindAnimationModeDom() {
       tlDrag = null;
 
       if (finished.holdTriggered) return;
+
+      // Tocar un espacio vacío (sin arrastrar) deselecciona audio / vídeo / filtros.
+      if (finished.mode === 'scrub' && !finished.moved) {
+        animState.mediaBarHidden = true;
+        document.dispatchEvent(new CustomEvent('tl-deselect'));
+      }
 
       if (finished.mode === 'duration') {
         const finalDur = getActiveClipDuration();

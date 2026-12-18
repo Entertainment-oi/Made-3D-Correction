@@ -259,9 +259,8 @@ export function initCameraFilters() {
     track.before(scroll);
     scroll.append(track);
     track.append(lane, tabs);
-    lane.addEventListener('pointerdown', (e) => {
-      if (e.target === lane || e.target.tagName === 'P') { selected = null; signature = ''; }
-    });
+    // Un toque en un espacio vacío de la línea de tiempo deselecciona.
+    document.addEventListener('tl-deselect', () => { selected = null; signature = ''; });
     $('anim-timeline').parentElement.appendChild(tools);
   };
 

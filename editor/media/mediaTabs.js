@@ -368,7 +368,19 @@ export function initMediaTabs() {
   // El panel de abajo ya no lleva fichas ni textos: el nombre va dentro del tramo
   // (audio / vídeo). Solo la imagen, que no tiene tramo, muestra su nombre.
   const info = (kind, node) =>
-    kind === 'image' ? [make('span', { textContent: node?.name || KINDS.image.label, className: 'media-chip-name' })] : [];
+    kind === 'image'
+      ? [
+          make('span', {
+            textContent: node?.name || KINDS.image.label,
+            className: 'media-chip-name',
+            // Tocar la ficha selecciona / deselecciona la imagen (muestra u oculta la barra).
+            onclick: () => {
+              animState.mediaBarHidden = !animState.mediaBarHidden;
+              if (animState.mediaBarHidden) closeWindow();
+            },
+          }),
+        ]
+      : [];
 
   const tick = () => {
     requestAnimationFrame(tick);
@@ -423,16 +435,6 @@ export function initMediaTabs() {
       lastSelKey = selKey;
       animState.mediaBarHidden = false;
     }
-    // Tocar el fondo del panel selecciona / deselecciona (como en Filtros).
-    if (lane && !lane._tapBound) {
-      lane._tapBound = true;
-      lane.addEventListener('pointerdown', (e) => {
-        if (e.target !== lane && e.target.tagName !== 'P') return;
-        animState.mediaBarHidden = !animState.mediaBarHidden;
-        if (animState.mediaBarHidden) closeWindow();
-      });
-    }
-
     if (lane && scroll) {
       const top = getVideoTimelineLayout(scroll.firstElementChild.clientHeight).kfTop;
       const node = inMedia ? have[tab] : null;

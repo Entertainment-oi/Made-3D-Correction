@@ -1882,3 +1882,7 @@ html.is-layout-editor .viewport-shading-bar,
   background: var(--accent-soft); color: var(--text); font-size: 12px; box-sizing: border-box; width: 100%;
 }
 #media-edit-window .media-file-name { margin: -4px 0 0; font-size: 10px; opacity: 0.6; word-break: break-all; }
+
+/* Los paneles de abajo dejan pasar el dedo: así se puede navegar la línea de tiempo por ahí. */
+#anim-tl-media, #anim-tl-filters { pointer-events: none; }
+#anim-tl-media span, .fx-bar { pointer-events: auto; }
