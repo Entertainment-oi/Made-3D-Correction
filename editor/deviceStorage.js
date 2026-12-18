@@ -18,6 +18,7 @@ const ROOT_HANDLE_KEY = 'workspace_root';
 
 let _handleDbPromise = null;
 const _pendingControlSyncTimers = new Map();
+const _projectSyncQueues = new Map();
 
 export function createDefaultStoragePreferences() {
   return {
@@ -751,23 +752,26 @@ export async function writeFileInSubfolder(rootHandle, subfolderName, filename, 
   return { subfolder: subfolderName, filename: targetName };
 }
 
-export async function removeProjectFilesById(rootHandle, projectId, report = null) {
+export async function removeProjectFilesById(rootHandle, projectId, report = null, { excludeName = null } = {}) {
   const safeId = sanitizeStorageId(projectId);
   if (!rootHandle || !safeId) return 0;
   let removed = 0;
   const suffix = `__${safeId}.made3d`;
+  const skipLower = excludeName ? String(excludeName).toLowerCase() : null;
   try {
     const dir = await rootHandle.getDirectoryHandle('proyectos', { create: false });
     const matches = [];
     if (typeof dir.keys === 'function') {
       for await (const entryName of dir.keys()) {
         if (typeof entryName === 'string' && entryName.endsWith(suffix)) {
+          if (skipLower && entryName.toLowerCase() === skipLower) continue;
           matches.push(entryName);
         }
       }
     } else if (typeof dir.entries === 'function') {
       for await (const [entryName] of dir.entries()) {
         if (typeof entryName === 'string' && entryName.endsWith(suffix)) {
+          if (skipLower && entryName.toLowerCase() === skipLower) continue;
           matches.push(entryName);
         }
       }
@@ -839,16 +843,27 @@ async function resolveWritableFolderHandle(options = {}) {
   return res.handle;
 }
 
-export async function syncProjectToDeviceFolder(record, options = {}) {
-  if (!record || !record.id) return { ok: false, skipped: true };
+export function syncProjectToDeviceFolder(record, options = {}) {
+  if (!record || !record.id) return Promise.resolve({ ok: false, skipped: true });
+  const key = sanitizeStorageId(record.id) || String(record.id);
+  const prev = _projectSyncQueues.get(key) || Promise.resolve();
+  const run = prev
+    .catch(() => {})
+    .then(() => runSyncProjectToDeviceFolder(record, options));
+  _projectSyncQueues.set(key, run);
+  return run.finally(() => {
+    if (_projectSyncQueues.get(key) === run) {
+      _projectSyncQueues.delete(key);
+    }
+  });
+}
+
+async function runSyncProjectToDeviceFolder(record, options = {}) {
   const suppressNative = Boolean(options.background);
   if (suppressNative) setNativeTransferProgressSuppressed(true);
   try {
     const handle = await resolveWritableFolderHandle(options);
     if (!handle) return { ok: false, skipped: true };
-    if (!options.skipRemoveCheck) {
-      await removeProjectFilesById(handle, record.id);
-    }
     const filename = buildProjectStorageFilename(record);
     let dataBlob = options.prebuiltBlob || null;
     if (!dataBlob) {
@@ -874,7 +889,15 @@ export async function syncProjectToDeviceFolder(record, options = {}) {
           ? await buildProjectJsonBlob(payload, { onProgress: options?.onProgress || null })
           : serializeProjectForDeviceFile(record);
     }
+    const blobSize = typeof dataBlob === 'string' ? dataBlob.length : Number(dataBlob?.size) || 0;
+    if (blobSize <= 0) {
+      return { ok: false, error: 'El archivo del proyecto quedó vacío; no se sobrescribió la copia anterior.' };
+    }
+    // Escribir primero y borrar nombres antiguos SOLO cuando la nueva escritura terminó bien.
     const written = await writeFileInSubfolder(handle, 'proyectos', filename, dataBlob);
+    if (!options.skipRemoveCheck) {
+      await removeProjectFilesById(handle, record.id, null, { excludeName: written.filename });
+    }
     return { ok: true, ...written };
   } catch (err) {
     return { ok: false, error: err?.message || String(err) };
@@ -1181,31 +1204,36 @@ export async function readProjectsFromDeviceFolder(rootHandle, { skipIds = null,
         const totalBytes = Number(file?.size) || 0;
         let text = '';
         if (totalBytes > 2 * 1024 * 1024 && typeof file.stream === 'function') {
-          const reader = file.stream().getReader();
-          const decoder = new TextDecoder('utf-8');
-          const chunks = [];
-          let got = 0;
-          let lastYield = nowMs();
-          for (;;) {
-            const { done: eof, value } = await reader.read();
-            if (eof) break;
-            chunks.push(decoder.decode(value, { stream: true }));
-            got += value.byteLength;
-            const t = nowMs();
-            if (t - lastYield >= 40 || got >= totalBytes) {
-              await onProgress?.({
-                done,
-                total: toRead.length,
-                name: entry.name,
-                doneBytes: got,
-                totalBytes,
-                label: `Leyendo ${entry.name}…`,
-              });
-              lastYield = nowMs();
+          try {
+            const reader = file.stream().getReader();
+            const decoder = new TextDecoder('utf-8');
+            const chunks = [];
+            let got = 0;
+            let lastYield = nowMs();
+            for (;;) {
+              const { done: eof, value } = await reader.read();
+              if (eof) break;
+              chunks.push(decoder.decode(value, { stream: true }));
+              got += value.byteLength;
+              const t = nowMs();
+              if (t - lastYield >= 40 || got >= totalBytes) {
+                await onProgress?.({
+                  done,
+                  total: toRead.length,
+                  name: entry.name,
+                  doneBytes: got,
+                  totalBytes,
+                  label: `Leyendo ${entry.name}…`,
+                });
+                lastYield = nowMs();
+              }
             }
+            chunks.push(decoder.decode());
+            text = chunks.join('');
+          } catch (_) {
+            // Si stream() falla en algún WebView, caemos a lectura directa completa.
+            text = await file.text();
           }
-          chunks.push(decoder.decode());
-          text = chunks.join('');
         } else {
           text = await file.text();
           if (totalBytes > 0) {
@@ -1232,7 +1260,11 @@ export async function readProjectsFromDeviceFolder(rootHandle, { skipIds = null,
         const parsed = JSON.parse(text);
         if (parsed?.format === 'made3d-project' && parsed?.project) {
           const p = parsed.project;
-          if (p.id || p.name) {
+          const sd = p.sceneData;
+          const sceneOk =
+            sd == null ||
+            (typeof sd === 'object' && (!('nodes' in sd) || Array.isArray(sd.nodes)));
+          if (sceneOk && (p.id || p.name)) {
             imported.push(p);
             if (p.id) presentIds.add(sanitizeStorageId(p.id));
           }

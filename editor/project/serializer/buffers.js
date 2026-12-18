@@ -33,10 +33,28 @@ export function uint8ToBase64(bytes) {
 }
 
 export function base64ToUint8(b64) {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+  if (typeof b64 !== 'string' || !b64.length) return new Uint8Array(0);
+  const clean = /\s/.test(b64) ? b64.replace(/\s+/g, '') : b64;
+  const len = clean.length;
+  const CHUNK_CHARS = 1048576; // múltiplo de 4 (768 KB binarios por bloque)
+  if (len <= CHUNK_CHARS) {
+    const bin = atob(clean);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  const pad = (clean.charCodeAt(len - 1) === 61 ? 1 : 0) + (clean.charCodeAt(len - 2) === 61 ? 1 : 0);
+  const out = new Uint8Array(Math.max(0, (len >>> 2) * 3 - pad));
+  let outOff = 0;
+  for (let off = 0; off < len; off += CHUNK_CHARS) {
+    const slice = clean.slice(off, Math.min(off + CHUNK_CHARS, len));
+    const bin = atob(slice);
+    const binLen = bin.length;
+    for (let i = 0; i < binLen; i++) {
+      out[outOff++] = bin.charCodeAt(i);
+    }
+  }
+  return outOff === out.length ? out : out.subarray(0, outOff).slice();
 }
 
 export function encodeTypedArray(arr, { binary = false } = {}) {
@@ -59,18 +77,27 @@ export function decodeTypedArray(enc) {
   if (enc.__m3dTyped && typeof enc.b64 === 'string') {
     const bytes = base64ToUint8(enc.b64);
     const buf = bytes.buffer;
+    const len = bytes.byteLength;
     switch (enc.__m3dTyped) {
       case 'Uint32Array':
-        return new Uint32Array(buf);
-      case 'Uint16Array':
-        return new Uint16Array(buf);
+        return new Uint32Array(buf, 0, Math.floor(len / 4));
       case 'Int32Array':
-        return new Int32Array(buf);
+        return new Int32Array(buf, 0, Math.floor(len / 4));
+      case 'Uint16Array':
+        return new Uint16Array(buf, 0, Math.floor(len / 2));
+      case 'Int16Array':
+        return new Int16Array(buf, 0, Math.floor(len / 2));
+      case 'Float64Array':
+        return new Float64Array(buf, 0, Math.floor(len / 8));
+      case 'Uint8ClampedArray':
+        return new Uint8ClampedArray(buf, 0, len);
+      case 'Int8Array':
+        return new Int8Array(buf, 0, len);
       case 'Uint8Array':
         return bytes;
       case 'Float32Array':
       default:
-        return new Float32Array(buf);
+        return new Float32Array(buf, 0, Math.floor(len / 4));
     }
   }
   return null;
@@ -245,7 +272,7 @@ export async function buildProjectJsonBlob(payload, { onProgress = null } = {}) 
           lastYield = nowMs();
         }
       }
-      segments[idx] = chunks.join('');
+      segments[idx] = chunks;
     }
 
     const t = nowMs();
@@ -265,7 +292,20 @@ export async function buildProjectJsonBlob(payload, { onProgress = null } = {}) 
     }
   }
 
-  const blob = new Blob(segments, { type: 'application/json' });
+  // Aplanar bloques sin concatenar strings gigantes de 40MB+ en memoria (reduce picos RAM en Android).
+  const blobParts = [];
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (Array.isArray(seg)) {
+      for (let k = 0; k < seg.length; k++) {
+        if (seg[k]) blobParts.push(seg[k]);
+      }
+    } else if (seg) {
+      blobParts.push(seg);
+    }
+  }
+
+  const blob = new Blob(blobParts, { type: 'application/json' });
   onProgress?.(1, 'Archivo listo', blob.size, blob.size);
   return blob;
 }

@@ -296,7 +296,13 @@ export async function initStudioProject({ preload = false } = {}) {
         projectState.loadFailed = true;
         initDefaultScene();
         if (!preload) {
-          setStatus('No se pudo restaurar la escena completa; se cargó una escena segura.', true);
+          const detail = String(restoreErr?.message || restoreErr || '').trim().slice(0, 120);
+          setStatus(
+            detail
+              ? `No se pudo restaurar la escena (${detail}); se cargó una escena segura.`
+              : 'No se pudo restaurar la escena completa; se cargó una escena segura.',
+            true
+          );
         }
       }
     } else {

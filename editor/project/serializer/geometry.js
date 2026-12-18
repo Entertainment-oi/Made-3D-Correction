@@ -137,6 +137,7 @@ export function deserializeEditableMesh(data) {
       let cursor = 0;
       for (let i = 0; i < faceSizesArr.length; i++) {
         const len = faceSizesArr[i] | 0;
+        if (len <= 0 || cursor + len > faceIdxArr.length) break;
         const f = new Array(len);
         for (let j = 0; j < len; j++) f[j] = faceIdxArr[cursor++];
         faces.push(f);
@@ -149,14 +150,20 @@ export function deserializeEditableMesh(data) {
       if (uvArr) {
         faceUvs = new Array(faces.length);
         let uvCursor = 0;
+        let okUvs = true;
         for (let i = 0; i < faces.length; i++) {
           const len = faces[i].length;
+          if (uvCursor + len * 2 > uvArr.length) {
+            okUvs = false;
+            break;
+          }
           const uvs = new Array(len);
           for (let j = 0; j < len; j++) {
             uvs[j] = [uvArr[uvCursor++], uvArr[uvCursor++]];
           }
           faceUvs[i] = uvs;
         }
+        if (!okUvs) faceUvs = null;
       }
     }
 
@@ -254,10 +261,13 @@ export async function deserializeGeometry(data) {
   }
   if (data.morphAttributes) {
     for (const [key, list] of Object.entries(data.morphAttributes)) {
-      geo.morphAttributes[key] = (list || []).map((attr) => {
-        const arr = decodeTypedArray(attr.data);
-        return new BufferAttribute(arr, attr.itemSize || 3, Boolean(attr.normalized));
-      });
+      const built = [];
+      for (const attr of list || []) {
+        const arr = attr ? decodeTypedArray(attr.data) : null;
+        if (!arr) continue;
+        built.push(new BufferAttribute(arr, attr.itemSize || 3, Boolean(attr.normalized)));
+      }
+      if (built.length) geo.morphAttributes[key] = built;
     }
   }
   geo.computeBoundingBox();

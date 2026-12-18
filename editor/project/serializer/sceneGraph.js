@@ -529,14 +529,24 @@ export async function restoreProjectSceneData(sceneData, {
 
   const textures = [];
   for (const tEntry of sceneData.textures || []) {
-    textures.push(await deserializeTextureEntry(tEntry));
+    try {
+      textures.push(await deserializeTextureEntry(tEntry));
+    } catch (texErr) {
+      console.warn('[restoreProjectSceneData] Textura omitida por error:', texErr);
+      textures.push(null);
+    }
   }
   const materials = (sceneData.materials || []).map((mEntry) => {
-    const mat = deserializeMaterialEntry(mEntry, textures);
-    if (mat?.isNodeShaderMaterial) {
-      ensureShaderAssetForMaterial(mat);
+    try {
+      const mat = deserializeMaterialEntry(mEntry, textures);
+      if (mat?.isNodeShaderMaterial) {
+        ensureShaderAssetForMaterial(mat);
+      }
+      return mat;
+    } catch (matErr) {
+      console.warn('[restoreProjectSceneData] Material restaurado con fallback:', matErr);
+      return new StandardMaterial({ color: 0x4f86f7 });
     }
-    return mat;
   });
 
   const resolveMaterial = (matRef) => {
@@ -763,38 +773,44 @@ export async function restoreProjectSceneData(sceneData, {
   // Vincular Skeletons tras construir todo el árbol
   viewport.scene.updateMatrixWorld(true);
   for (const { mesh, skeletonData } of skinnedBindings) {
-    const bones = (skeletonData.boneUids || []).map((uid) => uidToNode.get(uid) || null);
-    const hasSavedInverses =
-      Array.isArray(skeletonData.boneInverses) &&
-      skeletonData.boneInverses.length === bones.length &&
-      bones.length > 0;
-    const inverses = hasSavedInverses
-      ? skeletonData.boneInverses.map((arr) => {
-          const m = new Mat4();
-          if (Array.isArray(arr) && arr.length === 16) m.elements.set(arr);
-          return m;
-        })
-      : null;
-    const sk = new Skeleton(bones, inverses);
-    // Si ya existen inversas guardadas, no recalcularlas al ligar para mantener alineación tras mover o posar.
-    sk.autoInverses = hasSavedInverses ? false : Boolean(skeletonData.autoInverses);
-    let bindMat = null;
-    if (Array.isArray(skeletonData.bindMatrix) && skeletonData.bindMatrix.length === 16) {
-      bindMat = new Mat4();
-      bindMat.elements.set(skeletonData.bindMatrix);
-    } else if (skeletonData.autoInverses) {
-      mesh.updateWorldMatrix(true, false);
-      if (hasSavedInverses && bones[0] && inverses[0]) {
-        bones[0].updateWorldMatrix(true, false);
-        const relBone = new Mat4().copyInverse(mesh.matrixWorld).multiply(bones[0].matrixWorld);
-        const relInv = new Mat4().copyInverse(relBone);
-        const bone0BindWorld = new Mat4().copyInverse(inverses[0]);
-        bindMat = new Mat4().multiplyMatrices(bone0BindWorld, relInv);
-      } else {
-        bindMat = mesh.matrixWorld.clone();
+    try {
+      const rawBones = Array.isArray(skeletonData.boneUids) ? skeletonData.boneUids : [];
+      const bones = rawBones.map((uid) => uidToNode.get(uid) || null);
+      if (!bones.length || bones.some((b) => !b)) continue;
+      const hasSavedInverses =
+        Array.isArray(skeletonData.boneInverses) &&
+        skeletonData.boneInverses.length === bones.length &&
+        bones.length > 0;
+      const inverses = hasSavedInverses
+        ? skeletonData.boneInverses.map((arr) => {
+            const m = new Mat4();
+            if (Array.isArray(arr) && arr.length === 16) m.elements.set(arr);
+            return m;
+          })
+        : null;
+      const sk = new Skeleton(bones, inverses);
+      // Si ya existen inversas guardadas, no recalcularlas al ligar para mantener alineación tras mover o posar.
+      sk.autoInverses = hasSavedInverses ? false : Boolean(skeletonData.autoInverses);
+      let bindMat = null;
+      if (Array.isArray(skeletonData.bindMatrix) && skeletonData.bindMatrix.length === 16) {
+        bindMat = new Mat4();
+        bindMat.elements.set(skeletonData.bindMatrix);
+      } else if (skeletonData.autoInverses) {
+        mesh.updateWorldMatrix(true, false);
+        if (hasSavedInverses && bones[0] && inverses[0]) {
+          bones[0].updateWorldMatrix(true, false);
+          const relBone = new Mat4().copyInverse(mesh.matrixWorld).multiply(bones[0].matrixWorld);
+          const relInv = new Mat4().copyInverse(relBone);
+          const bone0BindWorld = new Mat4().copyInverse(inverses[0]);
+          bindMat = new Mat4().multiplyMatrices(bone0BindWorld, relInv);
+        } else {
+          bindMat = mesh.matrixWorld.clone();
+        }
       }
+      mesh.bind(sk, bindMat);
+    } catch (skErr) {
+      console.warn('[restoreProjectSceneData] Esqueleto omitido por error:', skErr);
     }
-    mesh.bind(sk, bindMat);
   }
   for (const { node, rawIkRig } of ikRigRestores) {
     const ikData = deserializeIkRigData(rawIkRig, uidToNode);
@@ -1039,33 +1055,38 @@ export async function restoreProjectSceneData(sceneData, {
     for (const cData of sceneData.clips || []) {
       const clip = new AnimationClip(cData.name || 'Animación', cData.duration ?? 3.0);
       for (const tData of cData.tracks || []) {
-        let track = null;
-        if (tData.trackType === 'quaternion') {
-          track = new QuaternionKeyframeTrack(tData.name, tData.times, tData.values, tData.interpolation);
-        } else if (tData.trackType === 'color') {
-          track = new ColorKeyframeTrack(tData.name, tData.times, tData.values, tData.interpolation);
-        } else if (tData.trackType === 'boolean') {
-          track = new BooleanKeyframeTrack(tData.name, tData.times, tData.values, 'step');
-        } else if (tData.trackType === 'object') {
-          const vals = (tData.values || []).map((ref) => {
-            if (!ref) return null;
-            if (ref.ref === 'node') return uidToNode.get(ref.uid) || null;
-            if (ref.ref === 'texture') return textures[ref.idx] || null;
-            return null;
-          });
-          track = new ObjectKeyframeTrack(tData.name, tData.times, vals, 'step');
-        } else if (tData.trackType === 'number') {
-          track = new NumberKeyframeTrack(tData.name, tData.times, tData.values, tData.interpolation);
-        } else if (tData.trackType === 'numberArray') {
-          track = new NumberArrayKeyframeTrack(tData.name, tData.times, tData.values, tData.valueSize || 1, tData.interpolation);
-        } else {
-          track = new VectorKeyframeTrack(tData.name, tData.times, tData.values, tData.interpolation);
+        try {
+          if (!tData || !Array.isArray(tData.times)) continue;
+          let track = null;
+          if (tData.trackType === 'quaternion') {
+            track = new QuaternionKeyframeTrack(tData.name, tData.times, tData.values, tData.interpolation);
+          } else if (tData.trackType === 'color') {
+            track = new ColorKeyframeTrack(tData.name, tData.times, tData.values, tData.interpolation);
+          } else if (tData.trackType === 'boolean') {
+            track = new BooleanKeyframeTrack(tData.name, tData.times, tData.values, 'step');
+          } else if (tData.trackType === 'object') {
+            const vals = (tData.values || []).map((ref) => {
+              if (!ref) return null;
+              if (ref.ref === 'node') return uidToNode.get(ref.uid) || null;
+              if (ref.ref === 'texture') return textures[ref.idx] || null;
+              return null;
+            });
+            track = new ObjectKeyframeTrack(tData.name, tData.times, vals, 'step');
+          } else if (tData.trackType === 'number') {
+            track = new NumberKeyframeTrack(tData.name, tData.times, tData.values, tData.interpolation);
+          } else if (tData.trackType === 'numberArray') {
+            track = new NumberArrayKeyframeTrack(tData.name, tData.times, tData.values, tData.valueSize || 1, tData.interpolation);
+          } else {
+            track = new VectorKeyframeTrack(tData.name, tData.times, tData.values, tData.interpolation);
+          }
+          if (tData.property) track.property = tData.property;
+          if (tData.targetUid && uidToNode.has(tData.targetUid)) {
+            track.target = uidToNode.get(tData.targetUid);
+          }
+          clip.addTrack(track);
+        } catch (trackErr) {
+          console.warn('[restoreProjectSceneData] Pista de animación omitida:', trackErr);
         }
-        if (tData.property) track.property = tData.property;
-        if (tData.targetUid && uidToNode.has(tData.targetUid)) {
-          track.target = uidToNode.get(tData.targetUid);
-        }
-        clip.addTrack(track);
       }
       const owner = cData.ownerUid ? uidToNode.get(cData.ownerUid) || null : null;
       if (owner) {
