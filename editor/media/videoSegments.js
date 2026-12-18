@@ -1,4 +1,6 @@
 export const MIN_VIDEO_SEGMENT_DURATION = 0.12;
+export const MIN_SEGMENT_SPEED = 0.25;
+export const MAX_SEGMENT_SPEED = 4;
 
 let _segCounter = 1;
 export function nextVideoSegmentId() {
@@ -9,6 +11,20 @@ function roundTime(v) {
   return Math.round((Number(v) || 0) * 1000) / 1000;
 }
 
+// Velocidad del tramo (1 = normal). Los tramos viejos no la traen y valen 1.
+export function getSegmentSpeed(seg) {
+  const s = Number(seg?.speed);
+  if (!Number.isFinite(s) || s <= 0) return 1;
+  return Math.max(MIN_SEGMENT_SPEED, Math.min(MAX_SEGMENT_SPEED, Math.round(s * 100) / 100));
+}
+
+// Duración del tramo EN LA LÍNEA DE TIEMPO (con la velocidad aplicada).
+export function getSegmentTimelineLength(seg) {
+  if (!seg) return 0;
+  const src = Math.max(0, (Number(seg.sourceEnd) || 0) - (Number(seg.sourceStart) || 0));
+  return roundTime(src / getSegmentSpeed(seg));
+}
+
 export function createInitialVideoSegments(duration = 3.0) {
   const dur = Math.max(MIN_VIDEO_SEGMENT_DURATION, roundTime(duration) || 3.0);
   return [
@@ -17,6 +33,7 @@ export function createInitialVideoSegments(duration = 3.0) {
       timelineStart: 0,
       sourceStart: 0,
       sourceEnd: dur,
+      speed: 1,
     },
   ];
 }
@@ -27,6 +44,7 @@ export function cloneVideoSegments(segments = []) {
     timelineStart: Math.max(0, roundTime(seg.timelineStart)),
     sourceStart: Math.max(0, roundTime(seg.sourceStart)),
     sourceEnd: Math.max(roundTime(seg.sourceStart) + MIN_VIDEO_SEGMENT_DURATION, roundTime(seg.sourceEnd)),
+    speed: getSegmentSpeed(seg),
   }));
 }
 
@@ -41,21 +59,22 @@ export function normalizeVideoSegments(segments = [], sourceDuration = Infinity)
     const sourceStart = Math.max(0, Math.min(maxSrc - MIN_VIDEO_SEGMENT_DURATION, roundTime(seg.sourceStart)));
     const rawEnd = Math.min(maxSrc, roundTime(seg.sourceEnd));
     const sourceEnd = Math.max(sourceStart + MIN_VIDEO_SEGMENT_DURATION, rawEnd);
-    const len = roundTime(sourceEnd - sourceStart);
-    out.push({
+    const next = {
       id: seg.id || nextVideoSegmentId(),
       timelineStart,
       sourceStart,
       sourceEnd,
-    });
-    cursor = roundTime(timelineStart + len);
+      speed: getSegmentSpeed(seg),
+    };
+    out.push(next);
+    cursor = roundTime(timelineStart + getSegmentTimelineLength(next));
   }
   return out;
 }
 
 export function getSegmentTimelineEnd(seg) {
   if (!seg) return 0;
-  return roundTime((Number(seg.timelineStart) || 0) + Math.max(0, (Number(seg.sourceEnd) || 0) - (Number(seg.sourceStart) || 0)));
+  return roundTime((Number(seg.timelineStart) || 0) + getSegmentTimelineLength(seg));
 }
 
 export function getVideoMediaTotalEnd(videoMedia) {
@@ -77,13 +96,13 @@ export function evaluateVideoSegmentAt(videoMedia, timelineTime = 0) {
   const t = Math.max(0, Number(timelineTime) || 0);
   for (const seg of videoMedia.segments) {
     const start = Number(seg.timelineStart) || 0;
-    const dur = Math.max(0, (Number(seg.sourceEnd) || 0) - (Number(seg.sourceStart) || 0));
+    const dur = getSegmentTimelineLength(seg);
     const end = start + dur;
     if (t >= start - 1e-4 && t <= end + 1e-4) {
       const localOffset = Math.max(0, Math.min(dur, t - start));
       return {
         segment: seg,
-        sourceTime: roundTime((Number(seg.sourceStart) || 0) + localOffset),
+        sourceTime: roundTime((Number(seg.sourceStart) || 0) + localOffset * getSegmentSpeed(seg)),
         visible: true,
       };
     }
@@ -97,15 +116,16 @@ export function trimVideoSegmentStart(segments = [], id, nextTimelineStart) {
   if (idx < 0) return list;
 
   const seg = list[idx];
+  const speed = getSegmentSpeed(seg);
   const prevEnd = idx > 0 ? getSegmentTimelineEnd(list[idx - 1]) : 0;
   const curEnd = getSegmentTimelineEnd(seg);
-  const minByPrev = Math.max(prevEnd, roundTime(seg.timelineStart - seg.sourceStart));
-  const maxByDur = roundTime(curEnd - MIN_VIDEO_SEGMENT_DURATION);
+  const minByPrev = Math.max(prevEnd, roundTime(seg.timelineStart - seg.sourceStart / speed));
+  const maxByDur = roundTime(curEnd - MIN_VIDEO_SEGMENT_DURATION / speed);
   const clampedStart = Math.max(minByPrev, Math.min(maxByDur, roundTime(nextTimelineStart)));
   const delta = roundTime(clampedStart - seg.timelineStart);
 
   seg.timelineStart = clampedStart;
-  seg.sourceStart = roundTime(Math.max(0, seg.sourceStart + delta));
+  seg.sourceStart = roundTime(Math.max(0, seg.sourceStart + delta * speed));
   return list;
 }
 
@@ -115,14 +135,15 @@ export function trimVideoSegmentEnd(segments = [], id, nextTimelineEnd, sourceDu
   if (idx < 0) return list;
 
   const seg = list[idx];
+  const speed = getSegmentSpeed(seg);
   const maxSrc = Number.isFinite(sourceDuration) && sourceDuration > 0 ? roundTime(sourceDuration) : Infinity;
   const nextStart = idx + 1 < list.length ? list[idx + 1].timelineStart : Infinity;
-  const maxDurBySrc = roundTime(maxSrc - seg.sourceStart);
+  const maxDurBySrc = roundTime((maxSrc - seg.sourceStart) / speed);
   const maxEnd = Math.min(nextStart, roundTime(seg.timelineStart + maxDurBySrc));
-  const minEnd = roundTime(seg.timelineStart + MIN_VIDEO_SEGMENT_DURATION);
+  const minEnd = roundTime(seg.timelineStart + MIN_VIDEO_SEGMENT_DURATION / speed);
   const clampedEnd = Math.max(minEnd, Math.min(maxEnd, roundTime(nextTimelineEnd)));
 
-  seg.sourceEnd = roundTime(seg.sourceStart + (clampedEnd - seg.timelineStart));
+  seg.sourceEnd = roundTime(seg.sourceStart + (clampedEnd - seg.timelineStart) * speed);
   return list;
 }
 
@@ -132,7 +153,7 @@ export function moveVideoSegment(segments = [], id, nextTimelineStart) {
   if (idx < 0) return list;
 
   const seg = list[idx];
-  const len = roundTime(seg.sourceEnd - seg.sourceStart);
+  const len = getSegmentTimelineLength(seg);
   const minStart = idx > 0 ? getSegmentTimelineEnd(list[idx - 1]) : 0;
   const maxStart = idx + 1 < list.length ? roundTime(list[idx + 1].timelineStart - len) : Infinity;
   seg.timelineStart = Math.max(minStart, Math.min(maxStart, roundTime(nextTimelineStart)));
@@ -155,12 +176,13 @@ export function splitVideoSegmentAt(segments = [], splitTime, preferredId = null
 
   const seg = list[idx];
   const cutOffset = roundTime(t - seg.timelineStart);
-  const splitSourceTime = roundTime(seg.sourceStart + cutOffset);
+  const splitSourceTime = roundTime(seg.sourceStart + cutOffset * getSegmentSpeed(seg));
   const rightSeg = {
     id: nextVideoSegmentId(),
     timelineStart: t,
     sourceStart: splitSourceTime,
     sourceEnd: seg.sourceEnd,
+    speed: getSegmentSpeed(seg),
   };
   seg.sourceEnd = splitSourceTime;
   list.splice(idx + 1, 0, rightSeg);
@@ -171,7 +193,7 @@ export function rippleCloseVideoGaps(segments = []) {
   const list = cloneVideoSegments(segments).sort((a, b) => a.timelineStart - b.timelineStart);
   let cursor = 0;
   for (const seg of list) {
-    const len = roundTime(seg.sourceEnd - seg.sourceStart);
+    const len = getSegmentTimelineLength(seg);
     seg.timelineStart = cursor;
     cursor = roundTime(cursor + len);
   }
@@ -184,4 +206,20 @@ export function deleteVideoSegment(segments = [], id, { ripple = false } = {}) {
   const next = list.filter((s) => s.id !== id);
   if (next.length === list.length) return null;
   return ripple ? rippleCloseVideoGaps(next) : next;
+}
+
+// Cambia la velocidad de UN tramo. Mantiene su inicio; si al hacerse más lento
+// pisa al siguiente, los tramos que siguen se corren hacia adelante.
+export function setVideoSegmentSpeed(segments = [], id, nextSpeed) {
+  const list = cloneVideoSegments(segments).sort((a, b) => a.timelineStart - b.timelineStart);
+  const idx = list.findIndex((s) => s.id === id);
+  if (idx < 0) return list;
+  list[idx].speed = getSegmentSpeed({ speed: nextSpeed });
+  let cursor = getSegmentTimelineEnd(list[idx]);
+  for (let i = idx + 1; i < list.length; i++) {
+    if (list[i].timelineStart >= cursor - 1e-4) break;
+    list[i].timelineStart = cursor;
+    cursor = getSegmentTimelineEnd(list[i]);
+  }
+  return list;
 }

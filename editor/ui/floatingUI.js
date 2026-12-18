@@ -1,6 +1,7 @@
 import { initBlenderMenus } from './blenderMenus.js';
 import { clientToViewportPoint } from '../../made3d.module.js';
 import { initCameraFilters } from '../media/cameraFilters.js';
+import { initMediaTabs } from '../media/mediaTabs.js';
 
 // Ajustes rápidos: cada control maneja el original, así se reutiliza su lógica.
 const SETTINGS = {
@@ -100,6 +101,7 @@ function initDockTabs() {
 export function initDrawer(dock, close, setWidth, options = {}) {
   if (typeof document === 'undefined') return;
   initCameraFilters();
+  initMediaTabs();
   initDockTabs();
   initBlenderMenus();
 

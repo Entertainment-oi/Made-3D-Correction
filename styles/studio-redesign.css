@@ -1832,3 +1832,37 @@ html.is-layout-editor .viewport-shading-bar,
   display: none !important;
 }
 
+
+/* ===== Pestañas Audio / Vídeo / Imagen (misma lógica que Filtros) ===== */
+/* Los botones de edición ya no van apretados en la cabecera: salen en la barra flotante. */
+#anim-video-tools, #btn-media-track-switch { display: none !important; }
+#anim-tl-media[hidden], #media-tools[hidden] { display: none !important; }
+#anim-tl-media {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; box-sizing: border-box;
+  display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px;
+  padding: 8px 8px 8px 92px; overflow-y: auto; background: var(--panel); color: var(--text);
+}
+#anim-tl-media span {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 9px; border-radius: 10px;
+  border: 1px solid var(--fx, var(--border-strong)); font-size: 10px; white-space: nowrap;
+  background: color-mix(in srgb, var(--fx, #888) 22%, transparent);
+}
+#anim-tl-media p { flex-basis: 100%; margin: 0; font-size: 10px; opacity: 0.6; }
+#media-tools {
+  position: absolute; z-index: 40; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px;
+  border-radius: 10px; background: var(--panel); border: 1.5px solid var(--fx, var(--border-strong)); box-shadow: var(--shadow);
+}
+#media-tools button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--accent-soft); color: var(--text); font-size: 11px; white-space: nowrap; }
+#media-tools button.is-danger { color: #ef4444; }
+#media-tools button:disabled { opacity: 0.35; }
+/* Con 4 o 5 pestañas pueden no caber: se desliza dentro de la columna sin barra visible. */
+#tl-tabs { overflow-y: auto !important; scrollbar-width: none; }
+#tl-tabs::-webkit-scrollbar { display: none; }
+#tl-tabs button[hidden] { display: none !important; }
+
+#media-edit-window { position: absolute; z-index: 60; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(300px, 92%); max-height: 75%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--border-strong); box-shadow: var(--shadow); color: var(--text); font-size: 12px; }
+#media-edit-window header { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+#media-edit-window header button { border: 0; background: none; color: inherit; font-size: 18px; }
+#media-edit-window label { display: flex; flex-direction: column; gap: 4px; }
+#media-edit-window label span { display: flex; justify-content: space-between; }
+.media-win-btn { height: 32px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--accent-soft); color: var(--text); font-size: 11px; }

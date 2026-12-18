@@ -4,7 +4,7 @@ import {
   getAudioRuntime,
   restoreAudioMediaRuntime,
 } from './audioRuntime.js';
-import { getSegmentTimelineEnd } from './videoSegments.js';
+import { getSegmentTimelineEnd, getSegmentSpeed } from './videoSegments.js';
 import { pickAudioWebCodecsConfig } from '../../src/render/video/mimeConfig.js';
 
 function findNodeTrack(timeline, node, property) {
@@ -99,15 +99,16 @@ export async function renderSceneAudioMixBuffer(
       const clipVEnd = Math.min(totalSec, rawVEnd);
       if (clipVEnd <= clipVStart + 0.002) continue;
 
+      const segSpeed = getSegmentSpeed(seg);
       const trimLeadingTl = Math.max(0, (clipVStart - rawVStart) * spd);
-      const sourceOffset = Math.max(0, Math.min(bufDur - 0.005, (Number(seg.sourceStart) || 0) + trimLeadingTl));
+      const sourceOffset = Math.max(0, Math.min(bufDur - 0.005, (Number(seg.sourceStart) || 0) + trimLeadingTl * segSpeed));
       const maxSourceAvail = Math.max(0, Math.min(bufDur, Number(seg.sourceEnd) || bufDur) - sourceOffset);
-      const requestedSourceDur = Math.min(maxSourceAvail, (clipVEnd - clipVStart) * spd);
+      const requestedSourceDur = Math.min(maxSourceAvail, (clipVEnd - clipVStart) * spd * segSpeed);
       if (requestedSourceDur <= 0.002) continue;
 
       const src = offline.createBufferSource();
       src.buffer = buf;
-      src.playbackRate.value = spd;
+      src.playbackRate.value = spd * segSpeed;
 
       const gain = offline.createGain();
       if (volTrack || visTrack) {
@@ -317,7 +318,7 @@ export function createRealtimeAudioStreamBundle(
         const end = getSegmentTimelineEnd(seg);
         if (t >= seg.timelineStart - 1e-4 && t < end - 1e-4) {
           matchedSeg = seg;
-          sourceTime = seg.sourceStart + Math.max(0, t - seg.timelineStart);
+          sourceTime = seg.sourceStart + Math.max(0, t - seg.timelineStart) * getSegmentSpeed(seg);
           break;
         }
       }
@@ -328,9 +329,10 @@ export function createRealtimeAudioStreamBundle(
 
       const effGain = node.visible === false || am.muted ? 0 : clampAudioVolume(am.volume);
       const existing = active.get(node);
+      const liveRate = spd * getSegmentSpeed(matchedSeg);
       if (existing && existing.segId === matchedSeg.id) {
         const expected = existing.startSrc + (ctx.currentTime - existing.startCtx) * existing.speed;
-        if (Math.abs(expected - sourceTime) <= 0.25 && Math.abs(existing.speed - spd) <= 0.02) {
+        if (Math.abs(expected - sourceTime) <= 0.25 && Math.abs(existing.speed - liveRate) <= 0.02) {
           existing.gain.gain.value = effGain;
           continue;
         }
@@ -343,7 +345,7 @@ export function createRealtimeAudioStreamBundle(
       try {
         const src = ctx.createBufferSource();
         src.buffer = rt.audioBuffer;
-        src.playbackRate.value = spd;
+        src.playbackRate.value = liveRate;
         const gain = ctx.createGain();
         gain.gain.value = effGain;
         src.connect(gain);
@@ -354,7 +356,7 @@ export function createRealtimeAudioStreamBundle(
           segId: matchedSeg.id,
           startSrc: offset,
           startCtx: ctx.currentTime,
-          speed: spd,
+          speed: liveRate,
         });
         src.start(0, offset, remDur);
       } catch {

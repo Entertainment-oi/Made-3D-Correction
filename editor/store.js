@@ -103,6 +103,7 @@ export const animState = {
   timelineHeight: 148,
   mobileTimelineHeight: 90,
   timelineCollapsed: false,
+  tlTab: 'keys', // pestaña de abajo de la línea de tiempo: keys | filters | video | audio | image
 };
 
 export const sculpt = {

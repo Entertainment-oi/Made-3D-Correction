@@ -83,7 +83,6 @@ export function initCameraFilters() {
     return owner?.isCamera ? owner : null;
   };
   let selected = null;
-  let tab = 'keys';
   let dragging = false;
   let signature = '';
 
@@ -169,7 +168,7 @@ export function initCameraFilters() {
         f.lane = freeLane(list, f);
         list.push(f);
         selected = f;
-        tab = 'filters';
+        animState.tlTab = 'filters';
       });
     }
   });
@@ -252,7 +251,7 @@ export function initCameraFilters() {
     }
     const tabs = make('div', { id: 'tl-tabs' });
     for (const [key, label] of [['filters', 'Filtros'], ['keys', 'Keyframes']]) {
-      const b = make('button', { type: 'button', textContent: label, onclick: () => { tab = key; signature = ''; } });
+      const b = make('button', { type: 'button', textContent: label, onclick: () => { animState.tlTab = key; signature = ''; } });
       b.dataset.tab = key;
       tabs.appendChild(b);
     }
@@ -266,6 +265,7 @@ export function initCameraFilters() {
   const tick = () => {
     requestAnimationFrame(tick);
     mount();
+    const tab = animState.tlTab || 'keys'; // pestaña compartida: Keyframes, Filtros, Audio, Vídeo, Imagen
     const cam = camera();
     const button = $('btn-tl-filter');
     if (button) button.hidden = !cam;

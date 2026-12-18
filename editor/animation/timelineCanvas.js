@@ -30,6 +30,7 @@ import {
 } from '../media/audioRuntime.js';
 import {
   getSegmentTimelineEnd,
+  getSegmentSpeed,
   getVideoMediaTotalEnd,
   evaluateVideoSegmentAt,
   MIN_VIDEO_SEGMENT_DURATION,
@@ -384,12 +385,12 @@ export function drawTimelineCanvas() {
 
       if (segW > 46) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-        ctx.fillRect(sx0 + 6, laneY + 2, Math.min(segW - 12, 74), 13);
+        ctx.fillRect(sx0 + 6, laneY + 2, Math.min(segW - 12, 96), 13);
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '600 9px "JetBrains Mono", monospace';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${seg.sourceStart.toFixed(1)}-${seg.sourceEnd.toFixed(1)}s`, sx0 + 9, laneY + 8.5);
+        ctx.fillText(`${seg.sourceStart.toFixed(1)}-${seg.sourceEnd.toFixed(1)}s${getSegmentSpeed(seg) !== 1 ? ` ×${getSegmentSpeed(seg)}` : ''}`, sx0 + 9, laneY + 8.5);
       }
 
       ctx.restore();
@@ -477,12 +478,12 @@ export function drawTimelineCanvas() {
 
       if (segW > 48) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        ctx.fillRect(sx0 + 6, laneY + 2, Math.min(segW - 12, 74), 12);
+        ctx.fillRect(sx0 + 6, laneY + 2, Math.min(segW - 12, 96), 12);
         ctx.fillStyle = isMuted ? '#cbd5e1' : '#d1fae5';
         ctx.font = '600 8.5px "JetBrains Mono", monospace';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${seg.sourceStart.toFixed(1)}-${seg.sourceEnd.toFixed(1)}s`, sx0 + 9, laneY + 8);
+        ctx.fillText(`${seg.sourceStart.toFixed(1)}-${seg.sourceEnd.toFixed(1)}s${getSegmentSpeed(seg) !== 1 ? ` ×${getSegmentSpeed(seg)}` : ''}`, sx0 + 9, laneY + 8);
       }
 
       ctx.restore();

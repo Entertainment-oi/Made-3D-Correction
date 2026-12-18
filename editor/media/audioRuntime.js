@@ -4,6 +4,7 @@ import {
   cloneVideoSegments,
   normalizeVideoSegments,
   evaluateVideoSegmentAt,
+  getSegmentSpeed,
 } from './videoSegments.js';
 
 export const AUDIO_EXTENSION_RE = /\.(mp3|wav|ogg|m4a|aac|flac|weba|opus)$/i;
@@ -559,11 +560,13 @@ export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlayi
     }
 
     const effGain = node.visible === false || am.muted ? 0 : clampAudioVolume(am.volume);
+    // Velocidad real = velocidad de la línea de tiempo × velocidad del tramo.
+    const rate = spd * getSegmentSpeed(evalRes.segment);
 
     if (rt.activeSource && rt.activeSegmentId === evalRes.segment.id) {
       const expectedSrc = rt.activeStartSourceTime + (ctx.currentTime - rt.activeStartCtxTime) * rt.activeSpeed;
       const drift = Math.abs(expectedSrc - evalRes.sourceTime);
-      const speedChanged = Math.abs(rt.activeSpeed - spd) > 0.015;
+      const speedChanged = Math.abs(rt.activeSpeed - rate) > 0.015;
       if (drift <= 0.24 && !speedChanged) {
         if (rt.activeGain) {
           try {
@@ -587,7 +590,7 @@ export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlayi
     try {
       const src = ctx.createBufferSource();
       src.buffer = rt.audioBuffer;
-      src.playbackRate.value = spd;
+      src.playbackRate.value = rate;
 
       const gain = ctx.createGain();
       gain.gain.value = effGain;
@@ -600,7 +603,7 @@ export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlayi
       rt.activeSegmentId = evalRes.segment.id;
       rt.activeStartSourceTime = clampedOffset;
       rt.activeStartCtxTime = ctx.currentTime;
-      rt.activeSpeed = spd;
+      rt.activeSpeed = rate;
       _activePlaybackNodes.add(node);
 
       src.onended = () => {
