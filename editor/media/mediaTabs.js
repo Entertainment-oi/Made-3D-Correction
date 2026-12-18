@@ -23,7 +23,7 @@ import {
   MIN_SEGMENT_SPEED,
   MAX_SEGMENT_SPEED,
 } from './videoSegments.js';
-import { syncAllVideoMediaFrames, updateVideoMediaPlane, updateImageMediaPlane } from './videoRuntime.js';
+import { syncAllVideoMediaFrames, updateVideoMediaPlane, updateImageMediaPlane, ensureImageMediaSegments } from './videoRuntime.js';
 import { syncAllAudioMediaPlayback, updateAudioMediaNode } from './audioRuntime.js';
 
 const KINDS = {
@@ -47,11 +47,13 @@ function findImageNode() {
 
 // Qué hay disponible ahora mismo según lo que está seleccionado.
 function available() {
-  const { videoNode, audioNode } = getActiveTimelineMediaNodes();
+  const { videoNode, audioNode, imageNode } = getActiveTimelineMediaNodes();
+  const img = findImageNode() || imageNode;
+  if (img?.userData?.imageMedia) ensureImageMediaSegments(img.userData.imageMedia);
   return {
     video: videoNode?.userData?.videoMedia ? videoNode : null,
     audio: audioNode?.userData?.audioMedia ? audioNode : null,
-    image: findImageNode(),
+    image: img?.userData?.imageMedia ? img : null,
   };
 }
 
@@ -312,7 +314,7 @@ export function initMediaTabs() {
     };
     if (kind === 'audio') return [A.edit, A.name, A.split, A.del, A.join];
     if (kind === 'video') return [A.edit, A.name, A.split, A.del, A.join, A.bg];
-    return [A.edit, A.name, A.bg, A.del];
+    return [A.edit, A.name, A.split, A.del, A.join, A.bg];
   };
   const backgroundButtonRun = async (node) => {
     const { openMediaEditorForNode } = await import('../ioActions.js');
@@ -365,22 +367,9 @@ export function initMediaTabs() {
     return true;
   };
 
-  // El panel de abajo ya no lleva fichas ni textos: el nombre va dentro del tramo
-  // (audio / vídeo). Solo la imagen, que no tiene tramo, muestra su nombre.
-  const info = (kind, node) =>
-    kind === 'image'
-      ? [
-          make('span', {
-            textContent: node?.name || KINDS.image.label,
-            className: 'media-chip-name',
-            // Tocar la ficha selecciona / deselecciona la imagen (muestra u oculta la barra).
-            onclick: () => {
-              animState.mediaBarHidden = !animState.mediaBarHidden;
-              if (animState.mediaBarHidden) closeWindow();
-            },
-          }),
-        ]
-      : [];
+  // Audio, vídeo e imagen tienen ahora su propia barra con nombre y agarraderas
+  // directamente en la línea de tiempo.
+  const info = () => [];
 
   const tick = () => {
     requestAnimationFrame(tick);
@@ -421,7 +410,8 @@ export function initMediaTabs() {
     } else {
       lastKind = null;
     }
-    if (!both && (tab === 'audio' || tab === 'video') && have[tab]) setActiveMediaTrackKind(tab);
+    if (!both && ORDER.includes(tab) && have[tab]) setActiveMediaTrackKind(tab);
+    if (both && tab === 'image' && have.image) setActiveMediaTrackKind('image');
 
     const lane = $('anim-tl-media');
     const scroll = $('anim-tl-scroll');
@@ -439,16 +429,22 @@ export function initMediaTabs() {
       const top = getVideoTimelineLayout(scroll.firstElementChild.clientHeight).kfTop;
       const node = inMedia ? have[tab] : null;
       const meta = node ? metaOf(tab, node) : null;
-      const names = tab === 'audio' ? getTimelineAudioNodes().map((n) => `${n.id}:${n.name}`).join(',') : '';
+      const names =
+        tab === 'audio'
+          ? getTimelineAudioNodes().map((n) => `${n.id}:${n.name}`).join(',')
+          : tab === 'image'
+          ? `${sceneStore.userObjects.filter((n) => n?.userData?.imageMedia).map((n) => `${n.id}:${n.name}`).join(',')}`
+          : '';
       const next = `${tab}|${node?.id}|${node?.name}|${names}|${top}|${JSON.stringify(meta && { v: meta.volume, m: meta.muted, o: meta.opacity, s: meta.segments, sel: meta.selectedSegmentId })}`;
       if (next !== signature || lastTab !== tab) {
         signature = next;
         lastTab = tab;
-        lane.hidden = !inMedia;
+        lane.hidden = true;
         lane.style.top = `${top}px`;
         lane.style.setProperty('--fx', KINDS[tab]?.color || '#888');
-        if (inMedia) lane.replaceChildren(...info(tab, node));
+        lane.replaceChildren(...info());
         for (const b of $('tl-tabs').children) b.classList.toggle('is-active', b.dataset.tab === tab);
+        syncAnimationHeader();
         drawTimelineCanvas();
       }
     }

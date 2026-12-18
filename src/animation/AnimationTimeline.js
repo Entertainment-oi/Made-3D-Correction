@@ -21,7 +21,10 @@ function subtreeHasBoneOrSkinned(node) {
 }
 
 function getNodeMediaMeta(node) {
-  return node?.userData?.videoMedia || node?.userData?.audioMedia || null;
+  if (node?.userData?.videoMedia) return node.userData.videoMedia;
+  if (node?.userData?.audioMedia) return node.userData.audioMedia;
+  if (node?.userData?.imageMedia?.segments?.length) return node.userData.imageMedia;
+  return null;
 }
 
 function getNodeVideoMediaEnd(node) {

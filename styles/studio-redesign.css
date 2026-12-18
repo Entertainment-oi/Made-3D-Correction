@@ -853,7 +853,6 @@ html.is-layout-editor #btn-right-dock-edge {
 /* Pestañas: abajo a la izquierda, metidas hacia dentro */
 #tl-tabs { left: 16px; bottom: 14px; }
 #tl-tabs button { height: 24px; min-width: 76px; }
-#anim-tl-filters::after { content: ''; position: absolute; top: 100%; height: 64px; width: 1px; }
 
 /* Cabecera de herramientas SIEMPRE compacta: no cambia con el tamaño de la línea de tiempo.
    Límite mínimo: asa (8) + cabecera (22) + regla con los números (24) + asomo de keyframes (14). */
@@ -1883,6 +1882,7 @@ html.is-layout-editor .viewport-shading-bar,
 }
 #media-edit-window .media-file-name { margin: -4px 0 0; font-size: 10px; opacity: 0.6; word-break: break-all; }
 
-/* Los paneles de abajo dejan pasar el dedo: así se puede navegar la línea de tiempo por ahí. */
-#anim-tl-media, #anim-tl-filters { pointer-events: none; }
+/* Filtros permite desplazar con el dedo y la barra; media pasa eventos al canvas de pistas. */
+#anim-tl-filters { pointer-events: auto; overflow-y: auto; overflow-x: hidden; padding-right: 14px; }
+#anim-tl-media { pointer-events: none; }
 #anim-tl-media span, .fx-bar { pointer-events: auto; }

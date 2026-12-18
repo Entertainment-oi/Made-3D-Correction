@@ -287,7 +287,8 @@ export function serializeStudioScene({
       out.imageMedia = {
         ...im,
         chroma: im.chroma ? { ...im.chroma } : null,
-        opacity: node.material?.opacity ?? im.opacity ?? 1,
+        opacity: im.opacity ?? node.material?.opacity ?? 1,
+        segments: Array.isArray(im.segments) ? im.segments.map((s) => ({ ...s })) : [],
       };
     }
     if (node.userData?.videoMedia) {
@@ -730,9 +731,21 @@ export async function restoreProjectSceneData(sceneData, {
     }
     if (nd.imageMedia) {
       if (!obj.userData) obj.userData = {};
+      const segs = Array.isArray(nd.imageMedia.segments) && nd.imageMedia.segments.length
+        ? normalizeVideoSegments(nd.imageMedia.segments, Infinity)
+        : undefined;
       obj.userData.imageMedia = {
         ...nd.imageMedia,
         chroma: nd.imageMedia.chroma ? { ...nd.imageMedia.chroma } : undefined,
+        ...(segs
+          ? {
+              segments: segs,
+              selectedSegmentId:
+                nd.imageMedia.selectedSegmentId && segs.some((s) => s.id === nd.imageMedia.selectedSegmentId)
+                  ? nd.imageMedia.selectedSegmentId
+                  : (segs[0]?.id || null),
+            }
+          : {}),
       };
       mediaRestores.push(obj);
     }

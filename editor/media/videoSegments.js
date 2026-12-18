@@ -160,6 +160,42 @@ export function moveVideoSegment(segments = [], id, nextTimelineStart) {
   return list;
 }
 
+// Para imágenes estáticas: los extremos permiten alargar o acortar libremente
+// el tiempo en escena (sin depender de una duración fija de archivo).
+export function trimImageSegmentStart(segments = [], id, nextTimelineStart) {
+  const list = cloneVideoSegments(segments).sort((a, b) => a.timelineStart - b.timelineStart);
+  const idx = list.findIndex((s) => s.id === id);
+  if (idx < 0) return list;
+
+  const seg = list[idx];
+  const speed = getSegmentSpeed(seg);
+  const prevEnd = idx > 0 ? getSegmentTimelineEnd(list[idx - 1]) : 0;
+  const curEnd = getSegmentTimelineEnd(seg);
+  const maxStart = roundTime(curEnd - MIN_VIDEO_SEGMENT_DURATION / speed);
+  const clampedStart = Math.max(prevEnd, Math.min(maxStart, roundTime(nextTimelineStart)));
+  const nextLen = Math.max(MIN_VIDEO_SEGMENT_DURATION / speed, roundTime(curEnd - clampedStart));
+
+  seg.timelineStart = clampedStart;
+  seg.sourceStart = 0;
+  seg.sourceEnd = roundTime(nextLen * speed);
+  return list;
+}
+
+export function trimImageSegmentEnd(segments = [], id, nextTimelineEnd) {
+  const list = cloneVideoSegments(segments).sort((a, b) => a.timelineStart - b.timelineStart);
+  const idx = list.findIndex((s) => s.id === id);
+  if (idx < 0) return list;
+
+  const seg = list[idx];
+  const speed = getSegmentSpeed(seg);
+  const nextStart = idx + 1 < list.length ? list[idx + 1].timelineStart : Infinity;
+  const minEnd = roundTime(seg.timelineStart + MIN_VIDEO_SEGMENT_DURATION / speed);
+  const clampedEnd = Math.max(minEnd, Math.min(nextStart, roundTime(nextTimelineEnd)));
+
+  seg.sourceEnd = roundTime(seg.sourceStart + (clampedEnd - seg.timelineStart) * speed);
+  return list;
+}
+
 export function splitVideoSegmentAt(segments = [], splitTime, preferredId = null) {
   const list = cloneVideoSegments(segments).sort((a, b) => a.timelineStart - b.timelineStart);
   const t = roundTime(splitTime);

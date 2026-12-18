@@ -8,6 +8,7 @@ import {
   TL_MIN_H,
   VIDEO_ROW_H,
   AUDIO_ROW_H,
+  IMAGE_ROW_H,
   PENCIL_SVG,
   TRASH_SVG,
   _uiHooks,
@@ -20,6 +21,10 @@ import {
 } from './constants.js';
 import {
   findActiveVideoMediaNode,
+  findActiveImageMediaNode,
+  collectSceneImageNodes,
+  ensureImageMediaSegments,
+  getMediaRuntime,
   requestVideoFilmstripThumbnails,
   getCachedVideoThumbnail,
 } from '../media/videoRuntime.js';
@@ -82,13 +87,56 @@ export function xToTime(x) {
 }
 
 let _activeMediaTrackKind = 'video';
+let _mediaScrollY = 0;
+let _lastMediaMaxScroll = 0;
+let _lastMediaScrollTab = '';
 
 export function setActiveMediaTrackKind(kind) {
-  _activeMediaTrackKind = kind === 'audio' ? 'audio' : 'video';
+  if (kind === 'audio' || kind === 'image' || kind === 'video') {
+    _activeMediaTrackKind = kind;
+  } else {
+    _activeMediaTrackKind = 'video';
+  }
 }
 
 export function getActiveMediaTrackKind() {
   return _activeMediaTrackKind;
+}
+
+export function getMediaScrollY() {
+  return _mediaScrollY;
+}
+
+export function setMediaScrollY(nextY) {
+  const clamped = Math.max(0, Math.min(_lastMediaMaxScroll, Number(nextY) || 0));
+  if (Math.abs(clamped - _mediaScrollY) < 0.25) return false;
+  _mediaScrollY = clamped;
+  return true;
+}
+
+export function getMediaScrollbarGeometry(canvasWidth = _tlWidth, canvasHeight = _tlHeight) {
+  const layout = getVideoTimelineLayout(canvasHeight);
+  if (!layout.mediaMaxScroll || layout.mediaMaxScroll <= 2) return null;
+  const trackTop = RULER_H + 4;
+  const trackBottom = Math.max(trackTop + 12, canvasHeight - 4);
+  const trackH = trackBottom - trackTop;
+  const contentH = Math.max(layout.mediaViewportH + layout.mediaMaxScroll, 1);
+  const thumbH = Math.max(22, Math.min(trackH, Math.round(trackH * (layout.mediaViewportH / contentH))));
+  const maxThumbY = Math.max(0, trackH - thumbH);
+  const progress = Math.max(0, Math.min(1, _mediaScrollY / layout.mediaMaxScroll));
+  const thumbY = trackTop + progress * maxThumbY;
+  const railW = 10;
+  const railX = Math.max(0, canvasWidth - railW - 2);
+  return {
+    railX,
+    railW,
+    trackTop,
+    trackH,
+    thumbY,
+    thumbH,
+    maxThumbY,
+    maxScroll: layout.mediaMaxScroll,
+  };
 }
 
 function stripExtLower(str) {
@@ -134,10 +182,17 @@ function findLinkedVideoNodeForAudio(audioNode, roots = []) {
 // pista de audio, esa pista pasa a ser la "activa" para la barra y la ventana de edición.
 let _audioOverride = null;
 let _audioOverrideSel = null;
+let _imageOverride = null;
+let _imageOverrideSel = null;
 
 export function setActiveAudioNode(node) {
   _audioOverride = node?.userData?.audioMedia ? node : null;
   _audioOverrideSel = sceneStore.selected || null;
+}
+
+export function setActiveImageNode(node) {
+  _imageOverride = node?.userData?.imageMedia ? node : null;
+  _imageOverrideSel = sceneStore.selected || null;
 }
 
 // Todas las pistas de audio de la escena, en el orden en que existen.
@@ -145,12 +200,22 @@ export function getTimelineAudioNodes() {
   return collectSceneAudioNodes(sceneStore.userObjects);
 }
 
-// Fin más lejano entre el video activo y TODOS los audios (para la duración de la línea de tiempo).
+// Todas las imágenes de la escena, en el orden en que existen.
+export function getTimelineImageNodes() {
+  const nodes = collectSceneImageNodes(sceneStore.userObjects);
+  for (const n of nodes) ensureImageMediaSegments(n.userData.imageMedia);
+  return nodes;
+}
+
+// Fin más lejano entre el video activo, TODOS los audios y TODAS las imágenes (para la duración de la línea de tiempo).
 export function getAllMediaTimelineEnd() {
   const { videoNode } = getActiveTimelineMediaNodes();
   let end = getVideoMediaTotalEnd(videoNode?.userData?.videoMedia);
   for (const n of getTimelineAudioNodes()) {
     end = Math.max(end, getVideoMediaTotalEnd(n.userData.audioMedia));
+  }
+  for (const n of getTimelineImageNodes()) {
+    end = Math.max(end, getVideoMediaTotalEnd(n.userData.imageMedia));
   }
   return end;
 }
@@ -159,6 +224,7 @@ export function getActiveTimelineMediaNodes() {
   const sel = sceneStore.selected;
   let videoNode = null;
   let audioNode = null;
+  let imageNode = null;
 
   if (sel?.userData?.videoMedia) {
     videoNode = sel;
@@ -168,12 +234,17 @@ export function getActiveTimelineMediaNodes() {
   } else if (sel?.userData?.audioMedia) {
     audioNode = sel;
     videoNode = findLinkedVideoNodeForAudio(sel, sceneStore.userObjects);
+  } else if (sel?.userData?.imageMedia) {
+    imageNode = sel;
+    ensureImageMediaSegments(imageNode.userData.imageMedia);
   } else if (!sel) {
     videoNode = findActiveVideoMediaNode(null, sceneStore.userObjects);
     audioNode = videoNode
       ? findLinkedAudioNode(videoNode, sceneStore.userObjects) ||
         findActiveAudioMediaNode(null, sceneStore.userObjects)
       : findActiveAudioMediaNode(null, sceneStore.userObjects);
+    imageNode = findActiveImageMediaNode(null, sceneStore.userObjects);
+    if (imageNode?.userData?.imageMedia) ensureImageMediaSegments(imageNode.userData.imageMedia);
   }
 
   if (audioNode && _audioOverride) {
@@ -188,16 +259,32 @@ export function getActiveTimelineMediaNodes() {
     }
   }
 
+  if (_imageOverride) {
+    const stillThere =
+      _imageOverrideSel === (sel || null) && collectSceneImageNodes(sceneStore.userObjects).includes(_imageOverride);
+    if (stillThere) {
+      imageNode = _imageOverride;
+      ensureImageMediaSegments(imageNode.userData.imageMedia);
+    } else {
+      _imageOverride = null;
+      _imageOverrideSel = null;
+    }
+  }
+
   let activeKind = null;
-  if (videoNode && audioNode) {
+  if (_activeMediaTrackKind === 'image' && imageNode) {
+    activeKind = 'image';
+  } else if (videoNode && audioNode) {
     activeKind = _activeMediaTrackKind === 'audio' ? 'audio' : 'video';
   } else if (videoNode) {
     activeKind = 'video';
   } else if (audioNode) {
     activeKind = 'audio';
+  } else if (imageNode) {
+    activeKind = 'image';
   }
 
-  return { videoNode, audioNode, activeKind };
+  return { videoNode, audioNode, imageNode, activeKind };
 }
 
 export function getActiveTimelineVideoNode() {
@@ -206,6 +293,10 @@ export function getActiveTimelineVideoNode() {
 
 export function getActiveTimelineAudioNode() {
   return getActiveTimelineMediaNodes().audioNode;
+}
+
+export function getActiveTimelineImageNode() {
+  return getActiveTimelineMediaNodes().imageNode;
 }
 
 // Agarraderas de recorte, iguales a las de los filtros: franja ancha de color con rayitas oscuras.
@@ -256,49 +347,85 @@ function drawMediaSegmentName(ctx, name, x0, x1, laneY, canvasW, suffix = '') {
 }
 
 export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
-  const { videoNode, audioNode, activeKind } = getActiveTimelineMediaNodes();
-  // Cada fila de medios solo se dibuja en su propia pestaña (Vídeo / Audio),
+  const { videoNode, audioNode, imageNode, activeKind } = getActiveTimelineMediaNodes();
+  // Cada fila de medios solo se dibuja en su propia pestaña (Vídeo / Audio / Imagen),
   // no en Keyframes ni en Filtros.
   const tlTab = animState.tlTab || 'keys';
+  if (tlTab !== _lastMediaScrollTab) {
+    _lastMediaScrollTab = tlTab;
+    _mediaScrollY = 0;
+  }
   const hasVideoRow = tlTab === 'video' && Boolean(videoNode?.userData?.videoMedia);
   const audioNodes = tlTab === 'audio' && audioNode?.userData?.audioMedia ? getTimelineAudioNodes() : [];
   if (audioNodes.length && audioNode && !audioNodes.includes(audioNode)) audioNodes.push(audioNode);
   const audioCount = audioNodes.length;
   const hasAudioRow = audioCount > 0;
+
+  const imageNodes = tlTab === 'image' && imageNode?.userData?.imageMedia ? getTimelineImageNodes() : [];
+  if (imageNodes.length && imageNode && !imageNodes.includes(imageNode)) {
+    ensureImageMediaSegments(imageNode.userData.imageMedia);
+    imageNodes.push(imageNode);
+  }
+  const imageCount = imageNodes.length;
+  const hasImageRow = imageCount > 0;
+
   const avail = Math.max(36, (canvasHeight || 120) - RULER_H);
   const videoRowH = hasVideoRow
     ? hasAudioRow
       ? Math.min(38, Math.max(26, Math.floor(avail * 0.34)))
       : Math.min(VIDEO_ROW_H, Math.max(30, Math.floor(avail * 0.56)))
     : 0;
-  // Alto de UNA pista de audio (igual que antes cuando solo hay una).
+
+  // Alto de UNA pista de audio (con varias pistas mantenemos un mínimo legible de 30px y desplazamos con barra).
   const singleAudioH = hasAudioRow
     ? hasVideoRow
       ? Math.min(34, Math.max(24, Math.floor(avail * 0.30)))
-      : Math.min(AUDIO_ROW_H, Math.max(28, Math.floor(avail * 0.52)))
+      : Math.min(AUDIO_ROW_H, Math.max(30, Math.floor(avail * 0.52)))
     : 0;
-  // Con varias pistas se reparten el espacio (mínimo 20px cada una).
-  const audioRowH =
-    audioCount > 1
-      ? Math.max(20, Math.min(singleAudioH, Math.floor(Math.max(singleAudioH, avail * 0.7) / audioCount)))
-      : singleAudioH;
-  const videoTop = RULER_H;
-  const audioTop = RULER_H + videoRowH;
+  const audioRowH = audioCount > 1 ? Math.max(30, Math.min(singleAudioH, 34)) : singleAudioH;
+
+  const singleImageH = hasImageRow
+    ? Math.min(IMAGE_ROW_H, Math.max(30, Math.floor(avail * 0.52)))
+    : 0;
+  const imageRowH = imageCount > 1 ? Math.max(30, Math.min(singleImageH, 34)) : singleImageH;
+
+  const mediaContentH = videoRowH + audioRowH * audioCount + imageRowH * imageCount;
+  const mediaMaxScroll = Math.max(0, mediaContentH - avail);
+  _lastMediaMaxScroll = mediaMaxScroll;
+  if (_mediaScrollY > mediaMaxScroll) _mediaScrollY = mediaMaxScroll;
+  if (_mediaScrollY < 0) _mediaScrollY = 0;
+
+  const scrollOff = mediaMaxScroll > 0 ? _mediaScrollY : 0;
+  const videoTop = RULER_H - scrollOff;
+  const audioTop = videoTop + videoRowH;
+  const imageTop = audioTop + audioRowH * audioCount;
   const audioRows = audioNodes.map((node, i) => ({ node, top: audioTop + i * audioRowH, h: audioRowH }));
-  const kfTop = RULER_H + videoRowH + audioRowH * audioCount + (animState.fxHeight || 0);
+  const imageRows = imageNodes.map((node, i) => ({ node, top: imageTop + i * imageRowH, h: imageRowH }));
+  const visibleMediaH = Math.min(avail, mediaContentH);
+  const kfTop = RULER_H + visibleMediaH + (animState.fxHeight || 0);
   const kfBodyH = Math.max(24, (canvasHeight || 120) - kfTop);
   return {
     videoNode,
     audioNode,
+    imageNode,
     audioNodes,
     audioRows,
+    imageNodes,
+    imageRows,
     activeKind,
     hasVideoRow,
     hasAudioRow,
+    hasImageRow,
     videoTop,
     videoRowH,
     audioTop,
     audioRowH,
+    imageTop,
+    imageRowH,
+    mediaScrollY: scrollOff,
+    mediaMaxScroll,
+    mediaContentH,
+    mediaViewportH: avail,
     kfTop,
     kfBodyH,
   };
@@ -420,21 +547,33 @@ export function drawTimelineCanvas() {
     }
   }
 
-  // Fila de película (frames + tramos recortables) y/o fila de audio (forma de onda)
+  // Fila de película (frames + tramos recortables), audio (onda) y/o imagen (duración + agarraderas)
   const {
     videoNode,
     audioNode,
+    imageNode,
     activeKind,
     hasVideoRow,
     hasAudioRow,
+    hasImageRow,
     audioRows,
+    imageRows,
     videoTop,
     videoRowH,
     audioTop,
     audioRowH,
     kfTop,
     kfBodyH,
+    mediaMaxScroll,
   } = getVideoTimelineLayout(h);
+
+  const hasAnyMediaRow = hasVideoRow || hasAudioRow || hasImageRow;
+  if (hasAnyMediaRow) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, RULER_H, w, Math.max(0, h - RULER_H));
+    ctx.clip();
+  }
 
   if (hasVideoRow && videoNode?.userData?.videoMedia) {
     const vm = videoNode.userData.videoMedia;
@@ -600,6 +739,106 @@ export function drawTimelineCanvas() {
 
   }
 
+  for (const imageRow of imageRows || []) {
+    const rowNode = imageRow.node;
+    const im = rowNode?.userData?.imageMedia;
+    if (!im) continue;
+    ensureImageMediaSegments(im);
+    const rowTop = imageRow.top;
+    const rowH = imageRow.h;
+    if (rowTop + rowH < RULER_H || rowTop > h) continue;
+    const segments = Array.isArray(im.segments) ? im.segments : [];
+    const laneY = rowTop + 3;
+    const laneH = Math.max(14, rowH - 6);
+    const isTrackActive = activeKind === 'image' && rowNode === imageNode;
+    const isHidden = rowNode.visible === false;
+    const rt = getMediaRuntime(rowNode);
+    const thumbImg = rt?.renderedCanvas || rt?.sourceImage || null;
+
+    ctx.fillStyle = 'rgba(46, 16, 56, 0.45)';
+    ctx.fillRect(0, rowTop, w, rowH);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.beginPath();
+    ctx.moveTo(0, rowTop + rowH);
+    ctx.lineTo(w, rowTop + rowH);
+    ctx.stroke();
+
+    for (const seg of segments) {
+      const segEnd = getSegmentTimelineEnd(seg);
+      const sx0 = timeToX(seg.timelineStart);
+      const sx1 = timeToX(segEnd);
+      const segW = sx1 - sx0;
+      if (sx1 < -20 || sx0 > w + 20 || segW < 2) continue;
+
+      const isSel = isTrackActive && seg.id === im.selectedSegmentId;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
+      ctx.fillStyle = isHidden
+        ? 'rgba(51, 65, 85, 0.58)'
+        : isSel
+        ? 'rgba(134, 25, 143, 0.62)'
+        : 'rgba(112, 26, 117, 0.48)';
+      ctx.fill();
+      ctx.clip();
+
+      if (thumbImg) {
+        const iw = thumbImg.width || thumbImg.naturalWidth || 16;
+        const ih = thumbImg.height || thumbImg.naturalHeight || 9;
+        const aspect = Math.max(0.5, Math.min(2.4, iw / Math.max(1, ih)));
+        const tileW = Math.max(20, Math.round(laneH * aspect));
+        const drawStart = Math.max(sx0, -tileW);
+        const drawEnd = Math.min(sx1, w + tileW);
+        const firstIdx = Math.max(0, Math.floor((drawStart - sx0) / tileW));
+        const lastIdx = Math.max(firstIdx, Math.ceil((drawEnd - sx0) / tileW));
+        ctx.globalAlpha = isHidden ? 0.35 : 0.72;
+        for (let ti = firstIdx; ti < lastIdx; ti++) {
+          const tx = sx0 + ti * tileW;
+          try {
+            ctx.drawImage(thumbImg, tx, laneY, tileW, laneH);
+          } catch {}
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      drawMediaSegmentName(ctx, rowNode.name || im.name || 'Imagen', sx0, sx1, laneY, w);
+      ctx.restore();
+
+      ctx.strokeStyle = isSel
+        ? '#f0abfc'
+        : isHidden
+        ? 'rgba(148, 163, 184, 0.5)'
+        : 'rgba(240, 171, 252, 0.6)';
+      ctx.lineWidth = isSel ? 1.8 : 1;
+      ctx.beginPath();
+      ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
+      ctx.stroke();
+
+      drawMediaHandles(ctx, sx0, sx1, laneY, laneH, isSel ? '#f0abfc' : isHidden ? '#94a3b8' : '#e879f9');
+    }
+  }
+
+  if (hasAnyMediaRow) {
+    ctx.restore();
+  }
+
+  // Barra desplazadora vertical visible cuando hay demasiados audios, imágenes o videos
+  if (mediaMaxScroll > 2) {
+    const sb = getMediaScrollbarGeometry(w, h);
+    if (sb) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+      ctx.beginPath();
+      ctx.roundRect(sb.railX + 2, sb.trackTop, sb.railW - 4, sb.trackH, 999);
+      ctx.fill();
+      ctx.fillStyle = _tlHoverZone === 'mediaScrollbar' ? '#f59e0b' : 'rgba(255, 255, 255, 0.48)';
+      ctx.beginPath();
+      ctx.roundRect(sb.railX + 2, sb.thumbY, sb.railW - 4, sb.thumbH, 999);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   // Filas de pistas aisladas al objeto/hueso seleccionado
   const { rows } = getTimelineRows(RULER_H + kfBodyH);
   const rowH = Math.max(20, kfBodyH / Math.max(1, rows.length));
@@ -717,9 +956,10 @@ export function syncAnimationHeader() {
   const dur = getActiveClipDuration();
   const activeTarget = sceneStore.selected || cameraView.activeSceneCam;
 
-  const { videoNode, audioNode, activeKind } = getActiveTimelineMediaNodes();
+  const { videoNode, audioNode, imageNode, activeKind } = getActiveTimelineMediaNodes();
   const vm = videoNode?.userData?.videoMedia || null;
   const am = audioNode?.userData?.audioMedia || null;
+  const im = imageNode?.userData?.imageMedia || null;
 
   if (dom.animTlClipLabel) {
     if (clip) {
@@ -732,6 +972,9 @@ export function syncAnimationHeader() {
     } else if (activeTarget?.userData?.audioMedia) {
       const aEnd = getVideoMediaTotalEnd(activeTarget.userData.audioMedia);
       dom.animTlClipLabel.textContent = `${activeTarget.name || 'Audio'} · ${formatDurationNumber(aEnd)}s`;
+    } else if (activeTarget?.userData?.imageMedia) {
+      const iEnd = getVideoMediaTotalEnd(activeTarget.userData.imageMedia);
+      dom.animTlClipLabel.textContent = `${activeTarget.name || 'Imagen'} · ${formatDurationNumber(iEnd)}s`;
     } else if (activeTarget) {
       dom.animTlClipLabel.textContent = `${activeTarget.name || 'Objeto'} · Sin clip`;
     } else {
@@ -739,7 +982,7 @@ export function syncAnimationHeader() {
     }
   }
 
-  const editMeta = activeKind === 'audio' ? am : vm;
+  const editMeta = activeKind === 'audio' ? am : activeKind === 'image' ? im : vm;
   if (dom.animVideoTools) {
     dom.animVideoTools.hidden = !editMeta;
     if (editMeta) {

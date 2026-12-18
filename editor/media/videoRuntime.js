@@ -34,12 +34,26 @@ export function buildMediaPlaneGeometry(width = 1, height = 1, targetHeight = 2.
   };
 }
 
+export function ensureImageMediaSegments(meta, defaultDuration = 3.0) {
+  if (!meta) return [];
+  if (!Array.isArray(meta.segments) || !meta.segments.length) {
+    const dur = Math.max(0.2, Number(meta.duration) || defaultDuration || 3.0);
+    meta.segments = createInitialVideoSegments(dur);
+    meta.selectedSegmentId = meta.segments[0]?.id || null;
+  } else if (!meta.selectedSegmentId || !meta.segments.some((s) => s.id === meta.selectedSegmentId)) {
+    meta.selectedSegmentId = meta.segments[0]?.id || null;
+  }
+  return meta.segments;
+}
+
 export function createImageMediaPlane({
   image,
   name = 'Imagen',
   dataUrl = null,
   chroma = {},
   opacity = 1,
+  duration = 3.0,
+  segments = null,
 } = {}) {
   const normChroma = normalizeChromaConfig(chroma);
   const alpha = clamp01(opacity);
@@ -47,8 +61,12 @@ export function createImageMediaPlane({
   const h = image?.naturalHeight || image?.height || 512;
   const { geometry, planeHeight } = buildMediaPlaneGeometry(w, h, 2.2);
 
+  const renderedCanvas = document.createElement('canvas');
+  renderSourceToChromaCanvas(image, renderedCanvas, { ...normChroma, opacity: 1, maxDim: 2048 });
   const canvas = document.createElement('canvas');
-  renderSourceToChromaCanvas(image, canvas, { ...normChroma, opacity: 1, maxDim: 2048 });
+  canvas.width = renderedCanvas.width || w;
+  canvas.height = renderedCanvas.height || h;
+  canvas.getContext('2d')?.drawImage(renderedCanvas, 0, 0);
 
   const tex = new Texture(canvas, {
     width: canvas.width || w,
@@ -76,6 +94,11 @@ export function createImageMediaPlane({
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   mesh.position.set(0, planeHeight * 0.5, 0);
+
+  const segList = Array.isArray(segments) && segments.length
+    ? normalizeVideoSegments(segments, Infinity)
+    : createInitialVideoSegments(Math.max(0.2, Number(duration) || 3.0));
+
   mesh.userData = {
     ...(mesh.userData || {}),
     imageMedia: {
@@ -86,11 +109,50 @@ export function createImageMediaPlane({
       height: h,
       chroma: normChroma,
       opacity: alpha,
+      selectedSegmentId: segList[0]?.id || null,
+      segments: segList,
     },
   };
 
-  _runtimeMap?.set(mesh, { kind: 'image', sourceImage: image, canvas, tex });
+  _runtimeMap?.set(mesh, {
+    kind: 'image',
+    sourceImage: image,
+    renderedCanvas,
+    canvas,
+    tex,
+    lastEmptyGap: false,
+  });
   return mesh;
+}
+
+export function drawImagePlaneVisibility(mesh, visible, force = false) {
+  const rt = getMediaRuntime(mesh);
+  if (!rt || rt.kind !== 'image' || !rt.canvas || !rt.tex) return;
+  if (!visible) {
+    if (!rt.lastEmptyGap || force) {
+      const ctx = rt.canvas.getContext('2d');
+      ctx?.clearRect(0, 0, rt.canvas.width, rt.canvas.height);
+      rt.tex.needsUpdate = true;
+      rt.lastEmptyGap = true;
+    }
+    return;
+  }
+  if (!rt.lastEmptyGap && !force) return;
+  const src = rt.renderedCanvas || rt.sourceImage;
+  if (!src) return;
+  const targetW = src.width || src.naturalWidth || rt.canvas.width;
+  const targetH = src.height || src.naturalHeight || rt.canvas.height;
+  if (rt.canvas.width !== targetW) rt.canvas.width = targetW;
+  if (rt.canvas.height !== targetH) rt.canvas.height = targetH;
+  const ctx = rt.canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, targetW, targetH);
+    ctx.drawImage(src, 0, 0, targetW, targetH);
+  }
+  rt.tex.width = targetW;
+  rt.tex.height = targetH;
+  rt.tex.needsUpdate = true;
+  rt.lastEmptyGap = false;
 }
 
 export function updateImageMediaPlane(mesh, patch = {}) {
@@ -108,10 +170,23 @@ export function updateImageMediaPlane(mesh, patch = {}) {
 
   let rt = getMediaRuntime(mesh);
   if (rt?.sourceImage && rt?.canvas && rt?.tex) {
-    renderSourceToChromaCanvas(rt.sourceImage, rt.canvas, { ...meta.chroma, opacity: 1, maxDim: 2048 });
-    rt.tex.width = rt.canvas.width;
-    rt.tex.height = rt.canvas.height;
-    rt.tex.needsUpdate = true;
+    if (!rt.renderedCanvas && typeof document !== 'undefined') {
+      rt.renderedCanvas = document.createElement('canvas');
+    }
+    const target = rt.renderedCanvas || rt.canvas;
+    renderSourceToChromaCanvas(rt.sourceImage, target, { ...meta.chroma, opacity: 1, maxDim: 2048 });
+    if (!rt.lastEmptyGap) {
+      if (target !== rt.canvas) {
+        rt.canvas.width = target.width;
+        rt.canvas.height = target.height;
+        const ctx = rt.canvas.getContext('2d');
+        ctx?.clearRect(0, 0, target.width, target.height);
+        ctx?.drawImage(target, 0, 0);
+      }
+      rt.tex.width = rt.canvas.width;
+      rt.tex.height = rt.canvas.height;
+      rt.tex.needsUpdate = true;
+    }
     return true;
   }
   return false;
@@ -356,6 +431,13 @@ export function syncAllVideoMediaFrames(sceneOrRoots, timelineTime = 0, isPlayin
         seekAndRenderVideoPlane(node, evalRes.sourceTime, isPlaying);
       }
     }
+    if (node.userData?.imageMedia) {
+      const im = node.userData.imageMedia;
+      if (Array.isArray(im.segments) && im.segments.length) {
+        const evalRes = evaluateVideoSegmentAt(im, timelineTime);
+        drawImagePlaneVisibility(node, evalRes.visible);
+      }
+    }
     if (Array.isArray(node.children)) {
       for (const ch of node.children) visit(ch);
     }
@@ -370,6 +452,33 @@ export function isVideoMediaNode(node) {
 
 export function isMediaPlaneNode(node) {
   return Boolean(node?.userData?.imageMedia || node?.userData?.videoMedia);
+}
+
+export function collectSceneImageNodes(rootOrRoots) {
+  const out = [];
+  const seen = new Set();
+  const list = Array.isArray(rootOrRoots) ? rootOrRoots : rootOrRoots ? [rootOrRoots] : [];
+  const visit = (node) => {
+    if (!node || seen.has(node)) return;
+    seen.add(node);
+    if (node.userData?.imageMedia) out.push(node);
+    if (Array.isArray(node.children)) {
+      for (const ch of node.children) visit(ch);
+    }
+  };
+  for (const r of list) visit(r);
+  return out;
+}
+
+export function findActiveImageMediaNode(selected, roots = []) {
+  if (selected?.userData?.imageMedia) return selected;
+  let cur = selected?.parent;
+  while (cur) {
+    if (cur.userData?.imageMedia) return cur;
+    cur = cur.parent;
+  }
+  const all = collectSceneImageNodes(roots);
+  return all[0] || null;
 }
 
 export function findActiveVideoMediaNode(selected, roots = []) {
@@ -580,11 +689,16 @@ export async function restoreMediaNodeRuntime(node, currentTime = 0) {
   if (!node?.userData) return false;
   if (node.userData.imageMedia) {
     const im = node.userData.imageMedia;
+    ensureImageMediaSegments(im);
     if (!im.dataUrl) return false;
     try {
       const img = await loadImageElement(im.dataUrl);
+      const renderedCanvas = document.createElement('canvas');
+      renderSourceToChromaCanvas(img, renderedCanvas, { ...normalizeChromaConfig(im.chroma), opacity: 1, maxDim: 2048 });
       const canvas = document.createElement('canvas');
-      renderSourceToChromaCanvas(img, canvas, { ...normalizeChromaConfig(im.chroma), opacity: 1, maxDim: 2048 });
+      canvas.width = renderedCanvas.width;
+      canvas.height = renderedCanvas.height;
+      canvas.getContext('2d')?.drawImage(renderedCanvas, 0, 0);
       const tex = new Texture(canvas, {
         width: canvas.width,
         height: canvas.height,
@@ -603,7 +717,15 @@ export async function restoreMediaNodeRuntime(node, currentTime = 0) {
         node.material.transparent = true;
         node.material.side = 'double';
       }
-      _runtimeMap?.set(node, { kind: 'image', sourceImage: img, canvas, tex });
+      _runtimeMap?.set(node, {
+        kind: 'image',
+        sourceImage: img,
+        renderedCanvas,
+        canvas,
+        tex,
+        lastEmptyGap: false,
+      });
+      syncAllVideoMediaFrames(node, currentTime, false);
       return true;
     } catch {
       return false;

@@ -293,11 +293,18 @@ export function duplicateSelected() {
     if (!node.userData) return;
     if (node.userData.imageMedia) {
       const im = node.userData.imageMedia;
+      const segs = Array.isArray(im.segments) && im.segments.length
+        ? cloneVideoSegments(im.segments).map((s, idx) => ({
+            ...s,
+            id: `${s.id}_copy_${idx}`,
+          }))
+        : undefined;
       node.userData = {
         ...node.userData,
         imageMedia: {
           ...im,
           chroma: im.chroma ? { ...im.chroma } : undefined,
+          ...(segs ? { segments: segs, selectedSegmentId: segs[0]?.id || null } : {}),
         },
       };
       mediaRestores.push(node);

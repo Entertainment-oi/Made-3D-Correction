@@ -859,7 +859,8 @@ export async function serializeNodeSubtreePayload(rootNode) {
       out.imageMedia = {
         ...im,
         chroma: im.chroma ? { ...im.chroma } : null,
-        opacity: node.material?.opacity ?? im.opacity ?? 1,
+        opacity: im.opacity ?? node.material?.opacity ?? 1,
+        segments: Array.isArray(im.segments) ? im.segments.map((s) => ({ ...s })) : [],
       };
     }
     if (node.userData?.videoMedia) {
@@ -1177,7 +1178,14 @@ async function buildNodesFromPayload(payload, { targetScene = null, registerInSc
       if (nd.ikRig) ikRigRestores.push({ node: obj, rawIkRig: nd.ikRig });
       if (nd.imageMedia) {
         if (!obj.userData) obj.userData = {};
-        obj.userData.imageMedia = { ...nd.imageMedia, chroma: nd.imageMedia.chroma ? { ...nd.imageMedia.chroma } : undefined };
+        const segs = Array.isArray(nd.imageMedia.segments) && nd.imageMedia.segments.length
+          ? normalizeVideoSegments(nd.imageMedia.segments, Infinity)
+          : undefined;
+        obj.userData.imageMedia = {
+          ...nd.imageMedia,
+          chroma: nd.imageMedia.chroma ? { ...nd.imageMedia.chroma } : undefined,
+          ...(segs ? { segments: segs, selectedSegmentId: segs[0]?.id || null } : {}),
+        };
         mediaRestores.push(obj);
       }
       if (nd.videoMedia) {

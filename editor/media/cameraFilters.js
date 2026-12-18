@@ -4,6 +4,9 @@ import { viewport, cameraView, timeline } from '../store.js';
 import { getEffectiveClipContext } from '../animation/constants.js';
 import { animState } from '../store.js';
 import { timeToX, drawTimelineCanvas, getVideoTimelineLayout } from '../animation/timelineCanvas.js';
+import { setTimelineTime } from '../animation/playback.js';
+import { bindScrollbar } from '../ui/scrollbars.js';
+import { clientToViewportPoint } from '../../made3d.module.js';
 
 const TYPES = {
   blur: ['Desenfoque', (k) => `blur(${8 * k}px)`],
@@ -175,6 +178,7 @@ export function initCameraFilters() {
 
   const bar = (cam, f) => {
     const el = make('div', { className: `fx-bar${f === selected ? ' is-selected' : ''}` });
+    el.dataset.noTouchScroll = '1';
     el.innerHTML = `<svg preserveAspectRatio="none"><polyline/></svg><span>${TYPES[f.type][0]}</span><i data-d="start"></i><i data-d="end"></i><b data-d="in"></b><b data-d="out"></b>`;
     el.style.setProperty('--fx', LOOK[f.type]);
     const place = () => {
@@ -236,6 +240,8 @@ export function initCameraFilters() {
     return el;
   };
 
+  let fxScrollHandle = null;
+
   // Mini barra, cabecera plegable y zona con desplazamiento, dentro de la línea de tiempo.
   const mount = () => {
     const lane = $('anim-tl-filters');
@@ -259,6 +265,75 @@ export function initCameraFilters() {
     track.before(scroll);
     scroll.append(track);
     track.append(lane, tabs);
+    fxScrollHandle = bindScrollbar(lane, { axis: 'y', touchPanAlways: true, inset: 4, edgeOffset: 2 });
+
+    // En el fondo vacío del panel de filtros:
+    // - Un toque (sin mover) deselecciona el filtro.
+    // - Arrastre horizontal navega por el tiempo.
+    // - Arrastre vertical desplaza el panel (bindScrollbar / rueda) cuando hay más de 4 filtros.
+    let bgGesture = null;
+    lane.addEventListener('pointerdown', (e) => {
+      if (e.target !== lane || e.button === 2) return;
+      bgGesture = {
+        pointerId: e.pointerId,
+        startPt: clientToViewportPoint(e),
+        startTime: timeline.currentTime,
+        mode: null,
+        moved: false,
+      };
+    });
+    lane.addEventListener('pointermove', (e) => {
+      if (!bgGesture || e.pointerId !== bgGesture.pointerId) return;
+      const pt = clientToViewportPoint(e);
+      const dx = pt.x - bgGesture.startPt.x;
+      const dy = pt.y - bgGesture.startPt.y;
+      if (!bgGesture.mode) {
+        if (Math.hypot(dx, dy) < 7) return;
+        bgGesture.moved = true;
+        if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+          bgGesture.mode = 'scrub';
+          try { lane.setPointerCapture(e.pointerId); } catch {}
+        } else {
+          bgGesture.mode = 'scroll';
+          return;
+        }
+      }
+      if (bgGesture.mode === 'scrub') {
+        e.preventDefault();
+        e.stopPropagation();
+        const pxPerSec = Math.max(1, timeToX(1) - timeToX(0));
+        setTimelineTime(Math.max(0, bgGesture.startTime - dx / pxPerSec));
+      }
+    });
+    const endBgGesture = (e) => {
+      if (!bgGesture || e.pointerId !== bgGesture.pointerId) return;
+      const finished = bgGesture;
+      bgGesture = null;
+      if (finished.mode === 'scrub') {
+        try {
+          if (lane.hasPointerCapture?.(e.pointerId)) lane.releasePointerCapture(e.pointerId);
+        } catch {}
+      } else if (!finished.moved && e.type === 'pointerup') {
+        animState.mediaBarHidden = true;
+        document.dispatchEvent(new CustomEvent('tl-deselect'));
+      }
+    };
+    lane.addEventListener('pointerup', endBgGesture);
+    lane.addEventListener('pointercancel', endBgGesture);
+    lane.addEventListener('wheel', (e) => {
+      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        e.preventDefault();
+        const pxPerSec = Math.max(1, timeToX(1) - timeToX(0));
+        setTimelineTime(Math.max(0, timeline.currentTime + (e.deltaX || e.deltaY) / pxPerSec));
+      } else if (lane.scrollHeight <= lane.clientHeight + 2) {
+        // Sin desbordamiento vertical: dejar que el evento pase no aplica, mantenemos sin saltos
+        e.stopPropagation();
+      } else {
+        // Con desbordamiento vertical: scroll nativo del panel de filtros
+        e.stopPropagation();
+      }
+    }, { passive: false });
+
     // Un toque en un espacio vacío de la línea de tiempo deselecciona.
     document.addEventListener('tl-deselect', () => { selected = null; signature = ''; });
     $('anim-timeline').parentElement.appendChild(tools);
@@ -289,14 +364,21 @@ export function initCameraFilters() {
         animState.fxHeight = 0;
         lane.hidden = !inFilters;
         lane.style.top = `${top}px`;
+        const maxLane = filters.length ? Math.max(...filters.map((f) => f.lane || 0)) : -1;
+        let spacer = null;
+        if (maxLane >= 0) {
+          spacer = make('div', { className: 'fx-scroll-spacer' });
+          spacer.style.cssText = `position:absolute;left:0;top:${(maxLane + 1) * ROW + 12}px;width:1px;height:1px;pointer-events:none;`;
+        }
         const empty = make('p', { textContent: cam ? 'Toca el embudo para añadir un filtro' : 'Selecciona una cámara para usar filtros' });
-        lane.replaceChildren(...(filters.length ? filters.map((f) => bar(cam, f)) : [empty]), make('em', { className: 'fx-head' }));
+        lane.replaceChildren(...(filters.length ? filters.map((f) => bar(cam, f)) : [empty]), ...(spacer ? [spacer] : []), make('em', { className: 'fx-head' }));
         for (const b of $('tl-tabs').children) b.classList.toggle('is-active', b.dataset.tab === tab);
-        // La altura depende de cuántos filtros hay, así no salta mientras arrastras.
+        // La altura depende de cuántos filtros hay (hasta 4 visibles); a partir del 5.º se desplaza con el dedo y barra.
         const extra = inFilters ? Math.min(filters.length, 4) * ROW : 0;
         const section = $('anim-timeline');
         if (extra) section.style.setProperty('height', `min(calc(var(--anim-tl-height, 150px) + ${extra}px), calc(var(--app-vh, 100vh) * 0.7))`, 'important');
         else section.style.removeProperty('height');
+        fxScrollHandle?.sync();
         drawTimelineCanvas();
       }
       const head = lane.querySelector('.fx-head');

@@ -9,6 +9,7 @@ export const RULER_H = 24;
 export const TL_MIN_H = 8 + 22 + RULER_H + 14 + 2;
 export const VIDEO_ROW_H = 44;
 export const AUDIO_ROW_H = 38;
+export const IMAGE_ROW_H = 38;
 
 export const UNIFIED_TRANSFORM_PROPS = ['position', 'quaternion', 'scale'];
 
