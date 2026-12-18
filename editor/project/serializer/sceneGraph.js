@@ -240,9 +240,9 @@ export function serializeStudioScene({
         out.gpuSkinning = node.gpuSkinning !== false;
         out.skeleton = {
           boneUids: node.skeleton.bones.map((b) => getUid(b)),
-          boneInverses: node.skeleton.boneInverses.map((m) => Array.from(m.elements)),
+          boneInverses: node.skeleton.boneInverses.map((m) => (m?.elements ? Array.from(m.elements) : null)),
           autoInverses: Boolean(node.skeleton.autoInverses),
-          bindMatrix: node.bindMatrix ? Array.from(node.bindMatrix.elements) : null,
+          bindMatrix: node.bindMatrix?.elements ? Array.from(node.bindMatrix.elements) : null,
         };
       }
     } else if (out.kind === 'particleEmitter') {
@@ -679,10 +679,24 @@ export async function restoreProjectSceneData(sceneData, {
     obj.isFolder = Boolean(nd.isFolder);
     obj.isGroup = Boolean(nd.isGroup);
     obj.selectChildrenAsGroup = nd.selectChildrenAsGroup !== false;
-    if (nd.position) obj.position.set(nd.position[0], nd.position[1], nd.position[2]);
-    if (nd.pivot && obj.pivot) obj.pivot.set(nd.pivot[0], nd.pivot[1], nd.pivot[2]);
-    if (nd.quaternion) obj.quaternion.set(nd.quaternion[0], nd.quaternion[1], nd.quaternion[2], nd.quaternion[3]);
-    if (nd.scale) obj.scale.set(nd.scale[0], nd.scale[1], nd.scale[2]);
+    const numOr = (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
+    if (Array.isArray(nd.position) && nd.position.length === 3) {
+      obj.position.set(numOr(nd.position[0], 0), numOr(nd.position[1], 0), numOr(nd.position[2], 0));
+    }
+    if (Array.isArray(nd.pivot) && nd.pivot.length === 3 && obj.pivot) {
+      obj.pivot.set(numOr(nd.pivot[0], 0), numOr(nd.pivot[1], 0), numOr(nd.pivot[2], 0));
+    }
+    if (Array.isArray(nd.quaternion) && nd.quaternion.length === 4) {
+      obj.quaternion.set(
+        numOr(nd.quaternion[0], 0),
+        numOr(nd.quaternion[1], 0),
+        numOr(nd.quaternion[2], 0),
+        numOr(nd.quaternion[3], 1)
+      );
+    }
+    if (Array.isArray(nd.scale) && nd.scale.length === 3) {
+      obj.scale.set(numOr(nd.scale[0], 1), numOr(nd.scale[1], 1), numOr(nd.scale[2], 1));
+    }
     markUserNode?.(obj);
     if (nd.isSpinning) sceneStore.spinObjects.add(obj);
     if (nd.uid) uidToNode.set(nd.uid, obj);
@@ -772,37 +786,51 @@ export async function restoreProjectSceneData(sceneData, {
 
   // Vincular Skeletons tras construir todo el árbol
   viewport.scene.updateMatrixWorld(true);
+  const isValidMat16 = (arr) =>
+    Array.isArray(arr) &&
+    arr.length === 16 &&
+    arr.every((v) => typeof v === 'number' && Number.isFinite(v));
   for (const { mesh, skeletonData } of skinnedBindings) {
     try {
       const rawBones = Array.isArray(skeletonData.boneUids) ? skeletonData.boneUids : [];
-      const bones = rawBones.map((uid) => uidToNode.get(uid) || null);
-      if (!bones.length || bones.some((b) => !b)) continue;
-      const hasSavedInverses =
-        Array.isArray(skeletonData.boneInverses) &&
-        skeletonData.boneInverses.length === bones.length &&
-        bones.length > 0;
-      const inverses = hasSavedInverses
-        ? skeletonData.boneInverses.map((arr) => {
+      const bones = rawBones.map((uid) => (uid ? uidToNode.get(uid) || null : null));
+      // Mantener los índices alineados aunque falte algún hueso en un archivo antiguo; solo omitir si no queda ninguno.
+      if (!bones.length || !bones.some(Boolean)) continue;
+      const rawInverses = Array.isArray(skeletonData.boneInverses) ? skeletonData.boneInverses : null;
+      const hasAnyValidInverse = Boolean(
+        rawInverses &&
+        rawInverses.length === bones.length &&
+        rawInverses.some((arr) => isValidMat16(arr))
+      );
+      const inverses = hasAnyValidInverse
+        ? rawInverses.map((arr, i) => {
             const m = new Mat4();
-            if (Array.isArray(arr) && arr.length === 16) m.elements.set(arr);
+            if (isValidMat16(arr)) {
+              m.elements.set(arr);
+            } else if (bones[i]) {
+              bones[i].updateWorldMatrix(true, false);
+              m.copyInverse(bones[i].matrixWorld);
+            }
             return m;
           })
         : null;
       const sk = new Skeleton(bones, inverses);
-      // Si ya existen inversas guardadas, no recalcularlas al ligar para mantener alineación tras mover o posar.
-      sk.autoInverses = hasSavedInverses ? false : Boolean(skeletonData.autoInverses);
+      // Si ya existen inversas guardadas válidas, no recalcularlas al ligar para mantener alineación tras mover o posar.
+      sk.autoInverses = hasAnyValidInverse ? false : Boolean(skeletonData.autoInverses);
       let bindMat = null;
-      if (Array.isArray(skeletonData.bindMatrix) && skeletonData.bindMatrix.length === 16) {
+      if (isValidMat16(skeletonData.bindMatrix)) {
         bindMat = new Mat4();
         bindMat.elements.set(skeletonData.bindMatrix);
-      } else if (skeletonData.autoInverses) {
+      } else if (skeletonData.autoInverses || !hasAnyValidInverse) {
         mesh.updateWorldMatrix(true, false);
-        if (hasSavedInverses && bones[0] && inverses[0]) {
-          bones[0].updateWorldMatrix(true, false);
-          const relBone = new Mat4().copyInverse(mesh.matrixWorld).multiply(bones[0].matrixWorld);
+        const refIdx = hasAnyValidInverse ? bones.findIndex((b, i) => b && inverses[i]) : -1;
+        if (refIdx >= 0) {
+          const refBone = bones[refIdx];
+          refBone.updateWorldMatrix(true, false);
+          const relBone = new Mat4().copyInverse(mesh.matrixWorld).multiply(refBone.matrixWorld);
           const relInv = new Mat4().copyInverse(relBone);
-          const bone0BindWorld = new Mat4().copyInverse(inverses[0]);
-          bindMat = new Mat4().multiplyMatrices(bone0BindWorld, relInv);
+          const boneBindWorld = new Mat4().copyInverse(inverses[refIdx]);
+          bindMat = new Mat4().multiplyMatrices(boneBindWorld, relInv);
         } else {
           bindMat = mesh.matrixWorld.clone();
         }

@@ -65,7 +65,7 @@ export class SkinnedMesh extends Mesh {
     this.bindMatrixInverse.copyInverse(this.bindMatrix);
     // La pose de unión se captura con la posición actual de los huesos: hay que tener sus
     // matrices al día (por eso se actualizan aquí).
-    for (const b of skeleton.bones) b.updateWorldMatrix(true, false);
+    for (const b of skeleton.bones) if (b) b.updateWorldMatrix(true, false);
     if (skeleton.autoInverses || !skeleton.boneInverses.length) {
       skeleton.calculateInverses();
       skeleton.autoInverses = false;

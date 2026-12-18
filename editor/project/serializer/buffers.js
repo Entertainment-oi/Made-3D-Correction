@@ -142,6 +142,8 @@ export async function buildProjectJsonBlob(payload, { onProgress = null } = {}) 
     }
   };
 
+  const activeStack = new WeakSet();
+
   const emitSync = (val, depth = 0) => {
     if (val === undefined) {
       textBuf += 'null';
@@ -166,7 +168,7 @@ export async function buildProjectJsonBlob(payload, { onProgress = null } = {}) 
       }
       return;
     }
-    if (depth > 48) {
+    if (depth > 1024 || activeStack.has(val)) {
       textBuf += 'null';
       return;
     }
@@ -193,32 +195,37 @@ export async function buildProjectJsonBlob(payload, { onProgress = null } = {}) 
       textBuf += '"}';
       return;
     }
-    if (Array.isArray(val)) {
-      textBuf += '[';
-      for (let i = 0; i < val.length; i++) {
-        if (i > 0) textBuf += ',';
-        emitSync(val[i], depth + 1);
+    activeStack.add(val);
+    try {
+      if (Array.isArray(val)) {
+        textBuf += '[';
+        for (let i = 0; i < val.length; i++) {
+          if (i > 0) textBuf += ',';
+          emitSync(val[i], depth + 1);
+        }
+        textBuf += ']';
+        return;
       }
-      textBuf += ']';
-      return;
-    }
-    if (typeof val === 'object') {
-      const keys = Object.keys(val);
-      textBuf += '{';
-      let wrote = 0;
-      for (let i = 0; i < keys.length; i++) {
-        const k = keys[i];
-        const v = val[k];
-        if (v === undefined || typeof v === 'function') continue;
-        if (wrote > 0) textBuf += ',';
-        textBuf += JSON.stringify(k) + ':';
-        emitSync(v, depth + 1);
-        wrote++;
+      if (typeof val === 'object') {
+        const keys = Object.keys(val);
+        textBuf += '{';
+        let wrote = 0;
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          const v = val[k];
+          if (v === undefined || typeof v === 'function') continue;
+          if (wrote > 0) textBuf += ',';
+          textBuf += JSON.stringify(k) + ':';
+          emitSync(v, depth + 1);
+          wrote++;
+        }
+        textBuf += '}';
+        return;
       }
-      textBuf += '}';
-      return;
+      textBuf += 'null';
+    } finally {
+      activeStack.delete(val);
     }
-    textBuf += 'null';
   };
 
   emitSync(payload, 0);

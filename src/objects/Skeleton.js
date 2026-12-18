@@ -110,7 +110,7 @@ export class Skeleton extends EventEmitter {
   }
 
   getBoneByName(name) {
-    for (const b of this.bones) if (b.name === name) return b;
+    for (const b of this.bones) if (b && b.name === name) return b;
     return null;
   }
 
