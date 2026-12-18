@@ -1,6 +1,6 @@
 // PANEL DE DIAGNÓSTICO TEMPORAL (quitar cuando se resuelva el problema de la barra marrón).
 // Muestra, en una esquina, los valores reales de pantalla mientras se desliza la barra del sistema.
-export const DEBUG_VIEWPORT_BUILD = 'diag-5';
+export const DEBUG_VIEWPORT_BUILD = 'diag-6';
 const DEBUG_VIEWPORT_ENABLED = true;
 
 let _installed = false;
@@ -32,9 +32,12 @@ export function installViewportDebug() {
 
     const events = [];
     const log = (name) => {
-      const extra = /orientationchange|^[TC]\.oc$/.test(name) ? `(${ori(top)} h${top.innerHeight})` : '';
-      events.push(`${(Date.now() % 100000)}:${name}${extra}`);
-      if (events.length > 8) events.shift();
+      const d = new Date();
+      const ts = `${String(d.getSeconds()).padStart(2, '0')}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+      let fe = 0;
+      try { fe = tdoc.fullscreenElement ? 1 : 0; } catch (_) {}
+      events.push(`${ts} ${name} ${ori(top).replace('landscape', 'L').replace('portrait', 'P').replace('-primary', '1').replace('-secondary', '2')} h${top.innerHeight} fs${fe}`);
+      if (events.length > 9) events.shift();
     };
     const mode = (w) => {
       for (const m of ['fullscreen', 'standalone', 'minimal-ui', 'browser']) {
@@ -101,7 +104,7 @@ export function installViewportDebug() {
           text += `frame top ${fmt(r?.top)} h ${fmt(r?.height)}\n`;
           text += frameInfo(window, 'CHILD') + '\n';
         }
-        text += 'ev ' + events.join(' ') + '\nfs ' + (top.__m3dFs || '-') + '\ngate ' + (top.__m3dGate || '-');
+        text += 'ev ' + events.join('\n   ') + '\nfs ' + (top.__m3dFs || '-') + '\ngate ' + (top.__m3dGate || '-');
         const why = isBad(top);
         const cs0 = top.getComputedStyle(top.document.documentElement);
         text += `\nreal innerH ${top.innerHeight} vs appvh ${cs0.getPropertyValue('--app-vh').trim() || '-'}`;
