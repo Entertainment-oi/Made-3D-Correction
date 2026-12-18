@@ -2576,7 +2576,9 @@ test('mobile landscape rotation locks immediately on first tap and recovers clea
     env.documentObj.dispatch('fullscreenchange');
     env.windowObj.dispatch('focus');
     assert.ok(lockCalls.length > beforeBlurLocks, 'Window resume after screenshot/blur must re-lock landscape');
-    assert.ok(fsRequests > beforeBlurFs, 'Window resume after OS fullscreen drop must request fullscreen back');
+    // Diseño nuevo: blur/focus (barra de notificaciones, gesto del sistema) NO vuelven a pedir pantalla completa:
+    // esa re-entrada hacía que la ventana luchara por "verse completa" y la web subiera y bajara.
+    assert.equal(fsRequests, beforeBlurFs, 'Window blur/focus must not re-request fullscreen');
   } finally {
     env.restore();
   }

@@ -560,6 +560,16 @@ function bindAndroidImmersiveFullscreen() {
         dispatchViewportRecover({ restoreFullscreen: true, reason: 'download-fullscreenchange' });
         return;
       }
+      // Barra de notificaciones / gesto del sistema con la app visible: se acepta la pérdida de pantalla completa
+      // sin volver a pedirla (hacerlo provocaba el vaivén de la ventana). El layout lo absorbe safeArea.js.
+      if (
+        document.visibilityState === 'visible' &&
+        !_resumeRestore.pending &&
+        Date.now() - _lastWindowBlurOrHideAt < 2500
+      ) {
+        dispatchViewportRecover({ restoreFullscreen: false, reason: 'system-shade-fullscreen-drop' });
+        return;
+      }
       const droppedBySystemOverlay =
         _resumeRestore.pending ||
         document.visibilityState !== 'visible' ||
@@ -577,7 +587,7 @@ function bindAndroidImmersiveFullscreen() {
     }
   };
 
-  const onWindowResumeFromSystemUI = () => {
+  const onWindowResumeFromSystemUI = (evt) => {
     const interruptedRecently =
       _lastWindowBlurOrHideAt > 0 && Date.now() - _lastWindowBlurOrHideAt < 15000;
     if (
@@ -603,7 +613,12 @@ function bindAndroidImmersiveFullscreen() {
     if (!_isIOS && isMobileLandscapeStored()) {
       void tryLockNativeLandscape({ origin: 'resume' });
     }
+    // Al bajar la barra de notificaciones la ventana pierde el foco un instante (blur/focus): ahí NO se vuelve
+    // a pedir pantalla completa (eso hacía que la ventana luchara por "verse completa" y la web subiera/bajara).
+    // Solo se restaura al volver de verdad del segundo plano (visibilitychange).
+    const returnedFromBackground = evt && evt.type === 'visibilitychange';
     if (
+      returnedFromBackground &&
       readDisplayModePreference() === 'fullscreen' &&
       !_userExitedFullscreenThisSession &&
       !isFileImportOrPickerActive()
@@ -631,7 +646,7 @@ function bindAndroidImmersiveFullscreen() {
       rememberStateBeforeBackground();
       onWindowInterrupted();
     } else if (document.visibilityState === 'visible') {
-      onWindowResumeFromSystemUI();
+      onWindowResumeFromSystemUI({ type: 'visibilitychange' });
     }
   });
 
@@ -656,29 +671,6 @@ function bindAndroidImmersiveFullscreen() {
   } catch (_) {}
   window.addEventListener('resize', autoRelockLandscape);
   window.addEventListener('orientationchange', autoRelockLandscape);
-
-  // Si una barra del sistema queda fija (la página baja), se intenta volver a pantalla completa en cuanto
-  // cambia el tamaño; si el navegador pide un toque, se recupera con el siguiente.
-  let _barRestoreTimer = 0;
-  let _lastBarRestoreAt = 0;
-  const restoreImmersiveIfBarStuck = () => {
-    if (_barRestoreTimer) clearTimeout(_barRestoreTimer);
-    _barRestoreTimer = setTimeout(() => {
-      _barRestoreTimer = 0;
-      if (_isIOS || document.visibilityState !== 'visible') return;
-      if (readDisplayModePreference() !== 'fullscreen' || _userExitedFullscreenThisSession) return;
-      if (isFileImportOrPickerActive() || _programmaticFullscreenExit) return;
-      const activeDoc = getShellHostDocument(window) || document;
-      const activeWin = getShellHostWindow(window) || window;
-      if (activeDoc?.fullscreenElement || isNativeDisplayFullscreen(activeWin)) return;
-      const now = Date.now();
-      if (now - _lastBarRestoreAt < 800) return;
-      _lastBarRestoreAt = now;
-      void requestImmersiveFullscreen();
-    }, 150);
-  };
-  window.addEventListener('resize', restoreImmersiveIfBarStuck);
-  window.visualViewport?.addEventListener?.('resize', restoreImmersiveIfBarStuck);
 
   const markUserInteracted = () => {
     _hasUserInteracted = true;
