@@ -583,6 +583,9 @@ function bindAnimationModeDom() {
       const mediaHit = hitTestMediaSegment(x, y, isTouch ? 18 : 10);
       if (mediaHit) {
         const { kind, node, meta, seg, part } = mediaHit;
+        const wasSelected =
+          !animState.mediaBarHidden && getActiveMediaTrackKind() === kind && meta.selectedSegmentId === seg.id;
+        animState.mediaBarHidden = false;
         setActiveMediaTrackKind(kind);
         if (kind === 'audio') setActiveAudioNode(node);
         meta.selectedSegmentId = seg.id;
@@ -595,6 +598,7 @@ function bindAnimationModeDom() {
           pointerType: e.pointerType,
           mediaNode: node,
           segId: seg.id,
+          wasSelected,
           startX: x,
           startY: y,
           origSegStart: seg.timelineStart,
@@ -807,6 +811,8 @@ function bindAnimationModeDom() {
       ) {
         const kind = finished.mediaKind;
         const meta = kind === 'audio' ? finished.mediaNode?.userData?.audioMedia : finished.mediaNode?.userData?.videoMedia;
+        // Un toque (sin arrastrar) sobre el tramo ya seleccionado lo deselecciona.
+        if (!finished.moved && finished.wasSelected) animState.mediaBarHidden = true;
         if (meta && finished.moved) {
           const afterSegs = cloneVideoSegments(meta.segments);
           const selId = meta.selectedSegmentId;

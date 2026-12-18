@@ -210,9 +210,12 @@ export function getActiveTimelineAudioNode() {
 
 export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
   const { videoNode, audioNode, activeKind } = getActiveTimelineMediaNodes();
-  const hasVideoRow = Boolean(videoNode?.userData?.videoMedia);
-  const audioNodes = audioNode?.userData?.audioMedia ? getTimelineAudioNodes() : [];
-  if (audioNode && !audioNodes.includes(audioNode)) audioNodes.push(audioNode);
+  // Cada fila de medios solo se dibuja en su propia pestaña (Vídeo / Audio),
+  // no en Keyframes ni en Filtros.
+  const tlTab = animState.tlTab || 'keys';
+  const hasVideoRow = tlTab === 'video' && Boolean(videoNode?.userData?.videoMedia);
+  const audioNodes = tlTab === 'audio' && audioNode?.userData?.audioMedia ? getTimelineAudioNodes() : [];
+  if (audioNodes.length && audioNode && !audioNodes.includes(audioNode)) audioNodes.push(audioNode);
   const audioCount = audioNodes.length;
   const hasAudioRow = audioCount > 0;
   const avail = Math.max(36, (canvasHeight || 120) - RULER_H);

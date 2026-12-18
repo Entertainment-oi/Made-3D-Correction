@@ -93,6 +93,7 @@ export function initMediaTabs() {
   let lastKind = null;
   let lastTab = null;
   let signature = '';
+  let lastSelKey = '';
 
   // ---------- Ventana de edición ----------
   const closeWindow = () => $('media-edit-window')?.remove();
@@ -392,8 +393,6 @@ export function initMediaTabs() {
     }
 
     chip(node?.name || KINDS[kind].label, 'media-chip-name');
-    const fileName = meta?.name || '';
-    if (fileName && fileName !== node?.name) chip(`Archivo: ${fileName}`);
     if (kind === 'audio') {
       chip(`Volumen ${Math.round((meta.volume ?? 1) * 100)}%`);
       if (meta.muted) chip('Silenciado');
@@ -462,6 +461,22 @@ export function initMediaTabs() {
     const section = $('anim-timeline');
     const inMedia = ORDER.includes(tab) && have[tab];
 
+    // Al cambiar de pestaña o de elemento vuelve a quedar seleccionado (barra visible).
+    const selKey = inMedia ? `${tab}|${have[tab]?.id}` : '';
+    if (selKey !== lastSelKey) {
+      lastSelKey = selKey;
+      animState.mediaBarHidden = false;
+    }
+    // Tocar el fondo del panel selecciona / deselecciona (como en Filtros).
+    if (lane && !lane._tapBound) {
+      lane._tapBound = true;
+      lane.addEventListener('pointerdown', (e) => {
+        if (e.target !== lane && e.target.tagName !== 'P') return;
+        animState.mediaBarHidden = !animState.mediaBarHidden;
+        if (animState.mediaBarHidden) closeWindow();
+      });
+    }
+
     if (lane && scroll) {
       const top = getVideoTimelineLayout(scroll.firstElementChild.clientHeight).kfTop;
       const node = inMedia ? have[tab] : null;
@@ -482,7 +497,7 @@ export function initMediaTabs() {
 
     // La barra va por encima de toda la línea de tiempo, centrada, como la de filtros.
     if (bar) {
-      bar.hidden = !inMedia || !section || section.hidden;
+      bar.hidden = !inMedia || !section || section.hidden || Boolean(animState.mediaBarHidden);
       if (!bar.hidden) {
         fillBar(tab, have[tab]);
         bar.style.setProperty('--fx', KINDS[tab].color);
@@ -492,7 +507,7 @@ export function initMediaTabs() {
         bar.dataset.key = '';
       }
     }
-    if (!inMedia && $('media-edit-window')) closeWindow();
+    if ((!inMedia || animState.mediaBarHidden) && $('media-edit-window')) closeWindow();
   };
   requestAnimationFrame(tick);
 }

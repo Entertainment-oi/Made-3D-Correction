@@ -259,6 +259,9 @@ export function initCameraFilters() {
     track.before(scroll);
     scroll.append(track);
     track.append(lane, tabs);
+    lane.addEventListener('pointerdown', (e) => {
+      if (e.target === lane || e.target.tagName === 'P') { selected = null; signature = ''; }
+    });
     $('anim-timeline').parentElement.appendChild(tools);
   };
 
