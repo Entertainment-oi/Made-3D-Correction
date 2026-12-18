@@ -3125,42 +3125,64 @@ test('landscape status-bar peek to check the time keeps top/bottom safe-area and
     env.windowObj.innerHeight = 358;
     env.windowObj.screen = { width: 844, height: 390, availWidth: 844, availHeight: 358 };
     const peekRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
-    // Nuevo diseño: se mantiene el alto de diseño (390) y el shell se ancla al borde inferior de la ventana,
-    // así el contenido no baja ni se encoge ni se mueve cuando la ventana se encoge desde arriba.
+    // Nuevo diseño: se mantiene el alto estable (--app-vh = 390) anclado arriba (top: 0),
+    // así el contenido no baja ni sube ni se encoge y solo se recorta lo que sobra por abajo.
     assert.equal(props.get('--app-vh'), '390px', 'Status-bar peek must keep the stable layout height');
     assert.equal(env.htmlEl.classList.contains('is-bar-peek'), true);
     assert.equal(peekRes.insets.top, 0, 'Status-bar peek must not inject extra top safe-area inset in landscape');
     assert.equal(peekRes.insets.bottom, 0, 'Status-bar peek must not jump bottom safe-area inset in landscape');
     assert.equal(props.has('--safe-env-top'), false);
 
-    // Even if fullscreen reports false with availHeight dipped during peek, --app-vh fits the visible window
+    // Even if fullscreen reports false with availHeight dipped during peek and width narrowed by side bar, --app-vh holds 390px
     env.documentObj.fullscreenElement = null;
+    env.windowObj.innerWidth = 804;
     env.windowObj.innerHeight = 322;
     const dropPeekRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
     assert.equal(props.get('--app-vh'), '390px');
+    assert.equal(env.htmlEl.classList.contains('is-bar-peek'), true);
     assert.equal(dropPeekRes.insets.top, 0);
+
+    // getLogicalViewportSize must report the held height while is-bar-peek is active
+    const vpCoordsMod = await import(`../src/core/viewportCoords.js?peeklock=${realNow}`);
+    const logicalDuringPeek = vpCoordsMod.getLogicalViewportSize(env.windowObj, env.documentObj);
+    assert.equal(logicalDuringPeek.height, 390);
+
+    // Cached fullscreen viewport must not be corrupted with the dipped 322px height
+    const cachedFs = JSON.parse(globalThis.sessionStorage.getItem('made3d_fs_vp_v1') || env.localStorageObj.getItem('made3d_pwa_fs_vp_v1') || '{}');
+    assert.equal(cachedFs?.landscape?.height, 390);
 
     // When status bar auto-hides, --app-vh restores cleanly to full 390px
     liveInsets = { top: 0, right: 24, bottom: 0, left: 24 };
     env.documentObj.fullscreenElement = env.htmlEl;
+    env.windowObj.innerWidth = 844;
     env.windowObj.innerHeight = 390;
     env.windowObj.screen = { width: 844, height: 390, availWidth: 844, availHeight: 390 };
     const restoreRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
     assert.equal(props.get('--app-vh'), '390px');
+    assert.equal(env.htmlEl.classList.contains('is-bar-peek'), false);
     assert.equal(props.has('--bar-peek-shift'), false);
     assert.equal(restoreRes.insets.top, 0);
 
     // Root stylesheets lock html/body and app/hub/settings shells as fixed non-sliding layers
+    // and anchor is-bar-peek at top: 0 (clipping bottom) so nothing jumps upward or reflows
     const baseCss = readRoot('styles/base.css');
     const projectsCss = readRoot('pages/projects.css');
     const settingsCss = readRoot('pages/settings.css');
     assert.match(baseCss, /html,\s*body\s*\{[\s\S]*position:\s*fixed;\s*inset:\s*0;[\s\S]*overscroll-behavior-y:\s*none;/);
     assert.match(baseCss, /\.app-shell\s*\{[\s\S]*position:\s*fixed;\s*top:\s*0;\s*left:\s*0;[\s\S]*overscroll-behavior:\s*none;/);
+    assert.match(baseCss, /html\.is-bar-peek \.app-shell,\s*\n?html\.is-bar-peek\.is-shell-host #m3d-shell-frame\s*\{[\s\S]*top:\s*0;[\s\S]*bottom:\s*auto;[\s\S]*height:\s*var\(--app-vh\);/);
     assert.match(baseCss, /\.topbar\s*\{[\s\S]*touch-action:\s*none;\s*overscroll-behavior:\s*none;/);
     assert.match(projectsCss, /\.hub-shell\s*\{[\s\S]*position:\s*fixed;\s*top:\s*0;\s*left:\s*0;[\s\S]*overscroll-behavior:\s*none;/);
+    assert.match(projectsCss, /html\.is-bar-peek \.hub-shell,\s*\n?html\.is-bar-peek\.is-shell-host #m3d-shell-frame\s*\{[\s\S]*top:\s*0;[\s\S]*bottom:\s*auto;[\s\S]*height:\s*var\(--app-vh\);/);
     assert.match(projectsCss, /\.hub-header\s*\{[\s\S]*touch-action:\s*none;\s*overscroll-behavior:\s*none;/);
     assert.match(settingsCss, /\.settings-shell\s*\{[\s\S]*position:\s*fixed;\s*top:\s*0;\s*left:\s*0;[\s\S]*overscroll-behavior:\s*none;/);
+    assert.match(settingsCss, /html\.is-bar-peek \.settings-shell,\s*\n?html\.is-bar-peek\.is-shell-host #m3d-shell-frame\s*\{[\s\S]*top:\s*0;[\s\S]*bottom:\s*auto;[\s\S]*height:\s*var\(--app-vh\);/);
     assert.match(settingsCss, /\.settings-header\s*\{[\s\S]*touch-action:\s*none;\s*overscroll-behavior:\s*none;/);
+
+    // Boot scripts must yield to safeArea.js once bound/booted
+    for (const page of ['index.html', 'studio.html', 'settings.html']) {
+      assert.match(readRoot(page), /if\s*\(\s*window\.__made3dSafeAreaBound\s*\|\|\s*window\.__made3dBootCompleted\s*\)\s*return;/);
+    }
 
     // bindSafeAreaSync must clamp any accidental root scroll back to (0, 0) immediately
     let scrolledTo = null;
@@ -3174,6 +3196,69 @@ test('landscape status-bar peek to check the time keeps top/bottom safe-area and
     env.windowObj.dispatchEvent({ type: 'scroll', target: env.documentObj });
     assert.deepEqual(scrolledTo, [0, 0]);
     cleanupBind();
+  } finally {
+    Date.now = realNow;
+    env.restore();
+  }
+});
+
+test('Landscape notification bar peek in normal browser holds 360px height across 360->323 dip for BAR_PEEK_HOLD_MS', async () => {
+  const env = installBrowserEnv({
+    innerWidth: 800,
+    innerHeight: 360,
+    initialStorage: {
+      made3d_mobile_landscape_90: '1',
+      made3d_display_mode_v1: 'normal',
+    },
+  });
+  const props = new Map();
+  env.htmlEl.style = {
+    setProperty: (k, v) => props.set(k, v),
+    getPropertyValue: (k) => props.get(k) || '',
+    removeProperty: (k) => props.delete(k),
+  };
+  env.windowObj.screen = { width: 800, height: 360, availWidth: 800, availHeight: 360 };
+  env.windowObj.matchMedia = (q) => ({
+    matches: q.includes('pointer: coarse'),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+  env.documentObj.fullscreenElement = null;
+  env.windowObj.getComputedStyle = () => ({
+    paddingTop: '0px',
+    paddingRight: '0px',
+    paddingBottom: '0px',
+    paddingLeft: '0px',
+  });
+
+  const realNow = Date.now;
+  let fakeNow = 2000000;
+  Date.now = () => fakeNow;
+
+  try {
+    const safeMod = await import(`../editor/ui/safeArea.js?normalpeek=${realNow}`);
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '360px');
+
+    // Notification bar pulled down in landscape: window height shrinks 360 -> 323 (-37px)
+    fakeNow += 500;
+    env.windowObj.innerHeight = 323;
+    env.windowObj.screen = { width: 800, height: 360, availWidth: 800, availHeight: 323 };
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '360px');
+    assert.equal(env.htmlEl.classList.contains('is-bar-peek'), true);
+
+    // Still holds at +3s without jumping or recalculating
+    fakeNow += 2500;
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '360px');
+    assert.equal(env.htmlEl.classList.contains('is-bar-peek'), true);
+
+    // Once hold window expires (6000ms) and bar stays open, sync updates cleanly
+    fakeNow += 4000;
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '323px');
+    assert.equal(env.htmlEl.classList.contains('is-bar-peek'), false);
   } finally {
     Date.now = realNow;
     env.restore();

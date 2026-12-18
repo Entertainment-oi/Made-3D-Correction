@@ -23,9 +23,12 @@ let _wasFullscreenLastSync = false;
 let _lastFsEnterAt = 0;
 let _lastSyncBucket = '';
 let _lastTouchAt = 0;
-// Alto horizontal estable (sin barra del sistema encogiendo la ventana) y ancho asociado.
+// Alto horizontal estable (sin barra del sistema encogiendo la ventana) y dimensiones asociadas.
 let _stableLandscapeH = 0;
 let _stableLandscapeW = 0;
+let _stableLandscapeScrW = 0;
+let _stableLandscapeScrH = 0;
+let _barPeekHoldUntil = 0;
 // Al deslizar desde arriba, Android muestra las barras unos segundos: mientras tanto
 // se conserva el tamaño de pantalla completa para que la app no se mueva ni se encoja.
 const BAR_PEEK_HOLD_MS = 6000;
@@ -309,6 +312,7 @@ export function syncSafeAreaInsets({
   const vp = getVisibleViewportSize(win, doc);
   let vpW = vp.width;
   let vpH = vp.height;
+  const rawVpH = vpH;
   const bucket = vpW > 0 && vpH > 0 ? (vp.isPortrait ? 'portrait' : 'landscape') : getSafeAreaBucket(win, doc);
   const isPhone =
     typeof isPhoneOverride === 'boolean'
@@ -324,10 +328,16 @@ export function syncSafeAreaInsets({
     _wasFullscreenLastSync = false;
     _lastFsEnterAt = 0;
     _lastSyncBucket = '';
+    _stableLandscapeH = 0;
+    _stableLandscapeW = 0;
+    _stableLandscapeScrW = 0;
+    _stableLandscapeScrH = 0;
+    _barPeekHoldUntil = 0;
     _fullscreenVpCache = { portrait: null, landscape: null };
     classChanged = syncClassToggle(root?.classList, 'is-rounded-corners', false) || classChanged;
     classChanged = syncClassToggle(root?.classList, 'is-square-corners', false) || classChanged;
     classChanged = syncClassToggle(root?.classList, 'is-display-fullscreen', false) || classChanged;
+    classChanged = syncClassToggle(root?.classList, 'is-bar-peek', false) || classChanged;
     let cleared = false;
     const style = root?.style;
     if (style && typeof style.removeProperty === 'function') {
@@ -445,12 +455,20 @@ export function syncSafeAreaInsets({
           vpW = locked.width;
           vpH = locked.height;
         } else if (vpW >= 100 && vpH >= 100) {
-          if (!(bucket === 'landscape' && systemBarsVisible)) {
+          const inLandscapeBarDip =
+            bucket === 'landscape' &&
+            (systemBarsVisible || (_stableLandscapeH > 0 && rawVpH > 0 && rawVpH < _stableLandscapeH));
+          if (!inLandscapeBarDip) {
             writeFullscreenSessionViewport(bucket, vpW, vpH, win, storage);
           }
         }
       } else if (vpW >= 100 && vpH >= 100) {
-        writeFullscreenSessionViewport(bucket, vpW, vpH, win, storage);
+        const inLandscapeBarDip =
+          bucket === 'landscape' &&
+          (systemBarsVisible || (_stableLandscapeH > 0 && rawVpH > 0 && rawVpH < _stableLandscapeH));
+        if (!inLandscapeBarDip) {
+          writeFullscreenSessionViewport(bucket, vpW, vpH, win, storage);
+        }
       }
     }
   } else if (
@@ -507,10 +525,16 @@ export function syncSafeAreaInsets({
   const lockLandscapeTop =
     bucket === 'landscape' &&
     Boolean(isDisplayFullscreen || _seenFullscreenInPage || displayModePref === 'fullscreen');
+  const isLandscapeDipNow =
+    bucket === 'landscape' &&
+    _stableLandscapeH > 0 &&
+    rawVpH > 0 &&
+    _stableLandscapeH - rawVpH > 0 &&
+    _stableLandscapeH - rawVpH <= 140;
   const isLandscapeBarPeek =
     bucket === 'landscape' &&
-    Boolean(isDisplayFullscreen || _seenFullscreenInPage) &&
-    Boolean((live && live.top > 0) || systemBarsVisible);
+    Boolean(isDisplayFullscreen || _seenFullscreenInPage || isLandscapeDipNow) &&
+    Boolean((live && live.top > 0) || systemBarsVisible || isLandscapeDipNow);
   if (lockLandscapeTop && currentBucket.top !== 0) {
     currentBucket.top = 0;
     if (shouldRestoreCachedInsets) {
@@ -555,27 +579,62 @@ export function syncSafeAreaInsets({
     vpW = iw;
   }
 
-  // Barra de estado que aparece al deslizar en horizontal: Android encoge la ventana desde arriba
-  // (p. ej. 360 -> 323) y la web bajaba. En vez de reaccionar a cada cambio (la ventana parpadea y se
-  // veía subir y bajar), el shell se ancla al borde INFERIOR de la ventana con un alto de diseño fijo:
-  // el fondo de la ventana no se mueve, así que el contenido tampoco; la barra solo tapa la parte de arriba.
+  // Barra de estado / notificaciones que aparece al deslizar en horizontal: Android encoge la ventana
+  // (p. ej. 360 -> 323). Se mantiene el alto anterior mientras la barra está visible sin recalcular ni
+  // mover la web: lo que excede por abajo (~37 px) simplemente queda recortado.
   let barAnchor = false;
   if (bucket === 'landscape' && !nativeTyping && ih >= 100 && iw >= 100) {
-    const inFsLike = Boolean(isDisplayFullscreen || _seenFullscreenInPage);
-    if (Math.abs(iw - _stableLandscapeW) > 2) {
+    const liveH = rawVpH >= 100 ? Math.min(ih, rawVpH) : ih;
+    const screenChanged =
+      _stableLandscapeScrW > 0 &&
+      _stableLandscapeScrH > 0 &&
+      scrW > 0 &&
+      scrH > 0 &&
+      (Math.abs(scrW - _stableLandscapeScrW) > 24 || Math.abs(scrH - _stableLandscapeScrH) > 24);
+    const largeWidthJump = _stableLandscapeW > 0 && Math.abs(iw - _stableLandscapeW) > 160;
+    if (screenChanged || largeWidthJump) {
       _stableLandscapeH = 0;
+      _stableLandscapeW = 0;
+      _barPeekHoldUntil = 0;
+    }
+    if (scrW > 0 && scrH > 0) {
+      _stableLandscapeScrW = scrW;
+      _stableLandscapeScrH = scrH;
+    }
+    if (iw > _stableLandscapeW && (scrW <= 0 || iw <= scrW + 2)) {
       _stableLandscapeW = iw;
     }
-    const dh = _stableLandscapeH - ih;
-    if (inFsLike && _stableLandscapeH > 0 && dh >= 0 && dh <= 96) {
-      barAnchor = true;
-      vpH = _stableLandscapeH;
-    } else if (ih > _stableLandscapeH && (scrH <= 0 || ih <= scrH + 2)) {
-      _stableLandscapeH = ih;
+    if (liveH > _stableLandscapeH && (scrH <= 0 || liveH <= scrH + 2)) {
+      _stableLandscapeH = liveH;
+    }
+    const dh = _stableLandscapeH > 0 ? _stableLandscapeH - liveH : 0;
+    const inFsLike = Boolean(isDisplayFullscreen || _seenFullscreenInPage);
+    const inPersistentFs = Boolean(
+      isDisplayFullscreen || isFullscreenNow || (_seenFullscreenInPage && displayModePref !== 'normal')
+    );
+    const isDip = _stableLandscapeH > 0 && dh > 0 && dh <= 140;
+    const hasTopBar = Boolean((live && live.top > 0) || systemBarsVisible);
+    if (isDip) {
+      if (!_barPeekHoldUntil) {
+        _barPeekHoldUntil = Date.now() + BAR_PEEK_HOLD_MS;
+      }
+      if (inPersistentFs || Date.now() < _barPeekHoldUntil) {
+        barAnchor = true;
+        vpH = _stableLandscapeH;
+      }
+    } else {
+      _barPeekHoldUntil = 0;
+      if (inFsLike && _stableLandscapeH > 0 && dh === 0 && hasTopBar) {
+        barAnchor = true;
+        vpH = _stableLandscapeH;
+      }
     }
   } else if (bucket !== 'landscape') {
     _stableLandscapeH = 0;
     _stableLandscapeW = 0;
+    _stableLandscapeScrW = 0;
+    _stableLandscapeScrH = 0;
+    _barPeekHoldUntil = 0;
   }
   classChanged = syncClassToggle(root?.classList, 'is-bar-peek', barAnchor) || classChanged;
 
@@ -628,6 +687,7 @@ export function bindSafeAreaSync(onChange = null) {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return () => {};
   }
+  window.__made3dSafeAreaBound = true;
 
   let settlingCssTimer = 0;
   const markSettling = () => {

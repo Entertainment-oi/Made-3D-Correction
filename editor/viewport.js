@@ -59,6 +59,9 @@ export function markViewportDirty(frames = 4) {
   viewport._dirtyFrames = Math.max(viewport._dirtyFrames || 0, Math.max(1, frames | 0));
 }
 
+let _lastCanvasWrapW = 0;
+let _lastCanvasWrapH = 0;
+
 export function resizeRenderer() {
   if (!viewport.renderer || !dom.viewportWrap) return;
   markViewportDirty(3);
@@ -66,6 +69,8 @@ export function resizeRenderer() {
     viewport.gizmo._rect = null;
   }
   const { w, h } = getWrapSize();
+  _lastCanvasWrapW = w;
+  _lastCanvasWrapH = h;
   viewport.renderer.setSize(w, h, false);
   const aspect = w / h;
   if (viewport.perspCam) {
@@ -798,12 +803,22 @@ export async function initEngine(backendPref = null) {
   syncShadowResolutionUI();
   applyStudioPreferencesToUI(prefs);
 
-  const ro = new ResizeObserver(scheduleSettledResize);
+  const scheduleViewportResize = (ev) => {
+    if (document.documentElement?.classList?.contains('is-bar-peek') && ev?.type !== 'orientationchange') {
+      const { w, h } = getWrapSize();
+      if (w === _lastCanvasWrapW && h === _lastCanvasWrapH) {
+        return;
+      }
+    }
+    scheduleSettledResize();
+  };
+
+  const ro = new ResizeObserver(scheduleViewportResize);
   ro.observe(dom.viewportWrap);
-  window.addEventListener('resize', scheduleSettledResize);
-  window.addEventListener('orientationchange', scheduleSettledResize);
-  window.visualViewport?.addEventListener?.('resize', scheduleSettledResize);
-  document.addEventListener('fullscreenchange', scheduleSettledResize);
+  window.addEventListener('resize', scheduleViewportResize);
+  window.addEventListener('orientationchange', scheduleViewportResize);
+  window.visualViewport?.addEventListener?.('resize', scheduleViewportResize);
+  document.addEventListener('fullscreenchange', scheduleViewportResize);
   markViewportDirty(6);
 
   return true;

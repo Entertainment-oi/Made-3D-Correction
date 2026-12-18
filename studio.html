@@ -135,6 +135,7 @@
               var lastEarlyPort = vpPortrait;
               var syncEarlyViewport = function () {
                 try {
+                  if (window.__made3dSafeAreaBound || window.__made3dBootCompleted) return;
                   var eIw = Number(window.innerWidth || 0), eIh = Number(window.innerHeight || 0);
                   var eVv = window.visualViewport;
                   var eVvW = eVv && Number(eVv.width || 0) > 0 ? Number(eVv.width) : 0;

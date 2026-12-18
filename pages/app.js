@@ -687,6 +687,20 @@ const syncStudioPreferencesFromStorage = () => {
   syncCameraRenderPreferencesUI(prefs);
 };
 
+const readStudioViewportSig = () => {
+  const s = document.documentElement?.style;
+  if (!s || typeof s.getPropertyValue !== 'function') return '';
+  return [
+    s.getPropertyValue('--app-vw'),
+    s.getPropertyValue('--app-vh'),
+    s.getPropertyValue('--safe-env-top'),
+    s.getPropertyValue('--safe-env-right'),
+    s.getPropertyValue('--safe-env-bottom'),
+    s.getPropertyValue('--safe-env-left'),
+  ].join('|');
+};
+
+let lastStudioViewportSig = readStudioViewportSig();
 let lastStudioReturnSyncAt = 0;
 const resyncStudioOnReturn = (ev) => {
   if (typeof window !== 'undefined' && window.__MADE3D_SHELL_HOST__) return;
@@ -717,21 +731,37 @@ const resyncStudioOnReturn = (ev) => {
   if (!isFileImportOrPickerActive()) {
     syncStudioInitialPrompts();
   }
+  const nextStudioViewportSig = readStudioViewportSig();
+  const viewportSigChanged = nextStudioViewportSig !== lastStudioViewportSig;
+  lastStudioViewportSig = nextStudioViewportSig;
+
+  const isBarPeek = Boolean(document.documentElement?.classList?.contains('is-bar-peek'));
   const nextHorizontal = syncStudioOrientationClass();
+  const skipBarPeekRelayout = Boolean(
+    isBarPeek &&
+      !viewportSigChanged &&
+      ev?.type !== 'orientationchange' &&
+      ev?.type !== 'made3d:orientationchange' &&
+      ev?.type !== 'storage' &&
+      nextHorizontal === lastHorizontalOrientation &&
+      getEffectiveStudioLayoutMode() === lastAppliedStudioLayoutMode
+  );
   const shouldUpdateLayout =
-    Boolean(orientRes?.viewportChanged) ||
-    nextHorizontal !== lastHorizontalOrientation ||
-    getEffectiveStudioLayoutMode() !== lastAppliedStudioLayoutMode ||
-    isRecoverEvent ||
-    ev?.type === 'made3d:orientationchange' ||
-    ev?.type === 'fullscreenchange' ||
-    ev?.type === 'resize' ||
-    ev?.type === 'focus' ||
-    ev?.type === 'visibilitychange' ||
-    ev?.type === 'pageshow' ||
-    ev?.type === 'orientationchange' ||
-    ev?.type === 'storage' ||
-    (typeof window !== 'undefined' && window.visualViewport && ev?.target === window.visualViewport);
+    !skipBarPeekRelayout &&
+    (Boolean(orientRes?.viewportChanged && (!isBarPeek || viewportSigChanged)) ||
+      viewportSigChanged ||
+      nextHorizontal !== lastHorizontalOrientation ||
+      getEffectiveStudioLayoutMode() !== lastAppliedStudioLayoutMode ||
+      isRecoverEvent ||
+      ev?.type === 'made3d:orientationchange' ||
+      ev?.type === 'fullscreenchange' ||
+      ev?.type === 'resize' ||
+      ev?.type === 'focus' ||
+      ev?.type === 'visibilitychange' ||
+      ev?.type === 'pageshow' ||
+      ev?.type === 'orientationchange' ||
+      ev?.type === 'storage' ||
+      (typeof window !== 'undefined' && window.visualViewport && ev?.target === window.visualViewport));
   if (shouldUpdateLayout) {
     syncSavedStudioLayout();
     syncRightDockState({ resize: true });

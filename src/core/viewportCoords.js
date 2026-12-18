@@ -96,6 +96,19 @@ export function getLogicalViewportSize(
   doc = typeof document !== 'undefined' ? document : null
 ) {
   const { width, height } = getVisibleViewportSize(win, doc);
+  const root = doc?.documentElement;
+  if (root?.classList?.contains?.('is-bar-peek')) {
+    const parsePx = (v) => {
+      const n = parseFloat(v);
+      return Number.isFinite(n) && n >= 100 ? Math.round(n) : 0;
+    };
+    const appVw = parsePx(root.style?.getPropertyValue?.('--app-vw'));
+    const appVh = parsePx(root.style?.getPropertyValue?.('--app-vh'));
+    return {
+      width: appVw || width,
+      height: appVh || height,
+    };
+  }
   return { width, height };
 }
 
