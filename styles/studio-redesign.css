@@ -808,10 +808,15 @@ html.is-layout-editor #btn-right-dock-edge {
 #fx-toggle { flex: 0 0 20px; align-self: flex-start; border: 0; background: none; color: var(--text); font-size: 10px; }
 .fx-bar { position: absolute; height: 34px; border-radius: 7px; overflow: hidden; background: color-mix(in srgb, var(--fx) 25%, transparent); border: 1px solid var(--fx); font-size: 9px; touch-action: none; cursor: grab; }
 .fx-bar.is-selected { border: 2px solid #fff; }
+.fx-bar.is-trimming { border: 2px solid #facc15; box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.35); }
+.fx-bar.is-dragging { border: 2px solid #fde047; opacity: 0.92; z-index: 3; }
 .fx-bar svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .fx-bar polyline { fill: color-mix(in srgb, var(--fx) 30%, transparent); stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .fx-bar span { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
 .fx-bar i { position: absolute; top: 0; bottom: 0; width: 14px; background: var(--fx); cursor: ew-resize; }
+.fx-bar i:hover { background: #fde047; }
+.fx-bar.is-trim-start i[data-d=start],
+.fx-bar.is-trim-end i[data-d=end] { background: #facc15; width: 16px; box-shadow: 0 0 8px rgba(250, 204, 21, 0.75); }
 .fx-bar i::after { content: ''; position: absolute; left: 5px; top: 10px; bottom: 10px; width: 2px; border-left: 1px solid #000; border-right: 1px solid #000; }
 .fx-bar i[data-d=start] { left: 0; }
 .fx-bar i[data-d=end] { right: 0; }

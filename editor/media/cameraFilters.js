@@ -1,8 +1,7 @@
 import { Renderer } from '../../src/render/Renderer.js';
 import { renderWithDof } from '../../src/render/dofBlur.js';
-import { viewport, cameraView, timeline } from '../store.js';
+import { viewport, cameraView, timeline, animState, setTimelineTab } from '../store.js';
 import { getEffectiveClipContext } from '../animation/constants.js';
-import { animState } from '../store.js';
 import { timeToX, drawTimelineCanvas, getVideoTimelineLayout } from '../animation/timelineCanvas.js';
 import { setTimelineTime } from '../animation/playback.js';
 import { bindScrollbar } from '../ui/scrollbars.js';
@@ -171,7 +170,7 @@ export function initCameraFilters() {
         f.lane = freeLane(list, f);
         list.push(f);
         selected = f;
-        animState.tlTab = 'filters';
+        setTimelineTab('filters');
       });
     }
   });
@@ -201,7 +200,11 @@ export function initCameraFilters() {
     el.onpointerdown = (e) => {
       el.setPointerCapture(e.pointerId);
       dragging = true;
-      start = { ...f, x: e.clientX, y: e.clientY, mode: e.target.dataset.d || 'move', lane: f.lane || 0, moved: false };
+      const mode = e.target.dataset.d || 'move';
+      start = { ...f, x: e.clientX, y: e.clientY, mode, lane: f.lane || 0, moved: false };
+      if (mode === 'start') el.classList.add('is-trimming', 'is-trim-start');
+      else if (mode === 'end') el.classList.add('is-trimming', 'is-trim-end');
+      else if (mode === 'move') el.classList.add('is-dragging');
     };
     el.onpointermove = (e) => {
       if (!start) return;
@@ -231,6 +234,7 @@ export function initCameraFilters() {
     };
     el.onpointerup = el.onpointercancel = () => {
       if (!start) return;
+      el.classList.remove('is-trimming', 'is-trim-start', 'is-trim-end', 'is-dragging');
       if (!start.moved) selected = selected === f ? null : f;
       else f.lane = freeLane(cam.userData.filters, f, f.lane || 0);
       start = null;
@@ -257,7 +261,7 @@ export function initCameraFilters() {
     }
     const tabs = make('div', { id: 'tl-tabs' });
     for (const [key, label] of [['filters', 'Filtros'], ['keys', 'Keyframes']]) {
-      const b = make('button', { type: 'button', textContent: label, onclick: () => { animState.tlTab = key; signature = ''; } });
+      const b = make('button', { type: 'button', textContent: label, onclick: () => { setTimelineTab(key); signature = ''; } });
       b.dataset.tab = key;
       tabs.appendChild(b);
     }

@@ -1,5 +1,5 @@
 import { setStatus } from '../dom.js';
-import { viewport, sceneStore, cameraView, timeline } from '../store.js';
+import { viewport, sceneStore, cameraView, timeline, animState, setTimelineTab } from '../store.js';
 import { history } from '../history.js';
 import {
   UNIFIED_TRANSFORM_PROPS,
@@ -169,18 +169,27 @@ export function toggleKeyframeAtCurrentTime() {
   flushAutoKeyframeSessions();
   const sel = sceneStore.selected || cameraView.activeSceneCam;
   const ctx = getEffectiveClipContext();
-  if (ctx.clip && timeline.hasKeyframeAtSelection(sel, timeline.currentTime, null)) {
+  const target = sel || getClipOwner(ctx.clip);
+  const canCheckRemove = Boolean(
+    ctx.clip &&
+    (!sel || ctx.owner === sel || timeline.resolveClipContext(sel).clip === ctx.clip)
+  );
+  if (canCheckRemove && timeline.hasKeyframeAtSelection(target, timeline.currentTime, null)) {
     removeKeyframeAt(ctx.clip, timeline.currentTime, { properties: null });
     setStatus(`Keyframe eliminado en ${timeline.currentTime.toFixed(2)}s`);
     return;
   }
-  const target = sel || getClipOwner(ctx.clip);
   if (!target) {
     setStatus('Selecciona un objeto para insertar un keyframe.', true);
     return;
   }
   const isCam = Boolean(target.isCamera && Number.isFinite(target.fov));
-  const baseProps = isCam ? ['position', 'quaternion', 'fov'] : UNIFIED_TRANSFORM_PROPS;
+  const isAudio = Boolean(target.userData?.audioMedia);
+  const baseProps = isCam
+    ? ['position', 'quaternion', 'fov']
+    : isAudio
+    ? ['audio.volume']
+    : UNIFIED_TRANSFORM_PROPS;
   const propsToInsert = baseProps.slice();
   if (ctx.clip) {
     for (const tr of ctx.clip.tracks) {
@@ -205,6 +214,10 @@ export function toggleKeyframeAtCurrentTime() {
     ok = insertKeyframeAt(target, timeline.currentTime, { properties: propsToInsert, recordHistory: true });
   }
   if (ok) {
+    if ((animState.tlTab || 'keys') !== 'keys') {
+      setTimelineTab('keys');
+    }
+    _uiHooks.syncAnimationUI?.();
     const extraCount = propsToInsert.length - baseProps.length;
     setStatus(
       targets.length > 1
@@ -213,6 +226,8 @@ export function toggleKeyframeAtCurrentTime() {
         ? `Keyframe guardado en ${timeline.currentTime.toFixed(2)}s (transformación y ${extraCount} ajuste${extraCount === 1 ? '' : 's'})`
         : isCam
         ? `Keyframe de cámara guardado en ${timeline.currentTime.toFixed(2)}s (posición, rotación y FOV)`
+        : isAudio
+        ? `Keyframe de audio guardado en ${timeline.currentTime.toFixed(2)}s (volumen)`
         : `Keyframe guardado en ${timeline.currentTime.toFixed(2)}s (posición, rotación y escala)`
     );
   }

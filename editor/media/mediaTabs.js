@@ -2,7 +2,7 @@
 // Funcionan igual que Filtros: una pestaña por tipo, una barra flotante con las
 // acciones (Editar, Dividir, Borrar...) y una ventana para ajustar volumen,
 // velocidad, opacidad, etc.
-import { sceneStore, timeline, animState } from '../store.js';
+import { sceneStore, timeline, animState, setTimelineTab } from '../store.js';
 import { dom, setStatus } from '../dom.js';
 import { history } from '../history.js';
 import {
@@ -91,7 +91,6 @@ export function initMediaTabs() {
   if (started || typeof requestAnimationFrame !== 'function') return;
   started = true;
 
-  let seen = { video: false, audio: false, image: false };
   let lastKind = null;
   let lastTab = null;
   let signature = '';
@@ -361,7 +360,11 @@ export function initMediaTabs() {
       const b = make('button', { type: 'button', textContent: KINDS[kind].label, hidden: true });
       b.dataset.tab = kind;
       b.id = `tl-tab-${kind}`;
-      b.onclick = () => { animState.tlTab = kind; signature = ''; };
+      b.onclick = () => {
+        setTimelineTab(kind);
+        setActiveMediaTrackKind(kind);
+        signature = '';
+      };
       tabs.appendChild(b);
     }
     return true;
@@ -378,33 +381,30 @@ export function initMediaTabs() {
     const have = available();
     const both = Boolean(have.video && have.audio);
 
-    // Pestañas visibles + saltar a la nueva pestaña cuando aparece un tipo de medio.
-    let jumped = false;
+    // Mostrar/ocultar pestañas según los medios disponibles sin saltar automáticamente a Audio.
     for (const kind of ORDER) {
       const btn = $(`tl-tab-${kind}`);
       if (btn) btn.hidden = !have[kind];
-      // Si aparecen varios a la vez (un vídeo con su audio) gana el primero: Vídeo.
-      if (have[kind] && !seen[kind] && !jumped) {
-        animState.tlTab = kind;
-        jumped = true;
-      }
-      seen[kind] = Boolean(have[kind]);
     }
     let tab = animState.tlTab || 'keys';
     if (ORDER.includes(tab) && !have[tab]) {
-      animState.tlTab = tab = 'keys';
+      // Si el medio de la pestaña guardada ya no existe para esta selección, mostrar Keyframes sin perder la preferencia si sigue habiendo audio/video en escena.
+      tab = 'keys';
+      animState.tlTab = 'keys';
       closeWindow();
     }
 
-    // Pista activa del canvas <-> pestaña (en los dos sentidos).
+    // Pista activa del canvas <-> pestaña (solo cuando el usuario está dentro de Vídeo / Audio / Imagen).
     if (both) {
       const active = getActiveMediaTrackKind();
-      if (active !== lastKind && lastKind !== null && ORDER.includes(active) && tab !== active && (tab === 'audio' || tab === 'video')) {
-        animState.tlTab = tab = active;
-      } else if ((tab === 'audio' || tab === 'video') && tab !== active) {
-        setActiveMediaTrackKind(tab);
-        syncAnimationHeader();
-        drawTimelineCanvas();
+      if (tab === 'audio' || tab === 'video') {
+        if (active !== lastKind && lastKind !== null && ORDER.includes(active) && tab !== active) {
+          tab = setTimelineTab(active);
+        } else if (tab !== active) {
+          setActiveMediaTrackKind(tab);
+          syncAnimationHeader();
+          drawTimelineCanvas();
+        }
       }
       lastKind = getActiveMediaTrackKind();
     } else {

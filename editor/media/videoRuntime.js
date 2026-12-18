@@ -470,6 +470,22 @@ export function collectSceneImageNodes(rootOrRoots) {
   return out;
 }
 
+export function collectSceneVideoNodes(rootOrRoots) {
+  const out = [];
+  const seen = new Set();
+  const list = Array.isArray(rootOrRoots) ? rootOrRoots : rootOrRoots ? [rootOrRoots] : [];
+  const visit = (node) => {
+    if (!node || seen.has(node)) return;
+    seen.add(node);
+    if (node.userData?.videoMedia) out.push(node);
+    if (Array.isArray(node.children)) {
+      for (const ch of node.children) visit(ch);
+    }
+  };
+  for (const r of list) visit(r);
+  return out;
+}
+
 export function findActiveImageMediaNode(selected, roots = []) {
   if (selected?.userData?.imageMedia) return selected;
   let cur = selected?.parent;

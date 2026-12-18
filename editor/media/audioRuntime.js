@@ -158,7 +158,7 @@ export function computeWaveformPeaks(audioBuffer, bucketCount = 320) {
   for (let i = 0; i < count; i++) {
     const start = Math.floor(i * samplesPerBucket);
     const end = Math.max(start + 1, Math.min(length, Math.floor((i + 1) * samplesPerBucket)));
-    const step = Math.max(1, Math.floor((end - start) / 48));
+    const step = Math.max(1, Math.floor((end - start) / 256));
     let maxAmp = 0;
     for (let s = start; s < end; s += step) {
       for (let c = 0; c < channels; c++) {
@@ -175,9 +175,6 @@ export function getAudioMediaPeakSlice(audioMedia, sourceStart = 0, sourceEnd = 
   const peaks = Array.isArray(audioMedia?.peaks) ? audioMedia.peaks : [];
   const totalDur = Math.max(0.05, Number(audioMedia?.duration) || 1);
   const count = Math.max(4, Math.round(barCount) || 48);
-  if (!peaks.length) {
-    return new Array(count).fill(0.22);
-  }
   const startFrac = Math.max(0, Math.min(1, (Number(sourceStart) || 0) / totalDur));
   const endFrac = Math.max(
     startFrac + 0.001,
@@ -185,6 +182,16 @@ export function getAudioMediaPeakSlice(audioMedia, sourceStart = 0, sourceEnd = 
   );
   const out = new Array(count);
   const span = endFrac - startFrac;
+  const hasRealPeaks = peaks.length > 0 && peaks.some((p) => (Number(p) || 0) > 0.001);
+  if (!hasRealPeaks) {
+    for (let i = 0; i < count; i++) {
+      const f = startFrac + (i / Math.max(1, count - 1)) * span;
+      const wave = 0.28 + 0.22 * Math.abs(Math.sin(f * Math.PI * 18)) + 0.14 * Math.abs(Math.sin(f * Math.PI * 43));
+      out[i] = Math.round(Math.min(0.8, wave) * 1000) / 1000;
+    }
+    return out;
+  }
+  let maxPeak = 0;
   for (let i = 0; i < count; i++) {
     const f0 = startFrac + (i / count) * span;
     const f1 = startFrac + ((i + 1) / count) * span;
@@ -196,6 +203,13 @@ export function getAudioMediaPeakSlice(audioMedia, sourceStart = 0, sourceEnd = 
       if (p > maxV) maxV = p;
     }
     out[i] = maxV;
+    if (maxV > maxPeak) maxPeak = maxV;
+  }
+  if (maxPeak > 0.001 && maxPeak < 0.65) {
+    const gain = Math.min(4, 0.85 / maxPeak);
+    for (let i = 0; i < count; i++) {
+      out[i] = Math.min(1, out[i] * gain);
+    }
   }
   return out;
 }
@@ -374,8 +388,13 @@ export async function restoreAudioMediaRuntime(node, rootOrRoots = null) {
       if (!(Number(am.duration) > 0.2) && decoded.duration > 0.2) {
         am.duration = decoded.duration;
       }
-      if (!Array.isArray(am.peaks) || !am.peaks.length) {
+      if (!Array.isArray(am.peaks) || !am.peaks.length || !am.peaks.some((p) => (Number(p) || 0) > 0.001)) {
         am.peaks = computeWaveformPeaks(decoded, 320);
+      }
+      if (typeof document !== 'undefined' && typeof CustomEvent === 'function') {
+        try {
+          document.dispatchEvent(new CustomEvent('made3d:audio-peaks-ready', { detail: { node } }));
+        } catch {}
       }
       return true;
     } catch {

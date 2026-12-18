@@ -41,6 +41,9 @@ export const ANIM_TIMELINE_HTML = `
 
             <div class="anim-tl-header">
               <div class="anim-tl-controls anim-tl-controls-left">
+                <!-- 0. Animaciones (crear / renombrar / borrar) -->
+                <button type='button' id='btn-tl-anims' class='tl-icon-btn' title='Animaciones' aria-label='Animaciones'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linejoin='round'><path d='M3 10h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 10l-.8-3.6 17.4-3.9.8 3.6zM7 5.3l3 2.9M13 4l3 2.9'/></svg></button>
+
                 <!-- 1. Configuración (•••) -->
                 <div class="tl-pop-anchor">
                   <button type="button" id="btn-tl-more" class="tl-icon-btn" title="Configuración de animación">
@@ -147,7 +150,7 @@ export const ANIM_TIMELINE_HTML = `
                   <button type="button" id="btn-video-mute" class="mini-btn" title="Silenciar o activar audio" hidden>Silenciar</button>
                   <button type="button" id="btn-video-chroma" class="mini-btn" title="Editar fondo chroma y opacidad">Chroma</button>
                 </div>
-                <button type='button' id='btn-tl-anims' class='tl-icon-btn' title='Animaciones' aria-label='Animaciones'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linejoin='round'><path d='M3 10h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 10l-.8-3.6 17.4-3.9.8 3.6zM7 5.3l3 2.9M13 4l3 2.9'/></svg></button><button type='button' id='btn-tl-filter' class='tl-icon-btn' title='Filtros de cámara' aria-label='Filtros' hidden><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linejoin='round'><path d='M3 5h18l-7 8v6l-4-2v-4z'/></svg></button><span id="anim-tl-clip-label" class="anim-tl-clip-label">Sin animación</span>
+                <button type='button' id='btn-tl-filter' class='tl-icon-btn' title='Filtros de cámara' aria-label='Filtros' hidden><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linejoin='round'><path d='M3 5h18l-7 8v6l-4-2v-4z'/></svg></button><span id="anim-tl-clip-label" class="anim-tl-clip-label">Sin animación</span>
 
                 <!-- Auto-key toggle + Keyframe + Ocultar -->
                 

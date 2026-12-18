@@ -98,13 +98,36 @@ export const recorder = {
 
 export const timeline = new AnimationTimeline();
 
+const TIMELINE_TAB_STORAGE_KEY = 'made3d_timeline_tab_v1';
+const VALID_TIMELINE_TABS = new Set(['keys', 'filters', 'video', 'audio', 'image']);
+
+export function loadSavedTimelineTab() {
+  if (typeof localStorage === 'undefined') return 'keys';
+  try {
+    const saved = localStorage.getItem(TIMELINE_TAB_STORAGE_KEY);
+    if (saved && VALID_TIMELINE_TABS.has(saved)) return saved;
+  } catch {}
+  return 'keys';
+}
+
 export const animState = {
   pxPerSec: 120,
   timelineHeight: 148,
   mobileTimelineHeight: 90,
   timelineCollapsed: false,
-  tlTab: 'keys', // pestaña de abajo de la línea de tiempo: keys | filters | video | audio | image
+  tlTab: loadSavedTimelineTab(), // pestaña de abajo de la línea de tiempo: keys | filters | video | audio | image
 };
+
+export function setTimelineTab(tab, { persist = true } = {}) {
+  const next = VALID_TIMELINE_TABS.has(tab) ? tab : 'keys';
+  animState.tlTab = next;
+  if (persist && typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(TIMELINE_TAB_STORAGE_KEY, next);
+    } catch {}
+  }
+  return next;
+}
 
 export const sculpt = {
   active: false,

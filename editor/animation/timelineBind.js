@@ -38,12 +38,19 @@ import {
 import {
   getTimelineCanvasMetrics,
   setTimelineHoverZone,
+  setActiveMediaTrim,
+  setActiveMediaDragNode,
   timeToX,
   hitTestTimelineKeyframe,
   getActiveTimelineVideoNode,
   getActiveTimelineMediaNodes,
+  getTimelineMediaNodesByKind,
+  captureMediaTrackOrder,
+  restoreMediaTrackOrder,
+  reorderMediaTrackNode,
   getActiveMediaTrackKind,
   setActiveMediaTrackKind,
+  setActiveVideoNode,
   setActiveAudioNode,
   setActiveImageNode,
   getMediaScrollY,
@@ -166,15 +173,15 @@ function hitTestMediaSegmentsInRow(kind, node, meta, x, y, top, rowH, handleTol)
 
 function hitTestMediaSegment(x, y, handleTol = 11) {
   const layout = getVideoTimelineLayout();
-  if (layout.hasVideoRow && layout.videoNode?.userData?.videoMedia) {
+  for (const row of layout.videoRows || []) {
     const hitV = hitTestMediaSegmentsInRow(
       'video',
-      layout.videoNode,
-      layout.videoNode.userData.videoMedia,
+      row.node,
+      row.node?.userData?.videoMedia,
       x,
       y,
-      layout.videoTop,
-      layout.videoRowH,
+      row.top,
+      row.h,
       handleTol
     );
     if (hitV) return hitV;
@@ -237,7 +244,8 @@ function bindAnimationModeDom() {
       setStatus('Agrega o selecciona un objeto primero.', true);
       return;
     }
-    const clip = createClipForObject(owner, '', { duration: 1.0, select: true });
+    const clipDur = Math.max(1.0, Number(timeline.defaultDuration) || 1.0);
+    const clip = createClipForObject(owner, '', { duration: clipDur, select: true });
     setStatus(`Animación "${clip.name}" creada para ${owner.name || 'objeto'}.`);
   });
 
@@ -498,6 +506,10 @@ function bindAnimationModeDom() {
     if (!inside) closeTimelineSubpopovers();
   });
 
+  document.addEventListener('made3d:audio-peaks-ready', () => {
+    if (viewport.appMode === 'pose' && !animState.timelineCollapsed) drawTimelineCanvas();
+  });
+
   dom.animKfMenu?.addEventListener('contextmenu', (e) => e.preventDefault());
 
   if (dom.animTlResize && dom.animTimeline) {
@@ -639,13 +651,21 @@ function bindAnimationModeDom() {
           !animState.mediaBarHidden && getActiveMediaTrackKind() === kind && meta.selectedSegmentId === seg.id;
         animState.mediaBarHidden = false;
         setActiveMediaTrackKind(kind);
+        if (kind === 'video') setActiveVideoNode(node);
         if (kind === 'audio') setActiveAudioNode(node);
         if (kind === 'image') setActiveImageNode(node);
         meta.selectedSegmentId = seg.id;
+        const dragMode = part === 'trimStart' ? 'mediaTrimStart' : part === 'trimEnd' ? 'mediaTrimEnd' : 'mediaMove';
+        const mediaList = getTimelineMediaNodesByKind(kind);
+        if (part === 'trimStart' || part === 'trimEnd') {
+          setActiveMediaTrim({ kind, node, segId: seg.id, part });
+        } else {
+          setActiveMediaTrim(null);
+        }
         syncAnimationHeader();
         drawTimelineCanvas();
         tlDrag = {
-          mode: part === 'trimStart' ? 'mediaTrimStart' : part === 'trimEnd' ? 'mediaTrimEnd' : 'mediaMove',
+          mode: dragMode,
           mediaKind: kind,
           pointerId: e.pointerId,
           pointerType: e.pointerType,
@@ -655,6 +675,9 @@ function bindAnimationModeDom() {
           startX: x,
           startY: y,
           startScrollY: getMediaScrollY(),
+          startMediaRow: mediaList.indexOf(node),
+          beforeMediaOrder: captureMediaTrackOrder(kind),
+          reorderedMedia: false,
           origSegStart: seg.timelineStart,
           origSegEnd: getSegmentTimelineEnd(seg),
           prevTotalEnd: getMaxTimelineMediaEnd(),
@@ -805,18 +828,6 @@ function bindAnimationModeDom() {
         tlDrag.mode === 'mediaMove'
       ) {
         if (!tlDrag.moved) return;
-        // En movimiento vertical claro sobre varias pistas (audios/imágenes), desplazar la lista.
-        if (tlDrag.mode === 'mediaMove' && !tlDrag.axisLock) {
-          const sb = getMediaScrollbarGeometry();
-          if (sb && Math.abs(dy) > Math.abs(dx) * 1.25 && Math.abs(dy) > 10) {
-            tlDrag.axisLock = 'scrollY';
-            tlDrag.mode = 'mediaScroll';
-            tlDrag.startScrollY = tlDrag.startScrollY ?? getMediaScrollY();
-            if (setMediaScrollY(tlDrag.startScrollY - dy)) drawTimelineCanvas();
-            return;
-          }
-          tlDrag.axisLock = 'edit';
-        }
         const kind = tlDrag.mediaKind;
         const meta = getMediaMeta(kind, tlDrag.mediaNode);
         if (!meta) return;
@@ -835,6 +846,33 @@ function bindAnimationModeDom() {
               ? trimImageSegmentEnd(baseSegs, tlDrag.segId, nextEnd)
               : trimVideoSegmentEnd(baseSegs, tlDrag.segId, nextEnd, meta.duration || Infinity);
         } else {
+          // Arrastrar verticalmente mueve/reordena la pista (vídeo, audio o imagen) y hace auto-scroll al llegar al borde.
+          setActiveMediaDragNode(tlDrag.mediaNode);
+          const layout = getVideoTimelineLayout();
+          const rowsKey = kind === 'video' ? 'videoRows' : kind === 'image' ? 'imageRows' : 'audioRows';
+          const topKey = kind === 'video' ? 'videoTop' : kind === 'image' ? 'imageTop' : 'audioTop';
+          const rowHKey = kind === 'video' ? 'videoRowH' : kind === 'image' ? 'imageRowH' : 'audioRowH';
+          const rows = layout[rowsKey] || [];
+          if (rows.length > 1) {
+            const rowH = Math.max(24, layout[rowHKey] || 30);
+            const tlH = getTimelineCanvasMetrics().height || 140;
+            if (layout.mediaMaxScroll > 2) {
+              if (y > tlH - 18) setMediaScrollY(getMediaScrollY() + 10);
+              else if (y < RULER_H + 18) setMediaScrollY(getMediaScrollY() - 10);
+            }
+            const updatedLayout = getVideoTimelineLayout();
+            const updatedRows = updatedLayout[rowsKey] || rows;
+            const targetIdx = Math.max(
+              0,
+              Math.min(
+                updatedRows.length - 1,
+                Math.floor((y - updatedLayout[topKey]) / Math.max(1, rowH))
+              )
+            );
+            if (reorderMediaTrackNode(kind, tlDrag.mediaNode, targetIdx)) {
+              tlDrag.reorderedMedia = true;
+            }
+          }
           const nextStart = timeline.snap ? snapTimelineTime(tlDrag.origSegStart + dtSec) : tlDrag.origSegStart + dtSec;
           meta.segments = moveVideoSegment(baseSegs, tlDrag.segId, nextStart);
         }
@@ -885,6 +923,8 @@ function bindAnimationModeDom() {
       clearHoldTimer();
       const finished = tlDrag;
       tlDrag = null;
+      setActiveMediaTrim(null);
+      setActiveMediaDragNode(null);
 
       if (finished.holdTriggered) return;
 
@@ -925,17 +965,25 @@ function bindAnimationModeDom() {
           const afterSegs = cloneVideoSegments(meta.segments);
           const selId = meta.selectedSegmentId;
           const nextEnd = getMaxTimelineMediaEnd();
+          const beforeOrder = finished.beforeMediaOrder;
+          const afterOrder = finished.reorderedMedia ? captureMediaTrackOrder(kind) : null;
           const label =
             kind === 'audio'
-              ? (finished.mode === 'mediaMove' ? 'Mover tramo de audio' : 'Recortar audio')
+              ? (finished.reorderedMedia ? 'Reordenar pista de audio' : finished.mode === 'mediaMove' ? 'Mover tramo de audio' : 'Recortar audio')
               : kind === 'image'
-              ? (finished.mode === 'mediaMove' ? 'Mover tramo de imagen' : 'Duración de imagen')
-              : (finished.mode === 'mediaMove' ? 'Mover tramo de video' : 'Recortar video');
+              ? (finished.reorderedMedia ? 'Reordenar imagen' : finished.mode === 'mediaMove' ? 'Mover tramo de imagen' : 'Duración de imagen')
+              : (finished.reorderedMedia ? 'Reordenar pista de video' : finished.mode === 'mediaMove' ? 'Mover tramo de video' : 'Recortar video');
           history.push({
             type: 'mediaSegments',
             label,
-            undo: () => applyMediaSegmentsState(kind, finished.mediaNode, finished.beforeSegments, selId, finished.prevTotalEnd),
-            redo: () => applyMediaSegmentsState(kind, finished.mediaNode, afterSegs, selId, nextEnd),
+            undo: () => {
+              if (beforeOrder && afterOrder) restoreMediaTrackOrder(beforeOrder);
+              applyMediaSegmentsState(kind, finished.mediaNode, finished.beforeSegments, selId, finished.prevTotalEnd);
+            },
+            redo: () => {
+              if (beforeOrder && afterOrder) restoreMediaTrackOrder(afterOrder);
+              applyMediaSegmentsState(kind, finished.mediaNode, afterSegs, selId, nextEnd);
+            },
           });
           if (kind === 'video') {
             const vidEnd = Math.max(0.2, getVideoMediaTotalEnd(meta));
