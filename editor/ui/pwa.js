@@ -248,19 +248,6 @@ export function isFullscreenSupported(
   return true;
 }
 
-// DIAGNÓSTICO TEMPORAL (diag-5): registro de cada llamada a orientation.lock en window.top.__m3dLock.
-function m3dLockLog(entry) {
-  try {
-    const top = window.top || window;
-    const d = new Date();
-    const ts = `${String(d.getSeconds()).padStart(2, '0')}.${String(d.getMilliseconds()).padStart(3, '0')}`;
-    const list = top.__m3dLockList || (top.__m3dLockList = []);
-    top.__m3dLockCount = (top.__m3dLockCount || 0) + 1;
-    list.push(`${ts} ${entry}`);
-    if (list.length > 5) list.shift();
-  } catch (_) {}
-}
-
 // Evita llamadas simultáneas a orientation.lock: la segunda cancela a la primera (AbortError)
 // y en Android/HyperOS eso deja la app un instante en vertical.
 let _lockInFlight = null;
@@ -276,7 +263,6 @@ export async function tryLockNativeLandscape({ force = false, origin = '?' } = {
   // Solo para los disparadores automáticos que se solapan (fullscreenchange + mobileLandscape);
   // un toque del usuario sí lanza su propio bloqueo.
   if (_lockInFlight && (origin === 'fullscreenchange' || String(origin).startsWith('mobileLandscape'))) {
-    m3dLockLog(`${origin} join-inflight`);
     return _lockInFlight;
   }
   // Sin forzar, si ya estamos en horizontal y ya bloqueamos antes, no volver a bloquear.
@@ -284,7 +270,6 @@ export async function tryLockNativeLandscape({ force = false, origin = '?' } = {
     for (const w of candidates) {
       const type = w?.screen?.orientation?.type;
       if (typeof type === 'string' && type.startsWith('landscape')) {
-        m3dLockLog(`${origin} skip-already-${type}`);
         return true;
       }
     }
@@ -294,15 +279,11 @@ export async function tryLockNativeLandscape({ force = false, origin = '?' } = {
       const targetScreen = targetWin?.screen || (typeof screen !== 'undefined' ? screen : null);
       try {
         if (targetScreen?.orientation && typeof targetScreen.orientation.lock === 'function') {
-          const before = `${targetScreen.orientation.type}/${targetScreen.orientation.angle}`;
-          m3dLockLog(`${origin}${force ? '!' : ''} ${before} ..`);
           await targetScreen.orientation.lock('landscape');
-          m3dLockLog(`${origin} OK ${targetScreen.orientation.type}/${targetScreen.orientation.angle}`);
           _lockedOnce = true;
           return true;
         }
       } catch (err) {
-        m3dLockLog(`${origin} ERR ${err && err.name ? err.name : err}`);
         /* Not supported or requires fullscreen/standalone gesture */
       }
     }
@@ -325,7 +306,6 @@ export function tryUnlockNativeOrientation() {
     // El manifest base es "landscape": unlock() volvería a horizontal y el modo vertical no funcionaría.
     // lock('any') permite todas las orientaciones mientras se elige vertical.
     if (o && typeof o.lock === 'function') {
-      m3dLockLog(`unlock->any ${o.type}/${o.angle}`);
       try { if (typeof o.unlock === 'function') o.unlock(); } catch (_) {}
       Promise.resolve(o.lock('any')).catch(() => {});
       return true;
@@ -375,25 +355,16 @@ export async function requestImmersiveFullscreen({ force = false, lockOrientatio
     return _inFlightFullscreenPromise;
   }
   _inFlightFullscreenPromise = (async () => {
-    const _dbg = (m) => {
-      try { (window.top || window).__m3dFs = `${Date.now() % 100000} ${m}`; } catch (_) {}
-    };
-    _dbg('req');
     try {
       await targetEl.requestFullscreen({ navigationUI: 'hide' });
-      _dbg('ok1');
     } catch (e1) {
-      _dbg('err1 ' + (e1 && e1.name));
       try {
         await targetEl.requestFullscreen();
-        _dbg('ok2');
       } catch (e2) {
-        _dbg('err2 ' + (e2 && e2.name));
         return false;
       }
     }
     const active = Boolean(targetDoc?.fullscreenElement || isNativeDisplayFullscreen(targetWin));
-    _dbg('done active=' + active + ' fsEl=' + Boolean(targetDoc?.fullscreenElement));
     if (active) {
       _userExitedFullscreenThisSession = false;
       writeSessionFullscreenFlag(true);
@@ -706,32 +677,6 @@ function bindAndroidImmersiveFullscreen() {
       void requestImmersiveFullscreen();
     }, 150);
   };
-  // Con la barra fija la ventana mide menos que la pantalla: en cuanto el dedo se levanta
-  // (gesto válido para el navegador) se fuerza volver a ocultar la barra.
-  let _gateCount = 0;
-  const setGate = (m) => {
-    try { (window.top || window).__m3dGate = `${m} n${_gateCount}`; } catch (_) {}
-  };
-  const forceHideBarOnTouchEnd = (e) => {
-    _gateCount += 1;
-    const ev = (e && e.type) || '?';
-    if (_isIOS) return setGate(ev + ' ios');
-    if (document.visibilityState !== 'visible') return setGate(ev + ' hidden');
-    const pref = readDisplayModePreference();
-    if (pref !== 'fullscreen') return setGate(ev + ' pref=' + pref);
-    if (isFileImportOrPickerActive()) return setGate(ev + ' picker');
-    const activeWin = getShellHostWindow(window) || window;
-    if (isNativeDisplayFullscreen(activeWin)) return setGate(ev + ' nativeFs=true');
-    const now = Date.now();
-    if (now - _lastBarRestoreAt < 500) return setGate(ev + ' throttled');
-    _lastBarRestoreAt = now;
-    _userExitedFullscreenThisSession = false;
-    setGate(ev + ' CALL');
-    void requestImmersiveFullscreen({ force: true });
-  };
-  for (const n of ['touchstart', 'touchend', 'touchcancel', 'pointerup', 'pointercancel', 'click']) {
-    window.addEventListener(n, forceHideBarOnTouchEnd, { passive: true, capture: true });
-  }
   window.addEventListener('resize', restoreImmersiveIfBarStuck);
   window.visualViewport?.addEventListener?.('resize', restoreImmersiveIfBarStuck);
 

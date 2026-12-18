@@ -1,5 +1,4 @@
 import { isMobilePhoneDevice, getVisibleViewportSize } from '../../src/core/viewportCoords.js';
-import { installViewportDebug } from './debugViewport.js';
 import {
   getShellHostWindow,
   getShellHostDocument,
@@ -602,7 +601,6 @@ export function bindSafeAreaSync(onChange = null) {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return () => {};
   }
-  installViewportDebug();
 
   let settlingCssTimer = 0;
   const markSettling = () => {
