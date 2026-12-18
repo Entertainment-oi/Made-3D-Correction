@@ -342,7 +342,7 @@ export function syncSafeAreaInsets({
         }
         style.removeProperty(prop);
       }
-      for (const vpProp of ['--app-vw', '--app-vh']) {
+      for (const vpProp of ['--app-vw', '--app-vh', '--bar-peek-lift']) {
         if (typeof style.getPropertyValue === 'function' && style.getPropertyValue(vpProp)) {
           cleared = true;
         }
@@ -574,8 +574,9 @@ export function syncSafeAreaInsets({
   // (p. ej. 360 -> 323). Se mantiene el alto anterior mientras la barra está visible sin recalcular ni
   // mover la web: lo que excede por abajo (~37 px) simplemente queda recortado.
   let barAnchor = false;
+  let liveH = 0;
   if (bucket === 'landscape' && !nativeTyping && ih >= 100 && iw >= 100) {
-    const liveH = rawVpH >= 100 ? Math.min(ih, rawVpH) : ih;
+    liveH = rawVpH >= 100 ? Math.min(ih, rawVpH) : ih;
     const screenChanged =
       _stableLandscapeScrW > 0 &&
       _stableLandscapeScrH > 0 &&
@@ -625,6 +626,11 @@ export function syncSafeAreaInsets({
     _stableLandscapeScrH = 0;
   }
   classChanged = syncClassToggle(root?.classList, 'is-bar-peek', barAnchor) || classChanged;
+  const vvOffsetTop = Number(win?.visualViewport?.offsetTop || 0);
+  const barPeekLift =
+    !isShellChild && barAnchor && ih >= 100 && liveH >= 100
+      ? Math.max(0, Math.round(ih - liveH - vvOffsetTop))
+      : 0;
 
   let cssChanged = false;
   const style = root?.style;
@@ -658,6 +664,19 @@ export function syncSafeAreaInsets({
         style.setProperty?.('--app-vh', targetAppVh);
         cssChanged = true;
       }
+    }
+
+    const prevLift =
+      typeof style.getPropertyValue === 'function' ? style.getPropertyValue('--bar-peek-lift') : '';
+    if (barPeekLift > 0) {
+      const targetLift = `${barPeekLift}px`;
+      if (prevLift !== targetLift) {
+        style.setProperty?.('--bar-peek-lift', targetLift);
+        cssChanged = true;
+      }
+    } else if (prevLift) {
+      style.removeProperty?.('--bar-peek-lift');
+      cssChanged = true;
     }
   }
 

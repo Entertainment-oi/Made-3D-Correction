@@ -3311,5 +3311,183 @@ test('Landscape notification bar peek in normal browser holds 360px height acros
   }
 });
 
+test('visualViewport-only status-bar peek (innerHeight unchanged at 360, vv.height 323) sets --bar-peek-lift without double-lifting', async () => {
+  for (const [cssPath, selector] of [
+    ['styles/base.css', '.app-shell'],
+    ['pages/projects.css', '.hub-shell'],
+    ['pages/settings.css', '.settings-shell'],
+  ]) {
+    const css = readRoot(cssPath);
+    assert.match(
+      css,
+      new RegExp(
+        `html\\.is-bar-peek \\${selector},\\s*\\n?html\\.is-bar-peek\\.is-shell-host #m3d-shell-frame\\s*\\{[\\s\\S]*?transform:\\s*translateY\\(calc\\(-1 \\* var\\(--bar-peek-lift, 0px\\)\\)\\);`
+      ),
+      `${cssPath} must apply --bar-peek-lift translateY during is-bar-peek`
+    );
+  }
+
+  const env = installBrowserEnv({
+    innerWidth: 804,
+    innerHeight: 360,
+    initialStorage: {
+      made3d_mobile_landscape_90: '1',
+      made3d_display_mode_v1: 'fullscreen',
+    },
+  });
+  const props = new Map();
+  env.htmlEl.style = {
+    setProperty: (k, v) => props.set(k, v),
+    getPropertyValue: (k) => props.get(k) || '',
+    removeProperty: (k) => props.delete(k),
+  };
+  env.windowObj.screen = { width: 804, height: 360, availWidth: 804, availHeight: 360 };
+  env.windowObj.visualViewport = { width: 804, height: 360, scale: 1, offsetTop: 0, offsetLeft: 0 };
+  env.documentObj.fullscreenElement = env.htmlEl;
+
+  try {
+    const safeMod = await import(`../editor/ui/safeArea.js?vvlift=${Date.now()}`);
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '360px');
+    assert.equal(props.has('--bar-peek-lift'), false);
+
+    // Chrome resizes only visualViewport (360 -> 323) while keeping layout innerHeight=360 and fullscreen dropped
+    env.documentObj.fullscreenElement = null;
+    env.windowObj.visualViewport.height = 323;
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--app-vh'), '360px');
+    assert.equal(env.htmlEl.classList.contains('is-bar-peek'), true);
+    assert.equal(props.get('--bar-peek-lift'), '37px');
+
+    // If visualViewport is offset downward by 37px inside the layout viewport, lift clears cleanly
+    env.windowObj.visualViewport.offsetTop = 37;
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.has('--bar-peek-lift'), false);
+
+    // Restore back to 0 offsetTop -> lift returns; restore vv.height=360 -> lift & is-bar-peek clear
+    env.windowObj.visualViewport.offsetTop = 0;
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--bar-peek-lift'), '37px');
+
+    env.documentObj.fullscreenElement = env.htmlEl;
+    env.windowObj.visualViewport.height = 360;
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(env.htmlEl.classList.contains('is-bar-peek'), false);
+    assert.equal(props.has('--bar-peek-lift'), false);
+
+    // Non-phone cleanup clears --bar-peek-lift if set
+    env.documentObj.fullscreenElement = null;
+    env.windowObj.visualViewport.height = 323;
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.get('--bar-peek-lift'), '37px');
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: false });
+    assert.equal(props.has('--bar-peek-lift'), false);
+
+    // Shell child iframe leaves lifting to parent #m3d-shell-frame
+    env.windowObj.parent = { __MADE3D_SHELL_HOST__: true, document: { fullscreenElement: null } };
+    safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
+    assert.equal(props.has('--bar-peek-lift'), false);
+  } finally {
+    env.restore();
+  }
+});
+
+test('tryLockNativeLandscape serializes fullscreenchange/immersive-entered/autoRelock without AbortError and relocks immediately on portrait orientationchange', async () => {
+  const landscapeSrc = readRoot('editor/ui/mobileLandscape.js');
+  assert.match(
+    landscapeSrc,
+    /document\.addEventListener\('fullscreenchange',\s*onSync\)/,
+    'mobileLandscape.js must sync UI on fullscreenchange without firing competing lock calls'
+  );
+
+  const env = installBrowserEnv({
+    innerWidth: 804,
+    innerHeight: 360,
+    initialStorage: {
+      made3d_mobile_landscape_90: '1',
+      made3d_display_mode_v1: 'fullscreen',
+    },
+  });
+
+  let pendingResolve = null;
+  let abortErrors = 0;
+  let lockStartCount = 0;
+  let currentOrientationType = 'landscape-primary';
+  env.windowObj.screen = {
+    width: 804,
+    height: 360,
+    availWidth: 804,
+    availHeight: 360,
+    orientation: {
+      get type() {
+        return currentOrientationType;
+      },
+      lock: () => {
+        if (pendingResolve) {
+          abortErrors += 1;
+          return Promise.reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+        }
+        lockStartCount += 1;
+        return new Promise((resolve) => {
+          pendingResolve = () => {
+            pendingResolve = null;
+            resolve();
+          };
+        });
+      },
+      unlock: () => {},
+    },
+  };
+  env.documentObj.documentElement.requestFullscreen = async () => {
+    env.documentObj.fullscreenElement = env.documentObj.documentElement;
+    env.documentObj.dispatch('fullscreenchange');
+  };
+  env.documentObj.querySelectorAll = () => [];
+
+  try {
+    const pwaMod = await import(`../editor/ui/pwa.js?nolockabort=${Date.now()}`);
+    pwaMod.initPWA();
+
+    // Wait for initial boot lock to finish
+    if (pendingResolve) pendingResolve();
+    await new Promise((r) => setTimeout(r, 10));
+    const locksAfterBoot = lockStartCount;
+
+    // Exit fullscreen (status-bar peek drop)
+    env.documentObj.fullscreenElement = null;
+    env.windowObj.visualViewport = { width: 804, height: 323, scale: 1, offsetTop: 0, offsetLeft: 0 };
+    env.documentObj.dispatch('fullscreenchange');
+
+    // Re-enter fullscreen while orientation.type is still momentarily 'landscape-primary':
+    // fullscreenchange + immersive-entered + resume focus + autoRelock must serialize into ONE lock with 0 AbortErrors
+    const fsPromise = pwaMod.requestImmersiveFullscreen({ force: true });
+    env.windowObj.dispatch('focus');
+    const relockPromise = pwaMod.tryLockNativeLandscape({ force: true, origin: 'autoRelock' });
+    await Promise.resolve();
+    assert.equal(abortErrors, 0, 'Concurrent lock callers must serialize cleanly with zero AbortError');
+    assert.equal(lockStartCount, locksAfterBoot + 1, 'Re-entering fullscreen after exit must issue fresh lock even if type is temporarily landscape-primary');
+
+    // Finish active lock
+    if (pendingResolve) pendingResolve();
+    await fsPromise;
+    await relockPromise;
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(abortErrors, 0);
+
+    // If Android still notifies orientationchange to portrait-primary while innerWidth/innerHeight lag at 804x323,
+    // autoRelock must react immediately without waiting for resize
+    const beforePortraitCount = lockStartCount;
+    currentOrientationType = 'portrait-primary';
+    env.windowObj.dispatch('orientationchange');
+    await Promise.resolve();
+    assert.equal(lockStartCount, beforePortraitCount + 1, 'autoRelock must lock immediately on portrait orientationchange even before viewport dimensions resize');
+    if (pendingResolve) pendingResolve();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(abortErrors, 0);
+  } finally {
+    env.restore();
+  }
+});
+
 
 

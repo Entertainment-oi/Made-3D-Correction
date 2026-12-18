@@ -490,7 +490,7 @@ export function initNativeLandscapeGuard() {
       onResume();
     }
   });
-  document.addEventListener('fullscreenchange', onResume);
+  document.addEventListener('fullscreenchange', onSync);
   document.addEventListener('pointerup', onGestureLock, { capture: true, passive: true });
   document.addEventListener('click', onGestureLock, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => {

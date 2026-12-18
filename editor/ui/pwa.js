@@ -251,7 +251,20 @@ export function isFullscreenSupported(
 // Evita llamadas simultáneas a orientation.lock: la segunda cancela a la primera (AbortError)
 // y en Android/HyperOS eso deja la app un instante en vertical.
 let _lockInFlight = null;
+let _lockInFlightForced = false;
+let _lockInFlightOrigin = '';
+let _pendingForceRelock = false;
 let _lockedOnce = false;
+let _lockEpoch = 0;
+
+function resetNativeLockState() {
+  _lockEpoch += 1;
+  _lockInFlight = null;
+  _lockInFlightForced = false;
+  _lockInFlightOrigin = '';
+  _pendingForceRelock = false;
+  _lockedOnce = false;
+}
 
 export async function tryLockNativeLandscape({ force = false, origin = '?' } = {}) {
   if (typeof window === 'undefined') return false;
@@ -259,28 +272,47 @@ export async function tryLockNativeLandscape({ force = false, origin = '?' } = {
   if (!force && !isMobileLandscapeStored()) return false;
   const hostWin = getShellHostWindow(window);
   const candidates = hostWin && hostWin !== window ? [hostWin, window] : [window];
-  // Ya hay un bloqueo en curso: esperar a ese en vez de lanzar otro que lo cancele.
-  // Solo para los disparadores automáticos que se solapan (fullscreenchange + mobileLandscape);
-  // un toque del usuario sí lanza su propio bloqueo.
-  if (_lockInFlight && (origin === 'fullscreenchange' || String(origin).startsWith('mobileLandscape'))) {
-    return _lockInFlight;
-  }
-  // Sin forzar, si ya estamos en horizontal y ya bloqueamos antes, no volver a bloquear.
-  if (!force && _lockedOnce) {
+  const isLandscapeNow = () => {
     for (const w of candidates) {
       const type = w?.screen?.orientation?.type;
       if (typeof type === 'string' && type.startsWith('landscape')) {
         return true;
       }
     }
+    return false;
+  };
+  const supersedePreGestureInit = origin === 'gesture' && _lockInFlightOrigin === 'initPWA';
+  // Serializar llamadas del mismo ciclo: nunca lanzar otro orientation.lock mientras haya uno en curso,
+  // porque Chrome aborta la promesa activa con AbortError y suelta la orientación a vertical.
+  if (_lockInFlight && !supersedePreGestureInit) {
+    if (force && !_lockInFlightForced) {
+      _pendingForceRelock = true;
+    }
+    const inFlightOk = await _lockInFlight;
+    if (!force || !_pendingForceRelock) {
+      return inFlightOk;
+    }
+    if (_lockInFlight) {
+      return _lockInFlight;
+    }
   }
+  // Sin forzar, si ya estamos en horizontal y ya bloqueamos antes, no volver a bloquear.
+  if (!force && _lockedOnce && isLandscapeNow()) {
+    return true;
+  }
+  _pendingForceRelock = false;
+  _lockInFlightForced = Boolean(force);
+  _lockInFlightOrigin = String(origin || '?');
+  const epoch = _lockEpoch;
   const run = (async () => {
     for (const targetWin of candidates) {
       const targetScreen = targetWin?.screen || (typeof screen !== 'undefined' ? screen : null);
       try {
         if (targetScreen?.orientation && typeof targetScreen.orientation.lock === 'function') {
           await targetScreen.orientation.lock('landscape');
-          _lockedOnce = true;
+          if (_lockEpoch === epoch) {
+            _lockedOnce = true;
+          }
           return true;
         }
       } catch (err) {
@@ -293,12 +325,17 @@ export async function tryLockNativeLandscape({ force = false, origin = '?' } = {
   try {
     return await run;
   } finally {
-    if (_lockInFlight === run) _lockInFlight = null;
+    if (_lockInFlight === run) {
+      _lockInFlight = null;
+      _lockInFlightForced = false;
+      _lockInFlightOrigin = '';
+    }
   }
 }
 
 export function tryUnlockNativeOrientation() {
   if (typeof window === 'undefined') return false;
+  resetNativeLockState();
   const targetWin = getShellHostWindow(window) || window;
   const targetScreen = targetWin?.screen || (typeof screen !== 'undefined' ? screen : null);
   try {
@@ -355,6 +392,9 @@ export async function requestImmersiveFullscreen({ force = false, lockOrientatio
     return _inFlightFullscreenPromise;
   }
   _inFlightFullscreenPromise = (async () => {
+    if (lockOrientation && !detectIOS() && isMobileLandscapeStored()) {
+      _lockedOnce = false;
+    }
     try {
       await targetEl.requestFullscreen({ navigationUI: 'hide' });
     } catch (e1) {
@@ -381,6 +421,7 @@ export async function requestImmersiveFullscreen({ force = false, lockOrientatio
 
 export async function exitImmersiveFullscreen() {
   if (typeof document === 'undefined') return false;
+  resetNativeLockState();
   const targetWin =
     getShellHostWindow(typeof window !== 'undefined' ? window : null) ||
     (typeof window !== 'undefined' ? window : null);
@@ -507,6 +548,7 @@ function bindAndroidImmersiveFullscreen() {
 
   // Solo al ocultarse de verdad (segundo plano): recordar si estaba en horizontal / pantalla completa.
   const rememberStateBeforeBackground = () => {
+    resetNativeLockState();
     try {
       const activeDoc = getShellHostDocument(window) || document;
       const activeWin = getShellHostWindow(window) || window;
@@ -546,10 +588,11 @@ function bindAndroidImmersiveFullscreen() {
         writeSessionFullscreenFlag(true);
       }
       if (!_isIOS && !_suppressNextFullscreenLock && !_keepPortraitAfterFsToggle && isMobileLandscapeStored()) {
-        void tryLockNativeLandscape({ origin: 'fullscreenchange' });
+        void tryLockNativeLandscape({ force: true, origin: 'fullscreenchange' });
       }
       dispatchViewportRecover({ restoreFullscreen: false, reason: 'fullscreen-enter' });
     } else if (!_programmaticFullscreenExit && !isFileImportOrPickerActive()) {
+      resetNativeLockState();
       if (isBrowserDownloadActive()) {
         if (readDisplayModePreference() === 'fullscreen') {
           _userExitedFullscreenThisSession = false;
@@ -604,8 +647,14 @@ function bindAndroidImmersiveFullscreen() {
         for (const delay of [0, 250, 800, 1800]) {
           setTimeout(() => {
             if (document.visibilityState !== 'visible') return;
-            const vp = getVisibleViewportSize(getShellHostWindow(window) || window, getShellHostDocument(window) || document);
-            if (!vp.width || !vp.height || vp.isPortrait) void tryLockNativeLandscape({ force: true, origin: 'resume-retry' });
+            const activeDoc = getShellHostDocument(window) || document;
+            const activeWin = getShellHostWindow(window) || window;
+            const oriType = activeWin?.screen?.orientation?.type || window?.screen?.orientation?.type || '';
+            if (typeof oriType === 'string' && oriType.startsWith('landscape') && (_lockedOnce || _lockInFlight)) return;
+            const vp = getVisibleViewportSize(activeWin, activeDoc);
+            if (!vp.width || !vp.height || vp.isPortrait || (typeof oriType === 'string' && oriType.startsWith('portrait'))) {
+              void tryLockNativeLandscape({ force: true, origin: 'resume-retry' });
+            }
           }, delay);
         }
       }
@@ -659,8 +708,15 @@ function bindAndroidImmersiveFullscreen() {
     if (!isMobileLandscapeStored() && !_resumeRestore.wasLandscape) return;
     const activeDoc = getShellHostDocument(window) || document;
     const activeWin = getShellHostWindow(window) || window;
+    const oriType = activeWin?.screen?.orientation?.type || window?.screen?.orientation?.type || '';
+    const oriPortrait = typeof oriType === 'string' && oriType.startsWith('portrait');
+    const oriLandscape = typeof oriType === 'string' && oriType.startsWith('landscape');
+    if (oriPortrait) {
+      _lockedOnce = false;
+    }
+    if (oriLandscape && (_lockedOnce || _lockInFlight)) return;
     const vp = getVisibleViewportSize(activeWin, activeDoc);
-    if (vp.width > 0 && vp.height > 0 && !vp.isPortrait) return;
+    if (!oriPortrait && vp.width > 0 && vp.height > 0 && !vp.isPortrait) return;
     const now = Date.now();
     if (now - _lastAutoRelockAt < 350) return;
     _lastAutoRelockAt = now;

@@ -270,6 +270,7 @@ html.is-bar-peek.is-shell-host #m3d-shell-frame {
   bottom: 0;
   height: var(--app-vh);
   max-height: none;
+  transform: translateY(calc(-1 * var(--bar-peek-lift, 0px)));
 }
 
 html:not([data-theme-preset]) .hub-shell {
