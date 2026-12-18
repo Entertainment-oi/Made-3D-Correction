@@ -23,10 +23,25 @@ function getIconMimeType(filename) {
 }
 
 export default defineConfig(() => {
+  // Identificador único de este build: la página lo compara con version.json para detectar versiones nuevas.
+  const buildId = Date.now().toString(36);
   return {
     base: './',
     publicDir: false,
+    define: {
+      __MADE3D_BUILD_ID__: JSON.stringify(buildId),
+    },
     plugins: [
+      {
+        name: 'made3d-build-version',
+        generateBundle() {
+          this.emitFile({
+            type: 'asset',
+            fileName: 'version.json',
+            source: JSON.stringify({ id: buildId, builtAt: new Date().toISOString() }),
+          });
+        },
+      },
       {
         name: 'made3d-public-icons',
         configureServer(server) {
@@ -195,6 +210,11 @@ export default defineConfig(() => {
           ],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
+            {
+              // version.json siempre desde la red: sirve para detectar versiones nuevas.
+              urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('/version.json'),
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: ({ request, sameOrigin }) =>
                 sameOrigin && request.mode === 'navigate',

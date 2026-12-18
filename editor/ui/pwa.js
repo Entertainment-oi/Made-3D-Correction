@@ -285,6 +285,12 @@ export async function tryLockNativeLandscape({ force = false, origin = '?' } = {
     }
     return false;
   };
+  // Si index.html/studio.html ya lanzó un bloqueo temprano, esperarlo: dos lock() seguidos se cancelan entre sí.
+  try {
+    if (window.__made3dEarlyLock && typeof window.__made3dEarlyLock.then === 'function') {
+      await window.__made3dEarlyLock;
+    }
+  } catch (_) {}
   const supersedePreGestureInit = origin === 'gesture' && _lockInFlightOrigin === 'initPWA';
   // Serializar llamadas del mismo ciclo: nunca lanzar otro orientation.lock mientras haya uno en curso,
   // porque Chrome aborta la promesa activa con AbortError y suelta la orientación a vertical.
@@ -1109,6 +1115,122 @@ export function initPWA({ onInstalled } = {}) {
       );
     };
 
+    // ───── Control de versión por build (no depende de que el service worker recargue la página) ─────
+    const BUILD_STATE_KEY = 'made3d_build_heal_v1';
+    const localBuildId = typeof __MADE3D_BUILD_ID__ !== 'undefined' ? String(__MADE3D_BUILD_ID__) : '';
+    let updateToastShown = false;
+
+    const readRemoteBuildId = async () => {
+      if (!localBuildId || navigator.onLine === false) return '';
+      try {
+        const base = resolveServiceWorkerTarget().scope;
+        const res = await fetch(new URL('version.json', base).href + '?t=' + Date.now(), {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        if (!res.ok) return '';
+        const data = await res.json();
+        return data && data.id ? String(data.id) : '';
+      } catch (_) {
+        return '';
+      }
+    };
+
+    // Paso 1: pedir el service worker nuevo y recargar. Paso 2 (si sigue igual): borrar cachés y service workers.
+    const applyNewBuild = async (remoteId, registration) => {
+      let state = null;
+      try {
+        state = JSON.parse(window.sessionStorage?.getItem(BUILD_STATE_KEY) || 'null');
+      } catch (_) {}
+      const sameAttempt = state && state.id === remoteId && Date.now() - Number(state.ts || 0) < 10 * 60 * 1000;
+      const step = sameAttempt ? Number(state.step || 0) + 1 : 1;
+      if (step > 2) return 'exhausted';
+      try {
+        window.sessionStorage?.setItem(BUILD_STATE_KEY, JSON.stringify({ id: remoteId, step, ts: Date.now() }));
+      } catch (_) {}
+      if (step === 1) {
+        try {
+          await Promise.race([registration?.update?.(), new Promise((r) => setTimeout(r, 4000))]);
+        } catch (_) {}
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 3000);
+          navigator.serviceWorker.addEventListener?.(
+            'controllerchange',
+            () => {
+              clearTimeout(timer);
+              resolve();
+            },
+            { once: true }
+          );
+        });
+      } else {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        } catch (_) {}
+        try {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        } catch (_) {}
+      }
+      window.location.reload();
+      return 'reloading';
+    };
+
+    const showUpdateToast = (remoteId, registration) => {
+      if (updateToastShown || typeof document === 'undefined' || !document.body) return;
+      updateToastShown = true;
+      const en = /^en/i.test(String(document.documentElement?.lang || ''));
+      const box = document.createElement('div');
+      box.setAttribute('role', 'status');
+      box.style.cssText =
+        'position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;background:#1a1c23;color:#fff;border:1px solid rgba(255,255,255,.18);font:600 13px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:92vw';
+      const label = document.createElement('span');
+      label.textContent = en ? 'A new version of Made3D is available' : 'Hay una versión nueva de Made3D';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = en ? 'Update' : 'Actualizar';
+      btn.style.cssText =
+        'padding:6px 12px;border-radius:8px;border:0;background:#f59e0b;color:#111215;font:700 13px system-ui,sans-serif;cursor:pointer';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.textContent = '✕';
+      close.setAttribute('aria-label', en ? 'Close' : 'Cerrar');
+      close.style.cssText = 'border:0;background:transparent;color:#fff;font-size:14px;cursor:pointer;padding:4px';
+      btn.addEventListener('click', () => {
+        btn.disabled = true;
+        btn.textContent = en ? 'Updating…' : 'Actualizando…';
+        void applyNewBuild(remoteId, registration).then((r) => {
+          if (r !== 'reloading') box.remove();
+        });
+      });
+      close.addEventListener('click', () => box.remove());
+      box.append(label, btn, close);
+      document.body.appendChild(box);
+    };
+
+    const checkForNewBuild = async (registration, { autoApply = false } = {}) => {
+      try {
+        if (!localBuildId) return;
+        const remoteId = await readRemoteBuildId();
+        if (!remoteId || remoteId === localBuildId) return;
+        safeUpdate(registration);
+        // Solo se recarga sola justo al abrir la app (antes de tocar nada y fuera del estudio).
+        const canAuto =
+          autoApply &&
+          !_hasUserInteracted &&
+          !isStudioRuntimePage() &&
+          !isFileImportOrPickerActive() &&
+          !window.__made3dNavigating &&
+          document.visibilityState === 'visible';
+        if (canAuto) {
+          const r = await applyNewBuild(remoteId, registration);
+          if (r === 'reloading' || r === 'exhausted') return;
+        }
+        showUpdateToast(remoteId, registration);
+      } catch (_) {}
+    };
+
     const { scriptUrl, scope } = resolveServiceWorkerTarget();
 
     cleanupConflictingRegistrations()
@@ -1134,15 +1256,27 @@ export function initPWA({ onInstalled } = {}) {
                 }
               });
             });
+            safeUpdate(registration);
+            const launchCheckTimer = setTimeout(() => {
+              void checkForNewBuild(registration, { autoApply: true });
+            }, 1200);
+            launchCheckTimer?.unref?.();
+            document.addEventListener?.('visibilitychange', () => {
+              if (document.visibilityState !== 'visible') return;
+              safeUpdate(registration);
+              void checkForNewBuild(registration);
+            });
             const initialUpdateTimer = setTimeout(() => {
               safeUpdate(registration);
             }, 6000);
             initialUpdateTimer?.unref?.();
             window.addEventListener('online', () => {
               safeUpdate(activeRegistration || registration);
+              void checkForNewBuild(activeRegistration || registration);
             });
             const periodicUpdateTimer = setInterval(() => {
               safeUpdate(registration);
+              void checkForNewBuild(registration);
             }, 60 * 60 * 1000);
             periodicUpdateTimer?.unref?.();
           })

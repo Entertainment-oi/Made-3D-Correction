@@ -197,6 +197,14 @@ jobs:
               } else {
                 next = next.replace(/>$/, `\n            android:configChanges="${cfgChanges}">`);
               }
+              const wantOrient = { landscape: "landscape", portrait: "portrait" }[String(twaManifest.orientation || "").toLowerCase()];
+              if (wantOrient) {
+                if (/android:screenOrientation\s*=/.test(next)) {
+                  next = next.replace(/android:screenOrientation\s*=\s*([\"\x27])[^\"\x27]*\1/, `android:screenOrientation="${wantOrient}"`);
+                } else {
+                  next = next.replace(/>$/, `\n            android:screenOrientation="${wantOrient}">`);
+                }
+              }
               return next;
             };
             let patched = false;
