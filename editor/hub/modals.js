@@ -276,10 +276,19 @@ export async function handleConfirmDelete() {
   state.busy = true;
   try {
     const target = state.projects.find((p) => p.id === state.targetProjectId);
-    await deleteProject(state.targetProjectId);
+    let deviceFail = null;
+    await deleteProject(state.targetProjectId, {
+      onDeviceResult: (res) => {
+        if (res && !res.ok && !res.skipped) deviceFail = res.error || 'error desconocido';
+      },
+    });
     closeAllModals();
     await refreshProjects();
-    showToast(target ? `Eliminado "${target.name}"` : 'Proyecto eliminado');
+    if (deviceFail) {
+      showToast(`Se quitó de Made, pero no se pudo borrar el archivo de tu carpeta: ${deviceFail}`, true);
+    } else {
+      showToast(target ? `Eliminado "${target.name}"` : 'Proyecto eliminado');
+    }
   } catch (err) {
     showToast(`No se pudo eliminar: ${err?.message || err}`, true);
   } finally {

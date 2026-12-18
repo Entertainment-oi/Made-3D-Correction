@@ -1,5 +1,6 @@
 import { ensureJsonSerializableSceneData } from './project/serializer/buffers.js';
 import { markBrowserDownloadActive } from './ui/pwa.js';
+import { openSyncProgress } from './ui/syncProgress.js';
 
 export const STORAGE_PREFS_KEY = 'made3d_storage_mode_v1';
 export const REQUIRED_STORAGE_FOLDERS = Object.freeze([
@@ -749,7 +750,7 @@ export async function writeFileInSubfolder(rootHandle, subfolderName, filename, 
   return { subfolder: subfolderName, filename: targetName };
 }
 
-export async function removeProjectFilesById(rootHandle, projectId) {
+export async function removeProjectFilesById(rootHandle, projectId, report = null) {
   const safeId = sanitizeStorageId(projectId);
   if (!rootHandle || !safeId) return 0;
   let removed = 0;
@@ -771,13 +772,22 @@ export async function removeProjectFilesById(rootHandle, projectId) {
       }
     }
     for (const name of matches) {
-      if (typeof dir.removeEntry === 'function') {
+      if (typeof dir.removeEntry !== 'function') continue;
+      try {
         await dir.removeEntry(name);
         removed++;
+      } catch (err) {
+        if (report) {
+          report.failed = (report.failed || 0) + 1;
+          report.error = err?.message || String(err);
+        }
       }
     }
-  } catch (_) {
-    /* dir missing or removeEntry unsupported */
+  } catch (err) {
+    if (report && err?.name !== 'NotFoundError') {
+      report.failed = (report.failed || 0) + 1;
+      report.error = err?.message || String(err);
+    }
   }
   return removed;
 }
@@ -848,7 +858,11 @@ export async function removeProjectFromDeviceFolder(projectId, options = {}) {
   try {
     const handle = await resolveWritableFolderHandle(options);
     if (!handle) return { ok: false, skipped: true };
-    const removed = await removeProjectFilesById(handle, projectId);
+    const report = {};
+    const removed = await removeProjectFilesById(handle, projectId, report);
+    if (report.failed) {
+      return { ok: false, removed, error: report.error || 'No se pudo borrar el archivo.' };
+    }
     return { ok: true, removed };
   } catch (err) {
     return { ok: false, error: err?.message || String(err) };
@@ -1089,9 +1103,20 @@ export async function saveOrDownloadBlob(
   };
 }
 
-export async function readProjectsFromDeviceFolder(rootHandle) {
+function projectIdFromStorageFilename(name) {
+  const m = /__([A-Za-z0-9_-]+)\.made3d$/i.exec(String(name || ''));
+  return m ? m[1] : '';
+}
+
+/**
+ * Lee los proyectos de proyectos/. Para no leer archivos pesados dos veces:
+ * - skipIds: ids (ya sanitizados) que ya existen en el navegador; se saltan sin abrir el archivo.
+ * - report.presentIds: se rellena con los ids de todos los .made3d que hay en la carpeta.
+ */
+export async function readProjectsFromDeviceFolder(rootHandle, { skipIds = null, report = null, onProgress = null } = {}) {
   if (!rootHandle) return [];
   const imported = [];
+  const presentIds = new Set();
   try {
     const dir = await rootHandle.getDirectoryHandle('proyectos', { create: false });
     const entries = [];
@@ -1104,24 +1129,40 @@ export async function readProjectsFromDeviceFolder(rootHandle) {
         entries.push(entry);
       }
     }
-    for (const entry of entries) {
-      if (!entry || entry.kind !== 'file') continue;
-      if (!String(entry.name || '').toLowerCase().endsWith('.made3d')) continue;
+    const files = entries.filter(
+      (entry) => entry && entry.kind === 'file' && String(entry.name || '').toLowerCase().endsWith('.made3d')
+    );
+    const toRead = [];
+    for (const entry of files) {
+      const fid = projectIdFromStorageFilename(entry.name);
+      if (fid) presentIds.add(fid);
+      if (fid && skipIds && skipIds.has(fid)) continue;
+      toRead.push(entry);
+    }
+    let done = 0;
+    for (const entry of toRead) {
+      await onProgress?.({ done, total: toRead.length, name: entry.name });
       try {
         const file = await entry.getFile();
         const text = await file.text();
         const parsed = JSON.parse(text);
-        if (parsed?.format !== 'made3d-project' || !parsed?.project) continue;
-        const p = parsed.project;
-        if (!p.id && !p.name) continue;
-        imported.push(p);
+        if (parsed?.format === 'made3d-project' && parsed?.project) {
+          const p = parsed.project;
+          if (p.id || p.name) {
+            imported.push(p);
+            if (p.id) presentIds.add(sanitizeStorageId(p.id));
+          }
+        }
       } catch (_) {
         /* ignore malformed project file */
       }
+      done++;
     }
+    await onProgress?.({ done, total: toRead.length, name: '' });
   } catch (_) {
     /* folder absent */
   }
+  if (report) report.presentIds = presentIds;
   return imported;
 }
 
@@ -1161,6 +1202,8 @@ export async function readMyThingsFromDeviceFolder(rootHandle) {
   return imported;
 }
 
+const SYNC_STEPS = 6;
+
 export async function syncAllExistingToDeviceFolder({
   rootHandle = null,
   requestPermission = false,
@@ -1173,7 +1216,54 @@ export async function syncAllExistingToDeviceFolder({
   importMyThingFn = null,
   profilesByMode = null,
   readLayoutProfilesFn = null,
+  onProgress = null,
+  showProgress = true,
 } = {}) {
+  const overlay = showProgress ? openSyncProgress() : null;
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const report = async (step, label, done = null, total = null) => {
+    const info = { step, steps: SYNC_STEPS, label, done, total };
+    overlay?.update(info);
+    try {
+      onProgress?.(info);
+    } catch (_) {}
+    await tick();
+  };
+  try {
+    return await runSyncAllExisting({
+      rootHandle,
+      requestPermission,
+      storage,
+      projects,
+      listProjectsFn,
+      importProjectFn,
+      myThings,
+      listMyThingsFn,
+      importMyThingFn,
+      profilesByMode,
+      readLayoutProfilesFn,
+      report,
+    });
+  } finally {
+    overlay?.close();
+  }
+}
+
+async function runSyncAllExisting({
+  rootHandle,
+  requestPermission,
+  storage,
+  projects,
+  listProjectsFn,
+  importProjectFn,
+  myThings,
+  listMyThingsFn,
+  importMyThingFn,
+  profilesByMode,
+  readLayoutProfilesFn,
+  report,
+}) {
+  await report(1, 'Comprobando la carpeta…');
   const handle = rootHandle || (await getSavedDirectoryHandle());
   if (!handle) {
     return { ok: false, error: 'No hay ninguna carpeta seleccionada.' };
@@ -1185,21 +1275,32 @@ export async function syncAllExistingToDeviceFolder({
 
   const inspected = await inspectAndEnsureSubfolders(handle, { createMissing: true, storage });
 
-  // 1. Leer proyectos existentes del dispositivo que falten en el navegador
+  // 1. Leer proyectos de la carpeta que falten en el navegador (los que ya existen no se abren)
   let currentProjects = Array.isArray(projects)
     ? [...projects]
     : typeof listProjectsFn === 'function'
       ? await listProjectsFn()
       : [];
 
+  const folderReport = {};
   if (typeof importProjectFn === 'function') {
-    const folderProjects = await readProjectsFromDeviceFolder(handle);
+    await report(2, 'Buscando proyectos en la carpeta…');
+    const localIds = new Set(currentProjects.map((p) => sanitizeStorageId(p?.id)).filter(Boolean));
+    const folderProjects = await readProjectsFromDeviceFolder(handle, {
+      skipIds: localIds,
+      report: folderReport,
+      onProgress: ({ done, total, name }) =>
+        report(2, name ? `Leyendo proyecto: ${name}` : 'Proyectos de la carpeta leídos', done, total),
+    });
     const byId = new Map(currentProjects.map((p) => [p.id, p]));
     let importedCount = 0;
+    let i = 0;
     for (const fp of folderProjects) {
+      i++;
       if (!fp.id) continue;
       const localMatch = byId.get(fp.id);
       if (!localMatch) {
+        await report(3, `Importando "${fp.name || 'proyecto'}" al navegador…`, i, folderProjects.length);
         const saved = await importProjectFn(fp);
         if (saved) {
           byId.set(saved.id, saved);
@@ -1211,26 +1312,38 @@ export async function syncAllExistingToDeviceFolder({
       currentProjects = Array.from(byId.values());
     }
   }
+  const presentIds = folderReport.presentIds || new Set();
 
-  // 2. Guardar todos los proyectos actuales en proyectos/
+  // 2. Guardar en proyectos/ solo los que todavía no están en la carpeta
   let writtenProjects = 0;
+  let skippedProjects = 0;
+  let pIdx = 0;
   for (const proj of currentProjects) {
+    pIdx++;
+    if (presentIds.has(sanitizeStorageId(proj?.id))) {
+      skippedProjects++;
+      continue;
+    }
+    await report(4, `Guardando "${proj?.name || 'proyecto'}" en la carpeta…`, pIdx, currentProjects.length);
     const res = await syncProjectToDeviceFolder(proj, {
       rootHandle: handle,
       storage,
     });
     if (res.ok) writtenProjects++;
   }
+  await report(4, 'Proyectos al día', currentProjects.length, currentProjects.length);
 
   // 3. Leer elementos de Mis cosas existentes del dispositivo que falten en el navegador
+  await report(5, 'Sincronizando "Mis cosas"…');
   let currentMyThings = Array.isArray(myThings)
     ? [...myThings]
     : typeof listMyThingsFn === 'function'
       ? await listMyThingsFn()
       : [];
 
+  const folderThings = await readMyThingsFromDeviceFolder(handle);
+  const folderThingsById = new Map(folderThings.map((t) => [t.id, t]));
   if (typeof importMyThingFn === 'function') {
-    const folderThings = await readMyThingsFromDeviceFolder(handle);
     const byId = new Map(currentMyThings.map((item) => [item.id, item]));
     let importedThingsCount = 0;
     for (const ft of folderThings) {
@@ -1249,9 +1362,14 @@ export async function syncAllExistingToDeviceFolder({
     }
   }
 
-  // 4. Guardar todos los elementos de Mis cosas en Mis cosas/
+  // 4. Guardar en Mis cosas/ los que no están o cambiaron
   let writtenMyThings = 0;
   for (const item of currentMyThings) {
+    const inFolder = folderThingsById.get(item.id);
+    if (inFolder && (Number(inFolder.updatedAt) || 0) === (Number(item.updatedAt) || 0)) {
+      writtenMyThings++;
+      continue;
+    }
     const res = await syncMyThingToDeviceFolder(item, {
       rootHandle: handle,
       storage,
@@ -1260,6 +1378,7 @@ export async function syncAllExistingToDeviceFolder({
   }
 
   // 5. Guardar perfiles de controles horizontal y vertical en controles/
+  await report(6, 'Guardando controles…');
   let writtenControls = 0;
   for (const mode of ['horizontal', 'vertical']) {
     const store = profilesByMode?.[mode] || (readLayoutProfilesFn ? readLayoutProfilesFn(mode, storage) : null);
@@ -1292,7 +1411,8 @@ export async function syncAllExistingToDeviceFolder({
     ok: inspected.ok,
     prefs,
     ...inspected,
-    writtenProjects,
+    writtenProjects: writtenProjects + skippedProjects,
+    skippedProjects,
     writtenMyThings,
     writtenControls,
   };

@@ -376,7 +376,7 @@ export async function duplicateProject(id) {
   });
 }
 
-export async function deleteProject(id) {
+export async function deleteProject(id, { onDeviceResult = null } = {}) {
   if (!id) return false;
   const deleted = await runIdbTransaction(
     'readwrite',
@@ -393,7 +393,18 @@ export async function deleteProject(id) {
     }
   );
   if (deleted) {
-    void removeProjectFromDeviceFolder(id);
+    const pending = removeProjectFromDeviceFolder(id);
+    if (typeof onDeviceResult === 'function') {
+      const res = await Promise.race([
+        pending,
+        new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: 'tiempo agotado' }), 8000)),
+      ]).catch((err) => ({ ok: false, error: err?.message || String(err) }));
+      try {
+        onDeviceResult(res);
+      } catch (_) {}
+    } else {
+      void pending;
+    }
   }
   return deleted;
 }
