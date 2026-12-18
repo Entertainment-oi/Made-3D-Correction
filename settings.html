@@ -1402,6 +1402,18 @@
                     Copiar usuario
                   </button>
                 </div>
+
+                <!-- Solo visible dentro de la app Android nativa (la web normal siempre está al día) -->
+                <div id="info-update-banner" class="info-creator-banner" hidden>
+                  <div class="info-creator-meta">
+                    <span class="info-creator-label" data-i18n="info.update.label">Actualizaciones</span>
+                    <strong id="info-update-status" class="info-creator-handle" data-i18n="info.update.idle">Versión guardada en el teléfono</strong>
+                    <span id="info-update-id" class="info-creator-repo"></span>
+                  </div>
+                  <button type="button" id="btn-info-check-update" class="hub-btn is-sm" data-i18n="info.update.check">
+                    Buscar actualizaciones
+                  </button>
+                </div>
               </div>
             </article>
 

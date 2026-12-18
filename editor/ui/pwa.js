@@ -270,10 +270,37 @@ function resetNativeLockState() {
   _lockedOnce = false;
 }
 
+// ───── Puente nativo (APK propio con WebView): window.Made3DNative ─────
+function getNativeOrientationBridge() {
+  try {
+    const bridge = typeof window !== 'undefined' ? window.Made3DNative : null;
+    return bridge && typeof bridge.setOrientation === 'function' ? bridge : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export function isNativeApp() {
+  return Boolean(getNativeOrientationBridge());
+}
+
+function nativeSetOrientation(mode) {
+  const bridge = getNativeOrientationBridge();
+  if (!bridge) return false;
+  try {
+    bridge.setOrientation(mode);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 export async function tryLockNativeLandscape({ force = false, origin = '?' } = {}) {
   if (typeof window === 'undefined') return false;
   if (detectIOS()) return false;
   if (!force && !isMobileLandscapeStored()) return false;
+  // APK nativo: en un WebView screen.orientation.lock() no existe; la orientación la fija la Activity.
+  if (nativeSetOrientation('landscape')) return true;
   const hostWin = getShellHostWindow(window);
   const candidates = hostWin && hostWin !== window ? [hostWin, window] : [window];
   const isLandscapeNow = () => {
@@ -346,6 +373,8 @@ export async function tryLockNativeLandscape({ force = false, origin = '?' } = {
 export function tryUnlockNativeOrientation() {
   if (typeof window === 'undefined') return false;
   resetNativeLockState();
+  // APK nativo: 'auto' equivale al lock('any') de la web (modo vertical: se permite cualquier orientación).
+  if (nativeSetOrientation('auto')) return true;
   const targetWin = getShellHostWindow(window) || window;
   const targetScreen = targetWin?.screen || (typeof screen !== 'undefined' ? screen : null);
   try {
@@ -1054,7 +1083,8 @@ export function initPWA({ onInstalled } = {}) {
     return isShellChildWindow(window);
   })();
 
-  if ('serviceWorker' in navigator && !isPreloadOrShellChild) {
+  // En el APK nativo las actualizaciones y el modo sin conexión los gestiona la app (sin service worker).
+  if ('serviceWorker' in navigator && !isPreloadOrShellChild && !isNativeApp()) {
     const hadController = Boolean(navigator.serviceWorker.controller);
     let reloadedForController = false;
     let activeRegistration = null;

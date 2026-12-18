@@ -1,5 +1,6 @@
 import { VERSION } from '../../made3d.module.js';
 import { showToast } from './state.js';
+import { tSettings } from '../ui/languagePreferences.js';
 
 export function initInfoSection() {
   const versionText = `v${VERSION || '0.2.0'} Beta`;
@@ -32,6 +33,59 @@ export function initInfoSection() {
       showToast(`Usuario "${creator}" copiado.`);
     } catch (_) {
       showToast('No se pudo copiar automáticamente: Entertainment-oi', true);
+    }
+  });
+
+  initNativeUpdateButton();
+}
+
+/**
+ * Botón "Buscar actualizaciones": solo existe dentro de la app Android nativa
+ * (window.Made3DNative). La comprobación y el diálogo "¿Actualizar?" son 100 % nativos;
+ * la app responde llamando a window.__made3dUpdateState(estado).
+ */
+function initNativeUpdateButton() {
+  const N = window.Made3DNative;
+  const banner = document.getElementById('info-update-banner');
+  const btn = document.getElementById('btn-info-check-update');
+  const statusEl = document.getElementById('info-update-status');
+  const idEl = document.getElementById('info-update-id');
+  if (!banner || !btn || !statusEl || !N || typeof N.checkForUpdates !== 'function') return;
+
+  banner.hidden = false;
+
+  const setStatus = (key) => {
+    statusEl.removeAttribute('data-i18n');
+    statusEl.textContent = tSettings(key);
+  };
+
+  try {
+    const id = typeof N.getWebVersion === 'function' ? N.getWebVersion() : '';
+    if (id && idEl) idEl.textContent = tSettings('info.update.id').replace('{id}', id);
+  } catch (_) {}
+
+  const STATE_KEYS = {
+    checking: 'info.update.checking',
+    uptodate: 'info.update.uptodate',
+    available: 'info.update.available',
+    offline: 'info.update.offline',
+    busy: 'info.update.busy',
+    updating: 'info.update.updating',
+    idle: 'info.update.idle',
+  };
+
+  window.__made3dUpdateState = (state) => {
+    const key = STATE_KEYS[state] || STATE_KEYS.idle;
+    setStatus(key);
+    btn.disabled = state === 'checking' || state === 'updating';
+  };
+
+  btn.addEventListener('click', () => {
+    window.__made3dUpdateState('checking');
+    try {
+      N.checkForUpdates();
+    } catch (_) {
+      window.__made3dUpdateState('offline');
     }
   });
 }

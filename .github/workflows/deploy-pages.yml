@@ -28,6 +28,8 @@ jobs:
         run: npm install --legacy-peer-deps --no-audit --no-fund
       - name: Build production bundle (PWA)
         run: npm run build
+      - name: Generate app-files.json (lista de archivos para la app Android nativa)
+        run: node scripts/make-app-manifest.mjs dist
       - name: Add .nojekyll for GitHub Pages
         run: touch dist/.nojekyll
       - name: Upload Pages artifact
