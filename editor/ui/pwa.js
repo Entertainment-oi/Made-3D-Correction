@@ -248,7 +248,20 @@ export function isFullscreenSupported(
   return true;
 }
 
-export async function tryLockNativeLandscape({ force = false } = {}) {
+// DIAGNÓSTICO TEMPORAL (diag-5): registro de cada llamada a orientation.lock en window.top.__m3dLock.
+function m3dLockLog(entry) {
+  try {
+    const top = window.top || window;
+    const d = new Date();
+    const ts = `${String(d.getSeconds()).padStart(2, '0')}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+    const list = top.__m3dLockList || (top.__m3dLockList = []);
+    top.__m3dLockCount = (top.__m3dLockCount || 0) + 1;
+    list.push(`${ts} ${entry}`);
+    if (list.length > 5) list.shift();
+  } catch (_) {}
+}
+
+export async function tryLockNativeLandscape({ force = false, origin = '?' } = {}) {
   if (typeof window === 'undefined') return false;
   if (detectIOS()) return false;
   if (!force && !isMobileLandscapeStored()) return false;
@@ -258,10 +271,14 @@ export async function tryLockNativeLandscape({ force = false } = {}) {
     const targetScreen = targetWin?.screen || (typeof screen !== 'undefined' ? screen : null);
     try {
       if (targetScreen?.orientation && typeof targetScreen.orientation.lock === 'function') {
+        const before = `${targetScreen.orientation.type}/${targetScreen.orientation.angle}`;
+        m3dLockLog(`${origin}${force ? '!' : ''} ${before} ..`);
         await targetScreen.orientation.lock('landscape');
+        m3dLockLog(`${origin} OK ${targetScreen.orientation.type}/${targetScreen.orientation.angle}`);
         return true;
       }
-    } catch (_) {
+    } catch (err) {
+      m3dLockLog(`${origin} ERR ${err && err.name ? err.name : err}`);
       /* Not supported or requires fullscreen/standalone gesture */
     }
   }
@@ -298,7 +315,7 @@ export async function requestImmersiveFullscreen({ force = false, lockOrientatio
     if (lockOrientation && !detectIOS() && isMobileLandscapeStored()) {
       const vp = getVisibleViewportSize(targetWin, targetDoc);
       if (!vp.width || !vp.height || vp.isPortrait) {
-        void tryLockNativeLandscape();
+        void tryLockNativeLandscape({ origin: 'immersive-already-fs' });
       }
     }
     return true;
@@ -341,7 +358,7 @@ export async function requestImmersiveFullscreen({ force = false, lockOrientatio
       _userExitedFullscreenThisSession = false;
       writeSessionFullscreenFlag(true);
       if (lockOrientation) {
-        await tryLockNativeLandscape();
+        await tryLockNativeLandscape({ origin: 'immersive-entered' });
       }
     }
     return active;
@@ -439,7 +456,7 @@ export async function applyDisplayModePreference(
   await exitImmersiveFullscreen();
   let landscapeLocked = false;
   if (fromUserClick && wantsLandscape) {
-    landscapeLocked = await tryLockNativeLandscape({ force: true });
+    landscapeLocked = await tryLockNativeLandscape({ force: true, origin: 'enter-landscape-click' });
   }
   const orientationUnlocked = Boolean(fromUserClick && wasLandscape && !_isIOS && !landscapeLocked);
   if (typeof window !== 'undefined') {
@@ -518,7 +535,7 @@ function bindAndroidImmersiveFullscreen() {
         writeSessionFullscreenFlag(true);
       }
       if (!_isIOS && !_suppressNextFullscreenLock && !_keepPortraitAfterFsToggle && isMobileLandscapeStored()) {
-        void tryLockNativeLandscape();
+        void tryLockNativeLandscape({ origin: 'fullscreenchange' });
       }
       dispatchViewportRecover({ restoreFullscreen: false, reason: 'fullscreen-enter' });
     } else if (!_programmaticFullscreenExit && !isFileImportOrPickerActive()) {
@@ -567,13 +584,13 @@ function bindAndroidImmersiveFullscreen() {
           setTimeout(() => {
             if (document.visibilityState !== 'visible') return;
             const vp = getVisibleViewportSize(getShellHostWindow(window) || window, getShellHostDocument(window) || document);
-            if (!vp.width || !vp.height || vp.isPortrait) void tryLockNativeLandscape({ force: true });
+            if (!vp.width || !vp.height || vp.isPortrait) void tryLockNativeLandscape({ force: true, origin: 'resume-retry' });
           }, delay);
         }
       }
     }
     if (!_isIOS && isMobileLandscapeStored()) {
-      void tryLockNativeLandscape();
+      void tryLockNativeLandscape({ origin: 'resume' });
     }
     if (
       readDisplayModePreference() === 'fullscreen' &&
@@ -621,7 +638,7 @@ function bindAndroidImmersiveFullscreen() {
     const now = Date.now();
     if (now - _lastAutoRelockAt < 350) return;
     _lastAutoRelockAt = now;
-    void tryLockNativeLandscape({ force: true });
+    void tryLockNativeLandscape({ force: true, origin: 'autoRelock' });
   };
   try {
     window.screen?.orientation?.addEventListener?.('change', autoRelockLandscape);
@@ -709,7 +726,7 @@ function bindAndroidImmersiveFullscreen() {
       const now = Date.now();
       if ((!vp.width || !vp.height || vp.isPortrait) && now - _lastGestureLandscapeTryAt > 80) {
         _lastGestureLandscapeTryAt = now;
-        void tryLockNativeLandscape();
+        void tryLockNativeLandscape({ origin: 'gesture' });
       }
     };
 
@@ -722,7 +739,7 @@ function bindAndroidImmersiveFullscreen() {
         if (entered) {
           const vp2 = getVisibleViewportSize(activeWin, activeDoc);
           if (wantsLandscape || _resumeRestore.wasLandscape) {
-            if (!vp2.width || !vp2.height || vp2.isPortrait) void tryLockNativeLandscape({ force: true });
+            if (!vp2.width || !vp2.height || vp2.isPortrait) void tryLockNativeLandscape({ force: true, origin: 'gesture-fs-entered' });
           }
           _resumeRestore = { pending: false, wasFs: false, wasLandscape: false };
         } else {
@@ -733,7 +750,7 @@ function bindAndroidImmersiveFullscreen() {
     }
 
     if (restoring && _resumeRestore.wasLandscape && !_isIOS) {
-      void tryLockNativeLandscape({ force: true }).then((ok) => {
+      void tryLockNativeLandscape({ force: true, origin: 'gesture-restore' }).then((ok) => {
         if (ok) _resumeRestore = { pending: false, wasFs: false, wasLandscape: false };
       });
     }
@@ -1094,11 +1111,11 @@ export function initPWA({ onInstalled } = {}) {
   syncInstallButtons();
   bindAndroidImmersiveFullscreen();
   if (!_isIOS && isMobileLandscapeStored()) {
-    void tryLockNativeLandscape();
+    void tryLockNativeLandscape({ origin: 'initPWA' });
   }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && !_isIOS && isMobileLandscapeStored()) {
-      void tryLockNativeLandscape();
+      void tryLockNativeLandscape({ origin: 'visibilitychange' });
     }
   });
 }

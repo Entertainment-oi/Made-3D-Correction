@@ -1,6 +1,6 @@
 // PANEL DE DIAGNÓSTICO TEMPORAL (quitar cuando se resuelva el problema de la barra marrón).
 // Muestra, en una esquina, los valores reales de pantalla mientras se desliza la barra del sistema.
-export const DEBUG_VIEWPORT_BUILD = 'diag-4';
+export const DEBUG_VIEWPORT_BUILD = 'diag-5';
 const DEBUG_VIEWPORT_ENABLED = true;
 
 let _installed = false;
@@ -26,14 +26,15 @@ export function installViewportDebug() {
     el.id = 'm3d-debug-vp';
     el.style.cssText =
       'position:fixed;left:6px;bottom:6px;z-index:2147483647;margin:0;padding:4px 6px;' +
-      'background:rgba(0,0,0,.78);color:#7CFC9A;font:10px/1.25 monospace;white-space:pre;' +
-      'pointer-events:none;border-radius:4px;max-width:70vw;';
+      'background:rgba(0,0,0,.78);color:#7CFC9A;font:9px/1.2 monospace;white-space:pre;' +
+      'pointer-events:none;border-radius:4px;max-width:70vw;max-height:96vh;overflow:hidden;';
     tdoc.body.appendChild(el);
 
     const events = [];
     const log = (name) => {
-      events.push(`${(Date.now() % 100000)}:${name}`);
-      if (events.length > 6) events.shift();
+      const extra = /orientationchange|^[TC]\.oc$/.test(name) ? `(${ori(top)} h${top.innerHeight})` : '';
+      events.push(`${(Date.now() % 100000)}:${name}${extra}`);
+      if (events.length > 8) events.shift();
     };
     const mode = (w) => {
       for (const m of ['fullscreen', 'standalone', 'minimal-ui', 'browser']) {
@@ -42,6 +43,14 @@ export function installViewportDebug() {
         } catch (_) {}
       }
       return '?';
+    };
+    const ori = (w) => {
+      try {
+        const o = w.screen && w.screen.orientation;
+        return o ? `${o.type}/${o.angle}` : 'n/a';
+      } catch (_) {
+        return 'err';
+      }
     };
     const fmt = (n) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : '?');
     const frameInfo = (w, label) => {
@@ -82,6 +91,8 @@ export function installViewportDebug() {
         const s = top.screen;
         let text = `BUILD ${DEBUG_VIEWPORT_BUILD}  dpr ${top.devicePixelRatio}\n`;
         text += `screen ${s.width}x${s.height} avail ${s.availWidth}x${s.availHeight}\n`;
+        text += `ori ${ori(top)}  locks ${top.__m3dLockCount || 0}\n`;
+        text += 'lock ' + ((top.__m3dLockList || []).join('\n     ') || '-') + '\n';
         text += `mode ${mode(top)}  fsEl ${tdoc.fullscreenElement ? 'YES' : 'no'}  vis ${tdoc.visibilityState}\n`;
         text += frameInfo(top, 'TOP') + '\n';
         if (window !== top) {
@@ -96,7 +107,7 @@ export function installViewportDebug() {
         text += `\nreal innerH ${top.innerHeight} vs appvh ${cs0.getPropertyValue('--app-vh').trim() || '-'}`;
         if (why.length) {
           const t = new Date();
-          lastBad = `BAD ${t.getMinutes()}:${String(t.getSeconds()).padStart(2, '0')} [${why.join(',')}]\n` + text.split('\n').slice(1, 9).join('\n');
+          lastBad = `BAD ${t.getMinutes()}:${String(t.getSeconds()).padStart(2, '0')} [${why.join(',')}]\n` + text.split('\n').slice(1, 12).join('\n');
         }
         el.textContent = (why.length ? '!! BAD AHORA: ' + why.join(',') + '\n' : 'ok\n') + text + (lastBad ? '\n-----\n' + lastBad : '');
       } catch (e) {
@@ -127,6 +138,12 @@ export function installViewportDebug() {
         }, { passive: true, capture: true });
       }
     }
+    try {
+      top.screen.orientation.addEventListener('change', () => {
+        log('T.oc');
+        render();
+      });
+    } catch (_) {}
     top.setInterval(render, 400);
     render();
   } catch (_) {
