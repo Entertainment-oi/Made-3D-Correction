@@ -149,7 +149,7 @@ export function sanitizeFileName(name, fallback = 'proyecto') {
 }
 
 export function downloadBlob(blob, filename) {
-  void saveOrDownloadBlob(blob, filename, {
+  return saveOrDownloadBlob(blob, filename, {
     subfolder: 'exportaciones',
     requestPermission: true,
     onSavedToFolder: (res) => {

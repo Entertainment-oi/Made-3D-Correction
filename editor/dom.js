@@ -1,4 +1,5 @@
 import { saveOrDownloadBlob } from './deviceStorage.js';
+import { mirrorStatusToProgress } from './ui/syncProgress.js';
 
 export const el = (id) =>
   typeof document !== 'undefined' && typeof document.getElementById === 'function'
@@ -911,6 +912,7 @@ for (const key of Object.keys(DOM_IDS)) {
 
 let _statusTimer = 0;
 export function setStatus(msg, isError = false) {
+  mirrorStatusToProgress(msg);
   if (!dom.loaderStatus) return;
   clearTimeout(_statusTimer);
   if (!msg) {
@@ -972,7 +974,7 @@ export function hideFallback() {
 }
 
 export function downloadBlob(blob, filename) {
-  void saveOrDownloadBlob(blob, filename, {
+  return saveOrDownloadBlob(blob, filename, {
     subfolder: 'exportaciones',
     requestPermission: true,
     onSavedToFolder: (res) => {

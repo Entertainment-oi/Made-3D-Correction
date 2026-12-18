@@ -16,6 +16,7 @@ function loadProjectSerializer() {
 import { ui, state, showToast } from './state.js';
 import { refreshProjects } from './cards.js';
 import { setFileImportBusy } from '../ui/pwa.js';
+import { beginProgress } from '../ui/syncProgress.js';
 
 export async function importMade3dFile(file) {
   const text = await file.text();
@@ -62,6 +63,7 @@ export async function handleImportFiles(fileList) {
   state.busy = true;
   setFileImportBusy(true);
   showToast('Importando archivos...', false, 0);
+  const progress = beginProgress('Importando…', { delayMs: 250, note: 'Los proyectos pesados pueden tardar. No salgas de esta pantalla hasta que termine.' });
 
   try {
     const projectFiles = files.filter((f) => /\.(made3d|json)$/i.test(f.name));
@@ -70,12 +72,21 @@ export async function handleImportFiles(fileList) {
     let importedCount = 0;
     let lastImported = null;
 
+    let pIdx = 0;
     for (const pf of projectFiles) {
+      progress.update({
+        label: `Importando ${pf.name}`,
+        done: pIdx,
+        total: projectFiles.length + (assetFiles.length ? 1 : 0),
+        doneText: `${pIdx} / ${projectFiles.length + (assetFiles.length ? 1 : 0)}`,
+      });
       lastImported = await importMade3dFile(pf);
       importedCount++;
+      pIdx++;
     }
 
     if (assetFiles.length > 0) {
+      progress.update({ label: `Construyendo proyecto desde ${assetFiles.length} archivo(s) 3D…`, done: null, total: null });
       const { buildProjectFromModelFiles } = await loadProjectSerializer();
       const hasSplitScene = assetFiles.some((f) => /\.(gltf|obj|proj)$/i.test(f.name));
       const standaloneModels = assetFiles.filter((f) => /\.(glb|fbx|zip|drc|prisma|prisma3d)$/i.test(f.name));
@@ -104,6 +115,7 @@ export async function handleImportFiles(fileList) {
   } catch (err) {
     showToast(`Error al importar: ${err?.message || err}`, true);
   } finally {
+    progress.close();
     state.busy = false;
     setFileImportBusy(false);
     if (ui.importInput) ui.importInput.value = '';
