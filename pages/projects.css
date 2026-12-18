@@ -254,6 +254,13 @@ a:focus-visible {
   );
 }
 
+/* Barra de estado deslizada en horizontal: se sube el shell lo mismo que la ventana se encogió
+   para que el contenido no baje (ver safeArea.js, --bar-peek-shift). */
+html.is-bar-peek .hub-shell {
+  top: calc(-1 * var(--bar-peek-shift, 0px));
+  max-height: none;
+}
+
 html:not([data-theme-preset]) .hub-shell {
   background: var(
     --hub-bg-gradient,

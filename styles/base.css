@@ -329,6 +329,13 @@ textarea:focus-visible {
   overscroll-behavior: none;
 }
 
+/* Barra de estado deslizada en horizontal: la ventana se encoge desde arriba; se sube el shell lo mismo
+   para que el contenido no baje (la barra solo tapa la parte superior). */
+html.is-bar-peek .app-shell {
+  top: calc(-1 * var(--bar-peek-shift, 0px));
+  max-height: none;
+}
+
 .topbar {
   position: relative;
   z-index: 40;

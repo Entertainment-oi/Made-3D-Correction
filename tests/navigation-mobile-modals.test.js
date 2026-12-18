@@ -3123,7 +3123,11 @@ test('landscape status-bar peek to check the time keeps top/bottom safe-area and
     env.windowObj.innerHeight = 358;
     env.windowObj.screen = { width: 844, height: 390, availWidth: 844, availHeight: 358 };
     const peekRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
-    assert.equal(props.get('--app-vh'), '358px', 'Status-bar peek must adapt --app-vh to actual visible WebView height so UI does not overflow off bottom');
+    // Nuevo diseño: se mantiene el alto de diseño (390) y el shell se sube lo que la ventana bajó,
+    // así el contenido no baja ni se encoge y no desborda por abajo (el shell queda alineado al fondo).
+    assert.equal(props.get('--app-vh'), '390px', 'Status-bar peek must keep the stable layout height');
+    assert.equal(props.get('--bar-peek-shift'), '32px', 'Status-bar peek must shift the shell up by the lost height');
+    assert.equal(env.htmlEl.classList.contains('is-bar-peek'), true);
     assert.equal(peekRes.insets.top, 0, 'Status-bar peek must not inject extra top safe-area inset in landscape');
     assert.equal(peekRes.insets.bottom, 0, 'Status-bar peek must not jump bottom safe-area inset in landscape');
     assert.equal(props.has('--safe-env-top'), false);
@@ -3132,7 +3136,8 @@ test('landscape status-bar peek to check the time keeps top/bottom safe-area and
     env.documentObj.fullscreenElement = null;
     env.windowObj.innerHeight = 322;
     const dropPeekRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
-    assert.equal(props.get('--app-vh'), '322px');
+    assert.equal(props.get('--app-vh'), '390px');
+    assert.equal(props.get('--bar-peek-shift'), '68px');
     assert.equal(dropPeekRes.insets.top, 0);
 
     // When status bar auto-hides, --app-vh restores cleanly to full 390px
@@ -3142,6 +3147,8 @@ test('landscape status-bar peek to check the time keeps top/bottom safe-area and
     env.windowObj.screen = { width: 844, height: 390, availWidth: 844, availHeight: 390 };
     const restoreRes = safeMod.syncSafeAreaInsets({ isPhoneOverride: true });
     assert.equal(props.get('--app-vh'), '390px');
+    assert.equal(props.get('--bar-peek-shift'), '0px');
+    assert.equal(env.htmlEl.classList.contains('is-bar-peek'), false);
     assert.equal(restoreRes.insets.top, 0);
 
     // Root stylesheets lock html/body and app/hub/settings shells as fixed non-sliding layers
