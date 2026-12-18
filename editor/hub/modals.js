@@ -35,6 +35,7 @@ import {
   buildCardMetaText,
 } from './state.js';
 import { refreshProjects } from './cards.js';
+import { openTransferProgress } from '../ui/transferProgress.js';
 
 function setNewProjectBtnBusy(busy) {
   const btn = ui.btnConfirmNew || (typeof document !== 'undefined' ? document.getElementById('btn-confirm-new-project') : null);
@@ -188,11 +189,19 @@ export function openExportModal(project) {
 }
 
 export async function handleExportMade3d() {
-  if (!state.targetProjectId) return;
+  if (!state.targetProjectId || state.busy) return;
+  state.busy = true;
+  const progress = openTransferProgress({
+    title: 'Exportando proyecto .made3d',
+    label: 'Leyendo proyecto…',
+    initialPct: 1,
+    note: 'Empaquetando escena y texturas…',
+  });
   try {
     const record = await getProject(state.targetProjectId);
     if (!record) throw new Error('Proyecto no encontrado.');
-    const { ensureJsonSerializableSceneData } = await loadProjectSerializer();
+    progress.update({ pct: 12, label: `Preparando "${record.name}"…` });
+    const { buildProjectJsonBlob } = await loadProjectSerializer();
     const payload = {
       format: 'made3d-project',
       version: 1,
@@ -205,31 +214,52 @@ export async function handleExportMade3d() {
         objectCount: record.objectCount || 0,
         clipCount: record.clipCount || 0,
         template: record.template || null,
-        sceneData: ensureJsonSerializableSceneData(record.sceneData) || null,
+        sceneData: record.sceneData || null,
       },
     };
-    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+    const blob = await buildProjectJsonBlob(payload, {
+      onProgress: (r, msg) => progress.update({ pct: 15 + r * 75, label: msg }),
+    });
+    progress.update({ pct: 94, label: `Guardando "${record.name}.made3d"…`, doneBytes: blob.size, totalBytes: blob.size });
     downloadBlob(blob, `${sanitizeFileName(record.name)}.made3d`);
     closeAllModals();
+    progress.complete(`Exportado "${record.name}.made3d"`);
+    progress.closeLater(500);
     showToast(`Exportado "${record.name}.made3d"`);
   } catch (err) {
+    progress.fail(`Error: ${err?.message || err}`);
+    progress.closeLater(1200);
     showToast(`Error al exportar proyecto: ${err?.message || err}`, true);
+  } finally {
+    state.busy = false;
   }
 }
 
 export async function handleExportGlb() {
   if (!state.targetProjectId || state.busy) return;
   state.busy = true;
+  const progress = openTransferProgress({
+    title: 'Exportando modelo .glb',
+    label: 'Cargando datos del proyecto…',
+    initialPct: 1,
+  });
   try {
     const record = await getProject(state.targetProjectId);
     if (!record) throw new Error('Proyecto no encontrado.');
-    showToast('Generando archivo .glb...', false, 0);
+    progress.update({ pct: 8, label: `Exportando "${record.name}.glb"…` });
     const { exportProjectToGlbBlob } = await loadProjectSerializer();
-    const blob = await exportProjectToGlbBlob(record);
+    const blob = await exportProjectToGlbBlob(record, {
+      onProgress: (r, msg, d, t) => progress.update({ pct: 8 + r * 86, label: msg, doneBytes: d, totalBytes: t }),
+    });
+    progress.update({ pct: 96, label: `Guardando "${record.name}.glb"…`, doneBytes: blob.size, totalBytes: blob.size });
     downloadBlob(blob, `${sanitizeFileName(record.name)}.glb`);
     closeAllModals();
+    progress.complete(`Exportado "${record.name}.glb"`);
+    progress.closeLater(500);
     showToast(`Exportado "${record.name}.glb"`);
   } catch (err) {
+    progress.fail(`Error: ${err?.message || err}`);
+    progress.closeLater(1200);
     showToast(`No se pudo exportar a .glb: ${err?.message || err}`, true);
   } finally {
     state.busy = false;
@@ -239,16 +269,28 @@ export async function handleExportGlb() {
 export async function handleExportGltf() {
   if (!state.targetProjectId || state.busy) return;
   state.busy = true;
+  const progress = openTransferProgress({
+    title: 'Exportando modelo .gltf',
+    label: 'Cargando datos del proyecto…',
+    initialPct: 1,
+  });
   try {
     const record = await getProject(state.targetProjectId);
     if (!record) throw new Error('Proyecto no encontrado.');
-    showToast('Generando archivo .gltf...', false, 0);
+    progress.update({ pct: 8, label: `Exportando "${record.name}.gltf"…` });
     const { exportProjectToGltfBlob } = await loadProjectSerializer();
-    const blob = await exportProjectToGltfBlob(record);
+    const blob = await exportProjectToGltfBlob(record, {
+      onProgress: (r, msg, d, t) => progress.update({ pct: 8 + r * 86, label: msg, doneBytes: d, totalBytes: t }),
+    });
+    progress.update({ pct: 96, label: `Guardando "${record.name}.gltf"…`, doneBytes: blob.size, totalBytes: blob.size });
     downloadBlob(blob, `${sanitizeFileName(record.name)}.gltf`);
     closeAllModals();
+    progress.complete(`Exportado "${record.name}.gltf"`);
+    progress.closeLater(500);
     showToast(`Exportado "${record.name}.gltf"`);
   } catch (err) {
+    progress.fail(`Error: ${err?.message || err}`);
+    progress.closeLater(1200);
     showToast(`No se pudo exportar a .gltf: ${err?.message || err}`, true);
   } finally {
     state.busy = false;
@@ -260,8 +302,13 @@ export function openDeleteModal(project) {
   if (ui.deleteName) ui.deleteName.textContent = project.name || 'Proyecto sin título';
   if (ui.deleteMeta) ui.deleteMeta.textContent = buildCardMetaText(project);
   if (ui.deleteThumb) {
-    if (project.thumbnail) {
-      ui.deleteThumb.src = project.thumbnail;
+    const src = typeof project.thumbnail === 'string' ? project.thumbnail.trim() : '';
+    if (/^(data:image\/|blob:|https?:|\.\/)/i.test(src)) {
+      ui.deleteThumb.onerror = () => {
+        ui.deleteThumb.removeAttribute('src');
+        ui.deleteThumb.hidden = true;
+      };
+      ui.deleteThumb.src = src;
       ui.deleteThumb.hidden = false;
     } else {
       ui.deleteThumb.removeAttribute('src');

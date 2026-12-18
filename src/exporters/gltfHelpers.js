@@ -161,6 +161,45 @@ export function encodeGLB(jsonObj, binBytes) {
   return out;
 }
 
+/**
+ * Empaqueta un GLB directamente en un Blob usando partes separadas para evitar
+ * copiar decenas/cientos de MB en un único ArrayBuffer contiguo.
+ */
+export function encodeGLBBlob(jsonObj, chunks, rawBinLength) {
+  const jsonStr = JSON.stringify(jsonObj);
+  const rawJson = new TextEncoder().encode(jsonStr);
+  const jsonPadLen = pad4(rawJson.length);
+  const jsonPadBytes = jsonPadLen - rawJson.length;
+  const binPadLen = rawBinLength ? pad4(rawBinLength) : 0;
+  const binPadBytes = binPadLen - rawBinLength;
+
+  const totalLen = 12 + 8 + jsonPadLen + (binPadLen ? 8 + binPadLen : 0);
+  const header = new ArrayBuffer(20);
+  const hdv = new DataView(header);
+  hdv.setUint32(0, GLB_MAGIC, true);
+  hdv.setUint32(4, 2, true);
+  hdv.setUint32(8, totalLen, true);
+  hdv.setUint32(12, jsonPadLen, true);
+  hdv.setUint32(16, CHUNK_JSON, true);
+
+  const parts = [header, rawJson];
+  if (jsonPadBytes > 0) {
+    const pad = new Uint8Array(jsonPadBytes);
+    pad.fill(0x20);
+    parts.push(pad);
+  }
+  if (binPadLen) {
+    const binHeader = new ArrayBuffer(8);
+    const bdv = new DataView(binHeader);
+    bdv.setUint32(0, binPadLen, true);
+    bdv.setUint32(4, CHUNK_BIN, true);
+    parts.push(binHeader);
+    for (let i = 0; i < chunks.length; i++) parts.push(chunks[i]);
+    if (binPadBytes > 0) parts.push(new Uint8Array(binPadBytes));
+  }
+  return new Blob(parts, { type: 'model/gltf-binary' });
+}
+
 export function computeAccessorMinMax(typed, itemSize, count) {
   const min = new Array(itemSize).fill(Infinity);
   const max = new Array(itemSize).fill(-Infinity);

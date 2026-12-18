@@ -1,4 +1,4 @@
-export { ensureJsonSerializableSceneData } from './project/serializer/buffers.js';
+export { ensureJsonSerializableSceneData, buildProjectJsonBlob } from './project/serializer/buffers.js';
 export { prewarmSceneTextureCache } from './project/serializer/textures.js';
 export {
   serializeStudioScene,
@@ -8,6 +8,7 @@ export {
   captureViewportThumbnail,
   captureViewportThumbnailAsync,
   createBlankProjectSceneData,
+  renderThumbnailFromScene,
   renderThumbnailFromSceneData,
   buildProjectFromModelFiles,
   exportProjectToGlbBlob,

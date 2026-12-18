@@ -404,9 +404,116 @@ export function createBlankProjectSceneData(template = 'empty') {
   return serialized;
 }
 
+export async function renderThumbnailFromScene(
+  sourceRoot,
+  {
+    width = 360,
+    height = 202,
+    timeoutMs = 12000,
+    cameraPos = [4.5, 3.1, 5.5],
+    cameraTarget = [0, 1.1, 0],
+    bgColor = '#0c0f16',
+    neutralLighting = true,
+  } = {}
+) {
+  if (!sourceRoot || typeof document === 'undefined') return null;
+  let renderer = null;
+  let timedOut = false;
+  let timer = null;
+
+  const disposeRenderer = () => {
+    const target = renderer;
+    renderer = null;
+    if (!target) return;
+    try {
+      target.backend?.gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+    } catch (_) { /* ignore */ }
+    try {
+      target.dispose?.();
+    } catch (_) { /* ignore */ }
+  };
+
+  const renderWork = async () => {
+    const cv = document.createElement('canvas');
+    cv.width = width;
+    cv.height = height;
+    const createdRenderer = await Renderer.create({
+      canvas: cv,
+      backend: 'webgl2',
+      quality: 'low',
+      antialias: true,
+    });
+    if (timedOut) {
+      try { createdRenderer?.backend?.gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.(); } catch (_) {}
+      try { createdRenderer?.dispose?.(); } catch (_) {}
+      return null;
+    }
+    renderer = createdRenderer;
+    renderer.neutralLighting = Boolean(neutralLighting);
+
+    const thumbScene = new Scene();
+    thumbScene.background = new Color(bgColor);
+    thumbScene.backgroundMode = 'sky';
+    thumbScene.fog = new Fog(bgColor, 10, 42);
+    thumbScene.add(new AmbientLight(0xffffff, neutralLighting ? 0.55 : 0.35));
+    const keyLight = new DirectionalLight(0xfff3df, neutralLighting ? 1.1 : 1.0);
+    keyLight.position.set(7, 10, 6);
+    keyLight.target.set(0, 0.8, 0);
+    thumbScene.add(keyLight);
+
+    const prevParent = sourceRoot.parent;
+    thumbScene.add(sourceRoot);
+    try {
+      const cam = new PerspectiveCamera(50, width / height, 0.05, 800);
+      cam.position.set(cameraPos[0], cameraPos[1], cameraPos[2]);
+      cam.lookAt(cameraTarget[0], cameraTarget[1], cameraTarget[2]);
+      cam.updateMatrixWorld(true);
+
+      const outCv = renderer.renderToCanvas(thumbScene, cam, width, height, {
+        hideHelpers: true,
+        includeGrid: false,
+        opaque: true,
+      });
+      if (!outCv || timedOut) return null;
+      const webp = await canvasToDataUrlAsync(outCv, 'image/webp', 0.78, 2500);
+      if (webp && webp.startsWith('data:image/webp')) return webp;
+      if (timedOut) return null;
+      return await canvasToDataUrlAsync(outCv, 'image/jpeg', 0.8, 2500);
+    } finally {
+      if (prevParent) prevParent.add(sourceRoot);
+      else thumbScene.remove(sourceRoot);
+    }
+  };
+
+  try {
+    const workPromise = renderWork().catch(() => null);
+    if (typeof setTimeout === 'function' && timeoutMs > 0) {
+      return await Promise.race([
+        workPromise,
+        new Promise((resolve) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            resolve(null);
+          }, timeoutMs);
+          timer?.unref?.();
+        }),
+      ]);
+    }
+    return await workPromise;
+  } catch (_) {
+    return null;
+  } finally {
+    if (timer && typeof clearTimeout === 'function') {
+      clearTimeout(timer);
+      timer = null;
+    }
+    disposeRenderer();
+  }
+}
+
 export async function renderThumbnailFromSceneData(
   sceneData,
-  { width = 360, height = 202, timeoutMs = 3000 } = {}
+  { width = 360, height = 202, timeoutMs = 12000 } = {}
 ) {
   if (!sceneData || typeof document === 'undefined') return null;
   let renderer = null;
@@ -592,17 +699,30 @@ export async function renderThumbnailFromSceneData(
   }
 }
 
-export async function buildProjectFromModelFiles(fileList) {
+export async function buildProjectFromModelFiles(fileList, { onProgress = null } = {}) {
   let files = Array.from(fileList || []);
   if (!files.length) throw new Error('No se seleccionó ningún archivo.');
+  const report = (ratio, label, doneBytes, totalBytes) => {
+    if (typeof onProgress === 'function') {
+      onProgress(Math.max(0, Math.min(1, Number(ratio) || 0)), label, doneBytes, totalBytes);
+    }
+  };
 
   const zipFiles = files.filter((f) => /\.zip$/i.test(f.name));
   if (zipFiles.length) {
+    report(0.03, `Descomprimiendo ${zipFiles[0].name}…`);
     const { ZipLoader } = await loadZipLoader();
     const zipLoader = new ZipLoader();
     const nonZip = files.filter((f) => !/\.zip$/i.test(f.name));
-    for (const zf of zipFiles) {
-      const extracted = await zipLoader.loadFile(zf);
+    for (let zi = 0; zi < zipFiles.length; zi++) {
+      const zf = zipFiles[zi];
+      const extracted = await zipLoader.loadFile(zf, {
+        onProgress: (r, msg, d, t) => {
+          const base = zi / zipFiles.length;
+          const step = 1 / zipFiles.length;
+          report(0.03 + (base + r * step) * 0.22, msg || `Descomprimiendo ${zf.name}…`, d, t);
+        },
+      });
       nonZip.push(...extracted);
     }
     files = nonZip;
@@ -621,11 +741,16 @@ export async function buildProjectFromModelFiles(fileList) {
     throw new Error('Selecciona un archivo .glb, .gltf, .fbx, .prisma, .drc, .obj o .zip con un modelo 3D.');
   }
 
+  const modelBase = zipFiles.length ? 0.25 : 0.04;
+  const modelSpan = 0.42;
+  const mapModel = (r, msg, d, t) => report(modelBase + Math.max(0, Math.min(1, r)) * modelSpan, msg, d, t);
+
   const extras = files.filter((f) => f !== mainModel);
   let root = null;
   let clips = [];
   let explicitProjectName = null;
 
+  mapModel(0.02, `Cargando ${mainModel.name}…`, 0, Number(mainModel.size) || 0);
   if (/\.(prisma|prisma3d|proj)$/i.test(mainModel.name)) {
     const { PrismaLoader } = await loadPrismaLoader();
     const loader = new PrismaLoader();
@@ -635,6 +760,7 @@ export async function buildProjectFromModelFiles(fileList) {
     if (prisma.meta?.projectName) {
       explicitProjectName = String(prisma.meta.projectName).trim();
     }
+    mapModel(1, 'Modelo Prisma cargado');
   } else if (/\.drc$/i.test(mainModel.name)) {
     const { DRACOLoader } = await loadDRACOLoader();
     const loader = new DRACOLoader();
@@ -646,26 +772,28 @@ export async function buildProjectFromModelFiles(fileList) {
       geo.computeNormals();
     }
     root = new Mesh(geo, new StandardMaterial({ color: 0xcbd5e1, roughness: 0.55 }));
+    mapModel(1, 'Modelo Draco cargado');
   } else if (/\.fbx$/i.test(mainModel.name)) {
     const { FBXLoader } = await loadFBXLoader();
     const loader = new FBXLoader();
-    const fbx = await loader.loadFile(mainModel, extras);
+    const fbx = await loader.loadFile(mainModel, extras, { onProgress: mapModel });
     root = fbx.scene;
     clips = fbx.animations || [];
   } else if (/\.obj$/i.test(mainModel.name)) {
     const { OBJLoader } = await loadOBJLoader();
     const loader = new OBJLoader();
-    root = await loader.loadFile(mainModel, extras);
+    root = await loader.loadFile(mainModel, extras, { onProgress: mapModel });
   } else {
     const { GLTFLoader } = await loadGLTFLoader();
     const loader = new GLTFLoader();
-    const gltf = await loader.loadFile(mainModel, extras);
+    const gltf = await loader.loadFile(mainModel, extras, { onProgress: mapModel });
     root = gltf.scene;
     clips = gltf.animations || [];
   }
 
   if (!root) throw new Error('El archivo no contiene geometría válida.');
 
+  report(0.68, 'Ajustando escala del modelo…');
   autoScaleObject(root, { targetSize: 2.8, centerXZ: true, alignBottom: true });
   root.traverse((node) => {
     if (node.isMesh) {
@@ -702,8 +830,14 @@ export async function buildProjectFromModelFiles(fileList) {
     animations: clips,
   };
 
-  await prewarmSceneTextureCache({ sceneStore: tempStore, timeline: timelineProxy });
+  report(0.7, 'Procesando texturas del modelo…');
+  await prewarmSceneTextureCache({
+    sceneStore: tempStore,
+    timeline: timelineProxy,
+    onProgress: (r, msg) => report(0.7 + r * 0.16, msg),
+  });
 
+  report(0.87, 'Serializando proyecto…');
   const sceneData = serializeStudioScene({
     viewport: {
       scene,
@@ -770,7 +904,21 @@ export async function buildProjectFromModelFiles(fileList) {
     },
   };
 
-  const thumbnail = await renderThumbnailFromSceneData(sceneData);
+  // Renderizar la vista previa directamente desde el modelo ya cargado (sin volver a deserializar 60MB+).
+  report(0.92, 'Generando vista previa…');
+  let thumbnail = await renderThumbnailFromScene(root, {
+    width: 360,
+    height: 202,
+    timeoutMs: 12000,
+    cameraPos: [4.5, 3.1, 5.5],
+    cameraTarget: [0, 1.1, 0],
+    bgColor: '#0c0f16',
+    neutralLighting: true,
+  });
+  if (!thumbnail) {
+    thumbnail = await renderThumbnailFromSceneData(sceneData, { timeoutMs: 10000 }).catch(() => null);
+  }
+  report(0.97, 'Guardando proyecto…');
   return {
     name: root.name,
     sceneData,
@@ -780,10 +928,16 @@ export async function buildProjectFromModelFiles(fileList) {
   };
 }
 
-async function exportProjectWithGLTFExporter(projectRecord, { binary = true, optimize = true, draco = false } = {}) {
+async function exportProjectWithGLTFExporter(projectRecord, { binary = true, optimize = true, draco = false, onProgress = null } = {}) {
   const sceneData = projectRecord?.sceneData;
   if (!sceneData) throw new Error('Este proyecto está vacío.');
+  const report = (r, msg, d, t) => {
+    if (typeof onProgress === 'function') {
+      onProgress(Math.max(0, Math.min(1, Number(r) || 0)), msg, d, t);
+    }
+  };
 
+  report(0.08, 'Restaurando escena del proyecto…');
   const scene = new Scene();
   const fakeStore = {
     grid: null,
@@ -817,21 +971,25 @@ async function exportProjectWithGLTFExporter(projectRecord, { binary = true, opt
     throw new Error('El proyecto no contiene objetos 3D para exportar.');
   }
 
+  report(0.28, 'Preparando exportador 3D…');
   const { GLTFExporter } = await loadGLTFExporter();
   const exporter = new GLTFExporter();
   const exportClips = clips.filter((c) => c && c.getKeyframeTimes().length > 0);
   const result = await exporter.parse(scene, {
     binary,
+    returnBlob: binary,
     animations: exportClips,
     includeRigging: true,
     includeTextures: true,
     optimize: Boolean(optimize),
     draco: Boolean(draco),
+    onProgress: (r, msg, d, t) => report(0.3 + r * 0.65, msg, d, t),
   });
 
   if (binary) {
-    return new Blob([result], { type: 'model/gltf-binary' });
+    return result instanceof Blob ? result : new Blob([result], { type: 'model/gltf-binary' });
   }
+  report(0.96, 'Generando JSON .gltf…');
   const text = JSON.stringify(result, null, 2);
   return new Blob([text], { type: 'model/gltf+json' });
 }

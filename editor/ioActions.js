@@ -55,6 +55,7 @@ import {
   createAudioMediaNode,
 } from './media/audioRuntime.js';
 import { setFileImportBusy } from './ui/pwa.js';
+import { openTransferProgress } from './ui/transferProgress.js';
 import { inspectExportTextureStats, createMergedTexturesExportTarget } from './paint/exportMerge.js';
 import {
   registerImportedTexture,
@@ -473,10 +474,17 @@ export async function exportSceneFormat(kind) {
 
   history._hooks.ensureRigWeightPaintRestored?.();
   let mergedExportBundle = null;
+  const progress = openTransferProgress({
+    title: `Exportando .${kind}`,
+    label: 'Preparando escena…',
+    initialPct: 1,
+    note: 'Generando archivo 3D. No cierres la app.',
+  });
   try {
     let exportTarget = target;
     let exportAnimations = animations;
     if (includeTextures && texMode === 'merge' && kind !== 'mtl' && caps.hasMeshes) {
+      progress.update({ pct: 8, label: 'Fusionando texturas en un atlas…' });
       setStatus('Fusionando texturas en un único atlas para exportar...');
       mergedExportBundle = createMergedTexturesExportTarget(target, animations, { baseName });
       exportTarget = mergedExportBundle.target;
@@ -485,33 +493,45 @@ export async function exportSceneFormat(kind) {
 
     if (kind === 'glb' || kind === 'gltf') {
       try {
+        progress.update({ pct: 12, label: `Generando archivo .${kind}${compressDraco ? ' (Draco)' : ''}…` });
         setStatus(`Generando archivo .${kind}${compressDraco ? ' (Draco)' : ''}...`);
         const { GLTFExporter } = await loadGLTFExporter();
         const exporter = new GLTFExporter();
         const isSingleLightTarget = Boolean(target && target !== viewport.scene && target.isLight);
         const parseOpts = {
           binary: kind === 'glb',
+          returnBlob: kind === 'glb',
           animations: exportAnimations,
           includeRigging,
           includeTextures,
           optimize: Boolean(optimizeMesh),
           draco: Boolean(compressDraco),
+          onProgress: (r, msg, d, t) => progress.update({ pct: 12 + r * 82, label: msg, doneBytes: d, totalBytes: t }),
           ...(isSingleLightTarget ? { onlyVisible: false, forceExportRoots: true } : {}),
         };
         const dracoSuffix = compressDraco ? ' · Draco' : '';
         const mergedSuffix = mergedExportBundle ? ' · Texturas fusionadas' : '';
         if (kind === 'glb') {
-          const buffer = await exporter.parse(exportTarget, parseOpts);
-          downloadBlob(new Blob([buffer], { type: 'model/gltf-binary' }), `${baseName}.glb`);
+          const result = await exporter.parse(exportTarget, parseOpts);
+          const blob = result instanceof Blob ? result : new Blob([result], { type: 'model/gltf-binary' });
+          progress.update({ pct: 96, label: `Guardando ${baseName}.glb…`, doneBytes: blob.size, totalBytes: blob.size });
+          downloadBlob(blob, `${baseName}.glb`);
+          progress.complete(`Exportado: ${baseName}.glb`);
+          progress.closeLater(500);
           setStatus(
-            `Exportado: ${baseName}.glb (${(buffer.byteLength / 1024).toFixed(1)} KB${
+            `Exportado: ${baseName}.glb (${(blob.size / 1024).toFixed(1)} KB${
               exportAnimations.length ? ` · ${exportAnimations.length} anim.` : ''
             }${dracoSuffix}${mergedSuffix})`
           );
         } else {
           const json = await exporter.parse(exportTarget, parseOpts);
+          progress.update({ pct: 92, label: 'Serializando archivo .gltf…' });
           const text = JSON.stringify(json, null, 2);
-          downloadBlob(new Blob([text], { type: 'model/gltf+json' }), `${baseName}.gltf`);
+          const blob = new Blob([text], { type: 'model/gltf+json' });
+          progress.update({ pct: 97, label: `Guardando ${baseName}.gltf…`, doneBytes: blob.size, totalBytes: blob.size });
+          downloadBlob(blob, `${baseName}.gltf`);
+          progress.complete(`Exportado: ${baseName}.gltf`);
+          progress.closeLater(500);
           setStatus(
             `Exportado: ${baseName}.gltf (${(text.length / 1024).toFixed(1)} KB${
               exportAnimations.length ? ` · ${exportAnimations.length} anim.` : ''
@@ -519,6 +539,8 @@ export async function exportSceneFormat(kind) {
           );
         }
       } catch (err) {
+        progress.fail(`Error: ${err.message}`);
+        progress.closeLater(1200);
         setStatus(`Error al exportar ${kind.toUpperCase()}: ${err.message}`, true);
       }
       return;
@@ -526,6 +548,7 @@ export async function exportSceneFormat(kind) {
 
     if (kind === 'obj') {
       try {
+        progress.update({ pct: 25, label: `Generando ${baseName}.obj…` });
         const { OBJExporter } = await loadOBJExporter();
         const exporter = new OBJExporter();
         const { obj } = exporter.parseWithMaterials(exportTarget, {
@@ -533,13 +556,19 @@ export async function exportSceneFormat(kind) {
           includeRigging,
           includeTextures,
         });
-        downloadBlob(new Blob([obj], { type: 'text/plain;charset=utf-8' }), `${baseName}.obj`);
+        const blob = new Blob([obj], { type: 'text/plain;charset=utf-8' });
+        progress.update({ pct: 95, label: `Guardando ${baseName}.obj…`, doneBytes: blob.size, totalBytes: blob.size });
+        downloadBlob(blob, `${baseName}.obj`);
+        progress.complete(`Exportado: ${baseName}.obj`);
+        progress.closeLater(500);
         setStatus(
           `Exportado: ${baseName}.obj (${(obj.length / 1024).toFixed(1)} KB${
             mergedExportBundle ? ' · Texturas fusionadas' : ''
           })`
         );
       } catch (err) {
+        progress.fail(`Error: ${err.message}`);
+        progress.closeLater(1200);
         setStatus(`Error al exportar OBJ: ${err.message}`, true);
       }
       return;
@@ -547,6 +576,7 @@ export async function exportSceneFormat(kind) {
 
     if (kind === 'mtl') {
       try {
+        progress.update({ pct: 40, label: `Generando ${baseName}.mtl…` });
         const { OBJExporter } = await loadOBJExporter();
         const exporter = new OBJExporter();
         const { mtl } = exporter.parseWithMaterials(target, {
@@ -555,12 +585,18 @@ export async function exportSceneFormat(kind) {
           includeTextures: true,
         });
         if (!mtl) {
+          progress.close();
           setStatus('La selección no tiene materiales para exportar .mtl.', true);
           return;
         }
-        downloadBlob(new Blob([mtl], { type: 'text/plain;charset=utf-8' }), `${baseName}.mtl`);
+        const blob = new Blob([mtl], { type: 'text/plain;charset=utf-8' });
+        downloadBlob(blob, `${baseName}.mtl`);
+        progress.complete(`Exportado: ${baseName}.mtl`);
+        progress.closeLater(500);
         setStatus(`Exportado: ${baseName}.mtl`);
       } catch (err) {
+        progress.fail(`Error: ${err.message}`);
+        progress.closeLater(1200);
         setStatus(`Error al exportar MTL: ${err.message}`, true);
       }
     }
@@ -584,18 +620,33 @@ export async function handleModelFiles(fileList) {
 async function handleModelFilesInternal(files) {
 
   const zipFiles = files.filter((f) => /\.zip$/i.test(f.name));
+  let importProgress = null;
   if (zipFiles.length) {
+    importProgress = openTransferProgress({
+      title: 'Importando paquete .zip',
+      label: `Descomprimiendo ${zipFiles[0].name}…`,
+      initialPct: 1,
+    });
     setStatus(`Descomprimiendo ${zipFiles[0].name}...`);
     try {
       const { ZipLoader } = await loadZipLoader();
       const zipLoader = new ZipLoader();
       const nonZip = files.filter((f) => !/\.zip$/i.test(f.name));
-      for (const zf of zipFiles) {
-        const extracted = await zipLoader.loadFile(zf);
+      for (let zi = 0; zi < zipFiles.length; zi++) {
+        const zf = zipFiles[zi];
+        const extracted = await zipLoader.loadFile(zf, {
+          onProgress: (r, msg, d, t) => {
+            const base = (zi / zipFiles.length) * 32;
+            const span = 32 / zipFiles.length;
+            importProgress?.update({ pct: 1 + base + r * span, label: msg, doneBytes: d, totalBytes: t });
+          },
+        });
         nonZip.push(...extracted);
       }
       files = nonZip;
     } catch (err) {
+      importProgress?.fail(`Error al descomprimir ZIP: ${err.message}`);
+      importProgress?.closeLater(1200);
       setStatus(`Error al descomprimir ZIP: ${err.message}`, true);
       return;
     }
@@ -863,11 +914,27 @@ async function handleModelFilesInternal(files) {
   }
 
   if (!mainModel) {
+    importProgress?.close();
     setStatus('Selecciona un archivo .glb, .gltf, .fbx, .prisma, .drc, .obj, .zip, .ktx2, imagen (.png, .jpg, .webp), video (.mp4, .webm) o audio (.mp3, .wav, .ogg).', true);
     return;
   }
 
   const extras = files.filter((f) => f !== mainModel);
+  const progress = importProgress || openTransferProgress({
+    title: 'Importando modelo 3D',
+    label: `Cargando ${mainModel.name}…`,
+    initialPct: 1,
+  });
+  const basePct = importProgress ? 34 : 1;
+  const loadSpan = importProgress ? 52 : 85;
+  const mapLoad = (r, msg, d, t) =>
+    progress.update({
+      pct: basePct + Math.max(0, Math.min(1, r)) * loadSpan,
+      label: msg || `Cargando ${mainModel.name}…`,
+      doneBytes: d,
+      totalBytes: t,
+    });
+
   setStatus(`Cargando ${mainModel.name}...`);
 
   try {
@@ -879,14 +946,17 @@ async function handleModelFilesInternal(files) {
     if (/\.(prisma|prisma3d|proj)$/i.test(mainModel.name)) {
       const { PrismaLoader } = await loadPrismaLoader();
       const loader = new PrismaLoader();
+      mapLoad(0.15, `Cargando ${mainModel.name}…`, 0, Number(mainModel.size) || 0);
       const prisma = await loader.loadFile(mainModel, extras);
       root = prisma.scene;
       clips = prisma.animations || [];
+      mapLoad(1, 'Modelo Prisma cargado');
     } else if (/\.drc$/i.test(mainModel.name)) {
       if (!viewport.dracoLoader) {
         const { DRACOLoader } = await loadDRACOLoader();
         viewport.dracoLoader = new DRACOLoader();
       }
+      mapLoad(0.2, `Decodificando ${mainModel.name}…`, 0, Number(mainModel.size) || 0);
       const geo = await viewport.dracoLoader.decodeGeometry(await mainModel.arrayBuffer());
       if (!geo?.attributes?.position || geo.attributes.position.count === 0) {
         throw new Error('El archivo .drc no contiene geometría válida.');
@@ -901,10 +971,11 @@ async function handleModelFilesInternal(files) {
       const mesh = new Mesh(geo, drcMat);
       mesh.name = mainModel.name.replace(/\.drc$/i, '') || 'Modelo Draco';
       root = mesh;
+      mapLoad(1, 'Modelo Draco cargado');
     } else if (/\.fbx$/i.test(mainModel.name)) {
       const { FBXLoader } = await loadFBXLoader();
       const loader = new FBXLoader();
-      const fbx = await loader.loadFile(mainModel, extras);
+      const fbx = await loader.loadFile(mainModel, extras, { onProgress: mapLoad });
       root = fbx.scene;
       clips = fbx.animations || [];
       loaderTextures = fbx.textures || [];
@@ -912,7 +983,7 @@ async function handleModelFilesInternal(files) {
     } else if (/\.obj$/i.test(mainModel.name)) {
       const { OBJLoader } = await loadOBJLoader();
       const loader = new OBJLoader();
-      root = await loader.loadFile(mainModel, extras);
+      root = await loader.loadFile(mainModel, extras, { onProgress: mapLoad });
       if (root?.userData?.materials) {
         loaderMaterials = Object.values(root.userData.materials);
       }
@@ -923,7 +994,7 @@ async function handleModelFilesInternal(files) {
         dracoLoader: viewport.dracoLoader,
         renderer: viewport.renderer,
       });
-      const gltf = await loader.loadFile(mainModel, extras);
+      const gltf = await loader.loadFile(mainModel, extras, { onProgress: mapLoad });
       if (loader.ktx2Loader && !viewport.ktx2Loader) viewport.ktx2Loader = loader.ktx2Loader;
       if (loader.dracoLoader && !viewport.dracoLoader) viewport.dracoLoader = loader.dracoLoader;
       root = gltf.scene;
@@ -932,6 +1003,7 @@ async function handleModelFilesInternal(files) {
 
     if (!root) throw new Error('El archivo no contiene geometría.');
 
+    progress.update({ pct: 88, label: 'Ajustando escala y sombras…' });
     autoScaleObject(root, { targetSize: 2.8, centerXZ: true, alignBottom: true });
     let importedHasLights = false;
     root.traverse((node) => {
@@ -946,6 +1018,7 @@ async function handleModelFilesInternal(files) {
       setNeutralLightingMode(false, { silent: true });
     }
 
+    progress.update({ pct: 92, label: 'Indexando materiales y texturas…' });
     await indexImportedModelMaterialsAndTextures(root, {
       extraFiles: extras,
       loaderTextures,
@@ -953,6 +1026,7 @@ async function handleModelFilesInternal(files) {
       modelName: mainModel.name,
     });
 
+    progress.update({ pct: 96, label: 'Añadiendo modelo a la escena…' });
     const beforeSceneMeta = history.captureSceneMeta();
     const { cmd } = registerUserObject(root, mainModel.name, true);
     selectObject(root);
@@ -986,8 +1060,12 @@ async function handleModelFilesInternal(files) {
       cmd.afterSceneMeta = history.captureSceneMeta();
     }
 
+    progress.complete(`Modelo cargado: ${mainModel.name}`);
+    progress.closeLater(420);
     setStatus(`Modelo cargado: ${mainModel.name}${clips.length ? ` (${clips.length} animaciones)` : ''}`);
   } catch (err) {
+    progress.fail(`Error al cargar: ${err.message}`);
+    progress.closeLater(1400);
     setStatus(`Error al cargar: ${err.message}`, true);
   }
 }

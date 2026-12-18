@@ -126,15 +126,22 @@ export class GLTFLoader {
 
   // Carga directa desde un archivo `.zip`
   async loadZip(fileOrBuffer, opts = {}) {
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     const { ZipLoader } = await import('./ZipLoader.js');
     const zl = new ZipLoader();
+    const zipOpts = onProgress
+      ? { onProgress: (r, msg, d, t) => onProgress(r * 0.4, msg, d, t) }
+      : undefined;
     const files =
       fileOrBuffer instanceof ArrayBuffer || ArrayBuffer.isView(fileOrBuffer)
-        ? await zl.parse(fileOrBuffer)
-        : await zl.loadFile(fileOrBuffer);
+        ? await zl.parse(fileOrBuffer, zipOpts)
+        : await zl.loadFile(fileOrBuffer, zipOpts);
     const main = files.find((f) => /\.(glb|gltf)$/i.test(f.name));
     if (!main) throw new Error('GLTFLoader: el ZIP no contiene ningún archivo .glb o .gltf.');
-    return this.loadFile(main, files.filter((f) => f !== main), opts);
+    const nextOpts = onProgress
+      ? { ...opts, onProgress: (r, msg, d, t) => onProgress(0.4 + r * 0.6, msg, d, t) }
+      : opts;
+    return this.loadFile(main, files.filter((f) => f !== main), nextOpts);
   }
 
   // File/Blob (selector de archivos). Para .gltf con archivos externos pasa los demás en `extraFiles`.
@@ -142,32 +149,74 @@ export class GLTFLoader {
     if (/\.zip$/i.test(file.name)) {
       return this.loadZip(file, opts);
     }
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+    const total = Number(file?.size) || 0;
+    let buffer;
+    if (onProgress && total > 2 * 1024 * 1024 && typeof file.stream === 'function') {
+      const reader = file.stream().getReader();
+      const chunks = [];
+      let got = 0;
+      let lastReport = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.byteLength;
+        if (got - lastReport >= 1024 * 1024 || got >= total) {
+          lastReport = got;
+          onProgress((got / total) * 0.35, `Leyendo ${file.name}…`, got, total);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+      const all = new Uint8Array(got);
+      let o = 0;
+      for (const c of chunks) {
+        all.set(c, o);
+        o += c.byteLength;
+      }
+      buffer = all.buffer;
+    } else {
+      buffer = await file.arrayBuffer();
+      onProgress?.(0.35, `Leyendo ${file?.name || 'modelo'}…`, total, total);
+    }
     const resources = buildResourceIndex([file, ...extraFiles], file);
-    return this.parse(await file.arrayBuffer(), '', resources, opts);
+    const parseOpts = onProgress
+      ? {
+          ...opts,
+          onProgress: (r, msg, doneB, totalB) => onProgress(0.35 + Math.max(0, Math.min(1, r)) * 0.65, msg, doneB, totalB),
+        }
+      : opts;
+    return this.parse(buffer, '', resources, parseOpts);
   }
 
   // data: ArrayBuffer (glb o json en bytes) | string (json) | objeto json ya parseado
   async parse(data, basePath = '', resources = null, opts = {}) {
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     let json, glbBin = null;
     if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
-      const buf = data instanceof ArrayBuffer ? data : data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-      const dv = new DataView(buf);
-      if (buf.byteLength >= 12 && dv.getUint32(0, true) === GLB_MAGIC) {
-        const total = Math.min(dv.getUint32(8, true), buf.byteLength);
+      const view =
+        data instanceof ArrayBuffer
+          ? new Uint8Array(data)
+          : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      const dv = new DataView(view.buffer, view.byteOffset, view.byteLength);
+      if (view.byteLength >= 12 && dv.getUint32(0, true) === GLB_MAGIC) {
+        const total = Math.min(dv.getUint32(8, true), view.byteLength);
         let off = 12;
         while (off + 8 <= total) {
           const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true); off += 8;
           const safeLen = Math.min(len, Math.max(0, total - off));
-          if (type === CHUNK_JSON) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off, safeLen)));
-          else if (type === CHUNK_BIN && !glbBin) glbBin = buf.slice(off, off + safeLen);
+          if (type === CHUNK_JSON) json = JSON.parse(new TextDecoder().decode(view.subarray(off, off + safeLen)));
+          // Zero-copy view sobre el buffer original: evita duplicar 60MB+ en memoria.
+          else if (type === CHUNK_BIN && !glbBin) glbBin = view.subarray(off, off + safeLen);
           off += len + ((4 - (len % 4)) % 4);
         }
         if (!json) throw new Error('GLTFLoader: el GLB no contiene JSON.');
-      } else json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf)));
+      } else json = JSON.parse(new TextDecoder().decode(view));
     } else json = typeof data === 'string' ? JSON.parse(data) : data;
 
     if (!json.asset || String(json.asset.version).split('.')[0] !== '2') throw new Error('GLTFLoader: solo se admite glTF 2.0.');
     for (const e of json.extensionsRequired || []) if (!SUPPORTED.includes(e)) console.warn(`GLTFLoader: extensión requerida no soportada (${e}); el modelo puede verse mal o incompleto.`);
+    onProgress?.(0.08, 'Analizando estructura del modelo…');
     const result = await new GLTFParser(
       json,
       glbBin,
@@ -175,7 +224,8 @@ export class GLTFLoader {
       resources,
       opts.ktx2Loader || this.ktx2Loader,
       opts.dracoLoader || this.dracoLoader,
-      opts.renderer || this.renderer
+      opts.renderer || this.renderer,
+      onProgress
     ).build();
     const scaleOpt = opts.autoScale !== undefined ? opts.autoScale : this.autoScale;
     const scaleEnabled = typeof scaleOpt === 'object' ? scaleOpt.enabled !== false : !!scaleOpt;
@@ -188,12 +238,13 @@ export class GLTFLoader {
       result.autoScale = autoScaleObject(result.scene, merged);
       result.bounds = computeExactBounds(result.scene);
     }
+    onProgress?.(1, 'Modelo listo');
     return result;
   }
 }
 
 class GLTFParser {
-  constructor(json, glbBin, basePath, resources, ktx2Loader = null, dracoLoader = null, renderer = null) {
+  constructor(json, glbBin, basePath, resources, ktx2Loader = null, dracoLoader = null, renderer = null, onProgress = null) {
     this.json = json;
     this.glbBin = glbBin;
     this.base = basePath;
@@ -201,6 +252,7 @@ class GLTFParser {
     this.ktx2Loader = ktx2Loader;
     this.dracoLoader = dracoLoader;
     this.renderer = renderer;
+    this.onProgress = typeof onProgress === 'function' ? onProgress : null;
     this.cache = { buffers: {}, bufferViews: {}, images: {}, textures: {}, materials: {}, geometries: {} };
     this.warned = new Set();
   }
@@ -245,8 +297,14 @@ class GLTFParser {
     return (this.cache.buffers[i] ||= (async () => {
       const b = this.json.buffers[i];
       if (b.uri === undefined) { if (!this.glbBin) throw new Error('GLTFLoader: buffer sin datos.'); return this.glbBin; }
-      return this.fetchUri(b.uri);
+      return new Uint8Array(await this.fetchUri(b.uri));
     })());
+  }
+
+  _asU8(bufOrView) {
+    if (bufOrView instanceof Uint8Array) return bufOrView;
+    if (bufOrView instanceof ArrayBuffer) return new Uint8Array(bufOrView);
+    return new Uint8Array(bufOrView.buffer, bufOrView.byteOffset, bufOrView.byteLength);
   }
 
   bufferViewBytes(i) {
@@ -255,13 +313,14 @@ class GLTFParser {
       const mc = bv.extensions && bv.extensions.EXT_meshopt_compression;
       if (mc) {
         const { decodeMeshopt } = await import('../libs/made-optimize/made_optimize.js');
-        const buf = await this.buffer(mc.buffer);
-        const src = new Uint8Array(buf, mc.byteOffset || 0, mc.byteLength);
+        const bufU8 = this._asU8(await this.buffer(mc.buffer));
+        const src = bufU8.subarray(mc.byteOffset || 0, (mc.byteOffset || 0) + mc.byteLength);
         const decoded = await decodeMeshopt(src, mc.count, mc.byteStride, mc.mode, mc.filter || 'NONE');
-        return decoded.buffer;
+        return decoded instanceof Uint8Array ? decoded : new Uint8Array(decoded);
       }
-      const buf = await this.buffer(bv.buffer);
-      return buf.slice(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength);
+      const bufU8 = this._asU8(await this.buffer(bv.buffer));
+      const off = bv.byteOffset || 0;
+      return bufU8.subarray(off, off + bv.byteLength);
     })());
   }
 
@@ -274,21 +333,21 @@ class GLTFParser {
       const mc = bv.extensions && bv.extensions.EXT_meshopt_compression;
       const elem = n * T.BYTES_PER_ELEMENT;
       if (mc) {
-        const decBuf = await this.bufferViewBytes(a.bufferView);
+        const src = this._asU8(await this.bufferViewBytes(a.bufferView));
         const offset = a.byteOffset || 0;
         const stride = mc.byteStride || elem;
         if (stride === elem) {
-          new Uint8Array(out.buffer).set(new Uint8Array(decBuf, offset, a.count * elem));
+          new Uint8Array(out.buffer).set(src.subarray(offset, offset + a.count * elem));
         } else {
-          const src = new Uint8Array(decBuf), dst = new Uint8Array(out.buffer);
+          const dst = new Uint8Array(out.buffer);
           for (let k = 0; k < a.count; k++) dst.set(src.subarray(offset + k * stride, offset + k * stride + elem), k * elem);
         }
       } else {
-        const buf = await this.buffer(bv.buffer);
+        const src = this._asU8(await this.buffer(bv.buffer));
         const offset = (bv.byteOffset || 0) + (a.byteOffset || 0), stride = bv.byteStride || elem;
-        if (stride === elem) new Uint8Array(out.buffer).set(new Uint8Array(buf, offset, a.count * elem));
+        if (stride === elem) new Uint8Array(out.buffer).set(src.subarray(offset, offset + a.count * elem));
         else {
-          const src = new Uint8Array(buf), dst = new Uint8Array(out.buffer);
+          const dst = new Uint8Array(out.buffer);
           for (let k = 0; k < a.count; k++) dst.set(src.subarray(offset + k * stride, offset + k * stride + elem), k * elem);
         }
       }
@@ -705,9 +764,19 @@ class GLTFParser {
       return cloned;
     };
 
+    const totalMeshNodes = (j.nodes || []).reduce((acc, nd) => acc + (nd && nd.mesh !== undefined ? 1 : 0), 0);
+    let doneMeshNodes = 0;
     for (const [i, d] of (j.nodes || []).entries()) {
       if (d.mesh === undefined) continue;
+      doneMeshNodes++;
       const md = j.meshes[d.mesh];
+      if (this.onProgress && totalMeshNodes > 0) {
+        const r = 0.1 + 0.8 * (doneMeshNodes / totalMeshNodes);
+        this.onProgress(r, `Cargando malla ${doneMeshNodes}/${totalMeshNodes}: ${md?.name || ''}`);
+        if (doneMeshNodes === 1 || doneMeshNodes % 3 === 0 || doneMeshNodes === totalMeshNodes) {
+          await new Promise((res) => setTimeout(res, 0));
+        }
+      }
       const instExt = d.extensions && d.extensions.EXT_mesh_gpu_instancing;
       let instData = null;
       if (instExt && instExt.attributes) {

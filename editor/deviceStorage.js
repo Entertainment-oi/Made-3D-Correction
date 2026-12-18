@@ -1,4 +1,4 @@
-import { ensureJsonSerializableSceneData } from './project/serializer/buffers.js';
+import { ensureJsonSerializableSceneData, buildProjectJsonBlob } from './project/serializer/buffers.js';
 import { markBrowserDownloadActive } from './ui/pwa.js';
 import { openSyncProgress } from './ui/syncProgress.js';
 
@@ -845,8 +845,28 @@ export async function syncProjectToDeviceFolder(record, options = {}) {
     if (!handle) return { ok: false, skipped: true };
     await removeProjectFilesById(handle, record.id);
     const filename = buildProjectStorageFilename(record);
-    const json = serializeProjectForDeviceFile(record);
-    const written = await writeFileInSubfolder(handle, 'proyectos', filename, json);
+    const payload = {
+      format: 'made3d-project',
+      version: 1,
+      exportedAt: Date.now(),
+      project: {
+        id: String(record.id),
+        name: record.name || 'Proyecto sin título',
+        createdAt: Number(record.createdAt) || Date.now(),
+        updatedAt: Number(record.updatedAt) || Date.now(),
+        thumbnail: record.thumbnail || null,
+        objectCount: Math.max(0, Number(record.objectCount) || 0),
+        clipCount: Math.max(0, Number(record.clipCount) || 0),
+        template: record.template || null,
+        sceneData: record.sceneData || null,
+      },
+    };
+    // Blob por fragmentos evita JSON.stringify de un solo string gigante en proyectos >60MB.
+    const dataBlob =
+      typeof Blob === 'function'
+        ? await buildProjectJsonBlob(payload, { onProgress: options?.onProgress || null })
+        : serializeProjectForDeviceFile(record);
+    const written = await writeFileInSubfolder(handle, 'proyectos', filename, dataBlob);
     return { ok: true, ...written };
   } catch (err) {
     return { ok: false, error: err?.message || String(err) };

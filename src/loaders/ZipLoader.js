@@ -146,17 +146,69 @@ export class ZipLoader {
     return extractFilesFromDataTransfer(dataTransfer);
   }
 
-  async load(url) {
+  async load(url, opts = {}) {
+    const onProgress = typeof opts === 'function' ? opts : opts?.onProgress;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`ZipLoader: no se pudo cargar ${url} (${res.status})`);
-    return this.parse(await res.arrayBuffer());
+    let buffer;
+    const total = Number(res.headers?.get?.('content-length')) || 0;
+    if (onProgress && res.body && typeof res.body.getReader === 'function' && total > 0) {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.byteLength;
+        onProgress(got / total * 0.25, 'Descargando paquete .zip…', got, total);
+      }
+      const all = new Uint8Array(got);
+      let o = 0;
+      for (const c of chunks) { all.set(c, o); o += c.byteLength; }
+      buffer = all.buffer;
+    } else {
+      buffer = await res.arrayBuffer();
+    }
+    return this.parse(buffer, typeof opts === 'object' ? opts : { onProgress });
   }
 
-  async loadFile(file) {
-    return this.parse(await file.arrayBuffer());
+  async loadFile(file, opts = {}) {
+    const onProgress = typeof opts === 'function' ? opts : opts?.onProgress;
+    const total = Number(file?.size) || 0;
+    let buffer;
+    if (onProgress && total > 2 * 1024 * 1024 && typeof file.stream === 'function') {
+      const reader = file.stream().getReader();
+      const chunks = [];
+      let got = 0;
+      let lastReport = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.byteLength;
+        if (got - lastReport >= 512 * 1024 || got >= total) {
+          lastReport = got;
+          onProgress((got / total) * 0.25, `Leyendo ${file.name}…`, got, total);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+      const all = new Uint8Array(got);
+      let o = 0;
+      for (const c of chunks) { all.set(c, o); o += c.byteLength; }
+      buffer = all.buffer;
+    } else {
+      buffer = await file.arrayBuffer();
+      onProgress?.(0.25, `Leyendo ${file?.name || 'archivo .zip'}…`, total, total);
+    }
+    return this.parse(buffer, { ...(typeof opts === 'object' ? opts : {}), onProgress, _readBase: 0.25 });
   }
 
-  async parse(data) {
+  async parse(data, opts = {}) {
+    const onProgress = typeof opts === 'function' ? opts : opts?.onProgress;
+    const readBase = Number(opts?._readBase) || 0;
+    const span = 1 - readBase;
+
     let bytes =
       data instanceof Uint8Array
         ? data
@@ -180,6 +232,7 @@ export class ZipLoader {
 
     const rawEntries = [];
     let ptr = cdOffset;
+    const entryCount = Math.max(1, totalEntries);
     for (let i = 0; i < totalEntries && ptr + 46 <= bytes.byteLength; i++) {
       if (dv.getUint32(ptr, true) !== SIG_CENTRAL) break;
       const flags = dv.getUint16(ptr + 8, true);
@@ -210,7 +263,8 @@ export class ZipLoader {
 
       let outBytes;
       if (method === 0) {
-        outBytes = compSlice.slice();
+        // Sin copiar si luego se empaqueta directamente en File/Blob.
+        outBytes = compSlice;
       } else if (method === 8) {
         outBytes = await inflateRawBytes(compSlice);
       } else {
@@ -218,6 +272,13 @@ export class ZipLoader {
       }
 
       rawEntries.push({ path: rawPath, bytes: outBytes });
+      if (onProgress) {
+        const shortName = rawPath.split('/').pop() || rawPath;
+        onProgress(readBase + span * ((i + 1) / entryCount), `Extrayendo ${shortName}…`);
+        if (totalEntries > 6 || compSize > 512 * 1024) {
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
     }
 
     const normalized = stripCommonRootFolder(rawEntries);

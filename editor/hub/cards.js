@@ -43,14 +43,7 @@ export function createProjectCard(project) {
   thumbBtn.title = `Abrir "${project.name}" en el estudio`;
   thumbBtn.addEventListener('click', () => openProjectInStudio(project.id));
 
-  if (project.thumbnail) {
-    const img = document.createElement('img');
-    img.className = 'project-thumb-img';
-    img.src = project.thumbnail;
-    img.alt = project.name || 'Vista previa del proyecto';
-    img.loading = 'lazy';
-    thumbBtn.appendChild(img);
-  } else {
+  const buildPlaceholder = () => {
     const ph = document.createElement('div');
     ph.className = 'project-thumb-placeholder';
     ph.appendChild(
@@ -63,7 +56,26 @@ export function createProjectCard(project) {
     const span = document.createElement('span');
     span.textContent = 'Sin vista previa';
     ph.appendChild(span);
-    thumbBtn.appendChild(ph);
+    return ph;
+  };
+
+  const thumbSrc = typeof project.thumbnail === 'string' ? project.thumbnail.trim() : '';
+  const hasSafeThumb = /^(data:image\/|blob:|https?:|\.\/)/i.test(thumbSrc);
+  if (hasSafeThumb) {
+    const img = document.createElement('img');
+    img.className = 'project-thumb-img';
+    img.alt = project.name || 'Vista previa del proyecto';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.onerror = () => {
+      if (img.parentNode === thumbBtn) {
+        thumbBtn.replaceChild(buildPlaceholder(), img);
+      }
+    };
+    img.src = thumbSrc;
+    thumbBtn.appendChild(img);
+  } else {
+    thumbBtn.appendChild(buildPlaceholder());
   }
 
   if (isActive) {

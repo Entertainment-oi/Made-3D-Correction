@@ -84,7 +84,11 @@ export class OBJLoader {
       );
     };
 
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+    const total = Number(file?.size) || 0;
+    onProgress?.(0.15, `Leyendo ${file?.name || 'modelo .obj'}…`, 0, total);
     const text = await file.text();
+    onProgress?.(0.55, `Analizando materiales de ${file?.name || 'modelo .obj'}…`, total, total);
     let mtl = '';
     for (const lib of findMtllibs(text)) {
       const f = findFile(lib);
@@ -116,7 +120,10 @@ export class OBJLoader {
       texCache.set(cacheKey, tex);
       return tex;
     };
-    return this.parse(text, { ...opts, mtl, textureLoader });
+    onProgress?.(0.75, 'Construyendo geometría OBJ…', total, total);
+    const parsed = this.parse(text, { ...opts, mtl, textureLoader });
+    onProgress?.(1, 'Modelo OBJ listo', total, total);
+    return parsed;
   }
 
   parse(text, opts = {}) {

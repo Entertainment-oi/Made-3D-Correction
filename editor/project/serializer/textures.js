@@ -158,8 +158,40 @@ export function textureImageToDataUrl(tex) {
   }
 }
 
-export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport } = {}) {
-  const pending = [];
+function canvasLooksOpaque(cv) {
+  try {
+    const sample = document.createElement('canvas');
+    sample.width = 32;
+    sample.height = 32;
+    const sctx = sample.getContext('2d', { willReadFrequently: true });
+    if (!sctx) return false;
+    sctx.drawImage(cv, 0, 0, 32, 32);
+    const data = sctx.getImageData(0, 0, 32, 32).data;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 250) return false;
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function encodeTextureCanvasOptimal(cv, tex) {
+  const w = cv?.width || 0;
+  const h = cv?.height || 0;
+  const isLinear = tex?.colorSpace === 'linear';
+  const isLargeColor = !isLinear && (w * h >= 512 * 512);
+  if (isLargeColor && canvasLooksOpaque(cv)) {
+    const webp = await canvasToDataUrlAsync(cv, 'image/webp', 0.9, 3000);
+    if (webp && webp.startsWith('data:image/webp')) return webp;
+    const jpg = await canvasToDataUrlAsync(cv, 'image/jpeg', 0.92, 3000);
+    if (jpg && jpg.startsWith('data:image/jpeg')) return jpg;
+  }
+  return canvasToDataUrlAsync(cv, 'image/png', undefined, 3500);
+}
+
+export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport, onProgress = null } = {}) {
+  const tasks = [];
   const seen = new Set();
 
   const queueTex = (tex) => {
@@ -173,28 +205,7 @@ export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport 
       _texDataUrlCache.set(tex, { version: tex.version, dataUrl: direct });
       return;
     }
-    const cv = textureToCanvas(tex);
-    const ver = tex.version;
-    if (cv) {
-      pending.push(
-        canvasToDataUrlAsync(cv, 'image/png').then((dataUrl) => {
-          if (dataUrl) _texDataUrlCache.set(tex, { version: ver, dataUrl });
-        })
-      );
-      return;
-    }
-    if (typeof tex._decodeRgbaLevel0 === 'function') {
-      pending.push(
-        Promise.resolve()
-          .then(() => tex._decodeRgbaLevel0())
-          .then((mip0) => mip0ToCanvas(mip0, tex.flipY === true))
-          .then((decodedCv) => (decodedCv ? canvasToDataUrlAsync(decodedCv, 'image/png') : null))
-          .then((dataUrl) => {
-            if (dataUrl) _texDataUrlCache.set(tex, { version: ver, dataUrl });
-          })
-          .catch(() => null)
-      );
-    }
+    tasks.push(tex);
   };
 
   for (const root of sceneStore?.userObjects || []) {
@@ -231,8 +242,41 @@ export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport 
     queueTex(viewport.scene.environment);
   }
 
-  if (pending.length) {
-    await Promise.all(pending);
+  const total = tasks.length;
+  if (!total) return;
+
+  // Procesar secuencialmente evita crear decenas de canvas 4K simultáneos y previene OOM en móviles.
+  for (let i = 0; i < total; i++) {
+    const tex = tasks[i];
+    const ver = tex.version;
+    try {
+      const cv = textureToCanvas(tex);
+      if (cv) {
+        const dataUrl = await encodeTextureCanvasOptimal(cv, tex);
+        if (dataUrl) _texDataUrlCache.set(tex, { version: ver, dataUrl });
+        if (cv !== tex.image) {
+          cv.width = 0;
+          cv.height = 0;
+        }
+      } else if (typeof tex._decodeRgbaLevel0 === 'function') {
+        const mip0 = await tex._decodeRgbaLevel0();
+        const decodedCv = mip0ToCanvas(mip0, tex.flipY === true);
+        if (decodedCv) {
+          const dataUrl = await encodeTextureCanvasOptimal(decodedCv, tex);
+          if (dataUrl) _texDataUrlCache.set(tex, { version: ver, dataUrl });
+          decodedCv.width = 0;
+          decodedCv.height = 0;
+        }
+      }
+    } catch (_) {
+      /* ignore failed texture */
+    }
+    if (typeof onProgress === 'function') {
+      onProgress((i + 1) / total, `Procesando textura ${i + 1}/${total}${tex.name ? `: ${tex.name}` : ''}…`);
+    }
+    if (typeof setTimeout === 'function') {
+      await new Promise((r) => setTimeout(r, 0));
+    }
   }
 }
 

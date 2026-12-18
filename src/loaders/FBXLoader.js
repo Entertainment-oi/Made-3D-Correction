@@ -1654,20 +1654,56 @@ export class FBXLoader {
   }
 
   async loadFile(file, extraFiles = [], opts = {}) {
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     if (/\.zip$/i.test(file.name)) {
       const { ZipLoader } = await import('./ZipLoader.js');
-      const files = await new ZipLoader().loadFile(file);
+      const files = await new ZipLoader().loadFile(file, {
+        onProgress: onProgress ? (r, msg, d, t) => onProgress(r * 0.4, msg, d, t) : null,
+      });
       const main = files.find((f) => /\.fbx$/i.test(f.name));
       if (!main) throw new Error('FBXLoader: el ZIP no contiene ningún archivo .fbx.');
-      return this.loadFile(main, files.filter((f) => f !== main), opts);
+      return this.loadFile(main, files.filter((f) => f !== main), {
+        ...opts,
+        onProgress: onProgress ? (r, msg, d, t) => onProgress(0.4 + r * 0.6, msg, d, t) : null,
+      });
     }
     const resources = buildResourceIndex([file, ...extraFiles], file);
-    const buffer = await file.arrayBuffer();
-    return this.parse(buffer, '', resources, opts);
+    const total = Number(file?.size) || 0;
+    let buffer;
+    if (onProgress && total > 2 * 1024 * 1024 && typeof file.stream === 'function') {
+      const reader = file.stream().getReader();
+      const chunks = [];
+      let got = 0;
+      let lastReport = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.byteLength;
+        if (got - lastReport >= 1024 * 1024 || got >= total) {
+          lastReport = got;
+          onProgress((got / total) * 0.45, `Leyendo ${file.name}…`, got, total);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+      const all = new Uint8Array(got);
+      let o = 0;
+      for (const c of chunks) { all.set(c, o); o += c.byteLength; }
+      buffer = all.buffer;
+    } else {
+      buffer = await file.arrayBuffer();
+      onProgress?.(0.45, `Leyendo ${file?.name || 'modelo FBX'}…`, total, total);
+    }
+    return this.parse(buffer, '', resources, {
+      ...opts,
+      onProgress: onProgress ? (r, msg, d, t) => onProgress(0.45 + r * 0.55, msg, d, t) : null,
+    });
   }
 
   async parse(data, basePath = '', resources = null, opts = {}) {
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     let tree;
+    onProgress?.(0.1, 'Analizando estructura FBX…');
     if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
       const buf = data instanceof ArrayBuffer
         ? data
@@ -1684,6 +1720,8 @@ export class FBXLoader {
       throw new Error('FBXLoader: formato de entrada no compatible.');
     }
 
+    onProgress?.(0.6, 'Construyendo mallas y texturas FBX…');
+    await new Promise((r) => setTimeout(r, 0));
     const result = await new FBXSceneBuilder(tree, basePath, resources).build();
     const scaleOpt = opts.autoScale !== undefined ? opts.autoScale : this.autoScale;
     const scaleEnabled = typeof scaleOpt === 'object' ? scaleOpt.enabled !== false : !!scaleOpt;
@@ -1696,6 +1734,7 @@ export class FBXLoader {
       result.autoScale = autoScaleObject(result.scene, merged);
       result.bounds = computeExactBounds(result.scene);
     }
+    onProgress?.(1, 'Modelo FBX listo');
     return result;
   }
 }

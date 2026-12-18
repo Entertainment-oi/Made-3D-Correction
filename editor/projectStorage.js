@@ -295,9 +295,24 @@ export async function saveProject(
       const req = store.put(clean);
       // Solo está guardado de verdad cuando la transacción termina.
       tx.oncomplete = () => finishOk(clean);
-      req.onerror = () => finishErr(req.error || new Error('No se pudo guardar el proyecto.'));
+      tx.onabort = () => {
+        const e = tx.error;
+        if (e?.name === 'QuotaExceededError') {
+          finishErr(new Error('Espacio insuficiente en el navegador para guardar este proyecto tan pesado. Vincula una carpeta del dispositivo o libera espacio.'));
+        } else {
+          finishErr(e || new Error('No se pudo guardar el proyecto.'));
+        }
+      };
+      req.onerror = () => {
+        const e = req.error;
+        if (e?.name === 'QuotaExceededError') {
+          finishErr(new Error('Espacio insuficiente en el navegador para guardar este proyecto tan pesado. Vincula una carpeta del dispositivo o libera espacio.'));
+        } else {
+          finishErr(e || new Error('No se pudo guardar el proyecto.'));
+        }
+      };
     },
-    60000
+    180000
   );
 
   if (!skipDeviceSync) {

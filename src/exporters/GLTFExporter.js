@@ -18,6 +18,7 @@ import {
   quatFromNegZToDir,
   approxRoughness,
   encodeGLB,
+  encodeGLBBlob,
   computeAccessorMinMax,
   resolveSingleMaterial,
 } from './gltfHelpers.js';
@@ -41,12 +42,22 @@ export class GLTFExporter {
     const dracoOpts = typeof opts.draco === 'object' && opts.draco ? opts.draco : {};
     const useOptimize = Boolean(opts.optimize);
     const optimizeOpts = typeof opts.optimize === 'object' && opts.optimize ? opts.optimize : {};
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+    const returnBlob = Boolean(opts.returnBlob);
     const roots = Array.isArray(input) ? input : [input];
     const rootSet = new Set(roots.filter(Boolean));
 
+    let totalMeshes = 0;
+    let doneMeshes = 0;
     for (const r of roots) {
       if (r && r.updateWorldMatrix) r.updateWorldMatrix(true, true);
+      if (r && typeof r.traverse === 'function') {
+        r.traverse((n) => {
+          if (n && n.isMesh && n.geometry && (!onlyVisible || n.visible)) totalMeshes++;
+        });
+      }
     }
+    onProgress?.(0.05, 'Analizando escena para exportar…');
 
     const json = {
       asset: { version: '2.0', generator: 'Made3D GLTFExporter' },
@@ -751,6 +762,14 @@ export class GLTFExporter {
         if (hasSkinBones) {
           skinnedPending.push({ node, obj });
         }
+        doneMeshes++;
+        if (onProgress && totalMeshes > 0) {
+          const r = 0.08 + 0.78 * Math.min(1, doneMeshes / totalMeshes);
+          onProgress(r, `Exportando malla ${doneMeshes}/${totalMeshes}: ${obj.name || ''}`);
+          if (doneMeshes === 1 || doneMeshes % 3 === 0 || doneMeshes === totalMeshes) {
+            await new Promise((res) => setTimeout(res, 0));
+          }
+        }
       }
 
       if (obj.children && obj.children.length) {
@@ -893,6 +912,15 @@ export class GLTFExporter {
     if (extensionsUsed.size) json.extensionsUsed = Array.from(extensionsUsed);
     if (extensionsRequired.size) json.extensionsRequired = Array.from(extensionsRequired);
 
+    onProgress?.(0.9, 'Empaquetando archivo 3D…');
+    if (binary && returnBlob) {
+      if (byteLength > 0) json.buffers = [{ byteLength }];
+      else delete json.buffers;
+      const blob = encodeGLBBlob(json, chunks, byteLength);
+      onProgress?.(1, 'Exportación lista', blob.size, blob.size);
+      return blob;
+    }
+
     const binBytes = new Uint8Array(byteLength);
     let cursor = 0;
     for (const c of chunks) {
@@ -915,7 +943,9 @@ export class GLTFExporter {
       delete json.buffers;
     }
 
-    return binary ? encodeGLB(json, binBytes) : json;
+    const out = binary ? encodeGLB(json, binBytes) : json;
+    onProgress?.(1, 'Exportación lista');
+    return out;
   }
 
   async parseGLB(input, opts = {}) {

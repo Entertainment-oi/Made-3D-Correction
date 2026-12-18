@@ -312,7 +312,7 @@ export async function initStudioProject({ preload = false } = {}) {
         /* ignore */
       }
     }
-    if (!preload && !loaded.thumbnail) {
+    if (!preload && !loaded.thumbnail && (Number(loaded.sizeBytes) || 0) < 25 * 1024 * 1024) {
       requestAnimationFrame(() => {
         void saveCurrentProject({ silent: true });
       });
