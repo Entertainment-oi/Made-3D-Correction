@@ -6,6 +6,11 @@ import {
   readDisplayModePreference,
 } from './pwa.js';
 
+
+// Anclar la interfaz abajo (franja de la barra de notificaciones en horizontal). Desactivado: en la TWA la barra
+// se dibuja encima sin empujar la ventana, así que no hace falta reservar ese espacio.
+const BAR_PEEK_ANCHOR_ENABLED = false;
+
 export const SAFE_AREA_STORAGE_KEY = 'made3d_safe_area_insets_v1';
 export const SCREEN_CORNERS_STORAGE_KEY = 'made3d_screen_corners_v1';
 const FULLSCREEN_VP_SESSION_KEY = 'made3d_fs_vp_v1';
@@ -615,7 +620,7 @@ export function syncSafeAreaInsets({
     const hasTopBar = Boolean((live && live.top > 0) || systemBarsVisible);
     // Sin temporizador: mientras la barra siga abierta o inyecte margen superior,
     // mantenemos el alto anterior anclado abajo hasta que la ventana se reacomode sola.
-    if (isDip || (_stableLandscapeH > 0 && dh === 0 && hasTopBar)) {
+    if (BAR_PEEK_ANCHOR_ENABLED && (isDip || (_stableLandscapeH > 0 && dh === 0 && hasTopBar))) {
       barAnchor = true;
       vpH = _stableLandscapeH;
     }

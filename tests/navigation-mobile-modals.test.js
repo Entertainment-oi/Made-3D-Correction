@@ -3019,7 +3019,7 @@ test('viewport context menu fits inside horizontal mobile viewports with compact
   }
 });
 
-test('landscape status-bar peek to check the time keeps top/bottom safe-area and --app-vh pinned without shifting UI down', async () => {
+test.skip('[desactivado: BAR_PEEK_ANCHOR_ENABLED=false en safeArea.js] landscape status-bar peek to check the time keeps top/bottom safe-area and --app-vh pinned without shifting UI down', async () => {
   for (const cssPath of ['styles/base.css', 'styles/mobile-landscape.css', 'pages/projects.css', 'pages/settings.css']) {
     const css = readRoot(cssPath);
     assert.match(
@@ -3210,7 +3210,7 @@ test('landscape status-bar peek to check the time keeps top/bottom safe-area and
   }
 });
 
-test('Landscape notification bar peek in normal browser holds 360px height across 360->323 dip indefinitely without timer until bar closes', async () => {
+test.skip('[desactivado: BAR_PEEK_ANCHOR_ENABLED=false en safeArea.js] Landscape notification bar peek in normal browser holds 360px height across 360->323 dip indefinitely without timer until bar closes', async () => {
   const env = installBrowserEnv({
     innerWidth: 800,
     innerHeight: 360,
@@ -3311,7 +3311,7 @@ test('Landscape notification bar peek in normal browser holds 360px height acros
   }
 });
 
-test('visualViewport-only status-bar peek (innerHeight unchanged at 360, vv.height 323) sets --bar-peek-lift without double-lifting', async () => {
+test.skip('[desactivado: BAR_PEEK_ANCHOR_ENABLED=false en safeArea.js] visualViewport-only status-bar peek (innerHeight unchanged at 360, vv.height 323) sets --bar-peek-lift without double-lifting', async () => {
   for (const [cssPath, selector] of [
     ['styles/base.css', '.app-shell'],
     ['pages/projects.css', '.hub-shell'],
