@@ -367,6 +367,20 @@
       })();
     </script>
     <link rel="stylesheet" href="./pages/projects.css" />
+    <script>
+      /* Bloqueo temprano en horizontal: acorta el instante en vertical mientras carga la app. */
+      (function () {
+        try {
+          if (localStorage.getItem('made3d_mobile_landscape_90') !== '1') return;
+          if (!/android/i.test(navigator.userAgent || '')) return;
+          var o = window.screen && screen.orientation;
+          if (!o || typeof o.lock !== 'function') return;
+          var m = window.matchMedia;
+          if (!m || !(m('(display-mode: fullscreen)').matches || m('(display-mode: standalone)').matches)) return;
+          window.__made3dEarlyLock = Promise.resolve(o.lock('landscape')).catch(function () {});
+        } catch (_) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="app-boot-loader" class="app-boot-loader" role="status" aria-live="polite" aria-label="Cargando gestor de proyectos">
