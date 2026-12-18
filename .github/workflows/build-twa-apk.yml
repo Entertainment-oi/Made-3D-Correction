@@ -37,6 +37,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-twa-${{ hashFiles('android-twa/twa-manifest.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-twa-
+
       - name: Accept Android SDK licenses
         run: |
           SDK_MANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
@@ -211,14 +221,57 @@ jobs:
               throw new Error("No se encontró la actividad launcher en AndroidManifest.xml");
             }
             fs.writeFileSync(manifestPath, xml, "utf8");
+
+            const gcsMirror = "maven { url \"https://maven-central.storage-download.googleapis.com/maven2/\" }";
+            for (const gradleFile of ["android-twa/build.gradle", "android-twa/app/build.gradle", "android-twa/settings.gradle"]) {
+              if (!fs.existsSync(gradleFile)) continue;
+              let g = fs.readFileSync(gradleFile, "utf8");
+              g = g.replace(/jcenter\(\)/g, gcsMirror);
+              if (!g.includes("maven-central.storage-download.googleapis.com")) {
+                g = g.replace(/mavenCentral\(\)/g, `${gcsMirror}\n        mavenCentral()`);
+              }
+              fs.writeFileSync(gradleFile, g, "utf8");
+            }
           '
+
+      - name: Configure Gradle Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/maven-mirror.init.gradle
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+          def patchRepos = { repos ->
+              if (repos == null) return
+              repos.withType(MavenArtifactRepository).matching { repo ->
+                  def url = repo.url?.toString() ?: ''
+                  url.contains('repo1.maven.org') || url.contains('jcenter.bintray.com')
+              }.configureEach { repo ->
+                  repo.setUrl(mirrorUrl)
+              }
+          }
+
+          gradle.beforeSettings { settings ->
+              patchRepos(settings.pluginManagement?.repositories)
+              patchRepos(settings.dependencyResolutionManagement?.repositories)
+          }
+
+          gradle.beforeProject { project ->
+              patchRepos(project.buildscript?.repositories)
+          }
+
+          allprojects { project ->
+              patchRepos(project.repositories)
+          }
+          EOF
 
       - name: Compile and sign TWA APK
         working-directory: android-twa
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease --no-daemon --max-workers=2 || (sleep 5 && ./gradlew assembleRelease --no-daemon --max-workers=2)
 
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools"/* | sort -V | tail -n1)
           UNSIGNED_APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n1)
