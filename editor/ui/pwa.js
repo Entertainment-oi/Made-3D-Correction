@@ -261,28 +261,59 @@ function m3dLockLog(entry) {
   } catch (_) {}
 }
 
+// Evita llamadas simultáneas a orientation.lock: la segunda cancela a la primera (AbortError)
+// y en Android/HyperOS eso deja la app un instante en vertical.
+let _lockInFlight = null;
+let _lockedOnce = false;
+
 export async function tryLockNativeLandscape({ force = false, origin = '?' } = {}) {
   if (typeof window === 'undefined') return false;
   if (detectIOS()) return false;
   if (!force && !isMobileLandscapeStored()) return false;
   const hostWin = getShellHostWindow(window);
   const candidates = hostWin && hostWin !== window ? [hostWin, window] : [window];
-  for (const targetWin of candidates) {
-    const targetScreen = targetWin?.screen || (typeof screen !== 'undefined' ? screen : null);
-    try {
-      if (targetScreen?.orientation && typeof targetScreen.orientation.lock === 'function') {
-        const before = `${targetScreen.orientation.type}/${targetScreen.orientation.angle}`;
-        m3dLockLog(`${origin}${force ? '!' : ''} ${before} ..`);
-        await targetScreen.orientation.lock('landscape');
-        m3dLockLog(`${origin} OK ${targetScreen.orientation.type}/${targetScreen.orientation.angle}`);
+  // Ya hay un bloqueo en curso: esperar a ese en vez de lanzar otro que lo cancele.
+  // Solo para los disparadores automáticos que se solapan (fullscreenchange + mobileLandscape);
+  // un toque del usuario sí lanza su propio bloqueo.
+  if (_lockInFlight && (origin === 'fullscreenchange' || String(origin).startsWith('mobileLandscape'))) {
+    m3dLockLog(`${origin} join-inflight`);
+    return _lockInFlight;
+  }
+  // Sin forzar, si ya estamos en horizontal y ya bloqueamos antes, no volver a bloquear.
+  if (!force && _lockedOnce) {
+    for (const w of candidates) {
+      const type = w?.screen?.orientation?.type;
+      if (typeof type === 'string' && type.startsWith('landscape')) {
+        m3dLockLog(`${origin} skip-already-${type}`);
         return true;
       }
-    } catch (err) {
-      m3dLockLog(`${origin} ERR ${err && err.name ? err.name : err}`);
-      /* Not supported or requires fullscreen/standalone gesture */
     }
   }
-  return false;
+  const run = (async () => {
+    for (const targetWin of candidates) {
+      const targetScreen = targetWin?.screen || (typeof screen !== 'undefined' ? screen : null);
+      try {
+        if (targetScreen?.orientation && typeof targetScreen.orientation.lock === 'function') {
+          const before = `${targetScreen.orientation.type}/${targetScreen.orientation.angle}`;
+          m3dLockLog(`${origin}${force ? '!' : ''} ${before} ..`);
+          await targetScreen.orientation.lock('landscape');
+          m3dLockLog(`${origin} OK ${targetScreen.orientation.type}/${targetScreen.orientation.angle}`);
+          _lockedOnce = true;
+          return true;
+        }
+      } catch (err) {
+        m3dLockLog(`${origin} ERR ${err && err.name ? err.name : err}`);
+        /* Not supported or requires fullscreen/standalone gesture */
+      }
+    }
+    return false;
+  })();
+  _lockInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (_lockInFlight === run) _lockInFlight = null;
+  }
 }
 
 export function tryUnlockNativeOrientation() {

@@ -1,6 +1,6 @@
 // PANEL DE DIAGNÓSTICO TEMPORAL (quitar cuando se resuelva el problema de la barra marrón).
 // Muestra, en una esquina, los valores reales de pantalla mientras se desliza la barra del sistema.
-export const DEBUG_VIEWPORT_BUILD = 'diag-8';
+export const DEBUG_VIEWPORT_BUILD = 'diag-9';
 const DEBUG_VIEWPORT_ENABLED = true;
 
 let _installed = false;
