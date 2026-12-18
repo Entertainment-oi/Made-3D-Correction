@@ -376,6 +376,25 @@
           var o = window.screen && screen.orientation;
           if (!o || typeof o.lock !== 'function') return;
           window.__made3dEarlyLock = Promise.resolve(o.lock('landscape')).catch(function () {});
+          /* Mientras Chrome termina de girar a horizontal, mostrar solo el fondo oscuro (nada de interfaz en vertical). */
+          var mm = window.matchMedia;
+          var inApp = mm && (mm('(display-mode: fullscreen)').matches || mm('(display-mode: standalone)').matches);
+          var isPhoneSize = Math.min(screen.width || 0, screen.height || 0) < 600;
+          if (inApp && isPhoneSize && window.innerHeight > window.innerWidth) {
+            var cover = document.createElement('style');
+            cover.id = 'm3d-early-cover';
+            cover.textContent = 'html,body{background:#0d0e12!important}body{visibility:hidden!important}';
+            document.head.appendChild(cover);
+            var chk = function () {
+              if (window.innerWidth >= window.innerHeight) rm();
+            };
+            var rm = function () {
+              window.removeEventListener('resize', chk);
+              if (cover.parentNode) cover.parentNode.removeChild(cover);
+            };
+            window.addEventListener('resize', chk);
+            setTimeout(rm, 1500);
+          }
         } catch (_) {}
       })();
     </script>
