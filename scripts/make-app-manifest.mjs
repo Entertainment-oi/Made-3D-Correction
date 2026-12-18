@@ -38,8 +38,10 @@ const id = crypto
   .digest('hex')
   .slice(0, 16);
 
+const commit = String(process.env.GITHUB_SHA || '').trim();
+
 fs.writeFileSync(
   path.join(root, OUTPUT_NAME),
-  JSON.stringify({ id, generatedAt: new Date().toISOString(), files })
+  JSON.stringify({ id, commit, generatedAt: new Date().toISOString(), files })
 );
-console.log(`app-files.json: ${files.length} archivos, id ${id}`);
+console.log(`app-files.json: ${files.length} archivos, id ${id}${commit ? `, commit ${commit.slice(0, 7)}` : ''}`);

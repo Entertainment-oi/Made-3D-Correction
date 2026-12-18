@@ -1,6 +1,7 @@
 import { VERSION } from '../../made3d.module.js';
 import { showToast } from './state.js';
 import { tSettings } from '../ui/languagePreferences.js';
+import { getShellHostWindow } from '../ui/pwa.js';
 
 export function initInfoSection() {
   const versionText = `v${VERSION || '0.2.0'} Beta`;
@@ -68,24 +69,78 @@ function initNativeUpdateButton() {
     checking: 'info.update.checking',
     uptodate: 'info.update.uptodate',
     available: 'info.update.available',
+    publishing: 'info.update.publishing',
     offline: 'info.update.offline',
     busy: 'info.update.busy',
     updating: 'info.update.updating',
+    error: 'info.update.error',
     idle: 'info.update.idle',
   };
 
-  window.__made3dUpdateState = (state) => {
+  let checkTimeoutId = 0;
+  const clearCheckTimeout = () => {
+    if (checkTimeoutId) {
+      clearTimeout(checkTimeoutId);
+      checkTimeoutId = 0;
+    }
+  };
+
+  const applyState = (state) => {
     const key = STATE_KEYS[state] || STATE_KEYS.idle;
     setStatus(key);
     btn.disabled = state === 'checking' || state === 'updating';
+    if (state === 'checking') {
+      clearCheckTimeout();
+      checkTimeoutId = setTimeout(() => {
+        checkTimeoutId = 0;
+        applyState('error');
+      }, 20000);
+    } else {
+      clearCheckTimeout();
+    }
   };
 
+  // settings.html suele cargarse dentro del iframe persistente (#m3d-shell-frame),
+  // pero WebView.evaluateJavascript ejecuta __made3dUpdateState en window.top.
+  const hostWin = getShellHostWindow(window);
+  let topWin = null;
+  try {
+    topWin = window.top && window.top !== window ? window.top : null;
+  } catch (_) {}
+  const targets = new Set([window]);
+  if (hostWin) targets.add(hostWin);
+  if (topWin) targets.add(topWin);
+
+  for (const target of targets) {
+    try {
+      target.__made3dUpdateState = applyState;
+    } catch (_) {}
+  }
+
+  window.addEventListener('pagehide', () => {
+    clearCheckTimeout();
+    for (const target of targets) {
+      try {
+        if (target.__made3dUpdateState === applyState) {
+          delete target.__made3dUpdateState;
+        }
+      } catch (_) {}
+    }
+  });
+
+  try {
+    const initialState = typeof N.getUpdateState === 'function' ? N.getUpdateState() : '';
+    if (initialState && STATE_KEYS[initialState] && initialState !== 'idle') {
+      applyState(initialState);
+    }
+  } catch (_) {}
+
   btn.addEventListener('click', () => {
-    window.__made3dUpdateState('checking');
+    applyState('checking');
     try {
       N.checkForUpdates();
     } catch (_) {
-      window.__made3dUpdateState('offline');
+      applyState('offline');
     }
   });
 }
