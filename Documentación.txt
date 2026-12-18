@@ -265,6 +265,42 @@ El selector superior (#menu-mode) organiza el estudio en 6 modos:
       `.action-grid-3`, `.is-span2` y `.mythings-drop-hint*`, que solo usaba la ventana vieja.
 
 --------------------------------------------------------------------------------
+2026-12-18 — IMPORTACIÓN DE MODELOS: MATERIALES, TEXTURAS Y NORMAL MAPS EN PBR
+--------------------------------------------------------------------------------
+  Causa raíz: `getMaterialSignature()` (editor/ui/inspector/materialLibrary.js) usaba `texture.id`,
+  que NO existe (Texture no tiene id) => todas las texturas valían "undefined" y materiales con el
+  mismo color pero distinta textura se fusionaban en uno solo (faltaban materiales y las texturas
+  quedaban cruzadas). Además `getTextureDedupKey()` unificaba por nombre+tamaño (p. ej. varias
+  texturas llamadas "Texture" de 1024x1024) y `paint:${tex.id}` también era "undefined".
+  Correcciones:
+    - materialLibrary.js: texturas se identifican por su objeto de imagen (WeakMap `identityOf`) +
+      espacio de color + flipY + transformación UV + wrap. Nunca se unifica solo por nombre. La firma de
+      material ahora incluye el nombre del archivo, vertexColors, wireframe, normalScale, aoMapIntensity
+      y envMapIntensity. La "textura única del modelo" solo cuenta mapas de color (un normal map ya no
+      acaba como color base de los materiales de respaldo).
+    - materialLibrary.js: `enablePbrForMappedMaterial()` — si el material trae normal/AO/rugosidad/
+      metalicidad pasa a la sección PBR conservando el brillo (brillo -> rugosidad).
+    - materialLibrary.js: imágenes sueltas junto al modelo (zip/selección múltiple) se colocan solas en
+      los mapas vacíos por nombre: *_BaseColor/_Albedo/_Diffuse, *_Normal/_nrm, *_Roughness,
+      *_Metallic, *_AO/_Occlusion, *_Emissive; se enlazan al material por su nombre (o al único material).
+    - OBJLoader.js: MTL ahora lee map_Bump/bump/norm/map_Kn (normal map, con -bm), map_Ke, Pr/Pm,
+      map_Pr/map_Pm, map_d (recorte por alfa) y map_Ka solo si el nombre es AO. Normal/PBR => material
+      en modo PBR (Ns de Blender 0-1000 => rugosidad). Bump de altura (height/disp) se ignora. Búsqueda
+      de archivos sin distinguir mayúsculas y `usemtl` tolerante a capitalización/espacios. Las texturas
+      de datos se cargan en espacio lineal.
+    - FBXLoader.js: `classifyFbxTextureSlot()` decide la ranura por la propiedad de conexión (antes una
+      textura de Specular/Transparent/Reflection podía quedar como color y el "Bump" se trataba como
+      normal map). Cada variante (sRGB / lineal) es una textura propia; se aplican Scaling/Translation y
+      WrapModeU/V del FBX; normal/AO/rugosidad/metalicidad => PBR. TransparentColor con la misma imagen
+      del color => alphaTest 0.5 + doble cara.
+    - GLTFLoader.js: soporte de KHR_materials_pbrSpecularGlossiness (diffuseTexture/diffuseFactor/
+      glossinessFactor) para no perder la textura en modelos antiguos.
+  Pruebas: tests/import-materials-textures.test.js (8 casos).  sw.js: caché v57.
+  TWA (android-twa/twa-manifest.json): carga la web alojada en GitHub Pages; recibe estos cambios al
+  publicar la web y abrir la app (el service worker v57 refresca el caché). No hace falta recompilar
+  el APK salvo que cambien manifest/icono/orientación/versión del TWA.
+
+--------------------------------------------------------------------------------
 4. TEMAS PENDIENTES Y HOJA DE RUTA (PRÓXIMAS SESIONES)
 --------------------------------------------------------------------------------
   [PENDIENTE DE DISCUSIÓN] Cinemática Inversa (IK) para Rigging / Esqueleto:

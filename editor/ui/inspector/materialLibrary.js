@@ -99,19 +99,45 @@ export function getTexturePreviewUrl(tex) {
   }
 }
 
+// Las texturas no tienen `id` propio: se identifican por el objeto de imagen que comparten.
+const _identityIds = new WeakMap();
+let _identityCounter = 0;
+function identityOf(obj) {
+  if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) return 0;
+  let id = _identityIds.get(obj);
+  if (!id) {
+    id = ++_identityCounter;
+    _identityIds.set(obj, id);
+  }
+  return id;
+}
+
+function textureTransformKey(tex) {
+  const n = (v, d = 0) => (Number.isFinite(v) ? Math.round(v * 1e5) / 1e5 : d);
+  return [
+    tex.texCoord === 1 ? 1 : 0,
+    n(tex.repeat?.x, 1), n(tex.repeat?.y, 1),
+    n(tex.offset?.x), n(tex.offset?.y),
+    n(tex.center?.x), n(tex.center?.y),
+    n(tex.rotation),
+    tex.wrapS || 'repeat', tex.wrapT || 'repeat',
+  ].join(',');
+}
+
 function getTextureDedupKey(tex) {
   if (!tex || !tex.isTexture) return '';
   if (tex.userData?.presetId) return `preset:${tex.userData.presetId}`;
-  if (tex.userData?.isPaintTexture) return `paint:${tex.id}`;
-  const img = tex.image;
-  const src = typeof img?.src === 'string' && img.src ? img.src : '';
-  const name = tex.userData?.customName || tex.name || '';
+  if (tex.userData?.isPaintTexture) return `paint:${identityOf(tex)}`;
   const cs = tex.colorSpace || 'srgb';
   const fy = tex.flipY !== false ? '1' : '0';
-  if (src) return `src:${src}|${cs}|${fy}`;
-  if (name && (tex.width || img?.width)) {
-    return `named:${name}|${tex.width || img?.width || 0}x${tex.height || img?.height || 0}|${cs}|${fy}`;
-  }
+  const tail = `${cs}|${fy}|${textureTransformKey(tex)}`;
+  const img = tex.image;
+  const src = typeof img?.src === 'string' && img.src ? img.src : '';
+  if (src) return `src:${src}|${tail}`;
+  // Misma imagen en memoria (ImageBitmap, canvas, mipmaps KTX2) con los mismos parámetros.
+  const imgId = identityOf(img) || identityOf(tex.mipmaps?.[0]?.data);
+  if (imgId) return `img:${imgId}|${tail}`;
+  // Nunca se unifica solo por nombre: varias texturas distintas pueden llamarse igual.
   return '';
 }
 
@@ -369,9 +395,12 @@ function getMaterialSignature(mat) {
   if (!mat) return '';
   const colorHex = mat.color ? mat.color.getHexString() : 'ffffff';
   const emHex = mat.emissive ? mat.emissive.getHexString() : '000000';
-  const mapIds = TEXTURE_SLOTS.map((s) => (mat[s] ? String(mat[s].id) : '0')).join(',');
+  const mapIds = TEXTURE_SLOTS.map((s) => (mat[s] ? String(identityOf(mat[s])) : '0')).join(',');
+  const name = String(mat.name || '').trim();
   return [
     mat.type || 'standard',
+    // Los materiales con nombre propio del archivo se conservan por separado.
+    name ? `n:${name}` : '',
     colorHex,
     emHex,
     mat.hasPbr ? 'pbr' : 'phong',
@@ -383,11 +412,16 @@ function getMaterialSignature(mat) {
     mat.softCutout ? 'sc' : '',
     mat.transparent ? 'tr' : '',
     mat.side || 'front',
+    mat.vertexColors ? 'vc' : '',
+    mat.wireframe ? 'wf' : '',
+    mat.normalScale ? `${mat.normalScale.x.toFixed(3)},${mat.normalScale.y.toFixed(3)}` : '',
+    (mat.aoMapIntensity ?? 1).toFixed(3),
+    (mat.envMapIntensity ?? 1).toFixed(3),
     mapIds,
   ].join('|');
 }
 
-function loadImageFileAsTexture(file, colorSpace = 'srgb') {
+function loadImageFileAsTexture(file, colorSpace = 'srgb', flipY = true) {
   return new Promise((resolve) => {
     if (!file || typeof FileReader === 'undefined' || typeof Image === 'undefined') {
       resolve(null);
@@ -401,9 +435,11 @@ function loadImageFileAsTexture(file, colorSpace = 'srgb') {
           width: img.naturalWidth || img.width,
           height: img.naturalHeight || img.height,
           colorSpace,
+          flipY,
           name: file.name,
           userData: { customName: file.name },
         });
+        tex.name = file.name;
         tex.needsUpdate = true;
         resolve(tex);
       };
@@ -413,6 +449,99 @@ function loadImageFileAsTexture(file, colorSpace = 'srgb') {
     reader.onerror = () => resolve(null);
     reader.readAsDataURL(file);
   });
+}
+
+
+const PBR_SLOTS = ['normalMap', 'aoMap', 'roughnessMap', 'metalnessMap', 'metallicRoughnessMap'];
+
+/**
+ * Si un material estándar trae mapa de normales (u otros mapas PBR) pero está en modo clásico,
+ * activa la sección PBR conservando el brillo que tenía (brillo -> rugosidad).
+ */
+export function enablePbrForMappedMaterial(mat) {
+  if (!mat || mat.type !== 'standard' || mat.hasPbr || typeof mat.setHasPbr !== 'function') return false;
+  if (!PBR_SLOTS.some((slot) => Boolean(mat[slot]))) return false;
+  const previousShininess = Number(mat._shininess) || 0;
+  mat.setHasPbr(true);
+  if (previousShininess > 0) mat.shininess = previousShininess;   // en modo PBR el setter lo convierte a rugosidad
+  else mat.roughness = 1;                                          // sin brillo = superficie mate
+  return true;
+}
+
+// Clasificación de imágenes sueltas por su nombre (Substance, Blender, Maya...).
+const LOOSE_SKIP_RE = /(height|bump|displace|disp(?![a-z])|specular|gloss|opacity|alpha|mask|transmission|sheen|ior)/i;
+const LOOSE_SLOT_RULES = [
+  { slot: 'normalMap', cs: 'linear', re: /(normal|nrm|(^|[^a-z])nor([^a-z]|$)|[_.\-\s]n$)/i },
+  { slot: 'roughnessMap', cs: 'linear', re: /rough/i },
+  { slot: 'metalnessMap', cs: 'linear', re: /metal/i },
+  { slot: 'aoMap', cs: 'linear', re: /(occlusion|(^|[^a-z])ao([^a-z]|$))/i },
+  { slot: 'emissiveMap', cs: 'srgb', re: /(emissi|emit|glow)/i },
+];
+const LOOSE_STRIP_RE = /(base[_\s-]?colou?r|colou?r|albedo|diffuse|diff|normal|nrm|nor|rough(ness)?|metal(lic|ness)?|occlusion|ambient|ao|emissive|emission|emit|glow|opengl|directx|gl|dx|map|tex(ture)?|[_.\-\s]n$|[_.\-\s]d$)/gi;
+
+function normalizeKey(str) {
+  return String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function classifyLooseImage(fileName) {
+  const stem = String(fileName || '').replace(/\.[^.]+$/, '');
+  const rule = LOOSE_SLOT_RULES.find((r) => r.re.test(stem));
+  if (rule) return { slot: rule.slot, cs: rule.cs, stem };
+  if (LOOSE_SKIP_RE.test(stem)) return null;
+  return { slot: 'map', cs: 'srgb', stem };
+}
+
+function looseGroupKey(stem) {
+  return normalizeKey(String(stem || '').replace(LOOSE_STRIP_RE, ' ').replace(/\d{4}$/, ''));
+}
+
+/**
+ * Coloca imágenes sueltas (que venían junto al modelo) en los mapas vacíos de los materiales
+ * según su nombre: Cuerpo_BaseColor.png -> mapa de color de "Cuerpo", Cuerpo_Normal.png -> Mapa Normal.
+ */
+async function autoAssignLooseTextures(materials, imageFiles, { flipY = true, unifyTexture = (t) => t } = {}) {
+  const candidates = materials.filter(
+    (m) => m && m.type === 'standard' && !m.userData?.isLoaderDefault && !m.userData?.isDefaultMaterial
+  );
+  if (!candidates.length || !imageFiles.length) return 0;
+
+  const classified = [];
+  for (const f of imageFiles) {
+    const info = classifyLooseImage(f?.name);
+    if (info) classified.push({ file: f, ...info, group: looseGroupKey(info.stem) });
+  }
+  if (!classified.length) return 0;
+
+  const loaded = new Map();
+  const getTexture = async (entry) => {
+    const key = `${entry.file.name}|${entry.cs}`;
+    if (!loaded.has(key)) {
+      const tex = await loadImageFileAsTexture(entry.file, entry.cs, flipY);
+      loaded.set(key, tex ? unifyTexture(tex) : null);
+    }
+    return loaded.get(key);
+  };
+
+  let assigned = 0;
+  for (const mat of candidates) {
+    const matKey = normalizeKey(mat.name);
+    let entries = matKey.length >= 2
+      ? classified.filter((e) => e.group && (e.group.includes(matKey) || matKey.includes(e.group)))
+      : [];
+    if (!entries.length && candidates.length === 1) {
+      const groups = new Set(classified.map((e) => e.group));
+      if (groups.size <= 1) entries = classified;
+    }
+    for (const entry of entries) {
+      if (mat[entry.slot]) continue;
+      const tex = await getTexture(entry);
+      if (!tex) continue;
+      mat[entry.slot] = tex;
+      registerImportedTexture(tex, { name: entry.file.name });
+      assigned++;
+    }
+  }
+  return assigned;
 }
 
 /**
@@ -465,11 +594,16 @@ export async function indexImportedModelMaterialsAndTextures(
   }
 
   const boundTextures = new Set();
+  const boundColorTextures = new Set();   // solo mapas de color (un normal map nunca es "la textura del modelo")
   for (const m of allModelMaterials) {
     for (const slot of TEXTURE_SLOTS) {
-      if (m[slot] && m[slot].isTexture) boundTextures.add(m[slot]);
+      if (m[slot] && m[slot].isTexture) {
+        boundTextures.add(m[slot]);
+        if (slot === 'map') boundColorTextures.add(m[slot]);
+      }
     }
   }
+  const isGltfModel = /\.(glb|gltf)$/i.test(String(modelName || ''));
 
   // 2. Registrar imágenes sueltas que venían junto al modelo (p. ej. en un .zip o selección múltiple)
   const extraImageFiles = (extraFiles || []).filter((f) => /\.(png|jpe?g|webp|gif|bmp)$/i.test(f?.name || ''));
@@ -495,8 +629,8 @@ export async function indexImportedModelMaterialsAndTextures(
   }
 
   let singleModelTexture = null;
-  if (boundTextures.size === 1) {
-    singleModelTexture = Array.from(boundTextures)[0];
+  if (boundTextures.size === 1 && boundColorTextures.size === 1) {
+    singleModelTexture = Array.from(boundColorTextures)[0];
   } else if (boundTextures.size === 0 && unboundLoaderTex.length === 1) {
     singleModelTexture = unboundLoaderTex[0];
   } else if (boundTextures.size === 0 && loadedExtraTextures.length === 1) {
@@ -521,6 +655,25 @@ export async function indexImportedModelMaterialsAndTextures(
           boundTextures.add(singleModelTexture);
         }
       }
+    }
+  }
+
+  // 3b. Imágenes sueltas con nombre reconocible (Base_Color / Normal / Roughness / Metallic / AO / Emissive)
+  //     se colocan en los mapas vacíos del material que corresponda.
+  if (extraImageFiles.length > 0) {
+    await autoAssignLooseTextures(Array.from(allModelMaterials), extraImageFiles, {
+      flipY: !isGltfModel,
+      unifyTexture,
+    });
+  }
+
+  // 3c. Mapa de normales (o cualquier mapa PBR) => el material pasa a la sección PBR.
+  for (const m of allModelMaterials) {
+    enablePbrForMappedMaterial(m);
+  }
+  for (const m of allModelMaterials) {
+    for (const slot of TEXTURE_SLOTS) {
+      if (m[slot] && m[slot].isTexture) boundTextures.add(m[slot]);
     }
   }
 

@@ -555,6 +555,28 @@ function mat4FromFbx16(arr) {
 // ---------------------------------------------------------------------------
 // Parser lógico de escena FBX
 // ---------------------------------------------------------------------------
+// A qué ranura del material va una textura según el nombre de la propiedad con la que se conecta en el FBX
+// (DiffuseColor, NormalMap, Bump, TransparentColor, "Maya|TEX_ao_map"...). Devuelve:
+// 'diffuse' | 'normal' | 'emissive' | 'roughness' | 'metalness' | 'ao' | 'opacity' | 'ignore' | 'unknown'.
+function classifyFbxTextureSlot(prop, fileName = '') {
+  const p = String(prop || '').toLowerCase();
+  const f = String(fileName || '').toLowerCase();
+  if (!p) return 'unknown';
+  if (/normal|nrm/.test(p)) return 'normal';
+  if (/bump/.test(p)) {
+    // "Bump" en FBX suele ser altura, pero muchos exportadores guardan ahí el mapa de normales.
+    return /(normal|nrm|(^|[^a-z])nor([^a-z]|$)|[_.\-]n\.)/.test(f) ? 'normal' : 'ignore';
+  }
+  if (/emissi|emit|glow/.test(p)) return 'emissive';
+  if (/rough/.test(p)) return 'roughness';
+  if (/metal/.test(p)) return 'metalness';
+  if (/occlusion|(^|[^a-z])ao([^a-z]|$)/.test(p)) return 'ao';
+  if (/diffuse|basecolor|base_color|albedo|color_map|colormap/.test(p)) return 'diffuse';
+  if (/transparen|opacity|(^|[^a-z])alpha/.test(p)) return 'opacity';
+  if (/specular|shininess|glossi|reflection|ambient|displacement|height|sheen|clearcoat/.test(p)) return 'ignore';
+  return 'unknown';
+}
+
 class FBXSceneBuilder {
   constructor(tree, basePath = '', resources = null) {
     this.tree = tree;
@@ -563,7 +585,9 @@ class FBXSceneBuilder {
     this.objectsById = new Map();
     this.connsOut = new Map(); // childId -> [{ toId, prop }]
     this.connsIn = new Map();  // parentId -> [{ fromId, prop }]
-    this.textures = new Map();
+    this.textures = new Map();        // id -> Texture (versión sRGB o la primera que se pidió)
+    this.textureSources = new Map();  // id -> { dataUrl, name, file, props } (datos para crear cada variante)
+    this.textureVariants = new Map(); // `${id}|${colorSpace}` -> Texture
     this.materials = new Map();
     this.videos = new Map();
     this.geometries = new Map();
@@ -772,19 +796,43 @@ class FBXSceneBuilder {
       }
 
       if (dataUrl) {
-        const tex = Texture.load(dataUrl, {
-          flipY: true,
-          wrapS: 'repeat',
-          wrapT: 'repeat',
-          colorSpace: 'srgb',
+        this.textureSources.set(id, {
+          dataUrl,
+          name: cleanFbxName(obj.props[1]) || 'Texture',
+          file: relFile || '',
+          props: readProperties70(obj),
         });
-        tex.name = cleanFbxName(obj.props[1]) || 'Texture';
-        this.textures.set(id, tex);
       }
     }
   }
 
+  // Devuelve la textura `id` en el espacio de color pedido ('srgb' para color, 'linear' para normales y datos).
+  // Cada variante es una textura propia (no se muta una compartida), con el tiling/offset/wrap que traía el FBX.
+  getTexture(id, colorSpace = 'srgb') {
+    const key = id + '|' + colorSpace;
+    if (this.textureVariants.has(key)) return this.textureVariants.get(key);
+    const src = this.textureSources.get(id);
+    if (!src) return null;
+    const p = src.props || {};
+    const scl = toVec3Array(p.Scaling, [1, 1, 1]);
+    const trn = toVec3Array(p.Translation, [0, 0, 0]);
+    const tex = Texture.load(src.dataUrl, {
+      flipY: true,
+      wrapS: Number(p.WrapModeU) === 1 ? 'clamp' : 'repeat',
+      wrapT: Number(p.WrapModeV) === 1 ? 'clamp' : 'repeat',
+      colorSpace,
+    });
+    tex.name = src.name;
+    tex.userData = { ...(tex.userData || {}), sourceFile: src.file, customName: src.file ? String(src.file).split(/[\\/]/).pop() : src.name };
+    if (scl[0] !== 0 && scl[1] !== 0 && (scl[0] !== 1 || scl[1] !== 1)) tex.repeat.set(scl[0], scl[1]);
+    if (trn[0] !== 0 || trn[1] !== 0) tex.offset.set(trn[0], trn[1]);
+    this.textureVariants.set(key, tex);
+    if (!this.textures.has(id)) this.textures.set(id, tex);
+    return tex;
+  }
+
   buildMaterials() {
+    const usedTextureIds = new Set();
     for (const [id, obj] of this.objectsById.entries()) {
       if (obj.name !== 'Material') continue;
       const p = readProperties70(obj);
@@ -818,36 +866,63 @@ class FBXSceneBuilder {
         transparent: opacity < 0.999,
       };
 
-      if (p.Roughness !== undefined || p.Metallic !== undefined || p.Metalness !== undefined) {
+      const hasExplicitRoughness = p.Roughness !== undefined;
+      const hasExplicitMetal = p.Metallic !== undefined || p.Metalness !== undefined;
+      if (hasExplicitRoughness || hasExplicitMetal) {
         opts.hasPbr = true;
         opts.roughness = Math.max(0.04, Math.min(1, Number(p.Roughness ?? 0.6)));
         opts.metalness = Math.max(0, Math.min(1, Number(p.Metallic ?? p.Metalness ?? 0)));
       }
 
+      let diffuseId = null;
+      let opacityId = null;
       const ins = this.connsIn.get(id) || [];
       for (const rel of ins) {
-        const tex = this.textures.get(rel.fromId);
-        if (!tex) continue;
-        const prop = String(rel.prop || '').toLowerCase();
-        if (prop.includes('normal') || prop.includes('bump')) {
-          tex.colorSpace = 'linear';
-          opts.normalMap = tex;
-        } else if (prop.includes('emissive')) {
-          opts.emissiveMap = tex;
-        } else if (prop.includes('roughness')) {
-          tex.colorSpace = 'linear';
-          opts.hasPbr = true;
-          opts.roughnessMap = tex;
-        } else if (prop.includes('metal')) {
-          tex.colorSpace = 'linear';
-          opts.hasPbr = true;
-          opts.metalnessMap = tex;
-        } else if (prop.includes('ambientocclusion') || prop.includes('ao')) {
-          tex.colorSpace = 'linear';
-          opts.aoMap = tex;
-        } else if (!opts.map || prop.includes('diffuse') || prop.includes('basecolor')) {
-          opts.map = tex;
+        if (!this.textureSources.has(rel.fromId)) continue;
+        const src = this.textureSources.get(rel.fromId);
+        const slot = classifyFbxTextureSlot(rel.prop, src.file || src.name);
+        if (slot === 'normal') {
+          opts.normalMap = this.getTexture(rel.fromId, 'linear');
+          usedTextureIds.add(rel.fromId);
+        } else if (slot === 'emissive') {
+          opts.emissiveMap = this.getTexture(rel.fromId, 'srgb');
+          usedTextureIds.add(rel.fromId);
+        } else if (slot === 'roughness') {
+          opts.roughnessMap = this.getTexture(rel.fromId, 'linear');
+          usedTextureIds.add(rel.fromId);
+        } else if (slot === 'metalness') {
+          opts.metalnessMap = this.getTexture(rel.fromId, 'linear');
+          usedTextureIds.add(rel.fromId);
+        } else if (slot === 'ao') {
+          opts.aoMap = this.getTexture(rel.fromId, 'linear');
+          usedTextureIds.add(rel.fromId);
+        } else if (slot === 'diffuse') {
+          diffuseId = rel.fromId;
+        } else if (slot === 'opacity') {
+          opacityId = rel.fromId;
+        } else if (slot === 'unknown' && diffuseId === null) {
+          diffuseId = rel.fromId;  // propiedad desconocida: se usa como color solo si no hay otra
         }
+      }
+      if (diffuseId !== null) {
+        // Una textura de color explícita siempre gana a una "desconocida" anterior.
+        opts.map = this.getTexture(diffuseId, 'srgb');
+        usedTextureIds.add(diffuseId);
+      }
+      // TransparentColor apuntando a la misma imagen del color: el alfa de la textura recorta (hojas, rejas...).
+      if (opacityId !== null && diffuseId !== null &&
+          this.textureSources.get(opacityId).dataUrl === this.textureSources.get(diffuseId).dataUrl) {
+        opts.alphaTest = 0.5;
+        opts.side = 'double';
+        opts.transparent = false;
+        opts.opacity = 1;
+      }
+
+      // Mapa de normales / AO / rugosidad / metalicidad => el material usa la sección PBR.
+      if (opts.normalMap || opts.aoMap || opts.roughnessMap || opts.metalnessMap) {
+        opts.hasPbr = true;
+        if (opts.roughnessMap && !hasExplicitRoughness) opts.roughness = 1;
+        if (opts.metalnessMap && !hasExplicitMetal) opts.metalness = 1;
       }
 
       if (opts.map && opts.color[0] === 0 && opts.color[1] === 0 && opts.color[2] === 0) {
@@ -857,6 +932,10 @@ class FBXSceneBuilder {
       const mat = new StandardMaterial(opts);
       mat.name = name;
       this.materials.set(id, mat);
+    }
+    // Texturas que ninguna ranura usó: se dejan disponibles (en color) para que el editor las ofrezca.
+    for (const id of this.textureSources.keys()) {
+      if (!usedTextureIds.has(id)) this.getTexture(id, 'srgb');
     }
   }
 

@@ -12,11 +12,13 @@ import { computeBounds, autoScaleObject } from '../core/autoScale.js';
  *
  * Soporta v / vt / vn / f (polígonos de cualquier tamaño, índices negativos), o / g / usemtl / mtllib.
  * Cada combinación objeto + material es un Mesh (hijo del grupo devuelto). Si el archivo no trae normales
- * se calculan. MTL: Kd (color), map_Kd (textura), d / Tr (opacidad), Ns + Ks (brillo), Ke (emisivo).
+ * se calculan. MTL: Kd (color), map_Kd (textura), d / Tr (opacidad), Ns + Ks (brillo), Ke / map_Ke (emisivo),
+ * map_Bump / bump / norm (mapa de normales, con -bm), Pr / Pm / map_Pr / map_Pm (PBR) y map_d (recorte por alfa).
+ * Si el material trae normales u otros mapas PBR se crea ya en modo PBR.
  * Ignorados: líneas (l), puntos (p), suavizado (s), curvas y superficies.
  *
  * `parse(texto, { mtl, basePath, textureLoader })`: `mtl` es el texto del .mtl (opcional) y `textureLoader`
- * una función `(ruta) => Texture` (por defecto Texture.load).
+ * una función `(ruta, { colorSpace }) => Texture` (por defecto Texture.load).
  */
 export class OBJLoader {
   constructor(opts = {}) {
@@ -45,13 +47,20 @@ export class OBJLoader {
   // File (selector de archivos / ZIP / carpeta). Pasa en `extraFiles` el .mtl y las imágenes.
   async loadFile(file, extraFiles = [], opts = {}) {
     const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+    const safeDecode = (p) => { try { return decodeURIComponent(p || ''); } catch (_) { return String(p || ''); } };
     const allFiles = [file, ...extraFiles];
     const filesByPath = {};
     const filesByName = {};
+    const filesByPathLc = {};
+    const filesByNameLc = {};
     for (const f of allFiles) {
       const rp = norm(f.relativePath || f.webkitRelativePath || '');
-      if (rp) filesByPath[rp] = f;
-      if (f.name && !filesByName[f.name]) filesByName[f.name] = f;
+      if (rp) { filesByPath[rp] = f; filesByPathLc[rp.toLowerCase()] = f; }
+      if (f.name) {
+        if (!filesByName[f.name]) filesByName[f.name] = f;
+        const lc = f.name.toLowerCase();
+        if (!filesByNameLc[lc]) filesByNameLc[lc] = f;
+      }
     }
     const baseDir = (() => {
       const rp = norm(file.relativePath || file.webkitRelativePath || '');
@@ -59,13 +68,18 @@ export class OBJLoader {
       return idx >= 0 ? rp.slice(0, idx + 1) : '';
     })();
     const findFile = (rawPath) => {
-      const clean = norm(decodeURIComponent(rawPath || ''));
+      const clean = norm(safeDecode(rawPath));
       const joined = baseDir && !clean.startsWith(baseDir) ? norm(baseDir + clean) : clean;
+      const base = clean.split('/').pop();
       return (
         filesByPath[joined] ||
         filesByPath[clean] ||
         filesByName[clean] ||
-        filesByName[clean.split('/').pop()] ||
+        filesByName[base] ||
+        filesByPathLc[joined.toLowerCase()] ||
+        filesByPathLc[clean.toLowerCase()] ||
+        filesByNameLc[clean.toLowerCase()] ||
+        filesByNameLc[String(base || '').toLowerCase()] ||
         null
       );
     };
@@ -75,14 +89,17 @@ export class OBJLoader {
     for (const lib of findMtllibs(text)) {
       const f = findFile(lib);
       if (f) mtl += '\n' + (await f.text());
+      else console.warn(`OBJLoader: falta el archivo de materiales ${lib}`);
     }
     const texCache = new Map();
-    const textureLoader = (path) => {
+    const textureLoader = (path, texOpts = {}) => {
       const f = findFile(path);
       if (!f) { console.warn(`OBJLoader: falta la imagen ${path}`); return null; }
-      if (texCache.has(f)) return texCache.get(f);
+      const colorSpace = texOpts.colorSpace || 'srgb';
+      const cacheKey = f.name + '|' + (f.size ?? '') + '|' + colorSpace + '|' + (f.relativePath || f.webkitRelativePath || '');
+      if (texCache.has(cacheKey)) return texCache.get(cacheKey);
       const u = URL.createObjectURL(f);
-      const tex = Texture.load(u);
+      const tex = Texture.load(u, { colorSpace });
       tex.name = f.name || String(path || '').split('/').pop() || 'Textura';
       tex.userData = { ...(tex.userData || {}), customName: tex.name };
       const img = tex.image;
@@ -96,7 +113,7 @@ export class OBJLoader {
         img.onload = () => { if (prevLoad) prevLoad(); URL.revokeObjectURL(u); };
         img.onerror = () => { if (prevErr) prevErr(); URL.revokeObjectURL(u); };
       }
-      texCache.set(f, tex);
+      texCache.set(cacheKey, tex);
       return tex;
     };
     return this.parse(text, { ...opts, mtl, textureLoader });
@@ -104,7 +121,7 @@ export class OBJLoader {
 
   parse(text, opts = {}) {
     const base = opts.basePath || '';
-    const loadTex = opts.textureLoader || ((p) => (typeof Image === 'undefined' ? null : Texture.load(base + p)));
+    const loadTex = opts.textureLoader || ((p, o) => (typeof Image === 'undefined' ? null : Texture.load(base + p, o)));
     const mats = opts.mtl ? parseMTL(opts.mtl, loadTex) : {};
     const V = [], VT = [], VN = [];
     const groups = new Map();
@@ -157,10 +174,13 @@ export class OBJLoader {
 
     const root = new Object3D();
     const made = {};
+    const matsLc = {};
+    for (const key of Object.keys(mats)) matsLc[key.trim().toLowerCase()] = mats[key];
     const materialFor = (name) => {
       if (!(name in made)) {
-        if (mats[name]) {
-          made[name] = mats[name];
+        const found = mats[name] || matsLc[String(name || '').trim().toLowerCase()];
+        if (found) {
+          made[name] = found;
         } else {
           const fallback = new StandardMaterial({ color: 0xcccccc });
           fallback.userData = { isLoaderDefault: true };
@@ -232,45 +252,132 @@ function findMtllibs(text) {
 
 function parseMTL(text, loadTex) {
   const mats = {};
-  let cur = null, ks = 0;
-  const finish = () => {
-    if (cur && ks > 0.02 && cur.shininess > 0) cur.specular = Math.min(1, ks);
-    else if (cur) cur.shininess = 0;
+  let cur = null, rec = null;
+  const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const rgb = (t, d = 0) => {
+    const r = num(t[1], d), g = t[2] !== undefined ? num(t[2], r) : r, b = t[3] !== undefined ? num(t[3], r) : r;
+    return [r, g, b];
   };
-  const num = (s, d = 0) => { const v = Number(s); return Number.isFinite(v) ? v : d; };
+  const isBlack = (c) => !c || (c.r === 0 && c.g === 0 && c.b === 0);
+
+  const finish = () => {
+    if (!cur) return;
+    // Mapa de normales / PBR => el material usa la sección PBR (rugosidad y metalicidad).
+    const needsPbr =
+      Boolean(cur.normalMap || cur.aoMap || cur.roughnessMap || cur.metalnessMap) ||
+      rec.pr !== undefined || rec.pm !== undefined;
+    if (needsPbr) {
+      cur.setHasPbr(true);
+      if (rec.pr !== undefined) cur.roughness = clamp01(rec.pr);
+      else if (cur.roughnessMap) cur.roughness = 1;
+      else if (rec.ns > 128) cur.roughness = Math.max(0.04, 1 - Math.sqrt(Math.min(rec.ns, 1000) / 1000)); // Ns de Blender (0-1000)
+      else if (rec.ns > 0) cur.shininess = rec.ns;                                                           // en modo PBR el setter lo pasa a rugosidad
+      else cur.roughness = 1;
+      if (rec.pm !== undefined) cur.metalness = clamp01(rec.pm);
+      else cur.metalness = cur.metalnessMap ? 1 : 0;
+    } else {
+      cur.shininess = Math.max(0, Math.min(128, rec.ns || 0));
+      if (rec.ks > 0.02 && cur.shininess > 0) cur.specular = Math.min(1, rec.ks);
+      else cur.shininess = 0;
+    }
+    if (cur.map && isBlack(cur.color)) cur.color.set(1, 1, 1);
+    if (cur.emissiveMap && isBlack(cur.emissive)) cur.emissive.set(1, 1, 1);
+    if (rec.mapD && cur.map) {            // map_d: la opacidad sale del canal alfa de la textura (hojas, rejas...)
+      cur.alphaTest = 0.5;
+      cur.side = 'double';
+    }
+  };
+
+  const loadMap = (tokens, colorSpace) => {
+    const { file, bm } = parseMapStatement(tokens);
+    if (!file) return { file: '', tex: null, bm };
+    const tex = loadTex(file, { colorSpace });
+    return { file, tex: tex || null, bm };
+  };
+
   for (const raw of text.split('\n')) {
     const line = raw.trim();
     if (!line || line.charCodeAt(0) === 35) continue;
-    const t = line.split(/\s+/), k = t[0];
-    if (k === 'newmtl') { finish(); cur = new StandardMaterial({ color: 0xcccccc }); cur.name = line.slice(7).trim(); mats[cur.name] = cur; ks = 0; }
-    else if (!cur) continue;
-    else if (k === 'Kd') {
-      const r = num(t[1], 1), g = t[2] !== undefined ? num(t[2], r) : r, b = t[3] !== undefined ? num(t[3], r) : r;
+    const t = line.split(/\s+/), k = t[0], kl = k.toLowerCase();
+    if (kl === 'newmtl') {
+      finish();
+      cur = new StandardMaterial({ color: 0xcccccc });
+      cur.name = line.slice(7).trim();
+      mats[cur.name] = cur;
+      rec = { ns: 0, ks: 0, pr: undefined, pm: undefined, mapD: false };
+    } else if (!cur) continue;
+    else if (kl === 'kd') {
+      const [r, g, b] = rgb(t, 1);
       cur.color.set(r, g, b);
-    } else if (k === 'Ke') {
-      const r = num(t[1], 0), g = t[2] !== undefined ? num(t[2], r) : r, b = t[3] !== undefined ? num(t[3], r) : r;
+    } else if (kl === 'ke') {
+      const [r, g, b] = rgb(t, 0);
       cur.emissive.set(r, g, b);
-    } else if (k === 'Ks') {
-      const r = num(t[1], 0), g = t[2] !== undefined ? num(t[2], r) : r, b = t[3] !== undefined ? num(t[3], r) : r;
-      ks = (r + g + b) / 3;
-    } else if (k === 'Ns') cur.shininess = Math.max(0, Math.min(128, num(t[1], 0)));
-    else if (k === 'd' || k === 'Tr') {
-      const a = k === 'd' ? num(t[1], 1) : 1 - num(t[1], 0);
+    } else if (kl === 'ks') {
+      const [r, g, b] = rgb(t, 0);
+      rec.ks = (r + g + b) / 3;
+    } else if (kl === 'ns') rec.ns = num(t[1], 0);
+    else if (kl === 'pr') rec.pr = num(t[1], 1);
+    else if (kl === 'pm') rec.pm = num(t[1], 0);
+    else if (kl === 'd' || kl === 'tr') {
+      const a = kl === 'd' ? num(t[1], 1) : 1 - num(t[1], 0);
       if (a < 1) { cur.opacity = Math.max(0, Math.min(1, a)); cur.transparent = true; }
-    } else if (k === 'map_Kd') {
-      const file = mapFile(t.slice(1));
-      const tex = file ? loadTex(file) : null;
+    } else if (kl === 'map_kd') {
+      const { tex } = loadMap(t.slice(1), 'srgb');
       if (tex) cur.map = tex;
+    } else if (kl === 'map_ke') {
+      const { tex } = loadMap(t.slice(1), 'srgb');
+      if (tex) cur.emissiveMap = tex;
+    } else if (kl === 'map_bump' || kl === 'bump' || kl === 'norm' || kl === 'map_kn' || kl === 'map_normal') {
+      const { file, bm } = parseMapStatement(t.slice(1));
+      if (file && !isHeightMapName(file, kl)) {
+        const tex = loadTex(file, { colorSpace: 'linear' });
+        if (tex) {
+          cur.normalMap = tex;
+          if (bm !== undefined && Number.isFinite(bm) && bm !== 1) cur.normalScale.set(bm, bm);
+        }
+      } else if (file) {
+        console.warn(`OBJLoader: \"${file}\" parece un mapa de altura (bump), no un mapa de normales; se ignora.`);
+      }
+    } else if (kl === 'map_pr') {
+      const { tex } = loadMap(t.slice(1), 'linear');
+      if (tex) cur.roughnessMap = tex;
+    } else if (kl === 'map_pm') {
+      const { tex } = loadMap(t.slice(1), 'linear');
+      if (tex) cur.metalnessMap = tex;
+    } else if (kl === 'map_ka') {
+      const { file, tex } = parseAoCandidate(t.slice(1), loadTex);
+      if (file && tex) cur.aoMap = tex;
+    } else if (kl === 'map_d') {
+      rec.mapD = true;
     }
   }
   finish();
   return mats;
 }
 
+// map_Ka rara vez es ambiente real: solo se usa como oclusión si el nombre lo indica (AO / occlusion).
+function parseAoCandidate(tokens, loadTex) {
+  const { file } = parseMapStatement(tokens);
+  if (!file || !/(^|[^a-z])ao([^a-z]|$)|occlusion/i.test(file)) return { file: '', tex: null };
+  return { file, tex: loadTex(file, { colorSpace: 'linear' }) || null };
+}
+
+// Un "bump" de altura (escala de grises) no es un mapa de normales: no se puede usar como tal.
+function isHeightMapName(file, key) {
+  const name = String(file).split(/[\\/]/).pop();
+  if (/(height|displace|disp(?![a-z]))/i.test(name)) return true;
+  if ((key === 'bump' || key === 'map_bump') && /bump/i.test(name) && !/(normal|nrm|(^|[^a-z])nor([^a-z]|$))/i.test(name)) return true;
+  return false;
+}
+
 // Opciones de los mapas del MTL (-s 1 1 1, -o 0 0 0, -bm 1...): cuántos valores lleva cada una.
 const MAP_OPT = { '-s': 3, '-o': 3, '-t': 3, '-mm': 2, '-bm': 1, '-blendu': 1, '-blendv': 1, '-cc': 1, '-clamp': 1, '-imfchan': 1, '-texres': 1, '-type': 1 };
-function mapFile(tokens) {
-  let i = 0;
-  while (i < tokens.length && tokens[i].startsWith('-') && tokens[i] in MAP_OPT) i += 1 + MAP_OPT[tokens[i]];
-  return tokens.slice(i).join(' ');   // el nombre puede llevar espacios
+function parseMapStatement(tokens) {
+  let i = 0, bm;
+  while (i < tokens.length && tokens[i].startsWith('-') && tokens[i] in MAP_OPT) {
+    if (tokens[i] === '-bm') bm = Number(tokens[i + 1]);
+    i += 1 + MAP_OPT[tokens[i]];
+  }
+  return { file: tokens.slice(i).join(' '), bm };   // el nombre puede llevar espacios
 }

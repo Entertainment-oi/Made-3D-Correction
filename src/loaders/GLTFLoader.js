@@ -26,6 +26,7 @@ const COMPONENT = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: U
 const NUM = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 const WRAP = { 33071: 'clamp', 33648: 'mirror', 10497: 'repeat' };
 const SUPPORTED = [
+  'KHR_materials_pbrSpecularGlossiness',
   'KHR_materials_emissive_strength',
   'KHR_materials_unlit',
   'KHR_lights_punctual',
@@ -399,9 +400,20 @@ class GLTFParser {
       return this.cache.defaultMat;
     }
     return (this.cache.materials[i] ||= (async () => {
-      const d = this.json.materials[i], p = d.pbrMetallicRoughness || {}, ext = d.extensions || {};
+      const d = this.json.materials[i], ext = d.extensions || {};
+      // KHR_materials_pbrSpecularGlossiness (modelos antiguos): el color difuso pasa a ser el color base y
+      // la glossiness (1 - rugosidad) se aproxima al flujo metálico, para que no se pierda la textura.
+      const sg = !d.pbrMetallicRoughness ? ext.KHR_materials_pbrSpecularGlossiness : null;
+      const p = d.pbrMetallicRoughness || (sg
+        ? {
+            baseColorFactor: sg.diffuseFactor,
+            baseColorTexture: sg.diffuseTexture,
+            metallicFactor: 0,
+            roughnessFactor: 1 - (sg.glossinessFactor ?? 1),
+          }
+        : {});
       const unlit = !!ext.KHR_materials_unlit;
-      const hasPbr = !!d.pbrMetallicRoughness;
+      const hasPbr = !!d.pbrMetallicRoughness || !!sg;
       const m = unlit
         ? new BasicMaterial()
         : new StandardMaterial({
