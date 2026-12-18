@@ -285,12 +285,6 @@ export async function tryLockNativeLandscape({ force = false, origin = '?' } = {
     }
     return false;
   };
-  // Si index.html/studio.html ya lanzó un bloqueo temprano, esperarlo: dos lock() seguidos se cancelan entre sí.
-  try {
-    if (window.__made3dEarlyLock && typeof window.__made3dEarlyLock.then === 'function') {
-      await window.__made3dEarlyLock;
-    }
-  } catch (_) {}
   const supersedePreGestureInit = origin === 'gesture' && _lockInFlightOrigin === 'initPWA';
   // Serializar llamadas del mismo ciclo: nunca lanzar otro orientation.lock mientras haya uno en curso,
   // porque Chrome aborta la promesa activa con AbortError y suelta la orientación a vertical.
