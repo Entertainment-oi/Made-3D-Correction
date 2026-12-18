@@ -354,20 +354,22 @@ export function installNativeTransferProgressHook() {
     if (_activeController && _activeController.isOpen()) {
       // Si ya hay un overlay abierto, mostramos el progreso REAL en bytes sin quedarnos clavados en 100%.
       const allowDecrease = kind === 'download' || kind === 'write' || kind === 'read';
+      const isDone = total > 0 && done >= total;
       _activeController.update({
         pct: total > 0 ? computedPct : undefined,
-        label,
+        label: isDone && kind === 'read' ? 'Archivo leído' : label,
         doneBytes: done,
         totalBytes: total,
         allowDecrease: allowDecrease && total > 0 && done < total,
       });
-      if ((kind === 'download' || kind === 'write') && total > 0 && done >= total) {
+      if ((kind === 'download' || kind === 'write' || kind === 'read') && isDone) {
         if (_nativeCloseTimer) clearTimeout(_nativeCloseTimer);
+        const targetCtrl = _activeController;
         _nativeCloseTimer = setTimeout(() => {
-          if (_activeController && _activeController.isOpen() && _activeController.getPct() >= 100) {
-            _activeController.close();
+          if (targetCtrl && targetCtrl.isOpen() && targetCtrl.getPct() >= 100) {
+            targetCtrl.close();
           }
-        }, 420);
+        }, 380);
       }
       return;
     }

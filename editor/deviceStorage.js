@@ -1226,6 +1226,9 @@ export async function readProjectsFromDeviceFolder(rootHandle, { skipIds = null,
           totalBytes,
           label: `Analizando ${entry.name}…`,
         });
+        if (totalBytes > 2 * 1024 * 1024) {
+          await new Promise((r) => setTimeout(r, 0));
+        }
         const parsed = JSON.parse(text);
         if (parsed?.format === 'made3d-project' && parsed?.project) {
           const p = parsed.project;

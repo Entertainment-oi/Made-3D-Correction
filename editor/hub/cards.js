@@ -8,7 +8,9 @@ import {
   readStoragePreferences,
   getDeviceStorageStatus,
   readProjectsFromDeviceFolder,
+  sanitizeStorageId,
 } from '../deviceStorage.js';
+import { setNativeTransferProgressSuppressed } from '../ui/transferProgress.js';
 import {
   ui,
   state,
@@ -246,24 +248,42 @@ function raceWithTimeout(promise, timeoutMs) {
   });
 }
 
+let _folderSyncInFlight = null;
+
 async function syncProjectsFromDeviceFolderSafe() {
-  const status = await getDeviceStorageStatus({ requestPermission: false }).catch(() => null);
-  if (status?.permission !== 'granted' || !status?.handle) return false;
-  const folderProjects = await readProjectsFromDeviceFolder(status.handle);
-  const knownIds = new Set(state.projects.map((p) => p.id));
-  let importedAny = false;
-  for (const fp of folderProjects) {
-    if (fp?.id && !knownIds.has(fp.id)) {
-      await saveProject(fp, { skipDeviceSync: true });
-      knownIds.add(fp.id);
-      importedAny = true;
+  if (_folderSyncInFlight) return _folderSyncInFlight;
+  _folderSyncInFlight = (async () => {
+    const status = await getDeviceStorageStatus({ requestPermission: false }).catch(() => null);
+    if (status?.permission !== 'granted' || !status?.handle) return false;
+    // Saltar los proyectos que ya están en IndexedDB para no volver a leer archivos de 60MB+.
+    const skipIds = new Set(
+      (state.projects || []).map((p) => sanitizeStorageId(p?.id)).filter(Boolean)
+    );
+    setNativeTransferProgressSuppressed(true);
+    let folderProjects = [];
+    try {
+      folderProjects = await readProjectsFromDeviceFolder(status.handle, { skipIds });
+    } finally {
+      setNativeTransferProgressSuppressed(false);
     }
-  }
-  if (importedAny) {
-    state.projects = await listProjects();
-    renderProjects();
-  }
-  return importedAny;
+    const knownIds = new Set(state.projects.map((p) => p.id));
+    let importedAny = false;
+    for (const fp of folderProjects) {
+      if (fp?.id && !knownIds.has(fp.id)) {
+        await saveProject(fp, { skipDeviceSync: true });
+        knownIds.add(fp.id);
+        importedAny = true;
+      }
+    }
+    if (importedAny) {
+      state.projects = await listProjects();
+      renderProjects();
+    }
+    return importedAny;
+  })().finally(() => {
+    _folderSyncInFlight = null;
+  });
+  return _folderSyncInFlight;
 }
 
 export async function refreshProjects() {
