@@ -1,8 +1,7 @@
-// Ventana de progreso reutilizable (vincular carpeta, importar, exportar, guardar archivos).
-// Se crea sola (no depende del HTML de cada página), muestra cuánto lleva y se quita al terminar.
+// Ventana de progreso para la vinculación/sincronización de la carpeta del dispositivo.
+// Se crea sola (no depende del HTML de cada página) y se quita al terminar.
 
 const OVERLAY_ID = 'm3d-sync-progress';
-let _active = null;
 
 function el(tag, css, text) {
   const node = document.createElement(tag);
@@ -11,21 +10,7 @@ function el(tag, css, text) {
   return node;
 }
 
-function fmtElapsed(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
-export function formatBytes(n) {
-  const v = Number(n) || 0;
-  if (v >= 1048576) return `${(v / 1048576).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(v / 1024))} KB`;
-}
-
-export function openSyncProgress({
-  title = 'Vinculando carpeta…',
-  note = 'Si tienes archivos pesados puede tardar. No cierres ni salgas de esta pantalla hasta que termine.',
-} = {}) {
+export function openSyncProgress({ title = 'Vinculando carpeta…' } = {}) {
   if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') {
     return null;
   }
@@ -54,19 +39,14 @@ export function openSyncProgress({
     const fill = el('div', 'height:100%;width:0%;border-radius:999px;background:#5aa2ff;transition:width .15s linear;');
     track.appendChild(fill);
     const pctEl = el('div', 'margin-top:6px;font-size:12px;opacity:.75;text-align:right;', '');
-    const noteEl = el('div', 'margin-top:10px;font-size:12px;opacity:.7;', note);
+    const noteEl = el(
+      'div',
+      'margin-top:10px;font-size:12px;opacity:.7;',
+      'Si tienes proyectos pesados puede tardar. No cierres ni salgas de esta pantalla hasta que termine.'
+    );
     card.append(titleEl, stepEl, labelEl, track, pctEl, noteEl);
     root.appendChild(card);
     document.body.appendChild(root);
-
-    const startedAt = Date.now();
-    let stepText = '';
-    const renderStep = () => {
-      const elapsed = `Lleva ${fmtElapsed(Date.now() - startedAt)}`;
-      stepEl.textContent = stepText ? `${stepText} · ${elapsed}` : elapsed;
-    };
-    renderStep();
-    const elapsedTimer = setInterval(renderStep, 500);
 
     let indeterminateTimer = null;
     const stopIndeterminate = () => {
@@ -76,16 +56,15 @@ export function openSyncProgress({
       }
     };
 
-    const handle = {
-      update({ step = 0, steps = 0, label = '', done = null, total = null, doneText = '' } = {}) {
-        if (steps > 0) stepText = `Paso ${Math.min(step, steps)} de ${steps}`;
-        renderStep();
+    return {
+      update({ step = 0, steps = 0, label = '', done = null, total = null } = {}) {
+        if (steps > 0) stepEl.textContent = `Paso ${Math.min(step, steps)} de ${steps}`;
         if (label) labelEl.textContent = label;
         if (Number.isFinite(done) && Number.isFinite(total) && total > 0) {
           stopIndeterminate();
           const pct = Math.max(0, Math.min(100, Math.round((done / total) * 100)));
           fill.style.width = `${pct}%`;
-          pctEl.textContent = `${doneText || `${done} / ${total}`} (${pct}%)`;
+          pctEl.textContent = `${done} / ${total} (${pct}%)`;
         } else {
           pctEl.textContent = '';
           if (!indeterminateTimer) {
@@ -103,58 +82,12 @@ export function openSyncProgress({
       },
       close() {
         stopIndeterminate();
-        clearInterval(elapsedTimer);
-        if (_active === handle) _active = null;
         try {
           root.remove();
         } catch (_) {}
       },
     };
-    return handle;
   } catch (_) {
     return null;
   }
-}
-
-/**
- * Como openSyncProgress, pero la ventana solo aparece si la tarea tarda más de delayMs
- * (así las acciones rápidas no parpadean). Siempre devuelve un objeto seguro de usar.
- * Mientras está activa, los mensajes de estado de la app se copian a la ventana.
- */
-export function beginProgress(title, { delayMs = 350, note } = {}) {
-  let overlay = null;
-  let closed = false;
-  let last = { label: 'Trabajando…' };
-  const timer = setTimeout(() => {
-    if (closed) return;
-    overlay = openSyncProgress({ title, ...(note ? { note } : {}) });
-    if (overlay) {
-      overlay.update(last);
-      _active = handle;
-    }
-  }, Math.max(0, delayMs));
-  const handle = {
-    update(info) {
-      last = { ...last, ...(info || {}) };
-      overlay?.update(info || {});
-    },
-    close() {
-      closed = true;
-      clearTimeout(timer);
-      overlay?.close();
-      overlay = null;
-      if (_active === handle) _active = null;
-    },
-  };
-  // Se usa el mismo objeto como "activo" aunque la ventana aún no se haya mostrado.
-  _active = handle;
-  return handle;
-}
-
-/** Copia un mensaje de estado (setStatus) a la ventana activa, si hay. */
-export function mirrorStatusToProgress(msg) {
-  if (!_active || !msg) return;
-  try {
-    _active.update({ label: String(msg) });
-  } catch (_) {}
 }

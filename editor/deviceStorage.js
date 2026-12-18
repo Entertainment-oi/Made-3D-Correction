@@ -1,6 +1,6 @@
 import { ensureJsonSerializableSceneData } from './project/serializer/buffers.js';
 import { markBrowserDownloadActive } from './ui/pwa.js';
-import { openSyncProgress, beginProgress, formatBytes } from './ui/syncProgress.js';
+import { openSyncProgress } from './ui/syncProgress.js';
 
 export const STORAGE_PREFS_KEY = 'made3d_storage_mode_v1';
 export const REQUIRED_STORAGE_FOLDERS = Object.freeze([
@@ -716,13 +716,7 @@ async function resolveUniqueFilenameInDirectory(subDir, safeName) {
   return sanitizeStorageFilename(`${cleanStem}_${fallbackTag}${ext}`, 'archivo');
 }
 
-export async function writeFileInSubfolder(
-  rootHandle,
-  subfolderName,
-  filename,
-  dataOrBlob,
-  { uniqueName = false, onProgress = null } = {}
-) {
+export async function writeFileInSubfolder(rootHandle, subfolderName, filename, dataOrBlob, { uniqueName = false } = {}) {
   if (!rootHandle || !REQUIRED_STORAGE_FOLDERS.includes(subfolderName)) {
     throw new Error('Subcarpeta de almacenamiento inválida.');
   }
@@ -734,20 +728,7 @@ export async function writeFileInSubfolder(
   const fileHandle = await subDir.getFileHandle(targetName, { create: true });
   const writable = await fileHandle.createWritable();
   try {
-    const WRITE_SLICE = 4 * 1024 * 1024;
-    const totalSize =
-      typeof dataOrBlob === 'string'
-        ? dataOrBlob.length
-        : Number(dataOrBlob?.size ?? dataOrBlob?.byteLength) || 0;
-    if (typeof onProgress === 'function' && totalSize > WRITE_SLICE) {
-      // Archivos grandes: se escriben por trozos para poder mostrar cuánto lleva.
-      const blob = dataOrBlob instanceof Blob ? dataOrBlob : new Blob([dataOrBlob]);
-      for (let off = 0; off < blob.size; off += WRITE_SLICE) {
-        await writable.write(blob.slice(off, Math.min(off + WRITE_SLICE, blob.size)));
-        onProgress({ done: Math.min(off + WRITE_SLICE, blob.size), total: blob.size });
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
-    } else try {
+    try {
       await writable.write(dataOrBlob);
     } catch (writeErr) {
       if (dataOrBlob && typeof dataOrBlob.arrayBuffer === 'function') {
@@ -1026,7 +1007,6 @@ export async function saveExportToDeviceFolder(filename, dataOrBlob, options = {
     }
     const written = await writeFileInSubfolder(resolved.handle, subfolder, filename, dataOrBlob, {
       uniqueName: options.uniqueName !== false,
-      onProgress: options.onProgress || null,
     });
     return {
       ok: true,
@@ -1094,32 +1074,12 @@ export async function saveOrDownloadBlob(
   let folderFailure = null;
   if (prefs.mode === 'folder' || rootHandle) {
     folderAttempted = true;
-    const bigFile = (Number(blob?.size) || 0) > 1024 * 1024;
-    const saveProgress = bigFile
-      ? beginProgress('Guardando en tu carpeta…', {
-          delayMs: 200,
-          note: 'Estoy copiando el archivo a tu carpeta. No salgas de esta pantalla hasta que termine.',
-        })
-      : null;
-    saveProgress?.update({ label: filename });
-    let res;
-    try {
-      res = await saveExportToDeviceFolder(filename, blob, {
-        subfolder,
-        requestPermission,
-        storage,
-        rootHandle,
-        onProgress: ({ done, total }) =>
-          saveProgress?.update({
-            label: filename,
-            done,
-            total,
-            doneText: `${formatBytes(done)} / ${formatBytes(total)}`,
-          }),
-      });
-    } finally {
-      saveProgress?.close();
-    }
+    const res = await saveExportToDeviceFolder(filename, blob, {
+      subfolder,
+      requestPermission,
+      storage,
+      rootHandle,
+    });
     if (res.ok) {
       onSavedToFolder?.(res);
       return { savedToFolder: true, downloaded: false, folderAttempted: true, ...res };

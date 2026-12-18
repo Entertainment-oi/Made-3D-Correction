@@ -55,7 +55,6 @@ import {
   createAudioMediaNode,
 } from './media/audioRuntime.js';
 import { setFileImportBusy } from './ui/pwa.js';
-import { beginProgress } from './ui/syncProgress.js';
 import { inspectExportTextureStats, createMergedTexturesExportTarget } from './paint/exportMerge.js';
 import {
   registerImportedTexture,
@@ -473,8 +472,6 @@ export async function exportSceneFormat(kind) {
   }
 
   history._hooks.ensureRigWeightPaintRestored?.();
-  const exportProgress = beginProgress('Exportando…', { note: 'Estoy preparando y guardando tu archivo. No salgas de esta pantalla hasta que termine.' });
-  exportProgress.update({ label: `Preparando .${kind}…` });
   let mergedExportBundle = null;
   try {
     let exportTarget = target;
@@ -505,7 +502,7 @@ export async function exportSceneFormat(kind) {
         const mergedSuffix = mergedExportBundle ? ' · Texturas fusionadas' : '';
         if (kind === 'glb') {
           const buffer = await exporter.parse(exportTarget, parseOpts);
-          await downloadBlob(new Blob([buffer], { type: 'model/gltf-binary' }), `${baseName}.glb`);
+          downloadBlob(new Blob([buffer], { type: 'model/gltf-binary' }), `${baseName}.glb`);
           setStatus(
             `Exportado: ${baseName}.glb (${(buffer.byteLength / 1024).toFixed(1)} KB${
               exportAnimations.length ? ` · ${exportAnimations.length} anim.` : ''
@@ -514,7 +511,7 @@ export async function exportSceneFormat(kind) {
         } else {
           const json = await exporter.parse(exportTarget, parseOpts);
           const text = JSON.stringify(json, null, 2);
-          await downloadBlob(new Blob([text], { type: 'model/gltf+json' }), `${baseName}.gltf`);
+          downloadBlob(new Blob([text], { type: 'model/gltf+json' }), `${baseName}.gltf`);
           setStatus(
             `Exportado: ${baseName}.gltf (${(text.length / 1024).toFixed(1)} KB${
               exportAnimations.length ? ` · ${exportAnimations.length} anim.` : ''
@@ -536,7 +533,7 @@ export async function exportSceneFormat(kind) {
           includeRigging,
           includeTextures,
         });
-        await downloadBlob(new Blob([obj], { type: 'text/plain;charset=utf-8' }), `${baseName}.obj`);
+        downloadBlob(new Blob([obj], { type: 'text/plain;charset=utf-8' }), `${baseName}.obj`);
         setStatus(
           `Exportado: ${baseName}.obj (${(obj.length / 1024).toFixed(1)} KB${
             mergedExportBundle ? ' · Texturas fusionadas' : ''
@@ -561,14 +558,13 @@ export async function exportSceneFormat(kind) {
           setStatus('La selección no tiene materiales para exportar .mtl.', true);
           return;
         }
-        await downloadBlob(new Blob([mtl], { type: 'text/plain;charset=utf-8' }), `${baseName}.mtl`);
+        downloadBlob(new Blob([mtl], { type: 'text/plain;charset=utf-8' }), `${baseName}.mtl`);
         setStatus(`Exportado: ${baseName}.mtl`);
       } catch (err) {
         setStatus(`Error al exportar MTL: ${err.message}`, true);
       }
     }
   } finally {
-    exportProgress.close();
     mergedExportBundle?.dispose?.();
     history._hooks.syncRigUI?.();
   }
@@ -590,8 +586,6 @@ async function handleModelFilesInternal(files) {
   const zipFiles = files.filter((f) => /\.zip$/i.test(f.name));
   if (zipFiles.length) {
     setStatus(`Descomprimiendo ${zipFiles[0].name}...`);
-    const zipProgress = beginProgress('Importando…');
-    zipProgress.update({ label: `Descomprimiendo ${zipFiles[0].name}…` });
     try {
       const { ZipLoader } = await loadZipLoader();
       const zipLoader = new ZipLoader();
@@ -604,8 +598,6 @@ async function handleModelFilesInternal(files) {
     } catch (err) {
       setStatus(`Error al descomprimir ZIP: ${err.message}`, true);
       return;
-    } finally {
-      zipProgress.close();
     }
   }
 
@@ -877,8 +869,6 @@ async function handleModelFilesInternal(files) {
 
   const extras = files.filter((f) => f !== mainModel);
   setStatus(`Cargando ${mainModel.name}...`);
-  const loadProgress = beginProgress('Importando…', { note: 'Cargando tu modelo. Los modelos pesados pueden tardar; no salgas de esta pantalla.' });
-  loadProgress.update({ label: `Cargando ${mainModel.name}…` });
 
   try {
     let root = null;
@@ -999,8 +989,6 @@ async function handleModelFilesInternal(files) {
     setStatus(`Modelo cargado: ${mainModel.name}${clips.length ? ` (${clips.length} animaciones)` : ''}`);
   } catch (err) {
     setStatus(`Error al cargar: ${err.message}`, true);
-  } finally {
-    loadProgress.close();
   }
 }
 
