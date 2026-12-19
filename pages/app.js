@@ -139,6 +139,7 @@ import {
   restoreClipState,
   captureAnimStateSnapshot,
   restoreAnimStateSnapshot,
+  flushAutoKeyframeSessions,
   setAnimationHooks,
 } from '../editor/animationController.js';
 
@@ -190,6 +191,7 @@ history.setHooks({
     }),
   exitCameraView,
   stopCameraVideo,
+  flushAutoKeyframeSessions,
   flushCameraControlSession: flushPendingCameraControlSession,
   syncAnimationUI,
   restoreAnimClip: restoreClipState,

@@ -22,6 +22,7 @@ export const DEFAULT_STUDIO_PREFERENCES = Object.freeze({
   cameraHeight: 1080,
   cameraShowThirds: true,
   cameraIncludeGrid: false,
+  cameraWatermark: true,
   cameraImageFormat: 'image/png',
   cameraVideoFps: 30,
   cameraVideoDuration: 0,
@@ -104,6 +105,10 @@ export function normalizeStudioPreferences(raw) {
         ? DEFAULT_STUDIO_PREFERENCES.cameraShowThirds
         : Boolean(raw.cameraShowThirds),
     cameraIncludeGrid: Boolean(raw.cameraIncludeGrid),
+    cameraWatermark:
+      raw.cameraWatermark === undefined
+        ? DEFAULT_STUDIO_PREFERENCES.cameraWatermark
+        : Boolean(raw.cameraWatermark),
     cameraImageFormat: VALID_CAMERA_IMAGE_FORMATS.includes(raw.cameraImageFormat)
       ? raw.cameraImageFormat
       : DEFAULT_STUDIO_PREFERENCES.cameraImageFormat,

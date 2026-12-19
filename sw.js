@@ -287,6 +287,7 @@ const CORE_PRECACHE_ASSETS = [
   './src/render/WebGPU/GPUOutline.js',
   './src/render/WebGPU/GPUResources.js',
   './src/render/rendererHelpers.js',
+  './src/render/watermark.js',
   './src/render/video/mimeConfig.js',
   './src/render/video/webmPatch.js',
   './src/sculpt/Sculptor.js',

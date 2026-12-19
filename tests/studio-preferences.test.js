@@ -102,6 +102,7 @@ test('normalizeStudioPreferences validates, clamps, and falls back cleanly on in
     cameraHeight: 16,
     cameraShowThirds: false,
     cameraIncludeGrid: true,
+    cameraWatermark: false,
     cameraImageFormat: 'image/webp',
     cameraVideoFps: 120,
     cameraVideoDuration: -5,
@@ -122,6 +123,7 @@ test('normalizeStudioPreferences validates, clamps, and falls back cleanly on in
     cameraHeight: 64,
     cameraShowThirds: false,
     cameraIncludeGrid: true,
+    cameraWatermark: false,
     cameraImageFormat: 'image/webp',
     cameraVideoFps: 60,
     cameraVideoDuration: 0,
@@ -293,6 +295,7 @@ test('Studio modules, app bootstrap, and sw.js wire persistent preferences and d
   assert.match(lightCameraCode, /updateStudioPreferences\(\{\s*cameraWidth:/);
   assert.match(lightCameraCode, /updateStudioPreferences\(\{\s*cameraShowThirds:/);
   assert.match(lightCameraCode, /updateStudioPreferences\(\{\s*cameraIncludeGrid:/);
+  assert.match(lightCameraCode, /updateStudioPreferences\(\{\s*cameraWatermark:/);
   assert.match(lightCameraCode, /updateStudioPreferences\(\{\s*cameraImageFormat:/);
   assert.match(lightCameraCode, /updateStudioPreferences\(\{\s*cameraVideoFps:/);
   assert.match(lightCameraCode, /updateStudioPreferences\(\{\s*cameraVideoDuration:/);

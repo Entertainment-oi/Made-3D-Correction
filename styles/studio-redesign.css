@@ -1586,23 +1586,142 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
-/* Resolución: botón compacto a la izquierda + panel de ajustes */
+/* Resolución y marca de agua: columna ordenada junto al encuadre */
 .vf-res {
   position: absolute;
   z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
   pointer-events: none;
+}
+
+.vf-res.is-inside {
+  align-items: stretch;
 }
 
 .vf-res-chip {
   pointer-events: auto;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 108px;
+  padding: 5px 10px;
+  border-radius: 8px;
   border: 1px solid var(--border-strong);
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
   font-weight: 600;
+  font-size: 11.5px;
   line-height: 1.2;
+  letter-spacing: 0.01em;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.vf-res-chip:hover {
+  border-color: var(--accent-border);
 }
 
 .vf-res-chip.is-open {
   border-color: var(--accent);
+}
+
+.vf-wm-toggle {
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 108px;
+  box-sizing: border-box;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-dim);
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.vf-wm-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+
+.vf-wm-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  box-sizing: border-box;
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.vf-wm-toggle.is-active {
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--panel) 84%, var(--accent-soft));
+}
+
+.vf-wm-toggle.is-active .vf-wm-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.vf-wm-toggle:hover {
+  border-color: var(--accent-border);
+}
+
+/* Marca de agua en vivo dentro del visor de cámara */
+.vf-watermark {
+  position: absolute;
+  right: clamp(8px, 2.8%, 24px);
+  bottom: clamp(8px, 2.6%, 22px);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(4px, 0.8vw, 8px);
+  opacity: 0.52;
+  pointer-events: none;
+  user-select: none;
+}
+
+.vf-watermark[hidden] {
+  display: none;
+}
+
+.vf-watermark-icon {
+  width: clamp(16px, 3.2%, 34px);
+  min-width: 16px;
+  max-width: 34px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.38));
+}
+
+.vf-watermark-text {
+  font: 700 clamp(9.5px, 1.55vw, 15px) / 1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: 0.06em;
+  color: #f8fafc;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
 }
 
 .vf-res-panel {
@@ -1611,7 +1730,7 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   top: calc(100% + 6px);
   width: 214px;
   max-width: calc(var(--app-vw) - 24px);
-  max-height: calc(var(--app-vh) - 120px);
+  max-height: calc(var(--app-vh) - 140px);
   overflow-y: auto;
   box-sizing: border-box;
   padding: 10px;

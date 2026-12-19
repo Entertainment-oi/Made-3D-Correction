@@ -288,6 +288,7 @@ export function createAudioMediaNode({
     audioBuffer: audioBuffer || null,
     activeSource: null,
     activeGain: null,
+    activeGainValue: null,
     activeSegmentId: null,
     activeStartSourceTime: 0,
     activeStartCtxTime: 0,
@@ -363,6 +364,7 @@ export async function restoreAudioMediaRuntime(node, rootOrRoots = null) {
       audioBuffer: null,
       activeSource: null,
       activeGain: null,
+      activeGainValue: null,
       activeSegmentId: null,
       activeStartSourceTime: 0,
       activeStartCtxTime: 0,
@@ -491,68 +493,104 @@ export function updateAudioMediaNode(node, patch = {}) {
   const ctx = getAudioContext();
   if (rt?.activeGain && ctx) {
     const effGain = node.visible === false || am.muted ? 0 : clampAudioVolume(am.volume);
-    try {
-      rt.activeGain.gain.setTargetAtTime(effGain, ctx.currentTime, 0.015);
-    } catch {
-      rt.activeGain.gain.value = effGain;
+    if (rt.activeGainValue === null || Math.abs(rt.activeGainValue - effGain) > 1e-4) {
+      rt.activeGainValue = effGain;
+      try {
+        rt.activeGain.gain.setTargetAtTime(effGain, ctx.currentTime, 0.015);
+      } catch {
+        rt.activeGain.gain.value = effGain;
+      }
     }
   }
   return true;
 }
 
-function stopAudioRuntimeSource(rt) {
+let _lastResumeAttemptMs = -Infinity;
+
+function stopAudioRuntimeSource(rt, { immediate = false, ctx = null } = {}) {
   if (!rt) return;
-  if (rt.activeSource) {
+  const oldSrc = rt.activeSource;
+  const oldGain = rt.activeGain;
+  rt.activeSource = null;
+  rt.activeGain = null;
+  rt.activeGainValue = null;
+  rt.activeSegmentId = null;
+
+  if (oldSrc) {
+    oldSrc.onended = null;
+    const canFade =
+      !immediate &&
+      oldGain &&
+      ctx &&
+      ctx.state === 'running' &&
+      typeof oldGain.gain?.cancelScheduledValues === 'function' &&
+      typeof oldGain.gain?.linearRampToValueAtTime === 'function';
+    if (canFade) {
+      try {
+        const nowT = ctx.currentTime;
+        const curVal = Number.isFinite(oldGain.gain.value) ? oldGain.gain.value : 0;
+        oldGain.gain.cancelScheduledValues(nowT);
+        oldGain.gain.setValueAtTime(curVal, nowT);
+        oldGain.gain.linearRampToValueAtTime(0, nowT + 0.008);
+        oldSrc.stop(nowT + 0.01);
+        oldSrc.onended = () => {
+          try { oldSrc.disconnect(); } catch {}
+          try { oldGain.disconnect(); } catch {}
+        };
+        return;
+      } catch {
+        // fall through to immediate stop
+      }
+    }
     try {
-      rt.activeSource.onended = null;
-      rt.activeSource.stop();
+      oldSrc.stop();
     } catch {
       // already stopped
     }
     try {
-      rt.activeSource.disconnect();
+      oldSrc.disconnect();
     } catch {
       // ignore
     }
-    rt.activeSource = null;
   }
-  if (rt.activeGain) {
+  if (oldGain) {
     try {
-      rt.activeGain.disconnect();
+      oldGain.disconnect();
     } catch {
       // ignore
     }
-    rt.activeGain = null;
   }
-  rt.activeSegmentId = null;
 }
 
 export function stopAllAudioMediaPlayback() {
   for (const node of _activePlaybackNodes) {
     const rt = _audioRuntimeMap.get(node);
-    if (rt) stopAudioRuntimeSource(rt);
+    if (rt) stopAudioRuntimeSource(rt, { immediate: true });
   }
   _activePlaybackNodes.clear();
 }
 
-export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlaying = false, speed = 1) {
+export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlaying = false, speed = 1, opts = {}) {
   const audioNodes = collectSceneAudioNodes(rootOrRoots);
   const presentSet = new Set(audioNodes);
+  const ctx = isPlaying ? getAudioContext() : null;
+  const forceResync = Boolean(opts && opts.forceResync);
 
   for (const tracked of Array.from(_activePlaybackNodes)) {
     if (!presentSet.has(tracked) || !isPlaying) {
       const rt = _audioRuntimeMap.get(tracked);
-      if (rt) stopAudioRuntimeSource(rt);
+      if (rt) stopAudioRuntimeSource(rt, { immediate: !isPlaying && !_sharedAudioCtx, ctx: _sharedAudioCtx });
       _activePlaybackNodes.delete(tracked);
     }
   }
 
-  if (!isPlaying || !audioNodes.length) return;
-
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  if (!isPlaying || !audioNodes.length || !ctx) return;
   if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-    void ctx.resume().catch(() => {});
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - _lastResumeAttemptMs > 300) {
+      _lastResumeAttemptMs = nowMs;
+      void ctx.resume().catch(() => {});
+    }
   }
 
   const spd = Math.max(0.1, Number(speed) || 1);
@@ -573,7 +611,7 @@ export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlayi
 
     const evalRes = evaluateVideoSegmentAt(am, timelineTime);
     if (!evalRes.visible || !evalRes.segment) {
-      stopAudioRuntimeSource(rt);
+      stopAudioRuntimeSource(rt, { ctx });
       _activePlaybackNodes.delete(node);
       continue;
     }
@@ -586,8 +624,9 @@ export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlayi
       const expectedSrc = rt.activeStartSourceTime + (ctx.currentTime - rt.activeStartCtxTime) * rt.activeSpeed;
       const drift = Math.abs(expectedSrc - evalRes.sourceTime);
       const speedChanged = Math.abs(rt.activeSpeed - rate) > 0.015;
-      if (drift <= 0.24 && !speedChanged) {
-        if (rt.activeGain) {
+      if (!forceResync && drift <= 0.5 && !speedChanged) {
+        if (rt.activeGain && (rt.activeGainValue === null || Math.abs(rt.activeGainValue - effGain) > 1e-4)) {
+          rt.activeGainValue = effGain;
           try {
             rt.activeGain.gain.setTargetAtTime(effGain, ctx.currentTime, 0.015);
           } catch {
@@ -596,9 +635,9 @@ export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlayi
         }
         continue;
       }
-      stopAudioRuntimeSource(rt);
+      stopAudioRuntimeSource(rt, { ctx });
     } else if (rt.activeSource) {
-      stopAudioRuntimeSource(rt);
+      stopAudioRuntimeSource(rt, { ctx });
     }
 
     const bufDur = Math.max(0.02, Number(rt.audioBuffer.duration) || am.duration || 0.2);
@@ -612,13 +651,25 @@ export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlayi
       src.playbackRate.value = rate;
 
       const gain = ctx.createGain();
-      gain.gain.value = effGain;
+      if (
+        effGain > 0.001 &&
+        ctx.state === 'running' &&
+        typeof gain.gain?.setValueAtTime === 'function' &&
+        typeof gain.gain?.linearRampToValueAtTime === 'function'
+      ) {
+        const nowT = ctx.currentTime;
+        gain.gain.setValueAtTime(0, nowT);
+        gain.gain.linearRampToValueAtTime(effGain, nowT + 0.004);
+      } else {
+        gain.gain.value = effGain;
+      }
 
       src.connect(gain);
       gain.connect(ctx.destination);
 
       rt.activeSource = src;
       rt.activeGain = gain;
+      rt.activeGainValue = effGain;
       rt.activeSegmentId = evalRes.segment.id;
       rt.activeStartSourceTime = clampedOffset;
       rt.activeStartCtxTime = ctx.currentTime;
@@ -629,6 +680,7 @@ export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlayi
         if (rt.activeSource === src) {
           rt.activeSource = null;
           rt.activeGain = null;
+          rt.activeGainValue = null;
           rt.activeSegmentId = null;
           _activePlaybackNodes.delete(node);
         }
@@ -636,7 +688,7 @@ export function syncAllAudioMediaPlayback(rootOrRoots, timelineTime = 0, isPlayi
 
       src.start(0, clampedOffset, remSourceDur);
     } catch {
-      stopAudioRuntimeSource(rt);
+      stopAudioRuntimeSource(rt, { immediate: true });
       _activePlaybackNodes.delete(node);
     }
   }

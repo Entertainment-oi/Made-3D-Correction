@@ -407,6 +407,15 @@ export function addSceneCamera(opts = {}) {
 
 let _lastVfKey = '';
 
+export function syncCameraWatermarkUI(enabled = Boolean(readStudioPreferences().cameraWatermark)) {
+  const on = Boolean(enabled);
+  if (dom.vfWatermark) dom.vfWatermark.checked = on;
+  if (dom.vfWatermarkWrap) dom.vfWatermarkWrap.classList.toggle('is-active', on);
+  if (dom.vfWatermarkBadge) dom.vfWatermarkBadge.hidden = !on;
+  if (dom.sceneCamWatermark) dom.sceneCamWatermark.checked = on;
+  if (recorder.instance) recorder.instance.watermark = on;
+}
+
 export function updateViewfinderOverlay() {
   const cam = cameraView.activeSceneCam;
   if (!cam) {
@@ -421,10 +430,11 @@ export function updateViewfinderOverlay() {
   const frame = PerspectiveCamera.computeViewfinderFrame(vpW, vpH, rw / rh);
   const meta = getCameraMeta(cam);
   const showThirds = meta.showThirds !== false;
+  const showWatermark = Boolean(readStudioPreferences().cameraWatermark);
   const camName = cam.name || 'Cámara';
   const fovDeg = Math.round(cam.fov);
   const locked = Boolean(cameraView.camViewLocked);
-  const key = `${vpW}|${vpH}|${rw}|${rh}|${showThirds ? 1 : 0}|${camName}|${fovDeg}|${locked ? 1 : 0}`;
+  const key = `${vpW}|${vpH}|${rw}|${rh}|${showThirds ? 1 : 0}|${showWatermark ? 1 : 0}|${camName}|${fovDeg}|${locked ? 1 : 0}`;
 
   if (key !== _lastVfKey) {
     _lastVfKey = key;
@@ -435,6 +445,7 @@ export function updateViewfinderOverlay() {
     if (dom.vfFrame) dom.vfFrame.style.cssText = `left:${frame.left}px;top:${frame.top}px;width:${frame.width}px;height:${frame.height}px;`;
 
     if (dom.vfThirds) dom.vfThirds.hidden = !showThirds;
+    syncCameraWatermarkUI(showWatermark);
     if (dom.vfLabel) {
       dom.vfLabel.textContent = `${rw}×${rh}`;
       dom.vfLabel.title = `${camName} · ${rw}×${rh} · FOV ${fovDeg}° — toca para cambiar la resolución`;
@@ -477,16 +488,36 @@ function syncVfResPanelValues(rw, rh) {
   });
 }
 
+function getVfTopHudBottom() {
+  const hud = dom.cameraViewfinder?.querySelector?.('.vf-top-hud');
+  if (!hud) return 54;
+  const top = Number.isFinite(hud.offsetTop) ? hud.offsetTop : 10;
+  const h = Number.isFinite(hud.offsetHeight) && hud.offsetHeight > 0 ? hud.offsetHeight : 44;
+  return top + h;
+}
+
 function placeVfResChip(frame, vpW, vpH) {
   const el = dom.vfRes;
   if (!el) return;
-  // Con margen suficiente a la izquierda del recuadro va al costado; si no, justo encima del recuadro.
-  if (frame.left >= 74) {
+  const hudBottom = getVfTopHudBottom();
+  const stackW = Math.max(112, el.offsetWidth || 116);
+  const stackH = Math.max(54, el.offsetHeight || 58);
+  const gap = 10;
+  const maxTop = Math.max(8, vpH - stackH - 8);
+  // Con espacio suficiente a la izquierda del encuadre, se alinea justo junto a la esquina superior izquierda.
+  if (frame.left >= stackW + gap + 8) {
+    el.classList.remove('is-inside');
     el.classList.remove('is-above');
-    el.style.cssText = `left:8px;top:${Math.max(8, frame.top)}px;`;
+    const left = Math.max(8, Math.round(frame.left - stackW - gap));
+    const top = Math.min(maxTop, Math.max(Math.max(8, frame.top), hudBottom + 8));
+    el.style.cssText = `left:${left}px;top:${Math.round(top)}px;`;
   } else {
-    el.classList.add('is-above');
-    el.style.cssText = `left:${Math.max(8, frame.left)}px;top:${Math.max(8, frame.top - 30)}px;`;
+    // En pantallas angostas se ubica dentro de la esquina superior izquierda del recuadro sin tapar el HUD superior.
+    el.classList.add('is-inside');
+    el.classList.remove('is-above');
+    const left = Math.min(Math.max(8, vpW - stackW - 8), Math.max(8, Math.round(frame.left + 10)));
+    const top = Math.min(maxTop, Math.max(Math.round(frame.top + 10), hudBottom + 8));
+    el.style.cssText = `left:${left}px;top:${Math.round(top)}px;`;
   }
 }
 
@@ -604,6 +635,11 @@ function bindVfResolutionPanel() {
       if (e.key === 'Enter') { e.preventDefault(); applyCustom(); input.blur(); }
     });
   }
+  dom.vfWatermark?.addEventListener('change', (e) => {
+    const next = Boolean(e.target.checked);
+    updateStudioPreferences({ cameraWatermark: next });
+    syncCameraWatermarkUI(next);
+  });
   // Tocar fuera del panel lo cierra.
   document.addEventListener('pointerdown', (e) => {
     if (dom.vfResPanel.hidden) return;
@@ -810,6 +846,7 @@ export async function renderCameraSnapshot(cam) {
       mimeType: mime,
       quality: 0.94,
       includeGrid,
+      watermark: Boolean(prefs.cameraWatermark),
       neutralLighting: false,
       detailMapsEnabled: true,
       shadingMode: 'rendered',
@@ -1042,6 +1079,7 @@ async function runFixedVideoLoop(rec, duration) {
       isCancelled: () => recorder.instance !== rec || recorder.stopping,
       onStep: (fixedDt, simElapsed) => {
         rec.includeGrid = Boolean(getCameraMeta(recorder.camera).includeGrid);
+        rec.watermark = Boolean(readStudioPreferences().cameraWatermark);
         recorder.recordElapsed += fixedDt;
         if (hasAnimPlayback) {
           stepCameraTimelinePlayback(fixedDt);
@@ -1102,6 +1140,7 @@ export async function startCameraVideo(cam) {
       format,
       mode: requestedMode,
       includeGrid,
+      watermark: Boolean(prefs.cameraWatermark),
       neutralLighting: false,
       detailMapsEnabled: true,
       shadingMode: 'rendered',

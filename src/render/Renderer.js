@@ -6,6 +6,7 @@ import { createProceduralEnvironment } from '../textures/EnvironmentLoader.js';
 import { PerspectiveCamera } from '../cameras/Camera.js';
 import { RenderTarget } from './RenderTarget.js';
 import { GL2Backend } from './WebGL2/GL2Backend.js';
+import { drawMade3dWatermark } from './watermark.js';
 import {
   MAX_DIR,
   MAX_POINT,
@@ -1835,6 +1836,17 @@ export class Renderer {
     });
   }
 
+  _applyCaptureWatermark(canvas, w, h, opts) {
+    if (!opts || opts.watermark !== true || opts._isTile || !canvas) return;
+    const ctx2d = canvas._m3dCtx2d || (canvas._m3dCtx2d = (
+      canvas.getContext?.('2d', opts.opaque ? { alpha: false } : undefined) ||
+      canvas.getContext?.('2d')
+    ));
+    if (ctx2d) {
+      drawMade3dWatermark(ctx2d, w, h);
+    }
+  }
+
   _completeSingleCapture(ctx) {
     const { opts, usedOffscreen, out, w, h } = ctx;
     if (usedOffscreen && opts.pixelReadback) {
@@ -1848,6 +1860,7 @@ export class Renderer {
     const skipTargetCopy = opts.skipTargetCopy === true && !glIncomplete;
     if (!skipTargetCopy) {
       this.backend.copyCanvasTo2D(out, w, h, { opaque: opts.opaque });
+      this._applyCaptureWatermark(out, w, h, opts);
     }
     if (typeof opts.onFrameReady === 'function') {
       const capSrc = skipTargetCopy
@@ -1952,6 +1965,7 @@ export class Renderer {
             opts.onProgress(i + 1, tilePlan.tiles.length);
           }
         }
+        this._applyCaptureWatermark(session.out, tilePlan.fullW, tilePlan.fullH, opts);
         if (typeof opts.onFrameReady === 'function') {
           opts.onFrameReady(session.out, tilePlan.fullW, tilePlan.fullH);
         }
@@ -2066,6 +2080,7 @@ export class Renderer {
             const opaque = opts.opaque !== false && this.backend.alphaMode === 'opaque';
             this._blitRgbaToCanvas(ctx.out, img.data, img.width || ctx.w, img.height || ctx.h, opaque);
           }
+          this._applyCaptureWatermark(ctx.out, ctx.w, ctx.h, opts);
           if (typeof opts.onFrameReady === 'function') {
             opts.onFrameReady(ctx.out, ctx.w, ctx.h);
           }
@@ -2140,6 +2155,7 @@ export class Renderer {
           await new Promise((r) => setTimeout(r, 0));
         }
       }
+      this._applyCaptureWatermark(session.out, tilePlan.fullW, tilePlan.fullH, opts);
       if (typeof opts.onFrameReady === 'function') {
         opts.onFrameReady(session.out, tilePlan.fullW, tilePlan.fullH);
       }

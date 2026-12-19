@@ -21,6 +21,7 @@ import {
   getCameraResolution,
   updateViewfinderOverlay,
   updateSceneCameraProps,
+  syncCameraWatermarkUI,
   setCamViewLocked,
   enterCameraView,
   exitCameraView,
@@ -50,6 +51,10 @@ import { readStudioPreferences, updateStudioPreferences } from '../studioPrefere
 let _videoFormatsPopulated = false;
 
 export function syncCameraRenderPreferencesUI(prefs = readStudioPreferences()) {
+  if (dom.sceneCamWatermark) {
+    dom.sceneCamWatermark.checked = Boolean(prefs.cameraWatermark);
+  }
+  syncCameraWatermarkUI(prefs.cameraWatermark);
   if (dom.sceneCamFormat) {
     dom.sceneCamFormat.value = prefs.cameraImageFormat;
   }
@@ -505,6 +510,11 @@ export function bindLightAndCameraControls() {
       setCameraMeta(cam, { includeGrid: checked });
       history._hooks.onProjectDirty?.();
     }
+  });
+  dom.sceneCamWatermark?.addEventListener('change', (e) => {
+    const checked = Boolean(e.target.checked);
+    updateStudioPreferences({ cameraWatermark: checked });
+    syncCameraWatermarkUI(checked);
   });
   dom.sceneCamFormat?.addEventListener('change', (e) => {
     updateStudioPreferences({ cameraImageFormat: e.target.value });

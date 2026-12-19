@@ -438,9 +438,19 @@ export class AnimationTimeline {
   }
 
   captureStateSnapshot() {
+    const activeClips = [];
+    const seenOwners = new Set();
+    for (const c of this.allClips) {
+      const owner = this.clipOwners.get(c);
+      if (!owner || seenOwners.has(owner)) continue;
+      seenOwners.add(owner);
+      const active = this.activeClipByObject.get(owner) || null;
+      if (active) activeClips.push([owner, active]);
+    }
     return {
       allClips: this.allClips.slice(),
       owners: this.allClips.map((c) => [c, this.clipOwners.get(c) || null]),
+      activeClips,
       currentClip: this.currentClip,
     };
   }
@@ -460,6 +470,11 @@ export class AnimationTimeline {
         if (!this.activeClipByObject.get(owner)) {
           this.activeClipByObject.set(owner, clip);
         }
+      }
+    }
+    for (const [owner, activeClip] of snap.activeClips || []) {
+      if (owner && activeClip && this.allClips.includes(activeClip)) {
+        this.activeClipByObject.set(owner, activeClip);
       }
     }
     if (selected) {

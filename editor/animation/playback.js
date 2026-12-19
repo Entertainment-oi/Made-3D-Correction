@@ -54,7 +54,12 @@ export function snapshotClipState(clip) {
 export function restoreClipState(clip, snap) {
   if (!clip || !snap) return;
   clip.restoreSnapshot(snap);
-  evaluateActiveAnimationsAt(timeline.currentTime);
+  const updatedObjects = timeline.evaluateClipAt(clip, timeline.currentTime, viewport.scene);
+  syncUserObjectsAfterEval(updatedObjects);
+  syncActiveCameraViewAfterEval(updatedObjects);
+  _animHooks.syncTransformInputs?.();
+  _animHooks.syncCameraHelperSelection?.();
+  _animHooks.syncAnimatedUI?.(updatedObjects);
 }
 
 export function createClipForObject(obj, name = '', { duration = timeline.defaultDuration || 1.0, select = true } = {}) {
@@ -169,12 +174,19 @@ export function evaluateActiveAnimationsAt(time) {
   _animHooks.syncAnimatedUI?.(updatedObjects);
 }
 
+const _playClock = { armed: false, lastMs: 0 };
+
 export function setTimelineTime(t) {
   _animHooks.flushCameraControlSession?.();
   _uiHooks.flushAutoKeyframeSessions?.();
   const updatedObjects = timeline.setCurrentTime(t, sceneStore.userObjects, viewport.scene);
+  if (_playClock.armed && timeline.playing) {
+    _playClock.lastMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
   syncAllVideoMediaFrames(viewport.scene, timeline.currentTime, timeline.playing);
-  syncAllAudioMediaPlayback(sceneStore.userObjects, timeline.currentTime, timeline.playing, timeline.speed || 1);
+  syncAllAudioMediaPlayback(sceneStore.userObjects, timeline.currentTime, timeline.playing, timeline.speed || 1, {
+    forceResync: true,
+  });
   syncUserObjectsAfterEval(updatedObjects);
   syncActiveCameraViewAfterEval(updatedObjects);
   _animHooks.syncTransformInputs?.();
@@ -225,11 +237,19 @@ export function setTimelinePlaying(play) {
     _uiHooks.flushAutoKeyframeSessions?.();
   }
   const res = timeline.setPlaying(play, sceneStore.userObjects, sceneStore.animations);
+  if (timeline.playing) {
+    _playClock.armed = true;
+    _playClock.lastMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  } else {
+    _playClock.armed = false;
+  }
   if (play && res.empty) {
     setStatus('Agrega al menos 2 keyframes, un video o un audio para reproducir la animación.');
   }
   syncAllVideoMediaFrames(viewport.scene, timeline.currentTime, timeline.playing);
-  syncAllAudioMediaPlayback(sceneStore.userObjects, timeline.currentTime, timeline.playing, timeline.speed || 1);
+  syncAllAudioMediaPlayback(sceneStore.userObjects, timeline.currentTime, timeline.playing, timeline.speed || 1, {
+    forceResync: timeline.playing,
+  });
   _uiHooks.syncAnimationHeader?.();
 }
 
@@ -244,9 +264,28 @@ export function getTimelinePlaybackDuration() {
 export function stepAnimationTimeline(dt) {
   // En vista de cámara se reproducen todas las animaciones, hasta la más larga.
   timeline.playAll = Boolean(cameraView.activeSceneCam);
-  const stepRes = timeline.step(dt, sceneStore.userObjects, sceneStore.animations, viewport.scene);
+  let stepDt = dt;
+  if (_playClock.armed && timeline.playing) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const wallDt = (now - _playClock.lastMs) / 1000;
+    _playClock.lastMs = now;
+    if (wallDt > 0 && wallDt <= 1.0) {
+      stepDt = wallDt;
+    }
+  }
+  const prevTime = timeline.currentTime;
+  const prevDir = timeline._pingPongDir;
+  const stepRes = timeline.step(stepDt, sceneStore.userObjects, sceneStore.animations, viewport.scene);
+  if (!stepRes.playing) {
+    _playClock.armed = false;
+  }
+  const loopChanged =
+    stepRes.currentTime < prevTime - 0.01 ||
+    (timeline.loopMode === 'pingpong' && timeline._pingPongDir !== prevDir);
   syncAllVideoMediaFrames(viewport.scene, stepRes.currentTime, stepRes.playing);
-  syncAllAudioMediaPlayback(sceneStore.userObjects, stepRes.currentTime, stepRes.playing, timeline.speed || 1);
+  syncAllAudioMediaPlayback(sceneStore.userObjects, stepRes.currentTime, stepRes.playing, timeline.speed || 1, {
+    forceResync: loopChanged,
+  });
   syncUserObjectsAfterEval(stepRes.updatedObjects);
   syncActiveCameraViewAfterEval(stepRes.updatedObjects);
   _animHooks.syncTransformInputs?.();

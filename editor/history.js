@@ -92,6 +92,7 @@ function cancelActiveGizmoDrag() {
 function prepareBeforeHistoryNav() {
   cancelActiveGizmoDrag();
   edit.editor?.resetNumericSession?.();
+  history._hooks.flushAutoKeyframeSessions?.();
   history._hooks.flushCameraControlSession?.();
 }
 

@@ -8,6 +8,7 @@ import {
   getSupportedVideoFormats,
 } from './video/mimeConfig.js';
 import { patchWebmBufferDuration, patchWebmDuration } from './video/webmPatch.js';
+import { drawMade3dWatermark } from './watermark.js';
 
 export {
   isMobileBrowser,
@@ -35,6 +36,7 @@ export class VideoRecorder extends EventEmitter {
     this.mode = opts.mode === 'fixed' ? 'fixed' : 'realtime';
     this.preferredFormat = opts.format || opts.mimeType || 'auto';
     this.includeGrid = opts.includeGrid === true;
+    this.watermark = opts.watermark === true;
     this.hideHelpers = opts.hideHelpers !== false;
     this.viewportCamera = opts.viewportCamera || null;
     this._lastViewportCamera = this.viewportCamera;
@@ -150,25 +152,43 @@ export class VideoRecorder extends EventEmitter {
     return this;
   }
 
+  _nextCapCanvas() {
+    if (this._capCanvases && this._capCanvases.length > 1) {
+      const cv = this._capCanvases[this._capIndex % this._capCanvases.length];
+      this._capIndex++;
+      return cv;
+    }
+    return this.canvas;
+  }
+
   _encodeCanvasFrame(srcCanvas, tsUs, keyFrame = false, frameDurUsOverride = 0) {
     if (!this._encoder || this._encoder.state === 'closed') return false;
     const frameDurUs = frameDurUsOverride > 0 ? frameDurUsOverride : Math.max(1, Math.round(1_000_000 / this.fps));
     let vf = null;
-    const shouldCopyTo2D =
+    const fromBackendCopy =
       Boolean(this.canvas && this._ctx2d && this.renderer && this.renderer.backend) &&
       (srcCanvas === this.renderer.domElement || Boolean(this.renderer.isWebGPU));
 
-    const nextCapCanvas = () => {
-      if (this._capCanvases && this._capCanvases.length > 1) {
-        const cv = this._capCanvases[this._capIndex % this._capCanvases.length];
-        this._capIndex++;
-        return cv;
+    if (this.watermark && this.canvas) {
+      const targetCv = this._nextCapCanvas();
+      if (targetCv.width !== this.width) targetCv.width = this.width;
+      if (targetCv.height !== this.height) targetCv.height = this.height;
+      const tCtx = targetCv._m3dCtx2d || (targetCv._m3dCtx2d = (
+        targetCv.getContext('2d', { alpha: false }) || targetCv.getContext('2d')
+      ));
+      if (fromBackendCopy && this.renderer?.backend?.copyCanvasTo2D) {
+        this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
+      } else if (tCtx && srcCanvas && srcCanvas !== targetCv && typeof tCtx.drawImage === 'function') {
+        tCtx.drawImage(srcCanvas, 0, 0, this.width, this.height);
+      } else if (this.renderer?.backend?.copyCanvasTo2D) {
+        this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
       }
-      return this.canvas;
-    };
-
-    if (shouldCopyTo2D) {
-      const targetCv = nextCapCanvas();
+      if (tCtx) {
+        drawMade3dWatermark(tCtx, this.width, this.height);
+      }
+      vf = new VideoFrame(targetCv, { timestamp: tsUs, duration: frameDurUs });
+    } else if (fromBackendCopy) {
+      const targetCv = this._nextCapCanvas();
       this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
       vf = new VideoFrame(targetCv, { timestamp: tsUs, duration: frameDurUs });
     } else {
@@ -176,7 +196,7 @@ export class VideoRecorder extends EventEmitter {
         vf = new VideoFrame(srcCanvas, { timestamp: tsUs, duration: frameDurUs });
       } catch (_) {
         if (this.canvas && this.renderer && this.renderer.backend) {
-          const targetCv = nextCapCanvas();
+          const targetCv = this._nextCapCanvas();
           this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
           vf = new VideoFrame(targetCv, { timestamp: tsUs, duration: frameDurUs });
         }
@@ -194,13 +214,42 @@ export class VideoRecorder extends EventEmitter {
   _encodeRgbaFrame(rgbaData, width, height, tsUs, keyFrame = false, frameDurUsOverride = 0) {
     if (!this._encoder || this._encoder.state === 'closed' || !rgbaData) return false;
     const frameDurUs = frameDurUsOverride > 0 ? frameDurUsOverride : Math.max(1, Math.round(1_000_000 / this.fps));
-    const vf = new VideoFrame(rgbaData, {
-      format: 'RGBA',
-      codedWidth: width,
-      codedHeight: height,
-      timestamp: tsUs,
-      duration: frameDurUs,
-    });
+    let vf = null;
+    if (this.watermark && this.canvas) {
+      const targetCv = this._nextCapCanvas();
+      if (targetCv.width !== width) targetCv.width = width;
+      if (targetCv.height !== height) targetCv.height = height;
+      const tCtx = targetCv._m3dCtx2d || (targetCv._m3dCtx2d = (
+        targetCv.getContext('2d', { alpha: false }) || targetCv.getContext('2d')
+      ));
+      if (tCtx && typeof tCtx.putImageData === 'function') {
+        const tightLen = width * height * 4;
+        const pixels = new Uint8ClampedArray(tightLen);
+        pixels.set(rgbaData.subarray(0, tightLen));
+        for (let i = 3; i < tightLen; i += 4) pixels[i] = 255;
+        let imgData = null;
+        if (typeof ImageData === 'function') {
+          imgData = new ImageData(pixels, width, height);
+        } else if (typeof tCtx.createImageData === 'function') {
+          imgData = tCtx.createImageData(width, height);
+          imgData.data.set(pixels);
+        }
+        if (imgData) {
+          tCtx.putImageData(imgData, 0, 0);
+          drawMade3dWatermark(tCtx, width, height);
+          vf = new VideoFrame(targetCv, { timestamp: tsUs, duration: frameDurUs });
+        }
+      }
+    }
+    if (!vf) {
+      vf = new VideoFrame(rgbaData, {
+        format: 'RGBA',
+        codedWidth: width,
+        codedHeight: height,
+        timestamp: tsUs,
+        duration: frameDurUs,
+      });
+    }
     try {
       this._encoder.encode(vf, { keyFrame });
       return true;
@@ -330,6 +379,7 @@ export class VideoRecorder extends EventEmitter {
     const ok = this.renderer.renderToCanvas(this.scene, this.camera, this.width, this.height, {
       targetCanvas: this.canvas,
       includeGrid: this.includeGrid,
+      watermark: this.watermark,
       hideHelpers: this.hideHelpers,
       viewportCamera: this.viewportCamera,
       maxSize: this.maxSize,
@@ -493,6 +543,7 @@ export class VideoRecorder extends EventEmitter {
     const ok = this.renderer.renderToCanvas(this.scene, this.camera, this.width, this.height, {
       targetCanvas: this.canvas,
       includeGrid: this.includeGrid,
+      watermark: this.watermark,
       hideHelpers: this.hideHelpers,
       viewportCamera: vpCam,
       maxSize: this.maxSize,

@@ -755,6 +755,31 @@
                 <span class="vf-line vf-h1"></span>
                 <span class="vf-line vf-h2"></span>
               </div>
+              <div id="vf-watermark-badge" class="vf-watermark" aria-hidden="true">
+                <svg viewBox="0 0 512 512" class="vf-watermark-icon" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="vfWmOuterGrad" x1="112" y1="92" x2="400" y2="420" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#c7d2f2" />
+                      <stop offset="55%" stop-color="#5b78bd" />
+                      <stop offset="100%" stop-color="#745ca3" />
+                    </linearGradient>
+                    <linearGradient id="vfWmInnerGrad" x1="176" y1="168" x2="336" y2="344" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#fde68a" />
+                      <stop offset="55%" stop-color="#f59e0b" />
+                      <stop offset="100%" stop-color="#d97706" />
+                    </linearGradient>
+                  </defs>
+                  <rect width="512" height="512" rx="116" fill="#0d0e12" />
+                  <rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="6" />
+                  <g transform="translate(56 56) scale(6.25)" fill="none" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+                    <polygon points="32,7 53.65,19.5 53.65,44.5 32,57 10.35,44.5 10.35,19.5" stroke="url(#vfWmOuterGrad)" />
+                    <polygon points="21.61,26 32,32 32,44 21.61,38" stroke="url(#vfWmInnerGrad)" />
+                    <polygon points="32,32 42.39,26 42.39,38 32,44" stroke="url(#vfWmInnerGrad)" />
+                    <polygon points="32,20 42.39,26 32,32 21.61,26" stroke="url(#vfWmInnerGrad)" />
+                  </g>
+                </svg>
+                <span class="vf-watermark-text">MADE 3D</span>
+              </div>
             </div>
             <div class="vf-top-hud">
               <div class="vf-actions">
@@ -770,9 +795,14 @@
               </div>
             </div>
 
-            <!-- Resolución: botón a la izquierda; al tocarlo se abre el panel de ajustes -->
+            <!-- Resolución y marca de agua: columna ordenada junto al encuadre -->
             <div id="vf-res" class="vf-res">
               <button type="button" id="vf-label" class="vf-label vf-res-chip" aria-expanded="false" aria-controls="vf-res-panel" title="Cambiar resolución">1920×1080</button>
+              <label id="vf-watermark-wrap" class="vf-wm-toggle is-active" title="Mostrar marca de agua MADE 3D en la esquina inferior derecha">
+                <input type="checkbox" id="vf-watermark" checked />
+                <span class="vf-wm-dot" aria-hidden="true"></span>
+                <span>Marca de agua</span>
+              </label>
               <div id="vf-res-panel" class="vf-res-panel" hidden>
                 <div id="vf-res-title" class="vf-res-title">Cámara</div>
                 <div class="vf-res-presets" id="vf-res-presets">
@@ -1618,6 +1648,7 @@
                           <label class="check-row"><input type="checkbox" id="scene-cam-thirds" checked /> Tercios</label>
                           <label class="check-row"><input type="checkbox" id="scene-cam-include-grid" /> Rejilla</label>
                           <label class="check-row"><input type="checkbox" id="scene-cam-lock" /> Fijar vista</label>
+                          <label class="check-row"><input type="checkbox" id="scene-cam-watermark" checked /> Marca de agua</label>
                         </div>
                       </div>
 
