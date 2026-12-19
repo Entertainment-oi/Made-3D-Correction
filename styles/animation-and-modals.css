@@ -1010,8 +1010,9 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 180px;
-  max-height: min(calc(var(--app-vh) * 0.6), 420px);
+  /* No se encoge dentro de la tarjeta: así nunca recorta la imagen/video arriba y abajo. */
+  flex: 0 0 auto;
+  min-height: 0;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: #090b0f;
@@ -1021,9 +1022,15 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
 .preview-media-box img,
 .preview-media-box video {
   max-width: 100%;
-  max-height: min(calc(var(--app-vh) * 0.6), 420px);
+  max-height: min(calc(var(--app-vh) * 0.5), 420px);
+  width: auto;
+  height: auto;
   display: block;
   object-fit: contain;
+}
+
+#render-preview-modal .studio-modal-card {
+  overflow-y: auto;
 }
 
 .preview-meta {
