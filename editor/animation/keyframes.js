@@ -356,7 +356,7 @@ export function bindAutoKeyframeControl(elInput, getTarget, getProperties) {
 }
 
 export function recordAutoKeyframeIfNeeded(targets = [], opts = {}) {
-  if (viewport.appMode !== 'pose' || !timeline.autoKeyframe || timeline.playing || !timelineVisible()) return;
+  if (viewport.appMode !== 'pose' || !timeline.autoKeyframe || timeline.playing || !timelineVisible()) return false;
   const list = Array.isArray(targets) && targets.length ? targets : sceneStore.selected ? [sceneStore.selected] : [];
 
   const recorded = timeline.recordAutoKeyframe(list, {
@@ -367,7 +367,7 @@ export function recordAutoKeyframeIfNeeded(targets = [], opts = {}) {
     time: timeline.currentTime,
     ...(opts.rotDelta ? { rotDelta: opts.rotDelta } : {}),
   });
-  if (!recorded.length) return;
+  if (!recorded.length) return false;
 
   for (const res of recorded) {
     const propLabel = res.properties.length === 1
@@ -377,6 +377,7 @@ export function recordAutoKeyframeIfNeeded(targets = [], opts = {}) {
   }
   syncSceneClipListToStore();
   _uiHooks.syncAnimationUI?.();
+  return true;
 }
 
 export function copyKeyframeFromTimeline(clip, time, properties = null) {

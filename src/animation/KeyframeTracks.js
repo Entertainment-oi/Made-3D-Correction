@@ -250,6 +250,12 @@ export function applyAnimatedProperty(obj, property, evaluatedValue) {
     return false;
   }
   if (property === 'visible') {
+    // Si el usuario ocultó el objeto a mano (ojo del outliner) sin grabar keyframe,
+    // la animación no debe volver a mostrarlo al reproducir.
+    if (obj.userData && obj.userData.editorHidden) {
+      obj.visible = false;
+      return true;
+    }
     obj.visible = Boolean(evaluatedValue);
     return true;
   }

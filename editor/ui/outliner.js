@@ -728,6 +728,7 @@ export function renderObjectList() {
       } else {
         obj.visible = obj.visible === false;
       }
+      const eyeHidesObject = !obj.isLight && obj.visible === false;
       if (viewport.scene) {
         SkeletonHelper.invalidateScene(viewport.scene, {
           gizmo: viewport.gizmo,
@@ -736,7 +737,16 @@ export function renderObjectList() {
       }
       renderObjectList();
       if (sceneStore.selected === obj) syncSelectedUI();
-      recordAutoKeyframeIfNeeded([obj], { properties: ['visible'] });
+      const keyed = recordAutoKeyframeIfNeeded([obj], { properties: ['visible'] });
+      if (!obj.isLight) {
+        // Ocultado manual sin keyframe: se conserva al reproducir la animación.
+        if (eyeHidesObject && !keyed) {
+          obj.userData = obj.userData || {};
+          obj.userData.editorHidden = true;
+        } else if (obj.userData && obj.userData.editorHidden) {
+          delete obj.userData.editorHidden;
+        }
+      }
     });
     meta.appendChild(eyeBtn);
 

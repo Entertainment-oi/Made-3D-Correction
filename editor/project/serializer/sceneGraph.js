@@ -129,6 +129,7 @@ export function serializeStudioScene({
       visible: node.isLight && node.userData?.enabled !== undefined
         ? Boolean(node.userData.enabled)
         : node.visible !== false,
+      ...(node.userData?.editorHidden ? { editorHidden: true } : {}),
       castShadow: Boolean(node.castShadow),
       receiveShadow: node.receiveShadow !== false,
       pickable: node.pickable !== false,
@@ -672,6 +673,11 @@ export async function restoreProjectSceneData(sceneData, {
 
     obj.name = nd.name || '';
     obj.visible = nd.visible !== false;
+    if (nd.editorHidden && !obj.isLight) {
+      obj.userData = obj.userData || {};
+      obj.userData.editorHidden = true;
+      obj.visible = false;
+    }
     if (obj.isLight) {
       if (!obj.userData) obj.userData = {};
       obj.userData.enabled = obj.visible;
