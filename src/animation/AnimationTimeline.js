@@ -634,7 +634,7 @@ export class AnimationTimeline {
     });
   }
 
-  insertKeyframe(obj, time = this.currentTime, { properties = null, mergeEps = this.keyframeHitEps } = {}) {
+  insertKeyframe(obj, time = this.currentTime, { properties = null, mergeEps = this.keyframeHitEps, rotDelta = null } = {}) {
     if (!obj) return { ok: false, reason: 'no-target' };
     const ctx = this.resolveClipContext(obj);
     let clip = ctx.clip;
@@ -655,7 +655,7 @@ export class AnimationTimeline {
 
     const t = this.snapTime(time);
     const beforeClip = clip.captureSnapshot();
-    const updated = clip.setObjectKeyframe(obj, t, props, { mergeEps, autoExpand: true });
+    const updated = clip.setObjectKeyframe(obj, t, props, { mergeEps, autoExpand: true, rotDelta });
     if (!updated) {
       if (createdNewClip && beforeState) this.restoreStateSnapshot(beforeState, obj);
       return { ok: false, reason: 'no-properties' };
@@ -700,7 +700,7 @@ export class AnimationTimeline {
 
   recordAutoKeyframe(
     targets = [],
-    { beforeList = null, afterList = null, properties = null, toolProperties = null, unified = true, time = this.currentTime } = {}
+    { beforeList = null, afterList = null, properties = null, toolProperties = null, unified = true, time = this.currentTime, rotDelta = null } = {}
   ) {
     if (!this.autoKeyframe || this.playing) return [];
     const list = Array.isArray(targets) ? targets : [];
@@ -727,7 +727,7 @@ export class AnimationTimeline {
           : (Array.isArray(toolProperties) && toolProperties.length ? toolProperties : null) || unifiedProps;
       }
       if (!props || !props.length) return;
-      const res = this.insertKeyframe(obj, time, { properties: props });
+      const res = this.insertKeyframe(obj, time, { properties: props, rotDelta });
       if (res.ok) results.push(res);
     });
 

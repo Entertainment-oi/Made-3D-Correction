@@ -71,15 +71,33 @@ export class Quat {
     const l = Math.hypot(this._x, this._y, this._z, this._w) || 1;
     return this.set(this._x / l, this._y / l, this._z / l, this._w / l);
   }
-  slerp(q, t) {
+  slerp(q, t, shortestPath = true, fallbackAxis = null) {
     const x = this._x, y = this._y, z = this._z, w = this._w;
     let qx = q._x, qy = q._y, qz = q._z, qw = q._w;
     let cos = x * qx + y * qy + z * qz + w * qw;
-    if (cos < 0) { cos = -cos; qx = -qx; qy = -qy; qz = -qz; qw = -qw; }
+    if (shortestPath && cos < 0) { cos = -cos; qx = -qx; qy = -qy; qz = -qz; qw = -qw; }
     cos = Math.min(1, Math.max(-1, cos));
     let s0, s1;
     if (cos > 0.9995) {
       s0 = 1 - t; s1 = t;
+    } else if (!shortestPath && cos < -0.9995) {
+      let ax = 1, ay = 0, az = 0;
+      if (fallbackAxis) {
+        const fx = Number(Array.isArray(fallbackAxis) ? fallbackAxis[0] : fallbackAxis.x) || 0;
+        const fy = Number(Array.isArray(fallbackAxis) ? fallbackAxis[1] : fallbackAxis.y) || 0;
+        const fz = Number(Array.isArray(fallbackAxis) ? fallbackAxis[2] : fallbackAxis.z) || 0;
+        const fl = Math.hypot(fx, fy, fz);
+        if (fl > 1e-6) { ax = fx / fl; ay = fy / fl; az = fz / fl; }
+      }
+      const half = Math.PI * t;
+      const s = Math.sin(half);
+      const bx = ax * s, by = ay * s, bz = az * s, bw = Math.cos(half);
+      return this.set(
+        x * bw + w * bx + y * bz - z * by,
+        y * bw + w * by + z * bx - x * bz,
+        z * bw + w * bz + x * by - y * bx,
+        w * bw - x * bx - y * by - z * bz
+      ).normalize();
     } else {
       const th = Math.acos(cos);
       const sn = Math.sin(th);

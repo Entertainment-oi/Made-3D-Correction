@@ -974,6 +974,10 @@ export async function serializeNodeSubtreePayload(rootNode) {
         valueSize: tr.valueSize || 3,
         times: Array.from(tr.times || []),
         values: valuesOut,
+        ...(trackType === 'quaternion' && tr.preserveSign ? { preserveSign: true } : {}),
+        ...(trackType === 'quaternion' && tr.preserveSign && Array.isArray(tr.axisHints) && tr.axisHints.some(Boolean)
+          ? { axisHints: tr.axisHints.map((a) => (Array.isArray(a) ? [a[0], a[1], a[2]] : null)) }
+          : {}),
       };
     });
 
@@ -1313,6 +1317,12 @@ async function buildNodesFromPayload(payload, { targetScene = null, registerInSc
           let track = null;
           if (tData.trackType === 'quaternion') {
             track = new QuaternionKeyframeTrack(tData.name, tData.times, tData.values, tData.interpolation);
+            if (tData.preserveSign) track.preserveSign = true;
+            if (Array.isArray(tData.axisHints)) {
+              track.axisHints = tData.axisHints.map((a) =>
+                Array.isArray(a) && a.length === 3 ? [Number(a[0]) || 0, Number(a[1]) || 0, Number(a[2]) || 0] : null
+              );
+            }
           } else if (tData.trackType === 'color') {
             track = new ColorKeyframeTrack(tData.name, tData.times, tData.values, tData.interpolation);
           } else if (tData.trackType === 'boolean') {

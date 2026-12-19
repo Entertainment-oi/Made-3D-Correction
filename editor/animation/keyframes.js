@@ -365,6 +365,7 @@ export function recordAutoKeyframeIfNeeded(targets = [], opts = {}) {
     properties: opts.properties || null,
     unified: true,
     time: timeline.currentTime,
+    ...(opts.rotDelta ? { rotDelta: opts.rotDelta } : {}),
   });
   if (!recorded.length) return;
 

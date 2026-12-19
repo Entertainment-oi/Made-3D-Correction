@@ -618,11 +618,172 @@ export class VectorKeyframeTrack extends KeyframeTrack {
 
 const _q = new Quat(), _q2 = new Quat();
 
+function _computeLocalRelAxis(v, prevIdx, currIdx) {
+  const pa = prevIdx * 4, ca = currIdx * 4;
+  const px = -v[pa], py = -v[pa + 1], pz = -v[pa + 2], pw = v[pa + 3];
+  const cx = v[ca], cy = v[ca + 1], cz = v[ca + 2], cw = v[ca + 3];
+  // dq = inv(q_prev) * q_curr
+  const dx = px * cw + pw * cx + py * cz - pz * cy;
+  const dy = py * cw + pw * cy + pz * cx - px * cz;
+  const dz = pz * cw + pw * cz + px * cy - py * cx;
+  const len = Math.hypot(dx, dy, dz);
+  if (len <= 1e-4 || !Number.isFinite(len)) return null;
+  return [dx / len, dy / len, dz / len];
+}
+
 export class QuaternionKeyframeTrack extends KeyframeTrack {
   constructor(name, times, values, interpolation = 'linear') {
     super(name, times, values, interpolation);
     this.valueSize = 4;
+    this.isQuaternionTrack = true;
+    this.preserveSign = false;
+    this.axisHints = null;
   }
+
+  _alignExistingSigns() {
+    const n = this.times.length;
+    if (n <= 1) return;
+    const v = Float32Array.from(this.values);
+    for (let i = 1; i < n; i++) {
+      const a = (i - 1) * 4;
+      const b = i * 4;
+      const dot = v[a] * v[b] + v[a + 1] * v[b + 1] + v[a + 2] * v[b + 2] + v[a + 3] * v[b + 3];
+      if (dot < 0) {
+        v[b] = -v[b];
+        v[b + 1] = -v[b + 1];
+        v[b + 2] = -v[b + 2];
+        v[b + 3] = -v[b + 3];
+      }
+    }
+    this.values = v;
+  }
+
+  _ensureAxisHints(len) {
+    if (!Array.isArray(this.axisHints)) {
+      this.axisHints = new Array(len).fill(null);
+    } else if (this.axisHints.length < len) {
+      while (this.axisHints.length < len) this.axisHints.push(null);
+    } else if (this.axisHints.length > len) {
+      this.axisHints.length = len;
+    }
+  }
+
+  _refreshAxisHintAt(idx) {
+    if (idx <= 0 || idx >= this.times.length) return;
+    this._ensureAxisHints(this.times.length);
+    const axis = _computeLocalRelAxis(this.values, idx - 1, idx);
+    if (axis) {
+      this.axisHints[idx] = axis;
+    }
+  }
+
+  setKeyframe(time, valArr, { mergeEps = 0.035, preserveDirection = true, deltaAngle = null } = {}) {
+    const t = roundKeyframeTime(time);
+    let nx = Number(valArr?.[0]) || 0;
+    let ny = Number(valArr?.[1]) || 0;
+    let nz = Number(valArr?.[2]) || 0;
+    let nw = valArr?.[3] !== undefined ? Number(valArr[3]) : 1;
+    if (!Number.isFinite(nw)) nw = 1;
+    const len = Math.hypot(nx, ny, nz, nw) || 1;
+    nx /= len; ny /= len; nz /= len; nw /= len;
+
+    if (preserveDirection) {
+      if (!this.preserveSign) {
+        this._alignExistingSigns();
+        this.preserveSign = true;
+      }
+      const existingIdx = this.getKeyframeIndexAt(t, mergeEps);
+      const wantOpposite =
+        Number.isFinite(deltaAngle) && Math.abs(deltaAngle) > Math.PI && Math.abs(deltaAngle) < 2 * Math.PI;
+
+      if (existingIdx >= 0) {
+        const b = existingIdx * 4;
+        const v = this.values;
+        const dot = nx * v[b] + ny * v[b + 1] + nz * v[b + 2] + nw * v[b + 3];
+        if (wantOpposite ? dot > 0 : dot < 0) {
+          nx = -nx; ny = -ny; nz = -nz; nw = -nw;
+        }
+      } else if (this.times.length > 0) {
+        let insertIdx = this.times.length;
+        for (let i = 0; i < this.times.length; i++) {
+          if (this.times[i] > t) {
+            insertIdx = i;
+            break;
+          }
+        }
+        const refIdx = insertIdx > 0 ? insertIdx - 1 : 0;
+        const b = refIdx * 4;
+        const v = this.values;
+        const dot = nx * v[b] + ny * v[b + 1] + nz * v[b + 2] + nw * v[b + 3];
+        if (wantOpposite ? dot > 0 : dot < 0) {
+          nx = -nx; ny = -ny; nz = -nz; nw = -nw;
+        }
+      }
+    }
+
+    const prevLen = this.times.length;
+    const res = super.setKeyframe(t, [nx, ny, nz, nw], { mergeEps });
+
+    if (this.preserveSign) {
+      this._ensureAxisHints(prevLen);
+      if (!res.replaced) {
+        this.axisHints.splice(res.index, 0, null);
+      }
+      this._refreshAxisHintAt(res.index);
+      if (res.index + 1 < this.times.length) {
+        this._refreshAxisHintAt(res.index + 1);
+      }
+    }
+    return res;
+  }
+
+  removeKeyframeAt(time, eps = 0.035) {
+    const times = Array.from(this.times);
+    const removedIndices = [];
+    for (let i = times.length - 1; i >= 0; i--) {
+      if (Math.abs(times[i] - time) <= eps) removedIndices.push(i);
+    }
+    const removed = super.removeKeyframeAt(time, eps);
+    if (removed && Array.isArray(this.axisHints)) {
+      for (const idx of removedIndices) {
+        if (idx >= 0 && idx < this.axisHints.length) {
+          this.axisHints.splice(idx, 1);
+        }
+      }
+      this._ensureAxisHints(this.times.length);
+      if (this.times.length > 0) this.axisHints[0] = null;
+    }
+    return removed;
+  }
+
+  moveKeyframe(fromTime, toTime, { eps = 0.035, mergeEps = 0.025, merge = false } = {}) {
+    if (!Array.isArray(this.axisHints)) {
+      return super.moveKeyframe(fromTime, toTime, { eps, mergeEps, merge });
+    }
+    const idx = this.getKeyframeIndexAt(fromTime, eps);
+    if (idx < 0) return false;
+    const destTime = roundKeyframeTime(toTime);
+    const entries = [];
+    for (let i = 0; i < this.times.length; i++) {
+      if (i === idx) continue;
+      const kt = this.times[i];
+      if (merge && Math.abs(kt - destTime) <= mergeEps) continue;
+      entries.push({ t: kt, v: Array.from(this.values.slice(i * 4, i * 4 + 4)), h: this.axisHints[i] || null, isMoved: false });
+    }
+    entries.push({
+      t: destTime,
+      v: Array.from(this.values.slice(idx * 4, idx * 4 + 4)),
+      h: this.axisHints[idx] || null,
+      isMoved: true,
+    });
+    entries.sort((a, b) => (a.t !== b.t ? a.t - b.t : (a.isMoved ? 1 : -1)));
+    this.times = Float32Array.from(entries.map((e) => e.t));
+    this.values = Float32Array.from(entries.flatMap((e) => e.v));
+    this.axisHints = entries.map((e) => (Array.isArray(e.h) ? e.h.slice() : null));
+    if (this.axisHints.length > 0) this.axisHints[0] = null;
+    return true;
+  }
+
   evaluate(time, target) {
     if (!this.times.length) return target;
     const { i, t } = this._search(time);
@@ -633,12 +794,38 @@ export class QuaternionKeyframeTrack extends KeyframeTrack {
     const q2 = _q2.set(v[b], v[b + 1], v[b + 2], v[b + 3]);
     const k = evalInterp(this.interpolation, t);
     target.set(q.x, q.y, q.z, q.w);
-    return target.slerp(q2, k);
+    const fallbackAxis = this.preserveSign && Array.isArray(this.axisHints) ? this.axisHints[i + 1] || null : null;
+    return target.slerp(q2, k, !this.preserveSign, fallbackAxis);
   }
+
+  captureSnapshot() {
+    const snap = super.captureSnapshot();
+    snap.preserveSign = Boolean(this.preserveSign);
+    snap.axisHints = Array.isArray(this.axisHints)
+      ? this.axisHints.map((a) => (Array.isArray(a) ? a.slice() : null))
+      : null;
+    return snap;
+  }
+
+  restoreSnapshot(snap) {
+    super.restoreSnapshot(snap);
+    if (snap) {
+      this.preserveSign = Boolean(snap.preserveSign);
+      this.axisHints = Array.isArray(snap.axisHints)
+        ? snap.axisHints.map((a) => (Array.isArray(a) ? a.slice() : null))
+        : null;
+    }
+    return this;
+  }
+
   clone() {
     const c = new QuaternionKeyframeTrack(this.name, Float32Array.from(this.times), Float32Array.from(this.values), this.interpolation);
     c.target = this.target;
     c.property = this.property;
+    c.preserveSign = Boolean(this.preserveSign);
+    c.axisHints = Array.isArray(this.axisHints)
+      ? this.axisHints.map((a) => (Array.isArray(a) ? a.slice() : null))
+      : null;
     return c;
   }
 }

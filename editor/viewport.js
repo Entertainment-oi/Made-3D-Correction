@@ -557,7 +557,11 @@ export function buildGizmo(style) {
           after: e.after.map(cloneLocalState),
           ...(e.ikPolePatch ? { ikPolePatch: e.ikPolePatch } : {}),
         });
-        recordAutoKeyframeIfNeeded(e.os, { beforeList: e.before, afterList: e.after });
+        recordAutoKeyframeIfNeeded(e.os, {
+          beforeList: e.before,
+          afterList: e.after,
+          ...(e.rotDelta ? { rotDelta: e.rotDelta } : {}),
+        });
       });
     }
     history.updateButtons();

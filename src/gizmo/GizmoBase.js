@@ -1310,7 +1310,17 @@ export class GizmoBase extends Object3D {
               },
             }
           : null;
-      const h = { os: d.st.map((s) => s.o), before: d.before, after: d.st.map((s) => this._local(s.o)), ikPolePatch };
+      const rotDelta =
+        d.type === 'rotate'
+          ? { angle: Number.isFinite(d.accShown) ? d.accShown : (Number.isFinite(d.acc) ? d.acc : 0) }
+          : null;
+      const h = {
+        os: d.st.map((s) => s.o),
+        before: d.before,
+        after: d.st.map((s) => this._local(s.o)),
+        ikPolePatch,
+        ...(rotDelta ? { rotDelta } : {}),
+      };
       this._fire('dragend', h);
       if (this.trackHistory) {
         if (this.history && typeof this.history.push === 'function') {

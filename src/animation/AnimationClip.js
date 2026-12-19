@@ -238,7 +238,7 @@ export class AnimationClip {
     return false;
   }
 
-  setObjectKeyframe(obj, time, properties = ['position', 'quaternion', 'scale'], { mergeEps = 0.035, autoExpand = true } = {}) {
+  setObjectKeyframe(obj, time, properties = ['position', 'quaternion', 'scale'], { mergeEps = 0.035, autoExpand = true, rotDelta = null } = {}) {
     if (!obj) return false;
     const props = Array.isArray(properties) && properties.length ? properties : ['position', 'quaternion', 'scale'];
     const t = roundKeyframeTime(time);
@@ -250,7 +250,11 @@ export class AnimationClip {
       const valArr = readObjectPropertyValues(obj, prop);
       if (!valArr || !valArr.length) continue;
       const tr = this.getOrCreateTrack(obj, prop, valArr.length, valArr);
-      tr.setKeyframe(t, valArr, { mergeEps });
+      const opts =
+        prop === 'quaternion' && rotDelta && Number.isFinite(rotDelta.angle)
+          ? { mergeEps, deltaAngle: rotDelta.angle }
+          : { mergeEps };
+      tr.setKeyframe(t, valArr, opts);
       updated = true;
     }
     return updated;
