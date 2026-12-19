@@ -587,6 +587,22 @@
 
             <button
               type="button"
+              id="tab-3d2d"
+              class="settings-nav-item"
+              role="tab"
+              aria-selected="false"
+              aria-controls="section-3d2d"
+              data-settings-section="3d2d"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path d="M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3L12 3z" />
+                <path d="M12 12l7.5-4.7M12 12v9M12 12L4.5 7.3" />
+              </svg>
+              <span data-i18n="nav.3d2d">3D/2D</span>
+            </button>
+
+            <button
+              type="button"
               id="tab-informacion"
               class="settings-nav-item"
               role="tab"
@@ -1339,6 +1355,134 @@
                     Restablecer editor...
                   </button>
                 </div>
+              </div>
+            </article>
+          </section>
+
+          <!-- Sección: 3D/2D -->
+          <section
+            id="section-3d2d"
+            class="settings-panel"
+            role="tabpanel"
+            aria-labelledby="tab-3d2d"
+            data-settings-panel="3d2d"
+            hidden
+          >
+            <div class="settings-panel-head">
+              <div>
+                <h1 class="settings-panel-title" data-i18n="cam2d.title">3D/2D</h1>
+                <p class="settings-panel-desc" data-i18n="cam2d.desc">Entra y sal rápido de la cámara 2D ortográfica según el lado desde el que miras.</p>
+              </div>
+            </div>
+
+            <article class="settings-card">
+              <div class="settings-card-head">
+                <div>
+                  <h2 class="settings-card-title" data-i18n="cam2d.key.title">Tecla en computadora</h2>
+                  <p class="settings-card-subtitle" data-i18n="cam2d.key.sub">Elige una tecla para alternar entre cámara 3D y cámara 2D alineada al lado más cercano.</p>
+                </div>
+                <span id="cam2d-key-state" class="settings-badge">O</span>
+              </div>
+
+              <div class="settings-mode-switch" role="group" aria-label="Atajo de teclado 3D/2D">
+                <button type="button" id="btn-cam2d-key-on" class="settings-mode-btn is-active" aria-pressed="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                    <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
+                    <path d="M6.5 10h.01M10.5 10h.01M14.5 10h.01M17.5 10h.01M7.5 14h9" stroke-linecap="round" />
+                  </svg>
+                  <div class="settings-mode-copy">
+                    <strong data-i18n="cam2d.key.on.title">Atajo activado</strong>
+                    <small data-i18n="cam2d.key.on.desc">Permite usar la tecla en el visor</small>
+                  </div>
+                </button>
+
+                <button type="button" id="btn-cam2d-key-off" class="settings-mode-btn" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                    <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
+                    <path d="M4 4l16 16" stroke-linecap="round" />
+                  </svg>
+                  <div class="settings-mode-copy">
+                    <strong data-i18n="cam2d.key.off.title">Atajo desactivado</strong>
+                    <small data-i18n="cam2d.key.off.desc">Ignora la tecla en el visor</small>
+                  </div>
+                </button>
+              </div>
+
+              <div class="cam2d-key-row">
+                <div class="cam2d-key-current">
+                  <span class="cam2d-key-label" data-i18n="cam2d.key.assignedLabel">Tecla asignada</span>
+                  <kbd id="cam2d-key-cap" class="cam2d-key-cap">O</kbd>
+                </div>
+                <div class="cam2d-key-actions">
+                  <button type="button" id="btn-cam2d-key-capture" class="hub-btn is-sm is-primary cam2d-key-btn" aria-pressed="false" data-i18n="cam2d.key.change">
+                    Cambiar tecla
+                  </button>
+                  <button type="button" id="btn-cam2d-key-clear" class="hub-btn is-sm" data-i18n="cam2d.key.clear">
+                    Quitar
+                  </button>
+                  <button type="button" id="btn-cam2d-key-reset" class="hub-btn is-sm" data-i18n="cam2d.key.reset">
+                    Restablecer
+                  </button>
+                </div>
+              </div>
+
+              <p id="cam2d-key-conflict" class="editor-modal-error" hidden></p>
+              <p id="cam2d-key-hint" class="settings-hint">
+                Pulsa "O" en el Estudio para abrir la cámara 2D según el lado desde el que miras. Púlsala de nuevo para volver a 3D.
+              </p>
+            </article>
+
+            <article class="settings-card">
+              <div class="settings-card-head">
+                <div>
+                  <h2 class="settings-card-title" data-i18n="cam2d.touch.title">Gesto táctil en teléfono</h2>
+                  <p class="settings-card-subtitle" data-i18n="cam2d.touch.sub">Toca el visor con 3 dedos para abrir o cerrar la cámara 2D según el lado en el que estás.</p>
+                </div>
+                <span id="cam2d-touch-state" class="settings-badge">3 dedos · Activo</span>
+              </div>
+
+              <div class="settings-mode-switch" role="group" aria-label="Gesto de 3 dedos en teléfono">
+                <button type="button" id="btn-cam2d-touch-on" class="settings-mode-btn is-active" aria-pressed="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                    <path d="M8 13V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v6.5c0 4-2.5 7-6.5 7C7.5 19.5 6 17.5 5 14l1-1.2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <div class="settings-mode-copy">
+                    <strong data-i18n="cam2d.touch.on.title">Activado (3 dedos)</strong>
+                    <small data-i18n="cam2d.touch.on.desc">Abre la cámara 2D al tocar con 3 dedos</small>
+                  </div>
+                </button>
+
+                <button type="button" id="btn-cam2d-touch-off" class="settings-mode-btn" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M5.6 5.6l12.8 12.8" stroke-linecap="round" />
+                  </svg>
+                  <div class="settings-mode-copy">
+                    <strong data-i18n="cam2d.touch.off.title">Desactivado</strong>
+                    <small data-i18n="cam2d.touch.off.desc">No cambia de cámara con gestos táctiles</small>
+                  </div>
+                </button>
+              </div>
+
+              <p id="cam2d-touch-hint" class="settings-hint">
+                Toca el visor 3D con 3 dedos a la vez para abrir la cámara 2D alineada al lado más cercano (Frontal, Trasera, Izquierda, Derecha, Superior o Inferior). Vuelve a tocar con 3 dedos para regresar a 3D.
+              </p>
+            </article>
+
+            <article class="settings-card">
+              <div class="settings-card-head">
+                <div>
+                  <h2 class="settings-card-title" data-i18n="cam2d.sides.title">¿Cómo funciona?</h2>
+                  <p class="settings-card-subtitle" data-i18n="cam2d.sides.sub">Al entrar a cámara 2D, la vista se alinea automáticamente a la cara más cercana (Frontal, Trasera, Izquierda, Derecha, Superior o Inferior), quita la perspectiva y bloquea la rotación para que puedas mover y hacer zoom en plano.</p>
+                </div>
+              </div>
+              <div class="cam2d-sides-grid">
+                <div class="cam2d-side-item">Frontal (+Z)</div>
+                <div class="cam2d-side-item">Trasera (-Z)</div>
+                <div class="cam2d-side-item">Derecha (+X)</div>
+                <div class="cam2d-side-item">Izquierda (-X)</div>
+                <div class="cam2d-side-item">Superior (+Y)</div>
+                <div class="cam2d-side-item">Inferior (-Y)</div>
               </div>
             </article>
           </section>

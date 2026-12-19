@@ -59,6 +59,13 @@ import {
 } from '../shaderController.js';
 import { cancelIkSetupMode, isIkSetupActive } from '../rig/ikSetup.js';
 import { updateStudioPreferences } from './studioPreferences.js';
+import { readCamera2dPreferences, isCamera2dShortcutMatch } from './camera2dPreferences.js';
+import {
+  isCamera2dActive,
+  exitCamera2dMode,
+  toggleCamera2dMode,
+  bindCamera2dThreeFingerGesture,
+} from '../camera2dMode.js';
 import { registerLazyPanelBinder } from './lazyPanels.js';
 
 let _editDomBound = false;
@@ -410,6 +417,7 @@ export function bindShortcutsAndModes() {
     closePaintFlyouts();
     closeRigWeightFlyouts();
   });
+  bindCamera2dThreeFingerGesture(dom.viewportWrap);
 
   // Alisar (Subsurf) en popover Objeto (siempre presente en studio.html)
   dom.btnSubsurfDec?.addEventListener('click', () => stepSelectedSubsurf(-1));
@@ -490,6 +498,11 @@ export function bindShortcutsAndModes() {
         exitCameraView();
         return;
       }
+      if (!sculpt.active && !rig.active && !paint.active && isCamera2dActive()) {
+        e.preventDefault();
+        exitCamera2dMode();
+        return;
+      }
       if (dom.rigModeChoiceModal && !dom.rigModeChoiceModal.hidden) {
         e.preventDefault();
         dom.btnRigChoiceCancel?.click();
@@ -562,6 +575,12 @@ export function bindShortcutsAndModes() {
           delBtn.click();
         }
       }
+      return;
+    }
+
+    if (!e.repeat && isCamera2dShortcutMatch(e, readCamera2dPreferences())) {
+      e.preventDefault();
+      toggleCamera2dMode({ source: 'keyboard' });
       return;
     }
 

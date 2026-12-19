@@ -18,6 +18,7 @@ import {
 } from '../editor/ui/safeArea.js';
 import { applyThemeToDocument } from '../editor/ui/themePreferences.js';
 import { LANGUAGE_STORAGE_KEY } from '../editor/ui/languagePreferences.js';
+import { CAMERA_2D_STORAGE_KEY } from '../editor/ui/camera2dPreferences.js';
 import { initPWA, DISPLAY_MODE_STORAGE_KEY } from '../editor/ui/pwa.js';
 import { initZoomGuard } from '../editor/ui/zoomGuard.js';
 import {
@@ -35,6 +36,7 @@ import {
 } from '../editor/settings/preferences.js';
 import { initThemeSection } from '../editor/settings/theme.js';
 import { initEditorSection } from '../editor/settings/editorControls.js';
+import { initCamera2dSection } from '../editor/settings/camera2d.js';
 import { initEditorResetSection } from '../editor/settings/resetEditor.js';
 import { initInfoSection } from '../editor/settings/info.js';
 
@@ -85,8 +87,12 @@ if (!_preload) {
 initStorageSection();
 initThemeSection();
 initEditorSection();
+initCamera2dSection();
 initEditorResetSection({
   onAfterReset: (res) => {
+    if (res?.resetCategories?.includes('studioPrefs')) {
+      settingsRuntime.syncCamera2d?.();
+    }
     if (res?.resetCategories?.includes('displayStorage')) {
       verifyOrientationBeforeSwitch();
       displayModeCtrl.syncUI();
@@ -128,6 +134,7 @@ const resyncSettingsOnReturn = (ev) => {
   if (settingsRuntime.activeSection === 'tema') settingsRuntime.renderThemeWheel();
   settingsRuntime.syncEditorLayout();
   settingsRuntime.syncLanguage?.();
+  settingsRuntime.syncCamera2d?.();
   settingsRuntime.refreshStorageStatus();
   if (ev && ev.persisted) {
     finishPageBoot({ immediate: true });
@@ -150,6 +157,7 @@ window.addEventListener('storage', (e) => {
     !e.key ||
     e.key === DISPLAY_MODE_STORAGE_KEY ||
     e.key === LANGUAGE_STORAGE_KEY ||
+    e.key === CAMERA_2D_STORAGE_KEY ||
     e.key === SAFE_AREA_STORAGE_KEY ||
     e.key === SCREEN_CORNERS_STORAGE_KEY ||
     e.key.startsWith('made3d_editor_')

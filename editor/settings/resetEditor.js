@@ -1,4 +1,5 @@
 import { resetStudioPreferences } from '../ui/studioPreferences.js';
+import { resetCamera2dPreferences } from '../ui/camera2dPreferences.js';
 import {
   LAYOUT_CONFIG_STORAGE_PREFIX,
   resetAllLayoutProfiles,
@@ -93,6 +94,7 @@ export async function performEditorReset(
   // 2. Preferencias del estudio (Gizmo, cámara, snap, motor gráfico)
   if (selection.studioPrefs) {
     resetStudioPreferences(storage);
+    resetCamera2dPreferences(storage);
     resetCategories.push('studioPrefs');
   }
 

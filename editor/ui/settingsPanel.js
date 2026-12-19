@@ -10,6 +10,7 @@ import { viewport, sceneStore, lighting, cameraView } from '../store.js';
 import { history } from '../history.js';
 import { resizeRenderer, syncShadowResolutionUI, switchRenderBackend } from '../viewport.js';
 import { exitCameraView } from '../cameraView.js';
+import { clearCamera2dStateOnManualSwitch } from '../camera2dMode.js';
 import {
   applyEnvironmentPreset,
   loadEnvironmentFile,
@@ -388,11 +389,13 @@ export function bindSettingsPanel() {
   dom.cameraType?.addEventListener('change', (e) => {
     if (cameraView.activeSceneCam) exitCameraView({ restoreSnapshot: false });
     const useOrtho = e.target.value === 'orthographic';
+    clearCamera2dStateOnManualSwitch(useOrtho);
     const prevCam = viewport.camera;
     const nextCam = useOrtho ? viewport.orthoCam : viewport.perspCam;
     nextCam.position.copy(prevCam.position);
     viewport.camera = nextCam;
     viewport.controls.camera = nextCam;
+    viewport.controls.enableRotate = true;
     viewport.controls.syncFromCamera();
     if (viewport.gizmo) viewport.gizmo.camera = nextCam;
     dom.fovRow.hidden = useOrtho;

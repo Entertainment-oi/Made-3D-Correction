@@ -694,8 +694,10 @@ export function enterCameraView(cam) {
     ? cameraView.editorViewSnapshot.position.distanceTo(cameraView.editorViewSnapshot.target)
     : 6;
   const dist = Math.max(2, Math.min(24, baseDist || 6));
+  viewport._clearCamera2dOnSceneCam?.();
   viewport.controls.camera = cam;
   viewport.controls.syncTargetFromCamera(dist, { preservePose: true });
+  viewport.controls.enableRotate = true;
   viewport.controls.enabled = !cameraView.camViewLocked;
 
   if (viewport.gizmo) {
