@@ -301,6 +301,7 @@ test('Post-descarga: protege fullscreen tras descargar imagen y dispara recupera
   const fakeAnchor = {
     href: '',
     download: '',
+    style: {},
     click() {},
     remove() {},
   };

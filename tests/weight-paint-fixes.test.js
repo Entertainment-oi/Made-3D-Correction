@@ -1178,3 +1178,43 @@ test('Weight Paint: flushActiveWeightStroke confirma trazos pendientes y preserv
 
 
 
+
+test('Weight Paint: borrar o rellenar el único hueso de un vértice toma el peso de los vecinos, no del hueso padre', () => {
+  const geo = new BoxGeometry(4, 2, 2, 4, 2, 2);
+  const root = new Bone('Hips');
+  const a = new Bone('A');
+  const b = new Bone('B');
+  root.add(a);
+  root.add(b);
+  const skeleton = new Skeleton([root, a, b]);
+  const mesh = new SkinnedMesh(geo, new StandardMaterial({ color: 0xffffff }));
+  mesh.add(root);
+  mesh.bind(skeleton);
+  mesh.updateMatrixWorld(true);
+  const n = geo.attributes.position.count;
+  const skinIndex = new Float32Array(n * 4);
+  const skinWeight = new Float32Array(n * 4);
+  for (let v = 0; v < n; v++) {
+    skinIndex[v * 4] = 2;
+    skinWeight[v * 4] = 1;
+  }
+  skinIndex[10 * 4] = 1;
+  geo.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
+  geo.setAttribute('skinWeight', new BufferAttribute(skinWeight, 4));
+  mesh.bind(skeleton);
+
+  const p = geo.attributes.position.array;
+  const hit = new Vec3(p[30], p[31], p[32]);
+  for (let i = 0; i < 6; i++) applyWeightBrushAt(mesh, hit, a, 0.05, 0.4, 'erase', {});
+
+  const si = geo.attributes.skinIndex.array;
+  const sw = geo.attributes.skinWeight.array;
+  const weightOf = (bone) => {
+    let t = 0;
+    for (let j = 0; j < 4; j++) if (Math.round(si[40 + j]) === bone && sw[40 + j] > 1e-6) t += sw[40 + j];
+    return t;
+  };
+  assert.ok(weightOf(2) > 0.99, 'el peso debe pasar a los vecinos (B)');
+  assert.equal(weightOf(0), 0, 'no debe volcarse al hueso padre');
+  assert.equal(weightOf(1), 0);
+});

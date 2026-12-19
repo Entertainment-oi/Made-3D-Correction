@@ -1854,7 +1854,9 @@ Connections:  {
     name: 'modelo_prueba.fbx',
     size: asciiFbx.length,
     async arrayBuffer() {
-      return Buffer.from(asciiFbx, 'utf8').buffer;
+      const buf = Buffer.from(asciiFbx, 'utf8');
+      // Buffer.from usa un pool compartido: hay que recortar al rango propio, no devolver todo el pool.
+      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
     },
   };
   const proj = await buildProjectFromModelFiles([mockFbxFile]);

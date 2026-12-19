@@ -1076,7 +1076,48 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
     const lockedIdxs = new Int32Array(4);
     const lockedWts = new Float32Array(4);
 
-    const editVertex = (v, falloff) => {
+    // Pesos de reemplazo tomados de los vértices vecinos (sin el hueso editado ni huesos
+    // bloqueados). Evita volcar el peso borrado a un hueso padre/arbitrario, que provoca
+    // vértices que "se despegan" del resto de la malla al deformar.
+    const loadNeighborInfluences = (weldIdx, excludeBone) => {
+      if (!topo || weldIdx === undefined || weldIdx < 0) return 0;
+      const { weldOffsets: wOff, weldMembers: wMem, adjOffsets: aOff, adjNeighbors: aNb } = topo;
+      const aStart = aOff[weldIdx];
+      const aEnd = aOff[weldIdx + 1];
+      if (aEnd <= aStart) return 0;
+      const nIds = [];
+      const nWts = [];
+      for (let a = aStart; a < aEnd; a++) {
+        const nRep = wMem[wOff[aNb[a]]];
+        const nb4 = nRep * 4;
+        for (let j = 0; j < 4; j++) {
+          const nw = sw[nb4 + j];
+          if (!Number.isFinite(nw) || nw <= 1e-6) continue;
+          const bi = Math.round(si[nb4 + j]) | 0;
+          if (bi < 0 || bi >= bones.length || bi === excludeBone || lockedIdxSet.has(bi)) continue;
+          const at = nIds.indexOf(bi);
+          if (at >= 0) nWts[at] += nw;
+          else { nIds.push(bi); nWts.push(nw); }
+        }
+      }
+      if (!nIds.length) return 0;
+      for (let a = 0; a < nIds.length - 1; a++) {
+        for (let b = a + 1; b < nIds.length; b++) {
+          if (nWts[b] > nWts[a]) {
+            const tw = nWts[a]; nWts[a] = nWts[b]; nWts[b] = tw;
+            const ti = nIds[a]; nIds[a] = nIds[b]; nIds[b] = ti;
+          }
+        }
+      }
+      const n = Math.min(4, nIds.length);
+      for (let k = 0; k < n; k++) {
+        idxs[k] = nIds[k];
+        wts[k] = nWts[k];
+      }
+      return n;
+    };
+
+    const editVertex = (v, falloff, weldIdx) => {
       if (strokeMask) {
         const prevMask = strokeMask[v];
         if (falloff <= prevMask + 1e-5) return false;
@@ -1140,15 +1181,22 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         if (sumOther > 1e-5) {
           nextW = Math.max(0, baseW - amount);
           if (nextW < 0.015) nextW = 0;
-        } else if (fallbackBoneIndex >= 0) {
+        } else {
           nextW = Math.max(0, baseW - amount);
           if (nextW < 0.015) nextW = 0;
-          idxs[0] = fallbackBoneIndex;
-          wts[0] = Math.max(0, availableBudget - nextW);
-          count = 1;
-          sumOther = wts[0];
-        } else {
-          return false;
+          const nCount = loadNeighborInfluences(weldIdx, boneIndex);
+          if (nCount > 0) {
+            count = nCount;
+            sumOther = 0;
+            for (let k = 0; k < count; k++) sumOther += wts[k];
+          } else if (fallbackBoneIndex >= 0) {
+            idxs[0] = fallbackBoneIndex;
+            wts[0] = Math.max(0, availableBudget - nextW);
+            count = 1;
+            sumOther = wts[0];
+          } else {
+            return false;
+          }
         }
       } else if (mode === 'fill') {
         const targetW = clamp(strength, 0, availableBudget);
@@ -1156,7 +1204,12 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         nextW = clamp(baseW + (targetW - baseW) * blend, 0, availableBudget);
         if (targetW <= 0.005 && nextW < 0.015) nextW = 0;
         if (nextW < availableBudget - 1e-5 && sumOther <= 1e-5) {
-          if (fallbackBoneIndex >= 0) {
+          const nCount = loadNeighborInfluences(weldIdx, boneIndex);
+          if (nCount > 0) {
+            count = nCount;
+            sumOther = 0;
+            for (let k = 0; k < count; k++) sumOther += wts[k];
+          } else if (fallbackBoneIndex >= 0) {
             idxs[0] = fallbackBoneIndex;
             wts[0] = Math.max(0, availableBudget - nextW);
             count = 1;
@@ -1251,7 +1304,7 @@ export function applyWeightBrushAt(skMesh, hitPoint, bone, radius, strength = 0.
         const falloff = evalWeightFalloff(t);
         if (falloff <= 1e-5) continue;
         for (let k = start; k < end; k++) {
-          if (editVertex(weldMembers[k], falloff)) changed = true;
+          if (editVertex(weldMembers[k], falloff, w)) changed = true;
         }
       }
     } else {
