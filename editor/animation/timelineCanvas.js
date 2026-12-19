@@ -117,7 +117,7 @@ export function resetAllKeysAutoScroll() {
 }
 
 // Un carril por hueso/objeto que tenga keyframes en el clip, en el orden de la jerarquía del modelo.
-function collectKeyLanes(clip, owner) {
+function collectKeyLanes(clip, owner, onlyKeyed = true) {
   if (!clip || !Array.isArray(clip.tracks)) return [];
   const found = new Set();
   for (const tr of clip.tracks) {
@@ -125,13 +125,13 @@ function collectKeyLanes(clip, owner) {
     const obj = tr.target || AnimationClip.resolveTrackTarget(tr, owner)?.object || null;
     if (obj) found.add(obj);
   }
-  if (!found.size) return [];
+  if (!found.size && onlyKeyed) return [];
   const ordered = [];
   const seen = new Set();
   const visit = (node, depth = 0) => {
     if (!node || seen.has(node) || depth > 256) return;
     seen.add(node);
-    if (found.has(node)) ordered.push(node);
+    if (found.has(node) || (!onlyKeyed && (node.isBone || node === owner))) ordered.push(node);
     for (const ch of node.children || []) visit(ch, depth + 1);
   };
   visit(owner);
@@ -589,7 +589,7 @@ export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
   let keyLaneList = [];
   if (allKeysOn) {
     const kctx = getEffectiveClipContext();
-    keyLaneList = collectKeyLanes(kctx.clip, kctx.owner);
+    keyLaneList = collectKeyLanes(kctx.clip, kctx.owner, animUiState.onlyKeyedLanes !== false);
   }
   const mediaContentH = mediaOnlyH + keyLaneList.length * KEY_LANE_H;
   const mediaMaxScroll = Math.max(0, mediaContentH - avail);

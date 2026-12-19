@@ -357,11 +357,17 @@ function bindAnimationModeDom() {
     timeline.autoKeyframe = e.target.checked;
     syncAnimationHeader();
   });
+  dom.animSetOnlyKeyed?.addEventListener('change', (e) => {
+    animUiState.onlyKeyedLanes = Boolean(e.target.checked);
+    resetAllKeysAutoScroll();
+    drawTimelineCanvas();
+  });
   dom.animSetSnap?.addEventListener('change', (e) => {
     timeline.snap = e.target.checked;
   });
   dom.animSetAllKeys?.addEventListener('change', (e) => {
     animUiState.showAllKeys = Boolean(e.target.checked);
+    if (dom.animSetOnlyKeyedRow) dom.animSetOnlyKeyedRow.style.display = animUiState.showAllKeys ? '' : 'none';
     resetAllKeysAutoScroll();
     closeKeyframeContextMenu();
     drawTimelineCanvas();

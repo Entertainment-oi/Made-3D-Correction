@@ -107,6 +107,8 @@ export const animUiState = {
   kfFilter: false,
   // "Ver todos los keyframes": un carril por hueso/objeto con keyframes.
   showAllKeys: false,
+  // Dentro de "Ver todos": solo los huesos que tienen keyframes (apagado = todos los huesos).
+  onlyKeyedLanes: true,
   activePropertySessions: new Set(),
 };
 
