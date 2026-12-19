@@ -612,6 +612,7 @@ export function setGizmoMode(mode) {
   if (sculpt.active) setSculptMode(false);
   if (paint.active) history._hooks.setPaintMode?.(false);
   if (rig.active && (rig.rigger.boneTool || (rig.rigger.weightPaint && !rig.rigger.posePreview))) {
+    rig.rigger.flushActiveWeightStroke?.();
     rig.rigger.boneTool = false;
     rig.rigger.weightPaint = false;
     rig.rigger.hover = null;

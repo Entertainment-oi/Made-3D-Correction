@@ -502,6 +502,7 @@ export function bindShortcutsAndModes() {
       }
       if (rig.active && (rig.rigger.boneTool || rig.rigger.weightPaint)) {
         e.preventDefault();
+        rig.rigger.flushActiveWeightStroke?.();
         rig.rigger.boneTool = false;
         rig.rigger.weightPaint = false;
         rig.rigger.hover = null;

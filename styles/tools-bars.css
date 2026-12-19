@@ -937,6 +937,18 @@
   font-size: 8.5px;
 }
 
+.brush-btn.rig-right-btn.is-weight-save {
+  min-width: 42px;
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.brush-btn.rig-right-btn.is-weight-save:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.24);
+  color: #dcfce7;
+}
+
 .tool-mini-label,
 .brush-btn span {
   font-size: 9.5px;

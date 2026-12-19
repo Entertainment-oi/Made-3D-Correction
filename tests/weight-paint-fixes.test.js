@@ -560,6 +560,7 @@ test('selectObject en viewport.js, UI de pesos en rigModeTemplate/dom/layoutConf
   assert.match(shortcutsSrc, /closeRigWeightFlyouts/);
 
   for (const id of [
+    'btn-rig-weights-save',
     'btn-rig-weights-more',
     'pop-rig-weights-more',
     'btn-rig-prev-bone',
@@ -578,6 +579,7 @@ test('selectObject en viewport.js, UI de pesos en rigModeTemplate/dom/layoutConf
   }
 
   for (const key of [
+    'btnRigWeightsSave',
     'btnRigWeightsMore',
     'popRigWeightsMore',
     'rigWeightBoneSelect',
@@ -591,7 +593,21 @@ test('selectObject en viewport.js, UI de pesos en rigModeTemplate/dom/layoutConf
     assert.ok(domSrc.includes(key), `Falta ${key} en dom.js`);
   }
 
+  // Verificar que btn-rig-weights-save solo viva dentro de #rig-weights-bar
+  const weightsBarStart = templateSrc.indexOf('id="rig-weights-bar"');
+  const ikBarStart = templateSrc.indexOf('id="rig-ik-bar"');
+  const saveIdx = templateSrc.indexOf('id="btn-rig-weights-save"');
+  assert.ok(weightsBarStart >= 0 && ikBarStart > weightsBarStart);
+  assert.ok(saveIdx > weightsBarStart && saveIdx < ikBarStart, 'btn-rig-weights-save debe estar solo dentro de #rig-weights-bar');
+  assert.match(rigCtrlSrc, /dom\.btnRigWeightsSave\.hidden\s*=\s*!showWeightsBar/);
+  assert.match(rigCtrlSrc, /history\._hooks\.saveCurrentProject/);
+
+  const projectCtrlSrc = fs.readFileSync(new URL('../editor/projectController.js', import.meta.url), 'utf8');
+  assert.match(projectCtrlSrc, /saveCurrentProject:\s*\(opts\)\s*=>\s*saveCurrentProject\(opts\)/);
+
+  assert.ok(layoutSrc.includes("'btn-rig-weights-save'"));
   assert.ok(layoutSrc.includes("'btn-rig-weights-more'"));
+  assert.ok(i18nSrc.includes("'Guardar'"));
   assert.ok(i18nSrc.includes("'Probar pose'"));
   assert.ok(i18nSrc.includes("'Gotero'"));
 });
@@ -1035,6 +1051,20 @@ test('Weight Paint: bloquea detrás de oclusores, fija trazo en la malla inicial
     }
     assert.equal(cylChanged, true, 'El hueso interno no debe bloquear el pintado sobre la malla');
 
+    // 2.5) Tocar sin arrastrar directamente sobre un hueso interno delante de la malla sí lo selecciona sin pintar
+    const cylSwBeforeTap = cylMesh.geometry.attributes.skinWeight.array.slice();
+    const baseBonePt = projectScreen(boneBase.getWorldPosition(new Vec3()));
+    emitDom('pointerdown', { pointerId: 11, pointerType: 'mouse', button: 0, target: domElement, ...baseBonePt });
+    emitWin('pointerup', { pointerId: 11, pointerType: 'mouse', ...baseBonePt });
+    assert.equal(rigger.selectedBone, boneBase, 'Tocar un hueso interno en el visor debe seleccionarlo');
+    assert.deepEqual(cylMesh.geometry.attributes.skinWeight.array, cylSwBeforeTap, 'Tocar para seleccionar hueso no debe manchar los pesos');
+
+    const topBonePt = projectScreen(boneTop.getWorldPosition(new Vec3()));
+    emitDom('pointerdown', { pointerId: 12, pointerType: 'mouse', button: 0, target: domElement, ...topBonePt });
+    emitWin('pointerup', { pointerId: 12, pointerType: 'mouse', ...topBonePt });
+    assert.equal(rigger.selectedBone, boneTop, 'Tocar el segundo hueso interno debe cambiar la selección');
+    assert.deepEqual(cylMesh.geometry.attributes.skinWeight.array, cylSwBeforeTap);
+
     // 3) Tocar un hueso sobresaliente fuera de la malla sí lo selecciona
     const sidePt = projectScreen(boneSide.getWorldPosition(new Vec3()));
     emitDom('pointerdown', { pointerId: 2, pointerType: 'mouse', button: 0, target: domElement, ...sidePt });
@@ -1105,6 +1135,44 @@ test('Weight Paint evita parpadeo: Skeleton.version estable sin movimiento, skin
   assert.equal(rigger.enterWeightPaint(ctx), true);
   assert.equal(hmAttr.version, hmVer1);
   rigger.setWeightPaint(false, ctx, mesh);
+});
+
+test('Weight Paint: flushActiveWeightStroke confirma trazos pendientes y preservePosePreview conserva pose al guardar', () => {
+  const { mesh, boneBase, boneTop } = createSkinnedCylinder(0.5, 2, 12, 2);
+  const ctx = Rigger.collectContext(mesh, boneTop);
+  const rigger = new Rigger();
+  const pushed = [];
+
+  assert.equal(rigger.setWeightPaint(true, ctx).ok, true);
+  assert.equal(rigger.setPosePreview(true, ctx), true);
+  boneTop.rotation.z = 0.42;
+  boneTop.updateMatrixWorld(true);
+
+  const stroke = rigger.beginWeightStroke(mesh);
+  assert.equal(rigger.applyWeightBrushStrokeAt(mesh, new Vec3(0, 0, 0.5), boneTop, mesh, stroke), true);
+  stroke.changed = true;
+  rigger._pointerState = { mode: 'weights', weightStroke: stroke };
+
+  const cmd = rigger.flushActiveWeightStroke({
+    getContext: () => ctx,
+    onHistoryCommand: (c) => pushed.push(c),
+  });
+  assert.ok(cmd);
+  assert.equal(pushed.length, 1);
+  assert.equal(stroke.changed, false);
+
+  rigger.restoreWeightPaint(mesh, { preservePosePreview: true, preservePose: true });
+  assert.equal(rigger.posePreview, true);
+  assert.ok(Math.abs(boneTop.rotation.z - 0.42) < 1e-4);
+
+  rigger.enterWeightPaint(ctx);
+  assert.equal(mesh.material.isWeightHeatmap, true);
+  assert.equal(rigger.posePreview, true);
+  assert.ok(Math.abs(boneTop.rotation.z - 0.42) < 1e-4);
+
+  rigger.setWeightPaint(false, ctx, mesh);
+  assert.equal(rigger.posePreview, false);
+  assert.ok(boneBase);
 });
 
 

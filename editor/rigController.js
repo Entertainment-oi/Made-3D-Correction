@@ -144,19 +144,28 @@ function handleReplaceMeshInStore(oldObj, newObj) {
 }
 
 export function ensureRigWeightPaintRestored() {
+  rig.rigger.flushActiveWeightStroke();
   rig.rigger.restoreWeightPaint(viewport.scene);
 }
 
 export function suspendRigWeightPaintForSave() {
-  if (!rig.active || !rig.rigger.weightPaint) return false;
-  rig.rigger.restoreWeightPaint(viewport.scene);
-  return true;
+  if (!rig.active || !rig.rigger.weightPaint) return null;
+  rig.rigger.flushActiveWeightStroke();
+  const wasPosePreview = Boolean(rig.rigger.posePreview);
+  rig.rigger.restoreWeightPaint(viewport.scene, {
+    preservePosePreview: wasPosePreview,
+    preservePose: wasPosePreview,
+  });
+  return { wasWeightPaint: true, wasPosePreview };
 }
 
-export function resumeRigWeightPaintAfterSave(wasWeightPaint) {
+export function resumeRigWeightPaintAfterSave(state) {
+  const wasWeightPaint = typeof state === 'object' && state !== null ? Boolean(state.wasWeightPaint) : Boolean(state);
+  const wasPosePreview = typeof state === 'object' && state !== null ? Boolean(state.wasPosePreview) : false;
   if (!wasWeightPaint || !rig.active || !rig.rigger.weightPaint) return false;
   const ctx = getRigContext();
   if (!ctx.hasSkinnedWeights) return false;
+  rig.rigger.posePreview = wasPosePreview;
   rig.rigger.enterWeightPaint(ctx);
   return true;
 }
@@ -407,6 +416,10 @@ export function syncRigUI() {
   }
   if (dom.btnRigPruneWeights) {
     dom.btnRigPruneWeights.disabled = !ctx.hasSkinnedWeights;
+  }
+  if (dom.btnRigWeightsSave) {
+    dom.btnRigWeightsSave.hidden = !showWeightsBar;
+    dom.btnRigWeightsSave.disabled = !ctx.hasSkinnedWeights && !viewport.isLayoutEditor;
   }
   if (dom.btnRigPosePreview) {
     dom.btnRigPosePreview.disabled = !ctx.hasSkinnedWeights || !ed.weightPaint;
@@ -660,6 +673,9 @@ export function bindRigControls() {
       if (!bone || !isInScene(bone)) return;
       sceneStore.selected = bone;
       sceneStore.selectedList = [bone];
+      if (viewport.gizmo && ed.posePreview) {
+        viewport.gizmo.attach(bone);
+      }
       renderObjectList();
       syncSelectedUI();
       syncGizmoXyzPanel();
@@ -770,6 +786,37 @@ function bindRigModeDom() {
     const on = ed.setEraser(!ed.eraser);
     setStatus(on ? 'Borrador de pesos activado.' : 'Borrador de pesos desactivado (modo pintar).');
     syncRigUI();
+  });
+
+  dom.btnRigWeightsSave?.addEventListener('click', async () => {
+    const btn = dom.btnRigWeightsSave;
+    if (btn?.disabled) return;
+    const ctx = getRigContext();
+    if (!ctx.hasSkinnedWeights) {
+      setStatus('No hay pesos fijados en el modelo para guardar.', true);
+      return;
+    }
+    ed.flushActiveWeightStroke({ getContext: () => ctx });
+    for (const sm of ctx.skinnedMeshes) {
+      if (sm?.geometry?.attributes?.skinIndex) sm.geometry.attributes.skinIndex.needsUpdate = true;
+      if (sm?.geometry?.attributes?.skinWeight) sm.geometry.attributes.skinWeight.needsUpdate = true;
+      sm?.refreshSkinning?.();
+    }
+    history._hooks.onProjectDirty?.();
+    const saveFn = history._hooks.saveCurrentProject;
+    if (typeof saveFn !== 'function') {
+      setStatus('No se pudo guardar el proyecto en este momento.', true);
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      const saved = await saveFn({ silent: false });
+      if (saved) {
+        setStatus(`Pesos guardados en "${saved.name || 'Proyecto'}".`);
+      }
+    } finally {
+      if (btn) btn.disabled = !getRigContext().hasSkinnedWeights && !viewport.isLayoutEditor;
+    }
   });
 
   dom.btnRigWeightsMore?.addEventListener('click', () => {

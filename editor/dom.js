@@ -235,6 +235,7 @@ const DOM_IDS = {
   rigBrushStrengthVal: 'rig-brush-strength-val',
   btnRigSmoothWeights: 'btn-rig-smooth-weights',
   btnRigEraser: 'btn-rig-eraser',
+  btnRigWeightsSave: 'btn-rig-weights-save',
   btnRigWeightsMore: 'btn-rig-weights-more',
   popRigWeightsMore: 'pop-rig-weights-more',
   btnRigPrevBone: 'btn-rig-prev-bone',

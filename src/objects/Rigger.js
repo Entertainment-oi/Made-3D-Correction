@@ -713,12 +713,26 @@ export class Rigger {
     return anyChanged;
   }
 
+  flushActiveWeightStroke(opts = {}) {
+    this._cancelPendingWeightMove();
+    this._smoothFilter = null;
+    const stroke = this._pointerState?.weightStroke || null;
+    if (!stroke || !stroke.changed) return null;
+    const getContext = typeof opts.getContext === 'function' ? opts.getContext : this._attached?.getContext;
+    const cmd = this.endWeightStroke(stroke, { getContext });
+    stroke.changed = false;
+    if (cmd && opts.emitHistory !== false) {
+      const onHistory = typeof opts.onHistoryCommand === 'function' ? opts.onHistoryCommand : this._attached?.onHistoryCommand;
+      onHistory?.(cmd);
+    }
+    return cmd;
+  }
+
   setBoneTool(on, sceneForRestore = null) {
     const next = Boolean(on);
     this.boneTool = next;
     if (next && this.weightPaint) {
-      this._cancelPendingWeightMove();
-      this._smoothFilter = null;
+      this.flushActiveWeightStroke();
       this.weightPaint = false;
       this.posePreview = false;
       this.hover = null;
@@ -742,10 +756,12 @@ export class Rigger {
         message: `Pesos activo (${this.selectedBone?.name || 'Hueso'}). Pinta en la malla o toca otro hueso.`,
       };
     }
-    this._cancelPendingWeightMove();
-    this._smoothFilter = null;
+    this.flushActiveWeightStroke({
+      getContext: context ? () => context : this._attached?.getContext,
+    });
     this._releasePointerCapture();
     this._activePointerId = null;
+    this.isPainting = false;
     this.weightPaint = false;
     this.posePreview = false;
     this.hover = null;
@@ -1011,8 +1027,10 @@ export class Rigger {
     return true;
   }
 
-  restoreWeightPaint(sceneOrMeshes = null) {
-    this.posePreview = false;
+  restoreWeightPaint(sceneOrMeshes = null, opts = {}) {
+    if (!opts.preservePosePreview) {
+      this.posePreview = false;
+    }
     const restoreNode = (n) => {
       if (!n) return;
       const saved = this._savedWeightState.get(n);
@@ -1040,7 +1058,9 @@ export class Rigger {
         restoreNode(target);
       }
     }
-    this._restoreBonePoses(target);
+    if (!opts.preservePose) {
+      this._restoreBonePoses(target);
+    }
   }
 
   refreshHeatmaps(context) {
@@ -1545,16 +1565,9 @@ export class Rigger {
   setEnabled(on) {
     const next = Boolean(on);
     if (!next) {
-      this._cancelPendingWeightMove();
-      this._smoothFilter = null;
+      this.flushActiveWeightStroke();
       this._releasePointerCapture();
       this._activePointerId = null;
-      if (this._pointerState?.weightStroke?.changed) {
-        const cmd = this.endWeightStroke(this._pointerState.weightStroke, {
-          getContext: this._attached?.getContext,
-        });
-        if (cmd) this._attached?.onHistoryCommand?.(cmd);
-      }
       if (this._pointerState?.controlsPaused && this._attached) {
         const ctrl = typeof this._attached.getControls === 'function' ? this._attached.getControls() : this._attached.controls;
         const canEnable = typeof this._attached.getControlsEnabled === 'function' ? Boolean(this._attached.getControlsEnabled()) : true;
@@ -1834,10 +1847,10 @@ export class Rigger {
         const ndcY = -(ly / H) * 2 + 1;
         const occluders = resolveWeightOccluders(ctx, ctx.skinnedMeshes);
         const hit = pickRigSurface(cam, ndcX, ndcY, ctx.skinnedMeshes, { magnet: false, occluders });
-        const boneEp = !hit ? pickEndpoint2D(lx, ly, W, H, cam, ctx.allBones, { touch: isTouch }) : null;
-        const boneSeg = !hit
-          ? (boneEp ? boneEp.displayBone : pickBoneSegment2D(lx, ly, W, H, cam, ctx.allBones, { touch: isTouch }))
-          : null;
+        const boneEp = pickEndpoint2D(lx, ly, W, H, cam, ctx.allBones, { touch: isTouch });
+        const boneSeg = boneEp
+          ? boneEp.displayBone
+          : pickBoneSegment2D(lx, ly, W, H, cam, ctx.allBones, { touch: isTouch });
 
         this._pointerScreen = { x: lx, y: ly };
         if (!hit && !boneSeg) {
@@ -1857,10 +1870,11 @@ export class Rigger {
 
         const isEyedropper = this.weightBrushMode === 'eyedropper';
         const startedOnMesh = Boolean(hit);
-        const stroke = startedOnMesh && !isEyedropper ? this.beginWeightStroke(hit.mesh) : null;
+        const deferPaintForBone = Boolean(startedOnMesh && boneSeg && !isEyedropper);
+        const stroke = startedOnMesh && !isEyedropper && !deferPaintForBone ? this.beginWeightStroke(hit.mesh) : null;
         let paintedNow = false;
         const camPos = resolveCameraPos(cam);
-        if (isEyedropper && startedOnMesh && this.selectedBone) {
+        if (isEyedropper && startedOnMesh && this.selectedBone && !boneSeg) {
           const sampled = this.sampleWeightAt(hit.mesh, hit.point, this.selectedBone, stroke?.worldPos ? { worldPos: stroke.worldPos } : {});
           this.setBrushStrength(Math.max(RIG_STRENGTH_MIN, sampled));
           this._emitStatus(`Peso muestreado (${this.selectedBone.name || 'Hueso'}): ${sampled.toFixed(2)}`);
@@ -1880,7 +1894,7 @@ export class Rigger {
           } catch (_) {}
         }
 
-        this.isPainting = Boolean(startedOnMesh && !isEyedropper);
+        this.isPainting = Boolean(startedOnMesh && !isEyedropper && !deferPaintForBone);
         this.hover = hit ? this._mirrorHitInfo(hit, ctx.root, stroke?.worldPos || null) : null;
 
         this._pointerState = {
@@ -1890,13 +1904,14 @@ export class Rigger {
           startY: ly,
           moved: false,
           startedOnMesh,
+          deferPaintForBone,
           isTouch,
           boneCandidate: boneSeg,
-          pendingStartPoint: null,
-          pendingStartMesh: null,
+          pendingStartPoint: deferPaintForBone && hit.point ? hit.point.clone() : null,
+          pendingStartMesh: deferPaintForBone ? hit.mesh : null,
           weightStroke: stroke,
           paintedNow,
-          eyedropper: isEyedropper && startedOnMesh,
+          eyedropper: isEyedropper && startedOnMesh && !boneSeg,
           controlsPaused: Boolean(ctrl),
           controlsWereEnabled,
         };
@@ -1981,7 +1996,7 @@ export class Rigger {
         const [sx, sy] = clientToLocalPoint(refEl, evLast);
         this._pointerScreen = { x: sx, y: sy };
 
-        if (!this._pointerState.startedOnMesh && !this._pointerState.moved) {
+        if ((!this._pointerState.startedOnMesh || this._pointerState.deferPaintForBone) && !this._pointerState.moved) {
           return;
         }
 
@@ -2008,7 +2023,7 @@ export class Rigger {
       if (!this._pointerState || this._pointerState.id !== e.pointerId) return;
 
       const st = this._pointerState;
-      if (st.mode === 'weights' && (st.startedOnMesh || st.moved) && !st.eyedropper) {
+      if (st.mode === 'weights' && ((st.startedOnMesh && !st.deferPaintForBone) || st.moved) && !st.eyedropper) {
         const [lx, ly] = clientToLocalPoint(opts.referenceElement || domElement, e);
         const { W, H } = getDims();
         const endNdcX = (lx / W) * 2 - 1;

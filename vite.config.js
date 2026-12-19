@@ -230,9 +230,10 @@ export default defineConfig(() => {
             {
               urlPattern: ({ request, sameOrigin }) =>
                 sameOrigin && request.mode !== 'navigate',
-              handler: 'StaleWhileRevalidate',
+              handler: 'NetworkFirst',
               options: {
                 cacheName: 'made3d-assets-cache',
+                networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [0, 200],
                 },
