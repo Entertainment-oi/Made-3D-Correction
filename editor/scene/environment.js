@@ -61,6 +61,9 @@ export function applyEnvironmentPreset(preset = 'none', opts = {}) {
     syncRangeVisual(dom.envIntensity);
   }
   if (dom.envIntensityVal) dom.envIntensityVal.textContent = (scene.environmentIntensity ?? 0.65).toFixed(2);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('made3d:env-changed', { detail: { preset: scene.environmentPreset } }));
+  }
   return scene.environment;
 }
 
@@ -68,6 +71,8 @@ export async function loadEnvironmentFile(file) {
   if (!file || !viewport.scene) return null;
   setStatus(`Cargando mapa de entorno ${file.name}...`);
   const tex = await loadEnvironmentFromFile(file);
+  tex.userData = tex.userData || {};
+  tex.userData.customName = file.name;
   const prev = viewport.scene.environment;
   viewport.scene.environment = tex;
   viewport.scene.environmentPreset = 'custom';
@@ -94,5 +99,8 @@ export async function loadEnvironmentFile(file) {
   }
   if (dom.envIntensityVal) dom.envIntensityVal.textContent = viewport.scene.environmentIntensity.toFixed(2);
   setStatus(`Entorno HDRI/IBL cargado: ${file.name}`);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('made3d:env-changed', { detail: { preset: 'custom', name: file.name } }));
+  }
   return tex;
 }

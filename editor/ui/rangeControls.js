@@ -95,6 +95,23 @@ export function bindRangeControls() {
 
   syncAllRanges(document);
 
+  if (typeof MutationObserver === 'function' && document.body) {
+    const mo = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        for (const node of m.addedNodes) {
+          if (!node || node.nodeType !== 1) continue;
+          if (node.tagName === 'INPUT' && node.type === 'range') {
+            syncRangeVisual(node);
+          } else if (typeof node.querySelectorAll === 'function') {
+            const inner = node.querySelectorAll('input[type="range"]');
+            if (inner.length) inner.forEach((el) => syncRangeVisual(el));
+          }
+        }
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  }
+
   const onValueEvent = (e) => {
     const target = e.target;
     if (target && target.tagName === 'INPUT' && target.type === 'range') {

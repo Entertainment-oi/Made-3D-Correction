@@ -2,6 +2,7 @@ import { initBlenderMenus } from './blenderMenus.js';
 import { clientToViewportPoint } from '../../made3d.module.js';
 import { initCameraFilters } from '../media/cameraFilters.js';
 import { initMediaTabs } from '../media/mediaTabs.js';
+import { syncRangeVisual } from './rangeControls.js';
 
 // Ajustes rápidos: cada control maneja el original, así se reutiliza su lógica.
 const SETTINGS = {
@@ -41,8 +42,10 @@ function initDockTabs() {
       const input = document.createElement('input');
       if (real.type === 'range') {
         Object.assign(input, { type: 'range', min: real.min, max: real.max, step: real.step, value: real.value });
+        syncRangeVisual(input);
         input.oninput = () => {
           real.value = input.value;
+          syncRangeVisual(real);
           real.dispatchEvent(new Event('input', { bubbles: true }));
           real.dispatchEvent(new Event('change', { bubbles: true }));
         };

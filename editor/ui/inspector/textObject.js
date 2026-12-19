@@ -4,6 +4,7 @@ import { sceneStore } from '../../store.js';
 import { history } from '../../history.js';
 import { syncSculptUI } from '../../sculptController.js';
 import { renderObjectList } from '../outliner.js';
+import { syncRangeVisual } from '../rangeControls.js';
 
 let _CachedTextGeometry = null;
 
@@ -34,16 +35,19 @@ export function syncTextInspectorControls(o) {
   if (dom.textSize) {
     const sz = Number(opts.size ?? 0.72);
     dom.textSize.value = sz;
+    syncRangeVisual(dom.textSize);
     if (dom.textSizeVal) dom.textSizeVal.textContent = sz.toFixed(2);
   }
   if (dom.textDepth) {
     const dp = Number(opts.depth ?? 0.18);
     dom.textDepth.value = dp;
+    syncRangeVisual(dom.textDepth);
     if (dom.textDepthVal) dom.textDepthVal.textContent = dp.toFixed(2);
   }
   if (dom.textSpacing) {
     const sp = Number(opts.letterSpacing ?? 0);
     dom.textSpacing.value = sp;
+    syncRangeVisual(dom.textSpacing);
     if (dom.textSpacingVal) dom.textSpacingVal.textContent = sp.toFixed(2);
   }
 }

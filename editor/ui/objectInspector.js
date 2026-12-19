@@ -294,6 +294,7 @@ export function syncSelectedUI() {
 
   if (isCam) {
     syncCameraInspectorControls(o);
+    syncAllRanges(dom.objectEditor || document);
     return;
   }
 

@@ -1235,7 +1235,6 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   margin: 0;
   padding: 0;
   display: block;
-  accent-color: var(--accent);
   cursor: pointer;
 }
 

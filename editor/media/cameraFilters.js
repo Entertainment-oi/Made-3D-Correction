@@ -6,6 +6,7 @@ import { getEffectiveClipContext } from '../animation/constants.js';
 import { timeToX, drawTimelineCanvas, getVideoTimelineLayout } from '../animation/timelineCanvas.js';
 import { setTimelineTime } from '../animation/playback.js';
 import { bindScrollbar } from '../ui/scrollbars.js';
+import { syncRangeVisual } from '../ui/rangeControls.js';
 import { clientToViewportPoint } from '../../made3d.module.js';
 
 const TYPES = {
@@ -139,6 +140,7 @@ export function initCameraFilters() {
     ]) {
       const row = make('label', { textContent: label });
       const input = make('input', { type: 'range', min, max, step: 0.05, value });
+      syncRangeVisual(input);
       input.oninput = () => {
         const v = Number(input.value);
         if (key === 'len') f.end = f.start + v;

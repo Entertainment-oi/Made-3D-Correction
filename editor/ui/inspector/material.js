@@ -3,7 +3,7 @@ import { applyMaterialType } from '../../../src/modules/stylized.js';
 import { dom, setStatus } from '../../dom.js';
 import { viewport, sceneStore } from '../../store.js';
 import { recordAutoKeyframeIfNeeded, bindAutoKeyframeControl } from '../../animationController.js';
-import { syncRangeVisual } from '../rangeControls.js';
+import { syncAllRanges, syncRangeVisual } from '../rangeControls.js';
 import { openMediaEditorForNode } from '../../ioActions.js';
 import { markFilePickerOpen, setFileImportBusy } from '../pwa.js';
 import { closeAllPopovers } from '../popovers.js';
@@ -763,6 +763,7 @@ export function syncMaterialInspectorControls(mat) {
     }
   }
   syncNodeShaderStatusUI(activeMat);
+  syncAllRanges(dom.objectEditor || dom.shaderParams);
 }
 
 export function bindMaterialInspectorControls({ onSyncSelectedUI } = {}) {

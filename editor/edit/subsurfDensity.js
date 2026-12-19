@@ -14,6 +14,7 @@ import { history } from '../history.js';
 import { syncSelectedUI } from '../inspectorUI.js';
 import { simplifyMeshWithWasm } from '../meshSimplify.js';
 import { getEditablePrimaryMesh } from './mergeTargets.js';
+import { syncRangeVisual } from '../ui/rangeControls.js';
 
 export function syncSubsurfUI() {
   const obj = sceneStore.selected;
@@ -41,6 +42,7 @@ export function syncSubsurfUI() {
   }
   if (dom.subsurfSmoothness && document.activeElement !== dom.subsurfSmoothness) {
     dom.subsurfSmoothness.value = String(smoothnessPct);
+    syncRangeVisual(dom.subsurfSmoothness);
   }
   if (dom.subsurfSmoothnessNum && document.activeElement !== dom.subsurfSmoothnessNum) {
     dom.subsurfSmoothnessNum.value = String(smoothnessPct);

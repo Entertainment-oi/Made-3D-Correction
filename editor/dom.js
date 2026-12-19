@@ -265,6 +265,8 @@ const DOM_IDS = {
 
   undoRedoBar: 'undo-redo-bar',
   shadingBar: 'viewport-shading-bar',
+  btnShadingPopover: 'btn-shading-popover',
+  shadingPopover: 'shading-popover',
   bottomDock: 'bottom-dock',
   dockUndoSep: 'dock-undo-sep',
 

@@ -699,6 +699,7 @@ export async function initEngine(backendPref = null) {
     renderer._onLodReady = () => markViewportDirty(3);
     viewport.renderer = renderer;
     renderer.shadingMode = viewport.shadingMode || 'rendered';
+    renderer.shadingOptions = viewport.shadingOptions || null;
     hideDetailMaps();
     viewport.ktx2Loader = null;
     viewport.dracoLoader = null;
@@ -877,6 +878,7 @@ export async function switchRenderBackend(backendPref = 'auto') {
   dom.canvas = nextCanvas;
   viewport.renderer = nextRenderer;
   nextRenderer.shadingMode = viewport.shadingMode || 'rendered';
+  nextRenderer.shadingOptions = viewport.shadingOptions || null;
   hideDetailMaps();
   if (viewport.ktx2Loader) {
     viewport.ktx2Loader.detectSupport(nextRenderer);

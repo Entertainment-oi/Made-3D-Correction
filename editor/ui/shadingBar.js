@@ -1,8 +1,14 @@
 import { getLogicalSafeAreaInsets } from '../../made3d.module.js';
 import { dom, setStatus } from '../dom.js';
-import { viewport } from '../store.js';
+import { viewport, cameraView } from '../store.js';
+import { syncRangeVisual } from './rangeControls.js';
+import { applyEnvironmentPreset, loadEnvironmentFile } from '../scene/environment.js';
+import { markFilePickerOpen, setFileImportBusy } from './pwa.js';
+import { history } from '../history.js';
+import { syncViewportContextMenu } from './viewportMenu.js';
 
 export const SHADING_MODE_STORAGE_KEY = 'made3d_viewport_shading_mode_v1';
+export const SHADING_OPTIONS_STORAGE_KEY = 'made3d_viewport_shading_opts_v1';
 export const SHADING_MODES = ['wireframe', 'solid', 'material', 'rendered'];
 
 export const SHADING_LABELS = {
@@ -14,10 +20,83 @@ export const SHADING_LABELS = {
 
 const SHADING_STATUS_TEXT = {
   wireframe: 'Modo Wireframe: estructura de alambre transparente.',
-  solid: 'Modo Sólido: sombreado gris básico de máximo rendimiento.',
-  material: 'Modo Material Preview: texturas y reflejos con luz de estudio.',
+  solid: 'Modo Sólido: sombreado rápido para modelar.',
+  material: 'Modo Material Preview: texturas y reflejos con entorno HDRI.',
   rendered: 'Modo Procesado: luces reales, sombras y texturas en tiempo real.',
 };
+
+export const MATCAP_PRESETS = [
+  { id: 'clay', label: 'Arcilla', bg: 'radial-gradient(circle at 34% 30%, #f5c3aa 0%, #c47455 52%, #4a2318 100%)' },
+  { id: 'silver', label: 'Plata', bg: 'radial-gradient(circle at 32% 28%, #ffffff 0%, #cbd5e1 44%, #334155 100%)' },
+  { id: 'gold', label: 'Oro', bg: 'radial-gradient(circle at 32% 28%, #fef08a 0%, #eab308 46%, #5c3a06 100%)' },
+  { id: 'emerald', label: 'Esmeralda', bg: 'radial-gradient(circle at 32% 28%, #a7f3d0 0%, #10b981 48%, #064e3b 100%)' },
+  { id: 'ceramic', label: 'Cerámica', bg: 'radial-gradient(circle at 30% 24%, #ffffff 0%, #e5e7eb 48%, #9ca3af 82%, #4b5563 100%)' },
+  { id: 'redwax', label: 'Cera roja', bg: 'radial-gradient(circle at 35% 30%, #fca5a5 0%, #b91c1c 50%, #450a0a 100%)' },
+  { id: 'obsidian', label: 'Obsidiana', bg: 'radial-gradient(circle at 30% 24%, #94a3b8 0%, #1f2937 26%, #05070c 80%)' },
+  { id: 'normal', label: 'Normales', bg: 'radial-gradient(circle at 50% 45%, #8080ff 0%, #6ee7b7 45%, #f472b6 100%)' },
+];
+
+export const HDRI_PRESETS = [
+  { id: 'studio', label: 'Estudio', bg: 'radial-gradient(circle at 32% 26%, #ffffff 0%, #7d8ba3 38%, #222938 82%, #11151f 100%)' },
+  { id: 'sunset', label: 'Atardecer', bg: 'radial-gradient(circle at 65% 58%, #fde68a 0%, #f97316 34%, #6d28d9 72%, #1e1b4b 100%)' },
+  { id: 'overcast', label: 'Nublado', bg: 'radial-gradient(circle at 40% 24%, #e2e8f0 0%, #94a3b8 48%, #475569 100%)' },
+  { id: 'night', label: 'Noche', bg: 'radial-gradient(circle at 64% 26%, #cbd5e1 0%, #1e3a5f 32%, #080d1a 88%)' },
+  { id: 'outdoor', label: 'Exterior', bg: 'radial-gradient(circle at 36% 24%, #fef9c3 0%, #60a5fa 40%, #1d4ed8 64%, #3f6212 100%)' },
+  { id: 'warehouse', label: 'Bodega', bg: 'radial-gradient(circle at 50% 18%, #e0f2fe 0%, #64748b 34%, #3b2f2a 76%, #18181b 100%)' },
+];
+
+export const RENDER_PASSES = [
+  { id: 'combined', label: 'Combinado' },
+  { id: 'diffuse', label: 'Difuso' },
+  { id: 'normal', label: 'Normales' },
+  { id: 'emission', label: 'Emisión' },
+  { id: 'ao', label: 'Oclusión ambiental (AO)' },
+  { id: 'roughness', label: 'Rugosidad (Roughness)' },
+  { id: 'metalness', label: 'Metalicidad (Metalness)' },
+  { id: 'depth', label: 'Profundidad (Mist)' },
+];
+
+export const DEFAULT_SHADING_OPTIONS = Object.freeze({
+  solidLighting: 'studio',     // 'studio' | 'matcap' | 'flat'
+  matcapPreset: 'clay',        // 'clay' | 'silver' | 'gold' | 'emerald' | 'ceramic' | 'redwax' | 'obsidian' | 'normal'
+  solidColor: 'material',      // 'material' | 'object' | 'random' | 'texture'
+  background: 'world',         // 'theme' | 'world' | 'viewport'
+  viewportBgHex: '#2f343f',
+  backfaceCulling: false,
+  xray: false,
+  shadow: false,
+  cavity: false,
+  cavityRidge: 0.75,
+  cavityValley: 0.75,
+  outline: false,
+
+  // Material Preview defaults (Scene Lights & Scene World OFF)
+  mpSceneLights: false,
+  mpSceneWorld: false,
+  mpHdriPreset: 'studio',
+  mpHdriRotation: 0,
+  mpWorldOpacity: 0,
+  mpWorldBlur: 0.45,
+  mpRenderPass: 'combined',
+  mpCompositor: 'disabled',
+
+  // Rendered defaults (Scene Lights & Scene World ON)
+  rdSceneLights: true,
+  rdSceneWorld: true,
+  rdHdriPreset: 'studio',
+  rdHdriRotation: 0,
+  rdWorldOpacity: 1,
+  rdWorldBlur: 0,
+  rdRenderPass: 'combined',
+  rdCompositor: 'camera',
+
+  // Lightweight real-time compositor stack
+  compExposure: 1.02,
+  compContrast: 1.06,
+  compSaturation: 1.08,
+  compVignette: 0.35,
+  compWarmth: 0,
+});
 
 const OBSTACLE_SELECTORS = [
   '#bottom-dock',
@@ -39,8 +118,78 @@ const OBSTACLE_SELECTORS = [
   '[data-mode-bar-id]',
 ];
 
+function clamp01(v, fallback = 0) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(1, n));
+}
+
+function clampDeg(v, fallback = 0) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(360, Math.round(n)));
+}
+
+function validIn(val, list, fallback) {
+  return list.includes(val) ? val : fallback;
+}
+
 export function normalizeShadingMode(mode) {
   return SHADING_MODES.includes(mode) ? mode : 'rendered';
+}
+
+function clampRange(v, min, max, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+export function normalizeShadingOptions(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const hex = /^#[0-9a-f]{6}$/i.test(String(src.viewportBgHex || ''))
+    ? String(src.viewportBgHex)
+    : DEFAULT_SHADING_OPTIONS.viewportBgHex;
+  const hdriIds = [...HDRI_PRESETS.map((p) => p.id), 'custom'];
+  const mcIds = MATCAP_PRESETS.map((p) => p.id);
+  const passIds = RENDER_PASSES.map((p) => p.id);
+  return {
+    solidLighting: validIn(src.solidLighting, ['studio', 'matcap', 'flat'], DEFAULT_SHADING_OPTIONS.solidLighting),
+    matcapPreset: validIn(src.matcapPreset, mcIds, DEFAULT_SHADING_OPTIONS.matcapPreset),
+    solidColor: validIn(src.solidColor, ['material', 'object', 'random', 'texture'], DEFAULT_SHADING_OPTIONS.solidColor),
+    background: validIn(src.background, ['theme', 'world', 'viewport'], DEFAULT_SHADING_OPTIONS.background),
+    viewportBgHex: hex,
+    backfaceCulling: Boolean(src.backfaceCulling),
+    xray: Boolean(src.xray),
+    shadow: Boolean(src.shadow),
+    cavity: Boolean(src.cavity),
+    cavityRidge: clampRange(src.cavityRidge, 0, 2, DEFAULT_SHADING_OPTIONS.cavityRidge),
+    cavityValley: clampRange(src.cavityValley, 0, 2, DEFAULT_SHADING_OPTIONS.cavityValley),
+    outline: Boolean(src.outline),
+
+    mpSceneLights: Boolean(src.mpSceneLights ?? DEFAULT_SHADING_OPTIONS.mpSceneLights),
+    mpSceneWorld: Boolean(src.mpSceneWorld ?? DEFAULT_SHADING_OPTIONS.mpSceneWorld),
+    mpHdriPreset: validIn(src.mpHdriPreset, hdriIds, DEFAULT_SHADING_OPTIONS.mpHdriPreset),
+    mpHdriRotation: clampDeg(src.mpHdriRotation, DEFAULT_SHADING_OPTIONS.mpHdriRotation),
+    mpWorldOpacity: clamp01(src.mpWorldOpacity, DEFAULT_SHADING_OPTIONS.mpWorldOpacity),
+    mpWorldBlur: clamp01(src.mpWorldBlur, DEFAULT_SHADING_OPTIONS.mpWorldBlur),
+    mpRenderPass: validIn(src.mpRenderPass, passIds, DEFAULT_SHADING_OPTIONS.mpRenderPass),
+    mpCompositor: validIn(src.mpCompositor, ['disabled', 'camera', 'always'], DEFAULT_SHADING_OPTIONS.mpCompositor),
+
+    rdSceneLights: src.rdSceneLights !== undefined ? Boolean(src.rdSceneLights) : DEFAULT_SHADING_OPTIONS.rdSceneLights,
+    rdSceneWorld: src.rdSceneWorld !== undefined ? Boolean(src.rdSceneWorld) : DEFAULT_SHADING_OPTIONS.rdSceneWorld,
+    rdHdriPreset: validIn(src.rdHdriPreset, hdriIds, DEFAULT_SHADING_OPTIONS.rdHdriPreset),
+    rdHdriRotation: clampDeg(src.rdHdriRotation, DEFAULT_SHADING_OPTIONS.rdHdriRotation),
+    rdWorldOpacity: clamp01(src.rdWorldOpacity, DEFAULT_SHADING_OPTIONS.rdWorldOpacity),
+    rdWorldBlur: clamp01(src.rdWorldBlur, DEFAULT_SHADING_OPTIONS.rdWorldBlur),
+    rdRenderPass: validIn(src.rdRenderPass, passIds, DEFAULT_SHADING_OPTIONS.rdRenderPass),
+    rdCompositor: validIn(src.rdCompositor, ['disabled', 'camera', 'always'], DEFAULT_SHADING_OPTIONS.rdCompositor),
+
+    compExposure: clampRange(src.compExposure, 0.5, 1.6, DEFAULT_SHADING_OPTIONS.compExposure),
+    compContrast: clampRange(src.compContrast, 0.6, 1.6, DEFAULT_SHADING_OPTIONS.compContrast),
+    compSaturation: clampRange(src.compSaturation, 0, 2, DEFAULT_SHADING_OPTIONS.compSaturation),
+    compVignette: clamp01(src.compVignette, DEFAULT_SHADING_OPTIONS.compVignette),
+    compWarmth: clampRange(src.compWarmth, -1, 1, DEFAULT_SHADING_OPTIONS.compWarmth),
+  };
 }
 
 export function readStoredShadingMode() {
@@ -59,8 +208,88 @@ export function saveStoredShadingMode(mode) {
   } catch (_) {}
 }
 
+export function readStoredShadingOptions() {
+  if (typeof localStorage === 'undefined') return normalizeShadingOptions();
+  try {
+    const raw = localStorage.getItem(SHADING_OPTIONS_STORAGE_KEY);
+    if (!raw) return normalizeShadingOptions();
+    return normalizeShadingOptions(JSON.parse(raw));
+  } catch (_) {
+    return normalizeShadingOptions();
+  }
+}
+
+export function saveStoredShadingOptions(opts) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(SHADING_OPTIONS_STORAGE_KEY, JSON.stringify(normalizeShadingOptions(opts)));
+  } catch (_) {}
+}
+
 export function getViewportShadingMode() {
   return normalizeShadingMode(viewport.shadingMode);
+}
+
+export function getViewportShadingOptions() {
+  if (!viewport.shadingOptions) {
+    viewport.shadingOptions = readStoredShadingOptions();
+  }
+  return viewport.shadingOptions;
+}
+
+export function applyCompositorPreview() {
+  const wrap = dom.viewportWrap;
+  if (!wrap) return;
+  const mode = getViewportShadingMode();
+  const opts = getViewportShadingOptions();
+  const compMode = mode === 'material' ? opts.mpCompositor : (mode === 'rendered' ? opts.rdCompositor : 'disabled');
+  const active = compMode === 'always' || (compMode === 'camera' && Boolean(cameraView?.camViewLocked));
+  wrap.classList.toggle('has-compositor', active);
+  if (wrap.style) {
+    if (active) {
+      const w = opts.compWarmth || 0;
+      const sepia = w > 0 ? Math.min(0.45, w * 0.42) : 0;
+      const hue = w < 0 ? w * 18 : 0;
+      wrap.style.setProperty('--comp-brightness', opts.compExposure.toFixed(2));
+      wrap.style.setProperty('--comp-contrast', opts.compContrast.toFixed(2));
+      wrap.style.setProperty('--comp-saturate', opts.compSaturation.toFixed(2));
+      wrap.style.setProperty('--comp-sepia', sepia.toFixed(3));
+      wrap.style.setProperty('--comp-hue', `${hue.toFixed(1)}deg`);
+      wrap.style.setProperty('--comp-vignette', opts.compVignette.toFixed(2));
+    } else {
+      wrap.style.removeProperty('--comp-brightness');
+      wrap.style.removeProperty('--comp-contrast');
+      wrap.style.removeProperty('--comp-saturate');
+      wrap.style.removeProperty('--comp-sepia');
+      wrap.style.removeProperty('--comp-hue');
+      wrap.style.removeProperty('--comp-vignette');
+    }
+  }
+}
+
+function requestViewportRepaint() {
+  viewport._dirtyFrames = Math.max(viewport._dirtyFrames || 0, 6);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('made3d:shading-changed'));
+  }
+}
+
+export function updateShadingOptions(patch = {}, { persist = true, rerenderPopover = false } = {}) {
+  const cur = getViewportShadingOptions();
+  const next = normalizeShadingOptions({ ...cur, ...patch });
+  viewport.shadingOptions = next;
+  if (viewport.renderer) {
+    viewport.renderer.shadingOptions = next;
+  }
+  if (persist) {
+    saveStoredShadingOptions(next);
+  }
+  applyCompositorPreview();
+  if (rerenderPopover && _popoverOpen) {
+    renderShadingPopover();
+  }
+  requestViewportRepaint();
+  return next;
 }
 
 /**
@@ -109,19 +338,16 @@ export function chooseShadingBarPosition(containerRect, barSize, obstacles = [],
     return null;
   };
 
-  // 1. Right side (default)
   const rightX = cw - padRight - bw;
   if (rightX >= minX && cw - padRight >= minX + bw && !collides(rightX, padTop)) {
     return { placement: 'right', left: Math.round(rightX), top: Math.round(padTop) };
   }
 
-  // 2. Left side (when right is occupied)
   const leftX = minX;
   if (leftX + bw <= cw - padRight && !collides(leftX, padTop)) {
     return { placement: 'left', left: Math.round(leftX), top: Math.round(padTop) };
   }
 
-  // 3. Center (when both right and left are occupied)
   const availRight = Math.max(minX + bw, cw - padRight);
   const centerX = Math.max(minX, Math.min(maxX, Math.round((minX + availRight - bw) * 0.5)));
   let centerY = padTop;
@@ -157,10 +383,22 @@ function isElementVisibleInWrap(el, barEl) {
   return true;
 }
 
+function isDockedInSubbar(bar) {
+  return Boolean(bar?.closest?.('#studio-subbar'));
+}
+
 export function placeViewportShadingBar() {
   const bar = dom.shadingBar;
+  if (!bar) return null;
+  if (isDockedInSubbar(bar)) {
+    bar.dataset.shadingPos = 'subbar';
+    if (bar.style.left) bar.style.left = '';
+    if (bar.style.top) bar.style.top = '';
+    if (bar.style.right) bar.style.right = '';
+    return null;
+  }
   const wrap = dom.viewportWrap;
-  if (!bar || !wrap) return null;
+  if (!wrap) return null;
   if (typeof getComputedStyle === 'function') {
     try {
       if (getComputedStyle(bar).display === 'none') return null;
@@ -185,7 +423,6 @@ export function placeViewportShadingBar() {
   const obstacles = [];
   const seen = new Set();
 
-  // Check if right dock drawer covers part of #viewport-wrap
   const dock = dom.studioRightDock;
   if (dock && !dock.classList.contains('is-collapsed') && isElementVisibleInWrap(dock, bar)) {
     const dRect = dock.getBoundingClientRect();
@@ -211,7 +448,6 @@ export function placeViewportShadingBar() {
       if (!node || seen.has(node)) continue;
       seen.add(node);
       if (!isElementVisibleInWrap(node, bar)) continue;
-      // Ignore bottom-dock placeholder children if collapsed
       if (node.id === 'undo-redo-bar' && node.parentElement?.id === 'bottom-dock') continue;
       const r = node.getBoundingClientRect();
       const left = r.left - wrapRect.left;
@@ -250,6 +486,518 @@ export function scheduleShadingBarPlacement() {
   });
 }
 
+// ============================================================
+// POPOVER CONTEXTUAL (FLECHA 'v' DE BLENDER)
+// ============================================================
+let _popoverOpen = false;
+let _hdriPickerOpen = false;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+
+function makeSection(label) {
+  const sec = el('div', 'sh-pop-sec');
+  if (label) sec.appendChild(el('div', 'sh-pop-label', label));
+  return sec;
+}
+
+function makeSegRow(items, activeValue, onSelect) {
+  const row = el('div', 'sh-seg-row');
+  for (const item of items) {
+    const btn = el('button', 'sh-seg-btn' + (item.id === activeValue ? ' is-active' : ''), item.label);
+    btn.type = 'button';
+    btn.addEventListener('click', () => onSelect(item.id));
+    row.appendChild(btn);
+  }
+  return row;
+}
+
+function makeCheckbox(label, checked, onChange) {
+  const row = el('label', 'sh-check-row');
+  const inp = document.createElement('input');
+  inp.type = 'checkbox';
+  inp.checked = Boolean(checked);
+  inp.addEventListener('change', () => onChange(inp.checked));
+  row.appendChild(inp);
+  row.appendChild(el('span', '', label));
+  return row;
+}
+
+function makeSlider(label, value, { min = 0, max = 1, step = 0.01, format, onInput }) {
+  const wrap = el('div', 'sh-slider-row');
+  const head = el('div', 'sh-slider-head');
+  head.appendChild(el('span', '', label));
+  const valSpan = el('span', 'sh-slider-val', format ? format(value) : String(value));
+  head.appendChild(valSpan);
+  wrap.appendChild(head);
+
+  const inp = document.createElement('input');
+  inp.type = 'range';
+  inp.min = String(min);
+  inp.max = String(max);
+  inp.step = String(step);
+  inp.value = String(value);
+  syncRangeVisual(inp);
+  inp.addEventListener('input', () => {
+    const v = Number(inp.value);
+    valSpan.textContent = format ? format(v) : String(v);
+    syncRangeVisual(inp);
+    onInput(v);
+  });
+  wrap.appendChild(inp);
+  return wrap;
+}
+
+export function renderShadingPopover() {
+  const pop = dom.shadingPopover;
+  if (!pop) return;
+  const mode = getViewportShadingMode();
+  const opts = getViewportShadingOptions();
+
+  pop.innerHTML = '';
+
+  const head = el('div', 'sh-pop-head');
+  head.appendChild(el('span', 'sh-pop-title', 'Sombreado del visor'));
+  head.appendChild(el('span', 'sh-pop-mode', SHADING_LABELS[mode] || mode));
+  pop.appendChild(head);
+
+  if (mode === 'wireframe' || mode === 'solid') {
+    if (mode === 'solid') {
+      const lSec = makeSection('Iluminación');
+      lSec.appendChild(
+        makeSegRow(
+          [
+            { id: 'studio', label: 'Studio' },
+            { id: 'matcap', label: 'MatCap' },
+            { id: 'flat', label: 'Plano' },
+          ],
+          opts.solidLighting,
+          (v) => updateShadingOptions({ solidLighting: v }, { rerenderPopover: true })
+        )
+      );
+      if (opts.solidLighting === 'matcap') {
+        const grid = el('div', 'sh-sphere-grid');
+        for (const preset of MATCAP_PRESETS) {
+          const btn = el('button', 'sh-sphere-btn' + (opts.matcapPreset === preset.id ? ' is-active' : ''));
+          btn.type = 'button';
+          btn.title = preset.label;
+          const orb = el('span', 'sh-sphere-orb');
+          orb.style.background = preset.bg;
+          btn.appendChild(orb);
+          btn.appendChild(el('span', '', preset.label));
+          btn.addEventListener('click', () => updateShadingOptions({ matcapPreset: preset.id }, { rerenderPopover: true }));
+          grid.appendChild(btn);
+        }
+        lSec.appendChild(grid);
+      }
+      pop.appendChild(lSec);
+    }
+
+    const cSec = makeSection('Color');
+    cSec.appendChild(
+      makeSegRow(
+        [
+          { id: 'material', label: 'Material' },
+          { id: 'object', label: 'Objeto' },
+          { id: 'random', label: 'Azar' },
+          { id: 'texture', label: 'Textura' },
+        ],
+        opts.solidColor,
+        (v) => updateShadingOptions({ solidColor: v }, { rerenderPopover: true })
+      )
+    );
+    pop.appendChild(cSec);
+
+    const bSec = makeSection('Fondo');
+    bSec.appendChild(
+      makeSegRow(
+        [
+          { id: 'theme', label: 'Tema' },
+          { id: 'world', label: 'Mundo' },
+          { id: 'viewport', label: 'Visor' },
+        ],
+        opts.background,
+        (v) => updateShadingOptions({ background: v }, { rerenderPopover: true })
+      )
+    );
+    if (opts.background === 'viewport') {
+      const cRow = el('div', 'sh-color-row');
+      cRow.appendChild(el('span', '', 'Color del visor'));
+      const cInp = document.createElement('input');
+      cInp.type = 'color';
+      cInp.className = 'sh-color-input';
+      cInp.value = opts.viewportBgHex;
+      cInp.addEventListener('input', () => updateShadingOptions({ viewportBgHex: cInp.value }));
+      cRow.appendChild(cInp);
+      bSec.appendChild(cRow);
+    }
+    pop.appendChild(bSec);
+
+    const oSec = makeSection('Opciones');
+    oSec.appendChild(
+      makeCheckbox('Ocultar caras traseras', opts.backfaceCulling, (checked) =>
+        updateShadingOptions({ backfaceCulling: checked })
+      )
+    );
+    oSec.appendChild(
+      makeCheckbox('Rayos X (X-Ray)', opts.xray, (checked) =>
+        updateShadingOptions({ xray: checked })
+      )
+    );
+    if (mode === 'solid') {
+      oSec.appendChild(
+        makeCheckbox('Sombras (Shadow)', opts.shadow, (checked) =>
+          updateShadingOptions({ shadow: checked })
+        )
+      );
+      oSec.appendChild(
+        makeCheckbox('Cavidad (Cavity)', opts.cavity, (checked) =>
+          updateShadingOptions({ cavity: checked }, { rerenderPopover: true })
+        )
+      );
+      if (opts.cavity) {
+        oSec.appendChild(
+          makeSlider('Cresta (Ridge)', opts.cavityRidge, {
+            min: 0,
+            max: 2,
+            step: 0.05,
+            format: (v) => v.toFixed(2),
+            onInput: (v) => updateShadingOptions({ cavityRidge: v }),
+          })
+        );
+        oSec.appendChild(
+          makeSlider('Valle (Valley)', opts.cavityValley, {
+            min: 0,
+            max: 2,
+            step: 0.05,
+            format: (v) => v.toFixed(2),
+            onInput: (v) => updateShadingOptions({ cavityValley: v }),
+          })
+        );
+      }
+    }
+    oSec.appendChild(
+      makeCheckbox('Contorno (Outline)', opts.outline, (checked) =>
+        updateShadingOptions({ outline: checked })
+      )
+    );
+    pop.appendChild(oSec);
+    return;
+  }
+
+  // Material Preview & Rendered
+  const isMat = mode === 'material';
+  const kLights = isMat ? 'mpSceneLights' : 'rdSceneLights';
+  const kWorld = isMat ? 'mpSceneWorld' : 'rdSceneWorld';
+  const kPreset = isMat ? 'mpHdriPreset' : 'rdHdriPreset';
+  const kRot = isMat ? 'mpHdriRotation' : 'rdHdriRotation';
+  const kOp = isMat ? 'mpWorldOpacity' : 'rdWorldOpacity';
+  const kBlur = isMat ? 'mpWorldBlur' : 'rdWorldBlur';
+  const kPass = isMat ? 'mpRenderPass' : 'rdRenderPass';
+  const kComp = isMat ? 'mpCompositor' : 'rdCompositor';
+
+  const lSec = makeSection('Iluminación');
+  lSec.appendChild(
+    makeCheckbox('Luces de escena (Scene Lights)', opts[kLights], (checked) =>
+      updateShadingOptions({ [kLights]: checked })
+    )
+  );
+  lSec.appendChild(
+    makeCheckbox('Mundo de escena (Scene World)', opts[kWorld], (checked) =>
+      updateShadingOptions({ [kWorld]: checked }, { rerenderPopover: true })
+    )
+  );
+
+  const scene = viewport.scene;
+  const scenePreset = scene?.environmentPreset || 'none';
+  const hasCustomEnv = Boolean(scene?.environment && scenePreset === 'custom');
+  const customName = scene?.environment?.userData?.customName || scene?.environment?.name || 'HDRI personalizado';
+  const usingSceneWorld = Boolean(opts[kWorld]);
+  const currentHdriId = usingSceneWorld ? scenePreset : opts[kPreset];
+
+  const CUSTOM_ORB_BG = 'conic-gradient(from 40deg, #38bdf8, #a855f7, #f97316, #facc15, #38bdf8)';
+  const getHdriMeta = (id) => {
+    if (id === 'custom') return { id: 'custom', label: customName.slice(0, 22), bg: CUSTOM_ORB_BG };
+    if (id === 'none') return { id: 'none', label: 'Sin HDRI', bg: 'radial-gradient(circle at 35% 30%, #374151 0%, #111827 100%)' };
+    return HDRI_PRESETS.find((p) => p.id === id) || HDRI_PRESETS[0];
+  };
+
+  const activeHdri = getHdriMeta(currentHdriId);
+  const trig = el('button', 'sh-hdri-trigger');
+  trig.type = 'button';
+  const orb = el('span', 'sh-sphere-orb');
+  orb.style.background = activeHdri.bg;
+  trig.appendChild(orb);
+  const meta = el('div', 'sh-hdri-meta');
+  meta.appendChild(el('span', 'sh-hdri-name', activeHdri.label));
+  meta.appendChild(
+    el(
+      'span',
+      'sh-hdri-hint',
+      _hdriPickerOpen
+        ? 'Ocultar entornos HDRI'
+        : usingSceneWorld
+          ? 'HDRI de la escena · clic para cambiar o subir'
+          : 'Clic para cambiar o subir tu HDRI'
+    )
+  );
+  trig.appendChild(meta);
+  trig.addEventListener('click', () => {
+    _hdriPickerOpen = !_hdriPickerOpen;
+    renderShadingPopover();
+  });
+  lSec.appendChild(trig);
+
+  if (_hdriPickerOpen) {
+    const grid = el('div', 'sh-hdri-grid');
+    for (const preset of HDRI_PRESETS) {
+      const btn = el('button', 'sh-sphere-btn' + (preset.id === currentHdriId ? ' is-active' : ''));
+      btn.type = 'button';
+      const pOrb = el('span', 'sh-sphere-orb');
+      pOrb.style.background = preset.bg;
+      btn.appendChild(pOrb);
+      btn.appendChild(el('span', '', preset.label));
+      btn.addEventListener('click', () => {
+        if (usingSceneWorld) {
+          applyEnvironmentPreset(preset.id);
+          syncViewportContextMenu();
+          history._hooks.onProjectDirty?.();
+          updateShadingOptions({ [kPreset]: preset.id }, { rerenderPopover: true });
+        } else {
+          updateShadingOptions({ [kPreset]: preset.id }, { rerenderPopover: true });
+        }
+      });
+      grid.appendChild(btn);
+    }
+    if (hasCustomEnv) {
+      const cBtn = el('button', 'sh-sphere-btn' + (currentHdriId === 'custom' ? ' is-active' : ''));
+      cBtn.type = 'button';
+      cBtn.title = customName;
+      const cOrb = el('span', 'sh-sphere-orb');
+      cOrb.style.background = CUSTOM_ORB_BG;
+      cBtn.appendChild(cOrb);
+      cBtn.appendChild(el('span', '', 'Propio'));
+      cBtn.addEventListener('click', () => {
+        updateShadingOptions({ [kPreset]: 'custom' }, { rerenderPopover: true });
+      });
+      grid.appendChild(cBtn);
+    }
+    lSec.appendChild(grid);
+
+    const actions = el('div', 'sh-hdri-actions');
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.hdr,.png,.jpg,.jpeg,.webp';
+    fileInput.className = 'sr-only';
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      setFileImportBusy(true);
+      try {
+        await loadEnvironmentFile(file);
+        syncViewportContextMenu();
+        history._hooks.onProjectDirty?.();
+        updateShadingOptions({ [kPreset]: 'custom' }, { rerenderPopover: true });
+      } catch (err) {
+        setStatus(`Error cargando HDRI: ${err?.message || err}`, true);
+      } finally {
+        setFileImportBusy(false);
+        fileInput.value = '';
+      }
+    });
+
+    const uploadBtn = el('button', 'sh-action-btn', 'Subir HDRI (.hdr / img)');
+    uploadBtn.type = 'button';
+    uploadBtn.addEventListener('click', () => {
+      markFilePickerOpen();
+      fileInput.click();
+    });
+    actions.appendChild(uploadBtn);
+
+    if (usingSceneWorld || hasCustomEnv) {
+      const clearBtn = el('button', 'sh-action-btn is-muted', 'Quitar');
+      clearBtn.type = 'button';
+      clearBtn.addEventListener('click', () => {
+        applyEnvironmentPreset('none');
+        syncViewportContextMenu();
+        history._hooks.onProjectDirty?.();
+        const fallback = currentHdriId === 'custom' ? 'studio' : opts[kPreset];
+        updateShadingOptions({ [kPreset]: fallback }, { rerenderPopover: true });
+        setStatus('HDRI de la escena desactivado.');
+      });
+      actions.appendChild(clearBtn);
+    }
+    actions.appendChild(fileInput);
+    lSec.appendChild(actions);
+  }
+
+  if (usingSceneWorld || currentHdriId === 'custom') {
+    const envInt = Number(scene?.environmentIntensity ?? 1.0);
+    lSec.appendChild(
+      makeSlider('Intensidad HDRI', envInt, {
+        min: 0,
+        max: 2.5,
+        step: 0.05,
+        format: (v) => v.toFixed(2),
+        onInput: (v) => {
+          if (viewport.scene) viewport.scene.environmentIntensity = v;
+          history._hooks.onProjectDirty?.();
+          requestViewportRepaint();
+        },
+      })
+    );
+  }
+
+  lSec.appendChild(
+    makeSlider('Rotación', opts[kRot], {
+      min: 0,
+      max: 360,
+      step: 1,
+      format: (v) => `${Math.round(v)}°`,
+      onInput: (v) => updateShadingOptions({ [kRot]: v }),
+    })
+  );
+  lSec.appendChild(
+    makeSlider('Opacidad del mundo', opts[kOp], {
+      min: 0,
+      max: 1,
+      step: 0.01,
+      format: (v) => v.toFixed(2),
+      onInput: (v) => updateShadingOptions({ [kOp]: v }),
+    })
+  );
+  lSec.appendChild(
+    makeSlider('Desenfoque (Blur)', opts[kBlur], {
+      min: 0,
+      max: 1,
+      step: 0.01,
+      format: (v) => v.toFixed(2),
+      onInput: (v) => updateShadingOptions({ [kBlur]: v }),
+    })
+  );
+  pop.appendChild(lSec);
+
+  const pSec = makeSection('Pase de render');
+  const sel = document.createElement('select');
+  sel.className = 'sh-select';
+  sel.setAttribute('aria-label', 'Pase de render');
+  for (const pass of RENDER_PASSES) {
+    const opt = document.createElement('option');
+    opt.value = pass.id;
+    opt.textContent = pass.label;
+    opt.selected = pass.id === opts[kPass];
+    sel.appendChild(opt);
+  }
+  sel.addEventListener('change', () => updateShadingOptions({ [kPass]: sel.value }));
+  pSec.appendChild(sel);
+  pop.appendChild(pSec);
+
+  const compSec = makeSection('Compositor');
+  compSec.appendChild(
+    makeSegRow(
+      [
+        { id: 'disabled', label: 'Off' },
+        { id: 'camera', label: 'Cámara' },
+        { id: 'always', label: 'Siempre' },
+      ],
+      opts[kComp],
+      (v) => updateShadingOptions({ [kComp]: v }, { rerenderPopover: true })
+    )
+  );
+  if (opts[kComp] !== 'disabled') {
+    compSec.appendChild(
+      makeSlider('Exposición / Brillo', opts.compExposure, {
+        min: 0.5,
+        max: 1.6,
+        step: 0.02,
+        format: (v) => v.toFixed(2),
+        onInput: (v) => updateShadingOptions({ compExposure: v }),
+      })
+    );
+    compSec.appendChild(
+      makeSlider('Contraste', opts.compContrast, {
+        min: 0.6,
+        max: 1.6,
+        step: 0.02,
+        format: (v) => v.toFixed(2),
+        onInput: (v) => updateShadingOptions({ compContrast: v }),
+      })
+    );
+    compSec.appendChild(
+      makeSlider('Saturación', opts.compSaturation, {
+        min: 0,
+        max: 2,
+        step: 0.02,
+        format: (v) => v.toFixed(2),
+        onInput: (v) => updateShadingOptions({ compSaturation: v }),
+      })
+    );
+    compSec.appendChild(
+      makeSlider('Temperatura', opts.compWarmth, {
+        min: -1,
+        max: 1,
+        step: 0.05,
+        format: (v) => (v > 0 ? `+${v.toFixed(2)}` : v.toFixed(2)),
+        onInput: (v) => updateShadingOptions({ compWarmth: v }),
+      })
+    );
+    compSec.appendChild(
+      makeSlider('Viñeta', opts.compVignette, {
+        min: 0,
+        max: 1,
+        step: 0.02,
+        format: (v) => v.toFixed(2),
+        onInput: (v) => updateShadingOptions({ compVignette: v }),
+      })
+    );
+    const rstBtn = el('button', 'sh-action-btn is-muted', 'Restablecer compositor');
+    rstBtn.type = 'button';
+    rstBtn.addEventListener('click', () =>
+      updateShadingOptions(
+        {
+          compExposure: DEFAULT_SHADING_OPTIONS.compExposure,
+          compContrast: DEFAULT_SHADING_OPTIONS.compContrast,
+          compSaturation: DEFAULT_SHADING_OPTIONS.compSaturation,
+          compVignette: DEFAULT_SHADING_OPTIONS.compVignette,
+          compWarmth: DEFAULT_SHADING_OPTIONS.compWarmth,
+        },
+        { rerenderPopover: true }
+      )
+    );
+    compSec.appendChild(rstBtn);
+  }
+  pop.appendChild(compSec);
+}
+
+export function closeShadingPopover() {
+  _popoverOpen = false;
+  if (dom.shadingPopover) dom.shadingPopover.hidden = true;
+  if (dom.btnShadingPopover) {
+    dom.btnShadingPopover.classList.remove('is-active');
+    dom.btnShadingPopover.setAttribute('aria-expanded', 'false');
+  }
+}
+
+export function openShadingPopover() {
+  if (!dom.shadingPopover) return;
+  _popoverOpen = true;
+  renderShadingPopover();
+  dom.shadingPopover.hidden = false;
+  if (dom.btnShadingPopover) {
+    dom.btnShadingPopover.classList.add('is-active');
+    dom.btnShadingPopover.setAttribute('aria-expanded', 'true');
+  }
+}
+
+export function toggleShadingPopover() {
+  if (_popoverOpen) closeShadingPopover();
+  else openShadingPopover();
+}
+
 export function syncShadingBarUI(mode = getViewportShadingMode()) {
   const bar = dom.shadingBar;
   if (!bar) return;
@@ -261,6 +1009,8 @@ export function syncShadingBarUI(mode = getViewportShadingMode()) {
     btn.classList.toggle('is-active', isCurrent);
     btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
   }
+  applyCompositorPreview();
+  if (_popoverOpen) renderShadingPopover();
 }
 
 export function setViewportShadingMode(mode, { persist = true, silent = false } = {}) {
@@ -268,12 +1018,14 @@ export function setViewportShadingMode(mode, { persist = true, silent = false } 
   viewport.shadingMode = next;
   if (viewport.renderer) {
     viewport.renderer.shadingMode = next;
+    viewport.renderer.shadingOptions = getViewportShadingOptions();
   }
   if (persist) {
     saveStoredShadingMode(next);
   }
   syncShadingBarUI(next);
   scheduleShadingBarPlacement();
+  requestViewportRepaint();
   if (!silent) {
     setStatus(SHADING_STATUS_TEXT[next] || SHADING_LABELS[next] || next);
   }
@@ -282,6 +1034,11 @@ export function setViewportShadingMode(mode, { persist = true, silent = false } 
 
 let _bound = false;
 export function initShadingBar() {
+  const initialOpts = readStoredShadingOptions();
+  viewport.shadingOptions = initialOpts;
+  if (viewport.renderer) {
+    viewport.renderer.shadingOptions = initialOpts;
+  }
   const initial = readStoredShadingMode();
   setViewportShadingMode(initial, { persist: false, silent: true });
 
@@ -297,6 +1054,44 @@ export function initShadingBar() {
     if (!btn) return;
     setViewportShadingMode(btn.dataset.shading);
   });
+
+  if (dom.btnShadingPopover) {
+    dom.btnShadingPopover.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleShadingPopover();
+    });
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', (e) => {
+      if (!_popoverOpen) return;
+      const t = e.target;
+      if (dom.shadingPopover?.contains?.(t)) return;
+      if (dom.btnShadingPopover?.contains?.(t)) return;
+      closeShadingPopover();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && _popoverOpen) {
+        closeShadingPopover();
+      }
+    });
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('made3d:app-mode-change', () => {
+      closeShadingPopover();
+      applyCompositorPreview();
+    });
+    window.addEventListener('made3d:env-changed', () => {
+      if (_popoverOpen) renderShadingPopover();
+      requestViewportRepaint();
+    });
+  }
+
+  if (isDockedInSubbar(bar)) {
+    placeViewportShadingBar();
+    return;
+  }
 
   if (typeof ResizeObserver === 'function') {
     const ro = new ResizeObserver(() => scheduleShadingBarPlacement());
@@ -327,7 +1122,6 @@ export function initShadingBar() {
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', scheduleShadingBarPlacement);
     window.addEventListener('orientationchange', scheduleShadingBarPlacement);
-    window.addEventListener('made3d:app-mode-change', scheduleShadingBarPlacement);
     window.addEventListener('made3d:layout-updated', scheduleShadingBarPlacement);
   }
 

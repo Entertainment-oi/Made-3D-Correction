@@ -22,6 +22,7 @@ in vec4 vColor;
 in vec3 vWorldPos;
 uniform vec3 uColor;
 uniform float uOpacity;
+uniform mat4 uView;
 #ifdef USE_ALPHATEST
 uniform float uAlphaCutoff;
 #endif
@@ -36,8 +37,12 @@ uniform float uFogDensity;
 #endif
 void main() {
   #ifdef USE_WIREFRAME
-  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(uColor), 0.22);
-  fragColor = vec4(m3dOutput(wCol), 0.82);
+  vec3 wfBase = uShadeParams0.y > 0.5 && uShadeParams0.y < 2.5 ? uShadeObjColor.rgb : uColor;
+  #ifdef USE_MAP
+  if (uShadeParams0.y > 2.5) wfBase *= texture(uMap, vUv).rgb;
+  #endif
+  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(wfBase), 0.28);
+  fragColor = vec4(m3dOutput(wCol), 0.82 * (uShadeParams0.w > 0.01 ? uShadeParams0.w : 1.0));
   return;
   #elif defined(USE_SOLID)
   vec3 dp1s = dFdx(vWorldPos);
@@ -49,14 +54,64 @@ void main() {
   float vls = dot(vds, vds);
   vec3 vDir = vls > 1e-10 ? vds * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
   if (dot(ns, vDir) < 0.0) ns = -ns;
-  vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
-  vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
-  float key = max(dot(ns, keyDir), 0.0);
-  float rim = max(dot(ns, rimDir), 0.0);
-  float hemi = ns.y * 0.5 + 0.5;
-  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
-  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim);
-  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  vec3 baseS = vec3(0.56, 0.58, 0.62);
+  if (uShadeParams0.y > 0.5 && uShadeParams0.y < 2.5) {
+    baseS = uShadeObjColor.rgb;
+  } else if (uShadeParams0.y > 2.5) {
+    baseS = uColor;
+    #ifdef USE_MAP
+    baseS *= texture(uMap, vUv).rgb;
+    #endif
+  } else if (uShadeParams0.y > -0.5) {
+    baseS = mix(vec3(0.56, 0.58, 0.62), uColor, 0.85);
+  }
+  vec3 clay = m3dInput(baseS);
+  vec3 solidLit = clay;
+  if (uShadeParams0.x > 1.5) {
+    solidLit = clay;
+  } else if (uShadeParams0.x > 0.5) {
+    vec3 nView = normalize(mat3(uView) * ns);
+    vec2 mUv = nView.xy * 0.5 + 0.5;
+    float dome = clamp(nView.z, 0.0, 1.0);
+    float mcId = uShadeParams0.z;
+    if (mcId > 6.5) {
+      solidLit = m3dInput(nView * 0.5 + 0.5);
+    } else {
+      float specPow = (mcId > 5.5) ? 72.0 : ((mcId > 3.5 && mcId < 4.5) ? 56.0 : ((mcId > 0.5 && mcId < 2.5) ? 44.0 : 20.0));
+      float specAmt = (mcId > 5.5) ? 0.85 : ((mcId > 3.5 && mcId < 4.5) ? 0.55 : ((mcId > 0.5 && mcId < 2.5) ? 0.65 : ((mcId > 4.5 && mcId < 5.5) ? 0.32 : 0.24)));
+      float specM = pow(max(dot(nView, normalize(vec3(0.38, 0.56, 0.74))), 0.0), specPow);
+      float rimM = pow(1.0 - dome, mcId > 4.5 && mcId < 5.5 ? 2.0 : 2.5);
+      vec3 mcTint = mcId > 5.5 ? vec3(0.14, 0.16, 0.20)
+        : (mcId > 4.5 ? vec3(0.68, 0.22, 0.18)
+        : (mcId > 3.5 ? vec3(0.90, 0.90, 0.88)
+        : (mcId > 2.5 ? vec3(0.34, 0.76, 0.58)
+        : (mcId > 1.5 ? vec3(0.95, 0.74, 0.34)
+        : (mcId > 0.5 ? vec3(0.84, 0.87, 0.92) : vec3(0.76, 0.45, 0.34))))));
+      float mcMix = uShadeParams0.y > 0.5 ? 0.45 : 0.92;
+      vec3 mcCol = mix(clay, m3dInput(mcTint), mcMix);
+      float rimWarm = (mcId > 4.5 && mcId < 5.5) ? 0.36 : 0.22;
+      solidLit = mcCol * (0.28 + 0.72 * dome + rimWarm * rimM * (1.0 - mUv.y * 0.3)) + vec3(specM * specAmt);
+    }
+  } else {
+    vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
+    vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
+    float key = max(dot(ns, keyDir), 0.0);
+    float rim = max(dot(ns, rimDir), 0.0);
+    float hemi = ns.y * 0.5 + 0.5;
+    solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim);
+  }
+  if (uShadeParams1.x > 0.5) {
+    float ndvC = clamp(dot(ns, vDir), 0.0, 1.0);
+    float cur = length(fwidth(ns));
+    float cRidge = max(uShadeParams2.x, 0.0);
+    float cValley = max(uShadeParams2.y, 0.0);
+    float ridge = smoothstep(0.08, 0.42, cur);
+    float valley = smoothstep(0.16, 0.52, cur) * (1.0 - ndvC);
+    float fres = pow(1.0 - ndvC, 2.2) * 0.14;
+    solidLit = solidLit * clamp(1.0 - 0.22 * cValley * valley, 0.25, 1.0) + vec3((ridge * 0.24 + fres) * cRidge);
+  }
+  float opS = uShadeParams0.w > 0.01 ? uShadeParams0.w : 1.0;
+  fragColor = vec4(m3dOutput(solidLit), opS);
   return;
   #else
   vec4 c = vec4(m3dInput(uColor), uOpacity);
@@ -129,6 +184,7 @@ in vec3 vWorldPos;
 in float vModelSign;
 uniform vec3 uColor;
 uniform float uOpacity;
+uniform mat4 uView;
 uniform vec3 uAmbient;
 uniform vec3 uDirColor[4];
 uniform vec3 uDirDir[4];
@@ -211,14 +267,22 @@ uniform int uShadowLight;
 
 const float M3D_PI = 3.14159265359;
 
-vec3 m3dSampleEnv(vec3 dir, float mip) {
-  vec3 d = normalize(dir);
-  float u = atan(d.z, d.x) * 0.15915494309 + 0.5;
-  float v = acos(clamp(d.y, -1.0, 1.0)) * 0.31830988618;
-  return textureLod(uEnvMap, vec2(u, v), mip).rgb * max(uEnvGain, 1.0);
+vec3 m3dRotY(vec3 v, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c);
 }
 
-vec3 m3dEvalSH(vec3 n) {
+vec3 m3dSampleEnv(vec3 dir, float mip) {
+  vec3 d = m3dRotY(normalize(dir), uShadeParams1.y);
+  float u = atan(d.z, d.x) * 0.15915494309 + 0.5;
+  float v = acos(clamp(d.y, -1.0, 1.0)) * 0.31830988618;
+  float effMip = max(mip, uShadeParams1.w * max(uEnvMaxMip, 0.0));
+  return textureLod(uEnvMap, vec2(u, v), effMip).rgb * max(uEnvGain, 1.0);
+}
+
+vec3 m3dEvalSH(vec3 nRaw) {
+  vec3 n = m3dRotY(nRaw, uShadeParams1.y);
   vec3 c = uEnvSH[0];
   c += uEnvSH[1] * n.y + uEnvSH[2] * n.z + uEnvSH[3] * n.x;
   c += uEnvSH[4] * (n.x * n.z)
@@ -330,8 +394,12 @@ float pointShadowAt(vec3 wp, float ndl, vec3 lightPos) {
 
 void main() {
   #ifdef USE_WIREFRAME
-  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(uColor), 0.22);
-  fragColor = vec4(m3dOutput(wCol), 0.82);
+  vec3 wfBase = uShadeParams0.y > 0.5 && uShadeParams0.y < 2.5 ? uShadeObjColor.rgb : uColor;
+  #ifdef USE_MAP
+  if (uShadeParams0.y > 2.5) wfBase *= texture(uMap, vUv).rgb;
+  #endif
+  vec3 wCol = mix(vec3(0.76, 0.82, 0.90), m3dInput(wfBase), 0.28);
+  fragColor = vec4(m3dOutput(wCol), 0.82 * (uShadeParams0.w > 0.01 ? uShadeParams0.w : 1.0));
   return;
   #elif defined(USE_SOLID)
   float nls = dot(vNormal, vNormal);
@@ -341,16 +409,72 @@ void main() {
   vec3 vds = uCameraPos - vWorldPos;
   float vls = dot(vds, vds);
   vec3 vDir = vls > 1e-10 ? vds * inversesqrt(vls) : vec3(0.0, 0.0, 1.0);
+  vec3 baseS = vec3(0.56, 0.58, 0.62);
+  if (uShadeParams0.y > 0.5 && uShadeParams0.y < 2.5) {
+    baseS = uShadeObjColor.rgb;
+  } else if (uShadeParams0.y > 2.5) {
+    baseS = uColor;
+    #ifdef USE_MAP
+    baseS *= texture(uMap, vUv).rgb;
+    #endif
+  } else if (uShadeParams0.y > -0.5) {
+    baseS = mix(vec3(0.56, 0.58, 0.62), uColor, 0.85);
+  }
+  vec3 clay = m3dInput(baseS);
   vec3 keyDir = normalize(vec3(0.45, 0.78, 0.48));
   vec3 rimDir = normalize(vec3(-0.62, -0.25, 0.55));
   float key = max(dot(ns, keyDir), 0.0);
   float rim = max(dot(ns, rimDir), 0.0);
   float hemi = ns.y * 0.5 + 0.5;
-  vec3 hs = normalize(keyDir + vDir);
-  float specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key);
-  vec3 clay = m3dInput(vec3(0.56, 0.58, 0.62));
-  vec3 solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key + 0.22 * rim) + vec3(specS);
-  fragColor = vec4(m3dOutput(solidLit), 1.0);
+  float shFac = 1.0;
+  #ifdef USE_SHADOW
+  if (uShadowLight >= 0) {
+    shFac = mix(1.0, shadowAt(vWorldPos, key), clamp(uShadowStrength, 0.0, 1.0));
+  }
+  #endif
+  vec3 solidLit = clay;
+  if (uShadeParams0.x > 1.5) {
+    solidLit = clay * mix(0.62, 1.0, shFac);
+  } else if (uShadeParams0.x > 0.5) {
+    vec3 nView = normalize(mat3(uView) * ns);
+    vec2 mUv = nView.xy * 0.5 + 0.5;
+    float dome = clamp(nView.z, 0.0, 1.0);
+    float mcId = uShadeParams0.z;
+    if (mcId > 6.5) {
+      solidLit = m3dInput(nView * 0.5 + 0.5) * mix(0.75, 1.0, shFac);
+    } else {
+      float specPow = (mcId > 5.5) ? 72.0 : ((mcId > 3.5 && mcId < 4.5) ? 58.0 : ((mcId > 0.5 && mcId < 2.5) ? 44.0 : 20.0));
+      float specAmt = (mcId > 5.5) ? 0.88 : ((mcId > 3.5 && mcId < 4.5) ? 0.58 : ((mcId > 0.5 && mcId < 2.5) ? 0.68 : ((mcId > 4.5 && mcId < 5.5) ? 0.34 : 0.24)));
+      float specM = pow(max(dot(nView, normalize(vec3(0.38, 0.56, 0.74))), 0.0), specPow);
+      float rimM = pow(1.0 - dome, mcId > 4.5 && mcId < 5.5 ? 2.0 : 2.5);
+      vec3 mcTint = mcId > 5.5 ? vec3(0.14, 0.16, 0.20)
+        : (mcId > 4.5 ? vec3(0.68, 0.22, 0.18)
+        : (mcId > 3.5 ? vec3(0.90, 0.90, 0.88)
+        : (mcId > 2.5 ? vec3(0.34, 0.76, 0.58)
+        : (mcId > 1.5 ? vec3(0.95, 0.74, 0.34)
+        : (mcId > 0.5 ? vec3(0.84, 0.87, 0.92) : vec3(0.76, 0.45, 0.34))))));
+      float mcMix = uShadeParams0.y > 0.5 ? 0.45 : 0.92;
+      vec3 mcCol = mix(clay, m3dInput(mcTint), mcMix);
+      float rimWarm = (mcId > 4.5 && mcId < 5.5) ? 0.38 : 0.22;
+      solidLit = mcCol * (0.28 + 0.72 * dome * mix(0.45, 1.0, shFac) + rimWarm * rimM * (1.0 - mUv.y * 0.3)) + vec3(specM * specAmt * shFac);
+    }
+  } else {
+    vec3 hs = normalize(keyDir + vDir);
+    float specS = pow(max(dot(ns, hs), 0.0), 28.0) * 0.16 * step(0.001, key) * shFac;
+    solidLit = clay * (0.28 + 0.20 * hemi + 0.72 * key * shFac + 0.22 * rim) + vec3(specS);
+  }
+  if (uShadeParams1.x > 0.5) {
+    float ndvC = clamp(dot(ns, vDir), 0.0, 1.0);
+    float cur = length(fwidth(ns));
+    float cRidge = max(uShadeParams2.x, 0.0);
+    float cValley = max(uShadeParams2.y, 0.0);
+    float ridge = smoothstep(0.06, 0.35, cur);
+    float valley = smoothstep(0.16, 0.52, cur) * (1.0 - ndvC);
+    float fres = pow(1.0 - ndvC, 2.3) * 0.14;
+    solidLit = solidLit * clamp(1.0 - 0.24 * cValley * valley, 0.22, 1.0) + vec3((ridge * 0.24 + fres) * cRidge);
+  }
+  float opS = uShadeParams0.w > 0.01 ? uShadeParams0.w : 1.0;
+  fragColor = vec4(m3dOutput(solidLit), opS);
   return;
   #else
   vec4 base = vec4(m3dInput(uColor), uOpacity);
@@ -423,6 +547,8 @@ void main() {
   #endif
 
   vec3 outc = vec3(0.0);
+  float m3dPassRough = clamp(1.0 - sqrt(clamp(uShininess / 128.0, 0.0, 1.0)), 0.04, 1.0);
+  float m3dPassMetal = 0.0;
 
   #ifdef USE_WEIGHT_HEATMAP
   float hmKey = max(dot(n, normalize(vec3(0.42, 0.78, 0.46))), 0.0);
@@ -463,6 +589,8 @@ void main() {
   #endif
   rough = clamp(rough, 0.04, 1.0);
   metal = clamp(metal, 0.0, 1.0);
+  m3dPassRough = rough;
+  m3dPassMetal = metal;
 
   vec3 F0 = mix(vec3(0.04), base.rgb, metal);
   float specScale = max(uSpecular, 0.0);
@@ -694,6 +822,25 @@ void main() {
   #else
   float outAlpha = base.a;
   #endif
+  if (uShadeParams1.z > 0.5) {
+    if (uShadeParams1.z < 1.5) {
+      outc = base.rgb;
+    } else if (uShadeParams1.z < 2.5) {
+      outc = m3dInput(n * 0.5 + 0.5);
+    } else if (uShadeParams1.z < 3.5) {
+      outc = emissiveTerm;
+    } else if (uShadeParams1.z < 4.5) {
+      outc = vec3(ao);
+    } else if (uShadeParams1.z < 5.5) {
+      outc = m3dInput(vec3(m3dPassRough));
+    } else if (uShadeParams1.z < 6.5) {
+      outc = m3dInput(vec3(m3dPassMetal));
+    } else {
+      float mDist = length(uCameraPos - vWorldPos);
+      float mist = clamp(1.0 - exp(-mDist * 0.075), 0.0, 1.0);
+      outc = m3dInput(vec3(mist));
+    }
+  }
   fragColor = vec4(m3dOutput(outc), outAlpha);
   #endif
 }`;
@@ -758,6 +905,11 @@ uniform sampler2D uEnvMap;
 uniform float uSkyHasEnv;
 uniform float uSkyGain;
 uniform float uSkyNight;
+uniform float uSkyRotation;
+uniform float uSkyOpacity;
+uniform float uSkyBlur;
+uniform float uSkyMaxMip;
+uniform vec3 uSkyBgColor;
 uniform float uSkySsaaPass;
 uniform float uSkySsaaCount;
 
@@ -772,17 +924,21 @@ void main() {
   vec3 perspRay = vec3((vNdc.x + cx) / safePx, (vNdc.y + cy) / safePy, -1.0);
   vec3 orthoRay = vec3(vNdc.x * 0.16, vNdc.y * 0.16, -1.0);
   vec3 viewDir = normalize(mix(perspRay, orthoRay, isOrtho));
-  vec3 dir = normalize(vec3(
+  vec3 dirRaw = normalize(vec3(
     dot(uView[0].xyz, viewDir),
     dot(uView[1].xyz, viewDir),
     dot(uView[2].xyz, viewDir)
   ));
+  float cs = cos(uSkyRotation);
+  float sn = sin(uSkyRotation);
+  vec3 dir = vec3(dirRaw.x * cs + dirRaw.z * sn, dirRaw.y, -dirRaw.x * sn + dirRaw.z * cs);
 
   vec3 col;
   if (uSkyHasEnv > 0.5) {
     float u = atan(dir.z, dir.x) * 0.15915494309 + 0.5;
     float v = acos(clamp(dir.y, -1.0, 1.0)) * 0.31830988618;
-    vec3 raw = textureLod(uEnvMap, vec2(u, v), 0.0).rgb * max(uSkyGain, 1.0);
+    float mip = clamp(uSkyBlur, 0.0, 1.0) * max(uSkyMaxMip, 0.0);
+    vec3 raw = textureLod(uEnvMap, vec2(u, v), mip).rgb * max(uSkyGain, 1.0);
     col = raw / (vec3(1.0) + raw * 0.32);
     if (uSkyNight > 0.5 && dir.y > 0.03) {
       vec3 sp = dir * 220.0;
@@ -798,7 +954,7 @@ void main() {
       float dist = length(f - center);
       float point = smoothstep(0.22, 0.02, dist);
       float star = prob * point * smoothstep(0.03, 0.25, dir.y);
-      col += vec3(0.28, 0.32, 0.42) * star;
+      col += vec3(0.28, 0.32, 0.42) * star * (1.0 - clamp(uSkyBlur, 0.0, 1.0));
     }
   } else {
     float dy = dir.y;
@@ -815,6 +971,8 @@ void main() {
     float skyFactor = smoothstep(-0.18, 0.0, dy);
     col = mix(groundCol, skyCol, skyFactor);
   }
+
+  col = mix(m3dInput(uSkyBgColor), col, clamp(uSkyOpacity, 0.0, 1.0));
 
   vec3 outCol = m3dOutput(col);
   float isSsaa = step(1.5, uSkySsaaCount);

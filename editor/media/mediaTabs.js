@@ -25,6 +25,7 @@ import {
 } from './videoSegments.js';
 import { syncAllVideoMediaFrames, updateVideoMediaPlane, updateImageMediaPlane, ensureImageMediaSegments } from './videoRuntime.js';
 import { syncAllAudioMediaPlayback, updateAudioMediaNode } from './audioRuntime.js';
+import { syncRangeVisual } from '../ui/rangeControls.js';
 
 const KINDS = {
   video: { label: 'Vídeo', color: '#38bdf8' },
@@ -115,6 +116,7 @@ export function initMediaTabs() {
     const out = make('b', { textContent: format(value) });
     text.appendChild(out);
     const input = make('input', { type: 'range', min, max, step, value });
+    syncRangeVisual(input);
     input.oninput = () => {
       const v = Number(input.value);
       out.textContent = format(v);

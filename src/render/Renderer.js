@@ -186,6 +186,10 @@ export class Renderer {
       uEnvMaxMip: 0,
       uEnvGain: 1,
       uEnvSH: new Float32Array(27),
+      uShadeParams0: new Float32Array([0, 0, 0, 1]),
+      uShadeParams1: new Float32Array([0, 0, 0, 0]),
+      uShadeParams2: new Float32Array([0.75, 0.75, 0, 0]),
+      uShadeObjColor: new Float32Array([0.72, 0.75, 0.80, 1]),
     };
     this._envShVec4 = new Float32Array(36);
     this._pointShadowVPs = Array.from({ length: 6 }, () => new Mat4());
@@ -231,8 +235,12 @@ export class Renderer {
     this.detailMapsEnabled = opts.detailMapsEnabled !== undefined ? Boolean(opts.detailMapsEnabled) : true;
     this._detailMapsOn = this.detailMapsEnabled;
     this.shadingMode = opts.shadingMode || null;
+    this.shadingOptions = opts.shadingOptions || null;
     this._shadingMode = null;
+    this._activeShade = null;
+    this._outlineMeshes = [];
     this._studioEnv = null;
+    this._previewEnvs = new Map();
     this.backend = null;
 
     if (!opts._deferBackend) {
@@ -687,6 +695,70 @@ export class Renderer {
     const isSolidShading = shadingMode === 'solid';
     const isMaterialPreview = shadingMode === 'material';
     const isRenderedShading = shadingMode === 'rendered';
+    const sOpt = this.shadingOptions && typeof this.shadingOptions === 'object' ? this.shadingOptions : null;
+    const solidLightingIdx = sOpt
+      ? (sOpt.solidLighting === 'flat' ? 2 : (sOpt.solidLighting === 'matcap' ? 1 : 0))
+      : 0;
+    const solidColorIdx = sOpt
+      ? (sOpt.solidColor === 'texture' ? 3 : (sOpt.solidColor === 'random' ? 2 : (sOpt.solidColor === 'object' ? 1 : 0)))
+      : 0;
+    const matcapMap = { clay: 0, silver: 1, gold: 2, emerald: 3, ceramic: 4, redwax: 5, obsidian: 6, normal: 7 };
+    const matcapIdx = sOpt ? (matcapMap[sOpt.matcapPreset] ?? 0) : 0;
+    const useXray = Boolean(sOpt && (isWireframeShading || isSolidShading) && sOpt.xray);
+    const useBackfaceCull = Boolean(sOpt && (isWireframeShading || isSolidShading) && sOpt.backfaceCulling);
+    const useSolidShadow = Boolean(sOpt && isSolidShading && sOpt.shadow);
+    const useCavity = Boolean(sOpt && isSolidShading && sOpt.cavity);
+    const cavityRidge = sOpt ? Math.max(0, Math.min(2, Number(sOpt.cavityRidge ?? 0.75))) : 0.75;
+    const cavityValley = sOpt ? Math.max(0, Math.min(2, Number(sOpt.cavityValley ?? 0.75))) : 0.75;
+    const useOutline = Boolean(sOpt && (isWireframeShading || isSolidShading) && sOpt.outline);
+    const useKeepMap = Boolean(sOpt && (isWireframeShading || isSolidShading) && sOpt.solidColor === 'texture');
+    const mpUseSceneLights = isMaterialPreview ? Boolean(sOpt && sOpt.mpSceneLights) : false;
+    const mpUseSceneWorld = isMaterialPreview ? Boolean(sOpt && sOpt.mpSceneWorld) : false;
+    const rdUseSceneLights = isRenderedShading ? (sOpt ? sOpt.rdSceneLights !== false : true) : true;
+    const rdUseSceneWorld = isRenderedShading ? (sOpt ? sOpt.rdSceneWorld !== false : true) : true;
+    const activeUseSceneLights = isMaterialPreview ? mpUseSceneLights : (isRenderedShading ? rdUseSceneLights : false);
+    const activeUseSceneWorld = isMaterialPreview ? mpUseSceneWorld : (isRenderedShading ? rdUseSceneWorld : true);
+    const activeHdriPreset = isMaterialPreview
+      ? String(sOpt?.mpHdriPreset || 'studio')
+      : String(sOpt?.rdHdriPreset || 'studio');
+    const activeHdriRotDeg = isMaterialPreview
+      ? (Number(sOpt?.mpHdriRotation) || 0)
+      : (isRenderedShading ? (Number(sOpt?.rdHdriRotation) || 0) : 0);
+    const activeWorldOpacity = isMaterialPreview
+      ? (sOpt ? Math.max(0, Math.min(1, Number(sOpt.mpWorldOpacity ?? 0))) : 1)
+      : (isRenderedShading ? (sOpt ? Math.max(0, Math.min(1, Number(sOpt.rdWorldOpacity ?? 1))) : 1) : 1);
+    const activeWorldBlur = isMaterialPreview
+      ? (sOpt ? Math.max(0, Math.min(1, Number(sOpt.mpWorldBlur ?? 0.45))) : 0)
+      : (isRenderedShading ? (sOpt ? Math.max(0, Math.min(1, Number(sOpt.rdWorldBlur ?? 0))) : 0) : 0);
+    const activePassStr = isMaterialPreview
+      ? String(sOpt?.mpRenderPass || 'combined')
+      : (isRenderedShading ? String(sOpt?.rdRenderPass || 'combined') : 'combined');
+    const passMap = { combined: 0, diffuse: 1, normal: 2, emission: 3, ao: 4, roughness: 5, metalness: 6, depth: 7 };
+    const activePassIdx = passMap[activePassStr] ?? 0;
+    const activeBgMode = (sOpt && (isWireframeShading || isSolidShading)) ? String(sOpt.background || 'world') : 'world';
+    const allowRealLights = (isRenderedShading && rdUseSceneLights) || (isMaterialPreview && mpUseSceneLights) || (!isWireframeShading && !isSolidShading && !isMaterialPreview && !isRenderedShading && !this.neutralLighting);
+    const allowShadows = useSolidShadow || (allowRealLights && !isWireframeShading && (!isSolidShading || useSolidShadow));
+    this._activeShade = {
+      hasOpts: Boolean(sOpt),
+      solidLighting: solidLightingIdx,
+      solidColor: solidColorIdx,
+      matcapPreset: matcapIdx,
+      xray: useXray,
+      backfaceCulling: useBackfaceCull,
+      solidShadow: useSolidShadow,
+      cavity: useCavity,
+      outline: useOutline,
+      keepMap: useKeepMap,
+      allowRealLights,
+      allowShadows,
+      skyOpacity: activeWorldOpacity,
+      skyBlur: activeWorldBlur,
+      skyRotationRad: activeHdriRotDeg * (Math.PI / 180),
+      renderPassIdx: activePassIdx,
+      bgMode: activeBgMode,
+      viewportBgHex: sOpt?.viewportBgHex || '#2f343f',
+    };
+    this._outlineMeshes.length = 0;
     if (isMainFrame) {
       const nextInteracting = Boolean(opts.interacting);
       const interactionChanged = this._wasInteracting !== nextInteracting;
@@ -752,7 +824,21 @@ export class Renderer {
     this._shadowLightIndex = -1;
     this._shadowLight = null;
     this._collect(scene);
-    if (isWireframeShading || isSolidShading) {
+    g.uShadeParams0[0] = solidLightingIdx;
+    g.uShadeParams0[1] = solidColorIdx;
+    g.uShadeParams0[2] = matcapIdx;
+    g.uShadeParams0[3] = useXray ? 0.46 : 1.0;
+    g.uShadeParams1[0] = useCavity ? 1.0 : 0.0;
+    g.uShadeParams1[1] = (isMaterialPreview || isRenderedShading) ? (activeHdriRotDeg * Math.PI / 180) : 0.0;
+    g.uShadeParams1[2] = (isMaterialPreview || isRenderedShading) ? activePassIdx : 0.0;
+    g.uShadeParams1[3] = ((isMaterialPreview && !mpUseSceneWorld) || (isRenderedShading && !rdUseSceneWorld)) ? Math.min(0.65, activeWorldBlur * 0.4) : 0.0;
+    if (g.uShadeParams2) {
+      g.uShadeParams2[0] = cavityRidge;
+      g.uShadeParams2[1] = cavityValley;
+      g.uShadeParams2[2] = 0;
+      g.uShadeParams2[3] = 0;
+    }
+    if (isWireframeShading || (isSolidShading && !useSolidShadow)) {
       g.uAmbient[0] = g.uAmbient[1] = g.uAmbient[2] = 0;
       g.uDirCount = 0;
       g.uPointCount = 0;
@@ -762,7 +848,17 @@ export class Renderer {
       this._nSpot = 0;
       this._shadowLightIndex = -1;
       this._shadowLight = null;
-    } else if (isMaterialPreview) {
+    } else if (isSolidShading && useSolidShadow) {
+      g.uAmbient[0] = g.uAmbient[1] = g.uAmbient[2] = 0;
+      g.uDirCount = this._nDir;
+      g.uPointCount = 0;
+      g.uSpotCount = 0;
+      if (this._shadowLightIndex < 0) {
+        g.uDirCount = 1;
+        g.uDirDir[0] = -0.45; g.uDirDir[1] = -0.78; g.uDirDir[2] = -0.48;
+        g.uDirColor[0] = 1; g.uDirColor[1] = 1; g.uDirColor[2] = 1;
+      }
+    } else if ((isMaterialPreview && !mpUseSceneLights) || (isRenderedShading && !rdUseSceneLights)) {
       g.uDirCount = 2;
       g.uDirDir[0] = -0.49; g.uDirDir[1] = -0.69; g.uDirDir[2] = -0.53;
       g.uDirColor[0] = 1.12; g.uDirColor[1] = 1.09; g.uDirColor[2] = 1.04;
@@ -776,7 +872,7 @@ export class Renderer {
       this._nSpot = 0;
       this._shadowLightIndex = -1;
       this._shadowLight = null;
-    } else if (this.neutralLighting) {
+    } else if (this.neutralLighting && !isMaterialPreview && !isRenderedShading) {
       g.uAmbient[0] = g.uAmbient[1] = g.uAmbient[2] = 1;
       g.uDirCount = 0;
       g.uPointCount = 0;
@@ -792,9 +888,22 @@ export class Renderer {
       g.uSpotCount = this._nSpot;
     }
 
-    const skyOn = scene.backgroundMode === 'sky';
-    const skyEnv = skyOn ? (scene.environment || null) : null;
-    const skyPreset = skyEnv?.userData?.ibl?.preset || scene.environmentPreset || 'none';
+    const useCustomPreview = activeHdriPreset === 'custom' && Boolean(scene.environment);
+    const previewEnvTex = sOpt && ((isMaterialPreview && !mpUseSceneWorld) || (isRenderedShading && !rdUseSceneWorld))
+      ? (useCustomPreview ? scene.environment : this._getPreviewEnv(activeHdriPreset))
+      : null;
+    const baseSkyOn = scene.backgroundMode === 'sky';
+    const skyOn = (isWireframeShading || isSolidShading)
+      ? (activeBgMode === 'world' && baseSkyOn)
+      : (isMaterialPreview && sOpt)
+        ? (mpUseSceneWorld ? (baseSkyOn && activeWorldOpacity > 0.001) : activeWorldOpacity > 0.001)
+        : (isRenderedShading && sOpt)
+          ? (rdUseSceneWorld ? (baseSkyOn && activeWorldOpacity > 0.001) : activeWorldOpacity > 0.001)
+          : baseSkyOn;
+    const skyEnv = skyOn
+      ? (previewEnvTex || scene.environment || null)
+      : null;
+    const skyPreset = skyEnv?.userData?.ibl?.preset || scene.environmentPreset || activeHdriPreset || 'none';
     this._skyOn = skyOn;
     this._skyEnv = skyEnv;
     this._skyPreset = skyPreset;
@@ -826,7 +935,9 @@ export class Renderer {
 
     this._shadowOn = false;
     info.shadowMapSize = 0;
-    if (useDetailMaps && !isMaterialPreview && this._shadowLightIndex >= 0 && this._shadowLight) {
+    const runShadowPass = (useSolidShadow && this._shadowLightIndex >= 0 && this._shadowLight)
+      || (useDetailMaps && allowRealLights && !(isMaterialPreview && !mpUseSceneLights) && this._shadowLightIndex >= 0 && this._shadowLight);
+    if (runShadowPass) {
       let sm = null;
       const isPointShadow = this._shadowLight.type === 'point' || this._shadowLight.isPointLight;
       const prevShadow = this._lastShadowInfo;
@@ -914,11 +1025,10 @@ export class Renderer {
 
     let envTex = null;
     let studioIntensity = null;
-    if (isMaterialPreview) {
-      if (!this._studioEnv) this._studioEnv = createProceduralEnvironment('studio', 128, 64);
-      envTex = this._studioEnv;
-      studioIntensity = 1.15;
-    } else if (!isWireframeShading && !isSolidShading && (isRenderedShading || !this.neutralLighting)) {
+    if ((isMaterialPreview && !mpUseSceneWorld) || (isRenderedShading && !rdUseSceneWorld)) {
+      envTex = previewEnvTex || (useCustomPreview ? scene.environment : this._getPreviewEnv(activeHdriPreset));
+      studioIntensity = useCustomPreview ? (scene.environmentIntensity ?? 1.0) : 1.15;
+    } else if (!isWireframeShading && !isSolidShading && (isMaterialPreview || isRenderedShading || !this.neutralLighting)) {
       envTex = scene.environment || null;
     }
     if (envTex) {
@@ -955,7 +1065,15 @@ export class Renderer {
 
     const bg = scene.background;
     const c = this.clearColor;
-    const clearRGB = bg ? [bg.r, bg.g, bg.b] : [c[0], c[1], c[2]];
+    let clearRGB = bg ? [bg.r, bg.g, bg.b] : [c[0], c[1], c[2]];
+    if ((isWireframeShading || isSolidShading) && sOpt) {
+      if (activeBgMode === 'theme') {
+        clearRGB = [0.115, 0.132, 0.168];
+      } else if (activeBgMode === 'viewport') {
+        clearRGB = this._parseHexRgb(sOpt.viewportBgHex || '#2f343f');
+      }
+    }
+    this._activeSkyBgRgb = clearRGB;
 
     this.backend.beginMainPass(clearRGB, this._rt, opts.targetRect || null);
     if (this._skyOn && typeof this.backend.drawSky === 'function') {
@@ -968,6 +1086,40 @@ export class Renderer {
     for (let i = 0; i < this._opaque.length; i++) this.backend.drawItem(this._opaque[i]);
     for (let i = 0; i < this._transparent.length; i++) this.backend.drawItem(this._transparent[i]);
     this.backend.endMainPass();
+    if (isMainFrame && !this._rt && useOutline && this._outlineMeshes.length && typeof this.backend.renderOutline === 'function') {
+      const W = this.domElement.width || 1;
+      const H = this.domElement.height || 1;
+      const mw = Math.max(1, Math.round(W * 0.5));
+      const mh = Math.max(1, Math.round(H * 0.5));
+      const rMask = Math.max(1.2, Math.min(3.5, 1.8 * (this.pixelRatio || 1) * 0.5));
+      try {
+        this.backend.renderOutline({
+          camera,
+          secMeshes: this._outlineMeshes,
+          actMeshes: [],
+          secondaryColor: [0.05, 0.06, 0.09, 0.92],
+          activeColor: [0.05, 0.06, 0.09, 0.92],
+          W,
+          H,
+          mw,
+          mh,
+          scaleX: mw / W,
+          scaleY: mh / H,
+          radiusMask: rMask,
+          intRadius: Math.max(1, Math.min(10, Math.ceil(rMask))),
+          msx0: 0,
+          msy0: 0,
+          msx1: mw,
+          msy1: mh,
+          msw: mw,
+          msh: mh,
+          sx0: 0,
+          sy0: 0,
+          sw: W,
+          sh: H,
+        });
+      } catch (_) { /* ignore outline error on exotic devices */ }
+    }
 
     if (isMainFrame) {
       this._lastSceneTriangles = info.triangles;
@@ -1233,16 +1385,39 @@ export class Renderer {
       && !mesh.isFloor;
   }
 
+  _getPreviewEnv(preset = 'studio') {
+    const key = String(preset || 'studio').toLowerCase();
+    if (key === 'studio') {
+      if (!this._studioEnv) this._studioEnv = createProceduralEnvironment('studio', 128, 64);
+      return this._studioEnv;
+    }
+    let tex = this._previewEnvs.get(key);
+    if (!tex) {
+      tex = createProceduralEnvironment(key, 128, 64);
+      this._previewEnvs.set(key, tex);
+    }
+    return tex;
+  }
+
+  _parseHexRgb(hex) {
+    const h = String(hex || '#2f343f').trim().replace(/^#/, '');
+    const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h.padEnd(6, '0').slice(0, 6);
+    const n = parseInt(full, 16);
+    if (!Number.isFinite(n)) return [0.18, 0.2, 0.25];
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+
   _collect(obj) {
     if (!obj.visible) return;
     if (obj.onBeforeRender) obj.onBeforeRender(this, this._cam);
     if (obj.onAfterRender) this._afterRender.push(obj);
+    const sh = this._activeShade;
+    const allowRealLights = sh ? sh.allowRealLights : (this._shadingMode !== 'wireframe' && this._shadingMode !== 'solid' && this._shadingMode !== 'material' && !this.neutralLighting);
+    const allowCasters = sh ? sh.allowShadows : (this._shadingMode !== 'wireframe' && this._shadingMode !== 'solid' && this._shadingMode !== 'material');
     if (obj.isMesh) {
       this._addMesh(obj);
       if (
-        this._shadingMode !== 'wireframe' &&
-        this._shadingMode !== 'solid' &&
-        this._shadingMode !== 'material' &&
+        allowCasters &&
         obj.castShadow &&
         obj.geometry &&
         obj.geometry.attributes.position &&
@@ -1253,10 +1428,7 @@ export class Renderer {
       }
     } else if (
       obj.isLight &&
-      this._shadingMode !== 'wireframe' &&
-      this._shadingMode !== 'solid' &&
-      this._shadingMode !== 'material' &&
-      !this.neutralLighting
+      (allowRealLights || (sh && sh.solidShadow))
     ) {
       this._addLight(obj);
     }
@@ -1324,8 +1496,12 @@ export class Renderer {
       }
     }
     const isSubject = this._isShadingSubject(mesh) && !mat.isWeightHeatmap;
+    const sh = this._activeShade;
     const wireframeOverride = this._shadingMode === 'wireframe' && isSubject;
     const solidOverride = this._shadingMode === 'solid' && isSubject;
+    if (sh && sh.outline && isSubject && (wireframeOverride || solidOverride)) {
+      this._outlineMeshes.push(mesh);
+    }
     const drawMode = wireframeOverride ? 'wireframe' : (mesh.drawMode || (mat.wireframe ? 'wireframe' : 'triangles'));
     const pushItem = (alphaPass, queue) => {
       let it = this._pool[this._poolN];
@@ -1345,7 +1521,7 @@ export class Renderer {
     if (wireframeOverride) {
       pushItem('all', this._transparent);
     } else if (solidOverride) {
-      pushItem('all', this._opaque);
+      pushItem('all', sh && sh.xray ? this._transparent : this._opaque);
     } else if (mat.softCutout && drawMode === 'triangles') {
       pushItem('core', this._opaque);
       pushItem('fringe', this._transparent);
@@ -2363,6 +2539,12 @@ export class Renderer {
     if (this._studioEnv) {
       this._studioEnv.dispose();
       this._studioEnv = null;
+    }
+    if (this._previewEnvs && this._previewEnvs.size) {
+      for (const tex of this._previewEnvs.values()) {
+        if (tex && typeof tex.dispose === 'function') tex.dispose();
+      }
+      this._previewEnvs.clear();
     }
     if (this.backend) {
       this.backend.dispose();

@@ -92,6 +92,7 @@ export class GL2Backend {
     this._glCapture = null;
     this._activeRt = null;
     this._nm = new Float32Array(9);
+    this._shadeObjCol = new Float32Array([0.72, 0.75, 0.80, 1]);
     this._scratch = new Float32Array(16 * 256);
 
     this._initGL();
@@ -461,6 +462,11 @@ export class GL2Backend {
     const skyGain = Math.max(ibl && typeof ibl.gain === 'number' ? ibl.gain : 1.0, 1.0);
     const skyPreset = String(r._skyPreset || '').toLowerCase();
     const skyNight = skyPreset === 'night' ? 1 : 0;
+    const sh = r._activeShade;
+    const skyMaxMip = ibl && typeof ibl.maxMip === 'number'
+      ? ibl.maxMip
+      : (skyEnv && Array.isArray(skyEnv.mipmaps) && skyEnv.mipmaps.length > 1 ? skyEnv.mipmaps.length - 1 : 6);
+    const skyBg = Array.isArray(r._activeSkyBgRgb) ? r._activeSkyBgRgb : [0.08, 0.1, 0.14];
 
     const gc = this._glCapture;
     const ssaaCount = gc && gc.ssaaCount > 1 ? gc.ssaaCount : 1;
@@ -473,6 +479,11 @@ export class GL2Backend {
       uSkyHasEnv: skyEnv ? 1 : 0,
       uSkyGain: skyGain,
       uSkyNight: skyNight,
+      uSkyRotation: sh ? (sh.skyRotationRad || 0) : 0,
+      uSkyOpacity: sh ? (sh.skyOpacity ?? 1) : 1,
+      uSkyBlur: sh ? (sh.skyBlur ?? 0) : 0,
+      uSkyMaxMip: skyMaxMip,
+      uSkyBgColor: skyBg,
       uSkySsaaPass: ssaaPass,
       uSkySsaaCount: ssaaCount,
     });
@@ -612,7 +623,7 @@ export class GL2Backend {
     }
   }
 
-  _getProgram(material, instanced, noShadow, skinned = false, morphed = false, alphaPass = 'all', wireframeMode = false, solidMode = false) {
+  _getProgram(material, instanced, noShadow, skinned = false, morphed = false, alphaPass = 'all', wireframeMode = false, solidMode = false, keepMap = false, allowSolidShadow = false) {
     const r = this.renderer;
     const srgb = r._colorSpace === 'srgb' && !r._rt;
     const inputSrgb = r._colorSpace === 'srgb' && !srgb && Boolean(r._rt && r._rt.colorSpace === 'srgb');
@@ -620,7 +631,7 @@ export class GL2Backend {
     const fog = !wireframeMode && !solidMode && !isHeatmap && r._fogOn && material.fog !== false;
     const neutral = !wireframeMode && !solidMode && !isHeatmap && Boolean(r.neutralLighting && material.lit);
     const noDetail = r._detailMapsOn === false || wireframeMode || solidMode || isHeatmap;
-    const shadow = !wireframeMode && !solidMode && !isHeatmap && !neutral && r._shadowOn && material.lit && material.receiveShadow !== false && !noShadow;
+    const shadow = !wireframeMode && (!solidMode || allowSolidShadow) && !isHeatmap && !neutral && r._shadowOn && material.lit && material.receiveShadow !== false && !noShadow;
     let progs = material._progs;
     if (!progs || material._progsOwner !== r || material._progsEpoch !== r._epoch || progs.length < PROG_SLOT_COUNT) {
       progs = material._progs = new Array(PROG_SLOT_COUNT).fill(null);
@@ -629,13 +640,15 @@ export class GL2Backend {
     }
     const effAlphaPass = (wireframeMode || solidMode) ? 'all' : alphaPass;
     const passCode = effAlphaPass === 'core' ? 1 : effAlphaPass === 'fringe' ? 2 : 0;
+    const useSlot = !keepMap && !(solidMode && allowSolidShadow);
     const slot = (instanced ? 1 : 0) | (srgb ? 2 : 0) | (fog ? 4 : 0) | (shadow ? 8 : 0) | (skinned ? 16 : 0) | (morphed ? 32 : 0) | (neutral ? 64 : 0) | (noDetail ? 128 : 0) | (passCode << 8) | (inputSrgb ? 1024 : 0) | (wireframeMode ? 2048 : 0) | (solidMode ? 4096 : 0);
-    let p = progs[slot];
+    let p = useSlot ? progs[slot] : null;
     if (p) return p;
     const key = material.programKey + (instanced ? '|I' : '|N') + (srgb ? '|S' : (inputSrgb ? '|i' : '|L'))
       + (fog ? '|F' : '|f') + (shadow ? '|K' : '|k') + (skinned ? '|G' : '') + (morphed ? '|M' : '') + (neutral ? '|U' : '') + (noDetail ? '|d' : '')
       + (effAlphaPass === 'core' ? '|AC' : effAlphaPass === 'fringe' ? '|AF' : '')
-      + (wireframeMode ? '|WF' : '') + (solidMode ? '|SL' : '');
+      + (wireframeMode ? '|WF' : '') + (solidMode ? '|SL' : '')
+      + (keepMap ? '|KM' : '');
     p = this._programs.get(key);
     if (!p) {
       const defs = Object.assign({}, material.getDefines());
@@ -652,8 +665,10 @@ export class GL2Backend {
         delete defs.USE_MRMAP_UV1;
       }
       if (wireframeMode || solidMode) {
-        delete defs.USE_MAP;
-        delete defs.USE_MAP_UV1;
+        if (!keepMap) {
+          delete defs.USE_MAP;
+          delete defs.USE_MAP_UV1;
+        }
         delete defs.USE_EMISSIVEMAP;
         delete defs.USE_EMISSIVEMAP_UV1;
         delete defs.USE_MATCAP;
@@ -689,7 +704,7 @@ export class GL2Backend {
       r.info.memory.programs++;
       this._cur = null;
     }
-    progs[slot] = p;
+    if (useSlot) progs[slot] = p;
     return p;
   }
 
@@ -876,13 +891,17 @@ export class GL2Backend {
     const gg = res.getGeometry(mesh.geometry);
     const alphaPass = item.alphaPass || 'all';
     const shMode = r._shadingMode || r.shadingMode || null;
+    const sh = r._activeShade || null;
     const isSubject = !mesh.isGizmo && !mesh.isTransformGizmo && !mesh.isGridHelper
       && !mesh.isSkeletonHelper && !mesh.isCameraHelper && !mesh.isParticleMesh
       && !(mesh.isHelper && mesh.isHelper()) && !mesh.isFloor && !m.isWeightHeatmap;
     const wireframeMode = shMode === 'wireframe' && isSubject;
     const solidMode = !wireframeMode && shMode === 'solid' && isSubject;
-    const shadingOverride = wireframeMode ? 1 : (solidMode ? 2 : 0);
-    const p = this._getProgram(m, instanced, mesh.receiveShadow === false, skin, morph, alphaPass, wireframeMode, solidMode);
+    const isXray = Boolean(sh && sh.xray && (wireframeMode || solidMode));
+    const keepMap = Boolean(sh && sh.keepMap && (wireframeMode || solidMode));
+    const allowSolidShadow = Boolean(sh && sh.solidShadow && solidMode);
+    const shadingOverride = (wireframeMode || isXray) ? 1 : (solidMode ? 2 : 0);
+    const p = this._getProgram(m, instanced, mesh.receiveShadow === false, skin, morph, alphaPass, wireframeMode, solidMode, keepMap, allowSolidShadow);
     const progChanged = this._cur !== p;
     if (progChanged) { gl.useProgram(p.program); this._cur = p; }
     if (p.frame !== r._frame) {
@@ -899,6 +918,36 @@ export class GL2Backend {
     } else if (progChanged) {
       this._uploadSamplers(p, m.uniforms);
     }
+    if ((wireframeMode || solidMode) && sh && (sh.solidColor === 1 || sh.solidColor === 2)) {
+      const uObjCol = p.byName && p.byName.uShadeObjColor;
+      if (uObjCol) {
+        const key = String(mesh.uuid || mesh.id || mesh.name || 'obj');
+        let h = 2166136261;
+        for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+        const out = this._shadeObjCol;
+        if (sh.solidColor === 1) {
+          const t = ((h >>> 0) % 100) / 100;
+          const v = 0.58 + (t - 0.5) * 0.28;
+          out[0] = v * 0.94; out[1] = v; out[2] = v * 1.07; out[3] = 1;
+        } else {
+          const hue = ((h >>> 0) % 360) / 60;
+          const sat = 0.48 + (((h >>> 8) & 255) / 255) * 0.24;
+          const val = 0.72 + (((h >>> 16) & 255) / 255) * 0.16;
+          const cc = val * sat;
+          const xx = cc * (1 - Math.abs((hue % 2) - 1));
+          const mm = val - cc;
+          let rr = 0, ggc = 0, bb = 0;
+          if (hue < 1) { rr = cc; ggc = xx; }
+          else if (hue < 2) { rr = xx; ggc = cc; }
+          else if (hue < 3) { ggc = cc; bb = xx; }
+          else if (hue < 4) { ggc = xx; bb = cc; }
+          else if (hue < 5) { rr = xx; bb = cc; }
+          else { rr = cc; bb = xx; }
+          out[0] = rr + mm; out[1] = ggc + mm; out[2] = bb + mm; out[3] = 1;
+        }
+        gl.uniform4fv(uObjCol.loc, out);
+      }
+    }
     if (morph) res.setMorphUniforms(p, mesh);
     if (skin) res.setSkinUniforms(p, mesh);
     else {
@@ -912,12 +961,13 @@ export class GL2Backend {
       this._issue(mesh, gg, instanced, mode);
       return;
     }
-    const isTransparentPass = !solidMode && (alphaPass === 'fringe' || (alphaPass !== 'core' && m.transparent));
-    if (isTransparentPass && m.side === 'double' && m.twoPass !== false) {
+    const baseSide = sh && sh.backfaceCulling && isSubject && (wireframeMode || solidMode) ? 'front' : m.side;
+    const isTransparentPass = (!solidMode || isXray) && (isXray || alphaPass === 'fringe' || (alphaPass !== 'core' && m.transparent));
+    if (isTransparentPass && baseSide === 'double' && m.twoPass !== false) {
       this._setState(m, resolveEffectiveSide('back', mesh, instanced, skin), alphaPass, shadingOverride); this._issue(mesh, gg, instanced, mode);
       this._setState(m, resolveEffectiveSide('front', mesh, instanced, skin), alphaPass, shadingOverride); this._issue(mesh, gg, instanced, mode);
     } else {
-      this._setState(m, resolveEffectiveSide(m.side, mesh, instanced, skin), alphaPass, shadingOverride); this._issue(mesh, gg, instanced, mode);
+      this._setState(m, resolveEffectiveSide(baseSide, mesh, instanced, skin), alphaPass, shadingOverride); this._issue(mesh, gg, instanced, mode);
     }
   }
 

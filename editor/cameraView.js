@@ -23,6 +23,7 @@ import {
   closeAllPopovers,
   syncViewCameraQuickBtn,
 } from './inspectorUI.js';
+import { syncRangeVisual } from './ui/rangeControls.js';
 import { ensureLazyPanel, registerLazyPanelBinder } from './ui/lazyPanels.js';
 import { RENDER_PREVIEW_MODAL_HTML } from './ui/templates/renderPreviewModalTemplate.js';
 import { registerUserObject, captureSceneLightingOverrides } from './sceneActions.js';
@@ -743,7 +744,10 @@ export function exitCameraView({ restoreSnapshot = true } = {}) {
     if (viewport.perspCam && Number.isFinite(snap.fov)) {
       viewport.perspCam.fov = snap.fov;
       viewport.perspCam.updateProjection();
-      if (dom.cameraFov) dom.cameraFov.value = Math.round(snap.fov);
+      if (dom.cameraFov) {
+        dom.cameraFov.value = Math.round(snap.fov);
+        syncRangeVisual(dom.cameraFov);
+      }
       if (dom.cameraFovVal) dom.cameraFovVal.textContent = `${Math.round(snap.fov)}°`;
     }
     viewport.camera.position.copy(snap.position);

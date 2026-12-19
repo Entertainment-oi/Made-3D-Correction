@@ -615,6 +615,7 @@ input[type="range"] {
 }
 
 input[type="range"]:not(.v-range) {
+  display: block;
   width: 100%;
   height: 22px;
   margin: 0;
@@ -622,7 +623,10 @@ input[type="range"]:not(.v-range) {
 }
 
 input[type="range"]::-webkit-slider-runnable-track {
+  box-sizing: border-box;
+  width: 100%;
   height: 4px;
+  border: none;
   border-radius: 999px;
   background: linear-gradient(
     to right,
@@ -636,6 +640,7 @@ input[type="range"]::-webkit-slider-runnable-track {
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
+  box-sizing: border-box;
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -646,18 +651,23 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 input[type="range"]::-moz-range-track {
+  box-sizing: border-box;
   height: 4px;
+  border: none;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
 }
 
 input[type="range"]::-moz-range-progress {
+  box-sizing: border-box;
   height: 4px;
+  border: none;
   border-radius: 999px;
   background: var(--accent);
 }
 
 input[type="range"]::-moz-range-thumb {
+  box-sizing: border-box;
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -667,6 +677,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .paint-value-range::-webkit-slider-runnable-track {
+  box-sizing: border-box;
   height: 8px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -678,6 +689,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .paint-value-range::-moz-range-track {
+  box-sizing: border-box;
   height: 8px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.22);

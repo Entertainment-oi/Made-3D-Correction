@@ -94,6 +94,10 @@ out vec4 fragColor;
 precision highp sampler2DShadow;   // los samplers con comparación no tienen precisión por defecto
 uniform vec3 uCameraPos;
 uniform float uTime;
+uniform vec4 uShadeParams0;
+uniform vec4 uShadeParams1;
+uniform vec4 uShadeParams2;
+uniform vec4 uShadeObjColor;
 vec3 srgbToLinear(vec3 c) {
   c = clamp(c, 0.0, 1.0);
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));

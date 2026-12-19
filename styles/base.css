@@ -820,6 +820,10 @@ html[data-theme-preset='gta6'] .topbar {
   box-shadow: 0 2px 18px rgba(192, 38, 211, 0.14);
 }
 
+html[data-theme-preset='gta6'] .studio-subbar {
+  border-bottom-color: rgba(255, 77, 166, 0.16);
+}
+
 html[data-theme-preset='gta6'] .bottom-dock {
   border-color: rgba(255, 77, 166, 0.34);
   box-shadow: 0 12px 30px rgba(12, 8, 20, 0.65), 0 0 0 1px rgba(255, 158, 68, 0.14);
@@ -828,6 +832,10 @@ html[data-theme-preset='gta6'] .bottom-dock {
 html[data-theme-preset='christmas'] .topbar {
   border-bottom-color: rgba(239, 68, 68, 0.28);
   box-shadow: 0 2px 16px rgba(21, 128, 61, 0.16);
+}
+
+html[data-theme-preset='christmas'] .studio-subbar {
+  border-bottom-color: rgba(239, 68, 68, 0.16);
 }
 
 html[data-theme-preset='christmas'] .bottom-dock {
@@ -852,4 +860,11 @@ html[data-theme-preset='glassmorphism'] .render-progress {
 
 html[data-theme-preset='glassmorphism'] .topbar {
   border-bottom-color: rgba(164, 184, 236, 0.16);
+}
+
+html[data-theme-preset='glassmorphism'] .studio-subbar {
+  background: linear-gradient(155deg, rgba(22, 30, 56, 0.44), rgba(26, 22, 48, 0.36));
+  border-bottom-color: rgba(164, 184, 236, 0.11);
+  backdrop-filter: blur(16px) saturate(125%);
+  -webkit-backdrop-filter: blur(16px) saturate(125%);
 }

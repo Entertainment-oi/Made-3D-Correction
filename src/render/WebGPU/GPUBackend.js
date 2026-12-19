@@ -623,18 +623,21 @@ export class GPUBackend {
     res.writeMaterialUniforms(m, matSlot);
 
     const shMode = r._shadingMode || r.shadingMode || null;
+    const sh = r._activeShade || null;
     const isSubject = !mesh.isGizmo && !mesh.isTransformGizmo && !mesh.isGridHelper
       && !mesh.isSkeletonHelper && !mesh.isCameraHelper && !mesh.isParticleMesh
       && !(mesh.isHelper && mesh.isHelper()) && !mesh.isFloor && !m.isWeightHeatmap;
     const wireframeMode = shMode === 'wireframe' && isSubject;
     const solidMode = !wireframeMode && shMode === 'solid' && isSubject;
+    const keepMap = Boolean(sh && sh.keepMap && (wireframeMode || solidMode));
+    const allowSolidShadow = Boolean(sh && sh.solidShadow && solidMode);
 
     const baseDefs = m.getDefines();
     const isHeatmap = Boolean(m.isWeightHeatmap);
     const fog = !wireframeMode && !solidMode && !isHeatmap && r._fogOn && m.fog !== false;
     const neutral = !wireframeMode && !solidMode && !isHeatmap && Boolean(r.neutralLighting && m.lit);
     const noDetail = r._detailMapsOn === false || wireframeMode || solidMode || isHeatmap;
-    const shadow = !wireframeMode && !solidMode && !isHeatmap && !neutral && r._shadowOn && m.lit && m.receiveShadow !== false && mesh.receiveShadow !== false;
+    const shadow = !wireframeMode && (!solidMode || allowSolidShadow) && !isHeatmap && !neutral && r._shadowOn && m.lit && m.receiveShadow !== false && mesh.receiveShadow !== false;
     const defs = Object.assign({}, baseDefs);
     if (noDetail) {
       delete defs.USE_NORMALMAP;
@@ -649,8 +652,10 @@ export class GPUBackend {
       delete defs.USE_MRMAP_UV1;
     }
     if (wireframeMode || solidMode) {
-      delete defs.USE_MAP;
-      delete defs.USE_MAP_UV1;
+      if (!keepMap) {
+        delete defs.USE_MAP;
+        delete defs.USE_MAP_UV1;
+      }
       delete defs.USE_EMISSIVEMAP;
       delete defs.USE_EMISSIVEMAP_UV1;
       delete defs.USE_MATCAP;

@@ -1456,6 +1456,7 @@
    MODO IK 2D AISLADO + WIDGET FLECHAS 3D
    ============================================================ */
 .app-shell.is-ik-setup .topbar,
+.app-shell.is-ik-setup .studio-subbar,
 .app-shell.is-ik-setup #bottom-dock,
 .app-shell.is-ik-setup #undo-redo-bar,
 .app-shell.is-ik-setup #gizmo-xyz-panel,

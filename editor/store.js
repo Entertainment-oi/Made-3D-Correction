@@ -23,6 +23,7 @@ export const viewport = {
   dracoLoader: null,
   appMode: 'pose', // 'pose' (General + Línea de tiempo) | 'modelar' (Esculpido) | 'edicion' | 'pintar' | 'shaders' | 'esqueleto'
   shadingMode: 'rendered', // 'wireframe' | 'solid' | 'material' | 'rendered'
+  shadingOptions: null,
   gizmoXyzOpen: false,
   openPopover: null,
   scheduler: null,
