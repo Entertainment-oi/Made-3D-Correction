@@ -275,10 +275,18 @@ function encodeCanvasToBlob(canvas, mimeType, quality) {
  */
 export async function stampWatermarkOnImageBlob(blob, opts = {}) {
   if (!blob) return null;
+  const state = opts.state && typeof opts.state === 'object' ? opts.state : null;
+  if (state) state.applied = false;
   if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
     return blob;
   }
-  const decoded = await decodeBlobToImageSource(blob);
+  let decoded = null;
+  try {
+    decoded = await decodeBlobToImageSource(blob);
+  } catch (err) {
+    console.warn('[Made3D] No se pudo decodificar el render para la marca de agua:', err);
+    return blob;
+  }
   if (!decoded || !decoded.source) return blob;
   try {
     const w = Math.max(1, Math.round(decoded.width || Number(opts.width) || 1));
@@ -293,7 +301,10 @@ export async function stampWatermarkOnImageBlob(blob, opts = {}) {
     const ctx =
       canvas.getContext?.('2d', isJpeg ? { alpha: false } : undefined) ||
       canvas.getContext?.('2d');
-    if (!ctx || typeof ctx.drawImage !== 'function') return blob;
+    if (!ctx || typeof ctx.drawImage !== 'function') {
+      console.warn(`[Made3D] El navegador no permite un lienzo de ${w}×${h} para la marca de agua.`);
+      return blob;
+    }
 
     if (typeof ctx.setTransform === 'function') ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -312,7 +323,12 @@ export async function stampWatermarkOnImageBlob(blob, opts = {}) {
     drawMade3dWatermark(ctx, w, h, { opacity: opts.opacity, text: opts.text });
 
     const outBlob = await encodeCanvasToBlob(canvas, mimeType, quality);
-    return outBlob || blob;
+    if (!outBlob) {
+      console.warn('[Made3D] No se pudo re-codificar la imagen con la marca de agua.');
+      return blob;
+    }
+    if (state) state.applied = true;
+    return outBlob;
   } finally {
     decoded.cleanup?.();
   }

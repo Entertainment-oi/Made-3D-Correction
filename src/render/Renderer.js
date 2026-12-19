@@ -2199,7 +2199,9 @@ export class Renderer {
     const rh = Math.round(Number(height) || 1080);
     const isHiRes = rw >= 2560 || rh >= 1440;
     const isUltraRes = rw > 4096 || rh > 4096;
-    const watermarkState = { applied: false };
+    const watermarkState = opts._watermarkState && typeof opts._watermarkState === 'object'
+      ? opts._watermarkState
+      : { applied: false };
     const capOpts = {
       ...opts,
       _watermarkState: watermarkState,

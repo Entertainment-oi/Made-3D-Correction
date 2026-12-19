@@ -424,13 +424,14 @@ test('drawMade3dWatermark falls back to manual rounded rect when ctx.roundRect t
   assert.equal(ctx.drawnChars.map((c) => c.ch).join(''), MADE3D_WATERMARK_TEXT);
 });
 
-test('cameraView stamps watermark post-render onto the exported blob with _deferWatermarkToCaller', () => {
+test('cameraView stamps watermark on the render canvas and falls back to stamping the exported blob', () => {
   const cameraView = fs.readFileSync(path.join(ROOT_DIR, 'editor/cameraView.js'), 'utf8');
   const sw = fs.readFileSync(path.join(ROOT_DIR, 'sw.js'), 'utf8');
   assert.match(cameraView, /stampWatermarkOnImageBlob/);
-  assert.match(cameraView, /_deferWatermarkToCaller:\s*true/);
+  assert.match(cameraView, /_watermarkState:\s*watermarkState/);
+  assert.doesNotMatch(cameraView, /closeRenderPreview\(\{ afterDownload: true \}\)/);
   assert.match(cameraView, /if \(stamped\) blob = stamped;/);
-  assert.match(sw, /made3d-studio-static-v68/);
+  assert.match(sw, /made3d-studio-static-v69/);
 });
 
 

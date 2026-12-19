@@ -233,7 +233,7 @@ function bindRenderPreviewModalDom() {
       if (res.savedToFolder) {
         const target = res.folderName ? `${res.folderName}/${res.path}` : res.path;
         setStatus(`Guardado en carpeta: ${target}`);
-        closeRenderPreview({ afterDownload: true });
+        void recoverFullscreenAfterDownload({ force: true });
       } else if (res.folderAttempted) {
         const reason = res.folderReason === 'permission-denied'
           ? 'sin permiso de escritura en la carpeta'
@@ -242,14 +242,12 @@ function bindRenderPreviewModalDom() {
             : (res.folderError || 'no se pudo escribir en la carpeta');
         if (res.downloaded) {
           setStatus(`No se guardó en carpeta (${reason}). Se descargó por el navegador.`, true);
-          closeRenderPreview({ afterDownload: true });
           void recoverFullscreenAfterDownload({ force: true });
         } else {
           setStatus(`No se pudo guardar en carpeta (${reason}).`, true);
         }
       } else if (res.downloaded) {
         setStatus(`Descargado: ${filename}`);
-        closeRenderPreview({ afterDownload: true });
         void recoverFullscreenAfterDownload({ force: true });
       } else {
         setStatus(`No se pudo descargar: ${filename}`, true);
@@ -843,12 +841,14 @@ export async function renderCameraSnapshot(cam) {
     const isUltraRes = w > 4096 || h > 4096;
     let outW = w;
     let outH = h;
+    const wantWatermark = prefs.cameraWatermark !== false;
+    const watermarkState = { applied: false };
     const rawBlob = await viewport.renderer.captureBlob(viewport.scene, cam, w, h, {
       mimeType: mime,
       quality: 0.94,
       includeGrid,
-      watermark: prefs.cameraWatermark !== false,
-      _deferWatermarkToCaller: true,
+      watermark: wantWatermark,
+      _watermarkState: watermarkState,
       neutralLighting: false,
       detailMapsEnabled: true,
       shadingMode: 'rendered',
@@ -891,7 +891,8 @@ export async function renderCameraSnapshot(cam) {
     });
     if (!rawBlob) throw new Error('No se pudo generar la imagen.');
     let blob = rawBlob;
-    if (prefs.cameraWatermark !== false) {
+    if (wantWatermark && !watermarkState.applied) {
+      // Respaldo: el render no pudo estampar la marca en el lienzo; se pone sobre la imagen final.
       updateImageRenderProgressUI({
         visible: true,
         pct: 100,
@@ -903,8 +904,12 @@ export async function renderCameraSnapshot(cam) {
         quality: 0.94,
         width: outW,
         height: outH,
+        state: watermarkState,
       });
       if (stamped) blob = stamped;
+      if (!watermarkState.applied) {
+        setStatus('No se pudo poner la marca de agua en este render (la imagen es muy grande para este dispositivo).', true);
+      }
     }
     const safeName = (cam.name || 'render_made3d').replace(/[^\w\-]+/g, '_');
     const filename = `${safeName}_${outW}x${outH}.${ext}`;
