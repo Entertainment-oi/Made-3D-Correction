@@ -10,13 +10,15 @@ import {
   Mat4,
   Raycaster,
   Object3D,
+  Camera,
 } from '../made3d.module.js';
 import { InstancedMesh } from '../src/objects/InstancedMesh.js';
 import { Bone, Skeleton, SkinnedMesh } from '../src/modules/rigging.js';
 import { GLTFLoader, OBJLoader, FBXLoader } from '../src/modules/loaders.js';
 import { GLTFExporter, OBJExporter } from '../src/modules/exporters.js';
 import { resolveEffectiveSide } from '../src/render/rendererHelpers.js';
-import { updateDrag } from '../src/gizmo/GizmoTransform.js';
+import { beginDrag, updateDrag } from '../src/gizmo/GizmoTransform.js';
+import { GizmoRenderer2D } from '../src/gizmo/GizmoRenderer2D.js';
 
 function makeShiftedBoxData(cx, cy, cz, sx = 1, sy = 1, sz = 1, flipWinding = false, flipNormals = false) {
   const b = new BoxGeometry(sx, sy, sz);
@@ -321,4 +323,103 @@ test('GLTFExporter y GLTFLoader preservan escala negativa (-1, 1, 1) en GLB bina
   const hits = rc.intersectObject(importedMesh, false);
   assert.ok(hits.length > 0, 'la malla GLB con nodo a escala -1 debe intersectarse desde afuera');
   assert.ok(hits[0].normal.z > 0.9);
+});
+
+test('GizmoTransform rota en la dirección arrastrada bajo escala negativa del padre o del propio objeto', () => {
+  const W = 800;
+  const H = 600;
+  const cam = new Camera(50, W / H, 0.1, 100);
+  cam.position.set(0, 0, 6);
+  cam.lookAt(0, 0, 0);
+  cam.updateWorldMatrix(true, false);
+  cam.updateViewMatrix();
+  const r2d = new GizmoRenderer2D();
+  const rc = new Raycaster();
+
+  const cases = [
+    ['parent(-1,1,1)', [-1, 1, 1], [1, 1, 1], [0, 0, 0], 'local'],
+    ['parent(-1,1,1)', [-1, 1, 1], [1, 1, 1], [0, 0, 0], 'world'],
+    ['parent(1,-1,1)', [1, -1, 1], [1, 1, 1], [0, 0, 0], 'local'],
+    ['parent(1,-1,1)', [1, -1, 1], [1, 1, 1], [0, 0, 0], 'world'],
+    ['parent(1,1,-1)', [1, 1, -1], [1, 1, 1], [0, 0, 0], 'local'],
+    ['parent(1,1,-1)', [1, 1, -1], [1, 1, 1], [0, 0, 0], 'world'],
+    ['parent(-1,1,1)+rot', [-1, 1, 1], [1, 1, 1], [30, -120, 0], 'local'],
+    ['parent(-1,1,1)+rot', [-1, 1, 1], [1, 1, 1], [30, -120, 0], 'world'],
+    ['parent(-1,-1,-1)', [-1, -1, -1], [1, 1, 1], [0, 0, 0], 'local'],
+    ['obj(-1,1,1)', [1, 1, 1], [-1, 1, 1], [0, 0, 0], 'local'],
+    ['obj(1,-1,1)', [1, 1, 1], [1, -1, 1], [0, 0, 0], 'local'],
+    ['obj(1,1,-1)', [1, 1, 1], [1, 1, -1], [0, 0, 0], 'local'],
+    ['both(-1,1,1)+(1,1,-1)', [-1, 1, 1], [1, 1, -1], [20, -45, 10], 'local'],
+    ['both(-1,1,1)+(1,1,-1)', [-1, 1, 1], [1, 1, -1], [20, -45, 10], 'world'],
+  ];
+
+  for (const [label, parentScale, objScale, parentRotDeg, space] of cases) {
+    const parent = new Object3D();
+    parent.scale.set(...parentScale);
+    parent.rotation.set(
+      (parentRotDeg[0] * Math.PI) / 180,
+      (parentRotDeg[1] * Math.PI) / 180,
+      (parentRotDeg[2] * Math.PI) / 180
+    );
+    const obj = new Object3D();
+    obj.scale.set(...objScale);
+    parent.add(obj);
+    parent.updateWorldMatrix(true, true);
+
+    const g = {
+      objects: [obj],
+      camera: cam,
+      W,
+      H,
+      size: 0.25,
+      _space: space,
+      _mode: 'rotate',
+      editPivot: false,
+      show: { X: true, Y: true, Z: true },
+      look: { ringR: 0.85, viewR: 1.0 },
+      _snap: () => 0,
+      _local: (o) => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() }),
+      _sceneRoot: () => parent,
+    };
+
+    for (const axis of ['x', 'y', 'z']) {
+      obj.quaternion.identity();
+      parent.updateWorldMatrix(true, true);
+      const F = r2d.computeFrame(g);
+      const aVec = F.ax[axis];
+      const front = F.back.clone().addScaledVector(aVec, -F.back.dot(aVec));
+      if (front.lengthSq() < 1e-4) continue;
+      front.normalize();
+      const ringPt = F.P.clone().addScaledVector(front, F.L * 0.85);
+      const tang = new Vec3().crossVectors(aVec, front).normalize();
+      const p0 = r2d.project(cam, ringPt, W, H);
+      const p1 = r2d.project(cam, ringPt.clone().addScaledVector(tang, 0.08), W, H);
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const dlen = Math.hypot(dx, dy);
+      if (dlen < 1) continue;
+      const mx = (dx / dlen) * 15;
+      const my = (dy / dlen) * 15;
+
+      const invBefore = new Mat4().copyInverse(obj.matrixWorld);
+      const localSample = ringPt.clone().applyMatrix4(invBefore);
+      rc.setFromCamera({ x: (p0.x / W) * 2 - 1, y: -(p0.y / H) * 2 + 1 }, cam);
+      const ray0 = { origin: rc.ray.origin.clone(), direction: rc.ray.direction.clone() };
+      const d = beginDrag(g, axis, F, ray0, p0.x, p0.y, { clientX: p0.x, clientY: p0.y, pointerId: 1 });
+      assert.ok(d, `beginDrag debe iniciar para ${label} ${space} ${axis}`);
+
+      rc.setFromCamera({ x: ((p0.x + mx) / W) * 2 - 1, y: -((p0.y + my) / H) * 2 + 1 }, cam);
+      const ray1 = { origin: rc.ray.origin.clone(), direction: rc.ray.direction.clone() };
+      assert.equal(updateDrag(g, d, ray1, p0.x + mx, p0.y + my), true);
+      parent.updateWorldMatrix(true, true);
+
+      const afterWorld = localSample.clone().applyMatrix4(obj.matrixWorld);
+      const afterScr = r2d.project(cam, afterWorld, W, H);
+      const follow = (afterScr.x - p0.x) * (mx / 15) + (afterScr.y - p0.y) * (my / 15);
+      assert.ok(
+        follow > 0,
+        `${label} (${space}) eje ${axis} debe seguir el arrastre (follow=${follow.toFixed(2)})`
+      );
+    }
+  }
 });

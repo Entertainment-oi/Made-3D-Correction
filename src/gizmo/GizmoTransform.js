@@ -39,6 +39,8 @@ const _swPos = new Vector3();
 const _swQuat = new Quaternion();
 const _swScale = new Vector3();
 const _swLocal = new Vector3();
+const _swInvQuat = new Quaternion();
+const _swDelta = new Quaternion();
 
 function hasInvertibleMatrix3(m) {
   const e = m.elements;
@@ -119,8 +121,27 @@ export function setWorldTransform(o, worldPivotPos, worldQuat) {
   }
   if (worldQuat) {
     pa.matrixWorld.decompose(_swPos, _swQuat, _swScale);
-    o.quaternion.copy(_swQuat.invert().multiply(worldQuat));
+    _swQuat.invert().multiply(worldQuat);
+    // Si el padre tiene determinante negativo, F = diag(-1, 1, 1) conjuga la rotación: (x, -y, -z, w).
+    if (_swScale.x < 0) _swQuat.set(_swQuat.x, -_swQuat.y, -_swQuat.z, _swQuat.w);
+    o.quaternion.copy(_swQuat);
   }
+}
+
+function applyWorldDeltaQuat(o, localQuat0, dq) {
+  const pa = o.parent;
+  if (!pa) {
+    _swDelta.copy(dq).multiply(localQuat0).normalize();
+    o.quaternion.copy(_swDelta);
+    return;
+  }
+  pa.updateWorldMatrix(true, false);
+  pa.matrixWorld.decompose(_swPos, _swQuat, _swScale);
+  _swInvQuat.copy(_swQuat).invert();
+  _swDelta.copy(_swInvQuat).multiply(dq).multiply(_swQuat);
+  if (_swScale.x < 0) _swDelta.set(_swDelta.x, -_swDelta.y, -_swDelta.z, _swDelta.w);
+  _swDelta.multiply(localQuat0).normalize();
+  o.quaternion.copy(_swDelta);
 }
 
 export function initRotateDrag(d, axis, F, ray, ringRadius = 1) {
@@ -487,8 +508,7 @@ export function updateDrag(gizmo, d, ray, x, y) {
     dir.multiplyScalar(1 / len);
     const dq = quatFromUnitVectors(d.dir0, dir, _tmpQuat2);
     const s = st[0];
-    const worldQuat = _tmpQuat.copy(s.q).premultiply(dq);
-    setWorldTransform(s.o, null, worldQuat);
+    applyWorldDeltaQuat(s.o, s.l.q, dq);
     s.o.updateMatrixWorld(true, true);
     const deg = (2 * Math.acos(Math.min(1, Math.abs(dq.w))) * 180) / Math.PI;
     text = `${deg.toFixed(1)}°`;
@@ -503,8 +523,8 @@ export function updateDrag(gizmo, d, ray, x, y) {
       const spS = d.ikChestCouple.spineState;
       const chS = d.ikChestCouple.chestState;
       const dqSpine = new Quaternion().setFromAxisAngle(d.A, a * 0.36);
-      const spWorldQuat = _tmpQuat.copy(spS.q).premultiply(dqSpine);
-      setWorldTransform(spS.o, spS.p, spWorldQuat);
+      setWorldTransform(spS.o, spS.p, null);
+      applyWorldDeltaQuat(spS.o, spS.l.q, dqSpine);
       spS.o.updateMatrixWorld(true, true);
       const chWorldQuat = _tmpQuat.copy(chS.q).premultiply(dq);
       setWorldTransform(chS.o, null, chWorldQuat);
@@ -512,8 +532,8 @@ export function updateDrag(gizmo, d, ray, x, y) {
     } else if (d.ikBodyCtx && d.ikBodyCtx.type === 'pelvis') {
       const ps = st[0];
       const worldPos = _tmpTarget.copy(ps.p).sub(d.P0).applyQuaternion(dq).add(d.P0);
-      const worldQuat = _tmpQuat.copy(ps.q).premultiply(dq);
-      setWorldTransform(ps.o, worldPos, worldQuat);
+      setWorldTransform(ps.o, worldPos, null);
+      applyWorldDeltaQuat(ps.o, ps.l.q, dq);
       ps.o.updateMatrixWorld(true, true);
       const anchored = d.ikAnchoredLegs || [];
       for (let i = 0; i < anchored.length; i++) {
@@ -531,8 +551,8 @@ export function updateDrag(gizmo, d, ray, x, y) {
       for (let i = 0; i < st.length; i++) {
         const s = st[i];
         const worldPos = _tmpTarget.copy(s.p).sub(d.P0).applyQuaternion(dq).add(d.P0);
-        const worldQuat = _tmpQuat.copy(s.q).premultiply(dq);
-        setWorldTransform(s.o, worldPos, worldQuat);
+        setWorldTransform(s.o, worldPos, null);
+        applyWorldDeltaQuat(s.o, s.l.q, dq);
       }
     }
     text = `${((a * 180) / Math.PI).toFixed(1)}°`;
