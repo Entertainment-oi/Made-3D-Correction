@@ -846,7 +846,7 @@ export async function renderCameraSnapshot(cam) {
       mimeType: mime,
       quality: 0.94,
       includeGrid,
-      watermark: Boolean(prefs.cameraWatermark),
+      watermark: prefs.cameraWatermark !== false,
       neutralLighting: false,
       detailMapsEnabled: true,
       shadingMode: 'rendered',
@@ -1079,7 +1079,7 @@ async function runFixedVideoLoop(rec, duration) {
       isCancelled: () => recorder.instance !== rec || recorder.stopping,
       onStep: (fixedDt, simElapsed) => {
         rec.includeGrid = Boolean(getCameraMeta(recorder.camera).includeGrid);
-        rec.watermark = Boolean(readStudioPreferences().cameraWatermark);
+        rec.watermark = readStudioPreferences().cameraWatermark !== false;
         recorder.recordElapsed += fixedDt;
         if (hasAnimPlayback) {
           stepCameraTimelinePlayback(fixedDt);
@@ -1140,7 +1140,7 @@ export async function startCameraVideo(cam) {
       format,
       mode: requestedMode,
       includeGrid,
-      watermark: Boolean(prefs.cameraWatermark),
+      watermark: prefs.cameraWatermark !== false,
       neutralLighting: false,
       detailMapsEnabled: true,
       shadingMode: 'rendered',

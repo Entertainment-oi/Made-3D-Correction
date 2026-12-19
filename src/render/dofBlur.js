@@ -1,5 +1,6 @@
 // Desenfoque de cámara: promedia varias tomas desde una apertura, sin tocar los shaders.
 import { Quat } from '../math/Quat.js';
+import { drawMade3dWatermark } from './watermark.js';
 
 const SAMPLES = 24;
 
@@ -18,7 +19,7 @@ function autoFocus(scene, cam) {
 
 export function renderWithDof(renderer, scene, camera, width, height, opts) {
   const dof = camera.userData.dof;
-  const { onFrameReady, ...inner } = opts;
+  const { onFrameReady, watermark, _watermarkState, ...inner } = opts;
   const out = document.createElement('canvas');
   out.width = width;
   out.height = height;
@@ -49,6 +50,10 @@ export function renderWithDof(renderer, scene, camera, width, height, opts) {
     camera.position.copy(p);
     camera.quaternion.copy(q);
     camera.updateMatrixWorld();
+  }
+  if (watermark === true && opts.skipTargetCopy !== true) {
+    drawMade3dWatermark(ctx, width, height);
+    if (_watermarkState) _watermarkState.applied = true;
   }
   onFrameReady?.(out, width, height);
   return out;

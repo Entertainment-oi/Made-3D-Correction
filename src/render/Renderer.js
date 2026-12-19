@@ -1837,14 +1837,19 @@ export class Renderer {
   }
 
   _applyCaptureWatermark(canvas, w, h, opts) {
-    if (!opts || opts.watermark !== true || opts._isTile || !canvas) return;
+    if (!opts || opts.watermark !== true || opts._isTile || !canvas) return false;
+    if (opts._watermarkState?.applied) return true;
+    const cw = canvas.width > 0 ? canvas.width : w;
+    const ch = canvas.height > 0 ? canvas.height : h;
     const ctx2d = canvas._m3dCtx2d || (canvas._m3dCtx2d = (
       canvas.getContext?.('2d', opts.opaque ? { alpha: false } : undefined) ||
       canvas.getContext?.('2d')
     ));
-    if (ctx2d) {
-      drawMade3dWatermark(ctx2d, w, h);
+    if (ctx2d && drawMade3dWatermark(ctx2d, cw, ch)) {
+      if (opts._watermarkState) opts._watermarkState.applied = true;
+      return true;
     }
+    return false;
   }
 
   _completeSingleCapture(ctx) {
@@ -2170,8 +2175,10 @@ export class Renderer {
     const rh = Math.round(Number(height) || 1080);
     const isHiRes = rw >= 2560 || rh >= 1440;
     const isUltraRes = rw > 4096 || rh > 4096;
+    const watermarkState = { applied: false };
     const capOpts = {
       ...opts,
+      _watermarkState: watermarkState,
       detailMapsEnabled: opts.detailMapsEnabled !== undefined ? opts.detailMapsEnabled : true,
       shadowScale: opts.shadowScale !== undefined ? opts.shadowScale : Math.max(this.shadowScale || 1, isUltraRes ? 4 : isHiRes ? 2 : 1.5),
       supersample: opts.supersample !== undefined ? opts.supersample : (isHiRes ? 8 : 4),
@@ -2179,6 +2186,9 @@ export class Renderer {
     };
     const cv = await this.renderToCanvasAsync(scene, camera, width, height, capOpts);
     if (!cv) return null;
+    if (capOpts.watermark === true && !watermarkState.applied) {
+      this._applyCaptureWatermark(cv, cv.width || rw, cv.height || rh, capOpts);
+    }
     if (typeof capOpts.onStepProgress === 'function') {
       capOpts.onStepProgress({ fraction: 1, mode: 'encode' });
     }

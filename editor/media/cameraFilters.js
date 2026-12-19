@@ -1,5 +1,6 @@
 import { Renderer } from '../../src/render/Renderer.js';
 import { renderWithDof } from '../../src/render/dofBlur.js';
+import { drawMade3dWatermark } from '../../src/render/watermark.js';
 import { viewport, cameraView, timeline, animState, setTimelineTab } from '../store.js';
 import { getEffectiveClipContext } from '../animation/constants.js';
 import { timeToX, drawTimelineCanvas, getVideoTimelineLayout } from '../animation/timelineCanvas.js';
@@ -40,7 +41,7 @@ function renderFiltered(scene, camera, width = 1920, height = 1080, opts = {}) {
   camera.userData._fxBusy = true;
   try {
     if (!list.length) return this.renderToCanvas(scene, camera, width, height, opts);
-    const { onFrameReady, ...inner } = opts;
+    const { onFrameReady, watermark, _watermarkState, ...inner } = opts;
     const focus = list.find(([type]) => type === 'focus');
     if (focus) camera.userData.dof = { auto: true, strength: 0.6 * focus[1] };
     const frame = focus
@@ -55,6 +56,21 @@ function renderFiltered(scene, camera, width = 1920, height = 1080, opts = {}) {
     ctx.drawImage(frame, 0, 0, width, height);
     ctx.filter = 'none';
     for (const [type, k] of list) if (type === 'vignette' || type === 'black') shade(ctx, width, height, type, k);
+    if (watermark === true && opts.skipTargetCopy !== true) {
+      drawMade3dWatermark(ctx, width, height);
+      if (_watermarkState) _watermarkState.applied = true;
+    }
+    if (opts.targetCanvas && opts.targetCanvas !== out && opts.skipTargetCopy !== true) {
+      if (opts.targetCanvas.width !== width) opts.targetCanvas.width = width;
+      if (opts.targetCanvas.height !== height) opts.targetCanvas.height = height;
+      const tCtx = opts.targetCanvas._m3dCtx2d || (opts.targetCanvas._m3dCtx2d = opts.targetCanvas.getContext('2d'));
+      if (tCtx) {
+        if (typeof tCtx.setTransform === 'function') tCtx.setTransform(1, 0, 0, 1, 0, 0);
+        tCtx.drawImage(out, 0, 0, width, height);
+      }
+      onFrameReady?.(opts.targetCanvas, width, height);
+      return opts.targetCanvas;
+    }
     onFrameReady?.(out, width, height);
     return out;
   } finally {

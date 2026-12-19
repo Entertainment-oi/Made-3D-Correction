@@ -161,17 +161,97 @@ test('studio.html places Marca de agua toggle active by default directly below r
   assert.match(html, /Marca de agua/);
 });
 
-test('Renderer, VideoRecorder, and cameraView wire watermark into image and video export', () => {
+test('Renderer, VideoRecorder, cameraFilters, dofBlur, and cameraView wire watermark into image and video export', () => {
   const renderer = fs.readFileSync(path.join(ROOT_DIR, 'src/render/Renderer.js'), 'utf8');
   const recorder = fs.readFileSync(path.join(ROOT_DIR, 'src/render/VideoRecorder.js'), 'utf8');
+  const cameraFilters = fs.readFileSync(path.join(ROOT_DIR, 'editor/media/cameraFilters.js'), 'utf8');
+  const dofBlur = fs.readFileSync(path.join(ROOT_DIR, 'src/render/dofBlur.js'), 'utf8');
   const cameraView = fs.readFileSync(path.join(ROOT_DIR, 'editor/cameraView.js'), 'utf8');
   const sw = fs.readFileSync(path.join(ROOT_DIR, 'sw.js'), 'utf8');
 
   assert.match(renderer, /drawMade3dWatermark/);
   assert.match(renderer, /_applyCaptureWatermark/);
+  assert.match(renderer, /_watermarkState/);
   assert.match(recorder, /this\.watermark = opts\.watermark === true/);
   assert.match(recorder, /drawMade3dWatermark/);
-  assert.match(cameraView, /watermark:\s*Boolean\(prefs\.cameraWatermark\)/);
-  assert.match(cameraView, /rec\.watermark = Boolean\(readStudioPreferences\(\)\.cameraWatermark\)/);
+  assert.match(cameraFilters, /drawMade3dWatermark/);
+  assert.match(dofBlur, /drawMade3dWatermark/);
+  assert.match(cameraView, /watermark:\s*prefs\.cameraWatermark\s*!==\s*false/);
+  assert.match(cameraView, /rec\.watermark\s*=\s*readStudioPreferences\(\)\.cameraWatermark\s*!==\s*false/);
   assert.ok(sw.includes("'./src/render/watermark.js'"));
+});
+
+test('drawMade3dWatermark resets dirty transform, composite op, and filter before drawing', () => {
+  const base = createMockCtx();
+  let resetArgs = null;
+  base.globalCompositeOperation = 'multiply';
+  base.filter = 'blur(8px)';
+  base.setTransform = (...args) => { resetArgs = args; };
+
+  assert.equal(drawMade3dWatermark(base, 1280, 720), true);
+  assert.deepEqual(resetArgs, [1, 0, 0, 1, 0, 0]);
+  assert.ok(base.drawnChars.length === MADE3D_WATERMARK_TEXT.length);
+  assert.equal(base.globalAlpha, 1);
+});
+
+test('Renderer.captureBlob guarantees watermark is applied exactly once before encoding', async () => {
+  const { Renderer } = await import('../src/render/Renderer.js');
+  const ctx = createMockCtx();
+  let capturedBlob = null;
+  const fakeCanvas = {
+    width: 1280,
+    height: 720,
+    getContext: () => ctx,
+    toBlob(cb, mime) {
+      capturedBlob = { size: 123, type: mime };
+      cb(capturedBlob);
+    },
+  };
+  const fakeRenderer = Object.create(Renderer.prototype);
+  fakeRenderer.shadowScale = 1;
+  fakeRenderer.renderToCanvasAsync = async () => fakeCanvas;
+
+  const blob = await fakeRenderer.captureBlob({}, {}, 1280, 720, { watermark: true, mimeType: 'image/png' });
+  assert.equal(blob, capturedBlob);
+  assert.equal(ctx.drawnChars.map((c) => c.ch).join(''), MADE3D_WATERMARK_TEXT);
+  assert.equal(ctx.fills.length, 1);
+});
+
+test('Renderer.captureBlob does not double-draw watermark when renderToCanvasAsync already applied it', async () => {
+  const { Renderer } = await import('../src/render/Renderer.js');
+  const ctx = createMockCtx();
+  const fakeCanvas = {
+    width: 1280,
+    height: 720,
+    getContext: () => ctx,
+    toBlob(cb) { cb({ size: 100 }); },
+  };
+  const fakeRenderer = Object.create(Renderer.prototype);
+  fakeRenderer.shadowScale = 1;
+  fakeRenderer.renderToCanvasAsync = async (_s, _c, w, h, opts) => {
+    fakeRenderer._applyCaptureWatermark(fakeCanvas, w, h, opts);
+    return fakeCanvas;
+  };
+
+  await fakeRenderer.captureBlob({}, {}, 1280, 720, { watermark: true });
+  assert.equal(ctx.fills.length, 1);
+  assert.equal(ctx.drawnChars.length, MADE3D_WATERMARK_TEXT.length);
+});
+
+test('Renderer.captureBlob skips watermark when opts.watermark is false', async () => {
+  const { Renderer } = await import('../src/render/Renderer.js');
+  const ctx = createMockCtx();
+  const fakeCanvas = {
+    width: 1280,
+    height: 720,
+    getContext: () => ctx,
+    toBlob(cb) { cb({ size: 100 }); },
+  };
+  const fakeRenderer = Object.create(Renderer.prototype);
+  fakeRenderer.shadowScale = 1;
+  fakeRenderer.renderToCanvasAsync = async () => fakeCanvas;
+
+  await fakeRenderer.captureBlob({}, {}, 1280, 720, { watermark: false });
+  assert.equal(ctx.fills.length, 0);
+  assert.equal(ctx.drawnChars.length, 0);
 });

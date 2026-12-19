@@ -165,9 +165,11 @@ export class VideoRecorder extends EventEmitter {
     if (!this._encoder || this._encoder.state === 'closed') return false;
     const frameDurUs = frameDurUsOverride > 0 ? frameDurUsOverride : Math.max(1, Math.round(1_000_000 / this.fps));
     let vf = null;
+    const captureCanvas = this.renderer?.backend?.getCaptureCanvas?.();
     const fromBackendCopy =
       Boolean(this.canvas && this._ctx2d && this.renderer && this.renderer.backend) &&
-      (srcCanvas === this.renderer.domElement || Boolean(this.renderer.isWebGPU));
+      (srcCanvas === this.renderer.domElement ||
+        (Boolean(this.renderer.isWebGPU) && (!srcCanvas || srcCanvas === captureCanvas)));
 
     if (this.watermark && this.canvas) {
       const targetCv = this._nextCapCanvas();
@@ -179,12 +181,13 @@ export class VideoRecorder extends EventEmitter {
       if (fromBackendCopy && this.renderer?.backend?.copyCanvasTo2D) {
         this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
       } else if (tCtx && srcCanvas && srcCanvas !== targetCv && typeof tCtx.drawImage === 'function') {
+        if (typeof tCtx.setTransform === 'function') tCtx.setTransform(1, 0, 0, 1, 0, 0);
         tCtx.drawImage(srcCanvas, 0, 0, this.width, this.height);
       } else if (this.renderer?.backend?.copyCanvasTo2D) {
         this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
       }
       if (tCtx) {
-        drawMade3dWatermark(tCtx, this.width, this.height);
+        drawMade3dWatermark(tCtx, targetCv.width || this.width, targetCv.height || this.height);
       }
       vf = new VideoFrame(targetCv, { timestamp: tsUs, duration: frameDurUs });
     } else if (fromBackendCopy) {

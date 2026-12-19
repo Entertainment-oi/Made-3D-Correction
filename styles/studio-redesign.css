@@ -1697,7 +1697,7 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   display: inline-flex;
   align-items: center;
   gap: clamp(4px, 0.8vw, 8px);
-  opacity: 0.52;
+  opacity: 0.62;
   pointer-events: none;
   user-select: none;
 }

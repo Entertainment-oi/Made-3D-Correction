@@ -68,7 +68,7 @@ export function drawMade3dWatermark(ctx, width, height, opts = {}) {
   if (!ctx || width <= 0 || height <= 0) return false;
   const opacity = Number.isFinite(opts.opacity)
     ? Math.max(0.05, Math.min(1, opts.opacity))
-    : 0.52;
+    : 0.62;
   const text = typeof opts.text === 'string' && opts.text.trim()
     ? opts.text
     : MADE3D_WATERMARK_TEXT;
@@ -78,6 +78,11 @@ export function drawMade3dWatermark(ctx, width, height, opts = {}) {
 
   ctx.save();
   try {
+    if (typeof ctx.setTransform === 'function') {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    if ('filter' in ctx) ctx.filter = 'none';
     ctx.globalAlpha = opacity;
     ctx.font = font;
     ctx.textBaseline = 'middle';
