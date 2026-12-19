@@ -304,7 +304,7 @@ test('Studio modules, app bootstrap, and sw.js wire persistent preferences and d
   assert.match(lightCameraCode, /history\._hooks\.onProjectDirty\?\.\(\)/);
 
   const projectCtrlCode = fs.readFileSync(path.join(ROOT_DIR, 'editor/projectController.js'), 'utf8');
-  assert.match(projectCtrlCode, /history\.setHooks\(\{\s*onProjectDirty:\s*markProjectDirty\s*\}\)/);
+  assert.match(projectCtrlCode, /history\.setHooks\(\{[\s\S]*?onProjectDirty:\s*markProjectDirty[\s\S]*?\}\)/);
 
   const appCode = fs.readFileSync(path.join(ROOT_DIR, 'pages/app.js'), 'utf8');
   assert.match(appCode, /STUDIO_PREFERENCES_STORAGE_KEY/);

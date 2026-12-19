@@ -51,7 +51,7 @@ export function renderWithDof(renderer, scene, camera, width, height, opts) {
     camera.quaternion.copy(q);
     camera.updateMatrixWorld();
   }
-  if (watermark === true && opts.skipTargetCopy !== true) {
+  if (watermark === true && opts._deferWatermarkToCaller !== true && opts.skipTargetCopy !== true) {
     drawMade3dWatermark(ctx, width, height);
     if (_watermarkState) _watermarkState.applied = true;
   }

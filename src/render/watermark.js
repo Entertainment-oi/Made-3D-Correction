@@ -25,8 +25,12 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
   const radius = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
   if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, w, h, radius);
-    return;
+    try {
+      ctx.roundRect(x, y, w, h, radius);
+      return;
+    } catch (_) {
+      ctx.beginPath();
+    }
   }
   ctx.moveTo(x + radius, y);
   ctx.lineTo(x + w - radius, y);
@@ -218,5 +222,98 @@ export function drawMade3dWatermark(ctx, width, height, opts = {}) {
     return true;
   } finally {
     ctx.restore();
+  }
+}
+
+async function decodeBlobToImageSource(blob) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      return { source: bitmap, width: bitmap.width, height: bitmap.height, cleanup: () => bitmap.close?.() };
+    } catch (_) {
+      /* fallback to HTMLImageElement */
+    }
+  }
+  if (typeof Image === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('No se pudo decodificar la imagen renderizada.'));
+        el.src = url;
+      });
+      return {
+        source: img,
+        width: img.naturalWidth || img.width,
+        height: img.naturalHeight || img.height,
+        cleanup: () => URL.revokeObjectURL(url),
+      };
+    } catch (err) {
+      URL.revokeObjectURL(url);
+      throw err;
+    }
+  }
+  return null;
+}
+
+function encodeCanvasToBlob(canvas, mimeType, quality) {
+  if (typeof canvas.toBlob === 'function') {
+    return new Promise((resolve) => {
+      canvas.toBlob((outBlob) => resolve(outBlob || null), mimeType, quality);
+    });
+  }
+  if (typeof canvas.convertToBlob === 'function') {
+    return canvas.convertToBlob({ type: mimeType, quality });
+  }
+  return Promise.resolve(null);
+}
+
+/**
+ * Decodifica una imagen ya renderizada (Blob), la dibuja en un lienzo 2D limpio,
+ * estampa la marca de agua de Made 3D encima y devuelve el Blob final exportable.
+ */
+export async function stampWatermarkOnImageBlob(blob, opts = {}) {
+  if (!blob) return null;
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return blob;
+  }
+  const decoded = await decodeBlobToImageSource(blob);
+  if (!decoded || !decoded.source) return blob;
+  try {
+    const w = Math.max(1, Math.round(decoded.width || Number(opts.width) || 1));
+    const h = Math.max(1, Math.round(decoded.height || Number(opts.height) || 1));
+    const mimeType = opts.mimeType || blob.type || 'image/png';
+    const quality = opts.quality ?? 0.94;
+    const isJpeg = mimeType === 'image/jpeg';
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx =
+      canvas.getContext?.('2d', isJpeg ? { alpha: false } : undefined) ||
+      canvas.getContext?.('2d');
+    if (!ctx || typeof ctx.drawImage !== 'function') return blob;
+
+    if (typeof ctx.setTransform === 'function') ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    if ('filter' in ctx) ctx.filter = 'none';
+    if ('imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = true;
+
+    if (isJpeg) {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect?.(0, 0, w, h);
+    } else if (typeof ctx.clearRect === 'function') {
+      ctx.clearRect(0, 0, w, h);
+    }
+
+    ctx.drawImage(decoded.source, 0, 0, w, h);
+    drawMade3dWatermark(ctx, w, h, { opacity: opts.opacity, text: opts.text });
+
+    const outBlob = await encodeCanvasToBlob(canvas, mimeType, quality);
+    return outBlob || blob;
+  } finally {
+    decoded.cleanup?.();
   }
 }

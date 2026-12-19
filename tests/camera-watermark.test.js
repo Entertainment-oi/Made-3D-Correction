@@ -315,3 +315,122 @@ test('studioPreferences preserves cameraWatermark toggle in memory when storage.
   assert.equal(readStudioPreferences(staleStorage).cameraWatermark, false);
 });
 
+test('stampWatermarkOnImageBlob decodes finished render onto a fresh 2D canvas, stamps watermark on top, and re-encodes', async () => {
+  const { stampWatermarkOnImageBlob } = await import('../src/render/watermark.js');
+  const prevDocument = globalThis.document;
+  const prevCreateImageBitmap = globalThis.createImageBitmap;
+  const ctx = createMockCtx();
+  const drawOps = [];
+  let closed = false;
+  let encodedArgs = null;
+  ctx.setTransform = (...args) => { drawOps.push(['setTransform', args]); };
+  ctx.clearRect = (...args) => { drawOps.push(['clearRect', args]); };
+  ctx.fillRect = (...args) => { drawOps.push(['fillRect', args]); };
+  ctx.drawImage = (src, x, y, w, h) => { drawOps.push(['drawImage', src, x, y, w, h]); };
+  const origFill = ctx.fill.bind(ctx);
+  ctx.fill = () => { drawOps.push(['watermarkFill']); origFill(); };
+
+  const fakeBitmap = { width: 1280, height: 720, close() { closed = true; } };
+  const outBlob = { size: 4321, type: 'image/png', watermarked: true };
+  const freshCanvas = {
+    width: 0,
+    height: 0,
+    getContext: (type) => (type === '2d' ? ctx : null),
+    toBlob(cb, mime, quality) {
+      encodedArgs = { mime, quality };
+      cb(outBlob);
+    },
+  };
+
+  globalThis.createImageBitmap = async () => fakeBitmap;
+  globalThis.document = { createElement: () => freshCanvas };
+  try {
+    const inputBlob = { size: 1234, type: 'image/png' };
+    const result = await stampWatermarkOnImageBlob(inputBlob, { mimeType: 'image/png', quality: 0.94 });
+    assert.equal(result, outBlob);
+    assert.equal(freshCanvas.width, 1280);
+    assert.equal(freshCanvas.height, 720);
+    assert.equal(closed, true);
+    assert.deepEqual(encodedArgs, { mime: 'image/png', quality: 0.94 });
+    const imgIdx = drawOps.findIndex((op) => op[0] === 'drawImage' && op[1] === fakeBitmap);
+    const wmIdx = drawOps.findIndex((op) => op[0] === 'watermarkFill');
+    assert.ok(imgIdx >= 0 && wmIdx > imgIdx, 'watermark must be drawn strictly after the rendered image');
+    assert.equal(ctx.drawnChars.map((c) => c.ch).join(''), MADE3D_WATERMARK_TEXT);
+  } finally {
+    globalThis.document = prevDocument;
+    globalThis.createImageBitmap = prevCreateImageBitmap;
+  }
+});
+
+test('stampWatermarkOnImageBlob fills black background before drawing JPEG renders', async () => {
+  const { stampWatermarkOnImageBlob } = await import('../src/render/watermark.js');
+  const prevDocument = globalThis.document;
+  const prevCreateImageBitmap = globalThis.createImageBitmap;
+  const ctx = createMockCtx();
+  const ops = [];
+  ctx.fillRect = (...args) => { ops.push(['fillRect', ctx.fillStyle, ...args]); };
+  ctx.drawImage = () => { ops.push(['drawImage']); };
+  const origFill = ctx.fill.bind(ctx);
+  ctx.fill = () => { ops.push(['wm']); origFill(); };
+
+  const fakeCanvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ctx,
+    toBlob(cb, mime) { cb({ size: 222, type: mime }); },
+  };
+  globalThis.createImageBitmap = async () => ({ width: 640, height: 360, close() {} });
+  globalThis.document = { createElement: () => fakeCanvas };
+  try {
+    const out = await stampWatermarkOnImageBlob({ size: 100, type: 'image/jpeg' }, { mimeType: 'image/jpeg', quality: 0.92 });
+    assert.equal(out.type, 'image/jpeg');
+    assert.deepEqual(ops[0], ['fillRect', '#000000', 0, 0, 640, 360]);
+    assert.equal(ops[1][0], 'drawImage');
+    assert.equal(ops[2][0], 'wm');
+  } finally {
+    globalThis.document = prevDocument;
+    globalThis.createImageBitmap = prevCreateImageBitmap;
+  }
+});
+
+test('Renderer.captureBlob skips inline watermark when _deferWatermarkToCaller is true', async () => {
+  const { Renderer } = await import('../src/render/Renderer.js');
+  const ctx = createMockCtx();
+  const fakeCanvas = {
+    width: 1280,
+    height: 720,
+    getContext: () => ctx,
+    toBlob(cb) { cb({ size: 100 }); },
+  };
+  const fakeRenderer = Object.create(Renderer.prototype);
+  fakeRenderer.shadowScale = 1;
+  fakeRenderer.renderToCanvasAsync = async (_s, _c, w, h, opts) => {
+    fakeRenderer._applyCaptureWatermark(fakeCanvas, w, h, opts);
+    return fakeCanvas;
+  };
+
+  await fakeRenderer.captureBlob({}, {}, 1280, 720, { watermark: true, _deferWatermarkToCaller: true });
+  assert.equal(ctx.fills.length, 0);
+  assert.equal(ctx.drawnChars.length, 0);
+});
+
+test('drawMade3dWatermark falls back to manual rounded rect when ctx.roundRect throws', () => {
+  const ctx = createMockCtx();
+  let lines = 0;
+  ctx.roundRect = () => { throw new Error('roundRect unsupported'); };
+  ctx.lineTo = () => { lines++; };
+  assert.equal(drawMade3dWatermark(ctx, 1280, 720), true);
+  assert.ok(lines >= 8);
+  assert.equal(ctx.drawnChars.map((c) => c.ch).join(''), MADE3D_WATERMARK_TEXT);
+});
+
+test('cameraView stamps watermark post-render onto the exported blob with _deferWatermarkToCaller', () => {
+  const cameraView = fs.readFileSync(path.join(ROOT_DIR, 'editor/cameraView.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(ROOT_DIR, 'sw.js'), 'utf8');
+  assert.match(cameraView, /stampWatermarkOnImageBlob/);
+  assert.match(cameraView, /_deferWatermarkToCaller:\s*true/);
+  assert.match(cameraView, /if \(stamped\) blob = stamped;/);
+  assert.match(sw, /made3d-studio-static-v68/);
+});
+
+

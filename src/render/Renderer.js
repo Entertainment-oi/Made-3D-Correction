@@ -1837,7 +1837,7 @@ export class Renderer {
   }
 
   _applyCaptureWatermark(canvas, w, h, opts) {
-    if (!opts || opts.watermark !== true || opts._isTile || !canvas) return false;
+    if (!opts || opts.watermark !== true || opts._deferWatermarkToCaller === true || opts._isTile || !canvas) return false;
     if (opts._watermarkState?.applied) return true;
     const cw = canvas.width > 0 ? canvas.width : w;
     const ch = canvas.height > 0 ? canvas.height : h;
@@ -1853,7 +1853,7 @@ export class Renderer {
   }
 
   _ensureWatermarkedCanvas(canvas, w, h, opts) {
-    if (!opts || opts.watermark !== true || opts._isTile || !canvas) return canvas;
+    if (!opts || opts.watermark !== true || opts._deferWatermarkToCaller === true || opts._isTile || !canvas) return canvas;
     if (opts._watermarkState?.applied) return canvas;
     if (this._applyCaptureWatermark(canvas, w, h, opts)) return canvas;
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
@@ -2211,7 +2211,7 @@ export class Renderer {
     const cv = await this.renderToCanvasAsync(scene, camera, width, height, capOpts);
     if (!cv) return null;
     let outCv = cv;
-    if (capOpts.watermark === true && !watermarkState.applied) {
+    if (capOpts.watermark === true && capOpts._deferWatermarkToCaller !== true && !watermarkState.applied) {
       outCv = this._ensureWatermarkedCanvas(cv, cv.width || rw, cv.height || rh, capOpts);
     }
     if (typeof capOpts.onStepProgress === 'function') {

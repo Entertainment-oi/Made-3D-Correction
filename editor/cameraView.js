@@ -45,6 +45,7 @@ import {
 import { readStudioPreferences, updateStudioPreferences } from './ui/studioPreferences.js';
 import { markBrowserDownloadActive, recoverFullscreenAfterDownload } from './ui/pwa.js';
 import { saveOrDownloadBlob } from './deviceStorage.js';
+import { stampWatermarkOnImageBlob } from '../src/render/watermark.js';
 
 const _camCtrlSession = {
   controls: null,
@@ -842,11 +843,12 @@ export async function renderCameraSnapshot(cam) {
     const isUltraRes = w > 4096 || h > 4096;
     let outW = w;
     let outH = h;
-    const blob = await viewport.renderer.captureBlob(viewport.scene, cam, w, h, {
+    const rawBlob = await viewport.renderer.captureBlob(viewport.scene, cam, w, h, {
       mimeType: mime,
       quality: 0.94,
       includeGrid,
       watermark: prefs.cameraWatermark !== false,
+      _deferWatermarkToCaller: true,
       neutralLighting: false,
       detailMapsEnabled: true,
       shadingMode: 'rendered',
@@ -887,7 +889,23 @@ export async function renderCameraSnapshot(cam) {
         if (dom.btnVfRender) dom.btnVfRender.textContent = `${pct}%`;
       },
     });
-    if (!blob) throw new Error('No se pudo generar la imagen.');
+    if (!rawBlob) throw new Error('No se pudo generar la imagen.');
+    let blob = rawBlob;
+    if (prefs.cameraWatermark !== false) {
+      updateImageRenderProgressUI({
+        visible: true,
+        pct: 100,
+        label: 'Aplicando marca de agua...',
+        sub: `${outW}×${outH} · ${ext.toUpperCase()}`,
+      });
+      const stamped = await stampWatermarkOnImageBlob(rawBlob, {
+        mimeType: mime,
+        quality: 0.94,
+        width: outW,
+        height: outH,
+      });
+      if (stamped) blob = stamped;
+    }
     const safeName = (cam.name || 'render_made3d').replace(/[^\w\-]+/g, '_');
     const filename = `${safeName}_${outW}x${outH}.${ext}`;
     const sizeKb = (blob.size / 1024).toFixed(1);

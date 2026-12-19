@@ -56,7 +56,7 @@ function renderFiltered(scene, camera, width = 1920, height = 1080, opts = {}) {
     ctx.drawImage(frame, 0, 0, width, height);
     ctx.filter = 'none';
     for (const [type, k] of list) if (type === 'vignette' || type === 'black') shade(ctx, width, height, type, k);
-    if (watermark === true && opts.skipTargetCopy !== true) {
+    if (watermark === true && opts._deferWatermarkToCaller !== true && opts.skipTargetCopy !== true) {
       drawMade3dWatermark(ctx, width, height);
       if (_watermarkState) _watermarkState.applied = true;
     }
