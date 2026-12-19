@@ -73,6 +73,7 @@ export const ANIM_TIMELINE_HTML = `
                     </div>
                     <label class="check-row-compact"><input type="checkbox" id="anim-set-autokey" /> Keyframe automático al mover</label>
                     <label class="check-row-compact"><input type="checkbox" id="anim-set-snap" checked /> Ajustar al paso (0.05s)</label>
+                    <label class="check-row-compact"><input type="checkbox" id="anim-set-allkeys" /> Ver todos los keyframes</label>
                   </div>
                 </div>
 

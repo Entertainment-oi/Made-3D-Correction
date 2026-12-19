@@ -1,5 +1,6 @@
 import { isCssLandscape90, getLogicalViewportSize } from '../../made3d.module.js';
 import { dom, setStatus } from '../dom.js';
+import { AnimationClip } from '../../src/animation/AnimationClip.js';
 import { viewport, sceneStore, cameraView, timeline, animState } from '../store.js';
 import { syncRangeVisual } from '../ui/rangeControls.js';
 import { isTypingPreviewProtectingBlur } from '../ui/typingPreview.js';
@@ -9,6 +10,7 @@ import {
   VIDEO_ROW_H,
   AUDIO_ROW_H,
   IMAGE_ROW_H,
+  KEY_LANE_H,
   PENCIL_SVG,
   TRASH_SVG,
   _uiHooks,
@@ -105,6 +107,37 @@ let _activeMediaTrackKind = 'video';
 let _mediaScrollY = 0;
 let _lastMediaMaxScroll = 0;
 let _lastMediaScrollTab = '';
+// Última selección con la que se acomodó la lista de "Ver todos los keyframes".
+let _laneSelSeen;
+
+// Vuelve a acomodar la lista al hueso seleccionado (p. ej. al encender "Ver todos los keyframes").
+export function resetAllKeysAutoScroll() {
+  _laneSelSeen = undefined;
+  _mediaScrollY = 0;
+}
+
+// Un carril por hueso/objeto que tenga keyframes en el clip, en el orden de la jerarquía del modelo.
+function collectKeyLanes(clip, owner) {
+  if (!clip || !Array.isArray(clip.tracks)) return [];
+  const found = new Set();
+  for (const tr of clip.tracks) {
+    if (!tr?.times?.length) continue;
+    const obj = tr.target || AnimationClip.resolveTrackTarget(tr, owner)?.object || null;
+    if (obj) found.add(obj);
+  }
+  if (!found.size) return [];
+  const ordered = [];
+  const seen = new Set();
+  const visit = (node, depth = 0) => {
+    if (!node || seen.has(node) || depth > 256) return;
+    seen.add(node);
+    if (found.has(node)) ordered.push(node);
+    for (const ch of node.children || []) visit(ch, depth + 1);
+  };
+  visit(owner);
+  for (const o of found) if (!ordered.includes(o)) ordered.push(o);
+  return ordered.map((target) => ({ target, name: target.name || `Obj_${target.id}` }));
+}
 
 export function setActiveMediaTrackKind(kind) {
   if (kind === 'audio' || kind === 'image' || kind === 'video') {
@@ -508,6 +541,7 @@ export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
   if (tlTab !== _lastMediaScrollTab) {
     _lastMediaScrollTab = tlTab;
     _mediaScrollY = 0;
+    _laneSelSeen = undefined;
   }
   const videoNodes = tlTab === 'video' && videoNode?.userData?.videoMedia ? getTimelineVideoNodes() : [];
   if (videoNodes.length && videoNode && !videoNodes.includes(videoNode)) videoNodes.push(videoNode);
@@ -548,9 +582,29 @@ export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
     : 0;
   const imageRowH = imageCount > 1 ? Math.max(30, Math.min(singleImageH, 34)) : singleImageH;
 
-  const mediaContentH = videoRowH * videoCount + audioRowH * audioCount + imageRowH * imageCount;
+  const mediaOnlyH = videoRowH * videoCount + audioRowH * audioCount + imageRowH * imageCount;
+
+  // "Ver todos los keyframes": carriles (uno por hueso/objeto) que se desplazan con la misma barra.
+  const allKeysOn = tlTab === 'keys' && animUiState.showAllKeys;
+  let keyLaneList = [];
+  if (allKeysOn) {
+    const kctx = getEffectiveClipContext();
+    keyLaneList = collectKeyLanes(kctx.clip, kctx.owner);
+  }
+  const mediaContentH = mediaOnlyH + keyLaneList.length * KEY_LANE_H;
   const mediaMaxScroll = Math.max(0, mediaContentH - avail);
   _lastMediaMaxScroll = mediaMaxScroll;
+  if (allKeysOn) {
+    // Al tocar otro hueso, la lista sube o baja hasta que el seleccionado quede de primero.
+    const selNow = sceneStore.selected || null;
+    if (_laneSelSeen !== selNow) {
+      _laneSelSeen = selNow;
+      const idx = keyLaneList.findIndex((l) => l.target === selNow);
+      if (idx >= 0) _mediaScrollY = idx * KEY_LANE_H;
+    }
+  } else {
+    _laneSelSeen = undefined;
+  }
   if (_mediaScrollY > mediaMaxScroll) _mediaScrollY = mediaMaxScroll;
   if (_mediaScrollY < 0) _mediaScrollY = 0;
 
@@ -561,9 +615,15 @@ export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
   const videoRows = videoNodes.map((node, i) => ({ node, top: videoTop + i * videoRowH, h: videoRowH }));
   const audioRows = audioNodes.map((node, i) => ({ node, top: audioTop + i * audioRowH, h: audioRowH }));
   const imageRows = imageNodes.map((node, i) => ({ node, top: imageTop + i * imageRowH, h: imageRowH }));
-  const visibleMediaH = Math.min(avail, mediaContentH);
+  const visibleMediaH = Math.min(avail, mediaOnlyH);
   const kfTop = RULER_H + visibleMediaH + (animState.fxHeight || 0);
   const kfBodyH = Math.max(24, (canvasHeight || 120) - kfTop);
+  const keyLanes = keyLaneList.map((l, i) => ({
+    ...l,
+    index: i,
+    top: kfTop - scrollOff + i * KEY_LANE_H,
+    h: KEY_LANE_H,
+  }));
   return {
     videoNode,
     audioNode,
@@ -590,15 +650,35 @@ export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
     mediaViewportH: avail,
     kfTop,
     kfBodyH,
+    keyLanes,
+    allKeysOn,
   };
 }
 
 export function hitTestTimelineKeyframe(clip, x, y, hitTol = 13) {
-  const { kfTop, kfBodyH } = getVideoTimelineLayout(_tlHeight);
+  const { kfTop, kfBodyH, keyLanes, allKeysOn } = getVideoTimelineLayout(_tlHeight);
   if (!clip || y <= kfTop) return null;
   // En Audio / Vídeo / Imagen / Filtros la zona de keyframes está tapada: no se pueden tocar a ciegas.
   if ((animState.tlTab || 'keys') !== 'keys') return null;
   const ctx = getEffectiveClipContext();
+  if (allKeysOn) {
+    const lane = keyLanes.find((l) => y >= l.top && y < l.top + l.h);
+    if (!lane) return null;
+    const laneTimes = clip.getKeyframeTimes({ target: lane.target, owner: ctx.owner });
+    let laneBestT = null;
+    let laneBestDist = hitTol;
+    for (const kt of laneTimes) {
+      const d = Math.abs(timeToX(kt) - x);
+      if (d < laneBestDist) {
+        laneBestDist = d;
+        laneBestT = kt;
+      }
+    }
+    if (laneBestT === null) return null;
+    return { time: laneBestT, filter: null, label: lane.name, rowIndex: lane.index, target: lane.target };
+  }
+  // Sin nada seleccionado no hay keyframes que tocar (así no aparecen todos los del modelo).
+  if (ctx.noTarget) return null;
   const target = clip === ctx.clip ? ctx.filterTarget : null;
   const owner = clip === ctx.clip ? ctx.owner : getClipOwner(clip);
   const { rows } = getTimelineRows(RULER_H + kfBodyH);
@@ -617,6 +697,80 @@ export function hitTestTimelineKeyframe(clip, x, y, hitTol = 13) {
   }
   if (bestT === null) return null;
   return { time: bestT, filter: row.filter, label: row.label, rowIndex };
+}
+
+function drawAllKeyLanes(ctx, w, h, keyLanes, kfTop, clipCtx) {
+  const clip = clipCtx.clip;
+  const sel = sceneStore.selected || null;
+  const rootStyle =
+    typeof document !== 'undefined' && typeof getComputedStyle === 'function'
+      ? getComputedStyle(document.documentElement)
+      : null;
+  const themeAccent = rootStyle?.getPropertyValue('--accent')?.trim() || '#f59e0b';
+  const themeAccentInk = rootStyle?.getPropertyValue('--accent-ink')?.trim() || '#fde68a';
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, kfTop, w, Math.max(0, h - kfTop));
+  ctx.clip();
+
+  if (!clip || !keyLanes.length) {
+    ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#71717a';
+    ctx.fillText('Aún no hay keyframes en esta animación', w * 0.5, kfTop + 22);
+    ctx.restore();
+    return;
+  }
+
+  for (const lane of keyLanes) {
+    if (lane.top + lane.h < kfTop || lane.top > h) continue;
+    const isSel = lane.target === sel;
+    const yKey = lane.top + 18;
+
+    if (isSel) {
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.13)';
+      ctx.fillRect(0, lane.top, w, lane.h);
+    }
+    ctx.strokeStyle = isSel ? 'rgba(250, 204, 21, 0.9)' : 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = isSel ? 1.6 : 1;
+    ctx.beginPath();
+    ctx.moveTo(0, yKey);
+    ctx.lineTo(w, yKey);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, lane.top + lane.h);
+    ctx.lineTo(w, lane.top + lane.h);
+    ctx.stroke();
+
+    const times = clip.getKeyframeTimes({ target: lane.target, owner: clipCtx.owner });
+    const r = 4;
+    for (const kt of times) {
+      const kx = timeToX(kt);
+      if (kx < -10 || kx > w + 10) continue;
+      const isAtHead = Math.abs(kt - timeline.currentTime) <= timeline.keyframeHitEps;
+      ctx.save();
+      ctx.translate(kx, yKey);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = isAtHead ? '#60a5fa' : isSel ? '#facc15' : themeAccent;
+      ctx.strokeStyle = isAtHead ? '#eff6ff' : themeAccentInk;
+      ctx.lineWidth = isAtHead ? 1.4 : 1;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.strokeRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
+    }
+
+    // Nombre chiquito arriba del keyframe.
+    ctx.font = '600 9px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isSel ? '#fde047' : '#a1a1aa';
+    ctx.fillText(lane.name, 8, lane.top + 8);
+  }
+  ctx.restore();
 }
 
 export function drawTimelineCanvas() {
@@ -728,6 +882,8 @@ export function drawTimelineCanvas() {
     kfTop,
     kfBodyH,
     mediaMaxScroll,
+    keyLanes,
+    allKeysOn,
   } = getVideoTimelineLayout(h);
 
   const hasAnyMediaRow = hasVideoRow || hasAudioRow || hasImageRow;
@@ -1075,25 +1231,10 @@ export function drawTimelineCanvas() {
     ctx.restore();
   }
 
-  // Barra desplazadora vertical visible cuando hay demasiados audios, imágenes o videos
-  if (mediaMaxScroll > 2) {
-    const sb = getMediaScrollbarGeometry(w, h);
-    if (sb) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
-      ctx.beginPath();
-      ctx.roundRect(sb.railX + 2, sb.trackTop, sb.railW - 4, sb.trackH, 999);
-      ctx.fill();
-      ctx.fillStyle = _tlHoverZone === 'mediaScrollbar' ? '#f59e0b' : 'rgba(255, 255, 255, 0.48)';
-      ctx.beginPath();
-      ctx.roundRect(sb.railX + 2, sb.thumbY, sb.railW - 4, sb.thumbH, 999);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
   // Filas de pistas aisladas al objeto/hueso seleccionado (solo en la pestaña Keyframes).
-  if ((animState.tlTab || 'keys') === 'keys') {
+  if (allKeysOn) {
+    drawAllKeyLanes(ctx, w, h, keyLanes, kfTop, getEffectiveClipContext());
+  } else if ((animState.tlTab || 'keys') === 'keys') {
     const { rows } = getTimelineRows(RULER_H + kfBodyH);
     const rowH = Math.max(20, kfBodyH / Math.max(1, rows.length));
     const clipCtx = getEffectiveClipContext();
@@ -1116,7 +1257,7 @@ export function drawTimelineCanvas() {
       ctx.fillStyle = rIdx === 0 ? '#d4d4d8' : '#71717a';
       ctx.fillText(row.label, 8, yMid);
 
-      if (!clip) return;
+      if (!clip || clipCtx.noTarget) return;
       const times = clip.getKeyframeTimes({
         property: row.filter,
         target: clipCtx.filterTarget,
@@ -1147,6 +1288,23 @@ export function drawTimelineCanvas() {
         ctx.restore();
       }
     });
+  }
+
+  // Barra desplazadora vertical visible cuando hay demasiados audios, imágenes o videos
+  if (mediaMaxScroll > 2) {
+    const sb = getMediaScrollbarGeometry(w, h);
+    if (sb) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+      ctx.beginPath();
+      ctx.roundRect(sb.railX + 2, sb.trackTop, sb.railW - 4, sb.trackH, 999);
+      ctx.fill();
+      ctx.fillStyle = _tlHoverZone === 'mediaScrollbar' ? '#f59e0b' : 'rgba(255, 255, 255, 0.48)';
+      ctx.beginPath();
+      ctx.roundRect(sb.railX + 2, sb.thumbY, sb.railW - 4, sb.thumbH, 999);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   // Línea amarilla de duración
@@ -1601,7 +1759,7 @@ export function openKeyframeContextMenu({ x, y, hit, clip }) {
     const props = hit.filter ? [hit.filter] : null;
     const title = document.createElement('div');
     title.className = 'anim-kf-menu-title';
-    title.textContent = `${hit.filter ? hit.label : 'Keyframe'} · ${hit.time.toFixed(2)}s`;
+    title.textContent = `${hit.filter || hit.target ? hit.label : 'Keyframe'} · ${hit.time.toFixed(2)}s`;
     menu.appendChild(title);
 
     const copyBtn = document.createElement('button');
@@ -1610,7 +1768,7 @@ export function openKeyframeContextMenu({ x, y, hit, clip }) {
     copyBtn.textContent = 'Copiar keyframe';
     copyBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      copyKeyframeFromTimeline(clip, hit.time, props);
+      copyKeyframeFromTimeline(clip, hit.time, props, hit.target || null);
       closeKeyframeContextMenu();
     });
     menu.appendChild(copyBtn);
@@ -1622,7 +1780,7 @@ export function openKeyframeContextMenu({ x, y, hit, clip }) {
       pasteBtn.textContent = `Pegar keyframe en ${hit.time.toFixed(2)}s`;
       pasteBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        pasteKeyframeAtCurrentTime(null, hit.time);
+        pasteKeyframeAtCurrentTime(hit.target || null, hit.time);
         closeKeyframeContextMenu();
       });
       menu.appendChild(pasteBtn);
@@ -1634,7 +1792,7 @@ export function openKeyframeContextMenu({ x, y, hit, clip }) {
     delBtn.textContent = 'Eliminar keyframe';
     delBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      removeKeyframeAt(clip, hit.time, { properties: props });
+      removeKeyframeAt(clip, hit.time, { properties: props, target: hit.target || null });
       setStatus(`Keyframe eliminado en ${hit.time.toFixed(2)}s.`);
       closeKeyframeContextMenu();
     });

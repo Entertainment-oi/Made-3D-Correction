@@ -10,6 +10,8 @@ export const TL_MIN_H = 8 + 22 + RULER_H + 14 + 2;
 export const VIDEO_ROW_H = 44;
 export const AUDIO_ROW_H = 38;
 export const IMAGE_ROW_H = 38;
+// Alto de cada carril en "Ver todos los keyframes" (nombre chiquito arriba + keyframe bajito).
+export const KEY_LANE_H = 26;
 
 export const UNIFIED_TRANSFORM_PROPS = ['position', 'quaternion', 'scale'];
 
@@ -103,6 +105,8 @@ export const _uiHooks = {
 export const animUiState = {
   lastSyncedSelection: undefined,
   kfFilter: false,
+  // "Ver todos los keyframes": un carril por hueso/objeto con keyframes.
+  showAllKeys: false,
   activePropertySessions: new Set(),
 };
 
@@ -120,6 +124,9 @@ export function getEffectiveClipContext() {
     clip: timeline.currentClip,
     owner: timeline.getClipOwner(timeline.currentClip),
     filterTarget: null,
+    // Sin nada seleccionado: la pestaña Keyframes no debe mostrar los keyframes de todo el modelo
+    // (solo lo hace el modo "Ver todos los keyframes").
+    noTarget: !target,
   };
 }
 

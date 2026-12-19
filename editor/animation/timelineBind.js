@@ -15,6 +15,7 @@ import {
   LONG_PRESS_MS,
   LONG_PRESS_MOVE_PX,
   RULER_H,
+  animUiState,
   getEffectiveClipContext,
   getTimelineGridSteps,
 } from './constants.js';
@@ -67,6 +68,7 @@ import {
   openKeyframeContextMenu,
   closeTimelineSubpopovers,
   syncTimelineLayering,
+  resetAllKeysAutoScroll,
 } from './timelineCanvas.js';
 import {
   cloneVideoSegments,
@@ -357,6 +359,12 @@ function bindAnimationModeDom() {
   });
   dom.animSetSnap?.addEventListener('change', (e) => {
     timeline.snap = e.target.checked;
+  });
+  dom.animSetAllKeys?.addEventListener('change', (e) => {
+    animUiState.showAllKeys = Boolean(e.target.checked);
+    resetAllKeysAutoScroll();
+    closeKeyframeContextMenu();
+    drawTimelineCanvas();
   });
 
   dom.btnMediaTrackSwitch?.addEventListener('click', () => {
@@ -699,7 +707,8 @@ function bindAnimationModeDom() {
           origTime: hit.time,
           curTime: hit.time,
           properties: hit.filter ? [hit.filter] : null,
-          target: clipCtx.filterTarget,
+          // En "Ver todos los keyframes" cada keyframe pertenece a SU hueso, no al seleccionado.
+          target: hit.target || clipCtx.filterTarget,
           owner: clipCtx.owner,
           clip,
           hit,

@@ -793,6 +793,7 @@ const DOM_IDS = {
   animSetLoop: 'anim-set-loop',
   animSetAutokey: 'anim-set-autokey',
   animSetSnap: 'anim-set-snap',
+  animSetAllKeys: 'anim-set-allkeys',
   animTlTrackWrap: 'anim-tl-track-wrap',
   animTlCanvas: 'anim-tl-canvas',
   animKfMenu: 'anim-kf-menu',

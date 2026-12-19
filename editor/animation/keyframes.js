@@ -126,11 +126,11 @@ export function insertKeyframeAt(
 export function removeKeyframeAt(
   clip = timeline.currentClip,
   time = timeline.currentTime,
-  { properties = null } = {}
+  { properties = null, target: targetOverride = null } = {}
 ) {
   if (!clip) return false;
   const ctx = getEffectiveClipContext();
-  const target = clip === ctx.clip ? ctx.filterTarget : null;
+  const target = targetOverride || (clip === ctx.clip ? ctx.filterTarget : null);
   const owner = clip === ctx.clip ? ctx.owner : getClipOwner(clip);
   const targets = target ? getIkKeyframeTargets(target) : [null];
 
@@ -380,12 +380,12 @@ export function recordAutoKeyframeIfNeeded(targets = [], opts = {}) {
   return true;
 }
 
-export function copyKeyframeFromTimeline(clip, time, properties = null) {
+export function copyKeyframeFromTimeline(clip, time, properties = null, targetOverride = null) {
   if (!clip) return false;
   const ctx = getEffectiveClipContext();
   const data = clip.extractKeyframeData(time, {
     properties,
-    target: clip === ctx.clip ? ctx.filterTarget : null,
+    target: targetOverride || (clip === ctx.clip ? ctx.filterTarget : null),
     owner: clip === ctx.clip ? ctx.owner : getClipOwner(clip),
     eps: timeline.keyframeHitEps,
   });
