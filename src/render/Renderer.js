@@ -1852,6 +1852,30 @@ export class Renderer {
     return false;
   }
 
+  _ensureWatermarkedCanvas(canvas, w, h, opts) {
+    if (!opts || opts.watermark !== true || opts._isTile || !canvas) return canvas;
+    if (opts._watermarkState?.applied) return canvas;
+    if (this._applyCaptureWatermark(canvas, w, h, opts)) return canvas;
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+      return canvas;
+    }
+    const cw = Math.max(1, canvas.width > 0 ? canvas.width : Math.round(w || 1));
+    const ch = Math.max(1, canvas.height > 0 ? canvas.height : Math.round(h || 1));
+    const out = document.createElement('canvas');
+    out.width = cw;
+    out.height = ch;
+    const opaque = opts.opaque !== false;
+    const ctx2d = out.getContext?.('2d', opaque ? { alpha: false } : undefined) || out.getContext?.('2d');
+    if (!ctx2d || typeof ctx2d.drawImage !== 'function') return canvas;
+    out._m3dCtx2d = ctx2d;
+    ctx2d.drawImage(canvas, 0, 0, cw, ch);
+    if (drawMade3dWatermark(ctx2d, cw, ch)) {
+      if (opts._watermarkState) opts._watermarkState.applied = true;
+      return out;
+    }
+    return canvas;
+  }
+
   _completeSingleCapture(ctx) {
     const { opts, usedOffscreen, out, w, h } = ctx;
     if (usedOffscreen && opts.pixelReadback) {
@@ -2186,8 +2210,9 @@ export class Renderer {
     };
     const cv = await this.renderToCanvasAsync(scene, camera, width, height, capOpts);
     if (!cv) return null;
+    let outCv = cv;
     if (capOpts.watermark === true && !watermarkState.applied) {
-      this._applyCaptureWatermark(cv, cv.width || rw, cv.height || rh, capOpts);
+      outCv = this._ensureWatermarkedCanvas(cv, cv.width || rw, cv.height || rh, capOpts);
     }
     if (typeof capOpts.onStepProgress === 'function') {
       capOpts.onStepProgress({ fraction: 1, mode: 'encode' });
@@ -2195,7 +2220,7 @@ export class Renderer {
     const mime = capOpts.mimeType || 'image/png';
     const quality = capOpts.quality ?? 0.95;
     return await new Promise((resolve) => {
-      if (cv.toBlob) cv.toBlob((blob) => resolve(blob), mime, quality);
+      if (outCv.toBlob) outCv.toBlob((blob) => resolve(blob), mime, quality);
       else resolve(null);
     });
   }

@@ -161,6 +161,23 @@ export class VideoRecorder extends EventEmitter {
     return this.canvas;
   }
 
+  _getWatermarkCanvas(width, height) {
+    let targetCv = this._nextCapCanvas();
+    if (!targetCv && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+      targetCv = document.createElement('canvas');
+      if (!this.canvas) this.canvas = targetCv;
+      if (Array.isArray(this._capCanvases)) this._capCanvases.push(targetCv);
+    }
+    if (!targetCv) return { targetCv: null, tCtx: null };
+    if (targetCv.width !== width) targetCv.width = width;
+    if (targetCv.height !== height) targetCv.height = height;
+    const tCtx = targetCv._m3dCtx2d || (targetCv._m3dCtx2d = (
+      targetCv.getContext?.('2d', { alpha: false }) ||
+      targetCv.getContext?.('2d')
+    ));
+    return { targetCv, tCtx };
+  }
+
   _encodeCanvasFrame(srcCanvas, tsUs, keyFrame = false, frameDurUsOverride = 0) {
     if (!this._encoder || this._encoder.state === 'closed') return false;
     const frameDurUs = frameDurUsOverride > 0 ? frameDurUsOverride : Math.max(1, Math.round(1_000_000 / this.fps));
@@ -171,30 +188,29 @@ export class VideoRecorder extends EventEmitter {
       (srcCanvas === this.renderer.domElement ||
         (Boolean(this.renderer.isWebGPU) && (!srcCanvas || srcCanvas === captureCanvas)));
 
-    if (this.watermark && this.canvas) {
-      const targetCv = this._nextCapCanvas();
-      if (targetCv.width !== this.width) targetCv.width = this.width;
-      if (targetCv.height !== this.height) targetCv.height = this.height;
-      const tCtx = targetCv._m3dCtx2d || (targetCv._m3dCtx2d = (
-        targetCv.getContext('2d', { alpha: false }) || targetCv.getContext('2d')
-      ));
-      if (fromBackendCopy && this.renderer?.backend?.copyCanvasTo2D) {
-        this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
-      } else if (tCtx && srcCanvas && srcCanvas !== targetCv && typeof tCtx.drawImage === 'function') {
-        if (typeof tCtx.setTransform === 'function') tCtx.setTransform(1, 0, 0, 1, 0, 0);
-        tCtx.drawImage(srcCanvas, 0, 0, this.width, this.height);
-      } else if (this.renderer?.backend?.copyCanvasTo2D) {
-        this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
-      }
-      if (tCtx) {
+    if (this.watermark) {
+      const { targetCv, tCtx } = this._getWatermarkCanvas(this.width, this.height);
+      if (targetCv && tCtx) {
+        if (fromBackendCopy && this.renderer?.backend?.copyCanvasTo2D) {
+          this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
+        } else if (srcCanvas && srcCanvas !== targetCv && typeof tCtx.drawImage === 'function') {
+          if (typeof tCtx.setTransform === 'function') tCtx.setTransform(1, 0, 0, 1, 0, 0);
+          tCtx.globalAlpha = 1;
+          tCtx.globalCompositeOperation = 'source-over';
+          if ('filter' in tCtx) tCtx.filter = 'none';
+          tCtx.drawImage(srcCanvas, 0, 0, this.width, this.height);
+        } else if (srcCanvas !== targetCv && this.renderer?.backend?.copyCanvasTo2D) {
+          this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
+        }
         drawMade3dWatermark(tCtx, targetCv.width || this.width, targetCv.height || this.height);
+        vf = new VideoFrame(targetCv, { timestamp: tsUs, duration: frameDurUs });
       }
-      vf = new VideoFrame(targetCv, { timestamp: tsUs, duration: frameDurUs });
-    } else if (fromBackendCopy) {
+    }
+    if (!vf && fromBackendCopy) {
       const targetCv = this._nextCapCanvas();
       this.renderer.backend.copyCanvasTo2D(targetCv, this.width, this.height, { opaque: true });
       vf = new VideoFrame(targetCv, { timestamp: tsUs, duration: frameDurUs });
-    } else {
+    } else if (!vf) {
       try {
         vf = new VideoFrame(srcCanvas, { timestamp: tsUs, duration: frameDurUs });
       } catch (_) {
@@ -218,14 +234,9 @@ export class VideoRecorder extends EventEmitter {
     if (!this._encoder || this._encoder.state === 'closed' || !rgbaData) return false;
     const frameDurUs = frameDurUsOverride > 0 ? frameDurUsOverride : Math.max(1, Math.round(1_000_000 / this.fps));
     let vf = null;
-    if (this.watermark && this.canvas) {
-      const targetCv = this._nextCapCanvas();
-      if (targetCv.width !== width) targetCv.width = width;
-      if (targetCv.height !== height) targetCv.height = height;
-      const tCtx = targetCv._m3dCtx2d || (targetCv._m3dCtx2d = (
-        targetCv.getContext('2d', { alpha: false }) || targetCv.getContext('2d')
-      ));
-      if (tCtx && typeof tCtx.putImageData === 'function') {
+    if (this.watermark) {
+      const { targetCv, tCtx } = this._getWatermarkCanvas(width, height);
+      if (targetCv && tCtx && typeof tCtx.putImageData === 'function') {
         const tightLen = width * height * 4;
         const pixels = new Uint8ClampedArray(tightLen);
         pixels.set(rgbaData.subarray(0, tightLen));

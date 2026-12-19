@@ -131,13 +131,45 @@ export function normalizeStudioPreferences(raw) {
   };
 }
 
+const _memoryPrefsByStorage = new WeakMap();
+let _memoryPrefsNoStorage = null;
+
+function setMemoryPrefs(storage, value) {
+  if (storage && typeof storage === 'object') {
+    _memoryPrefsByStorage.set(storage, value);
+  } else {
+    _memoryPrefsNoStorage = value;
+  }
+}
+
+function getMemoryPrefs(storage) {
+  if (storage && typeof storage === 'object') {
+    return _memoryPrefsByStorage.get(storage) || null;
+  }
+  return _memoryPrefsNoStorage;
+}
+
+function clearMemoryPrefs(storage) {
+  if (storage && typeof storage === 'object') {
+    _memoryPrefsByStorage.delete(storage);
+  } else {
+    _memoryPrefsNoStorage = null;
+  }
+}
+
 export function readStudioPreferences(storage = getDefaultStorage()) {
+  const mem = getMemoryPrefs(storage);
+  if (mem) {
+    return { ...mem };
+  }
   if (!storage || typeof storage.getItem !== 'function') {
     return { ...DEFAULT_STUDIO_PREFERENCES };
   }
   try {
     const raw = storage.getItem(STUDIO_PREFERENCES_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_STUDIO_PREFERENCES };
+    if (!raw) {
+      return { ...DEFAULT_STUDIO_PREFERENCES };
+    }
     return normalizeStudioPreferences(JSON.parse(raw));
   } catch (_) {
     return { ...DEFAULT_STUDIO_PREFERENCES };
@@ -146,13 +178,17 @@ export function readStudioPreferences(storage = getDefaultStorage()) {
 
 export function writeStudioPreferences(config, storage = getDefaultStorage()) {
   const normalized = normalizeStudioPreferences(config);
+  let persisted = false;
   if (storage && typeof storage.setItem === 'function') {
     try {
       storage.setItem(STUDIO_PREFERENCES_STORAGE_KEY, JSON.stringify(normalized));
+      persisted = true;
     } catch (_) {
       /* ignore storage errors */
     }
   }
+  if (persisted) clearMemoryPrefs(storage);
+  else setMemoryPrefs(storage, normalized);
   return normalized;
 }
 
@@ -164,6 +200,7 @@ export function updateStudioPreferences(patch = {}, storage = getDefaultStorage(
 
 export function resetStudioPreferences(storage = getDefaultStorage()) {
   const defaults = { ...DEFAULT_STUDIO_PREFERENCES };
+  clearMemoryPrefs(storage);
   if (storage && typeof storage.removeItem === 'function') {
     try {
       storage.removeItem(STUDIO_PREFERENCES_STORAGE_KEY);

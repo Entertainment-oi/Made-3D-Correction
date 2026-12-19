@@ -255,3 +255,63 @@ test('Renderer.captureBlob skips watermark when opts.watermark is false', async 
   assert.equal(ctx.fills.length, 0);
   assert.equal(ctx.drawnChars.length, 0);
 });
+
+test('Renderer.captureBlob copies to a fresh 2D canvas when rendered canvas has no 2D context', async () => {
+  const { Renderer } = await import('../src/render/Renderer.js');
+  const prevDocument = globalThis.document;
+  const ctx = createMockCtx();
+  let drawnSource = null;
+  let capturedBlob = null;
+  ctx.drawImage = (src) => { drawnSource = src; };
+  const webglLikeCanvas = {
+    width: 1280,
+    height: 720,
+    getContext: () => null,
+    toBlob(cb) { cb({ size: 50, fromFallback: false }); },
+  };
+  const fallbackCanvas = {
+    width: 0,
+    height: 0,
+    getContext: (type) => (type === '2d' ? ctx : null),
+    toBlob(cb, mime) {
+      capturedBlob = { size: 200, type: mime, fromFallback: true };
+      cb(capturedBlob);
+    },
+  };
+  globalThis.document = { createElement: () => fallbackCanvas };
+  try {
+    const fakeRenderer = Object.create(Renderer.prototype);
+    fakeRenderer.shadowScale = 1;
+    fakeRenderer.renderToCanvasAsync = async () => webglLikeCanvas;
+
+    const blob = await fakeRenderer.captureBlob({}, {}, 1280, 720, { watermark: true, mimeType: 'image/png' });
+    assert.equal(blob, capturedBlob);
+    assert.equal(drawnSource, webglLikeCanvas);
+    assert.equal(fallbackCanvas.width, 1280);
+    assert.equal(fallbackCanvas.height, 720);
+    assert.equal(ctx.drawnChars.map((c) => c.ch).join(''), MADE3D_WATERMARK_TEXT);
+    assert.equal(ctx.fills.length, 1);
+  } finally {
+    globalThis.document = prevDocument;
+  }
+});
+
+test('studioPreferences preserves cameraWatermark toggle in memory when storage.setItem fails', async () => {
+  const {
+    readStudioPreferences,
+    updateStudioPreferences,
+    resetStudioPreferences,
+  } = await import('../editor/ui/studioPreferences.js');
+  const staleStorage = {
+    getItem: () => JSON.stringify({ cameraWatermark: false }),
+    setItem: () => { throw new Error('QuotaExceededError'); },
+    removeItem: () => {},
+  };
+  assert.equal(readStudioPreferences(staleStorage).cameraWatermark, false);
+  const updated = updateStudioPreferences({ cameraWatermark: true }, staleStorage);
+  assert.equal(updated.cameraWatermark, true);
+  assert.equal(readStudioPreferences(staleStorage).cameraWatermark, true);
+  resetStudioPreferences(staleStorage);
+  assert.equal(readStudioPreferences(staleStorage).cameraWatermark, false);
+});
+

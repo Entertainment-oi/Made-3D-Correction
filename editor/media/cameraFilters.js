@@ -66,6 +66,9 @@ function renderFiltered(scene, camera, width = 1920, height = 1080, opts = {}) {
       const tCtx = opts.targetCanvas._m3dCtx2d || (opts.targetCanvas._m3dCtx2d = opts.targetCanvas.getContext('2d'));
       if (tCtx) {
         if (typeof tCtx.setTransform === 'function') tCtx.setTransform(1, 0, 0, 1, 0, 0);
+        tCtx.globalAlpha = 1;
+        tCtx.globalCompositeOperation = 'source-over';
+        if ('filter' in tCtx) tCtx.filter = 'none';
         tCtx.drawImage(out, 0, 0, width, height);
       }
       onFrameReady?.(opts.targetCanvas, width, height);
