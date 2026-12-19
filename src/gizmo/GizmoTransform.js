@@ -128,7 +128,7 @@ export function setWorldTransform(o, worldPivotPos, worldQuat) {
   }
 }
 
-function applyWorldDeltaQuat(o, localQuat0, dq) {
+export function applyWorldDeltaQuat(o, localQuat0, dq) {
   const pa = o.parent;
   if (!pa) {
     _swDelta.copy(dq).multiply(localQuat0).normalize();

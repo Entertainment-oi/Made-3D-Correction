@@ -1,4 +1,5 @@
-import { RAD2DEG, DEG2RAD, HistoryManager, Vec3 } from '../../made3d.module.js';
+import { RAD2DEG, DEG2RAD, HistoryManager, Vec3, Quat } from '../../made3d.module.js';
+import { applyWorldDeltaQuat } from '../../src/modules/gizmo.js';
 import {
   findIkBodyControlContext,
   captureChainTargets,
@@ -43,6 +44,20 @@ import { isTypingPreviewProtectingBlur } from './typingPreview.js';
 
 const _ikWorldPos = new Vec3();
 const _editCentroid = new Vec3();
+const _rotAxis = new Vec3();
+const _rotWorldQuat = new Quat();
+const _rotDeltaQuat = new Quat();
+const _rotPos = new Vec3();
+const _rotScale = new Vec3();
+
+function getRotationAxisWorld(obj, axis, space) {
+  _rotAxis.set(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0);
+  if (space === 'world') return _rotAxis.clone();
+  if (typeof obj.updateWorldMatrix === 'function') obj.updateWorldMatrix(true, false);
+  else obj.updateMatrixWorld?.(true);
+  obj.matrixWorld.decompose(_rotPos, _rotWorldQuat, _rotScale);
+  return _rotAxis.clone().applyQuaternion(_rotWorldQuat).normalize();
+}
 
 const EDIT_XYZ_LABELS = {
   translate: 'Mover selección',
@@ -252,6 +267,7 @@ export function bindGizmoControls() {
   let xyzIkAnchoredLegs = null;
   let xyzIkAnchoredChains = null;
   let xyzIkInitQuats = null;
+  let xyzRotSession = null;
   const xyzInputs = [dom.gizmoValX, dom.gizmoValY, dom.gizmoValZ];
   const axes = ['x', 'y', 'z'];
 
@@ -285,6 +301,7 @@ export function bindGizmoControls() {
           xyzIkAnchoredLegs = null;
           xyzIkAnchoredChains = null;
           xyzIkInitQuats = null;
+          xyzRotSession = null;
         }
         return;
       }
@@ -315,6 +332,7 @@ export function bindGizmoControls() {
             xyzIkAnchoredChains = null;
           }
           xyzBeforeObj = null;
+          xyzRotSession = null;
         } else {
           xyzIkCtx = null;
           xyzBeforeIk = null;
@@ -323,6 +341,24 @@ export function bindGizmoControls() {
           xyzIkAnchoredChains = null;
           xyzIkInitQuats = null;
           xyzBeforeObj = snapshotLocal(sceneStore.selected);
+          if (mode === 'rotate') {
+            const rawDeg = parseFloat(input.value);
+            const axis = axes[idx];
+            const startDeg = Number.isFinite(rawDeg)
+              ? rawDeg
+              : sceneStore.selected.rotation[axis] * RAD2DEG;
+            const space = viewport.gizmo?.space || 'local';
+            xyzRotSession = {
+              obj: sceneStore.selected,
+              axis,
+              space,
+              startDeg,
+              startQuat: sceneStore.selected.quaternion.clone(),
+              axisWorld: getRotationAxisWorld(sceneStore.selected, axis, space),
+            };
+          } else {
+            xyzRotSession = null;
+          }
         }
       }
     });
@@ -385,7 +421,18 @@ export function bindGizmoControls() {
         }
         o.position[axes[idx]] = val;
       } else if (mode === 'rotate') {
-        o.rotation[axes[idx]] = val * DEG2RAD;
+        const axis = axes[idx];
+        const session =
+          xyzRotSession && xyzRotSession.obj === o && xyzRotSession.axis === axis
+            ? xyzRotSession
+            : null;
+        if (session) {
+          const deltaRad = (val - session.startDeg) * DEG2RAD;
+          _rotDeltaQuat.setFromAxisAngle(session.axisWorld, deltaRad);
+          applyWorldDeltaQuat(o, session.startQuat, _rotDeltaQuat);
+        } else {
+          o.rotation[axis] = val * DEG2RAD;
+        }
       } else if (mode === 'scale') {
         if (o.isCamera) return;
         const safeScale = Math.abs(val) < 1e-4 ? (val < 0 ? -1e-4 : 1e-4) : val;
@@ -474,6 +521,16 @@ export function bindGizmoControls() {
           });
         }
         xyzBeforeObj = afterState;
+        if (xyzRotSession && xyzRotSession.obj === cur) {
+          const curVal = parseFloat(input.value);
+          if (Number.isFinite(curVal)) {
+            xyzRotSession.startDeg = curVal;
+            xyzRotSession.startQuat = cur.quaternion.clone();
+            xyzRotSession.axisWorld = getRotationAxisWorld(cur, xyzRotSession.axis, xyzRotSession.space);
+          } else {
+            xyzRotSession = null;
+          }
+        }
       }
       syncGizmoXyzPanel();
     });

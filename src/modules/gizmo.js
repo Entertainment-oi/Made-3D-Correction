@@ -9,6 +9,7 @@ export {
   closestT,
   planeHit,
   setWorldTransform,
+  applyWorldDeltaQuat,
   beginDrag,
   updateDrag,
 } from '../gizmo/GizmoTransform.js';

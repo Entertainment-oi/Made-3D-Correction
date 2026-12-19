@@ -10,7 +10,7 @@ import {
   Mat4,
   Raycaster,
   Object3D,
-  Camera,
+  PerspectiveCamera,
 } from '../made3d.module.js';
 import { InstancedMesh } from '../src/objects/InstancedMesh.js';
 import { Bone, Skeleton, SkinnedMesh } from '../src/modules/rigging.js';
@@ -328,11 +328,12 @@ test('GLTFExporter y GLTFLoader preservan escala negativa (-1, 1, 1) en GLB bina
 test('GizmoTransform rota en la dirección arrastrada bajo escala negativa del padre o del propio objeto', () => {
   const W = 800;
   const H = 600;
-  const cam = new Camera(50, W / H, 0.1, 100);
+  const cam = new PerspectiveCamera(50, W / H, 0.1, 100);
   cam.position.set(0, 0, 6);
   cam.lookAt(0, 0, 0);
   cam.updateWorldMatrix(true, false);
   cam.updateViewMatrix();
+  cam.updateProjection();
   const r2d = new GizmoRenderer2D();
   const rc = new Raycaster();
 

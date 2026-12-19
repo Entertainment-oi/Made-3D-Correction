@@ -506,3 +506,107 @@ test('Gizmo de rotar oculta los demás aros y bloquea punteros extra mientras un
   }
 });
 
+test('Panel numérico Rotar no invierte dirección al superar ±90° y respeta espacio Mundo/Local', () => {
+  const prevDoc = globalThis.document;
+  const prevPanel = dom.gizmoXyzPanel;
+  const prevTitle = dom.gizmoXyzTitle;
+  const prevX = dom.gizmoValX;
+  const prevY = dom.gizmoValY;
+  const prevZ = dom.gizmoValZ;
+  const prevScene = viewport.scene;
+  const prevSelected = sceneStore.selected;
+  const prevGizmo = viewport.gizmo;
+  const prevXyzOpen = viewport.gizmoXyzOpen;
+  const prevEditActive = edit.active;
+
+  const panel = createMockInput({ hidden: true });
+  const title = createMockInput();
+  const inpX = createMockInput();
+  const inpY = createMockInput();
+  const inpZ = createMockInput();
+  inpX.closest = () => null;
+  inpY.closest = () => null;
+  inpZ.closest = () => null;
+
+  globalThis.document = {
+    activeElement: null,
+    querySelectorAll() { return []; },
+    getElementById() { return null; },
+  };
+  dom.gizmoXyzPanel = panel;
+  dom.gizmoXyzTitle = title;
+  dom.gizmoValX = inpX;
+  dom.gizmoValY = inpY;
+  dom.gizmoValZ = inpZ;
+
+  const scene = new Scene();
+  const obj = new Mesh(new BoxGeometry(1, 1, 1), new StandardMaterial());
+  scene.add(obj);
+
+  const mockGizmo = {
+    mode: 'rotate',
+    space: 'world',
+    objects: [obj],
+    attach() {},
+    setMode(m) { this.mode = m; },
+    invalidateRig() {},
+  };
+
+  viewport.scene = scene;
+  viewport.gizmo = mockGizmo;
+  sceneStore.selected = obj;
+  edit.active = false;
+  sculpt.active = false;
+  paint.active = false;
+  shaderEditor.active = false;
+  rig.active = false;
+  viewport.gizmoXyzOpen = true;
+  history.clear();
+
+  try {
+    bindGizmoControls();
+
+    // Caso 1: Y=+110° -> Euler.setFromQuat lo muestra como (-180, 70, -180).
+    // Subir Y en +10° (70 -> 80) debe girar hacia +120°, NO devolverse a +100°.
+    obj.quaternion.setFromAxisAngle(new Vec3(0, 1, 0), (110 * Math.PI) / 180);
+    syncGizmoXyzPanel();
+    assert.equal(inpY.value, '70');
+    inpY.dispatch('focus');
+    inpY.value = '80';
+    inpY.dispatch('input');
+    inpY.dispatch('change');
+
+    const fwd1 = new Vec3(0, 0, 1).applyQuaternion(obj.quaternion);
+    const yaw1 = Math.atan2(fwd1.x, fwd1.z) * RAD2DEG;
+    assert.ok(Math.abs(yaw1 - 120) < 0.1, `Se esperaba yaw ~120°, se obtuvo ${yaw1.toFixed(2)}°`);
+
+    // Caso 2: inclinado hacia abajo X=+110° en espacio Mundo, ajustar Y en -10°
+    // debe girar alrededor de Y mundial (+Z se mueve hacia -X, no invertido).
+    obj.quaternion.setFromAxisAngle(new Vec3(1, 0, 0), (110 * Math.PI) / 180);
+    mockGizmo.space = 'world';
+    syncGizmoXyzPanel();
+    const fwdBefore = new Vec3(0, 0, 1).applyQuaternion(obj.quaternion);
+    inpY.dispatch('focus');
+    inpY.value = String(parseFloat(inpY.value) - 10);
+    inpY.dispatch('input');
+    inpY.dispatch('change');
+    const fwdAfter = new Vec3(0, 0, 1).applyQuaternion(obj.quaternion);
+    // Rotar -10° alrededor de +Y mundial mueve un vector con z < 0 hacia +X (x' = z*sin(-10°) > 0).
+    assert.ok(fwdBefore.z < 0 && fwdAfter.x > fwdBefore.x, 'En espacio Mundo debe rotar alrededor de +Y mundial');
+  } finally {
+    globalThis.document = prevDoc;
+    dom.gizmoXyzPanel = prevPanel;
+    dom.gizmoXyzTitle = prevTitle;
+    dom.gizmoValX = prevX;
+    dom.gizmoValY = prevY;
+    dom.gizmoValZ = prevZ;
+    viewport.scene = prevScene;
+    sceneStore.selected = prevSelected;
+    viewport.gizmo = prevGizmo;
+    viewport.gizmoXyzOpen = prevXyzOpen;
+    edit.active = prevEditActive;
+    history.clear();
+  }
+});
+
+
