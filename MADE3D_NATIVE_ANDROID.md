@@ -71,11 +71,12 @@ Sirven para cambios en:
 - Icono dinámico dentro de la app y favicon.
 
 **Cómo publicarlas:**
-1. Actualiza los archivos del proyecto web y súbelos a la rama `main` de GitHub.
-2. En la app nativa, entra a **Ajustes → Información → Buscar actualizaciones** (este bloque solo aparece dentro de la APK nativa, no en navegadores normales).
-3. La app comprueba de forma nativa si hay una versión nueva comparando la versión local (`getWebVersion()`) con la publicada.
-4. Si existe actualización, muestra el diálogo nativo ***"¿Actualizar?"***.
-5. Al aceptar, descarga los archivos actualizados, actualiza el estado en pantalla (`updating`) y recarga el estudio con la nueva versión.
+1. Actualiza los archivos del proyecto web y súbelos a la rama `main` de GitHub (eso **no** envía actualización todavía).
+2. Cuando quieras lanzar la actualización a los usuarios, ejecuta **Actions → Deploy Made3D Studio to GitHub Pages → Run workflow** (en la rama `main`) o crea un tag/Release que empiece por `v` (ej. `v0.2.1`).
+3. En la app nativa, entra a **Ajustes → Información → Buscar actualizaciones** (este bloque solo aparece dentro de la APK nativa, no en navegadores normales).
+4. La app comprueba de forma nativa si hay una versión nueva comparando la versión local (`getWebVersion()`) con la publicada.
+5. Si existe actualización, muestra el diálogo nativo ***"¿Actualizar?"***.
+6. Al aceptar, descarga los archivos actualizados, actualiza el estado en pantalla (`updating`) y recarga el estudio con la nueva versión.
 
 > **Nota para navegador / PWA:** Fuera de la APK, las actualizaciones web se refrescan mediante el *Service Worker* (`sw.js`) al incrementar el nombre de caché (`CACHE_NAME`).
 
