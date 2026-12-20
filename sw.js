@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v77';
+const CACHE_NAME = 'made3d-studio-static-v80';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -32,6 +32,7 @@ const CORE_PRECACHE_ASSETS = [
   './styles/redesign/subbar-and-annotate.css',
   './styles/redesign/media-and-snap.css',
   './styles/mode-docks.css',
+  './styles/streak-pets.css',
   './editor/ui/floatingUI.js',
   './editor/ui/blenderMenus.js',
   './src/render/dofBlur.js',
@@ -144,6 +145,11 @@ const CORE_PRECACHE_ASSETS = [
   './editor/ui/viewportMenu.js',
   './editor/ui/webControls.js',
   './editor/ui/zoomGuard.js',
+  './editor/streak/catalog.js',
+  './editor/streak/streakState.js',
+  './editor/streak/petRenderer.js',
+  './editor/streak/streakModal.js',
+  './editor/streak/floatingPet.js',
   './editor/viewport.js',
   './src/animation/AnimationClip.js',
   './src/animation/AnimationMixer.js',

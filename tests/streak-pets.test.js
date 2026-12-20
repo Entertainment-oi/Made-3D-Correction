@@ -1,0 +1,366 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {
+  RARITY_ORDER,
+  PET_SPECIES,
+  EGG_SHOP,
+  ACCESSORIES,
+  getPetSpecies,
+  getSpeciesByRarity,
+  getAccessoriesByRarity,
+} from '../editor/streak/catalog.js';
+import {
+  STREAK_STORAGE_KEY,
+  MAX_INCUBATOR_SLOTS,
+  createDefaultStreakState,
+  loadStreakState,
+  saveStreakState,
+  generateCycleRewards,
+  evaluateDailyStatus,
+  claimDailyReward,
+  acknowledgeStreakLoss,
+  computePetMood,
+  petCompanion,
+  buyEgg,
+  getIncubatorSpeedupCost,
+  speedUpIncubator,
+  rollEggPet,
+  hatchIncubatorEgg,
+  buyAccessory,
+  equipAccessory,
+  setFloatingPetEnabled,
+  setFloatingPetPosition,
+  redeemGiftCode,
+  getLocalDayKey,
+} from '../editor/streak/streakState.js';
+import { renderPetSvg, renderEggSvg, renderAccessoryPreviewSvg } from '../editor/streak/petRenderer.js';
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+}
+
+test('catalog includes free starter Llamita, all 5 rarities, and legendary Made3D Icon', () => {
+  assert.deepEqual(RARITY_ORDER, ['common', 'uncommon', 'rare', 'strange', 'legendary']);
+
+  const starter = getPetSpecies('llamita');
+  assert.equal(starter.id, 'llamita');
+  assert.equal(starter.starter, true);
+
+  const iconPet = getPetSpecies('made3d_icon');
+  assert.equal(iconPet.id, 'made3d_icon');
+  assert.equal(iconPet.rarity, 'legendary');
+
+  for (const rarity of RARITY_ORDER) {
+    assert.ok(PET_SPECIES.some((p) => p.rarity === rarity), `Missing pets for rarity ${rarity}`);
+    assert.ok(ACCESSORIES.some((a) => a.rarity === rarity), `Missing accessories for rarity ${rarity}`);
+  }
+  assert.ok(PET_SPECIES.length >= 30, `Expected expanded pet catalog, got ${PET_SPECIES.length}`);
+  assert.ok(EGG_SHOP.length >= 6, `Expected expanded egg shop, got ${EGG_SHOP.length}`);
+  assert.ok(ACCESSORIES.length >= 40, `Expected expanded accessories, got ${ACCESSORIES.length}`);
+
+  for (const egg of EGG_SHOP) {
+    const sum = RARITY_ORDER.reduce((acc, r) => acc + (egg.odds[r] || 0), 0);
+    assert.equal(sum, 100, `Egg ${egg.id} odds must sum to 100 (got ${sum})`);
+  }
+
+  assert.ok(ACCESSORIES.some((a) => a.category === 'hat'));
+  assert.ok(ACCESSORIES.some((a) => a.category === 'glasses'));
+  assert.ok(ACCESSORIES.some((a) => a.category === 'color' && a.palette?.primary));
+  assert.ok(ACCESSORIES.some((a) => a.category === 'effect'));
+});
+
+test('default state starts with free Llamita and persists in localStorage', () => {
+  const storage = createMemoryStorage();
+  const now = Date.UTC(2026, 5, 10, 14, 0, 0);
+  const state = createDefaultStreakState(now);
+  assert.equal(state.pets.length, 1);
+  assert.equal(state.pets[0].speciesId, 'llamita');
+  assert.equal(state.floatingEnabled, true);
+
+  saveStreakState(state, { storage, now, skipBackup: true });
+  assert.ok(storage.getItem(STREAK_STORAGE_KEY));
+
+  const reloaded = loadStreakState({ storage, now });
+  assert.equal(reloaded.pets[0].speciesId, 'llamita');
+  assert.equal(reloaded.coins, state.coins);
+});
+
+test('rolling 7-day reward cycle varies across cycles and gives special rewards every 3 days', () => {
+  const c1 = generateCycleRewards(1, 1);
+  const c2 = generateCycleRewards(2, 8);
+  assert.equal(c1.length, 7);
+  assert.equal(c2.length, 7);
+
+  // Day 3 & Day 6 in cycle 1 are multiples of 3 -> special
+  assert.equal(c1[2].streakDay, 3);
+  assert.equal(c1[2].special, true);
+  assert.equal(c1[5].streakDay, 6);
+  assert.equal(c1[5].special, true);
+
+  // Cycle 2 starts at day 8 -> day 9 & day 12 are multiples of 3 -> special
+  assert.equal(c2[1].streakDay, 9);
+  assert.equal(c2[1].special, true);
+  assert.equal(c2[4].streakDay, 12);
+  assert.equal(c2[4].special, true);
+
+  // Rewards differ between cycles
+  const sig1 = c1.map((r) => `${r.kind}:${r.coins}`).join('|');
+  const sig2 = c2.map((r) => `${r.kind}:${r.coins}`).join('|');
+  assert.notEqual(sig1, sig2);
+});
+
+test('daily streak claim advances consecutively and missing a day triggers loss & Day 1 reset', () => {
+  const day1 = new Date(2026, 4, 1, 12, 0, 0).getTime();
+  const day2 = new Date(2026, 4, 2, 12, 0, 0).getTime();
+  const day3 = new Date(2026, 4, 3, 12, 0, 0).getTime();
+  const day6 = new Date(2026, 4, 6, 12, 0, 0).getTime(); // skipped days 4 & 5
+
+  let state = createDefaultStreakState(day1);
+
+  const claim1 = claimDailyReward(state, day1);
+  assert.equal(claim1.ok, true);
+  state = claim1.state;
+  assert.equal(state.totalStreak, 1);
+  assert.equal(state.lastClaimDay, getLocalDayKey(day1));
+
+  // Duplicate claim same day rejected
+  const dup = claimDailyReward(state, day1 + 3600000);
+  assert.equal(dup.ok, false);
+  assert.equal(dup.reason, 'already_claimed');
+
+  const claim2 = claimDailyReward(state, day2);
+  assert.equal(claim2.ok, true);
+  state = claim2.state;
+  assert.equal(state.totalStreak, 2);
+
+  const claim3 = claimDailyReward(state, day3);
+  assert.equal(claim3.ok, true);
+  state = claim3.state;
+  assert.equal(state.totalStreak, 3);
+  assert.equal(claim3.reward.special, true);
+
+  // Skip days 4 & 5 -> check on day 6 -> streak lost!
+  const evalLost = evaluateDailyStatus(state, day6);
+  assert.equal(evalLost.status, 'streak_lost');
+  assert.equal(evalLost.lostDays, 3);
+  assert.equal(evalLost.state.totalStreak, 0);
+  assert.ok(evalLost.state.streakLostPending);
+  assert.equal(computePetMood(evalLost.state, day6), 'off');
+
+  // Acknowledge loss restores mood
+  const ack = acknowledgeStreakLoss(evalLost.state);
+  assert.equal(ack.streakLostPending, null);
+
+  // Re-claim restarts at Day 1
+  const restartClaim = claimDailyReward(ack, day6);
+  assert.equal(restartClaim.ok, true);
+  assert.equal(restartClaim.state.totalStreak, 1);
+});
+
+test('petting reacts happily, incubator speeds up & hatches eggs, accessories buy & equip', () => {
+  const now = new Date(2026, 4, 10, 15, 0, 0).getTime();
+  let state = { ...createDefaultStreakState(now), coins: 2000 };
+
+  // Petting gives excited mood + small daily coin tip
+  const petted = petCompanion(state, now);
+  assert.equal(petted.coinsAwarded, 3);
+  assert.equal(computePetMood(petted.state, now + 500), 'excited');
+  state = petted.state;
+
+  // Buy egg -> placed automatically in incubator
+  const bought = buyEgg(state, 'egg_legend', now);
+  assert.equal(bought.ok, true);
+  assert.equal(bought.placedInIncubator, true);
+  assert.equal(bought.state.incubator.length, 1);
+  assert.ok(bought.state.incubator.length <= MAX_INCUBATOR_SLOTS);
+  state = bought.state;
+
+  const slot = state.incubator[0];
+  assert.equal(hatchIncubatorEgg(state, slot.uid, { now }).ok, false);
+
+  // Speedup with coins
+  const cost = getIncubatorSpeedupCost(slot, now);
+  assert.ok(cost > 0);
+  const sped = speedUpIncubator(state, slot.uid, { now });
+  assert.equal(sped.ok, true);
+  assert.equal(sped.readyNow, true);
+  state = sped.state;
+
+  // Hatch deterministically (0.99 hits legendary in egg_legend)
+  const rolled = rollEggPet('egg_legend', () => 0.99);
+  assert.equal(rolled.rarity, 'legendary');
+
+  const hatched = hatchIncubatorEgg(state, slot.uid, { now, rngFn: () => 0.7 });
+  assert.equal(hatched.ok, true);
+  assert.equal(hatched.state.incubator.length, 0);
+  state = hatched.state;
+
+  // Buy & equip accessory
+  const accRes = buyAccessory(state, 'hat_crown');
+  assert.equal(accRes.ok, true);
+  assert.equal(accRes.state.equippedAccessories.hat, 'hat_crown');
+  const unequipped = equipAccessory(accRes.state, 'hat', 'hat_crown');
+  assert.equal(unequipped.equippedAccessories.hat, null);
+
+  // Floating pet toggle & position clamping
+  let fp = setFloatingPetEnabled(unequipped, false);
+  assert.equal(fp.floatingEnabled, false);
+  fp = setFloatingPetPosition(fp, 1.5, -0.2);
+  assert.equal(fp.floatingPos.xPct, 0.96);
+  assert.equal(fp.floatingPos.yPct, 0.08);
+});
+
+test('SVG renderer renders Llamita, Legendary Made3D Icon, moods, accessories, and eggs', () => {
+  const flameSvg = renderPetSvg('llamita', { mood: 'happy', equipped: { hat: 'hat_crown', glasses: 'glasses_sun', effect: 'effect_sparks' } });
+  assert.match(flameSvg, /is-species-llamita/);
+  assert.match(flameSvg, /is-mood-happy/);
+  assert.match(flameSvg, /pet-acc-hat/);
+  assert.match(flameSvg, /pet-acc-glasses/);
+  assert.match(flameSvg, /pet-acc-effect/);
+
+  const iconSvg = renderPetSvg('made3d_icon', { mood: 'happy' });
+  assert.match(iconSvg, /is-species-made3d_icon/);
+  assert.match(iconSvg, /is-rarity-legendary/);
+  assert.match(iconSvg, /pet-rarity-aura is-legendary/);
+
+  const rareSvg = renderPetSvg('octa', { mood: 'happy' });
+  assert.match(rareSvg, /pet-rarity-aura is-rare/);
+
+  const strangeSvg = renderPetSvg('glitchy', { mood: 'happy' });
+  assert.match(strangeSvg, /pet-rarity-aura is-strange/);
+
+  const colorPreview = renderAccessoryPreviewSvg('color_gold', 52, { speciesId: 'cubito' });
+  assert.match(colorPreview, /is-species-cubito/);
+  assert.match(colorPreview, /#d97706/);
+
+  const iconOffSvg = renderPetSvg('made3d_icon', { mood: 'off' });
+  assert.match(iconOffSvg, /is-mood-off/);
+
+  const eggSvg = renderEggSvg('egg_crystal', { progress: 0.85, ready: true });
+  assert.match(eggSvg, /m3d-egg-svg/);
+  assert.match(eggSvg, /is-ready/);
+});
+
+test('hatchIncubatorEgg gives egg-tier accessory when all pets of rolled rarity are owned', () => {
+  const now = new Date(2026, 4, 12, 12, 0, 0).getTime();
+  const allLegendaryPets = getSpeciesByRarity('legendary').map((sp, i) => ({
+    uid: `pet_leg_${i}`,
+    speciesId: sp.id,
+    nickname: sp.name,
+    hatchedAt: now,
+    rarity: 'legendary',
+  }));
+  let state = {
+    ...createDefaultStreakState(now),
+    coins: 5000,
+    pets: [...createDefaultStreakState(now).pets, ...allLegendaryPets],
+    incubator: [
+      { uid: 'inc_leg_1', eggId: 'egg_legend', startedAt: now - 1000, finishAt: now - 1 },
+    ],
+  };
+
+  // rngFn = 0.99 rolls legendary in egg_legend -> all legendary pets owned -> must drop legendary accessory!
+  const res = hatchIncubatorEgg(state, 'inc_leg_1', { now, rngFn: () => 0.99 });
+  assert.equal(res.ok, true);
+  assert.equal(res.rewardType, 'accessory');
+  assert.equal(res.accessory.rarity, 'legendary');
+  assert.ok(res.state.ownedAccessories.includes(res.accessory.id));
+
+  // If ALL pets and ALL accessories across every rarity in egg_legend are owned -> coins bonus
+  const allPets = PET_SPECIES.map((sp, i) => ({
+    uid: `pet_all_${i}`,
+    speciesId: sp.id,
+    nickname: sp.name,
+    hatchedAt: now,
+    rarity: sp.rarity,
+  }));
+  const allAccs = ACCESSORIES.map((a) => a.id);
+  const fullState = {
+    ...state,
+    pets: allPets,
+    ownedAccessories: allAccs,
+    incubator: [
+      { uid: 'inc_leg_2', eggId: 'egg_legend', startedAt: now - 1000, finishAt: now - 1 },
+    ],
+  };
+  const coinsRes = hatchIncubatorEgg(fullState, 'inc_leg_2', { now, rngFn: () => 0.99 });
+  assert.equal(coinsRes.ok, true);
+  assert.equal(coinsRes.rewardType, 'coins');
+  assert.ok(coinsRes.bonusCoins >= 400);
+  assert.ok(getAccessoriesByRarity('legendary').length >= 4);
+});
+
+test('sw.js caches all new streak modules and index.html/studio.html wire styles cleanly', () => {
+  const sw = fs.readFileSync(path.resolve('sw.js'), 'utf8');
+  const cacheMatch = sw.match(/const CACHE_NAME = 'made3d-studio-static-v(\d+)';/);
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 78, 'sw.js cache version should be bumped >= v78');
+
+  for (const rel of [
+    './styles/streak-pets.css',
+    './editor/streak/catalog.js',
+    './editor/streak/streakState.js',
+    './editor/streak/petRenderer.js',
+    './editor/streak/streakModal.js',
+    './editor/streak/floatingPet.js',
+  ]) {
+    assert.ok(sw.includes(`'${rel}'`), `sw.js must precache ${rel}`);
+    assert.equal(fs.existsSync(path.resolve(rel.slice(2))), true, `Missing file ${rel}`);
+  }
+
+  const indexHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.ok(indexHtml.includes('id="btn-hub-streak"'));
+  assert.ok(indexHtml.includes('./styles/streak-pets.css'));
+
+  const studioHtml = fs.readFileSync(path.resolve('studio.html'), 'utf8');
+  assert.ok(studioHtml.includes('./styles/streak-pets.css'));
+
+  const settingsHtml = fs.readFileSync(path.resolve('settings.html'), 'utf8');
+  assert.ok(settingsHtml.includes('./styles/streak-pets.css'));
+  assert.ok(settingsHtml.includes('id="btn-pref-sub-codigo"'));
+  assert.ok(settingsHtml.includes('id="pref-pane-codigo"'));
+  assert.ok(settingsHtml.includes('id="gift-code-input"'));
+
+  const projectsJs = fs.readFileSync(path.resolve('pages/projects.js'), 'utf8');
+  assert.ok(projectsJs.includes('initFloatingPet()'));
+
+  const settingsJs = fs.readFileSync(path.resolve('pages/settings.js'), 'utf8');
+  assert.ok(settingsJs.includes('initFloatingPet()'));
+  assert.ok(settingsJs.includes('redeemGiftCode'));
+});
+
+test('test gift code A1B2C3 grants 1000 coins repeatedly without duplicate chips and rejects invalid codes', () => {
+  const storage = createMemoryStorage();
+  const now = new Date(2026, 4, 10, 15, 0, 0).getTime();
+  let state = createDefaultStreakState(now);
+  const startCoins = state.coins;
+
+  assert.equal(redeemGiftCode(state, '', now).reason, 'empty_code');
+  assert.equal(redeemGiftCode(state, 'ZZ9999', now).reason, 'invalid_code');
+
+  // Case-insensitive & ignores spaces
+  const ok = redeemGiftCode(state, ' a1b2c3 ', now);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.repeatable, true);
+  assert.equal(ok.reward.coins, 1000);
+  assert.equal(ok.state.coins, startCoins + 1000);
+  assert.ok(ok.state.redeemedCodes.includes('A1B2C3'));
+
+  // Persist & reload preserves coins
+  saveStreakState(ok.state, { storage, now, skipBackup: true });
+  state = loadStreakState({ storage, now });
+  assert.equal(state.coins, startCoins + 1000);
+
+  // Second attempt succeeds for repeatable test code and does not duplicate redeemedCodes entry
+  const again = redeemGiftCode(state, 'A1B2C3', now);
+  assert.equal(again.ok, true);
+  assert.equal(again.state.coins, startCoins + 2000);
+  assert.equal(again.state.redeemedCodes.filter((c) => c === 'A1B2C3').length, 1);
+});

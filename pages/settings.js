@@ -41,6 +41,15 @@ import { initEditorSection } from '../editor/settings/editorControls.js';
 import { initCamera2dSection } from '../editor/settings/camera2d.js';
 import { initEditorResetSection } from '../editor/settings/resetEditor.js';
 import { initInfoSection } from '../editor/settings/info.js';
+import {
+  loadStreakState,
+  saveStreakState,
+  syncStreakAcrossTabs,
+  redeemGiftCode,
+  registerStreakBackupScheduler,
+} from '../editor/streak/streakState.js';
+import { initFloatingPet } from '../editor/streak/floatingPet.js';
+import { scheduleStreakSyncToDeviceFolder } from '../editor/deviceStorage.js';
 
 const { setActiveSection, setActivePrefTab } = createSettingsNavigation();
 createSettingsAccordions();
@@ -86,7 +95,74 @@ if (!_preload) {
     onInstalled: () => showToast('Made3D Studio Beta instalada correctamente.'),
   });
   initNativeLandscapeGuard();
+  registerStreakBackupScheduler(scheduleStreakSyncToDeviceFolder);
+  initFloatingPet();
 }
+
+function initGiftCodeSection() {
+  const form = document.getElementById('form-gift-code');
+  const input = document.getElementById('gift-code-input');
+  const coinsBadge = document.getElementById('pref-gift-coins-badge');
+  const feedback = document.getElementById('gift-code-feedback');
+  const redeemedWrap = document.getElementById('gift-code-redeemed-wrap');
+  const redeemedList = document.getElementById('gift-code-redeemed-list');
+  if (!form || !input) return;
+
+  const renderState = (st) => {
+    if (coinsBadge) coinsBadge.textContent = `✦ ${st.coins}`;
+    const codes = Array.isArray(st.redeemedCodes) ? st.redeemedCodes : [];
+    if (redeemedWrap && redeemedList) {
+      redeemedWrap.hidden = codes.length === 0;
+      redeemedList.innerHTML = codes
+        .map((c) => `<span class="gift-code-chip">✓ ${String(c).replace(/[<>&"]/g, '')}</span>`)
+        .join('');
+    }
+  };
+
+  const showFeedback = (msg, isOk) => {
+    if (!feedback) return;
+    feedback.hidden = false;
+    feedback.textContent = msg;
+    feedback.classList.toggle('is-ok', Boolean(isOk));
+    feedback.classList.toggle('is-err', !isOk);
+  };
+
+  renderState(loadStreakState());
+  syncStreakAcrossTabs((next) => renderState(next));
+
+  input.addEventListener('input', () => {
+    input.value = String(input.value || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 6);
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const raw = input.value || '';
+    const current = loadStreakState();
+    const res = redeemGiftCode(current, raw);
+    if (!res.ok) {
+      if (res.reason === 'empty_code') {
+        showFeedback('Escribe un código de 6 caracteres.', false);
+      } else if (res.reason === 'already_redeemed') {
+        showFeedback('Este código ya fue canjeado anteriormente.', false);
+      } else {
+        showFeedback('Código no válido. Verifica los 6 caracteres.', false);
+      }
+      return;
+    }
+    const saved = saveStreakState(res.state);
+    input.value = '';
+    renderState(saved);
+    const msg = res.repeatable
+      ? `¡Código de prueba canjeado! Recibiste +${res.reward.coins} monedas (puedes volver a usarlo).`
+      : `¡Código canjeado! Recibiste +${res.reward.coins} monedas.`;
+    showFeedback(msg, true);
+    showToast(msg);
+  });
+}
+initGiftCodeSection();
 initStorageSection();
 initThemeSection();
 initEditorSection();

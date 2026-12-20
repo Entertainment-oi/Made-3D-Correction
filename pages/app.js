@@ -138,6 +138,9 @@ import { initShadingBar, placeViewportShadingBar } from '../editor/ui/shadingBar
 import { initAnnotateTool, renderAnnotateOverlay } from '../editor/ui/annotateTool.js';
 import { initSnapPopover } from '../editor/ui/snapPopover.js';
 import { initModeSubbar } from '../editor/ui/modeSubbar.js';
+import { registerStreakBackupScheduler } from '../editor/streak/streakState.js';
+import { initFloatingPet } from '../editor/streak/floatingPet.js';
+import { scheduleStreakSyncToDeviceFolder } from '../editor/deviceStorage.js';
 import {
   bindAnimationUI,
   syncAnimationUI,
@@ -920,6 +923,8 @@ if (engineReady) {
         initAnnotateTool();
         initSnapPopover();
         initModeSubbar();
+        registerStreakBackupScheduler(scheduleStreakSyncToDeviceFolder);
+        initFloatingPet();
       }
     } catch (layoutErr) {
       console.error('[studio] Error preparando interfaz del estudio:', layoutErr);
