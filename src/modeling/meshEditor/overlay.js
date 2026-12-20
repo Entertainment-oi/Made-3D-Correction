@@ -478,7 +478,10 @@ export function drawMeshEditorOverlayImpl(editor, canvas, camera, cageMeshes = [
     if (editor.boxDrag && (editor.boxDrag.started || editor.boxDrag.armed)) {
       drawBoxSelectRectImpl(editor, ctx, editor.boxDrag);
     }
-    if (editor.cutDrag) {
+    if (editor.cutTool === 'scissors') {
+      drawPointCutOverlay(editor, ctx, camera, editor.mesh, editor.baseMesh, cssW, cssH);
+    }
+    if (editor.cutDrag && editor.cutDrag.mode !== 'pointA' && editor.cutDrag.mode !== 'pointB') {
       drawCutPreviewImpl(editor, ctx, camera, editor.mesh, editor.cutDrag, cssW, cssH);
     } else if (!editor.cutTool && !editor.boxDrag?.started && editor.transformMode !== 'select' && editor.getSelectionCount() > 0) {
       const gState = editor._buildProxyGizmoState(camera, cssW, cssH);
@@ -567,4 +570,130 @@ export function drawMeshEditorOverlayImpl(editor, canvas, camera, cageMeshes = [
   }
 
   return true;
+}
+
+function drawPointCutOverlay(editor, ctx, camera, mesh, base, cssW, cssH) {
+  const pc = editor.pointCut;
+  if (!pc || !base?.verts?.length) return;
+  const a = pc.a;
+  const b = pc.b;
+  const hover = pc.hover;
+  if (!a && !b && !hover && !pc.dragXY) return;
+
+  mesh.updateWorldMatrix(true, false);
+  const projectLocal = (pt) => {
+    if (!pt) return null;
+    _tmpVec.set(pt.x, pt.y, pt.z).applyMatrix4(mesh.matrixWorld);
+    const p = editor._renderer2d.project(camera, _tmpVec, cssW, cssH);
+    return p && p.w > 0.01 ? p : null;
+  };
+
+  const getVertScreen = (vi) => (vi >= 0 && vi < base.verts.length ? projectLocal(base.verts[vi]) : null);
+
+  const highlightEdge = (anc, alpha = 0.8) => {
+    if (!anc || anc.type !== 'edge') return;
+    let va = anc.a;
+    let vb = anc.b;
+    if (va === undefined || vb === undefined) {
+      const edges = base.getEdges();
+      const e = edges[anc.edgeIndex];
+      if (!e) return;
+      va = e.a;
+      vb = e.b;
+    }
+    const pa = getVertScreen(va);
+    const pb = getVertScreen(vb);
+    if (!pa || !pb) return;
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y);
+    ctx.lineTo(pb.x, pb.y);
+    ctx.strokeStyle = `rgba(52, 211, 153, ${alpha})`;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  };
+
+  const drawDot = (p, snappedToVertex, isHover = false) => {
+    if (!p) return;
+    const outerR = isHover ? (snappedToVertex ? 9.5 : 7.5) : (snappedToVertex ? 11.5 : 9);
+    const innerR = isHover ? (snappedToVertex ? 4.2 : 3.2) : (snappedToVertex ? 5 : 4.2);
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, outerR, 0, Math.PI * 2);
+    ctx.fillStyle = snappedToVertex
+      ? (isHover ? 'rgba(253, 224, 71, 0.22)' : 'rgba(253, 224, 71, 0.28)')
+      : (isHover ? 'rgba(52, 211, 153, 0.2)' : 'rgba(52, 211, 153, 0.28)');
+    ctx.fill();
+    ctx.lineWidth = snappedToVertex ? 2.4 : 2;
+    ctx.strokeStyle = snappedToVertex ? '#fde047' : '#34d399';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, innerR, 0, Math.PI * 2);
+    ctx.fillStyle = snappedToVertex ? '#fde047' : '#34d399';
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.stroke();
+  };
+
+  const pA = a ? projectLocal(a.local) : null;
+  const pB = b ? projectLocal(b.local) : null;
+  const pH = !editor.cutDrag && hover ? projectLocal(hover.local) : null;
+
+  ctx.save();
+
+  // Sombreado sutil si ambos puntos están en la misma cara
+  if (a && b) {
+    const faceA = a.faceIndex;
+    const faceB = b.faceIndex;
+    if (faceA >= 0 && faceA === faceB && base.faces[faceA]) {
+      const f = base.faces[faceA];
+      let ok = true;
+      ctx.beginPath();
+      for (let i = 0; i < f.length; i++) {
+        const pv = getVertScreen(f[i]);
+        if (!pv) { ok = false; break; }
+        if (i === 0) ctx.moveTo(pv.x, pv.y);
+        else ctx.lineTo(pv.x, pv.y);
+      }
+      if (ok) {
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.14)';
+        ctx.fill();
+      }
+    }
+  }
+
+  // Resaltar arista(s) activa(s)
+  if (hover && !editor.cutDrag) highlightEdge(hover, 0.55);
+  if (a) highlightEdge(a, 0.85);
+  if (b) highlightEdge(b, 0.95);
+
+  // Línea guía punteada desde Punto A hasta Punto B (o el dedo/cursor)
+  const targetPt = pB || (editor.cutDrag?.mode === 'pointB' ? pc.dragXY : null);
+  if (pA && targetPt) {
+    ctx.lineCap = 'round';
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(pA.x, pA.y);
+    ctx.lineTo(targetPt.x, targetPt.y);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.lineWidth = 4.6;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(pA.x, pA.y);
+    ctx.lineTo(targetPt.x, targetPt.y);
+    ctx.strokeStyle = pB ? '#34d399' : 'rgba(52, 211, 153, 0.72)';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (pH) drawDot(pH, Boolean(hover.snappedToVertex), true);
+  if (pA) drawDot(pA, Boolean(a.snappedToVertex), false);
+  if (pB) drawDot(pB, Boolean(b.snappedToVertex), false);
+
+  ctx.restore();
 }

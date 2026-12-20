@@ -18,6 +18,166 @@ export function distToSegment2D(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
+/**
+ * Busca el punto más cercano sobre una arista frontal visible y aplica imán
+ * automático al vértice cercano para el corte punto a punto ("Trazo").
+ */
+export function snapPointOnMeshImpl(editor, camera, x, y, touch = false) {
+  const mesh = editor.mesh;
+  const base = editor.baseMesh;
+  if (!mesh || !base || !camera) return null;
+
+  mesh.updateWorldMatrix(true, false);
+  _invMat.copyInverse(mesh.matrixWorld);
+  const ray = screenRay(camera, editor._ray, x, y, editor._W, editor._H);
+  const faceHit = base.raycastFace(ray, _invMat);
+
+  const hitFaceVerts = faceHit ? new Set() : null;
+  const hitFaceEdgeKeys = faceHit ? new Set() : null;
+  if (faceHit) {
+    const f = base.faces[faceHit.faceIndex];
+    if (f) {
+      for (let i = 0; i < f.length; i++) {
+        const a = f[i], b = f[(i + 1) % f.length];
+        hitFaceVerts.add(a);
+        hitFaceEdgeKeys.add(a < b ? `${a}_${b}` : `${b}_${a}`);
+      }
+    }
+  }
+
+  _vpMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _mvpMat.multiplyMatrices(_vpMat, mesh.matrixWorld);
+  const m = _mvpMat.elements;
+  const m0 = m[0], m4 = m[4], m8 = m[8], m12 = m[12];
+  const m1 = m[1], m5 = m[5], m9 = m[9], m13 = m[13];
+  const m3 = m[3], m7 = m[7], m11 = m[11], m15 = m[15];
+  const halfW = editor._W * 0.5;
+  const halfH = editor._H * 0.5;
+  const verts = base.verts;
+  const edges = base.getEdges();
+
+  const vTol = touch ? 24 : 16;
+  const eTol = touch ? 48 : 32;
+
+  // 1) Imán directo a vértice cercano
+  let bestV = null;
+  let bestVScore = Infinity;
+  for (let vi = 0; vi < verts.length; vi++) {
+    const v = verts[vi];
+    const cw = m3 * v.x + m7 * v.y + m11 * v.z + m15;
+    if (cw <= 0.01) continue;
+    const invW = 1 / cw;
+    const sx = ((m0 * v.x + m4 * v.y + m8 * v.z + m12) * invW + 1) * halfW;
+    const dx = x - sx;
+    if (dx > vTol || dx < -vTol) continue;
+    const sy = (1 - (m1 * v.x + m5 * v.y + m9 * v.z + m13) * invW) * halfH;
+    const dy = y - sy;
+    if (dy > vTol || dy < -vTol) continue;
+    const d = Math.hypot(dx, dy);
+    if (d > vTol) continue;
+    const onHit = hitFaceVerts && hitFaceVerts.has(vi) ? 0 : 22;
+    const score = d + onHit + cw * 0.04;
+    if (score < bestVScore) {
+      bestVScore = score;
+      bestV = {
+        type: 'vertex',
+        vertIndex: vi,
+        snappedToVertex: true,
+        local: { x: v.x, y: v.y, z: v.z },
+        screenX: sx,
+        screenY: sy,
+        faceIndex: faceHit ? faceHit.faceIndex : -1,
+      };
+    }
+  }
+  if (bestV) return bestV;
+
+  // 2) Deslizamiento suave por arista visible (con imán automático hacia extremos)
+  const minX = x - eTol, maxX = x + eTol, minY = y - eTol, maxY = y + eTol;
+  let bestE = null;
+  let bestEScore = Infinity;
+  for (let ei = 0; ei < edges.length; ei++) {
+    const e = edges[ei];
+    const va = verts[e.a];
+    const vb = verts[e.b];
+    const wa = m3 * va.x + m7 * va.y + m11 * va.z + m15;
+    if (wa <= 0.01) continue;
+    const wb = m3 * vb.x + m7 * vb.y + m11 * vb.z + m15;
+    if (wb <= 0.01) continue;
+    const invWa = 1 / wa;
+    const invWb = 1 / wb;
+    const ax = ((m0 * va.x + m4 * va.y + m8 * va.z + m12) * invWa + 1) * halfW;
+    const bx = ((m0 * vb.x + m4 * vb.y + m8 * vb.z + m12) * invWb + 1) * halfW;
+    if ((ax < minX && bx < minX) || (ax > maxX && bx > maxX)) continue;
+    const ay = (1 - (m1 * va.x + m5 * va.y + m9 * va.z + m13) * invWa) * halfH;
+    const by = (1 - (m1 * vb.x + m5 * vb.y + m9 * vb.z + m13) * invWb) * halfH;
+    if ((ay < minY && by < minY) || (ay > maxY && by > maxY)) continue;
+
+    const ex = bx - ax;
+    const ey = by - ay;
+    const lenSq = ex * ex + ey * ey;
+    if (lenSq < 1e-4) continue;
+    const t2d = clamp(((x - ax) * ex + (y - ay) * ey) / lenSq, 0, 1);
+    const sx = ax + t2d * ex;
+    const sy = ay + t2d * ey;
+    const d = Math.hypot(x - sx, y - sy);
+    if (d > eTol) continue;
+
+    const onHit = hitFaceEdgeKeys && hitFaceEdgeKeys.has(e.key) ? 0 : 28;
+    const midW = (wa + wb) * 0.5;
+    const score = d + onHit + midW * 0.04;
+    if (score < bestEScore) {
+      bestEScore = score;
+      // Corrección perspectiva exacta para obtener el parámetro u real en 3D
+      const qa = (1 - t2d) * invWa;
+      const qb = t2d * invWb;
+      const u = qa + qb > 1e-9 ? qb / (qa + qb) : t2d;
+      const daPx = Math.hypot(sx - ax, sy - ay);
+      const dbPx = Math.hypot(sx - bx, sy - by);
+      if (u <= 0.10 || daPx <= vTol * 0.72) {
+        bestE = {
+          type: 'vertex',
+          vertIndex: e.a,
+          snappedToVertex: true,
+          local: { x: va.x, y: va.y, z: va.z },
+          screenX: ax,
+          screenY: ay,
+          faceIndex: faceHit ? faceHit.faceIndex : -1,
+        };
+      } else if (u >= 0.90 || dbPx <= vTol * 0.72) {
+        bestE = {
+          type: 'vertex',
+          vertIndex: e.b,
+          snappedToVertex: true,
+          local: { x: vb.x, y: vb.y, z: vb.z },
+          screenX: bx,
+          screenY: by,
+          faceIndex: faceHit ? faceHit.faceIndex : -1,
+        };
+      } else {
+        bestE = {
+          type: 'edge',
+          edgeIndex: ei,
+          edgeKey: e.key,
+          a: e.a,
+          b: e.b,
+          u,
+          snappedToVertex: false,
+          local: {
+            x: va.x + (vb.x - va.x) * u,
+            y: va.y + (vb.y - va.y) * u,
+            z: va.z + (vb.z - va.z) * u,
+          },
+          screenX: sx,
+          screenY: sy,
+          faceIndex: faceHit ? faceHit.faceIndex : -1,
+        };
+      }
+    }
+  }
+  return bestE;
+}
+
 export function pickGizmoImpl(editor, camera, x, y, touch) {
   if (editor.transformMode === 'select') return null;
   const state = editor._buildProxyGizmoState(camera, editor._W, editor._H);

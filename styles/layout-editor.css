@@ -1372,10 +1372,7 @@ html body :is(#sculpt-brush-bar, #paint-brush-bar)[data-le-bar-orient="vertical"
 /* Flyouts y popovers abren hacia adentro según el anclaje de su barra */
 html body [data-mode-bar-id][data-le-bar-pos="right"] .side-flyout,
 html body [data-mode-bar-id][data-le-bar-pos="top-right"] .side-flyout,
-html body [data-mode-bar-id][data-le-bar-pos="bottom-right"] .side-flyout,
-html body [data-mode-bar-id][data-le-bar-pos="right"] .cut-subbar,
-html body [data-mode-bar-id][data-le-bar-pos="top-right"] .cut-subbar,
-html body [data-mode-bar-id][data-le-bar-pos="bottom-right"] .cut-subbar {
+html body [data-mode-bar-id][data-le-bar-pos="bottom-right"] .side-flyout {
   left: auto;
   right: calc(100% + 10px);
 }
@@ -1391,7 +1388,6 @@ html body [data-mode-bar-id][data-le-bar-pos="bottom-left"] .side-flyout.flyout-
 }
 
 html body [data-mode-bar-id][data-le-bar-pos="top-center"] .side-flyout,
-html body [data-mode-bar-id][data-le-bar-pos="top-center"] .cut-subbar,
 html body [data-mode-bar-id][data-le-bar-pos="top-center"] .side-flyout.flyout-right {
   left: 50%;
   right: auto;
@@ -1401,7 +1397,6 @@ html body [data-mode-bar-id][data-le-bar-pos="top-center"] .side-flyout.flyout-r
 }
 
 html body [data-mode-bar-id][data-le-bar-pos="bottom-center"] .side-flyout,
-html body [data-mode-bar-id][data-le-bar-pos="bottom-center"] .cut-subbar,
 html body [data-mode-bar-id][data-le-bar-pos="bottom-center"] .side-flyout.flyout-right {
   left: 50%;
   right: auto;

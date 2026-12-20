@@ -1116,6 +1116,8 @@ export const ES_TO_EN = Object.freeze({
   'Desactiva la guía por anillos de topología (quads) para cortar en cualquier dirección por plano libre': 'Disables quad topology loop guides to cut in any free plane direction',
   'Corte libre (Línea)': 'Free cut (Line)',
   'Corta trazando líneas libres directamente sobre el modelo sin seguir la topología': 'Cut by drawing free lines directly across the model without topology guidance',
+  'Trazo': 'Line Cut',
+  'Trazo: coloca 2 puntos en aristas o vértices (con imán) para cortar limpio': 'Line Cut: place 2 points on edges or vertices (with snap) for a clean cut',
   'Tijera': 'Scissors',
   'Tijera: dibuja una línea entre aristas para cortar (mínimo la mitad de cada cara)': 'Scissors: draw a line between edges to cut (minimum half of each face)',
   'Tijera: corta entre aristas si el trazo toca al menos la mitad de la cara': 'Scissors: cuts between edges when the line spans at least half of a face',

@@ -2,7 +2,7 @@ import { Vec3 } from "../math/Vec3.js";
 import { _vA, _vD, _rayLocalOrigin, _rayLocalDir, edgeKey, rayTriangleLocal } from "./editable/mathHelpers.js";
 import { fromGeometryImpl, toGeometryImpl } from "./editable/geometryBridge.js";
 import { subdivideSelectionImpl, extrudeSelectionImpl, deleteSelectionImpl } from "./editable/subdivideExtrude.js";
-import { knifeCutImpl, computeLoopCutPlanImpl, loopCutImpl, sliceByPlaneLocalImpl } from "./editable/cutSliceOps.js";
+import { knifeCutImpl, computeLoopCutPlanImpl, loopCutImpl, sliceByPlaneLocalImpl, cutBetweenPointsImpl } from "./editable/cutSliceOps.js";
 import { fillOrBridgeImpl, bevelSelectionImpl } from "./editable/bevelBridgeOps.js";
 import { mergeByDistanceImpl, weldShellsImpl, mergeMeshesImpl } from "./editable/mergeWeldOps.js";
 import {
@@ -464,6 +464,10 @@ export class EditableMesh {
 
   knifeCut(opts) {
     return knifeCutImpl(this, opts);
+  }
+
+  cutBetweenPoints(pA, pB) {
+    return cutBetweenPointsImpl(this, pA, pB);
   }
 
   computeLoopCutPlan(opts) {

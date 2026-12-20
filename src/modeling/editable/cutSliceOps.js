@@ -12,6 +12,8 @@ export function knifeCutImpl(mesh, {
   x1,
   y1,
   minFaceSpanRatio = 0,
+  edgeToEdgeOnly = false,
+  isFaceVisible = null,
 }) {
   if (!mesh.faces.length || !projVerts || !planePointLocal || !planeNormalLocal) {
     return { changed: false, selectedFaces: new Set(), selectedEdges: new Set() };
@@ -126,27 +128,40 @@ export function knifeCutImpl(mesh, {
       }
     }
 
-    const startInside = pointInPoly2D(x0, y0, poly2D);
-    const endInside = pointInPoly2D(x1, y1, poly2D);
+    const startInside = edgeToEdgeOnly ? false : pointInPoly2D(x0, y0, poly2D);
+    const endInside = edgeToEdgeOnly ? false : pointInPoly2D(x1, y1, poly2D);
 
-    if (!edgeCrossings.length && !startInside && !endInside) continue;
+    if (edgeToEdgeOnly) {
+      if (edgeCrossings.length < 2) continue;
+    } else if (!edgeCrossings.length && !startInside && !endInside) {
+      continue;
+    }
 
     edgeCrossings.sort((a, b) => a.tSeg - b.tSeg);
 
+    if (edgeToEdgeOnly) {
+      const firstC = edgeCrossings[0];
+      const lastC = edgeCrossings[edgeCrossings.length - 1];
+      if (firstC.ei === lastC.ei) continue;
+      // Evitar cortar a través de un segmento degenerado pegado a un solo vértice
+      const segSpanT = lastC.tSeg - firstC.tSeg;
+      if (segSpanT * segLen < 2) continue;
+    }
+
+    // Calcular rango del corte en pantalla para regla de mitad de cara y prueba de visibilidad frontal
+    let minCutT = Infinity;
+    let maxCutT = -Infinity;
+    for (let i = 0; i < edgeCrossings.length; i++) {
+      const ts = edgeCrossings[i].tSeg;
+      if (ts < minCutT) minCutT = ts;
+      if (ts > maxCutT) maxCutT = ts;
+    }
+    if (startInside) { if (0 < minCutT) minCutT = 0; if (0 > maxCutT) maxCutT = 0; }
+    if (endInside) { if (1 < minCutT) minCutT = 1; if (1 > maxCutT) maxCutT = 1; }
+
     // Regla Tijera: solo cortar la cara si el trazo cubre al menos minFaceSpanRatio (p. ej. 50%) de su ancho en esa dirección
     if (minRatio > 0) {
-      const sampleT = [];
-      for (let i = 0; i < edgeCrossings.length; i++) sampleT.push(edgeCrossings[i].tSeg);
-      if (startInside) sampleT.push(0);
-      if (endInside) sampleT.push(1);
-      if (sampleT.length < 2) continue;
-
-      let minCutT = Infinity;
-      let maxCutT = -Infinity;
-      for (let i = 0; i < sampleT.length; i++) {
-        if (sampleT[i] < minCutT) minCutT = sampleT[i];
-        if (sampleT[i] > maxCutT) maxCutT = sampleT[i];
-      }
+      if (!Number.isFinite(minCutT) || !Number.isFinite(maxCutT)) continue;
       const cutSpanPx = (maxCutT - minCutT) * segLen;
 
       let minFaceProj = Infinity;
@@ -162,15 +177,44 @@ export function knifeCutImpl(mesh, {
       }
     }
 
+    // Comprobar que la cara sea realmente visible al frente (no oculta detrás de otra cara ni por atrás)
+    if (typeof isFaceVisible === 'function' && Number.isFinite(minCutT) && Number.isFinite(maxCutT)) {
+      const tMid = (minCutT + maxCutT) * 0.5;
+      const mx = x0 + (x1 - x0) * tMid;
+      const my = y0 + (y1 - y0) * tMid;
+      if (!isFaceVisible(fi, mx, my)) {
+        continue;
+      }
+    }
+
+    const crossingsToUse = edgeToEdgeOnly
+      ? [edgeCrossings[0], edgeCrossings[edgeCrossings.length - 1]]
+      : edgeCrossings;
+
     const cutVertsOrdered = [];
     const seenVerts = new Set();
-    for (let i = 0; i < edgeCrossings.length; i++) {
-      const c = edgeCrossings[i];
+    for (let i = 0; i < crossingsToUse.length; i++) {
+      const c = crossingsToUse[i];
       const vi = getOrCutEdge(c.ei, c.uEdge, c.a);
       if (vi !== null && !seenVerts.has(vi)) {
         seenVerts.add(vi);
         cutVertsOrdered.push({ vi, isInterior: false, tSeg: c.tSeg });
       }
+    }
+
+    if (edgeToEdgeOnly) {
+      if (cutVertsOrdered.length < 2) continue;
+      // Si ambos puntos cayeron en vértices ya unidos por una misma arista del polígono, no hacer corte extra
+      const va = cutVertsOrdered[0].vi;
+      const vb = cutVertsOrdered[cutVertsOrdered.length - 1].vi;
+      const ia = f.indexOf(va);
+      const ib = f.indexOf(vb);
+      if (ia >= 0 && ib >= 0) {
+        const diff = Math.abs(ia - ib);
+        if (diff === 0 || diff === 1 || diff === f.length - 1) continue;
+      }
+      faceOperations.set(fi, { cutVertsOrdered, interiorPoints: [] });
+      continue;
     }
 
     const interiorPoints = [];
@@ -905,6 +949,222 @@ export function sliceByPlaneLocalImpl(mesh, planePointLocal, planeNormalLocal, {
       mesh.creases.delete(k);
       mesh.creases.set(edgeKey(a, info.vi), w);
       mesh.creases.set(edgeKey(info.vi, b), w);
+    }
+  }
+
+  mesh.faces = nextFaces;
+  mesh.faceUvs = nextFaceUvs;
+  mesh.invalidateTopology();
+
+  const nextTopo = mesh.getTopology();
+  const selectedEdges = new Set();
+  for (let i = 0; i < createdEdgePairs.length; i++) {
+    const ei = nextTopo.edgeMap.get(edgeKey(createdEdgePairs[i][0], createdEdgePairs[i][1]));
+    if (ei !== undefined) selectedEdges.add(ei);
+  }
+  return { changed: true, selectedFaces, selectedEdges };
+}
+
+/**
+ * Corte exacto punto a punto entre 2 anclajes (vértice o posición u en arista).
+ * Si ambos puntos pertenecen a la misma cara, divide esa cara limpiamente en 2
+ * polígonos sin tocar caras traseras ni crear cortes extra.
+ */
+export function cutBetweenPointsImpl(mesh, pA, pB) {
+  if (!mesh?.faces?.length || !pA || !pB) {
+    return { changed: false, selectedFaces: new Set(), selectedEdges: new Set(), reason: 'invalid' };
+  }
+
+  const topo = mesh.getTopology();
+  const { edges, edgeMap, vertFaces } = topo;
+
+  const findEdgeIndex = (p) => {
+    if (!p || p.type !== 'edge') return -1;
+    if (p.edgeKey && edgeMap.has(p.edgeKey)) return edgeMap.get(p.edgeKey);
+    if (p.edgeIndex >= 0 && p.edgeIndex < edges.length) return p.edgeIndex;
+    if (p.a >= 0 && p.b >= 0) {
+      const k = edgeKey(p.a, p.b);
+      if (edgeMap.has(k)) return edgeMap.get(k);
+    }
+    return -1;
+  };
+
+  const normalizeAnchor = (p) => {
+    if (p.type === 'vertex') {
+      const vi = p.vertIndex;
+      if (vi >= 0 && vi < mesh.verts.length) {
+        return { kind: 'vertex', vi, faces: vertFaces[vi] || [] };
+      }
+      return null;
+    }
+    if (p.type === 'edge') {
+      const ei = findEdgeIndex(p);
+      if (ei < 0) return null;
+      const e = edges[ei];
+      const u = Math.max(0, Math.min(1, Number(p.u) || 0.5));
+      if (u <= 0.04) return { kind: 'vertex', vi: e.a, faces: vertFaces[e.a] || [] };
+      if (u >= 0.96) return { kind: 'vertex', vi: e.b, faces: vertFaces[e.b] || [] };
+      return { kind: 'edge', ei, e, u, faces: e.faces || [] };
+    }
+    return null;
+  };
+
+  const a = normalizeAnchor(pA);
+  const b = normalizeAnchor(pB);
+  if (!a || !b) {
+    return { changed: false, selectedFaces: new Set(), selectedEdges: new Set(), reason: 'invalid' };
+  }
+  if (a.kind === 'vertex' && b.kind === 'vertex' && a.vi === b.vi) {
+    return { changed: false, selectedFaces: new Set(), selectedEdges: new Set(), reason: 'same_point' };
+  }
+  if (a.kind === 'edge' && b.kind === 'edge' && a.ei === b.ei) {
+    return { changed: false, selectedFaces: new Set(), selectedEdges: new Set(), reason: 'same_edge' };
+  }
+
+  // Buscar cara(s) compartida(s) que contengan ambos puntos
+  const bFaceSet = new Set(b.faces);
+  const sharedFaces = [];
+  for (let i = 0; i < a.faces.length; i++) {
+    const fi = a.faces[i];
+    if (bFaceSet.has(fi)) sharedFaces.push(fi);
+  }
+
+  if (!sharedFaces.length) {
+    return { changed: false, selectedFaces: new Set(), selectedEdges: new Set(), reason: 'different_faces' };
+  }
+
+  // Verificar si al menos una cara compartida se puede dividir (no son vértices ya vecinos en esa cara)
+  const canSplitFace = (fi) => {
+    const f = mesh.faces[fi];
+    if (!f || f.length < 3) return false;
+    if (a.kind === 'vertex' && b.kind === 'vertex') {
+      const ia = f.indexOf(a.vi);
+      const ib = f.indexOf(b.vi);
+      if (ia < 0 || ib < 0 || ia === ib) return false;
+      const diff = Math.abs(ia - ib);
+      if (diff === 1 || diff === f.length - 1) return false;
+      return true;
+    }
+    if (a.kind === 'edge' && b.kind === 'edge') {
+      return a.ei !== b.ei;
+    }
+    // 1 vértice + 1 arista: asegurar que el vértice NO sea extremo de la misma arista
+    const vAnchor = a.kind === 'vertex' ? a : b;
+    const eAnchor = a.kind === 'edge' ? a : b;
+    if (vAnchor.vi === eAnchor.e.a || vAnchor.vi === eAnchor.e.b) return false;
+    return true;
+  };
+
+  const targetFace = sharedFaces.find(canSplitFace);
+  if (targetFace === undefined) {
+    return { changed: false, selectedFaces: new Set(), selectedEdges: new Set(), reason: 'adjacent' };
+  }
+
+  // Materializar vértices en aristas (sin mutar si no había cara válida)
+  const edgeCutMap = new Map(); // edgeKey -> { vi, tLo }
+  const resolveVert = (anc) => {
+    if (anc.kind === 'vertex') return anc.vi;
+    const e = anc.e;
+    const existing = edgeCutMap.get(e.key);
+    if (existing) return existing.vi;
+    const va = mesh.verts[e.a];
+    const vb = mesh.verts[e.b];
+    const u = anc.u;
+    const vi = mesh.verts.length;
+    mesh.verts.push({
+      x: va.x + (vb.x - va.x) * u,
+      y: va.y + (vb.y - va.y) * u,
+      z: va.z + (vb.z - va.z) * u,
+    });
+    edgeCutMap.set(e.key, { vi, tLo: u });
+    return vi;
+  };
+
+  const vA = resolveVert(a);
+  const vB = resolveVert(b);
+  if (vA === vB) {
+    return { changed: false, selectedFaces: new Set(), selectedEdges: new Set(), reason: 'same_point' };
+  }
+
+  const nextFaces = [];
+  const nextFaceUvs = [];
+  const selectedFaces = new Set();
+  const createdEdgePairs = [];
+
+  for (let fi = 0; fi < mesh.faces.length; fi++) {
+    const f = mesh.faces[fi];
+    const fUv = mesh.faceUvs[fi] || f.map(() => [0, 0]);
+    const ring = [];
+    const ringUv = [];
+    for (let i = 0; i < f.length; i++) {
+      const u = f[i];
+      const v = f[(i + 1) % f.length];
+      const uvU = fUv[i] || [0, 0];
+      const uvV = fUv[(i + 1) % f.length] || [0, 0];
+      if (!ring.length || ring[ring.length - 1] !== u) {
+        ring.push(u);
+        ringUv.push(uvU.slice());
+      }
+      const info = edgeCutMap.get(edgeKey(u, v));
+      if (info && info.vi !== u && info.vi !== v) {
+        const frac = u < v ? info.tLo : 1 - info.tLo;
+        ring.push(info.vi);
+        ringUv.push([uvU[0] + (uvV[0] - uvU[0]) * frac, uvU[1] + (uvV[1] - uvU[1]) * frac]);
+      }
+    }
+    if (ring.length > 1 && ring[ring.length - 1] === ring[0]) {
+      ring.pop();
+      ringUv.pop();
+    }
+
+    if (fi === targetFace) {
+      const idxA = ring.indexOf(vA);
+      const idxB = ring.indexOf(vB);
+      if (idxA >= 0 && idxB >= 0 && idxA !== idxB) {
+        const n = ring.length;
+        const poly1 = [], uv1 = [];
+        for (let i = idxA; ; i = (i + 1) % n) {
+          poly1.push(ring[i]);
+          uv1.push(ringUv[i].slice());
+          if (i === idxB) break;
+        }
+        const poly2 = [], uv2 = [];
+        for (let i = idxB; ; i = (i + 1) % n) {
+          poly2.push(ring[i]);
+          uv2.push(ringUv[i].slice());
+          if (i === idxA) break;
+        }
+        if (poly1.length >= 3 && poly2.length >= 3) {
+          selectedFaces.add(nextFaces.length);
+          nextFaces.push(poly1);
+          nextFaceUvs.push(uv1);
+          selectedFaces.add(nextFaces.length);
+          nextFaces.push(poly2);
+          nextFaceUvs.push(uv2);
+          createdEdgePairs.push([vA, vB]);
+          continue;
+        }
+      }
+    }
+
+    nextFaces.push(ring);
+    nextFaceUvs.push(ringUv);
+  }
+
+  if (!createdEdgePairs.length) {
+    return { changed: false, selectedFaces: new Set(), selectedEdges: new Set(), reason: 'no_split' };
+  }
+
+  for (const [k, info] of edgeCutMap.entries()) {
+    const w = mesh.creases.get(k);
+    if (!w) continue;
+    const sep = k.indexOf('_');
+    const u = Number(k.slice(0, sep));
+    const v = Number(k.slice(sep + 1));
+    if (info.vi !== u && info.vi !== v) {
+      mesh.creases.delete(k);
+      mesh.creases.set(edgeKey(u, info.vi), w);
+      mesh.creases.set(edgeKey(info.vi, v), w);
     }
   }
 

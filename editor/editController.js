@@ -52,8 +52,7 @@ function syncEditToolbarFlyoutState() {
     (dom.popEditSubdivide && !dom.popEditSubdivide.hidden) ||
     (dom.popEditSmooth && !dom.popEditSmooth.hidden) ||
     (dom.popEditMerge && !dom.popEditMerge.hidden) ||
-    (dom.popEditMore && !dom.popEditMore.hidden) ||
-    (dom.editCutSubbar && !dom.editCutSubbar.hidden)
+    (dom.popEditMore && !dom.popEditMore.hidden)
   );
   dom.editToolBar?.classList.toggle('has-open-flyout', hasOpen);
 }
@@ -162,10 +161,10 @@ export function syncEditUI() {
 
   if (dom.btnEditCutToggle) {
     dom.btnEditCutToggle.disabled = !hasMesh;
-    dom.btnEditCutToggle.classList.toggle('is-active', cutActive);
+    dom.btnEditCutToggle.classList.toggle('is-active', Boolean(edit.cutMenuOpen) || (cutActive && edit.editor.cutTool !== 'scissors'));
   }
   if (dom.editCutSubbar) {
-    dom.editCutSubbar.hidden = !cutActive;
+    dom.editCutSubbar.hidden = !(active && edit.cutMenuOpen);
   }
   syncEditToolbarFlyoutState();
   document.querySelectorAll('[data-edit-cut-mode]').forEach((btn) => {
@@ -315,6 +314,7 @@ export function setEditMode(enabled) {
       edit.editor.setSnap(viewport.snapOn);
     }
   } else {
+    edit.cutMenuOpen = false;
     edit.editor.setMesh(null);
     if (dom.gizmoReadout) dom.gizmoReadout.hidden = true;
     closeEditFlyouts();
@@ -327,7 +327,7 @@ export function setEditMode(enabled) {
   if (viewport.controls) {
     viewport.controls.enabled =
       !(cameraView.activeSceneCam && cameraView.camViewLocked) &&
-      !(next && (edit.editor.cutTool === 'knife' || edit.editor.cutTool === 'scissors'));
+      !(next && edit.editor.cutTool === 'knife');
   }
   if (viewport.gizmo) {
     const rigHidingGizmo = rig.active && (rig.rigger.boneTool || rig.rigger.weightPaint);
@@ -373,17 +373,23 @@ export function setEditMode(enabled) {
 export function toggleEditCutTool(mode = null) {
   if (!edit.active && !setEditMode(true)) return;
   if (mode) {
+    // Activar desde barra superior (p. ej. Trazo) sin abrir el desplegable inferior
     edit.editor.setCutTool(edit.editor.cutTool === mode ? null : mode);
   } else {
-    edit.editor.setCutTool(edit.editor.cutTool ? null : (edit.editor.cutMode || 'knife'));
+    // Botón "Dividir": despliega/oculta las 3 opciones en la misma barra
+    const willOpen = !edit.cutMenuOpen;
+    edit.cutMenuOpen = willOpen;
+    if (!willOpen && edit.editor.cutTool) {
+      edit.editor.setCutTool(null);
+    }
   }
   syncEditUI();
-  if (edit.editor.cutTool) {
+  if (edit.editor.cutTool && mode) {
     setStatus(
       edit.editor.cutTool === 'loop'
         ? 'Corte 360° activo: arrastra sobre el objeto para dividir (cámara libre).'
         : edit.editor.cutTool === 'scissors'
-        ? 'Tijera activa: dibuja una línea entre aristas (mínimo la mitad de cada cara).'
+        ? 'Trazo activo: coloca y desliza el punto 1 en una arista o vértice (cámara libre afuera).'
         : 'Corte por línea activo: cámara bloqueada, traza sobre las caras del modelo.'
     );
   }
@@ -392,13 +398,17 @@ export function toggleEditCutTool(mode = null) {
 export function setEditCutMode(mode) {
   edit.editor.setCutMode(mode);
   if (!edit.active && !setEditMode(true)) return;
-  edit.editor.setCutTool(mode);
+  edit.editor.setCutTool(edit.editor.cutTool === mode ? null : mode);
   syncEditUI();
+  if (!edit.editor.cutTool) {
+    setStatus('Herramienta de corte desactivada.');
+    return;
+  }
   setStatus(
     mode === 'loop'
       ? 'Modo Bucle 360° activo: arrastra sobre la malla para dividir (cámara libre).'
       : mode === 'scissors'
-      ? 'Modo Tijera activo: dibuja entre aristas (mínimo 50% de la cara).'
+      ? 'Modo Trazo activo: desliza el punto 1 en una arista o vértice y luego el punto 2 para cortar (cámara libre afuera).'
       : 'Modo Línea libre activo: cámara bloqueada, traza sobre las caras.'
   );
 }

@@ -139,6 +139,7 @@ export const sculpt = {
 export const edit = {
   active: false,
   subtab: 'sculpt',
+  cutMenuOpen: false,
   editor: new MeshEditor(),
 };
 

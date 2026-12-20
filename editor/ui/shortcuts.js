@@ -688,7 +688,7 @@ export function bindShortcutsAndModes() {
     pointerDownTarget: () => dom.canvas,
     getCamera: () => viewport.camera,
     getControls: () => viewport.controls,
-    getControlsEnabled: () => !(cameraView.activeSceneCam && cameraView.camViewLocked) && !(edit.active && (edit.editor.cutTool === 'knife' || edit.editor.cutTool === 'scissors')),
+    getControlsEnabled: () => !(cameraView.activeSceneCam && cameraView.camViewLocked) && !(edit.active && edit.editor.cutTool === 'knife'),
     getSwitchTargets: getEditableTargets,
     onSwitchMesh: (mesh) => {
       if (!mesh || mesh === sceneStore.selected) return;

@@ -276,7 +276,7 @@ export function refreshCamera() {
     controls._pinch = 0;
     controls._didInteract = false;
     if (!cameraView.activeSceneCam) {
-      controls.enabled = !(edit.active && (edit.editor?.cutTool === 'knife' || edit.editor?.cutTool === 'scissors'));
+      controls.enabled = !(edit.active && edit.editor?.cutTool === 'knife');
       if (viewport.camera) {
         controls.camera = viewport.camera;
       }
@@ -320,7 +320,7 @@ export function resetCamera() {
     viewport.controls._ptrs?.clear?.();
     viewport.controls._pinch = 0;
     viewport.controls._didInteract = false;
-    viewport.controls.enabled = !(edit.active && (edit.editor?.cutTool === 'knife' || edit.editor?.cutTool === 'scissors'));
+    viewport.controls.enabled = !(edit.active && edit.editor?.cutTool === 'knife');
     if (viewport.camera) {
       viewport.controls.camera = viewport.camera;
     }

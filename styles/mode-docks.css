@@ -83,9 +83,20 @@ html body #edit-tool-bar[data-le-bar-pos^="bottom-"] .side-flyout {
   animation: none;
 }
 
-html body #edit-tool-bar[data-le-bar-pos^="bottom-"] .cut-subbar {
+html body #edit-tool-bar[data-le-bar-orient="horizontal"] #cut-tool-slot {
   flex-direction: row;
-  top: auto;
+}
+
+html body #edit-tool-bar[data-le-bar-orient="horizontal"] .cut-subbar {
+  flex-direction: row;
+}
+
+html body #edit-tool-bar[data-le-bar-orient="vertical"] #cut-tool-slot {
+  flex-direction: column;
+}
+
+html body #edit-tool-bar[data-le-bar-orient="vertical"] .cut-subbar {
+  flex-direction: column;
 }
 
 /* Pintar: ☰ en la esquina derecha y la textura junto a él */

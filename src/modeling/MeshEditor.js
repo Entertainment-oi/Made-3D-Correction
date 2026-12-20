@@ -20,6 +20,7 @@ import {
   pickGizmoImpl,
   pickElementImpl,
   selectElementsInBoxImpl,
+  snapPointOnMeshImpl,
 } from './meshEditor/picking.js';
 import {
   getGizmoAxesImpl,
@@ -64,7 +65,7 @@ export class MeshEditor {
     this.selectionMode = EDIT_SELECTION_MODES.includes(opts.selectionMode) ? opts.selectionMode : 'face';
     this.transformMode = EDIT_TRANSFORM_MODES.includes(opts.transformMode) ? opts.transformMode : 'translate';
     this.cutMode = EDIT_CUT_MODES.includes(opts.cutMode) ? opts.cutMode : 'knife';
-    this.cutTool = null; // null | 'knife' | 'loop'
+    this.cutTool = null; // null | 'knife' | 'loop' | 'scissors'
     this.space = opts.space === 'world' ? 'world' : 'local';
     this.snap = Boolean(opts.snap);
     this.snapSettings = {
@@ -103,6 +104,7 @@ export class MeshEditor {
     this.hoverGizmo = null;
     this.drag = null;
     this.cutDrag = null;
+    this.pointCut = { a: null, b: null, hover: null, dragXY: null };
     this.boxDrag = null;
     this.info = { mode: 'select', key: null, text: '' };
     this.shift = false;
@@ -177,6 +179,7 @@ export class MeshEditor {
   setMesh(mesh) {
     if (this.drag) this.cancelDrag();
     if (this.cutDrag) this.cancelCutDrag();
+    this._resetPointCut();
     this.resetNumericSession();
     this.clearSelection();
     this.hoverElement = null;
@@ -260,6 +263,7 @@ export class MeshEditor {
     if (!EDIT_TRANSFORM_MODES.includes(mode)) return this;
     if (this.drag) this.cancelDrag();
     if (this.cutDrag) this.cancelCutDrag();
+    this._resetPointCut();
     this.resetNumericSession();
     this.cutTool = null;
     this.transformMode = mode;
@@ -281,6 +285,7 @@ export class MeshEditor {
   setCutTool(modeOrNull) {
     if (this.drag) this.cancelDrag();
     if (this.cutDrag) this.cancelCutDrag();
+    this._resetPointCut();
     if (!modeOrNull) {
       this.cutTool = null;
     } else {
@@ -325,10 +330,18 @@ export class MeshEditor {
     }
   }
 
+  _resetPointCut() {
+    this.pointCut = { a: null, b: null, hover: null, dragXY: null };
+  }
+
+  _snapPointOnMesh(camera, x, y, touch = false) {
+    return snapPointOnMeshImpl(this, camera, x, y, touch);
+  }
+
   _syncControlsForCutTool() {
     const ctrl = this._attached?.getControls?.();
     if (!ctrl) return;
-    if (this.enabled && (this.cutTool === 'knife' || this.cutTool === 'scissors')) {
+    if (this.enabled && this.cutTool === 'knife') {
       ctrl.enabled = false;
       if ('_dTheta' in ctrl) ctrl._dTheta = 0;
       if ('_dPhi' in ctrl) ctrl._dPhi = 0;
@@ -1127,6 +1140,12 @@ export class MeshEditor {
     const cd = this.cutDrag;
     if (!cd) return false;
     this.cutDrag = null;
+    if (cd.mode === 'pointB') {
+      this.pointCut.b = null;
+      this.pointCut.dragXY = null;
+    } else if (cd.mode === 'pointA') {
+      this.pointCut.dragXY = null;
+    }
     const ctrl = this._attached?.getControls?.();
     if (ctrl) ctrl.enabled = this._attached?.getControlsEnabled ? Boolean(this._attached.getControlsEnabled()) : cd.ctrl;
     this._releasePointerCapture(cd.id);
@@ -1203,6 +1222,7 @@ export class MeshEditor {
     this.enabled = next;
     if (!next) {
       this.cutTool = null;
+      this._resetPointCut();
       this.boxSelectMode = false;
       this.multiSelectMode = false;
       this._releasePointerCapture();
@@ -1331,6 +1351,13 @@ export class MeshEditor {
             this._pointerTypes.delete(id);
           }
         }
+      } else if (pType === 'touch' && e.isPrimary === true) {
+        for (const [id, pt] of this._pointerTypes) {
+          if (id !== pid && pt === 'touch') {
+            this._pointers.delete(id);
+            this._pointerTypes.delete(id);
+          }
+        }
       }
       if (this.drag && this.drag.type === 'rotate' && pid !== this.drag.id) {
         e.stopImmediatePropagation?.();
@@ -1349,7 +1376,7 @@ export class MeshEditor {
         if (this.cutDrag) this.cancelCutDrag();
         if (this.boxDrag) this.cancelBoxDrag();
         const ctrl = resolveControls();
-        if (ctrl) ctrl.enabled = resolveControlsEnabled();
+        if (ctrl) ctrl.enabled = true;
         return;
       }
 
@@ -1361,6 +1388,52 @@ export class MeshEditor {
       const touch = e.pointerType !== 'mouse';
 
       if (this.cutTool) {
+        if (this.cutTool === 'scissors') {
+          const snap = this._snapPointOnMesh(cam, x, y, touch);
+          if (!snap) {
+            return;
+          }
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          const ctrl = resolveControls();
+          this._tap = null;
+          this._holdState = null;
+          this._clearLongPress();
+          if (!this.pointCut.a) {
+            this.cutDrag = {
+              mode: 'pointA',
+              id: e.pointerId,
+              ctrl: ctrl?.enabled ?? true,
+            };
+            this.pointCut.a = snap;
+            this.pointCut.b = null;
+            this.pointCut.dragXY = null;
+            this.pointCut.hover = null;
+            this._attached?.onReadoutChange?.(
+              snap.snappedToVertex
+                ? 'Punto 1 en vértice (imán) · suelta para fijar'
+                : 'Punto 1 en arista · desliza y suelta para fijar'
+            );
+          } else {
+            this.cutDrag = {
+              mode: 'pointB',
+              id: e.pointerId,
+              ctrl: ctrl?.enabled ?? true,
+            };
+            this.pointCut.b = snap;
+            this.pointCut.dragXY = { x, y };
+            this.pointCut.hover = null;
+            this._attached?.onReadoutChange?.(
+              snap.snappedToVertex
+                ? 'Punto 2 en vértice (imán) · suelta para cortar'
+                : 'Punto 2 · arrastra hasta otra arista y suelta para cortar'
+            );
+          }
+          if (ctrl) ctrl.enabled = false;
+          this._captureEl = targetEl || domElement;
+          try { this._captureEl.setPointerCapture(e.pointerId); } catch (_) {}
+          return;
+        }
         if (this.cutTool === 'loop') {
           this.mesh.updateWorldMatrix(true, false);
           const ray = screenRay(cam, this._ray, x, y, this._W, this._H);
@@ -1391,8 +1464,6 @@ export class MeshEditor {
         this._attached?.onReadoutChange?.(
           this.cutTool === 'loop'
             ? 'Arrastra → corte vertical · Arrastra ↑↓ corte horizontal'
-            : this.cutTool === 'scissors'
-            ? 'Tijera: traza entre aristas (mín. 50% de la cara)'
             : 'Traza una línea sobre las caras para cortar'
         );
         return;
@@ -1547,6 +1618,36 @@ export class MeshEditor {
       }
 
       if (this.cutDrag && e.pointerId === this.cutDrag.id) {
+        if (this.cutDrag.mode === 'pointA') {
+          const touch = e.pointerType !== 'mouse';
+          const snap = this._snapPointOnMesh(cam, x, y, touch);
+          if (snap) {
+            this.pointCut.a = snap;
+            this._attached?.onReadoutChange?.(
+              snap.snappedToVertex
+                ? 'Punto 1 (vértice · imán)'
+                : 'Punto 1 en arista'
+            );
+          }
+          return;
+        }
+        if (this.cutDrag.mode === 'pointB') {
+          const touch = e.pointerType !== 'mouse';
+          this.pointCut.dragXY = { x, y };
+          const snap = this._snapPointOnMesh(cam, x, y, touch);
+          if (snap) {
+            this.pointCut.b = snap;
+            this._attached?.onReadoutChange?.(
+              snap.snappedToVertex
+                ? 'Punto 2 (vértice · imán) · suelta para cortar'
+                : 'Punto 2 · suelta para cortar'
+            );
+          } else {
+            this.pointCut.b = null;
+            this._attached?.onReadoutChange?.('Desliza hasta otra arista o vértice');
+          }
+          return;
+        }
         this.cutDrag.x1 = x;
         this.cutDrag.y1 = y;
         const dist = Math.hypot(x - this.cutDrag.x0, y - this.cutDrag.y0);
@@ -1570,8 +1671,6 @@ export class MeshEditor {
           }
         } else if (this.cutDrag.mode === 'knife' && dist >= 6) {
           this._attached?.onReadoutChange?.(`Corte libre · ${Math.round(dist)} px`);
-        } else if (this.cutDrag.mode === 'scissors' && dist >= 6) {
-          this._attached?.onReadoutChange?.(`Tijera · ${Math.round(dist)} px`);
         }
         return;
       }
@@ -1608,6 +1707,15 @@ export class MeshEditor {
       }
 
       if (e.pointerType === 'mouse') {
+        if (this.cutTool === 'scissors') {
+          const snap = this._snapPointOnMesh(cam, x, y, false);
+          this.pointCut.hover = snap;
+          const tEl = resolveTarget();
+          if (tEl) tEl.style.cursor = snap ? 'crosshair' : '';
+          this.hoverElement = null;
+          this.hoverGizmo = null;
+          return;
+        }
         if (this.cutTool || this.boxSelectMode) {
           const tEl = resolveTarget();
           if (tEl) tEl.style.cursor = 'crosshair';
@@ -1693,6 +1801,122 @@ export class MeshEditor {
         this._releasePointerCapture(e.pointerId);
         const ctrl = resolveControls();
         if (ctrl) ctrl.enabled = resolveControlsEnabled();
+
+        if (cd.mode === 'pointA') {
+          this.pointCut.dragXY = null;
+          this._attached?.onReadoutChange?.(
+            this.pointCut.a
+              ? 'Punto 1 fijado: arrastra en la otra arista para cortar'
+              : ''
+          );
+          return;
+        }
+
+        if (cd.mode === 'pointB') {
+          const pA = this.pointCut.a;
+          const pB = this.pointCut.b;
+          this.pointCut.b = null;
+          this.pointCut.dragXY = null;
+          const cam = resolveCamera();
+          if (cam && this.mesh && this.baseMesh && pA && pB) {
+            const beforeState = snapshotMeshModelingState(this.mesh);
+            let res = this.baseMesh.cutBetweenPoints(pA, pB);
+
+            // Si los puntos están en caras distintas, proyectar el tramo y cortar solo caras frontales visibles
+            if (!res.changed && res.reason === 'different_faces') {
+              this.mesh.updateWorldMatrix(true, false);
+              const wA = _tmpVec.set(pA.local.x, pA.local.y, pA.local.z).applyMatrix4(this.mesh.matrixWorld);
+              const sA = this._renderer2d.project(cam, wA, this._W, this._H);
+              const wB = _numRel.set(pB.local.x, pB.local.y, pB.local.z).applyMatrix4(this.mesh.matrixWorld);
+              const sB = this._renderer2d.project(cam, wB, this._W, this._H);
+              if (sA && sB && sA.w > 0.01 && sB.w > 0.01) {
+                const dx = sB.x - sA.x;
+                const dy = sB.y - sA.y;
+                const len = Math.hypot(dx, dy);
+                if (len >= 4) {
+                  const nx = (dx / len) * 2;
+                  const ny = (dy / len) * 2;
+                  const ex0 = sA.x - nx;
+                  const ey0 = sA.y - ny;
+                  const ex1 = sB.x + nx;
+                  const ey1 = sB.y + ny;
+                  const ctx = this._buildCutContext(cam, ex0, ey0, ex1, ey1);
+                  if (ctx && ctx.planePointLocal && ctx.planeNormalLocal) {
+                    this._cutInvMat.copyInverse(this.mesh.matrixWorld);
+                    const occlRay = this._ray;
+                    const cutInvMat = this._cutInvMat;
+                    const baseRef = this.baseMesh;
+                    const wRef = this._W;
+                    const hRef = this._H;
+                    const isFaceVisible = (fi, sx, sy) => {
+                      const r = screenRay(cam, occlRay, sx, sy, wRef, hRef);
+                      const hit = baseRef.raycastFace(r, cutInvMat);
+                      return Boolean(hit && hit.faceIndex === fi);
+                    };
+                    res = this.baseMesh.knifeCut({
+                      projVerts: ctx.projVerts,
+                      faceFrontMask: ctx.faceFrontMask,
+                      planePointLocal: ctx.planePointLocal,
+                      planeNormalLocal: ctx.planeNormalLocal,
+                      ray0Local: ctx.ray0Local,
+                      ray1Local: ctx.ray1Local,
+                      x0: ex0,
+                      y0: ey0,
+                      x1: ex1,
+                      y1: ey1,
+                      minFaceSpanRatio: 0.5,
+                      edgeToEdgeOnly: true,
+                      isFaceVisible,
+                    });
+                  }
+                }
+              }
+            }
+
+            if (res.changed) {
+              if (this.selectionMode === 'edge' && res.selectedEdges?.size) {
+                this.selectedEdges = res.selectedEdges;
+              } else if (this.selectionMode === 'face' && res.selectedFaces?.size) {
+                this.selectedFaces = res.selectedFaces;
+              } else if (res.selectedEdges?.size) {
+                this.selectedEdges = res.selectedEdges;
+                if (this.selectionMode === 'vertex') {
+                  const edges = this.baseMesh.getEdges();
+                  const vs = new Set();
+                  for (const ei of res.selectedEdges) {
+                    if (edges[ei]) { vs.add(edges[ei].a); vs.add(edges[ei].b); }
+                  }
+                  this.selectedVertices = vs;
+                }
+              }
+              this.resetNumericSession();
+              syncMeshSubsurf(this.mesh);
+              const afterState = snapshotMeshModelingState(this.mesh);
+              this._attached?.onEditCommit?.({
+                mesh: this.mesh,
+                beforeState,
+                afterState,
+                label: 'Corte punto a punto',
+              });
+              this._resetPointCut();
+              this.cutTool = null;
+              this._syncControlsForCutTool();
+              if (ctrl) ctrl.enabled = resolveControlsEnabled();
+              const tEl = resolveTarget();
+              if (tEl) tEl.style.cursor = '';
+              this._attached?.onModeChange?.(this.transformMode);
+              this._attached?.onSelectionChange?.(this.getStats());
+              this._attached?.onReadoutChange?.('');
+              return;
+            }
+          }
+          // Mantener Punto 1 fijado para reintentar fácilmente el segundo punto
+          this._attached?.onReadoutChange?.(
+            'Coloca el punto 2 en otra arista o vértice para cortar'
+          );
+          return;
+        }
+
         this._attached?.onReadoutChange?.('');
 
         const cam = resolveCamera();
@@ -1707,7 +1931,6 @@ export class MeshEditor {
             res = this.baseMesh.loopCut(plan);
             label = plan?.isVerticalCut ? 'Corte en bucle vertical' : 'Corte en bucle horizontal';
           } else {
-            const isScissors = cd.mode === 'scissors';
             const ctx = this._buildCutContext(cam, cd.x0, cd.y0, cd.x1, cd.y1);
             if (ctx && ctx.planePointLocal && ctx.planeNormalLocal) {
               res = this.baseMesh.knifeCut({
@@ -1721,9 +1944,11 @@ export class MeshEditor {
                 y0: cd.y0,
                 x1: cd.x1,
                 y1: cd.y1,
-                minFaceSpanRatio: isScissors ? 0.5 : 0,
+                minFaceSpanRatio: 0,
+                edgeToEdgeOnly: false,
+                isFaceVisible: null,
               });
-              label = isScissors ? 'Corte con tijera' : 'Corte libre de caras';
+              label = 'Corte libre de caras';
             }
           }
 
@@ -1875,6 +2100,9 @@ export class MeshEditor {
           this.cancelBoxDrag();
         } else if (this.cutDrag) {
           this.cancelCutDrag();
+        } else if (this.cutTool === 'scissors' && this.pointCut?.a) {
+          this._resetPointCut();
+          this._attached?.onReadoutChange?.('');
         } else if (this.cutTool) {
           this.setCutTool(null);
         } else if (this.drag) {
