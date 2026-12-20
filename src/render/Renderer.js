@@ -981,8 +981,8 @@ export class Renderer {
         this.interacting &&
         this.adaptive &&
         !this._rt &&
-        (this.deviceTier === 'ultra-low' || this._renderMsEma > 26 || (this.isMobile && this._lastSceneTriangles > 120000)) &&
-        (this._frame - prevShadow.frame) <= (this.deviceTier === 'ultra-low' ? 4 : 2)
+        (this.deviceTier === 'ultra-low' || this._renderMsEma > 22 || (this.isMobile && this._lastSceneTriangles > 60000)) &&
+        (this._frame - prevShadow.frame) <= (this.deviceTier === 'ultra-low' ? 6 : 4)
       );
       if (
         canAutoReuse &&

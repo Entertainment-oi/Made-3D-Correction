@@ -63,7 +63,31 @@ function saveState() {
   } catch (_) {}
 }
 
+let _closeFlyoutBound = false;
+
+export function closeAllModeDockFlyouts(opts = null) {
+  for (const fn of _closeFlyoutsHooks.values()) {
+    try {
+      fn(null, opts);
+    } catch (_) {}
+  }
+}
+
+function ensureCloseFlyoutDelegation() {
+  if (_closeFlyoutBound || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+  _closeFlyoutBound = true;
+  document.addEventListener('click', (e) => {
+    const raw = e?.target;
+    const el = raw && raw.nodeType === 3 ? raw.parentElement : raw;
+    const btn = el?.closest?.('[data-close-flyout]');
+    if (!btn) return;
+    e.preventDefault();
+    closeAllModeDockFlyouts({ closeBtn: btn });
+  });
+}
+
 export function registerModeDockCloseFlyouts(fnOrMode, maybeFn = null) {
+  ensureCloseFlyoutDelegation();
   if (typeof fnOrMode === 'string' && typeof maybeFn === 'function') {
     _closeFlyoutsHooks.set(fnOrMode, maybeFn);
   } else if (typeof fnOrMode === 'function') {
@@ -225,6 +249,7 @@ export function toggleModeDock(mode = _currentMode) {
 
 export function syncModeDockUI(mode = viewport.appMode || 'pose') {
   loadState();
+  ensureCloseFlyoutDelegation();
   _currentMode = mode || 'pose';
   if (typeof document === 'undefined') return;
 

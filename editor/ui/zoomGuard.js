@@ -155,6 +155,10 @@ const INTERACTIVE_TOUCH_CLASSES = [
   'edit-subbar-tools',
   'mode-subbar-tools',
   'annotate-bar',
+  'is-mode-dock-bar',
+  'rig-weights-bar',
+  'anim-video-tools',
+  'undo-redo-bar',
 ];
 
 function isInteractiveTouchControl(target, doc) {

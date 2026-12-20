@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v74';
+const CACHE_NAME = 'made3d-studio-static-v75';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -26,6 +26,11 @@ const CORE_PRECACHE_ASSETS = [
   './styles/uv-editor.css',
   './styles/web-controls.css',
   './styles/studio-redesign.css',
+  './styles/redesign/dock-and-workspace.css',
+  './styles/redesign/timeline-and-mobile.css',
+  './styles/redesign/landscape-and-camera.css',
+  './styles/redesign/subbar-and-annotate.css',
+  './styles/redesign/media-and-snap.css',
   './styles/mode-docks.css',
   './editor/ui/floatingUI.js',
   './editor/ui/blenderMenus.js',
@@ -68,6 +73,7 @@ const CORE_PRECACHE_ASSETS = [
   './editor/myThingsStorage.js',
   './editor/paint/colorWheel.js',
   './editor/paint/exportMerge.js',
+  './editor/paint/textureManager.js',
   './editor/paint/textureSpaces.js',
   './editor/paint/uvEditor.js',
   './editor/paint/uvPreview.js',
@@ -111,6 +117,10 @@ const CORE_PRECACHE_ASSETS = [
   './editor/ui/inspector/textObject.js',
   './editor/ui/i18nDictionary.js',
   './editor/ui/languagePreferences.js',
+  './editor/ui/layout/constants.js',
+  './editor/ui/layout/model.js',
+  './editor/ui/layout/profiles.js',
+  './editor/ui/layout/domApply.js',
   './editor/ui/layoutConfig.js',
   './editor/ui/layoutEditor.js',
   './editor/ui/mobileLandscape.js',

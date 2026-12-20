@@ -62,21 +62,18 @@ export function bindUI() {
       '.top-popover.popover-mode .menu-stack',
       '.popover-body',
       '.popover-scroll',
-      '#sculpt-brush-bar',
-      '#paint-brush-bar',
-      '#rig-tool-bar',
       '.studio-modal-card',
       '#export-opt-anim-list',
       '#mat-tex-picker-list',
     ],
     { axis: 'y' }
   );
-  bindScrollbars('#rig-weights-bar', { axis: 'y', showRail: false, touchPanAlways: true });
   bindScrollbars(['.bottom-dock', '.popover-subtabs'], { axis: 'x', edgeOffset: 1 });
   bindScrollbars(
     [
       '#topbar-left',
       '#topbar-right',
+      '.viewport-wrap > #undo-redo-bar',
       '#mat-library-bar',
       '#annotate-bar',
       '#pose-subbar-tools',

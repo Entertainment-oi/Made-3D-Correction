@@ -21,6 +21,7 @@ import { setEditMode, syncEditUI } from './editController.js';
 import { simplifyMeshWithWasm } from './meshSimplify.js';
 import { syncRangeVisual } from './ui/rangeControls.js';
 import { ensureLazyPanel } from './ui/lazyPanels.js';
+import { registerModeDockCloseFlyouts } from './ui/modeDockBar.js';
 
 function collectSculptablesFromNode(node, out, seen, { visibleOnly = true } = {}) {
   if (!node) return;
@@ -65,14 +66,18 @@ export function getSculptPrimaryMesh() {
   return null;
 }
 
+export function closeSculptFlyouts() {
+  if (dom.popSculptMore) dom.popSculptMore.hidden = true;
+  dom.btnSculptMore?.classList.remove('is-active');
+  dom.sculptParamsBar?.classList.remove('has-open-flyout');
+}
+registerModeDockCloseFlyouts('modelar', closeSculptFlyouts);
+
 export function syncSculptUI() {
   const active = Boolean(sculpt.active);
   if (dom.sculptBrushBar) dom.sculptBrushBar.hidden = !active;
   if (dom.sculptParamsBar) dom.sculptParamsBar.hidden = !active;
-  if (!active && dom.popSculptMore) {
-    dom.popSculptMore.hidden = true;
-    dom.btnSculptMore?.classList.remove('is-active');
-  }
+  if (!active) closeSculptFlyouts();
   dom.sculptParamsBar?.classList.toggle('has-open-flyout', Boolean(dom.popSculptMore && !dom.popSculptMore.hidden));
 
   document.querySelectorAll('[data-sculpt-tool]').forEach((btn) => {

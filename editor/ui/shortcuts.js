@@ -63,8 +63,8 @@ import { closeAllPopovers, syncAppModeUI } from './popovers.js';
 import { renderObjectList } from './outliner.js';
 import { syncSelectedUI } from './objectInspector.js';
 import { syncGizmoXyzPanel } from './gizmoPanel.js';
-import { closePaintFlyouts } from '../paintController.js';
-import { closeRigWeightFlyouts, getRigContext, syncRigUI } from '../rigController.js';
+import { closeAllModeDockFlyouts } from './modeDockBar.js';
+import { getRigContext, syncRigUI } from '../rigController.js';
 import { exitUvEditor } from '../paint/uvEditor.js';
 import {
   hasOpenShaderModal,
@@ -158,20 +158,6 @@ function bindEditModeDom() {
     handleMergeToggleButton({ closeEditFlyouts, syncAllRanges });
   });
   dom.btnEditMore?.addEventListener('click', () => toggleEditFlyout(dom.popEditMore));
-
-  dom.editToolBar.querySelectorAll('[data-close-flyout]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (btn.closest('#pop-edit-merge')) {
-        stopMergeScenePick({ resetTab: true });
-      }
-      closeEditFlyouts();
-      if (dom.popSculptMore) dom.popSculptMore.hidden = true;
-      dom.btnSculptMore?.classList.remove('is-active');
-      dom.sculptParamsBar?.classList.remove('has-open-flyout');
-      closePaintFlyouts();
-      closeRigWeightFlyouts();
-    });
-  });
 
   // Navegación del panel Fusionar (Menú 3 opciones + flecha volver)
   dom.btnEditMergeBack?.addEventListener('click', () => {
@@ -334,10 +320,6 @@ function bindEditModeDom() {
   });
 
   // Acciones Unir
-  dom.btnEditMerge?.addEventListener('click', runEditMerge);
-  dom.btnEditMergeCenter?.addEventListener('click', runEditMergeCenter);
-  dom.btnEditJoinEdges?.addEventListener('click', runEditJoin);
-
   dom.btnEditMergeMeshes?.addEventListener('click', () => {
     const targets = getSelectedMergeTargetMeshes();
     if (targets.length < 2) {
@@ -547,17 +529,6 @@ function bindSculptModeDom() {
     });
   }
 
-  dom.sculptParamsBar?.querySelectorAll('[data-close-flyout]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      closeEditFlyouts();
-      if (dom.popSculptMore) dom.popSculptMore.hidden = true;
-      dom.btnSculptMore?.classList.remove('is-active');
-      dom.sculptParamsBar?.classList.remove('has-open-flyout');
-      closePaintFlyouts();
-      closeRigWeightFlyouts();
-    });
-  });
-
   document.querySelectorAll('[data-sculpt-tool]').forEach((btn) => {
     btn.addEventListener('click', () => {
       sculpt.sculptor.tool = btn.dataset.sculptTool;
@@ -617,12 +588,7 @@ function bindSculptModeDom() {
 export function bindShortcutsAndModes() {
   dom.viewportWrap?.addEventListener('pointerdown', (e) => {
     if (e.target !== dom.canvas) return;
-    closeEditFlyouts();
-    if (dom.popSculptMore) dom.popSculptMore.hidden = true;
-    dom.btnSculptMore?.classList.remove('is-active');
-    dom.sculptParamsBar?.classList.remove('has-open-flyout');
-    closePaintFlyouts();
-    closeRigWeightFlyouts();
+    closeAllModeDockFlyouts();
   });
   bindCamera2dThreeFingerGesture(dom.viewportWrap);
 

@@ -83,7 +83,10 @@ function syncEditToolbarFlyoutState() {
   dom.editToolBar?.classList.toggle('has-open-flyout', hasOpen);
 }
 
-export function closeEditFlyouts(exceptId = null) {
+export function closeEditFlyouts(exceptId = null, opts = null) {
+  if (opts?.closeBtn?.closest?.('#pop-edit-merge')) {
+    stopMergeScenePick({ resetTab: true });
+  }
   const flyouts = [
     dom.popEditExtrude,
     dom.popEditSubdivide,
@@ -102,7 +105,7 @@ export function closeEditFlyouts(exceptId = null) {
   dom.btnEditMore?.classList.toggle('is-active', Boolean(dom.popEditMore && !dom.popEditMore.hidden));
   syncEditToolbarFlyoutState();
 }
-registerModeDockCloseFlyouts(closeEditFlyouts);
+registerModeDockCloseFlyouts('edicion', closeEditFlyouts);
 
 export function toggleEditFlyout(flyoutEl) {
   if (!flyoutEl) return;
@@ -161,9 +164,6 @@ export function syncEditUI() {
   if (dom.btnEditExtrude) dom.btnEditExtrude.disabled = !hasMesh || (active && !hasSelection);
   if (dom.btnEditBevel) dom.btnEditBevel.disabled = !hasMesh || !active || !hasSelection;
   if (dom.btnEditBridgeFill) dom.btnEditBridgeFill.disabled = !hasMesh || !active || !hasSelection;
-  if (dom.btnEditMerge) dom.btnEditMerge.disabled = !hasMesh || !active;
-  if (dom.btnEditMergeCenter) dom.btnEditMergeCenter.disabled = !hasMesh || !active || !stats || stats.selectedVerts < 2;
-  if (dom.btnEditJoinEdges) dom.btnEditJoinEdges.disabled = !hasMesh || !active || !hasSelection;
 
   if (dom.btnSubEditJoin) dom.btnSubEditJoin.disabled = !hasMesh || !active || !hasSelection;
   if (dom.btnSubEditSeparate) dom.btnSubEditSeparate.disabled = !hasMesh || !active || !hasSelection;

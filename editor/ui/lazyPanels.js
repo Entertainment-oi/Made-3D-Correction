@@ -87,7 +87,7 @@ const PANEL_DEFS = {
   edit: {
     sentinelId: 'edit-tool-bar',
     applyLayout: true,
-    scrollbars: [{ selectors: '#edit-tool-bar', options: { axis: 'x', showRail: false } }],
+    scrollbars: [{ selectors: '#edit-tool-bar', options: { axis: 'x', showRail: false, touchPanAlways: true } }],
     load: () => import('./templates/editModeTemplate.js'),
     mount: (mod) => {
       const vp = getViewportMountTarget();
@@ -97,7 +97,7 @@ const PANEL_DEFS = {
   sculpt: {
     sentinelId: 'sculpt-brush-bar',
     applyLayout: true,
-    scrollbars: [{ selectors: '#sculpt-brush-bar', options: { axis: 'x', showRail: false } }],
+    scrollbars: [{ selectors: '#sculpt-brush-bar', options: { axis: 'x', showRail: false, touchPanAlways: true } }],
     load: () => import('./templates/sculptModeTemplate.js'),
     mount: (mod) => {
       const vp = getViewportMountTarget();
@@ -107,7 +107,7 @@ const PANEL_DEFS = {
   paint: {
     sentinelId: 'paint-brush-bar',
     applyLayout: true,
-    scrollbars: [{ selectors: '#paint-brush-bar', options: { axis: 'x', showRail: false } }],
+    scrollbars: [{ selectors: '#paint-brush-bar', options: { axis: 'x', showRail: false, touchPanAlways: true } }],
     load: () => import('./templates/paintModeTemplate.js'),
     mount: (mod) => {
       const roots = [];
@@ -137,7 +137,7 @@ const PANEL_DEFS = {
     sentinelId: 'rig-tool-bar',
     applyLayout: true,
     scrollbars: [
-      { selectors: '#rig-tool-bar', options: { axis: 'x', showRail: false } },
+      { selectors: '#rig-tool-bar', options: { axis: 'x', showRail: false, touchPanAlways: true } },
       { selectors: '#rig-weights-bar', options: { axis: 'x', showRail: false, touchPanAlways: true } },
     ],
     load: () => import('./templates/rigModeTemplate.js'),
@@ -153,6 +153,7 @@ const PANEL_DEFS = {
   animation: {
     sentinelId: 'anim-timeline',
     applyLayout: true,
+    scrollbars: [{ selectors: '#anim-video-tools', options: { axis: 'x', showRail: false, touchPanAlways: true } }],
     load: () => import('./templates/animationModeTemplate.js'),
     mount: (mod) => {
       const roots = [];

@@ -563,7 +563,7 @@ test('cableado de studio.html, outliner.js, paintController.js y sw.js para Mis 
   assert.match(outlinerSrc, /isPointOutsideElementBounds/);
   assert.match(outlinerSrc, /createDragEdgeAutoScroller/);
 
-  const paintSrc = readRoot('editor/paintController.js');
+  const paintSrc = readRoot('editor/paint/textureManager.js');
   assert.match(paintSrc, /saveTextureDirectlyToMyThings\(movingTex\)/);
   assert.match(paintSrc, /isPointOutsideElementBounds/);
   assert.match(paintSrc, /createDragEdgeAutoScroller/);

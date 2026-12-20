@@ -1,0 +1,661 @@
+/* ============================================================
+   HORIZONTAL MODE: LEFT GIZMO SECTION + VERTICAL-STYLE TIMELINE
+   + RIGHT PANEL COLLISION (vertical mode stays unchanged)
+   ============================================================ */
+.right-dock-edge-btn {
+  touch-action: none;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"]:not([hidden]):not(.is-dock-empty) {
+  position: absolute;
+  left: 0 !important;
+  right: auto !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  transform: none !important;
+  width: auto;
+  min-width: 82px;
+  max-width: min(146px, 28vw);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  justify-content: safe center;
+  gap: calc(4px * var(--le-bar-scale, 1));
+  padding: calc(10px * var(--le-bar-scale, 1)) 7px calc(10px + var(--safe-bottom)) calc(7px + var(--safe-left));
+  border-radius: 0;
+  border: none;
+  border-right: 1px solid var(--border-strong);
+  background: var(--panel);
+  backdrop-filter: blur(18px);
+  box-shadow: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  z-index: 33;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos="left"]::-webkit-scrollbar {
+  display: none;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos="left"] + .m3d-scrollbar-rail.is-x {
+  display: none !important;
+}
+
+@media (max-height: 540px) {
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"]:not([hidden]):not(.is-dock-empty) {
+    min-width: 74px;
+    gap: 2px;
+    padding: 4px 5px calc(4px + var(--safe-bottom)) calc(5px + var(--safe-left));
+    justify-content: safe center;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 22px;
+    max-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
+    padding: 2px 5px;
+    gap: 4px;
+    border-radius: 7px;
+    font-size: 10.5px;
+    line-height: 1;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) .dock-icon {
+    width: 13.5px;
+    height: 13.5px;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) .dock-label {
+    font-size: 10.5px;
+    line-height: 1;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar {
+    flex: 1 1 0;
+    flex-direction: row !important;
+    align-items: stretch;
+    gap: 3px !important;
+    min-height: 24px;
+    max-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1));
+    padding: 3px 0 0 !important;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar :is([data-layout-id], .dock-btn) {
+    flex: 1 1 0 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    min-height: 22px !important;
+    max-height: 100% !important;
+    padding: 0 !important;
+    border-radius: 7px;
+    justify-content: center;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar .dock-icon {
+    width: 13.5px;
+    height: 13.5px;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] .dock-undo-sep {
+    margin: 1px 0;
+  }
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"]:not([hidden]):not(.is-dock-empty) {
+  min-width: 74px;
+  gap: 2px;
+  padding: 4px 5px calc(4px + var(--safe-bottom)) calc(5px + var(--safe-left));
+  justify-content: safe center;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 22px;
+  max-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
+  padding: 2px 5px;
+  gap: 4px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) .dock-icon {
+  width: 13.5px;
+  height: 13.5px;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) .dock-label {
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar {
+  flex: 1 1 0;
+  flex-direction: row !important;
+  align-items: stretch;
+  gap: 3px !important;
+  min-height: 24px;
+  max-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1));
+  padding: 3px 0 0 !important;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar :is([data-layout-id], .dock-btn) {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  min-height: 22px !important;
+  max-height: 100% !important;
+  padding: 0 !important;
+  border-radius: 7px;
+  justify-content: center;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar .dock-icon {
+  width: 13.5px;
+  height: 13.5px;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] .dock-undo-sep {
+  margin: 1px 0;
+}
+
+/* Horizontal Timeline: vertical-mode appearance + edge-to-edge collision between left gizmo & right dock */
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(:has(#bottom-dock[data-dock-pos^="bottom"])) .anim-timeline,
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:has(#bottom-dock[data-dock-pos="left"]) .anim-timeline {
+  left: var(--studio-left-section-w, 0px);
+  right: var(--studio-right-occupied-w, 0px);
+  bottom: 0;
+  top: auto;
+  width: auto;
+  max-width: none;
+  transform: none;
+  height: calc(var(--anim-tl-height, 148px) + var(--safe-bottom));
+  min-height: calc(68px + var(--safe-bottom));
+  max-height: calc(100% - 14px);
+  padding-bottom: var(--safe-bottom);
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  border-bottom: none;
+  border-top: 1px solid var(--border-strong);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.36);
+  transition: right 190ms cubic-bezier(0.22, 1, 0.36, 1), left 140ms ease;
+}
+
+html.is-studio-horizontal.is-right-dock-dragging:not(.is-layout-editor) .viewport-wrap .anim-timeline,
+html.is-studio-horizontal.is-right-dock-dragging:not(.is-layout-editor) .viewport-wrap .anim-tl-collapsed-bar {
+  transition: none !important;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .anim-tl-header {
+  gap: 6px;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .anim-tl-right {
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 4px;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .anim-tl-clip-label {
+  flex: 0 1 150px;
+  min-width: 0;
+}
+
+/* Collapsed timeline expand button stays clear of open right dock */
+html.is-studio-horizontal:not(.is-layout-editor) .anim-tl-collapsed-bar,
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:has(#bottom-dock) .anim-tl-collapsed-bar {
+  right: calc(8px + max(var(--safe-right), var(--studio-right-occupied-w, 0px))) !important;
+  transition: right 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Center floating readouts, XYZ input bar, & quick camera button in remaining viewport space */
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap.is-anim-mode .gizmo-xyz-panel {
+  left: calc(var(--studio-left-section-w, 0px) + (100% - var(--studio-left-section-w, 0px) - var(--studio-right-occupied-w, 0px)) * 0.5);
+  bottom: calc(var(--anim-tl-height, 148px) + var(--safe-bottom) + 10px);
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap.is-anim-mode .gizmo-readout {
+  left: calc(var(--studio-left-section-w, 0px) + (100% - var(--studio-left-section-w, 0px) - var(--studio-right-occupied-w, 0px)) * 0.5);
+  bottom: calc(var(--anim-tl-height, 148px) + var(--safe-bottom) + 12px);
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap.is-anim-mode.has-tl-collapsed .gizmo-xyz-panel {
+  bottom: calc(14px + var(--safe-bottom));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap.is-anim-mode.has-tl-collapsed .gizmo-readout {
+  bottom: calc(16px + var(--safe-bottom));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .view-camera-text-btn.is-pose {
+  left: calc(var(--studio-left-section-w, 0px) + (100% - var(--studio-left-section-w, 0px) - var(--studio-right-occupied-w, 0px)) * 0.5);
+}
+
+/* Keep submode left & right bars clear of horizontal left gizmo section & right dock */
+html.is-studio-horizontal:not(.is-layout-editor) .float-bar-left:not([data-le-bar-pos]),
+html.is-studio-horizontal:not(.is-layout-editor) .edit-sel-bar:not([data-le-bar-pos]),
+html.is-studio-horizontal:not(.is-layout-editor) .paint-top-left:not([data-le-bar-pos]),
+html.is-studio-horizontal:not(.is-layout-editor) .paint-uv-card:not([data-le-bar-pos]) {
+  left: calc(10px + max(var(--safe-left), var(--studio-left-section-w, 0px)));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .float-bar-right:not([data-le-bar-pos]) {
+  right: calc(10px + max(var(--safe-right), var(--studio-right-occupied-w, 0px)));
+}
+
+
+
+/* ============================================================
+   VISTA DE CÁMARA: barra delgada de avance, resolución a la izquierda
+   ============================================================ */
+/* Se ocultan la línea de tiempo completa, el botón para abrirla, el del panel lateral y "ver cámara". */
+.viewport-wrap.is-camera-view .anim-timeline,
+.viewport-wrap.is-camera-view .anim-tl-collapsed-bar,
+.viewport-wrap.is-camera-view .right-dock-edge-btn,
+html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
+  display: none !important;
+}
+
+.viewport-wrap.is-camera-view.is-anim-mode .rec-indicator {
+  bottom: calc(12px + var(--safe-bottom));
+}
+
+/* El aviso de renderizado va debajo del recuadro de la cámara (sin entrar en él),
+   y si hay barra de segundos de animación, queda justo encima de esa barra. */
+.viewport-wrap.is-camera-view .render-progress {
+  top: calc(var(--vf-bottom, 70%) + 6px);
+  bottom: auto;
+  left: var(--vf-cx, 50%);
+  transform: translateX(-50%);
+  width: min(360px, var(--vf-w, 300px));
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 5px 10px;
+  gap: 4px;
+  border-radius: 8px;
+}
+
+.viewport-wrap.is-camera-view .render-progress-head {
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+
+.viewport-wrap.is-camera-view .render-progress-track {
+  height: 4px;
+}
+
+.viewport-wrap.is-camera-view .render-progress-sub {
+  font-size: 9.5px;
+  line-height: 1.1;
+}
+
+/* Cuando también se muestra la barra de animación debajo del recuadro,
+   la barra de render adopta una sola línea compacta de 20px con relleno integrado. */
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress {
+  top: calc(var(--vf-bottom, 70%) + 6px);
+  bottom: auto;
+  width: min(var(--vf-w, 300px), calc(100% - 16px));
+  height: 20px;
+  padding: 0;
+  gap: 0;
+  border-radius: 10px;
+  background: rgba(15, 17, 24, 0.82);
+  justify-content: center;
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-track {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  border-radius: 0;
+  background: transparent;
+  z-index: 0;
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-fill {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--accent) 78%, transparent);
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-head {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  padding: 0 9px;
+  box-sizing: border-box;
+  font-size: 10px;
+  line-height: 1;
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-pct {
+  color: #fef3c7;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+}
+
+.viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-sub {
+  display: none;
+}
+
+/* Fuera de la vista de cámara, elevar la barra de render por encima de la línea de tiempo abierta. */
+.viewport-wrap.is-anim-mode:not(.is-camera-view):not(.has-tl-collapsed) .render-progress {
+  bottom: calc(var(--anim-tl-height, 148px) + 22px + var(--safe-bottom));
+}
+
+.viewport-wrap.is-anim-mode:not(.is-camera-view):not(.has-tl-collapsed):has(#bottom-dock[data-dock-pos^="bottom"]) .render-progress {
+  bottom: calc(var(--anim-tl-height, 148px) + 74px + var(--safe-bottom));
+}
+
+.vf-anim-bar {
+  position: absolute;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: rgba(15, 17, 24, 0.72);
+  border: 1px solid var(--border-strong);
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.vf-anim-bar[hidden] {
+  display: none;
+}
+
+.vf-anim-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.vf-anim-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 9px var(--mono);
+  color: #f1f5f9;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+/* Resolución y marca de agua: columna ordenada junto al encuadre */
+.vf-res {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.vf-res.is-inside {
+  align-items: stretch;
+}
+
+.vf-res-chip {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 108px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  font-weight: 600;
+  font-size: 11.5px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.vf-res-chip:hover {
+  border-color: var(--accent-border);
+}
+
+.vf-res-chip.is-open {
+  border-color: var(--accent);
+}
+
+.vf-wm-toggle {
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 108px;
+  box-sizing: border-box;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-dim);
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.vf-wm-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+
+.vf-wm-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  box-sizing: border-box;
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.vf-wm-toggle.is-active {
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--panel) 84%, var(--accent-soft));
+}
+
+.vf-wm-toggle.is-active .vf-wm-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.vf-wm-toggle:hover {
+  border-color: var(--accent-border);
+}
+
+/* Marca de agua en vivo dentro del visor de cámara */
+.vf-watermark {
+  position: absolute;
+  right: clamp(8px, 2.8%, 24px);
+  bottom: clamp(8px, 2.6%, 22px);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(4px, 0.8vw, 8px);
+  opacity: 0.62;
+  pointer-events: none;
+  user-select: none;
+}
+
+.vf-watermark[hidden] {
+  display: none;
+}
+
+.vf-watermark-icon {
+  width: clamp(16px, 3.2%, 34px);
+  min-width: 16px;
+  max-width: 34px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.38));
+}
+
+.vf-watermark-text {
+  font: 700 clamp(9.5px, 1.55vw, 15px) / 1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: 0.06em;
+  color: #f8fafc;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+}
+
+.vf-res-panel {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  width: 214px;
+  max-width: calc(var(--app-vw) - 24px);
+  max-height: calc(var(--app-vh) - 140px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+  color: var(--text);
+}
+
+.vf-res-panel[hidden] {
+  display: none;
+}
+
+.vf-res-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vf-res-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.vf-res-presets button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.045);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.vf-res-presets button small {
+  font: 500 9.5px var(--mono);
+  color: var(--text-dim);
+}
+
+.vf-res-presets button.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+
+.vf-res-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vf-res-custom-label {
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+
+.vf-res-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vf-res-custom-row input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-solid);
+  color: inherit;
+  font: 500 11px var(--mono);
+}
+
+.vf-res-apply {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.vf-res-note {
+  font-size: 10px;
+  color: var(--accent-ink);
+}
+
+.vf-res-note:empty {
+  display: none;
+}
+
+
+/* "ver cámara": abajo y centrado; sube con la barra de animación (posición calculada en popovers.js). */
+html body .viewport-wrap .view-camera-text-btn.is-pose {
+  top: auto !important;
+  bottom: var(--vcb-bottom, calc(14px + var(--safe-bottom))) !important;
+}
+
+html body .viewport-wrap .view-camera-text-btn.is-pose.is-vcb-clipped {
+  display: none !important;
+}

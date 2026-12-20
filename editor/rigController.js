@@ -24,6 +24,7 @@ import { exitCameraView } from './cameraView.js';
 import { setTimelinePlaying } from './animationController.js';
 import { setSculptMode, syncSculptUI } from './sculptController.js';
 import { ensureLazyPanel, registerLazyPanelBinder } from './ui/lazyPanels.js';
+import { registerModeDockCloseFlyouts } from './ui/modeDockBar.js';
 import { setEditMode, syncEditUI } from './editController.js';
 import { syncSelectedUI, syncAppModeUI, syncGizmoXyzPanel, renderObjectList } from './inspectorUI.js';
 import { syncRangeVisual } from './ui/rangeControls.js';
@@ -268,6 +269,7 @@ export function closeRigWeightFlyouts() {
   dom.btnRigWeightsMore?.classList.remove('is-active');
   dom.rigWeightsBar?.classList.remove('has-open-flyout');
 }
+registerModeDockCloseFlyouts('esqueleto', closeRigWeightFlyouts);
 
 function getWeightSelectableBones(ctx) {
   const out = [];
@@ -826,10 +828,6 @@ function bindRigModeDom() {
     dom.popRigWeightsMore.hidden = !willOpen;
     dom.btnRigWeightsMore.classList.toggle('is-active', willOpen);
     dom.rigWeightsBar?.classList.toggle('has-open-flyout', willOpen);
-  });
-
-  dom.rigWeightsBar?.querySelectorAll('[data-close-flyout]').forEach((btn) => {
-    btn.addEventListener('click', closeRigWeightFlyouts);
   });
 
   const selectBoneForWeights = (bone) => {

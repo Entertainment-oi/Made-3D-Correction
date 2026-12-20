@@ -1,0 +1,778 @@
+/* ============================================================
+   LEFT GIZMO DOCK & BOTTOM TIMELINE COEXISTENCE
+   ============================================================ */
+.viewport-wrap .anim-timeline {
+  width: min(820px, calc(100% - 24px - var(--safe-left) - var(--safe-right)));
+  min-height: 68px;
+  max-height: calc(100% - 22px - var(--safe-bottom));
+}
+
+.viewport-wrap:has(#bottom-dock[data-dock-pos^="bottom"]) .anim-timeline {
+  max-height: calc(100% - 76px - var(--safe-bottom));
+}
+
+.viewport-wrap:not(:has(#bottom-dock[data-dock-pos^="bottom"])) .anim-timeline {
+  bottom: calc(10px + var(--safe-bottom));
+}
+
+.viewport-wrap:has(#bottom-dock[data-dock-pos="left"]) .anim-timeline {
+  width: min(820px, calc(100% - 128px - var(--safe-left) - var(--safe-right)));
+}
+
+/* Keep left gizmo dock centered in remaining viewport area above expanded timeline */
+html .viewport-wrap.is-anim-mode:not(.has-tl-collapsed) #bottom-dock[data-dock-pos="left"]:not([hidden]) {
+  top: calc(50% - 52px);
+  max-height: calc(100% - var(--anim-tl-height, 148px) - 72px - var(--safe-bottom));
+}
+
+/* Auto-Key button active red state inside timeline header and mini bar */
+.tl-autokey-btn {
+  position: relative;
+}
+
+.tl-autokey-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.34);
+  border: 1.5px solid rgba(255, 255, 255, 0.52);
+  display: inline-block;
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.tl-autokey-btn.is-active {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.68);
+  color: #fecaca;
+}
+
+.tl-autokey-btn.is-active .tl-autokey-dot {
+  background: #ef4444;
+  border-color: #fecaca;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
+  transform: scale(1.1);
+}
+
+/* Collapsed timeline bar */
+.anim-tl-collapsed-bar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(10px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 34;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(16px);
+  max-width: calc(100% - 24px - var(--safe-left) - var(--safe-right));
+}
+
+.anim-tl-collapsed-bar[hidden] {
+  display: none !important;
+}
+
+.viewport-wrap:has(#bottom-dock[data-dock-pos^="bottom"]) .anim-tl-collapsed-bar {
+  bottom: calc(64px + var(--safe-bottom));
+}
+
+.tl-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.tl-expand-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+
+.tl-expand-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.tl-mini-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 1px;
+}
+
+.tl-mini-time {
+  border: none;
+  background: transparent;
+  color: var(--accent-ink);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tl-mini-time:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Keep XYZ & gizmo readout clear above expanded vs collapsed timeline */
+.viewport-wrap.is-anim-mode .gizmo-xyz-panel {
+  bottom: calc(14px + var(--anim-tl-height, 148px) + 10px + var(--safe-bottom));
+}
+
+.viewport-wrap.is-anim-mode .gizmo-readout {
+  bottom: calc(14px + var(--anim-tl-height, 148px) + 12px + var(--safe-bottom));
+}
+
+.viewport-wrap.is-anim-mode.has-tl-collapsed .gizmo-xyz-panel {
+  bottom: calc(58px + var(--safe-bottom));
+}
+
+.viewport-wrap.is-anim-mode.has-tl-collapsed .gizmo-readout {
+  bottom: calc(60px + var(--safe-bottom));
+}
+
+.viewport-wrap.is-anim-mode:has(#bottom-dock[data-dock-pos^="bottom"]):not(.has-tl-collapsed) .gizmo-xyz-panel {
+  bottom: calc(64px + var(--anim-tl-height, 148px) + 10px + var(--safe-bottom));
+}
+
+.viewport-wrap.is-anim-mode:has(#bottom-dock[data-dock-pos^="bottom"]):not(.has-tl-collapsed) .gizmo-readout {
+  bottom: calc(64px + var(--anim-tl-height, 148px) + 12px + var(--safe-bottom));
+}
+
+.viewport-wrap.is-anim-mode.has-tl-collapsed:has(#bottom-dock[data-dock-pos^="bottom"]) .gizmo-xyz-panel {
+  bottom: calc(114px + var(--safe-bottom));
+}
+
+.viewport-wrap.is-anim-mode.has-tl-collapsed:has(#bottom-dock[data-dock-pos^="bottom"]) .gizmo-readout {
+  bottom: calc(116px + var(--safe-bottom));
+}
+
+/* Keep "ver cámara" cleanly at top-center in General mode so left dock + timeline stay clear */
+.view-camera-text-btn.is-pose {
+  top: 14px;
+  left: 50%;
+  bottom: auto;
+  transform: translateX(-50%);
+}
+
+.viewport-wrap.has-xyz-open .view-camera-text-btn.is-pose {
+  bottom: auto;
+}
+
+/* Undo/redo bar cleanly next to anim hamburger at top-left */
+.viewport-wrap:not(:has(#bottom-dock[data-dock-pos="left"])):not(.is-anim-mode) .undo-redo-bar.is-top-left {
+  left: calc(12px + var(--safe-left));
+}
+
+/* ============================================================
+   MOBILE & TOUCH ADAPTATIONS
+   ============================================================ */
+@media (max-width: 900px), (pointer: coarse) {
+  .right-dock-view-btn {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .right-dock-collapse-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .right-dock-splitter {
+    flex-basis: 14px;
+  }
+
+  .right-dock-edge-btn {
+    width: 30px;
+    height: 68px;
+  }
+}
+
+@media (max-width: 680px) {
+  .viewport-wrap:has(#bottom-dock[data-dock-pos="left"]) .anim-timeline {
+    width: min(820px, calc(100% - 20px - var(--safe-left) - var(--safe-right)));
+  }
+
+  html .viewport-wrap.is-anim-mode:not(.has-tl-collapsed) #bottom-dock[data-dock-pos="left"]:not([hidden]) {
+    top: calc(50% - 66px);
+    max-height: calc(100% - var(--anim-tl-height, 148px) - 72px - var(--safe-bottom));
+  }
+
+  .tl-expand-btn .tl-expand-label {
+    display: none;
+  }
+
+  .tl-expand-btn {
+    padding: 0 8px;
+  }
+}
+
+html.is-mobile-landscape-90 .studio-right-dock.is-overlay {
+  width: min(312px, calc(100% - 34px));
+}
+
+html.is-mobile-landscape-90 .viewport-wrap:not(:has(#bottom-dock[data-dock-pos^="bottom"])) .anim-timeline {
+  bottom: calc(8px + var(--safe-bottom));
+  max-height: calc(100% - 68px - var(--safe-bottom));
+}
+
+html.is-mobile-landscape-90 .viewport-wrap.is-anim-mode .gizmo-xyz-panel {
+  bottom: calc(12px + var(--anim-tl-height, 90px) + 8px + var(--safe-bottom));
+}
+
+html.is-mobile-landscape-90 .viewport-wrap.is-anim-mode.has-tl-collapsed .gizmo-xyz-panel {
+  bottom: calc(50px + var(--safe-bottom));
+}
+
+/* Respect existing submode floating toolbars when bottom-dock is also hidden */
+.studio-right-dock.is-collapsed + .studio-right-dock-placeholder {
+  display: none;
+}
+
+/* Layout Editor mode forces right dock collapsed unless user tests studio */
+html.is-layout-editor .studio-right-dock,
+html.is-layout-editor #btn-right-dock-edge {
+  display: none !important;
+}
+
+/* Botones retirados de la barra superior y menú hamburguesa */
+#btn-nav-object, #btn-nav-outliner, #anim-top-left, #btn-right-dock-collapse { display: none !important; }
+.viewport-wrap > #anim-manager-popover { position: absolute; z-index: 60; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+
+/* Línea de tiempo oculta: botón diminuto en la esquina */
+.anim-tl-collapsed-bar, .viewport-wrap:has(#bottom-dock) .anim-tl-collapsed-bar {
+  left: auto !important; top: auto !important; transform: none !important;
+  right: calc(6px + var(--safe-right)) !important; bottom: calc(6px + var(--safe-bottom)) !important;
+  padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important;
+}
+.anim-tl-collapsed-bar > :not(#btn-tl-expand) { display: none !important; }
+#btn-tl-expand { width: 26px !important; height: 26px !important; min-height: 0 !important; padding: 0 !important; justify-content: center; border-radius: 50% !important; opacity: 0.4; }
+#btn-tl-expand span { display: none !important; }
+#btn-tl-expand svg { width: 14px; height: 14px; }
+
+/* Panel lateral deslizable */
+#studio-right-dock.is-overlay:not(.is-collapsed) { transform: translateX(var(--dock-shift, 0px)) !important; }
+#right-dock-head, #right-dock-resizer { touch-action: none; cursor: ew-resize; }
+.float-move { flex: 0 0 5px; height: 26px; margin-right: 6px; border-radius: 3px; background: var(--border-strong); }
+
+/* Filtros de cámara en la línea de tiempo */
+#btn-tl-filter[hidden], #anim-tl-filters[hidden], #fx-tools[hidden], #fx-toggle[hidden] { display: none !important; }
+#anim-tl-scroll { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+#anim-tl-scroll.has-fx { overflow-y: auto; }
+#anim-tl-scroll > .anim-tl-track-wrap { flex: 1 1 20px; min-height: 20px; }
+#anim-tl-filters { position: relative; flex: 0 0 auto; overflow: hidden; }
+#fx-tools { display: flex; flex: 0 0 auto; gap: 4px; padding: 3px 8px; }
+#fx-tools button { flex: 1; height: 26px; border: 0; border-radius: 7px; background: var(--accent-soft); color: var(--text); font-size: 11px; }
+#fx-toggle { flex: 0 0 20px; align-self: flex-start; border: 0; background: none; color: var(--text); font-size: 10px; }
+.fx-bar { position: absolute; height: 34px; border-radius: 7px; overflow: hidden; background: color-mix(in srgb, var(--fx) 25%, transparent); border: 1px solid var(--fx); font-size: 9px; touch-action: none; cursor: grab; }
+.fx-bar.is-selected { border: 2px solid #fff; }
+.fx-bar.is-trimming { border: 2px solid #facc15; box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.35); }
+.fx-bar.is-dragging { border: 2px solid #fde047; opacity: 0.92; z-index: 3; }
+.fx-bar svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-bar polyline { fill: color-mix(in srgb, var(--fx) 30%, transparent); stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.fx-bar span { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+.fx-bar i { position: absolute; top: 0; bottom: 0; width: 14px; background: var(--fx); cursor: ew-resize; }
+.fx-bar i:hover { background: #fde047; }
+.fx-bar.is-trim-start i[data-d=start],
+.fx-bar.is-trim-end i[data-d=end] { background: #facc15; width: 16px; box-shadow: 0 0 8px rgba(250, 204, 21, 0.75); }
+.fx-bar i::after { content: ''; position: absolute; left: 5px; top: 10px; bottom: 10px; width: 2px; border-left: 1px solid #000; border-right: 1px solid #000; }
+.fx-bar i[data-d=start] { left: 0; }
+.fx-bar i[data-d=end] { right: 0; }
+.fx-bar b { position: absolute; top: 2px; width: 12px; height: 12px; margin-left: -6px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 2px solid #222; cursor: ew-resize; }
+#cam-filter-window { position: absolute; z-index: 60; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(300px, 92%); max-height: 75%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--border-strong); box-shadow: var(--shadow); color: var(--text); font-size: 12px; }
+#cam-filter-window header { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+#cam-filter-window header button { border: 0; background: none; color: inherit; font-size: 18px; }
+#cam-filter-window label { display: flex; flex-direction: column; gap: 4px; }
+.fx-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fx-grid button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 10px; background: none; color: inherit; font-size: 10px; }
+.fx-grid button::before { content: ''; width: 100%; height: 38px; border-radius: 7px; background: linear-gradient(135deg, var(--fx), #000); }
+#cam-veil { position: absolute; inset: 0; pointer-events: none; }
+#anim-tl-scroll > .anim-tl-track-wrap { position: relative; }
+#anim-tl-filters { position: absolute; left: 0; right: 0; z-index: 2; }
+#fx-toggle { position: absolute; left: 4px; height: 18px; z-index: 2; }
+#fx-tools { position: absolute; z-index: 40; transform: translateX(-50%); padding: 4px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border-strong); box-shadow: var(--shadow); }
+#fx-tools button { flex: none; padding: 0 10px; }
+
+/* Pestañas Filtros / Keyframes */
+#tl-tabs { position: absolute; left: 4px; bottom: 4px; z-index: 3; display: flex; flex-direction: column; gap: 3px; }
+#tl-tabs button { height: 22px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--panel); color: var(--text); font-size: 10px; }
+#tl-tabs button.is-active { background: var(--accent-soft); font-weight: 700; }
+#anim-tl-filters { bottom: 0; overflow-x: hidden; overflow-y: auto; background: var(--panel); }
+#anim-tl-filters p { margin: 10px; text-align: center; font-size: 11px; opacity: 0.6; }
+.fx-head { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--text); opacity: 0.6; pointer-events: none; }
+
+/* Botones cuadrados para mostrar y ocultar la línea de tiempo */
+#btn-tl-expand { width: 34px !important; height: 34px !important; border-radius: 9px !important; border: 1.5px solid var(--border-strong) !important; background: var(--accent-soft) !important; opacity: 1 !important; }
+#btn-tl-collapse { width: 26px !important; height: 26px !important; border-radius: 7px !important; border: 1px solid var(--border-strong) !important; background: var(--accent-soft) !important; opacity: 1 !important; flex-shrink: 0; }
+#btn-tl-expand svg { width: 19px; height: 19px; }
+#btn-tl-collapse svg { width: 15px; height: 15px; }
+
+/* Entrada y salida */
+@keyframes tl-in { from { translate: 0 100%; opacity: 0; } }
+@keyframes tl-out { to { translate: 0 100%; opacity: 0; } }
+.anim-timeline:not([hidden]) { animation: tl-in 0.25s ease-out; }
+.anim-timeline.is-leaving { animation: tl-out 0.2s ease-in forwards; pointer-events: none; }
+.anim-tl-collapsed-bar:not([hidden]) { animation: tl-in 0.2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .anim-timeline, .anim-tl-collapsed-bar { animation-duration: 1ms !important; } }
+
+/* Pestañas: abajo a la izquierda, metidas hacia dentro */
+#tl-tabs { left: 16px; bottom: 14px; }
+#tl-tabs button { height: 24px; min-width: 76px; }
+
+/* Cabecera de herramientas SIEMPRE compacta: no cambia con el tamaño de la línea de tiempo.
+   Límite mínimo: asa (8) + cabecera (22) + regla con los números (24) + asomo de keyframes (14). */
+.anim-timeline.is-tl-compact {
+  min-height: 70px;
+}
+
+html body #anim-timeline .anim-tl-resize {
+  height: 8px;
+}
+
+html body #anim-timeline .anim-tl-grip {
+  height: 3px;
+  width: 34px;
+}
+
+html body #anim-timeline .anim-tl-header {
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  gap: 4px;
+}
+
+html body #anim-timeline .anim-tl-controls {
+  gap: 1px;
+}
+
+html body #anim-timeline .tl-icon-btn {
+  width: calc(20px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  height: calc(20px * var(--le-scale, 1));
+  border-radius: 6px;
+}
+
+html body #anim-timeline .tl-icon-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+html body #anim-timeline .anim-tl-right {
+  gap: 4px;
+}
+
+html body #anim-timeline .anim-tl-clip-label {
+  font-size: 10px;
+  max-width: 110px;
+}
+
+html body #anim-timeline .anim-video-tools {
+  gap: 2px;
+}
+
+html body #anim-timeline .anim-video-tools .mini-btn {
+  height: 18px;
+  min-height: 0;
+  padding: 0 6px;
+  font-size: 9.5px;
+}
+
+/* Pestañas Filtros / Keyframes: siempre una encima de otra, fijas bajo la regla,
+   y recortadas para que nunca pasen del borde inferior de la línea de tiempo. */
+#tl-tabs {
+  flex-direction: column;
+  max-height: calc(100% - var(--tl-ruler-h, 24px) - 6px);
+  overflow: hidden;
+}
+
+.anim-timeline.is-tl-compact #tl-tabs {
+  left: 8px;
+  top: calc(var(--tl-ruler-h, 24px) + 3px);
+  bottom: auto;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(100% - var(--tl-ruler-h, 24px) - 3px);
+}
+
+.anim-timeline.is-tl-compact #tl-tabs button {
+  flex: 0 0 auto;
+  height: 17px;
+  min-width: 58px;
+  padding: 0 6px;
+  font-size: 9.5px;
+  line-height: 1;
+}
+
+/* Panel lateral: agarradero, botón de ocultar y secciones */
+.studio-right-dock.is-overlay { padding-left: 50px; }
+.studio-right-dock.is-overlay .right-dock-resizer { display: block; position: absolute; left: 0; top: 0; bottom: 0; width: 14px; z-index: 50; touch-action: none; cursor: ew-resize; }
+#right-dock-resizer::after { content: ''; position: absolute; left: 4px; top: 50%; width: 5px; height: 44px; margin-top: -22px; border-radius: 3px; background: var(--border-strong); opacity: 1; }
+#right-dock-head { cursor: default; }
+#btn-right-dock-collapse { flex: 0 0 34px; width: 34px; height: 34px; margin-right: 6px; border-radius: 9px; border: 1.5px solid var(--border-strong); background: var(--accent-soft); }
+#right-dock-bottom { position: relative; }
+#dock-rail { position: absolute; left: 14px; top: 0; bottom: 0; width: 36px; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; border-right: 1px solid var(--border-strong); }
+#dock-rail button { width: 30px; height: 30px; padding: 5px; border: 0; border-radius: 8px; background: none; color: var(--text); }
+#dock-rail button.is-active { background: var(--accent-soft); }
+#dock-settings { position: absolute; inset: 0; z-index: 5; overflow-y: auto; padding: 10px; background: var(--panel); color: var(--text); font-size: 12px; }
+#dock-settings[hidden] { display: none; }
+#dock-settings h3 { margin: 0 0 8px; font-size: 13px; }
+#dock-settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 36px; }
+#dock-settings input[type=range] { width: 55%; }
+
+/* Panel lateral: ancho ajustable y agarradero delgado con zona táctil amplia */
+.studio-right-dock.is-overlay { width: min(var(--right-dock-w, 338px), calc(100% - 34px)) !important; padding-left: 42px; overflow: visible; }
+.studio-right-dock.is-overlay .right-dock-resizer { width: 8px; }
+#right-dock-resizer::before { content: ''; position: absolute; top: 0; bottom: 0; left: -18px; right: -2px; }
+#right-dock-resizer::after { left: 2px; width: 4px; }
+#dock-rail { left: 8px; width: 34px; }
+
+/* Los ajustes reemplazan a Objeto */
+#right-dock-bottom.is-settings > :not(#dock-settings) { display: none !important; }
+#dock-settings .dock-reset { width: 100%; height: 32px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--accent-soft); color: var(--text); }
+
+/* Deshacer / Rehacer en la barra del gizmo */
+#bottom-dock > #undo-redo-bar { position: static !important; display: flex; flex-direction: column; gap: 4px; inset: auto !important; height: auto !important; padding: 4px 0 0 !important; margin: 0; border: 0; border-top: 1px solid var(--border-strong); border-radius: 0; background: none; box-shadow: none; }
+#bottom-dock > .dock-undo-sep:not([hidden]) + #undo-redo-bar { border-top: 0; padding-top: 0 !important; }
+
+/* Menús Archivo y Agregar con estética Made3D y submenú lateral separado */
+.top-popover.bm-popover {
+  right: auto;
+  margin-inline: 0;
+  padding: 0;
+  overflow: hidden;
+  overflow: clip;
+  z-index: 56;
+  border-radius: 12px;
+}
+
+.top-popover.bm-popover[hidden] {
+  display: none;
+}
+
+.top-popover.bm-popover.bm-submenu {
+  z-index: 57;
+}
+
+.top-popover.bm-popover.bm-submenu-nested {
+  z-index: 58;
+}
+
+.bm-submenu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 9px 4px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+  flex-shrink: 0;
+}
+
+.bm-submenu-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+
+.bm-scroll {
+  padding: 5px;
+  gap: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.bm-stack {
+  gap: 3px;
+}
+
+.bm-submenu.is-grid .bm-stack {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.bm-popover .menu-item-btn {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 11px;
+  border-radius: 7px;
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.bm-submenu.is-panel .bm-stack {
+  display: block;
+}
+
+.bm-mythings-grid {
+  padding: 2px;
+}
+
+.bm-submenu.is-grid .menu-item-btn {
+  min-height: 27px;
+  padding: 3px 7px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.bm-submenu.is-grid .menu-item-btn > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-popover .menu-item-btn:hover {
+  background: rgba(255, 255, 255, 0.085);
+  border-color: var(--border-strong);
+}
+
+.bm-popover .menu-item-btn.bm-has-sub .chev-icon {
+  opacity: 0.72;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.bm-popover .menu-item-btn.bm-has-sub.is-active .chev-icon {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.bm-divider {
+  margin: 3px 2px;
+}
+
+.bm-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 4px 0 6px;
+}
+
+.bm-preset-btn {
+  flex: 1 1 0;
+  min-height: 26px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* ============================================================
+   COMPACT MOBILE-FRIENDLY MENUS & COMPLEX PANELS (OBJETO / AJUSTES / MODOS)
+   ============================================================ */
+html:not(.is-layout-editor) {
+  --topbar-h: 36px;
+}
+
+@media (max-height: 540px) and (pointer: coarse) and (orientation: landscape) {
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) {
+    --topbar-h: 32px;
+  }
+}
+
+html:not(.is-layout-editor) .top-menu-btn,
+html:not(.is-layout-editor) .top-icon-btn {
+  height: 26px;
+  font-size: 11.5px;
+  border-radius: 7px;
+}
+
+html:not(.is-layout-editor) .top-menu-btn {
+  padding: 0 7px;
+}
+
+html:not(.is-layout-editor) .top-icon-btn {
+  width: 28px;
+}
+
+html:not(.is-layout-editor) .top-popover:not(.bm-popover) {
+  top: calc(var(--topbar-h) + var(--safe-bar-top) + 5px);
+  width: min(278px, calc(var(--app-vw) - 18px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 14px);
+  border-radius: 12px;
+}
+
+html:not(.is-layout-editor) .top-popover.popover-wide:not(.bm-popover) {
+  width: min(296px, calc(var(--app-vw) - 18px - var(--safe-left) - var(--safe-right)));
+}
+
+html:not(.is-layout-editor) .top-popover.popover-mode {
+  width: min(176px, calc(var(--app-vw) - 18px - var(--safe-left) - var(--safe-right)));
+  padding: 5px;
+}
+
+html:not(.is-layout-editor) .top-popover.popover-mode .menu-stack {
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 24px);
+  gap: 4px;
+}
+
+html:not(.is-layout-editor) .top-popover .menu-item-btn,
+html:not(.is-layout-editor) .popover-body .menu-item-btn {
+  min-height: 30px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+
+html:not(.is-layout-editor) .chip-tab {
+  padding: 3.5px 8px;
+  font-size: 10.5px;
+  min-height: 23px;
+  border-radius: 6px;
+}
+
+html:not(.is-layout-editor) .top-popover .popover-subtabs {
+  padding: 5px 8px;
+  gap: 3px;
+}
+
+html:not(.is-layout-editor) .top-popover .popover-body,
+html:not(.is-layout-editor) .top-popover .popover-scroll {
+  padding: 7px 9px;
+  gap: 6px;
+}
+
+html:not(.is-layout-editor) .top-popover .settings-foot {
+  padding: 6px 8px;
+  gap: 5px;
+}
+
+html:not(.is-layout-editor) .obj-subpanel,
+html:not(.is-layout-editor) .set-subpanel {
+  gap: 6px;
+}
+
+html:not(.is-layout-editor) .field-row {
+  gap: 3px;
+}
+
+html:not(.is-layout-editor) .field-label {
+  font-size: 10.5px;
+}
+
+html:not(.is-layout-editor) .val-num {
+  font-size: 10.5px;
+}
+
+html:not(.is-layout-editor) .input-select,
+html:not(.is-layout-editor) .input-textarea {
+  padding: 3px 7px;
+  font-size: 11px;
+  border-radius: 7px;
+}
+
+html:not(.is-layout-editor) .input-select {
+  height: 26px;
+}
+
+html:not(.is-layout-editor) .input-color {
+  width: 38px;
+  height: 24px;
+}
+
+html:not(.is-layout-editor) .action-btn {
+  min-height: 27px;
+  padding: 4px 7px;
+  font-size: 11px;
+  border-radius: 7px;
+}
+
+html:not(.is-layout-editor) .mini-btn,
+html:not(.is-layout-editor) .mini-accent-btn {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  border-radius: 6px;
+}
+
+html:not(.is-layout-editor) .check-row,
+html:not(.is-layout-editor) .check-row-compact {
+  font-size: 11px;
+  gap: 6px;
+  min-height: 22px;
+}
+
+html:not(.is-layout-editor) .check-row input,
+html:not(.is-layout-editor) .check-row-compact input {
+  width: 14px;
+  height: 14px;
+}
+
+html:not(.is-layout-editor) input[type="range"]:not(.v-range) {
+  height: 18px;
+}
+
+html:not(.is-layout-editor) .mat-texture-block,
+html:not(.is-layout-editor) .mat-pbr-block,
+html:not(.is-layout-editor) .cam-section,
+html:not(.is-layout-editor) .mat-section-body {
+  padding: 6px;
+  gap: 5px;
+  border-radius: 8px;
+}
+
+html:not(.is-layout-editor) .mat-section-header {
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+html:not(.is-layout-editor) .mat-circle-btn,
+html:not(.is-layout-editor) .mat-add-circle-btn {
+  width: 28px;
+  height: 28px;
+}
+
+html:not(.is-layout-editor) .mat-maps-grid {
+  gap: 4px;
+}
+
+html:not(.is-layout-editor) .mat-map-chip {
+  padding: 4px 5px;
+  font-size: 10px;
+}
+
+html:not(.is-layout-editor) .stepper-btn {
+  width: 26px;
+  height: 24px;
+  font-size: 13px;
+}
+
+html:not(.is-layout-editor) .num-field {
+  padding: 2px 6px;
+  font-size: 10.5px;
+}
+
+html:not(.is-layout-editor) .num-field input {
+  width: 48px;
+  font-size: 11px;
+}
+
+html:not(.is-layout-editor) .m3d-select-option {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+@media (pointer: coarse) {
+  .obj-action-icon-btn {
+    width: 25px;
+    height: 25px;
+  }
+}

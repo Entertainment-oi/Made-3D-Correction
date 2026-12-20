@@ -549,7 +549,7 @@ test('selectObject en viewport.js, UI de pesos en rigModeTemplate/dom/layoutConf
   const rigCtrlSrc = fs.readFileSync(new URL('../editor/rigController.js', import.meta.url), 'utf8');
   const templateSrc = fs.readFileSync(new URL('../editor/ui/templates/rigModeTemplate.js', import.meta.url), 'utf8');
   const domSrc = fs.readFileSync(new URL('../editor/dom.js', import.meta.url), 'utf8');
-  const layoutSrc = fs.readFileSync(new URL('../editor/ui/layoutConfig.js', import.meta.url), 'utf8');
+  const layoutSrc = fs.readFileSync(new URL('../editor/ui/layout/constants.js', import.meta.url), 'utf8');
   const i18nSrc = fs.readFileSync(new URL('../editor/ui/i18nDictionary.js', import.meta.url), 'utf8');
   const shortcutsSrc = fs.readFileSync(new URL('../editor/ui/shortcuts.js', import.meta.url), 'utf8');
 
@@ -557,7 +557,8 @@ test('selectObject en viewport.js, UI de pesos en rigModeTemplate/dom/layoutConf
   assert.match(viewportSrc, /rig\.rigger\.weightPaint\s*&&\s*!rig\.rigger\.posePreview/);
   assert.match(rigCtrlSrc, /onSelectBone:\s*\(bone\)\s*=>/);
   assert.match(rigCtrlSrc, /export function closeRigWeightFlyouts\(/);
-  assert.match(shortcutsSrc, /closeRigWeightFlyouts/);
+  assert.match(rigCtrlSrc, /registerModeDockCloseFlyouts\(['"]esqueleto['"],\s*closeRigWeightFlyouts\)/);
+  assert.match(shortcutsSrc, /closeAllModeDockFlyouts/);
 
   for (const id of [
     'btn-rig-weights-save',
