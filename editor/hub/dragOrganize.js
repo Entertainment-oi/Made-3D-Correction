@@ -2,9 +2,15 @@ import {
   assignProjectToFolder,
   setScopeItemOrder,
   getFolderById,
+  canMoveFolderToParent,
+  moveFolderToParent,
+  getFolderRelativeDevicePath,
   reorderKeys,
 } from './folders.js';
-import { moveProjectFileBetweenSubfolders } from '../deviceStorage.js';
+import {
+  moveProjectFileBetweenSubfolders,
+  renameProjectSubfolder,
+} from '../deviceStorage.js';
 import { ui, state, reloadHubStore, showToast } from './state.js';
 
 const AUTO_SCROLL_EDGE_PX = 76;
@@ -69,8 +75,8 @@ function evaluateDropTarget(x, y) {
   _drag.sourceCard?.classList.add('is-dragging-source');
   _drag.dropTarget = null;
 
-  // Check breadcrumb "Volver / Sacar de la carpeta" drop zone when dragging a project inside a folder
-  if (_drag.kind === 'project' && state.currentFolderId && ui.btnFolderBack && !ui.folderBar?.hidden) {
+  // Check breadcrumb "Volver / Sacar de la carpeta" drop zone when dragging inside a folder
+  if (state.currentFolderId && ui.btnFolderBack && !ui.folderBar?.hidden) {
     const backRect = ui.btnFolderBack.getBoundingClientRect();
     if (
       x >= backRect.left - 8 &&
@@ -95,11 +101,16 @@ function evaluateDropTarget(x, y) {
   const rect = card.getBoundingClientRect();
   const relX = (x - rect.left) / Math.max(1, rect.width);
 
-  // If dragging a project onto the middle zone of a folder card -> put inside folder
-  if (_drag.kind === 'project' && card.dataset.folderId && relX >= 0.16 && relX <= 0.84) {
-    card.classList.add('is-drop-into');
-    _drag.dropTarget = { type: 'into-folder', folderId: card.dataset.folderId, card };
-    return;
+  // If dragging a project or valid folder onto the middle zone of a folder card -> nest inside folder
+  if (card.dataset.folderId && relX >= 0.16 && relX <= 0.84) {
+    const canNest =
+      _drag.kind === 'project' ||
+      (_drag.kind === 'folder' && canMoveFolderToParent(_drag.id, card.dataset.folderId, state.hubStore));
+    if (canNest) {
+      card.classList.add('is-drop-into');
+      _drag.dropTarget = { type: 'into-folder', folderId: card.dataset.folderId, card };
+      return;
+    }
   }
 
   // Otherwise reorder before or after the hovered card
@@ -112,42 +123,76 @@ async function commitDrop(drag) {
   const target = drag.dropTarget;
   if (!target) return;
 
-  if (target.type === 'into-folder' && drag.kind === 'project' && target.folderId) {
-    const prevFolderId = state.hubStore.projectFolderMap?.[drag.id] || null;
-    const prevFolder = prevFolderId ? getFolderById(prevFolderId, state.hubStore) : null;
+  if (target.type === 'into-folder' && target.folderId) {
     const nextFolder = getFolderById(target.folderId, state.hubStore);
     if (!nextFolder) return;
 
-    assignProjectToFolder(drag.id, nextFolder.id);
-    reloadHubStore();
-    _onRefreshUI?.();
+    if (drag.kind === 'project') {
+      const prevFolderId = state.hubStore.projectFolderMap?.[drag.id] || null;
+      const prevRelPath = prevFolderId ? getFolderRelativeDevicePath(prevFolderId, state.hubStore) : '';
+      const nextRelPath = getFolderRelativeDevicePath(nextFolder.id, state.hubStore);
 
-    const proj = state.projects.find((p) => p.id === drag.id);
-    showToast(`"${proj?.name || 'Proyecto'}" movido a "${nextFolder.name}"`);
+      assignProjectToFolder(drag.id, nextFolder.id);
+      reloadHubStore();
+      _onRefreshUI?.();
 
-    void moveProjectFileBetweenSubfolders(
-      drag.id,
-      prevFolder?.deviceName || prevFolder?.name || '',
-      nextFolder.deviceName || nextFolder.name || ''
-    );
-    return;
+      const proj = state.projects.find((p) => p.id === drag.id);
+      showToast(`"${proj?.name || 'Proyecto'}" movido a "${nextFolder.name}"`);
+
+      void moveProjectFileBetweenSubfolders(drag.id, prevRelPath, nextRelPath).catch(() => null);
+      return;
+    }
+
+    if (drag.kind === 'folder' && canMoveFolderToParent(drag.id, nextFolder.id, state.hubStore)) {
+      const srcFolder = getFolderById(drag.id, state.hubStore);
+      const prevRelPath = getFolderRelativeDevicePath(drag.id, state.hubStore);
+      moveFolderToParent(drag.id, nextFolder.id);
+      reloadHubStore();
+      const nextRelPath = getFolderRelativeDevicePath(drag.id, state.hubStore);
+      _onRefreshUI?.();
+
+      showToast(`Carpeta "${srcFolder?.name || 'Carpeta'}" movida a "${nextFolder.name}"`);
+      if (prevRelPath && nextRelPath && prevRelPath !== nextRelPath) {
+        void renameProjectSubfolder(prevRelPath, nextRelPath).catch(() => null);
+      }
+      return;
+    }
   }
 
-  if (target.type === 'out-of-folder' && drag.kind === 'project' && state.currentFolderId) {
-    const prevFolder = getFolderById(state.currentFolderId, state.hubStore);
-    assignProjectToFolder(drag.id, null);
-    reloadHubStore();
-    _onRefreshUI?.();
+  if (target.type === 'out-of-folder' && state.currentFolderId) {
+    const currentFolder = getFolderById(state.currentFolderId, state.hubStore);
+    const parentId = currentFolder?.parentId || null;
+    const parentFolder = parentId ? getFolderById(parentId, state.hubStore) : null;
+    const destLabel = parentFolder ? `"${parentFolder.name}"` : 'Proyectos';
 
-    const proj = state.projects.find((p) => p.id === drag.id);
-    showToast(`"${proj?.name || 'Proyecto'}" sacado a Proyectos`);
+    if (drag.kind === 'project') {
+      const prevRelPath = getFolderRelativeDevicePath(state.currentFolderId, state.hubStore);
+      const nextRelPath = parentId ? getFolderRelativeDevicePath(parentId, state.hubStore) : '';
+      assignProjectToFolder(drag.id, parentId);
+      reloadHubStore();
+      _onRefreshUI?.();
 
-    void moveProjectFileBetweenSubfolders(
-      drag.id,
-      prevFolder?.deviceName || prevFolder?.name || '',
-      ''
-    );
-    return;
+      const proj = state.projects.find((p) => p.id === drag.id);
+      showToast(`"${proj?.name || 'Proyecto'}" movido a ${destLabel}`);
+
+      void moveProjectFileBetweenSubfolders(drag.id, prevRelPath, nextRelPath).catch(() => null);
+      return;
+    }
+
+    if (drag.kind === 'folder' && canMoveFolderToParent(drag.id, parentId, state.hubStore)) {
+      const srcFolder = getFolderById(drag.id, state.hubStore);
+      const prevRelPath = getFolderRelativeDevicePath(drag.id, state.hubStore);
+      moveFolderToParent(drag.id, parentId);
+      reloadHubStore();
+      const nextRelPath = getFolderRelativeDevicePath(drag.id, state.hubStore);
+      _onRefreshUI?.();
+
+      showToast(`Carpeta "${srcFolder?.name || 'Carpeta'}" movida a ${destLabel}`);
+      if (prevRelPath && nextRelPath && prevRelPath !== nextRelPath) {
+        void renameProjectSubfolder(prevRelPath, nextRelPath).catch(() => null);
+      }
+      return;
+    }
   }
 
   if (target.type === 'reorder' && target.targetKey && ui.grid) {

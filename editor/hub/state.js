@@ -6,7 +6,12 @@ import {
 } from '../projectStorage.js';
 import { navigateWithPreload } from '../ui/pageTransition.js';
 import { saveOrDownloadBlob } from '../deviceStorage.js';
-import { readHubStore, applyCustomItemOrder } from './folders.js';
+import {
+  readHubStore,
+  applyCustomItemOrder,
+  getDescendantFolderIds,
+  getFolderTreeProjectIds,
+} from './folders.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -21,6 +26,13 @@ export const ui = {
   search: document.getElementById('project-search'),
   sort: document.getElementById('project-sort'),
   btnRefresh: document.getElementById('btn-refresh-projects'),
+  btnSelectMode: document.getElementById('btn-toggle-select'),
+  selectBanner: document.getElementById('hub-select-banner'),
+  selectCount: document.getElementById('hub-select-count'),
+  btnSelectAll: document.getElementById('btn-select-all'),
+  btnSelectMove: document.getElementById('btn-select-move'),
+  btnSelectDelete: document.getElementById('btn-select-delete'),
+  btnDoneSelect: document.getElementById('btn-done-select'),
   btnOrganize: document.getElementById('btn-toggle-organize'),
   btnDoneOrganize: document.getElementById('btn-done-organize'),
   organizeBanner: document.getElementById('hub-organize-banner'),
@@ -30,7 +42,9 @@ export const ui = {
   folderCurrentIcon: document.getElementById('hub-folder-current-icon'),
   folderCurrentName: document.getElementById('hub-folder-current-name'),
   folderCurrentCount: document.getElementById('hub-folder-current-count'),
+  folderBreadcrumb: document.getElementById('hub-folder-breadcrumb'),
   folderStats: document.getElementById('hub-folder-stats'),
+  btnCurrentFolderMove: document.getElementById('btn-current-folder-move'),
   btnCurrentFolderIcon: document.getElementById('btn-current-folder-icon'),
   btnCurrentFolderRename: document.getElementById('btn-current-folder-rename'),
   btnCurrentFolderDuplicate: document.getElementById('btn-current-folder-duplicate'),
@@ -78,12 +92,20 @@ export const ui = {
   btnExportGlb: document.getElementById('btn-export-glb'),
   btnExportGltf: document.getElementById('btn-export-gltf'),
 
+  modalMove: document.getElementById('modal-move-project'),
+  modalMoveTitle: document.getElementById('modal-move-title'),
+  moveSubtitle: document.getElementById('move-project-subtitle'),
+  moveFolderList: document.getElementById('move-folder-list'),
+
   modalDelete: document.getElementById('modal-delete-project'),
   modalDeleteTitle: document.getElementById('modal-delete-title'),
   deleteThumb: document.getElementById('delete-preview-thumb'),
   deleteFolderIcon: document.getElementById('delete-preview-folder-icon'),
   deleteName: document.getElementById('delete-preview-name'),
   deleteMeta: document.getElementById('delete-preview-meta'),
+  deleteFolderMode: document.getElementById('delete-folder-mode'),
+  btnDeleteModeKeep: document.getElementById('btn-delete-mode-keep'),
+  btnDeleteModeAll: document.getElementById('btn-delete-mode-all'),
   deleteWarningText: document.getElementById('delete-warning-text'),
   deleteCodeGate: document.getElementById('delete-code-gate'),
   deleteCodeDisplay: document.getElementById('delete-code-display'),
@@ -99,6 +121,8 @@ export const state = {
   hubStore: readHubStore(),
   currentFolderId: null,
   organizeMode: false,
+  selectMode: false,
+  selectedProjectIds: new Set(),
   addMenuOpen: false,
   activeId: getActiveProjectId(),
   searchQuery: '',
@@ -106,7 +130,11 @@ export const state = {
   selectedTemplate: 'cube',
   targetProjectId: null,
   targetFolderId: null,
-  deleteMode: 'project', // 'project' | 'folder'
+  moveMode: null, // 'projects' | 'folder' | null
+  moveProjectIds: [],
+  deleteMode: 'project', // 'project' | 'folder' | 'batch'
+  deleteFolderAction: 'keep', // 'keep' | 'all'
+  deleteBatchIds: [],
   deleteRequiredCode: '',
   folderModalMode: 'create', // 'create' | 'edit'
   folderDraftIcon: 'folder',
@@ -119,7 +147,11 @@ export const state = {
 export const hubActions = {
   openRenameModal: null,
   openExportModal: null,
+  openMoveProjectModal: null,
+  openMoveFolderModal: null,
+  openMoveSelectedModal: null,
   openDeleteModal: null,
+  openDeleteSelectedModal: null,
   duplicateProject: null,
   openCreateFolderModal: null,
   openEditFolderModal: null,
@@ -211,12 +243,17 @@ export function closeAllModals() {
   closeModal(ui.modalRename);
   closeModal(ui.modalFolder);
   closeModal(ui.modalExport);
+  closeModal(ui.modalMove);
   closeModal(ui.modalDelete);
   hubActions.closeAddMenu?.();
   state.targetProjectId = null;
   state.targetFolderId = null;
+  state.moveMode = null;
+  state.moveProjectIds = [];
   state.deleteRequiredCode = '';
   state.deleteMode = 'project';
+  state.deleteFolderAction = 'keep';
+  state.deleteBatchIds = [];
 }
 
 export function openProjectInStudio(id) {
@@ -254,6 +291,12 @@ export function getProjectsInFolder(folderId) {
   return state.projects.filter((p) => (map[p.id] || null) === (folderId || null));
 }
 
+export function getProjectsInFolderTree(folderId) {
+  if (!folderId) return state.projects.slice();
+  const ids = new Set(getFolderTreeProjectIds(folderId, state.hubStore));
+  return state.projects.filter((p) => ids.has(p.id));
+}
+
 export function getFilteredAndSortedProjects() {
   const q = state.searchQuery.trim().toLowerCase();
   let list = state.projects.slice();
@@ -276,21 +319,30 @@ export function getVisibleHubItems() {
   const currentFid = state.currentFolderId || null;
 
   let folders = [];
-  if (!currentFid) {
-    folders = (state.hubStore?.folders || []).filter((f) => (f.parentId || null) === null);
-    if (q) {
-      folders = folders.filter((f) => {
-        if ((f.name || '').toLowerCase().includes(q)) return true;
-        return state.projects.some(
-          (p) => map[p.id] === f.id && (p.name || '').toLowerCase().includes(q)
-        );
-      });
-    }
+  if (q) {
+    const scopeFolderIds = currentFid
+      ? new Set(getDescendantFolderIds(currentFid, state.hubStore))
+      : null;
+    folders = (state.hubStore?.folders || []).filter((f) => {
+      if (scopeFolderIds && !scopeFolderIds.has(f.id)) return false;
+      if ((f.name || '').toLowerCase().includes(q)) return true;
+      const treeIds = new Set(getFolderTreeProjectIds(f.id, state.hubStore));
+      return state.projects.some(
+        (p) => treeIds.has(p.id) && (p.name || '').toLowerCase().includes(q)
+      );
+    });
+  } else {
+    folders = (state.hubStore?.folders || []).filter((f) => (f.parentId || null) === currentFid);
   }
+
+  const currentTreeIds =
+    currentFid && q ? new Set(getFolderTreeProjectIds(currentFid, state.hubStore)) : null;
 
   let projects = state.projects.filter((p) => {
     const pFid = map[p.id] || null;
-    if (currentFid) return pFid === currentFid;
+    if (currentFid) {
+      return q ? currentTreeIds.has(p.id) : pFid === currentFid;
+    }
     if (q) return true; // when searching from root, show matching projects even inside folders
     return pFid === null;
   });

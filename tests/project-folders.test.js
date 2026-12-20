@@ -14,6 +14,14 @@ import {
   setScopeItemOrder,
   removeFolderRecord,
   getFolderProjectIds,
+  getFolderTreeProjectIds,
+  getFolderPath,
+  getChildFolders,
+  getDescendantFolderIds,
+  canMoveFolderToParent,
+  getFolderRelativeDevicePath,
+  flattenFoldersTree,
+  moveFolderToParent,
   computeFolderStats,
   mergeDiscoveredDeviceFolders,
   applyCustomItemOrder,
@@ -264,7 +272,9 @@ test('deviceStorage creates, renames, moves, discovers, and removes project subf
   assert.equal(loaded.length, 1);
   assert.equal(loaded[0].id, 'proj_hero_1');
   assert.equal(loaded[0]._deviceFolderName, 'Personajes');
-  assert.deepEqual(report.folders, [{ name: 'Personajes', projectIds: ['proj_hero_1'] }]);
+  assert.deepEqual(report.folders, [
+    { name: 'Personajes', relativePath: 'Personajes', projectIds: ['proj_hero_1'] },
+  ]);
 
   // Rename subfolder and confirm file moved
   const renamed = await renameProjectSubfolder('Personajes', 'Heroes', opts);
@@ -289,15 +299,24 @@ test('index.html and pages/projects.css expose all required Gestor de Proyectos 
   const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
   for (const id of [
     'btn-refresh-projects',
+    'btn-toggle-select',
     'btn-toggle-organize',
     'hub-folder-bar',
+    'hub-folder-breadcrumb',
     'hub-folder-stats',
     'btn-folder-back',
+    'btn-current-folder-move',
+    'hub-select-banner',
     'hub-organize-banner',
     'modal-folder',
+    'modal-move-project',
+    'move-folder-list',
     'folder-icon-grid',
     'folder-color-row',
     'folder-custom-icon-input',
+    'delete-folder-mode',
+    'btn-delete-mode-keep',
+    'btn-delete-mode-all',
     'delete-code-gate',
     'delete-code-display',
     'delete-code-input',
@@ -309,11 +328,18 @@ test('index.html and pages/projects.css expose all required Gestor de Proyectos 
   for (const selector of [
     '.hub-add-tile',
     '.hub-add-submenu',
+    '.hub-folder-breadcrumb',
     '.hub-folder-stats',
     '.hub-folder-stat',
+    '.hub-select-banner',
+    '.folder-thumb-mosaic',
+    '.card-select-check',
     '.card-drag-handle',
     '.projects-grid.is-organizing .project-actions',
     '.projects-grid.is-organizing .card-drag-handle',
+    '.projects-grid.is-selecting .card-select-check',
+    '.move-folder-option',
+    '.delete-folder-mode',
     '.hub-drag-ghost',
     '.is-drop-into',
     '.folder-icon-grid',
@@ -321,6 +347,110 @@ test('index.html and pages/projects.css expose all required Gestor de Proyectos 
   ]) {
     assert.ok(css.includes(selector), `Missing ${selector} in pages/projects.css`);
   }
+});
+
+test('nested subfolders support path resolution, cycle safety, keepContents removal, and recursive delete', () => {
+  const storage = createMemoryStorage();
+  const { folder: rootF } = createFolderRecord({ name: 'Juego' }, storage);
+  const { folder: childF } = createFolderRecord({ name: 'Personajes', parentId: rootF.id }, storage);
+  const { folder: grandF } = createFolderRecord({ name: 'Enemigos', parentId: childF.id }, storage);
+  const { folder: otherF } = createFolderRecord({ name: 'Escenarios' }, storage);
+
+  assignProjectToFolder('p_root', rootF.id, storage);
+  assignProjectToFolder('p_child', childF.id, storage);
+  assignProjectToFolder('p_grand', grandF.id, storage);
+
+  const store = readHubStore(storage);
+  assert.deepEqual(
+    getFolderPath(grandF.id, store).map((f) => f.name),
+    ['Juego', 'Personajes', 'Enemigos']
+  );
+  assert.equal(getFolderRelativeDevicePath(grandF.id, store), 'Juego/Personajes/Enemigos');
+  assert.deepEqual(getChildFolders(rootF.id, store).map((f) => f.id), [childF.id]);
+  assert.deepEqual(getDescendantFolderIds(rootF.id, store).sort(), [childF.id, grandF.id].sort());
+  assert.deepEqual(getFolderTreeProjectIds(rootF.id, store).sort(), ['p_child', 'p_grand', 'p_root']);
+
+  // Cycle prevention
+  assert.equal(canMoveFolderToParent(rootF.id, rootF.id, store), false);
+  assert.equal(canMoveFolderToParent(rootF.id, childF.id, store), false);
+  assert.equal(canMoveFolderToParent(rootF.id, grandF.id, store), false);
+  assert.equal(canMoveFolderToParent(grandF.id, otherF.id, store), true);
+
+  // Move nested folder to another branch
+  const moved = moveFolderToParent(grandF.id, otherF.id, storage);
+  assert.equal(moved.ok, true);
+  assert.equal(moved.changed, true);
+  assert.equal(
+    getFolderRelativeDevicePath(grandF.id, readHubStore(storage)),
+    'Escenarios/Enemigos'
+  );
+
+  // Flatten excluding a folder hides it and its descendants
+  const flat = flattenFoldersTree(readHubStore(storage), { excludeFolderId: rootF.id });
+  const flatIds = flat.map((e) => e.folder.id);
+  assert.equal(flatIds.includes(rootF.id), false);
+  assert.equal(flatIds.includes(childF.id), false);
+  assert.equal(flatIds.includes(otherF.id), true);
+  assert.equal(flatIds.includes(grandF.id), true);
+
+  // Remove folder with keepContents: true promotes direct children and projects up to parent
+  const kept = removeFolderRecord(rootF.id, storage, { keepContents: true });
+  assert.deepEqual(kept.removedProjectIds, []);
+  assert.deepEqual(kept.keptProjectIds, ['p_root']);
+  assert.deepEqual(kept.keptChildFolderIds, [childF.id]);
+  const afterKeep = readHubStore(storage);
+  assert.equal(afterKeep.projectFolderMap.p_root, undefined);
+  assert.equal(afterKeep.folders.find((f) => f.id === childF.id).parentId, null);
+
+  // Recursive delete removes folder + descendants + mapped projects
+  const rec = removeFolderRecord(otherF.id, storage, { keepContents: false });
+  assert.deepEqual(rec.removedFolderIds.sort(), [grandF.id, otherF.id].sort());
+  assert.deepEqual(rec.removedProjectIds, ['p_grand']);
+});
+
+test('mergeDiscoveredDeviceFolders and deviceStorage handle nested relative subfolder paths', async () => {
+  const storage = createMemoryStorage();
+  const merged = mergeDiscoveredDeviceFolders(
+    [
+      { name: 'Heroes', relativePath: 'Juego/Heroes', projectIds: ['ph1'] },
+      { name: 'Juego', relativePath: 'Juego', projectIds: ['pj1'] },
+    ],
+    storage
+  );
+  assert.equal(merged.createdFolders.length, 2);
+  const store = readHubStore(storage);
+  const juego = store.folders.find((f) => f.name === 'Juego');
+  const heroes = store.folders.find((f) => f.name === 'Heroes');
+  assert.ok(juego && heroes);
+  assert.equal(heroes.parentId, juego.id);
+  assert.equal(store.projectFolderMap.pj1, juego.id);
+  assert.equal(store.projectFolderMap.ph1, heroes.id);
+
+  const root = createMockDirectoryHandle('Made3D');
+  const opts = { rootHandle: root, requestPermission: false };
+  await ensureProjectSubfolder('Juego/Heroes', opts);
+  const projectRecord = {
+    id: 'proj_nested_1',
+    name: 'Paladin',
+    createdAt: 1000,
+    updatedAt: 2000,
+    objectCount: 1,
+    clipCount: 0,
+    sceneData: { nodes: [] },
+  };
+  const synced = await syncProjectToDeviceFolder(projectRecord, {
+    ...opts,
+    projectSubfolder: 'Juego/Heroes',
+  });
+  assert.equal(synced.ok, true);
+
+  const report = {};
+  const loaded = await readProjectsFromDeviceFolder(root, { report });
+  assert.equal(loaded.length, 1);
+  assert.equal(loaded[0]._deviceFolderName, 'Juego/Heroes');
+  assert.ok(
+    report.folders.some((f) => f.relativePath === 'Juego/Heroes' && f.projectIds.includes('proj_nested_1'))
+  );
 });
 
 test('computeFolderStats sums project count, sizeBytes, objectCount, and clipCount safely', () => {

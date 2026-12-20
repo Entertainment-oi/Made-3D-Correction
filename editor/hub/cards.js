@@ -16,6 +16,8 @@ import {
   FOLDER_ICON_PATHS,
   computeFolderStats,
   getFolderById,
+  getFolderPath,
+  getChildFolders,
   mergeDiscoveredDeviceFolders,
 } from './folders.js';
 import { bindCardDragHandle, setDragRefreshHandler } from './dragOrganize.js';
@@ -28,7 +30,7 @@ import {
   createGripDotsIcon,
   showToast,
   openProjectInStudio,
-  getProjectsInFolder,
+  getProjectsInFolderTree,
   getVisibleHubItems,
   buildCardMetaText,
 } from './state.js';
@@ -128,6 +130,10 @@ function renderFolderBreadcrumb() {
     : null;
   if (!current) {
     ui.folderBar.hidden = true;
+    if (ui.folderBreadcrumb) {
+      ui.folderBreadcrumb.hidden = true;
+      ui.folderBreadcrumb.innerHTML = '';
+    }
     if (ui.folderStats) {
       ui.folderStats.hidden = true;
       ui.folderStats.innerHTML = '';
@@ -135,6 +141,61 @@ function renderFolderBreadcrumb() {
     return;
   }
   ui.folderBar.hidden = false;
+  const pathChain = getFolderPath(current.id, state.hubStore);
+  const parentFolder = pathChain.length > 1 ? pathChain[pathChain.length - 2] : null;
+  if (ui.btnFolderBack) {
+    ui.btnFolderBack.title = parentFolder
+      ? `Volver a "${parentFolder.name}"`
+      : 'Volver a Proyectos';
+    ui.btnFolderBack.setAttribute(
+      'aria-label',
+      parentFolder ? `Volver a ${parentFolder.name}` : 'Volver a Proyectos'
+    );
+  }
+  if (ui.folderBreadcrumb) {
+    ui.folderBreadcrumb.innerHTML = '';
+    if (pathChain.length >= 2) {
+      const rootBtn = document.createElement('button');
+      rootBtn.type = 'button';
+      rootBtn.className = 'hub-crumb-btn';
+      rootBtn.textContent = 'Proyectos';
+      rootBtn.addEventListener('click', () => {
+        if (state.organizeMode) return;
+        hubActions.openFolder?.(null);
+      });
+      ui.folderBreadcrumb.appendChild(rootBtn);
+
+      for (let i = 0; i < pathChain.length; i++) {
+        const sep = document.createElement('span');
+        sep.className = 'hub-crumb-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '/';
+        ui.folderBreadcrumb.appendChild(sep);
+
+        const node = pathChain[i];
+        const isLast = i === pathChain.length - 1;
+        if (isLast) {
+          const curSpan = document.createElement('span');
+          curSpan.className = 'hub-crumb-current';
+          curSpan.textContent = node.name;
+          ui.folderBreadcrumb.appendChild(curSpan);
+        } else {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hub-crumb-btn';
+          btn.textContent = node.name;
+          btn.addEventListener('click', () => {
+            if (state.organizeMode) return;
+            hubActions.openFolder?.(node.id);
+          });
+          ui.folderBreadcrumb.appendChild(btn);
+        }
+      }
+      ui.folderBreadcrumb.hidden = false;
+    } else {
+      ui.folderBreadcrumb.hidden = true;
+    }
+  }
   if (ui.folderCurrentIcon) {
     ui.folderCurrentIcon.innerHTML = '';
     ui.folderCurrentIcon.style.color = current.color || '';
@@ -146,7 +207,8 @@ function renderFolderBreadcrumb() {
     ui.folderCurrentCount.hidden = true;
   }
   if (ui.folderStats) {
-    const inside = getProjectsInFolder(current.id);
+    const inside = getProjectsInFolderTree(current.id);
+    const childFolderCount = getChildFolders(current.id, state.hubStore).length;
     const stats = computeFolderStats(inside);
     let globalBytes = 0;
     for (const p of state.projects) globalBytes += Math.max(0, Number(p?.sizeBytes) || 0);
@@ -161,6 +223,17 @@ function renderFolderBreadcrumb() {
 
     ui.folderStats.innerHTML = '';
     const frag = document.createDocumentFragment();
+    if (childFolderCount > 0) {
+      frag.appendChild(
+        createFolderStatItem(
+          [
+            { tag: 'path', attrs: { d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z' } },
+          ],
+          String(childFolderCount),
+          childFolderCount === 1 ? 'Subcarpeta' : 'Subcarpetas'
+        )
+      );
+    }
     frag.appendChild(
       createFolderStatItem(
         [
@@ -324,7 +397,8 @@ export function createAddTile() {
 }
 
 export function createFolderCard(folder) {
-  const inside = getProjectsInFolder(folder.id);
+  const inside = getProjectsInFolderTree(folder.id);
+  const childCount = getChildFolders(folder.id, state.hubStore).length;
   let totalBytes = 0;
   for (const p of inside) totalBytes += Number(p.sizeBytes) || 0;
 
@@ -340,9 +414,39 @@ export function createFolderCard(folder) {
   thumbBtn.className = 'project-thumb-btn folder-thumb-btn';
   thumbBtn.title = `Abrir carpeta "${folder.name}"`;
   thumbBtn.addEventListener('click', () => {
-    if (state.organizeMode) return;
+    if (state.organizeMode || state.selectMode) return;
     hubActions.openFolder?.(folder.id);
   });
+
+  // Miniaturas en mosaico (hasta 4 proyectos dentro de la carpeta o subcarpetas)
+  const thumbs = [];
+  for (const p of inside) {
+    const src = typeof p?.thumbnail === 'string' ? p.thumbnail.trim() : '';
+    if (/^(data:image\/|blob:|https?:|\.\/)/i.test(src)) {
+      thumbs.push({ src, alt: p.name || 'Vista previa' });
+      if (thumbs.length >= 4) break;
+    }
+  }
+  if (thumbs.length > 0) {
+    const mosaic = document.createElement('div');
+    mosaic.className = `folder-thumb-mosaic is-count-${thumbs.length}`;
+    mosaic.setAttribute('aria-hidden', 'true');
+    for (const t of thumbs) {
+      const img = document.createElement('img');
+      img.src = t.src;
+      img.alt = t.alt;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.onerror = () => {
+        img.remove();
+        const remaining = mosaic.querySelectorAll('img').length;
+        if (remaining === 0) mosaic.remove();
+        else mosaic.className = `folder-thumb-mosaic is-count-${remaining}`;
+      };
+      mosaic.appendChild(img);
+    }
+    thumbBtn.appendChild(mosaic);
+  }
 
   const badge = document.createElement('div');
   badge.className = 'folder-thumb-badge';
@@ -354,8 +458,15 @@ export function createFolderCard(folder) {
 
   const countPill = document.createElement('span');
   countPill.className = 'folder-count-pill';
-  countPill.textContent =
-    inside.length === 0 ? 'Vacía' : inside.length === 1 ? '1 proyecto' : `${inside.length} proyectos`;
+  if (childCount > 0 && inside.length > 0) {
+    countPill.textContent = `${childCount} carp. · ${inside.length} proy.`;
+  } else if (childCount > 0) {
+    countPill.textContent = childCount === 1 ? '1 subcarpeta' : `${childCount} subcarpetas`;
+  } else if (inside.length === 0) {
+    countPill.textContent = 'Vacía';
+  } else {
+    countPill.textContent = inside.length === 1 ? '1 proyecto' : `${inside.length} proyectos`;
+  }
   thumbBtn.appendChild(countPill);
 
   const dropHint = document.createElement('div');
@@ -400,6 +511,20 @@ export function createFolderCard(folder) {
   btnOpen.className = 'card-open-btn';
   btnOpen.textContent = 'Abrir';
   btnOpen.addEventListener('click', () => hubActions.openFolder?.(folder.id));
+
+  const btnMove = document.createElement('button');
+  btnMove.type = 'button';
+  btnMove.className = 'card-icon-btn';
+  btnMove.title = 'Mover carpeta';
+  btnMove.setAttribute('aria-label', `Mover carpeta ${folder.name}`);
+  btnMove.appendChild(
+    createSvgIcon([
+      { tag: 'path', attrs: { d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z' } },
+      { tag: 'polyline', attrs: { points: '12 11 15 14 12 17' } },
+      { tag: 'line', attrs: { x1: '8', y1: '14', x2: '15', y2: '14' } },
+    ])
+  );
+  btnMove.addEventListener('click', () => hubActions.openMoveFolderModal?.(folder));
 
   const btnIcon = document.createElement('button');
   btnIcon.type = 'button';
@@ -456,7 +581,7 @@ export function createFolderCard(folder) {
   );
   btnDelete.addEventListener('click', () => hubActions.openDeleteFolderModal?.(folder));
 
-  actions.append(btnOpen, btnIcon, btnRename, btnCopy, btnDelete);
+  actions.append(btnOpen, btnMove, btnIcon, btnRename, btnCopy, btnDelete);
 
   // Full-width 6-dot drag handle (shown ONLY when organizeMode is active)
   const dragHandle = document.createElement('button');
@@ -475,20 +600,46 @@ export function createFolderCard(folder) {
   return card;
 }
 
+function toggleProjectSelection(projectId, cardEl) {
+  if (!projectId) return;
+  if (state.selectedProjectIds.has(projectId)) {
+    state.selectedProjectIds.delete(projectId);
+  } else {
+    state.selectedProjectIds.add(projectId);
+  }
+  const selected = state.selectedProjectIds.has(projectId);
+  if (cardEl) {
+    cardEl.classList.toggle('is-selected', selected);
+    const thumb = cardEl.querySelector('.project-thumb-btn');
+    thumb?.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  }
+  syncSelectModeUI();
+}
+
 export function createProjectCard(project) {
   const isActive = project.id === state.activeId;
+  const isSelected = state.selectMode && state.selectedProjectIds.has(project.id);
 
   const card = document.createElement('article');
-  card.className = `project-card${isActive ? ' is-active-project' : ''}`;
+  card.className = `project-card${isActive ? ' is-active-project' : ''}${isSelected ? ' is-selected' : ''}`;
   card.dataset.projectId = project.id;
 
   // Miniatura ("lo último que viste")
   const thumbBtn = document.createElement('button');
   thumbBtn.type = 'button';
   thumbBtn.className = 'project-thumb-btn';
-  thumbBtn.title = `Abrir "${project.name}" en el estudio`;
+  thumbBtn.title = state.selectMode
+    ? `Seleccionar "${project.name}"`
+    : `Abrir "${project.name}" en el estudio`;
+  if (state.selectMode) {
+    thumbBtn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+  }
   thumbBtn.addEventListener('click', () => {
     if (state.organizeMode) return;
+    if (state.selectMode) {
+      toggleProjectSelection(project.id, card);
+      return;
+    }
     openProjectInStudio(project.id);
   });
 
@@ -527,6 +678,14 @@ export function createProjectCard(project) {
     thumbBtn.appendChild(buildPlaceholder());
   }
 
+  const selectCheck = document.createElement('span');
+  selectCheck.className = 'card-select-check';
+  selectCheck.setAttribute('aria-hidden', 'true');
+  selectCheck.appendChild(
+    createSvgIcon([{ tag: 'polyline', attrs: { points: '20 6 9 17 4 12' } }])
+  );
+  thumbBtn.appendChild(selectCheck);
+
   if (isActive) {
     const tag = document.createElement('span');
     tag.className = 'project-active-tag';
@@ -545,6 +704,11 @@ export function createProjectCard(project) {
   // Cuerpo
   const body = document.createElement('div');
   body.className = 'project-body';
+  body.addEventListener('click', () => {
+    if (state.selectMode) {
+      toggleProjectSelection(project.id, card);
+    }
+  });
 
   const titleRow = document.createElement('div');
   titleRow.className = 'project-title-row';
@@ -571,6 +735,20 @@ export function createProjectCard(project) {
   btnOpen.className = 'card-open-btn';
   btnOpen.textContent = 'Abrir';
   btnOpen.addEventListener('click', () => openProjectInStudio(project.id));
+
+  const btnMove = document.createElement('button');
+  btnMove.type = 'button';
+  btnMove.className = 'card-icon-btn';
+  btnMove.title = 'Mover a carpeta';
+  btnMove.setAttribute('aria-label', `Mover ${project.name}`);
+  btnMove.appendChild(
+    createSvgIcon([
+      { tag: 'path', attrs: { d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z' } },
+      { tag: 'polyline', attrs: { points: '12 11 15 14 12 17' } },
+      { tag: 'line', attrs: { x1: '8', y1: '14', x2: '15', y2: '14' } },
+    ])
+  );
+  btnMove.addEventListener('click', () => hubActions.openMoveProjectModal?.(project));
 
   const btnRename = document.createElement('button');
   btnRename.type = 'button';
@@ -628,6 +806,7 @@ export function createProjectCard(project) {
   btnDelete.addEventListener('click', () => hubActions.openDeleteModal?.(project));
 
   actions.appendChild(btnOpen);
+  actions.appendChild(btnMove);
   actions.appendChild(btnRename);
   actions.appendChild(btnDuplicate);
   actions.appendChild(btnExport);
@@ -668,12 +847,55 @@ export function syncOrganizeModeUI() {
   }
 }
 
+export function syncSelectModeUI() {
+  const count = state.selectedProjectIds.size;
+  const visibleProjectIds = getVisibleHubItems()
+    .filter((it) => it.kind === 'project')
+    .map((it) => it.data.id);
+  const allVisibleSelected =
+    visibleProjectIds.length > 0 &&
+    visibleProjectIds.every((id) => state.selectedProjectIds.has(id));
+
+  if (ui.btnSelectMode) {
+    ui.btnSelectMode.classList.toggle('is-active', state.selectMode);
+    ui.btnSelectMode.setAttribute('aria-pressed', state.selectMode ? 'true' : 'false');
+    ui.btnSelectMode.title = state.selectMode
+      ? 'Salir de selección múltiple'
+      : 'Seleccionar varios proyectos';
+  }
+  if (ui.selectBanner) {
+    ui.selectBanner.hidden = !state.selectMode;
+  }
+  if (ui.selectCount) {
+    ui.selectCount.textContent =
+      count === 0
+        ? '0 seleccionados'
+        : count === 1
+          ? '1 seleccionado'
+          : `${count} seleccionados`;
+  }
+  if (ui.btnSelectAll) {
+    ui.btnSelectAll.textContent = allVisibleSelected ? 'Ninguno' : 'Todo';
+    ui.btnSelectAll.disabled = visibleProjectIds.length === 0;
+  }
+  if (ui.btnSelectMove) ui.btnSelectMove.disabled = count === 0;
+  if (ui.btnSelectDelete) ui.btnSelectDelete.disabled = count === 0;
+  if (ui.grid) {
+    ui.grid.classList.toggle('is-selecting', state.selectMode);
+  }
+}
+
 export function renderProjects() {
   reloadHubStore();
   state.activeId = getActiveProjectId();
+  const knownIds = new Set(state.projects.map((p) => p.id));
+  for (const id of Array.from(state.selectedProjectIds)) {
+    if (!knownIds.has(id)) state.selectedProjectIds.delete(id);
+  }
   renderStats();
   renderFolderBreadcrumb();
   syncOrganizeModeUI();
+  syncSelectModeUI();
 
   const items = getVisibleHubItems();
   const isFiltering = state.searchQuery.trim().length > 0;
@@ -681,7 +903,7 @@ export function renderProjects() {
   ui.grid.innerHTML = '';
 
   const frag = document.createDocumentFragment();
-  if (!isFiltering && !state.organizeMode) {
+  if (!isFiltering && !state.organizeMode && !state.selectMode) {
     frag.appendChild(createAddTile());
   }
 
@@ -823,6 +1045,7 @@ export async function refreshProjects({ showSpinner = false, notify = false } = 
 
 hubActions.openFolder = (folderId) => {
   state.currentFolderId = folderId || null;
+  state.selectedProjectIds.clear();
   closeAddMenu();
   renderProjects();
   if (ui.scroll) ui.scroll.scrollTop = 0;

@@ -186,6 +186,26 @@ export function normalizeHubStore(raw) {
     }
   }
 
+  // Drop dangling or self-referencing parentIds and break any cycles
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  for (const f of folders) {
+    if (f.parentId && !byId.has(f.parentId)) {
+      f.parentId = null;
+    }
+  }
+  for (const f of folders) {
+    const visited = new Set([f.id]);
+    let cur = f.parentId;
+    while (cur) {
+      if (visited.has(cur)) {
+        f.parentId = null;
+        break;
+      }
+      visited.add(cur);
+      cur = byId.get(cur)?.parentId || null;
+    }
+  }
+
   const projectFolderMap = {};
   if (raw.projectFolderMap && typeof raw.projectFolderMap === 'object') {
     for (const [pid, fid] of Object.entries(raw.projectFolderMap)) {
@@ -333,28 +353,205 @@ export function setScopeItemOrder(parentFolderId, keys, storage = getDefaultStor
   return writeHubStore(store, storage);
 }
 
-export function removeFolderRecord(folderId, storage = getDefaultStorage()) {
+export function getFolderPath(folderId, store = readHubStore()) {
+  if (!folderId || !store?.folders) return [];
+  const byId = new Map(store.folders.map((f) => [f.id, f]));
+  const chain = [];
+  const seen = new Set();
+  let cur = byId.get(folderId) || null;
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    chain.push(cur);
+    cur = cur.parentId ? byId.get(cur.parentId) || null : null;
+  }
+  chain.reverse();
+  return chain;
+}
+
+export function getChildFolders(parentFolderId = null, store = readHubStore()) {
+  const target = parentFolderId || null;
+  return (store?.folders || []).filter((f) => (f.parentId || null) === target);
+}
+
+export function getDescendantFolderIds(folderId, store = readHubStore()) {
+  if (!folderId || !store?.folders) return [];
+  const out = [];
+  const seen = new Set([folderId]);
+  const queue = [folderId];
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    for (const f of store.folders) {
+      if ((f.parentId || null) === cur && !seen.has(f.id)) {
+        seen.add(f.id);
+        out.push(f.id);
+        queue.push(f.id);
+      }
+    }
+  }
+  return out;
+}
+
+export function canMoveFolderToParent(folderId, targetParentId = null, store = readHubStore()) {
+  if (!folderId) return false;
+  const folder = getFolderById(folderId, store);
+  if (!folder) return false;
+  const nextParent = targetParentId || null;
+  if (nextParent === folderId) return false;
+  if (nextParent !== null && !getFolderById(nextParent, store)) return false;
+  const descendants = new Set(getDescendantFolderIds(folderId, store));
+  if (nextParent && descendants.has(nextParent)) return false;
+  return true;
+}
+
+export function getFolderRelativeDevicePath(folderId, store = readHubStore()) {
+  const chain = getFolderPath(folderId, store);
+  if (!chain.length) return '';
+  return chain
+    .map((f) => toDeviceFolderName(f.deviceName || f.name))
+    .filter(Boolean)
+    .join('/');
+}
+
+export function flattenFoldersTree(store = readHubStore(), { excludeFolderId = null } = {}) {
+  const excluded = new Set();
+  if (excludeFolderId) {
+    excluded.add(excludeFolderId);
+    for (const did of getDescendantFolderIds(excludeFolderId, store)) {
+      excluded.add(did);
+    }
+  }
+  const result = [];
+  const visit = (parentId, depth, trail) => {
+    const children = getChildFolders(parentId, store);
+    for (const folder of children) {
+      if (excluded.has(folder.id)) continue;
+      const nextTrail = [...trail, folder.name];
+      result.push({
+        folder,
+        depth,
+        pathLabel: nextTrail.join(' / '),
+      });
+      visit(folder.id, depth + 1, nextTrail);
+    }
+  };
+  visit(null, 0, []);
+  return result;
+}
+
+export function moveFolderToParent(folderId, targetParentId = null, storage = getDefaultStorage()) {
+  const store = readHubStore(storage);
+  if (!canMoveFolderToParent(folderId, targetParentId, store)) {
+    return { ok: false, store, prevParentId: null, nextParentId: null };
+  }
+  const folder = store.folders.find((f) => f.id === folderId);
+  const prevParentId = folder.parentId || null;
+  const nextParentId = targetParentId || null;
+  if (prevParentId === nextParentId) {
+    return { ok: true, changed: false, store, folder, prevParentId, nextParentId };
+  }
+
+  const prevScope = orderScopeKey(prevParentId);
+  if (Array.isArray(store.itemOrder[prevScope])) {
+    store.itemOrder[prevScope] = store.itemOrder[prevScope].filter((k) => k !== `fld:${folderId}`);
+  }
+  folder.parentId = nextParentId;
+  folder.updatedAt = Date.now();
+
+  const nextScope = orderScopeKey(nextParentId);
+  const nextOrder = Array.isArray(store.itemOrder[nextScope]) ? store.itemOrder[nextScope] : [];
+  store.itemOrder[nextScope] = [`fld:${folderId}`, ...nextOrder.filter((k) => k !== `fld:${folderId}`)];
+
+  const saved = writeHubStore(store, storage);
+  return { ok: true, changed: true, store: saved, folder, prevParentId, nextParentId };
+}
+
+export function removeFolderRecord(
+  folderId,
+  storage = getDefaultStorage(),
+  { keepContents = false } = {}
+) {
   const store = readHubStore(storage);
   const idx = store.folders.findIndex((f) => f.id === folderId);
-  if (idx < 0) return { removedFolder: null, removedProjectIds: [], store };
-  const [removedFolder] = store.folders.splice(idx, 1);
+  if (idx < 0) {
+    return { removedFolder: null, removedFolderIds: [], removedProjectIds: [], keptProjectIds: [], keptChildFolderIds: [], store };
+  }
+  const removedFolder = store.folders[idx];
+  const parentId = removedFolder.parentId || null;
+  const parentScope = orderScopeKey(parentId);
+  const prevParentOrder = Array.isArray(store.itemOrder[parentScope])
+    ? store.itemOrder[parentScope].filter((k) => k !== `fld:${folderId}`)
+    : [];
+
+  if (keepContents) {
+    store.folders.splice(idx, 1);
+    const keptChildFolderIds = [];
+    const keptProjectIds = [];
+    const promotedKeys = [];
+
+    for (const f of store.folders) {
+      if ((f.parentId || null) === folderId) {
+        f.parentId = parentId;
+        f.updatedAt = Date.now();
+        keptChildFolderIds.push(f.id);
+        promotedKeys.push(`fld:${f.id}`);
+      }
+    }
+    for (const [pid, fid] of Object.entries(store.projectFolderMap)) {
+      if (fid === folderId) {
+        keptProjectIds.push(pid);
+        if (parentId) {
+          store.projectFolderMap[pid] = parentId;
+        } else {
+          delete store.projectFolderMap[pid];
+        }
+        promotedKeys.push(`proj:${pid}`);
+      }
+    }
+
+    store.itemOrder[parentScope] = [
+      ...promotedKeys,
+      ...prevParentOrder.filter((k) => !promotedKeys.includes(k)),
+    ];
+    delete store.itemOrder[orderScopeKey(folderId)];
+
+    writeHubStore(store, storage);
+    return {
+      removedFolder,
+      removedFolderIds: [folderId],
+      removedProjectIds: [],
+      keptProjectIds,
+      keptChildFolderIds,
+      store,
+    };
+  }
+
+  // Recursive delete: remove folder + all descendants and report every mapped project inside
+  const toRemoveSet = new Set([folderId, ...getDescendantFolderIds(folderId, store)]);
+  const removedFolderIds = Array.from(toRemoveSet);
+  store.folders = store.folders.filter((f) => !toRemoveSet.has(f.id));
 
   const removedProjectIds = [];
   for (const [pid, fid] of Object.entries(store.projectFolderMap)) {
-    if (fid === folderId) {
+    if (toRemoveSet.has(fid)) {
       removedProjectIds.push(pid);
       delete store.projectFolderMap[pid];
     }
   }
 
-  const parentScope = orderScopeKey(removedFolder.parentId || null);
-  if (Array.isArray(store.itemOrder[parentScope])) {
-    store.itemOrder[parentScope] = store.itemOrder[parentScope].filter((k) => k !== `fld:${folderId}`);
+  store.itemOrder[parentScope] = prevParentOrder;
+  for (const rid of removedFolderIds) {
+    delete store.itemOrder[orderScopeKey(rid)];
   }
-  delete store.itemOrder[orderScopeKey(folderId)];
 
   writeHubStore(store, storage);
-  return { removedFolder, removedProjectIds, store };
+  return {
+    removedFolder,
+    removedFolderIds,
+    removedProjectIds,
+    keptProjectIds: [],
+    keptChildFolderIds: [],
+    store,
+  };
 }
 
 export function getFolderById(folderId, store = readHubStore()) {
@@ -366,6 +563,16 @@ export function getFolderProjectIds(folderId, store = readHubStore()) {
   const out = [];
   for (const [pid, fid] of Object.entries(store.projectFolderMap || {})) {
     if (fid === folderId) out.push(pid);
+  }
+  return out;
+}
+
+export function getFolderTreeProjectIds(folderId, store = readHubStore()) {
+  if (!folderId) return [];
+  const scopeSet = new Set([folderId, ...getDescendantFolderIds(folderId, store)]);
+  const out = [];
+  for (const [pid, fid] of Object.entries(store.projectFolderMap || {})) {
+    if (scopeSet.has(fid)) out.push(pid);
   }
   return out;
 }
@@ -399,41 +606,80 @@ export function mergeDiscoveredDeviceFolders(discoveredFolders = [], storage = g
   const createdFolders = [];
   let changed = false;
 
-  for (const entry of discoveredFolders) {
-    const rawName = typeof entry === 'string' ? entry : entry?.name;
-    const cleanName = sanitizeFolderName(String(rawName || '').replace(/_/g, ' '), '');
-    if (!cleanName) continue;
-    const safeDevice = toDeviceFolderName(rawName);
-    let existing = store.folders.find(
-      (f) =>
-        (f.deviceName && f.deviceName.toLowerCase() === safeDevice.toLowerCase()) ||
-        f.name.toLowerCase() === cleanName.toLowerCase()
-    );
-    if (!existing) {
-      const now = Date.now();
-      existing = {
-        id: generateFolderId(),
-        name: cleanName,
-        deviceName: safeDevice,
-        icon: 'folder',
-        customIconDataUrl: null,
-        color: '',
-        parentId: null,
-        createdAt: now,
-        updatedAt: now,
-      };
-      store.folders.push(existing);
-      createdFolders.push(existing);
-      const rootScope = orderScopeKey(null);
-      const prevOrder = Array.isArray(store.itemOrder[rootScope]) ? store.itemOrder[rootScope] : [];
-      store.itemOrder[rootScope] = [...prevOrder, `fld:${existing.id}`];
-      changed = true;
-    }
-    const projIds = Array.isArray(entry?.projectIds) ? entry.projectIds : [];
-    for (const pid of projIds) {
-      if (pid && !store.projectFolderMap[pid]) {
-        store.projectFolderMap[pid] = existing.id;
+  // Sort shallower folders first so parents exist before children
+  const sorted = discoveredFolders.slice().sort((a, b) => {
+    const pa = typeof a === 'object' ? String(a?.relativePath || a?.name || '') : String(a || '');
+    const pb = typeof b === 'object' ? String(b?.relativePath || b?.name || '') : String(b || '');
+    return pa.split('/').length - pb.split('/').length;
+  });
+
+  const pathToFolderId = new Map();
+  for (const f of store.folders) {
+    const rel = getFolderRelativeDevicePath(f.id, store).toLowerCase();
+    if (rel) pathToFolderId.set(rel, f.id);
+  }
+
+  for (const entry of sorted) {
+    const relPathRaw = typeof entry === 'object' && entry?.relativePath ? String(entry.relativePath) : '';
+    const segments = relPathRaw
+      ? relPathRaw.split('/').map((s) => s.trim()).filter(Boolean)
+      : [typeof entry === 'string' ? entry : String(entry?.name || '')].filter(Boolean);
+    if (!segments.length) continue;
+
+    let parentId = null;
+    let currentFolder = null;
+    let runningRel = '';
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      const safeDevice = toDeviceFolderName(seg);
+      const cleanName = sanitizeFolderName(seg.replace(/_/g, ' '), '');
+      if (!cleanName || !safeDevice) continue;
+      runningRel = runningRel ? `${runningRel}/${safeDevice}` : safeDevice;
+      const relKey = runningRel.toLowerCase();
+
+      let existing = pathToFolderId.has(relKey)
+        ? store.folders.find((f) => f.id === pathToFolderId.get(relKey))
+        : null;
+      if (!existing) {
+        existing = store.folders.find(
+          (f) =>
+            (f.parentId || null) === parentId &&
+            ((f.deviceName && f.deviceName.toLowerCase() === safeDevice.toLowerCase()) ||
+              f.name.toLowerCase() === cleanName.toLowerCase())
+        );
+      }
+      if (!existing) {
+        const now = Date.now();
+        existing = {
+          id: generateFolderId(),
+          name: cleanName,
+          deviceName: safeDevice,
+          icon: 'folder',
+          customIconDataUrl: null,
+          color: '',
+          parentId,
+          createdAt: now,
+          updatedAt: now,
+        };
+        store.folders.push(existing);
+        createdFolders.push(existing);
+        const scope = orderScopeKey(parentId);
+        const prevOrder = Array.isArray(store.itemOrder[scope]) ? store.itemOrder[scope] : [];
+        store.itemOrder[scope] = [...prevOrder, `fld:${existing.id}`];
         changed = true;
+      }
+      pathToFolderId.set(relKey, existing.id);
+      parentId = existing.id;
+      currentFolder = existing;
+    }
+
+    if (currentFolder) {
+      const projIds = Array.isArray(entry?.projectIds) ? entry.projectIds : [];
+      for (const pid of projIds) {
+        if (pid && !store.projectFolderMap[pid]) {
+          store.projectFolderMap[pid] = currentFolder.id;
+          changed = true;
+        }
       }
     }
   }

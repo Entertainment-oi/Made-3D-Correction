@@ -43,6 +43,7 @@ import {
   showToast,
   closeModal,
   closeAllModals,
+  getVisibleHubItems,
 } from '../editor/hub/state.js';
 import { getFolderById } from '../editor/hub/folders.js';
 import { cancelActiveHubDrag } from '../editor/hub/dragOrganize.js';
@@ -59,6 +60,10 @@ import {
   renderFolderPickerUI,
   openEditFolderModal,
   openDeleteFolderModal,
+  openMoveFolderModal,
+  openMoveSelectedModal,
+  openDeleteSelectedModal,
+  setDeleteFolderAction,
   handleDuplicateFolder,
   updateDeleteCodeValidation,
 } from '../editor/hub/modals.js';
@@ -92,22 +97,61 @@ function bindEvents() {
     void refreshProjects({ showSpinner: true, notify: true });
   });
 
+  const setSelectMode = (next) => {
+    const enabled = Boolean(next);
+    if (enabled && state.organizeMode) {
+      cancelActiveHubDrag();
+      state.organizeMode = false;
+    }
+    state.selectMode = enabled;
+    if (!enabled) state.selectedProjectIds.clear();
+    renderProjects();
+  };
+  ui.btnSelectMode?.addEventListener('click', () => setSelectMode(!state.selectMode));
+  ui.btnDoneSelect?.addEventListener('click', () => setSelectMode(false));
+  ui.btnSelectAll?.addEventListener('click', () => {
+    const visibleProjectIds = getVisibleHubItems()
+      .filter((it) => it.kind === 'project')
+      .map((it) => it.data.id);
+    const allSelected =
+      visibleProjectIds.length > 0 &&
+      visibleProjectIds.every((id) => state.selectedProjectIds.has(id));
+    if (allSelected) {
+      for (const id of visibleProjectIds) state.selectedProjectIds.delete(id);
+    } else {
+      for (const id of visibleProjectIds) state.selectedProjectIds.add(id);
+    }
+    renderProjects();
+  });
+  ui.btnSelectMove?.addEventListener('click', () => openMoveSelectedModal());
+  ui.btnSelectDelete?.addEventListener('click', () => openDeleteSelectedModal());
+
   const setOrganizeMode = (next) => {
     const enabled = Boolean(next);
     if (!enabled) cancelActiveHubDrag();
+    if (enabled && state.selectMode) {
+      state.selectMode = false;
+      state.selectedProjectIds.clear();
+    }
     state.organizeMode = enabled;
     renderProjects();
   };
   ui.btnOrganize?.addEventListener('click', () => setOrganizeMode(!state.organizeMode));
   ui.btnDoneOrganize?.addEventListener('click', () => setOrganizeMode(false));
 
-  ui.btnFolderBack?.addEventListener('click', () => {
-    if (state.organizeMode) return;
-    hubActions.openFolder?.(null);
-  });
-
   const getActiveFolder = () =>
     state.currentFolderId ? getFolderById(state.currentFolderId, state.hubStore) : null;
+
+  ui.btnFolderBack?.addEventListener('click', () => {
+    if (state.organizeMode) return;
+    const active = getActiveFolder();
+    hubActions.openFolder?.(active?.parentId || null);
+  });
+
+  ui.btnCurrentFolderMove?.addEventListener('click', () => {
+    const f = getActiveFolder();
+    if (f) openMoveFolderModal(f);
+  });
   ui.btnCurrentFolderIcon?.addEventListener('click', () => {
     const f = getActiveFolder();
     if (f) openEditFolderModal(f, 'icon');
@@ -189,6 +233,8 @@ function bindEvents() {
   ui.btnExportMade3d?.addEventListener('click', () => void handleExportMade3d());
   ui.btnExportGlb?.addEventListener('click', () => void handleExportGlb());
   ui.btnExportGltf?.addEventListener('click', () => void handleExportGltf());
+  ui.btnDeleteModeKeep?.addEventListener('click', () => setDeleteFolderAction('keep'));
+  ui.btnDeleteModeAll?.addEventListener('click', () => setDeleteFolderAction('all'));
   ui.deleteCodeInput?.addEventListener('input', () => updateDeleteCodeValidation());
   ui.btnConfirmDelete?.addEventListener('click', () => void handleConfirmDelete());
 
@@ -199,12 +245,16 @@ function bindEvents() {
       closeModal(document.getElementById(id));
       state.targetProjectId = null;
       state.targetFolderId = null;
+      state.moveMode = null;
+      state.moveProjectIds = [];
       state.deleteRequiredCode = '';
       state.deleteMode = 'project';
+      state.deleteFolderAction = 'keep';
+      state.deleteBatchIds = [];
     });
   }
 
-  for (const modalEl of [ui.modalNew, ui.modalRename, ui.modalFolder, ui.modalExport, ui.modalDelete]) {
+  for (const modalEl of [ui.modalNew, ui.modalRename, ui.modalFolder, ui.modalExport, ui.modalMove, ui.modalDelete]) {
     modalEl?.addEventListener('click', (e) => {
       if (e.target === modalEl) closeAllModals();
     });

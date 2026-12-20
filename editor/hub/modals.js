@@ -20,7 +20,14 @@ import {
   assignProjectToFolder,
   removeFolderRecord,
   getFolderById,
+  getChildFolders,
+  getDescendantFolderIds,
   getFolderProjectIds,
+  getFolderTreeProjectIds,
+  getFolderRelativeDevicePath,
+  flattenFoldersTree,
+  canMoveFolderToParent,
+  moveFolderToParent,
   generateDeleteCode,
 } from './folders.js';
 let _serializerPromise = null;
@@ -53,6 +60,7 @@ import {
   sanitizeFileName,
   downloadBlob,
   getProjectsInFolder,
+  getProjectsInFolderTree,
   buildCardMetaText,
 } from './state.js';
 import { refreshProjects } from './cards.js';
@@ -134,7 +142,8 @@ export async function handleCreateNewProject(e) {
     if (targetFolder) {
       assignProjectToFolder(created.id, targetFolder.id);
       reloadHubStore();
-      void moveProjectFileBetweenSubfolders(created.id, '', targetFolder.deviceName).catch(() => null);
+      const relPath = getFolderRelativeDevicePath(targetFolder.id, state.hubStore);
+      void moveProjectFileBetweenSubfolders(created.id, '', relPath).catch(() => null);
     }
 
     closeAllModals();
@@ -204,7 +213,8 @@ export async function handleDuplicateProject(id) {
     if (origFolder) {
       assignProjectToFolder(copy.id, origFolder.id);
       reloadHubStore();
-      void moveProjectFileBetweenSubfolders(copy.id, '', origFolder.deviceName).catch(() => null);
+      const relPath = getFolderRelativeDevicePath(origFolder.id, state.hubStore);
+      void moveProjectFileBetweenSubfolders(copy.id, '', relPath).catch(() => null);
     }
     await refreshProjects();
     showToast(`Proyecto duplicado: "${copy.name}"`);
@@ -370,6 +380,7 @@ export async function handleFolderSubmit(e) {
   state.busy = true;
   try {
     if (state.folderModalMode === 'edit' && state.targetFolderId) {
+      const prevRelPath = getFolderRelativeDevicePath(state.targetFolderId, state.hubStore);
       const updated = updateFolderRecord(state.targetFolderId, {
         name: rawName,
         icon: state.folderDraftIcon,
@@ -377,12 +388,13 @@ export async function handleFolderSubmit(e) {
         customIconDataUrl: state.folderDraftCustomIcon || null,
       });
       if (updated) {
-        if (updated.prev.deviceName !== updated.folder.deviceName) {
-          await renameProjectSubfolder(updated.prev.deviceName, updated.folder.deviceName).catch(() => null);
-        } else {
-          await ensureProjectSubfolder(updated.folder.deviceName).catch(() => null);
-        }
         reloadHubStore();
+        const nextRelPath = getFolderRelativeDevicePath(updated.folder.id, state.hubStore);
+        if (prevRelPath && nextRelPath && prevRelPath !== nextRelPath) {
+          await renameProjectSubfolder(prevRelPath, nextRelPath).catch(() => null);
+        } else if (nextRelPath) {
+          await ensureProjectSubfolder(nextRelPath).catch(() => null);
+        }
         closeAllModals();
         await refreshProjects();
         showToast(`Carpeta "${updated.folder.name}" actualizada`);
@@ -390,17 +402,25 @@ export async function handleFolderSubmit(e) {
         closeAllModals();
       }
     } else {
+      const parentId = state.currentFolderId || null;
+      const parentFolder = parentId ? getFolderById(parentId, state.hubStore) : null;
       const { folder } = createFolderRecord({
         name: rawName,
         icon: state.folderDraftIcon,
         color: state.folderDraftColor,
         customIconDataUrl: state.folderDraftCustomIcon || null,
+        parentId,
       });
-      await ensureProjectSubfolder(folder.deviceName).catch(() => null);
       reloadHubStore();
+      const relPath = getFolderRelativeDevicePath(folder.id, state.hubStore);
+      if (relPath) await ensureProjectSubfolder(relPath).catch(() => null);
       closeAllModals();
       await refreshProjects();
-      showToast(`Carpeta "${folder.name}" creada`);
+      showToast(
+        parentFolder
+          ? `Subcarpeta "${folder.name}" creada en "${parentFolder.name}"`
+          : `Carpeta "${folder.name}" creada`
+      );
     }
   } catch (err) {
     showToast(`No se pudo guardar la carpeta: ${err?.message || err}`, true);
@@ -414,37 +434,300 @@ export async function handleDuplicateFolder(folderId) {
   const source = getFolderById(folderId, state.hubStore);
   if (!source) return;
   state.busy = true;
-  try {
-    const insideIds = getProjectsInFolder(source.id).map((p) => p.id);
-    const { folder: copyFolder } = createFolderRecord({
-      name: `${source.name} (copia)`,
-      icon: source.icon,
-      color: source.color,
-      customIconDataUrl: source.customIconDataUrl || null,
-    });
-    await ensureProjectSubfolder(copyFolder.deviceName).catch(() => null);
 
-    let copiedCount = 0;
-    for (const pid of insideIds) {
-      try {
-        const dup = await duplicateProject(pid);
-        assignProjectToFolder(dup.id, copyFolder.id);
-        await moveProjectFileBetweenSubfolders(dup.id, '', copyFolder.deviceName).catch(() => null);
-        copiedCount++;
-      } catch (_) {}
-    }
+  const snapshotStore = state.hubStore;
+  const totalProjects = getFolderTreeProjectIds(source.id, snapshotStore).length;
+  const totalSubfolders = getDescendantFolderIds(source.id, snapshotStore).length;
+  const totalSteps = Math.max(1, totalProjects + totalSubfolders + 1);
+  let doneSteps = 0;
+
+  const progress =
+    totalProjects > 0 || totalSubfolders > 0
+      ? openTransferProgress({
+          title: 'Duplicando carpeta',
+          label: `Creando "${source.name} (copia)"…`,
+          initialPct: 1,
+          note: 'Copiando estructura y proyectos…',
+        })
+      : null;
+
+  try {
+    let copiedProjects = 0;
+    let rootCopyFolder = null;
+
+    const cloneTree = async (srcFolder, destParentId, isRoot) => {
+      const { folder: copyFolder } = createFolderRecord({
+        name: isRoot ? `${srcFolder.name} (copia)` : srcFolder.name,
+        icon: srcFolder.icon,
+        color: srcFolder.color,
+        customIconDataUrl: srcFolder.customIconDataUrl || null,
+        parentId: destParentId || null,
+      });
+      if (isRoot) rootCopyFolder = copyFolder;
+
+      reloadHubStore();
+      const copyRelPath = getFolderRelativeDevicePath(copyFolder.id, state.hubStore);
+      if (copyRelPath) await ensureProjectSubfolder(copyRelPath).catch(() => null);
+
+      doneSteps++;
+      progress?.update({
+        pct: Math.min(95, Math.round((doneSteps / totalSteps) * 100)),
+        label: `Carpeta lista: "${copyFolder.name}"`,
+      });
+
+      const directProjIds = getFolderProjectIds(srcFolder.id, snapshotStore);
+      for (const pid of directProjIds) {
+        const projMeta = state.projects.find((p) => p.id === pid);
+        const projName = projMeta?.name || 'proyecto';
+        progress?.update({
+          pct: Math.min(96, Math.round((doneSteps / totalSteps) * 100)),
+          label: `Copiando ${copiedProjects + 1} de ${totalProjects}: ${projName}…`,
+        });
+        try {
+          const dup = await duplicateProject(pid);
+          assignProjectToFolder(dup.id, copyFolder.id);
+          if (copyRelPath) {
+            await moveProjectFileBetweenSubfolders(dup.id, '', copyRelPath).catch(() => null);
+          }
+          copiedProjects++;
+        } catch (_) {}
+        doneSteps++;
+      }
+
+      const children = getChildFolders(srcFolder.id, snapshotStore);
+      for (const child of children) {
+        await cloneTree(child, copyFolder.id, false);
+      }
+    };
+
+    await cloneTree(source, source.parentId || null, true);
 
     reloadHubStore();
     await refreshProjects();
+    if (progress) {
+      progress.complete(
+        copiedProjects > 0
+          ? `Copiada "${rootCopyFolder?.name || source.name}" (${copiedProjects} proyecto${copiedProjects === 1 ? '' : 's'})`
+          : `Copiada "${rootCopyFolder?.name || source.name}"`
+      );
+      progress.closeLater(600);
+    }
     showToast(
-      copiedCount > 0
-        ? `Carpeta duplicada: "${copyFolder.name}" (${copiedCount} proyecto${copiedCount === 1 ? '' : 's'})`
-        : `Carpeta duplicada: "${copyFolder.name}"`
+      copiedProjects > 0
+        ? `Carpeta duplicada: "${rootCopyFolder?.name || source.name}" (${copiedProjects} proyecto${copiedProjects === 1 ? '' : 's'})`
+        : `Carpeta duplicada: "${rootCopyFolder?.name || source.name}"`
     );
   } catch (err) {
+    progress?.fail(`Error: ${err?.message || err}`);
+    progress?.closeLater(1200);
     showToast(`No se pudo copiar la carpeta: ${err?.message || err}`, true);
   } finally {
     state.busy = false;
+  }
+}
+
+/* ============================================================
+   MOVER PROYECTOS / CARPETAS (BOTÓN RÁPIDO Y SELECCIÓN MÚLTIPLE)
+   ============================================================ */
+
+function renderMoveDestinations({ title, subtitle, currentFolderId, excludeFolderId = null }) {
+  if (ui.modalMoveTitle) ui.modalMoveTitle.textContent = title;
+  if (ui.moveSubtitle) ui.moveSubtitle.textContent = subtitle;
+  if (!ui.moveFolderList) return;
+  ui.moveFolderList.innerHTML = '';
+
+  const frag = document.createDocumentFragment();
+
+  const buildOption = ({ id, name, iconPaths = null, customIcon = null, color = '', depth = 0, isCurrent = false }) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `move-folder-option${isCurrent ? ' is-current' : ''}`;
+    btn.dataset.destFolderId = id || '';
+    btn.disabled = isCurrent;
+    if (depth > 0) {
+      btn.style.paddingLeft = `${12 + Math.min(depth, 5) * 18}px`;
+    }
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className = 'move-folder-icon';
+    if (color) iconWrap.style.color = color;
+    if (customIcon && /^data:image\//i.test(customIcon)) {
+      const img = document.createElement('img');
+      img.src = customIcon;
+      img.alt = name;
+      img.className = 'folder-custom-img';
+      iconWrap.appendChild(img);
+    } else {
+      iconWrap.appendChild(createSvgIcon(iconPaths || FOLDER_ICON_PATHS.folder));
+    }
+
+    const label = document.createElement('span');
+    label.className = 'move-folder-name';
+    label.textContent = name;
+
+    btn.append(iconWrap, label);
+    if (isCurrent) {
+      const badge = document.createElement('span');
+      badge.className = 'move-folder-badge';
+      badge.textContent = 'Actual';
+      btn.appendChild(badge);
+    }
+
+    btn.addEventListener('click', () => void handleSelectMoveDestination(id || null));
+    return btn;
+  };
+
+  frag.appendChild(
+    buildOption({
+      id: null,
+      name: 'Proyectos (raíz)',
+      iconPaths: [
+        { tag: 'path', attrs: { d: 'M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z' } },
+      ],
+      isCurrent: currentFolderId === null,
+    })
+  );
+
+  const tree = flattenFoldersTree(state.hubStore, { excludeFolderId });
+  for (const entry of tree) {
+    const f = entry.folder;
+    frag.appendChild(
+      buildOption({
+        id: f.id,
+        name: f.name,
+        iconPaths: FOLDER_ICON_PATHS[f.icon] || FOLDER_ICON_PATHS.folder,
+        customIcon: f.customIconDataUrl,
+        color: f.color,
+        depth: entry.depth,
+        isCurrent: currentFolderId !== undefined && currentFolderId === f.id,
+      })
+    );
+  }
+
+  ui.moveFolderList.appendChild(frag);
+}
+
+export function openMoveProjectModal(project) {
+  if (!project) return;
+  const currentFolderId = state.hubStore?.projectFolderMap?.[project.id] || null;
+  state.moveMode = 'projects';
+  state.moveProjectIds = [project.id];
+  state.targetFolderId = null;
+  renderMoveDestinations({
+    title: 'Mover proyecto',
+    subtitle: `Elige el destino para "${project.name}"`,
+    currentFolderId,
+  });
+  openModal(ui.modalMove);
+}
+
+export function openMoveFolderModal(folder) {
+  if (!folder) return;
+  state.moveMode = 'folder';
+  state.moveProjectIds = [];
+  state.targetFolderId = folder.id;
+  renderMoveDestinations({
+    title: 'Mover carpeta',
+    subtitle: `Elige el destino para "${folder.name}"`,
+    currentFolderId: folder.parentId || null,
+    excludeFolderId: folder.id,
+  });
+  openModal(ui.modalMove);
+}
+
+export function openMoveSelectedModal() {
+  const ids = Array.from(state.selectedProjectIds);
+  if (!ids.length) return;
+  state.moveMode = 'projects';
+  state.moveProjectIds = ids;
+  state.targetFolderId = null;
+  const label = ids.length === 1 ? '1 proyecto seleccionado' : `${ids.length} proyectos seleccionados`;
+  renderMoveDestinations({
+    title: 'Mover selección',
+    subtitle: `Elige el destino para ${label}`,
+    currentFolderId: undefined,
+  });
+  openModal(ui.modalMove);
+}
+
+async function handleSelectMoveDestination(destFolderId) {
+  if (state.busy) return;
+  const destFolder = destFolderId ? getFolderById(destFolderId, state.hubStore) : null;
+  const destLabel = destFolder ? `"${destFolder.name}"` : 'Proyectos';
+
+  if (state.moveMode === 'folder' && state.targetFolderId) {
+    const folder = getFolderById(state.targetFolderId, state.hubStore);
+    if (!folder || !canMoveFolderToParent(folder.id, destFolderId, state.hubStore)) return;
+    state.busy = true;
+    try {
+      const prevRelPath = getFolderRelativeDevicePath(folder.id, state.hubStore);
+      const res = moveFolderToParent(folder.id, destFolderId);
+      reloadHubStore();
+      const nextRelPath = getFolderRelativeDevicePath(folder.id, state.hubStore);
+      if (res.changed && prevRelPath && nextRelPath && prevRelPath !== nextRelPath) {
+        await renameProjectSubfolder(prevRelPath, nextRelPath).catch(() => null);
+      }
+      closeAllModals();
+      await refreshProjects();
+      showToast(`Carpeta "${folder.name}" movida a ${destLabel}`);
+    } catch (err) {
+      showToast(`No se pudo mover la carpeta: ${err?.message || err}`, true);
+    } finally {
+      state.busy = false;
+    }
+    return;
+  }
+
+  if (state.moveMode === 'projects' && state.moveProjectIds.length > 0) {
+    const ids = state.moveProjectIds.slice();
+    const nextRelPath = destFolderId ? getFolderRelativeDevicePath(destFolderId, state.hubStore) : '';
+    const progress =
+      ids.length >= 3
+        ? openTransferProgress({
+            title: 'Moviendo proyectos',
+            label: `Preparando ${ids.length} proyectos…`,
+            initialPct: 5,
+            note: 'Reorganizando proyectos y archivos…',
+          })
+        : null;
+    state.busy = true;
+    try {
+      let moved = 0;
+      for (let i = 0; i < ids.length; i++) {
+        const pid = ids[i];
+        const prevFolderId = state.hubStore?.projectFolderMap?.[pid] || null;
+        if (prevFolderId === (destFolderId || null)) continue;
+        const prevRelPath = prevFolderId ? getFolderRelativeDevicePath(prevFolderId, state.hubStore) : '';
+        assignProjectToFolder(pid, destFolderId || null);
+        await moveProjectFileBetweenSubfolders(pid, prevRelPath, nextRelPath).catch(() => null);
+        moved++;
+        progress?.update({
+          pct: Math.round(((i + 1) / ids.length) * 95),
+          label: `Movidos ${i + 1} de ${ids.length}…`,
+        });
+      }
+      reloadHubStore();
+      if (state.selectMode) {
+        state.selectedProjectIds.clear();
+        state.selectMode = false;
+      }
+      closeAllModals();
+      progress?.complete(`Movidos a ${destLabel}`);
+      progress?.closeLater(450);
+      await refreshProjects();
+      if (ids.length === 1) {
+        const proj = state.projects.find((p) => p.id === ids[0]);
+        showToast(`"${proj?.name || 'Proyecto'}" movido a ${destLabel}`);
+      } else {
+        showToast(`${moved} ${moved === 1 ? 'proyecto movido' : 'proyectos movidos'} a ${destLabel}`);
+      }
+    } catch (err) {
+      progress?.fail(`Error: ${err?.message || err}`);
+      progress?.closeLater(1200);
+      showToast(`No se pudo mover: ${err?.message || err}`, true);
+    } finally {
+      state.busy = false;
+    }
   }
 }
 
@@ -578,7 +861,9 @@ export async function handleExportGltf() {
 
 export function updateDeleteCodeValidation() {
   const required = state.deleteRequiredCode || '';
-  if (!required || state.deleteMode !== 'folder') {
+  const needsCode =
+    state.deleteMode === 'folder' && state.deleteFolderAction === 'all' && Boolean(required);
+  if (!needsCode) {
     if (ui.btnConfirmDelete) ui.btnConfirmDelete.disabled = false;
     if (ui.deleteCodeHint) ui.deleteCodeHint.hidden = true;
     return true;
@@ -593,14 +878,76 @@ export function updateDeleteCodeValidation() {
   return matches;
 }
 
+export function setDeleteFolderAction(mode = 'keep') {
+  const next = mode === 'all' ? 'all' : 'keep';
+  state.deleteFolderAction = next;
+
+  const folder = state.targetFolderId ? getFolderById(state.targetFolderId, state.hubStore) : null;
+  const parentFolder = folder?.parentId ? getFolderById(folder.parentId, state.hubStore) : null;
+  const parentLabel = parentFolder ? `"${parentFolder.name}"` : 'Proyectos';
+  const treeCount = folder ? getProjectsInFolderTree(folder.id).length : 0;
+  const childFolderCount = folder ? getDescendantFolderIds(folder.id, state.hubStore).length : 0;
+  const hasContents = treeCount > 0 || childFolderCount > 0;
+
+  if (ui.btnDeleteModeKeep) {
+    ui.btnDeleteModeKeep.classList.toggle('is-active', next === 'keep');
+    ui.btnDeleteModeKeep.setAttribute('aria-checked', next === 'keep' ? 'true' : 'false');
+  }
+  if (ui.btnDeleteModeAll) {
+    ui.btnDeleteModeAll.classList.toggle('is-active', next === 'all');
+    ui.btnDeleteModeAll.setAttribute('aria-checked', next === 'all' ? 'true' : 'false');
+  }
+
+  if (next === 'keep') {
+    if (ui.deleteWarningText) {
+      ui.deleteWarningText.textContent = hasContents
+        ? `Se quitará solo la carpeta. Sus proyectos y subcarpetas pasarán a ${parentLabel} sin borrarse.`
+        : 'Esta acción eliminará la carpeta vacía del gestor y de tu carpeta vinculada.';
+    }
+    if (ui.deleteCodeGate) ui.deleteCodeGate.hidden = true;
+    if (ui.deleteCodeInput) ui.deleteCodeInput.value = '';
+    if (ui.deleteCodeHint) ui.deleteCodeHint.hidden = true;
+    if (ui.btnConfirmDelete) {
+      ui.btnConfirmDelete.textContent = hasContents ? 'Quitar carpeta y conservar' : 'Eliminar carpeta';
+      ui.btnConfirmDelete.classList.toggle('is-keep-action', hasContents);
+      ui.btnConfirmDelete.disabled = false;
+    }
+  } else {
+    if (ui.deleteWarningText) {
+      const parts = [];
+      if (treeCount > 0) parts.push(`${treeCount} ${treeCount === 1 ? 'proyecto' : 'proyectos'}`);
+      if (childFolderCount > 0) {
+        parts.push(`${childFolderCount} ${childFolderCount === 1 ? 'subcarpeta' : 'subcarpetas'}`);
+      }
+      ui.deleteWarningText.textContent =
+        parts.length > 0
+          ? `Atención: se eliminarán de forma permanente la carpeta y ${parts.join(' y ')} que lleva dentro.`
+          : 'Esta acción eliminará la carpeta vacía del gestor y de tu carpeta vinculada.';
+    }
+    if (ui.deleteCodeGate) ui.deleteCodeGate.hidden = !hasContents;
+    if (ui.deleteCodeDisplay) ui.deleteCodeDisplay.textContent = state.deleteRequiredCode || '0000';
+    if (ui.btnConfirmDelete) {
+      ui.btnConfirmDelete.textContent = hasContents ? 'Eliminar carpeta y todo' : 'Eliminar carpeta';
+      ui.btnConfirmDelete.classList.remove('is-keep-action');
+    }
+    updateDeleteCodeValidation();
+    if (hasContents) {
+      setTimeout(() => ui.deleteCodeInput?.focus(), 40);
+    }
+  }
+}
+
 export function openDeleteModal(project) {
   state.deleteMode = 'project';
+  state.deleteFolderAction = 'keep';
   state.deleteRequiredCode = '';
+  state.deleteBatchIds = [];
   state.targetFolderId = null;
   state.targetProjectId = project.id;
   if (ui.modalDeleteTitle) ui.modalDeleteTitle.textContent = 'Eliminar proyecto';
   if (ui.deleteName) ui.deleteName.textContent = project.name || 'Proyecto sin título';
   if (ui.deleteMeta) ui.deleteMeta.textContent = buildCardMetaText(project);
+  if (ui.deleteFolderMode) ui.deleteFolderMode.hidden = true;
   if (ui.deleteWarningText) {
     ui.deleteWarningText.textContent =
       'Esta acción eliminará el proyecto y su escena guardada en este navegador de forma permanente.';
@@ -614,6 +961,7 @@ export function openDeleteModal(project) {
   if (ui.deleteCodeHint) ui.deleteCodeHint.hidden = true;
   if (ui.btnConfirmDelete) {
     ui.btnConfirmDelete.textContent = 'Eliminar';
+    ui.btnConfirmDelete.classList.remove('is-keep-action');
     ui.btnConfirmDelete.disabled = false;
   }
   if (ui.deleteThumb) {
@@ -633,15 +981,73 @@ export function openDeleteModal(project) {
   openModal(ui.modalDelete);
 }
 
+export function openDeleteSelectedModal() {
+  const ids = Array.from(state.selectedProjectIds);
+  if (!ids.length) return;
+  const count = ids.length;
+  state.deleteMode = 'batch';
+  state.deleteFolderAction = 'keep';
+  state.deleteRequiredCode = '';
+  state.deleteBatchIds = ids;
+  state.targetProjectId = null;
+  state.targetFolderId = null;
+
+  if (ui.modalDeleteTitle) ui.modalDeleteTitle.textContent = 'Eliminar proyectos';
+  if (ui.deleteThumb) {
+    ui.deleteThumb.removeAttribute('src');
+    ui.deleteThumb.hidden = true;
+  }
+  if (ui.deleteFolderIcon) {
+    ui.deleteFolderIcon.innerHTML = '';
+    ui.deleteFolderIcon.style.color = '';
+    ui.deleteFolderIcon.appendChild(
+      createSvgIcon([
+        { tag: 'polyline', attrs: { points: '3 6 5 6 21 6' } },
+        { tag: 'path', attrs: { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' } },
+      ])
+    );
+    ui.deleteFolderIcon.hidden = false;
+  }
+  if (ui.deleteName) {
+    ui.deleteName.textContent =
+      count === 1 ? '1 proyecto seleccionado' : `${count} proyectos seleccionados`;
+  }
+  if (ui.deleteMeta) {
+    let totalBytes = 0;
+    for (const p of state.projects) {
+      if (state.selectedProjectIds.has(p.id)) totalBytes += Number(p.sizeBytes) || 0;
+    }
+    const mb = totalBytes > 0 ? `${(totalBytes / (1024 * 1024)).toFixed(2)} MB` : '0 MB';
+    ui.deleteMeta.textContent = `Selección múltiple · ${mb}`;
+  }
+  if (ui.deleteFolderMode) ui.deleteFolderMode.hidden = true;
+  if (ui.deleteCodeGate) ui.deleteCodeGate.hidden = true;
+  if (ui.deleteCodeInput) ui.deleteCodeInput.value = '';
+  if (ui.deleteCodeHint) ui.deleteCodeHint.hidden = true;
+  if (ui.deleteWarningText) {
+    ui.deleteWarningText.textContent =
+      `Esta acción eliminará ${count === 1 ? 'el proyecto seleccionado' : `los ${count} proyectos seleccionados`} de forma permanente.`;
+  }
+  if (ui.btnConfirmDelete) {
+    ui.btnConfirmDelete.textContent = count === 1 ? 'Eliminar proyecto' : `Eliminar ${count} proyectos`;
+    ui.btnConfirmDelete.classList.remove('is-keep-action');
+    ui.btnConfirmDelete.disabled = false;
+  }
+  openModal(ui.modalDelete);
+}
+
 export function openDeleteFolderModal(folder) {
   if (!folder) return;
-  const inside = getProjectsInFolder(folder.id);
+  const inside = getProjectsInFolderTree(folder.id);
   const count = inside.length;
+  const childCount = getDescendantFolderIds(folder.id, state.hubStore).length;
+  const hasContents = count > 0 || childCount > 0;
 
   state.deleteMode = 'folder';
+  state.deleteBatchIds = [];
   state.targetProjectId = null;
   state.targetFolderId = folder.id;
-  state.deleteRequiredCode = count > 0 ? generateDeleteCode() : '';
+  state.deleteRequiredCode = hasContents ? generateDeleteCode() : '';
 
   if (ui.modalDeleteTitle) ui.modalDeleteTitle.textContent = 'Eliminar carpeta';
   if (ui.deleteThumb) {
@@ -666,67 +1072,159 @@ export function openDeleteFolderModal(folder) {
   }
   if (ui.deleteName) ui.deleteName.textContent = folder.name || 'Carpeta';
   if (ui.deleteMeta) {
-    ui.deleteMeta.textContent =
-      count === 0 ? 'Carpeta vacía' : count === 1 ? '1 proyecto dentro' : `${count} proyectos dentro`;
+    if (!hasContents) {
+      ui.deleteMeta.textContent = 'Carpeta vacía';
+    } else {
+      const parts = [];
+      if (childCount > 0) parts.push(childCount === 1 ? '1 subcarpeta' : `${childCount} subcarpetas`);
+      if (count > 0) parts.push(count === 1 ? '1 proyecto' : `${count} proyectos`);
+      ui.deleteMeta.textContent = `${parts.join(' · ')} dentro`;
+    }
   }
-  if (ui.deleteWarningText) {
-    ui.deleteWarningText.textContent =
-      count > 0
-        ? `Atención: esta carpeta contiene ${count} ${count === 1 ? 'proyecto' : 'proyectos'}. Si la eliminas, se borrarán todos los proyectos que lleva dentro de forma permanente.`
-        : 'Esta acción eliminará la carpeta vacía del gestor y de tu carpeta vinculada.';
-  }
-  if (ui.deleteCodeGate) ui.deleteCodeGate.hidden = count === 0;
-  if (ui.deleteCodeDisplay) ui.deleteCodeDisplay.textContent = state.deleteRequiredCode || '0000';
+  if (ui.deleteFolderMode) ui.deleteFolderMode.hidden = !hasContents;
   if (ui.deleteCodeInput) ui.deleteCodeInput.value = '';
   if (ui.deleteCodeHint) ui.deleteCodeHint.hidden = true;
-  if (ui.btnConfirmDelete) {
-    ui.btnConfirmDelete.textContent = count > 0 ? 'Eliminar carpeta y proyectos' : 'Eliminar carpeta';
-    ui.btnConfirmDelete.disabled = count > 0;
-  }
+  setDeleteFolderAction('keep');
 
   openModal(ui.modalDelete);
-  if (count > 0) {
-    setTimeout(() => ui.deleteCodeInput?.focus(), 40);
-  }
 }
 
 export async function handleConfirmDelete() {
   if (state.busy) return;
 
+  if (state.deleteMode === 'batch') {
+    const ids = state.deleteBatchIds.slice();
+    if (!ids.length) return;
+    const progress =
+      ids.length >= 2
+        ? openTransferProgress({
+            title: 'Eliminando proyectos',
+            label: `Preparando ${ids.length} proyectos…`,
+            initialPct: 1,
+            note: 'Borrando escenas seleccionadas…',
+          })
+        : null;
+    state.busy = true;
+    try {
+      for (let i = 0; i < ids.length; i++) {
+        const pid = ids[i];
+        progress?.update({
+          pct: Math.round(((i + 1) / ids.length) * 95),
+          label: `Eliminando ${i + 1} de ${ids.length}…`,
+        });
+        await deleteProject(pid).catch(() => null);
+      }
+      state.selectedProjectIds.clear();
+      state.selectMode = false;
+      closeAllModals();
+      progress?.complete(`Eliminados ${ids.length} proyectos`);
+      progress?.closeLater(450);
+      await refreshProjects();
+      showToast(
+        ids.length === 1
+          ? 'Proyecto eliminado'
+          : `${ids.length} proyectos eliminados`
+      );
+    } catch (err) {
+      progress?.fail(`Error: ${err?.message || err}`);
+      progress?.closeLater(1200);
+      showToast(`No se pudieron eliminar los proyectos: ${err?.message || err}`, true);
+    } finally {
+      state.busy = false;
+    }
+    return;
+  }
+
   if (state.deleteMode === 'folder') {
     if (!state.targetFolderId) return;
-    if (state.deleteRequiredCode && !updateDeleteCodeValidation()) {
+    const folder = getFolderById(state.targetFolderId, state.hubStore);
+    if (!folder) return;
+    const keepContents = state.deleteFolderAction === 'keep';
+    if (!keepContents && state.deleteRequiredCode && !updateDeleteCodeValidation()) {
       ui.deleteCodeInput?.focus();
       return;
     }
     state.busy = true;
     try {
-      const folder = getFolderById(state.targetFolderId, state.hubStore);
-      const folderName = folder?.name || 'Carpeta';
-      const deviceName = folder?.deviceName || '';
-      const mappedIds = getFolderProjectIds(state.targetFolderId, state.hubStore);
-      const visibleIds = getProjectsInFolder(state.targetFolderId).map((p) => p.id);
-      const allIds = Array.from(new Set([...visibleIds, ...mappedIds]));
+      const folderName = folder.name || 'Carpeta';
+      const parentId = folder.parentId || null;
+      const folderRelPath = getFolderRelativeDevicePath(folder.id, state.hubStore);
+      const parentRelPath = parentId ? getFolderRelativeDevicePath(parentId, state.hubStore) : '';
+      const descendantSet = new Set(getDescendantFolderIds(folder.id, state.hubStore));
 
-      for (const pid of allIds) {
-        await deleteProject(pid).catch(() => null);
-      }
+      if (keepContents) {
+        const directProjIds = getProjectsInFolder(folder.id).map((p) => p.id);
+        for (const pid of directProjIds) {
+          if (folderRelPath !== parentRelPath) {
+            await moveProjectFileBetweenSubfolders(pid, folderRelPath, parentRelPath).catch(() => null);
+          }
+        }
+        const directChildren = getChildFolders(folder.id, state.hubStore);
+        for (const child of directChildren) {
+          const oldChildPath = getFolderRelativeDevicePath(child.id, state.hubStore);
+          const nextChildPath = parentRelPath
+            ? `${parentRelPath}/${child.deviceName || child.name}`
+            : child.deviceName || child.name;
+          if (oldChildPath && nextChildPath && oldChildPath !== nextChildPath) {
+            await renameProjectSubfolder(oldChildPath, nextChildPath).catch(() => null);
+          }
+        }
+        const res = removeFolderRecord(folder.id, undefined, { keepContents: true });
+        if (folderRelPath) {
+          await removeProjectSubfolder(folderRelPath).catch(() => null);
+        }
+        if (state.currentFolderId === folder.id) {
+          state.currentFolderId = parentId;
+        }
+        reloadHubStore();
+        closeAllModals();
+        await refreshProjects();
+        const keptTotal = (res.keptProjectIds?.length || 0) + (res.keptChildFolderIds?.length || 0);
+        showToast(
+          keptTotal > 0
+            ? `Carpeta "${folderName}" quitada; su contenido quedó a salvo`
+            : `Carpeta "${folderName}" eliminada`
+        );
+      } else {
+        const mappedIds = getFolderTreeProjectIds(folder.id, state.hubStore);
+        const visibleIds = getProjectsInFolderTree(folder.id).map((p) => p.id);
+        const allIds = Array.from(new Set([...visibleIds, ...mappedIds]));
+        const progress =
+          allIds.length >= 2
+            ? openTransferProgress({
+                title: 'Eliminando carpeta',
+                label: `Eliminando "${folderName}"…`,
+                initialPct: 1,
+                note: 'Borrando proyectos incluidos…',
+              })
+            : null;
 
-      removeFolderRecord(state.targetFolderId);
-      if (deviceName) {
-        await removeProjectSubfolder(deviceName).catch(() => null);
+        for (let i = 0; i < allIds.length; i++) {
+          progress?.update({
+            pct: Math.round(((i + 1) / allIds.length) * 92),
+            label: `Eliminando ${i + 1} de ${allIds.length}…`,
+          });
+          await deleteProject(allIds[i]).catch(() => null);
+        }
+
+        removeFolderRecord(folder.id, undefined, { keepContents: false });
+        if (folderRelPath) {
+          await removeProjectSubfolder(folderRelPath).catch(() => null);
+        }
+        if (state.currentFolderId === folder.id || descendantSet.has(state.currentFolderId)) {
+          state.currentFolderId = parentId;
+        }
+        reloadHubStore();
+        closeAllModals();
+        progress?.complete(`Carpeta "${folderName}" eliminada`);
+        progress?.closeLater(450);
+        await refreshProjects();
+        showToast(
+          allIds.length > 0
+            ? `Eliminada "${folderName}" y ${allIds.length} ${allIds.length === 1 ? 'proyecto' : 'proyectos'}`
+            : `Carpeta "${folderName}" eliminada`
+        );
       }
-      if (state.currentFolderId === state.targetFolderId) {
-        state.currentFolderId = null;
-      }
-      reloadHubStore();
-      closeAllModals();
-      await refreshProjects();
-      showToast(
-        allIds.length > 0
-          ? `Eliminada "${folderName}" y ${allIds.length} ${allIds.length === 1 ? 'proyecto' : 'proyectos'}`
-          : `Carpeta "${folderName}" eliminada`
-      );
     } catch (err) {
       showToast(`No se pudo eliminar la carpeta: ${err?.message || err}`, true);
     } finally {
@@ -761,7 +1259,11 @@ export async function handleConfirmDelete() {
 
 hubActions.openRenameModal = openRenameModal;
 hubActions.openExportModal = openExportModal;
+hubActions.openMoveProjectModal = openMoveProjectModal;
+hubActions.openMoveFolderModal = openMoveFolderModal;
+hubActions.openMoveSelectedModal = openMoveSelectedModal;
 hubActions.openDeleteModal = openDeleteModal;
+hubActions.openDeleteSelectedModal = openDeleteSelectedModal;
 hubActions.duplicateProject = handleDuplicateProject;
 hubActions.openCreateFolderModal = openCreateFolderModal;
 hubActions.openEditFolderModal = openEditFolderModal;
