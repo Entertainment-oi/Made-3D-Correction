@@ -21,11 +21,21 @@ const DEFAULT_PREFS = {
   scaleStep: 0.1,
   propEnabled: false,
   propRadius: 0.75,
-  propFalloff: 'smooth', // 'smooth' | 'linear' | 'sharp' | 'constant'
+  propFalloff: 'smooth', // 'smooth' | 'sphere' | 'root' | 'inverse_square' | 'sharp' | 'linear' | 'constant' | 'random'
+  propConnectedOnly: false,
 };
 
 const VALID_TARGETS = new Set(['grid', 'ground', 'vertex', 'edge', 'midpoint', 'face', 'origin']);
-const VALID_FALLOFFS = new Set(['smooth', 'linear', 'sharp', 'constant']);
+const VALID_FALLOFFS = new Set([
+  'smooth',
+  'sphere',
+  'root',
+  'inverse_square',
+  'sharp',
+  'linear',
+  'constant',
+  'random',
+]);
 
 const TARGET_ITEMS = [
   { id: 'grid', label: 'Rejilla' },
@@ -38,17 +48,25 @@ const TARGET_ITEMS = [
 ];
 
 const FALLOFF_ITEMS = [
-  { id: 'smooth', label: 'Suave' },
-  { id: 'linear', label: 'Lineal' },
-  { id: 'sharp', label: 'Aguda' },
-  { id: 'constant', label: 'Plana' },
+  { id: 'smooth', label: 'Suave', title: 'Transición suave (Smooth)' },
+  { id: 'sphere', label: 'Esfera', title: 'Curva esférica abombada (Sphere)' },
+  { id: 'root', label: 'Raíz', title: 'Curva de raíz cuadrada (Root)' },
+  { id: 'inverse_square', label: 'Cuad. inv.', title: 'Caída cuadrática inversa (Inverse Square)' },
+  { id: 'sharp', label: 'Aguda', title: 'Pico pronunciado (Sharp)' },
+  { id: 'linear', label: 'Lineal', title: 'Pendiente recta uniforme (Linear)' },
+  { id: 'constant', label: 'Plana', title: 'Misma fuerza en todo el radio (Constant)' },
+  { id: 'random', label: 'Azar', title: 'Desplazamiento orgánico aleatorio (Random)' },
 ];
 
-const state = { ...DEFAULT_PREFS, popoverOpen: false };
+const FALLOFF_LABELS = Object.fromEntries(FALLOFF_ITEMS.map((it) => [it.id, it.label]));
+
+const state = { ...DEFAULT_PREFS, popoverOpen: false, propPopoverOpen: false };
 
 const DOUBLE_TAP_MS = 340;
-let _lastTapAt = 0;
-let _singleTimer = null;
+let _lastSnapTapAt = 0;
+let _singleSnapTimer = null;
+let _lastPropTapAt = 0;
+let _singlePropTimer = null;
 let _bound = false;
 
 function clamp(val, min, max, fallback) {
@@ -76,6 +94,7 @@ function loadPrefs() {
     if (typeof p.propEnabled === 'boolean') state.propEnabled = p.propEnabled;
     state.propRadius = clamp(p.propRadius, 0.05, 10, DEFAULT_PREFS.propRadius);
     if (VALID_FALLOFFS.has(p.propFalloff)) state.propFalloff = p.propFalloff;
+    if (typeof p.propConnectedOnly === 'boolean') state.propConnectedOnly = p.propConnectedOnly;
   } catch (_) {
     /* ignore storage errors */
   }
@@ -99,6 +118,7 @@ function savePrefs() {
         propEnabled: state.propEnabled,
         propRadius: state.propRadius,
         propFalloff: state.propFalloff,
+        propConnectedOnly: state.propConnectedOnly,
       })
     );
   } catch (_) {
@@ -120,11 +140,18 @@ export function getSnapSettingsSnapshot() {
     propEnabled: Boolean(state.propEnabled),
     propRadius: state.propRadius,
     propFalloff: state.propFalloff,
+    propConnectedOnly: Boolean(state.propConnectedOnly),
   };
 }
 
 export function applySnapToEngine() {
   viewport.snapOn = Boolean(state.enabled);
+  const propCfg = {
+    enabled: state.propEnabled,
+    radius: state.propRadius,
+    falloff: state.propFalloff,
+    connectedOnly: state.propConnectedOnly,
+  };
   if (viewport.gizmo) {
     if (typeof viewport.gizmo.setSnapSettings === 'function') {
       viewport.gizmo.setSnapSettings({
@@ -143,6 +170,7 @@ export function applySnapToEngine() {
         scale: state.scaleStep,
       });
     }
+    viewport.gizmo.setProportional?.(propCfg);
   }
   if (edit.editor) {
     const editTarget =
@@ -157,11 +185,7 @@ export function applySnapToEngine() {
       rotStepDeg: state.rotStepDeg,
       scaleStep: state.scaleStep,
     });
-    edit.editor.setProportional?.({
-      enabled: state.propEnabled,
-      radius: state.propRadius,
-      falloff: state.propFalloff,
-    });
+    edit.editor.setProportional?.(propCfg);
   }
   if (dom.btnSnap) {
     dom.btnSnap.textContent = state.enabled ? 'Snap: On' : 'Snap: Off';
@@ -172,6 +196,41 @@ export function applySnapToEngine() {
     dom.btnSnapToggle.setAttribute('aria-pressed', state.enabled ? 'true' : 'false');
   }
   syncButtonUI();
+}
+
+export function syncProportionalFromEngine(cfg) {
+  if (!cfg || typeof cfg !== 'object') return;
+  let changed = false;
+  if (typeof cfg.enabled === 'boolean' && cfg.enabled !== state.propEnabled) {
+    state.propEnabled = cfg.enabled;
+    changed = true;
+  }
+  if (Number.isFinite(Number(cfg.radius))) {
+    const r = clamp(cfg.radius, 0.05, 10, state.propRadius);
+    if (Math.abs(r - state.propRadius) > 1e-4) {
+      state.propRadius = r;
+      changed = true;
+    }
+  }
+  if (VALID_FALLOFFS.has(cfg.falloff) && cfg.falloff !== state.propFalloff) {
+    state.propFalloff = cfg.falloff;
+    changed = true;
+  }
+  if (typeof cfg.connectedOnly === 'boolean' && cfg.connectedOnly !== state.propConnectedOnly) {
+    state.propConnectedOnly = cfg.connectedOnly;
+    changed = true;
+  }
+  if (!changed) return;
+  savePrefs();
+  syncButtonUI();
+  if (state.propPopoverOpen) {
+    const slider = dom.propPopover?.querySelector('#prop-pop-radius');
+    const lbl = dom.propPopover?.querySelector('#prop-pop-radius-val');
+    if (slider) slider.value = String(state.propRadius);
+    if (lbl) lbl.textContent = state.propRadius.toFixed(2);
+    if (dom.propPopover) syncAllRanges(dom.propPopover);
+  }
+  markViewportDirty(2);
 }
 
 export function alignSelectedObjectsToGround() {
@@ -227,19 +286,32 @@ export function syncSnapCircleUI() {
 
 function syncButtonUI() {
   const btn = dom.btnSnapCircle;
-  if (!btn) return;
-  const anyActive = Boolean(state.enabled || (edit.active && state.propEnabled));
-  btn.classList.toggle('is-active', Boolean(state.enabled));
-  btn.classList.toggle('is-prop-only', Boolean(!state.enabled && edit.active && state.propEnabled));
-  btn.classList.toggle('has-open-pop', state.popoverOpen);
-  btn.setAttribute('aria-pressed', anyActive ? 'true' : 'false');
-  btn.setAttribute('aria-expanded', state.popoverOpen ? 'true' : 'false');
+  if (btn) {
+    btn.classList.toggle('is-active', Boolean(state.enabled));
+    btn.classList.remove('is-prop-only');
+    btn.classList.toggle('has-open-pop', state.popoverOpen);
+    btn.setAttribute('aria-pressed', state.enabled ? 'true' : 'false');
+    btn.setAttribute('aria-expanded', state.popoverOpen ? 'true' : 'false');
+  }
   if (dom.snapPropDot) {
-    dom.snapPropDot.hidden = !(state.propEnabled && edit.active);
+    dom.snapPropDot.hidden = true;
+  }
+  const propBtn = dom.btnPropCircle;
+  if (propBtn) {
+    propBtn.classList.toggle('is-active', Boolean(state.propEnabled));
+    propBtn.classList.toggle('is-prop-only', Boolean(state.propEnabled));
+    propBtn.classList.toggle('has-open-pop', state.propPopoverOpen);
+    propBtn.setAttribute('aria-pressed', state.propEnabled ? 'true' : 'false');
+    propBtn.setAttribute('aria-expanded', state.propPopoverOpen ? 'true' : 'false');
+    const modeName = edit.active ? 'Edición' : 'Objeto';
+    const falloffLabel = FALLOFF_LABELS[state.propFalloff] || 'Suave';
+    propBtn.title = state.propEnabled
+      ? `Edición proporcional ACTIVA (${modeName} · ${falloffLabel} · R ${state.propRadius.toFixed(2)}) — O para alternar · 2 toques / clic der. para opciones`
+      : 'Edición proporcional (O): mueve suavemente vértices u objetos cercanos · 1 toque activa · 2 toques abre opciones';
   }
 }
 
-function renderPopover() {
+function renderSnapPopover() {
   const pop = dom.snapPopover;
   if (!pop) return;
   const isEdit = Boolean(edit.active);
@@ -249,7 +321,7 @@ function renderPopover() {
 
   pop.innerHTML = `
     <div class="snap-pop-head">
-      <span class="snap-pop-title">${isEdit ? 'Imán e influencia' : 'Imán de escena'}</span>
+      <span class="snap-pop-title">Imán (Snap)</span>
       <button type="button" class="flyout-close-btn" data-snap-close aria-label="Cerrar">×</button>
     </div>
 
@@ -295,12 +367,7 @@ function renderPopover() {
         ? `<button type="button" class="snap-action-btn" id="snap-pop-ground-now" title="Coloca la parte inferior del objeto seleccionado sobre Y=0">
             Apoyar selección en el suelo (Y=0)
           </button>`
-        : ''
-    }
-
-    ${
-      isEdit
-        ? `
+        : `
           <label class="snap-toggle-row" title="Suelda automáticamente vértices que queden muy juntos al soltar el arrastre">
             <span>Auto-soldar al soltar</span>
             <input type="checkbox" id="snap-pop-automerge" ${state.autoMerge ? 'checked' : ''} />
@@ -309,23 +376,7 @@ function renderPopover() {
             <span class="snap-field-label">Dist. soldar</span>
             <input type="number" id="snap-pop-mergedist" class="num-mini" min="0.002" max="0.5" step="0.01" value="${state.mergeDist}" />
           </div>
-          <div class="snap-pop-divider"></div>
-          <label class="snap-toggle-row" title="Al mover vértices, aristas o caras, arrastra suavemente los vecinos cercanos">
-            <span>Influencia suave (Radio)</span>
-            <input type="checkbox" id="snap-pop-prop" ${state.propEnabled ? 'checked' : ''} />
-          </label>
-          <div class="snap-field-row">
-            <span class="snap-field-label">Radio</span>
-            <input type="range" id="snap-pop-radius" min="0.1" max="3" step="0.05" value="${state.propRadius}" ${state.propEnabled ? '' : 'disabled'} />
-            <span class="snap-field-val" id="snap-pop-radius-val">${state.propRadius.toFixed(2)}</span>
-          </div>
-          <div class="snap-falloff-grid">
-            ${FALLOFF_ITEMS.map(
-              (it) => `<button type="button" class="snap-chip-btn ${state.propFalloff === it.id ? 'is-active' : ''}" data-snap-falloff="${it.id}" ${state.propEnabled ? '' : 'disabled'}>${it.label}</button>`
-            ).join('')}
-          </div>
         `
-        : ''
     }
 
     <div class="snap-pop-divider"></div>
@@ -357,7 +408,7 @@ function renderPopover() {
       state.target = t;
       savePrefs();
       applySnapToEngine();
-      renderPopover();
+      renderSnapPopover();
     });
   });
 
@@ -399,32 +450,6 @@ function renderPopover() {
     applySnapToEngine();
   });
 
-  pop.querySelector('#snap-pop-prop')?.addEventListener('change', (e) => {
-    state.propEnabled = Boolean(e.target.checked);
-    savePrefs();
-    applySnapToEngine();
-    renderPopover();
-  });
-
-  pop.querySelector('#snap-pop-radius')?.addEventListener('input', (e) => {
-    state.propRadius = clamp(e.target.value, 0.05, 10, DEFAULT_PREFS.propRadius);
-    const lbl = pop.querySelector('#snap-pop-radius-val');
-    if (lbl) lbl.textContent = state.propRadius.toFixed(2);
-    savePrefs();
-    applySnapToEngine();
-  });
-
-  pop.querySelectorAll('[data-snap-falloff]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const f = btn.dataset.snapFalloff;
-      if (!VALID_FALLOFFS.has(f)) return;
-      state.propFalloff = f;
-      savePrefs();
-      applySnapToEngine();
-      renderPopover();
-    });
-  });
-
   pop.querySelector('#snap-pop-rot')?.addEventListener('change', (e) => {
     state.rotStepDeg = Math.round(clamp(e.target.value, 1, 90, DEFAULT_PREFS.rotStepDeg));
     savePrefs();
@@ -440,9 +465,92 @@ function renderPopover() {
   syncAllRanges(pop);
 }
 
-function positionPopover() {
-  const pop = dom.snapPopover;
-  const btn = dom.btnSnapCircle;
+function renderPropPopover() {
+  const pop = dom.propPopover;
+  if (!pop) return;
+  const isEdit = Boolean(edit.active);
+
+  pop.innerHTML = `
+    <div class="snap-pop-head">
+      <span class="snap-pop-title">Edición proporcional</span>
+      <button type="button" class="flyout-close-btn" data-prop-close aria-label="Cerrar">×</button>
+    </div>
+
+    <label class="snap-toggle-row" title="Atajo: tecla O">
+      <span>Activar (O)</span>
+      <input type="checkbox" id="prop-pop-enabled" ${state.propEnabled ? 'checked' : ''} />
+    </label>
+
+    <div class="snap-field-row">
+      <span class="snap-field-label">Radio</span>
+      <input type="range" id="prop-pop-radius" min="0.05" max="5" step="0.05" value="${Math.min(5, state.propRadius)}" />
+      <span class="snap-field-val" id="prop-pop-radius-val">${state.propRadius.toFixed(2)}</span>
+    </div>
+
+    <div class="snap-sec-label">Curva de caída (Falloff)</div>
+    <div class="snap-target-grid">
+      ${FALLOFF_ITEMS.map(
+        (it) => `<button type="button" class="snap-chip-btn ${state.propFalloff === it.id ? 'is-active' : ''}" data-prop-falloff="${it.id}" title="${it.title}">${it.label}</button>`
+      ).join('')}
+    </div>
+
+    ${
+      isEdit
+        ? `<label class="snap-toggle-row" title="Solo afecta vértices unidos por aristas (evita arrastrar partes separadas o cercanas sin conexión)">
+            <span>Solo conectados</span>
+            <input type="checkbox" id="prop-pop-connected" ${state.propConnectedOnly ? 'checked' : ''} />
+          </label>`
+        : ''
+    }
+
+    <div class="snap-pop-divider"></div>
+    <div class="snap-hint-row">
+      Al mover, rotar o escalar, arrastra suavemente ${isEdit ? 'vértices' : 'objetos'} cercanos dentro del radio. Usa la <strong>rueda</strong> al arrastrar para cambiar el radio.
+    </div>
+  `;
+
+  pop.querySelector('[data-prop-close]')?.addEventListener('click', closePropPopover);
+
+  pop.querySelector('#prop-pop-enabled')?.addEventListener('change', (e) => {
+    state.propEnabled = Boolean(e.target.checked);
+    savePrefs();
+    applySnapToEngine();
+    markViewportDirty(2);
+    setStatus(state.propEnabled ? 'Edición proporcional activada (O).' : 'Edición proporcional desactivada.');
+  });
+
+  pop.querySelector('#prop-pop-radius')?.addEventListener('input', (e) => {
+    state.propRadius = clamp(e.target.value, 0.05, 10, DEFAULT_PREFS.propRadius);
+    const lbl = pop.querySelector('#prop-pop-radius-val');
+    if (lbl) lbl.textContent = state.propRadius.toFixed(2);
+    savePrefs();
+    applySnapToEngine();
+    markViewportDirty(2);
+  });
+
+  pop.querySelectorAll('[data-prop-falloff]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const f = btn.dataset.propFalloff;
+      if (!VALID_FALLOFFS.has(f)) return;
+      state.propFalloff = f;
+      savePrefs();
+      applySnapToEngine();
+      renderPropPopover();
+      markViewportDirty(2);
+    });
+  });
+
+  pop.querySelector('#prop-pop-connected')?.addEventListener('change', (e) => {
+    state.propConnectedOnly = Boolean(e.target.checked);
+    savePrefs();
+    applySnapToEngine();
+    markViewportDirty(2);
+  });
+
+  syncAllRanges(pop);
+}
+
+function positionBelow(pop, btn) {
   if (!pop || !btn) return;
   const r = btn.getBoundingClientRect();
   if (r.width > 0) {
@@ -463,6 +571,12 @@ export function closeSnapPopover() {
   syncButtonUI();
 }
 
+export function closePropPopover() {
+  state.propPopoverOpen = false;
+  if (dom.propPopover) dom.propPopover.hidden = true;
+  syncButtonUI();
+}
+
 export function toggleSnapPopover() {
   const pop = dom.snapPopover;
   if (!pop) return;
@@ -470,12 +584,32 @@ export function toggleSnapPopover() {
     closeSnapPopover();
     return;
   }
+  closePropPopover();
   closeAnnotatePopover();
   closeShadingPopover();
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('made3d:close-mode-subbar'));
   state.popoverOpen = true;
-  renderPopover();
+  renderSnapPopover();
   pop.hidden = false;
-  positionPopover();
+  positionBelow(pop, dom.btnSnapCircle);
+  syncButtonUI();
+}
+
+export function togglePropPopover() {
+  const pop = dom.propPopover;
+  if (!pop) return;
+  if (state.propPopoverOpen) {
+    closePropPopover();
+    return;
+  }
+  closeSnapPopover();
+  closeAnnotatePopover();
+  closeShadingPopover();
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('made3d:close-mode-subbar'));
+  state.propPopoverOpen = true;
+  renderPropPopover();
+  pop.hidden = false;
+  positionBelow(pop, dom.btnPropCircle);
   syncButtonUI();
 }
 
@@ -483,7 +617,22 @@ function toggleSnapActive() {
   state.enabled = !state.enabled;
   savePrefs();
   applySnapToEngine();
-  if (state.popoverOpen) renderPopover();
+  if (state.popoverOpen) renderSnapPopover();
+  setStatus(state.enabled ? 'Imán (Snap) activado.' : 'Imán (Snap) desactivado.');
+}
+
+export function toggleProportionalEditing() {
+  state.propEnabled = !state.propEnabled;
+  savePrefs();
+  applySnapToEngine();
+  if (state.propPopoverOpen) renderPropPopover();
+  markViewportDirty(2);
+  setStatus(
+    state.propEnabled
+      ? `Edición proporcional activada (${FALLOFF_LABELS[state.propFalloff] || 'Suave'} · R ${state.propRadius.toFixed(2)}).`
+      : 'Edición proporcional desactivada.'
+  );
+  return state.propEnabled;
 }
 
 export function initSnapPopover() {
@@ -497,50 +646,89 @@ export function initSnapPopover() {
     dom.btnSnapCircle.addEventListener('click', (e) => {
       e.stopPropagation();
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const isDoubleTap = _lastTapAt > 0 && now - _lastTapAt <= DOUBLE_TAP_MS;
+      const isDoubleTap = _lastSnapTapAt > 0 && now - _lastSnapTapAt <= DOUBLE_TAP_MS;
       if (isDoubleTap) {
-        _lastTapAt = 0;
-        if (_singleTimer) {
-          clearTimeout(_singleTimer);
-          _singleTimer = null;
+        _lastSnapTapAt = 0;
+        if (_singleSnapTimer) {
+          clearTimeout(_singleSnapTimer);
+          _singleSnapTimer = null;
         }
         toggleSnapPopover();
         return;
       }
-      _lastTapAt = now;
-      if (_singleTimer) clearTimeout(_singleTimer);
-      _singleTimer = setTimeout(() => {
-        _singleTimer = null;
+      _lastSnapTapAt = now;
+      if (_singleSnapTimer) clearTimeout(_singleSnapTimer);
+      _singleSnapTimer = setTimeout(() => {
+        _singleSnapTimer = null;
         toggleSnapActive();
       }, 220);
+    });
+    dom.btnSnapCircle.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSnapPopover();
+    });
+  }
+
+  if (dom.btnPropCircle) {
+    dom.btnPropCircle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const isDoubleTap = _lastPropTapAt > 0 && now - _lastPropTapAt <= DOUBLE_TAP_MS;
+      if (isDoubleTap) {
+        _lastPropTapAt = 0;
+        if (_singlePropTimer) {
+          clearTimeout(_singlePropTimer);
+          _singlePropTimer = null;
+        }
+        togglePropPopover();
+        return;
+      }
+      _lastPropTapAt = now;
+      if (_singlePropTimer) clearTimeout(_singlePropTimer);
+      _singlePropTimer = setTimeout(() => {
+        _singlePropTimer = null;
+        toggleProportionalEditing();
+      }, 220);
+    });
+    dom.btnPropCircle.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      togglePropPopover();
     });
   }
 
   if (typeof document !== 'undefined') {
     document.addEventListener('pointerdown', (e) => {
-      if (!state.popoverOpen) return;
       const t = e.target;
-      if (dom.snapPopover?.contains?.(t)) return;
-      if (dom.btnSnapCircle?.contains?.(t)) return;
-      closeSnapPopover();
+      if (state.popoverOpen && !dom.snapPopover?.contains?.(t) && !dom.btnSnapCircle?.contains?.(t)) {
+        closeSnapPopover();
+      }
+      if (state.propPopoverOpen && !dom.propPopover?.contains?.(t) && !dom.btnPropCircle?.contains?.(t)) {
+        closePropPopover();
+      }
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && state.popoverOpen) {
-        closeSnapPopover();
+      if (e.key === 'Escape') {
+        if (state.popoverOpen) closeSnapPopover();
+        if (state.propPopoverOpen) closePropPopover();
       }
     });
   }
 
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', () => {
-      if (state.popoverOpen) positionPopover();
+      if (state.popoverOpen) positionBelow(dom.snapPopover, dom.btnSnapCircle);
+      if (state.propPopoverOpen) positionBelow(dom.propPopover, dom.btnPropCircle);
     });
     window.addEventListener('made3d:app-mode-change', () => {
       closeSnapPopover();
+      closePropPopover();
       syncButtonUI();
     });
     window.addEventListener('made3d:shading-popover-open', () => {
       closeSnapPopover();
+      closePropPopover();
     });
   }
 }

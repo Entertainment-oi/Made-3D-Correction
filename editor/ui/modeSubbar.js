@@ -1,7 +1,7 @@
 import { dom } from '../dom.js';
 import { viewport, sceneStore, lighting, sculpt, edit, paint, rig } from '../store.js';
 import { history } from '../history.js';
-import { focusOnObject, resetCamera, syncShadowResolutionUI, markViewportDirty } from '../viewport.js';
+import { focusOnObject, resetCamera, syncShadowResolutionUI, syncGizmoSpaceUI, markViewportDirty } from '../viewport.js';
 import {
   isStageSunActive,
   setStageSunEnabled,
@@ -23,14 +23,19 @@ import {
 import {
   toggleEditMultiSelect,
   toggleEditBoxSelect,
+  toggleEditCutTool,
+  runEditBevel,
 } from '../editController.js';
 import {
   alignSelectedObjectsToGround,
   closeSnapPopover,
+  closePropPopover,
 } from './snapPopover.js';
 import { closeAnnotatePopover } from './annotateTool.js';
-import { closeShadingPopover } from './shadingBar.js';
+import { closeShadingPopover, isViewportXrayActive, toggleViewportXray } from './shadingBar.js';
 import { syncSelectedUI } from './objectInspector.js';
+import { syncGizmoXyzPanel } from './gizmoPanel.js';
+import { updateStudioPreferences } from './studioPreferences.js';
 
 let _bound = false;
 let _openAnchor = null;
@@ -113,6 +118,7 @@ function openSubmenu(anchor, items, title = '') {
   }
   closeModeSubbarPopover();
   closeSnapPopover();
+  closePropPopover();
   closeAnnotatePopover();
   closeShadingPopover();
 
@@ -177,6 +183,27 @@ export function syncModeSubbarBars(activeMode = viewport.appMode) {
 }
 
 export function syncModeSubbarState() {
+  const xrayOn = isViewportXrayActive();
+  if (dom.btnSubPoseSpace) {
+    const space = viewport.gizmo ? viewport.gizmo.space : edit?.editor?.space || 'local';
+    const isLocal = space !== 'world';
+    dom.btnSubPoseSpace.classList.toggle('is-active', isLocal);
+    dom.btnSubPoseSpace.setAttribute('aria-pressed', isLocal ? 'true' : 'false');
+    if (dom.subPoseSpaceLabel) dom.subPoseSpaceLabel.textContent = isLocal ? 'Local' : 'Mundo';
+  }
+  if (dom.btnSubEditScissors && edit?.editor) {
+    const on = Boolean(edit.active && edit.editor.cutTool === 'scissors');
+    dom.btnSubEditScissors.classList.toggle('is-active', on);
+    dom.btnSubEditScissors.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  if (dom.btnSubEditXray) {
+    dom.btnSubEditXray.classList.toggle('is-active', xrayOn);
+    dom.btnSubEditXray.setAttribute('aria-pressed', xrayOn ? 'true' : 'false');
+  }
+  if (dom.btnSubRigXray) {
+    dom.btnSubRigXray.classList.toggle('is-active', xrayOn);
+    dom.btnSubRigXray.setAttribute('aria-pressed', xrayOn ? 'true' : 'false');
+  }
   if (dom.btnSubSculptInvert && sculpt?.sculptor) {
     const on = Boolean(sculpt.sculptor.invert);
     dom.btnSubSculptInvert.classList.toggle('is-active', on);
@@ -185,10 +212,16 @@ export function syncModeSubbarState() {
   if (dom.btnSubSculptSym && sculpt?.sculptor) {
     const sym = sculpt.sculptor.symmetry || 'none';
     dom.btnSubSculptSym.classList.toggle('is-active', sym !== 'none');
+    if (dom.subSculptSymLabel) {
+      dom.subSculptSymLabel.textContent = sym !== 'none' ? `Sim: ${sym.toUpperCase()}` : 'Simetría';
+    }
   }
   if (dom.btnSubPaintSym && paint?.painter) {
     const sym = paint.painter.symmetry || 'none';
     dom.btnSubPaintSym.classList.toggle('is-active', sym !== 'none');
+    if (dom.subPaintSymLabel) {
+      dom.subPaintSymLabel.textContent = sym !== 'none' ? `Sim: ${sym.toUpperCase()}` : 'Simetría';
+    }
   }
   if (dom.btnSubEditSel && edit?.editor) {
     const on = Boolean(edit.editor.multiSelectMode || edit.editor.boxSelectMode);
@@ -223,6 +256,17 @@ export function initModeSubbar() {
   // --- General / Pose ---
   dom.btnSubPoseGround?.addEventListener('click', () => {
     alignSelectedObjectsToGround();
+  });
+
+  dom.btnSubPoseSpace?.addEventListener('click', () => {
+    const cur = viewport.gizmo ? viewport.gizmo.space : edit?.editor?.space || 'local';
+    const next = cur === 'world' ? 'local' : 'world';
+    if (viewport.gizmo) viewport.gizmo.setSpace(next);
+    edit?.editor?.setSpace?.(next);
+    syncGizmoSpaceUI(next);
+    syncGizmoXyzPanel();
+    updateStudioPreferences({ gizmoSpace: next });
+    syncModeSubbarState();
   });
 
   dom.btnSubPoseAlign?.addEventListener('click', (e) => {
@@ -310,12 +354,37 @@ export function initModeSubbar() {
             markViewportDirty(4);
           },
         },
+        { divider: true },
+        {
+          label: 'Rayos X (Alt+Z)',
+          checkable: true,
+          active: isViewportXrayActive(),
+          onClick: () => toggleViewportXray(),
+        },
+        {
+          label: 'Reiniciar cámara',
+          onClick: () => resetCamera(),
+        },
       ],
       'Visibilidad de escena'
     );
   });
 
   // --- Edición ---
+  dom.btnSubEditScissors?.addEventListener('click', () => {
+    toggleEditCutTool('scissors');
+    syncModeSubbarState();
+  });
+
+  dom.btnSubEditBevel?.addEventListener('click', () => {
+    runEditBevel();
+  });
+
+  dom.btnSubEditXray?.addEventListener('click', () => {
+    toggleViewportXray();
+    syncModeSubbarState();
+  });
+
   dom.btnSubEditSel?.addEventListener('click', (e) => {
     e.stopPropagation();
     const multiOn = Boolean(edit?.editor?.multiSelectMode);
@@ -402,9 +471,11 @@ export function initModeSubbar() {
     openSubmenu(
       dom.btnSubSculptMesh,
       [
+        { label: 'Simplificar 25%', onClick: () => void simplifySelectedMesh(25) },
         { label: 'Simplificar 50%', onClick: () => void simplifySelectedMesh(50) },
         { label: 'Aplicar material arcilla', onClick: () => applyClayMaterialToSelected() },
         { label: '+ Nueva esfera de arcilla', onClick: () => addClaySphere() },
+        { label: 'Enfocar malla', onClick: () => (sceneStore.selected ? focusOnObject(sceneStore.selected) : resetCamera()) },
         { divider: true },
         {
           label: 'Solo caras frontales',
@@ -496,8 +567,8 @@ export function initModeSubbar() {
   dom.btnSubPaintUv?.addEventListener('click', () => dom.btnPaintEditUv?.click());
 
   // --- Esqueleto ---
-  dom.btnSubRigBone?.addEventListener('click', () => {
-    dom.btnRigBone?.click();
+  dom.btnSubRigXray?.addEventListener('click', () => {
+    toggleViewportXray();
     syncModeSubbarState();
   });
   dom.btnSubRigMirror?.addEventListener('click', () => {
@@ -519,35 +590,60 @@ export function initModeSubbar() {
   dom.btnSubRigPose?.addEventListener('click', (e) => {
     e.stopPropagation();
     const previewOn = Boolean(dom.btnRigPosePreview?.classList.contains('is-active'));
-    openSubmenu(
-      dom.btnSubRigPose,
-      [
-        {
-          label: previewOn ? 'Salir de prueba de pose' : 'Probar pose',
+    const lockActive = Boolean(dom.btnRigLockBone?.classList.contains('is-active'));
+    const axisEl = dom.rigMirrorAxis;
+    const axisCur = axisEl ? String(axisEl.value || 'x').toLowerCase() : '';
+    const items = [
+      {
+        label: previewOn ? 'Salir de prueba de pose' : 'Probar pose',
+        checkable: true,
+        active: previewOn,
+        disabled: !dom.btnRigPosePreview || dom.btnRigPosePreview.disabled,
+        onClick: () => dom.btnRigPosePreview?.click(),
+      },
+      {
+        label: 'Pose neutra (Reset)',
+        disabled: !dom.btnRigPoseReset || dom.btnRigPoseReset.disabled,
+        onClick: () => dom.btnRigPoseReset?.click(),
+      },
+      { divider: true },
+      {
+        label: 'Suavizar pesos',
+        disabled: !dom.btnRigSmoothWeights || dom.btnRigSmoothWeights.disabled,
+        onClick: () => dom.btnRigSmoothWeights?.click(),
+      },
+      {
+        label: 'Limpiar pesos bajos',
+        disabled: !dom.btnRigPruneWeights || dom.btnRigPruneWeights.disabled,
+        onClick: () => dom.btnRigPruneWeights?.click(),
+      },
+    ];
+    if (dom.btnRigLockBone) {
+      items.push({
+        label: 'Bloquear hueso',
+        checkable: true,
+        active: lockActive,
+        disabled: Boolean(dom.btnRigLockBone.disabled),
+        onClick: () => dom.btnRigLockBone?.click(),
+      });
+    }
+    if (axisEl && axisEl.options && axisEl.options.length) {
+      items.push({ divider: true });
+      Array.from(axisEl.options).forEach((opt) => {
+        const val = String(opt.value || '').toLowerCase();
+        items.push({
+          label: `Eje espejo: ${opt.textContent || opt.value}`,
           checkable: true,
-          active: previewOn,
-          disabled: !dom.btnRigPosePreview || dom.btnRigPosePreview.disabled,
-          onClick: () => dom.btnRigPosePreview?.click(),
-        },
-        {
-          label: 'Pose neutra (Reset)',
-          disabled: !dom.btnRigPoseReset || dom.btnRigPoseReset.disabled,
-          onClick: () => dom.btnRigPoseReset?.click(),
-        },
-        { divider: true },
-        {
-          label: 'Suavizar pesos',
-          disabled: !dom.btnRigSmoothWeights || dom.btnRigSmoothWeights.disabled,
-          onClick: () => dom.btnRigSmoothWeights?.click(),
-        },
-        {
-          label: 'Limpiar pesos bajos',
-          disabled: !dom.btnRigPruneWeights || dom.btnRigPruneWeights.disabled,
-          onClick: () => dom.btnRigPruneWeights?.click(),
-        },
-      ],
-      'Pose y pesos'
-    );
+          active: axisCur === val,
+          disabled: Boolean(axisEl.disabled),
+          onClick: () => {
+            axisEl.value = opt.value;
+            axisEl.dispatchEvent(new Event('change', { bubbles: true }));
+          },
+        });
+      });
+    }
+    openSubmenu(dom.btnSubRigPose, items, 'Pose y pesos');
   });
 
   document.addEventListener('pointerdown', (e) => {

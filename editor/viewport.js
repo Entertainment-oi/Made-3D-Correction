@@ -17,7 +17,7 @@ import {
 import { GridHelper } from '../src/modules/helpers.js';
 import { GizmoMade3d, GizmoClassic } from '../src/modules/gizmo.js';
 import { MeshEditor } from '../src/modules/modeling.js';
-import { syncSnapCircleUI } from './ui/snapPopover.js';
+import { syncSnapCircleUI, syncProportionalFromEngine, getSnapSettingsSnapshot } from './ui/snapPopover.js';
 import {
   dom,
   setStatus,
@@ -276,7 +276,7 @@ export function refreshCamera() {
     controls._pinch = 0;
     controls._didInteract = false;
     if (!cameraView.activeSceneCam) {
-      controls.enabled = !(edit.active && edit.editor?.cutTool === 'knife');
+      controls.enabled = !(edit.active && (edit.editor?.cutTool === 'knife' || edit.editor?.cutTool === 'scissors'));
       if (viewport.camera) {
         controls.camera = viewport.camera;
       }
@@ -320,7 +320,7 @@ export function resetCamera() {
     viewport.controls._ptrs?.clear?.();
     viewport.controls._pinch = 0;
     viewport.controls._didInteract = false;
-    viewport.controls.enabled = !(edit.active && edit.editor?.cutTool === 'knife');
+    viewport.controls.enabled = !(edit.active && (edit.editor?.cutTool === 'knife' || edit.editor?.cutTool === 'scissors'));
     if (viewport.camera) {
       viewport.controls.camera = viewport.camera;
     }
@@ -392,6 +392,12 @@ export function syncGizmoSpaceUI(
     dom.btnSpace.textContent = normalized === 'world' ? 'Espacio: Mundo' : 'Espacio: Local';
     dom.btnSpace.classList.toggle('is-active', normalized === 'local');
   }
+  if (dom.btnSubPoseSpace) {
+    const isLocal = normalized === 'local';
+    dom.btnSubPoseSpace.classList.toggle('is-active', isLocal);
+    dom.btnSubPoseSpace.setAttribute('aria-pressed', isLocal ? 'true' : 'false');
+    if (dom.subPoseSpaceLabel) dom.subPoseSpaceLabel.textContent = isLocal ? 'Local' : 'Mundo';
+  }
   return normalized;
 }
 
@@ -461,8 +467,22 @@ export function buildGizmo(style) {
   } else {
     gizmo.setSnap(Boolean(viewport.snapOn));
   }
+  const snapSnap = getSnapSettingsSnapshot();
+  const prevProp = viewport.gizmo?.proportional
+    ? { ...viewport.gizmo.proportional }
+    : {
+        enabled: snapSnap.propEnabled,
+        radius: snapSnap.propRadius,
+        falloff: snapSnap.propFalloff,
+        connectedOnly: snapSnap.propConnectedOnly,
+      };
+  gizmo.setProportional?.(prevProp);
   edit.editor?.setSpace?.(gizmo.space);
   edit.editor?.setSnap?.(Boolean(viewport.snapOn));
+
+  gizmo.addEventListener('proportionalChange', (cfg) => {
+    syncProportionalFromEngine(cfg);
+  });
 
   gizmo.addEventListener('editPivotChange', () => {
     syncEditPivotUI();

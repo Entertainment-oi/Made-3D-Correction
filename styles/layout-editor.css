@@ -1334,20 +1334,20 @@ html body [data-mode-bar-id][data-le-bar-orient="horizontal"] .brush-btn.rig-rig
 
 html body [data-mode-bar-id][data-le-bar-orient="horizontal"] .vslider-group {
   width: auto;
-  min-width: calc(92px * var(--le-scale, 1) * var(--le-btn-len, 1));
-  padding: 3px 6px 2px;
-  gap: 2px;
+  min-width: calc(66px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  padding: 2px 5px 1px;
+  gap: 1px;
 }
 
 html body [data-mode-bar-id][data-le-bar-orient="horizontal"] .vslider-wrap {
-  width: calc(84px * var(--le-scale, 1) * var(--le-btn-len, 1));
-  height: calc(28px * var(--le-scale, 1));
+  width: calc(58px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  height: calc(18px * var(--le-scale, 1));
   touch-action: none;
 }
 
 html body [data-mode-bar-id][data-le-bar-orient="horizontal"] .vslider-wrap .v-range {
-  width: calc(84px * var(--le-scale, 1) * var(--le-btn-len, 1));
-  height: calc(28px * var(--le-scale, 1));
+  width: calc(58px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  height: calc(18px * var(--le-scale, 1));
   transform: translate(-50%, -50%);
   touch-action: none;
 }
@@ -1360,8 +1360,8 @@ html body [data-mode-bar-id][data-le-bar-orient="vertical"] {
 }
 
 html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="vertical"] {
-  width: 48px;
-  padding: 8px 4px;
+  width: 38px;
+  padding: 6px 2px;
 }
 
 html body :is(#sculpt-brush-bar, #paint-brush-bar)[data-le-bar-orient="vertical"] {
@@ -1486,19 +1486,19 @@ html body [data-mode-item-id].paint-color-trigger {
 }
 
 html body [data-mode-bar-id]:not([data-le-bar-orient="horizontal"]) .vslider-group[data-mode-item-id] .vslider-wrap {
-  height: calc(96px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  height: calc(68px * var(--le-scale, 1) * var(--le-btn-len, 1));
 }
 
 html body [data-mode-bar-id]:not([data-le-bar-orient="horizontal"]) .vslider-group[data-mode-item-id] .v-range {
-  width: calc(96px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  width: calc(68px * var(--le-scale, 1) * var(--le-btn-len, 1));
 }
 
 html.is-mobile-landscape-90 [data-mode-bar-id]:not([data-le-bar-orient="horizontal"]) .vslider-group[data-mode-item-id] .vslider-wrap {
-  height: calc(66px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  height: calc(52px * var(--le-scale, 1) * var(--le-btn-len, 1));
 }
 
 html.is-mobile-landscape-90 [data-mode-bar-id]:not([data-le-bar-orient="horizontal"]) .vslider-group[data-mode-item-id] .v-range {
-  width: calc(66px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  width: calc(52px * var(--le-scale, 1) * var(--le-btn-len, 1));
 }
 
 /* Manejadores y selección dentro del editor multi-modo */

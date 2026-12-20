@@ -1153,6 +1153,39 @@ export function syncShadingBarUI(mode = getViewportShadingMode()) {
   if (_popoverOpen) renderShadingPopover();
 }
 
+let _prevModeBeforeXray = null;
+
+export function isViewportXrayActive() {
+  const mode = getViewportShadingMode();
+  const opts = getViewportShadingOptions();
+  return Boolean(opts.xray && (mode === 'solid' || mode === 'wireframe'));
+}
+
+export function toggleViewportXray() {
+  const mode = getViewportShadingMode();
+  const turningOn = !isViewportXrayActive();
+  if (turningOn) {
+    if (mode !== 'solid' && mode !== 'wireframe') {
+      _prevModeBeforeXray = mode;
+      setViewportShadingMode('solid', { silent: true });
+    }
+    updateShadingOptions({ xray: true }, { rerenderPopover: true });
+    setStatus('Rayos X activado (Alt+Z).');
+  } else {
+    updateShadingOptions({ xray: false }, { rerenderPopover: true });
+    if (_prevModeBeforeXray && mode === 'solid') {
+      const restore = _prevModeBeforeXray;
+      _prevModeBeforeXray = null;
+      setViewportShadingMode(restore, { silent: true });
+    }
+    setStatus('Rayos X desactivado.');
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('made3d:mode-subbar-sync'));
+  }
+  return turningOn;
+}
+
 export function setViewportShadingMode(mode, { persist = true, silent = false } = {}) {
   const next = normalizeShadingMode(mode);
   viewport.shadingMode = next;

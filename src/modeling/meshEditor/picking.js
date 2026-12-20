@@ -6,6 +6,8 @@ import { screenRay } from '../../gizmo/GizmoTransform.js';
 const _tmpVec = new Vec3();
 const _tmpPos = new Vec3();
 const _invMat = new Mat4();
+const _vpMat = new Mat4();
+const _mvpMat = new Mat4();
 
 export function distToSegment2D(px, py, ax, ay, bx, by) {
   const dx = bx - ax;
@@ -40,32 +42,48 @@ export function pickElementImpl(editor, camera, x, y, touch) {
     return faceHit ? { type: 'face', index: faceHit.faceIndex } : null;
   }
 
-  const hitFaceVerts = new Set();
-  const hitFaceEdgeKeys = new Set();
+  const hitFaceVerts = faceHit ? new Set() : null;
+  const hitFaceEdgeKeys = faceHit && editor.selectionMode === 'edge' ? new Set() : null;
   if (faceHit) {
     const f = base.faces[faceHit.faceIndex];
     if (f) {
       for (let i = 0; i < f.length; i++) {
         const a = f[i], b = f[(i + 1) % f.length];
         hitFaceVerts.add(a);
-        hitFaceEdgeKeys.add(a < b ? `${a}_${b}` : `${b}_${a}`);
+        if (hitFaceEdgeKeys) hitFaceEdgeKeys.add(a < b ? `${a}_${b}` : `${b}_${a}`);
       }
     }
   }
+
+  _vpMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _mvpMat.multiplyMatrices(_vpMat, mesh.matrixWorld);
+  const m = _mvpMat.elements;
+  const m0 = m[0], m4 = m[4], m8 = m[8], m12 = m[12];
+  const m1 = m[1], m5 = m[5], m9 = m[9], m13 = m[13];
+  const m3 = m[3], m7 = m[7], m11 = m[11], m15 = m[15];
+  const halfW = editor._W * 0.5;
+  const halfH = editor._H * 0.5;
+  const verts = base.verts;
 
   if (editor.selectionMode === 'vertex') {
     const tol = touch ? 20 : 13;
     let best = null;
     let bestScore = Infinity;
-    for (let vi = 0; vi < base.verts.length; vi++) {
-      const v = base.verts[vi];
-      _tmpVec.set(v.x, v.y, v.z).applyMatrix4(mesh.matrixWorld);
-      const p = editor._renderer2d.project(camera, _tmpVec, editor._W, editor._H);
-      if (p.w <= 0.01) continue;
-      const dist2D = Math.hypot(x - p.x, y - p.y);
+    for (let vi = 0; vi < verts.length; vi++) {
+      const v = verts[vi];
+      const cw = m3 * v.x + m7 * v.y + m11 * v.z + m15;
+      if (cw <= 0.01) continue;
+      const invW = 1 / cw;
+      const sx = ((m0 * v.x + m4 * v.y + m8 * v.z + m12) * invW + 1) * halfW;
+      const dx = x - sx;
+      if (dx > tol || dx < -tol) continue;
+      const sy = (1 - (m1 * v.x + m5 * v.y + m9 * v.z + m13) * invW) * halfH;
+      const dy = y - sy;
+      if (dy > tol || dy < -tol) continue;
+      const dist2D = Math.hypot(dx, dy);
       if (dist2D > tol) continue;
-      const onHitFace = hitFaceVerts.has(vi) ? 0 : 18;
-      const score = dist2D + onHitFace + p.w * 0.05;
+      const onHitFace = hitFaceVerts && hitFaceVerts.has(vi) ? 0 : 18;
+      const score = dist2D + onHitFace + cw * 0.05;
       if (score < bestScore) {
         bestScore = score;
         best = { type: 'vertex', index: vi };
@@ -75,22 +93,30 @@ export function pickElementImpl(editor, camera, x, y, touch) {
   }
 
   const tol = touch ? 17 : 11;
+  const minX = x - tol, maxX = x + tol, minY = y - tol, maxY = y + tol;
   const edges = base.getEdges();
   let best = null;
   let bestScore = Infinity;
   for (let ei = 0; ei < edges.length; ei++) {
     const e = edges[ei];
-    const va = base.verts[e.a];
-    const vb = base.verts[e.b];
-    _tmpPos.set(va.x, va.y, va.z).applyMatrix4(mesh.matrixWorld);
-    _tmpVec.set(vb.x, vb.y, vb.z).applyMatrix4(mesh.matrixWorld);
-    const pa = editor._renderer2d.project(camera, _tmpPos, editor._W, editor._H);
-    const pb = editor._renderer2d.project(camera, _tmpVec, editor._W, editor._H);
-    if (pa.w <= 0.01 || pb.w <= 0.01) continue;
-    const dist2D = distToSegment2D(x, y, pa.x, pa.y, pb.x, pb.y);
+    const va = verts[e.a];
+    const vb = verts[e.b];
+    const wa = m3 * va.x + m7 * va.y + m11 * va.z + m15;
+    if (wa <= 0.01) continue;
+    const wb = m3 * vb.x + m7 * vb.y + m11 * vb.z + m15;
+    if (wb <= 0.01) continue;
+    const invWa = 1 / wa;
+    const invWb = 1 / wb;
+    const ax = ((m0 * va.x + m4 * va.y + m8 * va.z + m12) * invWa + 1) * halfW;
+    const bx = ((m0 * vb.x + m4 * vb.y + m8 * vb.z + m12) * invWb + 1) * halfW;
+    if ((ax < minX && bx < minX) || (ax > maxX && bx > maxX)) continue;
+    const ay = (1 - (m1 * va.x + m5 * va.y + m9 * va.z + m13) * invWa) * halfH;
+    const by = (1 - (m1 * vb.x + m5 * vb.y + m9 * vb.z + m13) * invWb) * halfH;
+    if ((ay < minY && by < minY) || (ay > maxY && by > maxY)) continue;
+    const dist2D = distToSegment2D(x, y, ax, ay, bx, by);
     if (dist2D > tol) continue;
-    const onHitFace = hitFaceEdgeKeys.has(e.key) ? 0 : 16;
-    const midW = (pa.w + pb.w) * 0.5;
+    const onHitFace = hitFaceEdgeKeys && hitFaceEdgeKeys.has(e.key) ? 0 : 16;
+    const midW = (wa + wb) * 0.5;
     const score = dist2D + onHitFace + midW * 0.05;
     if (score < bestScore) {
       bestScore = score;

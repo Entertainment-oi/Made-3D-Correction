@@ -73,6 +73,8 @@ import {
   bindCamera2dThreeFingerGesture,
 } from '../camera2dMode.js';
 import { registerLazyPanelBinder } from './lazyPanels.js';
+import { toggleProportionalEditing, syncProportionalFromEngine } from './snapPopover.js';
+import { toggleViewportXray } from './shadingBar.js';
 
 let _editDomBound = false;
 let _sculptDomBound = false;
@@ -458,7 +460,6 @@ export function bindShortcutsAndModes() {
   dom.btnSubEditSeparate?.addEventListener('click', runEditSeparate);
   dom.btnSubEditFill?.addEventListener('click', runEditFillHoles);
   dom.btnSubEditConnect?.addEventListener('click', runEditConnectCut);
-  dom.btnSubEditLoop?.addEventListener('click', () => toggleEditCutTool('loop'));
 
   // Atajos de teclado
   window.addEventListener('keydown', (e) => {
@@ -656,6 +657,17 @@ export function bindShortcutsAndModes() {
       }
     }
 
+    if (k === 'z' && e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      toggleViewportXray();
+      return;
+    }
+    if (k === 'o' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      toggleProportionalEditing();
+      return;
+    }
+
     if (k === 'q') { viewport.gizmoXyzOpen = false; setGizmoMode('select'); }
     else if (k === 'w') setGizmoMode('translate');
     else if (k === 'e') setGizmoMode('rotate');
@@ -676,7 +688,7 @@ export function bindShortcutsAndModes() {
     pointerDownTarget: () => dom.canvas,
     getCamera: () => viewport.camera,
     getControls: () => viewport.controls,
-    getControlsEnabled: () => !(cameraView.activeSceneCam && cameraView.camViewLocked) && !(edit.active && edit.editor.cutTool === 'knife'),
+    getControlsEnabled: () => !(cameraView.activeSceneCam && cameraView.camViewLocked) && !(edit.active && (edit.editor.cutTool === 'knife' || edit.editor.cutTool === 'scissors')),
     getSwitchTargets: getEditableTargets,
     onSwitchMesh: (mesh) => {
       if (!mesh || mesh === sceneStore.selected) return;
@@ -709,6 +721,7 @@ export function bindShortcutsAndModes() {
       }
       syncEditUI();
     },
+    onProportionalChange: (cfg) => syncProportionalFromEngine(cfg),
     onExit: () => setEditMode(false),
   });
 

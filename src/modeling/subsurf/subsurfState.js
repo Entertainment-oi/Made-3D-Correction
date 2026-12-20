@@ -67,7 +67,7 @@ export function syncEditableBaseFromGeometry(mesh) {
   const triCount = geo?.index
     ? Math.floor(geo.index.count / 3)
     : Math.floor((geo?.attributes?.position?.count || 0) / 3);
-  const skipQuadMerge = Boolean(geo?._modifiedBySculpt && triCount > 24000);
+  const skipQuadMerge = triCount > 24000;
   const nextBase = EditableMesh.fromGeometry(geo, { reconstructQuads: !skipQuadMerge });
   if (!mesh._subsurf) {
     mesh._subsurf = {
@@ -96,8 +96,13 @@ export function syncEditableBaseFromGeometry(mesh) {
 
 export function ensureEditableBase(mesh) {
   if (!isSubsurfSupported(mesh)) return null;
+  const geo = mesh.geometry;
+  const triCount = geo?.index
+    ? Math.floor(geo.index.count / 3)
+    : Math.floor((geo?.attributes?.position?.count || 0) / 3);
+  const reconstructQuads = triCount <= 24000;
   if (!mesh._subsurf) {
-    const baseMesh = EditableMesh.fromGeometry(mesh.geometry);
+    const baseMesh = EditableMesh.fromGeometry(geo, { reconstructQuads });
     mesh._subsurf = {
       level: 0,
       smoothness: 1,
@@ -116,7 +121,7 @@ export function ensureEditableBase(mesh) {
     return syncEditableBaseFromGeometry(mesh);
   } else {
     if (!mesh._subsurf.baseMesh) {
-      mesh._subsurf.baseMesh = EditableMesh.fromGeometry(mesh.geometry);
+      mesh._subsurf.baseMesh = EditableMesh.fromGeometry(geo, { reconstructQuads });
     }
     if (mesh._subsurf.alwaysShowCage === undefined) {
       mesh._subsurf.alwaysShowCage = false;

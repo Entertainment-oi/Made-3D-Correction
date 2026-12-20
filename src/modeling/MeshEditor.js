@@ -26,6 +26,8 @@ import {
   buildProxyGizmoStateImpl,
   beginDragImpl,
   updateDragImpl,
+  PROPORTIONAL_FALLOFFS,
+  computeProportionalVerts,
 } from './meshEditor/transform.js';
 import {
   buildCutContextImpl,
@@ -42,7 +44,7 @@ import {
 
 export const EDIT_SELECTION_MODES = ['vertex', 'edge', 'face'];
 export const EDIT_TRANSFORM_MODES = ['select', 'translate', 'rotate', 'scale'];
-export const EDIT_CUT_MODES = ['knife', 'loop'];
+export const EDIT_CUT_MODES = ['knife', 'loop', 'scissors'];
 
 const _tmpVec = new Vec3();
 const _numRel = new Vec3();
@@ -78,7 +80,8 @@ export class MeshEditor {
     this.proportional = {
       enabled: false,
       radius: 0.75,
-      falloff: 'smooth', // 'smooth' | 'linear' | 'sharp' | 'constant'
+      falloff: 'smooth', // 'smooth' | 'sphere' | 'root' | 'inverse_square' | 'sharp' | 'linear' | 'constant' | 'random'
+      connectedOnly: false,
     };
     this._activeSnapPointWorld = null;
     this.size = opts.size ?? GizmoMade3d.SIZE;
@@ -325,7 +328,7 @@ export class MeshEditor {
   _syncControlsForCutTool() {
     const ctrl = this._attached?.getControls?.();
     if (!ctrl) return;
-    if (this.enabled && this.cutTool === 'knife') {
+    if (this.enabled && (this.cutTool === 'knife' || this.cutTool === 'scissors')) {
       ctrl.enabled = false;
       if ('_dTheta' in ctrl) ctrl._dTheta = 0;
       if ('_dPhi' in ctrl) ctrl._dPhi = 0;
@@ -379,7 +382,7 @@ export class MeshEditor {
 
   setProportional(partial = {}) {
     if (!partial || typeof partial !== 'object') return this;
-    const validFalloffs = new Set(['smooth', 'linear', 'sharp', 'constant']);
+    const validFalloffs = new Set(PROPORTIONAL_FALLOFFS);
     if (partial.enabled !== undefined) {
       this.proportional.enabled = Boolean(partial.enabled);
     }
@@ -388,6 +391,17 @@ export class MeshEditor {
     }
     if (partial.falloff !== undefined && validFalloffs.has(partial.falloff)) {
       this.proportional.falloff = partial.falloff;
+    }
+    if (partial.connectedOnly !== undefined) {
+      this.proportional.connectedOnly = Boolean(partial.connectedOnly);
+    }
+    if (this.drag && this.baseMesh && this.drag.selVerts) {
+      this.drag.propVerts = computeProportionalVerts(
+        this.baseMesh,
+        this.drag.matWorld,
+        this.drag.selVerts,
+        this.proportional
+      );
     }
     return this;
   }
@@ -1377,6 +1391,8 @@ export class MeshEditor {
         this._attached?.onReadoutChange?.(
           this.cutTool === 'loop'
             ? 'Arrastra → corte vertical · Arrastra ↑↓ corte horizontal'
+            : this.cutTool === 'scissors'
+            ? 'Tijera: traza entre aristas (mín. 50% de la cara)'
             : 'Traza una línea sobre las caras para cortar'
         );
         return;
@@ -1554,6 +1570,8 @@ export class MeshEditor {
           }
         } else if (this.cutDrag.mode === 'knife' && dist >= 6) {
           this._attached?.onReadoutChange?.(`Corte libre · ${Math.round(dist)} px`);
+        } else if (this.cutDrag.mode === 'scissors' && dist >= 6) {
+          this._attached?.onReadoutChange?.(`Tijera · ${Math.round(dist)} px`);
         }
         return;
       }
@@ -1689,6 +1707,7 @@ export class MeshEditor {
             res = this.baseMesh.loopCut(plan);
             label = plan?.isVerticalCut ? 'Corte en bucle vertical' : 'Corte en bucle horizontal';
           } else {
+            const isScissors = cd.mode === 'scissors';
             const ctx = this._buildCutContext(cam, cd.x0, cd.y0, cd.x1, cd.y1);
             if (ctx && ctx.planePointLocal && ctx.planeNormalLocal) {
               res = this.baseMesh.knifeCut({
@@ -1702,8 +1721,9 @@ export class MeshEditor {
                 y0: cd.y0,
                 x1: cd.x1,
                 y1: cd.y1,
+                minFaceSpanRatio: isScissors ? 0.5 : 0,
               });
-              label = 'Corte libre de caras';
+              label = isScissors ? 'Corte con tijera' : 'Corte libre de caras';
             }
           }
 
@@ -1885,8 +1905,19 @@ export class MeshEditor {
       if (typeof document !== 'undefined' && document.hidden) onBlur();
     };
 
+    const onWheel = (e) => {
+      if (!this.enabled || !this.drag || !this.proportional?.enabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      const nextR = Math.max(0.05, Math.min(10, Number((this.proportional.radius * factor).toFixed(2))));
+      this.setProportional({ radius: nextR });
+      this._attached?.onProportionalChange?.({ ...this.proportional });
+    };
+
     const moveUpHost = typeof window !== 'undefined' ? window : domElement;
     domElement.addEventListener('pointerdown', onPointerDown, { capture: true });
+    domElement.addEventListener('wheel', onWheel, { passive: false, capture: true });
     moveUpHost.addEventListener('pointermove', onPointerMove);
     moveUpHost.addEventListener('pointerup', onPointerUp);
     moveUpHost.addEventListener('pointercancel', onPointerUp);
@@ -1902,6 +1933,7 @@ export class MeshEditor {
 
     this._cleanup = () => {
       domElement.removeEventListener('pointerdown', onPointerDown, { capture: true });
+      domElement.removeEventListener('wheel', onWheel, { capture: true });
       moveUpHost.removeEventListener('pointermove', onPointerMove);
       moveUpHost.removeEventListener('pointerup', onPointerUp);
       moveUpHost.removeEventListener('pointercancel', onPointerUp);

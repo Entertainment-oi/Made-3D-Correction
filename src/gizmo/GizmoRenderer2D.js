@@ -535,6 +535,26 @@ export class GizmoRenderer2D {
     if (d && d.moved && gizmo._activeSnapPoint) {
       this._drawSnapReticle(c, gizmo, gizmo._activeSnapPoint);
     }
+    if (d && gizmo.proportional?.enabled && gizmo.proportional.radius > 1e-4 && d.type !== 'pivot' && d.type !== 'boneTail' && !d.ikMatch && !d.ikBodyCtx && p0 && p0.w > 0.01) {
+      const edgeW = _tmpVec.copy(F.P).addScaledVector(F.right, gizmo.proportional.radius);
+      const pEdge = this.project(gizmo.camera, edgeW, gizmo.W, gizmo.H);
+      if (pEdge && pEdge.w > 0.01) {
+        const radPx = Math.max(8, Math.hypot(pEdge.x - p0.x, pEdge.y - p0.y));
+        c.save();
+        c.beginPath();
+        c.arc(p0.x, p0.y, radPx, 0, Math.PI * 2);
+        c.strokeStyle = 'rgba(251, 191, 36, 0.8)';
+        c.lineWidth = 1.5;
+        c.setLineDash([5, 4]);
+        c.stroke();
+        c.setLineDash([]);
+        c.font = '600 10px system-ui, sans-serif';
+        c.fillStyle = 'rgba(253, 230, 138, 0.95)';
+        c.textAlign = 'center';
+        c.fillText(`R ${gizmo.proportional.radius.toFixed(2)}`, p0.x, p0.y - radPx - 6);
+        c.restore();
+      }
+    }
     if (gizmo.boxDrag && (gizmo.boxDrag.armed || gizmo.boxDrag.started)) {
       this._drawBoxSelect(c, gizmo);
     }

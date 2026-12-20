@@ -32,9 +32,9 @@ html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-b
   align-items: baseline;
   column-gap: 4px;
   row-gap: 0;
-  min-width: calc(86px * var(--le-scale, 1) * var(--le-btn-len, 1));
-  padding: 4px 7px 1px;
-  border-radius: 10px;
+  min-width: calc(64px * var(--le-scale, 1) * var(--le-btn-len, 1));
+  padding: 2px 5px 0;
+  border-radius: 8px;
   background: rgba(0, 0, 0, 0.24);
   border: 1px solid var(--border);
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -106,7 +106,7 @@ html body #paint-uv-card[data-le-bar-pos="top-right"] {
   }
 
   html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] .vslider-group {
-    min-width: calc(88px * var(--le-scale, 1) * var(--le-btn-len, 1));
+    min-width: calc(62px * var(--le-scale, 1) * var(--le-btn-len, 1));
   }
 }
 
@@ -141,13 +141,13 @@ html.is-studio-horizontal:not(.is-layout-editor) body :is(#sculpt-brush-bar, #pa
   }
 
   html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] .vslider-group {
-    min-width: 74px;
-    padding-inline: 4px;
+    min-width: 56px;
+    padding-inline: 3px;
   }
 
   html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] :is(.vslider-wrap, .v-range) {
-    width: 66px;
-    height: 26px;
+    width: 50px;
+    height: 18px;
   }
 }
 

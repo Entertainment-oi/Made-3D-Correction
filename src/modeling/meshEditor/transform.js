@@ -13,14 +13,171 @@ const _tmpScale = new Vec3();
 const fmt = (v) => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2);
 const f2 = (v) => v.toFixed(2);
 
-function evalProportionalWeight(dist, radius, falloff = 'smooth') {
+export const PROPORTIONAL_FALLOFFS = [
+  'smooth',
+  'sphere',
+  'root',
+  'inverse_square',
+  'sharp',
+  'linear',
+  'constant',
+  'random',
+];
+
+function deterministicVertexRand(seed) {
+  let x = ((seed | 0) + 1) * 374761393;
+  x = (x ^ (x >>> 13)) * 1274126177;
+  x = x ^ (x >>> 16);
+  return ((x >>> 0) % 10000) / 10000;
+}
+
+export function evalProportionalWeight(dist, radius, falloff = 'smooth', seed = 0) {
   if (dist >= radius || radius <= 1e-6) return 0;
-  const u = 1 - dist / radius;
-  if (falloff === 'constant') return 1;
-  if (falloff === 'linear') return u;
-  if (falloff === 'sharp') return u * u * u;
-  // smooth (smoothstep)
-  return u * u * (3 - 2 * u);
+  const t = Math.max(0, Math.min(1, dist / radius));
+  const u = 1 - t;
+  switch (falloff) {
+    case 'constant':
+      return 1;
+    case 'linear':
+      return u;
+    case 'sharp':
+      return u * u * u;
+    case 'inverse_square':
+      return u * u;
+    case 'root':
+      return Math.sqrt(u);
+    case 'sphere':
+      return Math.sqrt(Math.max(0, 1 - t * t));
+    case 'random': {
+      const s = u * u * (3 - 2 * u);
+      return s * (0.25 + 0.75 * deterministicVertexRand(seed));
+    }
+    case 'smooth':
+    default:
+      return u * u * (3 - 2 * u);
+  }
+}
+
+export function computeProportionalVerts(base, matWorld, selVerts, propCfg) {
+  const out = [];
+  if (!base || !propCfg || !propCfg.enabled || !(propCfg.radius > 1e-4) || !selVerts?.size) {
+    return out;
+  }
+  const r = propCfg.radius;
+  const rSq = r * r;
+  const V = base.verts.length;
+  const worldPos = new Array(V);
+  for (let vi = 0; vi < V; vi++) {
+    const v = base.verts[vi];
+    worldPos[vi] = new Vec3(v.x, v.y, v.z).applyMatrix4(matWorld);
+  }
+
+  if (propCfg.connectedOnly) {
+    const adj = new Array(V);
+    const edges = base.getEdges();
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i];
+      if (e.a < 0 || e.a >= V || e.b < 0 || e.b >= V) continue;
+      const len = worldPos[e.a].distanceTo(worldPos[e.b]);
+      if (!adj[e.a]) adj[e.a] = [];
+      if (!adj[e.b]) adj[e.b] = [];
+      adj[e.a].push(e.b, len);
+      adj[e.b].push(e.a, len);
+    }
+    const dist = new Float64Array(V);
+    dist.fill(Infinity);
+    const visited = new Uint8Array(V);
+    // Compact min-heap of [d, vi]
+    const heapD = [];
+    const heapV = [];
+    const pushHeap = (d, vi) => {
+      let i = heapD.length;
+      heapD.push(d);
+      heapV.push(vi);
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (heapD[p] <= heapD[i]) break;
+        const td = heapD[p]; heapD[p] = heapD[i]; heapD[i] = td;
+        const tv = heapV[p]; heapV[p] = heapV[i]; heapV[i] = tv;
+        i = p;
+      }
+    };
+    const popHeap = () => {
+      const topV = heapV[0];
+      const topD = heapD[0];
+      const lastD = heapD.pop();
+      const lastV = heapV.pop();
+      if (heapD.length > 0) {
+        heapD[0] = lastD;
+        heapV[0] = lastV;
+        let i = 0;
+        const n = heapD.length;
+        while (true) {
+          let s = i;
+          const l = (i << 1) + 1;
+          const rg = l + 1;
+          if (l < n && heapD[l] < heapD[s]) s = l;
+          if (rg < n && heapD[rg] < heapD[s]) s = rg;
+          if (s === i) break;
+          const td = heapD[s]; heapD[s] = heapD[i]; heapD[i] = td;
+          const tv = heapV[s]; heapV[s] = heapV[i]; heapV[i] = tv;
+          i = s;
+        }
+      }
+      return [topD, topV];
+    };
+
+    for (const vi of selVerts) {
+      if (vi >= 0 && vi < V) {
+        dist[vi] = 0;
+        pushHeap(0, vi);
+      }
+    }
+    while (heapD.length > 0) {
+      const [dCur, u] = popHeap();
+      if (visited[u] || dCur >= r) continue;
+      visited[u] = 1;
+      const nb = adj[u];
+      if (!nb) continue;
+      for (let k = 0; k < nb.length; k += 2) {
+        const nxt = nb[k];
+        const nd = dCur + nb[k + 1];
+        if (nd < r && nd < dist[nxt]) {
+          dist[nxt] = nd;
+          pushHeap(nd, nxt);
+        }
+      }
+    }
+    for (let vi = 0; vi < V; vi++) {
+      if (selVerts.has(vi) || dist[vi] >= r) continue;
+      const weight = evalProportionalWeight(dist[vi], r, propCfg.falloff, vi);
+      if (weight > 1e-4) {
+        out.push({ vi, w0: worldPos[vi], weight });
+      }
+    }
+    return out;
+  }
+
+  const selList = [];
+  for (const vi of selVerts) {
+    if (vi >= 0 && vi < V) selList.push(worldPos[vi]);
+  }
+  for (let vi = 0; vi < V; vi++) {
+    if (selVerts.has(vi)) continue;
+    const wv = worldPos[vi];
+    let minD2 = rSq;
+    for (let k = 0; k < selList.length; k++) {
+      const d2 = wv.distanceToSquared(selList[k]);
+      if (d2 < minD2) minD2 = d2;
+    }
+    if (minD2 < rSq) {
+      const weight = evalProportionalWeight(Math.sqrt(minD2), r, propCfg.falloff, vi);
+      if (weight > 1e-4) {
+        out.push({ vi, w0: wv, weight });
+      }
+    }
+  }
+  return out;
 }
 
 function closestPointOnSegment(px, py, pz, ax, ay, az, bx, by, bz, out) {
@@ -326,30 +483,8 @@ export function beginDragImpl(editor, pickRes, x, y, e) {
     startWorld.set(vi, wv);
   }
 
-  // Calcular pesos de edición proporcional para vértices cercanos no seleccionados
-  const propVerts = [];
-  const propCfg = editor.proportional;
-  if (propCfg && propCfg.enabled && propCfg.radius > 1e-4) {
-    const r = propCfg.radius;
-    const rSq = r * r;
-    const selList = Array.from(startWorld.values());
-    for (let vi = 0; vi < base.verts.length; vi++) {
-      if (selVerts.has(vi)) continue;
-      const v = base.verts[vi];
-      const wv = new Vec3(v.x, v.y, v.z).applyMatrix4(matWorld);
-      let minD2 = rSq;
-      for (let k = 0; k < selList.length; k++) {
-        const d2 = wv.distanceToSquared(selList[k]);
-        if (d2 < minD2) minD2 = d2;
-      }
-      if (minD2 < rSq) {
-        const weight = evalProportionalWeight(Math.sqrt(minD2), r, propCfg.falloff);
-        if (weight > 1e-4) {
-          propVerts.push({ vi, w0: wv, weight });
-        }
-      }
-    }
-  }
+  // Calcular pesos de edición proporcional (con soporte de distancia geodésica "solo conectados")
+  const propVerts = computeProportionalVerts(base, matWorld, selVerts, editor.proportional);
 
   // Cuando la malla tiene Shape Keys (morphAttributes) y subsurf nivel 0, actualizar posiciones in-place
   // para conservar el orden exacto de vértices, los morph targets y la sesión activa de edición de forma.

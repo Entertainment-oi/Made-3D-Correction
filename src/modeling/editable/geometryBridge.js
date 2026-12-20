@@ -71,7 +71,8 @@ export function fromGeometryImpl(EditableMesh, geo, opts = {}) {
     triNormals.push({ x: nx / len, y: ny / len, z: nz / len });
   }
 
-  if (opts.reconstructQuads === false) {
+  const skipQuads = opts.reconstructQuads === false || (opts.reconstructQuads === undefined && tris.length > 24000);
+  if (skipQuads) {
     return new EditableMesh(verts, tris, triUvs, []);
   }
 

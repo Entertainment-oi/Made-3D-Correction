@@ -143,9 +143,8 @@ export function syncEditUI() {
       ((edit.editor.selectionMode === 'vertex' || edit.editor.selectionMode === 'edge') && stats.selectedCount === 2);
     dom.btnSubEditConnect.disabled = !canConnect;
   }
-  if (dom.btnSubEditLoop) {
-    dom.btnSubEditLoop.disabled = !hasMesh;
-    dom.btnSubEditLoop.classList.toggle('is-active', cutActive && edit.editor.cutTool === 'loop');
+  if (dom.btnSubEditBevel) {
+    dom.btnSubEditBevel.disabled = !hasMesh || !active || !hasSelection;
   }
 
   const avgCrease = active && hasSelection ? edit.editor.getSelectionAverageCrease() : 0;
@@ -184,6 +183,12 @@ export function syncEditUI() {
   if (dom.btnEditMoreFreeCut) {
     dom.btnEditMoreFreeCut.disabled = !hasMesh;
     dom.btnEditMoreFreeCut.classList.toggle('is-active', cutActive && edit.editor.cutTool === 'knife');
+  }
+  if (dom.btnSubEditScissors) {
+    const scissorsOn = cutActive && edit.editor.cutTool === 'scissors';
+    dom.btnSubEditScissors.disabled = !hasMesh;
+    dom.btnSubEditScissors.classList.toggle('is-active', scissorsOn);
+    dom.btnSubEditScissors.setAttribute('aria-pressed', scissorsOn ? 'true' : 'false');
   }
 
   if (dom.btnEditSubdivide) dom.btnEditSubdivide.disabled = !hasMesh;
@@ -320,7 +325,9 @@ export function setEditMode(enabled) {
   edit.editor.setEnabled(next && !viewport.isLayoutEditor);
 
   if (viewport.controls) {
-    viewport.controls.enabled = !(cameraView.activeSceneCam && cameraView.camViewLocked) && !(next && edit.editor.cutTool === 'knife');
+    viewport.controls.enabled =
+      !(cameraView.activeSceneCam && cameraView.camViewLocked) &&
+      !(next && (edit.editor.cutTool === 'knife' || edit.editor.cutTool === 'scissors'));
   }
   if (viewport.gizmo) {
     const rigHidingGizmo = rig.active && (rig.rigger.boneTool || rig.rigger.weightPaint);
@@ -350,6 +357,16 @@ export function setEditMode(enabled) {
     });
   }
   syncEditUI();
+  if (next && candidate) {
+    const faceCount = edit.editor.baseMesh?.faces?.length || 0;
+    if (faceCount >= 20000) {
+      setStatus(
+        `Malla densa (${faceCount.toLocaleString('es-ES')} caras): vista ligera activa para evitar trabas. Puedes usar Densidad o Simplificar.`,
+        false,
+        { force: true }
+      );
+    }
+  }
   return true;
 }
 
@@ -365,6 +382,8 @@ export function toggleEditCutTool(mode = null) {
     setStatus(
       edit.editor.cutTool === 'loop'
         ? 'Corte 360° activo: arrastra sobre el objeto para dividir (cámara libre).'
+        : edit.editor.cutTool === 'scissors'
+        ? 'Tijera activa: dibuja una línea entre aristas (mínimo la mitad de cada cara).'
         : 'Corte por línea activo: cámara bloqueada, traza sobre las caras del modelo.'
     );
   }
@@ -378,6 +397,8 @@ export function setEditCutMode(mode) {
   setStatus(
     mode === 'loop'
       ? 'Modo Bucle 360° activo: arrastra sobre la malla para dividir (cámara libre).'
+      : mode === 'scissors'
+      ? 'Modo Tijera activo: dibuja entre aristas (mínimo 50% de la cara).'
       : 'Modo Línea libre activo: cámara bloqueada, traza sobre las caras.'
   );
 }
@@ -400,7 +421,7 @@ export function runEditSubdivide() {
   const cuts = Math.max(1, Math.min(4, parseInt(dom.editSubdivideCuts?.value ?? '1', 10) || 1));
   const res = edit.editor.subdivideSelection(cuts);
   if (!res.changed) {
-    setStatus('No se pudo dividir la selección.', true);
+    setStatus(res.error || 'No se pudo dividir la selección.', true);
     return;
   }
   syncEditUI();

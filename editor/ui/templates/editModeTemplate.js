@@ -78,6 +78,15 @@ export const EDIT_MODE_HTML = `
                   </svg>
                   <span class="tool-mini-label">360°</span>
                 </button>
+                <button type="button" class="tool-cube-btn is-sub" data-edit-cut-mode="scissors" title="Tijera: corta entre aristas si el trazo toca al menos la mitad de la cara">
+                  <svg viewBox="0 0 28 28" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="7.5" cy="8.5" r="3" />
+                    <circle cx="7.5" cy="19.5" r="3" />
+                    <path d="M10 10.5 22 20.5" />
+                    <path d="M10 17.5 22 7.5" />
+                  </svg>
+                  <span class="tool-mini-label">Tijera</span>
+                </button>
               </div>
             </div>
 

@@ -185,7 +185,19 @@ export class GizmoBase extends Object3D {
       if (typeof document !== 'undefined' && document.hidden) this._onBlur();
     };
 
+    this._onWheel = (e) => {
+      if (!this.drag || !this.proportional?.enabled) return;
+      if (this.drag.type === 'pivot' || this.drag.type === 'boneTail' || this.drag.ikMatch || this.drag.ikBodyCtx) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      const nextR = Math.max(0.05, Math.min(10, Number((this.proportional.radius * factor).toFixed(2))));
+      this.setProportional({ radius: nextR });
+      this._fire('proportionalChange', { ...this.proportional });
+    };
+
     domElement.addEventListener('pointerdown', this._onDown, { capture: true });
+    domElement.addEventListener('wheel', this._onWheel, { passive: false, capture: true });
     domElement.addEventListener('pointermove', this._onMove);
     domElement.addEventListener('pointerup', this._onUp);
     domElement.addEventListener('pointercancel', this._onUp);
@@ -678,6 +690,28 @@ export class GizmoBase extends Object3D {
     return this;
   }
 
+  setProportional(partial = {}) {
+    if (!this.proportional) {
+      this.proportional = {
+        enabled: false,
+        radius: 0.75,
+        falloff: 'smooth',
+        connectedOnly: false,
+      };
+    }
+    if (partial.enabled !== undefined) this.proportional.enabled = Boolean(partial.enabled);
+    if (partial.radius !== undefined && Number.isFinite(Number(partial.radius))) {
+      this.proportional.radius = Math.max(0.05, Math.min(10, Number(partial.radius)));
+    }
+    if (typeof partial.falloff === 'string' && partial.falloff) {
+      this.proportional.falloff = partial.falloff;
+    }
+    if (partial.connectedOnly !== undefined) {
+      this.proportional.connectedOnly = Boolean(partial.connectedOnly);
+    }
+    return this;
+  }
+
   undo() {
     if (this.history && typeof this.history.undo === 'function') {
       const cmd = this.history.undo();
@@ -726,6 +760,9 @@ export class GizmoBase extends Object3D {
     const d = this.drag;
     if (!d) return;
     this._restore(d.st.map((s) => s.o), d.before);
+    if (Array.isArray(d.propStates) && d.propStates.length) {
+      this._restore(d.propStates.map((s) => s.o), d.propStates.map((s) => s.l));
+    }
     if (d.ikMatch?.chain && d.ikPoleBefore) {
       d.ikMatch.chain.poleLocal = { ...d.ikPoleBefore };
     }
@@ -789,6 +826,7 @@ export class GizmoBase extends Object3D {
     this._rightTap = null;
     const d = this.domElement;
     d.removeEventListener('pointerdown', this._onDown, { capture: true });
+    if (this._onWheel) d.removeEventListener('wheel', this._onWheel, { capture: true });
     d.removeEventListener('pointermove', this._onMove);
     d.removeEventListener('pointerup', this._onUp);
     d.removeEventListener('pointercancel', this._onUp);
@@ -1376,10 +1414,13 @@ export class GizmoBase extends Object3D {
         d.type === 'rotate'
           ? { angle: Number.isFinite(d.accShown) ? d.accShown : (Number.isFinite(d.acc) ? d.acc : 0) }
           : null;
+      const propSt = Array.isArray(d.propStates) ? d.propStates : [];
+      const allSt = propSt.length ? d.st.concat(propSt) : d.st;
+      const allBefore = propSt.length ? d.before.concat(propSt.map((s) => s.l)) : d.before;
       const h = {
-        os: d.st.map((s) => s.o),
-        before: d.before,
-        after: d.st.map((s) => this._local(s.o)),
+        os: allSt.map((s) => s.o),
+        before: allBefore,
+        after: allSt.map((s) => this._local(s.o)),
         ikPolePatch,
         ...(rotDelta ? { rotDelta } : {}),
       };

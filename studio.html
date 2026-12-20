@@ -782,6 +782,14 @@
               </svg>
               <span class="sub-edit-label">Suelo</span>
             </button>
+            <button type="button" id="btn-sub-pose-space" class="sub-edit-btn" title="Cambiar ejes de transformación entre Local y Mundo" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v9l7 4" />
+                <path d="M12 12 5 16" />
+                <circle cx="12" cy="12" r="2" />
+              </svg>
+              <span class="sub-edit-label" id="sub-pose-space-label">Local</span>
+            </button>
             <button type="button" id="btn-sub-pose-align" class="sub-edit-btn has-caret" title="Alinear o restablecer posición, rotación o escala" aria-haspopup="menu" aria-expanded="false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3" />
@@ -850,12 +858,30 @@
               </svg>
               <span class="sub-edit-label">Cortar V-V</span>
             </button>
-            <button type="button" id="btn-sub-edit-loop" class="sub-edit-btn" title="Activar/desactivar corte en bucle 360°">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <ellipse cx="12" cy="12" rx="8.5" ry="4.5" />
-                <path d="M12 3.5v17" stroke-dasharray="2.5 2.5" />
+            <button type="button" id="btn-sub-edit-scissors" class="sub-edit-btn" title="Tijera: dibuja una línea entre aristas para cortar (mínimo la mitad de cada cara)" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="6" cy="6" r="2.6" />
+                <circle cx="6" cy="18" r="2.6" />
+                <path d="M8.1 7.8 20 19.5" />
+                <path d="M8.1 16.2 20 4.5" />
               </svg>
-              <span class="sub-edit-label">Bucle</span>
+              <span class="sub-edit-label">Tijera</span>
+            </button>
+            <button type="button" id="btn-sub-edit-bevel" class="sub-edit-btn" title="Biselar aristas, vértices o bordes de caras seleccionadas">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 14V5h9" />
+                <path d="M4 14 14 4" />
+                <path d="M9 20h11V9" />
+                <path d="M9 20 20 9" stroke-dasharray="2.5 2.5" />
+              </svg>
+              <span class="sub-edit-label">Biselar</span>
+            </button>
+            <button type="button" id="btn-sub-edit-xray" class="sub-edit-btn" title="Alternar Rayos X (Alt+Z) para seleccionar vértices y caras traseras" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="4" width="11" height="11" rx="1.5" />
+                <rect x="9" y="9" width="11" height="11" rx="1.5" fill="currentColor" fill-opacity="0.18" />
+              </svg>
+              <span class="sub-edit-label">Rayos X</span>
             </button>
             <button type="button" id="btn-sub-edit-sel" class="sub-edit-btn has-caret" title="Opciones rápidas de selección" aria-haspopup="menu" aria-expanded="false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -882,7 +908,7 @@
                 <circle cx="7" cy="12" r="2.5" />
                 <circle cx="17" cy="12" r="2.5" fill="currentColor" fill-opacity="0.25" />
               </svg>
-              <span class="sub-edit-label">Simetría</span>
+              <span class="sub-edit-label" id="sub-sculpt-sym-label">Simetría</span>
               <span class="sub-edit-caret" aria-hidden="true">▾</span>
             </button>
             <button type="button" id="btn-sub-sculpt-falloff" class="sub-edit-btn has-caret" title="Forma o caída del pincel" aria-haspopup="menu" aria-expanded="false">
@@ -917,7 +943,7 @@
                 <circle cx="7" cy="12" r="2.5" />
                 <circle cx="17" cy="12" r="2.5" fill="currentColor" fill-opacity="0.25" />
               </svg>
-              <span class="sub-edit-label">Simetría</span>
+              <span class="sub-edit-label" id="sub-paint-sym-label">Simetría</span>
               <span class="sub-edit-caret" aria-hidden="true">▾</span>
             </button>
             <button type="button" id="btn-sub-paint-fill" class="sub-edit-btn" title="Rellenar toda la malla con el color activo">
@@ -955,13 +981,12 @@
 
           <div id="rig-subbar-tools" class="edit-subbar-tools mode-subbar-tools" role="toolbar" aria-label="Herramientas rápidas de esqueleto" hidden>
             <span class="subbar-sep" aria-hidden="true"></span>
-            <button type="button" id="btn-sub-rig-bone" class="sub-edit-btn" title="Agregar hueso al esqueleto">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="6.5" cy="17.5" r="2.5" />
-                <circle cx="17.5" cy="6.5" r="2.5" />
-                <path d="M8.5 15.5 15.5 8.5" />
+            <button type="button" id="btn-sub-rig-xray" class="sub-edit-btn" title="Alternar Rayos X (Alt+Z) para ver huesos dentro de la malla" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="4" width="11" height="11" rx="1.5" />
+                <rect x="9" y="9" width="11" height="11" rx="1.5" fill="currentColor" fill-opacity="0.18" />
               </svg>
-              <span class="sub-edit-label">Hueso</span>
+              <span class="sub-edit-label">Rayos X</span>
             </button>
             <button type="button" id="btn-sub-rig-mirror" class="sub-edit-btn" title="Espejo automático de huesos" aria-pressed="false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -996,23 +1021,39 @@
           </div>
         </div>
         <div class="studio-subbar-right">
-          <div id="snap-circle-bar" class="snap-circle-bar" role="group" aria-label="Imán de escena e influencia">
+          <div id="snap-circle-bar" class="snap-circle-bar" role="group" aria-label="Imán de escena y edición proporcional">
             <button
               type="button"
               id="btn-snap-circle"
               class="snap-circle-btn"
-              title="Imán de escena: 1 toque activa o desactiva · 2 toques abre opciones"
-              aria-label="Imán de escena"
+              title="Imán (Snap): 1 toque activa o desactiva · 2 toques / clic der. abre opciones"
+              aria-label="Imán (Snap)"
               aria-haspopup="dialog"
               aria-expanded="false"
               aria-pressed="false"
               aria-controls="snap-popover"
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" aria-hidden="true">
-                <circle cx="12" cy="12" r="8.5" />
-                <circle cx="12" cy="12" r="3.6" fill="currentColor" fill-opacity="0.22" />
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 5v7a6 6 0 0 0 12 0V5" />
+                <path d="M6 9.5h4M14 9.5h4" />
               </svg>
               <span id="snap-prop-dot" class="snap-prop-dot" aria-hidden="true" hidden></span>
+            </button>
+            <button
+              type="button"
+              id="btn-prop-circle"
+              class="snap-circle-btn"
+              title="Edición proporcional (O): mueve suavemente vértices u objetos cercanos · 1 toque activa · 2 toques abre opciones"
+              aria-label="Edición proporcional"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-pressed="false"
+              aria-controls="prop-popover"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" aria-hidden="true">
+                <circle cx="12" cy="12" r="8.5" />
+                <circle cx="12" cy="12" r="3.4" fill="currentColor" fill-opacity="0.24" />
+              </svg>
             </button>
           </div>
           <span class="subbar-sep subbar-sep-circles" aria-hidden="true"></span>
@@ -1080,6 +1121,7 @@
 
       <div id="annotate-popover" class="annotate-popover" role="dialog" aria-label="Opciones de anotaciones" hidden></div>
       <div id="snap-popover" class="snap-popover" role="dialog" aria-label="Opciones de imán de escena" hidden></div>
+      <div id="prop-popover" class="snap-popover prop-popover" role="dialog" aria-label="Opciones de edición proporcional" hidden></div>
       <div id="mode-subbar-popover" class="mode-subbar-popover" role="menu" aria-label="Opciones de herramienta" hidden></div>
       <div id="shading-popover" class="shading-popover" role="dialog" aria-label="Opciones de sombreado del visor" hidden></div>
 

@@ -2953,6 +2953,7 @@ html.is-layout-editor .viewport-shading-bar,
 .snap-circle-bar {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   flex: 0 0 auto;
 }
 
@@ -3001,10 +3002,12 @@ html.is-layout-editor .viewport-shading-bar,
   box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
 }
 
-.snap-circle-btn.is-prop-only {
+.snap-circle-btn.is-prop-only,
+.snap-circle-btn.is-prop-only.is-active {
   color: #fde68a;
-  background: rgba(245, 158, 11, 0.16);
-  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.72);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35);
 }
 
 .snap-circle-btn.has-open-pop {

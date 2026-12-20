@@ -11,13 +11,18 @@ export function knifeCutImpl(mesh, {
   y0,
   x1,
   y1,
+  minFaceSpanRatio = 0,
 }) {
   if (!mesh.faces.length || !projVerts || !planePointLocal || !planeNormalLocal) {
     return { changed: false, selectedFaces: new Set(), selectedEdges: new Set() };
   }
-  if (Math.hypot(x1 - x0, y1 - y0) < 4) {
+  const segLen = Math.hypot(x1 - x0, y1 - y0);
+  if (segLen < 4) {
     return { changed: false, selectedFaces: new Set(), selectedEdges: new Set() };
   }
+  const segUx = (x1 - x0) / segLen;
+  const segUy = (y1 - y0) / segLen;
+  const minRatio = Math.max(0, Math.min(1, Number(minFaceSpanRatio) || 0));
 
   const topo = mesh.getTopology();
   const { edges, edgeMap } = topo;
@@ -34,7 +39,7 @@ export function knifeCutImpl(mesh, {
 
   const edgeCutVert = new Map(); // edgeKey -> vi
   const edgeCutMap = new Map(); // edgeKey -> { vi, tLo }
-  const faceOperations = new Map(); // fi -> { cutsOnEdges: Map<ei, vi>, interiorPoints: Array<{ vi, uv, t }> }
+  const faceOperations = new Map(); // fi -> { cutVertsOrdered, interiorPoints }
   const createdEdgePairs = [];
 
   const getOrCutEdge = (ei, fallbackU = 0.5, refA = null) => {
@@ -127,6 +132,36 @@ export function knifeCutImpl(mesh, {
     if (!edgeCrossings.length && !startInside && !endInside) continue;
 
     edgeCrossings.sort((a, b) => a.tSeg - b.tSeg);
+
+    // Regla Tijera: solo cortar la cara si el trazo cubre al menos minFaceSpanRatio (p. ej. 50%) de su ancho en esa dirección
+    if (minRatio > 0) {
+      const sampleT = [];
+      for (let i = 0; i < edgeCrossings.length; i++) sampleT.push(edgeCrossings[i].tSeg);
+      if (startInside) sampleT.push(0);
+      if (endInside) sampleT.push(1);
+      if (sampleT.length < 2) continue;
+
+      let minCutT = Infinity;
+      let maxCutT = -Infinity;
+      for (let i = 0; i < sampleT.length; i++) {
+        if (sampleT[i] < minCutT) minCutT = sampleT[i];
+        if (sampleT[i] > maxCutT) maxCutT = sampleT[i];
+      }
+      const cutSpanPx = (maxCutT - minCutT) * segLen;
+
+      let minFaceProj = Infinity;
+      let maxFaceProj = -Infinity;
+      for (let i = 0; i < poly2D.length; i++) {
+        const pr = poly2D[i].x * segUx + poly2D[i].y * segUy;
+        if (pr < minFaceProj) minFaceProj = pr;
+        if (pr > maxFaceProj) maxFaceProj = pr;
+      }
+      const faceSpanPx = maxFaceProj - minFaceProj;
+      if (faceSpanPx <= 1e-4 || cutSpanPx < faceSpanPx * minRatio - 1e-3) {
+        continue;
+      }
+    }
+
     const cutVertsOrdered = [];
     const seenVerts = new Set();
     for (let i = 0; i < edgeCrossings.length; i++) {
@@ -142,7 +177,6 @@ export function knifeCutImpl(mesh, {
     if (startInside && ray0Local) {
       const pt = rayToFacePoint(fi, ray0Local);
       if (pt) {
-        // Evitar duplicar si está casi encima de un vértice de borde cortado
         let nearExisting = -1;
         let minD = 1e-3;
         for (const cv of cutVertsOrdered) {

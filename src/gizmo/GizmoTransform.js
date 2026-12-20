@@ -11,6 +11,7 @@ import {
   solveTwoBoneChain,
   updateChainPoleFromMidWorld,
 } from '../objects/rigging/ikSolver.js';
+import { evalProportionalWeight } from '../modeling/meshEditor/transform.js';
 
 export const SNAP_DEFAULT = { translation: 0.5, rotation: Math.PI / 12, scale: 0.1 };
 export const LABEL = {
@@ -566,6 +567,49 @@ export function beginDrag(gizmo, key, F, ray, x, y, e) {
     }
   }
 
+  // Calcular objetos vecinos para edición proporcional en modo Objeto/Pose
+  let propStates = null;
+  const propCfg = gizmo.proportional;
+  if (
+    propCfg &&
+    propCfg.enabled &&
+    !ikMatch &&
+    !ikBodyCtx &&
+    !ikChestCouple &&
+    m !== 'pivot' &&
+    key !== 'boneTail' &&
+    !gizmo.editPivot
+  ) {
+    const root = gizmo.selectionRoot || gizmo._sceneRoot();
+    if (root && Array.isArray(root.children)) {
+      const selSet = new Set(dragStates.map((s) => s.o));
+      const collected = [];
+      for (let i = 0; i < root.children.length; i++) {
+        const ch = root.children[i];
+        if (!ch || ch.visible === false || isSnapIgnoredNode(ch) || isSnapExcluded(ch, selSet)) continue;
+        if (ch.isLight || ch.isCamera || ch.isBone) continue;
+        // Skip parents that contain a selected descendant (avoids double transform)
+        let containsSel = false;
+        for (const sObj of selSet) {
+          let p = sObj.parent;
+          while (p) {
+            if (p === ch) { containsSel = true; break; }
+            p = p.parent;
+          }
+          if (containsSel) break;
+        }
+        if (containsSel) continue;
+        ch.updateWorldMatrix?.(true, false);
+        const wp = ch.getPivotWorldPosition ? ch.getPivotWorldPosition(V()) : V().setFromMatrixPosition(ch.matrixWorld);
+        const wq = new Quaternion();
+        ch.matrixWorld.decompose(_tmpPos, wq, _tmpScale);
+        const dist = wp.distanceTo(F.P);
+        collected.push({ o: ch, p: wp, q: wq, l: gizmo._local(ch), dist, seed: ch.id ?? i });
+      }
+      if (collected.length) propStates = collected;
+    }
+  }
+
   const d = {
     key,
     axis: axn,
@@ -573,7 +617,9 @@ export function beginDrag(gizmo, key, F, ray, x, y, e) {
     type: m,
     P0: F.P.clone(),
     L: F.L,
+    ax: F.ax,
     st: dragStates,
+    propStates,
     ikMatch,
     ikBodyCtx,
     ikAnchoredLegs,
@@ -800,6 +846,19 @@ export function updateDrag(gizmo, d, ray, x, y) {
             setWorldTransform(s.o, _tmpTarget.copy(s.p).add(del), null);
           }
         }
+        if (d.propStates && gizmo.proportional?.enabled) {
+          const pCfg = gizmo.proportional;
+          for (let i = 0; i < d.propStates.length; i++) {
+            const ps = d.propStates[i];
+            const w = evalProportionalWeight(ps.dist, pCfg.radius, pCfg.falloff, ps.seed);
+            if (w > 1e-4) {
+              setWorldTransform(ps.o, _tmpTarget.copy(ps.p).addScaledVector(del, w), null);
+            } else {
+              ps.o.position.copy(ps.l.p);
+              ps.o.updateMatrixWorld?.(true, true);
+            }
+          }
+        }
       }
     } else {
       for (let i = 0; i < st.length; i++) {
@@ -871,6 +930,24 @@ export function updateDrag(gizmo, d, ray, x, y) {
         setWorldTransform(s.o, worldPos, null);
         applyWorldDeltaQuat(s.o, s.l.q, dq);
       }
+      if (d.propStates && gizmo.proportional?.enabled) {
+        const pCfg = gizmo.proportional;
+        const pq = new Quaternion();
+        for (let i = 0; i < d.propStates.length; i++) {
+          const ps = d.propStates[i];
+          const w = evalProportionalWeight(ps.dist, pCfg.radius, pCfg.falloff, ps.seed);
+          if (w > 1e-4) {
+            pq.setFromAxisAngle(d.A, a * w);
+            const wp = _tmpTarget.copy(ps.p).sub(d.P0).applyQuaternion(pq).add(d.P0);
+            setWorldTransform(ps.o, wp, null);
+            applyWorldDeltaQuat(ps.o, ps.l.q, pq);
+          } else {
+            ps.o.position.copy(ps.l.p);
+            ps.o.quaternion.copy(ps.l.q);
+            ps.o.updateMatrixWorld?.(true, true);
+          }
+        }
+      }
     }
     text = `${((a * 180) / Math.PI).toFixed(1)}°`;
   } else {
@@ -904,6 +981,24 @@ export function updateDrag(gizmo, d, ray, x, y) {
         const raw = sc[k] * f;
         const sign = raw < 0 || (raw === 0 && sc[k] < 0) ? -1 : 1;
         sc[k] = Math.abs(raw) < 1e-4 ? sign * 1e-4 : raw;
+      }
+    }
+    if (d.propStates && gizmo.proportional?.enabled) {
+      const pCfg = gizmo.proportional;
+      for (let i = 0; i < d.propStates.length; i++) {
+        const ps = d.propStates[i];
+        const w = evalProportionalWeight(ps.dist, pCfg.radius, pCfg.falloff, ps.seed);
+        const sc = ps.o.scale.copy(ps.l.s);
+        if (w > 1e-4) {
+          const pf = 1 + (f - 1) * w;
+          for (let ai = 0; ai < axes.length; ai++) {
+            const k = axes[ai];
+            const raw = sc[k] * pf;
+            const sign = raw < 0 || (raw === 0 && sc[k] < 0) ? -1 : 1;
+            sc[k] = Math.abs(raw) < 1e-4 ? sign * 1e-4 : raw;
+          }
+        }
+        ps.o.updateMatrixWorld?.(true, true);
       }
     }
     text = `×${f2(f)}`;

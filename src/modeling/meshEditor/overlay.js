@@ -1,7 +1,68 @@
 import { Vec3 } from '../../math/Vec3.js';
+import { Mat4 } from '../../math/Mat4.js';
 
 const _tmpVec = new Vec3();
 const _tmpPos = new Vec3();
+const _vpMat = new Mat4();
+const _mvpMat = new Mat4();
+
+// Adaptive thresholds for keeping the 2D Edit Mode overlay responsive on high-poly meshes
+const MAX_BG_VERT_DRAW = 6000;
+const MAX_VERT_ARC_DRAW = 6000;
+const MAX_VERT_DOT_SAMPLES = 12000;
+const MAX_FULL_EDGE_DRAW = 24000;
+const MAX_FACE_DOT_DRAW = 10000;
+const MAX_PROP_DOT_DRAW = 1500;
+
+function ensureProjBuffers(editor, count) {
+  let buf = editor._projBuf;
+  if (!buf || buf.cap < count) {
+    const cap = Math.max(count, buf ? buf.cap * 2 : 1024);
+    buf = {
+      cap,
+      x: new Float32Array(cap),
+      y: new Float32Array(cap),
+      w: new Float32Array(cap),
+    };
+    editor._projBuf = buf;
+  }
+  return buf;
+}
+
+function projectBaseVertsFlat(editor, camera, mesh, base, W, H) {
+  mesh.updateWorldMatrix(true, false);
+  _vpMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _mvpMat.multiplyMatrices(_vpMat, mesh.matrixWorld);
+  const m = _mvpMat.elements;
+  const m0 = m[0], m4 = m[4], m8 = m[8], m12 = m[12];
+  const m1 = m[1], m5 = m[5], m9 = m[9], m13 = m[13];
+  const m3 = m[3], m7 = m[7], m11 = m[11], m15 = m[15];
+  const halfW = W * 0.5;
+  const halfH = H * 0.5;
+
+  const verts = base.verts;
+  const V = verts.length;
+  const buf = ensureProjBuffers(editor, V);
+  const bx = buf.x, by = buf.y, bw = buf.w;
+
+  for (let i = 0; i < V; i++) {
+    const v = verts[i];
+    const vx = v.x, vy = v.y, vz = v.z;
+    const cw = m3 * vx + m7 * vy + m11 * vz + m15;
+    bw[i] = cw;
+    if (cw <= 0.01) {
+      bx[i] = 0;
+      by[i] = 0;
+      continue;
+    }
+    const invW = 1 / cw;
+    const cx = m0 * vx + m4 * vy + m8 * vz + m12;
+    const cy = m1 * vx + m5 * vy + m9 * vz + m13;
+    bx[i] = (cx * invW + 1) * halfW;
+    by[i] = (1 - cy * invW) * halfH;
+  }
+  return buf;
+}
 
 export function projectBaseVertsImpl(editor, camera, mesh, base, W, H) {
   mesh.updateWorldMatrix(true, false);
@@ -82,6 +143,29 @@ export function drawCutPreviewImpl(editor, ctx, camera, mesh, cd, W, H) {
     ctx.moveTo(cd.x0, cd.y0);
     ctx.lineTo(cd.x1, cd.y1);
     ctx.stroke();
+  } else if (cd.mode === 'scissors') {
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([7, 4]);
+    ctx.beginPath();
+    ctx.moveTo(cd.x0, cd.y0);
+    ctx.lineTo(cd.x1, cd.y1);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#34d399';
+    ctx.strokeStyle = '#052e16';
+    ctx.lineWidth = 1.2;
+    for (const [px, py] of [[cd.x0, cd.y0], [cd.x1, cd.y1]]) {
+      ctx.beginPath();
+      ctx.moveTo(px, py - 5);
+      ctx.lineTo(px + 5, py);
+      ctx.lineTo(px, py + 5);
+      ctx.lineTo(px - 5, py);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
   } else {
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 2.4;
@@ -103,8 +187,13 @@ export function drawCutPreviewImpl(editor, ctx, camera, mesh, cd, W, H) {
 }
 
 export function drawPassiveCageImpl(editor, ctx, camera, mesh, base, W, H, isSelected, isMulti = false) {
-  const pts = projectBaseVertsImpl(editor, camera, mesh, base, W, H);
+  const buf = projectBaseVertsFlat(editor, camera, mesh, base, W, H);
+  const bx = buf.x, by = buf.y, bw = buf.w;
+  const V = base.verts.length;
   const edges = base.getEdges();
+  const E = edges.length;
+  const edgeStep = E > MAX_FULL_EDGE_DRAW ? Math.ceil(E / MAX_FULL_EDGE_DRAW) : 1;
+  const pad = 8;
 
   ctx.save();
   ctx.lineCap = 'round';
@@ -117,23 +206,28 @@ export function drawPassiveCageImpl(editor, ctx, camera, mesh, base, W, H, isSel
   ctx.lineWidth = isMulti ? 1.85 : isSelected ? 1.55 : 1.1;
   ctx.setLineDash([5, 4]);
   ctx.beginPath();
-  for (let i = 0; i < edges.length; i++) {
-    const pa = pts[edges[i].a];
-    const pb = pts[edges[i].b];
-    if (!pa || !pb || pa.w <= 0.01 || pb.w <= 0.01) continue;
-    ctx.moveTo(pa.x, pa.y);
-    ctx.lineTo(pb.x, pb.y);
+  for (let i = 0; i < E; i += edgeStep) {
+    const e = edges[i];
+    const ia = e.a, ib = e.b;
+    if (bw[ia] <= 0.01 || bw[ib] <= 0.01) continue;
+    const ax = bx[ia], ay = by[ia], ex = bx[ib], ey = by[ib];
+    if ((ax < -pad && ex < -pad) || (ax > W + pad && ex > W + pad) || (ay < -pad && ey < -pad) || (ay > H + pad && ey > H + pad)) continue;
+    if (edgeStep > 1 && Math.abs(ax - ex) + Math.abs(ay - ey) < 0.75) continue;
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ex, ey);
   }
   ctx.stroke();
 
-  if (isSelected) {
+  if (isSelected && V <= MAX_BG_VERT_DRAW) {
     ctx.setLineDash([]);
     ctx.fillStyle = isMulti ? 'rgba(253, 224, 71, 0.98)' : 'rgba(251, 191, 36, 0.92)';
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
-      if (!p || p.w <= 0.01) continue;
+    const r = isMulti ? 2.9 : 2.5;
+    for (let i = 0; i < V; i++) {
+      if (bw[i] <= 0.01) continue;
+      const px = bx[i], py = by[i];
+      if (px < -pad || px > W + pad || py < -pad || py > H + pad) continue;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, isMulti ? 2.9 : 2.5, 0, Math.PI * 2);
+      ctx.arc(px, py, r, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -141,10 +235,17 @@ export function drawPassiveCageImpl(editor, ctx, camera, mesh, base, W, H, isSel
 }
 
 export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
-  const pts = projectBaseVertsImpl(editor, camera, mesh, base, W, H);
+  const buf = projectBaseVertsFlat(editor, camera, mesh, base, W, H);
+  const bx = buf.x, by = buf.y, bw = buf.w;
+  const V = base.verts.length;
+  const F = base.faces.length;
   const edges = base.getEdges();
+  const E = edges.length;
   const hov = editor.hoverElement;
   const multi = editor.multiSelectMode;
+  const selMode = editor.selectionMode;
+  const hasCreases = Boolean(base.creases && base.creases.size > 0);
+  const pad = 10;
 
   const faceFillSel = multi ? 'rgba(250, 204, 21, 0.38)' : 'rgba(249, 115, 22, 0.28)';
   const faceStrokeSel = multi ? '#facc15' : 'rgba(251, 146, 60, 0.92)';
@@ -155,128 +256,194 @@ export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  for (let fi = 0; fi < base.faces.length; fi++) {
-    const isSel = editor.selectionMode === 'face' && editor.selectedFaces.has(fi);
-    const isHov = editor.selectionMode === 'face' && hov && hov.type === 'face' && hov.index === fi;
-    if (!isSel && !isHov) continue;
-
-    const f = base.faces[fi];
-    let valid = true;
-    for (let i = 0; i < f.length; i++) {
-      if (!pts[f[i]] || pts[f[i]].w <= 0.01) { valid = false; break; }
-    }
-    if (!valid) continue;
-
-    ctx.beginPath();
-    for (let i = 0; i < f.length; i++) {
-      const p = pts[f[i]];
-      if (i === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    }
-    ctx.closePath();
-    ctx.fillStyle = isSel ? faceFillSel : 'rgba(56, 189, 248, 0.16)';
-    ctx.fill();
-    if (isSel || isHov) {
+  // 1) Caras seleccionadas y hover (O(seleccionadas), nunca escanea todas las caras)
+  if (selMode === 'face') {
+    const drawFaceOverlay = (fi, isSel) => {
+      const f = base.faces[fi];
+      if (!f || !f.length) return;
+      for (let i = 0; i < f.length; i++) {
+        if (bw[f[i]] <= 0.01) return;
+      }
+      ctx.beginPath();
+      let cx = 0, cy = 0;
+      for (let i = 0; i < f.length; i++) {
+        const vi = f[i];
+        const px = bx[vi], py = by[vi];
+        cx += px;
+        cy += py;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = isSel ? faceFillSel : 'rgba(56, 189, 248, 0.16)';
+      ctx.fill();
       ctx.strokeStyle = isSel ? faceStrokeSel : 'rgba(125, 211, 252, 0.8)';
       ctx.lineWidth = isSel ? 2.0 : 1.3;
       ctx.stroke();
-    }
 
-    if (editor.selectionMode === 'face') {
-      let cx = 0, cy = 0;
-      for (let i = 0; i < f.length; i++) { cx += pts[f[i]].x; cy += pts[f[i]].y; }
-      cx /= f.length; cy /= f.length;
+      cx /= f.length;
+      cy /= f.length;
       ctx.fillStyle = isSel ? dotSel : '#7dd3fc';
       ctx.beginPath();
       ctx.arc(cx, cy, isSel ? 3.8 : 2.6, 0, Math.PI * 2);
       ctx.fill();
+    };
+
+    if (hov && hov.type === 'face' && !editor.selectedFaces.has(hov.index)) {
+      drawFaceOverlay(hov.index, false);
+    }
+    if (editor.selectedFaces.size > 0) {
+      let drawn = 0;
+      for (const fi of editor.selectedFaces) {
+        drawFaceOverlay(fi, true);
+        if (++drawn >= 4000) break;
+      }
     }
   }
 
+  // 2) Aristas de alambre (LOD adaptativo + descarte fuera de pantalla y sub-píxel)
+  const edgeStep = E > MAX_FULL_EDGE_DRAW ? Math.ceil(E / MAX_FULL_EDGE_DRAW) : 1;
+  const isEdgeMode = selMode === 'edge';
+  const hovEdge = isEdgeMode && hov && hov.type === 'edge' ? hov.index : -1;
+  const selEdges = editor.selectedEdges;
+
   ctx.beginPath();
-  ctx.strokeStyle = 'rgba(245, 242, 237, 0.42)';
-  ctx.lineWidth = 1.2;
-  for (let ei = 0; ei < edges.length; ei++) {
+  ctx.strokeStyle = edgeStep > 1 ? 'rgba(245, 242, 237, 0.3)' : 'rgba(245, 242, 237, 0.42)';
+  ctx.lineWidth = edgeStep > 1 ? 0.9 : 1.2;
+  for (let ei = 0; ei < E; ei += edgeStep) {
     const e = edges[ei];
-    if (editor.selectionMode === 'edge' && (editor.selectedEdges.has(ei) || (hov?.type === 'edge' && hov.index === ei))) {
-      continue;
-    }
-    if (base.getEdgeCrease && base.getEdgeCrease(e.a, e.b) > 0.01) continue;
-    const pa = pts[e.a], pb = pts[e.b];
-    if (!pa || !pb || pa.w <= 0.01 || pb.w <= 0.01) continue;
-    ctx.moveTo(pa.x, pa.y);
-    ctx.lineTo(pb.x, pb.y);
+    if (isEdgeMode && (selEdges.has(ei) || ei === hovEdge)) continue;
+    if (hasCreases && base.getEdgeCrease(e.a, e.b) > 0.01) continue;
+    const ia = e.a, ib = e.b;
+    if (bw[ia] <= 0.01 || bw[ib] <= 0.01) continue;
+    const ax = bx[ia], ay = by[ia], ex = bx[ib], ey = by[ib];
+    if ((ax < -pad && ex < -pad) || (ax > W + pad && ex > W + pad) || (ay < -pad && ey < -pad) || (ay > H + pad && ey > H + pad)) continue;
+    if (edgeStep > 1 && Math.abs(ax - ex) + Math.abs(ay - ey) < 0.75) continue;
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ex, ey);
   }
   ctx.stroke();
 
-  if (base.creases && base.creases.size > 0) {
-    for (let ei = 0; ei < edges.length; ei++) {
+  // 3) Aristas con dureza (creases)
+  if (hasCreases) {
+    for (let ei = 0; ei < E; ei++) {
       const e = edges[ei];
       const cr = base.getEdgeCrease(e.a, e.b);
       if (cr <= 0.01) continue;
-      if (editor.selectionMode === 'edge' && editor.selectedEdges.has(ei)) continue;
-      const pa = pts[e.a], pb = pts[e.b];
-      if (!pa || !pb || pa.w <= 0.01 || pb.w <= 0.01) continue;
+      if (isEdgeMode && selEdges.has(ei)) continue;
+      const ia = e.a, ib = e.b;
+      if (bw[ia] <= 0.01 || bw[ib] <= 0.01) continue;
       ctx.beginPath();
       ctx.strokeStyle = `rgba(244, 63, 94, ${0.45 + cr * 0.5})`;
       ctx.lineWidth = 1.5 + cr * 1.4;
-      ctx.moveTo(pa.x, pa.y);
-      ctx.lineTo(pb.x, pb.y);
+      ctx.moveTo(bx[ia], by[ia]);
+      ctx.lineTo(bx[ib], by[ib]);
       ctx.stroke();
     }
   }
 
-  if (editor.selectionMode === 'edge') {
-    for (let ei = 0; ei < edges.length; ei++) {
-      const isSel = editor.selectedEdges.has(ei);
-      const isHov = hov && hov.type === 'edge' && hov.index === ei;
-      if (!isSel && !isHov) continue;
-      const pa = pts[edges[ei].a], pb = pts[edges[ei].b];
-      if (!pa || !pb || pa.w <= 0.01 || pb.w <= 0.01) continue;
+  // 4) Aristas seleccionadas y hover (O(seleccionadas))
+  if (isEdgeMode) {
+    const drawHiEdge = (ei, isSel) => {
+      const e = edges[ei];
+      if (!e) return;
+      const ia = e.a, ib = e.b;
+      if (bw[ia] <= 0.01 || bw[ib] <= 0.01) return;
       ctx.beginPath();
       ctx.strokeStyle = isSel ? edgeSel : '#38bdf8';
       ctx.lineWidth = isSel ? 3.2 : 2.2;
-      ctx.moveTo(pa.x, pa.y);
-      ctx.lineTo(pb.x, pb.y);
+      ctx.moveTo(bx[ia], by[ia]);
+      ctx.lineTo(bx[ib], by[ib]);
+      ctx.stroke();
+    };
+    if (hovEdge >= 0 && !selEdges.has(hovEdge)) drawHiEdge(hovEdge, false);
+    let drawn = 0;
+    for (const ei of selEdges) {
+      drawHiEdge(ei, true);
+      if (++drawn >= 6000) break;
+    }
+  }
+
+  // 5) Vértices (modo vértice usa puntos rápidos en alta densidad y círculos solo para pocos / seleccionados)
+  const isVertMode = selMode === 'vertex';
+  const hovVert = isVertMode && hov && hov.type === 'vertex' ? hov.index : -1;
+  const selVerts = editor.selectedVertices;
+
+  if (!isVertMode) {
+    if (V <= MAX_BG_VERT_DRAW) {
+      ctx.fillStyle = 'rgba(245, 242, 237, 0.45)';
+      for (let vi = 0; vi < V; vi++) {
+        if (bw[vi] <= 0.01) continue;
+        const px = bx[vi], py = by[vi];
+        if (px < -pad || px > W + pad || py < -pad || py > H + pad) continue;
+        ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+      }
+    }
+  } else if (V <= MAX_VERT_ARC_DRAW) {
+    for (let vi = 0; vi < V; vi++) {
+      if (bw[vi] <= 0.01) continue;
+      if (selVerts.has(vi) || vi === hovVert) continue;
+      const px = bx[vi], py = by[vi];
+      if (px < -pad || px > W + pad || py < -pad || py > H + pad) continue;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#1c1917';
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = '#e7e5e4';
       ctx.stroke();
     }
-  }
-
-  const isVertMode = editor.selectionMode === 'vertex';
-  for (let vi = 0; vi < pts.length; vi++) {
-    const p = pts[vi];
-    if (!p || p.w <= 0.01) continue;
-    const isSel = isVertMode && editor.selectedVertices.has(vi);
-    const isHov = isVertMode && hov && hov.type === 'vertex' && hov.index === vi;
-    if (!isVertMode && !isSel && !isHov) {
-      ctx.fillStyle = 'rgba(245, 242, 237, 0.45)';
-      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
-      continue;
+  } else {
+    const vStep = V > MAX_VERT_DOT_SAMPLES ? Math.ceil(V / MAX_VERT_DOT_SAMPLES) : 1;
+    ctx.fillStyle = 'rgba(231, 229, 228, 0.72)';
+    for (let vi = 0; vi < V; vi += vStep) {
+      if (bw[vi] <= 0.01) continue;
+      const px = bx[vi], py = by[vi];
+      if (px < -pad || px > W + pad || py < -pad || py > H + pad) continue;
+      ctx.fillRect(px - 1.1, py - 1.1, 2.2, 2.2);
     }
-
-    const r = isSel ? 5.0 : isHov ? 4.4 : 3.2;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = isSel ? dotSel : isHov ? '#38bdf8' : '#1c1917';
-    ctx.fill();
-    ctx.lineWidth = isSel || isHov ? 1.6 : 1.2;
-    ctx.strokeStyle = isSel ? '#0f172a' : isHov ? '#e0f2fe' : '#e7e5e4';
-    ctx.stroke();
   }
 
-  if (editor.selectionMode === 'face') {
+  if (isVertMode) {
+    const drawHiVert = (vi, isSel) => {
+      if (vi < 0 || vi >= V || bw[vi] <= 0.01) return;
+      const px = bx[vi], py = by[vi];
+      if (px < -pad || px > W + pad || py < -pad || py > H + pad) return;
+      ctx.beginPath();
+      ctx.arc(px, py, isSel ? 5.0 : 4.4, 0, Math.PI * 2);
+      ctx.fillStyle = isSel ? dotSel : '#38bdf8';
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = isSel ? '#0f172a' : '#e0f2fe';
+      ctx.stroke();
+    };
+    if (hovVert >= 0 && !selVerts.has(hovVert)) drawHiVert(hovVert, false);
+    let drawn = 0;
+    for (const vi of selVerts) {
+      drawHiVert(vi, true);
+      if (++drawn >= 4000) break;
+    }
+  }
+
+  // 6) Centros de cara (solo cuando la malla es manejable visualmente)
+  if (selMode === 'face' && F <= MAX_FACE_DOT_DRAW) {
     ctx.fillStyle = 'rgba(245, 242, 237, 0.35)';
-    for (let fi = 0; fi < base.faces.length; fi++) {
+    for (let fi = 0; fi < F; fi++) {
       if (editor.selectedFaces.has(fi)) continue;
       const f = base.faces[fi];
+      if (!f || !f.length) continue;
       let cx = 0, cy = 0, ok = true;
       for (let i = 0; i < f.length; i++) {
-        const p = pts[f[i]];
-        if (!p || p.w <= 0.01) { ok = false; break; }
-        cx += p.x; cy += p.y;
+        const vi = f[i];
+        if (bw[vi] <= 0.01) { ok = false; break; }
+        cx += bx[vi];
+        cy += by[vi];
       }
-      if (!ok || !f.length) continue;
-      ctx.fillRect(cx / f.length - 1.5, cy / f.length - 1.5, 3, 3);
+      if (!ok) continue;
+      const fcx = cx / f.length;
+      const fcy = cy / f.length;
+      if (fcx < -pad || fcx > W + pad || fcy < -pad || fcy > H + pad) continue;
+      ctx.fillRect(fcx - 1.5, fcy - 1.5, 3, 3);
     }
   }
 
@@ -329,19 +496,54 @@ export function drawMeshEditorOverlayImpl(editor, canvas, camera, cageMeshes = [
         ctx.shadowBlur = 0;
         ctx.globalAlpha = 1;
         if (editor.drag && editor.drag.moved) editor._renderer2d.drawDrag(ctx, proxy, editor.drag, p0);
-        // Círculo de radio de edición proporcional al arrastrar
-        if (editor.drag && editor.proportional?.enabled && editor.proportional.radius > 1e-4 && p0 && p0.w > 0.01) {
-          const edgeWorld = _tmpVec.copy(frame.P).addScaledVector(frame.right, editor.proportional.radius);
-          const pEdge = editor._renderer2d.project(camera, edgeWorld, cssW, cssH);
-          if (pEdge && pEdge.w > 0.01) {
-            const radPx = Math.max(8, Math.hypot(pEdge.x - p0.x, pEdge.y - p0.y));
-            ctx.beginPath();
-            ctx.arc(p0.x, p0.y, radPx, 0, Math.PI * 2);
-            ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
-            ctx.lineWidth = 1.4;
-            ctx.setLineDash([5, 4]);
-            ctx.stroke();
-            ctx.setLineDash([]);
+        // Círculo y vista previa de influencia de edición proporcional (estilo Blender)
+        if (editor.proportional?.enabled && editor.proportional.radius > 1e-4 && p0 && p0.w > 0.01) {
+          if (editor.drag?.propVerts?.length) {
+            const pvs = editor.drag.propVerts;
+            const pStep = pvs.length > MAX_PROP_DOT_DRAW ? Math.ceil(pvs.length / MAX_PROP_DOT_DRAW) : 1;
+            const buf = editor._projBuf;
+            for (let i = 0; i < pvs.length; i += pStep) {
+              const pv = pvs[i];
+              let ppx, ppy, ppw;
+              if (buf && pv.vi < buf.cap) {
+                ppx = buf.x[pv.vi];
+                ppy = buf.y[pv.vi];
+                ppw = buf.w[pv.vi];
+              } else {
+                const vNow = editor.baseMesh?.verts?.[pv.vi];
+                if (!vNow) continue;
+                _tmpVec.set(vNow.x, vNow.y, vNow.z).applyMatrix4(editor.mesh.matrixWorld);
+                const pp = editor._renderer2d.project(camera, _tmpVec, cssW, cssH);
+                if (!pp) continue;
+                ppx = pp.x; ppy = pp.y; ppw = pp.w;
+              }
+              if (ppw <= 0.01) continue;
+              const w = Math.max(0, Math.min(1, pv.weight));
+              const rr = 2.0 + w * 3.4;
+              ctx.beginPath();
+              ctx.arc(ppx, ppy, rr, 0, Math.PI * 2);
+              ctx.fillStyle = `rgba(251, ${Math.round(191 - (1 - w) * 70)}, ${Math.round(36 + (1 - w) * 60)}, ${(0.25 + w * 0.65).toFixed(2)})`;
+              ctx.fill();
+            }
+          }
+          if (editor.drag) {
+            const edgeWorld = _tmpVec.copy(frame.P).addScaledVector(frame.right, editor.proportional.radius);
+            const pEdge = editor._renderer2d.project(camera, edgeWorld, cssW, cssH);
+            if (pEdge && pEdge.w > 0.01) {
+              const radPx = Math.max(8, Math.hypot(pEdge.x - p0.x, pEdge.y - p0.y));
+              ctx.beginPath();
+              ctx.arc(p0.x, p0.y, radPx, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.8)';
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([5, 4]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              const label = `R ${editor.proportional.radius.toFixed(2)}${editor.proportional.connectedOnly ? ' · Con.' : ''}`;
+              ctx.font = '600 10px system-ui, sans-serif';
+              ctx.fillStyle = 'rgba(253, 230, 138, 0.95)';
+              ctx.textAlign = 'center';
+              ctx.fillText(label, p0.x, p0.y - radPx - 6);
+            }
           }
         }
         // Indicador magnético concéntrico cuando hay un punto de imán activo

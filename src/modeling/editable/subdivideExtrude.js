@@ -58,6 +58,22 @@ export function subdivideSelectionImpl(mesh, mode, selection, cuts = 1) {
     }
   }
 
+  const MAX_EDIT_SUBDIV_FACES = 120000;
+  const N_EST = nCuts + 1;
+  const factor = N_EST * N_EST;
+  let estimatedFaces = mesh.faces.length - targetFaces.size;
+  for (const fi of targetFaces) {
+    const fLen = mesh.faces[fi]?.length || 4;
+    estimatedFaces += fLen === 4 ? factor : Math.max(fLen, factor);
+  }
+  if (estimatedFaces > MAX_EDIT_SUBDIV_FACES) {
+    return {
+      changed: false,
+      selected: new Set(),
+      error: `La subdivisión superaría el límite seguro de ${MAX_EDIT_SUBDIV_FACES.toLocaleString('es-ES')} caras en Edición. Usa Densidad o Simplificar para bajar carga.`,
+    };
+  }
+
   // Crear los vértices de corte a lo largo de cada arista objetivo (ordenados lo -> hi)
   const edgeSplits = new Map(); // edgeKey -> number[] (vértices internos de corte)
   for (const ei of targetEdges) {

@@ -163,53 +163,82 @@ export class EditableMesh {
   getTopology() {
     if (this._topologyCache) return this._topologyCache;
 
-    const edgeMap = new Map();
+    const V = this.verts.length;
+    const F = this.faces.length;
+    const canPackNum = V < 0x4000000; // 2^26 => lo * 2^26 + hi fits exact IEEE-754 integer
+    const PACK = 0x4000000;
+    const edgeLookup = new Map();
     const edges = [];
-    const vertFaces = Array.from({ length: this.verts.length }, () => []);
-    const vertEdges = Array.from({ length: this.verts.length }, () => []);
-    const faceEdges = new Array(this.faces.length);
+    const vertFaces = Array.from({ length: V }, () => []);
+    const vertEdges = Array.from({ length: V }, () => []);
+    const vertFaceStamp = new Int32Array(V);
+    vertFaceStamp.fill(-1);
+    const faceEdges = new Array(F);
 
-    for (let fi = 0; fi < this.faces.length; fi++) {
+    for (let fi = 0; fi < F; fi++) {
       const f = this.faces[fi];
-      const fe = [];
-      for (let i = 0; i < f.length; i++) {
+      const fLen = f.length;
+      const fe = new Array(fLen);
+      for (let i = 0; i < fLen; i++) {
         const a = f[i];
-        const b = f[(i + 1) % f.length];
-        if (!vertFaces[a].includes(fi)) vertFaces[a].push(fi);
+        const b = f[(i + 1) % fLen];
+        if (vertFaceStamp[a] !== fi) {
+          vertFaceStamp[a] = fi;
+          vertFaces[a].push(fi);
+        }
 
-        const key = edgeKey(a, b);
-        let ei = edgeMap.get(key);
+        const lo = a < b ? a : b;
+        const hi = a < b ? b : a;
+        const lookupKey = canPackNum ? lo * PACK + hi : `${lo}_${hi}`;
+        let ei = edgeLookup.get(lookupKey);
         if (ei === undefined) {
           ei = edges.length;
-          const lo = a < b ? a : b;
-          const hi = a < b ? b : a;
-          edgeMap.set(key, ei);
-          edges.push({ key, a: lo, b: hi, faces: [], loose: false });
+          const strKey = typeof lookupKey === 'string' ? lookupKey : `${lo}_${hi}`;
+          edgeLookup.set(lookupKey, ei);
+          edges.push({ key: strKey, a: lo, b: hi, faces: [fi], loose: false });
           vertEdges[lo].push(ei);
           vertEdges[hi].push(ei);
+        } else {
+          edges[ei].faces.push(fi);
         }
-        edges[ei].faces.push(fi);
-        fe.push(ei);
+        fe[i] = ei;
       }
       faceEdges[fi] = fe;
     }
 
     for (let li = 0; li < this.looseEdges.length; li++) {
       const [a, b] = this.looseEdges[li];
-      if (a === b || a < 0 || b < 0 || a >= this.verts.length || b >= this.verts.length) continue;
-      const key = edgeKey(a, b);
-      if (edgeMap.has(key)) continue;
-      const ei = edges.length;
+      if (a === b || a < 0 || b < 0 || a >= V || b >= V) continue;
       const lo = a < b ? a : b;
       const hi = a < b ? b : a;
-      edgeMap.set(key, ei);
-      edges.push({ key, a: lo, b: hi, faces: [], loose: true });
+      const lookupKey = canPackNum ? lo * PACK + hi : `${lo}_${hi}`;
+      if (edgeLookup.has(lookupKey)) continue;
+      const ei = edges.length;
+      const strKey = typeof lookupKey === 'string' ? lookupKey : `${lo}_${hi}`;
+      edgeLookup.set(lookupKey, ei);
+      edges.push({ key: strKey, a: lo, b: hi, faces: [], loose: true });
       vertEdges[lo].push(ei);
       vertEdges[hi].push(ei);
     }
 
-    this._topologyCache = { edges, edgeMap, vertFaces, vertEdges, faceEdges };
-    return this._topologyCache;
+    let lazyEdgeMap = canPackNum ? null : edgeLookup;
+    const topo = {
+      edges,
+      vertFaces,
+      vertEdges,
+      faceEdges,
+      get edgeMap() {
+        if (!lazyEdgeMap) {
+          lazyEdgeMap = new Map();
+          for (let i = 0; i < edges.length; i++) {
+            lazyEdgeMap.set(edges[i].key, i);
+          }
+        }
+        return lazyEdgeMap;
+      },
+    };
+    this._topologyCache = topo;
+    return topo;
   }
 
   getEdges() {
