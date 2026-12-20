@@ -573,8 +573,9 @@ export class GPUBackend {
     return { texture: sm.texture, matrix: lightVP, size: sm.size };
   }
 
-  beginMainPass(clearRGB, rt, targetRect = null) {
+  beginMainPass(clearRGB, rt, targetRect = null, clearAlpha = 1) {
     this._clearRGB = clearRGB;
+    this._clearAlpha = clearAlpha;
     this._activeRt = rt || null;
     this._activeTargetRect = targetRect || null;
     this._pendingDraws.length = 0;
@@ -897,9 +898,10 @@ export class GPUBackend {
     const isSrgbFormat = typeof colorFormat === 'string' && colorFormat.endsWith('-srgb');
     const clearLin = (isSrgbFormat || !!rt) && r._colorSpace === 'srgb';
     const c = this._clearRGB;
+    const clearA = this._clearAlpha !== undefined ? this._clearAlpha : 1.0;
     const clearValue = clearLin
-      ? { r: s2l(c[0]), g: s2l(c[1]), b: s2l(c[2]), a: 1.0 }
-      : { r: c[0], g: c[1], b: c[2], a: 1.0 };
+      ? { r: s2l(c[0]), g: s2l(c[1]), b: s2l(c[2]), a: clearA }
+      : { r: c[0], g: c[1], b: c[2], a: clearA };
 
     const rect = rt ? this._activeTargetRect : null;
     const loadOp = rect && rect.load ? 'load' : 'clear';

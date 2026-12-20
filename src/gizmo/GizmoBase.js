@@ -800,7 +800,7 @@ export class GizmoBase extends Object3D {
   // ---------- canvas superpuesto ----------
   _makeOverlay() {
     const cv = document.createElement('canvas');
-    Object.assign(cv.style, { position: 'absolute', pointerEvents: 'none', left: '0px', top: '0px' });
+    Object.assign(cv.style, { position: 'absolute', pointerEvents: 'none', left: '0px', top: '0px', zIndex: '2' });
     const p = this.domElement.parentNode;
     if (p) p.insertBefore(cv, this.domElement.nextSibling);
     return cv;

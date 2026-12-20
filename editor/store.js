@@ -55,6 +55,7 @@ export const sceneStore = {
   materials: [],
   importedTextures: [],
   materialCounter: 0,
+  referenceBackground: null,
 };
 
 export const userNodeSet = new WeakSet();

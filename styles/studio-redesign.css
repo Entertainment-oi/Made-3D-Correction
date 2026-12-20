@@ -992,6 +992,10 @@ html body #anim-timeline .anim-video-tools .mini-btn {
   z-index: 57;
 }
 
+.top-popover.bm-popover.bm-submenu-nested {
+  z-index: 58;
+}
+
 .bm-submenu-head {
   display: flex;
   align-items: center;

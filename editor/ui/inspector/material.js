@@ -2,6 +2,7 @@ import { Texture, loadKTX2Loader } from '../../../made3d.module.js';
 import { applyMaterialType } from '../../../src/modules/stylized.js';
 import { dom, setStatus } from '../../dom.js';
 import { viewport, sceneStore } from '../../store.js';
+import { history } from '../../history.js';
 import { recordAutoKeyframeIfNeeded, bindAutoKeyframeControl } from '../../animationController.js';
 import { syncAllRanges, syncRangeVisual } from '../rangeControls.js';
 import { openMediaEditorForNode } from '../../ioActions.js';
@@ -338,6 +339,7 @@ function mutateActiveMaterial(fn, { notifyClone = true } = {}) {
   } else {
     refreshFocusedCircleSwatch(mat);
   }
+  history._hooks.onProjectDirty?.();
   return res;
 }
 
@@ -1249,6 +1251,7 @@ export function bindMaterialInspectorControls({ onSyncSelectedUI } = {}) {
     const target = sceneStore.selected;
     if (!target) return;
     target.setCastShadowRecursive(e.target.checked);
+    history._hooks.onProjectDirty?.();
     recordAutoKeyframeIfNeeded([target], { properties: ['castShadow'] });
   });
 
@@ -1262,6 +1265,7 @@ export function bindMaterialInspectorControls({ onSyncSelectedUI } = {}) {
         if (mat.receiveShadow === false) mat.receiveShadow = true;
       });
     }
+    history._hooks.onProjectDirty?.();
     recordAutoKeyframeIfNeeded([target], { properties: ['receiveShadow'] });
   });
 
@@ -1269,6 +1273,7 @@ export function bindMaterialInspectorControls({ onSyncSelectedUI } = {}) {
     if (!sceneStore.selected) return;
     if (e.target.checked) sceneStore.spinObjects.add(sceneStore.selected);
     else sceneStore.spinObjects.delete(sceneStore.selected);
+    history._hooks.onProjectDirty?.();
   });
 
   dom.matToonSteps?.addEventListener('input', (e) => {

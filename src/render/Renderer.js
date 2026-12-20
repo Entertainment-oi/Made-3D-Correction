@@ -719,13 +719,14 @@ export class Renderer {
     const activeUseSceneLights = isMaterialPreview ? mpUseSceneLights : (isRenderedShading ? rdUseSceneLights : false);
     const activeUseSceneWorld = isMaterialPreview ? mpUseSceneWorld : (isRenderedShading ? rdUseSceneWorld : true);
     const activeHdriPreset = isMaterialPreview
-      ? String(sOpt?.mpHdriPreset || 'studio')
-      : String(sOpt?.rdHdriPreset || 'studio');
+      ? String(sOpt?.mpHdriPreset || 'none')
+      : String(sOpt?.rdHdriPreset || 'none');
+    const hasPreviewHdri = activeHdriPreset !== 'none' && activeHdriPreset !== '';
     const activeHdriRotDeg = isMaterialPreview
       ? (Number(sOpt?.mpHdriRotation) || 0)
       : (isRenderedShading ? (Number(sOpt?.rdHdriRotation) || 0) : 0);
     const activeWorldOpacity = isMaterialPreview
-      ? (sOpt ? Math.max(0, Math.min(1, Number(sOpt.mpWorldOpacity ?? 0))) : 1)
+      ? (sOpt ? Math.max(0, Math.min(1, Number(sOpt.mpWorldOpacity ?? 1))) : 1)
       : (isRenderedShading ? (sOpt ? Math.max(0, Math.min(1, Number(sOpt.rdWorldOpacity ?? 1))) : 1) : 1);
     const activeWorldBlur = isMaterialPreview
       ? (sOpt ? Math.max(0, Math.min(1, Number(sOpt.mpWorldBlur ?? 0.45))) : 0)
@@ -872,12 +873,33 @@ export class Renderer {
       this._nSpot = 0;
       this._shadowLightIndex = -1;
       this._shadowLight = null;
-    } else if (this.neutralLighting && !isMaterialPreview && !isRenderedShading) {
+    } else if (this.neutralLighting && ((!isMaterialPreview && !isRenderedShading) || activeUseSceneLights)) {
       g.uAmbient[0] = g.uAmbient[1] = g.uAmbient[2] = 1;
       g.uDirCount = 0;
       g.uPointCount = 0;
       g.uSpotCount = 0;
       this._nDir = 0;
+      this._nPoint = 0;
+      this._nSpot = 0;
+      this._shadowLightIndex = -1;
+      this._shadowLight = null;
+    } else if (
+      isMaterialPreview &&
+      mpUseSceneLights &&
+      (mpUseSceneWorld ? !scene.environment : !hasPreviewHdri) &&
+      this._nDir === 0 &&
+      this._nPoint === 0 &&
+      this._nSpot === 0
+    ) {
+      g.uDirCount = 2;
+      g.uDirDir[0] = -0.49; g.uDirDir[1] = -0.69; g.uDirDir[2] = -0.53;
+      g.uDirColor[0] = 1.12; g.uDirColor[1] = 1.09; g.uDirColor[2] = 1.04;
+      g.uDirDir[3] = 0.68; g.uDirDir[4] = 0.28; g.uDirDir[5] = -0.68;
+      g.uDirColor[3] = 0.42; g.uDirColor[4] = 0.48; g.uDirColor[5] = 0.58;
+      g.uAmbient[0] = 0.16; g.uAmbient[1] = 0.17; g.uAmbient[2] = 0.19;
+      g.uPointCount = 0;
+      g.uSpotCount = 0;
+      this._nDir = 2;
       this._nPoint = 0;
       this._nSpot = 0;
       this._shadowLightIndex = -1;
@@ -889,21 +911,26 @@ export class Renderer {
     }
 
     const useCustomPreview = activeHdriPreset === 'custom' && Boolean(scene.environment);
-    const previewEnvTex = sOpt && ((isMaterialPreview && !mpUseSceneWorld) || (isRenderedShading && !rdUseSceneWorld))
-      ? (useCustomPreview ? scene.environment : this._getPreviewEnv(activeHdriPreset))
+    const safePreviewPreset = activeHdriPreset === 'custom' && !useCustomPreview ? 'studio' : activeHdriPreset;
+    const previewEnvTex = sOpt && hasPreviewHdri && ((isMaterialPreview && !mpUseSceneWorld) || (isRenderedShading && !rdUseSceneWorld))
+      ? (useCustomPreview ? scene.environment : this._getPreviewEnv(safePreviewPreset))
       : null;
-    const baseSkyOn = scene.backgroundMode === 'sky';
-    const skyOn = (isWireframeShading || isSolidShading)
-      ? (activeBgMode === 'world' && baseSkyOn)
-      : (isMaterialPreview && sOpt)
-        ? (mpUseSceneWorld ? (baseSkyOn && activeWorldOpacity > 0.001) : activeWorldOpacity > 0.001)
-        : (isRenderedShading && sOpt)
-          ? (rdUseSceneWorld ? (baseSkyOn && activeWorldOpacity > 0.001) : activeWorldOpacity > 0.001)
-          : baseSkyOn;
+    const transparentBg = Boolean(isMainFrame && !this._rt && scene.transparentBackground);
+    this._transparentBg = transparentBg;
+    const baseSkyOn = !transparentBg && scene.backgroundMode === 'sky';
+    const skyOn = transparentBg
+      ? false
+      : (isWireframeShading || isSolidShading)
+        ? (activeBgMode === 'world' && baseSkyOn)
+        : (isMaterialPreview && sOpt)
+          ? ((mpUseSceneWorld || !hasPreviewHdri) ? (baseSkyOn && activeWorldOpacity > 0.001) : activeWorldOpacity > 0.001)
+          : (isRenderedShading && sOpt)
+            ? ((rdUseSceneWorld || !hasPreviewHdri) ? (baseSkyOn && activeWorldOpacity > 0.001) : activeWorldOpacity > 0.001)
+            : baseSkyOn;
     const skyEnv = skyOn
-      ? (previewEnvTex || scene.environment || null)
+      ? (previewEnvTex || (activeUseSceneWorld ? scene.environment : null) || null)
       : null;
-    const skyPreset = skyEnv?.userData?.ibl?.preset || scene.environmentPreset || activeHdriPreset || 'none';
+    const skyPreset = skyEnv?.userData?.ibl?.preset || (activeUseSceneWorld ? scene.environmentPreset : 'none') || 'none';
     this._skyOn = skyOn;
     this._skyEnv = skyEnv;
     this._skyPreset = skyPreset;
@@ -1026,8 +1053,8 @@ export class Renderer {
     let envTex = null;
     let studioIntensity = null;
     if ((isMaterialPreview && !mpUseSceneWorld) || (isRenderedShading && !rdUseSceneWorld)) {
-      envTex = previewEnvTex || (useCustomPreview ? scene.environment : this._getPreviewEnv(activeHdriPreset));
-      studioIntensity = useCustomPreview ? (scene.environmentIntensity ?? 1.0) : 1.15;
+      envTex = previewEnvTex;
+      studioIntensity = previewEnvTex ? (useCustomPreview ? (scene.environmentIntensity ?? 1.0) : 1.15) : 0;
     } else if (!isWireframeShading && !isSolidShading && (isMaterialPreview || isRenderedShading || !this.neutralLighting)) {
       envTex = scene.environment || null;
     }
@@ -1065,8 +1092,8 @@ export class Renderer {
 
     const bg = scene.background;
     const c = this.clearColor;
-    let clearRGB = bg ? [bg.r, bg.g, bg.b] : [c[0], c[1], c[2]];
-    if ((isWireframeShading || isSolidShading) && sOpt) {
+    let clearRGB = transparentBg ? [0, 0, 0] : (bg ? [bg.r, bg.g, bg.b] : [c[0], c[1], c[2]]);
+    if (!transparentBg && (isWireframeShading || isSolidShading) && sOpt) {
       if (activeBgMode === 'theme') {
         clearRGB = [0.115, 0.132, 0.168];
       } else if (activeBgMode === 'viewport') {
@@ -1077,7 +1104,7 @@ export class Renderer {
     this._lastCamNear = Number(camera?.near) > 0 ? Number(camera.near) : 0.1;
     this._lastCamFar = Number(camera?.far) > this._lastCamNear ? Number(camera.far) : 100;
 
-    this.backend.beginMainPass(clearRGB, this._rt, opts.targetRect || null);
+    this.backend.beginMainPass(clearRGB, this._rt, opts.targetRect || null, transparentBg ? 0 : 1);
     if (this._skyOn && typeof this.backend.drawSky === 'function') {
       this.backend.drawSky();
     }

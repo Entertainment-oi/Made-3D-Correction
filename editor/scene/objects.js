@@ -1111,10 +1111,20 @@ export function initDefaultScene() {
   lighting.bgMode = 'sky';
   lighting.fogEnabled = true;
   lighting.fogFar = 38;
+  sceneStore.referenceBackground = null;
   if (viewport.scene) {
     viewport.scene.background = new Color('#000000');
     viewport.scene.backgroundMode = 'sky';
+    viewport.scene.transparentBackground = false;
     viewport.scene.fog = new Fog('#000000', 8, 38);
+  }
+  if (typeof document !== 'undefined') {
+    const refBgEl = document.getElementById('viewport-ref-bg');
+    if (refBgEl) {
+      refBgEl.hidden = true;
+      refBgEl.removeAttribute('src');
+    }
+    dom.viewportWrap?.classList.remove('has-ref-bg');
   }
   if (dom.bgMode) dom.bgMode.value = 'sky';
   if (dom.bgColorRow) dom.bgColorRow.hidden = true;

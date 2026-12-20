@@ -1,8 +1,9 @@
 import { getLogicalSafeAreaInsets } from '../../made3d.module.js';
 import { dom, setStatus } from '../dom.js';
-import { viewport, cameraView } from '../store.js';
+import { viewport, cameraView, lighting } from '../store.js';
 import { syncRangeVisual } from './rangeControls.js';
 import { applyEnvironmentPreset, loadEnvironmentFile } from '../scene/environment.js';
+import { setNeutralLightingMode } from '../scene/lighting.js';
 import { markFilePickerOpen, setFileImportBusy } from './pwa.js';
 import { history } from '../history.js';
 import { syncViewportContextMenu } from './viewportMenu.js';
@@ -75,9 +76,9 @@ export const DEFAULT_SHADING_OPTIONS = Object.freeze({
   // Material Preview defaults (Scene Lights & Scene World OFF)
   mpSceneLights: false,
   mpSceneWorld: false,
-  mpHdriPreset: 'studio',
+  mpHdriPreset: 'none',
   mpHdriRotation: 0,
-  mpWorldOpacity: 0,
+  mpWorldOpacity: 1,
   mpWorldBlur: 0.45,
   mpRenderPass: 'combined',
   mpCompositor: 'disabled',
@@ -151,7 +152,7 @@ export function normalizeShadingOptions(raw = {}) {
   const hex = /^#[0-9a-f]{6}$/i.test(String(src.viewportBgHex || ''))
     ? String(src.viewportBgHex)
     : DEFAULT_SHADING_OPTIONS.viewportBgHex;
-  const hdriIds = [...HDRI_PRESETS.map((p) => p.id), 'custom'];
+  const hdriIds = ['none', ...HDRI_PRESETS.map((p) => p.id), 'custom'];
   const mcIds = MATCAP_PRESETS.map((p) => p.id);
   const passIds = RENDER_PASSES.map((p) => p.id);
   return {
@@ -210,12 +211,35 @@ export function saveStoredShadingMode(mode) {
   } catch (_) {}
 }
 
+const MP_CLEAN_SKY_MIGRATED_KEY = 'made3d_mp_clean_sky_v3';
+
 export function readStoredShadingOptions() {
   if (typeof localStorage === 'undefined') return normalizeShadingOptions();
   try {
     const raw = localStorage.getItem(SHADING_OPTIONS_STORAGE_KEY);
     if (!raw) return normalizeShadingOptions();
-    return normalizeShadingOptions(JSON.parse(raw));
+    const parsed = JSON.parse(raw);
+    const migrated = localStorage.getItem(MP_CLEAN_SKY_MIGRATED_KEY) === '1';
+    if (!migrated) {
+      localStorage.setItem(MP_CLEAN_SKY_MIGRATED_KEY, '1');
+      if (parsed && typeof parsed === 'object') {
+        let changed = false;
+        if (Number(parsed.mpWorldOpacity) === 0) {
+          parsed.mpWorldOpacity = 1;
+          changed = true;
+        }
+        if (parsed.mpHdriPreset === 'studio' && !parsed.mpSceneWorld) {
+          parsed.mpHdriPreset = 'none';
+          changed = true;
+        }
+        if (changed) {
+          const next = normalizeShadingOptions(parsed);
+          localStorage.setItem(SHADING_OPTIONS_STORAGE_KEY, JSON.stringify(next));
+          return next;
+        }
+      }
+    }
+    return normalizeShadingOptions(parsed);
   } catch (_) {
     return normalizeShadingOptions();
   }
@@ -816,11 +840,47 @@ export function renderShadingPopover() {
   const customName = scene?.environment?.userData?.customName || scene?.environment?.name || 'HDRI personalizado';
   const usingSceneWorld = Boolean(opts[kWorld]);
   const currentHdriId = usingSceneWorld ? scenePreset : opts[kPreset];
+  const hasHdriOn = usingSceneWorld
+    ? Boolean(scene?.environment)
+    : opts[kPreset] !== 'none';
+
+  lSec.appendChild(
+    makeCheckbox('HDRI / Entorno (IBL)', hasHdriOn, (checked) => {
+      if (checked) {
+        if (lighting.neutralMode) {
+          setNeutralLightingMode(false, { silent: true });
+        }
+        const preset =
+          opts[kPreset] && opts[kPreset] !== 'none' && opts[kPreset] !== 'custom'
+            ? opts[kPreset]
+            : (lighting.lastEnvPreset && lighting.lastEnvPreset !== 'none' ? lighting.lastEnvPreset : 'studio');
+        if (usingSceneWorld) {
+          applyEnvironmentPreset(preset);
+        } else {
+          updateShadingOptions(
+            { [kPreset]: preset, [kOp]: Number(opts[kOp]) > 0.001 ? opts[kOp] : 1 },
+            { rerenderPopover: true }
+          );
+        }
+      } else {
+        if (usingSceneWorld) {
+          applyEnvironmentPreset('none');
+        } else {
+          updateShadingOptions({ [kPreset]: 'none' }, { rerenderPopover: true });
+        }
+      }
+      syncViewportContextMenu();
+      history._hooks.onProjectDirty?.();
+      if (usingSceneWorld) renderShadingPopover();
+      setStatus(checked ? 'HDRI activado.' : 'HDRI desactivado (cielo limpio).');
+    })
+  );
 
   const CUSTOM_ORB_BG = 'conic-gradient(from 40deg, #38bdf8, #a855f7, #f97316, #facc15, #38bdf8)';
+  const CLEAN_SKY_ORB_BG = 'linear-gradient(180deg, #2b6cb0 0%, #63a4e8 60%, #243044 100%)';
   const getHdriMeta = (id) => {
     if (id === 'custom') return { id: 'custom', label: customName.slice(0, 22), bg: CUSTOM_ORB_BG };
-    if (id === 'none') return { id: 'none', label: 'Sin HDRI', bg: 'radial-gradient(circle at 35% 30%, #374151 0%, #111827 100%)' };
+    if (id === 'none') return { id: 'none', label: 'Sin HDRI (cielo limpio)', bg: CLEAN_SKY_ORB_BG };
     return HDRI_PRESETS.find((p) => p.id === id) || HDRI_PRESETS[0];
   };
 
@@ -852,6 +912,25 @@ export function renderShadingPopover() {
 
   if (_hdriPickerOpen) {
     const grid = el('div', 'sh-hdri-grid');
+    const noneBtn = el('button', 'sh-sphere-btn' + (currentHdriId === 'none' ? ' is-active' : ''));
+    noneBtn.type = 'button';
+    const noneOrb = el('span', 'sh-sphere-orb');
+    noneOrb.style.background = CLEAN_SKY_ORB_BG;
+    noneBtn.appendChild(noneOrb);
+    noneBtn.appendChild(el('span', '', 'Sin HDRI'));
+    noneBtn.addEventListener('click', () => {
+      if (usingSceneWorld) {
+        applyEnvironmentPreset('none');
+        syncViewportContextMenu();
+        history._hooks.onProjectDirty?.();
+        renderShadingPopover();
+      } else {
+        updateShadingOptions({ [kPreset]: 'none' }, { rerenderPopover: true });
+      }
+      setStatus('HDRI desactivado (cielo limpio).');
+    });
+    grid.appendChild(noneBtn);
+
     for (const preset of HDRI_PRESETS) {
       const btn = el('button', 'sh-sphere-btn' + (preset.id === currentHdriId ? ' is-active' : ''));
       btn.type = 'button';
@@ -916,16 +995,19 @@ export function renderShadingPopover() {
     });
     actions.appendChild(uploadBtn);
 
-    if (usingSceneWorld || hasCustomEnv) {
+    if (hasHdriOn) {
       const clearBtn = el('button', 'sh-action-btn is-muted', 'Quitar');
       clearBtn.type = 'button';
       clearBtn.addEventListener('click', () => {
-        applyEnvironmentPreset('none');
-        syncViewportContextMenu();
-        history._hooks.onProjectDirty?.();
-        const fallback = currentHdriId === 'custom' ? 'studio' : opts[kPreset];
-        updateShadingOptions({ [kPreset]: fallback }, { rerenderPopover: true });
-        setStatus('HDRI de la escena desactivado.');
+        if (usingSceneWorld) {
+          applyEnvironmentPreset('none');
+          syncViewportContextMenu();
+          history._hooks.onProjectDirty?.();
+          updateShadingOptions({ [kPreset]: 'none' }, { rerenderPopover: true });
+        } else {
+          updateShadingOptions({ [kPreset]: 'none' }, { rerenderPopover: true });
+        }
+        setStatus('HDRI desactivado (cielo limpio).');
       });
       actions.appendChild(clearBtn);
     }
@@ -933,7 +1015,7 @@ export function renderShadingPopover() {
     lSec.appendChild(actions);
   }
 
-  if (usingSceneWorld || currentHdriId === 'custom') {
+  if (hasHdriOn && (usingSceneWorld || currentHdriId === 'custom')) {
     const envInt = Number(scene?.environmentIntensity ?? 1.0);
     lSec.appendChild(
       makeSlider('Intensidad HDRI', envInt, {

@@ -389,7 +389,7 @@ export class GL2Backend {
     }
   }
 
-  beginMainPass(clearRGB, rt, targetRect = null) {
+  beginMainPass(clearRGB, rt, targetRect = null, clearAlpha = 1) {
     const gl = this.gl, r = this.renderer;
     this._lastMat = null;
     this._lastMatProg = null;
@@ -403,7 +403,7 @@ export class GL2Backend {
       lin ? s2l(clearRGB[0]) : clearRGB[0],
       lin ? s2l(clearRGB[1]) : clearRGB[1],
       lin ? s2l(clearRGB[2]) : clearRGB[2],
-      1
+      clearAlpha
     );
     const compParams = r.compositorParams;
     const useLiveComp = !rt && !(this._glCapture && this._glCapture.cap) && Boolean(compParams && compParams.enabled);

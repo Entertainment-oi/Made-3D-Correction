@@ -7,6 +7,12 @@ import {
 import { dom } from '../dom.js';
 import { closeAllPopovers, addSceneItem, loadDemoScene } from './popovers.js';
 import { computePopoverPosition, rectToLogicalRect } from './webControls.js';
+import {
+  pickAndImportReferenceImage,
+  pickAndImportReferenceBackground,
+  clearReferenceBackground,
+  hasReferenceBackground,
+} from '../referenceImage.js';
 
 const $ = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const tap = (selector) => () => document.querySelector(selector)?.click();
@@ -105,6 +111,23 @@ const MENUS = {
         ['Video', () => pickFile('.mp4,.webm,.mov,.m4v,.ogv')],
         ['Audio', () => pickFile('.mp3,.wav,.ogg,.m4a,.aac,.flac,.weba,.opus')],
         ['Paquete .zip u otro', () => $('model-file-input')?.click()],
+      ],
+    ],
+    [
+      'Referencia',
+      [
+        ['Imagen', () => pickAndImportReferenceImage()],
+        [
+          'Fondo',
+          () => {
+            const items = [['Importar', () => pickAndImportReferenceBackground()]];
+            if (hasReferenceBackground()) {
+              items.push(['Quitar', () => clearReferenceBackground()]);
+            }
+            return items;
+          },
+          { submenu: true },
+        ],
       ],
     ],
     [
@@ -221,15 +244,45 @@ export function initBlenderMenus() {
   subBody.append(subStack);
   submenu.append(subHead, subBody);
 
-  host.append(menu, submenu);
+  const nestedSubmenu = Object.assign(document.createElement('section'), {
+    id: 'bm-submenu-nested',
+    className: 'top-popover bm-popover bm-submenu bm-submenu-nested',
+    hidden: true,
+  });
+  nestedSubmenu.setAttribute('role', 'menu');
+  nestedSubmenu.setAttribute('aria-label', 'Submenú');
+
+  const nestedHead = Object.assign(document.createElement('div'), { className: 'bm-submenu-head' });
+  const nestedTitle = Object.assign(document.createElement('span'), { className: 'bm-submenu-title' });
+  nestedHead.append(nestedTitle);
+  const nestedBody = Object.assign(document.createElement('div'), { className: 'popover-body bm-scroll' });
+  const nestedStack = Object.assign(document.createElement('div'), { className: 'menu-stack bm-stack' });
+  nestedBody.append(nestedStack);
+  nestedSubmenu.append(nestedHead, nestedBody);
+
+  host.append(menu, submenu, nestedSubmenu);
 
   let openKey = null;
   let activeSubBtn = null;
+  let activeNestedBtn = null;
   let activeTrigger = null;
   let activeSubItemCount = 0;
+  let activeNestedItemCount = 0;
   let activeSubPanel = false;
 
+  const closeNestedSubmenu = () => {
+    nestedSubmenu.hidden = true;
+    nestedStack.replaceChildren();
+    activeNestedItemCount = 0;
+    if (activeNestedBtn) {
+      activeNestedBtn.classList.remove('is-active');
+      activeNestedBtn.setAttribute('aria-expanded', 'false');
+      activeNestedBtn = null;
+    }
+  };
+
   const closeSubmenu = () => {
+    closeNestedSubmenu();
     submenu.hidden = true;
     submenu.classList.remove('is-grid', 'is-panel');
     subStack.replaceChildren();
@@ -288,19 +341,19 @@ export function initBlenderMenus() {
     menu.style.maxHeight = `${clampedMaxH}px`;
   };
 
-  const positionSubmenu = (parentBtn, itemCount = activeSubItemCount) => {
+  const positionSidePanel = (targetEl, parentPanelEl, parentBtn, itemCount, { allowGrid = false, isPanel = false } = {}) => {
     const { vp, insets, isRot90, innerWidth } = getViewportPlacementContext();
     const menuInsets = getMenuInsets(insets);
-    const menuRect = rectToLogicalRect(menu.getBoundingClientRect(), { isRot90, innerWidth });
+    const menuRect = rectToLogicalRect(parentPanelEl.getBoundingClientRect(), { isRot90, innerWidth });
     const btnRect = rectToLogicalRect(parentBtn.getBoundingClientRect(), { isRot90, innerWidth });
     const spaceRight = (vp.width || 640) - menuRect.right - (menuInsets.right || 0) - 14;
     const spaceLeft = menuRect.left - (menuInsets.left || 0) - 14;
     const availSideW = Math.max(spaceRight, spaceLeft);
-    const useGrid = !activeSubPanel && itemCount >= 10 && availSideW >= 216;
-    submenu.classList.toggle('is-grid', useGrid);
-    submenu.classList.toggle('is-panel', activeSubPanel);
+    const useGrid = allowGrid && !isPanel && itemCount >= 10 && availSideW >= 216;
+    targetEl.classList.toggle('is-grid', useGrid);
+    targetEl.classList.toggle('is-panel', isPanel);
 
-    const subW = activeSubPanel
+    const subW = isPanel
       ? Math.min(264, Math.max(200, Math.round((vp.width || 360) * 0.6)))
       : useGrid
         ? Math.min(286, Math.max(216, Math.floor(availSideW)))
@@ -328,10 +381,18 @@ export function initBlenderMenus() {
       preferSide: 'horizontal',
     });
     const clampedMaxH = Math.max(96, Math.min(pos.maxHeight, (vp.height || 640) - pos.top - (menuInsets.bottom || 0) - 8));
-    submenu.style.left = `${pos.left}px`;
-    submenu.style.top = `${pos.top}px`;
-    submenu.style.width = `${pos.width}px`;
-    submenu.style.maxHeight = `${clampedMaxH}px`;
+    targetEl.style.left = `${pos.left}px`;
+    targetEl.style.top = `${pos.top}px`;
+    targetEl.style.width = `${pos.width}px`;
+    targetEl.style.maxHeight = `${clampedMaxH}px`;
+  };
+
+  const positionSubmenu = (parentBtn, itemCount = activeSubItemCount) => {
+    positionSidePanel(submenu, menu, parentBtn, itemCount, { allowGrid: true, isPanel: activeSubPanel });
+  };
+
+  const positionNestedSubmenu = (parentBtn, itemCount = activeNestedItemCount) => {
+    positionSidePanel(nestedSubmenu, submenu, parentBtn, itemCount, { allowGrid: false, isPanel: false });
   };
 
   const buildLeafButton = ([label, action, opts = null]) => {
@@ -363,12 +424,56 @@ export function initBlenderMenus() {
     return grid;
   };
 
-  const openSubmenuFor = (label, items, parentBtn, opts = null) => {
+  const resolveSubItems = (spec) => (typeof spec === 'function' ? spec() : spec);
+
+  const openNestedSubmenuFor = (label, itemsSpec, parentBtn) => {
+    if (activeNestedBtn === parentBtn && !nestedSubmenu.hidden) {
+      closeNestedSubmenu();
+      return;
+    }
+    closeNestedSubmenu();
+    const items = resolveSubItems(itemsSpec) || [];
+    activeNestedBtn = parentBtn;
+    activeNestedItemCount = items.length;
+    parentBtn.classList.add('is-active');
+    parentBtn.setAttribute('aria-expanded', 'true');
+    nestedTitle.textContent = label;
+    nestedStack.replaceChildren(...items.map((entry) => buildLeafButton(entry)));
+    nestedSubmenu.hidden = false;
+    nestedBody.scrollTop = 0;
+    positionNestedSubmenu(parentBtn, activeNestedItemCount);
+  };
+
+  const buildSubmenuEntry = (entry) => {
+    if (entry === '---') {
+      return Object.assign(document.createElement('div'), { className: 'flyout-divider bm-divider' });
+    }
+    const [label, action, opts] = entry;
+    const isDynamicSub = opts?.submenu === true;
+    if (Array.isArray(action) || isDynamicSub) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'menu-item-btn bm-has-sub';
+      b.setAttribute('role', 'menuitem');
+      b.setAttribute('aria-haspopup', 'true');
+      b.setAttribute('aria-expanded', 'false');
+      const span = document.createElement('span');
+      span.textContent = label;
+      b.append(span);
+      b.insertAdjacentHTML('beforeend', CHEV_SVG);
+      b.onclick = () => openNestedSubmenuFor(label, action, b);
+      return b;
+    }
+    return buildLeafButton([label, action, opts]);
+  };
+
+  const openSubmenuFor = (label, itemsSpec, parentBtn, opts = null) => {
     if (activeSubBtn === parentBtn && !submenu.hidden) {
       closeSubmenu();
       return;
     }
     closeSubmenu();
+    const items = resolveSubItems(itemsSpec) || [];
     activeSubBtn = parentBtn;
     activeSubPanel = opts?.panel === 'mythings';
     activeSubItemCount = activeSubPanel ? 8 : items.length;
@@ -378,7 +483,7 @@ export function initBlenderMenus() {
     if (activeSubPanel) {
       subStack.replaceChildren(buildMyThingsPanel());
     } else {
-      subStack.replaceChildren(...items.map((entry) => buildLeafButton(entry)));
+      subStack.replaceChildren(...items.map((entry) => buildSubmenuEntry(entry)));
     }
     submenu.hidden = false;
     subBody.scrollTop = 0;
@@ -391,7 +496,7 @@ export function initBlenderMenus() {
         return Object.assign(document.createElement('div'), { className: 'flyout-divider bm-divider' });
       }
       const [label, action, opts] = entry;
-      if (!Array.isArray(action)) {
+      if (!Array.isArray(action) && !opts?.submenu) {
         return buildLeafButton([label, action, opts]);
       }
       const b = document.createElement('button');
@@ -438,7 +543,7 @@ export function initBlenderMenus() {
   document.addEventListener(
     'pointerdown',
     (e) => {
-      if (openKey && !e.target.closest?.('#bm-menu, #bm-submenu, #btn-nav-scene, #btn-nav-add')) {
+      if (openKey && !e.target.closest?.('#bm-menu, #bm-submenu, #bm-submenu-nested, #btn-nav-scene, #btn-nav-add')) {
         close({ hideBackdrop: true });
       }
     },
@@ -447,7 +552,9 @@ export function initBlenderMenus() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && openKey) {
-      if (!submenu.hidden) {
+      if (!nestedSubmenu.hidden) {
+        closeNestedSubmenu();
+      } else if (!submenu.hidden) {
         closeSubmenu();
       } else {
         close({ hideBackdrop: true });
@@ -461,6 +568,9 @@ export function initBlenderMenus() {
       positionMainMenu(activeTrigger);
       if (activeSubBtn && !submenu.hidden) {
         positionSubmenu(activeSubBtn);
+      }
+      if (activeNestedBtn && !nestedSubmenu.hidden) {
+        positionNestedSubmenu(activeNestedBtn);
       }
     };
     window.addEventListener('resize', repositionIfOpen);

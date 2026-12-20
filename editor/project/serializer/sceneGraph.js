@@ -420,6 +420,16 @@ export function serializeStudioScene({
       fogFar: lighting.fogFar ?? 38,
       gridVisible: sceneStore.grid ? sceneStore.grid.visible !== false : true,
       floorVisible: sceneStore.floor ? sceneStore.floor.visible !== false : true,
+      referenceBackground: sceneStore.referenceBackground?.dataUrl
+        ? {
+            dataUrl: sceneStore.referenceBackground.dataUrl,
+            name: sceneStore.referenceBackground.name || 'Fondo de referencia',
+            prevFloorVisible:
+              sceneStore.referenceBackground.prevFloorVisible !== undefined
+                ? sceneStore.referenceBackground.prevFloorVisible
+                : null,
+          }
+        : null,
       neutralMode: Boolean(lighting.neutralMode),
       shadowsEnabled: Boolean(lighting.shadowsEnabled),
       orbitLight: Boolean(lighting.orbitLight),
@@ -1004,6 +1014,45 @@ export async function restoreProjectSceneData(sceneData, {
   if (sceneStore.floor) {
     sceneStore.floor.visible = st.floorVisible !== false;
     if (dom?.floorVisible) dom.floorVisible.checked = sceneStore.floor.visible;
+  }
+  if (st.referenceBackground?.dataUrl) {
+    sceneStore.referenceBackground = {
+      dataUrl: st.referenceBackground.dataUrl,
+      name: String(st.referenceBackground.name || 'Fondo de referencia'),
+      prevFloorVisible:
+        st.referenceBackground.prevFloorVisible !== undefined
+          ? st.referenceBackground.prevFloorVisible
+          : null,
+    };
+    viewport.scene.transparentBackground = true;
+    if (typeof document !== 'undefined') {
+      const wrap = dom?.viewportWrap || document.getElementById('viewport-wrap');
+      if (wrap) {
+        wrap.classList.add('has-ref-bg');
+        let refBgEl = document.getElementById('viewport-ref-bg');
+        if (!refBgEl) {
+          refBgEl = document.createElement('img');
+          refBgEl.id = 'viewport-ref-bg';
+          refBgEl.className = 'viewport-ref-bg';
+          refBgEl.alt = '';
+          refBgEl.draggable = false;
+          wrap.prepend(refBgEl);
+        }
+        refBgEl.src = sceneStore.referenceBackground.dataUrl;
+        refBgEl.hidden = false;
+      }
+    }
+  } else {
+    sceneStore.referenceBackground = null;
+    viewport.scene.transparentBackground = false;
+    if (typeof document !== 'undefined') {
+      const refBgEl = document.getElementById('viewport-ref-bg');
+      if (refBgEl) {
+        refBgEl.hidden = true;
+        refBgEl.removeAttribute('src');
+      }
+      (dom?.viewportWrap || document.getElementById('viewport-wrap'))?.classList.remove('has-ref-bg');
+    }
   }
   if (lighting.ambientLight) {
     const ambInt = st.ambientIntensity !== undefined ? st.ambientIntensity : 0;

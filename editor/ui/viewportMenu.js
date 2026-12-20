@@ -12,14 +12,64 @@ import {
 import { closeAllPopovers } from './popovers.js';
 import { isIkSetupActive } from '../rig/ikSetup.js';
 import { history } from '../history.js';
+import {
+  getViewportShadingMode,
+  getViewportShadingOptions,
+  updateShadingOptions,
+} from './shadingBar.js';
 
 const LONG_PRESS_MS = 2500;
 
+function getContextLightingState() {
+  const mode = getViewportShadingMode();
+  const sOpt = getViewportShadingOptions();
+  const lightsActive =
+    mode === 'material'
+      ? Boolean(sOpt?.mpSceneLights)
+      : mode === 'rendered'
+        ? sOpt?.rdSceneLights !== false
+        : true;
+  const worldActive =
+    mode === 'material'
+      ? Boolean(sOpt?.mpSceneWorld)
+      : mode === 'rendered'
+        ? sOpt?.rdSceneWorld !== false
+        : true;
+  return { mode, sOpt, lightsActive, worldActive };
+}
+
+function enableSceneLightsForActiveMode() {
+  const { mode, sOpt } = getContextLightingState();
+  if (mode === 'material' && !sOpt?.mpSceneLights) {
+    updateShadingOptions({ mpSceneLights: true });
+  } else if (mode === 'rendered' && sOpt?.rdSceneLights === false) {
+    updateShadingOptions({ rdSceneLights: true });
+  }
+}
+
+function enableSceneWorldForActiveMode() {
+  const { mode, sOpt } = getContextLightingState();
+  if (mode === 'material') {
+    const patch = {};
+    if (!sOpt?.mpSceneWorld) patch.mpSceneWorld = true;
+    if (!(Number(sOpt?.mpWorldOpacity) > 0.001)) patch.mpWorldOpacity = 1;
+    if (Object.keys(patch).length) updateShadingOptions(patch);
+  } else if (mode === 'rendered') {
+    const patch = {};
+    if (sOpt?.rdSceneWorld === false) patch.rdSceneWorld = true;
+    if (!(Number(sOpt?.rdWorldOpacity) > 0.001)) patch.rdWorldOpacity = 1;
+    if (Object.keys(patch).length) updateShadingOptions(patch);
+  }
+}
+
 export function syncViewportContextMenu() {
-  const neutralOn = Boolean(lighting.neutralMode);
-  const sunOn = !neutralOn && isStageSunActive();
-  const shadowsOn = Boolean(lighting.shadowsEnabled);
-  const envOn = !neutralOn && Boolean(viewport.scene?.environment);
+  const { mode, sOpt, lightsActive, worldActive } = getContextLightingState();
+  const neutralOn = Boolean(lighting.neutralMode) && lightsActive;
+  const sunOn = !lighting.neutralMode && lightsActive && isStageSunActive();
+  const shadowsOn =
+    Boolean(lighting.shadowsEnabled) &&
+    (mode === 'solid' ? Boolean(sOpt?.shadow) : lightsActive);
+  const envOn = !lighting.neutralMode && worldActive && Boolean(viewport.scene?.environment);
   const floorOn = Boolean(sceneStore.floor?.visible);
   const gridOn = Boolean(sceneStore.grid?.visible);
 
@@ -253,14 +303,19 @@ export function bindViewportContextMenu() {
   }, { passive: true });
 
   dom.btnCtxNeutral?.addEventListener('click', () => {
-    setNeutralLightingMode(!lighting.neutralMode);
+    const { lightsActive } = getContextLightingState();
+    const nextNeutral = !(Boolean(lighting.neutralMode) && lightsActive);
+    enableSceneLightsForActiveMode();
+    setNeutralLightingMode(nextNeutral);
     if (dom.dirEnabled) dom.dirEnabled.checked = !lighting.neutralMode && isStageSunActive();
     syncViewportContextMenu();
     history._hooks.onProjectDirty?.();
   });
 
   dom.btnCtxSun?.addEventListener('click', () => {
-    const nextSun = !(!lighting.neutralMode && isStageSunActive());
+    const { lightsActive } = getContextLightingState();
+    const nextSun = !(!lighting.neutralMode && lightsActive && isStageSunActive());
+    enableSceneLightsForActiveMode();
     const active = setStageSunEnabled(nextSun);
     syncViewportContextMenu();
     history._hooks.onProjectDirty?.();
@@ -268,7 +323,15 @@ export function bindViewportContextMenu() {
   });
 
   dom.btnCtxShadows?.addEventListener('click', () => {
-    const nextShadows = !Boolean(lighting.shadowsEnabled);
+    const { mode, sOpt, lightsActive } = getContextLightingState();
+    const currentlyOn =
+      Boolean(lighting.shadowsEnabled) &&
+      (mode === 'solid' ? Boolean(sOpt?.shadow) : lightsActive);
+    const nextShadows = !currentlyOn;
+    if (nextShadows) {
+      if (mode === 'solid') updateShadingOptions({ shadow: true });
+      else enableSceneLightsForActiveMode();
+    }
     setGlobalShadowsEnabled(nextShadows);
     if (dom.dirEnabled) dom.dirEnabled.checked = !lighting.neutralMode && isStageSunActive();
     if (dom.dirShadows) dom.dirShadows.checked = Boolean(lighting.shadowsEnabled && lighting.dirLight?.castShadow);
@@ -285,7 +348,9 @@ export function bindViewportContextMenu() {
   });
 
   dom.btnCtxEnv?.addEventListener('click', () => {
-    const currentlyOn = !lighting.neutralMode && Boolean(viewport.scene?.environment);
+    const { worldActive } = getContextLightingState();
+    const currentlyOn = !lighting.neutralMode && worldActive && Boolean(viewport.scene?.environment);
+    enableSceneWorldForActiveMode();
     if (currentlyOn) {
       applyEnvironmentPreset('none');
       setStatus('Reflejos HDRI/IBL desactivados.');
