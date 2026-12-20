@@ -238,6 +238,11 @@ export const history = new HistoryManager({
     },
 
     onMergeRestored: (cmd, isRedo) => {
+      edit.editor?.resetNumericSession?.();
+      if (edit.active && cmd.mesh && edit.editor.mesh === cmd.mesh) {
+        edit.editor.clearSelection();
+        edit.editor.setMesh(cmd.mesh);
+      }
       if (!isRedo && cmd.prevSelection?.length) {
         const alive = cmd.prevSelection.filter((item) => isInScene(item));
         if (alive.length > 1 && viewport.gizmo) {

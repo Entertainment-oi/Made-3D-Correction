@@ -996,7 +996,299 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
   }
 
   const segs = Math.max(2, Math.min(5, Math.round(2 + 3 * s)));
+  const droppedFaces = new Set();
+  const protectedFaces = new Set(usedFaces);
   let refinedFaces = 0;
+
+  const segIntersectStrict2D = (a, b, c, d) => {
+    const abx = b.x - a.x, aby = b.y - a.y;
+    const cdx = d.x - c.x, cdy = d.y - c.y;
+    const denom = abx * cdy - aby * cdx;
+    if (Math.abs(denom) < 1e-10) return false;
+    const acx = c.x - a.x, acy = c.y - a.y;
+    const t = (acx * cdy - acy * cdx) / denom;
+    const u = (acx * aby - acy * abx) / denom;
+    return t > 1e-5 && t < 1 - 1e-5 && u > 1e-5 && u < 1 - 1e-5;
+  };
+
+  const signedArea2D = (pts) => {
+    let sum = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      sum += p.x * q.y - q.x * p.y;
+    }
+    return sum * 0.5;
+  };
+
+  const tryCleanPlanarHostAnnulus = (allFacesA, innerRingSet, hostNormal, shellA) => {
+    const basis = buildPlaneBasis(hostNormal);
+    if (!basis) return false;
+
+    // Recolectar medias aristas dirigidas de allFacesA y cancelar pares interiores opuestos
+    const halfEdges = new Map();
+    const uvMap = new Map();
+    let origAreaSum = 0;
+    for (const fi of allFacesA) {
+      if (droppedFaces.has(fi)) return false;
+      const f = faces[fi];
+      const fuv = editableMesh.faceUvs[fi] || [];
+      const n = f.length;
+      if (n < 3) return false;
+      origAreaSum += faceAreaVec(f, verts).len * 0.5;
+      for (let i = 0; i < n; i++) {
+        const u = f[i];
+        const v = f[(i + 1) % n];
+        if (!uvMap.has(u) && fuv[i]) uvMap.set(u, fuv[i].slice());
+        const revKey = `${v}->${u}`;
+        if (halfEdges.has(revKey)) {
+          halfEdges.delete(revKey);
+        } else {
+          halfEdges.set(`${u}->${v}`, [u, v, fi, i]);
+        }
+      }
+    }
+
+    // Construir bucles de frontera a partir de las medias aristas restantes
+    const outMap = new Map();
+    const inDeg = new Map();
+    for (const [u, v, fi, idx] of halfEdges.values()) {
+      if (outMap.has(u)) return false;
+      outMap.set(u, [v, fi, idx]);
+      inDeg.set(v, (inDeg.get(v) || 0) + 1);
+    }
+    if (outMap.size < 6) return false;
+    for (const u of outMap.keys()) {
+      if (inDeg.get(u) !== 1) return false;
+    }
+
+    const loops = [];
+    const seenV = new Set();
+    for (const startU of outMap.keys()) {
+      if (seenV.has(startU)) continue;
+      const loop = [];
+      let cur = startU;
+      while (!seenV.has(cur)) {
+        seenV.add(cur);
+        loop.push(cur);
+        const nxt = outMap.get(cur);
+        if (!nxt) return false;
+        cur = nxt[0];
+      }
+      if (cur !== startU || loop.length < 3) return false;
+      loops.push(loop);
+    }
+    if (loops.length !== 2) return false;
+
+    const l0IsInner = loops[0].every((vi) => innerRingSet.has(vi));
+    const l1IsInner = loops[1].every((vi) => innerRingSet.has(vi));
+    if (l0IsInner === l1IsInner) return false;
+    const innerLoop = l0IsInner ? loops[0] : loops[1];
+    const outerLoop = l0IsInner ? loops[1] : loops[0];
+    if (outerLoop.length < 3 || innerLoop.length < 6) return false;
+
+    const origin = verts[outerLoop[0]];
+    const outer2D = outerLoop.map((vi) => projectTo2D(verts[vi], origin, basis));
+    const inner2D = innerLoop.map((vi) => projectTo2D(verts[vi], origin, basis));
+    const outerArea = signedArea2D(outer2D);
+    const innerArea = signedArea2D(inner2D);
+    if (outerArea <= 1e-8 || innerArea >= -1e-8) return false;
+    const expectedArea = outerArea + innerArea;
+    if (Math.abs(expectedArea - origAreaSum) > Math.max(1e-5, origAreaSum * 0.05)) return false;
+
+    // Verificar que el bucle exterior no esté ya limpio (solo 2 puentes) ni sea más pequeño que el interior
+    let cx = 0, cy = 0;
+    for (let i = 0; i < inner2D.length; i++) { cx += inner2D[i].x; cy += inner2D[i].y; }
+    cx /= inner2D.length; cy /= inner2D.length;
+
+    // Ejes candidatos: paralelos a la arista más larga del bucle exterior (evita cortar hacia esquinas)
+    let bestEdgeLenSq = -1;
+    let axis0 = { x: 1, y: 0 };
+    for (let i = 0; i < outer2D.length; i++) {
+      const p = outer2D[i], q = outer2D[(i + 1) % outer2D.length];
+      const dx = q.x - p.x, dy = q.y - p.y;
+      const lSq = dx * dx + dy * dy;
+      if (lSq > bestEdgeLenSq) {
+        bestEdgeLenSq = lSq;
+        const l = Math.sqrt(lSq) || 1;
+        axis0 = { x: dx / l, y: dy / l };
+      }
+    }
+    const axis1 = { x: -axis0.y, y: axis0.x };
+
+    // Buscar cara vecina de cada arista exterior (para dividirla sin T-junctions)
+    const edgeToOtherFace = new Map();
+    for (let fi = 0; fi < faces.length; fi++) {
+      if (allFacesA.has(fi) || droppedFaces.has(fi)) continue;
+      const f = faces[fi];
+      for (let i = 0; i < f.length; i++) {
+        const u = f[i], v = f[(i + 1) % f.length];
+        const k = edgeKey(u, v);
+        let arr = edgeToOtherFace.get(k);
+        if (!arr) { arr = []; edgeToOtherFace.set(k, arr); }
+        arr.push(fi);
+      }
+    }
+
+    const findBestPair = (dir) => {
+      const pickExtreme = (sign) => {
+        let bestIdx = 0, bestDot = -Infinity;
+        for (let i = 0; i < inner2D.length; i++) {
+          const dt = ((inner2D[i].x - cx) * dir.x + (inner2D[i].y - cy) * dir.y) * sign;
+          if (dt > bestDot) { bestDot = dt; bestIdx = i; }
+        }
+        return bestIdx;
+      };
+      const castOuter = (pStart, sign) => {
+        const rx = dir.x * sign, ry = dir.y * sign;
+        let bestHit = null;
+        for (let ei = 0; ei < outer2D.length; ei++) {
+          const a = outer2D[ei], b = outer2D[(ei + 1) % outer2D.length];
+          const ex = b.x - a.x, ey = b.y - a.y;
+          const denom = rx * ey - ry * ex;
+          if (Math.abs(denom) < 1e-9) continue;
+          const qx = a.x - pStart.x, qy = a.y - pStart.y;
+          const t = (qx * ey - qy * ex) / denom;
+          const u = (qx * ry - qy * rx) / denom;
+          // Exigir impacto interior lejos de las esquinas de la cara huésped
+          if (t > 1e-5 && u >= 0.12 && u <= 0.88) {
+            if (!bestHit || t < bestHit.t) {
+              bestHit = { ei, t, u, pt: { x: pStart.x + rx * t, y: pStart.y + ry * t } };
+            }
+          }
+        }
+        return bestHit;
+      };
+
+      const i0 = pickExtreme(1);
+      const i1 = pickExtreme(-1);
+      if (i0 === i1) return null;
+      const h0 = castOuter(inner2D[i0], 1);
+      const h1 = castOuter(inner2D[i1], -1);
+      if (!h0 || !h1 || h0.ei === h1.ei) return null;
+
+      // Verificar que ambos segmentos puente no crucen ninguna arista interior ni exterior
+      for (const [pi, h] of [[inner2D[i0], h0], [inner2D[i1], h1]]) {
+        for (let k = 0; k < inner2D.length; k++) {
+          if (segIntersectStrict2D(pi, h.pt, inner2D[k], inner2D[(k + 1) % inner2D.length])) return null;
+        }
+        for (let k = 0; k < outer2D.length; k++) {
+          if (k === h.ei) continue;
+          if (segIntersectStrict2D(pi, h.pt, outer2D[k], outer2D[(k + 1) % outer2D.length])) return null;
+        }
+      }
+
+      // Verificar que ambas aristas exteriores tengan exactamente 1 cara vecina editable no protegida
+      const e0a = outerLoop[h0.ei], e0b = outerLoop[(h0.ei + 1) % outerLoop.length];
+      const e1a = outerLoop[h1.ei], e1b = outerLoop[(h1.ei + 1) % outerLoop.length];
+      const n0 = edgeToOtherFace.get(edgeKey(e0a, e0b)) || [];
+      const n1 = edgeToOtherFace.get(edgeKey(e1a, e1b)) || [];
+      if (n0.length !== 1 || n1.length !== 1) return null;
+      const nf0 = n0[0], nf1 = n1[0];
+      if (protectedFaces.has(nf0) || protectedFaces.has(nf1)) return null;
+      if (faceOrigins[nf0]?.isFillet || faceOrigins[nf1]?.isFillet) return null;
+
+      return { i0, i1, h0, h1, e0a, e0b, e1a, e1b, nf0, nf1 };
+    };
+
+    const chosen = findBestPair(axis0) || findBestPair(axis1);
+    if (!chosen) return false;
+
+    const { i0, i1, h0, h1, e0a, e0b, e1a, e1b, nf0, nf1 } = chosen;
+
+    // Insertar vértices intermedios en las 2 aristas exteriores y en sus caras vecinas (sin T-junctions)
+    const splitEdge = (oa, ob, uFrac, nf) => {
+      const pa = verts[oa], pb = verts[ob];
+      const mv = {
+        x: pa.x + (pb.x - pa.x) * uFrac,
+        y: pa.y + (pb.y - pa.y) * uFrac,
+        z: pa.z + (pb.z - pa.z) * uFrac,
+      };
+      const mIdx = verts.length;
+      verts.push(mv);
+
+      const uva = uvMap.get(oa) || [0, 0];
+      const uvb = uvMap.get(ob) || [0, 0];
+      const mUv = [uva[0] + (uvb[0] - uva[0]) * uFrac, uva[1] + (uvb[1] - uva[1]) * uFrac];
+      uvMap.set(mIdx, mUv);
+
+      // Insertar mIdx en la cara vecina nf (recorriendo arista opuesta ob -> oa)
+      const fNbr = faces[nf];
+      const uvNbr = editableMesh.faceUvs[nf];
+      for (let k = 0; k < fNbr.length; k++) {
+        if (fNbr[k] === ob && fNbr[(k + 1) % fNbr.length] === oa) {
+          fNbr.splice(k + 1, 0, mIdx);
+          if (uvNbr && uvNbr.length === fNbr.length - 1) {
+            const na = uvNbr[k] || [0, 0];
+            const nb = uvNbr[(k + 1) % uvNbr.length] || [0, 0];
+            uvNbr.splice(k + 1, 0, [
+              na[0] + (nb[0] - na[0]) * (1 - uFrac),
+              na[1] + (nb[1] - na[1]) * (1 - uFrac),
+            ]);
+          }
+          break;
+        }
+      }
+      if (faceOrigins[nf]) faceOrigins[nf].wasTouched = true;
+      return mIdx;
+    };
+
+    const m0 = splitEdge(e0a, e0b, h0.u, nf0);
+    const m1 = splitEdge(e1a, e1b, h1.u, nf1);
+
+    // Construir nuevo bucle exterior CCW con m0 y m1 insertados
+    const nextOuter = [];
+    for (let ei = 0; ei < outerLoop.length; ei++) {
+      nextOuter.push(outerLoop[ei]);
+      if (ei === h0.ei) nextOuter.push(m0);
+      if (ei === h1.ei) nextOuter.push(m1);
+    }
+    const om0 = nextOuter.indexOf(m0);
+    const om1 = nextOuter.indexOf(m1);
+    if (om0 < 0 || om1 < 0) return false;
+
+    const buildHalf = (oStart, oEnd, iStart, iEnd) => {
+      const ring = [];
+      let oi = oStart;
+      while (true) {
+        ring.push(nextOuter[oi]);
+        if (oi === oEnd) break;
+        oi = (oi + 1) % nextOuter.length;
+      }
+      let ii = iStart;
+      while (true) {
+        ring.push(innerLoop[ii]);
+        if (ii === iEnd) break;
+        ii = (ii + 1) % innerLoop.length;
+      }
+      return ring;
+    };
+
+    const face1 = buildHalf(om0, om1, i1, i0);
+    const face2 = buildHalf(om1, om0, i0, i1);
+    if (face1.length < 4 || face2.length < 4) return false;
+
+    // Verificar áreas positivas y normales coplanares exactas
+    const n1 = computeFaceUnitNormal(face1, verts);
+    const n2 = computeFaceUnitNormal(face2, verts);
+    if (!n1 || !n2 || dot3(n1, hostNormal) < 0.999 || dot3(n2, hostNormal) < 0.999) return false;
+    const area12 = (faceAreaVec(face1, verts).len + faceAreaVec(face2, verts).len) * 0.5;
+    if (Math.abs(area12 - origAreaSum) > Math.max(1e-5, origAreaSum * 0.05)) return false;
+
+    // Reemplazar todas las caras abanico por las 2 caras limpias sin cortes a las esquinas
+    for (const fi of allFacesA) droppedFaces.add(fi);
+    faces.push(face1, face2);
+    editableMesh.faceUvs.push(
+      face1.map((vi) => (uvMap.get(vi) || [0, 0]).slice()),
+      face2.map((vi) => (uvMap.get(vi) || [0, 0]).slice())
+    );
+    faceOrigins.push(
+      { origFaceId: -1, shell: shellA, wasTouched: true },
+      { origFaceId: -1, shell: shellA, wasTouched: true }
+    );
+    return true;
+  };
+
+  const planarCleanups = [];
 
   for (let pi = 0; pi < planned.length; pi++) {
     const plan = planned[pi];
@@ -1108,6 +1400,10 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
       }
     }
 
+    if (isPlanarHostCase && K >= 6 && sideARes.vertNormals[0]) {
+      planarCleanups.push({ allFacesA, innerRingSet: new Set(rings[0]), hostNormal: sideARes.vertNormals[0], shellA });
+    }
+
     if (editableMesh.creases && editableMesh.creases.size > 0) {
       for (let i = 0; i < K; i++) {
         const a = orientedVerts[i];
@@ -1115,6 +1411,27 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
         editableMesh.creases.delete(edgeKey(a, b));
       }
     }
+  }
+
+  for (let i = 0; i < planarCleanups.length; i++) {
+    const c = planarCleanups[i];
+    tryCleanPlanarHostAnnulus(c.allFacesA, c.innerRingSet, c.hostNormal, c.shellA);
+  }
+
+  // Compactar caras eliminadas por la limpieza de corona plana
+  if (droppedFaces.size > 0) {
+    const nextFaces = [];
+    const nextUvs = [];
+    const nextOrigins = [];
+    for (let fi = 0; fi < faces.length; fi++) {
+      if (droppedFaces.has(fi)) continue;
+      nextFaces.push(faces[fi]);
+      nextUvs.push(editableMesh.faceUvs[fi]);
+      nextOrigins.push(faceOrigins[fi]);
+    }
+    editableMesh.faces = nextFaces;
+    editableMesh.faceUvs = nextUvs;
+    faceOrigins.splice(0, faceOrigins.length, ...nextOrigins);
   }
 
   // Compactar vértices huérfanos del bucle original

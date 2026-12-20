@@ -422,11 +422,6 @@ export function mergeObjectMeshes(
     showCage: prevShowCage,
     alwaysShowCage: prevAlwaysCage,
   });
-  if (!prevLevel) {
-    const geo = merged.toGeometry({ flatShading: !prevShading });
-    if (typeof target.setGeometry === 'function') target.setGeometry(geo);
-    else target.geometry = geo;
-  }
 
   const afterState = snapshotMeshModelingState(target);
   return {
@@ -489,11 +484,6 @@ export function weldObjectMesh(
     showCage: prevMod ? prevMod.showCage !== false : true,
     alwaysShowCage: Boolean(prevMod && prevMod.alwaysShowCage),
   });
-  if (!(nextLevel > 0)) {
-    const geo = em.toGeometry({ flatShading: prevMod ? !prevMod.smoothShading : false });
-    if (typeof target.setGeometry === 'function') target.setGeometry(geo);
-    else target.geometry = geo;
-  }
 
   const afterState = snapshotMeshModelingState(target);
   return {

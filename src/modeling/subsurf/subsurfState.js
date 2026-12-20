@@ -367,7 +367,7 @@ export function snapshotMeshModelingState(mesh) {
   };
 }
 
-export function restoreMeshModelingState(mesh, state) {
+export function restoreMeshModelingState(mesh, state, options = null) {
   if (!mesh || !state || !state.baseMesh) return false;
   const untouched = Boolean(state._untouched);
   mesh._subsurf = {
@@ -380,7 +380,7 @@ export function restoreMeshModelingState(mesh, state) {
     _untouched: untouched,
   };
   mesh._subsurfDirtyFromGeometry = false;
-  if (!untouched || mesh.geometry?._isGeneratedSubsurf) {
+  if (options?.forceSync || !untouched || mesh.geometry?._isGeneratedSubsurf) {
     syncMeshSubsurf(mesh);
   }
   return true;

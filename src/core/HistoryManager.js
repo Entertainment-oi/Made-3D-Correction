@@ -692,7 +692,7 @@ export class HistoryManager extends EventEmitter {
 
     if (cmd.type === 'mergeMeshes') {
       if (cmd.mesh && cmd.beforeState) {
-        this._getHandler('restoreMeshModelingState')?.(cmd.mesh, cmd.beforeState);
+        this._getHandler('restoreMeshModelingState')?.(cmd.mesh, cmd.beforeState, { forceSync: true });
       }
       const removals = cmd.removals || [];
       for (let i = removals.length - 1; i >= 0; i--) {
@@ -905,7 +905,7 @@ export class HistoryManager extends EventEmitter {
         this.applyRemoval(rec);
       }
       if (cmd.mesh && cmd.afterState) {
-        this._getHandler('restoreMeshModelingState')?.(cmd.mesh, cmd.afterState);
+        this._getHandler('restoreMeshModelingState')?.(cmd.mesh, cmd.afterState, { forceSync: true });
         this._selectIfPresent(cmd.mesh);
       }
       this._hooks.onMergeRestored?.(cmd, true);
