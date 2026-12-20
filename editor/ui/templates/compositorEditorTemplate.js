@@ -14,6 +14,7 @@ export const COMPOSITOR_EDITOR_HTML = `
             <div class="shader-topbar-group shader-topbar-left">
               <span class="shader-active-label is-static">Compositor</span>
               <button type="button" id="btn-comp-use-nodes" class="shader-btn is-active" title="Activar o desactivar salida del Compositor en el visor">Usar nodos</button>
+              <button type="button" id="btn-comp-viewer" class="shader-btn" title="Alternar vista entre salida Composite y nodo Viewer">Viewer</button>
             </div>
             <div class="shader-topbar-group shader-topbar-actions">
               <button type="button" id="btn-comp-toggle-preview" class="shader-btn is-active" title="Mostrar u ocultar vista previa 3D">3D</button>
@@ -36,6 +37,7 @@ export const COMPOSITOR_EDITOR_HTML = `
               </div>
             </div>
             <div class="shader-topbar-group shader-topbar-actions">
+              <button type="button" id="btn-comp-keyframe" class="shader-btn" title="Guardar o quitar keyframe del nodo seleccionado en el tiempo actual de la línea de tiempo">◆ Key</button>
               <span id="comp-status-badge" class="shader-status-pill">0n</span>
               <button type="button" id="btn-comp-reset" class="shader-btn" title="Restablecer al grafo cinematográfico base">Base</button>
             </div>
@@ -59,6 +61,10 @@ export const COMPOSITOR_EDITOR_HTML = `
               <div class="sn-popover-head" data-drag-popover="comp-templates" title="Arrastra para mover este panel">
                 <span class="sn-popover-drag-title">Plantillas de Compositor</span>
                 <button type="button" class="sn-popover-close" aria-label="Cerrar panel">×</button>
+              </div>
+              <div class="comp-preset-save-row">
+                <input type="text" id="comp-preset-name-input" class="sn-picker-search" placeholder="Nombre de tu preset..." maxlength="36" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+                <button type="button" id="btn-comp-save-preset" class="shader-btn is-primary" title="Guardar look actual como preset personal">Guardar</button>
               </div>
               <div id="comp-templates-list" class="sn-picker-scroll"></div>
             </div>

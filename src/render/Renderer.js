@@ -1074,6 +1074,8 @@ export class Renderer {
       }
     }
     this._activeSkyBgRgb = clearRGB;
+    this._lastCamNear = Number(camera?.near) > 0 ? Number(camera.near) : 0.1;
+    this._lastCamFar = Number(camera?.far) > this._lastCamNear ? Number(camera.far) : 100;
 
     this.backend.beginMainPass(clearRGB, this._rt, opts.targetRect || null);
     if (this._skyOn && typeof this.backend.drawSky === 'function') {

@@ -2,6 +2,7 @@ import { getLodIndex } from '../interactionLod.js';
 import { Program, setUniform } from './GL2Program.js';
 import { LOC, GL2Resources } from './GL2Resources.js';
 import { GL2Outline } from './GL2Outline.js';
+import { GL2CompositorPass } from './CompositorPass.js';
 import { buildSource } from '../../shaders/GLSL/prelude.js';
 import { SHADOW_VERT, SHADOW_FRAG, SKY_VERT, SKY_FRAG } from '../../shaders/GLSL/builtin.js';
 import { resolveEffectiveSide } from '../rendererHelpers.js';
@@ -81,6 +82,8 @@ export class GL2Backend {
     this.gl = gl;
     this.res = new GL2Resources(this);
     this.outline = new GL2Outline();
+    this.compositor = new GL2CompositorPass();
+    this._compActiveInPass = false;
     this.supportsNativeSsaa = true;
     this._antialias = aa;
     this._programs = new Map();
@@ -402,6 +405,9 @@ export class GL2Backend {
       lin ? s2l(clearRGB[2]) : clearRGB[2],
       1
     );
+    const compParams = r.compositorParams;
+    const useLiveComp = !rt && !(this._glCapture && this._glCapture.cap) && Boolean(compParams && compParams.enabled);
+    this._compActiveInPass = useLiveComp;
     if (rt) {
       const t = this.res.getTarget(rt);
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
@@ -421,6 +427,12 @@ export class GL2Backend {
       const cap = this._glCapture.cap;
       gl.bindFramebuffer(gl.FRAMEBUFFER, cap.renderFbo);
       gl.viewport(0, 0, cap.w, cap.h);
+    } else if (useLiveComp) {
+      const dw = gl.drawingBufferWidth || r.domElement.width || 1;
+      const dh = gl.drawingBufferHeight || r.domElement.height || 1;
+      const fbo = this.compositor.ensureSceneTarget(gl, dw, dh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, dw, dh);
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, gl.drawingBufferWidth || r.domElement.width, gl.drawingBufferHeight || r.domElement.height);
@@ -502,9 +514,26 @@ export class GL2Backend {
     this._lastMat = null;
     this._lastMatProg = null;
     const gc = this._glCapture;
+    const r = this.renderer;
+    if (this._compActiveInPass && !this._activeRt && (!gc || !gc.cap)) {
+      this._compActiveInPass = false;
+      const dw = gl.drawingBufferWidth || r.domElement.width || 1;
+      const dh = gl.drawingBufferHeight || r.domElement.height || 1;
+      this.compositor.apply(this, {
+        dstFbo: null,
+        w: dw,
+        h: dh,
+        params: r.compositorParams,
+        isSrgb: r._colorSpace === 'srgb',
+        near: r._lastCamNear || 0.1,
+        far: r._lastCamFar || 100,
+        time: r._globals?.uTime || 0,
+      });
+      return;
+    }
     if (this._activeRt || !gc || !gc.cap) return;
 
-    const cap = gc.cap, r = this.renderer;
+    const cap = gc.cap;
     const w = cap.w, h = cap.h;
     const isSrgb = r._colorSpace === 'srgb';
     gc.blittedToDefault = false;
@@ -557,6 +586,23 @@ export class GL2Backend {
           if (rp.byName.uAccum) gl.uniform1i(rp.byName.uAccum.loc, 0);
           if (rp.byName.uIsSrgb) gl.uniform1f(rp.byName.uIsSrgb.loc, isSrgb ? 1.0 : 0.0);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
+          const compParams = r.compositorParams;
+          if (compParams && compParams.enabled && cap.resolveTex && this.compositor) {
+            this.compositor.apply(this, {
+              colorTex: cap.resolveTex,
+              depthTex: null,
+              srcColorFbo: cap.resolveFbo,
+              srcDepthFbo: null,
+              dstFbo: cap.resolveFbo,
+              w,
+              h,
+              params: compParams,
+              isSrgb,
+              near: r._lastCamNear || 0.1,
+              far: r._lastCamFar || 100,
+              time: r._globals?.uTime || 0,
+            });
+          }
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.disable(gl.BLEND);
@@ -591,6 +637,31 @@ export class GL2Backend {
           }
         }
       }
+      return;
+    }
+
+    const compParams = r.compositorParams;
+    if (compParams && compParams.enabled && cap.resolveTex && this.compositor) {
+      const dst = (!gc.forceResolveRead && gl.drawingBufferWidth === w && gl.drawingBufferHeight === h) ? null : cap.resolveFbo;
+      this.compositor.apply(this, {
+        colorTex: cap.resolveTex,
+        depthTex: null,
+        srcColorFbo: cap.resolveFbo,
+        srcDepthFbo: cap.renderFbo || null,
+        dstFbo: dst,
+        w,
+        h,
+        params: compParams,
+        isSrgb,
+        near: r._lastCamNear || 0.1,
+        far: r._lastCamFar || 100,
+        time: r._globals?.uTime || 0,
+      });
+      if (dst === null) {
+        gc.blittedToDefault = true;
+        return;
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       return;
     }
 
@@ -1099,6 +1170,7 @@ export class GL2Backend {
     if (this._ssaaResolveProg) { gl.deleteProgram(this._ssaaResolveProg.program); this._ssaaResolveProg = null; }
     if (this._skyVao) { gl.deleteVertexArray(this._skyVao); this._skyVao = null; }
     if (this.outline && typeof this.outline.dispose === 'function') this.outline.dispose(this);
+    if (this.compositor && typeof this.compositor.dispose === 'function') this.compositor.dispose(gl);
     this.res.disposeAll();
     const ext = gl.getExtension('WEBGL_lose_context');
     if (ext) ext.loseContext();

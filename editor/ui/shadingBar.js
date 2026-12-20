@@ -258,14 +258,31 @@ function ensureCompositorOverlay(wrap) {
 
 export function applyCompositorPreview() {
   const wrap = dom.viewportWrap;
-  if (!wrap) return;
   const mode = getViewportShadingMode();
   const opts = getViewportShadingOptions();
   const compMode = mode === 'material' ? opts.mpCompositor : (mode === 'rendered' ? opts.rdCompositor : 'disabled');
   const active = compMode === 'always' || (compMode === 'camera' && Boolean(cameraView?.camViewLocked));
   const evalRes = active ? getEvaluatedCompositor() : null;
   const enabled = Boolean(active && evalRes?.connected);
+
+  const isWebGL2 = viewport.renderer?.backend?.type === 'webgl2';
+  if (viewport.renderer) {
+    viewport.renderer.compositorParams = enabled && evalRes?.gpu ? evalRes.gpu : { enabled: false };
+    viewport._dirtyFrames = Math.max(viewport._dirtyFrames || 0, 3);
+  }
+
+  if (!wrap) return;
   wrap.classList.toggle('has-compositor', enabled);
+  if (wrap.dataset) {
+    wrap.dataset.compBackend = isWebGL2 ? 'webgl2' : 'css';
+  }
+
+  if (isWebGL2) {
+    if (wrap.style) wrap.style.removeProperty('--comp-filter');
+    const existingOv = wrap.querySelector?.('#compositor-overlay-root');
+    if (existingOv) existingOv.hidden = true;
+    return;
+  }
 
   if (wrap.style) {
     if (enabled && evalRes.filter && evalRes.filter !== 'none') {

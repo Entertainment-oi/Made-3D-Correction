@@ -606,6 +606,8 @@ const DOM_IDS = {
   compEditorPanel: 'comp-editor-panel',
   compTopbar: 'comp-topbar',
   btnCompUseNodes: 'btn-comp-use-nodes',
+  btnCompViewer: 'btn-comp-viewer',
+  btnCompKeyframe: 'btn-comp-keyframe',
   btnCompTogglePreview: 'btn-comp-toggle-preview',
   btnCompSwapSides: 'btn-comp-swap-sides',
   btnCompTogglePanel: 'btn-comp-toggle-panel',
@@ -627,6 +629,8 @@ const DOM_IDS = {
   compAddSearch: 'comp-add-search',
   compAddNodeList: 'comp-add-node-list',
   popCompTemplates: 'pop-comp-templates',
+  compPresetNameInput: 'comp-preset-name-input',
+  btnCompSavePreset: 'btn-comp-save-preset',
   compTemplatesList: 'comp-templates-list',
 
   lightObjGroup: 'light-obj-group',

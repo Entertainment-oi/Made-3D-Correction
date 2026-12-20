@@ -8,6 +8,7 @@ import {
 } from './constants.js';
 import { syncAllVideoMediaFrames } from '../media/videoRuntime.js';
 import { syncAllAudioMediaPlayback, stopAllAudioMediaPlayback } from '../media/audioRuntime.js';
+import { syncCompositorAnimationAt } from '../compositorController.js';
 
 export function snapTimelineTime(t) {
   return timeline.snapTime(t);
@@ -189,6 +190,7 @@ export function setTimelineTime(t) {
   });
   syncUserObjectsAfterEval(updatedObjects);
   syncActiveCameraViewAfterEval(updatedObjects);
+  syncCompositorAnimationAt(timeline.currentTime);
   _animHooks.syncTransformInputs?.();
   _animHooks.syncCameraHelperSelection?.();
   _animHooks.syncAnimatedUI?.(updatedObjects);
@@ -288,6 +290,7 @@ export function stepAnimationTimeline(dt) {
   });
   syncUserObjectsAfterEval(stepRes.updatedObjects);
   syncActiveCameraViewAfterEval(stepRes.updatedObjects);
+  syncCompositorAnimationAt(stepRes.currentTime);
   _animHooks.syncTransformInputs?.();
   _animHooks.syncCameraHelperSelection?.();
   _animHooks.syncAnimatedUI?.(stepRes.updatedObjects);
@@ -328,6 +331,7 @@ export function stepCameraTimelinePlayback(dt) {
   const speed = timeline.speed > 0 ? timeline.speed : 1;
   timeline.currentTime += dt * speed;
   evaluateActiveAnimationsAt(timeline.currentTime);
+  syncCompositorAnimationAt(timeline.currentTime);
   if (sceneStore.mixer && sceneStore.animPlaying) {
     sceneStore.mixer.update(dt * speed);
   }

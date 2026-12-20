@@ -1,6 +1,6 @@
 import { clientToLocalPoint } from '../made3d.module.js';
-import { dom, setStatus } from './dom.js';
-import { viewport, compositorEditor } from './store.js';
+import { dom, escapeHtml, setStatus } from './dom.js';
+import { viewport, compositorEditor, cameraView, timeline } from './store.js';
 import { ensureLazyPanel, registerLazyPanelBinder } from './ui/lazyPanels.js';
 import { ShaderNodeCanvas } from './shader/nodeCanvas.js';
 import { ShaderGraphHistory } from './shader/shaderHistory.js';
@@ -14,15 +14,20 @@ import {
   cloneCompositorGraph,
   createDefaultCompositorGraph,
   evaluateCompositorGraph,
+  getCompositorKeyframeCount,
+  removeCompositorKeyframeAt,
+  setCompositorKeyframe,
 } from '../src/compositor/compositorGraph.js';
 import { resizeRenderer } from './viewport.js';
 
 export const COMPOSITOR_GRAPH_STORAGE_KEY = 'made3d_compositor_graph_v1';
+export const COMPOSITOR_PRESETS_STORAGE_KEY = 'made3d_compositor_presets_v1';
 const COMP_HISTORY_ID = 'scene_compositor';
 
 let _canvas = null;
 const _compHistory = new ShaderGraphHistory({ maxDepth: 60, cloneFn: cloneCompositorGraph });
 let _graph = null;
+let _useViewer = false;
 let _callbacks = {
   syncPopoverMode: null,
   onCompositorChanged: null,
@@ -62,8 +67,96 @@ export function getCompositorGraph() {
   return _graph;
 }
 
-export function getEvaluatedCompositor() {
-  return evaluateCompositorGraph(getCompositorGraph());
+export function isUsingCompositorViewer() {
+  return _useViewer;
+}
+
+export function setUseCompositorViewer(flag) {
+  _useViewer = Boolean(flag);
+  syncViewerButton();
+  updateCompositorStatusUI();
+  notifyCompositorChanged();
+}
+
+export function listUserCompositorPresets() {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(COMPOSITOR_PRESETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((p) => p && p.id && p.name && p.graph && Array.isArray(p.graph.nodes));
+  } catch (_) {
+    return [];
+  }
+}
+
+function writeUserCompositorPresets(list) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(COMPOSITOR_PRESETS_STORAGE_KEY, JSON.stringify(list));
+  } catch (_) {}
+}
+
+export function saveUserCompositorPreset(name) {
+  const cleanName = String(name || '').trim().slice(0, 36);
+  if (!cleanName) return null;
+  const list = listUserCompositorPresets();
+  const preset = {
+    id: `cp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    name: cleanName,
+    savedAt: Date.now(),
+    graph: cloneCompositorGraph(getCompositorGraph()),
+  };
+  list.unshift(preset);
+  writeUserCompositorPresets(list.slice(0, 24));
+  return preset;
+}
+
+export function deleteUserCompositorPreset(id) {
+  const next = listUserCompositorPresets().filter((p) => p.id !== id);
+  writeUserCompositorPresets(next);
+  return next;
+}
+
+export function applyUserCompositorPreset(id) {
+  const preset = listUserCompositorPresets().find((p) => p.id === id);
+  if (!preset) return false;
+  _compHistory.push(COMP_HISTORY_ID, getCompositorGraph(), `Preset ${preset.name}`);
+  _graph = cloneCompositorGraph(preset.graph);
+  saveStoredCompositorGraph(_graph);
+  syncCompositorUI({ fit: true });
+  notifyCompositorChanged();
+  return preset;
+}
+
+export function getEvaluatedCompositor(opts = {}) {
+  const g = getCompositorGraph();
+  const hasKfs = getCompositorKeyframeCount(g) > 0;
+  const time = opts.time !== undefined ? opts.time : (hasKfs ? (Number(timeline?.currentTime) || 0) : null);
+  const useViewer = opts.useViewer !== undefined ? opts.useViewer : _useViewer;
+  return evaluateCompositorGraph(g, { useViewer, time });
+}
+
+export function syncCompositorAnimationAt(time = timeline?.currentTime) {
+  const g = getCompositorGraph();
+  const kfCount = getCompositorKeyframeCount(g);
+  if (kfCount <= 0) return false;
+  const mode = viewport.shadingMode || 'rendered';
+  const opts = viewport.shadingOptions;
+  const compMode = mode === 'material' ? opts?.mpCompositor : (mode === 'rendered' ? opts?.rdCompositor : 'disabled');
+  const active = compMode === 'always' || (compMode === 'camera' && Boolean(cameraView?.camViewLocked));
+  if (viewport.renderer) {
+    if (active) {
+      const evalRes = evaluateCompositorGraph(g, { useViewer: _useViewer, time: Number(time) || 0 });
+      viewport.renderer.compositorParams = evalRes.connected ? evalRes.gpu : { enabled: false };
+      viewport._dirtyFrames = Math.max(viewport._dirtyFrames || 0, 2);
+    } else {
+      viewport.renderer.compositorParams = { enabled: false };
+    }
+  }
+  syncKeyframeButton();
+  return true;
 }
 
 export function notifyCompositorChanged() {
@@ -118,6 +211,77 @@ function syncCompositorUseNodesButton() {
   const on = compMode === 'always' || compMode === 'camera';
   dom.btnCompUseNodes.classList.toggle('is-active', on);
   dom.btnCompUseNodes.textContent = compMode === 'always' ? 'Activo: Siempre' : (compMode === 'camera' ? 'Activo: Cámara' : 'Usar nodos');
+}
+
+function syncViewerButton() {
+  if (!dom.btnCompViewer) return;
+  const g = getCompositorGraph();
+  const hasViewer = Boolean(g.nodes?.some((n) => n.type === 'viewer'));
+  dom.btnCompViewer.classList.toggle('is-active', _useViewer);
+  dom.btnCompViewer.textContent = _useViewer ? (hasViewer ? 'Viendo: Viewer' : 'Viewer (sin nodo)') : 'Viewer';
+}
+
+function nodeHasKeyframeAt(graph, nodeId, time) {
+  if (!graph?.keyframes || !nodeId) return false;
+  const t = Math.max(0, Number(time) || 0);
+  const prefix = `${nodeId}:`;
+  for (const [key, list] of Object.entries(graph.keyframes)) {
+    if (!key.startsWith(prefix) || !Array.isArray(list)) continue;
+    if (list.some((kf) => Math.abs(kf.time - t) < 0.015)) return true;
+  }
+  return false;
+}
+
+function syncKeyframeButton() {
+  if (!dom.btnCompKeyframe) return;
+  const g = getCompositorGraph();
+  const total = getCompositorKeyframeCount(g);
+  const selId = _canvas?.selectedNodeId || null;
+  const t = Number(timeline?.currentTime) || 0;
+  const hasAtNow = selId ? nodeHasKeyframeAt(g, selId, t) : false;
+  dom.btnCompKeyframe.classList.toggle('is-active', hasAtNow);
+  dom.btnCompKeyframe.textContent = total > 0 ? `◆ Key (${total})` : '◆ Key';
+  dom.btnCompKeyframe.title = hasAtNow
+    ? `Quitar keyframe del nodo en ${t.toFixed(2)}s`
+    : `Guardar keyframe del nodo seleccionado en ${t.toFixed(2)}s`;
+}
+
+export function toggleCompositorKeyframe() {
+  const g = getCompositorGraph();
+  const selId = _canvas?.selectedNodeId || null;
+  const node = selId ? g.nodes?.find((n) => n.id === selId) : null;
+  if (!node) {
+    setStatus('Selecciona un nodo (ej. Glare, DOF, Desenfoque) para animar sus valores.');
+    return false;
+  }
+  const def = COMPOSITOR_NODE_DEFS[node.type];
+  const floatInputs = (def?.inputs || []).filter((inp) => inp.type === 'float');
+  if (!floatInputs.length) {
+    setStatus(`El nodo "${def?.title || node.type}" no tiene parámetros numéricos animables.`);
+    return false;
+  }
+  const t = Math.max(0, Number(timeline?.currentTime) || 0);
+  _compHistory.push(COMP_HISTORY_ID, g, 'Keyframe compositor');
+  if (nodeHasKeyframeAt(g, node.id, t)) {
+    const removed = removeCompositorKeyframeAt(g, t, node.id);
+    saveStoredCompositorGraph(g);
+    syncKeyframeButton();
+    syncUndoRedoButtons();
+    notifyCompositorChanged();
+    setStatus(`Se quitaron ${removed} keyframe(s) de ${def.title} en ${t.toFixed(2)}s`);
+    return true;
+  }
+  let added = 0;
+  for (const inp of floatInputs) {
+    const val = node.inputValues?.[inp.id] ?? inp.default;
+    if (setCompositorKeyframe(g, t, node.id, inp.id, val)) added++;
+  }
+  saveStoredCompositorGraph(g);
+  syncKeyframeButton();
+  syncUndoRedoButtons();
+  notifyCompositorChanged();
+  setStatus(`Keyframe guardado (${added} param.) para ${def.title} en ${t.toFixed(2)}s`);
+  return true;
 }
 
 export function syncCompositorSplitLayout() {
@@ -220,6 +384,7 @@ export function ensureCompositorCanvas() {
         dom.btnCompDelNode.disabled = !canDel;
         dom.btnCompDelNode.title = sel?.linkId ? 'Quitar cable seleccionado' : 'Eliminar nodo seleccionado';
       }
+      syncKeyframeButton();
     },
     onViewChange({ zoom }) {
       if (dom.btnCompFit && Number.isFinite(zoom)) {
@@ -236,6 +401,8 @@ export function ensureCompositorCanvas() {
 
 export function syncCompositorUI({ fit = false } = {}) {
   syncCompositorUseNodesButton();
+  syncViewerButton();
+  syncKeyframeButton();
   syncUndoRedoButtons();
   if (compositorEditor.active && dom.compositorNodeStage) {
     const canvas = ensureCompositorCanvas();
@@ -350,11 +517,59 @@ function buildAddNodeMenu(filterText = '') {
 function buildTemplatesMenu() {
   if (!dom.compTemplatesList) return;
   dom.compTemplatesList.innerHTML = '';
+
+  const userPresets = listUserCompositorPresets();
+  if (userPresets.length) {
+    const uHead = document.createElement('div');
+    uHead.className = 'comp-preset-section-label';
+    uHead.textContent = 'Mis presets';
+    dom.compTemplatesList.appendChild(uHead);
+
+    for (const preset of userPresets) {
+      const row = document.createElement('div');
+      row.className = 'comp-user-preset-row';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sn-tpl-item';
+      const nCount = preset.graph?.nodes?.length || 0;
+      const kfCount = getCompositorKeyframeCount(preset.graph);
+      const meta = kfCount > 0 ? `${nCount} nodos · ${kfCount} keyframes` : `${nCount} nodos`;
+      btn.innerHTML = `<strong>${escapeHtml(preset.name)}</strong><small>${meta}</small>`;
+      btn.addEventListener('click', () => {
+        applyUserCompositorPreset(preset.id);
+        closeCompositorPopovers();
+        setStatus(`Preset "${preset.name}" aplicado`);
+      });
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'comp-user-preset-del';
+      del.title = `Eliminar preset "${preset.name}"`;
+      del.setAttribute('aria-label', `Eliminar preset ${preset.name}`);
+      del.textContent = '×';
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteUserCompositorPreset(preset.id);
+        buildTemplatesMenu();
+        setStatus(`Preset "${preset.name}" eliminado`);
+      });
+
+      row.appendChild(btn);
+      row.appendChild(del);
+      dom.compTemplatesList.appendChild(row);
+    }
+
+    const bHead = document.createElement('div');
+    bHead.className = 'comp-preset-section-label';
+    bHead.textContent = 'Preajustes';
+    dom.compTemplatesList.appendChild(bHead);
+  }
+
   for (const tpl of COMPOSITOR_TEMPLATES) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'sn-tpl-item';
-    btn.innerHTML = `<strong>${tpl.name}</strong><small>${tpl.description}</small>`;
+    btn.innerHTML = `<strong>${escapeHtml(tpl.name)}</strong><small>${escapeHtml(tpl.description)}</small>`;
     btn.addEventListener('click', () => {
       _compHistory.push(COMP_HISTORY_ID, getCompositorGraph(), `Plantilla ${tpl.name}`);
       _graph = createDefaultCompositorGraph(tpl.id);
@@ -389,6 +604,20 @@ function bindCompositorDom() {
     syncCompositorUseNodesButton();
   });
 
+  dom.btnCompViewer?.addEventListener('click', () => {
+    setUseCompositorViewer(!_useViewer);
+    const hasViewer = Boolean(getCompositorGraph().nodes?.some((n) => n.type === 'viewer'));
+    if (_useViewer && !hasViewer) {
+      setStatus('Añade un nodo "Viewer (Previa)" desde + Nodo para previsualizar cualquier punto.');
+    } else if (_useViewer) {
+      setStatus('Mostrando salida del nodo Viewer.');
+    } else {
+      setStatus('Mostrando salida final de Composite.');
+    }
+  });
+
+  dom.btnCompKeyframe?.addEventListener('click', () => toggleCompositorKeyframe());
+
   dom.btnCompAddNode?.addEventListener('click', (e) => {
     e.stopPropagation();
     const open = dom.popCompAddNode?.hidden;
@@ -408,8 +637,28 @@ function bindCompositorDom() {
     const open = dom.popCompTemplates?.hidden;
     closeCompositorPopovers();
     if (dom.popCompTemplates && open) {
+      buildTemplatesMenu();
       dom.popCompTemplates.hidden = false;
       dom.btnCompTemplates.classList.add('is-active');
+    }
+  });
+
+  const handleSavePreset = () => {
+    const raw = dom.compPresetNameInput?.value || '';
+    const saved = saveUserCompositorPreset(raw);
+    if (!saved) {
+      setStatus('Escribe un nombre para guardar tu preset.', true);
+      return;
+    }
+    if (dom.compPresetNameInput) dom.compPresetNameInput.value = '';
+    buildTemplatesMenu();
+    setStatus(`Preset "${saved.name}" guardado`);
+  };
+  dom.btnCompSavePreset?.addEventListener('click', handleSavePreset);
+  dom.compPresetNameInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSavePreset();
     }
   });
 

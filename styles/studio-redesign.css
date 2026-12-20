@@ -2356,8 +2356,62 @@ html.is-layout-editor .viewport-shading-bar,
   color: var(--text-dim);
 }
 
-.viewport-wrap.has-compositor #viewport {
+.viewport-wrap.has-compositor:not([data-comp-backend="webgl2"]) #viewport {
   filter: var(--comp-filter, none);
+}
+
+.viewport-wrap[data-comp-backend="webgl2"] #compositor-overlay-root {
+  display: none !important;
+}
+
+.comp-preset-save-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 0 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 6px;
+}
+
+.comp-preset-save-row .sn-picker-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.comp-preset-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim, #94a3b8);
+  padding: 6px 2px 3px;
+}
+
+.comp-user-preset-row {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.comp-user-preset-row .sn-tpl-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.comp-user-preset-del {
+  flex: 0 0 28px;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 8px;
+  background: rgba(127, 29, 29, 0.25);
+  color: #fca5a5;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.comp-user-preset-del:hover {
+  background: rgba(185, 28, 28, 0.45);
 }
 
 .comp-overlay-root {
