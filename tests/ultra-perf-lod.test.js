@@ -377,3 +377,42 @@ test('GL2Backend uses UNSIGNED_SHORT for Uint16 LOD and GL2Resources clamps non-
   const lastPaint = calls.texImage2D[calls.texImage2D.length - 1];
   assert.equal(lastPaint.w, 2048, 'paint texture must preserve native 2048px resolution');
 });
+
+test('canUseQemLod filters unsafe meshes and Renderer.resolveRenderGeometry restores original mesh outside interaction', async () => {
+  const { canUseQemLod } = await import('../src/render/qemLod.js');
+
+  const smallGeo = createDenseGridGeometry(20, 20);
+  const smallMesh = new Mesh(smallGeo, new StandardMaterial());
+  assert.equal(canUseQemLod(smallMesh, { isMobile: true }), false);
+
+  const bigGeo = createDenseGridGeometry(120, 120); // ~28,800 tris
+  const bigMesh = new Mesh(bigGeo, new StandardMaterial());
+  assert.equal(canUseQemLod(bigMesh, { isMobile: true }), true);
+  assert.equal(canUseQemLod(bigMesh, { isMobile: false }), false);
+
+  const skinnedMesh = new Mesh(bigGeo, new StandardMaterial());
+  skinnedMesh.isSkinnedMesh = true;
+  assert.equal(canUseQemLod(skinnedMesh, { isMobile: true }), false);
+
+  const floorMesh = new Mesh(bigGeo, new StandardMaterial());
+  floorMesh.isFloor = true;
+  assert.equal(canUseQemLod(floorMesh, { isMobile: true }), false);
+
+  const morphGeo = createDenseGridGeometry(120, 120);
+  morphGeo.morphAttributes.position.push({ array: new Float32Array(9) });
+  const morphMesh = new Mesh(morphGeo, new StandardMaterial());
+  assert.equal(canUseQemLod(morphMesh, { isMobile: true }), false);
+
+  const r = new Renderer({ _deferBackend: true, canvas: { width: 640, height: 480, getContext: () => null } });
+  assert.equal(r.interactionMeshLod, false);
+  assert.equal(r.qemInteractionLod, true);
+  r.interacting = false;
+  assert.equal(r.resolveRenderGeometry(bigMesh), bigGeo);
+  r.interacting = true;
+  r._skipQemLod = true;
+  assert.equal(r.resolveRenderGeometry(bigMesh), bigGeo);
+  r._skipQemLod = false;
+  r._shadingMode = 'wireframe';
+  assert.equal(r.resolveRenderGeometry(bigMesh), bigGeo);
+});
+

@@ -223,7 +223,8 @@ export class GL2Outline {
         if (p.byName.uOutlineColor) gl.uniform4fv(p.byName.uOutlineColor.loc, col);
       }
 
-      const gg = res.getGeometry(mesh.geometry);
+      const drawGeo = r.resolveRenderGeometry ? r.resolveRenderGeometry(mesh) : mesh.geometry;
+      const gg = res.getGeometry(drawGeo);
       if (morph) res.setMorphUniforms(p, mesh);
       if (skin) res.setSkinUniforms(p, mesh);
       else if (p.uModel !== null) gl.uniformMatrix4fv(p.uModel, false, mesh.matrixWorld.elements);

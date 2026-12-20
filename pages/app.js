@@ -487,6 +487,7 @@ scheduler.register('render', (_dt, ctx) => {
       reuseShadowMap: Boolean(ctx.didCaptureFrame || reuseDuringPaint || canReuseShadow),
       skipAdapt: isInteractiveStroke,
       interacting: isInteracting,
+      skipQemLod: Boolean(edit.active || sculpt.active || paint.active || rig.active),
     });
   }
 });

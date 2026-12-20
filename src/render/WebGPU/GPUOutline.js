@@ -158,7 +158,8 @@ export class GPUOutline {
         const instanced = !!mesh.isInstancedMesh;
         const skin = r._isGpuSkin(mesh);
         const morph = r._hasMorph(mesh);
-        const gg = res.getGeometry(mesh.geometry);
+        const drawGeo = r.resolveRenderGeometry ? r.resolveRenderGeometry(mesh) : mesh.geometry;
+        const gg = res.getGeometry(drawGeo);
         const objSlot = res.objArena.alloc();
         backend._writeObjectUniforms(mesh, objSlot, skin, morph, gg);
         const boneBuf = skin ? res.getBoneBuffer(mesh.skeleton) : res.dummyBoneBuf;

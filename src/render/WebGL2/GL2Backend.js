@@ -985,7 +985,8 @@ export class GL2Backend {
       mesh.updateSkinnedVertices();
       mesh._cpuSkinFrame = r._frame;
     }
-    const gg = res.getGeometry(mesh.geometry);
+    const drawGeo = r.resolveRenderGeometry ? r.resolveRenderGeometry(mesh) : mesh.geometry;
+    const gg = res.getGeometry(drawGeo);
     const alphaPass = item.alphaPass || 'all';
     const shMode = r._shadingMode || r.shadingMode || null;
     const sh = r._activeShade || null;

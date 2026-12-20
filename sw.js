@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v75';
+const CACHE_NAME = 'made3d-studio-static-v76';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -270,6 +270,8 @@ const CORE_PRECACHE_ASSETS = [
   './src/render/RenderTarget.js',
   './src/render/Renderer.js',
   './src/render/interactionLod.js',
+  './src/render/qemLod.js',
+  './src/render/qemLodWorker.js',
   './editor/ui/inspector/shapeKeys.js',
   './editor/ui/lazyPanels.js',
   './editor/ui/shadingBar.js',

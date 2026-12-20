@@ -604,7 +604,8 @@ export class GPUBackend {
       mesh._cpuSkinFrame = r._frame;
     }
 
-    const gg = res.getGeometry(mesh.geometry);
+    const drawGeo = r.resolveRenderGeometry ? r.resolveRenderGeometry(mesh) : mesh.geometry;
+    const gg = res.getGeometry(drawGeo);
     let instBuf = null, instCount = 1;
     if (instanced) {
       const prep = this._prepareInstancedMain(mesh, gg);

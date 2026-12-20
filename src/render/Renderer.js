@@ -7,6 +7,7 @@ import { PerspectiveCamera } from '../cameras/Camera.js';
 import { RenderTarget } from './RenderTarget.js';
 import { GL2Backend } from './WebGL2/GL2Backend.js';
 import { drawMade3dWatermark } from './watermark.js';
+import { getQemLodGeometry } from './qemLod.js';
 import {
   MAX_DIR,
   MAX_POINT,
@@ -130,9 +131,12 @@ export class Renderer {
     this._wasInteracting = false;
     this._lastSceneTriangles = 0;
     this.interactionMeshLod = Boolean(opts.interactionMeshLod);
+    this.qemInteractionLod = opts.qemInteractionLod !== undefined ? Boolean(opts.qemInteractionLod) : true;
     this.pixelateOnRotate = opts.pixelateOnRotate !== undefined ? Boolean(opts.pixelateOnRotate) : true;
+    this._skipQemLod = false;
     this._onLodReady = null;
     this._lodOptions = null;
+    this._qemLodOptions = null;
     this._maxTexDimCache = 0;
     this._cool = 0;
     this._ceil = Infinity;
@@ -433,6 +437,31 @@ export class Renderer {
       onReady: typeof this._onLodReady === 'function' ? this._onLodReady : null,
     };
     return this._lodOptions;
+  }
+
+  _getQemLodOptions() {
+    if (!this.qemInteractionLod) return null;
+    if (this._qemLodOptions) return this._qemLodOptions;
+    const tier = this.deviceTier || 'medium';
+    const isMobile = Boolean(this.isMobile);
+    this._qemLodOptions = {
+      isMobile,
+      minTriangles: tier === 'ultra-low' ? 18000 : (isMobile ? 24000 : 48000),
+      ratio: tier === 'ultra-low' ? 0.22 : (isMobile ? 0.28 : 0.35),
+      targetTriangles: tier === 'ultra-low' ? 12000 : (isMobile ? 20000 : 36000),
+      onReady: () => {
+        if (typeof this._onLodReady === 'function') this._onLodReady();
+      },
+    };
+    return this._qemLodOptions;
+  }
+
+  resolveRenderGeometry(mesh) {
+    const base = mesh && mesh.geometry;
+    if (!base || !this.qemInteractionLod || !this.interacting || this._rt || this._skipQemLod) return base;
+    if (this._shadingMode === 'wireframe') return base;
+    const proxy = getQemLodGeometry(mesh, this._getQemLodOptions());
+    return proxy || base;
   }
 
   _getMaxTextureDim() {
@@ -764,6 +793,7 @@ export class Renderer {
       const nextInteracting = Boolean(opts.interacting);
       const interactionChanged = this._wasInteracting !== nextInteracting;
       this.interacting = nextInteracting;
+      this._skipQemLod = Boolean(opts.skipQemLod);
       if (!opts.skipAdapt) {
         this._adapt(renderStartAt, interactionChanged);
       } else if (interactionChanged) {
