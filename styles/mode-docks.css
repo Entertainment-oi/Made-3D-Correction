@@ -405,7 +405,7 @@ html.is-mobile-landscape-90 body .side-flyout.is-mode-dock-flyout {
   bottom: calc(var(--mode-dock-h, 64px) + 10px + var(--safe-bottom));
   transform: translateX(-50%);
   width: min(296px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
-  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--mode-dock-h, 64px) - var(--safe-bottom) - 24px);
+  max-height: calc(100% - var(--mode-dock-h, 64px) - var(--safe-bottom) - 18px);
   overflow-y: auto;
   z-index: 46;
 }

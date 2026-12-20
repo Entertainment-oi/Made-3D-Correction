@@ -170,40 +170,262 @@ export const EDIT_MODE_HTML = `
             <label class="check-row-compact"><input type="checkbox" id="edit-subsurf-always-cage" /> Ver líneas siempre</label>
           </div>
 
-          <div id="pop-edit-merge" class="side-flyout flyout-wide is-mode-dock-flyout" hidden>
-            <div class="flyout-header">
-              <span class="flyout-title">Fusionar</span>
+          <div id="pop-edit-merge" class="side-flyout flyout-wide merge-panel is-mode-dock-flyout" hidden>
+            <div class="flyout-header merge-panel-header">
+              <div class="merge-header-left">
+                <button type="button" id="btn-edit-merge-back" class="merge-back-btn" aria-label="Volver al menú de fusión" title="Volver" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M15 18l-6-6 6-6" />
+                  </svg>
+                </button>
+                <span id="edit-merge-title" class="flyout-title">Fusionar</span>
+              </div>
               <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
             </div>
-            <div class="flyout-tabs">
-              <button type="button" id="btn-edit-merge" class="mini-accent-btn" title="Fusionar vértices cercanos de la malla activa">Vértices</button>
-              <button type="button" id="btn-edit-merge-meshes" class="mini-accent-btn is-amber" title="Soldar los objetos marcados en la lista inferior">Mallas</button>
+
+            <!-- VISTA 0: MENÚ PRINCIPAL (3 opciones) -->
+            <div id="edit-merge-view-hub" class="merge-view" data-merge-view="hub">
+              <button type="button" id="btn-edit-merge-open-meshes" class="merge-hub-card">
+                <span class="merge-hub-icon is-meshes" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                    <rect x="3" y="8" width="10" height="10" rx="2" fill="currentColor" fill-opacity="0.14" />
+                    <rect x="11" y="5" width="10" height="10" rx="2" fill="currentColor" fill-opacity="0.22" />
+                  </svg>
+                </span>
+                <span class="merge-hub-copy">
+                  <strong>Mallas</strong>
+                  <small>Unir modelos completos</small>
+                </span>
+                <span id="edit-merge-hub-meshes-badge" class="merge-hub-badge">0</span>
+                <svg class="merge-hub-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18l6-6-6-6" />
+                </svg>
+              </button>
+
+              <button type="button" id="btn-edit-merge-open-vertices" class="merge-hub-card">
+                <span class="merge-hub-icon is-verts" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                    <circle cx="5" cy="7" r="2.2" fill="currentColor" fill-opacity="0.25" />
+                    <circle cx="19" cy="7" r="2.2" fill="currentColor" fill-opacity="0.25" />
+                    <circle cx="12" cy="18" r="2.8" fill="currentColor" />
+                    <path d="M6.8 8.8L10.4 15.3M17.2 8.8L13.6 15.3" stroke-dasharray="2.4 2" />
+                  </svg>
+                </span>
+                <span class="merge-hub-copy">
+                  <strong>Vértices</strong>
+                  <small>Por distancia o al centro</small>
+                </span>
+                <span id="edit-merge-hub-verts-badge" class="merge-hub-badge">0</span>
+                <svg class="merge-hub-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18l6-6-6-6" />
+                </svg>
+              </button>
+
+              <button type="button" id="btn-edit-merge-open-edges" class="merge-hub-card">
+                <span class="merge-hub-icon is-edges" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 7h14v10H5z" fill="currentColor" fill-opacity="0.14" stroke="none" />
+                    <line x1="5" y1="6" x2="5" y2="18" stroke-width="2.4" />
+                    <line x1="19" y1="6" x2="19" y2="18" stroke-width="2.4" />
+                    <line x1="5" y1="12" x2="19" y2="12" stroke-dasharray="2.5 2.5" />
+                  </svg>
+                </span>
+                <span class="merge-hub-copy">
+                  <strong>Aristas</strong>
+                  <small>Crear cara, puente o soldar</small>
+                </span>
+                <span id="edit-merge-hub-edges-badge" class="merge-hub-badge">0</span>
+                <svg class="merge-hub-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18l6-6-6-6" />
+                </svg>
+              </button>
             </div>
-            <div class="flyout-grid2">
-              <button type="button" id="btn-edit-merge-center" class="mini-btn" title="Unir los vértices seleccionados al punto medio sin importar la distancia">Al centro</button>
-              <button type="button" id="btn-edit-join-edges" class="mini-btn" title="Unir 2 aristas separadas creando una cara limpia">Unir aristas</button>
+
+            <!-- VISTA 1: MALLAS -->
+            <div id="edit-merge-view-meshes" class="merge-view" data-merge-view="meshes" hidden>
+              <div class="merge-section">
+                <button type="button" id="btn-edit-merge-pick-meshes" class="merge-pick-btn" title="Cierra el menú temporalmente para tocar y elegir modelos en la escena">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 4l7.2 16 2.3-6.5L20 11.2 4 4z" />
+                  </svg>
+                  <span>Seleccionar en la escena</span>
+                </button>
+
+                <button type="button" id="btn-edit-merge-list-toggle" class="merge-accordion-btn" aria-expanded="false" aria-controls="edit-merge-list-wrap">
+                  <span class="merge-accordion-left">
+                    <span class="merge-accordion-label">Elegir de la lista</span>
+                    <span id="edit-merge-meshes-count" class="flyout-badge">0</span>
+                  </span>
+                  <svg class="merge-accordion-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+
+                <div id="edit-merge-list-wrap" class="merge-meshes-wrap" hidden>
+                  <div id="edit-merge-targets-list" class="merge-targets-list"></div>
+                </div>
+              </div>
+
+              <div id="edit-merge-meshes-options" class="merge-section merge-options-card">
+                <div class="merge-section-label">Opciones de unión</div>
+
+                <label class="check-row-compact merge-organic-toggle" title="Reconstruye la unión como una sola malla orgánica continua todo-quads sin costuras ni marcas de pegue">
+                  <input type="checkbox" id="edit-weld-remesh" checked />
+                  <span>Malla única (orgánica)</span>
+                </label>
+
+                <div id="edit-merge-organic-opts" class="merge-subopts">
+                  <div class="flyout-slider-row">
+                    <span class="flyout-label" title="Suaviza la transición orgánica entre piezas">Suavizar pegue</span>
+                    <input type="range" id="edit-weld-seam-smooth" min="0" max="100" step="5" value="50" />
+                    <input type="number" id="edit-weld-seam-smooth-num" class="num-mini" min="0" max="100" step="5" value="50" />
+                  </div>
+                </div>
+
+                <div id="edit-merge-curve-opts" class="merge-subopts merge-curve-box" hidden>
+                  <div class="flyout-slider-row">
+                    <span class="flyout-label" title="0 = corte directo sin curva (menos polígonos) · 1 = curva bien suave en la unión">Curva suave en la unión</span>
+                    <input type="range" id="edit-weld-curve-smooth" min="0" max="1" step="0.05" value="0.5" />
+                    <input type="number" id="edit-weld-curve-smooth-num" class="num-mini" min="0" max="1" step="0.05" value="0.5" />
+                  </div>
+                  <div class="merge-preset-row">
+                    <button type="button" class="merge-preset-chip" data-curve-preset="0" title="Corte directo sin curva (borde nítido)">0 · Directo</button>
+                    <button type="button" class="merge-preset-chip" data-curve-preset="0.5">0.5</button>
+                    <button type="button" class="merge-preset-chip" data-curve-preset="1" title="Curva bien suave">1 · Suave</button>
+                  </div>
+                </div>
+
+                <div class="flyout-slider-row">
+                  <span class="flyout-label" title="Qué tan consolidada y simplificada queda la unión (0% sin simplificar, 100% máxima unión)">Solidez</span>
+                  <input type="range" id="edit-weld-solidity" min="0" max="100" step="5" value="80" />
+                  <input type="number" id="edit-weld-solidity-num" class="num-mini" min="0" max="100" step="5" value="80" />
+                </div>
+
+                <div class="flyout-slider-row">
+                  <span class="flyout-label">Distancia</span>
+                  <input type="number" id="edit-merge-dist" class="num-mini" min="0.0001" step="0.005" value="0.015" />
+                </div>
+
+                <div class="merge-checks-pair">
+                  <label class="check-row-compact"><input type="checkbox" id="edit-weld-interior" checked /> Quitar caras internas</label>
+                  <label class="check-row-compact"><input type="checkbox" id="edit-weld-stitch" checked /> Coser costuras (T)</label>
+                </div>
+              </div>
+
+              <button type="button" id="btn-edit-merge-meshes" class="merge-apply-btn">Unir</button>
             </div>
-            <div class="merge-meshes-wrap">
-              <div class="flyout-label">Mallas a fusionar (Mallas):</div>
-              <div id="edit-merge-targets-list" class="merge-targets-list"></div>
+
+            <!-- VISTA 2: VÉRTICES -->
+            <div id="edit-merge-view-vertices" class="merge-view" data-merge-view="vertices" hidden>
+              <div class="merge-section">
+                <button type="button" id="btn-edit-merge-pick-verts" class="merge-pick-btn" title="Cierra el menú temporalmente para tocar los vértices que quieres unir">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 4l7.2 16 2.3-6.5L20 11.2 4 4z" />
+                  </svg>
+                  <span>Seleccionar en la escena</span>
+                </button>
+                <div class="merge-sel-status">
+                  <span id="edit-merge-verts-count" class="merge-sel-text">0 vértices seleccionados</span>
+                  <button type="button" id="btn-edit-merge-verts-clear" class="merge-link-btn" hidden>Limpiar</button>
+                </div>
+              </div>
+
+              <div class="merge-seg" role="tablist" aria-label="Modo de fusión de vértices">
+                <button type="button" class="merge-seg-btn is-active" data-vert-merge-mode="distance">Por distancia</button>
+                <button type="button" class="merge-seg-btn" data-vert-merge-mode="center">Al centro</button>
+              </div>
+
+              <div id="edit-merge-vert-dist-opts" class="merge-section merge-options-card">
+                <div class="flyout-slider-row">
+                  <span class="flyout-label">Distancia</span>
+                  <input type="range" id="edit-merge-vert-dist-range" min="0.001" max="0.5" step="0.001" value="0.015" />
+                  <input type="number" id="edit-merge-vert-dist" class="num-mini" min="0.0001" step="0.005" value="0.015" />
+                </div>
+                <div class="merge-preset-row">
+                  <button type="button" class="merge-preset-chip" data-vert-dist="0.005">0.005</button>
+                  <button type="button" class="merge-preset-chip" data-vert-dist="0.015">0.015</button>
+                  <button type="button" class="merge-preset-chip" data-vert-dist="0.05">0.05</button>
+                  <button type="button" class="merge-preset-chip" data-vert-dist="0.15">0.15</button>
+                </div>
+                <div class="merge-scope-row">
+                  <span class="flyout-label">Aplicar a</span>
+                  <div class="merge-seg is-compact">
+                    <button type="button" class="merge-seg-btn" data-vert-merge-scope="selected">Elegidos</button>
+                    <button type="button" class="merge-seg-btn is-active" data-vert-merge-scope="all">Toda la malla</button>
+                  </div>
+                </div>
+                <div class="merge-checks-pair">
+                  <label class="check-row-compact"><input type="checkbox" id="edit-merge-vert-iterative" checked /> Soldado iterativo</label>
+                  <label class="check-row-compact"><input type="checkbox" id="edit-merge-vert-dedupe" checked /> Quitar duplicadas</label>
+                </div>
+              </div>
+
+              <div id="edit-merge-vert-center-opts" class="merge-section merge-options-card" hidden>
+                <div class="merge-hint-text" id="edit-merge-vert-center-hint">
+                  Une los vértices seleccionados al punto medio sin importar la distancia.
+                </div>
+              </div>
+
+              <button type="button" id="btn-edit-merge-verts-apply" class="merge-apply-btn">Unir</button>
             </div>
-            <div class="flyout-slider-row">
-              <span class="flyout-label">Distancia</span>
-              <input type="number" id="edit-merge-dist" class="num-mini" min="0.0001" step="0.005" value="0.015" />
+
+            <!-- VISTA 3: ARISTAS -->
+            <div id="edit-merge-view-edges" class="merge-view" data-merge-view="edges" hidden>
+              <div class="merge-section">
+                <button type="button" id="btn-edit-merge-pick-edges" class="merge-pick-btn" title="Cierra el menú temporalmente para tocar las aristas que quieres unir">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 4l7.2 16 2.3-6.5L20 11.2 4 4z" />
+                  </svg>
+                  <span>Seleccionar en la escena</span>
+                </button>
+                <div class="merge-sel-status">
+                  <span id="edit-merge-edges-count" class="merge-sel-text">0 aristas seleccionadas</span>
+                  <button type="button" id="btn-edit-merge-edges-clear" class="merge-link-btn" hidden>Limpiar</button>
+                </div>
+              </div>
+
+              <div class="merge-seg is-three" role="tablist" aria-label="Modo de unión de aristas">
+                <button type="button" class="merge-seg-btn is-active" data-edge-merge-mode="join">Crear cara</button>
+                <button type="button" class="merge-seg-btn" data-edge-merge-mode="bridge">Puente</button>
+                <button type="button" class="merge-seg-btn" data-edge-merge-mode="weld">Soldar</button>
+              </div>
+
+              <div id="edit-merge-edge-join-opts" class="merge-section merge-options-card">
+                <div class="merge-hint-text" id="edit-merge-edge-join-hint">
+                  Selecciona 2 aristas para crear un triángulo o quad limpio, o un borde abierto para rellenarlo.
+                </div>
+                <label class="check-row-compact" title="Si no hay aristas seleccionadas, busca y rellena todos los huecos abiertos de la malla">
+                  <input type="checkbox" id="edit-merge-edge-autofill" />
+                  <span>Detectar huecos automáticamente</span>
+                </label>
+              </div>
+
+              <div id="edit-merge-edge-bridge-opts" class="merge-section merge-options-card" hidden>
+                <div class="merge-hint-text" id="edit-merge-edge-bridge-hint">
+                  Selecciona 1 contorno abierto para rellenarlo o 2 bucles separados para crear un puente poligonal.
+                </div>
+              </div>
+
+              <div id="edit-merge-edge-weld-opts" class="merge-section merge-options-card" hidden>
+                <div class="flyout-slider-row">
+                  <span class="flyout-label">Distancia</span>
+                  <input type="range" id="edit-merge-edge-dist-range" min="0.001" max="0.5" step="0.001" value="0.015" />
+                  <input type="number" id="edit-merge-edge-dist" class="num-mini" min="0.0001" step="0.005" value="0.015" />
+                </div>
+                <div class="merge-preset-row">
+                  <button type="button" class="merge-preset-chip" data-edge-dist="0.005">0.005</button>
+                  <button type="button" class="merge-preset-chip" data-edge-dist="0.015">0.015</button>
+                  <button type="button" class="merge-preset-chip" data-edge-dist="0.05">0.05</button>
+                  <button type="button" class="merge-preset-chip" data-edge-dist="0.15">0.15</button>
+                </div>
+                <div class="merge-checks-pair">
+                  <label class="check-row-compact"><input type="checkbox" id="edit-merge-edge-iterative" checked /> Soldado iterativo</label>
+                  <label class="check-row-compact"><input type="checkbox" id="edit-merge-edge-dedupe" checked /> Quitar duplicadas</label>
+                </div>
+              </div>
+
+              <button type="button" id="btn-edit-merge-edges-apply" class="merge-apply-btn">Unir</button>
             </div>
-            <div class="flyout-slider-row">
-              <span class="flyout-label" title="Qué tan consolidada y simplificada queda la unión (0% sin simplificar, 100% máxima unión)">Solidez</span>
-              <input type="range" id="edit-weld-solidity" min="0" max="100" step="5" value="80" />
-              <input type="number" id="edit-weld-solidity-num" class="num-mini" min="0" max="100" step="5" value="80" />
-            </div>
-            <div class="flyout-slider-row">
-              <span class="flyout-label" title="Suaviza la costura entre piezas con un collar de transición para evitar marcas duras o cuadradas (0% unión dura, 100% fusión orgánica)">Suavizar pegue</span>
-              <input type="range" id="edit-weld-seam-smooth" min="0" max="100" step="5" value="50" />
-              <input type="number" id="edit-weld-seam-smooth-num" class="num-mini" min="0" max="100" step="5" value="50" />
-            </div>
-            <label class="check-row-compact" title="Reconstruye la unión como una sola malla orgánica continua todo-quads sin costuras ni marcas de pegue"><input type="checkbox" id="edit-weld-remesh" checked /> Malla única (orgánica)</label>
-            <label class="check-row-compact"><input type="checkbox" id="edit-weld-interior" checked /> Quitar caras internas</label>
-            <label class="check-row-compact"><input type="checkbox" id="edit-weld-stitch" checked /> Coser costuras (T)</label>
           </div>
 
           <div id="pop-edit-more" class="side-flyout flyout-wide is-mode-dock-flyout" hidden>

@@ -620,16 +620,33 @@ export class MeshEditor {
     return { changed: true, op: res.op, createdFaces: res.createdFaces, stats: this.getStats() };
   }
 
-  mergeByDistance(threshold = 0.005) {
+  mergeByDistance(threshold = 0.005, opts = {}) {
     const mesh = this.mesh;
     const base = this.baseMesh;
     if (!mesh || !base) return { changed: false };
+    const scope = opts && typeof opts === 'object' ? (opts.scope || 'auto') : 'auto';
+    const dedupeFaces = opts && opts.dedupeFaces !== undefined ? Boolean(opts.dedupeFaces) : true;
+    const iterative = opts && opts.iterative !== undefined ? Boolean(opts.iterative) : true;
     const sel = this.getActiveSelectionSet();
     const selVerts = sel.size ? base.getSelectedVertexIndices(this.selectionMode, sel) : null;
-    const targetVerts = selVerts && selVerts.size >= 2 ? selVerts : null;
+
+    let targetVerts = null;
+    if (scope === 'selected') {
+      if (!selVerts || selVerts.size < 2) {
+        return {
+          changed: false,
+          error: this.selectionMode === 'edge'
+            ? 'Selecciona al menos 1 arista (2 vértices) para soldar por distancia.'
+            : 'Selecciona al menos 2 vértices para fusionar por distancia.',
+        };
+      }
+      targetVerts = selVerts;
+    } else if (scope === 'auto') {
+      targetVerts = selVerts && selVerts.size >= 2 ? selVerts : null;
+    }
 
     const beforeState = snapshotMeshModelingState(mesh);
-    const res = base.mergeByDistance(threshold, targetVerts);
+    const res = base.mergeByDistance(threshold, targetVerts, { dedupeFaces, iterative });
     if (!res.changed) {
       return { changed: false, error: 'No se encontraron vértices dentro de esa distancia para fusionar.' };
     }

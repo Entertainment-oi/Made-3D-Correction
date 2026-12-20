@@ -760,3 +760,257 @@ export function pruneNonManifoldFlaps(editableMesh, faceOrigins = null, { sealPi
   return { removed: removedTotal, sealed: sealedTotal };
 }
 
+function computeFaceAreaVec3D(face, verts) {
+  let nx = 0, ny = 0, nz = 0;
+  const n = face.length;
+  for (let i = 0; i < n; i++) {
+    const p = verts[face[i]];
+    const q = verts[face[(i + 1) % n]];
+    nx += (p.y - q.y) * (p.z + q.z);
+    ny += (p.z - q.z) * (p.x + q.x);
+    nz += (p.x - q.x) * (p.y + q.y);
+  }
+  return { x: nx, y: ny, z: nz, len: Math.hypot(nx, ny, nz) };
+}
+
+/**
+ * Fusiona parches coplanares conectados del mismo shell tocados por la booleana
+ * en un único polígono limpio (incluso si es cóncavo por la curva de intersección),
+ * eliminando los cortes innecesarios que se iban a las esquinas de caras planas.
+ */
+export function dissolveCoplanarPatches(editableMesh, faceOrigins = null, {
+  droppedFaces = null,
+  protectedFaces = null,
+  compact = true,
+  normalDotMin = 0.9992,
+  planeTolScale = 1e-4,
+  requireTouched = true,
+  skipAllQuadPatches = false,
+  maxPassCount = 1,
+} = {}) {
+  if (!editableMesh || !editableMesh.faces || editableMesh.faces.length < 2) {
+    return { dissolvedPatches: 0, removedFaces: 0 };
+  }
+
+  const faces = editableMesh.faces;
+  const verts = editableMesh.verts;
+  const dropped = droppedFaces || new Set();
+  const initialDroppedSize = dropped.size;
+  let dissolvedPatches = 0;
+
+  for (let pass = 0; pass < maxPassCount; pass++) {
+    const initialFaceCount = faces.length;
+    if (initialFaceCount < 2) break;
+
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let vi = 0; vi < verts.length; vi++) {
+      const p = verts[vi];
+      if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+      if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
+    }
+    const diag = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) || 1;
+    const planeTol = Math.max(1e-5, diag * planeTolScale);
+
+    const eligible = new Uint8Array(initialFaceCount);
+    const curNormals = new Array(initialFaceCount);
+    const edgeToFaces = new Map();
+
+    for (let fi = 0; fi < initialFaceCount; fi++) {
+      if (dropped.has(fi)) continue;
+      if (protectedFaces && protectedFaces.has(fi)) continue;
+      if (faceOrigins && faceOrigins[fi]?.isFillet) continue;
+      const f = faces[fi];
+      if (!f || f.length < 3) continue;
+      const av = computeFaceAreaVec3D(f, verts);
+      if (av.len < 1e-12) continue;
+      eligible[fi] = 1;
+      curNormals[fi] = { x: av.x / av.len, y: av.y / av.len, z: av.z / av.len };
+      for (let i = 0; i < f.length; i++) {
+        const k = edgeKey(f[i], f[(i + 1) % f.length]);
+        let arr = edgeToFaces.get(k);
+        if (!arr) { arr = []; edgeToFaces.set(k, arr); }
+        arr.push(fi);
+      }
+    }
+
+    let mergedThisPass = 0;
+    const visited = new Uint8Array(initialFaceCount);
+    for (let seed = 0; seed < initialFaceCount; seed++) {
+      if (visited[seed] || !eligible[seed]) continue;
+      const refN = curNormals[seed];
+      const refP = verts[faces[seed][0]];
+      const refD = refN.x * refP.x + refN.y * refP.y + refN.z * refP.z;
+      const seedShell = faceOrigins ? (faceOrigins[seed]?.shell ?? -1) : -1;
+
+      const patch = [seed];
+      visited[seed] = 1;
+      let hasTouched = !requireTouched || !faceOrigins || Boolean(faceOrigins[seed]?.wasTouched);
+
+      for (let qi = 0; qi < patch.length; qi++) {
+        const curFi = patch[qi];
+        const f = faces[curFi];
+        for (let i = 0; i < f.length; i++) {
+          const k = edgeKey(f[i], f[(i + 1) % f.length]);
+          const adj = edgeToFaces.get(k);
+          if (!adj || adj.length !== 2) continue;
+          const nbFi = adj[0] === curFi ? adj[1] : adj[0];
+          if (visited[nbFi] || !eligible[nbFi]) continue;
+          const nbShell = faceOrigins ? (faceOrigins[nbFi]?.shell ?? -1) : -1;
+          if (seedShell >= 0 && nbShell >= 0 && nbShell !== seedShell) continue;
+          const nbN = curNormals[nbFi];
+          if (nbN.x * refN.x + nbN.y * refN.y + nbN.z * refN.z < normalDotMin) continue;
+          const nf = faces[nbFi];
+          let coplanar = true;
+          for (let j = 0; j < nf.length; j++) {
+            const p = verts[nf[j]];
+            if (Math.abs(refN.x * p.x + refN.y * p.y + refN.z * p.z - refD) > planeTol) {
+              coplanar = false;
+              break;
+            }
+          }
+          if (!coplanar) continue;
+          visited[nbFi] = 1;
+          patch.push(nbFi);
+          if (faceOrigins && faceOrigins[nbFi]?.wasTouched) hasTouched = true;
+        }
+      }
+
+      if (patch.length < 2 || !hasTouched) continue;
+      if (skipAllQuadPatches && patch.every((fi) => faces[fi].length === 4)) continue;
+
+      // Extraer frontera dirigida cancelando pares interiores opuestos
+      const halfEdges = new Map();
+      const interiorEdgeKeys = new Set();
+      let origAreaSum = 0;
+      let valid = true;
+
+      for (let pi = 0; pi < patch.length && valid; pi++) {
+        const fi = patch[pi];
+        const f = faces[fi];
+        const fuv = editableMesh.faceUvs[fi] || [];
+        origAreaSum += computeFaceAreaVec3D(f, verts).len * 0.5;
+        for (let i = 0; i < f.length; i++) {
+          const u = f[i];
+          const v = f[(i + 1) % f.length];
+          if (u === v) { valid = false; break; }
+          const fwdKey = `${u}->${v}`;
+          const revKey = `${v}->${u}`;
+          if (halfEdges.has(fwdKey)) { valid = false; break; }
+          if (halfEdges.has(revKey)) {
+            halfEdges.delete(revKey);
+            interiorEdgeKeys.add(edgeKey(u, v));
+          } else {
+            const uv = fuv[i] ? fuv[i].slice() : [0, 0];
+            halfEdges.set(fwdKey, [u, v, uv]);
+          }
+        }
+      }
+      if (!valid || interiorEdgeKeys.size === 0 || halfEdges.size < 3) continue;
+
+      // Verificar exactamente 1 bucle exterior simple y cerrado (sin vértices repetidos)
+      const outMap = new Map();
+      const inDeg = new Map();
+      for (const [u, v, uv] of halfEdges.values()) {
+        if (outMap.has(u)) { valid = false; break; }
+        outMap.set(u, [v, uv]);
+        inDeg.set(v, (inDeg.get(v) || 0) + 1);
+      }
+      if (!valid || outMap.size < 3) continue;
+      for (const u of outMap.keys()) {
+        if (inDeg.get(u) !== 1) { valid = false; break; }
+      }
+      if (!valid) continue;
+
+      const loop = [];
+      const loopUvs = [];
+      const seenV = new Set();
+      const startU = outMap.keys().next().value;
+      let cur = startU;
+      while (!seenV.has(cur)) {
+        seenV.add(cur);
+        const nxt = outMap.get(cur);
+        if (!nxt) { valid = false; break; }
+        loop.push(cur);
+        loopUvs.push(nxt[1]);
+        cur = nxt[0];
+      }
+      if (!valid || cur !== startU || loop.length !== outMap.size || loop.length < 3) continue;
+
+      // Verificar que la normal y el área del polígono unido coincidan exactamente
+      const mergedAv = computeFaceAreaVec3D(loop, verts);
+      if (mergedAv.len < 1e-12) continue;
+      const mergedDot = (mergedAv.x * refN.x + mergedAv.y * refN.y + mergedAv.z * refN.z) / mergedAv.len;
+      if (mergedDot < 0.9995) continue;
+      if (Math.abs(mergedAv.len * 0.5 - origAreaSum) > Math.max(1e-5, origAreaSum * 0.05)) continue;
+
+      // Rotar el bucle para iniciar en la esquina convexa más limpia (evita normales invertidas si alguien usa solo los 3 primeros vértices)
+      let bestStart = 0;
+      let bestSin = -Infinity;
+      const ln = loop.length;
+      for (let i = 0; i < ln; i++) {
+        const p0 = verts[loop[i]];
+        const p1 = verts[loop[(i + 1) % ln]];
+        const p2 = verts[loop[(i + 2) % ln]];
+        const e1x = p1.x - p0.x, e1y = p1.y - p0.y, e1z = p1.z - p0.z;
+        const e2x = p2.x - p1.x, e2y = p2.y - p1.y, e2z = p2.z - p1.z;
+        const l1 = Math.hypot(e1x, e1y, e1z);
+        const l2 = Math.hypot(e2x, e2y, e2z);
+        if (l1 < 1e-10 || l2 < 1e-10) continue;
+        const crx = e1y * e2z - e1z * e2y;
+        const cry = e1z * e2x - e1x * e2z;
+        const crz = e1x * e2y - e1y * e2x;
+        const sVal = (crx * refN.x + cry * refN.y + crz * refN.z) / (l1 * l2);
+        if (sVal > bestSin) {
+          bestSin = sVal;
+          bestStart = i;
+        }
+      }
+      if (bestSin <= 1e-4) continue;
+      if (bestStart > 0) {
+        const rotLoop = loop.slice(bestStart).concat(loop.slice(0, bestStart));
+        const rotUvs = loopUvs.slice(bestStart).concat(loopUvs.slice(0, bestStart));
+        loop.splice(0, ln, ...rotLoop);
+        loopUvs.splice(0, ln, ...rotUvs);
+      }
+
+      for (let pi = 0; pi < patch.length; pi++) dropped.add(patch[pi]);
+      faces.push(loop);
+      editableMesh.faceUvs.push(loopUvs);
+      if (faceOrigins) {
+        faceOrigins.push({ origFaceId: -1, shell: seedShell, wasTouched: true });
+      }
+      if (editableMesh.creases && editableMesh.creases.size > 0) {
+        for (const ek of interiorEdgeKeys) editableMesh.creases.delete(ek);
+      }
+      dissolvedPatches++;
+      mergedThisPass++;
+    }
+
+    if (!mergedThisPass) break;
+  }
+
+  const removedFaces = Math.max(0, dropped.size - initialDroppedSize);
+  if (compact && dropped.size > 0) {
+    const nextFaces = [];
+    const nextUvs = [];
+    const nextOrigins = faceOrigins ? [] : null;
+    for (let fi = 0; fi < faces.length; fi++) {
+      if (dropped.has(fi)) continue;
+      nextFaces.push(faces[fi]);
+      nextUvs.push(editableMesh.faceUvs[fi] || faces[fi].map(() => [0, 0]));
+      if (nextOrigins) nextOrigins.push(faceOrigins[fi]);
+    }
+    editableMesh.faces = nextFaces;
+    editableMesh.faceUvs = nextUvs;
+    if (faceOrigins && nextOrigins) {
+      faceOrigins.splice(0, faceOrigins.length, ...nextOrigins);
+    }
+    editableMesh.invalidateTopology();
+  }
+
+  return { dissolvedPatches, removedFaces };
+}
+
+

@@ -26,6 +26,19 @@ import {
   getEditableTargets,
   getSelectedMergeTargetMeshes,
   renderMergeTargetsList,
+  getMergePanelState,
+  isMergeScenePickActive,
+  getMergeScenePickMode,
+  openMergePanelView,
+  toggleMergeMeshList,
+  setVertMergeMethod,
+  setVertMergeScope,
+  setEdgeMergeMethod,
+  startMergeScenePick,
+  stopMergeScenePick,
+  handleMergeToggleButton,
+  syncMergePanelUI,
+  renderMergePickOverlay,
 } from './edit/mergeTargets.js';
 import {
   syncSubsurfUI,
@@ -43,6 +56,18 @@ export {
   getEditableTargets,
   getSelectedMergeTargetMeshes,
   renderMergeTargetsList,
+  getMergePanelState,
+  isMergeScenePickActive,
+  getMergeScenePickMode,
+  openMergePanelView,
+  toggleMergeMeshList,
+  setVertMergeMethod,
+  setVertMergeScope,
+  setEdgeMergeMethod,
+  startMergeScenePick,
+  stopMergeScenePick,
+  handleMergeToggleButton,
+  syncMergePanelUI,
   syncSubsurfUI,
   updateEditDensityPreview,
 };
@@ -70,7 +95,10 @@ export function closeEditFlyouts(exceptId = null) {
     if (f && f.id !== exceptId) f.hidden = true;
   }
   dom.btnEditSmoothToggle?.classList.toggle('is-active', Boolean(dom.popEditSmooth && !dom.popEditSmooth.hidden));
-  dom.btnEditMergeToggle?.classList.toggle('is-active', Boolean(dom.popEditMerge && !dom.popEditMerge.hidden));
+  const mergeOpen = Boolean(dom.popEditMerge && !dom.popEditMerge.hidden);
+  const mergePicking = isMergeScenePickActive();
+  dom.btnEditMergeToggle?.classList.toggle('is-active', mergeOpen || mergePicking);
+  dom.btnEditMergeToggle?.classList.toggle('is-picking', mergePicking);
   dom.btnEditMore?.classList.toggle('is-active', Boolean(dom.popEditMore && !dom.popEditMore.hidden));
   syncEditToolbarFlyoutState();
 }
@@ -83,10 +111,14 @@ export function toggleEditFlyout(flyoutEl) {
   flyoutEl.hidden = !willOpen;
   if (willOpen && flyoutEl === dom.popEditMerge) {
     renderMergeTargetsList();
+    syncMergePanelUI();
   }
   if (willOpen) syncAllRanges(flyoutEl);
   dom.btnEditSmoothToggle?.classList.toggle('is-active', Boolean(dom.popEditSmooth && !dom.popEditSmooth.hidden));
-  dom.btnEditMergeToggle?.classList.toggle('is-active', Boolean(dom.popEditMerge && !dom.popEditMerge.hidden));
+  const mergeOpen = Boolean(dom.popEditMerge && !dom.popEditMerge.hidden);
+  const mergePicking = isMergeScenePickActive();
+  dom.btnEditMergeToggle?.classList.toggle('is-active', mergeOpen || mergePicking);
+  dom.btnEditMergeToggle?.classList.toggle('is-picking', mergePicking);
   dom.btnEditMore?.classList.toggle('is-active', Boolean(dom.popEditMore && !dom.popEditMore.hidden));
   syncEditToolbarFlyoutState();
 }
@@ -201,6 +233,7 @@ export function syncEditUI() {
   const editableTargets = getEditableTargets();
   syncMeshTargetSelect(dom.editTargetMesh, editableTargets, targetMesh, 'Sin mallas');
   renderMergeTargetsList();
+  syncMergePanelUI();
 
   if (dom.editMeshInfo) {
     if (active && stats && targetMesh) {
@@ -316,6 +349,7 @@ export function setEditMode(enabled) {
       edit.editor.setSnap(viewport.snapOn);
     }
   } else {
+    stopMergeScenePick({ resetTab: true });
     edit.cutMenuOpen = false;
     edit.editor.setMesh(null);
     if (dom.gizmoReadout) dom.gizmoReadout.hidden = true;
@@ -501,17 +535,22 @@ export function runEditBridgeFill() {
   );
 }
 
-export function runEditMerge() {
-  if (!edit.active && !setEditMode(true)) return;
-  const rawD = Number(dom.editMergeDist?.value);
-  const dist = Number.isFinite(rawD) && rawD > 0 ? rawD : 0.015;
-  const res = edit.editor.mergeByDistance(dist);
+export function runEditMerge(opts = {}) {
+  if (!edit.active && !setEditMode(true)) return false;
+  const rawD = opts.threshold ?? dom.editMergeVertDist?.value ?? dom.editMergeDist?.value;
+  const dist = Number.isFinite(Number(rawD)) && Number(rawD) > 0 ? Number(rawD) : 0.015;
+  const res = edit.editor.mergeByDistance(dist, {
+    scope: opts.scope ?? 'auto',
+    iterative: opts.iterative !== false,
+    dedupeFaces: opts.dedupeFaces !== false,
+  });
   if (!res.changed) {
     setStatus(res.error || 'No hay vértices cercanos dentro de esa distancia.', true);
-    return;
+    return false;
   }
   syncEditUI();
   setStatus(`${res.mergedCount} vértice(s) fusionados.`);
+  return true;
 }
 
 export function runEditMergeCenter() {
@@ -652,7 +691,9 @@ export function renderEditOverlay(camera) {
     const H = dom.editOverlay.height / dpr;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (!edit.active && viewport.gizmo && !viewport.gizmo._vis && viewport.gizmo.outline && viewport.gizmo.outliner?.mode !== 'gpu' && sceneStore.selectedList.length) {
+    if (edit.active && isMergeScenePickActive() && getMergeScenePickMode() === 'meshes') {
+      renderMergePickOverlay(ctx, camera, W, H);
+    } else if (!edit.active && viewport.gizmo && !viewport.gizmo._vis && viewport.gizmo.outline && viewport.gizmo.outliner?.mode !== 'gpu' && sceneStore.selectedList.length) {
       const multiSelect = Boolean(viewport.gizmo.multiSelectMode || sceneStore.selectedList.length > 1);
       viewport.gizmo.outliner.drawCanvas(ctx, camera, sceneStore.selectedList, W, H, {
         multiSelect,

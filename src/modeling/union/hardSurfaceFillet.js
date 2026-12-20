@@ -1,5 +1,5 @@
 import { edgeKey } from "../EditableMesh.js";
-import { computeFaceUnitNormal } from "./topologyCleanup.js";
+import { computeFaceUnitNormal, dissolveCoplanarPatches } from "./topologyCleanup.js";
 
 function dot3(a, b) {
   return a.x * b.x + a.y * b.y + a.z * b.z;
@@ -1290,188 +1290,6 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
     return true;
   };
 
-  const dissolveCoplanarUnionPatches = () => {
-    const initialFaceCount = faces.length;
-    if (initialFaceCount < 2) return;
-
-    // Tolerancia de coplanaridad proporcional a la escala del modelo
-    let minX = Infinity, minY = Infinity, minZ = Infinity;
-    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-    for (let vi = 0; vi < verts.length; vi++) {
-      const p = verts[vi];
-      if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
-      if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
-      if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
-    }
-    const diag = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) || 1;
-    const planeTol = Math.max(1e-5, diag * 1e-4);
-
-    const eligible = new Uint8Array(initialFaceCount);
-    const curNormals = new Array(initialFaceCount);
-    const edgeToFaces = new Map();
-
-    for (let fi = 0; fi < initialFaceCount; fi++) {
-      if (droppedFaces.has(fi) || planarHostProtected.has(fi)) continue;
-      if (faceOrigins[fi]?.isFillet) continue;
-      const f = faces[fi];
-      if (!f || f.length < 3) continue;
-      const av = faceAreaVec(f, verts);
-      if (av.len < 1e-12) continue;
-      eligible[fi] = 1;
-      curNormals[fi] = { x: av.x / av.len, y: av.y / av.len, z: av.z / av.len };
-      for (let i = 0; i < f.length; i++) {
-        const k = edgeKey(f[i], f[(i + 1) % f.length]);
-        let arr = edgeToFaces.get(k);
-        if (!arr) { arr = []; edgeToFaces.set(k, arr); }
-        arr.push(fi);
-      }
-    }
-
-    const visited = new Uint8Array(initialFaceCount);
-    for (let seed = 0; seed < initialFaceCount; seed++) {
-      if (visited[seed] || !eligible[seed]) continue;
-      const refN = curNormals[seed];
-      const refP = verts[faces[seed][0]];
-      const refD = dot3(refN, refP);
-      const seedShell = faceOrigins[seed]?.shell ?? -1;
-
-      const patch = [seed];
-      visited[seed] = 1;
-      let hasTouched = Boolean(faceOrigins[seed]?.wasTouched);
-
-      for (let qi = 0; qi < patch.length; qi++) {
-        const curFi = patch[qi];
-        const f = faces[curFi];
-        for (let i = 0; i < f.length; i++) {
-          const k = edgeKey(f[i], f[(i + 1) % f.length]);
-          const adj = edgeToFaces.get(k);
-          if (!adj || adj.length !== 2) continue;
-          const nbFi = adj[0] === curFi ? adj[1] : adj[0];
-          if (visited[nbFi] || !eligible[nbFi]) continue;
-          const nbShell = faceOrigins[nbFi]?.shell ?? -1;
-          if (seedShell >= 0 && nbShell >= 0 && nbShell !== seedShell) continue;
-          const nbN = curNormals[nbFi];
-          if (dot3(nbN, refN) < 0.9992) continue;
-          const nf = faces[nbFi];
-          let coplanar = true;
-          for (let j = 0; j < nf.length; j++) {
-            if (Math.abs(dot3(refN, verts[nf[j]]) - refD) > planeTol) {
-              coplanar = false;
-              break;
-            }
-          }
-          if (!coplanar) continue;
-          visited[nbFi] = 1;
-          patch.push(nbFi);
-          if (faceOrigins[nbFi]?.wasTouched) hasTouched = true;
-        }
-      }
-
-      if (patch.length < 2 || !hasTouched) continue;
-
-      // Extraer frontera dirigida cancelando pares interiores opuestos
-      const halfEdges = new Map();
-      const interiorEdgeKeys = new Set();
-      let origAreaSum = 0;
-      let valid = true;
-
-      for (let pi = 0; pi < patch.length && valid; pi++) {
-        const fi = patch[pi];
-        const f = faces[fi];
-        const fuv = editableMesh.faceUvs[fi] || [];
-        origAreaSum += faceAreaVec(f, verts).len * 0.5;
-        for (let i = 0; i < f.length; i++) {
-          const u = f[i];
-          const v = f[(i + 1) % f.length];
-          if (u === v) { valid = false; break; }
-          const fwdKey = `${u}->${v}`;
-          const revKey = `${v}->${u}`;
-          if (halfEdges.has(fwdKey)) { valid = false; break; }
-          if (halfEdges.has(revKey)) {
-            halfEdges.delete(revKey);
-            interiorEdgeKeys.add(edgeKey(u, v));
-          } else {
-            const uv = fuv[i] ? fuv[i].slice() : [0, 0];
-            halfEdges.set(fwdKey, [u, v, uv]);
-          }
-        }
-      }
-      if (!valid || interiorEdgeKeys.size === 0 || halfEdges.size < 3) continue;
-
-      // Verificar exactamente 1 bucle exterior simple y cerrado (sin vértices repetidos)
-      const outMap = new Map();
-      const inDeg = new Map();
-      for (const [u, v, uv] of halfEdges.values()) {
-        if (outMap.has(u)) { valid = false; break; }
-        outMap.set(u, [v, uv]);
-        inDeg.set(v, (inDeg.get(v) || 0) + 1);
-      }
-      if (!valid || outMap.size < 3) continue;
-      for (const u of outMap.keys()) {
-        if (inDeg.get(u) !== 1) { valid = false; break; }
-      }
-      if (!valid) continue;
-
-      const loop = [];
-      const loopUvs = [];
-      const seenV = new Set();
-      const startU = outMap.keys().next().value;
-      let cur = startU;
-      while (!seenV.has(cur)) {
-        seenV.add(cur);
-        const nxt = outMap.get(cur);
-        if (!nxt) { valid = false; break; }
-        loop.push(cur);
-        loopUvs.push(nxt[1]);
-        cur = nxt[0];
-      }
-      if (!valid || cur !== startU || loop.length !== outMap.size || loop.length < 3) continue;
-
-      // Verificar que la normal y el área del polígono unido coincidan exactamente
-      const mergedAv = faceAreaVec(loop, verts);
-      if (mergedAv.len < 1e-12) continue;
-      const mergedN = { x: mergedAv.x / mergedAv.len, y: mergedAv.y / mergedAv.len, z: mergedAv.z / mergedAv.len };
-      if (dot3(mergedN, refN) < 0.9995) continue;
-      if (Math.abs(mergedAv.len * 0.5 - origAreaSum) > Math.max(1e-5, origAreaSum * 0.05)) continue;
-
-      // Rotar el bucle para iniciar en la esquina convexa más limpia (evita normales invertidas si alguien usa solo los 3 primeros vértices)
-      let bestStart = 0;
-      let bestSin = -Infinity;
-      const ln = loop.length;
-      for (let i = 0; i < ln; i++) {
-        const p0 = verts[loop[i]];
-        const p1 = verts[loop[(i + 1) % ln]];
-        const p2 = verts[loop[(i + 2) % ln]];
-        const e1 = sub3(p1, p0);
-        const e2 = sub3(p2, p1);
-        const l1 = Math.hypot(e1.x, e1.y, e1.z);
-        const l2 = Math.hypot(e2.x, e2.y, e2.z);
-        if (l1 < 1e-10 || l2 < 1e-10) continue;
-        const cr = cross3(e1, e2);
-        const sVal = dot3(cr, refN) / (l1 * l2);
-        if (sVal > bestSin) {
-          bestSin = sVal;
-          bestStart = i;
-        }
-      }
-      if (bestSin <= 1e-4) continue;
-      if (bestStart > 0) {
-        const rotLoop = loop.slice(bestStart).concat(loop.slice(0, bestStart));
-        const rotUvs = loopUvs.slice(bestStart).concat(loopUvs.slice(0, bestStart));
-        loop.splice(0, ln, ...rotLoop);
-        loopUvs.splice(0, ln, ...rotUvs);
-      }
-
-      for (let pi = 0; pi < patch.length; pi++) droppedFaces.add(patch[pi]);
-      faces.push(loop);
-      editableMesh.faceUvs.push(loopUvs);
-      faceOrigins.push({ origFaceId: -1, shell: seedShell, wasTouched: true });
-      if (editableMesh.creases && editableMesh.creases.size > 0) {
-        for (const ek of interiorEdgeKeys) editableMesh.creases.delete(ek);
-      }
-    }
-  };
-
   const planarCleanups = [];
   const planarHostProtected = new Set();
 
@@ -1606,7 +1424,11 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
     tryCleanPlanarHostAnnulus(c.allFacesA, c.innerRingSet, c.hostNormal, c.shellA);
   }
 
-  dissolveCoplanarUnionPatches();
+  dissolveCoplanarPatches(editableMesh, faceOrigins, {
+    droppedFaces,
+    protectedFaces: planarHostProtected,
+    compact: false,
+  });
 
   // Compactar caras eliminadas por la limpieza de corona plana y fusión coplanar
   if (droppedFaces.size > 0) {

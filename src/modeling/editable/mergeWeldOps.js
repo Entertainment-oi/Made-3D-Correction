@@ -6,6 +6,7 @@ import {
   performOrganicSdfUnion,
   simplifyUnionTopology,
   pruneNonManifoldFlaps,
+  dissolveCoplanarPatches,
   collapseTinySeamSlivers,
   smoothUnionSeam,
 } from "../MeshUnion.js";
@@ -533,6 +534,8 @@ export function weldShellsImpl(mesh, {
       smoothUnionSeam(mesh, faceOrigins, seamSmooth);
       const postSmoothPrune = pruneNonManifoldFlaps(mesh, faceOrigins, { sealPinholes: true });
       totalRemovedInterior += postSmoothPrune.removed;
+    } else if (solidity > 0) {
+      dissolveCoplanarPatches(mesh, faceOrigins, { skipAllQuadPatches: true });
     }
 
     mesh.autoSmoothCos = Math.cos((38 * Math.PI) / 180);
