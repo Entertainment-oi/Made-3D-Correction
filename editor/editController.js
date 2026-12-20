@@ -20,6 +20,7 @@ import { exitCameraView } from './cameraView.js';
 import { syncSelectedUI, syncAppModeUI, syncGizmoXyzPanel, renderObjectList } from './inspectorUI.js';
 import { syncAllRanges } from './ui/rangeControls.js';
 import { ensureLazyPanel } from './ui/lazyPanels.js';
+import { registerModeDockCloseFlyouts } from './ui/modeDockBar.js';
 import {
   getEditablePrimaryMesh,
   getEditableTargets,
@@ -73,6 +74,7 @@ export function closeEditFlyouts(exceptId = null) {
   dom.btnEditMore?.classList.toggle('is-active', Boolean(dom.popEditMore && !dom.popEditMore.hidden));
   syncEditToolbarFlyoutState();
 }
+registerModeDockCloseFlyouts(closeEditFlyouts);
 
 export function toggleEditFlyout(flyoutEl) {
   if (!flyoutEl) return;
@@ -384,6 +386,13 @@ export function toggleEditCutTool(mode = null) {
     }
   }
   syncEditUI();
+  if (edit.cutMenuOpen && !mode && dom.editCutSubbar) {
+    requestAnimationFrame(() => {
+      try {
+        dom.editCutSubbar?.scrollIntoView?.({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+      } catch (_) {}
+    });
+  }
   if (edit.editor.cutTool && mode) {
     setStatus(
       edit.editor.cutTool === 'loop'

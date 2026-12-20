@@ -7,6 +7,7 @@ import {
   getEffectiveStudioLayoutMode,
 } from './layoutConfig.js';
 import { readLanguagePreference, translateSubtree } from './languagePreferences.js';
+import { syncModeDockUI } from './modeDockBar.js';
 
 const _mountedPanels = new Set();
 const _pendingPanels = new Map();
@@ -83,6 +84,7 @@ const PANEL_DEFS = {
   edit: {
     sentinelId: 'edit-tool-bar',
     applyLayout: true,
+    scrollbars: [{ selectors: '#edit-tool-bar', options: { axis: 'x', showRail: false } }],
     load: () => import('./templates/editModeTemplate.js'),
     mount: (mod) => {
       const vp = getViewportMountTarget();
@@ -92,7 +94,7 @@ const PANEL_DEFS = {
   sculpt: {
     sentinelId: 'sculpt-brush-bar',
     applyLayout: true,
-    scrollbars: [{ selectors: '#sculpt-brush-bar', options: { axis: 'y' } }],
+    scrollbars: [{ selectors: '#sculpt-brush-bar', options: { axis: 'x', showRail: false } }],
     load: () => import('./templates/sculptModeTemplate.js'),
     mount: (mod) => {
       const vp = getViewportMountTarget();
@@ -102,7 +104,7 @@ const PANEL_DEFS = {
   paint: {
     sentinelId: 'paint-brush-bar',
     applyLayout: true,
-    scrollbars: [{ selectors: '#paint-brush-bar', options: { axis: 'y' } }],
+    scrollbars: [{ selectors: '#paint-brush-bar', options: { axis: 'x', showRail: false } }],
     load: () => import('./templates/paintModeTemplate.js'),
     mount: (mod) => {
       const roots = [];
@@ -132,8 +134,8 @@ const PANEL_DEFS = {
     sentinelId: 'rig-tool-bar',
     applyLayout: true,
     scrollbars: [
-      { selectors: '#rig-tool-bar', options: { axis: 'y' } },
-      { selectors: '#rig-weights-bar', options: { axis: 'y', showRail: false, touchPanAlways: true } },
+      { selectors: '#rig-tool-bar', options: { axis: 'x', showRail: false } },
+      { selectors: '#rig-weights-bar', options: { axis: 'x', showRail: false, touchPanAlways: true } },
     ],
     load: () => import('./templates/rigModeTemplate.js'),
     mount: (mod) => {
@@ -253,6 +255,7 @@ function runPanelPostMount(panelName, def, roots) {
     applyLayoutConfigToDom(readLayoutConfig(getEffectiveStudioLayoutMode()), document, {
       isLayoutEditor: Boolean(viewport.isLayoutEditor),
     });
+    syncModeDockUI(viewport.appMode || 'pose');
   }
   _mountedPanels.add(panelName);
   const list = _binders.get(panelName);

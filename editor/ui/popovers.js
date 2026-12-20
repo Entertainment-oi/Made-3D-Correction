@@ -44,6 +44,7 @@ import {
 } from './inspector/shapeKeys.js';
 import { markFilePickerOpen, setFileImportBusy } from './pwa.js';
 import { ensureLazyPanel } from './lazyPanels.js';
+import { syncModeDockUI } from './modeDockBar.js';
 
 const POPOVER_IDS = ['menu-mode', 'menu-settings'];
 const POPOVER_BTNS = {
@@ -329,6 +330,7 @@ export function syncAppModeUI(mode = null) {
   if (dom.animTimeline) dom.animTimeline.hidden = !isGeneral || tlCollapsed;
   if (dom.animTlCollapsedBar) dom.animTlCollapsedBar.hidden = !isGeneral || !tlCollapsed;
   if (dom.undoRedoBar) dom.undoRedoBar.classList.toggle('is-top-left', isGeneral);
+  syncModeDockUI(activeMode);
 
   if (!isGeneral && dom.animManagerPopover) {
     dom.animManagerPopover.hidden = true;

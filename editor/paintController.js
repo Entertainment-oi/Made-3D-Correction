@@ -29,6 +29,7 @@ import { syncSelectedUI, syncAppModeUI, syncGizmoXyzPanel, renderObjectList } fr
 import { syncRangeVisual, syncAllRanges } from './ui/rangeControls.js';
 import { bindScrollbar } from './ui/scrollbars.js';
 import { ensureLazyPanel, registerLazyPanelBinder } from './ui/lazyPanels.js';
+import { registerModeDockCloseFlyouts } from './ui/modeDockBar.js';
 import {
   resolveTextureSpaceOwner,
   getOrCreatePaintSpaceId,
@@ -1162,12 +1163,25 @@ export function closePaintFlyouts(exceptId = null) {
   dom.btnPaintMenu?.setAttribute('aria-expanded', mgrOpen ? 'true' : 'false');
   syncPaintFlyoutLayering();
 }
+registerModeDockCloseFlyouts('pintar', closePaintFlyouts);
 
 function positionPaintBrushFlyout() {
   const flyout = dom.popPaintBrushes;
   const wrap = dom.viewportWrap;
   const btn = dom.btnPaintBrush || dom.paintBrushBar;
   if (!flyout || !wrap || !btn) return;
+  if (
+    flyout.classList.contains('is-mode-dock-flyout') &&
+    (!dom.paintBrushBar?.dataset?.leBarPos || dom.paintBrushBar.dataset.leBarPos === 'bottom-center')
+  ) {
+    flyout.style.left = '';
+    flyout.style.right = '';
+    flyout.style.top = '';
+    flyout.style.bottom = '';
+    flyout.style.maxHeight = '';
+    flyout.style.transform = '';
+    return;
+  }
   const isRot90 = isCssLandscape90();
   const wrapRect = rectToLogicalRect(wrap.getBoundingClientRect(), {
     isRot90,

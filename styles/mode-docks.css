@@ -1,23 +1,320 @@
 /* ============================================================
-   BARRAS ACOPLADAS: herramientas abajo, ajustes arriba
-   (la posición la define data-le-bar-pos en layoutConfig.js)
+   BARRAS ACOPLADAS: barra inferior tipo animación (tamaño fijo,
+   deslizable horizontalmente y ocultable) + ajustes arriba
    ============================================================ */
 
-/* Relieve compartido: canto de luz arriba y sombra profunda */
-html body [data-mode-bar-id][data-le-bar-orient="horizontal"]:not(#anim-timeline, #rig-ik-bar) {
+:root {
+  --mode-dock-h: 64px;
+}
+
+@media (max-width: 600px) {
+  :root {
+    --mode-dock-h: 60px;
+  }
+}
+
+/* Relieve compartido en barras superiores */
+html body [data-mode-bar-id][data-le-bar-orient="horizontal"]:not(#anim-timeline, #rig-ik-bar, #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar) {
   box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -2px 0 rgba(0, 0, 0, 0.28);
 }
 
-/* Barras de herramientas inferiores */
-html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-orient="horizontal"] {
-  justify-content: safe center;
+/* ============================================================
+   DOCK INFERIOR FIJO PARA TODOS LOS MODOS (ESTILO ANIMACIÓN)
+   - Ancho completo del visor (sin salirse ni ser ventana)
+   - Altura fija (no se puede arrastrar hacia arriba)
+   - Una sola fila con scroll horizontal cómodo
+   - Ocultable con el botón de la esquina derecha
+   ============================================================ */
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-orient="horizontal"][data-le-bar-pos="bottom-center"],
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar):not([data-le-bar-pos]) {
+  position: absolute;
+  left: 0 !important;
+  right: 0 !important;
+  top: auto !important;
+  bottom: 0 !important;
+  transform: none !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: calc(var(--mode-dock-h, 64px) + var(--safe-bottom)) !important;
+  min-height: calc(var(--mode-dock-h, 64px) + var(--safe-bottom)) !important;
+  max-height: calc(var(--mode-dock-h, 64px) + var(--safe-bottom)) !important;
+  padding: 6px calc(56px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(10px + var(--safe-left)) !important;
+  gap: 6px !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: safe center !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-radius: 0 !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: none !important;
+  border-top: 1px solid var(--border-strong) !important;
+  background: var(--panel) !important;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.36) !important;
+  backdrop-filter: blur(16px);
+  z-index: 34;
+  box-sizing: border-box;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, right 190ms cubic-bezier(0.22, 1, 0.36, 1), left 140ms ease;
 }
 
-html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-orient="horizontal"] :is(.brush-btn, .tool-cube-btn:not(.is-sub)) {
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)::-webkit-scrollbar {
+  display: none;
+}
+
+/* Horizontal: respetar el dock izquierdo y el panel derecho */
+html.is-studio-horizontal body {
+  --dock-l: max(var(--safe-left), var(--studio-left-section-w, 0px));
+  --dock-r: max(var(--safe-right), var(--studio-right-occupied-w, 0px));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-pos="bottom-center"],
+html.is-studio-horizontal:not(.is-layout-editor) body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar):not([data-le-bar-pos]) {
+  left: var(--studio-left-section-w, 0px) !important;
+  right: var(--studio-right-occupied-w, 0px) !important;
+  padding-left: calc(10px + var(--safe-left)) !important;
+  padding-right: calc(56px + var(--safe-right)) !important;
+  max-width: none !important;
+}
+
+/* Estado oculto/contraído del dock inferior */
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar).is-mode-dock-hidden:not([hidden]) {
+  display: none !important;
+}
+
+/* Entrada suave similar a la línea de tiempo */
+@keyframes modeDockIn {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar):not([hidden]):not(.is-mode-dock-hidden) {
+  animation: modeDockIn 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar):not([hidden]) {
+    animation-duration: 1ms !important;
+  }
+}
+
+/* Botones uniformes y cómodos dentro del dock inferior */
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar) :is(.brush-btn, .tool-cube-btn:not(.is-sub)) {
   flex: 0 0 auto;
   width: auto;
-  min-width: 50px;
-  min-height: 44px;
+  min-width: 54px;
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  padding: 4px 8px;
+  gap: 2px;
+  border-radius: 10px;
+}
+
+@media (max-width: 600px) {
+  html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar) :is(.brush-btn, .tool-cube-btn:not(.is-sub)) {
+    min-width: 50px;
+    height: 44px;
+    min-height: 44px;
+    max-height: 44px;
+    padding: 3px 6px;
+  }
+}
+
+/* Edición: "Dividir" despliega sus 3 opciones inline dentro de la misma altura fija */
+html body #edit-tool-bar .tool-slot {
+  position: relative;
+  flex: 0 0 auto;
+  height: 46px;
+  align-items: center;
+}
+
+html body #edit-tool-bar[data-le-bar-orient="horizontal"] #cut-tool-slot,
+html body #edit-tool-bar:not([data-le-bar-pos]) #cut-tool-slot {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  height: 46px;
+}
+
+html body #edit-tool-bar[data-le-bar-orient="horizontal"] .cut-subbar,
+html body #edit-tool-bar:not([data-le-bar-pos]) .cut-subbar {
+  flex-direction: row;
+  align-items: center;
+  height: 46px;
+  padding: 2px 3px;
+  gap: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.32);
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+html body #edit-tool-bar[data-le-bar-orient="horizontal"] .tool-cube-btn.is-sub,
+html body #edit-tool-bar:not([data-le-bar-pos]) .tool-cube-btn.is-sub {
+  width: auto;
+  min-width: 48px;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 2px 7px;
+  border-radius: 8px;
+  flex: 0 0 auto;
+}
+
+html body #edit-tool-bar[data-le-bar-orient="horizontal"] .tool-cube-btn.is-sub svg,
+html body #edit-tool-bar:not([data-le-bar-pos]) .tool-cube-btn.is-sub svg {
+  width: 19px;
+  height: 19px;
+}
+
+html body #edit-tool-bar[data-le-bar-orient="vertical"] #cut-tool-slot {
+  flex-direction: column;
+}
+
+html body #edit-tool-bar[data-le-bar-orient="vertical"] .cut-subbar {
+  flex-direction: column;
+}
+
+/* Botón fijo para ocultar / mostrar la barra inferior (igual estilo que Animación) */
+.mode-dock-toggle-btn {
+  position: absolute;
+  right: calc(10px + var(--safe-right));
+  bottom: calc((var(--mode-dock-h, 64px) - 36px) * 0.5 + var(--safe-bottom));
+  z-index: 38;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, bottom 180ms ease, right 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mode-dock-toggle-btn[hidden] {
+  display: none !important;
+}
+
+.mode-dock-toggle-btn:hover {
+  background: var(--panel-hover);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+
+.mode-dock-toggle-btn .mode-dock-toggle-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  transition: transform 160ms ease;
+}
+
+.mode-dock-toggle-btn .mode-dock-toggle-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.mode-dock-toggle-btn .mode-dock-toggle-label:empty {
+  display: none;
+}
+
+.mode-dock-toggle-btn.is-collapsed {
+  bottom: calc(8px + var(--safe-bottom));
+  padding: 0 11px 0 8px;
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+
+.mode-dock-toggle-btn.is-collapsed .mode-dock-toggle-icon {
+  transform: rotate(180deg);
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .mode-dock-toggle-btn {
+  right: calc(10px + max(var(--safe-right), var(--studio-right-occupied-w, 0px)));
+}
+
+/* Ocultar el botón cuando no aplica (cámara, IK, editor de layout) */
+.viewport-wrap.is-camera-view .mode-dock-toggle-btn,
+.app-shell.is-ik-setup .mode-dock-toggle-btn,
+html.is-layout-editor .mode-dock-toggle-btn {
+  display: none !important;
+}
+
+/* Submenús desplegables de los docks inferiores: siempre encima de la barra, nunca recortados */
+html body .side-flyout.is-mode-dock-flyout,
+html.is-mobile-landscape-90 body .side-flyout.is-mode-dock-flyout {
+  position: absolute;
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: calc(var(--mode-dock-h, 64px) + 10px + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: min(296px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--mode-dock-h, 64px) - var(--safe-bottom) - 24px);
+  overflow-y: auto;
+  z-index: 46;
+}
+
+html body .side-flyout.is-mode-dock-flyout:not([hidden]) {
+  animation: modeDockFlyoutIn 160ms var(--ease-out);
+}
+
+@keyframes modeDockFlyoutIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) body .side-flyout.is-mode-dock-flyout {
+  left: calc(var(--studio-left-section-w, 0px) + (100% - var(--studio-left-section-w, 0px) - var(--studio-right-occupied-w, 0px)) * 0.5);
+  max-width: calc(100% - var(--studio-left-section-w, 0px) - var(--studio-right-occupied-w, 0px) - 24px);
+}
+
+/* Mantener barras XYZ, lecturas y progreso encima del dock inferior activo */
+.viewport-wrap.has-mode-dock:not(.has-mode-dock-collapsed) .gizmo-xyz-panel {
+  bottom: calc(var(--mode-dock-h, 64px) + 10px + var(--safe-bottom));
+}
+
+.viewport-wrap.has-mode-dock:not(.has-mode-dock-collapsed) .gizmo-readout {
+  bottom: calc(var(--mode-dock-h, 64px) + 12px + var(--safe-bottom));
+}
+
+.viewport-wrap.has-mode-dock.has-mode-dock-collapsed .gizmo-xyz-panel {
+  bottom: calc(52px + var(--safe-bottom));
+}
+
+.viewport-wrap.has-mode-dock.has-mode-dock-collapsed .gizmo-readout {
+  bottom: calc(54px + var(--safe-bottom));
+}
+
+.viewport-wrap.has-mode-dock:not(.is-camera-view):not(.has-mode-dock-collapsed) .render-progress {
+  bottom: calc(var(--mode-dock-h, 64px) + 14px + var(--safe-bottom));
 }
 
 /* Sliders: cápsula hundida con nombre y valor sobre la pista */
@@ -72,33 +369,6 @@ html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-b
   max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 96px);
 }
 
-/* Submenús de edición: encima de la barra inferior, sin salirse */
-html body #edit-tool-bar[data-le-bar-pos^="bottom-"] .side-flyout {
-  left: 50%;
-  right: auto;
-  top: auto;
-  bottom: calc(100% + 10px);
-  transform: translateX(-50%);
-  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 100px);
-  animation: none;
-}
-
-html body #edit-tool-bar[data-le-bar-orient="horizontal"] #cut-tool-slot {
-  flex-direction: row;
-}
-
-html body #edit-tool-bar[data-le-bar-orient="horizontal"] .cut-subbar {
-  flex-direction: row;
-}
-
-html body #edit-tool-bar[data-le-bar-orient="vertical"] #cut-tool-slot {
-  flex-direction: column;
-}
-
-html body #edit-tool-bar[data-le-bar-orient="vertical"] .cut-subbar {
-  flex-direction: column;
-}
-
 /* Pintar: ☰ en la esquina derecha y la textura junto a él */
 html body #paint-top-left[data-le-bar-pos="top-right"] .paint-manager-popover {
   left: auto;
@@ -121,12 +391,6 @@ html body #paint-uv-card[data-le-bar-pos="top-right"] {
   }
 }
 
-/* Horizontal: el dock izquierdo (y el panel derecho) flotan sobre el viewport; se respeta su ancho */
-html.is-studio-horizontal body {
-  --dock-l: max(var(--safe-left), var(--studio-left-section-w, 0px));
-  --dock-r: max(var(--safe-right), var(--studio-right-occupied-w, 0px));
-}
-
 html.is-studio-horizontal:not(.is-layout-editor) body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-pos="top-left"] {
   left: calc(10px + var(--dock-l));
 }
@@ -137,11 +401,6 @@ html.is-studio-horizontal:not(.is-layout-editor) body :is(#edit-sel-bar, #paint-
 
 html.is-studio-horizontal:not(.is-layout-editor) body #paint-uv-card[data-le-bar-pos="top-right"] {
   right: calc(56px + var(--dock-r));
-}
-
-html.is-studio-horizontal:not(.is-layout-editor) body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-pos="bottom-center"] {
-  left: calc(var(--dock-l) + (100% - var(--dock-l) - var(--dock-r)) * 0.5);
-  max-width: calc(100% - var(--dock-l) - var(--dock-r) - 16px);
 }
 
 /* Celulares muy angostos (≤ 390 px): sliders más cortos */
@@ -160,15 +419,6 @@ html.is-studio-horizontal:not(.is-layout-editor) body :is(#sculpt-brush-bar, #pa
     width: 50px;
     height: 18px;
   }
-}
-
-/* La barra inferior mide lo que sus botones: una sola fila, con deslizamiento si no cabe */
-html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-orient="horizontal"][data-le-bar-pos="bottom-center"] {
-  width: max-content !important;
-}
-
-html body #edit-tool-bar[data-le-bar-orient="horizontal"] {
-  flex-wrap: nowrap;
 }
 
 /* El aviso de estado baja para no tapar las barras de arriba */

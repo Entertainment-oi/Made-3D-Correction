@@ -1,7 +1,7 @@
 // Auto-extracted from studio.html for on-demand UI mounting.
 
 export const EDIT_MODE_HTML = `
-          <!-- ========================== MODO EDICIÓN: BARRA SUPERIOR IZQUIERDA (3 CUBOS) ========================== -->
+          <!-- ========================== MODO EDICIÓN: BARRA SUPERIOR (3 CUBOS) ========================== -->
           <div id="edit-sel-bar" class="edit-sel-bar" role="toolbar" aria-label="Modo de selección de malla" hidden>
             <button type="button" class="cube-mode-btn is-active" data-edit-sel="face" title="Seleccionar Caras (3)">
               <svg viewBox="0 0 28 28" fill="none">
@@ -29,7 +29,7 @@ export const EDIT_MODE_HTML = `
             </button>
           </div>
 
-          <!-- ========================== MODO EDICIÓN: BARRA VERTICAL IZQUIERDA ========================== -->
+          <!-- ========================== MODO EDICIÓN: DOCK INFERIOR FIJO ========================== -->
           <div id="edit-tool-bar" class="float-bar float-bar-left" role="toolbar" aria-label="Herramientas de edición de malla" hidden>
             <!-- 1. Extruir (2x tap -> distancia) -->
             <div class="tool-slot">
@@ -41,19 +41,9 @@ export const EDIT_MODE_HTML = `
                 </svg>
                 <span class="tool-mini-label">Extruir</span>
               </button>
-              <div id="pop-edit-extrude" class="side-flyout" hidden>
-                <div class="flyout-header">
-                  <span class="flyout-title">Distancia de extrusión</span>
-                  <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
-                </div>
-                <div class="flyout-row">
-                  <input type="number" id="edit-extrude-dist" class="num-mini" step="0.05" value="0.25" />
-                  <button type="button" id="btn-edit-extrude-apply" class="mini-accent-btn">Extruir</button>
-                </div>
-              </div>
             </div>
 
-            <!-- 2. Dividir (Toggle + sub-botones Línea & Bucle 360°) -->
+            <!-- 2. Dividir (Toggle + sub-botones Línea, 360° y Trazo inline) -->
             <div id="cut-tool-slot" class="tool-slot">
               <button type="button" id="btn-edit-cut-toggle" class="tool-cube-btn" title="Activar/desactivar división de caras (K)">
                 <svg viewBox="0 0 28 28" fill="none">
@@ -99,16 +89,6 @@ export const EDIT_MODE_HTML = `
                 </svg>
                 <span class="tool-mini-label">Div. ÷4</span>
               </button>
-              <div id="pop-edit-subdivide" class="side-flyout" hidden>
-                <div class="flyout-header">
-                  <span class="flyout-title">Cortes por lado</span>
-                  <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
-                </div>
-                <div class="flyout-row">
-                  <input type="number" id="edit-subdivide-cuts" class="num-mini" min="1" max="4" step="1" value="1" />
-                  <button type="button" id="btn-edit-subdivide-apply" class="mini-accent-btn">Dividir</button>
-                </div>
-              </div>
             </div>
 
             <!-- 4. Alisar (cubo esquinas lisas + submenu -, +, barra 1-100) -->
@@ -120,27 +100,6 @@ export const EDIT_MODE_HTML = `
                 </svg>
                 <span class="tool-mini-label">Alisar</span>
               </button>
-              <div id="pop-edit-smooth" class="side-flyout flyout-wide" hidden>
-                <div class="flyout-header">
-                  <span class="flyout-title">Alisar malla</span>
-                  <div class="flyout-header-right">
-                    <span id="edit-subsurf-badge" class="flyout-badge">Original</span>
-                    <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
-                  </div>
-                </div>
-                <div class="subsurf-stepper-row">
-                  <button type="button" id="btn-edit-subsurf-dec" class="stepper-btn" aria-label="Restar suavizado">−</button>
-                  <span id="edit-subsurf-val" class="stepper-value">×0</span>
-                  <button type="button" id="btn-edit-subsurf-inc" class="stepper-btn" aria-label="Sumar suavizado">+</button>
-                </div>
-                <div class="flyout-slider-row">
-                  <span class="flyout-label">Suavidad</span>
-                  <input type="range" id="edit-subsurf-smoothness" min="1" max="100" step="1" value="100" />
-                  <input type="number" id="edit-subsurf-smoothness-num" class="num-mini" min="1" max="100" step="1" value="100" />
-                </div>
-                <label class="check-row-compact"><input type="checkbox" id="edit-subsurf-cage" checked /> Ver líneas al seleccionar</label>
-                <label class="check-row-compact"><input type="checkbox" id="edit-subsurf-always-cage" /> Ver líneas siempre</label>
-              </div>
             </div>
 
             <!-- 5. Fusionar (2 cubos + submenu Vértices / Mallas) -->
@@ -152,44 +111,9 @@ export const EDIT_MODE_HTML = `
                 </svg>
                 <span class="tool-mini-label">Fusionar</span>
               </button>
-              <div id="pop-edit-merge" class="side-flyout flyout-wide" hidden>
-                <div class="flyout-header">
-                  <span class="flyout-title">Fusionar</span>
-                  <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
-                </div>
-                <div class="flyout-tabs">
-                  <button type="button" id="btn-edit-merge" class="mini-accent-btn" title="Fusionar vértices cercanos de la malla activa">Vértices</button>
-                  <button type="button" id="btn-edit-merge-meshes" class="mini-accent-btn is-amber" title="Soldar los objetos marcados en la lista inferior">Mallas</button>
-                </div>
-                <div class="flyout-grid2">
-                  <button type="button" id="btn-edit-merge-center" class="mini-btn" title="Unir los vértices seleccionados al punto medio sin importar la distancia">Al centro</button>
-                  <button type="button" id="btn-edit-join-edges" class="mini-btn" title="Unir 2 aristas separadas creando una cara limpia">Unir aristas</button>
-                </div>
-                <div class="merge-meshes-wrap">
-                  <div class="flyout-label">Mallas a fusionar (Mallas):</div>
-                  <div id="edit-merge-targets-list" class="merge-targets-list"></div>
-                </div>
-                <div class="flyout-slider-row">
-                  <span class="flyout-label">Distancia</span>
-                  <input type="number" id="edit-merge-dist" class="num-mini" min="0.0001" step="0.005" value="0.015" />
-                </div>
-                <div class="flyout-slider-row">
-                  <span class="flyout-label" title="Qué tan consolidada y simplificada queda la unión (0% sin simplificar, 100% máxima unión)">Solidez</span>
-                  <input type="range" id="edit-weld-solidity" min="0" max="100" step="5" value="80" />
-                  <input type="number" id="edit-weld-solidity-num" class="num-mini" min="0" max="100" step="5" value="80" />
-                </div>
-                <div class="flyout-slider-row">
-                  <span class="flyout-label" title="Suaviza la costura entre piezas con un collar de transición para evitar marcas duras o cuadradas (0% unión dura, 100% fusión orgánica)">Suavizar pegue</span>
-                  <input type="range" id="edit-weld-seam-smooth" min="0" max="100" step="5" value="50" />
-                  <input type="number" id="edit-weld-seam-smooth-num" class="num-mini" min="0" max="100" step="5" value="50" />
-                </div>
-                <label class="check-row-compact" title="Reconstruye la unión como una sola malla orgánica continua todo-quads sin costuras ni marcas de pegue"><input type="checkbox" id="edit-weld-remesh" checked /> Malla única (orgánica)</label>
-                <label class="check-row-compact"><input type="checkbox" id="edit-weld-interior" checked /> Quitar caras internas</label>
-                <label class="check-row-compact"><input type="checkbox" id="edit-weld-stitch" checked /> Coser costuras (T)</label>
-              </div>
             </div>
 
-            <!-- 6. Más herramientas (3 puntos: Biselar, Puente/Rellenar, Dureza arista, Multi, Recuadro, Sel. todo, Eliminar) -->
+            <!-- 6. Más herramientas (3 puntos) -->
             <div class="tool-slot">
               <button type="button" id="btn-edit-more" class="tool-cube-btn" title="Más herramientas de edición (Biselar, Puente, Dureza, Selección)">
                 <svg viewBox="0 0 24 24" fill="currentColor">
@@ -198,59 +122,141 @@ export const EDIT_MODE_HTML = `
                   <circle cx="19" cy="12" r="2" />
                 </svg>
               </button>
-              <div id="pop-edit-more" class="side-flyout flyout-wide" hidden>
-                <div class="flyout-header">
-                  <span class="flyout-title">Herramientas extra</span>
-                  <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
-                </div>
-                <div class="flyout-slider-row">
-                  <span class="flyout-label">Malla activa</span>
-                  <select id="edit-target-mesh" class="input-select-compact flyout-mesh-select" aria-label="Cambiar malla activa para editar"></select>
-                </div>
-                <div class="flyout-grid2">
-                  <button type="button" id="btn-edit-multi-select" class="mini-btn" title="Selección múltiple amarilla">Multi-sel</button>
-                  <button type="button" id="btn-edit-box-select" class="mini-btn" title="Arrastrar caja selectora">Recuadro</button>
-                  <button type="button" id="btn-edit-select-all" class="mini-btn">Sel. todo</button>
-                  <button type="button" id="btn-edit-invert" class="mini-btn">Invertir</button>
-                  <button type="button" id="btn-edit-clear-sel" class="mini-btn">Deselec.</button>
-                  <button type="button" id="btn-edit-delete" class="mini-btn is-danger">Eliminar</button>
-                </div>
-                <label class="check-row-compact" title="Al cortar en 360°, reajusta el corte al centro de la cara y márgenes al arrastrar; desactívalo para moverlo y cortar libremente sin correcciones"><input type="checkbox" id="edit-snap-division" checked /> Ajustar división</label>
-                <label class="check-row-compact" title="Desactiva la guía por anillos de topología (quads) para cortar en cualquier dirección por plano libre"><input type="checkbox" id="edit-free-topology-cut" /> Corte libre (sin topología)</label>
-                <button type="button" id="btn-edit-more-free-cut" class="mini-btn btn-full" title="Corta trazando líneas libres directamente sobre el modelo sin seguir la topología">Corte libre (Línea)</button>
-                <div class="flyout-divider"></div>
-                <div class="flyout-row">
-                  <button type="button" id="btn-edit-bevel" class="mini-accent-btn">Biselar</button>
-                  <input type="number" id="edit-bevel-width" class="num-mini" min="0.005" step="0.02" value="0.08" title="Ancho de bisel" />
-                  <input type="number" id="edit-bevel-segments" class="num-mini" min="1" max="4" step="1" value="1" title="Segmentos" />
-                </div>
-                <button type="button" id="btn-edit-bridge-fill" class="mini-btn btn-full">Rellenar hueco / Puente</button>
-                <div class="flyout-slider-row">
-                  <span class="flyout-label">Dureza <span id="edit-crease-val">0%</span></span>
-                  <input type="range" id="edit-crease-range" min="0" max="100" step="5" value="0" />
-                </div>
-                <div class="flyout-row">
-                  <button type="button" class="mini-btn" data-edit-crease="0">Suave</button>
-                  <button type="button" class="mini-btn" data-edit-crease="0.5">Medio</button>
-                  <button type="button" class="mini-btn" data-edit-crease="1">Filo duro</button>
-                </div>
-                <div class="flyout-divider"></div>
-                <div class="flyout-header">
-                  <span class="flyout-title">Densidad</span>
-                  <span id="edit-density-badge" class="flyout-badge">0 V</span>
-                </div>
-                <div class="subsurf-stepper-row">
-                  <button type="button" id="btn-edit-density-dec" class="stepper-btn" aria-label="Disminuir densidad de vértices" title="Disminuir vértices manteniendo la forma">−</button>
-                  <span id="edit-density-val" class="stepper-value">0 V</span>
-                  <button type="button" id="btn-edit-density-inc" class="stepper-btn" aria-label="Agrandar densidad de vértices" title="Agrandar densidad de vértices">+</button>
-                </div>
-                <div class="flyout-slider-row">
-                  <input type="range" id="edit-density-scale" min="1" max="400" step="1" value="100" title="Porcentaje objetivo de vértices respecto al original (1% a 400%)" />
-                  <input type="number" id="edit-density-scale-num" class="num-mini" min="1" max="400" step="1" value="100" title="Porcentaje de densidad respecto al original" />
-                  <button type="button" id="btn-edit-density-apply" class="mini-accent-btn">Aplicar</button>
-                </div>
-                <div id="edit-mesh-info" class="flyout-info"></div>
+            </div>
+          </div>
+
+          <!-- Submenús de Edición fuera del contenedor con scroll horizontal (sin recortes) -->
+          <div id="pop-edit-extrude" class="side-flyout is-mode-dock-flyout" hidden>
+            <div class="flyout-header">
+              <span class="flyout-title">Distancia de extrusión</span>
+              <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
+            </div>
+            <div class="flyout-row">
+              <input type="number" id="edit-extrude-dist" class="num-mini" step="0.05" value="0.25" />
+              <button type="button" id="btn-edit-extrude-apply" class="mini-accent-btn">Extruir</button>
+            </div>
+          </div>
+
+          <div id="pop-edit-subdivide" class="side-flyout is-mode-dock-flyout" hidden>
+            <div class="flyout-header">
+              <span class="flyout-title">Cortes por lado</span>
+              <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
+            </div>
+            <div class="flyout-row">
+              <input type="number" id="edit-subdivide-cuts" class="num-mini" min="1" max="4" step="1" value="1" />
+              <button type="button" id="btn-edit-subdivide-apply" class="mini-accent-btn">Dividir</button>
+            </div>
+          </div>
+
+          <div id="pop-edit-smooth" class="side-flyout flyout-wide is-mode-dock-flyout" hidden>
+            <div class="flyout-header">
+              <span class="flyout-title">Alisar malla</span>
+              <div class="flyout-header-right">
+                <span id="edit-subsurf-badge" class="flyout-badge">Original</span>
+                <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
               </div>
             </div>
+            <div class="subsurf-stepper-row">
+              <button type="button" id="btn-edit-subsurf-dec" class="stepper-btn" aria-label="Restar suavizado">−</button>
+              <span id="edit-subsurf-val" class="stepper-value">×0</span>
+              <button type="button" id="btn-edit-subsurf-inc" class="stepper-btn" aria-label="Sumar suavizado">+</button>
+            </div>
+            <div class="flyout-slider-row">
+              <span class="flyout-label">Suavidad</span>
+              <input type="range" id="edit-subsurf-smoothness" min="1" max="100" step="1" value="100" />
+              <input type="number" id="edit-subsurf-smoothness-num" class="num-mini" min="1" max="100" step="1" value="100" />
+            </div>
+            <label class="check-row-compact"><input type="checkbox" id="edit-subsurf-cage" checked /> Ver líneas al seleccionar</label>
+            <label class="check-row-compact"><input type="checkbox" id="edit-subsurf-always-cage" /> Ver líneas siempre</label>
+          </div>
+
+          <div id="pop-edit-merge" class="side-flyout flyout-wide is-mode-dock-flyout" hidden>
+            <div class="flyout-header">
+              <span class="flyout-title">Fusionar</span>
+              <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
+            </div>
+            <div class="flyout-tabs">
+              <button type="button" id="btn-edit-merge" class="mini-accent-btn" title="Fusionar vértices cercanos de la malla activa">Vértices</button>
+              <button type="button" id="btn-edit-merge-meshes" class="mini-accent-btn is-amber" title="Soldar los objetos marcados en la lista inferior">Mallas</button>
+            </div>
+            <div class="flyout-grid2">
+              <button type="button" id="btn-edit-merge-center" class="mini-btn" title="Unir los vértices seleccionados al punto medio sin importar la distancia">Al centro</button>
+              <button type="button" id="btn-edit-join-edges" class="mini-btn" title="Unir 2 aristas separadas creando una cara limpia">Unir aristas</button>
+            </div>
+            <div class="merge-meshes-wrap">
+              <div class="flyout-label">Mallas a fusionar (Mallas):</div>
+              <div id="edit-merge-targets-list" class="merge-targets-list"></div>
+            </div>
+            <div class="flyout-slider-row">
+              <span class="flyout-label">Distancia</span>
+              <input type="number" id="edit-merge-dist" class="num-mini" min="0.0001" step="0.005" value="0.015" />
+            </div>
+            <div class="flyout-slider-row">
+              <span class="flyout-label" title="Qué tan consolidada y simplificada queda la unión (0% sin simplificar, 100% máxima unión)">Solidez</span>
+              <input type="range" id="edit-weld-solidity" min="0" max="100" step="5" value="80" />
+              <input type="number" id="edit-weld-solidity-num" class="num-mini" min="0" max="100" step="5" value="80" />
+            </div>
+            <div class="flyout-slider-row">
+              <span class="flyout-label" title="Suaviza la costura entre piezas con un collar de transición para evitar marcas duras o cuadradas (0% unión dura, 100% fusión orgánica)">Suavizar pegue</span>
+              <input type="range" id="edit-weld-seam-smooth" min="0" max="100" step="5" value="50" />
+              <input type="number" id="edit-weld-seam-smooth-num" class="num-mini" min="0" max="100" step="5" value="50" />
+            </div>
+            <label class="check-row-compact" title="Reconstruye la unión como una sola malla orgánica continua todo-quads sin costuras ni marcas de pegue"><input type="checkbox" id="edit-weld-remesh" checked /> Malla única (orgánica)</label>
+            <label class="check-row-compact"><input type="checkbox" id="edit-weld-interior" checked /> Quitar caras internas</label>
+            <label class="check-row-compact"><input type="checkbox" id="edit-weld-stitch" checked /> Coser costuras (T)</label>
+          </div>
+
+          <div id="pop-edit-more" class="side-flyout flyout-wide is-mode-dock-flyout" hidden>
+            <div class="flyout-header">
+              <span class="flyout-title">Herramientas extra</span>
+              <button type="button" class="flyout-close-btn" data-close-flyout aria-label="Cerrar">×</button>
+            </div>
+            <div class="flyout-slider-row">
+              <span class="flyout-label">Malla activa</span>
+              <select id="edit-target-mesh" class="input-select-compact flyout-mesh-select" aria-label="Cambiar malla activa para editar"></select>
+            </div>
+            <div class="flyout-grid2">
+              <button type="button" id="btn-edit-multi-select" class="mini-btn" title="Selección múltiple amarilla">Multi-sel</button>
+              <button type="button" id="btn-edit-box-select" class="mini-btn" title="Arrastrar caja selectora">Recuadro</button>
+              <button type="button" id="btn-edit-select-all" class="mini-btn">Sel. todo</button>
+              <button type="button" id="btn-edit-invert" class="mini-btn">Invertir</button>
+              <button type="button" id="btn-edit-clear-sel" class="mini-btn">Deselec.</button>
+              <button type="button" id="btn-edit-delete" class="mini-btn is-danger">Eliminar</button>
+            </div>
+            <label class="check-row-compact" title="Al cortar en 360°, reajusta el corte al centro de la cara y márgenes al arrastrar; desactívalo para moverlo y cortar libremente sin correcciones"><input type="checkbox" id="edit-snap-division" checked /> Ajustar división</label>
+            <label class="check-row-compact" title="Desactiva la guía por anillos de topología (quads) para cortar en cualquier dirección por plano libre"><input type="checkbox" id="edit-free-topology-cut" /> Corte libre (sin topología)</label>
+            <button type="button" id="btn-edit-more-free-cut" class="mini-btn btn-full" title="Corta trazando líneas libres directamente sobre el modelo sin seguir la topología">Corte libre (Línea)</button>
+            <div class="flyout-divider"></div>
+            <div class="flyout-row">
+              <button type="button" id="btn-edit-bevel" class="mini-accent-btn">Biselar</button>
+              <input type="number" id="edit-bevel-width" class="num-mini" min="0.005" step="0.02" value="0.08" title="Ancho de bisel" />
+              <input type="number" id="edit-bevel-segments" class="num-mini" min="1" max="4" step="1" value="1" title="Segmentos" />
+            </div>
+            <button type="button" id="btn-edit-bridge-fill" class="mini-btn btn-full">Rellenar hueco / Puente</button>
+            <div class="flyout-slider-row">
+              <span class="flyout-label">Dureza <span id="edit-crease-val">0%</span></span>
+              <input type="range" id="edit-crease-range" min="0" max="100" step="5" value="0" />
+            </div>
+            <div class="flyout-row">
+              <button type="button" class="mini-btn" data-edit-crease="0">Suave</button>
+              <button type="button" class="mini-btn" data-edit-crease="0.5">Medio</button>
+              <button type="button" class="mini-btn" data-edit-crease="1">Filo duro</button>
+            </div>
+            <div class="flyout-divider"></div>
+            <div class="flyout-header">
+              <span class="flyout-title">Densidad</span>
+              <span id="edit-density-badge" class="flyout-badge">0 V</span>
+            </div>
+            <div class="subsurf-stepper-row">
+              <button type="button" id="btn-edit-density-dec" class="stepper-btn" aria-label="Disminuir densidad de vértices" title="Disminuir vértices manteniendo la forma">−</button>
+              <span id="edit-density-val" class="stepper-value">0 V</span>
+              <button type="button" id="btn-edit-density-inc" class="stepper-btn" aria-label="Agrandar densidad de vértices" title="Agrandar densidad de vértices">+</button>
+            </div>
+            <div class="flyout-slider-row">
+              <input type="range" id="edit-density-scale" min="1" max="400" step="1" value="100" title="Porcentaje objetivo de vértices respecto al original (1% a 400%)" />
+              <input type="number" id="edit-density-scale-num" class="num-mini" min="1" max="400" step="1" value="100" title="Porcentaje de densidad respecto al original" />
+              <button type="button" id="btn-edit-density-apply" class="mini-accent-btn">Aplicar</button>
+            </div>
+            <div id="edit-mesh-info" class="flyout-info"></div>
           </div>
 `;

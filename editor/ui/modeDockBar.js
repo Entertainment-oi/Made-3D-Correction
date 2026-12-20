@@ -1,0 +1,152 @@
+import { viewport } from '../store.js';
+
+const STORAGE_KEY = 'made3d.modeDockCollapsed.v1';
+
+const MODE_DOCK_DEFS = Object.freeze({
+  edicion: { barId: 'edit-tool-bar', label: 'Edición' },
+  modelar: { barId: 'sculpt-brush-bar', label: 'Esculpido' },
+  pintar: { barId: 'paint-brush-bar', label: 'Pintar' },
+  esqueleto: { barId: 'rig-tool-bar', label: 'Esqueleto' },
+});
+
+const _collapsed = new Map();
+let _loaded = false;
+let _currentMode = 'pose';
+const _closeFlyoutsHooks = new Map();
+
+function loadState() {
+  if (_loaded) return;
+  _loaded = true;
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      for (const mode of Object.keys(MODE_DOCK_DEFS)) {
+        if (parsed[mode] === true) _collapsed.set(mode, true);
+      }
+    }
+  } catch (_) {}
+}
+
+function saveState() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const out = {};
+    for (const [mode, val] of _collapsed.entries()) {
+      if (val) out[mode] = true;
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
+  } catch (_) {}
+}
+
+export function registerModeDockCloseFlyouts(fnOrMode, maybeFn = null) {
+  if (typeof fnOrMode === 'string' && typeof maybeFn === 'function') {
+    _closeFlyoutsHooks.set(fnOrMode, maybeFn);
+  } else if (typeof fnOrMode === 'function') {
+    _closeFlyoutsHooks.set('edicion', fnOrMode);
+  }
+}
+
+export function isModeDockCollapsed(mode = _currentMode) {
+  loadState();
+  return Boolean(_collapsed.get(mode));
+}
+
+function ensureToggleButton() {
+  if (typeof document === 'undefined') return null;
+  let btn = document.getElementById('btn-mode-dock-toggle');
+  if (btn) return btn;
+  const vp = document.getElementById('viewport-wrap');
+  if (!vp) return null;
+
+  btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'btn-mode-dock-toggle';
+  btn.className = 'mode-dock-toggle-btn';
+  btn.hidden = true;
+  btn.innerHTML =
+    '<svg class="mode-dock-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M6 9l6 6 6-6" />' +
+    '</svg>' +
+    '<span class="mode-dock-toggle-label"></span>';
+
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleModeDock();
+  });
+
+  vp.appendChild(btn);
+  return btn;
+}
+
+export function setModeDockCollapsed(mode, collapsed) {
+  if (!MODE_DOCK_DEFS[mode]) return;
+  loadState();
+  const next = Boolean(collapsed);
+  _collapsed.set(mode, next);
+  saveState();
+  if (next) {
+    _closeFlyoutsHooks.get(mode)?.();
+  }
+  syncModeDockUI(_currentMode);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('resize'));
+  }
+}
+
+export function toggleModeDock(mode = _currentMode) {
+  if (!MODE_DOCK_DEFS[mode]) return;
+  setModeDockCollapsed(mode, !isModeDockCollapsed(mode));
+}
+
+export function syncModeDockUI(mode = viewport.appMode || 'pose') {
+  loadState();
+  _currentMode = mode || 'pose';
+  if (typeof document === 'undefined') return;
+
+  const vp = document.getElementById('viewport-wrap');
+  const def = MODE_DOCK_DEFS[_currentMode] || null;
+  const inLayoutEditor = Boolean(viewport.isLayoutEditor);
+  const hasActiveDock = Boolean(def && !inLayoutEditor);
+  const collapsed = hasActiveDock ? isModeDockCollapsed(_currentMode) : false;
+
+  if (vp) {
+    vp.classList.toggle('has-mode-dock', hasActiveDock);
+    vp.classList.toggle('has-mode-dock-collapsed', hasActiveDock && collapsed);
+    vp.classList.toggle('is-mode-dock-edit', _currentMode === 'edicion');
+    vp.classList.toggle('is-mode-dock-sculpt', _currentMode === 'modelar');
+    vp.classList.toggle('is-mode-dock-paint', _currentMode === 'pintar');
+    vp.classList.toggle('is-mode-dock-rig', _currentMode === 'esqueleto');
+  }
+
+  for (const [m, info] of Object.entries(MODE_DOCK_DEFS)) {
+    const barEl = document.getElementById(info.barId);
+    if (!barEl) continue;
+    const isThisCollapsed = m === _currentMode && hasActiveDock && collapsed;
+    barEl.classList.toggle('is-mode-dock-bar', true);
+    barEl.classList.toggle('is-mode-dock-hidden', isThisCollapsed);
+    barEl.dataset.modeDockHidden = isThisCollapsed ? 'true' : 'false';
+  }
+
+  const btn = ensureToggleButton();
+  if (!btn) return;
+  if (!hasActiveDock) {
+    btn.hidden = true;
+    btn.classList.remove('is-collapsed');
+    return;
+  }
+
+  btn.hidden = false;
+  btn.classList.toggle('is-collapsed', collapsed);
+  btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  const label = collapsed ? `Mostrar barra de ${def.label}` : `Ocultar barra de ${def.label}`;
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  const labelEl = btn.querySelector('.mode-dock-toggle-label');
+  if (labelEl) {
+    labelEl.textContent = collapsed ? def.label : '';
+  }
+}

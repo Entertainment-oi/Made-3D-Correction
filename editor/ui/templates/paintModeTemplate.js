@@ -126,7 +126,7 @@ export const PAINT_MODE_HTML = `
           </div>
 
           <!-- Submenú de tipos de pincel (2× tap en Pincel) -->
-          <div id="pop-paint-brushes" class="side-flyout flyout-wide paint-brushes-flyout" hidden>
+          <div id="pop-paint-brushes" class="side-flyout flyout-wide paint-brushes-flyout is-mode-dock-flyout" hidden>
             <div class="flyout-header">
               <span class="flyout-title">Tipos de pincel</span>
               <div class="flyout-header-right">
