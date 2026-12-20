@@ -10,6 +10,7 @@ import {
   getActivePet,
 } from './streakState.js';
 import { renderPetSvg } from './petRenderer.js';
+import { checkStreakNotifications } from './notifications.js';
 import { readLanguagePreference } from '../ui/languagePreferences.js';
 
 function isEn() {
@@ -269,12 +270,22 @@ export function initFloatingPet() {
     render();
   });
 
+  const checkNotifs = () => {
+    if (document.visibilityState === 'hidden') return;
+    void checkStreakNotifications(state, { en: isEn() });
+  };
+  const notifTimer = setInterval(checkNotifs, 30000);
+  notifTimer?.unref?.();
+  document.addEventListener('visibilitychange', checkNotifs);
+
   render();
 
   const instance = {
     destroy() {
       unsubscribe();
       if (moodRevertTimer) clearTimeout(moodRevertTimer);
+      clearInterval(notifTimer);
+      document.removeEventListener('visibilitychange', checkNotifs);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
       root.remove();

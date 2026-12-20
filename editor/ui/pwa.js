@@ -1059,8 +1059,16 @@ export function initPWA({ onInstalled } = {}) {
     }
   });
 
+  const canActivateWaitingWorker = () => {
+    return Boolean(
+      !isFileImportOrPickerActive() &&
+        !isStudioRuntimePage() &&
+        !isShellChildWindow(window) &&
+        !window.__made3dNavigating
+    );
+  };
+
   const shouldSuppressBackgroundSwReload = () => {
-    const activeWin = getShellHostWindow(window) || window;
     const activeDoc = getShellHostDocument(window) || document;
     return Boolean(
       isFileImportOrPickerActive() ||
@@ -1070,8 +1078,7 @@ export function initPWA({ onInstalled } = {}) {
         window.__made3dNavigating ||
         _hasUserInteracted ||
         _lastGestureLandscapeTryAt > 0 ||
-        activeDoc?.fullscreenElement ||
-        isNativeDisplayFullscreen(activeWin)
+        Boolean(activeDoc?.fullscreenElement)
     );
   };
 
@@ -1116,7 +1123,7 @@ export function initPWA({ onInstalled } = {}) {
     });
 
     const activateWaitingWorker = (registration) => {
-      if (registration?.waiting && !shouldSuppressBackgroundSwReload()) {
+      if (registration?.waiting && canActivateWaitingWorker()) {
         registration.waiting.postMessage?.({ type: 'SKIP_WAITING' });
       }
     };
@@ -1166,24 +1173,34 @@ export function initPWA({ onInstalled } = {}) {
       }
     };
 
-    // Paso 1: pedir el service worker nuevo y recargar. Paso 2 (si sigue igual): borrar cachés y service workers.
-    const applyNewBuild = async (remoteId, registration) => {
+    // Paso 1: pedir el service worker nuevo y recargar. Paso 2 (o actualización manual): limpiar cachés y SWs.
+    const applyNewBuild = async (remoteId, registration, { manual = false } = {}) => {
       let state = null;
       try {
         state = JSON.parse(window.sessionStorage?.getItem(BUILD_STATE_KEY) || 'null');
       } catch (_) {}
-      const sameAttempt = state && state.id === remoteId && Date.now() - Number(state.ts || 0) < 10 * 60 * 1000;
-      const step = sameAttempt ? Number(state.step || 0) + 1 : 1;
-      if (step > 2) return 'exhausted';
+      const sameAttempt =
+        Boolean(remoteId) &&
+        state &&
+        state.id === remoteId &&
+        Date.now() - Number(state.ts || 0) < 10 * 60 * 1000;
+      const step = manual ? 2 : sameAttempt ? Number(state.step || 0) + 1 : 1;
+      if (!manual && step > 2) return 'exhausted';
       try {
-        window.sessionStorage?.setItem(BUILD_STATE_KEY, JSON.stringify({ id: remoteId, step, ts: Date.now() }));
+        window.sessionStorage?.setItem(
+          BUILD_STATE_KEY,
+          JSON.stringify({ id: remoteId || 'waiting', step: manual ? 0 : step, ts: Date.now() })
+        );
       } catch (_) {}
       if (step === 1) {
         try {
           await Promise.race([registration?.update?.(), new Promise((r) => setTimeout(r, 4000))]);
         } catch (_) {}
+        try {
+          registration?.waiting?.postMessage?.({ type: 'SKIP_WAITING' });
+        } catch (_) {}
         await new Promise((resolve) => {
-          const timer = setTimeout(resolve, 3000);
+          const timer = setTimeout(resolve, 2500);
           navigator.serviceWorker.addEventListener?.(
             'controllerchange',
             () => {
@@ -1194,6 +1211,9 @@ export function initPWA({ onInstalled } = {}) {
           );
         });
       } else {
+        try {
+          registration?.waiting?.postMessage?.({ type: 'SKIP_WAITING' });
+        } catch (_) {}
         try {
           const keys = await caches.keys();
           await Promise.all(keys.map((k) => caches.delete(k)));
@@ -1230,7 +1250,7 @@ export function initPWA({ onInstalled } = {}) {
       btn.addEventListener('click', () => {
         btn.disabled = true;
         btn.textContent = en ? 'Updating…' : 'Actualizando…';
-        void applyNewBuild(remoteId, registration).then((r) => {
+        void applyNewBuild(remoteId, registration, { manual: true }).then((r) => {
           if (r !== 'reloading') box.remove();
         });
       });
@@ -1241,9 +1261,10 @@ export function initPWA({ onInstalled } = {}) {
 
     const checkForNewBuild = async (registration, { autoApply = false } = {}) => {
       try {
-        if (!localBuildId) return;
-        const remoteId = await readRemoteBuildId();
-        if (!remoteId || remoteId === localBuildId) return;
+        const hasWaiting = Boolean(registration?.waiting);
+        const remoteId = localBuildId ? await readRemoteBuildId() : '';
+        const versionChanged = Boolean(remoteId && remoteId !== localBuildId);
+        if (!versionChanged && !hasWaiting) return;
         safeUpdate(registration);
         // Solo se recarga sola justo al abrir la app (antes de tocar nada y fuera del estudio).
         const canAuto =
@@ -1254,10 +1275,10 @@ export function initPWA({ onInstalled } = {}) {
           !window.__made3dNavigating &&
           document.visibilityState === 'visible';
         if (canAuto) {
-          const r = await applyNewBuild(remoteId, registration);
-          if (r === 'reloading' || r === 'exhausted') return;
+          const r = await applyNewBuild(remoteId || 'waiting', registration);
+          if (r === 'reloading') return;
         }
-        showUpdateToast(remoteId, registration);
+        showUpdateToast(remoteId || 'waiting', registration);
       } catch (_) {}
     };
 
@@ -1272,17 +1293,21 @@ export function initPWA({ onInstalled } = {}) {
           .then((registration) => {
             if (!registration) return;
             activeRegistration = registration;
-            activateWaitingWorker(registration);
+            if (registration.waiting) {
+              activateWaitingWorker(registration);
+              showUpdateToast('', registration);
+            }
             registration.addEventListener?.('updatefound', () => {
               const installing = registration.installing;
               if (!installing) return;
               installing.addEventListener?.('statechange', () => {
-                if (
-                  installing.state === 'installed' &&
-                  navigator.serviceWorker.controller &&
-                  !shouldSuppressBackgroundSwReload()
-                ) {
-                  installing.postMessage?.({ type: 'SKIP_WAITING' });
+                if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                  if (canActivateWaitingWorker()) {
+                    installing.postMessage?.({ type: 'SKIP_WAITING' });
+                  }
+                  if (shouldSuppressBackgroundSwReload()) {
+                    showUpdateToast('', registration);
+                  }
                 }
               });
             });
@@ -1307,10 +1332,15 @@ export function initPWA({ onInstalled } = {}) {
             const periodicUpdateTimer = setInterval(() => {
               safeUpdate(registration);
               void checkForNewBuild(registration);
-            }, 60 * 60 * 1000);
+            }, 30 * 60 * 1000);
             periodicUpdateTimer?.unref?.();
           })
-          .catch(() => {});
+          .catch(() => {
+            const fallbackTimer = setTimeout(() => {
+              void checkForNewBuild(null, { autoApply: false });
+            }, 1800);
+            fallbackTimer?.unref?.();
+          });
       });
   }
 

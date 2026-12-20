@@ -196,11 +196,27 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
 
     case 'cubito':
       return {
-        faceY: 68,
-        defs: `<linearGradient id="${g1}" x1="25" y1="25" x2="95" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
+        faceY: 70,
+        defs: `
+          <linearGradient id="${g1}" x1="28" y1="36" x2="92" y2="104" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="${s}" />
+            <stop offset="100%" stop-color="${p}" />
+          </linearGradient>
+          <linearGradient id="${g2}" x1="60" y1="24" x2="60" y2="44" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="${c}" />
+            <stop offset="100%" stop-color="${s}" />
+          </linearGradient>
+        `,
         body: `
-          <rect x="26" y="34" width="68" height="66" rx="16" fill="url(#${g1})" stroke="${c}" stroke-width="2.4" />
-          <path d="M38 42 H82" stroke="${c}" stroke-width="3" stroke-linecap="round" opacity="0.55" />
+          <ellipse cx="42" cy="102" rx="9" ry="4.5" fill="${p}" opacity="0.9" />
+          <ellipse cx="78" cy="102" rx="9" ry="4.5" fill="${p}" opacity="0.9" />
+          <path d="M24 44 L36 30 H84 L96 44 Z" fill="url(#${g2})" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" />
+          <rect x="24" y="42" width="72" height="58" rx="14" fill="url(#${g1})" stroke="${c}" stroke-width="2.2" />
+          <rect x="29" y="46" width="62" height="10" rx="5" fill="#fff" opacity="0.22" />
+          <circle cx="30" cy="48" r="2.2" fill="${c}" opacity="0.85" />
+          <circle cx="90" cy="48" r="2.2" fill="${c}" opacity="0.85" />
+          <circle cx="30" cy="94" r="2.2" fill="${c}" opacity="0.65" />
+          <circle cx="90" cy="94" r="2.2" fill="${c}" opacity="0.65" />
         `,
       };
 
@@ -213,11 +229,18 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
 
     case 'guijarro':
       return {
-        faceY: 72,
-        defs: `<linearGradient id="${g1}" x1="30" y1="40" x2="90" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c}"/><stop offset="42%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
+        faceY: 73,
+        defs: `<linearGradient id="${g1}" x1="30" y1="36" x2="90" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c}"/><stop offset="44%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <path d="M24 78 C24 52 40 36 62 36 C82 36 96 54 96 76 C96 96 84 104 60 104 C36 104 24 96 24 78 Z" fill="url(#${g1})" stroke="${p}" stroke-width="2" />
-          <ellipse cx="44" cy="52" rx="10" ry="5" transform="rotate(-18 44 52)" fill="#fff" opacity="0.28" />
+          <path d="M22 80 C22 50 40 36 62 36 C82 36 98 54 98 78 C98 97 85 104 60 104 C35 104 22 97 22 80 Z" fill="url(#${g1})" stroke="${p}" stroke-width="2.2" />
+          <path d="M32 54 C42 42 62 38 78 44 C70 48 56 48 44 56 Z" fill="#fff" opacity="0.24" />
+          <circle cx="80" cy="84" r="3" fill="${p}" opacity="0.32" />
+          <circle cx="38" cy="88" r="2.2" fill="${p}" opacity="0.28" />
+          <g transform="translate(52, 31)">
+            <ellipse cx="4" cy="4" rx="7" ry="4" transform="rotate(-18 4 4)" fill="${isOff ? '#64748b' : '#4ade80'}" />
+            <ellipse cx="14" cy="5" rx="6" ry="3.5" transform="rotate(14 14 5)" fill="${isOff ? '#94a3b8' : '#86efac'}" />
+            <circle cx="9" cy="6" r="3.4" fill="${isOff ? '#475569' : '#22c55e'}" />
+          </g>
         `,
       };
 
@@ -238,45 +261,64 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
         faceY: 64,
         defs: `<linearGradient id="${g1}" x1="60" y1="24" x2="60" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <ellipse cx="28" cy="76" rx="9" ry="18" transform="rotate(18 28 76)" fill="${p}" />
-          <ellipse cx="92" cy="76" rx="9" ry="18" transform="rotate(-18 92 76)" fill="${p}" />
-          <ellipse cx="60" cy="68" rx="31" ry="36" fill="url(#${g1})" />
-          <ellipse cx="60" cy="76" rx="22" ry="26" fill="${c}" opacity="0.92" />
-          <polygon points="60,67 54,74 66,74" fill="#f59e0b" />
+          <ellipse cx="45" cy="102" rx="9" ry="4.5" fill="${isOff ? '#64748b' : '#f59e0b'}" />
+          <ellipse cx="75" cy="102" rx="9" ry="4.5" fill="${isOff ? '#64748b' : '#f59e0b'}" />
+          <path d="M29 66 C18 72 17 86 27 92 C33 84 34 74 34 68 Z" fill="${p}" />
+          <path d="M91 66 C102 72 103 86 93 92 C87 84 86 74 86 68 Z" fill="${p}" />
+          <path d="M56 32 Q60 22 65 30 Q68 25 69 32 Z" fill="${p}" />
+          <ellipse cx="60" cy="68" rx="32" ry="36" fill="url(#${g1})" />
+          <path d="M60 44 C48 40 36 48 36 66 C36 86 46 101 60 102 C74 101 84 86 84 66 C84 48 72 40 60 44 Z" fill="${c}" opacity="0.96" />
+          <ellipse cx="48" cy="40" rx="8" ry="4" transform="rotate(-24 48 40)" fill="#fff" opacity="0.2" />
+          <path d="M54 70 Q60 66 66 70 Q60 76 54 70 Z" fill="${isOff ? '#94a3b8' : '#f59e0b'}" stroke="${isOff ? '#475569' : '#c2410c'}" stroke-width="1.2" stroke-linejoin="round" />
         `,
       };
 
     case 'slime_azul':
       return {
         faceY: 74,
-        defs: `<radialGradient id="${g1}" cx="40%" cy="35%" r="68%"><stop offset="0%" stop-color="${c}"/><stop offset="48%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></radialGradient>`,
+        defs: `<radialGradient id="${g1}" cx="40%" cy="32%" r="70%"><stop offset="0%" stop-color="${c}"/><stop offset="48%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></radialGradient>`,
         body: `
-          <path d="M22 86 C22 50 40 34 60 34 C80 34 98 50 98 86 C98 100 84 104 60 104 C36 104 22 100 22 86 Z" fill="url(#${g1})" />
-          <ellipse cx="44" cy="54" rx="10" ry="5" transform="rotate(-24 44 54)" fill="#fff" opacity="0.38" />
+          <path d="M19 86 C20 48 38 33 60 33 C82 33 100 48 101 86 C102 98 92 103 82 102 Q72 106 60 102 Q48 106 38 102 C28 103 18 98 19 86 Z" fill="url(#${g1})" />
+          <ellipse cx="43" cy="52" rx="11" ry="5.2" transform="rotate(-24 43 52)" fill="#fff" opacity="0.44" />
+          <circle cx="34" cy="64" r="2.8" fill="#fff" opacity="0.34" />
+          <circle cx="84" cy="86" r="4.5" fill="#fff" opacity="0.2" />
+          <circle cx="77" cy="94" r="2.4" fill="#fff" opacity="0.26" />
         `,
       };
 
-    case 'gatito_box':
+    case 'gatito_box': {
+      const catDark = isOff ? '#3d424d' : hasColor ? p : '#9a3412';
+      const innerEar = isOff ? '#9ca3af' : '#fda4af';
       return {
         faceY: 69,
-        defs: `<linearGradient id="${g1}" x1="26" y1="28" x2="94" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
+        defs: `<linearGradient id="${g1}" x1="26" y1="30" x2="94" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <polygon points="30,46 28,20 48,38" fill="${p}" />
-          <polygon points="90,46 92,20 72,38" fill="${p}" />
-          <polygon points="34,42 32,27 44,37" fill="${c}" opacity="0.7" />
-          <polygon points="86,42 88,27 76,37" fill="${c}" opacity="0.7" />
-          <rect x="26" y="38" width="68" height="64" rx="18" fill="url(#${g1})" stroke="${c}" stroke-width="2" />
+          <path class="pet-cat-tail" d="M88 88 C108 86 112 64 102 52 C98 48 92 52 96 58 C102 66 98 78 86 80 Z" fill="${p}" stroke="${catDark}" stroke-width="1.2" stroke-linejoin="round" />
+          <path d="M29 50 Q24 22 32 18 Q40 16 51 36 Z" fill="${p}" stroke="${catDark}" stroke-width="1.4" stroke-linejoin="round" />
+          <path d="M91 50 Q96 22 88 18 Q80 16 69 36 Z" fill="${p}" stroke="${catDark}" stroke-width="1.4" stroke-linejoin="round" />
+          <path d="M33 44 Q30 28 35 25 Q40 24 46 37 Z" fill="${innerEar}" opacity="0.88" />
+          <path d="M87 44 Q90 28 85 25 Q80 24 74 37 Z" fill="${innerEar}" opacity="0.88" />
+          <rect x="24" y="38" width="72" height="64" rx="22" fill="url(#${g1})" stroke="${c}" stroke-width="2" />
+          <ellipse cx="60" cy="84" rx="22" ry="15" fill="${c}" opacity="0.58" />
+          <path d="M52 40 L54 48 M60 39 L60 50 M68 40 L66 48" stroke="${catDark}" stroke-width="3" stroke-linecap="round" opacity="0.48" />
+          <path d="M20 71 L33 73 M20 78 L32 77 M100 71 L87 73 M100 78 L88 77" stroke="${catDark}" stroke-width="1.8" stroke-linecap="round" opacity="0.55" />
+          <path d="M57 73 Q60 71 63 73 L60 76.5 Z" fill="${innerEar}" />
+          <ellipse cx="43" cy="101" rx="8" ry="4" fill="${c}" />
+          <ellipse cx="77" cy="101" rx="8" ry="4" fill="${c}" />
         `,
       };
+    }
 
     // ── UNCOMMON ───────────────────────────────────────────────────────────
     case 'esferin':
       return {
         faceY: 67,
-        defs: `<radialGradient id="${g1}" cx="38%" cy="32%" r="68%"><stop offset="0%" stop-color="${c}"/><stop offset="48%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></radialGradient>`,
+        defs: `<radialGradient id="${g1}" cx="36%" cy="30%" r="70%"><stop offset="0%" stop-color="${c}"/><stop offset="48%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></radialGradient>`,
         body: `
           <circle cx="60" cy="66" r="35" fill="url(#${g1})" />
-          <ellipse cx="47" cy="46" rx="11" ry="6" transform="rotate(-24 47 46)" fill="#fff" opacity="0.34" />
+          <ellipse cx="60" cy="66" rx="35" ry="12" fill="none" stroke="#fff" stroke-opacity="0.16" stroke-width="1.4" />
+          <ellipse cx="60" cy="66" rx="14" ry="35" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="1.2" />
+          <ellipse cx="46" cy="45" rx="11" ry="5.5" transform="rotate(-24 46 45)" fill="#fff" opacity="0.38" />
         `,
       };
 
@@ -285,8 +327,12 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
         faceY: 69,
         defs: `<linearGradient id="${g1}" x1="26" y1="22" x2="94" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c}"/><stop offset="48%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <polygon points="60,16 94,48 82,100 38,100 26,48" fill="url(#${g1})" stroke="${c}" stroke-width="2.4" stroke-linejoin="round" />
-          <polygon points="60,16 74,52 60,100 46,52" fill="#fff" opacity="0.16" />
+          <polygon points="60,15 96,47 83,100 37,100 24,47" fill="url(#${g1})" stroke="${c}" stroke-width="2.4" stroke-linejoin="round" />
+          <polygon points="60,15 96,47 75,52" fill="#fff" opacity="0.24" />
+          <polygon points="60,15 24,47 45,52" fill="#fff" opacity="0.14" />
+          <polygon points="60,15 75,52 60,100 45,52" fill="#fff" opacity="0.12" />
+          <polygon points="83,100 96,47 75,52 60,100" fill="${p}" opacity="0.22" />
+          <path d="M40 34 L46 42" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.55" />
         `,
       };
 
@@ -300,53 +346,131 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
         `,
       };
 
-    case 'zorrito':
+    case 'zorrito': {
+      const foxTip = isOff ? '#373c46' : hasColor ? p : '#4a1c0a';
+      const foxFur = isOff ? '#646b78' : hasColor ? s : '#fb923c';
+      const foxDeep = isOff ? '#4a505c' : hasColor ? p : '#c2410c';
+      const foxCream = isOff ? '#b6bdc9' : hasColor ? c : '#fff7ed';
+      const foxNose = isOff ? '#1f2937' : '#231510';
+      const gTail = `${uid}_fox_tail`;
       return {
-        faceY: 69,
-        defs: `<linearGradient id="${g1}" x1="60" y1="22" x2="60" y2="102" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
+        faceY: 67,
+        defs: `
+          <linearGradient id="${g1}" x1="60" y1="30" x2="60" y2="96" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="${foxFur}" />
+            <stop offset="62%" stop-color="${p}" />
+            <stop offset="100%" stop-color="${foxDeep}" />
+          </linearGradient>
+          <linearGradient id="${g2}" x1="60" y1="62" x2="60" y2="105" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="${foxCream}" />
+            <stop offset="100%" stop-color="${isOff ? '#9aa2b0' : '#ffedd5'}" />
+          </linearGradient>
+          <linearGradient id="${gTail}" x1="82" y1="94" x2="112" y2="44" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="${foxDeep}" />
+            <stop offset="56%" stop-color="${foxFur}" />
+            <stop offset="100%" stop-color="${foxFur}" />
+          </linearGradient>
+        `,
         body: `
-          <polygon points="28,50 22,16 50,36" fill="${p}" />
-          <polygon points="92,50 98,16 70,36" fill="${p}" />
-          <path d="M24 68 C24 44 40 34 60 34 C80 34 96 44 96 68 C96 86 78 102 60 104 C42 102 24 86 24 68 Z" fill="url(#${g1})" />
-          <path d="M28 74 Q60 66 92 74 Q78 100 60 104 Q42 100 28 74 Z" fill="${c}" opacity="0.92" />
+          <g class="pet-fox">
+            <!-- Fluffy curling tail behind body -->
+            <g class="pet-fox-tail">
+              <path d="M78 90 C98 94 114 78 112 56 C111 45 103 38 96 42 C90 46 89 56 91 66 C87 72 80 78 72 80 Z" fill="url(#${gTail})" stroke="${foxTip}" stroke-width="1.4" stroke-linejoin="round" />
+              <path d="M96 42 C103 38 111 45 112 56 C106 58 102 54 98 58 C94 53 91 55 91 49 C92 45 94 43 96 42 Z" fill="${foxCream}" />
+            </g>
+
+            <!-- Big expressive pointed fox ears with dark tips & cream inner fur -->
+            <path d="M29 56 C22 40 19 21 24 14 C31 12 45 24 53 38 Z" fill="url(#${g1})" stroke="${foxTip}" stroke-width="1.4" stroke-linejoin="round" />
+            <path d="M22 25 C21 19 22 15 24 14 C27 13 33 17 38 22 Q29 22 22 25 Z" fill="${foxTip}" />
+            <path d="M31 49 C28 38 28 29 31 26 C35 28 42 35 46 41 Z" fill="${foxCream}" opacity="0.95" />
+            <path d="M31 46 Q35 41 34 36 Q39 39 42 44 Z" fill="${foxFur}" opacity="0.35" />
+
+            <path d="M91 56 C98 40 101 21 96 14 C89 12 75 24 67 38 Z" fill="url(#${g1})" stroke="${foxTip}" stroke-width="1.4" stroke-linejoin="round" />
+            <path d="M98 25 C99 19 98 15 96 14 C93 13 87 17 82 22 Q91 22 98 25 Z" fill="${foxTip}" />
+            <path d="M89 49 C92 38 92 29 89 26 C85 28 78 35 74 41 Z" fill="${foxCream}" opacity="0.95" />
+            <path d="M89 46 Q85 41 86 36 Q81 39 78 44 Z" fill="${foxFur}" opacity="0.35" />
+
+            <!-- Cozy little fox body & tucked dark-tipped paws -->
+            <path d="M36 96 C36 86 46 80 60 80 C74 80 84 86 84 96 C84 103 74 105 60 105 C46 105 36 103 36 96 Z" fill="${foxDeep}" />
+            <ellipse cx="60" cy="97" rx="14" ry="8" fill="${foxCream}" opacity="0.95" />
+            <ellipse cx="43" cy="102" rx="7.5" ry="4.2" fill="${foxTip}" />
+            <ellipse cx="77" cy="102" rx="7.5" ry="4.2" fill="${foxTip}" />
+
+            <!-- Fluffy fox head with cheek tufts -->
+            <path d="M60 32 C78 32 90 43 93 58 L100 66 L93 70 L98 76 L87 82 C78 90 68 95 60 95 C52 95 42 90 33 82 L22 76 L27 70 L20 66 L27 58 C30 43 42 32 60 32 Z" fill="url(#${g1})" stroke="${foxTip}" stroke-width="1.4" stroke-linejoin="round" />
+
+            <!-- Cute crown fur tuft -->
+            <path d="M52 34 L56 26 L61 32 L65 27 L67 34 Z" fill="${foxFur}" stroke="${foxTip}" stroke-width="1" stroke-linejoin="round" />
+
+            <!-- Soft glossy forehead highlight -->
+            <ellipse cx="46" cy="48" rx="9" ry="4.5" transform="rotate(-22 46 48)" fill="#fff" opacity="0.24" />
+
+            <!-- Classic cream fox cheek & muzzle mask (leaves eyes cleanly on orange fur!) -->
+            <path d="M22 66 L27 70 L22 76 L33 82 C42 90 52 95 60 95 C68 95 78 90 87 82 L98 76 L93 70 L98 66 C87 68 78 73 71 74 C65 75 63 70 60 70 C57 70 55 75 49 74 C42 73 33 68 22 66 Z" fill="url(#${g2})" />
+
+            <!-- Subtle cheek fluff accent lines -->
+            <path d="M28 73 Q34 75 37 78 M92 73 Q86 75 83 78" stroke="${foxFur}" stroke-width="1.2" stroke-linecap="round" opacity="0.28" fill="none" />
+
+            <!-- Adorable glossy dark fox nose -->
+            <path d="M56.2 71.2 C58.6 70 61.4 70 63.8 71.2 C64.2 72.5 61.8 75.1 60 75.2 C58.2 75.1 55.8 72.5 56.2 71.2 Z" fill="${foxNose}" />
+            <ellipse cx="59" cy="71.6" rx="1.5" ry="0.8" fill="#fff" opacity="0.65" />
+          </g>
         `,
       };
+    }
 
     case 'ranita':
       return {
         faceY: 70,
         defs: `<linearGradient id="${g1}" x1="60" y1="32" x2="60" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <circle cx="40" cy="40" r="13" fill="${s}" stroke="${p}" stroke-width="2" />
-          <circle cx="80" cy="40" r="13" fill="${s}" stroke="${p}" stroke-width="2" />
-          <ellipse cx="60" cy="72" rx="37" ry="30" fill="url(#${g1})" />
-          <ellipse cx="60" cy="84" rx="22" ry="12" fill="${c}" opacity="0.65" />
+          <ellipse cx="38" cy="100" rx="11" ry="5" fill="${p}" />
+          <ellipse cx="82" cy="100" rx="11" ry="5" fill="${p}" />
+          <circle cx="38" cy="41" r="14" fill="${s}" stroke="${p}" stroke-width="2" />
+          <circle cx="82" cy="41" r="14" fill="${s}" stroke="${p}" stroke-width="2" />
+          <ellipse cx="34" cy="36" rx="5" ry="3" transform="rotate(-24 34 36)" fill="#fff" opacity="0.34" />
+          <ellipse cx="78" cy="36" rx="5" ry="3" transform="rotate(-24 78 36)" fill="#fff" opacity="0.34" />
+          <ellipse cx="60" cy="73" rx="39" ry="29" fill="url(#${g1})" />
+          <ellipse cx="60" cy="86" rx="24" ry="12" fill="${c}" opacity="0.72" />
         `,
       };
 
     case 'cactus':
       return {
-        faceY: 69,
-        defs: `<linearGradient id="${g1}" x1="36" y1="24" x2="84" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
+        faceY: 66,
+        defs: `<linearGradient id="${g1}" x1="36" y1="24" x2="84" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <path d="M36 68 H24 C19 68 18 60 22 52" fill="none" stroke="${p}" stroke-width="11" stroke-linecap="round" />
-          <path d="M84 62 H96 C101 62 102 54 98 46" fill="none" stroke="${p}" stroke-width="11" stroke-linecap="round" />
-          <rect x="34" y="28" width="52" height="76" rx="26" fill="url(#${g1})" />
-          <circle cx="60" cy="24" r="7" fill="${isOff ? '#757d8c' : '#f472b6'}" />
-          <circle cx="60" cy="24" r="3" fill="#fef08a" />
+          <path d="M35 66 H23 C18 66 17 58 21 50" fill="none" stroke="${p}" stroke-width="11" stroke-linecap="round" />
+          <path d="M85 60 H97 C102 60 103 52 99 44" fill="none" stroke="${p}" stroke-width="11" stroke-linecap="round" />
+          <rect x="34" y="28" width="52" height="68" rx="26" fill="url(#${g1})" />
+          <path d="M46 34 V86 M74 34 V86" stroke="#fff" stroke-opacity="0.16" stroke-width="2" stroke-linecap="round" />
+          <path d="M38 86 H82 L76 105 H44 Z" fill="${isOff ? '#525866' : '#c2410c'}" stroke="${isOff ? '#3f4552' : '#7c2d12'}" stroke-width="1.6" stroke-linejoin="round" />
+          <rect x="34" y="83" width="52" height="7" rx="3.5" fill="${isOff ? '#64748b' : '#ea580c'}" />
+          <g transform="translate(60, 23)">
+            <circle cx="-5" cy="1" r="4.5" fill="${isOff ? '#757d8c' : '#f472b6'}" />
+            <circle cx="5" cy="1" r="4.5" fill="${isOff ? '#757d8c' : '#f472b6'}" />
+            <circle cx="0" cy="-4" r="4.5" fill="${isOff ? '#757d8c' : '#fb7185'}" />
+            <circle cx="0" cy="0" r="3.4" fill="${isOff ? '#cbd5e1' : '#fef08a'}" />
+          </g>
         `,
       };
 
     case 'abejita':
       return {
-        faceY: 68,
+        faceY: 69,
         defs: `<linearGradient id="${g1}" x1="60" y1="30" x2="60" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <ellipse class="pet-wing-l" cx="30" cy="48" rx="15" ry="9" transform="rotate(-24 30 48)" fill="#e0f2fe" opacity="0.8" />
-          <ellipse class="pet-wing-r" cx="90" cy="48" rx="15" ry="9" transform="rotate(24 90 48)" fill="#e0f2fe" opacity="0.8" />
-          <ellipse cx="60" cy="70" rx="34" ry="30" fill="url(#${g1})" />
-          <rect x="28" y="76" width="64" height="7" rx="3" fill="#1f2937" opacity="0.72" />
-          <rect x="34" y="88" width="52" height="6" rx="3" fill="#1f2937" opacity="0.72" />
+          <path d="M48 39 Q40 24 34 24" fill="none" stroke="#1f2937" stroke-width="3" stroke-linecap="round" />
+          <circle cx="33" cy="24" r="3.5" fill="${s}" />
+          <path d="M72 39 Q80 24 86 24" fill="none" stroke="#1f2937" stroke-width="3" stroke-linecap="round" />
+          <circle cx="87" cy="24" r="3.5" fill="${s}" />
+          <ellipse class="pet-wing-l" cx="29" cy="48" rx="16" ry="9.5" transform="rotate(-24 29 48)" fill="#e0f2fe" stroke="#bae6fd" stroke-width="1.5" opacity="0.88" />
+          <ellipse class="pet-wing-r" cx="91" cy="48" rx="16" ry="9.5" transform="rotate(24 91 48)" fill="#e0f2fe" stroke="#bae6fd" stroke-width="1.5" opacity="0.88" />
+          <polygon points="56,99 64,99 60,108" fill="#1f2937" />
+          <ellipse cx="60" cy="70" rx="35" ry="30" fill="url(#${g1})" />
+          <rect x="27" y="77" width="66" height="7" rx="3.5" fill="#1f2937" opacity="0.78" />
+          <rect x="33" y="88" width="54" height="6" rx="3" fill="#1f2937" opacity="0.78" />
+          <ellipse cx="46" cy="50" rx="10" ry="4.5" transform="rotate(-20 46 50)" fill="#fff" opacity="0.34" />
         `,
       };
 
@@ -371,29 +495,38 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
 
     case 'buho':
       return {
-        faceY: 67,
+        faceY: 64,
         defs: `<linearGradient id="${g1}" x1="60" y1="24" x2="60" y2="106" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <polygon points="34,42 26,20 48,34" fill="${p}" />
-          <polygon points="86,42 94,20 72,34" fill="${p}" />
-          <rect x="28" y="32" width="64" height="72" rx="28" fill="url(#${g1})" />
-          <ellipse cx="60" cy="70" rx="24" ry="26" fill="${c}" opacity="0.88" />
-          <polygon points="60,72 55,78 65,78" fill="#f59e0b" />
+          <ellipse cx="47" cy="102" rx="7" ry="4" fill="${isOff ? '#64748b' : '#f59e0b'}" />
+          <ellipse cx="73" cy="102" rx="7" ry="4" fill="${isOff ? '#64748b' : '#f59e0b'}" />
+          <path d="M29 66 C18 72 18 88 30 92 C34 84 35 76 34 68 Z" fill="${p}" />
+          <path d="M91 66 C102 72 102 88 90 92 C86 84 85 76 86 68 Z" fill="${p}" />
+          <path d="M33 44 L23 18 L50 32 Z" fill="${p}" stroke="${c}" stroke-width="1.2" stroke-linejoin="round" />
+          <path d="M87 44 L97 18 L70 32 Z" fill="${p}" stroke="${c}" stroke-width="1.2" stroke-linejoin="round" />
+          <rect x="27" y="32" width="66" height="70" rx="30" fill="url(#${g1})" />
+          <ellipse cx="48" cy="64" rx="14" ry="13" fill="${c}" opacity="0.92" />
+          <ellipse cx="72" cy="64" rx="14" ry="13" fill="${c}" opacity="0.92" />
+          <ellipse cx="60" cy="84" rx="22" ry="15" fill="${c}" opacity="0.88" />
+          <path d="M51 84 Q55 88 59 84 M61 84 Q65 88 69 84 M56 91 Q60 95 64 91" fill="none" stroke="${p}" stroke-width="1.8" stroke-linecap="round" opacity="0.45" />
+          <path d="M55 68 L60 75 L65 68 Q60 65 55 68 Z" fill="${isOff ? '#94a3b8' : '#f59e0b'}" stroke="${isOff ? '#475569' : '#c2410c'}" stroke-width="1.2" stroke-linejoin="round" />
         `,
       };
 
     case 'nube':
       return {
         faceY: 70,
-        defs: `<linearGradient id="${g1}" x1="60" y1="30" x2="60" y2="98" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c}"/><stop offset="100%" stop-color="${s}"/></linearGradient>`,
+        defs: `<linearGradient id="${g1}" x1="60" y1="28" x2="60" y2="98" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c}"/><stop offset="100%" stop-color="${s}"/></linearGradient>`,
         body: `
-          <g fill="url(#${g1})" stroke="${p}" stroke-width="1.8">
-            <circle cx="36" cy="72" r="20" />
-            <circle cx="84" cy="72" r="20" />
-            <circle cx="48" cy="54" r="22" />
-            <circle cx="72" cy="54" r="20" />
-            <rect x="34" y="64" width="52" height="28" rx="14" stroke="none" />
+          <g fill="url(#${g1})" stroke="${p}" stroke-width="1.6">
+            <circle cx="34" cy="72" r="21" />
+            <circle cx="86" cy="72" r="21" />
+            <circle cx="48" cy="52" r="23" />
+            <circle cx="72" cy="52" r="21" />
+            <rect x="33" y="64" width="54" height="29" rx="14" stroke="none" />
           </g>
+          <ellipse cx="46" cy="40" rx="10" ry="4.5" transform="rotate(-18 46 40)" fill="#fff" opacity="0.52" />
+          <circle cx="96" cy="36" r="5" fill="${c}" opacity="0.7" />
         `,
       };
 
@@ -413,9 +546,12 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
         faceY: 66,
         defs: `<linearGradient id="${g1}" x1="24" y1="26" x2="96" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <path d="M56 32 Q66 12 78 26 Q72 34 70 40 Z" fill="${p}" />
-          <ellipse cx="60" cy="68" rx="36" ry="30" fill="url(#${g1})" />
-          <ellipse cx="60" cy="80" rx="25" ry="16" fill="${c}" opacity="0.88" />
+          <path d="M56 36 Q66 10 80 26 Q72 34 70 42 Z" fill="${p}" />
+          <path d="M27 72 Q12 80 24 90 Q31 86 35 78 Z" fill="${p}" />
+          <path d="M93 72 Q108 80 96 90 Q89 86 85 78 Z" fill="${p}" />
+          <ellipse cx="60" cy="68" rx="37" ry="30" fill="url(#${g1})" />
+          <ellipse cx="60" cy="82" rx="25" ry="15" fill="${c}" opacity="0.92" />
+          <ellipse cx="44" cy="50" rx="10" ry="4.5" transform="rotate(-22 44 50)" fill="#fff" opacity="0.34" />
         `,
       };
 
@@ -424,13 +560,16 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
         faceY: 58,
         defs: `<linearGradient id="${g1}" x1="60" y1="18" x2="60" y2="86" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c}"/><stop offset="55%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <g class="pet-tentacles" stroke="${s}" stroke-width="4" stroke-linecap="round" fill="none">
-            <path d="M40 76 Q34 90 42 104" />
-            <path d="M54 78 Q48 92 56 106" />
-            <path d="M68 78 Q74 92 66 106" />
-            <path d="M82 76 Q88 90 80 104" />
+          <g class="pet-tentacles" stroke="${s}" stroke-width="4.2" stroke-linecap="round" fill="none">
+            <path d="M38 74 Q31 90 41 105" />
+            <path d="M52 76 Q46 92 55 107" />
+            <path d="M68 76 Q74 92 65 107" />
+            <path d="M82 74 Q89 90 79 105" />
           </g>
-          <path d="M24 68 C24 34 40 20 60 20 C80 20 96 34 96 68 Q78 80 60 72 Q42 80 24 68 Z" fill="url(#${g1})" />
+          <path d="M22 68 C22 33 39 19 60 19 C81 19 98 33 98 68 Q80 80 60 72 Q40 80 22 68 Z" fill="url(#${g1})" />
+          <ellipse cx="44" cy="36" rx="10" ry="5" transform="rotate(-24 44 36)" fill="#fff" opacity="0.4" />
+          <circle cx="80" cy="40" r="4.5" fill="${c}" opacity="0.55" />
+          <circle cx="72" cy="31" r="2.8" fill="#fff" opacity="0.45" />
         `,
       };
 
@@ -447,15 +586,18 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
 
     case 'robotin':
       return {
-        faceY: 69,
+        faceY: 67,
         defs: `<linearGradient id="${g1}" x1="26" y1="30" x2="94" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
           <line x1="60" y1="34" x2="60" y2="18" stroke="${s}" stroke-width="4" stroke-linecap="round" />
-          <circle cx="60" cy="16" r="5" fill="${c}" />
-          <rect x="18" y="58" width="10" height="20" rx="4" fill="${p}" />
-          <rect x="92" y="58" width="10" height="20" rx="4" fill="${p}" />
-          <rect x="26" y="34" width="68" height="66" rx="16" fill="url(#${g1})" stroke="${c}" stroke-width="2" />
-          <rect x="34" y="48" width="52" height="36" rx="10" fill="${c}" opacity="0.92" />
+          <circle cx="60" cy="15" r="5.5" fill="${c}" stroke="${p}" stroke-width="1.5" />
+          <circle cx="58" cy="13.5" r="1.8" fill="#fff" opacity="0.8" />
+          <rect x="17" y="56" width="11" height="22" rx="5" fill="${p}" stroke="${c}" stroke-width="1.4" />
+          <rect x="92" y="56" width="11" height="22" rx="5" fill="${p}" stroke="${c}" stroke-width="1.4" />
+          <rect x="26" y="34" width="68" height="66" rx="18" fill="url(#${g1})" stroke="${c}" stroke-width="2" />
+          <rect x="33" y="48" width="54" height="36" rx="11" fill="${c}" opacity="0.94" stroke="${p}" stroke-width="1.4" />
+          <path d="M38 53 H72" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.45" />
+          <circle cx="60" cy="92" r="3" fill="${c}" opacity="0.85" />
         `,
       };
 
@@ -489,7 +631,13 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
       return {
         faceY: 64,
         defs: `<linearGradient id="${g1}" x1="60" y1="18" x2="60" y2="106" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c}" stop-opacity="0.96"/><stop offset="100%" stop-color="${p}" stop-opacity="0.82"/></linearGradient>`,
-        body: `<path d="M26 62 C26 30 42 18 60 18 C78 18 94 30 94 62 L94 98 L82 90 L70 100 L60 90 L50 100 L38 90 L26 98 Z" fill="url(#${g1})" stroke="${s}" stroke-width="2" stroke-linejoin="round" />`,
+        body: `
+          <ellipse cx="22" cy="70" rx="9" ry="5.5" transform="rotate(-24 22 70)" fill="${c}" stroke="${s}" stroke-width="1.6" />
+          <ellipse cx="98" cy="70" rx="9" ry="5.5" transform="rotate(24 98 70)" fill="${c}" stroke="${s}" stroke-width="1.6" />
+          <path d="M25 62 C25 30 41 18 60 18 C79 18 95 30 95 62 L95 97 C89 91 83 91 78 98 C72 91 66 91 60 98 C54 91 48 91 42 98 C37 91 31 91 25 97 Z" fill="url(#${g1})" stroke="${s}" stroke-width="2" stroke-linejoin="round" />
+          <path d="M36 32 Q60 40 84 32 M28 52 Q60 60 92 52 M27 80 Q60 88 93 80" fill="none" stroke="${s}" stroke-opacity="0.28" stroke-width="1.2" />
+          <ellipse cx="44" cy="38" rx="7" ry="4" transform="rotate(-24 44 38)" fill="#fff" opacity="0.45" />
+        `,
       };
 
     case 'ojo_astral':
@@ -591,13 +739,15 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
         defs: `<linearGradient id="${g1}" x1="60" y1="20" x2="60" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
           <g class="pet-dragon">
-            <path class="pet-wing-l" d="M36 64 L10 38 L22 66 L14 82 L38 78 Z" fill="${s}" stroke="${p}" stroke-width="2" stroke-linejoin="round" />
-            <path class="pet-wing-r" d="M84 64 L110 38 L98 66 L106 82 L82 78 Z" fill="${s}" stroke="${p}" stroke-width="2" stroke-linejoin="round" />
-            <polygon points="36,36 28,16 48,30" fill="${c}" />
-            <polygon points="84,36 92,16 72,30" fill="${c}" />
-            <rect x="28" y="34" width="64" height="68" rx="24" fill="url(#${g1})" stroke="${c}" stroke-width="2.2" />
-            <ellipse cx="60" cy="80" rx="18" ry="16" fill="${c}" opacity="0.88" />
-            <ellipse cx="44" cy="46" rx="8" ry="4" transform="rotate(-18 44 46)" fill="#fff" opacity="0.24" />
+            <path class="pet-wing-l" d="M36 62 L8 34 C16 44 18 54 14 66 L26 66 L20 80 L38 78 Z" fill="${s}" stroke="${p}" stroke-width="2" stroke-linejoin="round" />
+            <path class="pet-wing-r" d="M84 62 L112 34 C104 44 102 54 106 66 L94 66 L100 80 L82 78 Z" fill="${s}" stroke="${p}" stroke-width="2" stroke-linejoin="round" />
+            <path d="M38 38 C28 24 26 14 34 12 C40 16 46 24 50 34 Z" fill="${c}" stroke="${p}" stroke-width="1.4" stroke-linejoin="round" />
+            <path d="M82 38 C92 24 94 14 86 12 C80 16 74 24 70 34 Z" fill="${c}" stroke="${p}" stroke-width="1.4" stroke-linejoin="round" />
+            <path d="M56 32 L60 22 L64 32 Z" fill="${c}" />
+            <rect x="27" y="34" width="66" height="68" rx="26" fill="url(#${g1})" stroke="${c}" stroke-width="2.2" />
+            <ellipse cx="60" cy="84" rx="20" ry="15" fill="${c}" opacity="0.9" />
+            <path d="M46 84 H74 M49 91 H71" stroke="${p}" stroke-width="1.5" stroke-linecap="round" opacity="0.35" />
+            <ellipse cx="44" cy="46" rx="8" ry="4" transform="rotate(-18 44 46)" fill="#fff" opacity="0.28" />
           </g>
         `,
       };
@@ -607,13 +757,17 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
         faceY: 69,
         defs: `<linearGradient id="${g1}" x1="26" y1="28" x2="94" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c}"/><stop offset="48%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
-          <polygon points="60,8 68,38 52,38" fill="#fde047" stroke="#f59e0b" stroke-width="1.6" stroke-linejoin="round" />
-          <line x1="55" y1="28" x2="65" y2="25" stroke="#f59e0b" stroke-width="1.5" stroke-linecap="round" opacity="0.7" />
-          <line x1="57" y1="20" x2="63" y2="18" stroke="#f59e0b" stroke-width="1.4" stroke-linecap="round" opacity="0.7" />
-          <polygon points="36,44 26,26 48,36" fill="${c}" stroke="${p}" stroke-width="1.5" />
-          <polygon points="84,44 94,26 72,36" fill="${c}" stroke="${p}" stroke-width="1.5" />
-          <ellipse cx="60" cy="70" rx="33" ry="31" fill="url(#${g1})" stroke="#fff" stroke-width="1.8" />
-          <ellipse cx="46" cy="52" rx="9" ry="5" transform="rotate(-22 46 52)" fill="#fff" opacity="0.34" />
+          <path d="M36 44 C26 42 22 52 28 60 C34 52 40 48 44 48 Z" fill="${s}" opacity="0.88" />
+          <path d="M84 44 C94 42 98 52 92 60 C86 52 80 48 76 48 Z" fill="${p}" opacity="0.82" />
+          <path d="M50 38 C52 28 64 26 70 38 C64 42 54 44 50 38 Z" fill="${s}" stroke="${c}" stroke-width="1.2" />
+          <polygon points="60,7 68,38 52,38" fill="#fde047" stroke="#f59e0b" stroke-width="1.6" stroke-linejoin="round" />
+          <line x1="55" y1="28" x2="65" y2="25" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" opacity="0.72" />
+          <line x1="57" y1="20" x2="63" y2="18" stroke="#f59e0b" stroke-width="1.5" stroke-linecap="round" opacity="0.72" />
+          <path d="M36 46 Q24 26 30 22 Q40 26 50 38 Z" fill="${c}" stroke="${p}" stroke-width="1.5" stroke-linejoin="round" />
+          <path d="M84 46 Q96 26 90 22 Q80 26 70 38 Z" fill="${c}" stroke="${p}" stroke-width="1.5" stroke-linejoin="round" />
+          <ellipse cx="60" cy="70" rx="34" ry="31" fill="url(#${g1})" stroke="#fff" stroke-width="1.8" />
+          <ellipse cx="60" cy="84" rx="18" ry="11" fill="${c}" opacity="0.45" />
+          <ellipse cx="46" cy="51" rx="9" ry="5" transform="rotate(-22 46 51)" fill="#fff" opacity="0.38" />
         `,
       };
 

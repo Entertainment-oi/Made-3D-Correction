@@ -34,11 +34,55 @@ export default defineConfig(() => {
     plugins: [
       {
         name: 'made3d-build-version',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if ((req.method !== 'GET' && req.method !== 'HEAD') || !req.url) {
+              next();
+              return;
+            }
+            const [pathname] = req.url.split('?');
+            if (!pathname || !pathname.endsWith('/version.json')) {
+              next();
+              return;
+            }
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            if (req.method === 'HEAD') {
+              res.end();
+              return;
+            }
+            res.end(JSON.stringify({ id: buildId, builtAt: new Date().toISOString() }));
+          });
+        },
         generateBundle() {
           this.emitFile({
             type: 'asset',
             fileName: 'version.json',
             source: JSON.stringify({ id: buildId, builtAt: new Date().toISOString() }),
+          });
+          this.emitFile({
+            type: 'asset',
+            fileName: 'sw-notifications.js',
+            source: `self.addEventListener('notificationclick', (event) => {
+  event.notification && event.notification.close && event.notification.close();
+  const targetUrl = new URL((event.notification && event.notification.data && event.notification.data.url) || './index.html', self.location.href).href;
+  event.waitUntil((async () => {
+    try {
+      const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of list) {
+        if (client && 'focus' in client) {
+          await client.focus();
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        await self.clients.openWindow(targetUrl);
+      }
+    } catch (_) {}
+  })());
+});
+`,
           });
         },
       },
@@ -181,8 +225,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          importScripts: ['./sw-notifications.js'],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wasm}'],
-          globIgnores: ['sw.js', 'workbox-*.js', 'public/pwa-*.png'],
+          globIgnores: ['sw.js', 'sw-notifications.js', 'workbox-*.js', 'public/pwa-*.png'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: 'index.html',
           navigateFallbackDenylist: [
@@ -214,6 +259,17 @@ export default defineConfig(() => {
               // version.json siempre desde la red: sirve para detectar versiones nuevas.
               urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('/version.json'),
               handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('/manifest.json'),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'made3d-manifest-cache',
+                networkTimeoutSeconds: 3,
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
             },
             {
               urlPattern: ({ request, sameOrigin }) =>

@@ -45,6 +45,7 @@ import {
   requestStreakNotificationPermission,
   setStreakNotificationsEnabled,
   checkStreakNotifications,
+  sendStreakConfirmationNotification,
 } from './notifications.js';
 
 function isEn() {
@@ -903,6 +904,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   const commit = (nextState, { inPlace = null, animClass = '' } = {}) => {
     saveStateOnly(nextState);
+    void checkStreakNotifications(state, { en: isEn() });
     if (modal.hidden) return;
     if (inPlace === 'pet' && activeTab === 'pet') {
       updatePetShowcaseInPlace(animClass);
@@ -1444,16 +1446,24 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       }
       const res = await requestStreakNotificationPermission();
       if (res.ok) {
+        void sendStreakConfirmationNotification({ en });
         void checkStreakNotifications(state, { en });
         toast(en ? 'Reminders enabled!' : '¡Recordatorios activados!');
       } else {
         if (input) input.checked = false;
-        toast(
-          res.reason === 'unsupported'
-            ? en ? 'Notifications are not supported in this browser.' : 'Tu navegador no soporta notificaciones.'
-            : en ? 'Allow notifications in your browser settings.' : 'Permite las notificaciones en tu navegador.',
-          true
-        );
+        const msg =
+          res.reason === 'native_unsupported'
+            ? en
+              ? 'This APK version does not include the native notification bridge yet.'
+              : 'Esta versión de la APK aún no incluye el puente nativo de notificaciones.'
+            : res.reason === 'unsupported'
+              ? en
+                ? 'Notifications are not supported in this browser.'
+                : 'Tu navegador no soporta notificaciones.'
+              : en
+                ? 'Allow notifications in your browser settings.'
+                : 'Permite las notificaciones en tu navegador.';
+        toast(msg, true);
       }
     });
 
@@ -1634,7 +1644,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           newlyReady = true;
         }
       }
-      if (newlyReady) renderActiveTab();
+      if (newlyReady) {
+        void checkStreakNotifications(state, { en: isEn() });
+        renderActiveTab();
+      }
     }, 1000);
   };
 

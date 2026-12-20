@@ -1112,7 +1112,9 @@
 
 .m3d-pet-svg.is-mood-off .pet-wing-l,
 .m3d-pet-svg.is-mood-off .pet-wing-r,
-.m3d-pet-svg.is-mood-off .pet-tentacles {
+.m3d-pet-svg.is-mood-off .pet-tentacles,
+.m3d-pet-svg.is-mood-off .pet-fox-tail,
+.m3d-pet-svg.is-mood-off .pet-cat-tail {
   animation: none !important;
 }
 
@@ -1120,6 +1122,18 @@
   transform-box: fill-box;
   transform-origin: top center;
   animation: m3dTentacleSway 3.2s ease-in-out infinite;
+}
+
+.m3d-pet-svg .pet-fox-tail,
+.m3d-pet-svg .pet-cat-tail {
+  transform-box: fill-box;
+  transform-origin: 10% 88%;
+  animation: m3dTailWag 2.8s ease-in-out infinite;
+}
+
+@keyframes m3dTailWag {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(7deg); }
 }
 
 /* Live Shop Active Pet Preview Strip */
@@ -1420,6 +1434,8 @@
   .m3d-pet-svg .pet-wing-l,
   .m3d-pet-svg .pet-wing-r,
   .m3d-pet-svg .pet-tentacles,
+  .m3d-pet-svg .pet-fox-tail,
+  .m3d-pet-svg .pet-cat-tail,
   .m3d-egg-svg .egg-actor {
     animation: none !important;
   }

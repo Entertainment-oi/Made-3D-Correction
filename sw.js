@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v87';
+const CACHE_NAME = 'made3d-studio-static-v88';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -449,6 +449,27 @@ self.addEventListener('message', (event) => {
   if (event?.data?.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification?.close?.();
+  const targetUrl = new URL(event.notification?.data?.url || './index.html', self.location.href).href;
+  event.waitUntil(
+    (async () => {
+      try {
+        const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of list) {
+          if (client && 'focus' in client) {
+            await client.focus();
+            return;
+          }
+        }
+        if (self.clients.openWindow) {
+          await self.clients.openWindow(targetUrl);
+        }
+      } catch (_) {}
+    })()
+  );
 });
 
 self.addEventListener('install', (event) => {
