@@ -2455,3 +2455,27 @@ html.is-mobile-landscape-90 body #pop-edit-merge .merge-apply-btn {
   cursor: grabbing;
 }
 
+@media (max-width: 600px) and (orientation: portrait) {
+  html:not(.is-mobile-landscape-90) .paint-manager-popover {
+    width: min(324px, calc(var(--app-vw) - 20px - var(--safe-left) - var(--safe-right)));
+    max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - 28px - var(--mode-dock-h, 60px) - var(--safe-bottom) - 70px);
+  }
+
+  html:not(.is-mobile-landscape-90) .paint-tex-item-group-sel {
+    max-width: 96px;
+    min-width: 0;
+  }
+
+  html:not(.is-mobile-landscape-90) .merge-preset-chip {
+    font-size: 9.5px;
+    padding: 0 4px;
+  }
+}
+
+@media (max-width: 420px) and (orientation: portrait) {
+  html:not(.is-mobile-landscape-90) .ik-view-gizmo {
+    width: 82px;
+    height: 82px;
+  }
+}
+

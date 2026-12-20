@@ -152,6 +152,9 @@ const INTERACTIVE_TOUCH_CLASSES = [
   'paint-color-wheel-wrap',
   'anim-tl-canvas',
   'anim-tl-resize',
+  'edit-subbar-tools',
+  'mode-subbar-tools',
+  'annotate-bar',
 ];
 
 function isInteractiveTouchControl(target, doc) {

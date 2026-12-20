@@ -1810,6 +1810,57 @@ input[type="range"]:disabled {
   }
 }
 
+@media (max-width: 520px) {
+  .gizmo-xyz-panel {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: max-content;
+    max-width: calc(var(--app-vw) - 16px - var(--safe-left) - var(--safe-right));
+    gap: 5px 6px;
+    padding: 6px 7px;
+  }
+
+  .xyz-panel-fields {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .xyz-field {
+    padding: 2px 5px;
+    gap: 3px;
+  }
+
+  .xyz-field input {
+    width: 48px;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  html:not(.is-mobile-landscape-90) .side-flyout.flyout-right.paint-color-flyout {
+    width: min(264px, calc(var(--app-vw) - 18px - var(--safe-left) - var(--safe-right)));
+    max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - 28px - var(--mode-dock-h, 60px) - var(--safe-bottom) - 70px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  html:not(.is-mobile-landscape-90) .side-flyout.flyout-right.paint-color-flyout.is-horizontal .paint-color-body {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  html:not(.is-mobile-landscape-90) .side-flyout.flyout-right.paint-color-flyout.is-horizontal .paint-color-controls {
+    width: 100%;
+    min-width: 0;
+  }
+
+  html:not(.is-mobile-landscape-90) .outliner-drawer {
+    width: min(304px, calc(var(--app-vw) - 36px - var(--safe-left) - var(--safe-right)));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

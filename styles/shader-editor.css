@@ -527,6 +527,27 @@ html.is-mobile-landscape-90 .shader-editor-panel {
   }
 }
 
+@media (max-width: 480px) and (orientation: portrait) {
+  html:not(.is-mobile-landscape-90) .shader-topbar,
+  html:not(.is-mobile-landscape-90) .shader-subbar {
+    gap: 3px;
+    padding: 4px calc(5px + var(--safe-right)) 4px calc(5px + var(--safe-left));
+  }
+
+  html:not(.is-mobile-landscape-90) .shader-btn {
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+
+  html:not(.is-mobile-landscape-90) .shader-obj-pill {
+    max-width: 112px;
+  }
+
+  html:not(.is-mobile-landscape-90) .shader-active-label {
+    max-width: 96px;
+  }
+}
+
 html.is-mobile-phone .shader-topbar,
 html.is-mobile-phone .shader-subbar,
 html.is-mobile-landscape-90 .shader-topbar,

@@ -73,7 +73,20 @@ export function bindUI() {
   );
   bindScrollbars('#rig-weights-bar', { axis: 'y', showRail: false, touchPanAlways: true });
   bindScrollbars(['.bottom-dock', '.popover-subtabs'], { axis: 'x', edgeOffset: 1 });
-  bindScrollbars(['#topbar-left', '#topbar-right', '#mat-library-bar'], { axis: 'x', showRail: false, touchPanAlways: true });
+  bindScrollbars(
+    [
+      '#topbar-left',
+      '#topbar-right',
+      '#mat-library-bar',
+      '#annotate-bar',
+      '#pose-subbar-tools',
+      '#edit-subbar-tools',
+      '#sculpt-subbar-tools',
+      '#paint-subbar-tools',
+      '#rig-subbar-tools',
+    ],
+    { axis: 'x', showRail: false, touchPanAlways: true }
+  );
   bindRigControls();
   bindPaintControls();
   initUvEditorUI();

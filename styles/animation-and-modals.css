@@ -263,7 +263,7 @@
   width: min(860px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
   height: var(--anim-tl-height, 148px);
   min-height: 68px;
-  max-height: calc(var(--app-vh) - 68px - var(--safe-bottom));
+  max-height: calc(100% - 68px - var(--safe-bottom));
   z-index: 34;
   display: flex;
   flex-direction: column;
@@ -1493,6 +1493,51 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   .anim-video-tools .mini-btn {
     padding: 2px 5px;
     font-size: 10px;
+  }
+}
+
+@media (max-width: 520px) {
+  html:not(.is-mobile-landscape-90) .studio-modal {
+    padding: calc(10px + var(--safe-top)) calc(10px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(10px + var(--safe-left));
+  }
+
+  html:not(.is-mobile-landscape-90) .studio-modal-card {
+    width: calc(var(--app-vw) - 20px - var(--safe-left) - var(--safe-right));
+    max-height: calc(var(--app-vh) - 20px - var(--safe-top) - var(--safe-bottom));
+    padding: 11px;
+    gap: 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  html:not(.is-mobile-landscape-90) .vf-top-hud {
+    max-width: calc(100% - 12px);
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  html:not(.is-mobile-landscape-90) .vf-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 100%;
+  }
+
+  html:not(.is-mobile-landscape-90) .anim-manager-popover {
+    max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - 28px - var(--mode-dock-h, 60px) - var(--safe-bottom) - 36px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  html:not(.is-mobile-landscape-90) .anim-tl-right .tl-popover {
+    left: auto;
+    right: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  html:not(.is-mobile-landscape-90) .paint-uv-card {
+    width: 60px;
+    height: 60px;
   }
 }
 

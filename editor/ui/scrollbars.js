@@ -498,23 +498,28 @@ export function bindScrollbar(
   container.addEventListener('pointercancel', endContainerPan);
 
   const onContainerWheel = (e) => {
-    if (!isHorizontal || !lastMetrics || !lastMetrics.visible) return;
+    if (!isHorizontal) return;
     if (container.scrollHeight > container.clientHeight + 2) return;
+    const maxScroll = lastMetrics
+      ? (lastMetrics.visible ? lastMetrics.maxScroll : 0)
+      : Math.max(0, container.scrollWidth - container.clientWidth);
+    if (maxScroll <= 2) return;
     const absX = Math.abs(Number(e.deltaX) || 0);
     const absY = Math.abs(Number(e.deltaY) || 0);
     if (absY <= absX || absY <= 0) return;
-    const next = Math.max(0, Math.min(lastMetrics.maxScroll, container.scrollLeft + e.deltaY));
+    const next = Math.max(0, Math.min(maxScroll, container.scrollLeft + e.deltaY));
     if (next !== container.scrollLeft) {
       container.scrollLeft = next;
       e.preventDefault();
     }
   };
 
+  if (isHorizontal) {
+    container.addEventListener('wheel', onContainerWheel, { passive: false });
+  }
+
   if (rail) {
     container.addEventListener('scroll', scheduleSync, { passive: true });
-    if (isHorizontal) {
-      container.addEventListener('wheel', onContainerWheel, { passive: false });
-    }
     window.addEventListener('resize', scheduleSync);
     window.addEventListener('orientationchange', scheduleSync);
     window.addEventListener('pageshow', scheduleSync);
@@ -576,11 +581,11 @@ export function bindScrollbar(
       container.removeEventListener('pointermove', onContainerPointerMove);
       container.removeEventListener('pointerup', endContainerPan);
       container.removeEventListener('pointercancel', endContainerPan);
+      if (isHorizontal) {
+        container.removeEventListener('wheel', onContainerWheel);
+      }
       if (rail) {
         container.removeEventListener('scroll', scheduleSync);
-        if (isHorizontal) {
-          container.removeEventListener('wheel', onContainerWheel);
-        }
         window.removeEventListener('resize', scheduleSync);
         window.removeEventListener('orientationchange', scheduleSync);
         window.removeEventListener('pageshow', scheduleSync);
