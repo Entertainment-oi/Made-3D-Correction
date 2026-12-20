@@ -2537,35 +2537,89 @@ html.is-layout-editor .viewport-shading-bar,
   opacity: 0.35;
 }
 
-.annotate-stop-btn {
-  width: 18px;
-  height: 20px;
-  padding: 0;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(239, 68, 68, 0.18);
-  color: #fecaca;
+.annotate-tools {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  cursor: pointer;
+  gap: 3px;
   flex: 0 0 auto;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  animation: ann-tools-in 130ms ease-out;
 }
 
-.annotate-stop-btn[hidden] {
+.annotate-tools[hidden] {
   display: none !important;
 }
 
-.annotate-stop-btn svg {
-  width: 10px;
-  height: 10px;
-  display: block;
+@keyframes ann-tools-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
-.annotate-stop-btn:hover {
-  background: rgba(239, 68, 68, 0.32);
-  border-color: rgba(248, 113, 113, 0.55);
+.annotate-tool-btn {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 110ms ease;
+}
+
+.annotate-tool-btn svg {
+  width: 11px;
+  height: 11px;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.annotate-tool-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.annotate-tool-btn:active {
+  transform: scale(0.94);
+}
+
+.annotate-tool-btn.is-eraser.is-active {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.55);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.4);
+}
+
+.annotate-tool-btn.is-nav.is-active {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+
+.annotate-tool-btn.is-exit {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.36);
+  color: #fecaca;
+}
+
+.annotate-tool-btn.is-exit:hover {
+  background: rgba(239, 68, 68, 0.3);
+  border-color: rgba(248, 113, 113, 0.6);
   color: #ffffff;
 }
 
@@ -2578,9 +2632,26 @@ html.is-layout-editor .viewport-shading-bar,
     width: 13.5px;
     height: 13.5px;
   }
-  .annotate-stop-btn {
-    width: 20px;
+  .annotate-tool-btn {
     height: 22px;
+    padding: 0 6px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 420px) {
+  .annotate-tool-btn {
+    padding: 0 5px;
+    font-size: 9.5px;
+  }
+  .annotate-tool-btn.is-exit .annotate-tool-label {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .annotate-tool-label {
+    display: none;
   }
 }
 

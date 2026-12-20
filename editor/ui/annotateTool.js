@@ -41,10 +41,13 @@ const state = {
   opacity: DEFAULT_PREFS.opacity,
   placement: DEFAULT_PREFS.placement,
   visible: true,
+  toolbarExpanded: false,
   popoverOpen: false,
   strokes: [],
 };
 
+const DOUBLE_TAP_MS = 340;
+let _lastBtnTapAt = 0;
 let _activeStroke = null;
 let _activePointerId = null;
 let _lastPlaneAnchor = null;
@@ -127,33 +130,37 @@ function syncOverlayPointerState() {
 
 function syncButtonUI() {
   const btn = dom.btnAnnotate;
-  const stopBtn = dom.btnAnnotateStop;
+  const tools = dom.annotateTools;
+  const eraserBtn = dom.btnAnnotateEraser;
+  const navBtn = dom.btnAnnotateNav;
   const dot = dom.annotateColorDot;
-  const isToolActive = state.mode === 'draw' || state.mode === 'eraser';
 
   if (btn) {
-    btn.classList.toggle('is-active', state.popoverOpen || isToolActive);
+    const isPencilActive = state.popoverOpen || state.mode === 'draw';
+    btn.classList.toggle('is-active', isPencilActive);
     btn.classList.toggle('is-drawing', state.mode === 'draw');
-    btn.classList.toggle('is-erasing', state.mode === 'eraser');
+    btn.classList.toggle('is-erasing', false);
     btn.setAttribute('aria-expanded', state.popoverOpen ? 'true' : 'false');
-    btn.title =
-      state.mode === 'draw'
-        ? 'Anotar: dibujando (clic para opciones)'
-        : state.mode === 'eraser'
-        ? 'Anotar: borrador activo (clic para opciones)'
-        : 'Anotar (lápiz guía en la escena)';
+    btn.title = state.toolbarExpanded
+      ? 'Lápiz: 1 toque pinta · 2 toques abre ajustes'
+      : 'Anotar: 1 toque abre barra y pinta · 2 toques abre ajustes';
+  }
+  if (tools) {
+    tools.hidden = !state.toolbarExpanded;
+  }
+  if (eraserBtn) {
+    const active = state.mode === 'eraser';
+    eraserBtn.classList.toggle('is-active', active);
+    eraserBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+  if (navBtn) {
+    const active = state.toolbarExpanded && state.mode === 'off';
+    navBtn.classList.toggle('is-active', active);
+    navBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
   }
   if (dot) {
     dot.style.backgroundColor = state.color;
     dot.classList.toggle('is-hidden', !state.visible);
-  }
-  if (stopBtn) {
-    stopBtn.hidden = !isToolActive;
-    stopBtn.setAttribute(
-      'aria-label',
-      state.mode === 'eraser' ? 'Salir del borrador' : 'Salir del lápiz'
-    );
-    stopBtn.title = 'Volver a navegar';
   }
   syncOverlayPointerState();
 }
@@ -199,21 +206,6 @@ function renderAnnotatePopover() {
   head.appendChild(el('span', 'sh-pop-title', 'Anotar (Lápiz)'));
   head.appendChild(el('span', 'sh-pop-mode', countLabel));
   pop.appendChild(head);
-
-  // Herramienta: Dibujar / Borrador / Navegar
-  const toolSec = makeSection('Herramienta');
-  toolSec.appendChild(
-    makeSegRow(
-      [
-        { id: 'draw', label: 'Dibujar', title: 'Dibujar trazos guía' },
-        { id: 'eraser', label: 'Borrador', title: 'Borrar trazos tocados' },
-        { id: 'off', label: 'Navegar', title: 'Mover cámara y modelar' },
-      ],
-      state.mode,
-      (id) => setAnnotateMode(id, { rerender: true })
-    )
-  );
-  pop.appendChild(toolSec);
 
   // Ubicación del trazo: Superficie 3D / Plano 3D / Pantalla
   const placeSec = makeSection('Ubicación');
@@ -381,8 +373,9 @@ function renderAnnotatePopover() {
     setStatus(state.visible ? 'Anotaciones visibles.' : 'Anotaciones ocultas.');
   });
 
-  const clearBtn = el('button', 'sh-action-btn ann-danger-btn', 'Borrar');
+  const clearBtn = el('button', 'sh-action-btn ann-danger-btn', 'Limpiar');
   clearBtn.type = 'button';
+  clearBtn.title = 'Eliminar todos los trazos';
   clearBtn.disabled = count === 0;
   clearBtn.addEventListener('click', () => {
     clearAnnotateStrokes();
@@ -443,6 +436,7 @@ export function closeAnnotatePopover() {
 export function openAnnotatePopover() {
   if (!dom.annotatePopover) return;
   closeShadingPopover();
+  state.toolbarExpanded = true;
   state.popoverOpen = true;
   if (state.mode === 'off') {
     state.mode = 'draw';
@@ -452,6 +446,17 @@ export function openAnnotatePopover() {
   dom.annotatePopover.hidden = false;
   syncButtonUI();
   bumpViewport(2);
+}
+
+export function exitAnnotateTool({ silent = false } = {}) {
+  state.toolbarExpanded = false;
+  state.popoverOpen = false;
+  _lastBtnTapAt = 0;
+  if (dom.annotatePopover) dom.annotatePopover.hidden = true;
+  setAnnotateMode('off', { silent: true });
+  if (!silent) {
+    setStatus('Saliste de anotaciones.');
+  }
 }
 
 export function toggleAnnotatePopover() {
@@ -891,15 +896,47 @@ export function initAnnotateTool() {
   if (dom.btnAnnotate) {
     dom.btnAnnotate.addEventListener('click', (e) => {
       e.stopPropagation();
-      toggleAnnotatePopover();
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const isDoubleTap = _lastBtnTapAt > 0 && now - _lastBtnTapAt <= DOUBLE_TAP_MS;
+      if (isDoubleTap) {
+        _lastBtnTapAt = 0;
+        toggleAnnotatePopover();
+        return;
+      }
+      _lastBtnTapAt = now;
+      if (!state.toolbarExpanded) {
+        state.toolbarExpanded = true;
+        setAnnotateMode('draw', { silent: false });
+      } else {
+        if (state.popoverOpen) closeAnnotatePopover();
+        setAnnotateMode('draw', { silent: state.mode === 'draw' });
+      }
+    });
+  }
+
+  if (dom.btnAnnotateEraser) {
+    dom.btnAnnotateEraser.addEventListener('click', (e) => {
+      e.stopPropagation();
+      _lastBtnTapAt = 0;
+      closeAnnotatePopover();
+      setAnnotateMode('eraser');
+    });
+  }
+
+  if (dom.btnAnnotateNav) {
+    dom.btnAnnotateNav.addEventListener('click', (e) => {
+      e.stopPropagation();
+      _lastBtnTapAt = 0;
+      closeAnnotatePopover();
+      state.toolbarExpanded = true;
+      setAnnotateMode('off', { silent: false });
     });
   }
 
   if (dom.btnAnnotateStop) {
     dom.btnAnnotateStop.addEventListener('click', (e) => {
       e.stopPropagation();
-      closeAnnotatePopover();
-      setAnnotateMode('off');
+      exitAnnotateTool();
     });
   }
 
@@ -921,15 +958,15 @@ export function initAnnotateTool() {
       const t = e.target;
       if (dom.annotatePopover?.contains?.(t)) return;
       if (dom.btnAnnotate?.contains?.(t)) return;
-      if (dom.btnAnnotateStop?.contains?.(t)) return;
+      if (dom.annotateTools?.contains?.(t)) return;
       closeAnnotatePopover();
     });
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (state.popoverOpen) {
         closeAnnotatePopover();
-      } else if (state.mode === 'draw' || state.mode === 'eraser') {
-        setAnnotateMode('off');
+      } else if (state.toolbarExpanded || state.mode === 'draw' || state.mode === 'eraser') {
+        exitAnnotateTool();
       }
     });
   }
