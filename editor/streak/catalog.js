@@ -771,12 +771,49 @@ export const MOOD_META = Object.freeze({
   off: { id: 'off', label: 'Apagada', labelEn: 'Off', color: '#94a3b8' },
 });
 
+export const CHEST_SHOP = Object.freeze([
+  {
+    id: 'chest_normal',
+    name: 'Cofre Normal',
+    nameEn: 'Normal Chest',
+    rarity: 'common',
+    giftCount: 3,
+    odds: { common: 65, uncommon: 35, rare: 0, strange: 0, legendary: 0 },
+    desc: '3 regalos (mascotas o accesorios) comunes o poco comunes.',
+    descEn: '3 gifts (pets or accessories), common or uncommon.',
+  },
+  {
+    id: 'chest_rare',
+    name: 'Cofre Raro',
+    nameEn: 'Rare Chest',
+    rarity: 'rare',
+    giftCount: 4,
+    odds: { common: 0, uncommon: 70, rare: 30, strange: 0, legendary: 0 },
+    desc: '4 regalos (mascotas o accesorios) poco comunes o raros.',
+    descEn: '4 gifts (pets or accessories), uncommon or rare.',
+  },
+  {
+    id: 'chest_legendary',
+    name: 'Cofre Legendario',
+    nameEn: 'Legendary Chest',
+    rarity: 'legendary',
+    giftCount: 4,
+    odds: { common: 0, uncommon: 50, rare: 30, strange: 15, legendary: 5 },
+    desc: '4 regalos con baja probabilidad de legendario.',
+    descEn: '4 gifts with a small chance for a legendary pull.',
+  },
+]);
+
 export function getPetSpecies(speciesId) {
   return PET_SPECIES.find((p) => p.id === speciesId) || PET_SPECIES[0];
 }
 
 export function getEggDef(eggId) {
   return EGG_SHOP.find((e) => e.id === eggId) || null;
+}
+
+export function getChestDef(chestId) {
+  return CHEST_SHOP.find((c) => c.id === chestId) || null;
 }
 
 export function getAccessoryDef(accId) {

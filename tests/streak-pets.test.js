@@ -7,6 +7,7 @@ import {
   RARITY_ORDER,
   PET_SPECIES,
   EGG_SHOP,
+  CHEST_SHOP,
   ACCESSORIES,
   getPetSpecies,
   getSpeciesByRarity,
@@ -21,6 +22,8 @@ import {
   generateCycleRewards,
   evaluateDailyStatus,
   claimDailyReward,
+  rollChestRarity,
+  openChest,
   acknowledgeStreakLoss,
   computePetMood,
   petCompanion,
@@ -37,7 +40,7 @@ import {
   redeemGiftCode,
   getLocalDayKey,
 } from '../editor/streak/streakState.js';
-import { renderPetSvg, renderEggSvg, renderAccessoryPreviewSvg } from '../editor/streak/petRenderer.js';
+import { renderPetSvg, renderEggSvg, renderChestSvg, renderAccessoryPreviewSvg } from '../editor/streak/petRenderer.js';
 
 function createMemoryStorage() {
   const map = new Map();
@@ -423,3 +426,93 @@ test('scared mood triggers near 24h without claim/petting and renders darting ey
   assert.match(scaredSvg, /pet-eyes-dart/);
   assert.match(scaredSvg, /pet-sweat-drop/);
 });
+
+test('secret streak chests grant 3/4/4 mixed rewards with correct odds and clean SVG rendering', () => {
+  assert.equal(CHEST_SHOP.length, 3);
+  for (const chest of CHEST_SHOP) {
+    const sum = RARITY_ORDER.reduce((acc, r) => acc + (chest.odds[r] || 0), 0);
+    assert.equal(sum, 100, `Chest ${chest.id} odds must sum to 100`);
+  }
+
+  const normal = CHEST_SHOP.find((c) => c.id === 'chest_normal');
+  const rare = CHEST_SHOP.find((c) => c.id === 'chest_rare');
+  const legend = CHEST_SHOP.find((c) => c.id === 'chest_legendary');
+  assert.equal(normal.giftCount, 3);
+  assert.equal(rare.giftCount, 4);
+  assert.equal(legend.giftCount, 4);
+  assert.equal(rollChestRarity('chest_normal', () => 0.1), 'common');
+  assert.equal(rollChestRarity('chest_normal', () => 0.9), 'uncommon');
+  assert.equal(rollChestRarity('chest_rare', () => 0.1), 'uncommon');
+  assert.equal(rollChestRarity('chest_rare', () => 0.9), 'rare');
+  assert.equal(rollChestRarity('chest_legendary', () => 0.99), 'legendary');
+
+  // Every 3rd day grants a chest
+  const c1 = generateCycleRewards(1, 1);
+  assert.equal(c1[2].kind, 'chest');
+  assert.ok(c1[2].chestId);
+  assert.equal(c1[5].kind, 'chest');
+  assert.ok(c1[5].chestId);
+
+  // Claiming day 3 puts chest into state.chests and persists cleanly
+  const d1 = new Date(2026, 6, 1, 12, 0, 0).getTime();
+  const d2 = new Date(2026, 6, 2, 12, 0, 0).getTime();
+  const d3 = new Date(2026, 6, 3, 12, 0, 0).getTime();
+  let state = createDefaultStreakState(d1);
+  state = claimDailyReward(state, d1).state;
+  state = claimDailyReward(state, d2).state;
+  const claim3 = claimDailyReward(state, d3);
+  assert.equal(claim3.ok, true);
+  assert.ok(claim3.reward.grantedChest);
+  assert.equal(claim3.state.chests.length, 1);
+
+  const storage = createMemoryStorage();
+  saveStreakState(claim3.state, { storage, now: d3, skipBackup: true });
+  const reloaded = loadStreakState({ storage, now: d3 });
+  assert.equal(reloaded.chests.length, 1);
+
+  // Opening normal chest yields 3 gifts; opening legendary chest yields 4 gifts
+  let seq = [0.2, 0.2, 0.1, 0.8, 0.8, 0.2, 0.1, 0.1, 0.3];
+  let idx = 0;
+  const seqRng = () => seq[idx++ % seq.length];
+  const openNormal = openChest(
+    { ...reloaded, chests: [{ uid: 'c_norm', chestId: 'chest_normal', obtainedAt: d3 }] },
+    'c_norm',
+    { now: d3, rngFn: seqRng }
+  );
+  assert.equal(openNormal.ok, true);
+  assert.equal(openNormal.rewards.length, 3);
+  assert.equal(openNormal.state.chests.length, 0);
+  for (const r of openNormal.rewards) {
+    assert.ok(['common', 'uncommon'].includes(r.rarity));
+    assert.ok(['pet', 'accessory'].includes(r.rewardType));
+  }
+
+  const openLeg = openChest(
+    { ...openNormal.state, chests: [{ uid: 'c_leg', chestId: 'chest_legendary', obtainedAt: d3 }] },
+    'c_leg',
+    { now: d3, rngFn: () => 0.99 }
+  );
+  assert.equal(openLeg.ok, true);
+  assert.equal(openLeg.rewards.length, 4);
+  for (const r of openLeg.rewards) {
+    assert.equal(r.rarity, 'legendary');
+  }
+
+  // All chest SVGs render cleanly in both closed and open states
+  for (const id of ['chest_normal', 'chest_rare', 'chest_legendary']) {
+    for (const open of [false, true]) {
+      const svg = renderChestSvg(id, { size: 64, open, idle: !open });
+      assert.match(svg, new RegExp(`is-${id.replace('_', '-')}`));
+      assert.ok(!/undefined|NaN/.test(svg), `Chest SVG ${id} (open=${open}) contains invalid value`);
+    }
+  }
+
+  // Modal wires chest opening overlay and non-persisted shop try-on preview
+  const modalJs = fs.readFileSync(path.resolve('editor/streak/streakModal.js'), 'utf8');
+  assert.ok(modalJs.includes('showChestOpeningOverlay'));
+  assert.ok(modalJs.includes('shopPreviewEquipped'));
+  assert.ok(modalJs.includes('clearShopPreview'));
+  assert.ok(modalJs.includes('data-try-acc'));
+  assert.ok(modalJs.includes('m3d-shop-preview-bar'));
+});
+

@@ -2,9 +2,11 @@ import {
   RARITY_ORDER,
   PET_SPECIES,
   EGG_SHOP,
+  CHEST_SHOP,
   ACCESSORIES,
   getPetSpecies,
   getEggDef,
+  getChestDef,
   getAccessoryDef,
   getAccessoriesByRarity,
   getGiftCodeDef,
@@ -59,9 +61,6 @@ export function generateCycleRewards(cycleIndex = 1, cycleStartStreak = 1) {
   const safeStart = Math.max(1, Math.floor(Number(cycleStartStreak) || 1));
   const rng = seededRand(safeCycle * 2654435761 + 1013904223);
 
-  const accessoryPool = ACCESSORIES.filter((a) => a.price <= 300);
-  const eggPool = ['egg_ember', 'egg_forest', 'egg_crystal', 'egg_void'];
-
   const days = [];
   for (let slot = 1; slot <= 7; slot++) {
     const streakDay = safeStart + slot - 1;
@@ -71,43 +70,24 @@ export function generateCycleRewards(cycleIndex = 1, cycleStartStreak = 1) {
 
     if (isEveryThird) {
       const roll = rng();
-      if (roll < 0.48) {
-        const eggId = safeCycle >= 3 && rng() < 0.25 ? 'egg_void' : eggPool[Math.min(eggPool.length - 1, Math.floor(rng() * (safeCycle >= 2 ? 2 : 1) + (rng() < 0.35 ? 1 : 0)))];
-        const egg = getEggDef(eggId) || EGG_SHOP[0];
-        days.push({
-          slot,
-          streakDay,
-          special: true,
-          kind: 'egg',
-          eggId: egg.id,
-          coins: Math.round(baseCoins * 0.8),
-          label: `${egg.name} + ${Math.round(baseCoins * 0.8)}`,
-          labelEn: `${egg.nameEn} + ${Math.round(baseCoins * 0.8)}`,
-        });
-      } else if (roll < 0.8) {
-        const acc = accessoryPool[Math.floor(rng() * accessoryPool.length)];
-        days.push({
-          slot,
-          streakDay,
-          special: true,
-          kind: 'accessory',
-          accessoryId: acc.id,
-          coins: Math.round(baseCoins * 0.9),
-          label: `${acc.name} + ${Math.round(baseCoins * 0.9)}`,
-          labelEn: `${acc.nameEn} + ${Math.round(baseCoins * 0.9)}`,
-        });
-      } else {
-        const bonusCoins = baseCoins + 75 + Math.floor(rng() * 45);
-        days.push({
-          slot,
-          streakDay,
-          special: true,
-          kind: 'coins_big',
-          coins: bonusCoins,
-          label: `${bonusCoins} monedas`,
-          labelEn: `${bonusCoins} coins`,
-        });
+      let chestId = 'chest_normal';
+      if (streakDay % 9 === 0 || (streakDay >= 6 && roll >= 0.85) || (streakDay === 3 && roll >= 0.94)) {
+        chestId = 'chest_legendary';
+      } else if (streakDay % 6 === 0 || roll >= 0.62) {
+        chestId = 'chest_rare';
       }
+      const chest = getChestDef(chestId) || CHEST_SHOP[0];
+      const chestCoins = Math.round(baseCoins * 0.8);
+      days.push({
+        slot,
+        streakDay,
+        special: true,
+        kind: 'chest',
+        chestId: chest.id,
+        coins: chestCoins,
+        label: `${chest.name} + ${chestCoins}`,
+        labelEn: `${chest.nameEn} + ${chestCoins}`,
+      });
     } else if (isCycleEnd) {
       const bonusCoins = baseCoins + 55 + Math.floor(rng() * 35);
       days.push({
@@ -171,6 +151,7 @@ export function createDefaultStreakState(now = Date.now()) {
       effect: null,
     },
     eggInventory: [],
+    chests: [],
     incubator: [],
     happiness: 82,
     lastPetAt: 0,
@@ -233,6 +214,16 @@ export function normalizeStreakState(raw, now = Date.now()) {
         }))
     : [];
 
+  const chests = Array.isArray(raw.chests)
+    ? raw.chests
+        .filter((item) => item && getChestDef(item.chestId))
+        .map((item, idx) => ({
+          uid: typeof item.uid === 'string' && item.uid ? item.uid : `chest_inv_${idx}_${item.chestId}`,
+          chestId: item.chestId,
+          obtainedAt: Number.isFinite(Number(item.obtainedAt)) ? Number(item.obtainedAt) : now,
+        }))
+    : [];
+
   const incubator = Array.isArray(raw.incubator)
     ? raw.incubator
         .filter((slot) => slot && getEggDef(slot.eggId))
@@ -261,6 +252,7 @@ export function normalizeStreakState(raw, now = Date.now()) {
           kind: typeof r.kind === 'string' ? r.kind : 'coins',
           coins: Math.max(0, Math.floor(Number(r.coins) || 20)),
           eggId: r.eggId && getEggDef(r.eggId) ? r.eggId : null,
+          chestId: r.chestId && getChestDef(r.chestId) ? r.chestId : null,
           accessoryId: r.accessoryId && getAccessoryDef(r.accessoryId) ? r.accessoryId : null,
           label: typeof r.label === 'string' ? r.label : `${Math.max(0, Math.floor(Number(r.coins) || 20))} monedas`,
           labelEn: typeof r.labelEn === 'string' ? r.labelEn : `${Math.max(0, Math.floor(Number(r.coins) || 20))} coins`,
@@ -306,6 +298,7 @@ export function normalizeStreakState(raw, now = Date.now()) {
     ownedAccessories,
     equippedAccessories,
     eggInventory,
+    chests,
     incubator,
     happiness: Math.min(100, Math.max(0, Number.isFinite(Number(raw.happiness)) ? Number(raw.happiness) : 82)),
     lastPetAt: Number.isFinite(Number(raw.lastPetAt)) ? Math.max(0, Number(raw.lastPetAt)) : 0,
@@ -490,10 +483,21 @@ export function claimDailyReward(state, now = Date.now()) {
 
   let coins = cur.coins + (reward?.coins || 20);
   const eggInventory = [...cur.eggInventory];
+  const chests = [...(cur.chests || [])];
   const ownedAccessories = [...cur.ownedAccessories];
   let grantedEggId = null;
+  let grantedChest = null;
   let grantedAccessoryId = null;
   let duplicateRefund = 0;
+
+  if (reward?.chestId && getChestDef(reward.chestId)) {
+    grantedChest = {
+      uid: `chest_${now}_${Math.floor(Math.random() * 10000)}`,
+      chestId: reward.chestId,
+      obtainedAt: now,
+    };
+    chests.push(grantedChest);
+  }
 
   if (reward?.eggId && getEggDef(reward.eggId)) {
     eggInventory.push({
@@ -525,6 +529,7 @@ export function claimDailyReward(state, now = Date.now()) {
     lastClaimDay: todayKey,
     cycleClaimedSlots: claimedSlots,
     eggInventory,
+    chests,
     ownedAccessories,
     happiness: Math.min(100, cur.happiness + 24),
     petExcitedUntil: now + 6000,
@@ -537,6 +542,7 @@ export function claimDailyReward(state, now = Date.now()) {
     reward: {
       ...reward,
       grantedEggId,
+      grantedChest,
       grantedAccessoryId,
       duplicateRefund,
     },
@@ -901,6 +907,152 @@ export function hatchIncubatorEgg(state, slotUid, { now = Date.now(), rngFn = Ma
       incubator: baseIncubator,
       happiness: Math.min(100, state.happiness + 12),
       petExcitedUntil: now + 4500,
+    },
+  };
+}
+
+export function rollChestRarity(chestId, rngFn = Math.random) {
+  const def = getChestDef(chestId) || CHEST_SHOP[0];
+  const r = Math.min(0.999999, Math.max(0, Number(rngFn()) || 0)) * 100;
+  let acc = 0;
+  for (const rar of RARITY_ORDER) {
+    acc += Number(def.odds?.[rar] || 0);
+    if (r < acc) return rar;
+  }
+  return RARITY_ORDER.find((rar) => (def.odds?.[rar] || 0) > 0) || 'common';
+}
+
+export function openChest(state, chestUid, { now = Date.now(), rngFn = Math.random } = {}) {
+  const chests = Array.isArray(state.chests) ? state.chests : [];
+  const idx = chests.findIndex((c) => c.uid === chestUid);
+  if (idx < 0) return { ok: false, reason: 'chest_not_found', state };
+
+  const entry = chests[idx];
+  const chestDef = getChestDef(entry.chestId) || CHEST_SHOP[0];
+  const remainingChests = chests.filter((c) => c.uid !== chestUid);
+
+  const nextPets = [...state.pets];
+  const ownedSpeciesIds = new Set(nextPets.map((p) => p.speciesId));
+  const nextOwnedAccs = [...state.ownedAccessories];
+  const ownedAccSet = new Set(nextOwnedAccs);
+  const pickedSpeciesIds = new Set();
+  const pickedAccIds = new Set();
+  let coins = state.coins;
+  let totalBonusCoins = 0;
+
+  const rewards = [];
+  const count = Math.max(1, Number(chestDef.giftCount) || 3);
+
+  for (let i = 0; i < count; i++) {
+    const rolledRarity = rollChestRarity(chestDef.id, rngFn);
+    const petPool = getSpeciesByRarity(rolledRarity);
+    const accPool = getAccessoriesByRarity(rolledRarity);
+
+    const newPets = petPool.filter((sp) => !ownedSpeciesIds.has(sp.id) && !pickedSpeciesIds.has(sp.id));
+    const newAccs = accPool.filter((a) => !ownedAccSet.has(a.id) && !pickedAccIds.has(a.id));
+
+    const preferPet = rngFn() < 0.5;
+    let chosenType = null;
+    if (preferPet && newPets.length > 0) chosenType = 'pet';
+    else if (!preferPet && newAccs.length > 0) chosenType = 'accessory';
+    else if (newPets.length > 0) chosenType = 'pet';
+    else if (newAccs.length > 0) chosenType = 'accessory';
+
+    if (chosenType === 'pet') {
+      const sp = newPets[Math.floor(rngFn() * newPets.length) % newPets.length];
+      pickedSpeciesIds.add(sp.id);
+      ownedSpeciesIds.add(sp.id);
+      const petObj = {
+        uid: `pet_${now}_${i}_${sp.id}_${Math.floor(rngFn() * 10000)}`,
+        speciesId: sp.id,
+        nickname: sp.name,
+        hatchedAt: now,
+        rarity: sp.rarity,
+      };
+      nextPets.push(petObj);
+      rewards.push({
+        rewardType: 'pet',
+        rarity: sp.rarity,
+        rolledRarity,
+        species: sp,
+        pet: petObj,
+        isDuplicate: false,
+        bonusCoins: 0,
+      });
+      continue;
+    }
+
+    if (chosenType === 'accessory') {
+      const acc = newAccs[Math.floor(rngFn() * newAccs.length) % newAccs.length];
+      pickedAccIds.add(acc.id);
+      ownedAccSet.add(acc.id);
+      nextOwnedAccs.push(acc.id);
+      rewards.push({
+        rewardType: 'accessory',
+        rarity: acc.rarity,
+        rolledRarity,
+        accessory: acc,
+        isDuplicate: false,
+        bonusCoins: 0,
+      });
+      continue;
+    }
+
+    // All pets & accessories of rolled rarity are already owned -> duplicate coin reward!
+    const fallbackRarity = RARITY_ORDER.includes(rolledRarity) ? rolledRarity : 'common';
+    const meta = getRarityMeta(fallbackRarity);
+    const bonusCoins = meta.duplicateCoins || 60;
+    coins += bonusCoins;
+    totalBonusCoins += bonusCoins;
+
+    const dupCandidatesPet = petPool.filter((sp) => !pickedSpeciesIds.has(sp.id));
+    const dupCandidatesAcc = accPool.filter((a) => !pickedAccIds.has(a.id));
+    if (preferPet && dupCandidatesPet.length > 0) {
+      const sp = dupCandidatesPet[Math.floor(rngFn() * dupCandidatesPet.length) % dupCandidatesPet.length];
+      pickedSpeciesIds.add(sp.id);
+      rewards.push({
+        rewardType: 'pet',
+        rarity: sp.rarity,
+        rolledRarity,
+        species: sp,
+        isDuplicate: true,
+        bonusCoins,
+      });
+    } else if (dupCandidatesAcc.length > 0) {
+      const acc = dupCandidatesAcc[Math.floor(rngFn() * dupCandidatesAcc.length) % dupCandidatesAcc.length];
+      pickedAccIds.add(acc.id);
+      rewards.push({
+        rewardType: 'accessory',
+        rarity: acc.rarity,
+        rolledRarity,
+        accessory: acc,
+        isDuplicate: true,
+        bonusCoins,
+      });
+    } else {
+      rewards.push({
+        rewardType: 'coins',
+        rarity: fallbackRarity,
+        rolledRarity,
+        isDuplicate: true,
+        bonusCoins,
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    chest: chestDef,
+    rewards,
+    totalBonusCoins,
+    state: {
+      ...state,
+      coins,
+      pets: nextPets,
+      ownedAccessories: nextOwnedAccs,
+      chests: remainingChests,
+      happiness: Math.min(100, state.happiness + 18),
+      petExcitedUntil: now + 5000,
     },
   };
 }

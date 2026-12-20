@@ -5,6 +5,7 @@ import {
   ACCESSORY_CATEGORIES,
   MOOD_META,
   getEggDef,
+  getChestDef,
   getAccessoryDef,
   getRarityMeta,
   RARITY_ORDER,
@@ -17,6 +18,7 @@ import {
   evaluateDailyStatus,
   acknowledgeStreakLoss,
   claimDailyReward,
+  openChest,
   computePetMood,
   petCompanion,
   buyEgg,
@@ -37,6 +39,7 @@ import {
 import {
   renderPetSvg,
   renderEggSvg,
+  renderChestSvg,
   renderAccessoryPreviewSvg,
 } from './petRenderer.js';
 import { readLanguagePreference } from '../ui/languagePreferences.js';
@@ -509,6 +512,176 @@ function showHatchReveal({
   });
 }
 
+function showChestOpeningOverlay({
+  chestEntry,
+  activeSpeciesId,
+  activeEquipped,
+  onOpen,
+  onEquipAccessory,
+  onClose,
+}) {
+  if (!chestEntry) return;
+  const existing = document.getElementById('m3d-chest-overlay');
+  if (existing) existing.remove();
+
+  const en = isEn();
+  const chestDef = getChestDef(chestEntry.chestId) || getChestDef('chest_normal');
+  const rar = getRarityMeta(chestDef.rarity);
+  const oddsHtml = RARITY_ORDER.filter((r) => (chestDef.odds?.[r] || 0) > 0)
+    .map((r) => {
+      const m = getRarityMeta(r);
+      return `<span class="m3d-chest-odd" style="color:${m.color}; border-color:${m.border}; background:${m.bg};">${escapeHtml(en ? m.labelEn : m.label)} ${chestDef.odds[r]}%</span>`;
+    })
+    .join('');
+
+  const overlay = document.createElement('div');
+  overlay.id = 'm3d-chest-overlay';
+  overlay.className = `m3d-chest-overlay is-tier-${chestDef.id}`;
+  overlay.innerHTML = `
+    <div class="m3d-chest-card is-rarity-${rar.id}" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};">
+      <div class="m3d-chest-stage">
+        <div class="m3d-chest-burst-ring" aria-hidden="true"></div>
+        <div class="m3d-chest-visual" id="m3d-chest-visual">
+          ${renderChestSvg(chestDef.id, { size: 150, idle: true })}
+        </div>
+      </div>
+      <span class="m3d-rarity-tag" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border};">
+        ${escapeHtml(en ? chestDef.nameEn : chestDef.name)} · ${chestDef.giftCount} ${en ? 'gifts' : 'regalos'}
+      </span>
+      <h3 class="m3d-chest-title" id="m3d-chest-title">${en ? 'Secret Streak Chest!' : '¡Cofre secreto de racha!'}</h3>
+      <p class="m3d-chest-desc" id="m3d-chest-desc">${escapeHtml(en ? chestDef.descEn : chestDef.desc)}</p>
+      <div class="m3d-chest-odds" id="m3d-chest-odds">${oddsHtml}</div>
+      <div class="m3d-chest-rewards-grid" id="m3d-chest-rewards-grid" hidden></div>
+      <div class="m3d-chest-actions" id="m3d-chest-actions">
+        <button type="button" class="m3d-action-btn" id="m3d-chest-later-btn">${en ? 'Later' : 'Después'}</button>
+        <button type="button" class="m3d-action-btn is-primary" id="m3d-chest-open-btn">${en ? 'Open chest!' : '¡Abrir cofre!'}</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  let opened = false;
+  let opening = false;
+
+  const finishClose = () => {
+    overlay.remove();
+    onClose?.();
+  };
+
+  overlay.querySelector('#m3d-chest-later-btn')?.addEventListener('click', finishClose);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay && (!opening || opened)) finishClose();
+  });
+
+  const triggerOpen = () => {
+    if (opened || opening) return;
+    opening = true;
+    const openBtn = overlay.querySelector('#m3d-chest-open-btn');
+    const laterBtn = overlay.querySelector('#m3d-chest-later-btn');
+    if (openBtn) openBtn.disabled = true;
+    if (laterBtn) laterBtn.hidden = true;
+
+    const visual = overlay.querySelector('#m3d-chest-visual');
+    visual?.classList.add('is-shaking');
+
+    const result = onOpen?.(chestEntry.uid);
+    if (!result || !result.ok) {
+      opening = false;
+      finishClose();
+      return;
+    }
+
+    setTimeout(() => {
+      opened = true;
+      visual?.classList.remove('is-shaking');
+      if (visual) {
+        visual.innerHTML = renderChestSvg(chestDef.id, { size: 132, open: true });
+      }
+      overlay.querySelector('.m3d-chest-card')?.classList.add('is-opened');
+
+      const titleEl = overlay.querySelector('#m3d-chest-title');
+      const descEl = overlay.querySelector('#m3d-chest-desc');
+      const oddsEl = overlay.querySelector('#m3d-chest-odds');
+      const gridEl = overlay.querySelector('#m3d-chest-rewards-grid');
+      const actionsEl = overlay.querySelector('#m3d-chest-actions');
+
+      if (titleEl) titleEl.textContent = en ? 'Your rewards!' : '¡Tus regalos!';
+      if (descEl) {
+        descEl.textContent =
+          result.totalBonusCoins > 0
+            ? en
+              ? `Duplicates converted into +${result.totalBonusCoins} coins.`
+              : `Repetidos convertidos en +${result.totalBonusCoins} monedas.`
+            : en
+              ? 'Everything has been added to your collection.'
+              : 'Todo se guardó en tu colección.';
+      }
+      if (oddsEl) oddsEl.hidden = true;
+
+      if (gridEl) {
+        gridEl.hidden = false;
+        gridEl.innerHTML = result.rewards
+          .map((item, idx) => {
+            const itemRar = getRarityMeta(item.rarity);
+            let thumbHtml = '';
+            let nameText = '';
+            let badgeText = '';
+            let equipBtn = '';
+
+            if (item.rewardType === 'pet' && item.species) {
+              thumbHtml = renderPetSvg(item.species.id, { size: 68, mood: 'excited', hideAura: item.rarity === 'common' });
+              nameText = en ? item.species.nameEn : item.species.name;
+              badgeText = item.isDuplicate ? `+${item.bonusCoins} ✦` : en ? 'New pet!' : '¡Nueva mascota!';
+            } else if (item.rewardType === 'accessory' && item.accessory) {
+              thumbHtml = renderAccessoryPreviewSvg(item.accessory.id, 62, {
+                speciesId: activeSpeciesId || 'llamita',
+                equipped: activeEquipped,
+              });
+              nameText = en ? item.accessory.nameEn : item.accessory.name;
+              badgeText = item.isDuplicate ? `+${item.bonusCoins} ✦` : en ? 'New item!' : '¡Nuevo!';
+              if (!item.isDuplicate) {
+                equipBtn = `<button type="button" class="m3d-chest-equip-btn" data-chest-equip="${escapeHtml(item.accessory.id)}" data-chest-cat="${escapeHtml(item.accessory.category)}">${en ? 'Equip' : 'Equipar'}</button>`;
+              }
+            } else {
+              thumbHtml = `<div class="m3d-chest-coin-icon">✦</div>`;
+              nameText = `+${item.bonusCoins} ${en ? 'coins' : 'monedas'}`;
+              badgeText = en ? 'Bonus' : 'Extra';
+            }
+
+            return `
+              <div class="m3d-chest-gift-card is-rarity-${itemRar.id}" style="--rar-color:${itemRar.color}; --rar-glow:${itemRar.glow}; --rar-border:${itemRar.border}; --stagger:${idx * 110}ms;">
+                <span class="m3d-rarity-tag" style="color:${itemRar.color}; background:${itemRar.bg}; border-color:${itemRar.border}; font-size:9px; padding:1px 6px;">
+                  ${escapeHtml(en ? itemRar.labelEn : itemRar.label)}
+                </span>
+                <div class="m3d-chest-gift-thumb">${thumbHtml}</div>
+                <strong class="m3d-chest-gift-name">${escapeHtml(nameText)}</strong>
+                <span class="m3d-chest-gift-badge ${item.isDuplicate ? 'is-dup' : ''}">${escapeHtml(badgeText)}</span>
+                ${equipBtn}
+              </div>
+            `;
+          })
+          .join('');
+
+        for (const eqBtn of gridEl.querySelectorAll('[data-chest-equip]')) {
+          eqBtn.addEventListener('click', () => {
+            onEquipAccessory?.(eqBtn.dataset.chestCat, eqBtn.dataset.chestEquip);
+            eqBtn.textContent = en ? 'Equipped' : 'Equipado';
+            eqBtn.disabled = true;
+          });
+        }
+      }
+
+      if (actionsEl) {
+        actionsEl.innerHTML = `<button type="button" class="m3d-action-btn is-primary" id="m3d-chest-done-btn">${en ? 'Awesome!' : '¡Genial!'}</button>`;
+        actionsEl.querySelector('#m3d-chest-done-btn')?.addEventListener('click', finishClose);
+      }
+    }, 620);
+  };
+
+  overlay.querySelector('#m3d-chest-open-btn')?.addEventListener('click', triggerOpen);
+  overlay.querySelector('#m3d-chest-visual')?.addEventListener('click', triggerOpen);
+}
+
 function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
   const existing = document.getElementById('m3d-pet-catalog-overlay');
   if (existing) existing.remove();
@@ -652,8 +825,27 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   let activeTab = 'pet'; // 'pet' | 'streak' | 'eggs' | 'shop'
   let activeShopCat = 'hat';
+  // Temporary preview-only overrides while inside the Shop tab (never persisted!)
+  let shopPreviewEquipped = {};
   let timerId = 0;
   let isSelfSaving = false;
+
+  const hasShopPreview = () => Object.keys(shopPreviewEquipped).length > 0;
+  const clearShopPreview = () => {
+    shopPreviewEquipped = {};
+  };
+  const getShopDisplayedEquipped = () => ({
+    ...state.equippedAccessories,
+    ...shopPreviewEquipped,
+  });
+  const toggleShopPreview = (accDef) => {
+    if (!accDef || !['hat', 'glasses', 'color', 'effect'].includes(accDef.category)) return;
+    if (shopPreviewEquipped[accDef.category] === accDef.id) {
+      delete shopPreviewEquipped[accDef.category];
+    } else {
+      shopPreviewEquipped[accDef.category] = accDef.id;
+    }
+  };
 
   let state = loadStreakState();
   const initialEval = evaluateDailyStatus(state);
@@ -710,6 +902,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   const syncModalChrome = () => {
     const en = isEn();
     const claimable = canClaimNow();
+    const pendingChestsCount = (state.chests || []).length;
     const eggReady = state.incubator.some((s) => Date.now() >= s.finishAt);
 
     if (titleEl) titleEl.textContent = en ? 'Streak & Pets' : 'Racha y Mascotas';
@@ -728,7 +921,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       btn.classList.toggle('is-active', activeTab === t);
       if (t === 'pet') btn.textContent = en ? 'Pet' : 'Mascota';
       else if (t === 'streak') {
-        btn.innerHTML = `${en ? 'Streak' : 'Racha'}${claimable ? '<span class="m3d-tab-dot" aria-hidden="true"></span>' : ''}`;
+        btn.innerHTML = `${en ? 'Streak' : 'Racha'}${claimable || pendingChestsCount > 0 ? '<span class="m3d-tab-dot" aria-hidden="true"></span>' : ''}`;
       } else if (t === 'eggs') {
         btn.innerHTML = `${en ? 'Eggs' : 'Huevos'}${eggReady ? '<span class="m3d-tab-dot" aria-hidden="true"></span>' : ''}`;
       } else if (t === 'shop') {
@@ -827,14 +1020,52 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }
   };
 
+  const renderShopAccActionHtml = (def, en) => {
+    const owned = state.ownedAccessories.includes(def.id);
+    const equipped = state.equippedAccessories[def.category] === def.id;
+    const previewing = !owned && shopPreviewEquipped[def.category] === def.id;
+    if (owned) {
+      return `<button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-equip-acc="${escapeHtml(def.id)}" data-acc-cat="${escapeHtml(def.category)}">${equipped ? (en ? 'Remove' : 'Quitar') : (en ? 'Equip' : 'Equipar')}</button>`;
+    }
+    return `
+      <button type="button" class="m3d-action-btn m3d-try-btn ${previewing ? 'is-trying' : ''}" data-try-acc="${escapeHtml(def.id)}" title="${en ? 'Preview on your pet before buying' : 'Probar en tu mascota antes de comprar'}">
+        ${previewing ? (en ? 'Trying' : 'Probando') : (en ? 'Try' : 'Probar')}
+      </button>
+      <button type="button" class="m3d-action-btn is-primary" data-buy-acc="${escapeHtml(def.id)}" ${state.coins < def.price ? 'disabled' : ''}>✦ ${def.price}</button>
+    `;
+  };
+
+  const renderShopAccCardHtml = (acc, speciesId, en) => {
+    const owned = state.ownedAccessories.includes(acc.id);
+    const equipped = state.equippedAccessories[acc.category] === acc.id;
+    const previewing = !owned && shopPreviewEquipped[acc.category] === acc.id;
+    const accRar = getRarityMeta(acc.rarity);
+    return `
+      <div class="m3d-shop-card is-acc-card ${equipped ? 'is-equipped' : ''} ${previewing ? 'is-previewing' : ''}" data-acc-card-id="${escapeHtml(acc.id)}">
+        <div class="m3d-acc-preview-tap" ${owned ? '' : `data-try-acc-tap="${escapeHtml(acc.id)}" title="${en ? 'Tap to try on' : 'Toca para probar'}"`}>
+          ${renderAccessoryPreviewSvg(acc.id, 60, { speciesId })}
+        </div>
+        <strong style="font-size:12.5px;">${escapeHtml(en ? acc.nameEn : acc.name)}</strong>
+        <span class="m3d-rarity-tag" style="color:${accRar.color}; background:${accRar.bg}; border-color:${accRar.border}; font-size:9px; padding:1px 6px;">
+          ${escapeHtml(en ? accRar.labelEn : accRar.label)}
+        </span>
+        <div class="m3d-acc-card-action ${owned ? '' : 'has-try'}">
+          ${renderShopAccActionHtml(acc, en)}
+        </div>
+      </div>
+    `;
+  };
+
   // Targeted in-place updater for Tienda tab (preserves scroll, NO jump, NO flicker!)
   const updateShopInPlace = (animClass = '') => {
     const en = isEn();
     const { pet: activePet, species: activeSpecies } = getActivePet(state);
     const rar = getRarityMeta(activeSpecies.rarity);
     const activeMood = computePetMood(state);
-    const activeColorDef = state.equippedAccessories.color
-      ? getAccessoryDef(state.equippedAccessories.color)
+    const displayedEquipped = getShopDisplayedEquipped();
+    const previewingAny = hasShopPreview();
+    const activeColorDef = displayedEquipped.color
+      ? getAccessoryDef(displayedEquipped.color)
       : null;
 
     const stage = bodyEl.querySelector('#m3d-shop-stage');
@@ -843,7 +1074,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       return;
     }
 
-    stage.className = `m3d-shop-stage is-rarity-${rar.id}`;
+    stage.className = `m3d-shop-stage is-rarity-${rar.id}${previewingAny ? ' is-previewing' : ''}`;
     stage.style.setProperty('--rar-color', rar.color);
     stage.style.setProperty('--rar-glow', rar.glow);
     stage.style.setProperty('--rar-border', rar.border);
@@ -853,8 +1084,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       figEl.innerHTML = renderPetSvg(activeSpecies.id, {
         size: 152,
         mood: activeMood,
-        equipped: state.equippedAccessories,
+        equipped: displayedEquipped,
       });
+    }
+
+    const previewPill = stage.querySelector('#m3d-shop-preview-bar');
+    if (previewPill) {
+      previewPill.hidden = !previewingAny;
     }
 
     const capName = stage.querySelector('.m3d-shop-stage-caption strong');
@@ -867,31 +1103,46 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         : en ? 'Default color' : 'Color original';
     }
 
-    // Update each card's equipped/buy state directly in place
+    // Update each card's equipped/preview/buy state directly in place
     for (const card of bodyEl.querySelectorAll('[data-acc-card-id]')) {
       const accId = card.dataset.accCardId;
       const def = getAccessoryDef(accId);
       if (!def) continue;
       const owned = state.ownedAccessories.includes(def.id);
       const equipped = state.equippedAccessories[def.category] === def.id;
+      const previewing = !owned && shopPreviewEquipped[def.category] === def.id;
       card.classList.toggle('is-equipped', equipped);
+      card.classList.toggle('is-previewing', previewing);
 
       const actionWrap = card.querySelector('.m3d-acc-card-action');
       if (!actionWrap) continue;
+      actionWrap.classList.toggle('has-try', !owned);
+      actionWrap.innerHTML = renderShopAccActionHtml(def, en);
+
+      const tapPreview = card.querySelector('.m3d-acc-preview-tap');
+      if (tapPreview) {
+        if (owned) tapPreview.removeAttribute('data-try-acc-tap');
+        else tapPreview.setAttribute('data-try-acc-tap', def.id);
+      }
+
       if (owned) {
-        actionWrap.innerHTML = `<button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-equip-acc="${escapeHtml(def.id)}" data-acc-cat="${escapeHtml(def.category)}">${equipped ? (en ? 'Remove' : 'Quitar') : (en ? 'Equip' : 'Equipar')}</button>`;
         actionWrap.querySelector('[data-equip-acc]')?.addEventListener('click', () => {
+          delete shopPreviewEquipped[def.category];
           saveStateOnly(equipAccessory(state, def.category, def.id));
           updateShopInPlace('is-petted');
         });
       } else {
-        actionWrap.innerHTML = `<button type="button" class="m3d-action-btn is-primary" data-buy-acc="${escapeHtml(def.id)}" ${state.coins < def.price ? 'disabled' : ''}>✦ ${def.price}</button>`;
+        actionWrap.querySelector('[data-try-acc]')?.addEventListener('click', () => {
+          toggleShopPreview(def);
+          updateShopInPlace('is-petted');
+        });
         actionWrap.querySelector('[data-buy-acc]')?.addEventListener('click', () => {
           const res = buyAccessory(state, def.id);
           if (!res.ok) {
             toast(en ? 'Not enough coins.' : 'No tienes suficientes monedas.', true);
             return;
           }
+          delete shopPreviewEquipped[def.category];
           saveStateOnly(res.state);
           updateShopInPlace('is-shuffling');
           toast(en ? 'Accessory unlocked & equipped!' : '¡Accesorio comprado y equipado!');
@@ -1085,29 +1336,60 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const nextSlot = getNextRewardSlot(state);
     const claimedSet = new Set(state.cycleClaimedSlots || []);
 
+    const pendingChests = Array.isArray(state.chests) ? state.chests : [];
+    const pendingChestsHtml = pendingChests.length
+      ? `
+        <div class="m3d-pending-chests">
+          ${pendingChests
+            .map((entry) => {
+              const def = getChestDef(entry.chestId) || getChestDef('chest_normal');
+              const rar = getRarityMeta(def.rarity);
+              return `
+                <div class="m3d-pending-chest-card is-${escapeHtml(def.id)}" style="--rar-color:${rar.color}; --rar-border:${rar.border}; --rar-glow:${rar.glow};">
+                  ${renderChestSvg(def.id, { size: 54, idle: true })}
+                  <div class="m3d-pending-chest-meta">
+                    <strong>${escapeHtml(en ? def.nameEn : def.name)}</strong>
+                    <span>${def.giftCount} ${en ? 'mystery gifts' : 'regalos misteriosos'}</span>
+                  </div>
+                  <button type="button" class="m3d-action-btn is-primary" data-open-chest="${escapeHtml(entry.uid)}">
+                    ${en ? 'Open!' : '¡Abrir!'}
+                  </button>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `
+      : '';
+
     const daysHtml = state.cycleRewards
       .map((r) => {
         const isClaimed = claimedSet.has(r.slot);
         const isToday = claimable && r.slot === nextSlot;
+        const chestClass = r.chestId ? ` is-chest-node is-${r.chestId}` : '';
         const badgeText = isClaimed
           ? en ? 'Claimed' : 'Listo'
           : isToday
             ? en ? 'Today' : 'Hoy'
-            : r.streakDay % 3 === 0
-              ? en ? 'Special x3' : 'Especial ×3'
-              : r.special
-                ? en ? 'Bonus' : 'Bonus'
-                : en ? 'Daily' : 'Diario';
+            : r.chestId
+              ? en ? 'Secret chest' : 'Cofre'
+              : r.streakDay % 3 === 0
+                ? en ? 'Special x3' : 'Especial ×3'
+                : r.special
+                  ? en ? 'Bonus' : 'Bonus'
+                  : en ? 'Daily' : 'Diario';
 
         const iconHtml =
-          r.eggId
-            ? renderEggSvg(r.eggId, { size: 42 })
-            : r.accessoryId
-              ? renderAccessoryPreviewSvg(r.accessoryId, 42, { speciesId: getActivePet(state).species.id })
-              : `<div style="height:42px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#fbbf24;">✦</div>`;
+          r.chestId
+            ? renderChestSvg(r.chestId, { size: 48, idle: !isClaimed })
+            : r.eggId
+              ? renderEggSvg(r.eggId, { size: 42 })
+              : r.accessoryId
+                ? renderAccessoryPreviewSvg(r.accessoryId, 42, { speciesId: getActivePet(state).species.id })
+                : `<div style="height:42px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#fbbf24;">✦</div>`;
 
         return `
-          <div class="m3d-day-node ${r.special ? 'is-special' : ''} ${isClaimed ? 'is-claimed' : ''} ${isToday ? 'is-today' : ''}">
+          <div class="m3d-day-node ${r.special ? 'is-special' : ''}${chestClass} ${isClaimed ? 'is-claimed' : ''} ${isToday ? 'is-today' : ''}">
             <span class="m3d-day-num">${en ? 'Day' : 'Día'} ${r.streakDay}</span>
             ${iconHtml}
             <span class="m3d-day-reward-label">${escapeHtml(en ? r.labelEn : r.label)}</span>
@@ -1129,16 +1411,17 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           ${claimable ? (en ? 'Claim today’s reward' : 'Reclamar recompensa de hoy') : (en ? 'Claimed today' : 'Ya reclamaste hoy')}
         </button>
       </div>
+      ${pendingChestsHtml}
       <h4 class="m3d-section-title">
         <span>${en ? '7-Day Rolling Rewards' : 'Ruta de recompensas (7 días)'}</span>
-        <span class="m3d-section-sub">${en ? 'Special reward every 3 days' : 'Especial cada 3 días'}</span>
+        <span class="m3d-section-sub">${en ? 'Secret chest every 3 days' : 'Cofre secreto cada 3 días'}</span>
       </h4>
       <div class="m3d-days-track">${daysHtml}</div>
       <p style="margin:0;font-size:11.5px;color:#94a3b8;">
         ${
           en
-            ? 'Rewards shift each 7-day cycle. Every 3rd day grants a stronger prize (extra coins, accessories, or eggs). Missing a full day resets the streak.'
-            : 'Las recompensas cambian en cada ciclo de 7 días. Cada 3 días obtienes un premio especial mejor (más monedas, accesorios o huevos). Si dejas pasar un día completo, la racha se reinicia.'
+            ? 'Every 3rd day unlocks a Normal, Rare, or Legendary chest full of pets and accessories. Missing a full day resets the streak.'
+            : 'Cada 3 días desbloqueas un cofre Normal, Raro o Legendario lleno de mascotas y accesorios. Si dejas pasar un día completo, la racha se reinicia.'
         }
       </p>
     `;
@@ -1269,8 +1552,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const { pet: activePet, species: activeSpecies } = getActivePet(state);
     const rar = getRarityMeta(activeSpecies.rarity);
     const activeMood = computePetMood(state);
-    const activeColorDef = state.equippedAccessories.color
-      ? getAccessoryDef(state.equippedAccessories.color)
+    const displayedEquipped = getShopDisplayedEquipped();
+    const previewingAny = hasShopPreview();
+    const activeColorDef = displayedEquipped.color
+      ? getAccessoryDef(displayedEquipped.color)
       : null;
 
     const catsHtml = ACCESSORY_CATEGORIES.map((c) => {
@@ -1284,33 +1569,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }).join('');
 
     const itemsHtml = ACCESSORIES.filter((a) => a.category === activeShopCat)
-      .map((acc) => {
-        const owned = state.ownedAccessories.includes(acc.id);
-        const equipped = state.equippedAccessories[acc.category] === acc.id;
-        const accRar = getRarityMeta(acc.rarity);
-        return `
-          <div class="m3d-shop-card is-acc-card ${equipped ? 'is-equipped' : ''}" data-acc-card-id="${escapeHtml(acc.id)}">
-            ${renderAccessoryPreviewSvg(acc.id, 60, { speciesId: activeSpecies.id })}
-            <strong style="font-size:12.5px;">${escapeHtml(en ? acc.nameEn : acc.name)}</strong>
-            <span class="m3d-rarity-tag" style="color:${accRar.color}; background:${accRar.bg}; border-color:${accRar.border}; font-size:9px; padding:1px 6px;">
-              ${escapeHtml(en ? accRar.labelEn : accRar.label)}
-            </span>
-            <div class="m3d-acc-card-action">
-              ${
-                owned
-                  ? `<button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-equip-acc="${escapeHtml(acc.id)}" data-acc-cat="${escapeHtml(acc.category)}">${equipped ? (en ? 'Remove' : 'Quitar') : (en ? 'Equip' : 'Equipar')}</button>`
-                  : `<button type="button" class="m3d-action-btn is-primary" data-buy-acc="${escapeHtml(acc.id)}" ${state.coins < acc.price ? 'disabled' : ''}>✦ ${acc.price}</button>`
-              }
-            </div>
-          </div>
-        `;
-      })
+      .map((acc) => renderShopAccCardHtml(acc, activeSpecies.id, en))
       .join('');
 
     return `
       <div class="m3d-shop-layout">
         <div class="m3d-shop-viewer-pane">
-          <div class="m3d-shop-stage is-rarity-${rar.id}" id="m3d-shop-stage" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};">
+          <div class="m3d-shop-stage is-rarity-${rar.id}${previewingAny ? ' is-previewing' : ''}" id="m3d-shop-stage" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};">
             <button
               type="button"
               class="m3d-stage-corner-btn"
@@ -1322,11 +1587,16 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
               <span>${en ? 'Random' : 'Al azar'}</span>
             </button>
 
+            <div class="m3d-shop-preview-bar" id="m3d-shop-preview-bar" ${previewingAny ? '' : 'hidden'}>
+              <span class="m3d-preview-pill">${en ? 'Preview' : 'Vista previa'}</span>
+              <button type="button" class="m3d-preview-clear-btn" id="m3d-shop-clear-preview-btn" title="${en ? 'Remove unowned preview items' : 'Quitar vista previa'}">&times;</button>
+            </div>
+
             <div class="m3d-pet-burst-layer"></div>
             <div class="m3d-stage-pedestal" aria-hidden="true"></div>
 
             <div class="m3d-stage-pet-figure">
-              ${renderPetSvg(activeSpecies.id, { size: 152, mood: activeMood, equipped: state.equippedAccessories })}
+              ${renderPetSvg(activeSpecies.id, { size: 152, mood: activeMood, equipped: displayedEquipped })}
             </div>
 
             <div class="m3d-shop-stage-caption">
@@ -1393,7 +1663,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     });
     bodyEl.querySelector('#m3d-shop-randomize-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
+      clearShopPreview();
       handleRandomizeLook(en);
+    });
+    bodyEl.querySelector('#m3d-shop-clear-preview-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearShopPreview();
+      updateShopInPlace('');
     });
 
     bodyEl.querySelector('#m3d-open-my-pets-btn')?.addEventListener('click', () => {
@@ -1467,13 +1743,43 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       }
     });
 
+    const openChestByEntry = (chestEntry) => {
+      if (!chestEntry) return;
+      const activeBefore = getActivePet(state);
+      showChestOpeningOverlay({
+        chestEntry,
+        activeSpeciesId: activeBefore.species.id,
+        activeEquipped: state.equippedAccessories,
+        onOpen: (uid) => {
+          const res = openChest(state, uid);
+          if (res.ok) commit(res.state);
+          return res;
+        },
+        onEquipAccessory: (cat, accId) => {
+          commit(equipAccessory(state, cat, accId));
+          toast(en ? 'Accessory equipped!' : '¡Accesorio equipado!');
+        },
+      });
+    };
+
     bodyEl.querySelector('#m3d-claim-daily-btn')?.addEventListener('click', () => {
       const res = claimDailyReward(state);
       if (!res.ok) return;
       commit(res.state);
       const r = res.reward;
       toast(en ? `Day ${state.totalStreak} claimed: ${r.labelEn}` : `¡Día ${state.totalStreak} reclamado! ${r.label}`);
+      if (r.grantedChest) {
+        openChestByEntry(r.grantedChest);
+      }
     });
+
+    for (const openChestBtn of bodyEl.querySelectorAll('[data-open-chest]')) {
+      openChestBtn.addEventListener('click', () => {
+        const uid = openChestBtn.dataset.openChest;
+        const entry = (state.chests || []).find((c) => c.uid === uid);
+        if (entry) openChestByEntry(entry);
+      });
+    }
 
     for (const buyBtn of bodyEl.querySelectorAll('[data-buy-egg]')) {
       buyBtn.addEventListener('click', () => {
@@ -1554,30 +1860,37 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         }
         const activeSpecies = getActivePet(state).species;
         gridEl.innerHTML = ACCESSORIES.filter((a) => a.category === activeShopCat)
-          .map((acc) => {
-            const owned = state.ownedAccessories.includes(acc.id);
-            const equipped = state.equippedAccessories[acc.category] === acc.id;
-            const accRar = getRarityMeta(acc.rarity);
-            return `
-              <div class="m3d-shop-card is-acc-card ${equipped ? 'is-equipped' : ''}" data-acc-card-id="${escapeHtml(acc.id)}">
-                ${renderAccessoryPreviewSvg(acc.id, 60, { speciesId: activeSpecies.id })}
-                <strong style="font-size:12.5px;">${escapeHtml(enNow ? acc.nameEn : acc.name)}</strong>
-                <span class="m3d-rarity-tag" style="color:${accRar.color}; background:${accRar.bg}; border-color:${accRar.border}; font-size:9px; padding:1px 6px;">
-                  ${escapeHtml(enNow ? accRar.labelEn : accRar.label)}
-                </span>
-                <div class="m3d-acc-card-action">
-                  ${
-                    owned
-                      ? `<button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-equip-acc="${escapeHtml(acc.id)}" data-acc-cat="${escapeHtml(acc.category)}">${equipped ? (enNow ? 'Remove' : 'Quitar') : (enNow ? 'Equip' : 'Equipar')}</button>`
-                      : `<button type="button" class="m3d-action-btn is-primary" data-buy-acc="${escapeHtml(acc.id)}" ${state.coins < acc.price ? 'disabled' : ''}>✦ ${acc.price}</button>`
-                  }
-                </div>
-              </div>
-            `;
-          })
+          .map((acc) => renderShopAccCardHtml(acc, activeSpecies.id, enNow))
           .join('');
+        // Wire preview-tap listeners on the newly rendered cards
+        for (const tapEl of gridEl.querySelectorAll('[data-try-acc-tap]')) {
+          tapEl.addEventListener('click', () => {
+            const def = getAccessoryDef(tapEl.dataset.tryAccTap);
+            if (!def || state.ownedAccessories.includes(def.id)) return;
+            toggleShopPreview(def);
+            updateShopInPlace('is-petted');
+          });
+        }
         if (scroller) scroller.scrollTop = 0;
         updateShopInPlace('');
+      });
+    }
+
+    for (const tapEl of bodyEl.querySelectorAll('[data-try-acc-tap]')) {
+      tapEl.addEventListener('click', () => {
+        const def = getAccessoryDef(tapEl.dataset.tryAccTap);
+        if (!def || state.ownedAccessories.includes(def.id)) return;
+        toggleShopPreview(def);
+        updateShopInPlace('is-petted');
+      });
+    }
+
+    for (const tryBtn of bodyEl.querySelectorAll('[data-try-acc]')) {
+      tryBtn.addEventListener('click', () => {
+        const def = getAccessoryDef(tryBtn.dataset.tryAcc);
+        if (!def || state.ownedAccessories.includes(def.id)) return;
+        toggleShopPreview(def);
+        updateShopInPlace('is-petted');
       });
     }
 
@@ -1588,6 +1901,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           toast(en ? 'Not enough coins.' : 'No tienes suficientes monedas.', true);
           return;
         }
+        if (res.accessory) delete shopPreviewEquipped[res.accessory.category];
         commit(res.state, { inPlace: 'shop', animClass: 'is-shuffling' });
         toast(en ? 'Accessory unlocked & equipped!' : '¡Accesorio comprado y equipado!');
       });
@@ -1595,6 +1909,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
     for (const eqBtn of bodyEl.querySelectorAll('[data-equip-acc]')) {
       eqBtn.addEventListener('click', () => {
+        delete shopPreviewEquipped[eqBtn.dataset.accCat];
         commit(equipAccessory(state, eqBtn.dataset.accCat, eqBtn.dataset.equipAcc), {
           inPlace: 'shop',
           animClass: 'is-petted',
@@ -1623,6 +1938,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     btn.addEventListener('click', () => {
       const nextTab = btn.dataset.tab || 'pet';
       if (nextTab === activeTab) return;
+      if (activeTab === 'shop') clearShopPreview();
       activeTab = nextTab;
       renderActiveTab();
     });
@@ -1675,9 +1991,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   };
 
   const close = () => {
+    clearShopPreview();
     modal.hidden = true;
     stopCountdownTick();
     document.getElementById('m3d-pet-catalog-overlay')?.remove();
+    document.getElementById('m3d-chest-overlay')?.remove();
   };
 
   modal.addEventListener('click', (e) => {
@@ -1686,6 +2004,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      const chest = document.getElementById('m3d-chest-overlay');
+      if (chest) {
+        chest.remove();
+        return;
+      }
       const cat = document.getElementById('m3d-pet-catalog-overlay');
       if (cat) {
         cat.remove();
