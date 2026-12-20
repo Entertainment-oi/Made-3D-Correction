@@ -3604,7 +3604,12 @@ html.is-hub-dragging * {
   }
 }
 
-html.is-mobile-landscape-90 .hub-add-tile,
+html.is-mobile-landscape-90 .hub-add-tile {
+  min-height: 158px;
+  padding: 12px;
+  gap: 5px;
+}
+
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
   .hub-add-tile {
     min-height: 158px;
