@@ -11,7 +11,10 @@ import { syncModeDockUI } from './modeDockBar.js';
 
 const _mountedPanels = new Set();
 const _pendingPanels = new Map();
+const _moduleCache = new Map();
+const _prefetchPromises = new Map();
 const _binders = new Map();
+let _modePrefetchStarted = false;
 
 /**
  * Registers a one-time initializer/binder callback for a lazy UI panel.
@@ -270,9 +273,73 @@ function runPanelPostMount(panelName, def, roots) {
   }
 }
 
+function loadPanelModule(panelName, def) {
+  if (_moduleCache.has(panelName)) {
+    return Promise.resolve(_moduleCache.get(panelName));
+  }
+  if (_prefetchPromises.has(panelName)) {
+    return _prefetchPromises.get(panelName);
+  }
+  const p = def
+    .load()
+    .then((mod) => {
+      _moduleCache.set(panelName, mod);
+      return mod;
+    })
+    .finally(() => {
+      _prefetchPromises.delete(panelName);
+    });
+  _prefetchPromises.set(panelName, p);
+  return p;
+}
+
+/**
+ * Silently fetches and caches a lazy panel JS module without touching the DOM.
+ */
+export function prefetchLazyPanel(panelName) {
+  const def = PANEL_DEFS[panelName];
+  if (!def || _mountedPanels.has(panelName) || _moduleCache.has(panelName)) {
+    return Promise.resolve(true);
+  }
+  if (typeof document !== 'undefined' && def.sentinelId && document.getElementById(def.sentinelId)) {
+    return Promise.resolve(true);
+  }
+  return loadPanelModule(panelName, def)
+    .then(() => true)
+    .catch(() => false);
+}
+
+/**
+ * Quietly prefetches the 4 editing mode templates in the background so switching
+ * modes is instant while preserving the first-visit staggered entrance animation.
+ */
+export function prefetchModePanels({ immediate = false } = {}) {
+  if (_modePrefetchStarted && !immediate) return;
+  _modePrefetchStarted = true;
+  const names = ['edit', 'sculpt', 'paint', 'rig'];
+  const startFetch = () => {
+    for (const name of names) {
+      void prefetchLazyPanel(name);
+    }
+  };
+  if (immediate) {
+    startFetch();
+    return;
+  }
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(startFetch, { timeout: 900 });
+  } else if (typeof setTimeout === 'function') {
+    const t = setTimeout(startFetch, 260);
+    t?.unref?.();
+  } else {
+    startFetch();
+  }
+}
+
 /**
  * Ensures a lazy UI panel is loaded via dynamic import(), injected into the DOM,
  * synced with range/scrollbar/layout systems, and bound exactly once.
+ * When the module is already prefetched in cache, mounts synchronously with zero flicker.
  */
 export function ensureLazyPanel(panelName) {
   const def = PANEL_DEFS[panelName];
@@ -293,11 +360,21 @@ export function ensureLazyPanel(panelName) {
     }
     return Promise.resolve(true);
   }
+  if (_moduleCache.has(panelName)) {
+    try {
+      const mod = _moduleCache.get(panelName);
+      const roots = def.sentinelId && document.getElementById(def.sentinelId) ? [] : def.mount(mod);
+      runPanelPostMount(panelName, def, roots);
+      return Promise.resolve(true);
+    } catch (err) {
+      console.error(`[lazyPanels] Failed to mount cached panel "${panelName}":`, err);
+      return Promise.resolve(false);
+    }
+  }
   if (_pendingPanels.has(panelName)) {
     return _pendingPanels.get(panelName);
   }
-  const promise = def
-    .load()
+  const promise = loadPanelModule(panelName, def)
     .then((mod) => {
       if (_mountedPanels.has(panelName)) return true;
       const roots = def.sentinelId && document.getElementById(def.sentinelId) ? [] : def.mount(mod);

@@ -43,7 +43,7 @@ import {
   isModeAllowedDuringShapeEdit,
 } from './inspector/shapeKeys.js';
 import { markFilePickerOpen, setFileImportBusy } from './pwa.js';
-import { ensureLazyPanel } from './lazyPanels.js';
+import { ensureLazyPanel, prefetchModePanels } from './lazyPanels.js';
 import { syncModeDockUI } from './modeDockBar.js';
 
 const POPOVER_IDS = ['menu-mode', 'menu-settings'];
@@ -109,6 +109,7 @@ export function openPopover(id, toggle = true) {
   target.hidden = false;
   if (id === 'menu-mode') {
     syncShapeModeLocks();
+    prefetchModePanels({ immediate: true });
   }
   syncAllRanges(target);
   viewport.openPopover = id;
@@ -392,6 +393,9 @@ export async function loadDemoScene() {
 export function bindPopoverNav() {
   document.querySelectorAll('[data-popover-target]').forEach((btn) => {
     btn.addEventListener('click', () => openPopover(btn.dataset.popoverTarget, true));
+    if (btn.dataset.popoverTarget === 'menu-mode') {
+      btn.addEventListener('pointerenter', () => prefetchModePanels({ immediate: true }), { once: true });
+    }
   });
   dom.btnNavObject?.addEventListener('click', () => {
     closeAllPopovers();

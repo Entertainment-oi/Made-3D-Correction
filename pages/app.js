@@ -126,7 +126,7 @@ import {
   getLayoutEditorMode,
   initLayoutEditor,
 } from '../editor/ui/layoutEditor.js';
-import { ensureAllModePanels, ensureLazyPanel } from '../editor/ui/lazyPanels.js';
+import { ensureAllModePanels, ensureLazyPanel, prefetchModePanels } from '../editor/ui/lazyPanels.js';
 import { initRightDock, syncRightDockState, syncStudioLayoutMetrics } from '../editor/ui/rightDock.js';
 import { initShadingBar, placeViewportShadingBar } from '../editor/ui/shadingBar.js';
 import { initAnnotateTool, renderAnnotateOverlay } from '../editor/ui/annotateTool.js';
@@ -925,6 +925,7 @@ if (engineReady) {
         studioBootTimer = 0;
       }
       finishPageBoot();
+      prefetchModePanels();
     };
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(completeStudioBoot);

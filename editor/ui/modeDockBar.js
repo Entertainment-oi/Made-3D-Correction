@@ -3,16 +3,38 @@ import { viewport } from '../store.js';
 const STORAGE_KEY = 'made3d.modeDockCollapsed.v1';
 
 const MODE_DOCK_DEFS = Object.freeze({
-  edicion: { barId: 'edit-tool-bar', label: 'Edición' },
-  modelar: { barId: 'sculpt-brush-bar', label: 'Esculpido' },
-  pintar: { barId: 'paint-brush-bar', label: 'Pintar' },
-  esqueleto: { barId: 'rig-tool-bar', label: 'Esqueleto' },
+  edicion: {
+    barId: 'edit-tool-bar',
+    label: 'Edición',
+    allBars: Object.freeze(['edit-sel-bar', 'edit-tool-bar']),
+    skeletonCount: 6,
+  },
+  modelar: {
+    barId: 'sculpt-brush-bar',
+    label: 'Esculpido',
+    allBars: Object.freeze(['sculpt-params-bar', 'sculpt-brush-bar']),
+    skeletonCount: 8,
+  },
+  pintar: {
+    barId: 'paint-brush-bar',
+    label: 'Pintar',
+    allBars: Object.freeze(['paint-top-left', 'paint-uv-card', 'paint-params-bar', 'paint-brush-bar']),
+    skeletonCount: 7,
+  },
+  esqueleto: {
+    barId: 'rig-tool-bar',
+    label: 'Esqueleto',
+    allBars: Object.freeze(['rig-weights-bar', 'rig-tool-bar']),
+    skeletonCount: 5,
+  },
 });
 
 const _collapsed = new Map();
 let _loaded = false;
 let _currentMode = 'pose';
 const _closeFlyoutsHooks = new Map();
+const _enteredModes = new Set();
+const _staggerTimers = new Map();
 
 function loadState() {
   if (_loaded) return;
@@ -54,6 +76,36 @@ export function isModeDockCollapsed(mode = _currentMode) {
   return Boolean(_collapsed.get(mode));
 }
 
+function ensureSkeletonBar() {
+  if (typeof document === 'undefined') return null;
+  let el = document.getElementById('mode-dock-skeleton');
+  if (el) return el;
+  const vp = document.getElementById('viewport-wrap');
+  if (!vp) return null;
+
+  el = document.createElement('div');
+  el.id = 'mode-dock-skeleton';
+  el.className = 'mode-dock-skeleton';
+  el.setAttribute('aria-hidden', 'true');
+  el.hidden = true;
+  vp.appendChild(el);
+  return el;
+}
+
+function updateSkeletonBar(show, count = 6) {
+  const el = show ? ensureSkeletonBar() : (typeof document !== 'undefined' ? document.getElementById('mode-dock-skeleton') : null);
+  if (!el) return;
+  if (!show) {
+    el.hidden = true;
+    return;
+  }
+  const safeCount = Math.max(4, Math.min(8, Number(count) || 6));
+  if (el.childElementCount !== safeCount) {
+    el.innerHTML = '<span class="mode-dock-skeleton-pill"></span>'.repeat(safeCount);
+  }
+  el.hidden = false;
+}
+
 function ensureToggleButton() {
   if (typeof document === 'undefined') return null;
   let btn = document.getElementById('btn-mode-dock-toggle');
@@ -80,6 +132,75 @@ function ensureToggleButton() {
 
   vp.appendChild(btn);
   return btn;
+}
+
+function collectStaggerItems(barEl) {
+  if (!barEl || typeof barEl.querySelectorAll !== 'function') return [];
+  const raw = barEl.querySelectorAll(
+    ':scope > .tool-slot, :scope > .brush-btn, :scope > .vslider-group, :scope > .seg-btn, :scope > button, :scope > .tool-cube-btn'
+  );
+  if (raw.length > 0) return Array.from(raw);
+  return Array.from(barEl.querySelectorAll('.tool-slot, .brush-btn, .vslider-group, .tool-cube-btn')).slice(0, 12);
+}
+
+function clearModeStagger(mode, toggleBtn = null) {
+  const prevTimer = _staggerTimers.get(mode);
+  if (prevTimer) {
+    clearTimeout(prevTimer);
+    _staggerTimers.delete(mode);
+  }
+  const def = MODE_DOCK_DEFS[mode];
+  if (def && typeof document !== 'undefined') {
+    for (const barId of def.allBars) {
+      const barEl = document.getElementById(barId);
+      if (!barEl) continue;
+      barEl.classList.remove('is-mode-first-enter');
+      for (const item of barEl.querySelectorAll('[data-mode-stagger]')) {
+        item.removeAttribute('data-mode-stagger');
+        item.style.removeProperty('--mode-stagger-i');
+      }
+    }
+  }
+  const btn = toggleBtn || (typeof document !== 'undefined' ? document.getElementById('btn-mode-dock-toggle') : null);
+  if (btn) btn.classList.remove('is-mode-first-enter');
+}
+
+function triggerModeFirstEnter(mode, toggleBtn = null) {
+  const def = MODE_DOCK_DEFS[mode];
+  if (!def || typeof document === 'undefined') return;
+  clearModeStagger(mode, toggleBtn);
+
+  const animatedBars = [];
+  let maxDelayIdx = 0;
+
+  for (const barId of def.allBars) {
+    const barEl = document.getElementById(barId);
+    if (!barEl) continue;
+    barEl.classList.add('is-mode-first-enter');
+    animatedBars.push(barEl);
+
+    const items = collectStaggerItems(barEl);
+    items.forEach((item, idx) => {
+      const cappedIdx = Math.min(idx, 10);
+      if (cappedIdx > maxDelayIdx) maxDelayIdx = cappedIdx;
+      item.setAttribute('data-mode-stagger', '1');
+      item.style.setProperty('--mode-stagger-i', String(cappedIdx));
+    });
+  }
+
+  if (toggleBtn && !toggleBtn.hidden) {
+    toggleBtn.classList.add('is-mode-first-enter');
+  }
+
+  if (!animatedBars.length) return;
+  const totalMs = Math.min(900, 380 + maxDelayIdx * 34);
+  if (typeof setTimeout === 'function') {
+    const timer = setTimeout(() => {
+      clearModeStagger(mode, toggleBtn);
+    }, totalMs);
+    timer?.unref?.();
+    _staggerTimers.set(mode, timer);
+  }
 }
 
 export function setModeDockCollapsed(mode, collapsed) {
@@ -131,22 +252,30 @@ export function syncModeDockUI(mode = viewport.appMode || 'pose') {
     barEl.dataset.modeDockHidden = isThisCollapsed ? 'true' : 'false';
   }
 
+  const activeBarMounted = Boolean(def && document.getElementById(def.barId));
+  updateSkeletonBar(hasActiveDock && !collapsed && !activeBarMounted, def?.skeletonCount);
+
   const btn = ensureToggleButton();
-  if (!btn) return;
-  if (!hasActiveDock) {
-    btn.hidden = true;
-    btn.classList.remove('is-collapsed');
-    return;
+  if (btn) {
+    if (!hasActiveDock) {
+      btn.hidden = true;
+      btn.classList.remove('is-collapsed', 'is-mode-first-enter');
+    } else {
+      btn.hidden = !activeBarMounted;
+      btn.classList.toggle('is-collapsed', collapsed);
+      btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      const label = collapsed ? `Mostrar barra de ${def.label}` : `Ocultar barra de ${def.label}`;
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      const labelEl = btn.querySelector('.mode-dock-toggle-label');
+      if (labelEl) {
+        labelEl.textContent = collapsed ? def.label : '';
+      }
+    }
   }
 
-  btn.hidden = false;
-  btn.classList.toggle('is-collapsed', collapsed);
-  btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-  const label = collapsed ? `Mostrar barra de ${def.label}` : `Ocultar barra de ${def.label}`;
-  btn.title = label;
-  btn.setAttribute('aria-label', label);
-  const labelEl = btn.querySelector('.mode-dock-toggle-label');
-  if (labelEl) {
-    labelEl.textContent = collapsed ? def.label : '';
+  if (hasActiveDock && activeBarMounted && !_enteredModes.has(_currentMode)) {
+    _enteredModes.add(_currentMode);
+    triggerModeFirstEnter(_currentMode, btn);
   }
 }
