@@ -4,6 +4,7 @@ import { Sculptor } from '../src/modules/sculpt.js';
 import { Painter } from '../src/modules/paint.js';
 import { restoreMeshModelingState, syncEditableBaseFromGeometry } from '../src/modules/modeling.js';
 import { dom, setStatus } from './dom.js';
+import { restoreTextureSpaces, reapplyTextureSpacesRemoval } from './paint/textureSpaces.js';
 import {
   viewport,
   sceneStore,
@@ -249,12 +250,21 @@ export const history = new HistoryManager({
       }
     },
 
+    restoreTextureSpaces: (patch) => {
+      restoreTextureSpaces(sceneStore, patch);
+    },
+
+    removeTextureSpaces: (patch) => {
+      reapplyTextureSpacesRemoval(sceneStore, patch);
+    },
+
     onAfterHistory: () => {
       syncPrimaryLightRefs();
       history._hooks.syncCameraHelperSelection?.();
       history._hooks.syncSelectedUI?.();
       history._hooks.syncSculptUI?.();
       history._hooks.syncPaintUI?.();
+      history._hooks.renderPaintManagerList?.();
       history._hooks.syncEditUI?.();
       history._hooks.syncRigUI?.();
       history._hooks.syncAnimationUI?.();

@@ -1612,7 +1612,6 @@ export class Painter {
     if (!tex || !tex.mipmaps?.[0]?.data) return null;
     const mip = tex.mipmaps[0];
     const data = mip.data;
-    const before = new Uint8Array(data);
     const total = (data.length / 4) | 0;
     const uvOnly = tex.userData?.backgroundMode === 'uv-only' || tex.userData?.backgroundMode === 'transparent';
     const td = uvOnly ? getPaintTriData(mesh, mip.width, mip.height, true) : null;
@@ -1621,23 +1620,41 @@ export class Painter {
 
     if (uvOnly && owner) {
       const tmp = new Uint32Array(total);
+      const beforePacked = new Uint8Array(total * 4);
+      const afterPacked = new Uint8Array(total * 4);
       let count = 0;
       for (let i = 0; i < total; i++) {
         if (owner[i] === -1 && (!gutter || gutter[i] < 0)) continue;
-        tmp[count++] = i;
         const o = i * 4;
-        data[o] = tr; data[o + 1] = tg; data[o + 2] = tb; data[o + 3] = 255;
+        const so = count * 4;
+        tmp[count++] = i;
+        beforePacked[so] = data[o];
+        beforePacked[so + 1] = data[o + 1];
+        beforePacked[so + 2] = data[o + 2];
+        beforePacked[so + 3] = data[o + 3];
+        data[o] = tr;
+        data[o + 1] = tg;
+        data[o + 2] = tb;
+        data[o + 3] = 255;
+        afterPacked[so] = tr;
+        afterPacked[so + 1] = tg;
+        afterPacked[so + 2] = tb;
+        afterPacked[so + 3] = 255;
       }
+      if (count === 0) return null;
       const indices = count === total ? tmp : tmp.slice(0, count);
+      const beforeOut = count === total ? beforePacked : beforePacked.slice(0, count * 4);
+      const afterOut = count === total ? afterPacked : afterPacked.slice(0, count * 4);
       tex.needsUpdate = true;
       return {
         mesh,
         geometry: mesh.geometry,
         texture: tex,
-        diff: { mode: 'texture', indices, before, after: new Uint8Array(data) },
+        diff: { mode: 'texture', indices, before: beforeOut, after: afterOut },
       };
     }
 
+    const before = new Uint8Array(data);
     const indices = new Uint32Array(total);
     for (let i = 0; i < total; i++) {
       indices[i] = i;

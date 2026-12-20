@@ -158,12 +158,33 @@ export function registerImportedTexture(tex, { name = '' } = {}) {
   return tex;
 }
 
-export function listAvailableImportedTextures() {
+export function listAvailableImportedTextures({ ownerSpaceId = null } = {}) {
   const out = [];
   const seen = new Set();
+  const survivingSpaceIds = new Set();
+  for (const root of Array.isArray(sceneStore.userObjects) ? sceneStore.userObjects : []) {
+    root?.traverse?.((node) => {
+      if (node?.userData?.paintSpaceId) {
+        survivingSpaceIds.add(String(node.userData.paintSpaceId));
+      }
+      if (node?.isMesh && node.material) {
+        const mats = Array.isArray(node.material) ? node.material : [node.material];
+        for (const m of mats) {
+          const sid = m?.map?.userData?.paintSpaceId;
+          if (sid) survivingSpaceIds.add(String(sid));
+        }
+      }
+    });
+  }
   const addTex = (tex) => {
     if (!tex || !tex.isTexture || seen.has(tex)) return;
     if (tex.userData?.presetId) return;
+    if (tex.userData?.isPaintTexture) {
+      const sid = tex.userData?.paintSpaceId ? String(tex.userData.paintSpaceId) : '';
+      if (sid && !survivingSpaceIds.has(sid)) return;
+      if (ownerSpaceId && sid && sid !== String(ownerSpaceId)) return;
+      if (!ownerSpaceId && sid) return;
+    }
     seen.add(tex);
     out.push(tex);
   };

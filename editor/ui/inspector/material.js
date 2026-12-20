@@ -1,7 +1,8 @@
 import { Texture, loadKTX2Loader } from '../../../made3d.module.js';
 import { applyMaterialType } from '../../../src/modules/stylized.js';
 import { dom, setStatus } from '../../dom.js';
-import { viewport, sceneStore } from '../../store.js';
+import { viewport, sceneStore, findOwningUserRoot } from '../../store.js';
+import { resolveTextureSpaceOwner } from '../../paint/textureSpaces.js';
 import { history } from '../../history.js';
 import { recordAutoKeyframeIfNeeded, bindAutoKeyframeControl } from '../../animationController.js';
 import { syncAllRanges, syncRangeVisual } from '../rangeControls.js';
@@ -214,7 +215,10 @@ export function renderTexturePickerList() {
     return;
   }
 
-  const textures = listAvailableImportedTextures();
+  const activeObj = sceneStore.selected;
+  const spaceOwner = activeObj ? resolveTextureSpaceOwner(activeObj, { scene: viewport.scene, findOwningUserRoot }) : null;
+  const ownerSpaceId = spaceOwner?.userData?.paintSpaceId ? String(spaceOwner.userData.paintSpaceId) : null;
+  const textures = listAvailableImportedTextures({ ownerSpaceId });
   dom.matTexPickerList.innerHTML = '';
 
   if (textures.length === 0) {

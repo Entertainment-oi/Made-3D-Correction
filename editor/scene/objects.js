@@ -51,6 +51,12 @@ import {
 } from '../store.js';
 import { history } from '../history.js';
 import {
+  detachTextureSpacesForRemoval,
+  clonePaintTextureData,
+  getOrCreatePaintSpaceId,
+  resolveTextureSpaceOwner,
+} from '../paint/textureSpaces.js';
+import {
   syncCameraHelperSelection,
   selectObject,
   resetCamera,
@@ -291,6 +297,28 @@ export function duplicateSelected() {
       sceneStore.cameraCounter++;
     }
     if (!node.userData) return;
+    if (node.userData.paintSpaceId) {
+      node.userData = { ...node.userData };
+      delete node.userData.paintSpaceId;
+    }
+    if (node.isMesh && node.material) {
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      let clonedAny = false;
+      const nextMats = mats.map((m) => {
+        if (!m?.map?.userData?.isPaintTexture) return m;
+        const clonedTex = clonePaintTextureData(m.map);
+        if (!clonedTex) return m;
+        const nextMat = typeof m.clone === 'function' ? m.clone() : m;
+        nextMat.map = clonedTex;
+        nextMat.invalidate?.();
+        nextMat.needsUpdate = true;
+        clonedAny = true;
+        return nextMat;
+      });
+      if (clonedAny) {
+        node.material = Array.isArray(node.material) ? nextMats : nextMats[0];
+      }
+    }
     if (node.userData.imageMedia) {
       const im = node.userData.imageMedia;
       const segs = Array.isArray(im.segments) && im.segments.length
@@ -389,6 +417,23 @@ export function duplicateSelected() {
       gizmo: viewport.gizmo,
       picker: viewport.picker,
       mixer: sceneStore.mixer,
+    });
+  }
+  const copySpaceOwner = resolveTextureSpaceOwner(copy, { scene: viewport.scene, findOwningUserRoot });
+  if (copySpaceOwner) {
+    const newSpaceId = getOrCreatePaintSpaceId(copySpaceOwner);
+    copy.traverse?.((node) => {
+      if (!node?.isMesh || !node.material) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      for (const m of mats) {
+        if (m?.map?.userData?.isPaintTexture && !m.map.userData.paintSpaceId) {
+          m.map.userData.paintSpaceId = newSpaceId;
+          if (!Array.isArray(sceneStore.paintTextures)) sceneStore.paintTextures = [];
+          if (!sceneStore.paintTextures.includes(m.map)) {
+            sceneStore.paintTextures.push(m.map);
+          }
+        }
+      }
     });
   }
   selectObject(copy);
@@ -495,16 +540,25 @@ export function deleteSelected(explicitTarget = null) {
     renderObjectList();
   }
 
+  const removedRoots = removals.map((r) => r.obj).filter(Boolean);
+  const textureSpacePatch = detachTextureSpacesForRemoval(
+    sceneStore,
+    removedRoots,
+    sceneStore.userObjects
+  );
+
   const afterSceneMeta = history.captureSceneMeta();
   history.push({
     type: 'delete',
     removals,
     skeletonPatches,
+    textureSpacePatch,
     prevSelected: targets[targets.length - 1],
     afterSelected,
     sceneMeta,
     afterSceneMeta,
   });
+  history._hooks.renderPaintManagerList?.();
   const label =
     targets.length > 1
       ? `${targets.length} objetos`

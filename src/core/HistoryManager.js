@@ -549,6 +549,7 @@ export class HistoryManager extends EventEmitter {
         this.undoRemoval(removals[i]);
       }
       this.applySkeletonPatches(cmd.skeletonPatches, false);
+      if (cmd.textureSpacePatch) this._hooks.restoreTextureSpaces?.(cmd.textureSpacePatch);
       if (cmd.sceneMeta) this.applySceneMeta(cmd.sceneMeta);
       this._hooks.invalidateRigHelpers?.();
       this._selectIfPresent(cmd.prevSelected);
@@ -602,6 +603,7 @@ export class HistoryManager extends EventEmitter {
       if (PainterCls && typeof PainterCls.applyDiff === 'function') {
         PainterCls.applyDiff(cmd, false);
       }
+      this._hooks.onPaintRestored?.(cmd.mesh, cmd, 'undo');
       this._selectIfPresent(cmd.mesh);
       this._emitStatus(cmd.label ? `${cmd.label} deshecho.` : 'Trazo de pintura deshecho.', cmd, 'undo');
       return;
@@ -755,6 +757,7 @@ export class HistoryManager extends EventEmitter {
         this.applyRemoval(rec);
       }
       this.applySkeletonPatches(cmd.skeletonPatches, true);
+      if (cmd.textureSpacePatch) this._hooks.removeTextureSpaces?.(cmd.textureSpacePatch);
       if (cmd.afterSceneMeta) {
         this.applySceneMeta(cmd.afterSceneMeta);
       } else if (cmd.sceneMeta) {
@@ -814,6 +817,7 @@ export class HistoryManager extends EventEmitter {
       if (PainterCls && typeof PainterCls.applyDiff === 'function') {
         PainterCls.applyDiff(cmd, true);
       }
+      this._hooks.onPaintRestored?.(cmd.mesh, cmd, 'redo');
       this._selectIfPresent(cmd.mesh);
       this._emitStatus(cmd.label ? `${cmd.label} rehecho.` : 'Trazo de pintura rehecho.', cmd, 'redo');
       return;

@@ -179,6 +179,13 @@ history.setHooks({
       renderPaintManagerList();
     }
   },
+  onPaintRestored: (mesh) => {
+    if (mesh) {
+      updatePaintUvPreview(mesh, { force: true });
+    }
+    renderPaintManagerList();
+  },
+  renderPaintManagerList,
   syncEditUI,
   setEditMode,
   setRigMode,
