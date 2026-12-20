@@ -108,7 +108,6 @@ function renderFolderBreadcrumb() {
     return;
   }
   ui.folderBar.hidden = false;
-  const inside = getProjectsInFolder(current.id);
   if (ui.folderCurrentIcon) {
     ui.folderCurrentIcon.innerHTML = '';
     ui.folderCurrentIcon.style.color = current.color || '';
@@ -116,8 +115,8 @@ function renderFolderBreadcrumb() {
   }
   if (ui.folderCurrentName) ui.folderCurrentName.textContent = current.name;
   if (ui.folderCurrentCount) {
-    ui.folderCurrentCount.textContent =
-      inside.length === 1 ? '1 proyecto' : `${inside.length} proyectos`;
+    ui.folderCurrentCount.textContent = '';
+    ui.folderCurrentCount.hidden = true;
   }
 }
 
@@ -316,10 +315,7 @@ export function createFolderCard(folder) {
 
   const metaEl = document.createElement('div');
   metaEl.className = 'project-meta';
-  const metaParts = [
-    inside.length === 1 ? '1 proyecto' : `${inside.length} proyectos`,
-    formatRelativeTime(folder.updatedAt),
-  ];
+  const metaParts = [formatRelativeTime(folder.updatedAt)];
   if (totalBytes > 0) metaParts.push(formatBytes(totalBytes));
   metaEl.textContent = metaParts.join(' · ');
 
