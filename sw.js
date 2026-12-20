@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v76';
+const CACHE_NAME = 'made3d-studio-static-v77';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -140,6 +140,7 @@ const CORE_PRECACHE_ASSETS = [
   './editor/ui/studioPreferences.js',
   './editor/ui/themePreferences.js',
   './editor/ui/tutorial.js',
+  './editor/ui/versionSplash.js',
   './editor/ui/viewportMenu.js',
   './editor/ui/webControls.js',
   './editor/ui/zoomGuard.js',

@@ -72,6 +72,7 @@ export function disableElementKeyboardSuggestions(el) {
     tag === 'TEXTAREA' ||
     el.isContentEditable === true ||
     el.getAttribute?.('contenteditable') === 'true' ||
+    el.getAttribute?.('contenteditable') === 'plaintext-only' ||
     el.getAttribute?.('contenteditable') === '';
   const isTextInput =
     tag === 'INPUT' &&
@@ -173,6 +174,7 @@ function isInteractiveTouchControl(target, doc) {
     if (
       el.isContentEditable === true ||
       el.getAttribute?.('contenteditable') === 'true' ||
+      el.getAttribute?.('contenteditable') === 'plaintext-only' ||
       el.getAttribute?.('contenteditable') === ''
     ) {
       return true;

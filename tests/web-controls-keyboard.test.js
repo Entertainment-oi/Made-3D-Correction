@@ -724,4 +724,75 @@ test('typingPreview en iframe hijo (#m3d-shell-frame) lee y escucha el visualVie
   assert.equal((hostWinListeners.get('resize') || []).length, 0);
 });
 
+test('typingPreview oculta la barra de sugerencias/autocompletado en Android vertical también', async () => {
+  const {
+    initTypingPreview,
+    shouldUseInlineContentEditable,
+    shouldHideAndroidAutofillBar,
+  } = await import('../editor/ui/typingPreview.js');
+  const { doc, win, makeEl } = createTypingPreviewDomHarness({
+    innerW: 390,
+    innerH: 844,
+    vvH: 520,
+    vvTop: 0,
+  });
+  doc.documentElement.classList.remove('is-studio-horizontal');
+  win.screen.orientation.angle = 0;
 
+  win.getComputedStyle = () => ({
+    overflowY: 'visible',
+    overflow: 'visible',
+    width: '280px',
+    height: '40px',
+  });
+
+  const cleanup = initTypingPreview(doc, win);
+  try {
+    assert.equal(shouldHideAndroidAutofillBar(doc, win), true);
+
+    const textInput = makeEl('input');
+    textInput.type = 'text';
+    textInput.value = 'Carpeta';
+    assert.equal(shouldUseInlineContentEditable(textInput, doc, win), true);
+
+    const searchInput = makeEl('input');
+    searchInput.type = 'search';
+    assert.equal(shouldUseInlineContentEditable(searchInput, doc, win), true);
+
+    const textarea = makeEl('textarea');
+    assert.equal(shouldUseInlineContentEditable(textarea, doc, win), true);
+
+    // password, email, tel remain native in portrait as well
+    for (const type of ['password', 'email', 'tel']) {
+      const special = makeEl('input');
+      special.type = type;
+      assert.equal(shouldUseInlineContentEditable(special, doc, win), false);
+    }
+
+    // Focusing a text input in portrait mounts the plaintext-only proxy and disables autofill
+    doc.body.appendChild(textInput);
+    let focusOpts = null;
+    const origCreate = doc.createElement;
+    doc.createElement = (tag) => {
+      const el = origCreate(tag);
+      const origFocus = el.focus;
+      el.focus = (opts) => {
+        focusOpts = opts ?? null;
+        return origFocus.call(el);
+      };
+      return el;
+    };
+    textInput.focus();
+    const proxy = doc.body.children[doc.body.children.indexOf(textInput) + 1];
+    assert.ok(proxy);
+    assert.equal(proxy.getAttribute('contenteditable'), 'plaintext-only');
+    assert.equal(proxy.getAttribute('autocomplete'), 'off');
+    assert.equal(proxy.getAttribute('aria-autocomplete'), 'none');
+    assert.equal(doc.activeElement, proxy);
+    // In portrait, do not suppress native scroll-into-view on focus
+    assert.equal(focusOpts, null);
+    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '');
+  } finally {
+    cleanup();
+  }
+});

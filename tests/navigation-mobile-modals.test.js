@@ -1382,7 +1382,7 @@ test('Beta branding appears across titles, headers, boot loaders, PWA manifest, 
   assert.match(studioHtml, /class="brand-beta-badge">Beta<\/span>/);
   assert.match(settingsHtml, /<title>Made3D Studio Beta — Configuración<\/title>/);
   assert.match(settingsHtml, /class="brand-beta-badge">Beta<\/span>/);
-  assert.match(settingsHtml, /id="info-app-version"[^>]*>v0\.1\.0 Beta</);
+  assert.match(settingsHtml, /id="info-app-version"[^>]*>v0\.2\.5 Beta</);
 
   assert.equal(manifestJson.name, 'Made3D Studio Beta');
   assert.equal(manifestJson.short_name, 'Made3D Beta');

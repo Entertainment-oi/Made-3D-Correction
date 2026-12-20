@@ -227,6 +227,13 @@ function getViewportMetrics(doc, win) {
       hasCoarsePointer ||
       (vvH > 0 && vvH <= 560) ||
       keyboardInset > 60,
+    isCompactMobile:
+      isRotated90 ||
+      isPhone ||
+      hasCoarsePointer ||
+      (vvH > 0 && vvH <= 560) ||
+      (vvW > 0 && vvW <= 600) ||
+      keyboardInset > 60,
   };
 }
 
@@ -235,9 +242,14 @@ export function shouldShowTypingPreview(doc, win) {
   return Boolean(m.isHorizontal && m.isCompactLandscape);
 }
 
+export function shouldHideAndroidAutofillBar(doc, win) {
+  if (!isAndroidDevice(win)) return false;
+  const m = getViewportMetrics(doc, win);
+  return Boolean(m.isCompactMobile);
+}
+
 export function shouldUseInlineContentEditable(el, doc, win) {
-  if (!el || !isAndroidDevice(win)) return false;
-  if (!shouldShowTypingPreview(doc, win)) return false;
+  if (!el || !shouldHideAndroidAutofillBar(doc, win)) return false;
   if (isContentEditableNode(el)) return false;
   const tag = String(el.tagName || '').toUpperCase();
   if (tag !== 'INPUT' && tag !== 'TEXTAREA') return false;
@@ -761,6 +773,7 @@ export function initTypingPreview(
     prx.setAttribute('autocapitalize', 'off');
     prx.setAttribute('spellcheck', 'false');
     prx.setAttribute('writingsuggestions', 'false');
+    prx.setAttribute('aria-autocomplete', 'none');
     prx.setAttribute('data-lpignore', 'true');
     prx.setAttribute('data-1p-ignore', 'true');
     prx.setAttribute('data-bwignore', 'true');
@@ -857,9 +870,15 @@ export function initTypingPreview(
     ];
 
     if (typeof prx.focus === 'function') {
-      try {
-        prx.focus({ preventScroll: true });
-      } catch (_) {
+      if (shouldShowTypingPreview(doc, win)) {
+        try {
+          prx.focus({ preventScroll: true });
+        } catch (_) {
+          try {
+            prx.focus();
+          } catch (_) {}
+        }
+      } else {
         try {
           prx.focus();
         } catch (_) {}

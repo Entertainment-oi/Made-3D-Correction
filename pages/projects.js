@@ -36,6 +36,8 @@ import {
 import { initZoomGuard } from '../editor/ui/zoomGuard.js';
 import { ensureInitialStoragePrompt } from '../editor/ui/storagePrompt.js';
 import { initProjectsTutorials } from '../editor/ui/tutorial.js';
+import { VERSION } from '../made3d.module.js';
+import { shouldShowVersionSplash, playVersionSplash } from '../editor/ui/versionSplash.js';
 import {
   ui,
   state,
@@ -450,11 +452,29 @@ if (_preload) {
   try {
     await settleFullscreenBeforeBoot();
   } catch (_) {}
-  try {
-    syncInitialPrompts();
-  } catch (_) {}
   let bootFinished = false;
   let bootFallbackTimer = 0;
+  let splashStarted = false;
+  const runInitialFlow = () => {
+    if (splashStarted) return;
+    splashStarted = true;
+    try {
+      if (shouldShowVersionSplash(VERSION)) {
+        playVersionSplash({
+          version: VERSION,
+          onDone: () => {
+            try {
+              syncInitialPrompts();
+            } catch (_) {}
+          },
+        });
+        return;
+      }
+    } catch (_) {}
+    try {
+      syncInitialPrompts();
+    } catch (_) {}
+  };
   const completeBoot = () => {
     if (bootFinished) return;
     bootFinished = true;
@@ -463,6 +483,7 @@ if (_preload) {
       bootFallbackTimer = 0;
     }
     finishPageBoot();
+    runInitialFlow();
   };
   if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(completeBoot);

@@ -159,8 +159,8 @@ function renderFolderBreadcrumb() {
       rootBtn.type = 'button';
       rootBtn.className = 'hub-crumb-btn';
       rootBtn.textContent = 'Proyectos';
+      rootBtn.title = 'Ir a Proyectos';
       rootBtn.addEventListener('click', () => {
-        if (state.organizeMode) return;
         hubActions.openFolder?.(null);
       });
       ui.folderBreadcrumb.appendChild(rootBtn);
@@ -184,14 +184,23 @@ function renderFolderBreadcrumb() {
           btn.type = 'button';
           btn.className = 'hub-crumb-btn';
           btn.textContent = node.name;
+          btn.title = `Ir a "${node.name}"`;
           btn.addEventListener('click', () => {
-            if (state.organizeMode) return;
             hubActions.openFolder?.(node.id);
           });
           ui.folderBreadcrumb.appendChild(btn);
         }
       }
       ui.folderBreadcrumb.hidden = false;
+      const scrollCrumbToEnd = () => {
+        try {
+          ui.folderBreadcrumb.scrollLeft = ui.folderBreadcrumb.scrollWidth;
+        } catch (_) {}
+      };
+      scrollCrumbToEnd();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(scrollCrumbToEnd);
+      }
     } else {
       ui.folderBreadcrumb.hidden = true;
     }

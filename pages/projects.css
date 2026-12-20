@@ -2535,20 +2535,48 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
 .hub-folder-breadcrumb {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 2px 5px;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
   font-size: 11.5px;
   color: var(--text-dim);
 }
 
+.hub-folder-breadcrumb::-webkit-scrollbar {
+  height: 4px;
+}
+
+.hub-folder-breadcrumb::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.hub-folder-breadcrumb::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 99px;
+}
+
+.hub-folder-breadcrumb::-webkit-scrollbar-thumb:hover {
+  background: var(--text-dim);
+}
+
 .hub-crumb-btn {
-  padding: 2px 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 3px 7px;
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-dim);
   font-size: 11.5px;
   font-weight: 600;
+  cursor: pointer;
   transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
 }
 
@@ -2558,15 +2586,24 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
   border-color: var(--border);
 }
 
+.hub-crumb-btn:active {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+
 .hub-crumb-sep {
+  flex-shrink: 0;
   opacity: 0.45;
   font-family: var(--mono);
+  white-space: nowrap;
 }
 
 .hub-crumb-current {
+  flex-shrink: 0;
   color: var(--text);
   font-weight: 700;
-  padding: 2px 4px;
+  padding: 3px 4px;
+  white-space: nowrap;
 }
 
 /* Banner modo mover */

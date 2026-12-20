@@ -474,3 +474,20 @@ test('computeFolderStats sums project count, sizeBytes, objectCount, and clipCou
     clipCount: 3,
   });
 });
+
+test('folder breadcrumb scrolls horizontally with clickable ancestor navigation', () => {
+  const css = fs.readFileSync(path.resolve('pages/projects.css'), 'utf8');
+  const crumbBlockMatch = css.match(/\.hub-folder-breadcrumb\s*\{[^}]*\}/);
+  assert.ok(crumbBlockMatch, 'Missing .hub-folder-breadcrumb rule');
+  assert.ok(crumbBlockMatch[0].includes('flex-wrap: nowrap'));
+  assert.ok(crumbBlockMatch[0].includes('overflow-x: auto'));
+  assert.ok(crumbBlockMatch[0].includes('touch-action: pan-x'));
+  assert.ok(css.includes('.hub-folder-breadcrumb::-webkit-scrollbar'));
+
+  const cardsJs = fs.readFileSync(path.resolve('editor/hub/cards.js'), 'utf8');
+  assert.ok(cardsJs.includes('ui.folderBreadcrumb.scrollLeft = ui.folderBreadcrumb.scrollWidth'));
+  const renderFnMatch = cardsJs.match(/function renderFolderBreadcrumb\(\)[\s\S]*?\n\}/);
+  assert.ok(renderFnMatch);
+  assert.equal(renderFnMatch[0].includes('if (state.organizeMode) return;'), false);
+});
+

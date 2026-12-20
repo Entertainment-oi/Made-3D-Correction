@@ -1,7 +1,7 @@
 // Made3D — núcleo ligero (sin cargar cargadores, exportadores, modelado, esculpido, gizmos, texto ni video).
 // Uso: import { Scene, PerspectiveCamera, Renderer, loadModule, ... } from './made3d.module.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.5';
 
 // math
 export * from './src/math/utils.js';

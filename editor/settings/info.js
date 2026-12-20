@@ -2,9 +2,10 @@ import { VERSION } from '../../made3d.module.js';
 import { showToast } from './state.js';
 import { tSettings } from '../ui/languagePreferences.js';
 import { getShellHostWindow } from '../ui/pwa.js';
+import { playVersionSplash } from '../ui/versionSplash.js';
 
 export function initInfoSection() {
-  const versionText = `v${VERSION || '0.2.0'} Beta`;
+  const versionText = `v${VERSION || '0.2.5'} Beta`;
   const heroVersionEl = document.getElementById('info-app-version');
   const detailVersionEl = document.getElementById('info-detail-version');
   if (heroVersionEl) heroVersionEl.textContent = versionText;
@@ -35,6 +36,11 @@ export function initInfoSection() {
     } catch (_) {
       showToast('No se pudo copiar automáticamente: Entertainment-oi', true);
     }
+  });
+
+  const replaySplashBtn = document.getElementById('btn-info-replay-splash');
+  replaySplashBtn?.addEventListener('click', () => {
+    playVersionSplash({ version: VERSION, force: true });
   });
 
   initNativeUpdateButton();
