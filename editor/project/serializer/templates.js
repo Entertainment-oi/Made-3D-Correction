@@ -403,7 +403,7 @@ export function createBlankProjectSceneData(template = 'empty') {
     craneGroup.name = '1. Brazo Grúa Articulado (Anidado)';
     craneGroup.isFolder = true;
     craneGroup.selectChildrenAsGroup = false;
-    craneGroup.position.set(-2.9, 0, 0);
+    craneGroup.position.set(-3.2, 0, 1.0);
 
     const craneBase = new Mesh(new BoxGeometry(1.05, 0.36, 1.05), makeMat(0x334155, 0.5, 0.48));
     craneBase.name = 'Base Grúa';
@@ -532,14 +532,14 @@ export function createBlankProjectSceneData(template = 'empty') {
     );
 
     // =========================================================================
-    // Estación 2 — Pistón R + R2 (Asimétrico)
-    // Arrastrar B (R2) bloquea al plano Z de A; arrastrar A (R) es libre 3D pivotando en B (R2)
+    // Estación 2 — Pistón R + R2 (Pivote opuesto)
+    // Arrastrar B (R2) usa plano de A (R); arrastrar A (R) es libre 3D pivotando en B (R2)
     // =========================================================================
     const p2Group = new Object3D();
     p2Group.name = '2. Pistón R + R2 (Asimétrico)';
     p2Group.isFolder = true;
     p2Group.selectChildrenAsGroup = false;
-    p2Group.position.set(0.0, 0, 0);
+    p2Group.position.set(-0.6, 0, 1.0);
 
     const p2A = makeAnchor('Anclaje A (R · Z)', 0xf97316, 0.105);
     p2A.position.set(0, 0.25, 0);
@@ -583,7 +583,7 @@ export function createBlankProjectSceneData(template = 'empty') {
     p3Group.name = '3. Pistón R2 + R2 (Libre Total)';
     p3Group.isFolder = true;
     p3Group.selectChildrenAsGroup = false;
-    p3Group.position.set(2.0, 0, 0);
+    p3Group.position.set(1.4, 0, 1.0);
 
     const p3A = makeAnchor('Anclaje A (R2 Libre)', 0x10b981, 0.105);
     p3A.position.set(0, 0.25, 0);
@@ -620,13 +620,14 @@ export function createBlankProjectSceneData(template = 'empty') {
     );
 
     // =========================================================================
-    // Estación 4 — Pistón R + R (Doble Eje cruzado: Z × X => línea vertical Y)
+    // Estación 4 — Pistón R + R (Cada lado usa el plano R del opuesto, sin bloquearse!)
+    // Arrastrar B usa el plano Z de A (XY); arrastrar A usa el plano X de B (YZ)
     // =========================================================================
     const p4Group = new Object3D();
-    p4Group.name = '4. Pistón R + R (Doble Eje)';
+    p4Group.name = '4. Pistón R + R (Pivote Opuesto)';
     p4Group.isFolder = true;
     p4Group.selectChildrenAsGroup = false;
-    p4Group.position.set(3.9, 0, 0);
+    p4Group.position.set(3.4, 0, 1.0);
 
     const p4A = makeAnchor('Anclaje A (R · Z)', 0xf59e0b, 0.105);
     p4A.position.set(0, 0.25, 0);
@@ -663,13 +664,167 @@ export function createBlankProjectSceneData(template = 'empty') {
     );
 
     // =========================================================================
-    // Estación 5 — Actuador Conectado (Plataforma central + 2 Pistones acoplados)
+    // Estación 5 — Nada + Nada (Sin R ni R2: no rotan, solo deslizan en línea recta)
     // =========================================================================
-    const p5Group = new Object3D();
-    p5Group.name = '5. Actuador Conectado (2 Pistones)';
-    p5Group.isFolder = true;
-    p5Group.selectChildrenAsGroup = false;
-    p5Group.position.set(0.8, 0, -2.6);
+    const p5NoneGroup = new Object3D();
+    p5NoneGroup.name = '5. Nada + Nada (Solo Deslizar)';
+    p5NoneGroup.isFolder = true;
+    p5NoneGroup.selectChildrenAsGroup = false;
+    p5NoneGroup.position.set(-4.3, 0, -2.5);
+
+    const p5NoneA = makeAnchor('Anclaje A (Sin R)', 0x64748b, 0.105);
+    p5NoneA.position.set(0, 0.25, 0);
+    const p5NoneB = makeAnchor('Anclaje B (Sin R)', 0x94a3b8, 0.105);
+    p5NoneB.position.set(0, 1.95, 0);
+
+    const p5NoneBarrel = makeTube('Cilindro (Sin R)', 0.115, 0.85, 0x475569, false, 0.68, 0.36);
+    const p5NoneRod = makeTube('Vástago (Sin R)', 0.06, 0.85, 0xe2e8f0, false, 0.92, 0.16);
+
+    p5NoneGroup.add(p5NoneA, p5NoneB, p5NoneBarrel, p5NoneRod);
+    scene.add(p5NoneGroup);
+    userObjects.push(p5NoneGroup);
+
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_none_none',
+        name: 'Pistón Rígido (Sin R/R2)',
+        anchorA: p5NoneA,
+        intermediates: [p5NoneBarrel, p5NoneRod],
+        anchorB: p5NoneB,
+        joints: [],
+        useMinDist: true,
+        minDist: 0.88,
+        useMaxDist: true,
+        maxDist: 2.2,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    // =========================================================================
+    // Estación 6 — R2 + Nada con Cubos Padre (Ejemplo exacto del usuario!)
+    // Cubo A (padre de R2): rota libre 3D, solo desliza recto en eje del pistón
+    // Cubo B (padre de Nada): se mueve libre 3D pivotando en A(R2), NO puede rotar!
+    // =========================================================================
+    const p6Group = new Object3D();
+    p6Group.name = '6. R2 + Nada (Cubos Padre)';
+    p6Group.isFolder = true;
+    p6Group.selectChildrenAsGroup = false;
+    p6Group.position.set(-2.3, 0, -2.5);
+
+    const p6CubeA = new Mesh(new BoxGeometry(0.46, 0.34, 0.46), makeMat(0x10b981, 0.42, 0.38));
+    p6CubeA.name = 'Cubo A (Padre de R2)';
+    p6CubeA.position.set(0, 0.25, 0);
+    p6CubeA.castShadow = true;
+    p6CubeA.receiveShadow = true;
+    const p6A = makeAnchor('Anclaje A (R2)', 0x10b981, 0.085);
+    p6A.position.set(0, 0.17, 0);
+    p6CubeA.add(p6A);
+
+    const p6CubeB = new Mesh(new BoxGeometry(0.46, 0.34, 0.46), makeMat(0x6366f1, 0.42, 0.38));
+    p6CubeB.name = 'Cubo B (Padre sin R)';
+    p6CubeB.position.set(0, 2.02, 0);
+    p6CubeB.castShadow = true;
+    p6CubeB.receiveShadow = true;
+    const p6B = makeAnchor('Anclaje B (Sin R)', 0xc7d2fe, 0.085);
+    p6B.position.set(0, -0.17, 0);
+    p6CubeB.add(p6B);
+
+    const p6Barrel = makeTube('Cilindro (R2+Nada)', 0.11, 0.78, 0x64748b, false, 0.72, 0.34);
+    const p6Rod = makeTube('Vástago (R2+Nada)', 0.056, 0.78, 0xe2e8f0, false, 0.92, 0.16);
+
+    p6Group.add(p6CubeA, p6CubeB, p6Barrel, p6Rod);
+    scene.add(p6Group);
+    userObjects.push(p6Group);
+
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_r2_none',
+        name: 'Cubos R2 + Nada',
+        anchorA: p6A,
+        intermediates: [p6Barrel, p6Rod],
+        anchorB: p6B,
+        joints: [
+          { id: 'tpl_j_p6_r2', type: 'R2', node: p6A, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+        ],
+        useMinDist: true,
+        minDist: 0.82,
+        useMaxDist: true,
+        maxDist: 2.05,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    // =========================================================================
+    // Estación 7 — R + Nada con Cubos Padre
+    // Cubo A (padre de R en Z): rota solo en Z, solo desliza recto en eje del pistón
+    // Cubo B (padre de Nada): se mueve en el plano verde Z de A, NO puede rotar!
+    // =========================================================================
+    const p7Group = new Object3D();
+    p7Group.name = '7. R + Nada (Cubos Padre)';
+    p7Group.isFolder = true;
+    p7Group.selectChildrenAsGroup = false;
+    p7Group.position.set(-0.2, 0, -2.5);
+
+    const p7CubeA = new Mesh(new BoxGeometry(0.46, 0.34, 0.46), makeMat(0xf59e0b, 0.42, 0.38));
+    p7CubeA.name = 'Cubo A (Padre de R)';
+    p7CubeA.position.set(0, 0.25, 0);
+    p7CubeA.castShadow = true;
+    p7CubeA.receiveShadow = true;
+    const p7A = makeAnchor('Anclaje A (R · Z)', 0xf97316, 0.085);
+    p7A.position.set(0, 0.17, 0);
+    p7CubeA.add(p7A);
+
+    const p7CubeB = new Mesh(new BoxGeometry(0.46, 0.34, 0.46), makeMat(0xec4899, 0.42, 0.38));
+    p7CubeB.name = 'Cubo B (Padre sin R)';
+    p7CubeB.position.set(0, 2.02, 0);
+    p7CubeB.castShadow = true;
+    p7CubeB.receiveShadow = true;
+    const p7B = makeAnchor('Anclaje B (Sin R)', 0xfbcfe8, 0.085);
+    p7B.position.set(0, -0.17, 0);
+    p7CubeB.add(p7B);
+
+    const p7Barrel = makeTube('Cilindro (R+Nada)', 0.11, 0.78, 0x64748b, false, 0.72, 0.34);
+    const p7Rod = makeTube('Vástago (R+Nada)', 0.056, 0.78, 0xe2e8f0, false, 0.92, 0.16);
+
+    p7Group.add(p7CubeA, p7CubeB, p7Barrel, p7Rod);
+    scene.add(p7Group);
+    userObjects.push(p7Group);
+
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_r_none',
+        name: 'Cubos R + Nada',
+        anchorA: p7A,
+        intermediates: [p7Barrel, p7Rod],
+        anchorB: p7B,
+        joints: [
+          { id: 'tpl_j_p7_r', type: 'R', node: p7A, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+        ],
+        useMinDist: true,
+        minDist: 0.82,
+        useMaxDist: true,
+        maxDist: 2.05,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    // =========================================================================
+    // Estación 8 — Actuador Conectado (Plataforma central + 2 Pistones acoplados)
+    // =========================================================================
+    const p8Group = new Object3D();
+    p8Group.name = '8. Actuador Conectado (2 Pistones)';
+    p8Group.isFolder = true;
+    p8Group.selectChildrenAsGroup = false;
+    p8Group.position.set(3.0, 0, -2.5);
 
     const towerL = new Mesh(new BoxGeometry(0.32, 1.45, 0.32), makeMat(0x334155, 0.55, 0.45));
     towerL.name = 'Torre Izq (R)';
@@ -705,9 +860,9 @@ export function createBlankProjectSceneData(template = 'empty') {
     const p5BarrelR = makeTube('Cilindro Der (Plat)', 0.085, 0.68, 0x64748b, false, 0.74, 0.32);
     const p5RodR = makeTube('Vástago Der (Plat)', 0.048, 0.68, 0xe2e8f0, false, 0.92, 0.16);
 
-    p5Group.add(towerL, towerR, p5Platform, p5BarrelL, p5RodL, p5BarrelR, p5RodR);
-    scene.add(p5Group);
-    userObjects.push(p5Group);
+    p8Group.add(towerL, towerR, p5Platform, p5BarrelL, p5RodL, p5BarrelR, p5RodR);
+    scene.add(p8Group);
+    userObjects.push(p8Group);
 
     applyHydraulicAssembly(
       {
@@ -753,8 +908,8 @@ export function createBlankProjectSceneData(template = 'empty') {
       { isPreview: false }
     );
 
-    base.viewportCamera.position = [1.0, 4.2, 10.5];
-    base.viewportCamera.target = [0.8, 1.1, -0.5];
+    base.viewportCamera.position = [0.2, 5.2, 12.6];
+    base.viewportCamera.target = [0.1, 1.0, -0.7];
   }
 
   const isShowcase = template === 'showcase';
