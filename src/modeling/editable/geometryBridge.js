@@ -462,6 +462,7 @@ export function toGeometryImpl(mesh, { flatShading = false, creaseThreshold = 0.
         const flipSign = signedArea < 0 ? -1 : 1;
         if (Math.abs(signedArea) > 1e-12) {
           const ring = Array.from({ length: n }, (_, idx) => idx);
+          const localTris = [];
           const cross2D = (a, b, c) => ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * flipSign;
           let guard = n * n + 8;
           while (ring.length > 3 && guard-- > 0) {
@@ -492,12 +493,12 @@ export function toGeometryImpl(mesh, { flatShading = false, creaseThreshold = 0.
               const ok02 = cross2D(p02A, p02B, p02C) > 1e-12 && cross2D(p02A, p02C, p02D) > 1e-12;
               const ok13 = cross2D(p02B, p02C, p02D) > 1e-12 && cross2D(p02B, p02D, p02A) > 1e-12;
               if (ok02 && (!ok13 || q02 >= q13)) {
-                indices.push(cornerIndices[r0], cornerIndices[r1], cornerIndices[r2], cornerIndices[r0], cornerIndices[r2], cornerIndices[r3]);
+                localTris.push([r0, r1, r2], [r0, r2, r3]);
                 ring.length = 0;
                 earClipped = true;
                 break;
               } else if (ok13) {
-                indices.push(cornerIndices[r1], cornerIndices[r2], cornerIndices[r3], cornerIndices[r1], cornerIndices[r3], cornerIndices[r0]);
+                localTris.push([r1, r2, r3], [r1, r3, r0]);
                 ring.length = 0;
                 earClipped = true;
                 break;
@@ -539,19 +540,76 @@ export function toGeometryImpl(mesh, { flatShading = false, creaseThreshold = 0.
             const prev = ring[(bestEarIdx - 1 + m) % m];
             const curr = ring[bestEarIdx];
             const next = ring[(bestEarIdx + 1) % m];
-            indices.push(cornerIndices[prev], cornerIndices[curr], cornerIndices[next]);
+            localTris.push([prev, curr, next]);
             ring.splice(bestEarIdx, 1);
           }
           if (ring.length === 0) {
             earClipped = true;
           } else if (ring.length === 3) {
-            indices.push(cornerIndices[ring[0]], cornerIndices[ring[1]], cornerIndices[ring[2]]);
+            localTris.push([ring[0], ring[1], ring[2]]);
             earClipped = true;
           } else if (ring.length > 3) {
             for (let i = 1; i + 1 < ring.length; i++) {
-              indices.push(cornerIndices[ring[0]], cornerIndices[ring[i]], cornerIndices[ring[i + 1]]);
+              localTris.push([ring[0], ring[i], ring[i + 1]]);
             }
             earClipped = true;
+          }
+          if (earClipped && localTris.length >= 2) {
+            // Volteo de diagonales en 2D para minimizar la peor razón de aspecto en N-gonos cóncavos
+            const triAsp = (ia, ib, ic) => {
+              const pa = pts[ia], pb = pts[ib], pc = pts[ic];
+              const l0 = (pb.x - pa.x) ** 2 + (pb.y - pa.y) ** 2 + (pb.z - pa.z) ** 2;
+              const l1 = (pc.x - pb.x) ** 2 + (pc.y - pb.y) ** 2 + (pc.z - pb.z) ** 2;
+              const l2 = (pa.x - pc.x) ** 2 + (pa.y - pc.y) ** 2 + (pa.z - pc.z) ** 2;
+              const a2 = cross2D(pts2D[ia], pts2D[ib], pts2D[ic]);
+              if (a2 <= 1e-12) return 1e12;
+              return Math.max(l0, l1, l2) / a2;
+            };
+            const maxFlips = Math.min(256, localTris.length * 4);
+            for (let pass = 0; pass < maxFlips; pass++) {
+              let flipped = false;
+              const edgeMap = new Map();
+              for (let ti = 0; ti < localTris.length; ti++) {
+                const t = localTris[ti];
+                for (let k = 0; k < 3; k++) {
+                  const u = t[k], v = t[(k + 1) % 3], w = t[(k + 2) % 3];
+                  const rev = `${v}_${u}`;
+                  const other = edgeMap.get(rev);
+                  if (other !== undefined) {
+                    const [tj, wj] = other;
+                    if (tj === ti) continue;
+                    // Quad orientado: [u, wj, v, w] -> diagonal actual (u,v), alternativa (wj,w)
+                    const curWorst = Math.max(triAsp(u, v, w), triAsp(v, u, wj));
+                    const altA = triAsp(wj, w, u);
+                    const altB = triAsp(w, wj, v);
+                    const altWorst = Math.max(altA, altB);
+                    if (altWorst < curWorst - 1e-4) {
+                      const al1 = triAlignScore(pts[wj], pts[w], pts[u], fn);
+                      const al2 = triAlignScore(pts[w], pts[wj], pts[v], fn);
+                      if (al1 > 0.75 && al2 > 0.75) {
+                        localTris[ti] = [wj, w, u];
+                        localTris[tj] = [w, wj, v];
+                        flipped = true;
+                        break;
+                      }
+                    }
+                  } else {
+                    edgeMap.set(`${u}_${v}`, [ti, w]);
+                  }
+                }
+                if (flipped) break;
+              }
+              if (!flipped) break;
+            }
+            for (let ti = 0; ti < localTris.length; ti++) {
+              const t = localTris[ti];
+              indices.push(cornerIndices[t[0]], cornerIndices[t[1]], cornerIndices[t[2]]);
+            }
+          } else if (earClipped) {
+            for (let ti = 0; ti < localTris.length; ti++) {
+              const t = localTris[ti];
+              indices.push(cornerIndices[t[0]], cornerIndices[t[1]], cornerIndices[t[2]]);
+            }
           }
         }
       }
