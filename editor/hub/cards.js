@@ -254,26 +254,6 @@ export function createFolderCard(folder) {
     hubActions.openFolder?.(folder.id);
   });
 
-  // Subtle background preview mosaic of up to 4 project thumbnails inside
-  const previewThumbs = inside
-    .map((p) => (typeof p.thumbnail === 'string' ? p.thumbnail.trim() : ''))
-    .filter((src) => /^(data:image\/|blob:|https?:|\.\/)/i.test(src))
-    .slice(0, 4);
-
-  if (previewThumbs.length > 0) {
-    const mosaic = document.createElement('div');
-    mosaic.className = `folder-thumb-mosaic is-count-${Math.min(4, previewThumbs.length)}`;
-    for (const src of previewThumbs) {
-      const img = document.createElement('img');
-      img.src = src;
-      img.alt = '';
-      img.loading = 'lazy';
-      img.decoding = 'async';
-      mosaic.appendChild(img);
-    }
-    thumbBtn.appendChild(mosaic);
-  }
-
   const badge = document.createElement('div');
   badge.className = 'folder-thumb-badge';
   const iconBox = document.createElement('div');
