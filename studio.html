@@ -1650,6 +1650,7 @@
                     <button type="button" class="chip-tab" data-obj-sub="particles" id="tab-btn-obj-particles" hidden>Partículas</button>
                     <button type="button" class="chip-tab" data-obj-sub="audio" id="tab-btn-obj-audio" hidden>Audio</button>
                     <button type="button" class="chip-tab" data-obj-sub="folder" id="tab-btn-obj-folder" hidden>Carpeta</button>
+                    <button type="button" class="chip-tab" data-obj-sub="constraints" id="tab-btn-obj-constraints">Restricciones</button>
                     <button type="button" class="chip-tab" data-obj-sub="pivot" id="tab-btn-obj-pivot">Pivote</button>
                   </div>
 
@@ -2126,6 +2127,52 @@
                       </label>
                       <div id="folder-children-info" class="folder-summary-box">0 elementos dentro de esta carpeta.</div>
                       <button type="button" id="btn-folder-ungroup" class="action-btn btn-full">Desagrupar carpeta</button>
+                    </div>
+
+                    <!-- Subpanel Restricciones (Blender + Rápido) -->
+                    <div id="constraints-group" class="obj-subpanel" data-obj-panel="constraints" hidden>
+                      <div class="constraints-mode-tabs" role="tablist" aria-label="Modo de restricciones">
+                        <button type="button" id="btn-constraints-mode-blender" class="chip-tab is-active" role="tab" aria-selected="true" data-c-mode="blender">Blender</button>
+                        <button type="button" id="btn-constraints-mode-quick" class="chip-tab" role="tab" aria-selected="false" data-c-mode="quick">Rápido</button>
+                      </div>
+
+                      <!-- Vista Blender: restricciones sueltas por objeto -->
+                      <div id="constraints-pane-blender" class="constraints-pane">
+                        <div class="group-header constraints-header">
+                          <div>
+                            <span class="field-label">Restricciones</span>
+                            <span id="constraints-count-badge" class="meta-text constraints-count-badge">0</span>
+                          </div>
+                        </div>
+                        <div class="constraints-add-grid">
+                          <button type="button" id="btn-constraint-add-aim" class="action-btn">+ Apuntar</button>
+                          <button type="button" id="btn-constraint-add-piston" class="action-btn">+ Pistón</button>
+                          <button type="button" id="btn-constraint-add-limit" class="action-btn">+ Límite</button>
+                          <button type="button" id="btn-constraint-add-hinge" class="action-btn hyd-green-action" title="Agregar bisagra verde R (1 eje)">+ R (1 eje)</button>
+                          <button type="button" id="btn-constraint-add-ball" class="action-btn hyd-green-action" title="Agregar rótula verde R2 (libre)">+ R2 (Libre)</button>
+                        </div>
+                        <p id="constraints-empty" class="constraints-empty-msg">Sin restricciones en este objeto. Agrega una restricción estilo Blender o cambia a <strong>Rápido</strong> para crear un hidráulico guiado.</p>
+                        <div id="constraints-list" class="constraints-list"></div>
+                      </div>
+
+                      <!-- Vista Rápido: plantillas y asistente flotante hidráulico -->
+                      <div id="constraints-pane-quick" class="constraints-pane" hidden>
+                        <div class="constraints-quick-templates">
+                          <button type="button" id="btn-constraint-open-wizard" class="action-btn is-accent btn-full">Crear nuevo hidráulico (Asistente)</button>
+                          <div class="btn-row">
+                            <button type="button" id="btn-constraint-spawn-piston" class="action-btn" title="Insertar pistón telescópico de 2 etapas listo para usar">+ Pistón listo</button>
+                            <button type="button" id="btn-constraint-spawn-crane" class="action-btn" title="Insertar brazo grúa con bisagra R y pistón con topes reales">+ Brazo grúa</button>
+                          </div>
+                        </div>
+                        <div class="group-header constraints-header">
+                          <div>
+                            <span class="field-label">De este objeto</span>
+                            <span id="constraints-quick-badge" class="meta-text constraints-count-badge">0</span>
+                          </div>
+                        </div>
+                        <p id="constraints-quick-empty" class="constraints-empty-msg">Este objeto no participa en ningún conjunto hidráulico todavía. Pulsa <strong>Crear nuevo hidráulico</strong> para vincular A → Intermedios → B con puntos verdes R / R2.</p>
+                        <div id="constraints-quick-list" class="constraints-list"></div>
+                      </div>
                     </div>
 
                     <!-- Subpanel Pivote (sin coordenadas numéricas por indicación del usuario) -->

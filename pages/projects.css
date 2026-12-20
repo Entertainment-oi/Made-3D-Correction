@@ -2769,7 +2769,9 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
   position: absolute;
   inset: 0;
   z-index: 25;
-  padding: 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 8px;
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--panel-solid) 96%, transparent);
   border: 1px solid var(--accent-border);
@@ -2783,15 +2785,19 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
 
 .hub-add-menu-item {
   width: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 10px;
+  padding: 6px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.04);
   color: var(--text);
   text-align: left;
+  overflow: hidden;
   transition: background 130ms ease, border-color 130ms ease, transform 120ms ease;
 }
 
@@ -2802,8 +2808,8 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
 }
 
 .hub-add-menu-icon {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.06);
   color: var(--accent-ink);
@@ -2814,26 +2820,31 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
 }
 
 .hub-add-menu-icon svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 
 .hub-add-menu-text {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   min-width: 0;
+  overflow: hidden;
 }
 
 .hub-add-menu-text strong {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .hub-add-menu-text small {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-dim);
-  line-height: 1.25;
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3605,15 +3616,46 @@ html.is-hub-dragging * {
 }
 
 html.is-mobile-landscape-90 .hub-add-tile {
-  min-height: 158px;
-  padding: 12px;
+  min-height: 164px;
+  padding: 10px;
   gap: 5px;
 }
 
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
+html.is-mobile-landscape-90 .hub-add-submenu {
+  padding: 6px;
+  gap: 4px;
+}
+
+html.is-mobile-landscape-90 .hub-add-menu-item {
+  padding: 4px 7px;
+  gap: 7px;
+}
+
+html.is-mobile-landscape-90 .hub-add-menu-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+html.is-mobile-landscape-90 .hub-add-menu-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+html.is-mobile-landscape-90 .hub-add-menu-text strong {
+  font-size: 11px;
+  line-height: 1.15;
+}
+
+html.is-mobile-landscape-90 .hub-add-menu-text small {
+  font-size: 9.5px;
+  line-height: 1.15;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
   .hub-add-tile {
-    min-height: 158px;
-    padding: 12px;
+    min-height: 164px;
+    padding: 10px;
     gap: 5px;
   }
   .hub-add-plus {
@@ -3625,7 +3667,25 @@ html.is-mobile-landscape-90 .hub-add-tile {
     gap: 4px;
   }
   .hub-add-menu-item {
-    padding: 6px 8px;
+    padding: 4px 7px;
+    gap: 7px;
+  }
+  .hub-add-menu-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+  .hub-add-menu-icon svg {
+    width: 13px;
+    height: 13px;
+  }
+  .hub-add-menu-text strong {
+    font-size: 11px;
+    line-height: 1.15;
+  }
+  .hub-add-menu-text small {
+    font-size: 9.5px;
+    line-height: 1.15;
   }
   .card-action-slot {
     min-height: 40px;

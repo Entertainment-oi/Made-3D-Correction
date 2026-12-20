@@ -1,4 +1,4 @@
-import { SkeletonHelper } from '../src/modules/rigging.js';
+import { SkeletonHelper, evaluateSceneConstraints } from '../src/modules/rigging.js';
 import { dom, setStatus } from '../editor/dom.js';
 import {
   clock,
@@ -446,6 +446,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   document.addEventListener('change', wakeViewport, { passive: true, capture: true });
   window.addEventListener('drop', wakeViewport, { passive: true, capture: true });
 }
+
+scheduler.register('constraints', () => {
+  if (viewport.scene) {
+    evaluateSceneConstraints(viewport.scene);
+  }
+});
 
 scheduler.register('render', (_dt, ctx) => {
   if (ctx.skipRender) return;

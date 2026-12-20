@@ -1,0 +1,1136 @@
+import { Vec3 } from '../../math/Vec3.js';
+import { Quat } from '../../math/Quat.js';
+import { Mat4 } from '../../math/Mat4.js';
+
+export const CONSTRAINT_TYPES = Object.freeze({
+  aim: { id: 'aim', label: 'Apuntar a (Track To)', badge: 'Aim' },
+  piston: { id: 'piston', label: 'Pistón hidráulico', badge: 'Pistón' },
+  limitDist: { id: 'limitDist', label: 'Límite de distancia', badge: 'Límite' },
+  hinge: { id: 'hinge', label: 'Bisagra (R · 1 eje)', badge: 'R' },
+  ball: { id: 'ball', label: 'Rótula (R2 · Libre)', badge: 'R2' },
+});
+
+export const CONSTRAINT_AXES = Object.freeze([
+  { id: '+y', label: '+Y', vec: [0, 1, 0] },
+  { id: '-y', label: '-Y', vec: [0, -1, 0] },
+  { id: '+z', label: '+Z', vec: [0, 0, 1] },
+  { id: '-z', label: '-Z', vec: [0, 0, -1] },
+  { id: '+x', label: '+X', vec: [1, 0, 0] },
+  { id: '-x', label: '-X', vec: [-1, 0, 0] },
+]);
+
+const _posA = new Vec3();
+const _posB = new Vec3();
+const _curPos = new Vec3();
+const _dir = new Vec3();
+const _up = new Vec3();
+const _colX = new Vec3();
+const _colY = new Vec3();
+const _qParent = new Quat();
+const _qTarget = new Quat();
+const _qLocal = new Quat();
+const _qDelta = new Quat();
+const _scale = new Vec3();
+const _pPos = new Vec3();
+const _pScale = new Vec3();
+const _mat = new Mat4();
+const _invMat = new Mat4();
+const _localPos = new Vec3();
+const _tmpV1 = new Vec3();
+const _tmpV2 = new Vec3();
+const _tmpV3 = new Vec3();
+
+let _constraintSeq = 1;
+
+function axisVec(axisId, out = new Vec3()) {
+  const entry = CONSTRAINT_AXES.find((a) => a.id === axisId) || CONSTRAINT_AXES[0];
+  return out.set(entry.vec[0], entry.vec[1], entry.vec[2]);
+}
+
+function clamp(v, min, max) {
+  return v < min ? min : v > max ? max : v;
+}
+
+function toVec3Array(v, fallback = [0, 0, 0]) {
+  if (Array.isArray(v) && v.length >= 3) {
+    return [
+      Number.isFinite(Number(v[0])) ? Number(v[0]) : fallback[0],
+      Number.isFinite(Number(v[1])) ? Number(v[1]) : fallback[1],
+      Number.isFinite(Number(v[2])) ? Number(v[2]) : fallback[2],
+    ];
+  }
+  return [fallback[0], fallback[1], fallback[2]];
+}
+
+function toQuatArray(q) {
+  if (!q) return null;
+  if (Array.isArray(q) && q.length >= 4) {
+    const len = Math.hypot(q[0], q[1], q[2], q[3]);
+    if (len < 1e-6) return [0, 0, 0, 1];
+    return [q[0] / len, q[1] / len, q[2] / len, q[3] / len];
+  }
+  if (typeof q === 'object' && Number.isFinite(q.w)) {
+    const len = Math.hypot(q.x || 0, q.y || 0, q.z || 0, q.w);
+    if (len < 1e-6) return [0, 0, 0, 1];
+    return [(q.x || 0) / len, (q.y || 0) / len, (q.z || 0) / len, q.w / len];
+  }
+  return null;
+}
+
+function normalizeArr3(v, fallback = [0, 0, 1]) {
+  const a = toVec3Array(v, fallback);
+  const len = Math.hypot(a[0], a[1], a[2]);
+  if (len < 1e-6) return [fallback[0], fallback[1], fallback[2]];
+  return [a[0] / len, a[1] / len, a[2] / len];
+}
+
+function getWorldPos(node, out = new Vec3()) {
+  node.updateWorldMatrix(true, false);
+  return out.setFromMatrixPosition(node.matrixWorld);
+}
+
+function setNodeWorldPos(node, worldPos) {
+  if (node.parent) {
+    node.parent.updateWorldMatrix(true, false);
+    _invMat.copyInverse(node.parent.matrixWorld);
+    _localPos.copy(worldPos).applyMatrix4(_invMat);
+    node.position.copy(_localPos);
+  } else {
+    node.position.copy(worldPos);
+  }
+  node.updateMatrixWorld(true, true);
+}
+
+function getNodeWorldQuat(node, out = new Quat()) {
+  node.updateWorldMatrix(true, false);
+  node.matrixWorld.decompose(_pPos, out, _pScale);
+  return out.normalize();
+}
+
+function setNodeWorldQuat(node, targetWorldQuat, influence = 1) {
+  const w = clamp(Number.isFinite(influence) ? influence : 1, 0, 1);
+  if (node.parent) {
+    node.parent.updateWorldMatrix(true, false);
+    node.parent.matrixWorld.decompose(_pPos, _qParent, _pScale);
+    _qParent.normalize().invert();
+    _qLocal.copy(_qParent).multiply(targetWorldQuat).normalize();
+  } else {
+    _qLocal.copy(targetWorldQuat).normalize();
+  }
+  if (w >= 0.999) {
+    node.quaternion.copy(_qLocal);
+  } else if (w > 0) {
+    node.quaternion.slerp(_qLocal, w);
+  }
+  node.updateMatrixWorld(true, true);
+}
+
+function transformWorldVec(node, localVec, out = new Vec3()) {
+  node.updateWorldMatrix(true, false);
+  out.copy(localVec).applyMatrix4(node.matrixWorld);
+  return out;
+}
+
+function transformWorldDir(node, localDir, out = new Vec3()) {
+  getNodeWorldQuat(node, _qParent);
+  return out.copy(localDir).applyQuaternion(_qParent).normalize();
+}
+
+/**
+ * Busca el ancestro común más cercano entre dos nodos (por ejemplo, la carpeta del brazo grúa).
+ * Permite usar su orientación local como referencia `up`, de modo que mover o rotar la carpeta
+ * nunca retuerza los cilindros ni las etapas telescópicas.
+ */
+function findCommonAncestor(nodeA, nodeB) {
+  if (!nodeA || !nodeB) return null;
+  const ancestorsA = new Set();
+  let cur = nodeA.parent;
+  while (cur) {
+    ancestorsA.add(cur);
+    cur = cur.parent;
+  }
+  cur = nodeB.parent;
+  while (cur) {
+    if (ancestorsA.has(cur)) return cur;
+    cur = cur.parent;
+  }
+  return null;
+}
+
+/**
+ * Descomposición swing-twist: extrae únicamente la rotación (twist) alrededor del eje unitario `axis`
+ * para que una articulación R (bisagra) solo pueda girar en el plano de su círculo verde.
+ */
+function extractTwistAroundAxis(qDelta, axisArr) {
+  const ax = axisArr[0], ay = axisArr[1], az = axisArr[2];
+  const dot = qDelta.x * ax + qDelta.y * ay + qDelta.z * az;
+  const tx = ax * dot;
+  const ty = ay * dot;
+  const tz = az * dot;
+  const tw = qDelta.w;
+  const len = Math.hypot(tx, ty, tz, tw);
+  if (len < 1e-6) return new Quat(0, 0, 0, 1);
+  return new Quat(tx / len, ty / len, tz / len, tw / len);
+}
+
+/**
+ * Construye un cuaternión en espacio mundo cuyo eje local `axisId` apunta hacia `worldDir`
+ * manteniendo una orientación estable respecto al vector `upHintWorld` (opcional).
+ */
+function buildAimWorldQuat(worldDir, axisId = '+y', upAxisId = '+z', out = new Quat(), upHintWorld = null) {
+  const fwd = new Vec3().copy(worldDir);
+  if (fwd.lengthSq() < 1e-10) return null;
+  fwd.normalize();
+
+  const upHint = upHintWorld
+    ? _up.copy(upHintWorld).normalize()
+    : axisVec(upAxisId, _up);
+  if (Math.abs(fwd.dot(upHint)) > 0.96) {
+    if (Math.abs(fwd.y) < 0.9) upHint.set(0, 1, 0);
+    else upHint.set(0, 0, 1);
+  }
+
+  // Base dextrógira (det = +1): side = fwd x upHint, orthoUp = side x fwd
+  const side = _colX.crossVectors(fwd, upHint);
+  if (side.lengthSq() < 1e-10) return null;
+  side.normalize();
+  const orthoUp = _colY.crossVectors(side, fwd).normalize();
+
+  const e = _mat.elements;
+  let bx;
+  let by;
+  let bz;
+  switch (axisId) {
+    case '+y':
+      bx = side;
+      by = fwd;
+      bz = orthoUp;
+      break;
+    case '-y':
+      bx = side.clone().multiplyScalar(-1);
+      by = fwd.clone().multiplyScalar(-1);
+      bz = orthoUp;
+      break;
+    case '+z':
+      bx = side.clone().multiplyScalar(-1);
+      by = orthoUp;
+      bz = fwd;
+      break;
+    case '-z':
+      bx = side;
+      by = orthoUp;
+      bz = fwd.clone().multiplyScalar(-1);
+      break;
+    case '+x':
+      bx = fwd;
+      by = orthoUp;
+      bz = side;
+      break;
+    case '-x':
+      bx = fwd.clone().multiplyScalar(-1);
+      by = orthoUp;
+      bz = side.clone().multiplyScalar(-1);
+      break;
+    default:
+      bx = side;
+      by = fwd;
+      bz = orthoUp;
+      break;
+  }
+
+  e[0] = bx.x; e[4] = by.x; e[8] = bz.x; e[12] = 0;
+  e[1] = bx.y; e[5] = by.y; e[9] = bz.y; e[13] = 0;
+  e[2] = bx.z; e[6] = by.z; e[10] = bz.z; e[14] = 0;
+  e[3] = 0; e[7] = 0; e[11] = 0; e[15] = 1;
+  return out.setFromRotationMatrix(_mat).normalize();
+}
+
+export function createConstraintRecord(type = 'aim', opts = {}) {
+  const safeType = CONSTRAINT_TYPES[type] ? type : 'aim';
+  const id = opts.id || `c_${Date.now().toString(36)}_${_constraintSeq++}`;
+  const rec = {
+    id,
+    type: safeType,
+    name: typeof opts.name === 'string' && opts.name.trim()
+      ? opts.name.trim()
+      : CONSTRAINT_TYPES[safeType].label,
+    enabled: opts.enabled !== false,
+    target: opts.target || null,
+    anchorB: opts.anchorB || null,
+    axis: CONSTRAINT_AXES.some((a) => a.id === opts.axis) ? opts.axis : '+y',
+    upAxis: CONSTRAINT_AXES.some((a) => a.id === opts.upAxis) ? opts.upAxis : '+z',
+    slide: Number.isFinite(Number(opts.slide)) ? clamp(Number(opts.slide), 0, 1) : 0,
+    flip: Boolean(opts.flip),
+    followPosition: opts.followPosition !== false,
+    useMinDist: Boolean(opts.useMinDist),
+    minDist: Number.isFinite(Number(opts.minDist)) ? Math.max(0, Number(opts.minDist)) : 0.2,
+    useMaxDist: Boolean(opts.useMaxDist),
+    maxDist: Number.isFinite(Number(opts.maxDist)) ? Math.max(0.01, Number(opts.maxDist)) : 5.0,
+    influence: Number.isFinite(Number(opts.influence)) ? clamp(Number(opts.influence), 0, 1) : 1,
+    // Metadatos para conjuntos hidráulicos rápidos y articulaciones R / R2
+    rigId: typeof opts.rigId === 'string' && opts.rigId ? opts.rigId : null,
+    rigName: typeof opts.rigName === 'string' && opts.rigName ? opts.rigName : null,
+    rigRole: typeof opts.rigRole === 'string' && opts.rigRole ? opts.rigRole : null,
+    stageIndex: Number.isInteger(opts.stageIndex) ? opts.stageIndex : null,
+    enforceStroke: Boolean(opts.enforceStroke),
+    lockAxes: opts.lockAxes !== false,
+    restQuat: toQuatArray(opts.restQuat),
+    localOffset: toVec3Array(opts.localOffset, [0, 0, 0]),
+    axisDir: normalizeArr3(opts.axisDir, [0, 0, 1]),
+    snapMode: typeof opts.snapMode === 'string' ? opts.snapMode : 'center',
+    markerRadius: Number.isFinite(Number(opts.markerRadius)) ? clamp(Number(opts.markerRadius), 0.06, 1.5) : 0.22,
+    isPreview: Boolean(opts.isPreview),
+  };
+  return rec;
+}
+
+export function getNodeConstraints(node) {
+  if (!node || !node.userData || !Array.isArray(node.userData.constraints)) return [];
+  return node.userData.constraints;
+}
+
+export function addNodeConstraint(node, type = 'aim', opts = {}) {
+  if (!node) return null;
+  if (!node.userData) node.userData = {};
+  if (!Array.isArray(node.userData.constraints)) node.userData.constraints = [];
+  const nextOpts = { ...opts };
+  if ((type === 'hinge' || type === 'limitDist') && !nextOpts.restQuat && node.quaternion) {
+    nextOpts.restQuat = [node.quaternion.x, node.quaternion.y, node.quaternion.z, node.quaternion.w];
+  }
+  const rec = createConstraintRecord(type, nextOpts);
+  node.userData.constraints.push(rec);
+  return rec;
+}
+
+export function removeNodeConstraint(node, constraintId) {
+  const list = getNodeConstraints(node);
+  const idx = list.findIndex((c) => c && c.id === constraintId);
+  if (idx < 0) return false;
+  list.splice(idx, 1);
+  if (list.length === 0 && node.userData) {
+    delete node.userData.constraints;
+  }
+  return true;
+}
+
+function isNodeAliveInScene(node, scene) {
+  if (!node) return false;
+  let cur = node;
+  while (cur) {
+    if (cur === scene) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+function nodeHasJoint(node, type = null) {
+  const list = getNodeConstraints(node);
+  return list.some((c) => {
+    if (!c || c.enabled === false) return false;
+    if (type === 'R' || type === 'hinge') return c.type === 'hinge';
+    if (type === 'R2' || type === 'ball') return c.type === 'ball';
+    return c.type === 'hinge' || c.type === 'ball';
+  });
+}
+
+/**
+ * Calcula los puntos de imán (centro y puntas del eje más largo) en coordenadas locales y mundo.
+ */
+export function computeMagnetSnapPoints(node) {
+  const zero = [0, 0, 0];
+  if (!node) {
+    return {
+      centerLocal: zero,
+      tipALocal: zero,
+      tipBLocal: zero,
+      centerWorld: new Vec3(),
+      tipAWorld: new Vec3(),
+      tipBWorld: new Vec3(),
+      axisLocal: [0, 1, 0],
+      length: 0.5,
+      radius: 0.22,
+    };
+  }
+
+  let minX = -0.25, maxX = 0.25;
+  let minY = -0.25, maxY = 0.25;
+  let minZ = -0.25, maxZ = 0.25;
+  const geo = node.geometry;
+  if (geo) {
+    if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+      geo.computeBoundingBox();
+    }
+    const bb = geo.boundingBox;
+    if (bb?.min && bb?.max && Number.isFinite(bb.min.x) && Number.isFinite(bb.max.x)) {
+      minX = bb.min.x; maxX = bb.max.x;
+      minY = bb.min.y; maxY = bb.max.y;
+      minZ = bb.min.z; maxZ = bb.max.z;
+    }
+  }
+
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const cz = (minZ + maxZ) * 0.5;
+  const sx = Math.abs(node.scale?.x || 1);
+  const sy = Math.abs(node.scale?.y || 1);
+  const sz = Math.abs(node.scale?.z || 1);
+  const dx = (maxX - minX) * sx;
+  const dy = (maxY - minY) * sy;
+  const dz = (maxZ - minZ) * sz;
+
+  let tipALocal = [cx, cy, cz];
+  let tipBLocal = [cx, cy, cz];
+  let axisLocal = [0, 1, 0];
+  let length = Math.max(dx, dy, dz, 0.2);
+
+  if (dy >= dx && dy >= dz) {
+    tipALocal = [cx, minY, cz];
+    tipBLocal = [cx, maxY, cz];
+    axisLocal = [0, 1, 0];
+    length = Math.max(dy, 0.2);
+  } else if (dx >= dy && dx >= dz) {
+    tipALocal = [minX, cy, cz];
+    tipBLocal = [maxX, cy, cz];
+    axisLocal = [1, 0, 0];
+    length = Math.max(dx, 0.2);
+  } else {
+    tipALocal = [cx, cy, minZ];
+    tipBLocal = [cx, cy, maxZ];
+    axisLocal = [0, 0, 1];
+    length = Math.max(dz, 0.2);
+  }
+
+  const thickness = Math.max(0.08, Math.min(dx, dy, dz));
+  const radius = clamp(thickness * 0.72, 0.14, 0.34);
+
+  const centerLocal = [cx, cy, cz];
+  const centerWorld = transformWorldVec(node, _tmpV1.set(cx, cy, cz), new Vec3());
+  const tipAWorld = transformWorldVec(node, _tmpV2.set(tipALocal[0], tipALocal[1], tipALocal[2]), new Vec3());
+  const tipBWorld = transformWorldVec(node, _tmpV3.set(tipBLocal[0], tipBLocal[1], tipBLocal[2]), new Vec3());
+
+  return {
+    centerLocal,
+    tipALocal,
+    tipBLocal,
+    centerWorld,
+    tipAWorld,
+    tipBWorld,
+    axisLocal,
+    length,
+    radius,
+  };
+}
+
+export function estimateMeshLengthAlongAxis(node) {
+  if (!node) return 0.8;
+  return Math.max(0.1, computeMagnetSnapPoints(node).length);
+}
+
+export function estimateAutoStrokeLimits(stageNodes = [], anchorA = null, anchorB = null) {
+  const validStages = (Array.isArray(stageNodes) ? stageNodes : []).filter(Boolean);
+  let currentDist = 2.0;
+  if (anchorA && anchorB) {
+    getWorldPos(anchorA, _posA);
+    getWorldPos(anchorB, _posB);
+    currentDist = Math.max(0.1, _posA.distanceTo(_posB));
+  }
+
+  if (validStages.length === 0) {
+    const minD = Math.max(0.15, Number((currentDist * 0.45).toFixed(2)));
+    const maxD = Math.max(minD + 0.25, Number((currentDist * 1.55).toFixed(2)));
+    return { minDist: minD, maxDist: maxD, currentDist: Number(currentDist.toFixed(2)) };
+  }
+
+  const lengths = validStages.map((n) => estimateMeshLengthAlongAxis(n));
+  const maxStage = Math.max(...lengths);
+  const sumLen = lengths.reduce((acc, v) => acc + v, 0);
+
+  const minDist = Math.max(0.15, Number((maxStage * 0.94).toFixed(2)));
+  const overlapFactor = validStages.length >= 2 ? 0.82 : 0.95;
+  const rawMax = Math.max(sumLen * overlapFactor, maxStage * 1.05, minDist + 0.2);
+  const maxDist = Number(Math.max(minDist + 0.15, rawMax).toFixed(2));
+
+  return {
+    minDist,
+    maxDist,
+    currentDist: Number(currentDist.toFixed(2)),
+  };
+}
+
+/**
+ * Busca la articulación R (bisagra) o R2 (rótula) más cercana en la cadena padre de `anchorB`.
+ * Se detiene en `anchorA` o en una Carpeta (`isFolder`) para nunca rotar carpetas contenedoras.
+ */
+function findStrokeJointPivot(anchorB, anchorA, scene) {
+  let cur = anchorB?.parent || null;
+  while (cur && cur !== scene && cur !== anchorA) {
+    if (cur.isFolder) break;
+    const list = getNodeConstraints(cur);
+    const hinge = list.find((c) => c && c.enabled !== false && c.type === 'hinge');
+    if (hinge) return { node: cur, joint: hinge };
+    const ball = list.find((c) => c && c.enabled !== false && c.type === 'ball');
+    if (ball) return { node: cur, joint: ball };
+    cur = cur.parent;
+  }
+  return null;
+}
+
+/**
+ * Hace cumplir el bloqueo de 1 eje de una articulación R (bisagra):
+ * elimina cualquier rotación fuera del eje indicado por el círculo verde (swing-twist).
+ */
+function enforceHingeAxisLock(node, c) {
+  if (!node || !c || c.enabled === false || c.type !== 'hinge' || c.lockAxes === false) return false;
+  if (!c.restQuat) {
+    c.restQuat = [node.quaternion.x, node.quaternion.y, node.quaternion.z, node.quaternion.w];
+    return false;
+  }
+  const rest = new Quat(c.restQuat[0], c.restQuat[1], c.restQuat[2], c.restQuat[3]).normalize();
+  const invRest = rest.clone().invert();
+  const qCur = node.quaternion.clone().normalize();
+  // qDelta = invRest * qCur (rotación local respecto a la pose base)
+  const qDelta = invRest.multiply(qCur).normalize();
+  const axis = normalizeArr3(c.axisDir, [0, 0, 1]);
+  const qTwist = extractTwistAroundAxis(qDelta, axis);
+  const qLocked = rest.multiply(qTwist).normalize();
+
+  // Evitar escrituras innecesarias si ya está alineado al eje
+  const dot = Math.abs(qCur.x * qLocked.x + qCur.y * qLocked.y + qCur.z * qLocked.z + qCur.w * qLocked.w);
+  if (dot > 0.99999) return false;
+
+  node.quaternion.copy(qLocked);
+  node.updateMatrixWorld(true, true);
+  return true;
+}
+
+/**
+ * Hace "tope real" ("hacer fuerza") cuando la distancia entre A y B intenta salirse de [minDist, maxDist]:
+ * - Si hay un ancestro con articulación R: gira SOLO en su eje verde hasta el ángulo exacto de tope.
+ * - Si hay un ancestro con articulación R2: gira por el arco mínimo hasta el tope.
+ * - Si NO hay R/R2: bloquea el giro de la pieza y frena su posición (o la de su padre directo no-carpeta)
+ *   para que el usuario no pueda jalarlo más allá del límite.
+ */
+function enforceStrokeLimit(anchorA, anchorB, minDist, maxDist, scene, influence = 1) {
+  if (!anchorA || !anchorB || anchorA === anchorB) return false;
+  if (!isNodeAliveInScene(anchorA, scene) || !isNodeAliveInScene(anchorB, scene)) return false;
+
+  getWorldPos(anchorA, _posA);
+  getWorldPos(anchorB, _posB);
+  _dir.subVectors(_posB, _posA);
+  const dist = _dir.length();
+  if (dist < 1e-6) return false;
+
+  const targetDist = clamp(dist, minDist, maxDist);
+  if (Math.abs(targetDist - dist) < 1e-4) return false;
+
+  const pivotInfo = findStrokeJointPivot(anchorB, anchorA, scene);
+  if (pivotInfo?.node) {
+    const pivotNode = pivotInfo.node;
+    const joint = pivotInfo.joint;
+    const pivotPos = getWorldPos(pivotNode, new Vec3());
+    const rVec = new Vec3().subVectors(_posB, pivotPos);
+    const aVec = new Vec3().subVectors(_posA, pivotPos);
+    const rLen = rVec.length();
+    const aLen = aVec.length();
+
+    if (rLen > 1e-4 && aLen > 1e-4) {
+      if (joint.type === 'hinge') {
+        const axisLocal = normalizeArr3(joint.axisDir, [0, 0, 1]);
+        const axisWorld = transformWorldDir(pivotNode, new Vec3(...axisLocal), new Vec3());
+        const rDot = rVec.dot(axisWorld);
+        const aDot = aVec.dot(axisWorld);
+        const rProj = new Vec3().copy(rVec).addScaledVector(axisWorld, -rDot);
+        const aProj = new Vec3().copy(aVec).addScaledVector(axisWorld, -aDot);
+        const rP = rProj.length();
+        const aP = aProj.length();
+        const axialDiff = rDot - aDot;
+        const planarTargetSq = targetDist * targetDist - axialDiff * axialDiff;
+
+        if (rP > 1e-4 && aP > 1e-4 && planarTargetSq >= 0) {
+          const cosPhi = clamp((rP * rP + aP * aP - planarTargetSq) / (2 * rP * aP), -1, 1);
+          const phi = Math.acos(cosPhi);
+          const curCos = clamp(rProj.dot(aProj) / (rP * aP), -1, 1);
+          const curCross = new Vec3().crossVectors(aProj, rProj).dot(axisWorld);
+          const curSigned = Math.atan2(curCross, curCos * rP * aP);
+          // Elegir la rama más cercana y evitar saltos caóticos de ~180°
+          let d1 = phi - curSigned;
+          let d2 = -phi - curSigned;
+          while (d1 > Math.PI) d1 -= Math.PI * 2;
+          while (d1 < -Math.PI) d1 += Math.PI * 2;
+          while (d2 > Math.PI) d2 -= Math.PI * 2;
+          while (d2 < -Math.PI) d2 += Math.PI * 2;
+          const bestDelta = Math.abs(d1) <= Math.abs(d2) ? d1 : d2;
+          if (Math.abs(bestDelta) < Math.PI * 0.65) {
+            const qCur = getNodeWorldQuat(pivotNode, new Quat());
+            _qDelta.setFromAxisAngle(axisWorld, bestDelta * influence);
+            _qTarget.copy(_qDelta).multiply(qCur).normalize();
+            setNodeWorldQuat(pivotNode, _qTarget, 1);
+            enforceHingeAxisLock(pivotNode, joint);
+            return true;
+          }
+        }
+      } else {
+        // Rótula R2: giro suave por el arco mínimo en el plano (r, a)
+        const cosPhi = clamp((rLen * rLen + aLen * aLen - targetDist * targetDist) / (2 * rLen * aLen), -1, 1);
+        const phi = Math.acos(cosPhi);
+        const curCos = clamp(rVec.dot(aVec) / (rLen * aLen), -1, 1);
+        const curAngle = Math.acos(curCos);
+        const rotAxis = new Vec3().crossVectors(aVec, rVec);
+        if (rotAxis.lengthSq() > 1e-8) {
+          rotAxis.normalize();
+          const delta = (phi - curAngle) * influence;
+          if (Math.abs(delta) < Math.PI * 0.65) {
+            const qCur = getNodeWorldQuat(pivotNode, new Quat());
+            _qDelta.setFromAxisAngle(rotAxis, delta);
+            _qTarget.copy(_qDelta).multiply(qCur).normalize();
+            setNodeWorldQuat(pivotNode, _qTarget, 1);
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  // Sin articulación R/R2 en ancestros: frenar el desplazamiento del padre directo (si no es carpeta
+  // ni contiene a A) o del propio anclaje B para que el usuario no pueda jalarlo más allá del límite.
+  const shiftVec = new Vec3().copy(_dir).multiplyScalar((targetDist - dist) / dist);
+  if (influence < 0.999) shiftVec.multiplyScalar(influence);
+
+  let targetMoveNode = anchorB;
+  const p = anchorB.parent;
+  if (p && p !== scene && !p.isFolder && p !== anchorA) {
+    // Asegurarse de que p NO contenga a anchorA (si lo contuviera, mover p movería a ambos!)
+    let containsA = false;
+    let walker = anchorA.parent;
+    while (walker) {
+      if (walker === p) {
+        containsA = true;
+        break;
+      }
+      walker = walker.parent;
+    }
+    if (!containsA) targetMoveNode = p;
+  }
+
+  const curW = getWorldPos(targetMoveNode, _curPos);
+  curW.add(shiftVec);
+  setNodeWorldPos(targetMoveNode, curW);
+  return true;
+}
+
+/**
+ * Si una pieza forma parte de un pistón como anclaje (sin R y sin R2 propios),
+ * mantiene su rotación fija (solo se puede deslizar o mover junto con su carpeta).
+ */
+function enforceOptionalJointRotationLock(node, restMap) {
+  if (!node || node.isFolder) return false;
+  if (nodeHasJoint(node)) return false; // Si tiene R o R2, su propia lógica controla la rotación
+  const saved = restMap.get(node);
+  if (!saved) return false;
+  const qCur = node.quaternion;
+  const dot = Math.abs(qCur.x * saved[0] + qCur.y * saved[1] + qCur.z * saved[2] + qCur.w * saved[3]);
+  if (dot > 0.99999) return false;
+  node.quaternion.set(saved[0], saved[1], saved[2], saved[3]);
+  node.updateMatrixWorld(true, true);
+  return true;
+}
+
+function getPistonUpHint(anchorA, anchorB, upAxisId = '+z') {
+  const common = findCommonAncestor(anchorA, anchorB);
+  const localUp = axisVec(upAxisId, new Vec3());
+  if (common && !common.isScene) {
+    return transformWorldDir(common, localUp, new Vec3());
+  }
+  return localUp;
+}
+
+function applySingleConstraint(node, c, scene) {
+  if (!c || c.enabled === false) return false;
+  const influence = clamp(Number.isFinite(Number(c.influence)) ? Number(c.influence) : 1, 0, 1);
+  if (influence <= 1e-4) return false;
+
+  if (c.type === 'hinge') {
+    return enforceHingeAxisLock(node, c);
+  }
+  if (c.type === 'ball') {
+    // R2 es rótula libre: permite rotar en todos los ejes.
+    return false;
+  }
+
+  if (c.type === 'aim') {
+    const target = c.target;
+    if (!target || target === node || !isNodeAliveInScene(target, scene)) return false;
+    getWorldPos(node, _posA);
+    getWorldPos(target, _posB);
+    _dir.subVectors(_posB, _posA);
+    if (_dir.lengthSq() < 1e-8) return false;
+    const upHintW = getPistonUpHint(node, target, c.upAxis || '+z');
+    const q = buildAimWorldQuat(_dir, c.axis || '+y', c.upAxis || '+z', _qTarget, upHintW);
+    if (!q) return false;
+    setNodeWorldQuat(node, q, influence);
+    return true;
+  }
+
+  if (c.type === 'piston') {
+    const a = c.target;
+    const b = c.anchorB;
+    if (!a || !b || a === node || b === node || a === b) return false;
+    if (!isNodeAliveInScene(a, scene) || !isNodeAliveInScene(b, scene)) return false;
+
+    const minD = c.useMinDist ? Math.max(0, Number(c.minDist) || 0) : 0;
+    const maxD = c.useMaxDist ? Math.max(minD, Number(c.maxDist) || 9999) : Infinity;
+
+    if (c.enforceStroke && (c.useMinDist || c.useMaxDist)) {
+      enforceStrokeLimit(a, b, minD, maxD, scene, influence);
+    }
+
+    getWorldPos(a, _posA);
+    getWorldPos(b, _posB);
+    _dir.subVectors(_posB, _posA);
+    const rawDist = _dir.length();
+    if (rawDist < 1e-6) return false;
+    _dir.multiplyScalar(1 / rawDist);
+
+    const clampedDist = clamp(rawDist, minD, maxD);
+
+    if (c.followPosition !== false) {
+      const t = clamp(Number.isFinite(Number(c.slide)) ? Number(c.slide) : 0, 0, 1);
+      const targetPos = _curPos.copy(_posA).addScaledVector(_dir, clampedDist * t);
+      if (influence < 0.999) {
+        const curW = getWorldPos(node, _scale);
+        targetPos.lerpVectors(curW, targetPos, influence);
+      }
+      setNodeWorldPos(node, targetPos);
+    }
+
+    const aimVec = c.flip ? _scale.copy(_dir).multiplyScalar(-1) : _dir;
+    const upHintW = getPistonUpHint(a, b, c.upAxis || '+z');
+    const q = buildAimWorldQuat(aimVec, c.axis || '+y', c.upAxis || '+z', _qTarget, upHintW);
+    if (q) {
+      setNodeWorldQuat(node, q, influence);
+    }
+    return true;
+  }
+
+  if (c.type === 'limitDist') {
+    const target = c.target;
+    if (!target || target === node || !isNodeAliveInScene(target, scene)) return false;
+    const minD = c.useMinDist ? Math.max(0, Number(c.minDist) || 0) : 0;
+    const maxD = c.useMaxDist ? Math.max(minD, Number(c.maxDist) || 9999) : Infinity;
+
+    if (c.enforceStroke && (c.useMinDist || c.useMaxDist)) {
+      return enforceStrokeLimit(target, node, minD, maxD, scene, influence);
+    }
+
+    getWorldPos(target, _posA);
+    getWorldPos(node, _posB);
+    _dir.subVectors(_posB, _posA);
+    const dist = _dir.length();
+    if (dist < 1e-6) return false;
+
+    const targetDist = clamp(dist, minD, maxD);
+    if (Math.abs(targetDist - dist) < 1e-5) return false;
+
+    return enforceStrokeLimit(target, node, minD, maxD, scene, influence);
+  }
+
+  return false;
+}
+
+/**
+ * Evalúa todas las restricciones mecánicas activas en la escena.
+ * Orden estricto para estabilidad:
+ * 0. Actualizar matrices del mundo (carpetas movidas/rotadas primero!).
+ * 1. Bloqueos de rotación: articulaciones R (1 eje estricto) y anclajes sin R/R2 (no rotan).
+ * 2. Topes reales de carrera ("hacer fuerza" sobre pivote R/R2 o padre/anclaje libre).
+ * 3. Alineación rígida de cilindros y etapas telescópicas en el marco de su carpeta común.
+ */
+export function evaluateSceneConstraints(scene) {
+  if (!scene || typeof scene.traverse !== 'function') return 0;
+  let updated = 0;
+
+  // Paso 0: asegurar matrices frescas desde la raíz antes de leer cualquier posición mundial
+  if (typeof scene.updateMatrixWorld === 'function') {
+    scene.updateMatrixWorld(true);
+  }
+
+  const entries = [];
+  const anchorRestMap = new Map();
+  scene.traverse((node) => {
+    const list = node?.userData?.constraints;
+    if (Array.isArray(list) && list.length > 0) {
+      entries.push({ node, list });
+      for (const c of list) {
+        if (!c || c.enabled === false) continue;
+        if (c.rigId && c.type === 'piston') {
+          if (c.target && c.restQuat === null && !c.target.userData?._hydAnchorRest && c.target.quaternion) {
+            c.target.userData = c.target.userData || {};
+            c.target.userData._hydAnchorRest = [
+              c.target.quaternion.x, c.target.quaternion.y, c.target.quaternion.z, c.target.quaternion.w,
+            ];
+          }
+          if (c.target?.userData?._hydAnchorRest) {
+            anchorRestMap.set(c.target, c.target.userData._hydAnchorRest);
+          }
+          if (c.anchorB && !c.anchorB.userData?._hydAnchorRest && c.anchorB.quaternion) {
+            c.anchorB.userData = c.anchorB.userData || {};
+            c.anchorB.userData._hydAnchorRest = [
+              c.anchorB.quaternion.x, c.anchorB.quaternion.y, c.anchorB.quaternion.z, c.anchorB.quaternion.w,
+            ];
+          }
+          if (c.anchorB?.userData?._hydAnchorRest) {
+            anchorRestMap.set(c.anchorB, c.anchorB.userData._hydAnchorRest);
+          }
+        }
+      }
+    }
+  });
+  if (entries.length === 0) return 0;
+
+  // Paso 1: bloquear ejes de bisagras R y bloquear giro de anclajes sin R/R2
+  for (let i = 0; i < entries.length; i++) {
+    const { node, list } = entries[i];
+    for (let j = 0; j < list.length; j++) {
+      const c = list[j];
+      if (c && c.enabled !== false && c.type === 'hinge') {
+        if (enforceHingeAxisLock(node, c)) updated++;
+      }
+    }
+  }
+  for (const [anchorNode] of anchorRestMap.entries()) {
+    if (enforceOptionalJointRotationLock(anchorNode, anchorRestMap)) updated++;
+  }
+
+  // Paso 2: topes reales de carrera (limitDist y pistones con enforceStroke)
+  for (let i = 0; i < entries.length; i++) {
+    const { node, list } = entries[i];
+    for (let j = 0; j < list.length; j++) {
+      const c = list[j];
+      if (!c || c.enabled === false) continue;
+      if (c.type === 'limitDist' || (c.type === 'piston' && c.enforceStroke)) {
+        if (applySingleConstraint(node, c, scene)) updated++;
+      }
+    }
+  }
+
+  // Paso 3: orientación y posición de etapas telescópicas y Aim
+  for (let i = 0; i < entries.length; i++) {
+    const { node, list } = entries[i];
+    for (let j = 0; j < list.length; j++) {
+      const c = list[j];
+      if (!c || c.enabled === false) continue;
+      if (c.type === 'aim' || (c.type === 'piston' && !c.enforceStroke)) {
+        if (applySingleConstraint(node, c, scene)) updated++;
+      }
+    }
+  }
+
+  // Re-alinear etapas con enforceStroke por si otro tope movió A o B
+  for (let i = 0; i < entries.length; i++) {
+    const { node, list } = entries[i];
+    for (let j = 0; j < list.length; j++) {
+      const c = list[j];
+      if (!c || c.enabled === false) continue;
+      if (c.type === 'piston' && c.enforceStroke) {
+        if (applySingleConstraint(node, c, scene)) updated++;
+      }
+    }
+  }
+
+  return updated;
+}
+
+export function collectHydraulicAssemblies(scene) {
+  const byRig = new Map();
+  if (!scene || typeof scene.traverse !== 'function') return [];
+
+  scene.traverse((node) => {
+    const list = getNodeConstraints(node);
+    for (const c of list) {
+      if (!c || !c.rigId || c.isPreview) continue;
+      let rig = byRig.get(c.rigId);
+      if (!rig) {
+        rig = {
+          rigId: c.rigId,
+          name: c.rigName || 'Hidráulico',
+          anchorA: null,
+          intermediates: [],
+          anchorB: null,
+          joints: [],
+          useMinDist: false,
+          minDist: 0.4,
+          useMaxDist: false,
+          maxDist: 3.5,
+          enforceStroke: true,
+          axis: '+y',
+          participants: new Set(),
+          records: [],
+        };
+        byRig.set(c.rigId, rig);
+      }
+
+      rig.records.push({ node, constraint: c });
+      rig.participants.add(node);
+      if (c.target) rig.participants.add(c.target);
+      if (c.anchorB) rig.participants.add(c.anchorB);
+
+      if (c.type === 'piston') {
+        if (!rig.anchorA && c.target) rig.anchorA = c.target;
+        if (!rig.anchorB && c.anchorB) rig.anchorB = c.anchorB;
+        if (c.useMinDist) {
+          rig.useMinDist = true;
+          rig.minDist = c.minDist;
+        }
+        if (c.useMaxDist) {
+          rig.useMaxDist = true;
+          rig.maxDist = c.maxDist;
+        }
+        if (c.enforceStroke) rig.enforceStroke = true;
+        if (c.axis) rig.axis = c.axis;
+        rig.intermediates.push({
+          node,
+          stageIndex: Number.isInteger(c.stageIndex) ? c.stageIndex : rig.intermediates.length,
+          slide: c.slide,
+          flip: Boolean(c.flip),
+        });
+      } else if (c.type === 'limitDist') {
+        if (!rig.anchorA && c.target) rig.anchorA = c.target;
+        if (!rig.anchorB) rig.anchorB = node;
+        if (c.useMinDist) {
+          rig.useMinDist = true;
+          rig.minDist = c.minDist;
+        }
+        if (c.useMaxDist) {
+          rig.useMaxDist = true;
+          rig.maxDist = c.maxDist;
+        }
+        rig.enforceStroke = c.enforceStroke !== false;
+      } else if (c.type === 'hinge' || c.type === 'ball') {
+        rig.joints.push({
+          id: c.id,
+          type: c.type === 'hinge' ? 'R' : 'R2',
+          node,
+          localOffset: toVec3Array(c.localOffset, [0, 0, 0]),
+          axisDir: normalizeArr3(c.axisDir, [0, 0, 1]),
+          snapMode: c.snapMode || 'center',
+          markerRadius: c.markerRadius || 0.22,
+          lockAxes: c.lockAxes !== false,
+          restQuat: toQuatArray(c.restQuat),
+        });
+      }
+    }
+  });
+
+  const out = [];
+  for (const rig of byRig.values()) {
+    rig.intermediates.sort((a, b) => a.stageIndex - b.stageIndex);
+    out.push(rig);
+  }
+  return out;
+}
+
+export function removeHydraulicAssembly(scene, rigId) {
+  if (!scene || !rigId || typeof scene.traverse !== 'function') return 0;
+  let removed = 0;
+  scene.traverse((node) => {
+    const list = getNodeConstraints(node);
+    if (!list.length) return;
+    const next = list.filter((c) => !c || c.rigId !== rigId);
+    if (next.length !== list.length) {
+      removed += list.length - next.length;
+      if (next.length === 0) delete node.userData.constraints;
+      else node.userData.constraints = next;
+    }
+  });
+  return removed;
+}
+
+export function applyHydraulicAssembly(draft, scene, { isPreview = false } = {}) {
+  if (!draft || !scene) return null;
+  const rigId = draft.rigId || `hyd_${Date.now().toString(36)}_${_constraintSeq++}`;
+  const rigName = (draft.name || 'Hidráulico').trim() || 'Hidráulico';
+  removeHydraulicAssembly(scene, rigId);
+
+  const anchorA = draft.anchorA || null;
+  const anchorB = draft.anchorB || null;
+  const stages = (Array.isArray(draft.intermediates) ? draft.intermediates : []).filter(
+    (n) => n && n !== anchorA && n !== anchorB
+  );
+  const useMinDist = Boolean(draft.useMinDist);
+  const useMaxDist = Boolean(draft.useMaxDist);
+  const minDist = Number.isFinite(Number(draft.minDist)) ? Math.max(0, Number(draft.minDist)) : 0.4;
+  const maxDist = Number.isFinite(Number(draft.maxDist)) ? Math.max(minDist + 0.05, Number(draft.maxDist)) : 3.5;
+  const enforceStroke = draft.enforceStroke !== false;
+  const axis = CONSTRAINT_AXES.some((a) => a.id === draft.axis) ? draft.axis : '+y';
+
+  // Guardar rotación base de anclajes para bloquear su giro si no tienen R ni R2
+  for (const anc of [anchorA, anchorB]) {
+    if (anc?.quaternion) {
+      anc.userData = anc.userData || {};
+      if (!anc.userData._hydAnchorRest) {
+        anc.userData._hydAnchorRest = [
+          anc.quaternion.x, anc.quaternion.y, anc.quaternion.z, anc.quaternion.w,
+        ];
+      }
+    }
+  }
+
+  if (anchorA && anchorB && anchorA !== anchorB) {
+    const n = stages.length;
+    stages.forEach((stageNode, idx) => {
+      let slide = 0.5;
+      let flip = false;
+      if (n === 1) {
+        slide = 0.5;
+        flip = false;
+      } else if (n === 2) {
+        slide = idx === 0 ? 0.0 : 1.0;
+        flip = idx === 1;
+      } else {
+        slide = idx / (n - 1);
+        flip = idx === n - 1;
+      }
+
+      addNodeConstraint(stageNode, 'piston', {
+        name: `${rigName} · Etapa ${idx + 1}`,
+        target: anchorA,
+        anchorB,
+        axis,
+        upAxis: '+z',
+        slide,
+        flip,
+        followPosition: true,
+        useMinDist,
+        minDist,
+        useMaxDist,
+        maxDist,
+        enforceStroke: idx === 0 ? enforceStroke : false,
+        rigId,
+        rigName,
+        rigRole: 'intermediate',
+        stageIndex: idx,
+        isPreview,
+      });
+    });
+
+    if (n === 0 && (useMinDist || useMaxDist)) {
+      addNodeConstraint(anchorB, 'limitDist', {
+        name: `${rigName} · Tope`,
+        target: anchorA,
+        useMinDist,
+        minDist,
+        useMaxDist,
+        maxDist,
+        enforceStroke,
+        rigId,
+        rigName,
+        rigRole: 'anchorB',
+        isPreview,
+      });
+    }
+  }
+
+  const joints = Array.isArray(draft.joints) ? draft.joints : [];
+  joints.forEach((j, idx) => {
+    if (!j?.node) return;
+    const isHinge = j.type === 'R' || j.type === 'hinge';
+    const restQuat = toQuatArray(j.restQuat) || toQuatArray(j.node.quaternion);
+    addNodeConstraint(j.node, isHinge ? 'hinge' : 'ball', {
+      name: `${rigName} · ${isHinge ? 'Bisagra R' : 'Rótula R2'} ${idx + 1}`,
+      rigId,
+      rigName,
+      rigRole: 'joint',
+      localOffset: toVec3Array(j.localOffset, [0, 0, 0]),
+      axisDir: normalizeArr3(j.axisDir, [0, 0, 1]),
+      snapMode: j.snapMode || 'center',
+      markerRadius: j.markerRadius || 0.22,
+      lockAxes: j.lockAxes !== false,
+      restQuat,
+      isPreview,
+    });
+  });
+
+  evaluateSceneConstraints(scene);
+  return rigId;
+}
+
+export function serializeConstraintsData(constraints, getUid) {
+  if (!Array.isArray(constraints) || constraints.length === 0) return null;
+  const out = [];
+  for (const c of constraints) {
+    if (!c || typeof c !== 'object' || c.isPreview) continue;
+    out.push({
+      id: c.id || null,
+      type: c.type || 'aim',
+      name: c.name || null,
+      enabled: c.enabled !== false,
+      targetUid: c.target && typeof getUid === 'function' ? getUid(c.target) : null,
+      anchorBUid: c.anchorB && typeof getUid === 'function' ? getUid(c.anchorB) : null,
+      axis: c.axis || '+y',
+      upAxis: c.upAxis || '+z',
+      slide: Number.isFinite(Number(c.slide)) ? Number(c.slide) : 0,
+      flip: Boolean(c.flip),
+      followPosition: c.followPosition !== false,
+      useMinDist: Boolean(c.useMinDist),
+      minDist: Number.isFinite(Number(c.minDist)) ? Number(c.minDist) : 0.2,
+      useMaxDist: Boolean(c.useMaxDist),
+      maxDist: Number.isFinite(Number(c.maxDist)) ? Number(c.maxDist) : 5.0,
+      influence: Number.isFinite(Number(c.influence)) ? Number(c.influence) : 1,
+      rigId: c.rigId || null,
+      rigName: c.rigName || null,
+      rigRole: c.rigRole || null,
+      stageIndex: Number.isInteger(c.stageIndex) ? c.stageIndex : null,
+      enforceStroke: Boolean(c.enforceStroke),
+      lockAxes: c.lockAxes !== false,
+      restQuat: toQuatArray(c.restQuat),
+      localOffset: toVec3Array(c.localOffset, [0, 0, 0]),
+      axisDir: normalizeArr3(c.axisDir, [0, 0, 1]),
+      snapMode: c.snapMode || 'center',
+      markerRadius: Number.isFinite(Number(c.markerRadius)) ? Number(c.markerRadius) : 0.22,
+    });
+  }
+  return out.length ? out : null;
+}
+
+export function deserializeConstraintsData(raw, byUid) {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const resolveNode = (uid) => {
+    if (!uid || !byUid) return null;
+    if (typeof byUid.get === 'function') return byUid.get(uid) || null;
+    return byUid[uid] || null;
+  };
+  const list = raw
+    .filter((item) => item && typeof item === 'object')
+    .map((item) =>
+      createConstraintRecord(item.type || 'aim', {
+        id: item.id || undefined,
+        name: item.name || undefined,
+        enabled: item.enabled !== false,
+        target: resolveNode(item.targetUid),
+        anchorB: resolveNode(item.anchorBUid),
+        axis: item.axis || '+y',
+        upAxis: item.upAxis || '+z',
+        slide: item.slide,
+        flip: item.flip,
+        followPosition: item.followPosition,
+        useMinDist: item.useMinDist,
+        minDist: item.minDist,
+        useMaxDist: item.useMaxDist,
+        maxDist: item.maxDist,
+        influence: item.influence,
+        rigId: item.rigId || undefined,
+        rigName: item.rigName || undefined,
+        rigRole: item.rigRole || undefined,
+        stageIndex: Number.isInteger(item.stageIndex) ? item.stageIndex : undefined,
+        enforceStroke: Boolean(item.enforceStroke),
+        lockAxes: item.lockAxes !== false,
+        restQuat: item.restQuat,
+        localOffset: item.localOffset,
+        axisDir: item.axisDir,
+        snapMode: item.snapMode,
+        markerRadius: item.markerRadius,
+      })
+    );
+  return list.length ? list : null;
+}

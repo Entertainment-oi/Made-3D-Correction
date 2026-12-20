@@ -12,6 +12,7 @@ const SETTINGS = {
     ['btn-ctx-shadows', 'Sombras'],
   ]],
   sun: ['Sol / Iluminación', [
+    ['neutral-lighting', 'Modo neutro'],
     ['dir-enabled', 'Activar Sol'],
     ['dir-intensity', 'Intensidad'],
     ['dir-color', 'Color del Sol'],
@@ -35,17 +36,36 @@ const SETTINGS = {
     ['render-backend', 'Motor gráfico'],
     ['pixelate-on-rotate', 'Pixelar al rotar'],
   ]],
+  gizmo: ['Visor y Gizmo', [
+    ['gizmo-style-select', 'Estilo de gizmo'],
+    ['btn-space', 'Espacio Local / Mundo'],
+    ['btn-snap', 'Ajuste (Snap)'],
+    ['btn-edit-pivot', 'Editar pivote'],
+  ]],
 };
-const TABS = [
-  ['object', 'Objeto'],
-  ['view', 'Visualización'],
-  ['sun', 'Sol / Iluminación'],
-  ['world', 'Fondo y Mundo'],
+
+const PROPERTIES_GROUPS = [
+  ['gizmo', 'Visor'],
+  ['view', 'Vista'],
+  ['sun', 'Sol'],
+  ['world', 'Mundo'],
   ['camera', 'Cámara'],
   ['perf', 'Rendimiento'],
 ];
+
+const TABS = [
+  ['object', 'Objeto'],
+  ['modifiers', 'Modificadores'],
+  ['constraints', 'Restricciones'],
+  ['properties', 'Propiedades'],
+];
+
 const ICONS = {
   object: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  modifiers: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  constraints: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  properties: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+  gizmo: '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/>',
   view: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
   world: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
@@ -61,6 +81,121 @@ function formatRangeVal(id, raw) {
   return Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/0$/, '');
 }
 
+function buildSettingRow(id, label) {
+  const real = document.getElementById(id);
+  if (!real) return null;
+
+  const isSelect = real.tagName === 'SELECT';
+  const isButton = real.tagName === 'BUTTON';
+  const isToggleBtn = isButton && real.hasAttribute('aria-checked');
+  const isActionBtn = isButton && !isToggleBtn;
+
+  if (isActionBtn) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `dock-set-row is-action${real.classList.contains('is-active') ? ' is-on' : ''}`;
+    const textEl = document.createElement('span');
+    textEl.className = 'dock-set-label';
+    textEl.textContent = label;
+    const stateEl = document.createElement('span');
+    stateEl.className = 'dock-val-chip';
+    const syncBtnText = () => {
+      const txt = String(real.textContent || '').trim();
+      const parts = txt.split(':');
+      stateEl.textContent = parts.length > 1 ? parts.slice(1).join(':').trim() : txt;
+      row.classList.toggle('is-on', real.classList.contains('is-active'));
+    };
+    syncBtnText();
+    row.onclick = () => {
+      real.click();
+      setTimeout(syncBtnText, 0);
+    };
+    row.append(textEl, stateEl);
+    return row;
+  }
+
+  const row = document.createElement('label');
+  const textEl = document.createElement('span');
+  textEl.className = 'dock-set-label';
+  textEl.textContent = label;
+
+  if (isSelect) {
+    row.className = 'dock-set-row is-select';
+    const sel = document.createElement('select');
+    sel.className = 'input-select dock-set-select';
+    for (const opt of real.options) {
+      const clone = document.createElement('option');
+      clone.value = opt.value;
+      clone.textContent = opt.textContent;
+      clone.selected = opt.selected;
+      sel.append(clone);
+    }
+    sel.value = real.value;
+    sel.onchange = () => {
+      real.value = sel.value;
+      real.dispatchEvent(new Event('input', { bubbles: true }));
+      real.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    row.append(textEl, sel);
+  } else if (real.type === 'range') {
+    row.className = 'dock-set-row is-range';
+    const top = document.createElement('span');
+    top.className = 'dock-set-range-head';
+    const valEl = document.createElement('span');
+    valEl.className = 'dock-val-chip';
+    valEl.textContent = formatRangeVal(id, real.value);
+    top.append(textEl, valEl);
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'range', min: real.min, max: real.max, step: real.step, value: real.value });
+    syncRangeVisual(input);
+    input.oninput = () => {
+      real.value = input.value;
+      valEl.textContent = formatRangeVal(id, input.value);
+      syncRangeVisual(real);
+      real.dispatchEvent(new Event('input', { bubbles: true }));
+      real.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    row.append(top, input);
+  } else if (real.type === 'color') {
+    row.className = 'dock-set-row is-color';
+    const colorWrap = document.createElement('span');
+    colorWrap.className = 'dock-color-wrap';
+    const hexEl = document.createElement('span');
+    hexEl.className = 'dock-hex-chip';
+    hexEl.textContent = String(real.value || '#000000').toUpperCase();
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'color', className: 'input-color dock-set-color', value: real.value });
+    input.oninput = () => {
+      real.value = input.value;
+      hexEl.textContent = String(input.value || '#000000').toUpperCase();
+      real.dispatchEvent(new Event('input', { bubbles: true }));
+      real.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    colorWrap.append(hexEl, input);
+    row.append(textEl, colorWrap);
+  } else {
+    row.className = 'dock-set-row is-check';
+    const switchWrap = document.createElement('span');
+    switchWrap.className = 'dock-switch';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = isToggleBtn ? real.getAttribute('aria-checked') === 'true' : real.checked;
+    row.classList.toggle('is-on', input.checked);
+    const thumb = document.createElement('span');
+    thumb.className = 'dock-switch-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    input.onchange = () => {
+      row.classList.toggle('is-on', input.checked);
+      if (isToggleBtn) return real.click();
+      real.checked = input.checked;
+      real.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    switchWrap.append(input, thumb);
+    row.append(textEl, switchWrap);
+  }
+  return row;
+}
+
 function initDockTabs() {
   const dock = document.getElementById('studio-right-dock');
   const bottom = document.getElementById('right-dock-bottom');
@@ -72,117 +207,39 @@ function initDockTabs() {
   panel.id = 'dock-settings';
   panel.hidden = true;
   let tabAnimTimer = 0;
+  let activePropSub = 'gizmo';
 
-  const show = (key) => {
-    for (const b of rail.children) {
-      const isMatch = b.dataset.key === key;
-      b.classList.toggle('is-active', isMatch);
-      b.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+  const setActiveRailKey = (activeKey) => {
+    for (const el of rail.querySelectorAll('button[data-key]')) {
+      const isMatch = el.dataset.key === activeKey;
+      el.classList.toggle('is-active', isMatch);
+      el.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
     }
-    panel.hidden = key === 'object';
-    bottom.classList.toggle('is-settings', !panel.hidden);
-    panel.replaceChildren();
-    // Los ajustes usan la ventana de Objeto: si estaba oculta, se muestra.
-    if (bottom.hidden) document.getElementById('btn-dock-view-split')?.click();
-    if (panel.hidden) return;
+  };
 
-    const [title, items] = SETTINGS[key];
-    const head = document.createElement('div');
-    head.className = 'dock-set-head';
-    const headIcon = document.createElement('span');
-    headIcon.className = 'dock-set-head-icon';
-    headIcon.setAttribute('aria-hidden', 'true');
-    headIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[key]}</svg>`;
-    const heading = document.createElement('h3');
-    heading.textContent = title;
-    head.append(headIcon, heading);
-    panel.append(head);
+  const renderPropSubpanel = (subKey, bodyEl) => {
+    activePropSub = SETTINGS[subKey] ? subKey : 'gizmo';
+    bodyEl.replaceChildren();
+    const [title, items] = SETTINGS[activePropSub];
 
+    const subHead = document.createElement('div');
+    subHead.className = 'dock-prop-subhead';
+    const subIcon = document.createElement('span');
+    subIcon.className = 'dock-set-head-icon';
+    subIcon.setAttribute('aria-hidden', 'true');
+    subIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[activePropSub] || ICONS.properties}</svg>`;
+    const subTitle = document.createElement('h4');
+    subTitle.textContent = title;
+    subHead.append(subIcon, subTitle);
+    bodyEl.append(subHead);
+
+    const resetItems = [];
     for (const [id, label] of items) {
-      const real = document.getElementById(id);
-      if (!real) continue;
-      const row = document.createElement('label');
-      const isSelect = real.tagName === 'SELECT';
-      const isButton = real.tagName === 'BUTTON';
-      const textEl = document.createElement('span');
-      textEl.className = 'dock-set-label';
-      textEl.textContent = label;
-
-      if (isSelect) {
-        row.className = 'dock-set-row is-select';
-        const sel = document.createElement('select');
-        sel.className = 'input-select dock-set-select';
-        for (const opt of real.options) {
-          const clone = document.createElement('option');
-          clone.value = opt.value;
-          clone.textContent = opt.textContent;
-          clone.selected = opt.selected;
-          sel.append(clone);
-        }
-        sel.value = real.value;
-        sel.onchange = () => {
-          real.value = sel.value;
-          real.dispatchEvent(new Event('input', { bubbles: true }));
-          real.dispatchEvent(new Event('change', { bubbles: true }));
-        };
-        row.append(textEl, sel);
-      } else if (real.type === 'range') {
-        row.className = 'dock-set-row is-range';
-        const top = document.createElement('span');
-        top.className = 'dock-set-range-head';
-        const valEl = document.createElement('span');
-        valEl.className = 'dock-val-chip';
-        valEl.textContent = formatRangeVal(id, real.value);
-        top.append(textEl, valEl);
-        const input = document.createElement('input');
-        Object.assign(input, { type: 'range', min: real.min, max: real.max, step: real.step, value: real.value });
-        syncRangeVisual(input);
-        input.oninput = () => {
-          real.value = input.value;
-          valEl.textContent = formatRangeVal(id, input.value);
-          syncRangeVisual(real);
-          real.dispatchEvent(new Event('input', { bubbles: true }));
-          real.dispatchEvent(new Event('change', { bubbles: true }));
-        };
-        row.append(top, input);
-      } else if (real.type === 'color') {
-        row.className = 'dock-set-row is-color';
-        const colorWrap = document.createElement('span');
-        colorWrap.className = 'dock-color-wrap';
-        const hexEl = document.createElement('span');
-        hexEl.className = 'dock-hex-chip';
-        hexEl.textContent = String(real.value || '#000000').toUpperCase();
-        const input = document.createElement('input');
-        Object.assign(input, { type: 'color', className: 'input-color dock-set-color', value: real.value });
-        input.oninput = () => {
-          real.value = input.value;
-          hexEl.textContent = String(input.value || '#000000').toUpperCase();
-          real.dispatchEvent(new Event('input', { bubbles: true }));
-          real.dispatchEvent(new Event('change', { bubbles: true }));
-        };
-        colorWrap.append(hexEl, input);
-        row.append(textEl, colorWrap);
-      } else {
-        row.className = 'dock-set-row is-check';
-        const switchWrap = document.createElement('span');
-        switchWrap.className = 'dock-switch';
-        const input = document.createElement('input');
-        input.type = 'checkbox';
-        input.checked = isButton ? real.getAttribute('aria-checked') === 'true' : real.checked;
-        row.classList.toggle('is-on', input.checked);
-        const thumb = document.createElement('span');
-        thumb.className = 'dock-switch-thumb';
-        thumb.setAttribute('aria-hidden', 'true');
-        input.onchange = () => {
-          row.classList.toggle('is-on', input.checked);
-          if (isButton) return real.click();
-          real.checked = input.checked;
-          real.dispatchEvent(new Event('change', { bubbles: true }));
-        };
-        switchWrap.append(input, thumb);
-        row.append(textEl, switchWrap);
+      const row = buildSettingRow(id, label);
+      if (row) {
+        bodyEl.append(row);
+        resetItems.push([id, label]);
       }
-      panel.append(row);
     }
 
     const reset = document.createElement('button');
@@ -191,7 +248,7 @@ function initDockTabs() {
     reset.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Restablecer</span>';
     reset.onclick = () => {
-      items.forEach(([id]) => {
+      resetItems.forEach(([id]) => {
         const real = document.getElementById(id);
         if (!real) return;
         if (real.tagName === 'BUTTON') {
@@ -209,9 +266,85 @@ function initDockTabs() {
         real.dispatchEvent(new Event('input', { bubbles: true }));
         real.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      show(key);
+      renderPropSubpanel(activePropSub, bodyEl);
     };
-    panel.append(reset);
+    bodyEl.append(reset);
+  };
+
+  const show = (key) => {
+    setActiveRailKey(key);
+    const isObjectMode = key === 'object' || key === 'modifiers' || key === 'constraints';
+    panel.hidden = isObjectMode;
+    bottom.classList.toggle('is-settings', !panel.hidden);
+    panel.replaceChildren();
+    // Los ajustes usan la ventana de Objeto: si estaba oculta, se muestra.
+    if (bottom.hidden) document.getElementById('btn-dock-view-split')?.click();
+
+    if (key === 'modifiers') {
+      const subBtn = document.getElementById('tab-btn-obj-subsurf');
+      if (subBtn && !subBtn.hidden) subBtn.click();
+      return;
+    }
+    if (key === 'constraints') {
+      document.getElementById('tab-btn-obj-constraints')?.click();
+      return;
+    }
+    if (key === 'object') {
+      const activeSub = document.querySelector('#object-subtabs [data-obj-sub].is-active')?.dataset?.objSub;
+      if (activeSub === 'constraints' || activeSub === 'subsurf') {
+        const fallbackBtn = Array.from(document.querySelectorAll('#object-subtabs [data-obj-sub]'))
+          .find((b) => !b.hidden && b.dataset.objSub !== 'constraints' && b.dataset.objSub !== 'subsurf');
+        fallbackBtn?.click();
+      }
+      return;
+    }
+
+    const head = document.createElement('div');
+    head.className = 'dock-set-head';
+    const headIcon = document.createElement('span');
+    headIcon.className = 'dock-set-head-icon';
+    headIcon.setAttribute('aria-hidden', 'true');
+    headIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS.properties}</svg>`;
+    const heading = document.createElement('h3');
+    heading.textContent = 'Propiedades';
+    head.append(headIcon, heading);
+    panel.append(head);
+
+    const tabsBar = document.createElement('div');
+    tabsBar.className = 'popover-subtabs dock-prop-tabs';
+    tabsBar.setAttribute('role', 'tablist');
+    tabsBar.setAttribute('aria-label', 'Pestañas de propiedades');
+
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'dock-prop-body';
+
+    const syncPropTabBtns = (selected) => {
+      for (const btn of tabsBar.querySelectorAll('button[data-prop-sub]')) {
+        const isOn = btn.dataset.propSub === selected;
+        btn.classList.toggle('is-active', isOn);
+        btn.setAttribute('aria-selected', isOn ? 'true' : 'false');
+      }
+    };
+
+    for (const [subKey, subLabel] of PROPERTIES_GROUPS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip-tab';
+      btn.dataset.propSub = subKey;
+      btn.setAttribute('role', 'tab');
+      btn.title = SETTINGS[subKey]?.[0] || subLabel;
+      btn.textContent = subLabel;
+      btn.onclick = () => {
+        syncPropTabBtns(subKey);
+        renderPropSubpanel(subKey, bodyEl);
+      };
+      tabsBar.append(btn);
+    }
+
+    const targetSub = SETTINGS[key] ? key : activePropSub;
+    syncPropTabBtns(targetSub);
+    renderPropSubpanel(targetSub, bodyEl);
+    panel.append(tabsBar, bodyEl);
 
     // Replay staggered entrance animation every time a dock tab opens
     if (tabAnimTimer) clearTimeout(tabAnimTimer);
@@ -225,6 +358,12 @@ function initDockTabs() {
   };
 
   for (const [key, title] of TABS) {
+    if (key === 'properties') {
+      const sep = document.createElement('span');
+      sep.className = 'dock-rail-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      rail.append(sep);
+    }
     const b = document.createElement('button');
     b.type = 'button';
     b.title = title;
@@ -240,7 +379,7 @@ function initDockTabs() {
     document.getElementById(id)?.addEventListener('click', () => show('object'));
   }
   bottom.append(panel);
-  for (const b of rail.children) b.classList.toggle('is-active', b.dataset.key === 'object');
+  setActiveRailKey('object');
 }
 
 // Panel lateral: el agarradero de la orilla cambia el ancho y desliza para abrir/cerrar,

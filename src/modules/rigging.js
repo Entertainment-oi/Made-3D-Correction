@@ -49,3 +49,25 @@ export {
   deserializeIkRigData,
 } from '../objects/rigging/ikSolver.js';
 export { createSampleIkModel } from '../objects/rigging/ikSampleModel.js';
+export {
+  CONSTRAINT_TYPES,
+  CONSTRAINT_AXES,
+  createConstraintRecord,
+  getNodeConstraints,
+  addNodeConstraint,
+  removeNodeConstraint,
+  computeMagnetSnapPoints,
+  estimateMeshLengthAlongAxis,
+  estimateAutoStrokeLimits,
+  collectHydraulicAssemblies,
+  removeHydraulicAssembly,
+  applyHydraulicAssembly,
+  evaluateSceneConstraints,
+  serializeConstraintsData,
+  deserializeConstraintsData,
+} from '../objects/rigging/constraints.js';
+export {
+  setConstraintPreviewDraft,
+  getConstraintPreviewDraft,
+  drawConstraintsOverlay,
+} from '../objects/rigging/constraintsOverlay.js';

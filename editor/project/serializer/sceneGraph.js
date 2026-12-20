@@ -19,6 +19,8 @@ import {
   SkeletonHelper,
   serializeIkRigData,
   deserializeIkRigData,
+  serializeConstraintsData,
+  deserializeConstraintsData,
 } from '../../../src/modules/rigging.js';
 import { syncMeshSubsurf, isUntouchedDefaultSubsurf } from '../../../src/modules/modeling.js';
 import { CameraHelper } from '../../../src/modules/helpers.js';
@@ -282,6 +284,10 @@ export function serializeStudioScene({
     if (node.userData && node.userData.ikRig) {
       const serIk = serializeIkRigData(node.userData.ikRig, getUid);
       if (serIk) out.ikRig = serIk;
+    }
+    if (node.userData && Array.isArray(node.userData.constraints) && node.userData.constraints.length) {
+      const serConstraints = serializeConstraintsData(node.userData.constraints, getUid);
+      if (serConstraints) out.constraints = serConstraints;
     }
     if (node.userData?.imageMedia) {
       const im = node.userData.imageMedia;
@@ -577,6 +583,7 @@ export async function restoreProjectSceneData(sceneData, {
   uidToNode.set('__SCENE__', viewport.scene);
   const skinnedBindings = [];
   const ikRigRestores = [];
+  const constraintRestores = [];
   const mediaRestores = [];
 
   const buildNode = async (nd) => {
@@ -749,6 +756,9 @@ export async function restoreProjectSceneData(sceneData, {
     if (nd.ikRig) {
       ikRigRestores.push({ node: obj, rawIkRig: nd.ikRig });
     }
+    if (Array.isArray(nd.constraints) && nd.constraints.length) {
+      constraintRestores.push({ node: obj, rawConstraints: nd.constraints });
+    }
     if (nd.imageMedia) {
       if (!obj.userData) obj.userData = {};
       const segs = Array.isArray(nd.imageMedia.segments) && nd.imageMedia.segments.length
@@ -878,6 +888,13 @@ export async function restoreProjectSceneData(sceneData, {
     if (ikData) {
       if (!node.userData) node.userData = {};
       node.userData.ikRig = ikData;
+    }
+  }
+  for (const { node, rawConstraints } of constraintRestores) {
+    const cList = deserializeConstraintsData(rawConstraints, uidToNode);
+    if (cList) {
+      if (!node.userData) node.userData = {};
+      node.userData.constraints = cList;
     }
   }
   SkeletonHelper.invalidateScene(viewport.scene, {

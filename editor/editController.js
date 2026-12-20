@@ -4,6 +4,7 @@ import {
   canIncrementSubsurf,
 } from '../src/modules/modeling.js';
 import { drawLightsOverlay, drawCamerasOverlay, drawParticlesOverlay } from '../src/modules/gizmo.js';
+import { drawConstraintsOverlay } from '../src/modules/rigging.js';
 import { dom, setStatus, syncMeshTargetSelect, escapeHtml } from './dom.js';
 import {
   viewport,
@@ -724,6 +725,18 @@ export function renderEditOverlay(camera) {
       }
     );
     drawParticlesOverlay(
+      ctx,
+      camera,
+      viewport.scene,
+      W,
+      H,
+      {
+        selected: sceneStore.selected,
+        selectedSet,
+        multiSelectSet,
+      }
+    );
+    drawConstraintsOverlay(
       ctx,
       camera,
       viewport.scene,

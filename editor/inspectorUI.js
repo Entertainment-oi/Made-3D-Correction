@@ -68,7 +68,8 @@ export function bindUI() {
     ],
     { axis: 'y' }
   );
-  bindScrollbars(['.bottom-dock', '.popover-subtabs'], { axis: 'x', edgeOffset: 1 });
+  bindScrollbars(['.bottom-dock'], { axis: 'x', edgeOffset: 1 });
+  bindScrollbars(['.popover-subtabs'], { axis: 'x', showRail: false, touchPanAlways: true });
   bindScrollbars(
     [
       '#topbar-left',

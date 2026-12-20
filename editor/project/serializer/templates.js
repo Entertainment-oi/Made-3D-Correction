@@ -6,6 +6,7 @@ import {
   OrthographicCamera,
   Renderer,
   Mesh,
+  Object3D,
   StandardMaterial,
   AmbientLight,
   DirectionalLight,
@@ -32,7 +33,7 @@ import { MatcapMaterial, HologramMaterial, ToonMaterial } from '../../../src/mod
 import { NodeShaderMaterial } from '../../../src/materials/NodeShaderMaterial.js';
 import { createDefaultShaderGraph } from '../../../src/shaders/ShaderNodeRegistry.js';
 import { AnimationClip, NumberKeyframeTrack } from '../../../src/modules/animation.js';
-import { Rigger } from '../../../src/modules/rigging.js';
+import { Rigger, applyHydraulicAssembly } from '../../../src/modules/rigging.js';
 import { createProceduralEnvironment } from '../../../src/modules/environment.js';
 import { PROJECT_FORMAT_VERSION } from './buffers.js';
 import { canvasToDataUrlAsync, prewarmSceneTextureCache } from './textures.js';
@@ -365,6 +366,152 @@ export function createBlankProjectSceneData(template = 'empty') {
 
     base.viewportCamera.position = [4.5, 2.8, 6.2];
     base.viewportCamera.target = [0, 1.2, 0];
+  } else if (template === 'hydraulic') {
+    // [TEMPORAL] Plantilla de prueba para hidráulicos (Brazo grúa + Pistón telescópico)
+    const shiftGeoY = (geo, dy) => {
+      const pos = geo?.attributes?.position;
+      if (!pos?.array) return geo;
+      for (let i = 1; i < pos.array.length; i += 3) pos.array[i] += dy;
+      pos.needsUpdate = true;
+      geo.computeBoundingBox?.();
+      geo.computeBoundingSphere?.();
+      return geo;
+    };
+    const makeMat = (color, metalness = 0.62, roughness = 0.34) =>
+      new StandardMaterial({ color, metalness, roughness });
+
+    // 1) Brazo grúa con bisagra verde R y tope real
+    const craneGroup = new Object3D();
+    craneGroup.name = 'Brazo Grúa (Prueba)';
+    craneGroup.isFolder = true;
+    craneGroup.selectChildrenAsGroup = false;
+    craneGroup.position.set(-1.1, 0, 0);
+
+    const craneBase = new Mesh(new BoxGeometry(0.95, 0.36, 0.95), makeMat(0x334155, 0.5, 0.48));
+    craneBase.name = 'Base Grúa';
+    craneBase.position.set(0, 0.18, 0);
+    craneBase.castShadow = true;
+    craneBase.receiveShadow = true;
+
+    const armPivot = new Object3D();
+    armPivot.name = 'Brazo (Rota en R)';
+    armPivot.position.set(-0.22, 0.44, 0);
+
+    const armBeam = new Mesh(new BoxGeometry(2.6, 0.24, 0.28), makeMat(0xf59e0b, 0.35, 0.4));
+    armBeam.name = 'Viga Brazo';
+    armBeam.position.set(1.25, 0, 0);
+    armBeam.castShadow = true;
+    armBeam.receiveShadow = true;
+    armPivot.add(armBeam);
+    armPivot.rotation.z = 0.72;
+
+    const craneA = new Mesh(new SphereGeometry(0.095, 14, 10), makeMat(0xf97316, 0.25, 0.45));
+    craneA.name = 'Anclaje A (Grúa)';
+    craneA.position.set(0.32, 0.36, 0);
+    craneBase.add(craneA);
+
+    const craneB = new Mesh(new SphereGeometry(0.095, 14, 10), makeMat(0x38bdf8, 0.25, 0.45));
+    craneB.name = 'Anclaje B (Grúa)';
+    craneB.position.set(1.45, -0.05, 0);
+    armPivot.add(craneB);
+
+    const craneBarrel = new Mesh(shiftGeoY(new CylinderGeometry(0.1, 0.1, 0.85, 18), 0.425), makeMat(0x64748b, 0.74, 0.32));
+    craneBarrel.name = 'Cilindro Grúa';
+    craneBarrel.castShadow = true;
+
+    const craneRod = new Mesh(shiftGeoY(new CylinderGeometry(0.058, 0.058, 0.85, 16), 0.425), makeMat(0xe2e8f0, 0.92, 0.16));
+    craneRod.name = 'Vástago Grúa';
+    craneRod.castShadow = true;
+
+    craneGroup.add(craneBase);
+    craneGroup.add(armPivot);
+    craneGroup.add(craneBarrel);
+    craneGroup.add(craneRod);
+    scene.add(craneGroup);
+    userObjects.push(craneGroup);
+
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_crane',
+        name: 'Brazo Grúa',
+        anchorA: craneA,
+        intermediates: [craneBarrel, craneRod],
+        anchorB: craneB,
+        joints: [
+          { id: 'tpl_j_crane_r', type: 'R', node: armPivot, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.26 },
+        ],
+        useMinDist: true,
+        minDist: 0.95,
+        useMaxDist: true,
+        maxDist: 1.56,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    // 2) Pistón telescópico libre de 2 etapas (R + R2)
+    const pistonGroup = new Object3D();
+    pistonGroup.name = 'Pistón Libre (2 etapas)';
+    pistonGroup.isFolder = true;
+    pistonGroup.selectChildrenAsGroup = false;
+    pistonGroup.position.set(2.15, 0, 0);
+
+    const pAnchorA = new Mesh(new SphereGeometry(0.11, 14, 10), makeMat(0xf97316, 0.25, 0.45));
+    pAnchorA.name = 'Anclaje A (Base)';
+    pAnchorA.position.set(0, 0.25, 0);
+    pAnchorA.castShadow = true;
+
+    const pAnchorB = new Mesh(new SphereGeometry(0.11, 14, 10), makeMat(0x38bdf8, 0.25, 0.45));
+    pAnchorB.name = 'Anclaje B (Punta)';
+    pAnchorB.position.set(0.35, 2.15, 0);
+    pAnchorB.castShadow = true;
+
+    const pBarrel = new Mesh(shiftGeoY(new CylinderGeometry(0.13, 0.13, 0.92, 20), 0.46), makeMat(0x64748b, 0.72, 0.34));
+    pBarrel.name = 'Cilindro';
+    pBarrel.castShadow = true;
+
+    const pSleeve = new Mesh(new CylinderGeometry(0.095, 0.095, 0.86, 18), makeMat(0x94a3b8, 0.78, 0.26));
+    pSleeve.name = 'Tubo intermedio';
+    pSleeve.castShadow = true;
+
+    const pRod = new Mesh(shiftGeoY(new CylinderGeometry(0.062, 0.062, 0.92, 18), 0.46), makeMat(0xe2e8f0, 0.92, 0.16));
+    pRod.name = 'Vástago';
+    pRod.castShadow = true;
+
+    pistonGroup.add(pAnchorA);
+    pistonGroup.add(pAnchorB);
+    pistonGroup.add(pBarrel);
+    pistonGroup.add(pSleeve);
+    pistonGroup.add(pRod);
+    scene.add(pistonGroup);
+    userObjects.push(pistonGroup);
+
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_piston',
+        name: 'Pistón 2 Etapas',
+        anchorA: pAnchorA,
+        intermediates: [pBarrel, pSleeve, pRod],
+        anchorB: pAnchorB,
+        joints: [
+          { id: 'tpl_j_p_r', type: 'R', node: pAnchorA, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.2 },
+          { id: 'tpl_j_p_r2', type: 'R2', node: pAnchorB, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.2 },
+        ],
+        useMinDist: true,
+        minDist: 0.92,
+        useMaxDist: true,
+        maxDist: 2.35,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    base.viewportCamera.position = [1.4, 2.7, 6.2];
+    base.viewportCamera.target = [0.4, 1.1, 0];
   }
 
   const isShowcase = template === 'showcase';

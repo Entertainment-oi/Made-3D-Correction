@@ -1583,3 +1583,647 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
     max-width: none;
   }
 }
+
+/* Separador en el rail estilo Blender + secciones del botón Propiedades */
+#dock-rail .dock-rail-sep {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 1px;
+  margin: 3px 0;
+  background: var(--border-strong);
+  opacity: 0.7;
+}
+
+#dock-settings .dock-set-section-title {
+  margin: 6px 2px 1px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+}
+
+#dock-settings .dock-set-section-title:first-of-type {
+  margin-top: 2px;
+  padding-top: 0;
+  border-top: none;
+}
+
+#dock-settings button.dock-set-row.is-action {
+  appearance: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+}
+
+#dock-settings button.dock-set-row.is-action.is-on {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-soft) 58%, transparent);
+}
+
+/* Pestañas superiores dentro de Propiedades */
+#dock-settings .dock-prop-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0 4px;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+
+#dock-settings .dock-prop-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+#dock-settings .dock-prop-tabs .chip-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 10.5px;
+  padding: 4px 8px;
+}
+
+#dock-settings .dock-prop-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+#dock-settings .dock-prop-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 1px;
+}
+
+#dock-settings .dock-prop-subhead h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Subpanel Restricciones (Hidráulicos / Track To / Límites) */
+#constraints-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.constraints-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.constraints-count-badge {
+  margin-left: 4px;
+}
+
+.constraints-add-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.constraints-add-grid .action-btn {
+  min-width: 0;
+  padding: 5px 4px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.constraints-empty-msg {
+  margin: 2px 0;
+  padding: 10px 8px;
+  border-radius: 9px;
+  border: 1px dashed var(--border-strong);
+  background: rgba(255, 255, 255, 0.02);
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+  font-size: 11px;
+  line-height: 1.38;
+}
+
+.constraints-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.constraint-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+}
+
+.constraint-card.is-disabled {
+  opacity: 0.62;
+}
+
+.constraint-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.constraint-card-head input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.constraint-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.constraint-type-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-ink);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.constraint-del-btn {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.constraint-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+}
+
+.constraint-select {
+  min-width: 0;
+  max-width: 58%;
+}
+
+.constraint-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.constraint-limits-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.constraint-lim-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--text);
+  min-width: 0;
+}
+
+.constraint-lim-num {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: rgba(12, 14, 20, 0.55);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+/* Pestañas duales Blender / Rápido dentro de Restricciones */
+.constraints-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.constraints-mode-tabs .chip-tab {
+  width: 100%;
+  justify-content: center;
+  font-size: 11px;
+  padding: 4px 6px;
+}
+
+.constraints-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.constraints-add-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.constraints-add-grid #btn-constraint-add-aim,
+.constraints-add-grid #btn-constraint-add-piston,
+.constraints-add-grid #btn-constraint-add-limit {
+  grid-column: span 2;
+}
+
+.constraints-add-grid #btn-constraint-add-hinge,
+.constraints-add-grid #btn-constraint-add-ball {
+  grid-column: span 3;
+}
+
+.constraints-quick-templates {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.constraint-type-badge.is-green {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+}
+
+.action-btn.hyd-green-action {
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #86efac;
+}
+
+.hyd-summary-chain {
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+  word-break: break-word;
+  line-height: 1.3;
+}
+
+.hyd-snap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* Ventana flotante persistente: Asistente Hidráulico */
+.hydraulic-wizard {
+  position: fixed;
+  top: 72px;
+  left: 14px;
+  z-index: 950;
+  width: min(304px, calc(100vw - 24px));
+  max-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--panel, #141820) 92%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.46);
+  color: var(--text);
+  overflow: hidden;
+}
+
+.hydraulic-wizard[hidden] {
+  display: none !important;
+}
+
+.hydraulic-wizard.is-minimized {
+  width: auto;
+  min-width: 170px;
+}
+
+.hyd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.hyd-head:active {
+  cursor: grabbing;
+}
+
+.hyd-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hyd-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+  flex: 0 0 auto;
+}
+
+.hyd-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hyd-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hyd-icon-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hyd-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.hyd-name-input {
+  width: 100%;
+  font-size: 11.5px;
+  padding: 5px 8px;
+}
+
+.hyd-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.hyd-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--text) 85%, transparent);
+}
+
+.hyd-btn-pair {
+  display: flex;
+  gap: 4px;
+}
+
+.hyd-green-btn {
+  border-color: rgba(74, 222, 128, 0.45) !important;
+  background: rgba(34, 197, 94, 0.14) !important;
+  color: #86efac !important;
+}
+
+.hyd-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 5px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.hyd-slot-badge {
+  flex: 0 0 auto;
+  min-width: 24px;
+  text-align: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.hyd-slot-badge.is-a {
+  background: rgba(249, 115, 22, 0.22);
+  color: #fdba74;
+}
+
+.hyd-slot-badge.is-m {
+  background: rgba(34, 197, 94, 0.22);
+  color: #86efac;
+}
+
+.hyd-slot-badge.is-b {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+}
+
+.hyd-slot-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hyd-slot-name.is-empty {
+  opacity: 0.55;
+  font-style: italic;
+}
+
+.hyd-bind-btn {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 9.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hyd-mini-icon {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hyd-mini-icon.is-danger {
+  color: #fca5a5;
+}
+
+.hyd-inline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.hyd-mini-lbl {
+  font-size: 10px;
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+}
+
+.hyd-axis-select {
+  height: 24px;
+  font-size: 10px;
+  padding: 0 6px;
+  min-width: 74px;
+}
+
+.hyd-empty-hint {
+  font-size: 10px;
+  color: color-mix(in srgb, var(--text) 65%, transparent);
+  line-height: 1.35;
+}
+
+.hyd-joint-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+}
+
+.hyd-joint-card.is-active {
+  border-color: rgba(74, 222, 128, 0.55);
+  background: rgba(34, 197, 94, 0.08);
+}
+
+.hyd-joint-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.hyd-joint-badge {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  background: rgba(34, 197, 94, 0.22);
+  color: #bbf7d0;
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hyd-snap-group {
+  display: flex;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.hyd-snap-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hyd-snap-btn.is-on {
+  border-color: rgba(74, 222, 128, 0.55);
+  background: rgba(34, 197, 94, 0.24);
+  color: #bbf7d0;
+}
+
+.hyd-joint-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hyd-range {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hyd-dist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: color-mix(in srgb, var(--text) 75%, transparent);
+}
+
+.hyd-live-dist {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: #86efac;
+}
+
+.hyd-foot {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+
