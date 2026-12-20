@@ -84,6 +84,10 @@ export function disableElementKeyboardSuggestions(el) {
   el.setAttribute('spellcheck', 'false');
   el.setAttribute('writingsuggestions', 'false');
   el.setAttribute('aria-autocomplete', 'none');
+  el.setAttribute('data-lpignore', 'true');
+  el.setAttribute('data-1p-ignore', 'true');
+  el.setAttribute('data-bwignore', 'true');
+  el.setAttribute('data-form-type', 'other');
   if ('spellcheck' in el) el.spellcheck = false;
   if ('writingSuggestions' in el) {
     try {

@@ -48,7 +48,6 @@ import { getFolderById } from '../editor/hub/folders.js';
 import { cancelActiveHubDrag } from '../editor/hub/dragOrganize.js';
 import { renderProjects, refreshProjects } from '../editor/hub/cards.js';
 import {
-  openNewProjectModal,
   handleCreateNewProject,
   handleRenameSubmit,
   handleExportMade3d,
@@ -83,16 +82,11 @@ function bindEvents() {
     renderProjects();
   });
 
-  ui.btnNew?.addEventListener('click', openNewProjectModal);
-  ui.btnEmptyNew?.addEventListener('click', openNewProjectModal);
-
   const triggerImport = () => {
     markFilePickerOpen();
     ui.importInput?.click();
   };
   hubActions.triggerImport = triggerImport;
-  ui.btnImport?.addEventListener('click', triggerImport);
-  ui.btnEmptyImport?.addEventListener('click', triggerImport);
 
   ui.btnRefresh?.addEventListener('click', () => {
     void refreshProjects({ showSpinner: true, notify: true });

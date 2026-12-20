@@ -149,15 +149,37 @@ function createTypingPreviewDomHarness({ innerW = 844, innerH = 390, vvH = 190, 
       selectionEnd: 0,
       scrollHeight: 60,
       attributes: attrs,
+      get parentNode() { return el.parentElement; },
+      get nextSibling() {
+        if (!el.parentElement) return null;
+        const idx = el.parentElement.children.indexOf(el);
+        return idx >= 0 ? (el.parentElement.children[idx + 1] || null) : null;
+      },
       get firstChild() { return this.children[0] || null; },
       appendChild(child) {
+        if (child.parentElement) child.parentElement.removeChild(child);
         child.parentElement = el;
         this.children.push(child);
         return child;
       },
+      insertBefore(child, refNode) {
+        if (child.parentElement) child.parentElement.removeChild(child);
+        child.parentElement = el;
+        if (!refNode) {
+          this.children.push(child);
+          return child;
+        }
+        const idx = this.children.indexOf(refNode);
+        if (idx >= 0) this.children.splice(idx, 0, child);
+        else this.children.push(child);
+        return child;
+      },
       removeChild(child) {
         const idx = this.children.indexOf(child);
-        if (idx >= 0) this.children.splice(idx, 1);
+        if (idx >= 0) {
+          this.children.splice(idx, 1);
+          child.parentElement = null;
+        }
         return child;
       },
       remove() {
@@ -247,7 +269,21 @@ function createTypingPreviewDomHarness({ innerW = 844, innerH = 390, vvH = 190, 
     head,
     body,
     activeElement: body,
-    createElement: (tag) => makeEl(tag),
+    createElement: (tag) => {
+      const el = makeEl(tag);
+      // Allow inline contenteditable proxy to mirror its source's layout rect in mock DOM
+      el.getBoundingClientRect = () => {
+        if (el.getAttribute('data-m3d-inline-ce') === 'true' && el.parentElement) {
+          const idx = el.parentElement.children.indexOf(el);
+          const prev = idx > 0 ? el.parentElement.children[idx - 1] : null;
+          if (prev && typeof prev.getBoundingClientRect === 'function') {
+            return prev.getBoundingClientRect();
+          }
+        }
+        return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+      };
+      return el;
+    },
     createTextNode: (text) => ({ nodeType: 3, textContent: String(text), parentElement: null }),
     getElementById: (id) => findById(documentElement, id),
     querySelector: () => null,
@@ -330,8 +366,13 @@ function createTypingPreviewDomHarness({ innerW = 844, innerH = 390, vvH = 190, 
   return { doc, win, makeEl };
 }
 
-test('typingPreview en horizontal posiciona encima del teclado, soporta 5 líneas + scroll horizontal, selección, borrar continuo y salto con Enter', async () => {
-  const { initTypingPreview, isTypingPreviewProtectingBlur } = await import('../editor/ui/typingPreview.js');
+test('typingPreview elimina la barra flotante, usa proxy contenteditable="plaintext-only" en Android horizontal y desplaza el campo encima del teclado', async () => {
+  const {
+    initTypingPreview,
+    isTypingPreviewProtectingBlur,
+    shouldUseInlineContentEditable,
+    computeKeyboardLiftPx,
+  } = await import('../editor/ui/typingPreview.js');
   const { doc, win, makeEl } = createTypingPreviewDomHarness({
     innerW: 844,
     innerH: 390,
@@ -339,72 +380,218 @@ test('typingPreview en horizontal posiciona encima del teclado, soporta 5 línea
     vvTop: 0,
   });
 
+  // Scroll helper mock support
+  win.getComputedStyle = (el) => ({
+    overflowY: el._overflowY || 'visible',
+    overflow: el._overflowY || 'visible',
+    width: '280px',
+    height: '36px',
+  });
+
   const cleanup = initTypingPreview(doc, win);
   try {
-    const styleEl = doc.getElementById('m3d-typing-preview-styles');
-    assert.ok(styleEl);
-    assert.ok(styleEl.textContent.includes('5 * 1.35em'));
-    assert.ok(styleEl.textContent.includes('overflow-x: auto'));
-    assert.ok(styleEl.textContent.includes('overflow-wrap: normal'));
-    assert.ok(styleEl.textContent.includes('var(--panel-solid'));
+    assert.equal(doc.getElementById('m3d-typing-preview'), null);
+    assert.ok(doc.getElementById('m3d-kb-lift-styles'));
 
-    const targetArea = makeEl('textarea');
-    targetArea.id = 'text-content';
-    targetArea.value = 'Hola mundo';
-    targetArea.setSelectionRange(10, 10);
-    doc.body.appendChild(targetArea);
+    // 1. Direct math: non-Android, Android contenteditable proxy (14px), and Android native fallback (56px)
+    assert.equal(
+      computeKeyboardLiftPx({ rectTop: 260, rectBottom: 300, currentLiftY: 0, visibleTop: 0, visibleBottom: 190 }),
+      137
+    );
+    assert.equal(
+      computeKeyboardLiftPx({
+        rectTop: 260,
+        rectBottom: 300,
+        currentLiftY: 0,
+        visibleTop: 0,
+        visibleBottom: 190,
+        isAndroid: true,
+        isContentEditableProxy: true,
+      }),
+      124 // 300 - (190 - 14)
+    );
+    // Fallback clearance for native Android inputs (e.g. password/email/tel)
+    assert.equal(
+      computeKeyboardLiftPx({
+        rectTop: 70,
+        rectBottom: 106,
+        currentLiftY: 0,
+        visibleTop: 0,
+        visibleBottom: 148,
+        isAndroid: true,
+      }),
+      14
+    );
+    assert.equal(
+      computeKeyboardLiftPx({ rectTop: 40, rectBottom: 80, currentLiftY: 0, visibleTop: 0, visibleBottom: 190 }),
+      0
+    );
 
-    targetArea.focus();
+    // 1b. Security/native-input exclusions stay native
+    const pwdInput = makeEl('input');
+    pwdInput.type = 'password';
+    assert.equal(shouldUseInlineContentEditable(pwdInput, doc, win), false);
+    const emailInput = makeEl('input');
+    emailInput.type = 'email';
+    assert.equal(shouldUseInlineContentEditable(emailInput, doc, win), false);
+    const telInput = makeEl('input');
+    telInput.type = 'tel';
+    assert.equal(shouldUseInlineContentEditable(telInput, doc, win), false);
 
-    const previewRoot = doc.getElementById('m3d-typing-preview');
-    assert.ok(previewRoot);
-    assert.equal(previewRoot.hidden, false);
-    // Keyboard is 200px tall (390 - 190); preview sits 6px above keyboard = 206px from bottom
-    assert.equal(previewRoot.style.getPropertyValue('--m3d-tp-bottom'), '206px');
+    // 2. Scrollable textarea mounts in-place contenteditable="plaintext-only" sibling and scrolls with 14px clearance
+    const scrollWrap = makeEl('div');
+    scrollWrap._overflowY = 'auto';
+    scrollWrap.scrollHeight = 600;
+    scrollWrap.clientHeight = 300;
+    scrollWrap.scrollTop = 0;
+    scrollWrap.getBoundingClientRect = () => ({ top: 0, bottom: 300, left: 0, right: 400, width: 400, height: 300 });
 
-    const editorEl = previewRoot.children[1];
-    assert.equal(editorEl.tagName, 'TEXTAREA');
-    assert.equal(doc.activeElement, editorEl);
-    assert.equal(isTypingPreviewProtectingBlur(targetArea), true);
-    assert.equal(editorEl.enterKeyHint, 'enter');
-
-    // Selecting any slice and editing syncs back to target
-    editorEl.setSelectionRange(5, 10);
-    editorEl.value = 'Hola Made3D';
-    editorEl.setSelectionRange(11, 11);
-    editorEl.dispatchEvent({ type: 'input' });
-    assert.equal(targetArea.value, 'Hola Made3D');
-
-    // Enter on multiline keeps newline (does not close) and enter button inserts '\n'
-    let enterPrevented = false;
-    editorEl.dispatchEvent({
-      type: 'keydown',
-      key: 'Enter',
-      preventDefault: () => { enterPrevented = true; },
+    const areaInScroll = makeEl('textarea');
+    areaInScroll.id = 'text-content';
+    areaInScroll.value = 'Hola mundo';
+    areaInScroll.getBoundingClientRect = () => ({
+      top: 240 - scrollWrap.scrollTop,
+      bottom: 290 - scrollWrap.scrollTop,
+      left: 16,
+      right: 300,
+      width: 284,
+      height: 50,
     });
-    assert.equal(enterPrevented, false);
-    assert.equal(previewRoot.hidden, false);
+    scrollWrap.appendChild(areaInScroll);
+    doc.body.appendChild(scrollWrap);
 
-    const actions = previewRoot.children[0].children[1];
-    const enterBtn = actions.children[0];
-    const delBtn = actions.children[1];
-    assert.equal(enterBtn.hidden, false);
+    areaInScroll.focus();
+    const areaProxy = scrollWrap.children[scrollWrap.children.indexOf(areaInScroll) + 1];
+    assert.ok(areaProxy);
+    assert.equal(areaProxy.getAttribute('data-m3d-inline-ce'), 'true');
+    assert.equal(areaProxy.getAttribute('contenteditable'), 'plaintext-only');
+    assert.equal(areaProxy.getAttribute('data-multiline'), 'true');
+    assert.equal(doc.activeElement, areaProxy);
+    assert.equal(areaInScroll.style.display, 'none');
+    assert.equal(isTypingPreviewProtectingBlur(areaInScroll), true);
+    assert.equal(scrollWrap.scrollTop, 114); // 290 - (190 - 14)
+    assert.equal(doc.body.style.transform || '', '');
 
-    enterBtn.dispatchEvent({ type: 'click' });
-    assert.equal(targetArea.value, 'Hola Made3D\n');
+    // 3. Non-scrollable fixed input (#gizmo-val-x) switches to proxy, lifts body with 14px clearance, and syncs Enter/maxLength
+    const numInput = makeEl('input');
+    numInput.id = 'gizmo-val-x';
+    numInput.type = 'number';
+    numInput.value = '1.25';
+    let currentLift = 0;
+    Object.defineProperty(doc.body.style, 'transform', {
+      configurable: true,
+      get() {
+        return currentLift > 0 ? `translate3d(0, -${currentLift}px, 0)` : '';
+      },
+      set(val) {
+        const m = String(val || '').match(/-(\d+)px/);
+        currentLift = m ? Number(m[1]) : 0;
+      },
+    });
+    numInput.getBoundingClientRect = () => ({
+      top: 280 - currentLift,
+      bottom: 316 - currentLift,
+      left: 500,
+      right: 600,
+      width: 100,
+      height: 36,
+    });
+    doc.body.appendChild(numInput);
 
-    // Holding delete continuously removes characters
-    delBtn.dispatchEvent({ type: 'pointerdown', pointerId: 1 });
-    assert.equal(targetArea.value, 'Hola Made3D');
-    await new Promise((r) => setTimeout(r, 470));
-    delBtn.dispatchEvent({ type: 'pointerup', pointerId: 1 });
-    assert.ok(targetArea.value.length <= 'Hola Made3D'.length - 2);
+    let areaChanges = 0;
+    let areaBlurs = 0;
+    areaInScroll.addEventListener('change', () => { areaChanges++; });
+    areaInScroll.addEventListener('blur', () => { areaBlurs++; });
+
+    numInput.focus();
+    // Moving directly to numInput unmounts areaProxy cleanly
+    assert.equal(isTypingPreviewProtectingBlur(areaInScroll), false);
+    assert.equal(areaInScroll.style.display, '');
+    assert.equal(areaChanges, 0); // unchanged value should not fire spurious change
+    assert.equal(areaBlurs, 1);
+
+    const numProxy = doc.body.children[doc.body.children.indexOf(numInput) + 1];
+    assert.ok(numProxy);
+    assert.equal(numProxy.getAttribute('contenteditable'), 'plaintext-only');
+    assert.equal(numProxy.getAttribute('inputmode'), 'decimal');
+    assert.equal(doc.activeElement, numProxy);
+    assert.equal(isTypingPreviewProtectingBlur(numInput), true);
+    // 316 - (190 - 14) = 140px lift
+    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '140px');
+    assert.equal(doc.body.style.transform, 'translate3d(0, -140px, 0)');
+
+    // Typing syncs back to real input; Enter commits once and restores real input
+    let inputEvents = 0;
+    let changeEvents = 0;
+    let enterKeyEvents = 0;
+    numInput.addEventListener('input', () => { inputEvents++; });
+    numInput.addEventListener('change', () => { changeEvents++; });
+    numInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') enterKeyEvents++; });
+    numProxy.textContent = '3.50';
+    numProxy.dispatchEvent({ type: 'input' });
+    assert.equal(numInput.value, '3.50');
+    assert.equal(inputEvents, 1);
+    numProxy.dispatchEvent({ type: 'keydown', key: 'Enter' });
+    assert.equal(enterKeyEvents, 1);
+    assert.equal(changeEvents, 1);
+    assert.equal(numInput.style.display, '');
+    assert.equal(isTypingPreviewProtectingBlur(numInput), false);
+    assert.equal(numProxy.parentElement, null);
+
+    // 4. data-no-enter-submit="true" and maxLength + Escape cancellation do not submit or double-fire change
+    const form = makeEl('form');
+    let submitCount = 0;
+    form.requestSubmit = () => { submitCount++; };
+    const folderInput = makeEl('input');
+    folderInput.id = 'folder-name-input';
+    folderInput.maxLength = 6;
+    folderInput.value = 'ABC';
+    folderInput.form = form;
+    folderInput.setAttribute('data-no-enter-submit', 'true');
+    folderInput.getBoundingClientRect = () => ({ top: 280 - currentLift, bottom: 316 - currentLift, left: 20, right: 300, width: 280, height: 36 });
+    form.appendChild(folderInput);
+    doc.body.appendChild(form);
+
+    let folderChanges = 0;
+    folderInput.addEventListener('change', () => { folderChanges++; });
+    folderInput.focus();
+    const folderProxy = form.children[form.children.indexOf(folderInput) + 1];
+    folderProxy.textContent = 'ABCDEFGH';
+    folderProxy.dispatchEvent({ type: 'input' });
+    assert.equal(folderInput.value, 'ABCDEF');
+    folderProxy.dispatchEvent({ type: 'keydown', key: 'Enter' });
+    assert.equal(submitCount, 0);
+    assert.equal(folderChanges, 1);
+    assert.equal(folderInput.style.display, '');
+
+    // Escape restores without firing change
+    folderInput.focus();
+    const escProxy = form.children[form.children.indexOf(folderInput) + 1];
+    let escChanges = 0;
+    let escKeys = 0;
+    const onEscChange = () => { escChanges++; };
+    const onEscKey = (e) => { if (e.key === 'Escape') escKeys++; };
+    folderInput.addEventListener('change', onEscChange);
+    folderInput.addEventListener('keydown', onEscKey);
+    escProxy.textContent = 'XYZ';
+    escProxy.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    assert.equal(escKeys, 1);
+    assert.equal(escChanges, 0);
+    assert.equal(folderInput.style.display, '');
+    assert.equal(isTypingPreviewProtectingBlur(folderInput), false);
+
+    // Password input stays native with 56px Android accessory clearance
+    pwdInput.getBoundingClientRect = () => ({ top: 280 - currentLift, bottom: 316 - currentLift, left: 20, right: 300, width: 280, height: 36 });
+    doc.body.appendChild(pwdInput);
+    pwdInput.focus();
+    assert.equal(doc.activeElement, pwdInput);
+    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '182px'); // 316 - (190 - 56)
   } finally {
     cleanup();
   }
 });
 
-test('typingPreview transfiere foco de inputs numéricos (#gizmo-val-x) sobre el teclado y evita auto-enviar nuevo proyecto con Enter', async () => {
+test('resizes-visual y protección anti-submit de #new-project-name siguen activos sin barra flotante', () => {
   for (const page of ['../index.html', '../studio.html', '../settings.html']) {
     const html = readFileSync(new URL(page, import.meta.url), 'utf8');
     assert.ok(html.includes('interactive-widget=resizes-visual'), `${page} debe usar resizes-visual`);
@@ -418,73 +605,10 @@ test('typingPreview transfiere foco de inputs numéricos (#gizmo-val-x) sobre el
 
   const projectsJs = readFileSync(new URL('../pages/projects.js', import.meta.url), 'utf8');
   assert.ok(projectsJs.includes("ui.newName?.addEventListener('keydown'"));
-
-  const { initTypingPreview, isTypingPreviewProtectingBlur } = await import('../editor/ui/typingPreview.js');
-  const { doc, win, makeEl } = createTypingPreviewDomHarness({
-    innerW: 844,
-    innerH: 390,
-    vvH: 190,
-    vvTop: 0,
-  });
-
-  const cleanup = initTypingPreview(doc, win);
-  try {
-    // 1. Numeric input inside Gizmo XYZ panel hands off focus above the keyboard
-    const numInput = makeEl('input');
-    numInput.id = 'gizmo-val-x';
-    numInput.type = 'number';
-    numInput.value = '1.25';
-    doc.body.appendChild(numInput);
-
-    numInput.focus();
-
-    const previewRoot = doc.getElementById('m3d-typing-preview');
-    const editorEl = previewRoot.children[1];
-    assert.equal(previewRoot.hidden, false);
-    assert.equal(doc.activeElement, editorEl);
-    assert.equal(editorEl.inputMode, 'decimal');
-    assert.equal(isTypingPreviewProtectingBlur(numInput), true);
-    assert.equal(previewRoot.style.getPropertyValue('--m3d-tp-bottom'), '206px');
-
-    editorEl.value = '-2.5';
-    editorEl.dispatchEvent({ type: 'input' });
-    assert.equal(numInput.value, '-2.5');
-
-    // 2. New-project name input uses enterkeyhint="enter" and does not submit form on Enter
-    let submitCalled = 0;
-    const projectInput = makeEl('input');
-    projectInput.id = 'new-project-name';
-    projectInput.type = 'text';
-    projectInput.value = 'Mi nave';
-    projectInput.setAttribute('enterkeyhint', 'enter');
-    projectInput.setAttribute('data-no-enter-submit', 'true');
-    projectInput.dataset = { noEnterSubmit: 'true' };
-    projectInput.form = {
-      requestSubmit() {
-        submitCalled += 1;
-      },
-    };
-    doc.body.appendChild(projectInput);
-
-    projectInput.focus();
-    assert.equal(doc.activeElement, editorEl);
-    assert.equal(editorEl.enterKeyHint, 'enter');
-
-    editorEl.dispatchEvent({
-      type: 'keydown',
-      key: 'Enter',
-      preventDefault: () => {},
-    });
-    assert.equal(submitCalled, 0);
-    assert.equal(previewRoot.hidden, true);
-  } finally {
-    cleanup();
-  }
 });
 
-test('typingPreview en iframe hijo (#m3d-shell-frame) lee y escucha el visualViewport del host para subir encima del teclado', async () => {
+test('typingPreview en iframe hijo (#m3d-shell-frame) lee y escucha el visualViewport del host para subir el campo encima del teclado', async () => {
   const { initTypingPreview } = await import('../editor/ui/typingPreview.js');
-  // Simular iframe hijo cuyo propio visualViewport queda fijo en 390px mientras el host encoge a 190px
   const { doc, win, makeEl } = createTypingPreviewDomHarness({
     innerW: 844,
     innerH: 390,
@@ -542,29 +666,55 @@ test('typingPreview en iframe hijo (#m3d-shell-frame) lee y escucha el visualVie
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 844, height: 390, bottom: 390 }),
   };
 
+  let currentLift = 0;
+  Object.defineProperty(doc.body.style, 'transform', {
+    configurable: true,
+    get() {
+      return currentLift > 0 ? `translate3d(0, -${currentLift}px, 0)` : '';
+    },
+    set(val) {
+      const m = String(val || '').match(/-(\d+)px/);
+      currentLift = m ? Number(m[1]) : 0;
+    },
+  });
+
   const cleanup = initTypingPreview(doc, win);
   try {
     const xyzX = makeEl('input');
     xyzX.id = 'gizmo-val-x';
     xyzX.type = 'number';
     xyzX.value = '0.00';
+    xyzX.getBoundingClientRect = () => ({
+      top: 280 - currentLift,
+      bottom: 316 - currentLift,
+      left: 500,
+      right: 600,
+      width: 100,
+      height: 36,
+    });
     doc.body.appendChild(xyzX);
 
-    // Focus inicial antes de abrir teclado
+    // Focus inicial antes de abrir teclado: sin desplazamiento
     xyzX.focus();
-    const previewRoot = doc.getElementById('m3d-typing-preview');
-    assert.equal(previewRoot.hidden, false);
-    assert.equal(previewRoot.style.getPropertyValue('--m3d-tp-bottom'), '8px');
+    assert.equal(doc.getElementById('m3d-typing-preview'), null);
+    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '');
 
-    // El teclado se abre en la ventana host (topWin) -> hostVv.height baja a 190 mientras win.vv.height sigue en 390
+    // El teclado se abre en la ventana host -> hostVv.height baja a 190
+    // Proxy contenteditable en Android usa margen de 14px: 316 - (190 - 14) = 140px
     hostVv.height = 190;
     hostVv.dispatchEvent({ type: 'resize' });
-    assert.equal(previewRoot.style.getPropertyValue('--m3d-tp-bottom'), '206px');
+    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '140px');
 
-    // También si el navegador hace pan vertical (offsetTop > 0)
+    // Si el navegador hace pan vertical (offsetTop > 0), solo desplaza lo restante
     hostVv.offsetTop = 80;
     hostVv.dispatchEvent({ type: 'scroll' });
-    assert.equal(previewRoot.style.getPropertyValue('--m3d-tp-bottom'), '126px');
+    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '60px');
+
+    // Al cerrar el teclado vuelve a 0
+    hostVv.height = 390;
+    hostVv.offsetTop = 0;
+    hostVv.dispatchEvent({ type: 'resize' });
+    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '');
   } finally {
     cleanup();
   }
@@ -573,4 +723,5 @@ test('typingPreview en iframe hijo (#m3d-shell-frame) lee y escucha el visualVie
   assert.equal((hostVvListeners.get('scroll') || []).length, 0);
   assert.equal((hostWinListeners.get('resize') || []).length, 0);
 });
+
 

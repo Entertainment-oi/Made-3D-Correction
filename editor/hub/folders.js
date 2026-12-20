@@ -370,6 +370,27 @@ export function getFolderProjectIds(folderId, store = readHubStore()) {
   return out;
 }
 
+export function computeFolderStats(projects = []) {
+  const list = Array.isArray(projects) ? projects : [];
+  let projectCount = 0;
+  let totalBytes = 0;
+  let objectCount = 0;
+  let clipCount = 0;
+  for (const p of list) {
+    if (!p || typeof p !== 'object') continue;
+    projectCount++;
+    totalBytes += Math.max(0, Number(p.sizeBytes) || 0);
+    objectCount += Math.max(0, Number(p.objectCount) || 0);
+    clipCount += Math.max(0, Number(p.clipCount) || 0);
+  }
+  return {
+    projectCount,
+    totalBytes,
+    objectCount,
+    clipCount,
+  };
+}
+
 export function mergeDiscoveredDeviceFolders(discoveredFolders = [], storage = getDefaultStorage()) {
   if (!Array.isArray(discoveredFolders) || !discoveredFolders.length) {
     return { store: readHubStore(storage), createdFolders: [] };

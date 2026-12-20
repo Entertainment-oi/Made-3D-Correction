@@ -117,16 +117,16 @@ const TUTORIAL_STEPS_BY_SECTION = Object.freeze({
   projects: [
     {
       id: 'proj-new',
-      selectors: ['#btn-new-project', '#btn-empty-new'],
+      selectors: ['#hub-add-tile'],
       title: 'Crea tu primer proyecto 3D',
-      body: 'Toca Nuevo proyecto para empezar desde un cubo, esfera, plano, arcilla o una escena vacía.',
+      body: 'Toca el recuadro "+" y elige Nuevo proyecto para empezar desde un cubo, esfera, plano, arcilla o una escena vacía.',
       preferredSide: 'bottom',
     },
     {
       id: 'proj-import',
-      selectors: ['#btn-import-files', '#btn-empty-import'],
-      title: 'Importa modelos o respaldos',
-      body: 'Carga proyectos .made3d o importa modelos .glb, .gltf, .fbx, .drc, .obj y .zip directo a tu lista.',
+      selectors: ['#hub-add-tile'],
+      title: 'Importa modelos o crea carpetas',
+      body: 'Desde el mismo botón "+" puedes cargar archivos .made3d, .glb, .gltf, .fbx, .drc, .obj y .zip o crear carpetas para organizarlos.',
       preferredSide: 'bottom',
     },
     {

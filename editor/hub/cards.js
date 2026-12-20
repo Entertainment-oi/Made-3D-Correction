@@ -14,6 +14,7 @@ import {
 import { setNativeTransferProgressSuppressed } from '../ui/transferProgress.js';
 import {
   FOLDER_ICON_PATHS,
+  computeFolderStats,
   getFolderById,
   mergeDiscoveredDeviceFolders,
 } from './folders.js';
@@ -98,6 +99,28 @@ export function renderStats() {
   ui.stats.textContent = `${pLabel}${fLabel} · ${formatBytes(totalBytes)}`;
 }
 
+function createFolderStatItem(iconPaths, valueText, labelText, titleText = '') {
+  const item = document.createElement('span');
+  item.className = 'hub-folder-stat';
+  if (titleText) item.title = titleText;
+
+  const icon = document.createElement('span');
+  icon.className = 'hub-folder-stat-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.appendChild(createSvgIcon(iconPaths));
+
+  const value = document.createElement('strong');
+  value.className = 'hub-folder-stat-value';
+  value.textContent = valueText;
+
+  const label = document.createElement('span');
+  label.className = 'hub-folder-stat-label';
+  label.textContent = labelText;
+
+  item.append(icon, value, label);
+  return item;
+}
+
 function renderFolderBreadcrumb() {
   if (!ui.folderBar) return;
   const current = state.currentFolderId
@@ -105,6 +128,10 @@ function renderFolderBreadcrumb() {
     : null;
   if (!current) {
     ui.folderBar.hidden = true;
+    if (ui.folderStats) {
+      ui.folderStats.hidden = true;
+      ui.folderStats.innerHTML = '';
+    }
     return;
   }
   ui.folderBar.hidden = false;
@@ -117,6 +144,69 @@ function renderFolderBreadcrumb() {
   if (ui.folderCurrentCount) {
     ui.folderCurrentCount.textContent = '';
     ui.folderCurrentCount.hidden = true;
+  }
+  if (ui.folderStats) {
+    const inside = getProjectsInFolder(current.id);
+    const stats = computeFolderStats(inside);
+    let globalBytes = 0;
+    for (const p of state.projects) globalBytes += Math.max(0, Number(p?.sizeBytes) || 0);
+    const sharePct =
+      globalBytes > 0 && stats.totalBytes > 0
+        ? Math.min(100, Math.round((stats.totalBytes / globalBytes) * 100))
+        : 0;
+    const sizeTitle =
+      sharePct > 0
+        ? `${stats.totalBytes.toLocaleString('es')} B · ${sharePct}% del total`
+        : `${stats.totalBytes.toLocaleString('es')} B`;
+
+    ui.folderStats.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    frag.appendChild(
+      createFolderStatItem(
+        [
+          { tag: 'path', attrs: { d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z' } },
+        ],
+        String(stats.projectCount),
+        stats.projectCount === 1 ? 'Proyecto' : 'Proyectos'
+      )
+    );
+    frag.appendChild(
+      createFolderStatItem(
+        [
+          { tag: 'path', attrs: { d: 'M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z' } },
+          { tag: 'polyline', attrs: { points: '3.27 6.96 12 12.01 20.73 6.96' } },
+          { tag: 'line', attrs: { x1: '12', y1: '22.08', x2: '12', y2: '12' } },
+        ],
+        String(stats.objectCount),
+        stats.objectCount === 1 ? 'Objeto' : 'Objetos'
+      )
+    );
+    frag.appendChild(
+      createFolderStatItem(
+        [
+          { tag: 'rect', attrs: { x: '2', y: '2', width: '20', height: '20', rx: '2.18', ry: '2.18' } },
+          { tag: 'line', attrs: { x1: '7', y1: '2', x2: '7', y2: '22' } },
+          { tag: 'line', attrs: { x1: '17', y1: '2', x2: '17', y2: '22' } },
+          { tag: 'line', attrs: { x1: '2', y1: '12', x2: '22', y2: '12' } },
+        ],
+        String(stats.clipCount),
+        stats.clipCount === 1 ? 'Animación' : 'Animaciones'
+      )
+    );
+    frag.appendChild(
+      createFolderStatItem(
+        [
+          { tag: 'ellipse', attrs: { cx: '12', cy: '5', rx: '9', ry: '3' } },
+          { tag: 'path', attrs: { d: 'M21 12c0 1.66-4 3-9 3s-9-1.34-9-3' } },
+          { tag: 'path', attrs: { d: 'M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5' } },
+        ],
+        formatBytes(stats.totalBytes),
+        'Peso',
+        sizeTitle
+      )
+    );
+    ui.folderStats.appendChild(frag);
+    ui.folderStats.hidden = false;
   }
 }
 
@@ -604,21 +694,10 @@ export function renderProjects() {
   }
   ui.grid.appendChild(frag);
 
-  if (items.length === 0) {
+  if (isFiltering && items.length === 0) {
     ui.empty.hidden = false;
-    if (isFiltering) {
-      ui.emptyTitle.textContent = 'Sin coincidencias';
-      ui.emptyDesc.textContent = `No se encontró ningún proyecto ni carpeta con "${state.searchQuery.trim()}".`;
-    } else if (state.currentFolderId) {
-      const f = getFolderById(state.currentFolderId, state.hubStore);
-      ui.emptyTitle.textContent = `La carpeta "${f?.name || ''}" está vacía`;
-      ui.emptyDesc.textContent =
-        'Crea un proyecto nuevo, importa archivos o activa el modo mover (6 puntos) para arrastrar proyectos aquí.';
-    } else {
-      ui.emptyTitle.textContent = 'No hay proyectos guardados';
-      ui.emptyDesc.textContent =
-        'Pulsa el recuadro "+" para crear un proyecto, agregar una carpeta o importar un modelo (.glb, .gltf, .prisma, .drc, .obj, .zip, .made3d).';
-    }
+    ui.emptyTitle.textContent = 'Sin coincidencias';
+    ui.emptyDesc.textContent = `No se encontró ningún proyecto ni carpeta con "${state.searchQuery.trim()}".`;
   } else {
     ui.empty.hidden = true;
   }

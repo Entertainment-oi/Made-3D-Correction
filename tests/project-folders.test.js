@@ -14,6 +14,7 @@ import {
   setScopeItemOrder,
   removeFolderRecord,
   getFolderProjectIds,
+  computeFolderStats,
   mergeDiscoveredDeviceFolders,
   applyCustomItemOrder,
   reorderKeys,
@@ -290,6 +291,7 @@ test('index.html and pages/projects.css expose all required Gestor de Proyectos 
     'btn-refresh-projects',
     'btn-toggle-organize',
     'hub-folder-bar',
+    'hub-folder-stats',
     'btn-folder-back',
     'hub-organize-banner',
     'modal-folder',
@@ -307,6 +309,8 @@ test('index.html and pages/projects.css expose all required Gestor de Proyectos 
   for (const selector of [
     '.hub-add-tile',
     '.hub-add-submenu',
+    '.hub-folder-stats',
+    '.hub-folder-stat',
     '.card-drag-handle',
     '.projects-grid.is-organizing .project-actions',
     '.projects-grid.is-organizing .card-drag-handle',
@@ -317,4 +321,26 @@ test('index.html and pages/projects.css expose all required Gestor de Proyectos 
   ]) {
     assert.ok(css.includes(selector), `Missing ${selector} in pages/projects.css`);
   }
+});
+
+test('computeFolderStats sums project count, sizeBytes, objectCount, and clipCount safely', () => {
+  assert.deepEqual(computeFolderStats([]), {
+    projectCount: 0,
+    totalBytes: 0,
+    objectCount: 0,
+    clipCount: 0,
+  });
+
+  const stats = computeFolderStats([
+    { sizeBytes: 1024, objectCount: 5, clipCount: 2 },
+    { sizeBytes: 2048, objectCount: 3, clipCount: 0 },
+    { sizeBytes: -50, objectCount: NaN, clipCount: 1 },
+    null,
+  ]);
+  assert.deepEqual(stats, {
+    projectCount: 3,
+    totalBytes: 3072,
+    objectCount: 8,
+    clipCount: 3,
+  });
 });

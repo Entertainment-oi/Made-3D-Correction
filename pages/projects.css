@@ -789,15 +789,6 @@ html[data-hub-gradient='on'] .project-card:hover {
   font-size: 13px;
 }
 
-.hub-empty-actions {
-  margin-top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
 /* Drop Overlay */
 .drop-overlay {
   position: fixed;
@@ -2395,15 +2386,21 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
 /* Barra de carpeta abierta (breadcrumb + acciones) */
 .hub-folder-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 8px;
   padding: 9px 12px;
   border-radius: var(--radius-md);
   background: var(--panel);
   border: 1px solid var(--border-strong);
   backdrop-filter: blur(12px);
+}
+
+.hub-folder-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .hub-folder-back-btn {
@@ -2467,6 +2464,52 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.hub-folder-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.hub-folder-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.hub-folder-stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--accent-ink);
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
+.hub-folder-stat-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.hub-folder-stat-value {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.hub-folder-stat-label {
+  color: var(--text-dim);
+  font-weight: 500;
 }
 
 /* Banner modo mover */
@@ -3197,7 +3240,15 @@ html.is-hub-dragging * {
   }
   html:not(.is-mobile-landscape-90) .hub-folder-bar {
     padding: 8px 10px;
+    gap: 7px;
+  }
+  html:not(.is-mobile-landscape-90) .hub-folder-bar-top {
     gap: 8px;
+  }
+  html:not(.is-mobile-landscape-90) .hub-folder-stats {
+    gap: 5px 11px;
+    padding-top: 7px;
+    font-size: 10.5px;
   }
   html:not(.is-mobile-landscape-90) .hub-folder-bar-actions .card-icon-btn {
     flex: 0 0 auto;
