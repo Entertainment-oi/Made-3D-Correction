@@ -1,7 +1,7 @@
 import { SCULPT_SYMMETRIES, SCULPT_FALLOFFS } from '../../src/modules/sculpt.js';
 import { snapshotMeshModelingState } from '../../src/modules/modeling.js';
 import { dom, setStatus, bindDoubleTap } from '../dom.js';
-import { viewport, sceneStore, cameraView, sculpt, edit, rig, paint, shaderEditor, uvEditor } from '../store.js';
+import { viewport, sceneStore, cameraView, sculpt, edit, rig, paint, shaderEditor, compositorEditor, uvEditor } from '../store.js';
 import { history } from '../history.js';
 import { focusOnObject, selectObject, setGizmoMode, setEditPivotMode, syncGizmoSpaceUI } from '../viewport.js';
 import { exitCameraView } from '../cameraView.js';
@@ -57,6 +57,7 @@ import {
   undoShaderGraph,
   redoShaderGraph,
 } from '../shaderController.js';
+import { undoCompositorGraph, redoCompositorGraph } from '../compositorController.js';
 import { cancelIkSetupMode, isIkSetupActive } from '../rig/ikSetup.js';
 import { updateStudioPreferences } from './studioPreferences.js';
 import { readCamera2dPreferences, isCamera2dShortcutMatch } from './camera2dPreferences.js';
@@ -488,7 +489,7 @@ export function bindShortcutsAndModes() {
         exitUvEditor({ commit: false });
         return;
       }
-      if (!sculpt.active && !rig.active && !paint.active && shaderEditor.active) {
+      if (!sculpt.active && !rig.active && !paint.active && (shaderEditor.active || compositorEditor.active)) {
         e.preventDefault();
         syncAppModeUI('pose');
         return;
@@ -554,6 +555,9 @@ export function bindShortcutsAndModes() {
       if (shaderEditor.active) {
         if (e.shiftKey) redoShaderGraph();
         else undoShaderGraph();
+      } else if (compositorEditor.active) {
+        if (e.shiftKey) redoCompositorGraph();
+        else undoCompositorGraph();
       } else {
         if (e.shiftKey) history.redo();
         else history.undo();
@@ -563,6 +567,7 @@ export function bindShortcutsAndModes() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       if (shaderEditor.active) redoShaderGraph();
+      else if (compositorEditor.active) redoCompositorGraph();
       else history.redo();
       return;
     }
@@ -570,6 +575,16 @@ export function bindShortcutsAndModes() {
     if (shaderEditor.active) {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         const delBtn = dom.btnShaderDelNode;
+        if (delBtn && !delBtn.disabled) {
+          e.preventDefault();
+          delBtn.click();
+        }
+      }
+      return;
+    }
+    if (compositorEditor.active) {
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        const delBtn = dom.btnCompDelNode;
         if (delBtn && !delBtn.disabled) {
           e.preventDefault();
           delBtn.click();

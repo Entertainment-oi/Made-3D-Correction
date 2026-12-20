@@ -22,6 +22,7 @@ import {
   rig,
   paint,
   shaderEditor,
+  compositorEditor,
   snapshotLocal,
 } from '../store.js';
 import { history } from '../history.js';
@@ -132,6 +133,7 @@ export function syncGizmoXyzPanel() {
     sculpt.active ||
     paint.active ||
     shaderEditor.active ||
+    compositorEditor.active ||
     isIkSetupActive() ||
     rigBlocking
   ) {

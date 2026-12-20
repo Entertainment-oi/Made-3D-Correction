@@ -5,7 +5,7 @@ import {
   clientToViewportPoint,
 } from '../../made3d.module.js';
 import { dom } from '../dom.js';
-import { viewport, animState, sculpt, edit, paint, rig, shaderEditor, uvEditor } from '../store.js';
+import { viewport, animState, sculpt, edit, paint, rig, shaderEditor, compositorEditor, uvEditor } from '../store.js';
 import { resizeRenderer, scheduleSettledResize } from '../viewport.js';
 import { drawTimelineCanvas } from '../animationController.js';
 import { renderObjectListIfDirty } from './outliner.js';
@@ -67,8 +67,10 @@ export function isDockBlockingSubmode() {
       paint.active ||
       rig.active ||
       shaderEditor.active ||
+      compositorEditor.active ||
       uvEditor.active ||
-      viewport.appMode === 'shaders'
+      viewport.appMode === 'shaders' ||
+      viewport.appMode === 'compositor'
   );
 }
 
@@ -81,7 +83,7 @@ export function isRightDockOverlayMode() {
 }
 
 export function getEffectiveRightDockOpen() {
-  if (shaderEditor.active || uvEditor.active || viewport.appMode === 'shaders') {
+  if (shaderEditor.active || compositorEditor.active || uvEditor.active || viewport.appMode === 'shaders' || viewport.appMode === 'compositor') {
     return false;
   }
   if (isDockBlockingSubmode()) {
@@ -244,7 +246,7 @@ export function syncRightDockState({ resize = false } = {}) {
   dom.btnNavObject?.setAttribute('aria-expanded', String(activeObject));
 
   if (dom.btnRightDockEdge) {
-    const showEdge = !open && !shaderEditor.active && !uvEditor.active && viewport.appMode !== 'shaders';
+    const showEdge = !open && !shaderEditor.active && !compositorEditor.active && !uvEditor.active && viewport.appMode !== 'shaders' && viewport.appMode !== 'compositor';
     dom.btnRightDockEdge.hidden = !showEdge;
     dom.btnRightDockEdge.setAttribute('aria-expanded', String(open));
   }
@@ -286,7 +288,7 @@ export function setRightDockView(nextView) {
 }
 
 export function openRightDock({ view = null, focusSection = null } = {}) {
-  if (shaderEditor.active || uvEditor.active || viewport.appMode === 'shaders') return;
+  if (shaderEditor.active || compositorEditor.active || uvEditor.active || viewport.appMode === 'shaders' || viewport.appMode === 'compositor') return;
   if (isDockBlockingSubmode()) {
     dockState.submodeOpen = true;
   } else {

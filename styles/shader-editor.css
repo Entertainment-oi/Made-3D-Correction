@@ -2,7 +2,8 @@
    EDITOR VISUAL DE SHADERS POR NODOS (PANTALLA DIVIDIDA)
    ============================================================ */
 
-.workspace.is-shader-mode {
+.workspace.is-shader-mode,
+.workspace.is-comp-mode {
   display: flex;
   flex-direction: row;
   align-items: stretch;
@@ -10,11 +11,13 @@
   min-height: 0;
 }
 
-.workspace.is-shader-mode.is-shader-swapped {
+.workspace.is-shader-mode.is-shader-swapped,
+.workspace.is-comp-mode.is-comp-swapped {
   flex-direction: row-reverse;
 }
 
-.workspace.is-shader-mode .viewport-wrap {
+.workspace.is-shader-mode .viewport-wrap,
+.workspace.is-comp-mode .viewport-wrap {
   flex: 0 0 var(--shader-preview-basis, 38%);
   width: auto;
   height: auto;
@@ -24,17 +27,21 @@
   transition: flex-basis 180ms var(--ease-out), opacity 150ms ease;
 }
 
-.workspace.is-shader-mode.is-shader-swapped .viewport-wrap {
+.workspace.is-shader-mode.is-shader-swapped .viewport-wrap,
+.workspace.is-comp-mode.is-comp-swapped .viewport-wrap {
   border-right: none;
   border-left: 1px solid var(--border-strong);
 }
 
 .workspace.is-shader-mode.is-resizing .viewport-wrap,
-.workspace.is-shader-mode.is-resizing .shader-editor-panel {
+.workspace.is-shader-mode.is-resizing .shader-editor-panel,
+.workspace.is-comp-mode.is-resizing .viewport-wrap,
+.workspace.is-comp-mode.is-resizing .shader-editor-panel {
   transition: none !important;
 }
 
-.workspace.is-shader-mode.is-shader-preview-collapsed .viewport-wrap {
+.workspace.is-shader-mode.is-shader-preview-collapsed .viewport-wrap,
+.workspace.is-comp-mode.is-comp-preview-collapsed .viewport-wrap {
   flex: 0 0 0%;
   width: 0;
   min-width: 0;
@@ -46,7 +53,8 @@
   pointer-events: none;
 }
 
-.workspace.is-shader-mode.is-shader-panel-collapsed .viewport-wrap {
+.workspace.is-shader-mode.is-shader-panel-collapsed .viewport-wrap,
+.workspace.is-comp-mode.is-comp-panel-collapsed .viewport-wrap {
   flex: 1 1 100%;
   width: auto;
   height: auto;
@@ -56,7 +64,8 @@
   border-top: none;
 }
 
-.workspace.is-shader-mode.is-shader-panel-collapsed .shader-editor-panel {
+.workspace.is-shader-mode.is-shader-panel-collapsed .shader-editor-panel,
+.workspace.is-comp-mode.is-comp-panel-collapsed .shader-editor-panel {
   flex: 0 0 0%;
   width: 0;
   height: 0;
@@ -151,15 +160,18 @@
 
 /* En móviles verticales (cuando NO está rotado a 90°), escena arriba y nodos abajo */
 @media (max-width: 900px) and (orientation: portrait) {
-  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode {
+  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode,
+  html:not(.is-mobile-landscape-90) .workspace.is-comp-mode {
     flex-direction: column;
   }
 
-  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode.is-shader-swapped {
+  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode.is-shader-swapped,
+  html:not(.is-mobile-landscape-90) .workspace.is-comp-mode.is-comp-swapped {
     flex-direction: column-reverse;
   }
 
-  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode .viewport-wrap {
+  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode .viewport-wrap,
+  html:not(.is-mobile-landscape-90) .workspace.is-comp-mode .viewport-wrap {
     flex: 0 0 var(--shader-preview-basis, 33%);
     width: 100%;
     height: auto;
@@ -168,19 +180,22 @@
     border-bottom: 1px solid var(--border-strong);
   }
 
-  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode.is-shader-swapped .viewport-wrap {
+  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode.is-shader-swapped .viewport-wrap,
+  html:not(.is-mobile-landscape-90) .workspace.is-comp-mode.is-comp-swapped .viewport-wrap {
     border-bottom: none;
     border-top: 1px solid var(--border-strong);
   }
 
-  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode.is-shader-preview-collapsed .viewport-wrap {
+  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode.is-shader-preview-collapsed .viewport-wrap,
+  html:not(.is-mobile-landscape-90) .workspace.is-comp-mode.is-comp-preview-collapsed .viewport-wrap {
     flex: 0 0 0%;
     height: 0;
     border-bottom: none;
     border-top: none;
   }
 
-  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode.is-shader-panel-collapsed .viewport-wrap {
+  html:not(.is-mobile-landscape-90) .workspace.is-shader-mode.is-shader-panel-collapsed .viewport-wrap,
+  html:not(.is-mobile-landscape-90) .workspace.is-comp-mode.is-comp-panel-collapsed .viewport-wrap {
     flex: 1 1 100%;
     height: auto;
     border-bottom: none;
@@ -201,32 +216,38 @@
 }
 
 /* Mantener lado izquierdo/derecho limpio en móvil 90° */
-html.is-mobile-landscape-90 .workspace.is-shader-mode {
+html.is-mobile-landscape-90 .workspace.is-shader-mode,
+html.is-mobile-landscape-90 .workspace.is-comp-mode {
   flex-direction: row;
 }
 
-html.is-mobile-landscape-90 .workspace.is-shader-mode.is-shader-swapped {
+html.is-mobile-landscape-90 .workspace.is-shader-mode.is-shader-swapped,
+html.is-mobile-landscape-90 .workspace.is-comp-mode.is-comp-swapped {
   flex-direction: row-reverse;
 }
 
-html.is-mobile-landscape-90 .workspace.is-shader-mode .viewport-wrap {
+html.is-mobile-landscape-90 .workspace.is-shader-mode .viewport-wrap,
+html.is-mobile-landscape-90 .workspace.is-comp-mode .viewport-wrap {
   flex: 0 0 var(--shader-preview-basis, 34%);
   border-right: 1px solid var(--border-strong);
   border-bottom: none;
 }
 
-html.is-mobile-landscape-90 .workspace.is-shader-mode.is-shader-swapped .viewport-wrap {
+html.is-mobile-landscape-90 .workspace.is-shader-mode.is-shader-swapped .viewport-wrap,
+html.is-mobile-landscape-90 .workspace.is-comp-mode.is-comp-swapped .viewport-wrap {
   border-right: none;
   border-left: 1px solid var(--border-strong);
 }
 
-html.is-mobile-landscape-90 .workspace.is-shader-mode.is-shader-preview-collapsed .viewport-wrap {
+html.is-mobile-landscape-90 .workspace.is-shader-mode.is-shader-preview-collapsed .viewport-wrap,
+html.is-mobile-landscape-90 .workspace.is-comp-mode.is-comp-preview-collapsed .viewport-wrap {
   flex: 0 0 0%;
   border-right: none;
   border-left: none;
 }
 
-html.is-mobile-landscape-90 .workspace.is-shader-mode.is-shader-panel-collapsed .viewport-wrap {
+html.is-mobile-landscape-90 .workspace.is-shader-mode.is-shader-panel-collapsed .viewport-wrap,
+html.is-mobile-landscape-90 .workspace.is-comp-mode.is-comp-panel-collapsed .viewport-wrap {
   flex: 1 1 100%;
   border-right: none;
   border-left: none;
@@ -1639,6 +1660,15 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 .workspace.is-shader-mode .bottom-dock,
 .workspace.is-shader-mode .undo-redo-bar,
 .workspace.is-shader-mode .gizmo-xyz-panel,
-.workspace.is-shader-mode .gizmo-readout {
+.workspace.is-shader-mode .gizmo-readout,
+.workspace.is-comp-mode .bottom-dock,
+.workspace.is-comp-mode .undo-redo-bar,
+.workspace.is-comp-mode .gizmo-xyz-panel,
+.workspace.is-comp-mode .gizmo-readout {
   display: none !important;
+}
+
+.shader-active-label.is-static {
+  cursor: default;
+  pointer-events: none;
 }

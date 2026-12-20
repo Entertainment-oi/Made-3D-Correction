@@ -1,7 +1,7 @@
 import { initTypingPreview } from './typingPreview.js';
 
 export const ALLOWED_ZOOM_SELECTOR =
-  '#viewport, #gl-canvas, #uv-stage-wrap, #shader-node-stage';
+  '#viewport, #gl-canvas, #uv-stage-wrap, #shader-node-stage, #compositor-node-stage';
 
 const ZOOM_GUARD_CLEANUP_KEY = '__made3dZoomGuardCleanup';
 
@@ -142,8 +142,10 @@ const INTERACTIVE_TOUCH_IDS = new Set([
   'gl-canvas',
   'uv-stage-wrap',
   'shader-node-stage',
+  'compositor-node-stage',
   'uv-split-resizer',
   'shader-split-resizer',
+  'comp-split-resizer',
 ]);
 const INTERACTIVE_TOUCH_CLASSES = [
   'm3d-scrollbar-rail',

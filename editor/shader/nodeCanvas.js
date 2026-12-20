@@ -89,6 +89,12 @@ export class ShaderNodeCanvas {
       onSelectionChange = null,
       onViewChange = null,
       onStatus = null,
+      nodeDefs = SHADER_NODE_DEFS,
+      socketTypes = SOCKET_TYPES,
+      areCompatible = areSocketsCompatible,
+      createNodeInstance = createShaderNodeInstance,
+      cloneGraph = cloneShaderGraph,
+      nonDeletableLabel = 'El nodo Salida de Material no se puede eliminar.',
     } = {}
   ) {
     this.stageEl = stageEl;
@@ -97,6 +103,12 @@ export class ShaderNodeCanvas {
     this.onSelectionChange = onSelectionChange;
     this.onViewChange = onViewChange;
     this.onStatus = onStatus;
+    this._nodeDefs = nodeDefs || SHADER_NODE_DEFS;
+    this._socketTypes = socketTypes || SOCKET_TYPES;
+    this._areCompatible = areCompatible || areSocketsCompatible;
+    this._createNodeInstance = createNodeInstance || createShaderNodeInstance;
+    this._cloneGraph = cloneGraph || cloneShaderGraph;
+    this._nonDeletableLabel = nonDeletableLabel;
 
     this.graph = { version: 1, nodes: [], links: [] };
     this.panX = 32;
@@ -264,7 +276,7 @@ export class ShaderNodeCanvas {
 
   setGraph(graph, { fit = false, preserveSelection = false } = {}) {
     this._resetPointerTracking();
-    this.graph = cloneShaderGraph(graph);
+    this.graph = this._cloneGraph(graph);
     if (preserveSelection && this.selectedNodeId) {
       const stillExists = this.graph.nodes.some((n) => n.id === this.selectedNodeId);
       if (!stillExists) this.selectedNodeId = null;
@@ -352,18 +364,18 @@ export class ShaderNodeCanvas {
   }
 
   addNode(type) {
-    const def = SHADER_NODE_DEFS[type];
+    const def = this._nodeDefs[type];
     if (!def) return null;
     if (def.singleton && this.graph.nodes.some((n) => n.type === type)) {
       this.onStatus?.(`Solo puede haber un nodo "${def.title}".`);
       return null;
     }
-    const beforeGraph = cloneShaderGraph(this.graph);
+    const beforeGraph = this._cloneGraph(this.graph);
     const w = this.stageEl.clientWidth || 420;
     const h = this.stageEl.clientHeight || 320;
     const centerWorld = this._stageToWorld({ x: w * 0.5, y: h * 0.45 });
     const jitter = (this.graph.nodes.length % 5) * 22;
-    const node = createShaderNodeInstance(type, {
+    const node = this._createNodeInstance(type, {
       x: Math.round(centerWorld.x - 105 + jitter),
       y: Math.round(centerWorld.y - 70 + jitter),
     });
@@ -388,12 +400,12 @@ export class ShaderNodeCanvas {
   removeNode(nodeId) {
     const node = this.graph.nodes.find((n) => n.id === nodeId);
     if (!node) return false;
-    const def = SHADER_NODE_DEFS[node.type];
+    const def = this._nodeDefs[node.type];
     if (def?.deletable === false) {
-      this.onStatus?.('El nodo Salida de Material no se puede eliminar.');
+      this.onStatus?.(this._nonDeletableLabel);
       return false;
     }
-    const beforeGraph = cloneShaderGraph(this.graph);
+    const beforeGraph = this._cloneGraph(this.graph);
     this.graph.nodes = this.graph.nodes.filter((n) => n.id !== nodeId);
     this.graph.links = this.graph.links.filter((l) => l.fromNode !== nodeId && l.toNode !== nodeId);
     if (this.selectedNodeId === nodeId) this.selectedNodeId = null;
@@ -406,7 +418,7 @@ export class ShaderNodeCanvas {
 
   removeLink(linkId) {
     const before = this.graph.links.length;
-    const beforeGraph = cloneShaderGraph(this.graph);
+    const beforeGraph = this._cloneGraph(this.graph);
     this.graph.links = this.graph.links.filter((l) => l.id !== linkId);
     if (this.selectedLinkId === linkId) this.selectedLinkId = null;
     if (this.graph.links.length !== before) {
@@ -420,16 +432,16 @@ export class ShaderNodeCanvas {
     if (!fromNodeId || !toNodeId || fromNodeId === toNodeId) return false;
     const srcNode = this.graph.nodes.find((n) => n.id === fromNodeId);
     const dstNode = this.graph.nodes.find((n) => n.id === toNodeId);
-    const srcDef = srcNode ? SHADER_NODE_DEFS[srcNode.type] : null;
-    const dstDef = dstNode ? SHADER_NODE_DEFS[dstNode.type] : null;
+    const srcDef = srcNode ? this._nodeDefs[srcNode.type] : null;
+    const dstDef = dstNode ? this._nodeDefs[dstNode.type] : null;
     const srcSock = srcDef?.outputs.find((o) => o.id === fromSocketId);
     const dstSock = dstDef?.inputs.find((i) => i.id === toSocketId);
     if (!srcSock || !dstSock) return false;
-    if (!areSocketsCompatible(srcSock.type, dstSock.type)) {
+    if (!this._areCompatible(srcSock.type, dstSock.type)) {
       this.onStatus?.(`No se puede conectar "${srcSock.type}" con "${dstSock.type}".`);
       return false;
     }
-    const beforeGraph = cloneShaderGraph(this.graph);
+    const beforeGraph = this._cloneGraph(this.graph);
     // Single incoming link per input socket (Blender behavior)
     this.graph.links = this.graph.links.filter(
       (l) => !(l.toNode === toNodeId && l.toSocket === toSocketId)
@@ -471,7 +483,7 @@ export class ShaderNodeCanvas {
         el.classList.add('is-pending');
       } else if (dir !== info.dir && nId !== info.nodeId) {
         const sType = el.dataset.socketType;
-        if (areSocketsCompatible(info.socketType, sType)) {
+        if (this._areCompatible(info.socketType, sType)) {
           el.classList.add('is-compatible');
         }
       }
@@ -488,7 +500,7 @@ export class ShaderNodeCanvas {
     const selNode = this.selectedNodeId
       ? this.graph.nodes.find((n) => n.id === this.selectedNodeId) || null
       : null;
-    const def = selNode ? SHADER_NODE_DEFS[selNode.type] : null;
+    const def = selNode ? this._nodeDefs[selNode.type] : null;
     this.onSelectionChange?.({
       node: selNode,
       deletableNode: Boolean(selNode && def?.deletable !== false),
@@ -505,7 +517,7 @@ export class ShaderNodeCanvas {
     return {
       capture: () => {
         if (!pendingBefore) {
-          pendingBefore = cloneShaderGraph(this.graph);
+          pendingBefore = this._cloneGraph(this.graph);
         }
       },
       commit: (structural = false) => {
@@ -537,7 +549,7 @@ export class ShaderNodeCanvas {
     );
 
     for (const node of this.graph.nodes) {
-      const def = SHADER_NODE_DEFS[node.type];
+      const def = this._nodeDefs[node.type];
       if (!def) continue;
       if (!Number.isFinite(node.x)) node.x = 120;
       if (!Number.isFinite(node.y)) node.y = 80;
@@ -673,8 +685,8 @@ export class ShaderNodeCanvas {
     dot.dataset.socketDir = dir;
     dot.dataset.socketId = sockDef.id;
     dot.dataset.socketType = sockDef.type;
-    dot.title = `${sockDef.name} (${SOCKET_TYPES[sockDef.type]?.label || sockDef.type})`;
-    dot.style.setProperty('--sock-col', SOCKET_TYPES[sockDef.type]?.color || '#94a3b8');
+    dot.title = `${sockDef.name} (${this._socketTypes[sockDef.type]?.label || sockDef.type})`;
+    dot.style.setProperty('--sock-col', this._socketTypes[sockDef.type]?.color || '#94a3b8');
 
     dot.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -705,7 +717,7 @@ export class ShaderNodeCanvas {
         sel.appendChild(opt);
       }
       sel.addEventListener('change', () => {
-        const beforeGraph = cloneShaderGraph(this.graph);
+        const beforeGraph = this._cloneGraph(this.graph);
         node.params[p.id] = sel.value;
         this._emitChange(true, { commitHistory: true, beforeGraph, label: `Cambiar ${p.name}` });
       });
@@ -965,7 +977,7 @@ export class ShaderNodeCanvas {
           this.onStatus?.('Máximo 6 colores por Rampa.');
           return;
         }
-        const beforeGraph = cloneShaderGraph(this.graph);
+        const beforeGraph = this._cloneGraph(this.graph);
         stops.push({ pos: 0.5, color: '#ffffff' });
         activeIdx = stops.length - 1;
         node._activeStopIdx = activeIdx;
@@ -982,7 +994,7 @@ export class ShaderNodeCanvas {
         delBtn.textContent = '−';
         delBtn.title = 'Quitar color activo';
         delBtn.addEventListener('click', () => {
-          const beforeGraph = cloneShaderGraph(this.graph);
+          const beforeGraph = this._cloneGraph(this.graph);
           stops.splice(activeIdx, 1);
           activeIdx = clamp(activeIdx, 0, stops.length - 1);
           node._activeStopIdx = activeIdx;
@@ -1075,9 +1087,9 @@ export class ShaderNodeCanvas {
       const p2 = this._getSocketWorldCenter(link.toNode, 'in', link.toSocket);
       if (!p1 || !p2) continue;
       const srcNode = this.graph.nodes.find((n) => n.id === link.fromNode);
-      const srcDef = srcNode ? SHADER_NODE_DEFS[srcNode.type] : null;
+      const srcDef = srcNode ? this._nodeDefs[srcNode.type] : null;
       const srcSock = srcDef?.outputs.find((o) => o.id === link.fromSocket);
-      const stroke = SOCKET_TYPES[srcSock?.type]?.color || '#94a3b8';
+      const stroke = this._socketTypes[srcSock?.type]?.color || '#94a3b8';
       const d = makeWirePath(p1.x, p1.y, p2.x, p2.y);
 
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -1138,7 +1150,7 @@ export class ShaderNodeCanvas {
       startY: startPt.y,
       origX: finiteOr(node.x, 120),
       origY: finiteOr(node.y, 80),
-      beforeGraph: cloneShaderGraph(this.graph),
+      beforeGraph: this._cloneGraph(this.graph),
       moved: false,
     };
     try { this.stageEl.setPointerCapture(e.pointerId); } catch (_) {}
@@ -1376,7 +1388,7 @@ export class ShaderNodeCanvas {
           st.dragged = true;
         }
         st.curWorld = this._stageToWorld(pt);
-        const color = SOCKET_TYPES[st.socketType]?.color || '#f59e0b';
+        const color = this._socketTypes[st.socketType]?.color || '#f59e0b';
         this._renderWires(
           st.dir === 'out'
             ? { x1: st.anchor.x, y1: st.anchor.y, x2: st.curWorld.x, y2: st.curWorld.y, color }

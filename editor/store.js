@@ -161,6 +161,14 @@ export const shaderEditor = {
   pendingSocket: null,
 };
 
+export const compositorEditor = {
+  active: false,
+  previewCollapsed: false,
+  panelCollapsed: false,
+  swapSides: false,
+  splitRatio: 0.42,
+};
+
 export const uvEditor = {
   active: false,
   mode: 'island', // 'island' | 'triangle'

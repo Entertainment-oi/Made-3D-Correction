@@ -1,8 +1,9 @@
 import { cloneShaderGraph } from '../../src/modules/stylized.js';
 
 export class ShaderGraphHistory {
-  constructor({ maxDepth = 60 } = {}) {
+  constructor({ maxDepth = 60, cloneFn = cloneShaderGraph } = {}) {
     this.maxDepth = Math.max(5, Number(maxDepth) || 60);
+    this._clone = typeof cloneFn === 'function' ? cloneFn : cloneShaderGraph;
     this._stacks = new Map();
   }
 
@@ -18,7 +19,7 @@ export class ShaderGraphHistory {
   push(shaderId, beforeGraph, label = '') {
     if (!shaderId || !beforeGraph) return false;
     const st = this._ensure(shaderId);
-    const snapGraph = cloneShaderGraph(beforeGraph);
+    const snapGraph = this._clone(beforeGraph);
     const sig = JSON.stringify(snapGraph);
     const prevTop = st.past[st.past.length - 1];
     if (prevTop && prevTop.sig === sig) {
@@ -47,7 +48,7 @@ export class ShaderGraphHistory {
     const st = this._stacks.get(shaderId);
     if (!st || !st.past.length) return null;
     const entry = st.past.pop();
-    const currSnap = cloneShaderGraph(currentGraph);
+    const currSnap = this._clone(currentGraph);
     st.future.push({
       graph: currSnap,
       label: entry.label,
@@ -56,7 +57,7 @@ export class ShaderGraphHistory {
     if (st.future.length > this.maxDepth) {
       st.future.shift();
     }
-    return { graph: cloneShaderGraph(entry.graph), label: entry.label };
+    return { graph: this._clone(entry.graph), label: entry.label };
   }
 
   redo(shaderId, currentGraph) {
@@ -64,7 +65,7 @@ export class ShaderGraphHistory {
     const st = this._stacks.get(shaderId);
     if (!st || !st.future.length) return null;
     const entry = st.future.pop();
-    const currSnap = cloneShaderGraph(currentGraph);
+    const currSnap = this._clone(currentGraph);
     st.past.push({
       graph: currSnap,
       label: entry.label,
@@ -73,7 +74,7 @@ export class ShaderGraphHistory {
     if (st.past.length > this.maxDepth) {
       st.past.shift();
     }
-    return { graph: cloneShaderGraph(entry.graph), label: entry.label };
+    return { graph: this._clone(entry.graph), label: entry.label };
   }
 
   clearShader(shaderId) {

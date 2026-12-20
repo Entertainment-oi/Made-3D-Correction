@@ -6,6 +6,8 @@ import { applyEnvironmentPreset, loadEnvironmentFile } from '../scene/environmen
 import { markFilePickerOpen, setFileImportBusy } from './pwa.js';
 import { history } from '../history.js';
 import { syncViewportContextMenu } from './viewportMenu.js';
+import { getEvaluatedCompositor, openCompositorEditor } from '../compositorController.js';
+import { hexToRgba } from '../../src/compositor/compositorGraph.js';
 
 export const SHADING_MODE_STORAGE_KEY = 'made3d_viewport_shading_mode_v1';
 export const SHADING_OPTIONS_STORAGE_KEY = 'made3d_viewport_shading_opts_v1';
@@ -237,6 +239,23 @@ export function getViewportShadingOptions() {
   return viewport.shadingOptions;
 }
 
+function ensureCompositorOverlay(wrap) {
+  if (!wrap || typeof document === 'undefined') return null;
+  let root = wrap.querySelector('#compositor-overlay-root');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'compositor-overlay-root';
+    root.className = 'comp-overlay-root';
+    for (const cls of ['comp-ov-glare', 'comp-ov-tint', 'comp-ov-chromatic', 'comp-ov-grain', 'comp-ov-vignette', 'comp-ov-bar-top', 'comp-ov-bar-bottom']) {
+      const layer = document.createElement('div');
+      layer.className = cls.startsWith('comp-ov-bar-') ? cls : `comp-ov-layer ${cls}`;
+      root.appendChild(layer);
+    }
+    wrap.appendChild(root);
+  }
+  return root;
+}
+
 export function applyCompositorPreview() {
   const wrap = dom.viewportWrap;
   if (!wrap) return;
@@ -244,25 +263,87 @@ export function applyCompositorPreview() {
   const opts = getViewportShadingOptions();
   const compMode = mode === 'material' ? opts.mpCompositor : (mode === 'rendered' ? opts.rdCompositor : 'disabled');
   const active = compMode === 'always' || (compMode === 'camera' && Boolean(cameraView?.camViewLocked));
-  wrap.classList.toggle('has-compositor', active);
+  const evalRes = active ? getEvaluatedCompositor() : null;
+  const enabled = Boolean(active && evalRes?.connected);
+  wrap.classList.toggle('has-compositor', enabled);
+
   if (wrap.style) {
-    if (active) {
-      const w = opts.compWarmth || 0;
-      const sepia = w > 0 ? Math.min(0.45, w * 0.42) : 0;
-      const hue = w < 0 ? w * 18 : 0;
-      wrap.style.setProperty('--comp-brightness', opts.compExposure.toFixed(2));
-      wrap.style.setProperty('--comp-contrast', opts.compContrast.toFixed(2));
-      wrap.style.setProperty('--comp-saturate', opts.compSaturation.toFixed(2));
-      wrap.style.setProperty('--comp-sepia', sepia.toFixed(3));
-      wrap.style.setProperty('--comp-hue', `${hue.toFixed(1)}deg`);
-      wrap.style.setProperty('--comp-vignette', opts.compVignette.toFixed(2));
+    if (enabled && evalRes.filter && evalRes.filter !== 'none') {
+      wrap.style.setProperty('--comp-filter', evalRes.filter);
     } else {
-      wrap.style.removeProperty('--comp-brightness');
-      wrap.style.removeProperty('--comp-contrast');
-      wrap.style.removeProperty('--comp-saturate');
-      wrap.style.removeProperty('--comp-sepia');
-      wrap.style.removeProperty('--comp-hue');
-      wrap.style.removeProperty('--comp-vignette');
+      wrap.style.removeProperty('--comp-filter');
+    }
+  }
+
+  const ov = ensureCompositorOverlay(wrap);
+  if (!ov) return;
+  ov.hidden = !enabled;
+  if (!enabled) return;
+
+  const glareEl = ov.querySelector('.comp-ov-glare');
+  if (glareEl) {
+    if (evalRes.glare && evalRes.glare.strength > 0.01) {
+      const gAlpha = Math.min(0.45, evalRes.glare.strength * 0.28);
+      if (evalRes.glare.mode === 'streaks') {
+        glareEl.style.background = `linear-gradient(90deg, transparent 8%, ${hexToRgba(evalRes.glare.tint, gAlpha * 0.65)} 50%, transparent 92%), radial-gradient(ellipse at 50% 42%, ${hexToRgba(evalRes.glare.tint, gAlpha)} 0%, transparent 64%)`;
+      } else {
+        glareEl.style.background = `radial-gradient(ellipse at 50% 45%, ${hexToRgba(evalRes.glare.tint, gAlpha)} 0%, ${hexToRgba(evalRes.glare.tint, gAlpha * 0.35)} 36%, transparent 74%)`;
+      }
+      glareEl.style.mixBlendMode = 'screen';
+    } else {
+      glareEl.style.background = 'none';
+    }
+  }
+
+  const tintEl = ov.querySelector('.comp-ov-tint');
+  if (tintEl) {
+    if (evalRes.tint && evalRes.tint.strength > 0.01) {
+      tintEl.style.background = hexToRgba(evalRes.tint.color, evalRes.tint.strength * 0.55);
+      tintEl.style.mixBlendMode = 'soft-light';
+    } else {
+      tintEl.style.background = 'none';
+    }
+  }
+
+  const chromEl = ov.querySelector('.comp-ov-chromatic');
+  if (chromEl) {
+    if (evalRes.chromatic > 0.01) {
+      const a = Math.min(0.32, evalRes.chromatic * 0.28);
+      const px = Math.round(6 + evalRes.chromatic * 18);
+      chromEl.style.boxShadow = `inset ${px}px 0 ${px * 2}px ${hexToRgba('#ff2a5f', a)}, inset -${px}px 0 ${px * 2}px ${hexToRgba('#00e5ff', a)}`;
+      chromEl.style.mixBlendMode = 'screen';
+    } else {
+      chromEl.style.boxShadow = 'none';
+    }
+  }
+
+  const grainEl = ov.querySelector('.comp-ov-grain');
+  if (grainEl) {
+    grainEl.style.opacity = evalRes.grain > 0.01 ? (evalRes.grain * 0.34).toFixed(3) : '0';
+  }
+
+  const vigEl = ov.querySelector('.comp-ov-vignette');
+  if (vigEl) {
+    if (evalRes.vignette && evalRes.vignette.amount > 0.01) {
+      const stop = Math.round(Math.max(18, (1 - evalRes.vignette.softness) * 72));
+      vigEl.style.background = `radial-gradient(ellipse at center, transparent ${stop}%, ${hexToRgba(evalRes.vignette.color, evalRes.vignette.amount * 0.92)} 100%)`;
+    } else {
+      vigEl.style.background = 'none';
+    }
+  }
+
+  const barTop = ov.querySelector('.comp-ov-bar-top');
+  const barBot = ov.querySelector('.comp-ov-bar-bottom');
+  if (barTop && barBot) {
+    if (evalRes.letterbox && evalRes.letterbox.ratio > 0.005) {
+      const pct = `${(evalRes.letterbox.ratio * 100).toFixed(1)}%`;
+      barTop.style.height = pct;
+      barTop.style.background = evalRes.letterbox.color;
+      barBot.style.height = pct;
+      barBot.style.background = evalRes.letterbox.color;
+    } else {
+      barTop.style.height = '0';
+      barBot.style.height = '0';
     }
   }
 }
@@ -896,7 +977,7 @@ export function renderShadingPopover() {
   pSec.appendChild(sel);
   pop.appendChild(pSec);
 
-  const compSec = makeSection('Compositor');
+  const compSec = makeSection('Compositor (Nodos)');
   compSec.appendChild(
     makeSegRow(
       [
@@ -908,68 +989,25 @@ export function renderShadingPopover() {
       (v) => updateShadingOptions({ [kComp]: v }, { rerenderPopover: true })
     )
   );
-  if (opts[kComp] !== 'disabled') {
-    compSec.appendChild(
-      makeSlider('Exposición / Brillo', opts.compExposure, {
-        min: 0.5,
-        max: 1.6,
-        step: 0.02,
-        format: (v) => v.toFixed(2),
-        onInput: (v) => updateShadingOptions({ compExposure: v }),
-      })
-    );
-    compSec.appendChild(
-      makeSlider('Contraste', opts.compContrast, {
-        min: 0.6,
-        max: 1.6,
-        step: 0.02,
-        format: (v) => v.toFixed(2),
-        onInput: (v) => updateShadingOptions({ compContrast: v }),
-      })
-    );
-    compSec.appendChild(
-      makeSlider('Saturación', opts.compSaturation, {
-        min: 0,
-        max: 2,
-        step: 0.02,
-        format: (v) => v.toFixed(2),
-        onInput: (v) => updateShadingOptions({ compSaturation: v }),
-      })
-    );
-    compSec.appendChild(
-      makeSlider('Temperatura', opts.compWarmth, {
-        min: -1,
-        max: 1,
-        step: 0.05,
-        format: (v) => (v > 0 ? `+${v.toFixed(2)}` : v.toFixed(2)),
-        onInput: (v) => updateShadingOptions({ compWarmth: v }),
-      })
-    );
-    compSec.appendChild(
-      makeSlider('Viñeta', opts.compVignette, {
-        min: 0,
-        max: 1,
-        step: 0.02,
-        format: (v) => v.toFixed(2),
-        onInput: (v) => updateShadingOptions({ compVignette: v }),
-      })
-    );
-    const rstBtn = el('button', 'sh-action-btn is-muted', 'Restablecer compositor');
-    rstBtn.type = 'button';
-    rstBtn.addEventListener('click', () =>
-      updateShadingOptions(
-        {
-          compExposure: DEFAULT_SHADING_OPTIONS.compExposure,
-          compContrast: DEFAULT_SHADING_OPTIONS.compContrast,
-          compSaturation: DEFAULT_SHADING_OPTIONS.compSaturation,
-          compVignette: DEFAULT_SHADING_OPTIONS.compVignette,
-          compWarmth: DEFAULT_SHADING_OPTIONS.compWarmth,
-        },
-        { rerenderPopover: true }
-      )
-    );
-    compSec.appendChild(rstBtn);
-  }
+  const compEval = getEvaluatedCompositor();
+  const nodeHint = el(
+    'div',
+    'sh-hdri-hint',
+    compEval.warnings.length
+      ? compEval.warnings[0]
+      : `${compEval.activeCount} efecto${compEval.activeCount === 1 ? '' : 's'} conectado${compEval.activeCount === 1 ? '' : 's'} a Composite`
+  );
+  compSec.appendChild(nodeHint);
+  const openNodesBtn = el('button', 'sh-action-btn', 'Abrir editor de nodos');
+  openNodesBtn.type = 'button';
+  openNodesBtn.addEventListener('click', () => {
+    closeShadingPopover();
+    if (opts[kComp] === 'disabled') {
+      updateShadingOptions({ [kComp]: 'always' });
+    }
+    openCompositorEditor();
+  });
+  compSec.appendChild(openNodesBtn);
   pop.appendChild(compSec);
 }
 
@@ -1085,6 +1123,10 @@ export function initShadingBar() {
     window.addEventListener('made3d:env-changed', () => {
       if (_popoverOpen) renderShadingPopover();
       requestViewportRepaint();
+    });
+    window.addEventListener('made3d:compositor-changed', () => {
+      applyCompositorPreview();
+      if (_popoverOpen) renderShadingPopover();
     });
   }
 

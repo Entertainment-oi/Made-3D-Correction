@@ -2357,26 +2357,47 @@ html.is-layout-editor .viewport-shading-bar,
 }
 
 .viewport-wrap.has-compositor #viewport {
-  filter:
-    brightness(var(--comp-brightness, 1.02))
-    contrast(var(--comp-contrast, 1.06))
-    saturate(var(--comp-saturate, 1.08))
-    sepia(var(--comp-sepia, 0))
-    hue-rotate(var(--comp-hue, 0deg));
+  filter: var(--comp-filter, none);
 }
 
-.viewport-wrap.has-compositor::after {
-  content: '';
+.comp-overlay-root {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 2;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(255, 248, 232, calc(0.05 * var(--comp-vignette, 0.35))) 48%,
-    rgba(4, 6, 12, calc(0.95 * var(--comp-vignette, 0.35))) 100%
-  );
+  overflow: hidden;
 }
+
+.comp-overlay-root[hidden] {
+  display: none !important;
+}
+
+.comp-ov-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.comp-ov-grain {
+  opacity: 0;
+  mix-blend-mode: overlay;
+  background-image:
+    repeating-radial-gradient(circle at 17% 32%, rgba(255,255,255,0.45) 0, rgba(0,0,0,0.45) 1px, transparent 2px),
+    repeating-radial-gradient(circle at 73% 61%, rgba(255,255,255,0.38) 0, rgba(0,0,0,0.38) 1px, transparent 2px);
+  background-size: 9px 9px, 13px 13px;
+}
+
+.comp-ov-bar-top,
+.comp-ov-bar-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.comp-ov-bar-top { top: 0; }
+.comp-ov-bar-bottom { bottom: 0; }
 
 
 /* ===== Pestañas Audio / Vídeo / Imagen (misma lógica que Filtros) ===== */

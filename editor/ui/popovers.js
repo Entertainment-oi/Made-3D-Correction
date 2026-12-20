@@ -2,13 +2,14 @@ import { loadZipLoader } from '../../made3d.module.js';
 import { getVisibleViewportSize, isCssLandscape90 } from '../../src/core/viewportCoords.js';
 import { dom, setStatus } from '../dom.js';
 import { closeBlenderMenus } from './blenderMenus.js';
-import { viewport, sceneStore, cameraView, animState, sculpt, edit, rig, paint, shaderEditor } from '../store.js';
+import { viewport, sceneStore, cameraView, animState, sculpt, edit, rig, paint, shaderEditor, compositorEditor } from '../store.js';
 import { history } from '../history.js';
 import { enterCameraView, addSceneCamera } from '../cameraView.js';
 import { setSculptMode, addClaySphere } from '../sculptController.js';
 import { setEditMode } from '../editController.js';
 import { setPaintMode } from '../paintController.js';
 import { setShaderModeLayout } from '../shaderController.js';
+import { setCompositorModeLayout } from '../compositorController.js';
 import {
   addPrimitive,
   addText3D,
@@ -54,6 +55,7 @@ export const APP_MODE_LABELS = {
   edicion: 'Edición',
   pintar: 'Pintar',
   shaders: 'Shaders',
+  compositor: 'Compositor',
   esqueleto: 'Esqueleto',
 };
 
@@ -258,14 +260,21 @@ export function syncAppModeUI(mode = null) {
       ? 'esqueleto'
       : shaderEditor.active
       ? 'shaders'
+      : compositorEditor.active
+      ? 'compositor'
       : viewport.appMode === 'shaders'
       ? 'shaders'
+      : viewport.appMode === 'compositor'
+      ? 'compositor'
       : 'pose');
 
   const prevMode = viewport.appMode;
   viewport.appMode = activeMode;
   const isGeneral = activeMode === 'pose';
   const isShaders = activeMode === 'shaders';
+  const isCompositor = activeMode === 'compositor';
+  const isNodeSplit = isShaders || isCompositor;
+  const wasNodeSplit = prevMode === 'shaders' || prevMode === 'compositor';
 
   if (prevMode === 'pose' && !isGeneral) {
     setTimelinePlaying(false);
@@ -275,13 +284,13 @@ export function syncAppModeUI(mode = null) {
     animState.timelineCollapsed = false;
   }
 
-  if (isShaders && prevMode !== 'shaders' && viewport.gizmo) {
+  if (isNodeSplit && !wasNodeSplit && viewport.gizmo) {
     viewport._preShaderGizmoMode = viewport.gizmo.mode && viewport.gizmo.mode !== 'select'
       ? viewport.gizmo.mode
       : 'translate';
     if (viewport.gizmo.editPivot) viewport.gizmo.setEditPivot(false);
     viewport.gizmo.setMode('select');
-  } else if (!isShaders && prevMode === 'shaders' && viewport.gizmo) {
+  } else if (!isNodeSplit && wasNodeSplit && viewport.gizmo) {
     const restoreMode = viewport._preShaderGizmoMode || 'translate';
     viewport._preShaderGizmoMode = null;
     viewport.gizmo.setMode(restoreMode);
@@ -291,6 +300,7 @@ export function syncAppModeUI(mode = null) {
   }
 
   setShaderModeLayout(isShaders);
+  setCompositorModeLayout(isCompositor);
 
   if (dom.modeBtnLabel) {
     dom.modeBtnLabel.textContent = APP_MODE_LABELS[activeMode] || 'General';
@@ -424,6 +434,12 @@ export function bindPopoverNav() {
         if (paint.active) setPaintMode(false);
         if (rig.active) history._hooks.setRigMode?.(false);
         syncAppModeUI('shaders');
+      } else if (mode === 'compositor') {
+        if (edit.active) setEditMode(false);
+        if (sculpt.active) setSculptMode(false);
+        if (paint.active) setPaintMode(false);
+        if (rig.active) history._hooks.setRigMode?.(false);
+        syncAppModeUI('compositor');
       } else if (mode === 'esqueleto') {
         history._hooks.setRigMode?.(true);
       }

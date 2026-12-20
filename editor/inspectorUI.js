@@ -29,6 +29,7 @@ import { bindRigControls } from './rigController.js';
 import { bindPaintControls } from './paintController.js';
 import { initUvEditorUI } from './paint/uvEditor.js';
 import { registerShaderCallbacks, bindShaderController } from './shaderController.js';
+import { registerCompositorCallbacks, bindCompositorController } from './compositorController.js';
 
 export {
   closeAllPopovers,
@@ -81,5 +82,9 @@ export function bindUI() {
     syncPopoverMode: syncAppModeUI,
   });
   bindShaderController();
+  registerCompositorCallbacks({
+    syncPopoverMode: syncAppModeUI,
+  });
+  bindCompositorController();
   bindRenderPreviewModal();
 }

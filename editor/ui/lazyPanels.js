@@ -177,6 +177,19 @@ const PANEL_DEFS = {
       return roots;
     },
   },
+  compositor: {
+    sentinelId: 'comp-editor-panel',
+    applyLayout: false,
+    load: () => import('./templates/compositorEditorTemplate.js'),
+    mount: (mod) => {
+      const roots = [];
+      const vp = typeof document !== 'undefined' ? document.getElementById('viewport-wrap') : null;
+      roots.push(...insertHtmlNodes(vp, mod.COMPOSITOR_RESTORE_PILL_HTML));
+      const main = getMainMountTarget();
+      roots.push(...insertHtmlNodes(main.parent, mod.COMPOSITOR_EDITOR_HTML, { before: main.before }));
+      return roots;
+    },
+  },
   renderPreviewModal: {
     sentinelId: 'render-preview-modal',
     applyLayout: false,
