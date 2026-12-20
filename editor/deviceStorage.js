@@ -752,41 +752,63 @@ export async function writeFileInSubfolder(rootHandle, subfolderName, filename, 
   return { subfolder: subfolderName, filename: targetName };
 }
 
-export async function removeProjectFilesById(rootHandle, projectId, report = null, { excludeName = null } = {}) {
+async function removeMatchingProjectFilesInDir(dir, suffix, skipLower, report) {
+  let removed = 0;
+  const matches = [];
+  if (typeof dir.keys === 'function') {
+    for await (const entryName of dir.keys()) {
+      if (typeof entryName === 'string' && entryName.endsWith(suffix)) {
+        if (skipLower && entryName.toLowerCase() === skipLower) continue;
+        matches.push(entryName);
+      }
+    }
+  } else if (typeof dir.entries === 'function') {
+    for await (const [entryName] of dir.entries()) {
+      if (typeof entryName === 'string' && entryName.endsWith(suffix)) {
+        if (skipLower && entryName.toLowerCase() === skipLower) continue;
+        matches.push(entryName);
+      }
+    }
+  }
+  for (const name of matches) {
+    if (typeof dir.removeEntry !== 'function') continue;
+    try {
+      await dir.removeEntry(name);
+      removed++;
+    } catch (err) {
+      if (report) {
+        report.failed = (report.failed || 0) + 1;
+        report.error = err?.message || String(err);
+      }
+    }
+  }
+  return removed;
+}
+
+export async function removeProjectFilesById(rootHandle, projectId, report = null, { excludeName = null, excludeFolder = null } = {}) {
   const safeId = sanitizeStorageId(projectId);
   if (!rootHandle || !safeId) return 0;
   let removed = 0;
   const suffix = `__${safeId}.made3d`;
   const skipLower = excludeName ? String(excludeName).toLowerCase() : null;
+  const skipFolderLower = excludeFolder ? sanitizeStorageFilename(excludeFolder, '').toLowerCase() : null;
   try {
     const dir = await rootHandle.getDirectoryHandle('proyectos', { create: false });
-    const matches = [];
-    if (typeof dir.keys === 'function') {
-      for await (const entryName of dir.keys()) {
-        if (typeof entryName === 'string' && entryName.endsWith(suffix)) {
-          if (skipLower && entryName.toLowerCase() === skipLower) continue;
-          matches.push(entryName);
-        }
+    removed += await removeMatchingProjectFilesInDir(dir, suffix, skipFolderLower ? null : skipLower, report);
+    // Scan immediate subfolders inside proyectos/
+    const subDirs = [];
+    if (typeof dir.values === 'function') {
+      for await (const entry of dir.values()) {
+        if (entry && entry.kind === 'directory') subDirs.push(entry);
       }
     } else if (typeof dir.entries === 'function') {
-      for await (const [entryName] of dir.entries()) {
-        if (typeof entryName === 'string' && entryName.endsWith(suffix)) {
-          if (skipLower && entryName.toLowerCase() === skipLower) continue;
-          matches.push(entryName);
-        }
+      for await (const [, entry] of dir.entries()) {
+        if (entry && entry.kind === 'directory') subDirs.push(entry);
       }
     }
-    for (const name of matches) {
-      if (typeof dir.removeEntry !== 'function') continue;
-      try {
-        await dir.removeEntry(name);
-        removed++;
-      } catch (err) {
-        if (report) {
-          report.failed = (report.failed || 0) + 1;
-          report.error = err?.message || String(err);
-        }
-      }
+    for (const sub of subDirs) {
+      const isSkipFolder = skipFolderLower && String(sub.name || '').toLowerCase() === skipFolderLower;
+      removed += await removeMatchingProjectFilesInDir(sub, suffix, isSkipFolder ? skipLower : null, report);
     }
   } catch (err) {
     if (report && err?.name !== 'NotFoundError') {
@@ -795,6 +817,181 @@ export async function removeProjectFilesById(rootHandle, projectId, report = nul
     }
   }
   return removed;
+}
+
+async function listDirectoryEntries(dir) {
+  const out = [];
+  if (!dir) return out;
+  if (typeof dir.values === 'function') {
+    for await (const entry of dir.values()) {
+      if (entry) out.push(entry);
+    }
+  } else if (typeof dir.entries === 'function') {
+    for await (const [, entry] of dir.entries()) {
+      if (entry) out.push(entry);
+    }
+  }
+  return out;
+}
+
+async function writeDataToDir(dir, filename, dataOrBlob) {
+  const safeName = sanitizeStorageFilename(filename, 'archivo');
+  const fileHandle = await dir.getFileHandle(safeName, { create: true });
+  const writable = await fileHandle.createWritable();
+  try {
+    try {
+      await writable.write(dataOrBlob);
+    } catch (writeErr) {
+      if (dataOrBlob && typeof dataOrBlob.arrayBuffer === 'function') {
+        const bytes = new Uint8Array(await dataOrBlob.arrayBuffer());
+        await writable.write(bytes);
+      } else {
+        throw writeErr;
+      }
+    }
+    await writable.close();
+  } catch (err) {
+    try { await writable.abort?.(); } catch (_) {}
+    throw err;
+  }
+  return safeName;
+}
+
+export async function ensureProjectSubfolder(folderName, options = {}) {
+  const safeName = sanitizeStorageFilename(folderName, '');
+  if (!safeName) return { ok: false, skipped: true };
+  try {
+    const handle = await resolveWritableFolderHandle(options);
+    if (!handle) return { ok: false, skipped: true };
+    const proyectosDir = await handle.getDirectoryHandle('proyectos', { create: true });
+    await proyectosDir.getDirectoryHandle(safeName, { create: true });
+    return { ok: true, folderName: safeName };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
+async function copyDirectoryContents(srcDir, dstDir) {
+  const entries = await listDirectoryEntries(srcDir);
+  for (const entry of entries) {
+    if (entry.kind === 'file' && typeof entry.getFile === 'function') {
+      const file = await entry.getFile();
+      await writeDataToDir(dstDir, entry.name, file);
+    } else if (entry.kind === 'directory') {
+      const nextDst = await dstDir.getDirectoryHandle(entry.name, { create: true });
+      await copyDirectoryContents(entry, nextDst);
+    }
+  }
+}
+
+export async function renameProjectSubfolder(oldFolderName, newFolderName, options = {}) {
+  const safeOld = sanitizeStorageFilename(oldFolderName, '');
+  const safeNew = sanitizeStorageFilename(newFolderName, '');
+  if (!safeOld || !safeNew || safeOld === safeNew) return { ok: true, skipped: true, folderName: safeNew };
+  try {
+    const handle = await resolveWritableFolderHandle(options);
+    if (!handle) return { ok: false, skipped: true };
+    const proyectosDir = await handle.getDirectoryHandle('proyectos', { create: true });
+    let oldDir = null;
+    try {
+      oldDir = await proyectosDir.getDirectoryHandle(safeOld, { create: false });
+    } catch (_) {
+      await proyectosDir.getDirectoryHandle(safeNew, { create: true });
+      return { ok: true, folderName: safeNew };
+    }
+    if (typeof oldDir.move === 'function') {
+      try {
+        await oldDir.move(safeNew);
+        return { ok: true, folderName: safeNew };
+      } catch (_) {}
+    }
+    const newDir = await proyectosDir.getDirectoryHandle(safeNew, { create: true });
+    await copyDirectoryContents(oldDir, newDir);
+    if (typeof proyectosDir.removeEntry === 'function') {
+      try {
+        await proyectosDir.removeEntry(safeOld, { recursive: true });
+      } catch (_) {}
+    }
+    return { ok: true, folderName: safeNew };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
+export async function removeProjectSubfolder(folderName, options = {}) {
+  const safeName = sanitizeStorageFilename(folderName, '');
+  if (!safeName) return { ok: false, skipped: true };
+  try {
+    const handle = await resolveWritableFolderHandle(options);
+    if (!handle) return { ok: false, skipped: true };
+    const proyectosDir = await handle.getDirectoryHandle('proyectos', { create: false });
+    if (typeof proyectosDir.removeEntry === 'function') {
+      await proyectosDir.removeEntry(safeName, { recursive: true });
+    }
+    return { ok: true, folderName: safeName };
+  } catch (err) {
+    if (err?.name === 'NotFoundError') return { ok: true, skipped: true };
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
+export async function moveProjectFileBetweenSubfolders(projectId, fromFolderName, toFolderName, options = {}) {
+  const safeId = sanitizeStorageId(projectId);
+  if (!safeId) return { ok: false, skipped: true };
+  const safeFrom = fromFolderName ? sanitizeStorageFilename(fromFolderName, '') : '';
+  const safeTo = toFolderName ? sanitizeStorageFilename(toFolderName, '') : '';
+  if (safeFrom === safeTo) return { ok: true, skipped: true };
+  try {
+    const handle = await resolveWritableFolderHandle(options);
+    if (!handle) return { ok: false, skipped: true };
+    const proyectosDir = await handle.getDirectoryHandle('proyectos', { create: true });
+    const suffix = `__${safeId}.made3d`;
+
+    const findMatch = async (dir) => {
+      if (!dir) return null;
+      const entries = await listDirectoryEntries(dir);
+      return entries.find((e) => e.kind === 'file' && String(e.name || '').endsWith(suffix)) || null;
+    };
+
+    let srcDir = safeFrom ? await proyectosDir.getDirectoryHandle(safeFrom, { create: false }).catch(() => null) : proyectosDir;
+    let match = await findMatch(srcDir);
+
+    // Fallback: search root and all immediate subfolders if expected source doesn't have the file
+    if (!match) {
+      match = await findMatch(proyectosDir);
+      if (match) {
+        srcDir = proyectosDir;
+      } else {
+        const entries = await listDirectoryEntries(proyectosDir);
+        for (const entry of entries) {
+          if (entry.kind !== 'directory') continue;
+          const m = await findMatch(entry);
+          if (m) {
+            match = m;
+            srcDir = entry;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!match || !srcDir) {
+      // Nothing to move on disk yet (e.g., project only in browser)
+      return { ok: true, skipped: true };
+    }
+
+    const dstDir = safeTo ? await proyectosDir.getDirectoryHandle(safeTo, { create: true }) : proyectosDir;
+    if (srcDir === dstDir) return { ok: true, skipped: true };
+
+    const file = await match.getFile();
+    await writeDataToDir(dstDir, match.name, file);
+    if (typeof srcDir.removeEntry === 'function') {
+      await srcDir.removeEntry(match.name).catch(() => {});
+    }
+    return { ok: true, filename: match.name, from: safeFrom || null, to: safeTo || null };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err) };
+  }
 }
 
 export function serializeProjectForDeviceFile(record) {
@@ -894,9 +1091,21 @@ async function runSyncProjectToDeviceFolder(record, options = {}) {
       return { ok: false, error: 'El archivo del proyecto quedó vacío; no se sobrescribió la copia anterior.' };
     }
     // Escribir primero y borrar nombres antiguos SOLO cuando la nueva escritura terminó bien.
-    const written = await writeFileInSubfolder(handle, 'proyectos', filename, dataBlob);
+    const safeSubfolder = options.projectSubfolder ? sanitizeStorageFilename(options.projectSubfolder, '') : '';
+    let written;
+    if (safeSubfolder) {
+      const proyectosDir = await handle.getDirectoryHandle('proyectos', { create: true });
+      const targetDir = await proyectosDir.getDirectoryHandle(safeSubfolder, { create: true });
+      const savedFilename = await writeDataToDir(targetDir, filename, dataBlob);
+      written = { subfolder: `proyectos/${safeSubfolder}`, filename: savedFilename };
+    } else {
+      written = await writeFileInSubfolder(handle, 'proyectos', filename, dataBlob);
+    }
     if (!options.skipRemoveCheck) {
-      await removeProjectFilesById(handle, record.id, null, { excludeName: written.filename });
+      await removeProjectFilesById(handle, record.id, null, {
+        excludeName: written.filename,
+        excludeFolder: safeSubfolder || null,
+      });
     }
     return { ok: true, ...written };
   } catch (err) {
@@ -1170,34 +1379,45 @@ export async function readProjectsFromDeviceFolder(rootHandle, { skipIds = null,
   if (!rootHandle) return [];
   const imported = [];
   const presentIds = new Set();
+  const discoveredFolders = [];
   try {
     const dir = await rootHandle.getDirectoryHandle('proyectos', { create: false });
-    const entries = [];
-    if (typeof dir.values === 'function') {
-      for await (const entry of dir.values()) {
-        entries.push(entry);
-      }
-    } else if (typeof dir.entries === 'function') {
-      for await (const [, entry] of dir.entries()) {
-        entries.push(entry);
+    const entries = await listDirectoryEntries(dir);
+    const workItems = [];
+
+    for (const entry of entries) {
+      if (!entry) continue;
+      if (entry.kind === 'file' && String(entry.name || '').toLowerCase().endsWith('.made3d')) {
+        workItems.push({ entry, folderName: null });
+      } else if (entry.kind === 'directory' && entry.name) {
+        const folderInfo = { name: String(entry.name), projectIds: [] };
+        discoveredFolders.push(folderInfo);
+        const subEntries = await listDirectoryEntries(entry).catch(() => []);
+        for (const sub of subEntries) {
+          if (sub && sub.kind === 'file' && String(sub.name || '').toLowerCase().endsWith('.made3d')) {
+            workItems.push({ entry: sub, folderName: folderInfo.name, folderInfo });
+          }
+        }
       }
     }
-    const files = entries.filter(
-      (entry) => entry && entry.kind === 'file' && String(entry.name || '').toLowerCase().endsWith('.made3d')
-    );
+
     const toRead = [];
-    for (const entry of files) {
-      const fid = projectIdFromStorageFilename(entry.name);
-      if (fid) presentIds.add(fid);
+    for (const item of workItems) {
+      const fid = projectIdFromStorageFilename(item.entry.name);
+      if (fid) {
+        presentIds.add(fid);
+        if (item.folderInfo) item.folderInfo.projectIds.push(fid);
+      }
       if (fid && skipIds && skipIds.has(fid)) continue;
-      toRead.push(entry);
+      toRead.push(item);
     }
     let done = 0;
     const nowMs = () =>
       typeof performance !== 'undefined' && typeof performance.now === 'function'
         ? performance.now()
         : Date.now();
-    for (const entry of toRead) {
+    for (const item of toRead) {
+      const { entry, folderName, folderInfo } = item;
       await onProgress?.({ done, total: toRead.length, name: entry.name, doneBytes: 0, totalBytes: 0 });
       try {
         const file = await entry.getFile();
@@ -1265,8 +1485,14 @@ export async function readProjectsFromDeviceFolder(rootHandle, { skipIds = null,
             sd == null ||
             (typeof sd === 'object' && (!('nodes' in sd) || Array.isArray(sd.nodes)));
           if (sceneOk && (p.id || p.name)) {
+            if (folderName) p._deviceFolderName = folderName;
             imported.push(p);
-            if (p.id) presentIds.add(sanitizeStorageId(p.id));
+            if (p.id) {
+              presentIds.add(sanitizeStorageId(p.id));
+              if (folderInfo && !folderInfo.projectIds.includes(p.id)) {
+                folderInfo.projectIds.push(p.id);
+              }
+            }
           }
         }
       } catch (_) {
@@ -1278,7 +1504,10 @@ export async function readProjectsFromDeviceFolder(rootHandle, { skipIds = null,
   } catch (_) {
     /* folder absent */
   }
-  if (report) report.presentIds = presentIds;
+  if (report) {
+    report.presentIds = presentIds;
+    report.folders = discoveredFolders;
+  }
   return imported;
 }
 
@@ -1574,5 +1803,6 @@ async function runSyncAllExisting({
     skippedProjects,
     writtenMyThings,
     writtenControls,
+    discoveredFolders: folderReport.folders || [],
   };
 }

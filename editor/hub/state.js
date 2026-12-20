@@ -6,10 +6,12 @@ import {
 } from '../projectStorage.js';
 import { navigateWithPreload } from '../ui/pageTransition.js';
 import { saveOrDownloadBlob } from '../deviceStorage.js';
+import { readHubStore, applyCustomItemOrder } from './folders.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export const ui = {
+  scroll: document.querySelector('.hub-scroll'),
   subtitle: document.getElementById('hub-subtitle'),
   grid: document.getElementById('projects-grid'),
   empty: document.getElementById('hub-empty'),
@@ -18,6 +20,21 @@ export const ui = {
   stats: document.getElementById('hub-stats'),
   search: document.getElementById('project-search'),
   sort: document.getElementById('project-sort'),
+  btnRefresh: document.getElementById('btn-refresh-projects'),
+  btnOrganize: document.getElementById('btn-toggle-organize'),
+  btnDoneOrganize: document.getElementById('btn-done-organize'),
+  organizeBanner: document.getElementById('hub-organize-banner'),
+
+  folderBar: document.getElementById('hub-folder-bar'),
+  btnFolderBack: document.getElementById('btn-folder-back'),
+  folderCurrentIcon: document.getElementById('hub-folder-current-icon'),
+  folderCurrentName: document.getElementById('hub-folder-current-name'),
+  folderCurrentCount: document.getElementById('hub-folder-current-count'),
+  btnCurrentFolderIcon: document.getElementById('btn-current-folder-icon'),
+  btnCurrentFolderRename: document.getElementById('btn-current-folder-rename'),
+  btnCurrentFolderDuplicate: document.getElementById('btn-current-folder-duplicate'),
+  btnCurrentFolderDelete: document.getElementById('btn-current-folder-delete'),
+
   btnNew: document.getElementById('btn-new-project'),
   btnImport: document.getElementById('btn-import-files'),
   btnEmptyNew: document.getElementById('btn-empty-new'),
@@ -42,6 +59,19 @@ export const ui = {
   renameInput: document.getElementById('rename-project-input'),
   btnConfirmRename: document.getElementById('btn-confirm-rename'),
 
+  modalFolder: document.getElementById('modal-folder'),
+  modalFolderTitle: document.getElementById('modal-folder-title'),
+  formFolder: document.getElementById('form-folder'),
+  folderNameInput: document.getElementById('folder-name-input'),
+  folderIconGrid: document.getElementById('folder-icon-grid'),
+  folderColorRow: document.getElementById('folder-color-row'),
+  folderCustomIconInput: document.getElementById('folder-custom-icon-input'),
+  btnFolderUploadIcon: document.getElementById('btn-folder-upload-icon'),
+  btnFolderClearIcon: document.getElementById('btn-folder-clear-icon'),
+  folderCustomIconPreview: document.getElementById('folder-custom-icon-preview'),
+  folderCustomIconImg: document.getElementById('folder-custom-icon-img'),
+  btnConfirmFolder: document.getElementById('btn-confirm-folder'),
+
   modalExport: document.getElementById('modal-export-project'),
   exportSubtitle: document.getElementById('export-project-subtitle'),
   btnExportMade3d: document.getElementById('btn-export-made3d'),
@@ -52,9 +82,16 @@ export const ui = {
   btnExportGltf: document.getElementById('btn-export-gltf'),
 
   modalDelete: document.getElementById('modal-delete-project'),
+  modalDeleteTitle: document.getElementById('modal-delete-title'),
   deleteThumb: document.getElementById('delete-preview-thumb'),
+  deleteFolderIcon: document.getElementById('delete-preview-folder-icon'),
   deleteName: document.getElementById('delete-preview-name'),
   deleteMeta: document.getElementById('delete-preview-meta'),
+  deleteWarningText: document.getElementById('delete-warning-text'),
+  deleteCodeGate: document.getElementById('delete-code-gate'),
+  deleteCodeDisplay: document.getElementById('delete-code-display'),
+  deleteCodeInput: document.getElementById('delete-code-input'),
+  deleteCodeHint: document.getElementById('delete-code-hint'),
   btnConfirmDelete: document.getElementById('btn-confirm-delete'),
 
   btnHubSettings: document.getElementById('btn-hub-settings'),
@@ -62,11 +99,22 @@ export const ui = {
 
 export const state = {
   projects: [],
+  hubStore: readHubStore(),
+  currentFolderId: null,
+  organizeMode: false,
+  addMenuOpen: false,
   activeId: getActiveProjectId(),
   searchQuery: '',
   sortBy: 'recent',
   selectedTemplate: 'cube',
   targetProjectId: null,
+  targetFolderId: null,
+  deleteMode: 'project', // 'project' | 'folder'
+  deleteRequiredCode: '',
+  folderModalMode: 'create', // 'create' | 'edit'
+  folderDraftIcon: 'folder',
+  folderDraftColor: '',
+  folderDraftCustomIcon: null,
   toastTimer: 0,
   busy: false,
 };
@@ -76,7 +124,24 @@ export const hubActions = {
   openExportModal: null,
   openDeleteModal: null,
   duplicateProject: null,
+  openCreateFolderModal: null,
+  openEditFolderModal: null,
+  openDeleteFolderModal: null,
+  duplicateFolder: null,
+  openFolder: null,
+  toggleAddMenu: null,
+  closeAddMenu: null,
+  triggerImport: null,
+  openNewProjectModal: null,
 };
+
+export function reloadHubStore() {
+  state.hubStore = readHubStore();
+  if (state.currentFolderId && !state.hubStore.folders.some((f) => f.id === state.currentFolderId)) {
+    state.currentFolderId = null;
+  }
+  return state.hubStore;
+}
 
 export function createSvgIcon(paths, viewBox = '0 0 24 24') {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -92,6 +157,29 @@ export function createSvgIcon(paths, viewBox = '0 0 24 24') {
       el.setAttribute(k, v);
     }
     svg.appendChild(el);
+  }
+  return svg;
+}
+
+export function createGripDotsIcon() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'currentColor');
+  svg.setAttribute('stroke', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [cx, cy] of [
+    [9, 6],
+    [15, 6],
+    [9, 12],
+    [15, 12],
+    [9, 18],
+    [15, 18],
+  ]) {
+    const c = document.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('cx', String(cx));
+    c.setAttribute('cy', String(cy));
+    c.setAttribute('r', '1.8');
+    svg.appendChild(c);
   }
   return svg;
 }
@@ -112,6 +200,7 @@ export function showToast(message, isError = false, duration = 3200) {
 
 export function openModal(modalEl) {
   if (!modalEl) return;
+  hubActions.closeAddMenu?.();
   modalEl.hidden = false;
 }
 
@@ -123,9 +212,14 @@ export function closeModal(modalEl) {
 export function closeAllModals() {
   closeModal(ui.modalNew);
   closeModal(ui.modalRename);
+  closeModal(ui.modalFolder);
   closeModal(ui.modalExport);
   closeModal(ui.modalDelete);
+  hubActions.closeAddMenu?.();
   state.targetProjectId = null;
+  state.targetFolderId = null;
+  state.deleteRequiredCode = '';
+  state.deleteMode = 'project';
 }
 
 export function openProjectInStudio(id) {
@@ -158,6 +252,11 @@ export function downloadBlob(blob, filename) {
   });
 }
 
+export function getProjectsInFolder(folderId) {
+  const map = state.hubStore?.projectFolderMap || {};
+  return state.projects.filter((p) => (map[p.id] || null) === (folderId || null));
+}
+
 export function getFilteredAndSortedProjects() {
   const q = state.searchQuery.trim().toLowerCase();
   let list = state.projects.slice();
@@ -172,6 +271,58 @@ export function getFilteredAndSortedProjects() {
     list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   }
   return list;
+}
+
+export function getVisibleHubItems() {
+  const q = state.searchQuery.trim().toLowerCase();
+  const map = state.hubStore?.projectFolderMap || {};
+  const currentFid = state.currentFolderId || null;
+
+  let folders = [];
+  if (!currentFid) {
+    folders = (state.hubStore?.folders || []).filter((f) => (f.parentId || null) === null);
+    if (q) {
+      folders = folders.filter((f) => {
+        if ((f.name || '').toLowerCase().includes(q)) return true;
+        return state.projects.some(
+          (p) => map[p.id] === f.id && (p.name || '').toLowerCase().includes(q)
+        );
+      });
+    }
+  }
+
+  let projects = state.projects.filter((p) => {
+    const pFid = map[p.id] || null;
+    if (currentFid) return pFid === currentFid;
+    if (q) return true; // when searching from root, show matching projects even inside folders
+    return pFid === null;
+  });
+
+  if (q) {
+    projects = projects.filter((p) => (p.name || '').toLowerCase().includes(q));
+  }
+
+  const sortProjects = (arr) => {
+    if (state.sortBy === 'name') {
+      arr.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' }));
+    } else if (state.sortBy === 'size') {
+      arr.sort((a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0));
+    } else {
+      arr.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    }
+  };
+  sortProjects(projects);
+
+  const items = [
+    ...folders.map((data) => ({ kind: 'folder', data })),
+    ...projects.map((data) => ({ kind: 'project', data })),
+  ];
+
+  // Respect user's manual drag-and-drop order when not actively filtering
+  if (!q) {
+    return applyCustomItemOrder(items, currentFid, state.hubStore);
+  }
+  return items;
 }
 
 export function buildCardMetaText(p) {

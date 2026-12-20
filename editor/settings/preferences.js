@@ -20,6 +20,7 @@ import {
   saveProject,
   formatRelativeTime,
 } from '../projectStorage.js';
+import { mergeDiscoveredDeviceFolders } from '../hub/folders.js';
 import {
   listMyThings,
   saveMyThing,
@@ -440,7 +441,7 @@ export function initStorageSection() {
   }
 
   async function runSyncWithHandle(handle, { requestPermission = false } = {}) {
-    return syncAllExistingToDeviceFolder({
+    const synced = await syncAllExistingToDeviceFolder({
       rootHandle: handle,
       requestPermission,
       listProjectsFn: listProjects,
@@ -449,6 +450,10 @@ export function initStorageSection() {
       importMyThingFn: (item) => saveMyThing(item, { skipDeviceSync: true }),
       readLayoutProfilesFn: (mode) => readLayoutProfiles(mode),
     });
+    if (synced?.discoveredFolders?.length) {
+      mergeDiscoveredDeviceFolders(synced.discoveredFolders);
+    }
+    return synced;
   }
 
   async function pickFolderAndSync() {
@@ -593,6 +598,9 @@ export function initStorageSection() {
         importMyThingFn: (item) => saveMyThing(item, { skipDeviceSync: true }),
         readLayoutProfilesFn: (mode) => readLayoutProfiles(mode),
       });
+      if (synced?.discoveredFolders?.length) {
+        mergeDiscoveredDeviceFolders(synced.discoveredFolders);
+      }
       await refreshStorageStatus();
       if (!synced.ok) {
         showToast(synced.error || 'No se pudo sincronizar la carpeta.', true);

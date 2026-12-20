@@ -8,6 +8,7 @@ import {
 } from '../deviceStorage.js';
 import { listProjects, saveProject } from '../projectStorage.js';
 import { listMyThings, saveMyThing } from '../myThingsStorage.js';
+import { mergeDiscoveredDeviceFolders } from '../hub/folders.js';
 import { readLayoutProfiles } from './layoutConfig.js';
 
 let _storageStyleInjected = false;
@@ -389,6 +390,9 @@ export function ensureInitialStoragePrompt({
           importMyThingFn: (item) => saveMyThingFn(item, { skipDeviceSync: true }),
           readLayoutProfilesFn: (mode) => readLayoutProfilesFn(mode, storage),
         });
+        if (synced?.discoveredFolders?.length) {
+          mergeDiscoveredDeviceFolders(synced.discoveredFolders, storage);
+        }
 
         modal.hidden = true;
         showInlineStatus('');

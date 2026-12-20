@@ -39,10 +39,13 @@ import { initProjectsTutorials } from '../editor/ui/tutorial.js';
 import {
   ui,
   state,
+  hubActions,
   showToast,
   closeModal,
   closeAllModals,
 } from '../editor/hub/state.js';
+import { getFolderById } from '../editor/hub/folders.js';
+import { cancelActiveHubDrag } from '../editor/hub/dragOrganize.js';
 import { renderProjects, refreshProjects } from '../editor/hub/cards.js';
 import {
   openNewProjectModal,
@@ -52,6 +55,13 @@ import {
   handleExportGlb,
   handleExportGltf,
   handleConfirmDelete,
+  handleFolderSubmit,
+  handleFolderIconUpload,
+  renderFolderPickerUI,
+  openEditFolderModal,
+  openDeleteFolderModal,
+  handleDuplicateFolder,
+  updateDeleteCodeValidation,
 } from '../editor/hub/modals.js';
 import { handleImportFiles } from '../editor/hub/importExport.js';
 
@@ -80,8 +90,46 @@ function bindEvents() {
     markFilePickerOpen();
     ui.importInput?.click();
   };
+  hubActions.triggerImport = triggerImport;
   ui.btnImport?.addEventListener('click', triggerImport);
   ui.btnEmptyImport?.addEventListener('click', triggerImport);
+
+  ui.btnRefresh?.addEventListener('click', () => {
+    void refreshProjects({ showSpinner: true, notify: true });
+  });
+
+  const setOrganizeMode = (next) => {
+    const enabled = Boolean(next);
+    if (!enabled) cancelActiveHubDrag();
+    state.organizeMode = enabled;
+    renderProjects();
+  };
+  ui.btnOrganize?.addEventListener('click', () => setOrganizeMode(!state.organizeMode));
+  ui.btnDoneOrganize?.addEventListener('click', () => setOrganizeMode(false));
+
+  ui.btnFolderBack?.addEventListener('click', () => {
+    if (state.organizeMode) return;
+    hubActions.openFolder?.(null);
+  });
+
+  const getActiveFolder = () =>
+    state.currentFolderId ? getFolderById(state.currentFolderId, state.hubStore) : null;
+  ui.btnCurrentFolderIcon?.addEventListener('click', () => {
+    const f = getActiveFolder();
+    if (f) openEditFolderModal(f, 'icon');
+  });
+  ui.btnCurrentFolderRename?.addEventListener('click', () => {
+    const f = getActiveFolder();
+    if (f) openEditFolderModal(f, 'name');
+  });
+  ui.btnCurrentFolderDuplicate?.addEventListener('click', () => {
+    const f = getActiveFolder();
+    if (f) void handleDuplicateFolder(f.id);
+  });
+  ui.btnCurrentFolderDelete?.addEventListener('click', () => {
+    const f = getActiveFolder();
+    if (f) openDeleteFolderModal(f);
+  });
 
   ui.importInput?.addEventListener('change', async (e) => {
     const input = e.target;
@@ -114,9 +162,40 @@ function bindEvents() {
   });
   ui.formNew?.addEventListener('submit', (e) => void handleCreateNewProject(e));
   ui.formRename?.addEventListener('submit', (e) => void handleRenameSubmit(e));
+
+  ui.formFolder?.addEventListener('submit', (e) => void handleFolderSubmit(e));
+  ui.folderIconGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-folder-icon]');
+    if (!btn) return;
+    state.folderDraftCustomIcon = null;
+    state.folderDraftIcon = btn.dataset.folderIcon || 'folder';
+    renderFolderPickerUI();
+  });
+  ui.folderColorRow?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-folder-color]');
+    if (!btn) return;
+    state.folderDraftColor = btn.dataset.folderColor || '';
+    renderFolderPickerUI();
+  });
+  ui.btnFolderUploadIcon?.addEventListener('click', () => {
+    markFilePickerOpen();
+    ui.folderCustomIconInput?.click();
+  });
+  ui.folderCustomIconInput?.addEventListener('change', (e) => {
+    const file = e.target?.files?.[0];
+    if (file) handleFolderIconUpload(file);
+    if (e.target) e.target.value = '';
+  });
+  ui.btnFolderClearIcon?.addEventListener('click', () => {
+    state.folderDraftCustomIcon = null;
+    if (ui.folderCustomIconInput) ui.folderCustomIconInput.value = '';
+    renderFolderPickerUI();
+  });
+
   ui.btnExportMade3d?.addEventListener('click', () => void handleExportMade3d());
   ui.btnExportGlb?.addEventListener('click', () => void handleExportGlb());
   ui.btnExportGltf?.addEventListener('click', () => void handleExportGltf());
+  ui.deleteCodeInput?.addEventListener('input', () => updateDeleteCodeValidation());
   ui.btnConfirmDelete?.addEventListener('click', () => void handleConfirmDelete());
 
   // Cerrar modales con botón, clic fuera o Escape
@@ -125,17 +204,24 @@ function bindEvents() {
       const id = closeBtn.getAttribute('data-close-modal');
       closeModal(document.getElementById(id));
       state.targetProjectId = null;
+      state.targetFolderId = null;
+      state.deleteRequiredCode = '';
+      state.deleteMode = 'project';
     });
   }
 
-  for (const modalEl of [ui.modalNew, ui.modalRename, ui.modalExport, ui.modalDelete]) {
+  for (const modalEl of [ui.modalNew, ui.modalRename, ui.modalFolder, ui.modalExport, ui.modalDelete]) {
     modalEl?.addEventListener('click', (e) => {
       if (e.target === modalEl) closeAllModals();
     });
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeAllModals();
+    if (e.key === 'Escape') {
+      cancelActiveHubDrag();
+      hubActions.closeAddMenu?.();
+      closeAllModals();
+    }
   });
 
   // Arrastrar y soltar en toda la página

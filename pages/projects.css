@@ -2346,3 +2346,771 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
     inset 0 1px 0 rgba(224, 234, 255, 0.16);
 }
 
+/* ============================================================
+   GESTOR DE PROYECTOS: REFRESH, MODO MOVER, CARPETAS Y "+"
+   ============================================================ */
+
+.hub-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hub-icon-tool-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.hub-icon-tool-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+@keyframes hubRefreshSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hub-icon-tool-btn.is-spinning svg {
+  animation: hubRefreshSpin 640ms linear infinite;
+}
+
+.hub-icon-tool-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.hub-btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+/* Barra de carpeta abierta (breadcrumb + acciones) */
+.hub-folder-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(12px);
+}
+
+.hub-folder-back-btn {
+  height: 32px;
+  padding: 0 11px;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.hub-folder-back-btn.is-drop-into-out {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  transform: scale(1.04);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.hub-folder-current {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hub-folder-current-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--border);
+  color: var(--accent-ink);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.hub-folder-current-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.hub-folder-current-name {
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-folder-current-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.hub-folder-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Banner modo mover */
+.hub-organize-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-soft) 85%, var(--panel-solid));
+  border: 1px solid var(--accent-border);
+  color: var(--accent-ink);
+  font-size: 12.5px;
+}
+
+.hub-organize-banner > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.hub-organize-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  flex-shrink: 0;
+}
+
+.hub-organize-done-btn {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  flex-shrink: 0;
+}
+
+.hub-organize-done-btn:hover {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+/* Tarjeta "+" (del mismo tamaño que un proyecto) y submenú */
+.hub-add-card-wrap {
+  position: relative;
+  overflow: visible;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  z-index: 6;
+}
+
+.hub-add-card-wrap:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: transparent;
+}
+
+.hub-add-tile {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 220px;
+  padding: 20px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed var(--border-strong);
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--text-dim);
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.hub-add-tile:hover,
+.hub-add-tile.is-menu-open {
+  border-color: var(--accent);
+  border-style: solid;
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--panel-solid));
+  color: var(--text);
+}
+
+.hub-add-plus {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 170ms ease, background 150ms ease, border-color 150ms ease;
+}
+
+.hub-add-plus svg {
+  width: 24px;
+  height: 24px;
+}
+
+.hub-add-tile:hover .hub-add-plus {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  transform: scale(1.06);
+}
+
+.hub-add-tile.is-menu-open .hub-add-plus {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  transform: rotate(45deg);
+}
+
+.hub-add-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hub-add-hint {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.hub-add-submenu {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--panel-solid) 96%, transparent);
+  border: 1px solid var(--accent-border);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.hub-add-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  text-align: left;
+  transition: background 130ms ease, border-color 130ms ease, transform 120ms ease;
+}
+
+.hub-add-menu-item:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  transform: translateX(2px);
+}
+
+.hub-add-menu-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hub-add-menu-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.hub-add-menu-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hub-add-menu-text strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.hub-add-menu-text small {
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Tarjeta de carpeta */
+.project-card.is-folder-card {
+  border-color: color-mix(in srgb, var(--folder-tint, var(--accent)) 30%, var(--border));
+}
+
+.project-card.is-folder-card:hover {
+  border-color: color-mix(in srgb, var(--folder-tint, var(--accent)) 58%, var(--border-strong));
+}
+
+.folder-thumb-btn {
+  position: relative;
+  background:
+    radial-gradient(180px 120px at 50% 48%, color-mix(in srgb, var(--folder-tint, var(--accent)) 24%, transparent), transparent 72%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.25)),
+    var(--bg);
+}
+
+.folder-thumb-mosaic {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 2px;
+  padding: 2px;
+  opacity: 0.42;
+  filter: blur(0.4px);
+  transition: opacity 160ms ease, transform 220ms ease;
+}
+
+.folder-thumb-mosaic.is-count-1 {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+
+.folder-thumb-mosaic.is-count-2 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr;
+}
+
+.folder-thumb-mosaic.is-count-3,
+.folder-thumb-mosaic.is-count-4 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.folder-thumb-mosaic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 3px;
+  display: block;
+}
+
+.project-card.is-folder-card:hover .folder-thumb-mosaic {
+  opacity: 0.56;
+  transform: scale(1.03);
+}
+
+.folder-thumb-badge {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.folder-thumb-icon-box {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel-solid) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--folder-tint, var(--accent)) 45%, var(--border-strong));
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+  color: var(--folder-tint, var(--accent-ink));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: transform 170ms ease;
+}
+
+.folder-thumb-icon-box svg {
+  width: 30px;
+  height: 30px;
+}
+
+.project-card.is-folder-card:hover .folder-thumb-icon-box {
+  transform: scale(1.07);
+}
+
+.folder-custom-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.folder-count-pill {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel-solid) 88%, transparent);
+  border: 1px solid var(--border-strong);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.folder-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 32%, rgba(9, 12, 20, 0.72));
+  border: 2px dashed var(--accent-ink);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  padding: 12px;
+}
+
+/* Ranura de acciones: botones normales vs agarradero de 6 puntos */
+.card-action-slot {
+  position: relative;
+  min-height: 50px;
+  display: flex;
+  align-items: stretch;
+}
+
+.card-action-slot > .project-actions {
+  flex: 1;
+  width: 100%;
+}
+
+.card-drag-handle {
+  display: none;
+  flex: 1;
+  width: 100%;
+  margin: 6px 10px 10px;
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px dashed var(--accent-border);
+  background: color-mix(in srgb, var(--accent-soft) 72%, rgba(255, 255, 255, 0.03));
+  color: var(--accent-ink);
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.card-drag-handle svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.card-drag-handle:hover {
+  background: var(--accent-soft);
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.card-drag-handle:active {
+  cursor: grabbing;
+}
+
+/* Solo cuando el modo organizar está activo se ocultan botones y se muestra el agarradero de 6 puntos */
+.projects-grid.is-organizing .project-actions {
+  display: none;
+}
+
+.projects-grid.is-organizing .card-drag-handle {
+  display: flex;
+}
+
+.projects-grid.is-organizing .project-thumb-hover {
+  display: none;
+}
+
+/* Estados de arrastre y soltado */
+html.is-hub-dragging,
+html.is-hub-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.project-card.is-dragging-source {
+  opacity: 0.32;
+  transform: scale(0.97);
+}
+
+.project-card.is-drop-into {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), 0 14px 30px rgba(0, 0, 0, 0.5);
+  transform: scale(1.02);
+}
+
+.project-card.is-drop-into .folder-drop-overlay {
+  display: flex;
+}
+
+.project-card.is-drop-before {
+  box-shadow: -4px 0 0 0 var(--accent);
+}
+
+.project-card.is-drop-after {
+  box-shadow: 4px 0 0 0 var(--accent);
+}
+
+.hub-drag-ghost {
+  position: fixed;
+  z-index: 160;
+  pointer-events: none;
+  margin: 0;
+  opacity: 0.94;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65), 0 0 0 1.5px var(--accent);
+  will-change: transform;
+}
+
+/* Modal Crear / Editar Carpeta */
+.folder-icon-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.folder-custom-icon-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.folder-custom-icon-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  font-size: 12px;
+  color: var(--accent-ink);
+}
+
+.folder-custom-icon-preview img {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.folder-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.folder-icon-option {
+  aspect-ratio: 1;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease, transform 120ms ease;
+}
+
+.folder-icon-option svg {
+  width: 17px;
+  height: 17px;
+}
+
+.folder-icon-option:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.folder-icon-option.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  transform: scale(1.05);
+}
+
+.folder-color-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.folder-color-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  border: 2px solid transparent;
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+
+.folder-color-swatch:hover {
+  transform: scale(1.1);
+}
+
+.folder-color-swatch.is-active {
+  border-color: #fff;
+  transform: scale(1.12);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* Modal eliminar carpeta con código de 4 dígitos */
+.delete-preview-folder-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-strong);
+  color: var(--accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.delete-preview-folder-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.delete-code-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: var(--danger-soft);
+}
+
+.delete-code-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #fecaca;
+}
+
+.delete-code-display {
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: rgba(9, 12, 20, 0.72);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fff;
+  user-select: text;
+}
+
+.delete-code-input {
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  text-align: center;
+}
+
+.delete-code-hint {
+  font-size: 11.5px;
+  color: #fca5a5;
+}
+
+#btn-confirm-delete:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Adaptación compacta para móvil horizontal y pantallas estrechas */
+@media (max-width: 640px) {
+  .folder-icon-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .hub-add-tile {
+    min-height: 184px;
+  }
+}
+
+html.is-mobile-landscape-90 .hub-add-tile,
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
+  .hub-add-tile {
+    min-height: 158px;
+    padding: 12px;
+    gap: 5px;
+  }
+  .hub-add-plus {
+    width: 38px;
+    height: 38px;
+  }
+  .hub-add-submenu {
+    padding: 6px;
+    gap: 4px;
+  }
+  .hub-add-menu-item {
+    padding: 6px 8px;
+  }
+  .card-action-slot {
+    min-height: 40px;
+  }
+  .card-drag-handle {
+    margin: 4px 8px 8px;
+    min-height: 28px;
+    font-size: 11px;
+  }
+  .folder-icon-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+

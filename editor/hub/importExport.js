@@ -3,6 +3,8 @@ import {
   createProject,
   generateProjectId,
 } from '../projectStorage.js';
+import { moveProjectFileBetweenSubfolders } from '../deviceStorage.js';
+import { assignProjectToFolder, getFolderById } from './folders.js';
 let _serializerPromise = null;
 function loadProjectSerializer() {
   if (!_serializerPromise) {
@@ -13,10 +15,20 @@ function loadProjectSerializer() {
   }
   return _serializerPromise;
 }
-import { ui, state, showToast } from './state.js';
+import { ui, state, reloadHubStore, showToast } from './state.js';
 import { refreshProjects } from './cards.js';
 import { setFileImportBusy } from '../ui/pwa.js';
 import { openTransferProgress, yieldToUI } from '../ui/transferProgress.js';
+
+function assignImportedProjectToActiveFolder(saved) {
+  const activeFid = state.currentFolderId || null;
+  if (!activeFid || !saved?.id) return;
+  const folder = getFolderById(activeFid, state.hubStore);
+  if (!folder) return;
+  assignProjectToFolder(saved.id, folder.id);
+  reloadHubStore();
+  void moveProjectFileBetweenSubfolders(saved.id, '', folder.deviceName).catch(() => null);
+}
 
 async function readTextFileWithProgress(file, onProgress) {
   const total = Number(file?.size) || 0;
@@ -141,6 +153,7 @@ export async function handleImportFiles(fileList) {
 
     for (const pf of projectFiles) {
       lastImported = await importMade3dFile(pf, { onProgress: mapTask(taskIdx++) });
+      assignImportedProjectToActiveFolder(lastImported);
       importedCount++;
     }
 
@@ -157,6 +170,7 @@ export async function handleImportFiles(fileList) {
           });
           cb(0.94, `Guardando "${built.name}"…`);
           lastImported = await createProject(built);
+          assignImportedProjectToActiveFolder(lastImported);
           cb(1, `Listo: ${built.name}`);
           importedCount++;
         }
@@ -167,6 +181,7 @@ export async function handleImportFiles(fileList) {
         });
         cb(0.94, `Guardando "${built.name}"…`);
         lastImported = await createProject(built);
+        assignImportedProjectToActiveFolder(lastImported);
         cb(1, `Listo: ${built.name}`);
         importedCount++;
       }

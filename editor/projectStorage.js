@@ -2,6 +2,7 @@ import {
   syncProjectToDeviceFolder,
   removeProjectFromDeviceFolder,
 } from './deviceStorage.js';
+import { readHubStore, getFolderById } from './hub/folders.js';
 
 const DB_NAME = 'made3d_studio_db';
 const DB_VERSION = 1;
@@ -323,9 +324,19 @@ export async function saveProject(
   );
 
   if (!skipDeviceSync) {
+    let projectSubfolder = '';
+    try {
+      const hubStore = readHubStore();
+      const folderId = hubStore.projectFolderMap?.[saved.id];
+      const folder = folderId ? getFolderById(folderId, hubStore) : null;
+      if (folder?.deviceName || folder?.name) {
+        projectSubfolder = folder.deviceName || folder.name;
+      }
+    } catch (_) {}
     const syncPromise = syncProjectToDeviceFolder(saved, {
       requestPermission: requestFolderPermission,
       background: !awaitDeviceSync,
+      projectSubfolder: projectSubfolder || undefined,
     });
     if (awaitDeviceSync) {
       await syncPromise;
