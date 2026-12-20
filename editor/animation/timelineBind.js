@@ -41,6 +41,7 @@ import {
   setTimelineHoverZone,
   setActiveMediaTrim,
   setActiveMediaDragNode,
+  setActiveMediaDropRow,
   timeToX,
   hitTestTimelineKeyframe,
   getActiveTimelineVideoNode,
@@ -49,6 +50,9 @@ import {
   captureMediaTrackOrder,
   restoreMediaTrackOrder,
   reorderMediaTrackNode,
+  getOtherSegmentsInSameLane,
+  assignMediaNodeToLane,
+  segmentsOverlapInTime,
   getActiveMediaTrackKind,
   setActiveMediaTrackKind,
   setActiveVideoNode,
@@ -74,7 +78,6 @@ import {
   cloneVideoSegments,
   getSegmentTimelineEnd,
   getVideoMediaTotalEnd,
-  evaluateVideoSegmentAt,
   trimVideoSegmentStart,
   trimVideoSegmentEnd,
   trimImageSegmentStart,
@@ -173,46 +176,98 @@ function hitTestMediaSegmentsInRow(kind, node, meta, x, y, top, rowH, handleTol)
   return null;
 }
 
+function getMediaMetaKey(kind) {
+  if (kind === 'audio') return 'audioMedia';
+  if (kind === 'image') return 'imageMedia';
+  return 'videoMedia';
+}
+
+function clampTrimStartAgainstObstacles(origStart, nextStart, obstacles) {
+  let clamped = Math.max(0, nextStart);
+  for (const obs of obstacles) {
+    if (obs.end <= origStart + 0.005 && clamped < obs.end) {
+      clamped = obs.end;
+    }
+  }
+  return clamped;
+}
+
+function clampTrimEndAgainstObstacles(origEnd, nextEnd, obstacles) {
+  let clamped = nextEnd;
+  for (const obs of obstacles) {
+    if (obs.start >= origEnd - 0.005 && clamped > obs.start) {
+      clamped = obs.start;
+    }
+  }
+  return clamped;
+}
+
+function clampMoveStartAgainstObstacles(origStart, origEnd, nextStart, obstacles) {
+  const dur = Math.max(0.05, origEnd - origStart);
+  let clamped = Math.max(0, nextStart);
+  for (const obs of obstacles) {
+    if (clamped < obs.end - 0.005 && obs.start < clamped + dur - 0.005) {
+      if (origStart >= obs.end - 0.005) {
+        clamped = Math.max(clamped, obs.end);
+      } else if (origEnd <= obs.start + 0.005) {
+        clamped = Math.min(clamped, Math.max(0, obs.start - dur));
+      } else {
+        return origStart;
+      }
+    }
+  }
+  return clamped;
+}
+
 function hitTestMediaSegment(x, y, handleTol = 11) {
   const layout = getVideoTimelineLayout();
   for (const row of layout.videoRows || []) {
-    const hitV = hitTestMediaSegmentsInRow(
-      'video',
-      row.node,
-      row.node?.userData?.videoMedia,
-      x,
-      y,
-      row.top,
-      row.h,
-      handleTol
-    );
-    if (hitV) return hitV;
+    const nodes = Array.isArray(row.nodes) && row.nodes.length ? row.nodes : [row.node];
+    for (const rowNode of nodes) {
+      const hitV = hitTestMediaSegmentsInRow(
+        'video',
+        rowNode,
+        rowNode?.userData?.videoMedia,
+        x,
+        y,
+        row.top,
+        row.h,
+        handleTol
+      );
+      if (hitV) return hitV;
+    }
   }
   for (const row of layout.audioRows || []) {
-    const hitA = hitTestMediaSegmentsInRow(
-      'audio',
-      row.node,
-      row.node?.userData?.audioMedia,
-      x,
-      y,
-      row.top,
-      row.h,
-      handleTol
-    );
-    if (hitA) return hitA;
+    const nodes = Array.isArray(row.nodes) && row.nodes.length ? row.nodes : [row.node];
+    for (const rowNode of nodes) {
+      const hitA = hitTestMediaSegmentsInRow(
+        'audio',
+        rowNode,
+        rowNode?.userData?.audioMedia,
+        x,
+        y,
+        row.top,
+        row.h,
+        handleTol
+      );
+      if (hitA) return hitA;
+    }
   }
   for (const row of layout.imageRows || []) {
-    const hitI = hitTestMediaSegmentsInRow(
-      'image',
-      row.node,
-      row.node?.userData?.imageMedia,
-      x,
-      y,
-      row.top,
-      row.h,
-      handleTol
-    );
-    if (hitI) return hitI;
+    const nodes = Array.isArray(row.nodes) && row.nodes.length ? row.nodes : [row.node];
+    for (const rowNode of nodes) {
+      const hitI = hitTestMediaSegmentsInRow(
+        'image',
+        rowNode,
+        rowNode?.userData?.imageMedia,
+        x,
+        y,
+        row.top,
+        row.h,
+        handleTol
+      );
+      if (hitI) return hitI;
+    }
   }
   return null;
 }
@@ -443,18 +498,23 @@ function bindAnimationModeDom() {
     const target = getEditMediaTarget();
     if (!target) return;
     const { kind, node, meta } = target;
-    if ((meta.segments?.length || 0) <= 1) return;
+    const segs = Array.isArray(meta.segments) ? meta.segments : [];
+    if (segs.length <= 1) return;
+    const targetId = segs.some((s) => s.id === meta.selectedSegmentId) ? meta.selectedSegmentId : null;
+    if (!targetId) {
+      setStatus('Selecciona un tramo primero para borrarlo.', true);
+      return;
+    }
     if (timeline.playing) setTimelinePlaying(false);
-    const atHead = evaluateVideoSegmentAt(meta, timeline.currentTime).segment;
-    const targetId = atHead?.id || meta.selectedSegmentId;
-    if (!targetId) return;
     const prevEnd = getMaxTimelineMediaEnd();
-    const beforeSegs = cloneVideoSegments(meta.segments);
+    const beforeSegs = cloneVideoSegments(segs);
     const beforeSel = meta.selectedSegmentId;
-    const nextSegs = deleteVideoSegment(meta.segments, targetId, { ripple: false });
+    const removedIdx = segs.findIndex((s) => s.id === targetId);
+    const nextSegs = deleteVideoSegment(segs, targetId, { ripple: false });
     if (!nextSegs) return;
     meta.segments = nextSegs;
-    meta.selectedSegmentId = nextSegs[0]?.id || null;
+    const fallbackIdx = Math.max(0, Math.min(nextSegs.length - 1, removedIdx < 0 ? 0 : removedIdx));
+    meta.selectedSegmentId = nextSegs[fallbackIdx]?.id || null;
     syncMediaTimelineDurationAfterEdit(node, prevEnd);
     if (kind === 'audio') syncAllAudioMediaPlayback(sceneStore.userObjects, timeline.currentTime, timeline.playing, timeline.speed || 1);
     else syncAllVideoMediaFrames(node, timeline.currentTime, false);
@@ -626,7 +686,7 @@ function bindAnimationModeDom() {
       }
 
       const inDurBadge = y <= RULER_H + 4 && Math.abs(x - xDur) <= Math.max(durHitTol, 28);
-      if (Math.abs(x - xDur) <= durHitTol || inDurBadge) {
+      if (inDurBadge) {
         tlDrag = {
           mode: 'duration',
           pointerId: e.pointerId,
@@ -658,6 +718,7 @@ function bindAnimationModeDom() {
         return;
       }
 
+      // Priorizar clips y tiradores de recorte sobre la línea vertical de duración (xDur).
       const mediaHit = hitTestMediaSegment(x, y, isTouch ? 18 : 10);
       if (mediaHit) {
         const { kind, node, meta, seg, part } = mediaHit;
@@ -731,6 +792,19 @@ function bindAnimationModeDom() {
         return;
       }
 
+      if (Math.abs(x - xDur) <= durHitTol) {
+        tlDrag = {
+          mode: 'duration',
+          pointerId: e.pointerId,
+          startX: x,
+          startY: y,
+          startDur: dur,
+          before: clip ? clip.captureSnapshot() : null,
+          holdTriggered: false,
+        };
+        return;
+      }
+
       tlDrag = {
         mode: 'scrub',
         pointerId: e.pointerId,
@@ -774,11 +848,11 @@ function bindAnimationModeDom() {
         const xDur = timeToX(dur);
         const sb = getMediaScrollbarGeometry();
         const overSb = Boolean(sb && x >= sb.railX - 8 && y >= sb.trackTop - 4 && y <= sb.trackTop + sb.trackH + 4);
-        const overDurBadge = y <= RULER_H + 4 && Math.abs(x - xDur) <= 24;
-        const overDur = !overSb && (Math.abs(x - xDur) <= 14 || overDurBadge);
-        const mediaHit = !overSb && !overDur ? hitTestMediaSegment(x, y, 10) : null;
+        const overDurBadge = !overSb && y <= RULER_H + 4 && Math.abs(x - xDur) <= 24;
+        const mediaHit = !overSb && !overDurBadge ? hitTestMediaSegment(x, y, 10) : null;
         const clip = getEffectiveClipContext().clip;
-        const overKf = !overSb && !overDur && !mediaHit && Boolean(hitTestTimelineKeyframe(clip, x, y, 14));
+        const overKf = !overSb && !overDurBadge && !mediaHit && Boolean(hitTestTimelineKeyframe(clip, x, y, 14));
+        const overDur = !overSb && (overDurBadge || (!mediaHit && !overKf && Math.abs(x - xDur) <= 14));
         const nextZone = overSb
           ? 'mediaScrollbar'
           : overDur
@@ -849,25 +923,37 @@ function bindAnimationModeDom() {
         const dtSec = dx / animState.pxPerSec;
         const baseSegs = tlDrag.beforeSegments;
         if (tlDrag.mode === 'mediaTrimStart') {
-          const nextStart = timeline.snap ? snapTimelineTime(tlDrag.origSegStart + dtSec) : tlDrag.origSegStart + dtSec;
+          setActiveMediaDropRow(null);
+          const rawStart = timeline.snap ? snapTimelineTime(tlDrag.origSegStart + dtSec) : tlDrag.origSegStart + dtSec;
+          const obstacles = getOtherSegmentsInSameLane(kind, tlDrag.mediaNode);
+          const nextStart = clampTrimStartAgainstObstacles(tlDrag.origSegStart, rawStart, obstacles);
           meta.segments =
             kind === 'image'
               ? trimImageSegmentStart(baseSegs, tlDrag.segId, nextStart)
               : trimVideoSegmentStart(baseSegs, tlDrag.segId, nextStart);
         } else if (tlDrag.mode === 'mediaTrimEnd') {
-          const nextEnd = timeline.snap ? snapTimelineTime(tlDrag.origSegEnd + dtSec) : tlDrag.origSegEnd + dtSec;
+          setActiveMediaDropRow(null);
+          const rawEnd = timeline.snap ? snapTimelineTime(tlDrag.origSegEnd + dtSec) : tlDrag.origSegEnd + dtSec;
+          const obstacles = getOtherSegmentsInSameLane(kind, tlDrag.mediaNode);
+          const nextEnd = clampTrimEndAgainstObstacles(tlDrag.origSegEnd, rawEnd, obstacles);
           meta.segments =
             kind === 'image'
               ? trimImageSegmentEnd(baseSegs, tlDrag.segId, nextEnd)
               : trimVideoSegmentEnd(baseSegs, tlDrag.segId, nextEnd, meta.duration || Infinity);
         } else {
-          // Arrastrar verticalmente mueve/reordena la pista (vídeo, audio o imagen) y hace auto-scroll al llegar al borde.
+          // Arrastrar horizontalmente mueve en el tiempo; verticalmente comparte carril (si no solapa) o reordena.
           setActiveMediaDragNode(tlDrag.mediaNode);
+          const rawStart = timeline.snap ? snapTimelineTime(tlDrag.origSegStart + dtSec) : tlDrag.origSegStart + dtSec;
+          let candidateSegs = moveVideoSegment(baseSegs, tlDrag.segId, rawStart);
+
           const layout = getVideoTimelineLayout();
           const rowsKey = kind === 'video' ? 'videoRows' : kind === 'image' ? 'imageRows' : 'audioRows';
           const topKey = kind === 'video' ? 'videoTop' : kind === 'image' ? 'imageTop' : 'audioTop';
           const rowHKey = kind === 'video' ? 'videoRowH' : kind === 'image' ? 'imageRowH' : 'audioRowH';
           const rows = layout[rowsKey] || [];
+          const metaKey = getMediaMetaKey(kind);
+          let dropHighlight = null;
+
           if (rows.length > 1) {
             const rowH = Math.max(24, layout[rowHKey] || 30);
             const tlH = getTimelineCanvasMetrics().height || 140;
@@ -884,12 +970,49 @@ function bindAnimationModeDom() {
                 Math.floor((y - updatedLayout[topKey]) / Math.max(1, rowH))
               )
             );
-            if (reorderMediaTrackNode(kind, tlDrag.mediaNode, targetIdx)) {
-              tlDrag.reorderedMedia = true;
+            const targetRow = updatedRows[targetIdx];
+            const isOwnRow = targetRow && Array.isArray(targetRow.nodes) && targetRow.nodes.includes(tlDrag.mediaNode);
+            if (targetRow && !isOwnRow) {
+              const otherNodes = (targetRow.nodes || []).filter((n) => n && n !== tlDrag.mediaNode);
+              const canShare = otherNodes.every(
+                (other) => !segmentsOverlapInTime(candidateSegs, other.userData?.[metaKey]?.segments || [])
+              );
+              if (canShare) {
+                if (assignMediaNodeToLane(kind, tlDrag.mediaNode, targetRow.lane, candidateSegs)) {
+                  tlDrag.reorderedMedia = true;
+                  dropHighlight = { kind, lane: targetRow.lane, canShare: true };
+                }
+              } else {
+                const anySharedLane = updatedRows.some((r) => (r.nodes?.length || 0) > 1);
+                if (!anySharedLane && reorderMediaTrackNode(kind, tlDrag.mediaNode, targetIdx)) {
+                  tlDrag.reorderedMedia = true;
+                }
+              }
+            } else if (targetRow && isOwnRow && (targetRow.nodes?.length || 0) > 1) {
+              // Mantener sin solapamiento dentro del carril compartido
+              const obstacles = getOtherSegmentsInSameLane(kind, tlDrag.mediaNode, targetRow.lane);
+              const clampedStart = clampMoveStartAgainstObstacles(
+                tlDrag.origSegStart,
+                tlDrag.origSegEnd,
+                rawStart,
+                obstacles
+              );
+              candidateSegs = moveVideoSegment(baseSegs, tlDrag.segId, clampedStart);
+            }
+          } else {
+            const obstacles = getOtherSegmentsInSameLane(kind, tlDrag.mediaNode);
+            if (obstacles.length) {
+              const clampedStart = clampMoveStartAgainstObstacles(
+                tlDrag.origSegStart,
+                tlDrag.origSegEnd,
+                rawStart,
+                obstacles
+              );
+              candidateSegs = moveVideoSegment(baseSegs, tlDrag.segId, clampedStart);
             }
           }
-          const nextStart = timeline.snap ? snapTimelineTime(tlDrag.origSegStart + dtSec) : tlDrag.origSegStart + dtSec;
-          meta.segments = moveVideoSegment(baseSegs, tlDrag.segId, nextStart);
+          setActiveMediaDropRow(dropHighlight);
+          meta.segments = candidateSegs;
         }
         syncMediaTimelineDurationAfterEdit(tlDrag.mediaNode, tlDrag.prevTotalEnd);
         if (kind === 'video' || kind === 'image') {
@@ -940,6 +1063,7 @@ function bindAnimationModeDom() {
       tlDrag = null;
       setActiveMediaTrim(null);
       setActiveMediaDragNode(null);
+      setActiveMediaDropRow(null);
 
       if (finished.holdTriggered) return;
 

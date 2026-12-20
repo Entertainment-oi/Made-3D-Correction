@@ -71,6 +71,244 @@ function quatFromUnitVectors(from, to, out = new Quaternion()) {
   return out.normalize();
 }
 
+const _snV0 = new Vector3();
+const _snV1 = new Vector3();
+const _snV2 = new Vector3();
+const _snAB = new Vector3();
+const _snAP = new Vector3();
+const _snClosest = new Vector3();
+const _snNormal = new Vector3();
+const _snE1 = new Vector3();
+const _snE2 = new Vector3();
+const _snUp = new Vector3(0, 1, 0);
+
+function isSnapExcluded(o, excludeSet) {
+  if (!o) return true;
+  if (excludeSet.has(o)) return true;
+  let p = o.parent;
+  while (p) {
+    if (excludeSet.has(p)) return true;
+    p = p.parent;
+  }
+  return false;
+}
+
+function isSnapIgnoredNode(o) {
+  if (!o || o.visible === false) return true;
+  if (
+    o.isGizmo ||
+    o.isTransformGizmo ||
+    o.isSelectionOutline ||
+    o.isSkeletonHelper ||
+    o.isGridHelper ||
+    o.isCameraHelper ||
+    o.isLightOverlay ||
+    o.isCameraOverlay ||
+    o.isParticleMesh ||
+    o.isParticleEmitter ||
+    o.isFloor ||
+    o.isAudio ||
+    o.userData?.audioMedia ||
+    o.userData?.isHelper ||
+    o.isAmbientLight ||
+    o.isHemisphereLight
+  ) {
+    return true;
+  }
+  if (typeof o.isHelper === 'function' && o.isHelper()) return true;
+  return false;
+}
+
+export function computeObjectLowestWorldY(o) {
+  if (!o) return null;
+  let minY = Infinity;
+  const walk = (node) => {
+    if (!node || node.visible === false) return;
+    if (
+      node.isGizmo ||
+      node.isTransformGizmo ||
+      node.isSelectionOutline ||
+      node.isSkeletonHelper ||
+      node.isGridHelper ||
+      node.isCameraHelper ||
+      node.isLightOverlay ||
+      node.isCameraOverlay ||
+      node.isParticleMesh
+    ) {
+      return;
+    }
+    node.updateWorldMatrix?.(true, false);
+    if (node.isMesh && node.geometry?.attributes?.position?.array) {
+      const arr = node.geometry.attributes.position.array;
+      const count = node.geometry.attributes.position.count || Math.floor(arr.length / 3);
+      const stride = count > 6000 ? Math.ceil(count / 6000) : 1;
+      const isSkinned = Boolean(node.isSkinnedMesh && node.skeleton);
+      if (isSkinned) node.skeleton.update?.();
+      const e = node.matrixWorld.elements;
+      for (let i = 0; i < count; i += stride) {
+        if (isSkinned && typeof node.skinnedWorld === 'function') {
+          node.skinnedWorld(i, _snV0);
+          if (_snV0.y < minY) minY = _snV0.y;
+        } else {
+          const idx = i * 3;
+          const wy = e[1] * arr[idx] + e[5] * arr[idx + 1] + e[9] * arr[idx + 2] + e[13];
+          if (wy < minY) minY = wy;
+        }
+      }
+    }
+    if (Array.isArray(node.children)) {
+      for (let i = 0; i < node.children.length; i++) walk(node.children[i]);
+    }
+  };
+  walk(o);
+  if (Number.isFinite(minY)) return minY;
+  o.updateWorldMatrix?.(true, false);
+  if (o.getPivotWorldPosition) {
+    o.getPivotWorldPosition(_snV0);
+    return _snV0.y;
+  }
+  if (o.matrixWorld) {
+    _snV0.setFromMatrixPosition(o.matrixWorld);
+    return _snV0.y;
+  }
+  return null;
+}
+
+function closestPointOnSegment(a, b, p, out) {
+  _snAB.subVectors(b, a);
+  const lenSq = _snAB.lengthSq();
+  if (lenSq < 1e-12) {
+    return out.copy(a);
+  }
+  _snAP.subVectors(p, a);
+  const t = Math.max(0, Math.min(1, _snAP.dot(_snAB) / lenSq));
+  return out.copy(a).addScaledVector(_snAB, t);
+}
+
+function readWorldVertex(mesh, idx, e, isSkinned, out) {
+  if (isSkinned && typeof mesh.skinnedWorld === 'function') {
+    mesh.skinnedWorld(idx, out);
+    return out;
+  }
+  const arr = mesh.geometry.attributes.position.array;
+  const k = idx * 3;
+  const vx = arr[k];
+  const vy = arr[k + 1];
+  const vz = arr[k + 2];
+  return out.set(
+    e[0] * vx + e[4] * vy + e[8] * vz + e[12],
+    e[1] * vx + e[5] * vy + e[9] * vz + e[13],
+    e[2] * vx + e[6] * vy + e[10] * vz + e[14]
+  );
+}
+
+export function findClosestSceneSnapPoint(root, targetPos, excludeSet, targetKind, maxDist) {
+  if (!root || !targetPos || !Number.isFinite(maxDist) || maxDist <= 0) return null;
+  let bestDistSq = maxDist * maxDist;
+  let best = null;
+
+  const consider = (pos, kind, normal = null) => {
+    const dx = pos.x - targetPos.x;
+    const dy = pos.y - targetPos.y;
+    const dz = pos.z - targetPos.z;
+    const dSq = dx * dx + dy * dy + dz * dz;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      best = {
+        pos: pos.clone(),
+        kind,
+        normal: normal ? normal.clone().normalize() : null,
+        dist: Math.sqrt(dSq),
+      };
+    }
+  };
+
+  const walk = (o) => {
+    if (!o || isSnapIgnoredNode(o)) return;
+    if (excludeSet.has(o)) return;
+
+    o.updateWorldMatrix?.(true, false);
+
+    if (targetKind === 'origin') {
+      if (o !== root && !o.isScene) {
+        if (o.getPivotWorldPosition) o.getPivotWorldPosition(_snV0);
+        else _snV0.setFromMatrixPosition(o.matrixWorld);
+        consider(_snV0, 'origin');
+      }
+    } else if (o.isMesh && o.geometry?.attributes?.position?.array && !isSnapExcluded(o, excludeSet)) {
+      const posAttr = o.geometry.attributes.position;
+      const count = posAttr.count || Math.floor(posAttr.array.length / 3);
+      const isSkinned = Boolean(o.isSkinnedMesh && o.skeleton);
+      if (isSkinned) o.skeleton.update?.();
+      const e = o.matrixWorld.elements;
+
+      if (targetKind === 'vertex') {
+        const stride = count > 6000 ? Math.ceil(count / 6000) : 1;
+        for (let i = 0; i < count; i += stride) {
+          readWorldVertex(o, i, e, isSkinned, _snV0);
+          consider(_snV0, 'vertex');
+        }
+      } else if (targetKind === 'edge' || targetKind === 'midpoint' || targetKind === 'face') {
+        const idxAttr = o.geometry.index?.array || null;
+        const triCount = idxAttr ? Math.floor(idxAttr.length / 3) : Math.floor(count / 3);
+        const triStride = triCount > 3500 ? Math.ceil(triCount / 3500) : 1;
+        for (let ti = 0; ti < triCount; ti += triStride) {
+          const base = ti * 3;
+          const ia = idxAttr ? idxAttr[base] : base;
+          const ib = idxAttr ? idxAttr[base + 1] : base + 1;
+          const ic = idxAttr ? idxAttr[base + 2] : base + 2;
+          readWorldVertex(o, ia, e, isSkinned, _snV0);
+          readWorldVertex(o, ib, e, isSkinned, _snV1);
+          readWorldVertex(o, ic, e, isSkinned, _snV2);
+          if (targetKind === 'face') {
+            _snClosest.set(
+              (_snV0.x + _snV1.x + _snV2.x) / 3,
+              (_snV0.y + _snV1.y + _snV2.y) / 3,
+              (_snV0.z + _snV1.z + _snV2.z) / 3
+            );
+            _snE1.subVectors(_snV1, _snV0);
+            _snE2.subVectors(_snV2, _snV0);
+            _snNormal.crossVectors(_snE1, _snE2);
+            const hasN = _snNormal.lengthSq() > 1e-10;
+            consider(_snClosest, 'face', hasN ? _snNormal : null);
+          } else if (targetKind === 'midpoint') {
+            _snClosest.set((_snV0.x + _snV1.x) * 0.5, (_snV0.y + _snV1.y) * 0.5, (_snV0.z + _snV1.z) * 0.5);
+            consider(_snClosest, 'midpoint');
+            _snClosest.set((_snV1.x + _snV2.x) * 0.5, (_snV1.y + _snV2.y) * 0.5, (_snV1.z + _snV2.z) * 0.5);
+            consider(_snClosest, 'midpoint');
+            _snClosest.set((_snV2.x + _snV0.x) * 0.5, (_snV2.y + _snV0.y) * 0.5, (_snV2.z + _snV0.z) * 0.5);
+            consider(_snClosest, 'midpoint');
+          } else {
+            closestPointOnSegment(_snV0, _snV1, targetPos, _snClosest);
+            consider(_snClosest, 'edge');
+            closestPointOnSegment(_snV1, _snV2, targetPos, _snClosest);
+            consider(_snClosest, 'edge');
+            closestPointOnSegment(_snV2, _snV0, targetPos, _snClosest);
+            consider(_snClosest, 'edge');
+          }
+        }
+      }
+    }
+
+    if (Array.isArray(o.children)) {
+      for (let i = 0; i < o.children.length; i++) walk(o.children[i]);
+    }
+  };
+
+  walk(root);
+  return best;
+}
+
+const SNAP_KIND_LABEL = {
+  grid: 'rejilla',
+  ground: 'suelo Y=0',
+  origin: 'origen',
+  vertex: 'vértice',
+  edge: 'arista',
+  midpoint: 'centro',
+  face: 'cara',
+};
+
 export function screenRay(camera, raycaster, x, y, W, H) {
   camera.updateWorldMatrix(true, false);
   if (camera.updateViewMatrix) camera.updateViewMatrix();
@@ -420,21 +658,30 @@ export function updateDrag(gizmo, d, ray, x, y) {
   let snapped = false;
 
   if (d.type === 'translate' || d.type === 'pivot') {
-    const sn = gizmo._snap('translation');
+    const snapCfg = gizmo.snapSettings || null;
+    const snapKind = snapCfg?.target || 'grid';
+    const rawEnabled = snapCfg ? Boolean(snapCfg.enabled) : gizmo.translationSnap != null;
+    const snapActive = rawEnabled !== Boolean(gizmo.shift);
+    const gridStep =
+      snapActive && snapKind === 'grid'
+        ? (snapCfg?.gridStep || gizmo.translationSnap || SNAP_DEFAULT.translation)
+        : null;
     const del = _tmpVec.set(0, 0, 0);
-    snapped = !!sn;
+    let snapLabel = '';
+    gizmo._activeSnapPoint = null;
+    snapped = Boolean(gridStep);
     if (d.A) {
       const t = closestT(d.P0, d.A, ray);
       if (t === null) return false;
       let k = t - d.t0;
-      if (sn) k = Math.round(k / sn) * sn;
+      if (gridStep) k = Math.round(k / gridStep) * gridStep;
       del.addScaledVector(d.A, k);
       text = `${d.axis.toUpperCase()}  ${fmt(k * d.sg)}`;
     } else {
       const h = planeHit(d.P0, d.n, ray);
       if (!h) return false;
       h.sub(d.h0);
-      const q = (v) => (sn ? Math.round(v / sn) * sn : v);
+      const q = (v) => (gridStep ? Math.round(v / gridStep) * gridStep : v);
       if (d.u) {
         const a = q(h.dot(d.u));
         const b = q(h.dot(d.w));
@@ -444,6 +691,64 @@ export function updateDrag(gizmo, d, ray, x, y) {
         del.set(q(h.x), q(h.y), q(h.z));
         text = `Δ ${del.length().toFixed(2)}`;
       }
+    }
+
+    let sceneSnapHit = null;
+    const isGeomSnap =
+      snapActive &&
+      (snapKind === 'origin' ||
+        snapKind === 'vertex' ||
+        snapKind === 'edge' ||
+        snapKind === 'midpoint' ||
+        snapKind === 'face');
+    if (isGeomSnap && !d.ikMatch && !d.ikBodyCtx) {
+      const root = gizmo.selectionRoot || gizmo._sceneRoot();
+      const excludeSet = new Set(st.map((s) => s.o));
+      const candPos = _tmpTarget.copy(d.P0).add(del);
+      const maxDist = Math.max(0.05, Number(snapCfg?.distance) || 0.35);
+      const hit = findClosestSceneSnapPoint(root, candPos, excludeSet, snapKind, maxDist);
+      if (hit) {
+        if (d.A) {
+          const along =
+            (hit.pos.x - candPos.x) * d.A.x +
+            (hit.pos.y - candPos.y) * d.A.y +
+            (hit.pos.z - candPos.z) * d.A.z;
+          del.addScaledVector(d.A, along);
+        } else {
+          del.set(hit.pos.x - d.P0.x, hit.pos.y - d.P0.y, hit.pos.z - d.P0.z);
+        }
+        sceneSnapHit = hit;
+        gizmo._activeSnapPoint = hit;
+        snapped = true;
+        snapLabel = SNAP_KIND_LABEL[hit.kind] || hit.kind;
+      }
+    } else if (snapActive && snapKind === 'ground' && !d.ikMatch && !d.ikBodyCtx) {
+      const affectsY = !d.A || Math.abs(d.A.y) > 1e-4;
+      if (affectsY && st.length) {
+        const primary = st[0];
+        // Compute offset from starting lowest Y so we don't mutate before computing ground delta
+        if (d.baseBottomOffsetY === undefined) {
+          const minY0 = computeObjectLowestWorldY(primary.o);
+          d.baseBottomOffsetY = minY0 !== null ? minY0 - primary.p.y : 0;
+        }
+        const expectedBottomY = primary.p.y + del.y + d.baseBottomOffsetY;
+        const liftY = -expectedBottomY;
+        if (d.A) {
+          const kAdjust = liftY / d.A.y;
+          del.addScaledVector(d.A, kAdjust);
+        } else {
+          del.y += liftY;
+        }
+        gizmo._activeSnapPoint = {
+          pos: new Vector3(primary.p.x + del.x, 0, primary.p.z + del.z),
+          kind: 'ground',
+          normal: new Vector3(0, 1, 0),
+        };
+        snapped = true;
+        snapLabel = SNAP_KIND_LABEL.ground;
+      }
+    } else if (snapped && snapKind === 'grid') {
+      snapLabel = SNAP_KIND_LABEL.grid;
     }
 
     if (d.type === 'translate') {
@@ -479,9 +784,21 @@ export function updateDrag(gizmo, d, ray, x, y) {
           });
         }
       } else {
+        const alignToFace =
+          Boolean(snapCfg?.alignRotation) &&
+          sceneSnapHit?.kind === 'face' &&
+          Boolean(sceneSnapHit.normal);
         for (let i = 0; i < st.length; i++) {
           const s = st[i];
-          setWorldTransform(s.o, _tmpTarget.copy(s.p).add(del), null);
+          if (alignToFace) {
+            const targetQuat = quatFromUnitVectors(_snUp, sceneSnapHit.normal, _tmpQuat2);
+            setWorldTransform(s.o, _tmpTarget.copy(s.p).add(del), targetQuat);
+          } else {
+            if (snapCfg?.alignRotation && snapKind === 'face') {
+              s.o.quaternion.copy(s.l.q);
+            }
+            setWorldTransform(s.o, _tmpTarget.copy(s.p).add(del), null);
+          }
         }
       }
     } else {
@@ -592,7 +909,7 @@ export function updateDrag(gizmo, d, ray, x, y) {
     text = `×${f2(f)}`;
   }
 
-  d.text = text + (snapped ? '  · snap' : '');
+  d.text = text + (snapped ? `  · ${snapLabel || 'snap'}` : '');
   gizmo.info = { mode: d.type, key: d.key, text: d.text };
   return true;
 }

@@ -130,6 +130,8 @@ import { ensureAllModePanels, ensureLazyPanel } from '../editor/ui/lazyPanels.js
 import { initRightDock, syncRightDockState, syncStudioLayoutMetrics } from '../editor/ui/rightDock.js';
 import { initShadingBar, placeViewportShadingBar } from '../editor/ui/shadingBar.js';
 import { initAnnotateTool, renderAnnotateOverlay } from '../editor/ui/annotateTool.js';
+import { initSnapPopover } from '../editor/ui/snapPopover.js';
+import { initModeSubbar } from '../editor/ui/modeSubbar.js';
 import {
   bindAnimationUI,
   syncAnimationUI,
@@ -894,6 +896,8 @@ if (engineReady) {
         syncAppModeUI(viewport.appMode || 'pose');
         initShadingBar();
         initAnnotateTool();
+        initSnapPopover();
+        initModeSubbar();
       }
     } catch (layoutErr) {
       console.error('[studio] Error preparando interfaz del estudio:', layoutErr);

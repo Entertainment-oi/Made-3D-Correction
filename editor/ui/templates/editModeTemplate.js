@@ -153,6 +153,10 @@ export const EDIT_MODE_HTML = `
                   <button type="button" id="btn-edit-merge" class="mini-accent-btn" title="Fusionar vértices cercanos de la malla activa">Vértices</button>
                   <button type="button" id="btn-edit-merge-meshes" class="mini-accent-btn is-amber" title="Soldar los objetos marcados en la lista inferior">Mallas</button>
                 </div>
+                <div class="flyout-grid2">
+                  <button type="button" id="btn-edit-merge-center" class="mini-btn" title="Unir los vértices seleccionados al punto medio sin importar la distancia">Al centro</button>
+                  <button type="button" id="btn-edit-join-edges" class="mini-btn" title="Unir 2 aristas separadas creando una cara limpia">Unir aristas</button>
+                </div>
                 <div class="merge-meshes-wrap">
                   <div class="flyout-label">Mallas a fusionar (Mallas):</div>
                   <div id="edit-merge-targets-list" class="merge-targets-list"></div>

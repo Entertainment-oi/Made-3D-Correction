@@ -118,6 +118,7 @@ export function syncSculptUI() {
       dom.sculptMeshInfo.textContent = 'Pulsa "+ Esfera" para esculpir.';
     }
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('made3d:mode-subbar-sync'));
 }
 
 export function commitSculptStroke() {

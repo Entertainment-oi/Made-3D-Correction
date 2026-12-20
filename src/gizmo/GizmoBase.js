@@ -70,6 +70,16 @@ export class GizmoBase extends Object3D {
     this.translationSnap = null;
     this.rotationSnap = null;
     this.scaleSnap = null;
+    this.snapSettings = {
+      enabled: false,
+      target: 'grid',
+      gridStep: SNAP_DEFAULT.translation,
+      distance: 0.35,
+      rotStepDeg: 15,
+      scaleStep: SNAP_DEFAULT.scale,
+      alignRotation: false,
+    };
+    this._activeSnapPoint = null;
     this.shift = false;
     this.maxPixelRatio = o.maxPixelRatio ?? 2;
     this.outline = o.outline !== false;
@@ -167,6 +177,7 @@ export class GizmoBase extends Object3D {
       this._holdState = null;
       this._autoMultiSnapshot = null;
       this._rightTap = null;
+      this._activeSnapPoint = null;
       if (this.boxDrag) this.cancelBoxDrag();
       if (this.drag) this.cancel();
     };
@@ -610,9 +621,60 @@ export class GizmoBase extends Object3D {
   setSize(s) { this.size = s; return this; }
 
   setSnap(on, { translation = SNAP_DEFAULT.translation, rotation = SNAP_DEFAULT.rotation, scale = SNAP_DEFAULT.scale } = {}) {
-    this.translationSnap = on ? translation : null;
-    this.rotationSnap = on ? rotation : null;
-    this.scaleSnap = on ? scale : null;
+    const enabled = Boolean(on);
+    this.translationSnap = enabled ? translation : null;
+    this.rotationSnap = enabled ? rotation : null;
+    this.scaleSnap = enabled ? scale : null;
+    if (this.snapSettings) {
+      this.snapSettings.enabled = enabled;
+      if (Number.isFinite(Number(translation)) && Number(translation) > 0) {
+        this.snapSettings.gridStep = Number(translation);
+      }
+      if (Number.isFinite(Number(rotation)) && Number(rotation) > 0) {
+        this.snapSettings.rotStepDeg = Math.round((Number(rotation) * 180) / Math.PI);
+      }
+      if (Number.isFinite(Number(scale)) && Number(scale) > 0) {
+        this.snapSettings.scaleStep = Number(scale);
+      }
+    }
+    if (!enabled) this._activeSnapPoint = null;
+    return this;
+  }
+
+  setSnapSettings(opts = {}) {
+    if (!this.snapSettings) {
+      this.snapSettings = {
+        enabled: false,
+        target: 'grid',
+        gridStep: SNAP_DEFAULT.translation,
+        distance: 0.35,
+        rotStepDeg: 15,
+        scaleStep: SNAP_DEFAULT.scale,
+        alignRotation: false,
+      };
+    }
+    if (typeof opts.enabled === 'boolean') this.snapSettings.enabled = opts.enabled;
+    if (typeof opts.target === 'string') this.snapSettings.target = opts.target;
+    if (Number.isFinite(Number(opts.gridStep)) && Number(opts.gridStep) > 0) {
+      this.snapSettings.gridStep = Number(opts.gridStep);
+    }
+    if (Number.isFinite(Number(opts.distance)) && Number(opts.distance) > 0) {
+      this.snapSettings.distance = Number(opts.distance);
+    }
+    if (Number.isFinite(Number(opts.rotStepDeg)) && Number(opts.rotStepDeg) > 0) {
+      this.snapSettings.rotStepDeg = Math.max(1, Math.min(90, Number(opts.rotStepDeg)));
+    }
+    if (Number.isFinite(Number(opts.scaleStep)) && Number(opts.scaleStep) > 0) {
+      this.snapSettings.scaleStep = Number(opts.scaleStep);
+    }
+    if (typeof opts.alignRotation === 'boolean') {
+      this.snapSettings.alignRotation = opts.alignRotation;
+    }
+    this.setSnap(this.snapSettings.enabled, {
+      translation: this.snapSettings.gridStep,
+      rotation: (this.snapSettings.rotStepDeg * Math.PI) / 180,
+      scale: this.snapSettings.scaleStep,
+    });
     return this;
   }
 
@@ -793,7 +855,7 @@ export class GizmoBase extends Object3D {
       if (o.updateMatrixWorld) o.updateMatrixWorld();
     });
   }
-  _end(d) { this.drag = null; if (this.controls) this.controls.enabled = d.ctrl; }
+  _end(d) { this.drag = null; this._activeSnapPoint = null; if (this.controls) this.controls.enabled = d.ctrl; }
   _changed() { this._fire('objectChange'); this._fire('change'); }
   _snap(kind) { const v = this[kind + 'Snap'], on = v != null; return on !== this.shift ? (v ?? SNAP_DEFAULT[kind]) : null; }
 

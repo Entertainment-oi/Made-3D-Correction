@@ -13,6 +13,96 @@ const _tmpScale = new Vec3();
 const fmt = (v) => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2);
 const f2 = (v) => v.toFixed(2);
 
+function evalProportionalWeight(dist, radius, falloff = 'smooth') {
+  if (dist >= radius || radius <= 1e-6) return 0;
+  const u = 1 - dist / radius;
+  if (falloff === 'constant') return 1;
+  if (falloff === 'linear') return u;
+  if (falloff === 'sharp') return u * u * u;
+  // smooth (smoothstep)
+  return u * u * (3 - 2 * u);
+}
+
+function closestPointOnSegment(px, py, pz, ax, ay, az, bx, by, bz, out) {
+  const abx = bx - ax, aby = by - ay, abz = bz - az;
+  const lenSq = abx * abx + aby * aby + abz * abz;
+  if (lenSq < 1e-10) return out.set(ax, ay, az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby + (pz - az) * abz) / lenSq));
+  return out.set(ax + abx * t, ay + aby * t, az + abz * t);
+}
+
+function findMagneticSnapDelta(editor, base, matWorld, selVerts, refWorld, target, maxDist, outDelta) {
+  const V = base.verts.length;
+  if (!V || !maxDist || maxDist <= 0) return null;
+  let bestD2 = maxDist * maxDist;
+  let bestPt = null;
+  const tmpA = new Vec3();
+  const tmpB = new Vec3();
+  const tmpC = new Vec3();
+
+  if (target === 'vertex') {
+    for (let vi = 0; vi < V; vi++) {
+      if (selVerts.has(vi)) continue;
+      const v = base.verts[vi];
+      tmpA.set(v.x, v.y, v.z).applyMatrix4(matWorld);
+      const d2 = tmpA.distanceToSquared(refWorld);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestPt = tmpA.clone();
+      }
+    }
+  } else if (target === 'edge' || target === 'midpoint') {
+    const edges = base.getEdges();
+    for (let ei = 0; ei < edges.length; ei++) {
+      const e = edges[ei];
+      if (selVerts.has(e.a) || selVerts.has(e.b)) continue;
+      const va = base.verts[e.a];
+      const vb = base.verts[e.b];
+      tmpA.set(va.x, va.y, va.z).applyMatrix4(matWorld);
+      tmpB.set(vb.x, vb.y, vb.z).applyMatrix4(matWorld);
+      if (target === 'midpoint') {
+        tmpC.set((tmpA.x + tmpB.x) * 0.5, (tmpA.y + tmpB.y) * 0.5, (tmpA.z + tmpB.z) * 0.5);
+      } else {
+        closestPointOnSegment(refWorld.x, refWorld.y, refWorld.z, tmpA.x, tmpA.y, tmpA.z, tmpB.x, tmpB.y, tmpB.z, tmpC);
+      }
+      const d2 = tmpC.distanceToSquared(refWorld);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestPt = tmpC.clone();
+      }
+    }
+    if (target === 'midpoint') {
+      for (let fi = 0; fi < base.faces.length; fi++) {
+        const f = base.faces[fi];
+        if (f.some((vi) => selVerts.has(vi))) continue;
+        base.computeFaceCenter(fi, tmpA);
+        tmpA.applyMatrix4(matWorld);
+        const d2 = tmpA.distanceToSquared(refWorld);
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestPt = tmpA.clone();
+        }
+      }
+    }
+  } else if (target === 'face') {
+    for (let fi = 0; fi < base.faces.length; fi++) {
+      const f = base.faces[fi];
+      if (f.length < 3 || f.some((vi) => selVerts.has(vi))) continue;
+      base.computeFaceCenter(fi, tmpA);
+      tmpA.applyMatrix4(matWorld);
+      const d2 = tmpA.distanceToSquared(refWorld);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestPt = tmpA.clone();
+      }
+    }
+  }
+
+  if (!bestPt) return null;
+  outDelta.copy(bestPt).sub(refWorld);
+  return bestPt;
+}
+
 export function getGizmoAxesImpl(editor) {
   if (!editor.mesh) {
     return {
@@ -236,6 +326,31 @@ export function beginDragImpl(editor, pickRes, x, y, e) {
     startWorld.set(vi, wv);
   }
 
+  // Calcular pesos de edición proporcional para vértices cercanos no seleccionados
+  const propVerts = [];
+  const propCfg = editor.proportional;
+  if (propCfg && propCfg.enabled && propCfg.radius > 1e-4) {
+    const r = propCfg.radius;
+    const rSq = r * r;
+    const selList = Array.from(startWorld.values());
+    for (let vi = 0; vi < base.verts.length; vi++) {
+      if (selVerts.has(vi)) continue;
+      const v = base.verts[vi];
+      const wv = new Vec3(v.x, v.y, v.z).applyMatrix4(matWorld);
+      let minD2 = rSq;
+      for (let k = 0; k < selList.length; k++) {
+        const d2 = wv.distanceToSquared(selList[k]);
+        if (d2 < minD2) minD2 = d2;
+      }
+      if (minD2 < rSq) {
+        const weight = evalProportionalWeight(Math.sqrt(minD2), r, propCfg.falloff);
+        if (weight > 1e-4) {
+          propVerts.push({ vi, w0: wv, weight });
+        }
+      }
+    }
+  }
+
   // Cuando la malla tiene Shape Keys (morphAttributes) y subsurf nivel 0, actualizar posiciones in-place
   // para conservar el orden exacto de vértices, los morph targets y la sesión activa de edición de forma.
   let geoVertMap = null;
@@ -317,8 +432,10 @@ export function beginDragImpl(editor, pickRes, x, y, e) {
     acc: 0,
     accShown: 0,
     beforeState,
+    selVerts,
     startLocal,
     startWorld,
+    propVerts,
     geoVertMap,
     matWorld,
     invWorld,
@@ -363,9 +480,16 @@ export function updateDragImpl(editor, d, ray, x, y) {
   let text = '';
   let snapped = false;
 
+  let snapLabel = '';
+  editor._activeSnapPointWorld = null;
+
   if (d.type === 'translate') {
-    const sn = editor._snapVal('translation');
-    snapped = !!sn;
+    const snCfg = editor.snapSettings;
+    const snapActive = (Boolean(editor.snap) || Boolean(snCfg?.enabled)) !== Boolean(editor.shift);
+    const snapTarget = snCfg?.target || 'grid';
+    const gridStep = Math.max(0.01, Number(snCfg?.gridStep) || Number(editor._snapVal('translation')) || 0.25);
+    const sn = snapActive && snapTarget === 'grid' ? gridStep : null;
+    snapped = Boolean(sn);
     const del = new Vec3();
     if (d.A) {
       const t = closestT(d.P0, d.A, ray);
@@ -390,18 +514,60 @@ export function updateDragImpl(editor, d, ray, x, y) {
       }
     }
 
+    // Imán magnético (vértice / arista / punto medio / cara)
+    if (snapActive && snapTarget !== 'grid' && d.selVerts) {
+      const refPt = _tmpPos.copy(d.P0).add(del);
+      const snapDelta = new Vec3();
+      const hitPt = findMagneticSnapDelta(
+        editor,
+        base,
+        d.matWorld,
+        d.selVerts,
+        refPt,
+        snapTarget,
+        Math.max(0.05, Number(snCfg?.distance) || 0.35),
+        snapDelta
+      );
+      if (hitPt) {
+        del.add(snapDelta);
+        snapped = true;
+        editor._activeSnapPointWorld = hitPt;
+        const targetNames = {
+          vertex: 'vértice',
+          edge: 'arista',
+          midpoint: 'centro',
+          face: 'cara',
+        };
+        snapLabel = ` · imán:${targetNames[snapTarget] || snapTarget}`;
+      }
+    } else if (snapped) {
+      snapLabel = '  · snap';
+    }
+
     for (const [vi, w0] of d.startWorld.entries()) {
       _tmpVec.copy(w0).add(del).applyMatrix4(d.invWorld);
       base.verts[vi].x = _tmpVec.x;
       base.verts[vi].y = _tmpVec.y;
       base.verts[vi].z = _tmpVec.z;
     }
+    if (d.propVerts && d.propVerts.length) {
+      for (let i = 0; i < d.propVerts.length; i++) {
+        const pv = d.propVerts[i];
+        _tmpVec.copy(pv.w0).addScaledVector(del, pv.weight).applyMatrix4(d.invWorld);
+        base.verts[pv.vi].x = _tmpVec.x;
+        base.verts[pv.vi].y = _tmpVec.y;
+        base.verts[pv.vi].z = _tmpVec.z;
+      }
+    }
   } else if (d.type === 'rotate') {
-    const sn = editor._snapVal('rotation');
+    const snCfg = editor.snapSettings;
+    const snapActive = (Boolean(editor.snap) || Boolean(snCfg?.enabled)) !== Boolean(editor.shift);
+    const sn = snapActive ? ((Number(snCfg?.rotStepDeg) || 15) * Math.PI) / 180 : null;
     const step = stepRotateDrag(d, ray, sn);
     if (!step) return false;
     const a = step.angle;
     snapped = step.snapped;
+    if (snapped) snapLabel = '  · snap';
     const dq = _tmpQuat2.setFromAxisAngle(d.A, a);
 
     for (const [vi, w0] of d.startWorld.entries()) {
@@ -409,6 +575,17 @@ export function updateDragImpl(editor, d, ray, x, y) {
       base.verts[vi].x = _tmpVec.x;
       base.verts[vi].y = _tmpVec.y;
       base.verts[vi].z = _tmpVec.z;
+    }
+    if (d.propVerts && d.propVerts.length) {
+      const pq = new Quat();
+      for (let i = 0; i < d.propVerts.length; i++) {
+        const pv = d.propVerts[i];
+        pq.setFromAxisAngle(d.A, a * pv.weight);
+        _tmpVec.copy(pv.w0).sub(d.P0).applyQuaternion(pq).add(d.P0).applyMatrix4(d.invWorld);
+        base.verts[pv.vi].x = _tmpVec.x;
+        base.verts[pv.vi].y = _tmpVec.y;
+        base.verts[pv.vi].z = _tmpVec.z;
+      }
     }
     text = `${((a * 180) / Math.PI).toFixed(1)}°`;
   } else if (d.type === 'scale') {
@@ -424,9 +601,14 @@ export function updateDragImpl(editor, d, ray, x, y) {
     } else {
       f = Math.exp(((x - d.x0) - (y - d.y0)) / 150);
     }
-    const sn = editor._snapVal('scale');
+    const snCfg = editor.snapSettings;
+    const snapActive = (Boolean(editor.snap) || Boolean(snCfg?.enabled)) !== Boolean(editor.shift);
+    const sn = snapActive ? Math.max(0.01, Number(snCfg?.scaleStep) || 0.1) : null;
     snapped = !!sn;
-    if (sn) f = Math.round(f / sn) * sn;
+    if (sn) {
+      f = Math.round(f / sn) * sn;
+      snapLabel = '  · snap';
+    }
     f = Math.max(0.01, f);
 
     const scaleX = !d.axis && !d.axes ? f : (d.axis === 'x' || d.axes?.includes('x') ? f : 1);
@@ -447,6 +629,28 @@ export function updateDragImpl(editor, d, ray, x, y) {
       base.verts[vi].x = _tmpVec.x;
       base.verts[vi].y = _tmpVec.y;
       base.verts[vi].z = _tmpVec.z;
+    }
+    if (d.propVerts && d.propVerts.length) {
+      for (let i = 0; i < d.propVerts.length; i++) {
+        const pv = d.propVerts[i];
+        const w = pv.weight;
+        const psx = 1 + (scaleX - 1) * w;
+        const psy = 1 + (scaleY - 1) * w;
+        const psz = 1 + (scaleZ - 1) * w;
+        const rel = _tmpPos.copy(pv.w0).sub(d.P0);
+        const cx = rel.dot(d.ax.x) * psx;
+        const cy = rel.dot(d.ax.y) * psy;
+        const cz = rel.dot(d.ax.z) * psz;
+        _tmpVec
+          .copy(d.P0)
+          .addScaledVector(d.ax.x, cx)
+          .addScaledVector(d.ax.y, cy)
+          .addScaledVector(d.ax.z, cz)
+          .applyMatrix4(d.invWorld);
+        base.verts[pv.vi].x = _tmpVec.x;
+        base.verts[pv.vi].y = _tmpVec.y;
+        base.verts[pv.vi].z = _tmpVec.z;
+      }
     }
     text = `×${f2(f)}`;
   }
@@ -473,7 +677,7 @@ export function updateDragImpl(editor, d, ray, x, y) {
     syncMeshSubsurf(mesh);
   }
 
-  d.text = text + (snapped ? '  · snap' : '');
+  d.text = text + snapLabel;
   editor.info = { mode: d.type, key: d.key, text: d.text };
   editor._attached?.onReadoutChange?.(editor.info.text);
   return true;

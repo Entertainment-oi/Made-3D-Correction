@@ -35,6 +35,11 @@ import {
   runEditBevel,
   runEditBridgeFill,
   runEditMerge,
+  runEditMergeCenter,
+  runEditJoin,
+  runEditSeparate,
+  runEditFillHoles,
+  runEditConnectCut,
   runEditCrease,
   updateEditDensityPreview,
   runEditDensityStep,
@@ -183,6 +188,8 @@ function bindEditModeDom() {
   dom.editWeldSeamSmoothNum?.addEventListener('change', (e) => syncWeldSeamSmoothInputs(e.target.value, null));
 
   dom.btnEditMerge?.addEventListener('click', runEditMerge);
+  dom.btnEditMergeCenter?.addEventListener('click', runEditMergeCenter);
+  dom.btnEditJoinEdges?.addEventListener('click', runEditJoin);
   dom.btnEditMergeMeshes?.addEventListener('click', () => {
     const targets = getSelectedMergeTargetMeshes();
     if (targets.length < 2) {
@@ -446,6 +453,13 @@ export function bindShortcutsAndModes() {
   bindEditModeDom();
   bindSculptModeDom();
 
+  // Botones rápidos de topología en la sub-barra superior (siempre montados en studio.html)
+  dom.btnSubEditJoin?.addEventListener('click', runEditJoin);
+  dom.btnSubEditSeparate?.addEventListener('click', runEditSeparate);
+  dom.btnSubEditFill?.addEventListener('click', runEditFillHoles);
+  dom.btnSubEditConnect?.addEventListener('click', runEditConnectCut);
+  dom.btnSubEditLoop?.addEventListener('click', () => toggleEditCutTool('loop'));
+
   // Atajos de teclado
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !e.defaultPrevented) {
@@ -631,6 +645,9 @@ export function bindShortcutsAndModes() {
       if (k === '2') { edit.editor.setSelectionMode('edge'); syncEditUI(); return; }
       if (k === '3') { edit.editor.setSelectionMode('face'); syncEditUI(); return; }
       if (k === 'k') { e.preventDefault(); toggleEditCutTool(); return; }
+      if (k === 'j') { e.preventDefault(); runEditConnectCut(); return; }
+      if (k === 'm') { e.preventDefault(); runEditJoin(); return; }
+      if (k === 'v') { e.preventDefault(); runEditSeparate(); return; }
       if (k === 'a' && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         edit.editor.selectAll();

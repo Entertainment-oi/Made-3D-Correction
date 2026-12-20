@@ -1327,6 +1327,7 @@ export function syncPaintUI() {
       renderPaintManagerList();
     }
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('made3d:mode-subbar-sync'));
 }
 
 export function setPaintMode(enabled) {

@@ -564,7 +564,13 @@ export function bindGizmoControls() {
 
   dom.btnSnap?.addEventListener('click', () => {
     viewport.snapOn = !viewport.snapOn;
-    if (viewport.gizmo) viewport.gizmo.setSnap(viewport.snapOn);
+    if (viewport.gizmo) {
+      if (typeof viewport.gizmo.setSnapSettings === 'function') {
+        viewport.gizmo.setSnapSettings({ enabled: viewport.snapOn });
+      } else {
+        viewport.gizmo.setSnap(viewport.snapOn);
+      }
+    }
     edit.editor.setSnap(viewport.snapOn);
     syncSnapUI(viewport.snapOn);
     updateStudioPreferences({ snapOn: viewport.snapOn });

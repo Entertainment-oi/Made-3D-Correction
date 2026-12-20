@@ -329,6 +329,36 @@ export function drawMeshEditorOverlayImpl(editor, canvas, camera, cageMeshes = [
         ctx.shadowBlur = 0;
         ctx.globalAlpha = 1;
         if (editor.drag && editor.drag.moved) editor._renderer2d.drawDrag(ctx, proxy, editor.drag, p0);
+        // Círculo de radio de edición proporcional al arrastrar
+        if (editor.drag && editor.proportional?.enabled && editor.proportional.radius > 1e-4 && p0 && p0.w > 0.01) {
+          const edgeWorld = _tmpVec.copy(frame.P).addScaledVector(frame.right, editor.proportional.radius);
+          const pEdge = editor._renderer2d.project(camera, edgeWorld, cssW, cssH);
+          if (pEdge && pEdge.w > 0.01) {
+            const radPx = Math.max(8, Math.hypot(pEdge.x - p0.x, pEdge.y - p0.y));
+            ctx.beginPath();
+            ctx.arc(p0.x, p0.y, radPx, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([5, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+        // Indicador magnético concéntrico cuando hay un punto de imán activo
+        if (editor._activeSnapPointWorld) {
+          const ps = editor._renderer2d.project(camera, editor._activeSnapPointWorld, cssW, cssH);
+          if (ps && ps.w > 0.01) {
+            ctx.beginPath();
+            ctx.arc(ps.x, ps.y, 9, 0, Math.PI * 2);
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(ps.x, ps.y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#fde047';
+            ctx.fill();
+          }
+        }
         ctx.restore();
       }
     }

@@ -17,6 +17,7 @@ import {
 import { GridHelper } from '../src/modules/helpers.js';
 import { GizmoMade3d, GizmoClassic } from '../src/modules/gizmo.js';
 import { MeshEditor } from '../src/modules/modeling.js';
+import { syncSnapCircleUI } from './ui/snapPopover.js';
 import {
   dom,
   setStatus,
@@ -379,6 +380,7 @@ export function syncSnapUI(snapOn = viewport.snapOn) {
     dom.btnSnap.textContent = enabled ? 'Snap: On' : 'Snap: Off';
     dom.btnSnap.classList.toggle('is-active', enabled);
   }
+  syncSnapCircleUI();
   return enabled;
 }
 
@@ -453,7 +455,12 @@ export function buildGizmo(style) {
     outlinerMode: typeof viewport.renderer?.renderOutline === 'function' ? 'gpu' : 'canvas',
     outlineWhenHidden: !edit.active,
   });
-  gizmo.setSnap(Boolean(viewport.snapOn));
+  const prevSnapSettings = viewport.gizmo?.snapSettings ? { ...viewport.gizmo.snapSettings } : null;
+  if (prevSnapSettings && typeof gizmo.setSnapSettings === 'function') {
+    gizmo.setSnapSettings({ ...prevSnapSettings, enabled: Boolean(viewport.snapOn) });
+  } else {
+    gizmo.setSnap(Boolean(viewport.snapOn));
+  }
   edit.editor?.setSpace?.(gizmo.space);
   edit.editor?.setSnap?.(Boolean(viewport.snapOn));
 

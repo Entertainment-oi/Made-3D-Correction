@@ -532,9 +532,78 @@ export class GizmoRenderer2D {
     c.shadowBlur = 0;
     c.globalAlpha = 1;
     if (d && d.moved) this.drawDrag(c, gizmo, d, p0);
+    if (d && d.moved && gizmo._activeSnapPoint) {
+      this._drawSnapReticle(c, gizmo, gizmo._activeSnapPoint);
+    }
     if (gizmo.boxDrag && (gizmo.boxDrag.armed || gizmo.boxDrag.started)) {
       this._drawBoxSelect(c, gizmo);
     }
+  }
+
+  _drawSnapReticle(c, gizmo, snapPt) {
+    if (!snapPt || !snapPt.pos) return;
+    const sp = this.project(gizmo.camera, snapPt.pos, gizmo.W, gizmo.H);
+    if (!sp || sp.w <= 0.01) return;
+    const x = sp.x;
+    const y = sp.y;
+    const isGroundOrOrigin = snapPt.kind === 'ground' || snapPt.kind === 'origin';
+    const col = isGroundOrOrigin ? '#fbbf24' : '#38bdf8';
+    c.save();
+    c.strokeStyle = col;
+    c.fillStyle = isGroundOrOrigin ? 'rgba(251, 191, 36, 0.22)' : 'rgba(56, 189, 248, 0.22)';
+    c.lineWidth = 2;
+    c.setLineDash([]);
+    if (snapPt.kind === 'vertex') {
+      c.fillRect(x - 6, y - 6, 12, 12);
+      c.strokeRect(x - 6, y - 6, 12, 12);
+    } else if (snapPt.kind === 'edge') {
+      c.beginPath();
+      c.moveTo(x, y - 8);
+      c.lineTo(x + 8, y);
+      c.lineTo(x, y + 8);
+      c.lineTo(x - 8, y);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    } else if (snapPt.kind === 'midpoint') {
+      c.beginPath();
+      c.moveTo(x, y - 8);
+      c.lineTo(x + 8, y + 6);
+      c.lineTo(x - 8, y + 6);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    } else if (snapPt.kind === 'ground') {
+      c.beginPath();
+      c.ellipse(x, y, 12, 5, 0, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.beginPath();
+      c.moveTo(x - 16, y);
+      c.lineTo(x + 16, y);
+      c.stroke();
+    } else if (snapPt.kind === 'origin') {
+      c.beginPath();
+      c.arc(x, y, 8, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.beginPath();
+      c.moveTo(x - 12, y);
+      c.lineTo(x + 12, y);
+      c.moveTo(x, y - 12);
+      c.lineTo(x, y + 12);
+      c.stroke();
+    } else {
+      c.beginPath();
+      c.arc(x, y, 7, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+    }
+    c.fillStyle = col;
+    c.beginPath();
+    c.arc(x, y, 2.2, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
   }
 
   _drawBoxSelect(c, gizmo) {

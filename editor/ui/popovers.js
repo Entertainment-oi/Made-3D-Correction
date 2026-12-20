@@ -30,6 +30,7 @@ import { switchObjectSubtab } from './objectInspector.js';
 import { syncAllRanges } from './rangeControls.js';
 import { closeWebOverlays } from './webControls.js';
 import { closeAnnotatePopover } from './annotateTool.js';
+import { closeSnapPopover } from './snapPopover.js';
 import {
   openRightDock,
   closeRightDock,
@@ -75,6 +76,13 @@ export function closeAllPopovers() {
   closeBlenderMenus();
   closeWebOverlays();
   closeAnnotatePopover();
+  closeSnapPopover();
+  if (dom.modeSubbarPopover) {
+    dom.modeSubbarPopover.hidden = true;
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('made3d:close-mode-subbar'));
+  }
 }
 
 export function openPopover(id, toggle = true) {

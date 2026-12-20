@@ -65,6 +65,22 @@ export class MeshEditor {
     this.cutTool = null; // null | 'knife' | 'loop'
     this.space = opts.space === 'world' ? 'world' : 'local';
     this.snap = Boolean(opts.snap);
+    this.snapSettings = {
+      enabled: Boolean(opts.snap),
+      target: 'grid', // 'grid' | 'vertex' | 'edge' | 'midpoint' | 'face'
+      gridStep: 0.25,
+      distance: 0.35,
+      autoMerge: false,
+      mergeDist: 0.04,
+      rotStepDeg: 15,
+      scaleStep: 0.1,
+    };
+    this.proportional = {
+      enabled: false,
+      radius: 0.75,
+      falloff: 'smooth', // 'smooth' | 'linear' | 'sharp' | 'constant'
+    };
+    this._activeSnapPointWorld = null;
     this.size = opts.size ?? GizmoMade3d.SIZE;
     this.look = GizmoMade3d.LOOK;
     this.show = { X: true, Y: true, Z: true };
@@ -326,6 +342,53 @@ export class MeshEditor {
 
   setSnap(on) {
     this.snap = Boolean(on);
+    this.snapSettings.enabled = Boolean(on);
+    return this;
+  }
+
+  setSnapSettings(partial = {}) {
+    if (!partial || typeof partial !== 'object') return this;
+    const validTargets = new Set(['grid', 'vertex', 'edge', 'midpoint', 'face']);
+    if (partial.enabled !== undefined) {
+      this.snapSettings.enabled = Boolean(partial.enabled);
+      this.snap = Boolean(partial.enabled);
+    }
+    if (partial.target !== undefined && validTargets.has(partial.target)) {
+      this.snapSettings.target = partial.target;
+    }
+    if (partial.gridStep !== undefined && Number.isFinite(Number(partial.gridStep))) {
+      this.snapSettings.gridStep = Math.max(0.01, Math.min(5, Number(partial.gridStep)));
+    }
+    if (partial.distance !== undefined && Number.isFinite(Number(partial.distance))) {
+      this.snapSettings.distance = Math.max(0.05, Math.min(3, Number(partial.distance)));
+    }
+    if (partial.autoMerge !== undefined) {
+      this.snapSettings.autoMerge = Boolean(partial.autoMerge);
+    }
+    if (partial.mergeDist !== undefined && Number.isFinite(Number(partial.mergeDist))) {
+      this.snapSettings.mergeDist = Math.max(0.002, Math.min(0.5, Number(partial.mergeDist)));
+    }
+    if (partial.rotStepDeg !== undefined && Number.isFinite(Number(partial.rotStepDeg))) {
+      this.snapSettings.rotStepDeg = Math.max(1, Math.min(90, Number(partial.rotStepDeg)));
+    }
+    if (partial.scaleStep !== undefined && Number.isFinite(Number(partial.scaleStep))) {
+      this.snapSettings.scaleStep = Math.max(0.01, Math.min(2, Number(partial.scaleStep)));
+    }
+    return this;
+  }
+
+  setProportional(partial = {}) {
+    if (!partial || typeof partial !== 'object') return this;
+    const validFalloffs = new Set(['smooth', 'linear', 'sharp', 'constant']);
+    if (partial.enabled !== undefined) {
+      this.proportional.enabled = Boolean(partial.enabled);
+    }
+    if (partial.radius !== undefined && Number.isFinite(Number(partial.radius))) {
+      this.proportional.radius = Math.max(0.05, Math.min(10, Number(partial.radius)));
+    }
+    if (partial.falloff !== undefined && validFalloffs.has(partial.falloff)) {
+      this.proportional.falloff = partial.falloff;
+    }
     return this;
   }
 
@@ -561,6 +624,150 @@ export class MeshEditor {
     });
     this._attached?.onSelectionChange?.(this.getStats());
     return { changed: true, mergedCount: res.mergedCount, stats: this.getStats() };
+  }
+
+  mergeSelectedToCenter() {
+    const mesh = this.mesh;
+    const base = this.baseMesh;
+    if (!mesh || !base) return { changed: false, error: 'No hay malla activa.' };
+    const sel = this.getActiveSelectionSet();
+    if (!sel.size) return { changed: false, error: 'Selecciona al menos 2 vértices para unir al centro.' };
+
+    const beforeState = snapshotMeshModelingState(mesh);
+    const res = base.mergeSelectedToCenter(this.selectionMode, sel);
+    if (!res.changed) return res;
+
+    this.resetNumericSession();
+    if (this.selectionMode === 'vertex' && res.selected?.size) {
+      this.selectedVertices = res.selected;
+    } else {
+      this.clearSelection({ exitMultiSelect: false });
+    }
+    syncMeshSubsurf(mesh);
+    const afterState = snapshotMeshModelingState(mesh);
+
+    this._attached?.onEditCommit?.({
+      mesh,
+      beforeState,
+      afterState,
+      label: `Unir ${res.mergedCount + 1} vértices al centro`,
+    });
+    this._attached?.onSelectionChange?.(this.getStats());
+    return { changed: true, op: res.op, mergedCount: res.mergedCount, stats: this.getStats() };
+  }
+
+  joinSelection() {
+    const mesh = this.mesh;
+    const base = this.baseMesh;
+    if (!mesh || !base) return { changed: false, error: 'No hay malla activa.' };
+    const sel = this.getActiveSelectionSet();
+    if (!sel.size) {
+      return { changed: false, error: 'Selecciona 2+ vértices para soldar o 2 aristas/caras para unirlas.' };
+    }
+
+    const beforeState = snapshotMeshModelingState(mesh);
+    const res = base.joinSelection(this.selectionMode, sel);
+    if (!res.changed) return res;
+
+    this.resetNumericSession();
+    if (res.selected) {
+      this.setActiveSelectionSet(res.selected);
+    }
+    syncMeshSubsurf(mesh);
+    const afterState = snapshotMeshModelingState(mesh);
+
+    this._attached?.onEditCommit?.({
+      mesh,
+      beforeState,
+      afterState,
+      label: res.op === 'merge_center' ? 'Soldar vértices' : 'Unir geometría',
+    });
+    this._attached?.onSelectionChange?.(this.getStats());
+    return { changed: true, op: res.op, mergedCount: res.mergedCount, createdFaces: res.createdFaces, stats: this.getStats() };
+  }
+
+  separateSelection() {
+    const mesh = this.mesh;
+    const base = this.baseMesh;
+    if (!mesh || !base) return { changed: false, error: 'No hay malla activa.' };
+    const sel = this.getActiveSelectionSet();
+    if (!sel.size) {
+      return { changed: false, error: 'Selecciona caras, aristas o vértices para separar.' };
+    }
+
+    const beforeState = snapshotMeshModelingState(mesh);
+    const res = base.separateSelection(this.selectionMode, sel);
+    if (!res.changed) return res;
+
+    this.resetNumericSession();
+    if (res.selected) {
+      this.setActiveSelectionSet(res.selected);
+    }
+    syncMeshSubsurf(mesh);
+    const afterState = snapshotMeshModelingState(mesh);
+
+    this._attached?.onEditCommit?.({
+      mesh,
+      beforeState,
+      afterState,
+      label: 'Separar selección',
+    });
+    this._attached?.onSelectionChange?.(this.getStats());
+    return { changed: true, op: res.op, detachedVerts: res.detachedVerts, stats: this.getStats() };
+  }
+
+  fillHoles() {
+    const mesh = this.mesh;
+    const base = this.baseMesh;
+    if (!mesh || !base) return { changed: false, error: 'No hay malla activa.' };
+    const sel = this.getActiveSelectionSet();
+
+    const beforeState = snapshotMeshModelingState(mesh);
+    const res = base.fillHoles(this.selectionMode, sel);
+    if (!res.changed) return res;
+
+    this.resetNumericSession();
+    if (res.selected && res.selected.size) {
+      this.setActiveSelectionSet(res.selected);
+    }
+    syncMeshSubsurf(mesh);
+    const afterState = snapshotMeshModelingState(mesh);
+
+    this._attached?.onEditCommit?.({
+      mesh,
+      beforeState,
+      afterState,
+      label: res.op === 'bridge' ? 'Puente poligonal' : 'Llenar huecos',
+    });
+    this._attached?.onSelectionChange?.(this.getStats());
+    return { changed: true, op: res.op, createdFaces: res.createdFaces, stats: this.getStats() };
+  }
+
+  connectVerticesCut() {
+    const mesh = this.mesh;
+    const base = this.baseMesh;
+    if (!mesh || !base) return { changed: false, error: 'No hay malla activa.' };
+    const sel = this.getActiveSelectionSet();
+
+    const beforeState = snapshotMeshModelingState(mesh);
+    const res = base.connectVerticesCut(this.selectionMode, sel);
+    if (!res.changed) return res;
+
+    this.resetNumericSession();
+    if (res.selected && res.selected.size) {
+      this.setActiveSelectionSet(res.selected);
+    }
+    syncMeshSubsurf(mesh);
+    const afterState = snapshotMeshModelingState(mesh);
+
+    this._attached?.onEditCommit?.({
+      mesh,
+      beforeState,
+      afterState,
+      label: res.op === 'connect_loose' ? 'Conectar vértices' : 'Cortar entre vértices',
+    });
+    this._attached?.onSelectionChange?.(this.getStats());
+    return { changed: true, op: res.op, cuts: res.cuts, stats: this.getStats() };
   }
 
   setSelectionCrease(value) {
@@ -893,6 +1100,7 @@ export class MeshEditor {
     if (!d) return false;
     restoreMeshModelingState(this.mesh, d.beforeState);
     this.drag = null;
+    this._activeSnapPointWorld = null;
     this.info = { mode: this.transformMode, key: null, text: '' };
     const ctrl = this._attached?.getControls?.();
     if (ctrl) ctrl.enabled = this._attached?.getControlsEnabled ? Boolean(this._attached.getControlsEnabled()) : d.ctrl;
@@ -1538,14 +1746,37 @@ export class MeshEditor {
         if (ctrl) ctrl.enabled = resolveControlsEnabled();
         this._attached?.onReadoutChange?.('');
 
+        const hadSnapPt = Boolean(this._activeSnapPointWorld);
+        this._activeSnapPointWorld = null;
         if (d.moved) {
           this.resetNumericSession();
+          let mergedLabelSuffix = '';
+          if (
+            this.snapSettings?.enabled &&
+            this.snapSettings?.autoMerge &&
+            d.type === 'translate' &&
+            this.baseMesh &&
+            (hadSnapPt || this.snapSettings.target === 'vertex')
+          ) {
+            const mTol = Math.max(0.005, Number(this.snapSettings.mergeDist) || 0.04);
+            const mergeRes = this.baseMesh.mergeByDistance(mTol);
+            if (mergeRes.changed) {
+              syncMeshSubsurf(this.mesh);
+              if (this.selectionMode === 'vertex' && mergeRes.selected?.size) {
+                this.selectedVertices = mergeRes.selected;
+              } else {
+                this.clearSelection({ exitMultiSelect: false });
+              }
+              this._attached?.onSelectionChange?.(this.getStats());
+              mergedLabelSuffix = ` · +${mergeRes.mergedCount} sold.`;
+            }
+          }
           const afterState = snapshotMeshModelingState(this.mesh);
           this._attached?.onEditCommit?.({
             mesh: this.mesh,
             beforeState: d.beforeState,
             afterState,
-            label: `${LABEL[d.type] || d.type} ${this.selectionMode === 'vertex' ? 'vértices' : this.selectionMode === 'edge' ? 'aristas' : 'caras'}`,
+            label: `${LABEL[d.type] || d.type} ${this.selectionMode === 'vertex' ? 'vértices' : this.selectionMode === 'edge' ? 'aristas' : 'caras'}${mergedLabelSuffix}`,
           });
         } else if (d.key === 'free' || d.key === 'uni') {
           const now = performance.now();

@@ -5,6 +5,13 @@ import { subdivideSelectionImpl, extrudeSelectionImpl, deleteSelectionImpl } fro
 import { knifeCutImpl, computeLoopCutPlanImpl, loopCutImpl, sliceByPlaneLocalImpl } from "./editable/cutSliceOps.js";
 import { fillOrBridgeImpl, bevelSelectionImpl } from "./editable/bevelBridgeOps.js";
 import { mergeByDistanceImpl, weldShellsImpl, mergeMeshesImpl } from "./editable/mergeWeldOps.js";
+import {
+  mergeSelectedToCenterImpl,
+  joinSelectionImpl,
+  separateSelectionImpl,
+  fillHolesImpl,
+  connectVerticesCutImpl,
+} from "./editable/topologyOps.js";
 
 export { edgeKey };
 
@@ -460,5 +467,25 @@ export class EditableMesh {
 
   static mergeMeshes(items, opts = {}) {
     return mergeMeshesImpl(EditableMesh, items, opts);
+  }
+
+  mergeSelectedToCenter(mode, selection) {
+    return mergeSelectedToCenterImpl(this, mode, selection);
+  }
+
+  joinSelection(mode, selection) {
+    return joinSelectionImpl(this, mode, selection);
+  }
+
+  separateSelection(mode, selection) {
+    return separateSelectionImpl(this, mode, selection);
+  }
+
+  fillHoles(mode, selection) {
+    return fillHolesImpl(this, mode, selection);
+  }
+
+  connectVerticesCut(mode, selection) {
+    return connectVerticesCutImpl(this, mode, selection);
   }
 }

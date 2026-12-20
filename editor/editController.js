@@ -96,6 +96,7 @@ export function syncEditUI() {
 
   if (dom.editSelBar) dom.editSelBar.hidden = !active;
   if (dom.editToolBar) dom.editToolBar.hidden = !active;
+  if (dom.editSubbarTools) dom.editSubbarTools.hidden = !active;
   if (!active) closeEditFlyouts();
 
   document.querySelectorAll('[data-edit-sel]').forEach((btn) => {
@@ -128,6 +129,24 @@ export function syncEditUI() {
   if (dom.btnEditBevel) dom.btnEditBevel.disabled = !hasMesh || !active || !hasSelection;
   if (dom.btnEditBridgeFill) dom.btnEditBridgeFill.disabled = !hasMesh || !active || !hasSelection;
   if (dom.btnEditMerge) dom.btnEditMerge.disabled = !hasMesh || !active;
+  if (dom.btnEditMergeCenter) dom.btnEditMergeCenter.disabled = !hasMesh || !active || !stats || stats.selectedVerts < 2;
+  if (dom.btnEditJoinEdges) dom.btnEditJoinEdges.disabled = !hasMesh || !active || !hasSelection;
+
+  if (dom.btnSubEditJoin) dom.btnSubEditJoin.disabled = !hasMesh || !active || !hasSelection;
+  if (dom.btnSubEditSeparate) dom.btnSubEditSeparate.disabled = !hasMesh || !active || !hasSelection;
+  if (dom.btnSubEditFill) dom.btnSubEditFill.disabled = !hasMesh || !active;
+  if (dom.btnSubEditConnect) {
+    const canConnect =
+      hasMesh &&
+      active &&
+      Boolean(stats) &&
+      ((edit.editor.selectionMode === 'vertex' || edit.editor.selectionMode === 'edge') && stats.selectedCount === 2);
+    dom.btnSubEditConnect.disabled = !canConnect;
+  }
+  if (dom.btnSubEditLoop) {
+    dom.btnSubEditLoop.disabled = !hasMesh;
+    dom.btnSubEditLoop.classList.toggle('is-active', cutActive && edit.editor.cutTool === 'loop');
+  }
 
   const avgCrease = active && hasSelection ? edit.editor.getSelectionAverageCrease() : 0;
   const creasePct = Math.round(avgCrease * 100);
@@ -230,6 +249,7 @@ export function syncEditUI() {
   syncSubsurfUI();
   syncGizmoXyzPanel();
   syncAllRanges();
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('made3d:mode-subbar-sync'));
 }
 
 export function runEditDensityStep(delta) {
@@ -452,6 +472,80 @@ export function runEditMerge() {
   }
   syncEditUI();
   setStatus(`${res.mergedCount} vértice(s) fusionados.`);
+}
+
+export function runEditMergeCenter() {
+  if (!edit.active && !setEditMode(true)) return;
+  const res = edit.editor.mergeSelectedToCenter();
+  if (!res.changed) {
+    setStatus(res.error || 'Selecciona al menos 2 vértices para unir al centro.', true);
+    return;
+  }
+  syncEditUI();
+  setStatus(`${res.mergedCount + 1} vértice(s) soldados al centro.`);
+}
+
+export function runEditJoin() {
+  if (!edit.active && !setEditMode(true)) return;
+  const res = edit.editor.joinSelection();
+  if (!res.changed) {
+    setStatus(res.error || 'Selecciona 2+ vértices para soldar o 2 aristas/caras para unirlas.', true);
+    return;
+  }
+  syncEditUI();
+  if (res.op === 'merge_center') {
+    setStatus(`${res.mergedCount + 1} vértice(s) unidos al centro.`);
+  } else if (res.op === 'join_edges') {
+    setStatus('Aristas unidas con una nueva cara.');
+  } else if (res.op === 'bridge') {
+    setStatus(`Puente creado (${res.createdFaces} caras).`);
+  } else {
+    setStatus('Unión completada.');
+  }
+}
+
+export function runEditSeparate() {
+  if (!edit.active && !setEditMode(true)) return;
+  const res = edit.editor.separateSelection();
+  if (!res.changed) {
+    setStatus(res.error || 'Selecciona caras, aristas o vértices para separar.', true);
+    return;
+  }
+  syncEditUI();
+  setStatus(`Selección separada (${res.detachedVerts} vértice(s) desacoplados).`);
+}
+
+export function runEditFillHoles() {
+  if (!edit.active && !setEditMode(true)) return;
+  const res = edit.editor.fillHoles();
+  if (!res.changed) {
+    setStatus(res.error || 'No se encontraron huecos para rellenar.', true);
+    return;
+  }
+  syncEditUI();
+  const n = res.createdFaces || 1;
+  setStatus(
+    res.op === 'bridge'
+      ? `Puente creado (${n} caras).`
+      : n === 1
+      ? 'Hueco rellenado.'
+      : `${n} huecos rellenados.`
+  );
+}
+
+export function runEditConnectCut() {
+  if (!edit.active && !setEditMode(true)) return;
+  const res = edit.editor.connectVerticesCut();
+  if (!res.changed) {
+    setStatus(res.error || 'Selecciona exactamente 2 vértices (o 2 aristas) para cortar.', true);
+    return;
+  }
+  syncEditUI();
+  setStatus(
+    res.op === 'connect_loose'
+      ? 'Arista de conexión creada entre los 2 vértices.'
+      : `Corte aplicado (${res.cuts || 1} división${(res.cuts || 1) > 1 ? 'es' : ''}).`
+  );
 }
 
 export function runEditCrease(value) {

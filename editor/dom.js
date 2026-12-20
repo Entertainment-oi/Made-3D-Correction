@@ -81,6 +81,8 @@ const DOM_IDS = {
   btnEditMergeToggle: 'btn-edit-merge-toggle',
   popEditMerge: 'pop-edit-merge',
   btnEditMergeMeshes: 'btn-edit-merge-meshes',
+  btnEditMergeCenter: 'btn-edit-merge-center',
+  btnEditJoinEdges: 'btn-edit-join-edges',
   editMergeTargetsList: 'edit-merge-targets-list',
   editWeldInterior: 'edit-weld-interior',
   editWeldStitch: 'edit-weld-stitch',
@@ -275,6 +277,16 @@ const DOM_IDS = {
   btnAnnotateStop: 'btn-annotate-stop',
   annotateColorDot: 'annotate-color-dot',
   annotatePopover: 'annotate-popover',
+  snapCircleBar: 'snap-circle-bar',
+  btnSnapCircle: 'btn-snap-circle',
+  snapPropDot: 'snap-prop-dot',
+  snapPopover: 'snap-popover',
+  editSubbarTools: 'edit-subbar-tools',
+  btnSubEditJoin: 'btn-sub-edit-join',
+  btnSubEditSeparate: 'btn-sub-edit-separate',
+  btnSubEditFill: 'btn-sub-edit-fill',
+  btnSubEditConnect: 'btn-sub-edit-connect',
+  btnSubEditLoop: 'btn-sub-edit-loop',
   bottomDock: 'bottom-dock',
   dockUndoSep: 'dock-undo-sep',
 
@@ -934,6 +946,35 @@ const DOM_IDS = {
   btnCtxGrid: 'btn-ctx-grid',
   ctxGridBadge: 'ctx-grid-badge',
   btnCtxResetCam: 'btn-ctx-reset-cam',
+
+  // Barras especializadas por modo en la subbarra superior
+  poseSubbarTools: 'pose-subbar-tools',
+  sculptSubbarTools: 'sculpt-subbar-tools',
+  paintSubbarTools: 'paint-subbar-tools',
+  rigSubbarTools: 'rig-subbar-tools',
+  modeSubbarPopover: 'mode-subbar-popover',
+  btnSubPoseGround: 'btn-sub-pose-ground',
+  btnSubPoseAlign: 'btn-sub-pose-align',
+  btnSubPoseMirror: 'btn-sub-pose-mirror',
+  btnSubPoseFocus: 'btn-sub-pose-focus',
+  btnSubPoseView: 'btn-sub-pose-view',
+  btnSubEditSel: 'btn-sub-edit-sel',
+  btnSubSculptInvert: 'btn-sub-sculpt-invert',
+  btnSubSculptSym: 'btn-sub-sculpt-sym',
+  btnSubSculptFalloff: 'btn-sub-sculpt-falloff',
+  btnSubSculptSubdiv: 'btn-sub-sculpt-subdiv',
+  btnSubSculptMesh: 'btn-sub-sculpt-mesh',
+  btnSubPaintSym: 'btn-sub-paint-sym',
+  btnSubPaintFill: 'btn-sub-paint-fill',
+  btnSubPaintClear: 'btn-sub-paint-clear',
+  btnSubPaintMode: 'btn-sub-paint-mode',
+  btnSubPaintUv: 'btn-sub-paint-uv',
+  btnSubRigBone: 'btn-sub-rig-bone',
+  btnSubRigMirror: 'btn-sub-rig-mirror',
+  btnSubRigMagnet: 'btn-sub-rig-magnet',
+  btnSubRigWeights: 'btn-sub-rig-weights',
+  subRigWeightsLabel: 'sub-rig-weights-label',
+  btnSubRigPose: 'btn-sub-rig-pose',
 };
 
 const _domOverrides = Object.create(null);
@@ -959,10 +1000,16 @@ for (const key of Object.keys(DOM_IDS)) {
 }
 
 let _statusTimer = 0;
-export function setStatus(msg, isError = false) {
+export function setStatus(msg, isError = false, opts = null) {
   if (!dom.loaderStatus) return;
   clearTimeout(_statusTimer);
   if (!msg) {
+    dom.loaderStatus.hidden = true;
+    dom.loaderStatus.textContent = '';
+    return;
+  }
+  const force = Boolean(opts && opts.force);
+  if (!isError && !force) {
     dom.loaderStatus.hidden = true;
     dom.loaderStatus.textContent = '';
     return;
@@ -974,7 +1021,7 @@ export function setStatus(msg, isError = false) {
     if (dom.loaderStatus) {
       dom.loaderStatus.hidden = true;
     }
-  }, isError ? 5200 : 3800);
+  }, isError ? 5200 : 3400);
 }
 
 /**

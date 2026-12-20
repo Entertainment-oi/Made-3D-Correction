@@ -70,6 +70,7 @@ let _tlDpr = 1;
 let _tlHoverZone = null; // 'duration' | 'keyframe' | null
 let _activeMediaTrim = null; // { kind, node, segId, part: 'trimStart' | 'trimEnd' } | null
 let _activeMediaDragNode = null;
+let _activeMediaDropRow = null; // { kind, lane, canShare } | null
 
 export function getTimelineCanvasMetrics() {
   return {
@@ -93,6 +94,10 @@ export function setActiveMediaDragNode(node) {
 
 export function setActiveAudioDragNode(node) {
   setActiveMediaDragNode(node);
+}
+
+export function setActiveMediaDropRow(info) {
+  _activeMediaDropRow = info || null;
 }
 
 export function timeToX(t) {
@@ -311,6 +316,141 @@ export function restoreMediaTrackOrder(order) {
     if (Number.isFinite(Number(item.lane))) meta.lane = Number(item.lane);
     else delete meta.lane;
   }
+}
+
+export function segmentsOverlapInTime(segsA = [], segsB = [], eps = 0.005) {
+  const listA = Array.isArray(segsA) ? segsA : [];
+  const listB = Array.isArray(segsB) ? segsB : [];
+  for (const a of listA) {
+    const a0 = Number(a?.timelineStart) || 0;
+    const a1 = getSegmentTimelineEnd(a);
+    if (a1 <= a0 + eps) continue;
+    for (const b of listB) {
+      const b0 = Number(b?.timelineStart) || 0;
+      const b1 = getSegmentTimelineEnd(b);
+      if (b1 <= b0 + eps) continue;
+      if (a0 < b1 - eps && b0 < a1 - eps) return true;
+    }
+  }
+  return false;
+}
+
+function getNodeMediaSegments(node, metaKey) {
+  return Array.isArray(node?.userData?.[metaKey]?.segments) ? node.userData[metaKey].segments : [];
+}
+
+function canNodeJoinLaneNodes(node, laneNodes, metaKey, candidateSegments = null) {
+  const segs = candidateSegments ?? getNodeMediaSegments(node, metaKey);
+  for (const other of laneNodes) {
+    if (!other || other === node) continue;
+    if (segmentsOverlapInTime(segs, getNodeMediaSegments(other, metaKey))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function groupMediaNodesIntoLanes(nodes, metaKey) {
+  const groups = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    const rawLane = node?.userData?.[metaKey]?.lane;
+    const hasExplicitLane = rawLane !== undefined && rawLane !== null && Number.isFinite(Number(rawLane));
+    if (hasExplicitLane) {
+      const laneNum = Math.round(Number(rawLane));
+      const existing = groups.find((g) => g.explicit && g.lane === laneNum);
+      if (existing && canNodeJoinLaneNodes(node, existing.nodes, metaKey)) {
+        existing.nodes.push(node);
+        continue;
+      }
+      groups.push({
+        lane: laneNum,
+        explicit: true,
+        nodes: [node],
+      });
+    } else {
+      groups.push({
+        lane: null,
+        explicit: false,
+        nodes: [node],
+      });
+    }
+  }
+  // Assign stable numeric lane indices for any unassigned groups (never colliding with explicit ones)
+  const used = new Set(groups.filter((g) => g.explicit).map((g) => g.lane));
+  let nextLane = 0;
+  for (const g of groups) {
+    if (g.lane === null) {
+      while (used.has(nextLane)) nextLane++;
+      g.lane = nextLane;
+      used.add(nextLane);
+    }
+  }
+  groups.sort((a, b) => a.lane - b.lane);
+  return groups;
+}
+
+export function getMediaLaneGroupsByKind(kind) {
+  const metaKey = getMediaMetaKeyForKind(kind);
+  return groupMediaNodesIntoLanes(getTimelineMediaNodesByKind(kind), metaKey);
+}
+
+export function getOtherSegmentsInSameLane(kind, node, laneOverride = null) {
+  const metaKey = getMediaMetaKeyForKind(kind);
+  if (!node?.userData?.[metaKey]) return [];
+  const groups = getMediaLaneGroupsByKind(kind);
+  const group =
+    laneOverride !== null
+      ? groups.find((g) => g.lane === laneOverride)
+      : groups.find((g) => g.nodes.includes(node));
+  if (!group) return [];
+  const out = [];
+  for (const other of group.nodes) {
+    if (other === node) continue;
+    for (const seg of getNodeMediaSegments(other, metaKey)) {
+      out.push({
+        start: Number(seg?.timelineStart) || 0,
+        end: getSegmentTimelineEnd(seg),
+      });
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+export function assignMediaNodeToLane(kind, node, targetLane, candidateSegments = null) {
+  const metaKey = getMediaMetaKeyForKind(kind);
+  const meta = node?.userData?.[metaKey];
+  if (!meta) return false;
+  const laneNum = Math.round(Number(targetLane));
+  if (!Number.isFinite(laneNum) || laneNum < 0) return false;
+  const groups = getMediaLaneGroupsByKind(kind);
+  const targetGroup = groups.find((g) => g.lane === laneNum);
+  if (targetGroup && !canNodeJoinLaneNodes(node, targetGroup.nodes, metaKey, candidateSegments)) {
+    return false;
+  }
+  // Ensure other nodes already occupying implicit lanes get concrete lane numbers so sharing persists
+  for (const g of groups) {
+    for (const n of g.nodes) {
+      if (n !== node && n?.userData?.[metaKey]) {
+        n.userData[metaKey].lane = g.lane;
+      }
+    }
+  }
+  meta.lane = laneNum;
+  return true;
+}
+
+export function findFreeLaneForMediaNode(kind, node, candidateSegments = null) {
+  const metaKey = getMediaMetaKeyForKind(kind);
+  const groups = getMediaLaneGroupsByKind(kind);
+  for (const g of groups) {
+    if (canNodeJoinLaneNodes(node, g.nodes, metaKey, candidateSegments)) {
+      return g.lane;
+    }
+  }
+  let maxLane = -1;
+  for (const g of groups) if (g.lane > maxLane) maxLane = g.lane;
+  return maxLane + 1;
 }
 
 export function reorderMediaTrackNode(kind, node, targetIndex) {
@@ -545,12 +685,14 @@ export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
   }
   const videoNodes = tlTab === 'video' && videoNode?.userData?.videoMedia ? getTimelineVideoNodes() : [];
   if (videoNodes.length && videoNode && !videoNodes.includes(videoNode)) videoNodes.push(videoNode);
-  const videoCount = videoNodes.length;
+  const videoGroups = videoNodes.length ? groupMediaNodesIntoLanes(videoNodes, 'videoMedia') : [];
+  const videoCount = videoGroups.length;
   const hasVideoRow = videoCount > 0;
 
   const audioNodes = tlTab === 'audio' && audioNode?.userData?.audioMedia ? getTimelineAudioNodes() : [];
   if (audioNodes.length && audioNode && !audioNodes.includes(audioNode)) audioNodes.push(audioNode);
-  const audioCount = audioNodes.length;
+  const audioGroups = audioNodes.length ? groupMediaNodesIntoLanes(audioNodes, 'audioMedia') : [];
+  const audioCount = audioGroups.length;
   const hasAudioRow = audioCount > 0;
 
   const imageNodes = tlTab === 'image' && imageNode?.userData?.imageMedia ? getTimelineImageNodes() : [];
@@ -558,7 +700,8 @@ export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
     ensureImageMediaSegments(imageNode.userData.imageMedia);
     imageNodes.push(imageNode);
   }
-  const imageCount = imageNodes.length;
+  const imageGroups = imageNodes.length ? groupMediaNodesIntoLanes(imageNodes, 'imageMedia') : [];
+  const imageCount = imageGroups.length;
   const hasImageRow = imageCount > 0;
 
   const avail = Math.max(36, (canvasHeight || 120) - RULER_H);
@@ -612,9 +755,27 @@ export function getVideoTimelineLayout(canvasHeight = _tlHeight) {
   const videoTop = RULER_H - scrollOff;
   const audioTop = videoTop + videoRowH * videoCount;
   const imageTop = audioTop + audioRowH * audioCount;
-  const videoRows = videoNodes.map((node, i) => ({ node, top: videoTop + i * videoRowH, h: videoRowH }));
-  const audioRows = audioNodes.map((node, i) => ({ node, top: audioTop + i * audioRowH, h: audioRowH }));
-  const imageRows = imageNodes.map((node, i) => ({ node, top: imageTop + i * imageRowH, h: imageRowH }));
+  const videoRows = videoGroups.map((g, i) => ({
+    lane: g.lane,
+    nodes: g.nodes,
+    node: g.nodes[0],
+    top: videoTop + i * videoRowH,
+    h: videoRowH,
+  }));
+  const audioRows = audioGroups.map((g, i) => ({
+    lane: g.lane,
+    nodes: g.nodes,
+    node: g.nodes[0],
+    top: audioTop + i * audioRowH,
+    h: audioRowH,
+  }));
+  const imageRows = imageGroups.map((g, i) => ({
+    lane: g.lane,
+    nodes: g.nodes,
+    node: g.nodes[0],
+    top: imageTop + i * imageRowH,
+    h: imageRowH,
+  }));
   const visibleMediaH = Math.min(avail, mediaOnlyH);
   const kfTop = RULER_H + visibleMediaH + (animState.fxHeight || 0);
   const kfBodyH = Math.max(24, (canvasHeight || 120) - kfTop);
@@ -895,335 +1056,378 @@ export function drawTimelineCanvas() {
   }
 
   for (const videoRow of videoRows || []) {
-    const rowNode = videoRow.node;
-    const vm = rowNode?.userData?.videoMedia;
-    if (!vm) continue;
+    const rowNodes = Array.isArray(videoRow.nodes) ? videoRow.nodes : [videoRow.node];
     const rowTop = videoRow.top;
     const rowH = videoRow.h;
     if (rowTop + rowH < RULER_H || rowTop > h) continue;
-    const segments = Array.isArray(vm.segments) ? vm.segments : [];
     const laneY = rowTop + 4;
     const laneH = Math.max(18, rowH - 8);
-    const isTrackActive = activeKind === 'video' && rowNode === videoNode;
-    const isDraggingRow = _activeMediaDragNode === rowNode;
+    const isDraggingRow = rowNodes.includes(_activeMediaDragNode);
+    const isDropShare = _activeMediaDropRow?.kind === 'video' && _activeMediaDropRow.lane === videoRow.lane && _activeMediaDropRow.canShare;
 
-    ctx.fillStyle = isDraggingRow ? 'rgba(56, 189, 248, 0.16)' : 'rgba(15, 23, 42, 0.58)';
+    ctx.fillStyle = isDropShare
+      ? 'rgba(56, 189, 248, 0.22)'
+      : isDraggingRow
+      ? 'rgba(56, 189, 248, 0.14)'
+      : 'rgba(15, 23, 42, 0.58)';
     ctx.fillRect(0, rowTop, w, rowH);
-    ctx.strokeStyle = isDraggingRow ? 'rgba(253, 224, 71, 0.55)' : 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = isDropShare
+      ? 'rgba(56, 189, 248, 0.85)'
+      : isDraggingRow
+      ? 'rgba(253, 224, 71, 0.55)'
+      : 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = isDropShare ? 1.8 : 1;
     ctx.beginPath();
     ctx.moveTo(0, rowTop + rowH);
     ctx.lineTo(w, rowTop + rowH);
     ctx.stroke();
+    ctx.lineWidth = 1;
 
-    const missingThumbTimes = [];
-    const aspect = Math.max(0.5, Math.min(2.4, (vm.width || 16) / Math.max(1, vm.height || 9)));
-    const tileW = Math.max(24, Math.round(laneH * aspect));
+    for (const rowNode of rowNodes) {
+      const vm = rowNode?.userData?.videoMedia;
+      if (!vm) continue;
+      const segments = Array.isArray(vm.segments) ? vm.segments : [];
+      const isTrackActive = activeKind === 'video' && rowNode === videoNode;
+      const isDraggingNode = _activeMediaDragNode === rowNode;
+      const missingThumbTimes = [];
+      const aspect = Math.max(0.5, Math.min(2.4, (vm.width || 16) / Math.max(1, vm.height || 9)));
+      const tileW = Math.max(24, Math.round(laneH * aspect));
 
-    for (const seg of segments) {
-      const segEnd = getSegmentTimelineEnd(seg);
-      const sx0 = timeToX(seg.timelineStart);
-      const sx1 = timeToX(segEnd);
-      const segW = sx1 - sx0;
-      if (sx1 < -20 || sx0 > w + 20 || segW < 2) continue;
+      for (const seg of segments) {
+        const segEnd = getSegmentTimelineEnd(seg);
+        const sx0 = timeToX(seg.timelineStart);
+        const sx1 = timeToX(segEnd);
+        const segW = sx1 - sx0;
+        if (sx1 < -20 || sx0 > w + 20 || segW < 2) continue;
 
-      const isSel = isTrackActive && seg.id === vm.selectedSegmentId;
-      const isTrimVStart = _activeMediaTrim?.kind === 'video' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimStart';
-      const isTrimVEnd = _activeMediaTrim?.kind === 'video' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimEnd';
-      const isTrimming = isTrimVStart || isTrimVEnd;
-      const hoverStart = isSel && _tlHoverZone === 'video-trimStart';
-      const hoverEnd = isSel && _tlHoverZone === 'video-trimEnd';
+        const isSel = isTrackActive && seg.id === vm.selectedSegmentId;
+        const isTrimVStart = _activeMediaTrim?.kind === 'video' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimStart';
+        const isTrimVEnd = _activeMediaTrim?.kind === 'video' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimEnd';
+        const isTrimming = isTrimVStart || isTrimVEnd;
+        const hoverStart = isSel && _tlHoverZone === 'video-trimStart';
+        const hoverEnd = isSel && _tlHoverZone === 'video-trimEnd';
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
-      ctx.fillStyle = isSel ? 'rgba(30, 58, 95, 0.9)' : 'rgba(30, 41, 59, 0.88)';
-      ctx.fill();
-      ctx.clip();
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
+        ctx.fillStyle = isSel ? 'rgba(30, 58, 95, 0.9)' : 'rgba(30, 41, 59, 0.88)';
+        ctx.fill();
+        ctx.clip();
 
-      const drawStart = Math.max(sx0, -tileW);
-      const drawEnd = Math.min(sx1, w + tileW);
-      const firstTileIdx = Math.max(0, Math.floor((drawStart - sx0) / tileW));
-      const lastTileIdx = Math.max(firstTileIdx, Math.ceil((drawEnd - sx0) / tileW));
-      for (let ti = firstTileIdx; ti < lastTileIdx; ti++) {
-        const tx = sx0 + ti * tileW;
-        const frac = (tx + tileW * 0.5 - sx0) / Math.max(1, segW);
-        const srcT = (seg.sourceStart || 0) + Math.max(0, Math.min(1, frac)) * Math.max(0, seg.sourceEnd - seg.sourceStart);
-        const thumb = getCachedVideoThumbnail(rowNode, srcT);
-        if (thumb) {
-          ctx.drawImage(thumb, tx, laneY, tileW, laneH);
-        } else {
-          missingThumbTimes.push(Math.round(srcT * 4) / 4);
+        const drawStart = Math.max(sx0, -tileW);
+        const drawEnd = Math.min(sx1, w + tileW);
+        const firstTileIdx = Math.max(0, Math.floor((drawStart - sx0) / tileW));
+        const lastTileIdx = Math.max(firstTileIdx, Math.ceil((drawEnd - sx0) / tileW));
+        for (let ti = firstTileIdx; ti < lastTileIdx; ti++) {
+          const tx = sx0 + ti * tileW;
+          const frac = (tx + tileW * 0.5 - sx0) / Math.max(1, segW);
+          const srcT = (seg.sourceStart || 0) + Math.max(0, Math.min(1, frac)) * Math.max(0, seg.sourceEnd - seg.sourceStart);
+          const thumb = getCachedVideoThumbnail(rowNode, srcT);
+          if (thumb) {
+            ctx.drawImage(thumb, tx, laneY, tileW, laneH);
+          } else {
+            missingThumbTimes.push(Math.round(srcT * 4) / 4);
+          }
         }
+
+        drawMediaSegmentName(
+          ctx,
+          rowNode.name || vm.name,
+          sx0,
+          sx1,
+          laneY,
+          w,
+          getSegmentSpeed(seg) !== 1 ? ` ×${getSegmentSpeed(seg)}` : ''
+        );
+
+        ctx.restore();
+
+        ctx.strokeStyle = isTrimming
+          ? '#facc15'
+          : isDraggingNode
+          ? '#fde047'
+          : isSel
+          ? '#38bdf8'
+          : 'rgba(148, 163, 184, 0.65)';
+        ctx.lineWidth = isTrimming || isDraggingNode ? 2.2 : isSel ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
+        ctx.stroke();
+
+        drawMediaHandles(ctx, sx0, sx1, laneY, laneH, isSel ? '#38bdf8' : '#94a3b8', {
+          leftActive: isTrimVStart,
+          rightActive: isTrimVEnd,
+          leftHover: hoverStart,
+          rightHover: hoverEnd,
+        });
       }
 
-      drawMediaSegmentName(
-        ctx,
-        rowNode.name || vm.name,
-        sx0,
-        sx1,
-        laneY,
-        w,
-        getSegmentSpeed(seg) !== 1 ? ` ×${getSegmentSpeed(seg)}` : ''
-      );
-
-      ctx.restore();
-
-      ctx.strokeStyle = isTrimming
-        ? '#facc15'
-        : isDraggingRow
-        ? '#fde047'
-        : isSel
-        ? '#38bdf8'
-        : 'rgba(148, 163, 184, 0.65)';
-      ctx.lineWidth = isTrimming || isDraggingRow ? 2.2 : isSel ? 1.8 : 1;
-      ctx.beginPath();
-      ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
-      ctx.stroke();
-
-      drawMediaHandles(ctx, sx0, sx1, laneY, laneH, isSel ? '#38bdf8' : '#94a3b8', {
-        leftActive: isTrimVStart,
-        rightActive: isTrimVEnd,
-        leftHover: hoverStart,
-        rightHover: hoverEnd,
-      });
-    }
-
-    if (missingThumbTimes.length) {
-      requestVideoFilmstripThumbnails(rowNode, missingThumbTimes.slice(0, 14), () => drawTimelineCanvas());
+      if (missingThumbTimes.length) {
+        requestVideoFilmstripThumbnails(rowNode, missingThumbTimes.slice(0, 14), () => drawTimelineCanvas());
+      }
     }
   }
 
   for (const audioRow of audioRows) {
-    const rowNode = audioRow.node;
-    const am = rowNode?.userData?.audioMedia;
-    if (!am) continue;
+    const rowNodes = Array.isArray(audioRow.nodes) ? audioRow.nodes : [audioRow.node];
     const rowTop = audioRow.top;
     const rowH = audioRow.h;
     if (rowTop + rowH < RULER_H || rowTop > h) continue;
-    const segments = Array.isArray(am.segments) ? am.segments : [];
     const laneY = rowTop + 3;
     const laneH = Math.max(14, rowH - 6);
-    const isTrackActive = activeKind === 'audio' && rowNode === audioNode;
-    const isMuted = Boolean(am.muted) || rowNode.visible === false;
-    const volScale = Math.max(0, Math.min(1.35, Number(am.volume ?? 1)));
+    const isDraggingRow = rowNodes.includes(_activeMediaDragNode);
+    const isDropShare = _activeMediaDropRow?.kind === 'audio' && _activeMediaDropRow.lane === audioRow.lane && _activeMediaDropRow.canShare;
 
-    const isDraggingRow = _activeMediaDragNode === rowNode;
-    ctx.fillStyle = isDraggingRow ? 'rgba(16, 185, 129, 0.16)' : 'rgba(7, 29, 31, 0.56)';
+    ctx.fillStyle = isDropShare
+      ? 'rgba(16, 185, 129, 0.24)'
+      : isDraggingRow
+      ? 'rgba(16, 185, 129, 0.14)'
+      : 'rgba(7, 29, 31, 0.56)';
     ctx.fillRect(0, rowTop, w, rowH);
-    ctx.strokeStyle = isDraggingRow ? 'rgba(253, 224, 71, 0.55)' : 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = isDropShare
+      ? 'rgba(52, 211, 153, 0.9)'
+      : isDraggingRow
+      ? 'rgba(253, 224, 71, 0.55)'
+      : 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = isDropShare ? 1.8 : 1;
     ctx.beginPath();
     ctx.moveTo(0, rowTop + rowH);
     ctx.lineTo(w, rowTop + rowH);
     ctx.stroke();
+    ctx.lineWidth = 1;
 
-    for (const seg of segments) {
-      const segEnd = getSegmentTimelineEnd(seg);
-      const sx0 = timeToX(seg.timelineStart);
-      const sx1 = timeToX(segEnd);
-      const segW = sx1 - sx0;
-      if (sx1 < -20 || sx0 > w + 20 || segW < 2) continue;
+    for (const rowNode of rowNodes) {
+      const am = rowNode?.userData?.audioMedia;
+      if (!am) continue;
+      const segments = Array.isArray(am.segments) ? am.segments : [];
+      const isTrackActive = activeKind === 'audio' && rowNode === audioNode;
+      const isMuted = Boolean(am.muted) || rowNode.visible === false;
+      const volScale = Math.max(0, Math.min(1.35, Number(am.volume ?? 1)));
+      const isDraggingNode = _activeMediaDragNode === rowNode;
 
-      const isSel = isTrackActive && seg.id === am.selectedSegmentId;
-      const isTrimStart = _activeMediaTrim?.kind === 'audio' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimStart';
-      const isTrimEnd = _activeMediaTrim?.kind === 'audio' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimEnd';
-      const isTrimming = isTrimStart || isTrimEnd;
-      const hoverStart = isSel && _tlHoverZone === 'audio-trimStart';
-      const hoverEnd = isSel && _tlHoverZone === 'audio-trimEnd';
+      for (const seg of segments) {
+        const segEnd = getSegmentTimelineEnd(seg);
+        const sx0 = timeToX(seg.timelineStart);
+        const sx1 = timeToX(segEnd);
+        const segW = sx1 - sx0;
+        if (sx1 < -20 || sx0 > w + 20 || segW < 2) continue;
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
-      ctx.fillStyle = isMuted
-        ? 'rgba(51, 65, 85, 0.62)'
-        : isSel
-        ? 'rgba(6, 78, 59, 0.82)'
-        : 'rgba(13, 59, 54, 0.78)';
-      ctx.fill();
-      ctx.clip();
+        const isSel = isTrackActive && seg.id === am.selectedSegmentId;
+        const isTrimStart = _activeMediaTrim?.kind === 'audio' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimStart';
+        const isTrimEnd = _activeMediaTrim?.kind === 'audio' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimEnd';
+        const isTrimming = isTrimStart || isTrimEnd;
+        const hoverStart = isSel && _tlHoverZone === 'audio-trimStart';
+        const hoverEnd = isSel && _tlHoverZone === 'audio-trimEnd';
 
-      // Línea central y ondas adaptadas al tramo visible (sin tope de 240 barras para no dejar huecos al hacer zoom).
-      const midY = laneY + laneH * 0.5;
-      ctx.strokeStyle = isMuted ? 'rgba(148, 163, 184, 0.25)' : 'rgba(110, 231, 183, 0.3)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(Math.max(0, sx0), midY);
-      ctx.lineTo(Math.min(w, sx1), midY);
-      ctx.stroke();
-
-      const visX0 = Math.max(sx0, 0);
-      const visX1 = Math.min(sx1, w);
-      const visW = Math.max(0, visX1 - visX0);
-      if (visW > 1) {
-        const barStep = 3;
-        const barW = 2;
-        const barCount = Math.max(4, Math.min(600, Math.ceil(visW / barStep)));
-        const srcDur = Math.max(0.01, (Number(seg.sourceEnd) || 0) - (Number(seg.sourceStart) || 0));
-        const f0 = Math.max(0, Math.min(1, (visX0 - sx0) / Math.max(1, segW)));
-        const f1 = Math.max(f0 + 0.001, Math.min(1, (visX1 - sx0) / Math.max(1, segW)));
-        const sliceStart = (Number(seg.sourceStart) || 0) + f0 * srcDur;
-        const sliceEnd = (Number(seg.sourceStart) || 0) + f1 * srcDur;
-        const slice = getAudioMediaPeakSlice(am, sliceStart, sliceEnd, barCount);
-        const maxHalf = Math.max(4, laneH * 0.45);
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
         ctx.fillStyle = isMuted
-          ? 'rgba(148, 163, 184, 0.55)'
+          ? 'rgba(51, 65, 85, 0.62)'
           : isSel
-          ? '#6ee7b7'
-          : 'rgba(52, 211, 153, 0.92)';
+          ? 'rgba(6, 78, 59, 0.82)'
+          : 'rgba(13, 59, 54, 0.78)';
+        ctx.fill();
+        ctx.clip();
 
-        for (let b = 0; b < barCount; b++) {
-          const bx = visX0 + (b / barCount) * visW;
-          const raw = Math.max(0, Number(slice[b]) || 0);
-          const shaped = Math.pow(raw, 0.72);
-          const amp = Math.max(0.14, Math.min(1, shaped * (isMuted ? 0.45 : Math.max(0.3, volScale))));
-          const bh = Math.max(3, amp * maxHalf * 2);
-          ctx.fillRect(bx, midY - bh * 0.5, barW, bh);
+        // Línea central y ondas adaptadas al tramo visible (sin tope de 240 barras para no dejar huecos al hacer zoom).
+        const midY = laneY + laneH * 0.5;
+        ctx.strokeStyle = isMuted ? 'rgba(148, 163, 184, 0.25)' : 'rgba(110, 231, 183, 0.3)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.max(0, sx0), midY);
+        ctx.lineTo(Math.min(w, sx1), midY);
+        ctx.stroke();
+
+        const visX0 = Math.max(sx0, 0);
+        const visX1 = Math.min(sx1, w);
+        const visW = Math.max(0, visX1 - visX0);
+        if (visW > 1) {
+          const barStep = 3;
+          const barW = 2;
+          const barCount = Math.max(4, Math.min(600, Math.ceil(visW / barStep)));
+          const srcDur = Math.max(0.01, (Number(seg.sourceEnd) || 0) - (Number(seg.sourceStart) || 0));
+          const f0 = Math.max(0, Math.min(1, (visX0 - sx0) / Math.max(1, segW)));
+          const f1 = Math.max(f0 + 0.001, Math.min(1, (visX1 - sx0) / Math.max(1, segW)));
+          const sliceStart = (Number(seg.sourceStart) || 0) + f0 * srcDur;
+          const sliceEnd = (Number(seg.sourceStart) || 0) + f1 * srcDur;
+          const slice = getAudioMediaPeakSlice(am, sliceStart, sliceEnd, barCount);
+          const maxHalf = Math.max(4, laneH * 0.45);
+          ctx.fillStyle = isMuted
+            ? 'rgba(148, 163, 184, 0.55)'
+            : isSel
+            ? '#6ee7b7'
+            : 'rgba(52, 211, 153, 0.92)';
+
+          for (let b = 0; b < barCount; b++) {
+            const bx = visX0 + (b / barCount) * visW;
+            const raw = Math.max(0, Number(slice[b]) || 0);
+            const shaped = Math.pow(raw, 0.72);
+            const amp = Math.max(0.14, Math.min(1, shaped * (isMuted ? 0.45 : Math.max(0.3, volScale))));
+            const bh = Math.max(3, amp * maxHalf * 2);
+            ctx.fillRect(bx, midY - bh * 0.5, barW, bh);
+          }
         }
+
+        drawMediaSegmentName(
+          ctx,
+          `${isMuted ? '🔇 ' : ''}${rowNode.name || am.name}`,
+          sx0,
+          sx1,
+          laneY,
+          w,
+          getSegmentSpeed(seg) !== 1 ? ` ×${getSegmentSpeed(seg)}` : ''
+        );
+
+        ctx.restore();
+
+        ctx.strokeStyle = isTrimming
+          ? '#facc15'
+          : isDraggingNode
+          ? '#fde047'
+          : isSel
+          ? '#10b981'
+          : isMuted
+          ? 'rgba(148, 163, 184, 0.5)'
+          : 'rgba(52, 211, 153, 0.65)';
+        ctx.lineWidth = isTrimming || isDraggingNode ? 2.2 : isSel ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
+        ctx.stroke();
+
+        drawMediaHandles(
+          ctx,
+          sx0,
+          sx1,
+          laneY,
+          laneH,
+          isSel ? '#10b981' : isMuted ? '#94a3b8' : '#34d399',
+          {
+            leftActive: isTrimStart,
+            rightActive: isTrimEnd,
+            leftHover: hoverStart,
+            rightHover: hoverEnd,
+          }
+        );
       }
-
-      drawMediaSegmentName(
-        ctx,
-        `${isMuted ? '🔇 ' : ''}${rowNode.name || am.name}`,
-        sx0,
-        sx1,
-        laneY,
-        w,
-        getSegmentSpeed(seg) !== 1 ? ` ×${getSegmentSpeed(seg)}` : ''
-      );
-
-      ctx.restore();
-
-      ctx.strokeStyle = isTrimming
-        ? '#facc15'
-        : isDraggingRow
-        ? '#fde047'
-        : isSel
-        ? '#10b981'
-        : isMuted
-        ? 'rgba(148, 163, 184, 0.5)'
-        : 'rgba(52, 211, 153, 0.65)';
-      ctx.lineWidth = isTrimming || isDraggingRow ? 2.2 : isSel ? 1.8 : 1;
-      ctx.beginPath();
-      ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
-      ctx.stroke();
-
-      drawMediaHandles(
-        ctx,
-        sx0,
-        sx1,
-        laneY,
-        laneH,
-        isSel ? '#10b981' : isMuted ? '#94a3b8' : '#34d399',
-        {
-          leftActive: isTrimStart,
-          rightActive: isTrimEnd,
-          leftHover: hoverStart,
-          rightHover: hoverEnd,
-        }
-      );
     }
-
   }
 
   for (const imageRow of imageRows || []) {
-    const rowNode = imageRow.node;
-    const im = rowNode?.userData?.imageMedia;
-    if (!im) continue;
-    ensureImageMediaSegments(im);
+    const rowNodes = Array.isArray(imageRow.nodes) ? imageRow.nodes : [imageRow.node];
     const rowTop = imageRow.top;
     const rowH = imageRow.h;
     if (rowTop + rowH < RULER_H || rowTop > h) continue;
-    const segments = Array.isArray(im.segments) ? im.segments : [];
     const laneY = rowTop + 3;
     const laneH = Math.max(14, rowH - 6);
-    const isTrackActive = activeKind === 'image' && rowNode === imageNode;
-    const isHidden = rowNode.visible === false;
-    const rt = getMediaRuntime(rowNode);
-    const thumbImg = rt?.renderedCanvas || rt?.sourceImage || null;
+    const isDraggingRow = rowNodes.includes(_activeMediaDragNode);
+    const isDropShare = _activeMediaDropRow?.kind === 'image' && _activeMediaDropRow.lane === imageRow.lane && _activeMediaDropRow.canShare;
 
-    const isDraggingRow = _activeMediaDragNode === rowNode;
-    ctx.fillStyle = isDraggingRow ? 'rgba(217, 70, 239, 0.18)' : 'rgba(46, 16, 56, 0.45)';
+    ctx.fillStyle = isDropShare
+      ? 'rgba(217, 70, 239, 0.24)'
+      : isDraggingRow
+      ? 'rgba(217, 70, 239, 0.16)'
+      : 'rgba(46, 16, 56, 0.45)';
     ctx.fillRect(0, rowTop, w, rowH);
-    ctx.strokeStyle = isDraggingRow ? 'rgba(253, 224, 71, 0.55)' : 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = isDropShare
+      ? 'rgba(240, 171, 252, 0.9)'
+      : isDraggingRow
+      ? 'rgba(253, 224, 71, 0.55)'
+      : 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = isDropShare ? 1.8 : 1;
     ctx.beginPath();
     ctx.moveTo(0, rowTop + rowH);
     ctx.lineTo(w, rowTop + rowH);
     ctx.stroke();
+    ctx.lineWidth = 1;
 
-    for (const seg of segments) {
-      const segEnd = getSegmentTimelineEnd(seg);
-      const sx0 = timeToX(seg.timelineStart);
-      const sx1 = timeToX(segEnd);
-      const segW = sx1 - sx0;
-      if (sx1 < -20 || sx0 > w + 20 || segW < 2) continue;
+    for (const rowNode of rowNodes) {
+      const im = rowNode?.userData?.imageMedia;
+      if (!im) continue;
+      ensureImageMediaSegments(im);
+      const segments = Array.isArray(im.segments) ? im.segments : [];
+      const isTrackActive = activeKind === 'image' && rowNode === imageNode;
+      const isHidden = rowNode.visible === false;
+      const rt = getMediaRuntime(rowNode);
+      const thumbImg = rt?.renderedCanvas || rt?.sourceImage || null;
+      const isDraggingNode = _activeMediaDragNode === rowNode;
 
-      const isSel = isTrackActive && seg.id === im.selectedSegmentId;
-      const isTrimStart = _activeMediaTrim?.kind === 'image' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimStart';
-      const isTrimEnd = _activeMediaTrim?.kind === 'image' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimEnd';
-      const isTrimming = isTrimStart || isTrimEnd;
-      const hoverStart = isSel && _tlHoverZone === 'image-trimStart';
-      const hoverEnd = isSel && _tlHoverZone === 'image-trimEnd';
+      for (const seg of segments) {
+        const segEnd = getSegmentTimelineEnd(seg);
+        const sx0 = timeToX(seg.timelineStart);
+        const sx1 = timeToX(segEnd);
+        const segW = sx1 - sx0;
+        if (sx1 < -20 || sx0 > w + 20 || segW < 2) continue;
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
-      ctx.fillStyle = isHidden
-        ? 'rgba(51, 65, 85, 0.58)'
-        : isSel
-        ? 'rgba(134, 25, 143, 0.62)'
-        : 'rgba(112, 26, 117, 0.48)';
-      ctx.fill();
-      ctx.clip();
+        const isSel = isTrackActive && seg.id === im.selectedSegmentId;
+        const isTrimStart = _activeMediaTrim?.kind === 'image' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimStart';
+        const isTrimEnd = _activeMediaTrim?.kind === 'image' && _activeMediaTrim.node === rowNode && _activeMediaTrim.segId === seg.id && _activeMediaTrim.part === 'trimEnd';
+        const isTrimming = isTrimStart || isTrimEnd;
+        const hoverStart = isSel && _tlHoverZone === 'image-trimStart';
+        const hoverEnd = isSel && _tlHoverZone === 'image-trimEnd';
 
-      if (thumbImg) {
-        const iw = thumbImg.width || thumbImg.naturalWidth || 16;
-        const ih = thumbImg.height || thumbImg.naturalHeight || 9;
-        const aspect = Math.max(0.5, Math.min(2.4, iw / Math.max(1, ih)));
-        const tileW = Math.max(20, Math.round(laneH * aspect));
-        const drawStart = Math.max(sx0, -tileW);
-        const drawEnd = Math.min(sx1, w + tileW);
-        const firstIdx = Math.max(0, Math.floor((drawStart - sx0) / tileW));
-        const lastIdx = Math.max(firstIdx, Math.ceil((drawEnd - sx0) / tileW));
-        ctx.globalAlpha = isHidden ? 0.35 : 0.72;
-        for (let ti = firstIdx; ti < lastIdx; ti++) {
-          const tx = sx0 + ti * tileW;
-          try {
-            ctx.drawImage(thumbImg, tx, laneY, tileW, laneH);
-          } catch {}
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
+        ctx.fillStyle = isHidden
+          ? 'rgba(51, 65, 85, 0.58)'
+          : isSel
+          ? 'rgba(134, 25, 143, 0.62)'
+          : 'rgba(112, 26, 117, 0.48)';
+        ctx.fill();
+        ctx.clip();
+
+        if (thumbImg) {
+          const iw = thumbImg.width || thumbImg.naturalWidth || 16;
+          const ih = thumbImg.height || thumbImg.naturalHeight || 9;
+          const aspect = Math.max(0.5, Math.min(2.4, iw / Math.max(1, ih)));
+          const tileW = Math.max(20, Math.round(laneH * aspect));
+          const drawStart = Math.max(sx0, -tileW);
+          const drawEnd = Math.min(sx1, w + tileW);
+          const firstIdx = Math.max(0, Math.floor((drawStart - sx0) / tileW));
+          const lastIdx = Math.max(firstIdx, Math.ceil((drawEnd - sx0) / tileW));
+          ctx.globalAlpha = isHidden ? 0.35 : 0.72;
+          for (let ti = firstIdx; ti < lastIdx; ti++) {
+            const tx = sx0 + ti * tileW;
+            try {
+              ctx.drawImage(thumbImg, tx, laneY, tileW, laneH);
+            } catch {}
+          }
+          ctx.globalAlpha = 1;
         }
-        ctx.globalAlpha = 1;
+
+        drawMediaSegmentName(ctx, rowNode.name || im.name || 'Imagen', sx0, sx1, laneY, w);
+        ctx.restore();
+
+        ctx.strokeStyle = isTrimming
+          ? '#facc15'
+          : isDraggingNode
+          ? '#fde047'
+          : isSel
+          ? '#f0abfc'
+          : isHidden
+          ? 'rgba(148, 163, 184, 0.5)'
+          : 'rgba(240, 171, 252, 0.6)';
+        ctx.lineWidth = isTrimming || isDraggingNode ? 2.2 : isSel ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
+        ctx.stroke();
+
+        drawMediaHandles(
+          ctx,
+          sx0,
+          sx1,
+          laneY,
+          laneH,
+          isSel ? '#f0abfc' : isHidden ? '#94a3b8' : '#e879f9',
+          {
+            leftActive: isTrimStart,
+            rightActive: isTrimEnd,
+            leftHover: hoverStart,
+            rightHover: hoverEnd,
+          }
+        );
       }
-
-      drawMediaSegmentName(ctx, rowNode.name || im.name || 'Imagen', sx0, sx1, laneY, w);
-      ctx.restore();
-
-      ctx.strokeStyle = isTrimming
-        ? '#facc15'
-        : isDraggingRow
-        ? '#fde047'
-        : isSel
-        ? '#f0abfc'
-        : isHidden
-        ? 'rgba(148, 163, 184, 0.5)'
-        : 'rgba(240, 171, 252, 0.6)';
-      ctx.lineWidth = isTrimming || isDraggingRow ? 2.2 : isSel ? 1.8 : 1;
-      ctx.beginPath();
-      ctx.roundRect(sx0, laneY, Math.max(4, segW), laneH, 5);
-      ctx.stroke();
-
-      drawMediaHandles(
-        ctx,
-        sx0,
-        sx1,
-        laneY,
-        laneH,
-        isSel ? '#f0abfc' : isHidden ? '#94a3b8' : '#e879f9',
-        {
-          leftActive: isTrimStart,
-          rightActive: isTrimEnd,
-          leftHover: hoverStart,
-          rightHover: hoverEnd,
-        }
-      );
     }
   }
 
@@ -1424,8 +1628,10 @@ export function syncAnimationHeader() {
         timeline.currentTime >= evalAtHead.segment.timelineStart + MIN_VIDEO_SEGMENT_DURATION &&
         timeline.currentTime <= getSegmentTimelineEnd(evalAtHead.segment) - MIN_VIDEO_SEGMENT_DURATION
       );
-      const targetSegId = evalAtHead.segment?.id || editMeta.selectedSegmentId;
-      const canCut = segs.length > 1 && Boolean(targetSegId && segs.some((s) => s.id === targetSegId));
+      const targetSegId = segs.some((s) => s.id === editMeta.selectedSegmentId)
+        ? editMeta.selectedSegmentId
+        : null;
+      const canCut = segs.length > 1 && Boolean(targetSegId);
       let hasGap = false;
       let cursor = 0;
       for (const s of segs) {

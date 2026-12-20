@@ -432,6 +432,7 @@ export function syncRigUI() {
   if (showWeightsBar) {
     syncRigWeightBoneSelect(ctx, ed);
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('made3d:mode-subbar-sync'));
 
   if (dom.rigBrushSize) {
     if (ctx?.hasSkinnedWeights) {
