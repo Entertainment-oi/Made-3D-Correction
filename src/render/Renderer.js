@@ -976,17 +976,20 @@ export class Renderer {
         prevShadow.size === this.getShadowMapSize(this._shadowLight) &&
         typeof this.backend.reuseShadowMap === 'function'
       );
+      const shadowGap = isPointShadow
+        ? (this.deviceTier === 'ultra-low' ? 10 : (this.isMobile ? 6 : 3))
+        : (this.deviceTier === 'ultra-low' ? 6 : 4);
       const interactionThrottleShadow = Boolean(
         canAutoReuse &&
         this.interacting &&
         this.adaptive &&
         !this._rt &&
-        (this.deviceTier === 'ultra-low' || this._renderMsEma > 22 || (this.isMobile && this._lastSceneTriangles > 60000)) &&
-        (this._frame - prevShadow.frame) <= (this.deviceTier === 'ultra-low' ? 6 : 4)
+        (isPointShadow || this.deviceTier === 'ultra-low' || this._renderMsEma > 22 || (this.isMobile && this._lastSceneTriangles > 60000)) &&
+        (this._frame - prevShadow.frame) <= shadowGap
       );
       if (
         canAutoReuse &&
-        ((opts.reuseShadowMap && prevShadow.frame === this._frame - 1) || interactionThrottleShadow)
+        ((opts.reuseShadowMap && prevShadow.frame > 0) || interactionThrottleShadow)
       ) {
         this._shadowRange.near = prevShadow.near;
         this._shadowRange.far = prevShadow.far;

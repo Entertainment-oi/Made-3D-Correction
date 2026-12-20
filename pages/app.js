@@ -409,7 +409,7 @@ function getShadowSceneSignature() {
   return `${hash}:${objs.length}`;
 }
 
-let _wasCamMoving = false;
+let _wasInteracting = false;
 let _lastMainRenderAt = -Infinity;
 const IDLE_HEARTBEAT_MS = 480;
 
@@ -436,8 +436,10 @@ scheduler.register('render', (_dt, ctx) => {
   if (ctx.skipRender) return;
   if (!ctx.alreadyRenderedViewport && viewport.renderer && viewport.scene && ctx.activeViewportCam) {
     const camMoving = isCameraMoving(ctx.activeViewportCam);
-    const settledNow = _wasCamMoving && !camMoving;
-    _wasCamMoving = camMoving;
+    const gizmoInteracting = Boolean(viewport.gizmo?.dragging && !edit.active);
+    const isInteracting = Boolean(camMoving || gizmoInteracting);
+    const settledNow = _wasInteracting && !isInteracting;
+    _wasInteracting = isInteracting;
 
     const isInteractiveStroke = Boolean(
       (rig.active && (rig.rigger.isPainting || rig.rigger.weightPaint)) ||
@@ -484,7 +486,7 @@ scheduler.register('render', (_dt, ctx) => {
       shadingMode: viewport.shadingMode || 'rendered',
       reuseShadowMap: Boolean(ctx.didCaptureFrame || reuseDuringPaint || canReuseShadow),
       skipAdapt: isInteractiveStroke,
-      interacting: camMoving,
+      interacting: isInteracting,
     });
   }
 });
