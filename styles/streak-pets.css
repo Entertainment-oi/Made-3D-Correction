@@ -958,6 +958,18 @@
   animation: m3dPetSad 3.6s ease-in-out infinite;
 }
 
+.m3d-pet-svg.is-mood-scared .pet-actor {
+  animation: m3dPetScared 1.6s ease-in-out infinite;
+}
+
+.m3d-pet-svg.is-mood-scared .pet-eyes-dart {
+  animation: m3dEyesDart 2.6s ease-in-out infinite;
+}
+
+.m3d-pet-svg.is-mood-scared .pet-sweat-drop {
+  animation: m3dSweatDrop 1.9s ease-in-out infinite;
+}
+
 .m3d-pet-svg.is-mood-off .pet-actor {
   animation: none;
 }
@@ -1177,6 +1189,31 @@
 @keyframes m3dPetSad {
   0%, 100% { transform: translateY(1.5px) scaleY(0.985); }
   50% { transform: translateY(3.5px) scaleY(0.96); }
+}
+
+@keyframes m3dPetScared {
+  0%, 100% { transform: translate(0, 0); }
+  12% { transform: translate(-1.6px, -1px); }
+  24% { transform: translate(1.6px, 0); }
+  36% { transform: translate(-1.2px, 0); }
+  48% { transform: translate(1px, -1.5px); }
+  62%, 82% { transform: translate(0, -1px); }
+}
+
+@keyframes m3dEyesDart {
+  0%, 100% { transform: translate(0, 0); }
+  18% { transform: translate(-3.4px, -0.5px); }
+  38% { transform: translate(3.4px, -0.8px); }
+  56% { transform: translate(-3px, 1.2px); }
+  74% { transform: translate(3px, 0.8px); }
+  88% { transform: translate(0, -1.6px); }
+}
+
+@keyframes m3dSweatDrop {
+  0% { opacity: 0; transform: translateY(-2px); }
+  25% { opacity: 0.95; transform: translateY(1px); }
+  80% { opacity: 0.8; transform: translateY(6px); }
+  100% { opacity: 0; transform: translateY(9px); }
 }
 
 @keyframes m3dTinyFlame {
@@ -2306,6 +2343,46 @@
   22% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
   68% { opacity: 0.85; transform: translate(-50%, -50%) scale(1); }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.12); }
+}
+
+.m3d-pet-toggles-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m3d-first-pet-stage {
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.m3d-first-pet-stage.is-petted .m3d-first-pet-figure {
+  animation: m3dPetBounce 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.m3d-first-pet-stage.is-shuffling .m3d-first-pet-figure {
+  animation: m3dShufflePop 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.m3d-first-pet-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: m3dFadeUp 260ms ease;
+}
+
+.m3d-first-pet-step[hidden] {
+  display: none !important;
+}
+
+.m3d-first-pet-tip {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fde68a;
+  opacity: 0.9;
 }
 
 

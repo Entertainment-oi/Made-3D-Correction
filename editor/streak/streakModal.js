@@ -40,6 +40,12 @@ import {
   renderAccessoryPreviewSvg,
 } from './petRenderer.js';
 import { readLanguagePreference } from '../ui/languagePreferences.js';
+import {
+  areStreakNotificationsEnabled,
+  requestStreakNotificationPermission,
+  setStreakNotificationsEnabled,
+  checkStreakNotifications,
+} from './notifications.js';
 
 function isEn() {
   try {
@@ -124,28 +130,44 @@ export function showFirstPetWelcomeAnimation({ state, onDone, storage } = {}) {
   overlay.setAttribute('aria-modal', 'true');
   overlay.innerHTML = `
     <canvas class="m3d-first-pet-canvas" aria-hidden="true"></canvas>
-    <button type="button" class="m3d-anim-skip-btn" id="m3d-first-pet-skip-btn">${en ? 'Skip' : 'Saltar'}</button>
     <div class="m3d-first-pet-rays" aria-hidden="true"></div>
     <div class="m3d-first-pet-card">
       <span class="m3d-first-pet-eyebrow">${en ? 'FIRST COMPANION · v0.2.5' : 'PRIMERA MASCOTA · v0.2.5'}</span>
-      <div class="m3d-first-pet-stage">
+      <div class="m3d-first-pet-stage" id="m3d-fp-stage">
+        <div class="m3d-pet-burst-layer"></div>
         <div class="m3d-first-pet-ring" aria-hidden="true"></div>
         <div class="m3d-first-pet-ring is-outer" aria-hidden="true"></div>
         <div class="m3d-first-pet-figure">
           ${renderPetSvg(starterSpeciesId, { size: 170, mood: 'excited' })}
         </div>
       </div>
-      <h2 class="m3d-first-pet-title">${en ? 'Your first companion!' : '¡Tu primera compañera!'}</h2>
-      <p class="m3d-first-pet-desc">
-        ${
-          en
-            ? `Meet <strong>${escapeHtml(starterName)}</strong>, your free starter buddy. Check in daily to grow your streak, earn coins, and hatch new eggs.`
-            : `Te presentamos a <strong>${escapeHtml(starterName)}</strong>, tu mascota inicial gratuita. Vuelve cada día para subir tu racha, ganar monedas y abrir huevos.`
-        }
-      </p>
-      <button type="button" class="m3d-action-btn is-primary m3d-first-pet-cta" id="m3d-first-pet-claim-btn">
-        ${en ? `Welcome, ${escapeHtml(starterName)}!` : `¡Recibir a ${escapeHtml(starterName)}!`}
-      </button>
+      <div class="m3d-first-pet-step" id="m3d-fp-step-1">
+        <h2 class="m3d-first-pet-title">${en ? 'Your first companion!' : '¡Tu primera compañera!'}</h2>
+        <p class="m3d-first-pet-desc">
+          ${
+            en
+              ? `Meet <strong>${escapeHtml(starterName)}</strong>, your free starter buddy. Tap below to welcome her to your studio.`
+              : `Te presentamos a <strong>${escapeHtml(starterName)}</strong>, tu mascota inicial gratuita. Pulsa abajo para recibirla en tu estudio.`
+          }
+        </p>
+        <button type="button" class="m3d-action-btn is-primary m3d-first-pet-cta" id="m3d-first-pet-claim-btn">
+          ${en ? `Receive ${escapeHtml(starterName)}` : `¡Recibir a ${escapeHtml(starterName)}!`}
+        </button>
+      </div>
+      <div class="m3d-first-pet-step" id="m3d-fp-step-2" hidden>
+        <h2 class="m3d-first-pet-title">${en ? `${escapeHtml(starterName)} is yours!` : `¡${escapeHtml(starterName)} ya es tuya!`}</h2>
+        <p class="m3d-first-pet-desc">
+          ${
+            en
+              ? `Remember to come back <strong>every day</strong> and <strong>pet ${escapeHtml(starterName)}</strong> (or claim your daily reward) to keep your streak alive. When almost 24 hours pass, she gets scared and looks around waiting for you!`
+              : `Recuerda entrar <strong>cada día</strong> y <strong>acariciar a ${escapeHtml(starterName)}</strong> (o reclamar tu recompensa diaria) para mantener activa tu racha. Si casi pasan 24 horas, ¡se pondrá asustada y mirará hacia todos lados esperándote!`
+          }
+        </p>
+        <p class="m3d-first-pet-tip">${en ? 'Try petting her above before starting!' : '¡Prueba a acariciarla arriba antes de empezar!'}</p>
+        <button type="button" class="m3d-action-btn is-primary m3d-first-pet-cta" id="m3d-first-pet-done-btn">
+          ${en ? 'Got it, let’s start!' : '¡Entendido, empezar!'}
+        </button>
+      </div>
     </div>
   `;
 
@@ -170,7 +192,7 @@ export function showFirstPetWelcomeAnimation({ state, onDone, storage } = {}) {
         alpha: 0.35 + Math.random() * 0.65,
         hue: 24 + Math.random() * 28,
       }));
-      let startAt = performance.now();
+      const startAt = performance.now();
       let last = startAt;
       const step = (now) => {
         if (!overlay.isConnected) return;
@@ -182,7 +204,6 @@ export function showFirstPetWelcomeAnimation({ state, onDone, storage } = {}) {
         const cx = canvas.width * 0.5;
         const cy = canvas.height * 0.42;
 
-        // Soft expanding welcome shockwave rings
         for (let i = 0; i < 2; i++) {
           const t = ((elapsed - i * 0.6) % 2.4 + 2.4) % 2.4;
           const p = t / 2.4;
@@ -212,6 +233,24 @@ export function showFirstPetWelcomeAnimation({ state, onDone, storage } = {}) {
     }
   } catch (_) {}
 
+  const step1 = overlay.querySelector('#m3d-fp-step-1');
+  const step2 = overlay.querySelector('#m3d-fp-step-2');
+  const fpStage = overlay.querySelector('#m3d-fp-stage');
+  const burstLayer = overlay.querySelector('.m3d-pet-burst-layer');
+
+  fpStage?.addEventListener('click', () => {
+    replayClass(fpStage, 'is-petted');
+    spawnHeartPop(burstLayer, '♥', false);
+  });
+
+  overlay.querySelector('#m3d-first-pet-claim-btn')?.addEventListener('click', () => {
+    if (step1) step1.hidden = true;
+    if (step2) step2.hidden = false;
+    replayClass(fpStage, 'is-shuffling');
+    spawnHeartPop(burstLayer, '♥', false);
+    setTimeout(() => spawnHeartPop(burstLayer, '✦', true), 120);
+  });
+
   let finished = false;
   const finish = () => {
     if (finished) return;
@@ -225,8 +264,7 @@ export function showFirstPetWelcomeAnimation({ state, onDone, storage } = {}) {
     }, 240);
   };
 
-  overlay.querySelector('#m3d-first-pet-claim-btn')?.addEventListener('click', finish);
-  overlay.querySelector('#m3d-first-pet-skip-btn')?.addEventListener('click', finish);
+  overlay.querySelector('#m3d-first-pet-done-btn')?.addEventListener('click', finish);
   return { finish, overlay };
 }
 
@@ -1019,10 +1057,16 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           </div>
 
           <div class="m3d-pet-footer-actions">
-            <label class="m3d-toggle-row">
-              <input type="checkbox" id="m3d-toggle-floating-pet" ${state.floatingEnabled ? 'checked' : ''} />
-              <span>${en ? 'Show floating pet' : 'Mostrar mascota flotante'}</span>
-            </label>
+            <div class="m3d-pet-toggles-stack">
+              <label class="m3d-toggle-row">
+                <input type="checkbox" id="m3d-toggle-floating-pet" ${state.floatingEnabled ? 'checked' : ''} />
+                <span>${en ? 'Show floating pet' : 'Mostrar mascota flotante'}</span>
+              </label>
+              <label class="m3d-toggle-row">
+                <input type="checkbox" id="m3d-toggle-streak-notifs" ${areStreakNotificationsEnabled() ? 'checked' : ''} />
+                <span>${en ? 'Streak reminders' : 'Recordatorios'}</span>
+              </label>
+            </div>
             <button type="button" class="m3d-action-btn is-primary" id="m3d-open-my-pets-btn">
               ${SVG_GRID}
               <span id="m3d-open-my-pets-label">${en ? 'View my pets' : 'Ver mis mascotas'} (${state.pets.length})</span>
@@ -1390,6 +1434,29 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       );
     });
 
+    bodyEl.querySelector('#m3d-toggle-streak-notifs')?.addEventListener('change', async (e) => {
+      const input = e.target;
+      const checked = Boolean(input?.checked);
+      if (!checked) {
+        setStreakNotificationsEnabled(false);
+        toast(en ? 'Streak reminders turned off.' : 'Recordatorios desactivados.');
+        return;
+      }
+      const res = await requestStreakNotificationPermission();
+      if (res.ok) {
+        void checkStreakNotifications(state, { en });
+        toast(en ? 'Reminders enabled!' : '¡Recordatorios activados!');
+      } else {
+        if (input) input.checked = false;
+        toast(
+          res.reason === 'unsupported'
+            ? en ? 'Notifications are not supported in this browser.' : 'Tu navegador no soporta notificaciones.'
+            : en ? 'Allow notifications in your browser settings.' : 'Permite las notificaciones en tu navegador.',
+          true
+        );
+      }
+    });
+
     bodyEl.querySelector('#m3d-claim-daily-btn')?.addEventListener('click', () => {
       const res = claimDailyReward(state);
       if (!res.ok) return;
@@ -1630,6 +1697,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   });
 
   syncTriggerButton();
+  void checkStreakNotifications(state, { en: isEn() });
 
   return {
     open,

@@ -64,6 +64,25 @@ function renderFaceMarkup(mood, cx = 60, cy = 70, darkBg = false) {
     `;
   }
 
+  if (mood === 'scared') {
+    return `
+      <g class="pet-face pet-face-scared">
+        <path d="M${cx - 18} ${cy - 8} Q${cx - 12} ${cy - 13} ${cx - 6} ${cy - 9}" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" />
+        <path d="M${cx + 6} ${cy - 9} Q${cx + 12} ${cy - 13} ${cx + 18} ${cy - 8}" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" />
+        <ellipse cx="${cx - 11}" cy="${cy}" rx="6.2" ry="6.8" fill="#fffdf5" stroke="${stroke}" stroke-width="2" />
+        <ellipse cx="${cx + 11}" cy="${cy}" rx="6.2" ry="6.8" fill="#fffdf5" stroke="${stroke}" stroke-width="2" />
+        <g class="pet-eyes-dart">
+          <circle cx="${cx - 11}" cy="${cy}" r="3.1" fill="${stroke}" />
+          <circle cx="${cx - 12.1}" cy="${cy - 1.2}" r="1.1" fill="#fff" />
+          <circle cx="${cx + 11}" cy="${cy}" r="3.1" fill="${stroke}" />
+          <circle cx="${cx + 9.9}" cy="${cy - 1.2}" r="1.1" fill="#fff" />
+        </g>
+        <path d="M${cx - 7} ${cy + 12} Q${cx - 3.5} ${cy + 9} ${cx} ${cy + 12} Q${cx + 3.5} ${cy + 15} ${cx + 7} ${cy + 12}" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" />
+        <path class="pet-sweat-drop" d="M${cx + 21} ${cy - 10} Q${cx + 25} ${cy - 2} ${cx + 21} ${cy + 1} Q${cx + 17} ${cy - 2} ${cx + 21} ${cy - 10} Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="0.9" />
+      </g>
+    `;
+  }
+
   if (mood === 'off') {
     return `
       <g class="pet-face pet-face-off" opacity="0.72">

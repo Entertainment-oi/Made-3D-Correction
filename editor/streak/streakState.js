@@ -556,9 +556,13 @@ export function computePetMood(state, now = Date.now()) {
   if (state.lastPetAt && now - state.lastPetAt < 18000) return 'happy';
 
   const hour = new Date(now).getHours();
+  const nearDeadline = state.lastClaimDay && gap === 1;
+  const longSincePet = state.lastPetAt ? now - state.lastPetAt >= 18 * 3600 * 1000 : false;
+  if (nearDeadline && (hour >= 20 || longSincePet)) return 'scared';
+
   if (hour >= 23 || hour < 6) return 'sleepy';
 
-  if (state.happiness <= 30 || (state.lastClaimDay && gap === 1 && hour >= 20)) return 'sad';
+  if (state.happiness <= 30) return 'sad';
   if (state.happiness >= 75) return 'happy';
   return 'normal';
 }

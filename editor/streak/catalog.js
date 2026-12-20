@@ -767,6 +767,7 @@ export const MOOD_META = Object.freeze({
   normal: { id: 'normal', label: 'Tranquila', labelEn: 'Calm', color: '#93c5fd' },
   sleepy: { id: 'sleepy', label: 'Dormilona', labelEn: 'Sleepy', color: '#a78bfa' },
   sad: { id: 'sad', label: 'Triste', labelEn: 'Sad', color: '#60a5fa' },
+  scared: { id: 'scared', label: 'Asustada · ¡te espera!', labelEn: 'Scared · waiting!', color: '#fb923c' },
   off: { id: 'off', label: 'Apagada', labelEn: 'Off', color: '#94a3b8' },
 });
 

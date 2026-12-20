@@ -398,7 +398,28 @@ test('randomizeOwnedLook only uses owned accessories and shell transitions clean
   assert.ok(modalJs.includes('isSelfSaving'));
   assert.ok(modalJs.includes('showFirstPetWelcomeAnimation'));
   assert.ok(modalJs.includes('FIRST_PET_WELCOME_SEEN_KEY'));
+  assert.ok(!modalJs.includes('m3d-first-pet-skip-btn'));
+  assert.ok(modalJs.includes('m3d-fp-step-2'));
+  assert.ok(modalJs.includes('m3d-toggle-streak-notifs'));
   assert.ok(modalJs.includes('lostDays = 14'));
   assert.ok(modalJs.includes('m3d-lost-crack-svg'));
   assert.ok(modalJs.includes('m3d-lost-smoke'));
+
+  const swJs = fs.readFileSync(path.resolve('sw.js'), 'utf8');
+  assert.ok(swJs.includes('./editor/streak/notifications.js'));
+});
+
+test('scared mood triggers near 24h without claim/petting and renders darting eyes SVG', () => {
+  const day1 = new Date(2026, 4, 10, 12, 0, 0).getTime();
+  const day2Late = new Date(2026, 4, 11, 21, 30, 0).getTime(); // gap=1, hour>=20
+  let state = createDefaultStreakState(day1);
+  const claimed = claimDailyReward(state, day1);
+  state = { ...claimed.state, lastPetAt: day1 };
+
+  assert.equal(computePetMood(state, day2Late), 'scared');
+
+  const scaredSvg = renderPetSvg('llamita', { mood: 'scared' });
+  assert.match(scaredSvg, /is-mood-scared/);
+  assert.match(scaredSvg, /pet-eyes-dart/);
+  assert.match(scaredSvg, /pet-sweat-drop/);
 });
