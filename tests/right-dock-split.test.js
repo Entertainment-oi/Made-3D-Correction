@@ -216,8 +216,13 @@ test('upgraded dock settings CSS, motion.css, and settings.html motion selector 
     '.dock-val-chip',
     '.dock-hex-chip',
     '#dock-rail button.is-active::before',
+    '#dock-settings > *',
+    '.dock-set-row.is-check.is-on .dock-switch',
   ]) {
     assert.ok(mobileCss.includes(selector), `Expected CSS selector ${selector}`);
   }
+  assert.match(mobileCss, /#dock-settings\s*>\s*\*\s*\{[^}]*flex:\s*0\s+0\s+auto;/);
+  assert.match(mobileCss, /#dock-settings\s+label\.dock-set-row\.is-range\s*\{[^}]*min-height:\s*4[0-9]px;/);
+  assert.match(mobileCss, /#dock-settings\s+\.dock-switch\s*\{[^}]*flex:\s*0\s+0\s+32px;/);
 });
 

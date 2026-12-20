@@ -437,35 +437,37 @@ html body #anim-timeline .anim-video-tools .mini-btn {
 #dock-rail button:hover { background: rgba(255, 255, 255, 0.06); color: var(--text); }
 #dock-rail button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #dock-rail button.is-active { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-ink); box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 22%, transparent); }
-#dock-rail button.is-active::before { content: ''; position: absolute; left: -4px; top: 6px; bottom: 6px; width: 2.5px; border-radius: 99px; background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent); }
+#dock-rail button.is-active::before { content: ''; position: absolute; left: -3px; top: 6px; bottom: 6px; width: 2.5px; border-radius: 99px; background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent); }
 #dock-rail button svg { width: 15px; height: 15px; display: block; }
-#dock-settings { position: absolute; inset: 0; z-index: 5; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 9px 12px; background: var(--panel); color: var(--text); font-size: 11px; display: flex; flex-direction: column; gap: 5px; }
+#dock-settings { box-sizing: border-box; position: absolute; inset: 0; z-index: 5; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 9px 14px; background: var(--panel); color: var(--text); font-size: 11px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; }
 #dock-settings[hidden] { display: none; }
-#dock-settings .dock-set-head { display: flex; align-items: center; gap: 7px; padding: 2px 1px 6px; margin-bottom: 1px; border-bottom: 1px solid var(--border); }
+#dock-settings > * { flex: 0 0 auto; flex-shrink: 0; box-sizing: border-box; }
+#dock-settings .dock-set-head { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; min-height: 28px; padding: 2px 1px 6px; margin-bottom: 1px; border-bottom: 1px solid var(--border); }
 #dock-settings .dock-set-head-icon { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-ink); }
 #dock-settings .dock-set-head-icon svg { width: 13px; height: 13px; display: block; }
 #dock-settings h3 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; color: var(--text); line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#dock-settings .dock-set-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 32px; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.032); transition: border-color 140ms ease, background 140ms ease; }
+#dock-settings .dock-set-row { box-sizing: border-box; position: relative; flex: 0 0 auto; width: 100%; min-width: 0; height: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.032); transition: border-color 140ms ease, background 140ms ease; }
 #dock-settings .dock-set-row:hover { border-color: var(--border-strong); background: rgba(255, 255, 255, 0.052); }
 #dock-settings .dock-set-row.is-check { cursor: pointer; }
 #dock-settings .dock-set-row.is-check.is-on { border-color: var(--accent-border); background: color-mix(in srgb, var(--accent-soft) 58%, transparent); }
-#dock-settings .dock-set-label { font-size: 11px; font-weight: 500; line-height: 1.25; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#dock-settings .dock-switch { position: relative; flex: 0 0 32px; width: 32px; height: 18px; border-radius: 99px; border: 1px solid var(--border-strong); background: rgba(255, 255, 255, 0.09); transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
-#dock-settings .dock-switch input[type="checkbox"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 2; }
+#dock-settings .dock-set-label { flex: 1 1 auto; font-size: 11px; font-weight: 500; line-height: 1.25; color: var(--text); min-width: 0; white-space: normal; overflow-wrap: break-word; }
+#dock-settings .dock-switch { box-sizing: border-box; position: relative; display: inline-block; flex: 0 0 32px; width: 32px; min-width: 32px; height: 18px; min-height: 18px; max-height: 18px; border-radius: 99px; border: 1px solid var(--border-strong); background: rgba(255, 255, 255, 0.09); transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
+#dock-settings .dock-switch input[type="checkbox"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; appearance: none; -webkit-appearance: none; opacity: 0; cursor: pointer; z-index: 2; }
 #dock-settings .dock-switch-thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: rgba(255, 255, 255, 0.88); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); pointer-events: none; transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease; }
+#dock-settings .dock-set-row.is-check.is-on .dock-switch,
 #dock-settings .dock-switch:has(input:checked) { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
+#dock-settings .dock-set-row.is-check.is-on .dock-switch .dock-switch-thumb,
 #dock-settings .dock-switch:has(input:checked) .dock-switch-thumb { transform: translateX(14px); background: var(--accent-contrast, #111318); }
 #dock-settings .dock-switch:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-#dock-settings label.dock-set-row.is-range { flex-direction: column; align-items: stretch; gap: 5px; min-height: 0; padding: 6px 8px 7px; }
-#dock-settings .dock-set-range-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+#dock-settings label.dock-set-row.is-range { flex: 0 0 auto; flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; min-height: 48px; height: auto; padding: 7px 8px 8px; }
+#dock-settings .dock-set-range-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; flex: 0 0 auto; }
 #dock-settings .dock-val-chip { flex: 0 0 auto; padding: 1px 6px; border-radius: 99px; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-ink); font-family: var(--mono); font-size: 9.5px; font-weight: 600; line-height: 1.35; letter-spacing: 0.01em; }
-#dock-settings label.dock-set-row.is-range input[type=range] { width: 100%; margin: 0; }
-#dock-settings input[type=range] { width: 55%; }
-#dock-settings .dock-set-select { flex: 0 1 56%; min-width: 0; height: 24px; padding: 0 7px; font-size: 10.5px; font-weight: 500; border-radius: 7px; border: 1px solid var(--border-strong); background: rgba(12, 14, 20, 0.55); color: var(--text); cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
+#dock-settings label.dock-set-row.is-range input[type="range"] { display: block; flex: 0 0 auto; width: 100%; min-width: 0; height: 20px; margin: 0; padding: 0; position: relative; z-index: 1; }
+#dock-settings .dock-set-select { flex: 0 1 54%; min-width: 0; max-width: 58%; height: 24px; padding: 0 7px; font-size: 10.5px; font-weight: 500; border-radius: 7px; border: 1px solid var(--border-strong); background: rgba(12, 14, 20, 0.55); color: var(--text); cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
 #dock-settings .dock-set-select:hover { border-color: var(--accent-border); background: rgba(16, 19, 27, 0.72); }
-#dock-settings .dock-color-wrap { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+#dock-settings .dock-color-wrap { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
 #dock-settings .dock-hex-chip { padding: 1.5px 5px; border-radius: 6px; border: 1px solid var(--border); background: rgba(0, 0, 0, 0.28); color: color-mix(in srgb, var(--text) 82%, transparent); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0.03em; line-height: 1.3; }
-#dock-settings .dock-set-color { width: 28px; height: 21px; padding: 1px; border-radius: 6px; border: 1px solid var(--border-strong); background: transparent; flex-shrink: 0; cursor: pointer; }
+#dock-settings .dock-set-color { width: 28px; height: 21px; padding: 1px; border-radius: 6px; border: 1px solid var(--border-strong); background: transparent; flex: 0 0 auto; cursor: pointer; }
 
 /* Panel lateral: ancho ajustable y agarradero delgado con zona táctil amplia */
 .studio-right-dock.is-overlay { width: min(var(--right-dock-w, 338px), calc(100% - 34px)) !important; padding-left: 42px; overflow: visible; }
@@ -1127,7 +1129,9 @@ html:not(.is-layout-editor) .m3d-select-option {
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-row {
-    min-height: 26px;
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 28px;
     padding: 4px 6px;
     border-radius: 7px;
   }
@@ -1139,7 +1143,10 @@ html:not(.is-layout-editor) .m3d-select-option {
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch {
     flex: 0 0 28px;
     width: 28px;
+    min-width: 28px;
     height: 16px;
+    min-height: 16px;
+    max-height: 16px;
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch-thumb {
@@ -1147,14 +1154,17 @@ html:not(.is-layout-editor) .m3d-select-option {
     height: 10px;
   }
 
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-row.is-check.is-on .dock-switch .dock-switch-thumb,
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch:has(input:checked) .dock-switch-thumb {
     transform: translateX(12px);
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings label.dock-set-row.is-range {
-    min-height: 0;
-    padding: 4px 6px 5px;
-    gap: 3px;
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 40px;
+    padding: 5px 6px 6px;
+    gap: 4px;
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-select {
@@ -1488,7 +1498,9 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-row {
-  min-height: 26px;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 28px;
   padding: 4px 6px;
   border-radius: 7px;
 }
@@ -1500,7 +1512,10 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch {
   flex: 0 0 28px;
   width: 28px;
+  min-width: 28px;
   height: 16px;
+  min-height: 16px;
+  max-height: 16px;
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch-thumb {
@@ -1508,14 +1523,17 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
   height: 10px;
 }
 
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-row.is-check.is-on .dock-switch .dock-switch-thumb,
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch:has(input:checked) .dock-switch-thumb {
   transform: translateX(12px);
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings label.dock-set-row.is-range {
-  min-height: 0;
-  padding: 4px 6px 5px;
-  gap: 3px;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 40px;
+  padding: 5px 6px 6px;
+  gap: 4px;
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-select {
