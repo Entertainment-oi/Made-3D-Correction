@@ -220,18 +220,35 @@ export function syncStudioLayoutMetrics({ scheduleRedraw = false } = {}) {
   }
 }
 
-function clampDockWidth(rawWidth) {
+function getDockWidthBounds() {
   const vp = getLogicalViewportSize();
-  const vpW = vp.width || 1280;
-  const maxByScreen = Math.max(250, Math.min(600, Math.round(vpW * 0.7)));
-  let maxAllowed = maxByScreen;
+  const vpWidth = vp.width || 1280;
+  const maxByScreen = Math.max(250, Math.min(600, Math.round(vpWidth * 0.7)));
+  let max = maxByScreen;
   if (isHorizontalCollisionLayout()) {
     const leftW = getLeftSectionOccupiedWidth();
-    const minTimelineW = vpW >= 620 ? 230 : 170;
-    const maxByTimeline = Math.max(240, Math.round(vpW - leftW - minTimelineW));
-    maxAllowed = Math.max(240, Math.min(maxByScreen, maxByTimeline));
+    const minTimelineW = vpWidth >= 620 ? 230 : 170;
+    const maxByTimeline = Math.max(240, Math.round(vpWidth - leftW - minTimelineW));
+    max = Math.max(240, Math.min(maxByScreen, maxByTimeline));
   }
-  return Math.round(clamp(rawWidth, 240, maxAllowed, DEFAULT_WIDTH));
+  return { min: 240, max, vpWidth };
+}
+
+function clampDockWidth(rawWidth) {
+  const { min, max } = getDockWidthBounds();
+  return Math.round(clamp(rawWidth, min, max, DEFAULT_WIDTH));
+}
+
+export function computeSnappedDockWidth(
+  rawWidth,
+  { min = 240, max = 600, defaultWidth = DEFAULT_WIDTH, snapBand = 14 } = {}
+) {
+  const clamped = Math.round(clamp(rawWidth, min, max, defaultWidth));
+  const openTarget = Math.round(clamp(defaultWidth, min, max, min));
+  if (Math.abs(clamped - openTarget) <= snapBand) {
+    return { width: openTarget, snappedKind: 'default' };
+  }
+  return { width: clamped, snappedKind: '' };
 }
 
 export function syncRightDockState({ resize = false } = {}) {
@@ -392,6 +409,7 @@ export function initRightDock() {
         open: () => openRightDock(),
         getStoredWidth: () => clampDockWidth(dockState.width),
         clampWidth: clampDockWidth,
+        snapWidth: (rawW) => computeSnappedDockWidth(rawW, { ...getDockWidthBounds(), defaultWidth: DEFAULT_WIDTH }),
         onLiveWidthChange: (occupiedPx) => {
           const leftW = getLeftSectionOccupiedWidth();
           const rightW = isHorizontalCollisionLayout() ? occupiedPx : 0;
@@ -414,7 +432,7 @@ export function initRightDock() {
     dom.btnDockViewOutliner?.addEventListener('click', () => setRightDockView('outliner'));
     dom.btnDockViewObject?.addEventListener('click', () => setRightDockView('object'));
 
-    // Double click resizer resets dock width
+    // Double click resizer snaps straight back to the initial open position
     if (dom.rightDockResizer) {
       dom.rightDockResizer.addEventListener('dblclick', () => {
         dockState.width = DEFAULT_WIDTH;

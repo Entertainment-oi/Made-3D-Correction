@@ -431,25 +431,45 @@ html body #anim-timeline .anim-video-tools .mini-btn {
 #right-dock-head { cursor: default; }
 #btn-right-dock-collapse { flex: 0 0 34px; width: 34px; height: 34px; margin-right: 6px; border-radius: 9px; border: 1.5px solid var(--border-strong); background: var(--accent-soft); }
 #right-dock-bottom { position: relative; }
-#dock-rail { position: absolute; left: 14px; top: 0; bottom: 0; width: 36px; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; border-right: 1px solid var(--border-strong); }
-#dock-rail button { width: 30px; height: 30px; padding: 5px; border: 0; border-radius: 8px; background: none; color: var(--text); }
-#dock-rail button.is-active { background: var(--accent-soft); }
-#dock-settings { position: absolute; inset: 0; z-index: 5; overflow-y: auto; padding: 10px; background: var(--panel); color: var(--text); font-size: 12px; }
+#dock-rail { position: absolute; left: 14px; top: 0; bottom: 0; width: 36px; overflow-y: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; border-right: 1px solid var(--border-strong); }
+#dock-rail::-webkit-scrollbar { display: none; }
+#dock-rail button { flex: 0 0 auto; width: 30px; height: 30px; padding: 5px; border: 0; border-radius: 8px; background: none; color: var(--text); cursor: pointer; transition: background 130ms ease, color 130ms ease; }
+#dock-rail button.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+#dock-settings { position: absolute; inset: 0; z-index: 5; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 10px 12px; background: var(--panel); color: var(--text); font-size: 11.5px; display: flex; flex-direction: column; gap: 2px; }
 #dock-settings[hidden] { display: none; }
-#dock-settings h3 { margin: 0 0 8px; font-size: 13px; }
-#dock-settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 36px; }
+#dock-settings h3 { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--text); }
+#dock-settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 30px; }
+#dock-settings label.dock-set-row.is-range { flex-direction: column; align-items: stretch; gap: 3px; min-height: 0; padding: 3px 0; }
+#dock-settings .dock-set-range-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+#dock-settings label.dock-set-row.is-range input[type=range] { width: 100%; }
 #dock-settings input[type=range] { width: 55%; }
+#dock-settings .dock-set-select { flex: 0 1 56%; min-width: 0; height: 24px; padding: 0 6px; font-size: 11px; border-radius: 6px; }
+#dock-settings .dock-set-color { width: 34px; height: 22px; flex-shrink: 0; }
 
 /* Panel lateral: ancho ajustable y agarradero delgado con zona táctil amplia */
 .studio-right-dock.is-overlay { width: min(var(--right-dock-w, 338px), calc(100% - 34px)) !important; padding-left: 42px; overflow: visible; }
 .studio-right-dock.is-overlay .right-dock-resizer { width: 8px; }
 #right-dock-resizer::before { content: ''; position: absolute; top: 0; bottom: 0; left: -18px; right: -2px; }
-#right-dock-resizer::after { left: 2px; width: 4px; }
+#right-dock-resizer::after { left: 2px; width: 4px; transition: background 140ms ease, height 140ms ease, margin-top 140ms ease, box-shadow 140ms ease; }
+.studio-right-dock.is-snapped-width { border-left-color: var(--accent-border); }
+.studio-right-dock.is-snapped-width #right-dock-resizer::after {
+  height: 58px;
+  margin-top: -29px;
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.studio-right-dock.is-close-ready { opacity: 0.78; }
+.studio-right-dock.is-close-ready #right-dock-resizer::after {
+  height: 32px;
+  margin-top: -16px;
+  background: rgba(248, 113, 113, 0.85);
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.45);
+}
 #dock-rail { left: 8px; width: 34px; }
 
 /* Los ajustes reemplazan a Objeto */
 #right-dock-bottom.is-settings > :not(#dock-settings) { display: none !important; }
-#dock-settings .dock-reset { width: 100%; height: 32px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--accent-soft); color: var(--text); }
+#dock-settings .dock-reset { flex: 0 0 auto; width: 100%; height: 32px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--accent-soft); color: var(--text); }
 
 /* Deshacer / Rehacer en la barra del gizmo */
 #bottom-dock > #undo-redo-bar { position: static !important; display: flex; flex-direction: column; gap: 4px; inset: auto !important; height: auto !important; padding: 4px 0 0 !important; margin: 0; border: 0; border-top: 1px solid var(--border-strong); border-radius: 0; background: none; box-shadow: none; }
@@ -1072,7 +1092,22 @@ html:not(.is-layout-editor) .m3d-select-option {
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings label {
-    min-height: 25px;
+    min-height: 24px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings label.dock-set-row.is-range {
+    min-height: 0;
+    padding: 2px 0;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-select {
+    height: 21px;
+    font-size: 10px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-color {
+    width: 30px;
+    height: 19px;
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-reset {
@@ -1379,7 +1414,22 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings label {
-  min-height: 25px;
+  min-height: 24px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings label.dock-set-row.is-range {
+  min-height: 0;
+  padding: 2px 0;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-select {
+  height: 21px;
+  font-size: 10px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-color {
+  width: 30px;
+  height: 19px;
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-reset {

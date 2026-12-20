@@ -87,3 +87,42 @@ test('CSS supports pixel-exact 50/50 split and compact phone-landscape split lay
   assert.match(mobileCss, /\.right-dock-top\s*\{\s*min-height:\s*44px;\s*max-height:\s*calc\(100%\s*-\s*54px\);/);
   assert.match(mobileCss, /\.right-dock-bottom\s*\{\s*min-height:\s*44px;[\s\S]*?container-type:\s*inline-size;/);
 });
+
+test('computeSnappedDockWidth snaps uniquely to initial open width (DEFAULT_WIDTH)', async () => {
+  const { computeSnappedDockWidth } = await import('../editor/ui/rightDock.js');
+
+  // Initial open width 274px subtle detent (±14px)
+  const nearLow = computeSnappedDockWidth(262, { min: 240, max: 530, defaultWidth: 274 });
+  assert.equal(nearLow.width, 274);
+  assert.equal(nearLow.snappedKind, 'default');
+
+  const nearHigh = computeSnappedDockWidth(286, { min: 240, max: 530, defaultWidth: 274 });
+  assert.equal(nearHigh.width, 274);
+  assert.equal(nearHigh.snappedKind, 'default');
+
+  // Free drag past the detent (no surprise mid-screen lock)
+  const free = computeSnappedDockWidth(422, { min: 240, max: 530, defaultWidth: 274 });
+  assert.equal(free.width, 422);
+  assert.equal(free.snappedKind, '');
+
+  // Respects bounds cleanly
+  const clampedLow = computeSnappedDockWidth(180, { min: 240, max: 530, defaultWidth: 274 });
+  assert.equal(clampedLow.width, 240);
+  const clampedHigh = computeSnappedDockWidth(620, { min: 240, max: 530, defaultWidth: 274 });
+  assert.equal(clampedHigh.width, 530);
+
+  // All 6 vertical dock rail sections wired cleanly
+  const floatingJs = readRoot('editor/ui/floatingUI.js');
+  for (const key of ['object', 'view', 'sun', 'world', 'camera', 'perf']) {
+    assert.match(floatingJs, new RegExp(`\\['${key}',`));
+  }
+  assert.match(floatingJs, /'dir-enabled'/);
+  assert.match(floatingJs, /'bg-mode'/);
+  assert.match(floatingJs, /'camera-type'/);
+  assert.match(floatingJs, /'render-quality'/);
+  assert.match(floatingJs, /'render-backend'/);
+
+  const mobileCss = readRoot('styles/redesign/timeline-and-mobile.css');
+  assert.match(mobileCss, /\.studio-right-dock\.is-snapped-width/);
+  assert.match(mobileCss, /\.studio-right-dock\.is-close-ready/);
+});
