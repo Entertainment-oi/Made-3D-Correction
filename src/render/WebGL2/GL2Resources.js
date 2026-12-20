@@ -1,4 +1,5 @@
 import { downscaleRgbaMip0, downscaleImageSource } from '../rendererHelpers.js';
+import { getWireframeMaxTriangles } from '../megaModel.js';
 
 export const LOC = { position: 0, normal: 1, uv: 2, color: 7, skinIndex: 8, skinWeight: 9, uv1: 10 };
 export const INST = 3; // aInstance ocupa las ubicaciones 3..6
@@ -571,8 +572,13 @@ export class GL2Resources {
     const attrs = gg.attrSig;
     if (w.version !== version || w.indexAttr !== g.index || w.posAttr !== pos || w.attrs !== attrs) {
       const tris = Math.floor((idx ? idx.length : pos.count) / 3);
+      const maxWireTris = getWireframeMaxTriangles(this.b.renderer);
       let lines;
-      if (tris > 0) {
+      if (tris > maxWireTris) {
+        // Guard against allocating multi-hundred-MB edge hash tables on huge meshes.
+        lines = new Uint16Array(0);
+        w.indexType = gl.UNSIGNED_SHORT;
+      } else if (tris > 0) {
         const cap = tris * 3;
         let mask = 16;
         while (mask < cap * 2) mask <<= 1;

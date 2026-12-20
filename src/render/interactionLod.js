@@ -199,7 +199,7 @@ export function buildClusterIndex(positions, index, ratioOrOpts = TARGET_RATIO) 
  * Construye el índice LOD en porciones cortas (~7 ms) para mallas enormes,
  * manteniendo fluida la interfaz en dispositivos móviles de bajos recursos.
  */
-export function buildClusterIndexSliced(positions, index, ratioOrOpts, { isCancelled, onDone, sliceMs = 7 } = {}) {
+export function buildClusterIndexSliced(positions, index, ratioOrOpts, { isCancelled, onDone, sliceMs = 4, allowSync = true } = {}) {
   if (!positions || !positions.length) {
     onDone?.(null);
     return;
@@ -220,7 +220,7 @@ export function buildClusterIndexSliced(positions, index, ratioOrOpts, { isCance
     }
   };
 
-  if (tris <= 120000) {
+  if (allowSync && tris <= 120000) {
     if (isCancelled?.()) return;
     onDone?.(buildClusterIndex(positions, index, ratioOrOpts));
     return;
@@ -350,13 +350,57 @@ export function buildClusterIndexSliced(positions, index, ratioOrOpts, { isCance
 }
 
 const cache = new WeakMap();
+// Global serial queue so multiple huge meshes NEVER fight for the same mobile frame budget.
+const _lodQueue = [];
+let _lodJobActive = false;
 
-/** Devuelve el índice ligero, o null mientras no exista (se calcula en diferido). */
+function _pumpLodQueue() {
+  if (_lodJobActive || _lodQueue.length === 0) return;
+  const job = _lodQueue.shift();
+  const { geo, entry, posArr, idxArr, ratioArg, onReady, sliceMs, isBusy } = job;
+  if (cache.get(geo) !== entry) {
+    _pumpLodQueue();
+    return;
+  }
+  _lodJobActive = true;
+
+  const start = () => {
+    if (cache.get(geo) !== entry) {
+      _lodJobActive = false;
+      _pumpLodQueue();
+      return;
+    }
+    buildClusterIndexSliced(posArr, idxArr, ratioArg, {
+      sliceMs,
+      allowSync: sliceMs >= 4,
+      isCancelled: () => cache.get(geo) !== entry,
+      onDone: (result) => {
+        if (cache.get(geo) === entry) {
+          entry.data = result;
+          entry.ready = true;
+          if (onReady && result) onReady(geo, result);
+        }
+        _lodJobActive = false;
+        if (_lodQueue.length > 0) {
+          const nextTimer = setTimeout(_pumpLodQueue, isBusy && isBusy() ? 24 : 8);
+          nextTimer?.unref?.();
+        }
+      },
+    });
+  };
+
+  const delay = isBusy && isBusy() ? 48 : 16;
+  const timer = setTimeout(start, delay);
+  timer?.unref?.();
+}
+
+/** Devuelve el índice ligero, o null mientras no exista (se calcula en diferido y en serie). */
 export function getLodIndex(geo, opts = null) {
-  const pos = geo?.attributes?.position;
-  if (!pos) return null;
+  if (!geo || geo.userData?.isQemLodProxy) return null;
+  const pos = geo.attributes?.position;
+  if (!pos || !pos.array) return null;
   const idx = geo.index || null;
-  const idxLen = idx ? idx.array.length : 0;
+  const idxLen = idx && idx.array ? idx.array.length : 0;
   const idxVer = idx ? idx.version : -1;
   const posLen = pos.array.length;
   const posVer = pos.version;
@@ -386,23 +430,21 @@ export function getLodIndex(geo, opts = null) {
       ready: false,
     };
     cache.set(geo, e);
-    const entry = e;
     const ratioArg = targetTriangles > 0 ? { ratio: TARGET_RATIO, targetTriangles } : TARGET_RATIO;
     const onReady = opts && typeof opts.onReady === 'function' ? opts.onReady : null;
-    const timer = setTimeout(() => {
-      if (cache.get(geo) !== entry) return;
-      buildClusterIndexSliced(pos.array, idx ? idx.array : null, ratioArg, {
-        isCancelled: () => cache.get(geo) !== entry,
-        onDone: (result) => {
-          if (cache.get(geo) === entry) {
-            entry.data = result;
-            entry.ready = true;
-            if (onReady && result) onReady(geo, result);
-          }
-        },
-      });
-    }, 24);
-    timer?.unref?.();
+    const sliceMs = opts && opts.sliceMs > 0 ? opts.sliceMs : 4;
+    const isBusy = opts && typeof opts.isBusy === 'function' ? opts.isBusy : null;
+    _lodQueue.push({
+      geo,
+      entry: e,
+      posArr: pos.array,
+      idxArr: idx && idx.array ? idx.array : null,
+      ratioArg,
+      onReady,
+      sliceMs,
+      isBusy,
+    });
+    _pumpLodQueue();
   }
   return e.data;
 }

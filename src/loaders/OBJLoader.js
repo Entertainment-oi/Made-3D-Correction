@@ -5,6 +5,143 @@ import { StandardMaterial } from '../materials/BuiltinMaterials.js';
 import { Texture } from '../textures/Texture.js';
 import { computeBounds, autoScaleObject } from '../core/autoScale.js';
 
+export const OBJ_STREAM_THRESHOLD_BYTES = 16 * 1024 * 1024; // 16 MB
+
+class Float32Grow {
+  constructor(cap = 4096) {
+    this.buf = new Float32Array(cap);
+    this.length = 0;
+  }
+  push(a) {
+    if (this.length >= this.buf.length) this._grow(this.length + 1);
+    this.buf[this.length++] = a;
+  }
+  push2(a, b) {
+    if (this.length + 2 > this.buf.length) this._grow(this.length + 2);
+    this.buf[this.length++] = a;
+    this.buf[this.length++] = b;
+  }
+  push3(a, b, c) {
+    if (this.length + 3 > this.buf.length) this._grow(this.length + 3);
+    this.buf[this.length++] = a;
+    this.buf[this.length++] = b;
+    this.buf[this.length++] = c;
+  }
+  _grow(minCap) {
+    let next = this.buf.length * 2;
+    while (next < minCap) next *= 2;
+    const out = new Float32Array(next);
+    out.set(this.buf.subarray(0, this.length));
+    this.buf = out;
+  }
+  toArray() {
+    return this.buf.slice(0, this.length);
+  }
+}
+
+class Uint32Grow {
+  constructor(cap = 4096) {
+    this.buf = new Uint32Array(cap);
+    this.length = 0;
+  }
+  push(a) {
+    if (this.length >= this.buf.length) this._grow(this.length + 1);
+    this.buf[this.length++] = a;
+  }
+  push3(a, b, c) {
+    if (this.length + 3 > this.buf.length) this._grow(this.length + 3);
+    this.buf[this.length++] = a;
+    this.buf[this.length++] = b;
+    this.buf[this.length++] = c;
+  }
+  _grow(minCap) {
+    let next = this.buf.length * 2;
+    while (next < minCap) next *= 2;
+    const out = new Uint32Array(next);
+    out.set(this.buf.subarray(0, this.length));
+    this.buf = out;
+  }
+  toArray() {
+    return this.buf.slice(0, this.length);
+  }
+}
+
+class Uint8Grow {
+  constructor(cap = 2048) {
+    this.buf = new Uint8Array(cap);
+    this.length = 0;
+  }
+  push(a) {
+    if (this.length >= this.buf.length) {
+      const out = new Uint8Array(this.buf.length * 2);
+      out.set(this.buf.subarray(0, this.length));
+      this.buf = out;
+    }
+    this.buf[this.length++] = a;
+  }
+}
+
+// Flat open-addressing hash map for (vi, ti, ni) -> output vertex index.
+// Uses ~6x less RAM and zero boxed JS arrays compared to Map<vi, number[]>.
+class CornerHashTable {
+  constructor(initialCap = 4096) {
+    let cap = 16;
+    while (cap < initialCap) cap <<= 1;
+    this.mask = cap - 1;
+    this.buckets = new Int32Array(cap);
+    this.buckets.fill(-1);
+    this.count = 0;
+    this.keysV = new Int32Array(initialCap);
+    this.keysT = new Int32Array(initialCap);
+    this.keysN = new Int32Array(initialCap);
+  }
+  _hash(vi, ti, ni) {
+    let h = Math.imul(vi, 73856093) ^ Math.imul(ti + 1, 19349663) ^ Math.imul(ni + 1, 83492791);
+    h ^= h >>> 16;
+    return h & this.mask;
+  }
+  _rehash() {
+    const newCap = (this.mask + 1) * 2;
+    this.mask = newCap - 1;
+    const next = new Int32Array(newCap);
+    next.fill(-1);
+    for (let i = 0; i < this.count; i++) {
+      let slot = this._hash(this.keysV[i], this.keysT[i], this.keysN[i]);
+      while (next[slot] !== -1) slot = (slot + 1) & this.mask;
+      next[slot] = i;
+    }
+    this.buckets = next;
+  }
+  _growKeys() {
+    const nextCap = this.keysV.length * 2;
+    const nv = new Int32Array(nextCap); nv.set(this.keysV); this.keysV = nv;
+    const nt = new Int32Array(nextCap); nt.set(this.keysT); this.keysT = nt;
+    const nn = new Int32Array(nextCap); nn.set(this.keysN); this.keysN = nn;
+  }
+  get(vi, ti, ni) {
+    let slot = this._hash(vi, ti, ni);
+    const b = this.buckets;
+    while (true) {
+      const idx = b[slot];
+      if (idx === -1) return -1;
+      if (this.keysV[idx] === vi && this.keysT[idx] === ti && this.keysN[idx] === ni) return idx;
+      slot = (slot + 1) & this.mask;
+    }
+  }
+  insert(vi, ti, ni) {
+    if ((this.count + 1) * 10 >= (this.mask + 1) * 7) this._rehash();
+    if (this.count >= this.keysV.length) this._growKeys();
+    const id = this.count++;
+    this.keysV[id] = vi;
+    this.keysT[id] = ti;
+    this.keysN[id] = ni;
+    let slot = this._hash(vi, ti, ni);
+    while (this.buckets[slot] !== -1) slot = (slot + 1) & this.mask;
+    this.buckets[slot] = id;
+    return id;
+  }
+}
+
 /**
  * Importador de Wavefront OBJ (+ MTL), sin huesos ni animación.
  *   const obj = await new OBJLoader().load('modelo.obj');   // carga también el .mtl y sus texturas
@@ -86,15 +223,6 @@ export class OBJLoader {
 
     const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     const total = Number(file?.size) || 0;
-    onProgress?.(0.15, `Leyendo ${file?.name || 'modelo .obj'}…`, 0, total);
-    const text = await file.text();
-    onProgress?.(0.55, `Analizando materiales de ${file?.name || 'modelo .obj'}…`, total, total);
-    let mtl = '';
-    for (const lib of findMtllibs(text)) {
-      const f = findFile(lib);
-      if (f) mtl += '\n' + (await f.text());
-      else console.warn(`OBJLoader: falta el archivo de materiales ${lib}`);
-    }
     const texCache = new Map();
     const textureLoader = (path, texOpts = {}) => {
       const f = findFile(path);
@@ -120,10 +248,276 @@ export class OBJLoader {
       texCache.set(cacheKey, tex);
       return tex;
     };
+
+    const shouldStream =
+      opts.streaming === true ||
+      (opts.streaming !== false && total >= OBJ_STREAM_THRESHOLD_BYTES);
+    if (shouldStream && typeof file?.stream === 'function') {
+      return this.loadFileStream(file, findFile, { ...opts, textureLoader, onProgress, total });
+    }
+
+    onProgress?.(0.15, `Leyendo ${file?.name || 'modelo .obj'}…`, 0, total);
+    const text = await file.text();
+    onProgress?.(0.55, `Analizando materiales de ${file?.name || 'modelo .obj'}…`, total, total);
+    let mtl = '';
+    for (const lib of findMtllibs(text)) {
+      const f = findFile(lib);
+      if (f) mtl += '\n' + (await f.text());
+      else console.warn(`OBJLoader: falta el archivo de materiales ${lib}`);
+    }
     onProgress?.(0.75, 'Construyendo geometría OBJ…', total, total);
     const parsed = this.parse(text, { ...opts, mtl, textureLoader });
     onProgress?.(1, 'Modelo OBJ listo', total, total);
     return parsed;
+  }
+
+  /**
+   * Streams a large .obj File via ReadableStream + typed-array grow buffers + flat
+   * open-addressing corner hash map. Never calls file.text() or text.split('\n'),
+   * preventing V8 max-string-length crashes on 200 MB - 1 GB+ OBJ files.
+   */
+  async loadFileStream(file, findFile, opts = {}) {
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+    const total = Number(opts.total ?? file?.size) || 0;
+    const loadTex = opts.textureLoader || (() => null);
+
+    onProgress?.(0.05, `Modo MegaStream activo para ${file?.name || 'modelo .obj'}…`, 0, total);
+
+    const V = new Float32Grow(65536);
+    const VT = new Float32Grow(32768);
+    const VN = new Float32Grow(65536);
+    const groups = new Map();
+    const mtlLibs = [];
+    let obj = '', grp = '', mat = '';
+
+    const builder = () => {
+      const key = obj + '\u0001' + grp + '\u0001' + mat;
+      let b = groups.get(key);
+      if (!b) {
+        b = {
+          name: obj || grp || mat,
+          mat,
+          pos: new Float32Grow(16384),
+          nor: new Float32Grow(16384),
+          vertHasN: new Uint8Grow(4096),
+          uv: new Float32Grow(8192),
+          idx: new Uint32Grow(16384),
+          lookup: new CornerHashTable(4096),
+          hasN: false,
+          missN: false,
+          hasT: false,
+        };
+        groups.set(key, b);
+      }
+      return b;
+    };
+
+    const parseCornerToken = (tok) => {
+      const s1 = tok.indexOf('/');
+      const rawV = parseInt(s1 === -1 ? tok : tok.slice(0, s1), 10) || 0;
+      let rawT = 0, rawN = 0;
+      if (s1 !== -1) {
+        const s2 = tok.indexOf('/', s1 + 1);
+        if (s2 === -1) {
+          if (s1 + 1 < tok.length) rawT = parseInt(tok.slice(s1 + 1), 10) || 0;
+        } else {
+          if (s2 > s1 + 1) rawT = parseInt(tok.slice(s1 + 1, s2), 10) || 0;
+          if (s2 + 1 < tok.length) rawN = parseInt(tok.slice(s2 + 1), 10) || 0;
+        }
+      }
+      const vCount = (V.length / 3) | 0;
+      const vtCount = (VT.length / 2) | 0;
+      const vnCount = (VN.length / 3) | 0;
+      const vi = rawV < 0 ? vCount + rawV : rawV - 1;
+      const ti = rawT ? (rawT < 0 ? vtCount + rawT : rawT - 1) : -1;
+      const ni = rawN ? (rawN < 0 ? vnCount + rawN : rawN - 1) : -1;
+      return [vi, ti, ni];
+    };
+
+    const corner = (b, tok) => {
+      const [vi, ti, ni] = parseCornerToken(tok);
+      const existing = b.lookup.get(vi, ti, ni);
+      if (existing !== -1) return existing;
+      const out = b.lookup.insert(vi, ti, ni);
+      const vo = vi * 3;
+      if (vi >= 0 && vo + 2 < V.length) b.pos.push3(V.buf[vo], V.buf[vo + 1], V.buf[vo + 2]);
+      else b.pos.push3(0, 0, 0);
+      const no = ni * 3;
+      if (ni >= 0 && no + 2 < VN.length) {
+        b.nor.push3(VN.buf[no], VN.buf[no + 1], VN.buf[no + 2]);
+        b.vertHasN.push(1);
+        b.hasN = true;
+      } else {
+        b.nor.push3(0, 0, 0);
+        b.vertHasN.push(0);
+        b.missN = true;
+      }
+      const to = ti * 2;
+      if (ti >= 0 && to + 1 < VT.length) {
+        b.uv.push2(VT.buf[to], VT.buf[to + 1]);
+        b.hasT = true;
+      } else {
+        b.uv.push2(0, 0);
+      }
+      return out;
+    };
+
+    const processLine = (rawLine) => {
+      const line = rawLine.trim();
+      if (!line || line.charCodeAt(0) === 35) return;
+      const sp = line.search(/\s/);
+      const k = sp === -1 ? line : line.slice(0, sp);
+      if (k === 'v') {
+        const t = line.split(/\s+/);
+        V.push3(+t[1] || 0, +t[2] || 0, +t[3] || 0);
+      } else if (k === 'vt') {
+        const t = line.split(/\s+/);
+        VT.push2(+t[1] || 0, +t[2] || 0);
+      } else if (k === 'vn') {
+        const t = line.split(/\s+/);
+        VN.push3(+t[1] || 0, +t[2] || 0, +t[3] || 0);
+      } else if (k === 'f') {
+        const t = line.split(/\s+/);
+        const n = t.length - 1;
+        if (n < 3) return;
+        const b = builder();
+        const c0 = corner(b, t[1]);
+        for (let i = 2; i < n; i++) {
+          b.idx.push3(c0, corner(b, t[i]), corner(b, t[i + 1]));
+        }
+      } else if (k === 'o') {
+        obj = sp === -1 ? '' : line.slice(sp + 1).trim();
+      } else if (k === 'g') {
+        grp = sp === -1 ? '' : line.slice(sp + 1).trim();
+      } else if (k === 'usemtl') {
+        mat = sp === -1 ? '' : line.slice(sp + 1).trim();
+      } else if (k === 'mtllib') {
+        const lib = sp === -1 ? '' : line.slice(sp + 1).trim();
+        if (lib) mtlLibs.push(lib);
+      }
+    };
+
+    const reader = file.stream().getReader();
+    const decoder = new TextDecoder('utf-8');
+    let carry = '';
+    let readBytes = 0;
+    const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+    let lastYield = now();
+
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      readBytes += value.byteLength;
+      const chunk = carry + decoder.decode(value, { stream: true });
+      let start = 0;
+      let nl = chunk.indexOf('\n', start);
+      while (nl !== -1) {
+        processLine(chunk.slice(start, nl));
+        start = nl + 1;
+        nl = chunk.indexOf('\n', start);
+      }
+      carry = chunk.slice(start);
+      const t = now();
+      if (t - lastYield >= 12) {
+        const pct = total > 0 ? Math.min(0.85, (readBytes / total) * 0.85) : 0.45;
+        onProgress?.(pct, `Procesando ${file?.name || 'OBJ'} (MegaStream)…`, readBytes, total);
+        await new Promise((r) => setTimeout(r, 0));
+        lastYield = now();
+      }
+    }
+    carry += decoder.decode();
+    if (carry.length) processLine(carry);
+
+    // Load referenced MTL files now that streaming finished
+    let mtl = '';
+    if (typeof findFile === 'function') {
+      for (const lib of mtlLibs) {
+        const f = findFile(lib);
+        if (f) mtl += '\n' + (await f.text());
+        else console.warn(`OBJLoader: falta el archivo de materiales ${lib}`);
+      }
+    }
+    const mats = mtl ? parseMTL(mtl, loadTex) : {};
+    const made = {};
+    const matsLc = {};
+    for (const key of Object.keys(mats)) matsLc[key.trim().toLowerCase()] = mats[key];
+    const materialFor = (name) => {
+      if (!(name in made)) {
+        const found = mats[name] || matsLc[String(name || '').trim().toLowerCase()];
+        if (found) {
+          made[name] = found;
+        } else {
+          const fallback = new StandardMaterial({ color: 0xcccccc });
+          fallback.userData = { isLoaderDefault: true };
+          made[name] = fallback;
+        }
+      }
+      return made[name];
+    };
+
+    onProgress?.(0.9, 'Construyendo mallas OBJ…', total, total);
+    const root = new Object3D();
+    let n = 0;
+    for (const b of groups.values()) {
+      if (!b.idx.length) continue;
+      const g = new Geometry();
+      const posArr = b.pos.toArray();
+      const idxArr = b.idx.toArray();
+      g.setAttribute('position', posArr, 3);
+      if (b.hasN) {
+        const norArr = b.nor.toArray();
+        if (b.missN) {
+          for (let t = 0; t + 2 < idxArr.length; t += 3) {
+            const ia = idxArr[t], ib = idxArr[t + 1], ic = idxArr[t + 2];
+            const ax = posArr[ia * 3], ay = posArr[ia * 3 + 1], az = posArr[ia * 3 + 2];
+            const e1x = posArr[ib * 3] - ax, e1y = posArr[ib * 3 + 1] - ay, e1z = posArr[ib * 3 + 2] - az;
+            const e2x = posArr[ic * 3] - ax, e2y = posArr[ic * 3 + 1] - ay, e2z = posArr[ic * 3 + 2] - az;
+            const nx = e1y * e2z - e1z * e2y;
+            const ny = e1z * e2x - e1x * e2z;
+            const nz = e1x * e2y - e1y * e2x;
+            if (!b.vertHasN.buf[ia]) { norArr[ia * 3] += nx; norArr[ia * 3 + 1] += ny; norArr[ia * 3 + 2] += nz; }
+            if (!b.vertHasN.buf[ib]) { norArr[ib * 3] += nx; norArr[ib * 3 + 1] += ny; norArr[ib * 3 + 2] += nz; }
+            if (!b.vertHasN.buf[ic]) { norArr[ic * 3] += nx; norArr[ic * 3 + 1] += ny; norArr[ic * 3 + 2] += nz; }
+          }
+          for (let vi = 0; vi < b.vertHasN.length; vi++) {
+            if (!b.vertHasN.buf[vi]) {
+              const o = vi * 3;
+              const l = Math.hypot(norArr[o], norArr[o + 1], norArr[o + 2]) || 1;
+              norArr[o] /= l; norArr[o + 1] /= l; norArr[o + 2] /= l;
+            }
+          }
+        }
+        g.setAttribute('normal', norArr, 3);
+      }
+      if (b.hasT) g.setAttribute('uv', b.uv.toArray(), 2);
+      g.setIndex(idxArr);
+      if (!g.attributes.normal) g.computeNormals();
+      g.ensureOutwardWinding({ hadExplicitNormals: b.hasN && !b.missN });
+      // Release builder memory immediately per group
+      b.pos = b.nor = b.uv = b.idx = b.vertHasN = b.lookup = null;
+
+      const mesh = new Mesh(g, materialFor(b.mat));
+      mesh.name = b.name || 'obj' + n++;
+      mesh.castShadow = true;
+      root.add(mesh);
+    }
+
+    root.userData.materials = made;
+    root.userData.megaStats = { streamed: true, fileSizeBytes: total };
+    root.userData.bounds = computeBounds(root);
+    const scaleOpt = opts.autoScale !== undefined ? opts.autoScale : this.autoScale;
+    const scaleEnabled = typeof scaleOpt === 'object' ? scaleOpt.enabled !== false : !!scaleOpt;
+    if (scaleEnabled) {
+      const merged = {
+        ...this.autoScaleOptions,
+        ...(typeof scaleOpt === 'object' && scaleOpt ? scaleOpt : {}),
+        ...opts,
+      };
+      root.userData.autoScale = autoScaleObject(root, merged);
+      root.userData.bounds = computeBounds(root);
+    }
+    onProgress?.(1, 'Modelo OBJ listo (MegaStream)', total, total);
+    return root;
   }
 
   parse(text, opts = {}) {

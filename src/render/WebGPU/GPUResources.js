@@ -11,6 +11,7 @@ import {
   writeMaterialUniformSlot,
 } from './GPUArenas.js';
 import { downscaleRgbaMip0, downscaleImageSource } from '../rendererHelpers.js';
+import { getWireframeMaxTriangles } from '../megaModel.js';
 
 export { DynamicUniformArena, ShadowTextureGPU };
 
@@ -646,9 +647,12 @@ export class GPUResources {
     const version = g.index ? g.index.version : pos.version;
     if (w.version !== version || w.indexAttr !== g.index || w.posAttr !== pos) {
       const tris = Math.floor((idx ? idx.length : pos.count) / 3);
+      const maxWireTris = getWireframeMaxTriangles(this.b.renderer);
       let edgeCount = 0;
       let lines;
-      if (tris > 0) {
+      if (tris > maxWireTris) {
+        lines = new Uint32Array(2);
+      } else if (tris > 0) {
         const cap = tris * 3;
         let mask = 16;
         while (mask < cap * 2) mask <<= 1;

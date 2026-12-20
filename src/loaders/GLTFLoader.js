@@ -20,6 +20,12 @@ import {
   NumberArrayKeyframeTrack,
 } from '../animation/AnimationClip.js';
 import { computeBounds as computeExactBounds, autoScaleObject } from '../core/autoScale.js';
+import {
+  GLB_STREAM_THRESHOLD_BYTES,
+  openGlbRangeReader,
+  buildGltfRefCounts,
+  createImageBitmapCapped,
+} from './stream/glbStream.js';
 
 const GLB_MAGIC = 0x46546c67, CHUNK_JSON = 0x4e4f534a, CHUNK_BIN = 0x004e4942;
 const COMPONENT = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
@@ -151,6 +157,30 @@ export class GLTFLoader {
     }
     const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     const total = Number(file?.size) || 0;
+    const resources = buildResourceIndex([file, ...extraFiles], file);
+    const shouldTryStream =
+      opts.streaming === true ||
+      (opts.streaming !== false && total >= GLB_STREAM_THRESHOLD_BYTES && /\.glb$/i.test(file?.name || ''));
+
+    // Zero-full-load streaming path for large GLB files: reads only the tiny JSON header
+    // and slices individual bufferView/accessor byte ranges on demand from the File/Blob.
+    if (shouldTryStream && typeof file?.slice === 'function') {
+      const glbReader = await openGlbRangeReader(file);
+      if (glbReader) {
+        onProgress?.(0.06, `Modo MegaStream activo para ${file.name}…`, 0, total);
+        const parseOpts = onProgress
+          ? {
+              ...opts,
+              streaming: true,
+              glbReader,
+              fileSizeBytes: total,
+              onProgress: (r, msg, doneB, totalB) => onProgress(0.06 + Math.max(0, Math.min(1, r)) * 0.94, msg, doneB, totalB),
+            }
+          : { ...opts, streaming: true, glbReader, fileSizeBytes: total };
+        return this.parse(glbReader.json, '', resources, parseOpts);
+      }
+    }
+
     let buffer;
     if (onProgress && total > 2 * 1024 * 1024 && typeof file.stream === 'function') {
       const reader = file.stream().getReader();
@@ -183,13 +213,13 @@ export class GLTFLoader {
       buffer = await file.arrayBuffer();
       onProgress?.(0.35, `Leyendo ${file?.name || 'modelo'}…`, total, total);
     }
-    const resources = buildResourceIndex([file, ...extraFiles], file);
     const parseOpts = onProgress
       ? {
           ...opts,
+          fileSizeBytes: total,
           onProgress: (r, msg, doneB, totalB) => onProgress(0.35 + Math.max(0, Math.min(1, r)) * 0.65, msg, doneB, totalB),
         }
-      : opts;
+      : { ...opts, fileSizeBytes: total };
     return this.parse(buffer, '', resources, parseOpts);
   }
 
@@ -229,7 +259,13 @@ export class GLTFLoader {
       opts.ktx2Loader || this.ktx2Loader,
       opts.dracoLoader || this.dracoLoader,
       opts.renderer || this.renderer,
-      onProgress
+      onProgress,
+      {
+        glbReader: opts.glbReader || null,
+        streaming: Boolean(opts.streaming || opts.glbReader),
+        maxTextureDim: Number(opts.maxTextureDim) || (opts.renderer && typeof opts.renderer._getMaxTextureDim === 'function' ? opts.renderer._getMaxTextureDim() : 0),
+        fileSizeBytes: Number(opts.fileSizeBytes) || 0,
+      }
     ).build();
     const scaleOpt = opts.autoScale !== undefined ? opts.autoScale : this.autoScale;
     const scaleEnabled = typeof scaleOpt === 'object' ? scaleOpt.enabled !== false : !!scaleOpt;
@@ -248,9 +284,13 @@ export class GLTFLoader {
 }
 
 class GLTFParser {
-  constructor(json, glbBin, basePath, resources, ktx2Loader = null, dracoLoader = null, renderer = null, onProgress = null) {
+  constructor(json, glbBin, basePath, resources, ktx2Loader = null, dracoLoader = null, renderer = null, onProgress = null, streamOpts = null) {
     this.json = json;
     this.glbBin = glbBin;
+    this.glbReader = streamOpts?.glbReader || null;
+    this.streaming = Boolean(streamOpts?.streaming || this.glbReader);
+    this.maxTextureDim = Number(streamOpts?.maxTextureDim) || 0;
+    this.fileSizeBytes = Number(streamOpts?.fileSizeBytes) || 0;
     this.base = basePath;
     this.resources = resources;
     this.ktx2Loader = ktx2Loader;
@@ -259,6 +299,34 @@ class GLTFParser {
     this.onProgress = typeof onProgress === 'function' ? onProgress : null;
     this.cache = { buffers: {}, bufferViews: {}, images: {}, textures: {}, materials: {}, geometries: {} };
     this.warned = new Set();
+    const refs = this.streaming ? buildGltfRefCounts(json) : null;
+    this._bvRefs = refs ? refs.bvRefs : null;
+    this._imgRefs = refs ? refs.imgRefs : null;
+    this._releasedBvBytes = 0;
+  }
+
+  _releaseBufferView(i) {
+    if (!this._bvRefs || i === undefined || i < 0 || i >= this._bvRefs.length) return;
+    this._bvRefs[i]--;
+    if (this._bvRefs[i] <= 0 && this.cache.bufferViews[i]) {
+      const bv = this.json.bufferViews?.[i];
+      if (bv) this._releasedBvBytes += Number(bv.byteLength) || 0;
+      delete this.cache.bufferViews[i];
+    }
+  }
+
+  _releaseImage(i) {
+    if (!this._imgRefs || i === undefined || i < 0 || i >= this._imgRefs.length) return;
+    this._imgRefs[i]--;
+    if (this._imgRefs[i] <= 0 && this.cache.images[i]) {
+      delete this.cache.images[i];
+    }
+  }
+
+  _isStreamedGlbBuffer(bufferIndex) {
+    if (!this.glbReader) return false;
+    const b = this.json.buffers?.[bufferIndex];
+    return Boolean(b && b.uri === undefined);
   }
 
   async getKTX2Loader() {
@@ -312,31 +380,45 @@ class GLTFParser {
   }
 
   bufferViewBytes(i) {
-    return (this.cache.bufferViews[i] ||= (async () => {
+    const load = async () => {
       const bv = this.json.bufferViews[i];
       const mc = bv.extensions && bv.extensions.EXT_meshopt_compression;
       if (mc) {
         const { decodeMeshopt } = await import('../libs/made-optimize/made_optimize.js');
-        const bufU8 = this._asU8(await this.buffer(mc.buffer));
-        const src = bufU8.subarray(mc.byteOffset || 0, (mc.byteOffset || 0) + mc.byteLength);
+        let src;
+        if (this._isStreamedGlbBuffer(mc.buffer)) {
+          src = await this.glbReader.readRange(mc.byteOffset || 0, mc.byteLength || 0);
+        } else {
+          const bufU8 = this._asU8(await this.buffer(mc.buffer));
+          src = bufU8.subarray(mc.byteOffset || 0, (mc.byteOffset || 0) + mc.byteLength);
+        }
         const decoded = await decodeMeshopt(src, mc.count, mc.byteStride, mc.mode, mc.filter || 'NONE');
         return decoded instanceof Uint8Array ? decoded : new Uint8Array(decoded);
+      }
+      if (this._isStreamedGlbBuffer(bv.buffer)) {
+        return this.glbReader.readRange(bv.byteOffset || 0, bv.byteLength || 0);
       }
       const bufU8 = this._asU8(await this.buffer(bv.buffer));
       const off = bv.byteOffset || 0;
       return bufU8.subarray(off, off + bv.byteLength);
-    })());
+    };
+    // Avoid pinning huge single-use slices inside cache during streaming mode
+    if (this._bvRefs && this._bvRefs[i] <= 1) {
+      return load();
+    }
+    return (this.cache.bufferViews[i] ||= load());
   }
 
   // Lee un accessor a un TypedArray propio (resuelve stride/offset y Meshopt).
   async accessor(i) {
     const a = this.json.accessors[i], T = COMPONENT[a.componentType], n = NUM[a.type];
-    const out = new T(a.count * n);
+    let out = null;
     if (a.bufferView !== undefined) {
       const bv = this.json.bufferViews[a.bufferView];
       const mc = bv.extensions && bv.extensions.EXT_meshopt_compression;
       const elem = n * T.BYTES_PER_ELEMENT;
       if (mc) {
+        out = new T(a.count * n);
         const src = this._asU8(await this.bufferViewBytes(a.bufferView));
         const offset = a.byteOffset || 0;
         const stride = mc.byteStride || elem;
@@ -346,7 +428,28 @@ class GLTFParser {
           const dst = new Uint8Array(out.buffer);
           for (let k = 0; k < a.count; k++) dst.set(src.subarray(offset + k * stride, offset + k * stride + elem), k * elem);
         }
+        this._releaseBufferView(a.bufferView);
+      } else if (this._isStreamedGlbBuffer(bv.buffer)) {
+        const offset = (bv.byteOffset || 0) + (a.byteOffset || 0);
+        const stride = bv.byteStride || elem;
+        if (stride === elem) {
+          const raw = await this.glbReader.readRange(offset, a.count * elem);
+          if (raw.byteOffset % T.BYTES_PER_ELEMENT === 0) {
+            out = new T(raw.buffer, raw.byteOffset, a.count * n);
+          } else {
+            out = new T(a.count * n);
+            new Uint8Array(out.buffer).set(raw);
+          }
+        } else {
+          const spanLen = a.count > 0 ? (a.count - 1) * stride + elem : 0;
+          const src = await this.glbReader.readRange(offset, spanLen);
+          out = new T(a.count * n);
+          const dst = new Uint8Array(out.buffer);
+          for (let k = 0; k < a.count; k++) dst.set(src.subarray(k * stride, k * stride + elem), k * elem);
+        }
+        this._releaseBufferView(a.bufferView);
       } else {
+        out = new T(a.count * n);
         const src = this._asU8(await this.buffer(bv.buffer));
         const offset = (bv.byteOffset || 0) + (a.byteOffset || 0), stride = bv.byteStride || elem;
         if (stride === elem) new Uint8Array(out.buffer).set(src.subarray(offset, offset + a.count * elem));
@@ -354,7 +457,10 @@ class GLTFParser {
           const dst = new Uint8Array(out.buffer);
           for (let k = 0; k < a.count; k++) dst.set(src.subarray(offset + k * stride, offset + k * stride + elem), k * elem);
         }
+        this._releaseBufferView(a.bufferView);
       }
+    } else {
+      out = new T(a.count * n);
     }
     if (a.sparse) this.warn('accessors dispersos (sparse) no soportados; se ignoran sus cambios.');
     return { array: out, itemSize: n, count: a.count, componentType: a.componentType, normalized: !!a.normalized };
@@ -371,12 +477,24 @@ class GLTFParser {
 
   // ---------- texturas ----------
   async image(i) {
-    return (this.cache.images[i] ||= (async () => {
+    const load = async () => {
       const d = this.json.images[i];
       let blob;
-      if (d.uri !== undefined) blob = new Blob([await this.fetchUri(d.uri)], { type: d.mimeType || mimeFromName(d.uri) });
-      else blob = new Blob([await this.bufferViewBytes(d.bufferView)], { type: d.mimeType || 'image/png' });
+      if (d.uri !== undefined) {
+        blob = new Blob([await this.fetchUri(d.uri)], { type: d.mimeType || mimeFromName(d.uri) });
+      } else if (this.glbReader && this._isStreamedGlbBuffer(this.json.bufferViews?.[d.bufferView]?.buffer)) {
+        const bv = this.json.bufferViews[d.bufferView];
+        blob = this.glbReader.sliceBlob(bv.byteOffset || 0, bv.byteLength || 0, d.mimeType || 'image/png');
+        this._releaseBufferView(d.bufferView);
+      } else {
+        blob = new Blob([await this.bufferViewBytes(d.bufferView)], { type: d.mimeType || 'image/png' });
+        this._releaseBufferView(d.bufferView);
+      }
       if (typeof createImageBitmap === 'function') {
+        if (this.streaming && this.maxTextureDim > 0) {
+          const capped = await createImageBitmapCapped(blob, this.maxTextureDim);
+          if (capped) return capped;
+        }
         try { return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
         catch (_) { return createImageBitmap(blob); }
       }
@@ -387,7 +505,11 @@ class GLTFParser {
         URL.revokeObjectURL(url);
       }
       return img;
-    })());
+    };
+    if (this._imgRefs && this._imgRefs[i] <= 1) {
+      return load();
+    }
+    return (this.cache.images[i] ||= load());
   }
 
   async texture(info, colorSpace = 'srgb') {
@@ -443,7 +565,9 @@ class GLTFParser {
       }
 
       if (src === undefined) { this.warn('textura sin imagen soportada.'); return null; }
-      const tex = new Texture(await this.image(src), {
+      const img = await this.image(src);
+      this._releaseImage(src);
+      const tex = new Texture(img, {
         flipY: false,                       // glTF: el origen de la imagen es arriba-izquierda
         colorSpace,
         wrapS, wrapT, magFilter, minFilter,
@@ -547,6 +671,7 @@ class GLTFParser {
         const rawDraco = await this.bufferViewBytes(dracoExt.bufferView);
         const draco = await this.getDRACOLoader();
         g = await draco.decodeGeometry(rawDraco, dracoExt.attributes, accessorsInfo);
+        this._releaseBufferView(dracoExt.bufferView);
         if (g.attributes.color) {
           const c = g.attributes.color;
           const f = c.array;
@@ -916,7 +1041,26 @@ class GLTFParser {
         e[14] + (fz / len) * dist
       );
     }
-    return { scene, scenes, asset: j.asset, json: j, animations: await this.animations(nodes), skeletons, nodes, bounds: computeExactBounds(scene) };
+    const animations = await this.animations(nodes);
+    const readerStats = this.glbReader ? this.glbReader.getStats() : null;
+    const megaStats = {
+      streamed: Boolean(this.streaming),
+      fileSizeBytes: this.fileSizeBytes || readerStats?.fileSize || 0,
+      bytesReadFromSlices: readerStats?.bytesRead || 0,
+      sliceReadCalls: readerStats?.readCalls || 0,
+      releasedCacheBytes: this._releasedBvBytes,
+    };
+    // Release transient loader caches immediately so peak RAM drops as soon as the scene is built.
+    this.cache.buffers = {};
+    this.cache.bufferViews = {};
+    this.cache.images = {};
+    this.cache.geometries = {};
+    this.glbBin = null;
+    if (this.glbReader && typeof this.glbReader.releaseCache === 'function') {
+      this.glbReader.releaseCache();
+    }
+    this.glbReader = null;
+    return { scene, scenes, asset: j.asset, json: j, animations, skeletons, nodes, bounds: computeExactBounds(scene), megaStats };
   }
 }
 

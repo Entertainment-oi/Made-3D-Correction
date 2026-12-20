@@ -8,6 +8,7 @@ import { RenderTarget } from './RenderTarget.js';
 import { GL2Backend } from './WebGL2/GL2Backend.js';
 import { drawMade3dWatermark } from './watermark.js';
 import { getQemLodGeometry } from './qemLod.js';
+import { MegaModelManager } from './megaModel.js';
 import {
   MAX_DIR,
   MAX_POINT,
@@ -138,6 +139,8 @@ export class Renderer {
     this._lodOptions = null;
     this._qemLodOptions = null;
     this._maxTexDimCache = 0;
+    this.megaMode = Boolean(opts.megaMode);
+    this.megaManager = opts.megaManager || null;
     this._cool = 0;
     this._ceil = Infinity;
     this._n = 0;
@@ -414,9 +417,40 @@ export class Renderer {
     };
   }
 
+  enableMegaModelMode(stats = null) {
+    this.megaMode = true;
+    const opts = {
+      active: true,
+      deviceTier: this.deviceTier || 'medium',
+      isMobile: Boolean(this.isMobile),
+      backendType: this.backend?.type || 'webgl2',
+    };
+    if (!this.megaManager) {
+      this.megaManager = new MegaModelManager(opts);
+    } else {
+      this.megaManager.active = true;
+      this.megaManager.updateBudgets(opts);
+    }
+    this._lodOptions = null;
+    this._maxTexDimCache = 0;
+    return { stats, budgets: this.megaManager.budgets };
+  }
+
+  disableMegaModelMode() {
+    this.megaMode = false;
+    if (this.megaManager) {
+      this.megaManager.active = false;
+    }
+    this._lodOptions = null;
+  }
+
   _getLodOptions() {
-    if (!this.interactionMeshLod) return null;
+    if (!this.interactionMeshLod && !this.megaMode) return null;
     if (this._lodOptions) return this._lodOptions;
+    if (this.megaMode && this.megaManager && !this.interactionMeshLod) {
+      this._lodOptions = this.megaManager.getClusterLodOptions(this._onLodReady, () => Boolean(this.interacting));
+      return this._lodOptions;
+    }
     const q = this._quality;
     const tier = this.deviceTier || 'medium';
     let minTriangles = 180000;
@@ -1029,8 +1063,18 @@ export class Renderer {
         );
         if (sm && opts.reuseShadowMap) prevShadow.frame = this._frame;
       } else {
+        if (this.megaMode && this.megaManager) {
+          this.megaManager.beginFrame();
+        }
+        const activeCasters = (this.megaMode && this.megaManager)
+          ? this.megaManager.filterShadowCasters(this._casters, {
+              interacting: Boolean(this.interacting),
+              camera,
+              viewportHeight: this._h || 600,
+            })
+          : this._casters;
         const lightVP = this._lightMatrix(this._shadowLight);
-        sm = this.backend.renderShadowMap(this._shadowLight, this._casters, lightVP);
+        sm = this.backend.renderShadowMap(this._shadowLight, activeCasters, lightVP);
         if (sm) {
           if (!this._lastShadowInfo) {
             this._lastShadowInfo = {

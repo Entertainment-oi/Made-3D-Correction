@@ -62,6 +62,7 @@ import {
   ensureEditableMaterialForTarget,
   indexImportedModelMaterialsAndTextures,
 } from './ui/inspector/materialLibrary.js';
+import { estimateSceneStats, isMegaModel } from '../src/render/megaModel.js';
 
 export function buildExportTarget() {
   const scope = dom.exportScope?.value;
@@ -999,18 +1000,24 @@ async function handleModelFilesInternal(files) {
     } else if (/\.obj$/i.test(mainModel.name)) {
       const { OBJLoader } = await loadOBJLoader();
       const loader = new OBJLoader();
-      root = await loader.loadFile(mainModel, extras, { onProgress: mapLoad });
+      root = await loader.loadFile(mainModel, extras, { onProgress: mapLoad, streaming: 'auto' });
       if (root?.userData?.materials) {
         loaderMaterials = Object.values(root.userData.materials);
       }
     } else {
       const { GLTFLoader } = await loadGLTFLoader();
+      const maxTexDim = typeof viewport.renderer?._getMaxTextureDim === 'function'
+        ? viewport.renderer._getMaxTextureDim()
+        : 0;
       const loader = new GLTFLoader({
         ktx2Loader: viewport.ktx2Loader,
         dracoLoader: viewport.dracoLoader,
         renderer: viewport.renderer,
       });
-      const gltf = await loader.loadFile(mainModel, extras, { onProgress: mapLoad });
+      const gltf = await loader.loadFile(mainModel, extras, {
+        onProgress: mapLoad,
+        maxTextureDim,
+      });
       if (loader.ktx2Loader && !viewport.ktx2Loader) viewport.ktx2Loader = loader.ktx2Loader;
       if (loader.dracoLoader && !viewport.dracoLoader) viewport.dracoLoader = loader.dracoLoader;
       root = gltf.scene;
@@ -1076,9 +1083,20 @@ async function handleModelFilesInternal(files) {
       cmd.afterSceneMeta = history.captureSceneMeta();
     }
 
+    const sceneStats = estimateSceneStats(root);
+    const megaActive = isMegaModel(sceneStats, Number(mainModel?.size) || 0);
+    if (megaActive && typeof viewport.renderer?.enableMegaModelMode === 'function') {
+      viewport.renderer.enableMegaModelMode(sceneStats);
+      root.userData = { ...(root.userData || {}), megaModelStats: sceneStats };
+    }
+
     progress.complete(`Modelo cargado: ${mainModel.name}`);
     progress.closeLater(420);
-    setStatus(`Modelo cargado: ${mainModel.name}${clips.length ? ` (${clips.length} animaciones)` : ''}`);
+    const sizeMB = ((Number(mainModel?.size) || 0) / (1024 * 1024)).toFixed(1);
+    const megaLabel = megaActive
+      ? ` · MegaStream activo (${sceneStats.totalTriangles.toLocaleString('es-ES')} tris, ${sizeMB} MB)`
+      : '';
+    setStatus(`Modelo cargado: ${mainModel.name}${clips.length ? ` (${clips.length} animaciones)` : ''}${megaLabel}`);
   } catch (err) {
     progress.fail(`Error al cargar: ${err.message}`);
     progress.closeLater(1400);

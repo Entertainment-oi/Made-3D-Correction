@@ -372,17 +372,35 @@ export class GPUBackend {
       return;
     }
 
-    const lod = mode === 'triangles' && !instBuf && r.interactionMeshLod && r.interacting
+    const wantClusterLod = Boolean(
+      mode === 'triangles' &&
+      !instBuf &&
+      r.interacting &&
+      (r.interactionMeshLod || (r.megaMode && r.megaManager?.shouldUseClusterLodGeo(geo, { isMobile: Boolean(r.isMobile) })))
+    );
+    const lod = wantClusterLod
       ? getLodIndex(geo, typeof r._getLodOptions === 'function' ? r._getLodOptions() : null)
       : null;
     if (lod) {
-      if (gg.lodData !== lod) {
+      const needsUpload = gg.lodData !== lod;
+      if (needsUpload && r.megaMode && r.megaManager && !r.megaManager.canUploadLod()) {
+        if (gg.indexed) {
+          pass.setIndexBuffer(gg.indexBuf, gg.indexFormat);
+          pass.drawIndexed(gg.count, instCount);
+        } else {
+          pass.draw(gg.count, instCount);
+        }
+        if (trackStats) { r.info.calls++; r.info.drawn++; r.info.triangles += (gg.count / 3) * instCount; }
+        return;
+      }
+      if (needsUpload) {
         gg.lodBuf?.destroy();
         const padded = padFloatBytes(lod);
         gg.lodBuf = this.device.createBuffer({ size: padded.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
         this.device.queue.writeBuffer(gg.lodBuf, 0, padded);
         gg.lodData = lod;
         gg.lodFormat = lod instanceof Uint16Array ? 'uint16' : 'uint32';
+        if (r.megaMode && r.megaManager) r.megaManager.recordLodUpload();
       }
       pass.setIndexBuffer(gg.lodBuf, gg.lodFormat || 'uint32');
       pass.drawIndexed(lod.length, 1);

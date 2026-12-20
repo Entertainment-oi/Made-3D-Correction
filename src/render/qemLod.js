@@ -239,7 +239,10 @@ function handleWorkerMessage(event) {
       }
     }
   }
-  pumpQueue();
+  if (_queue.length > 0) {
+    const t = setTimeout(pumpQueue, 16);
+    t?.unref?.();
+  }
 }
 
 /**

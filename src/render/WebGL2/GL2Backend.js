@@ -941,15 +941,29 @@ export class GL2Backend {
     }
     res.bindVAO(gg.vao);
     if (mode === 'triangles') {
-      const lod = r.interactionMeshLod && r.interacting
+      const wantClusterLod = Boolean(
+        r.interacting &&
+        (r.interactionMeshLod || (r.megaMode && r.megaManager?.shouldUseClusterLod(mesh, { isMobile: Boolean(r.isMobile) })))
+      );
+      const lod = wantClusterLod
         ? getLodIndex(mesh.geometry, typeof r._getLodOptions === 'function' ? r._getLodOptions() : null)
         : null;
       if (lod) {
+        const needsUpload = gg.lodData !== lod;
+        if (needsUpload && r.megaMode && r.megaManager && !r.megaManager.canUploadLod()) {
+          // Defer GPU LOD buffer upload to next frame so mobile tiled GPUs don't stall mid-draw.
+          if (gg.indexed) gl.drawElements(gl.TRIANGLES, gg.count, gg.indexType, 0);
+          else gl.drawArrays(gl.TRIANGLES, 0, gg.count);
+          r.info.triangles += gg.count / 3;
+          r.info.calls++; r.info.drawn++;
+          return;
+        }
         if (!gg.lodBuf) { gg.lodBuf = gl.createBuffer(); gg.lodData = null; }
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gg.lodBuf);
-        if (gg.lodData !== lod) {
+        if (needsUpload) {
           gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lod, gl.STATIC_DRAW);
           gg.lodData = lod;
+          if (r.megaMode && r.megaManager) r.megaManager.recordLodUpload();
         }
         const lodType = lod instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
         gl.drawElements(gl.TRIANGLES, lod.length, lodType, 0);
