@@ -503,6 +503,177 @@ function enforceHingeAxisLock(node, c) {
   return true;
 }
 
+function findActiveHingeOnNode(node) {
+  if (!node) return null;
+  const list = getNodeConstraints(node);
+  return list.find((c) => c && c.enabled !== false && c.type === 'hinge' && c.lockAxes !== false) || null;
+}
+
+function findActiveBallOnNode(node) {
+  if (!node) return null;
+  const list = getNodeConstraints(node);
+  return list.find((c) => c && c.enabled !== false && c.type === 'ball') || null;
+}
+
+function isSameOrDescendant(node, ancestor) {
+  if (!node || !ancestor) return false;
+  let cur = node;
+  while (cur) {
+    if (cur === ancestor) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+function getMoveTargetForAnchor(anchorFixed, movingEnd, scene) {
+  let targetMoveNode = movingEnd;
+  const p = movingEnd?.parent;
+  if (p && p !== scene && !p.isFolder && p !== anchorFixed) {
+    if (!isSameOrDescendant(anchorFixed, p)) {
+      targetMoveNode = p;
+    }
+  }
+  return targetMoveNode;
+}
+
+/**
+ * Decide qué extremo (A o B) está siendo arrastrado por el usuario y cuál actúa como anclaje fijo.
+ * Prioridad:
+ * 1) Si la selección activa en el visor es un extremo o su padre (y no el otro), ese es el móvil.
+ * 2) Si ambos (o ninguno) están seleccionados, compara cuánto se desplazaron desde el frame anterior.
+ */
+function resolveAnchorAndMover(nodeA, nodeB, constraint, options = {}) {
+  const selected = options?.selected || null;
+  const selectedList = Array.isArray(options?.selectedList) ? options.selectedList : (selected ? [selected] : []);
+
+  let selA = false;
+  let selB = false;
+  for (const s of selectedList) {
+    if (!s || s.isFolder) continue;
+    if (isSameOrDescendant(nodeA, s)) selA = true;
+    if (isSameOrDescendant(nodeB, s)) selB = true;
+  }
+
+  getWorldPos(nodeA, _posA);
+  getWorldPos(nodeB, _posB);
+
+  const lastA = constraint?._lastPosA;
+  const lastB = constraint?._lastPosB;
+  const movedA = lastA ? Math.hypot(_posA.x - lastA[0], _posA.y - lastA[1], _posA.z - lastA[2]) : 0;
+  const movedB = lastB ? Math.hypot(_posB.x - lastB[0], _posB.y - lastB[1], _posB.z - lastB[2]) : 0;
+
+  // Preferir el extremo seleccionado cuando solo uno está seleccionado
+  if (selA && !selB) return { fixed: nodeB, mover: nodeA, moverIsA: true };
+  if (selB && !selA) return { fixed: nodeA, mover: nodeB, moverIsA: false };
+
+  // Si ninguno está claramente seleccionado, elegir el que realmente se movió más
+  if (movedA > movedB + 1e-4) return { fixed: nodeB, mover: nodeA, moverIsA: true };
+  return { fixed: nodeA, mover: nodeB, moverIsA: false };
+}
+
+function saveLastEndpoints(constraint, nodeA, nodeB) {
+  if (!constraint || !nodeA || !nodeB) return;
+  getWorldPos(nodeA, _posA);
+  getWorldPos(nodeB, _posB);
+  constraint._lastPosA = [_posA.x, _posA.y, _posA.z];
+  constraint._lastPosB = [_posB.x, _posB.y, _posB.z];
+}
+
+/**
+ * Aplica las reglas simétricas de libertad para cualquier par `(fixed, mover)`:
+ * - `R2` + `R2`: libertad total 3D (esfera).
+ * - `fixed=R2`, `mover=R`: como el anclaje fijo es `R2`, **`mover` se mueve libre en 3D** girando
+ *   sobre el eje de `R2` (mientras la rotación propia de `mover` sigue bloqueada a su círculo `R`).
+ * - `fixed=R`, `mover=R2`: **`mover` solo se desliza en el plano del círculo verde de `fixed` (`R`)**.
+ * - `R` + `R`:
+ *     - Paralelos: mismo plano compartido.
+ *     - Cruzados: proyección exacta sobre la recta de intersección `nFixed × nMover`.
+ * - Sin `R`/`R2` en el anclaje fijo (y `mover` sin `R2` o ambos rígidos): línea recta sobre su eje.
+ */
+function enforceAnchorMotionPlane(fixed, mover, scene, slideAxisId = '+y') {
+  if (!fixed || !mover || fixed === mover) return false;
+  if (!isNodeAliveInScene(fixed, scene) || !isNodeAliveInScene(mover, scene)) return false;
+
+  // Si mover ya está montado sobre un pivote articular (ej. brazo grúa), el pivote gobierna su arco
+  const pivotInfo = findStrokeJointPivot(mover, fixed, scene);
+  if (pivotInfo?.node) return false;
+
+  const hingeFixed = findActiveHingeOnNode(fixed);
+  const ballFixed = findActiveBallOnNode(fixed);
+  const hingeMover = findActiveHingeOnNode(mover);
+  const ballMover = findActiveBallOnNode(mover);
+
+  // Caso 1: Anclaje fijo es R2 => libertad total en 3D (tanto para R2+R2 como moviendo R con anclaje R2!)
+  if (ballFixed) return false;
+
+  getWorldPos(fixed, _posA);
+  getWorldPos(mover, _posB);
+  _dir.subVectors(_posB, _posA);
+
+  // Caso 2: Ambos son R => limitado a ambos ejes
+  if (hingeFixed && hingeMover) {
+    const n1 = transformWorldDir(fixed, new Vec3(...normalizeArr3(hingeFixed.axisDir, [0, 0, 1])), new Vec3());
+    const n2 = transformWorldDir(mover, new Vec3(...normalizeArr3(hingeMover.axisDir, [0, 0, 1])), new Vec3());
+    const cross = new Vec3().crossVectors(n1, n2);
+    const crossLen = cross.length();
+
+    if (crossLen < 0.08) {
+      // Ejes paralelos: mismo plano compartido
+      const outOfPlane = _dir.dot(n1);
+      if (Math.abs(outOfPlane) < 1e-4) return false;
+      const moveNode = getMoveTargetForAnchor(fixed, mover, scene);
+      const curW = getWorldPos(moveNode, _curPos);
+      curW.addScaledVector(n1, -outOfPlane);
+      setNodeWorldPos(moveNode, curW);
+      return true;
+    }
+
+    // Ejes cruzados (tipo Cardán): solo se puede deslizar por la recta de intersección de ambos planos
+    const lineDir = cross.multiplyScalar(1 / crossLen);
+    const along = _dir.dot(lineDir);
+    const projected = _tmpV1.copy(lineDir).multiplyScalar(along);
+    const err = _tmpV2.subVectors(_dir, projected);
+    if (err.lengthSq() < 1e-8) return false;
+
+    const moveNode = getMoveTargetForAnchor(fixed, mover, scene);
+    const curW = getWorldPos(moveNode, _curPos);
+    curW.sub(err);
+    setNodeWorldPos(moveNode, curW);
+    return true;
+  }
+
+  // Caso 3: Anclaje fijo es R (y mover es R2 o ninguno) => proyectar mover al plano del círculo verde R
+  if (hingeFixed) {
+    const planeNormal = transformWorldDir(fixed, new Vec3(...normalizeArr3(hingeFixed.axisDir, [0, 0, 1])), new Vec3());
+    const outOfPlane = _dir.dot(planeNormal);
+    if (Math.abs(outOfPlane) < 1e-4) return false;
+
+    const moveNode = getMoveTargetForAnchor(fixed, mover, scene);
+    const curW = getWorldPos(moveNode, _curPos);
+    curW.addScaledVector(planeNormal, -outOfPlane);
+    setNodeWorldPos(moveNode, curW);
+    return true;
+  }
+
+  // Caso 4: Anclaje fijo NO tiene R ni R2 => solo deslizar en línea recta sobre el eje longitudinal
+  if (!ballMover) {
+    const localAxis = axisVec(slideAxisId, new Vec3());
+    const slideDirW = transformWorldDir(fixed, localAxis, new Vec3());
+    const proj = _dir.dot(slideDirW);
+    const onLine = _tmpV1.copy(slideDirW).multiplyScalar(proj);
+    const perp = _tmpV2.subVectors(_dir, onLine);
+    if (perp.lengthSq() < 1e-8) return false;
+
+    const moveNode = getMoveTargetForAnchor(fixed, mover, scene);
+    const curW = getWorldPos(moveNode, _curPos);
+    curW.sub(perp);
+    setNodeWorldPos(moveNode, curW);
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Hace "tope real" ("hacer fuerza") cuando la distancia entre A y B intenta salirse de [minDist, maxDist]:
  * - Si hay un ancestro con articulación R: gira SOLO en su eje verde hasta el ángulo exacto de tope.
@@ -637,6 +808,16 @@ function enforceOptionalJointRotationLock(node, restMap) {
 }
 
 function getPistonUpHint(anchorA, anchorB, upAxisId = '+z') {
+  const hingeA = findActiveHingeOnNode(anchorA);
+  if (hingeA) {
+    const axisLocal = normalizeArr3(hingeA.axisDir, [0, 0, 1]);
+    return transformWorldDir(anchorA, new Vec3(...axisLocal), new Vec3());
+  }
+  const hingeB = findActiveHingeOnNode(anchorB);
+  if (hingeB) {
+    const axisLocal = normalizeArr3(hingeB.axisDir, [0, 0, 1]);
+    return transformWorldDir(anchorB, new Vec3(...axisLocal), new Vec3());
+  }
   const common = findCommonAncestor(anchorA, anchorB);
   const localUp = axisVec(upAxisId, new Vec3());
   if (common && !common.isScene) {
@@ -645,7 +826,7 @@ function getPistonUpHint(anchorA, anchorB, upAxisId = '+z') {
   return localUp;
 }
 
-function applySingleConstraint(node, c, scene) {
+function applySingleConstraint(node, c, scene, options = {}) {
   if (!c || c.enabled === false) return false;
   const influence = clamp(Number.isFinite(Number(c.influence)) ? Number(c.influence) : 1, 0, 1);
   if (influence <= 1e-4) return false;
@@ -681,8 +862,16 @@ function applySingleConstraint(node, c, scene) {
     const minD = c.useMinDist ? Math.max(0, Number(c.minDist) || 0) : 0;
     const maxD = c.useMaxDist ? Math.max(minD, Number(c.maxDist) || 9999) : Infinity;
 
+    const { fixed, mover } = resolveAnchorAndMover(a, b, c, options);
+
+    // 1) Respetar el par de articulaciones simétrico (R2+R2 libre, R+R2 según qué lado jalas, R+R ambos ejes)
+    if (c.enforceStroke || findActiveHingeOnNode(a) || findActiveHingeOnNode(b)) {
+      enforceAnchorMotionPlane(fixed, mover, scene, c.axis || '+y');
+    }
+
+    // 2) Frenar distancia en [minDist, maxDist] respecto al anclaje fijo real
     if (c.enforceStroke && (c.useMinDist || c.useMaxDist)) {
-      enforceStrokeLimit(a, b, minD, maxD, scene, influence);
+      enforceStrokeLimit(fixed, mover, minD, maxD, scene, influence);
     }
 
     getWorldPos(a, _posA);
@@ -710,6 +899,7 @@ function applySingleConstraint(node, c, scene) {
     if (q) {
       setNodeWorldQuat(node, q, influence);
     }
+    saveLastEndpoints(c, a, b);
     return true;
   }
 
@@ -719,20 +909,29 @@ function applySingleConstraint(node, c, scene) {
     const minD = c.useMinDist ? Math.max(0, Number(c.minDist) || 0) : 0;
     const maxD = c.useMaxDist ? Math.max(minD, Number(c.maxDist) || 9999) : Infinity;
 
+    const { fixed, mover } = resolveAnchorAndMover(target, node, c, options);
+    const movedPlane = enforceAnchorMotionPlane(fixed, mover, scene, c.axis || '+y');
     if (c.enforceStroke && (c.useMinDist || c.useMaxDist)) {
-      return enforceStrokeLimit(target, node, minD, maxD, scene, influence);
+      const clamped = enforceStrokeLimit(fixed, mover, minD, maxD, scene, influence);
+      saveLastEndpoints(c, target, node);
+      return movedPlane || clamped;
     }
 
     getWorldPos(target, _posA);
     getWorldPos(node, _posB);
     _dir.subVectors(_posB, _posA);
     const dist = _dir.length();
-    if (dist < 1e-6) return false;
+    if (dist < 1e-6) return movedPlane;
 
     const targetDist = clamp(dist, minD, maxD);
-    if (Math.abs(targetDist - dist) < 1e-5) return false;
+    if (Math.abs(targetDist - dist) < 1e-5) {
+      saveLastEndpoints(c, target, node);
+      return movedPlane;
+    }
 
-    return enforceStrokeLimit(target, node, minD, maxD, scene, influence);
+    const clamped = enforceStrokeLimit(fixed, mover, minD, maxD, scene, influence);
+    saveLastEndpoints(c, target, node);
+    return clamped || movedPlane;
   }
 
   return false;
@@ -746,7 +945,7 @@ function applySingleConstraint(node, c, scene) {
  * 2. Topes reales de carrera ("hacer fuerza" sobre pivote R/R2 o padre/anclaje libre).
  * 3. Alineación rígida de cilindros y etapas telescópicas en el marco de su carpeta común.
  */
-export function evaluateSceneConstraints(scene) {
+export function evaluateSceneConstraints(scene, options = {}) {
   if (!scene || typeof scene.traverse !== 'function') return 0;
   let updated = 0;
 
@@ -809,7 +1008,7 @@ export function evaluateSceneConstraints(scene) {
       const c = list[j];
       if (!c || c.enabled === false) continue;
       if (c.type === 'limitDist' || (c.type === 'piston' && c.enforceStroke)) {
-        if (applySingleConstraint(node, c, scene)) updated++;
+        if (applySingleConstraint(node, c, scene, options)) updated++;
       }
     }
   }
@@ -821,7 +1020,7 @@ export function evaluateSceneConstraints(scene) {
       const c = list[j];
       if (!c || c.enabled === false) continue;
       if (c.type === 'aim' || (c.type === 'piston' && !c.enforceStroke)) {
-        if (applySingleConstraint(node, c, scene)) updated++;
+        if (applySingleConstraint(node, c, scene, options)) updated++;
       }
     }
   }
@@ -833,7 +1032,7 @@ export function evaluateSceneConstraints(scene) {
       const c = list[j];
       if (!c || c.enabled === false) continue;
       if (c.type === 'piston' && c.enforceStroke) {
-        if (applySingleConstraint(node, c, scene)) updated++;
+        if (applySingleConstraint(node, c, scene, options)) updated++;
       }
     }
   }

@@ -449,7 +449,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
 scheduler.register('constraints', () => {
   if (viewport.scene) {
-    evaluateSceneConstraints(viewport.scene);
+    evaluateSceneConstraints(viewport.scene, {
+      selected: sceneStore.selected,
+      selectedList: sceneStore.selectedList,
+    });
   }
 });
 

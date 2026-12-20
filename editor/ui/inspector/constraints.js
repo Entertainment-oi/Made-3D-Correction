@@ -117,7 +117,10 @@ function buildTargetSelect(candidates, currentTarget, placeholder = 'Sin objetiv
 
 function runConstraintsNow() {
   if (viewport.scene) {
-    evaluateSceneConstraints(viewport.scene);
+    evaluateSceneConstraints(viewport.scene, {
+      selected: sceneStore.selected,
+      selectedList: sceneStore.selectedList,
+    });
     markViewportDirty(4);
   }
 }

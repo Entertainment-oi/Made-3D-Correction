@@ -367,7 +367,7 @@ export function createBlankProjectSceneData(template = 'empty') {
     base.viewportCamera.position = [4.5, 2.8, 6.2];
     base.viewportCamera.target = [0, 1.2, 0];
   } else if (template === 'hydraulic') {
-    // [TEMPORAL] Plantilla de prueba para hidráulicos (Brazo grúa + Pistón telescópico)
+    // [TEMPORAL] Patio de pruebas hidráulicas (5 estaciones anidadas e interconectadas)
     const shiftGeoY = (geo, dy) => {
       const pos = geo?.attributes?.position;
       if (!pos?.array) return geo;
@@ -380,129 +380,127 @@ export function createBlankProjectSceneData(template = 'empty') {
     const makeMat = (color, metalness = 0.62, roughness = 0.34) =>
       new StandardMaterial({ color, metalness, roughness });
 
-    // 1) Brazo grúa con bisagra verde R y tope real
+    const makeAnchor = (name, color, radius = 0.095) => {
+      const m = new Mesh(new SphereGeometry(radius, 14, 10), makeMat(color, 0.28, 0.42));
+      m.name = name;
+      m.castShadow = true;
+      return m;
+    };
+    const makeTube = (name, r, len, color, centered = false, metalness = 0.78, roughness = 0.26) => {
+      const geo = centered
+        ? new CylinderGeometry(r, r, len, 18)
+        : shiftGeoY(new CylinderGeometry(r, r, len, 18), len * 0.5);
+      const m = new Mesh(geo, makeMat(color, metalness, roughness));
+      m.name = name;
+      m.castShadow = true;
+      return m;
+    };
+
+    // =========================================================================
+    // Estación 1 — Brazo Grúa Articulado (Anidado: Torre Y -> Brazo R -> Antebrazo R -> Garra R2)
+    // =========================================================================
     const craneGroup = new Object3D();
-    craneGroup.name = 'Brazo Grúa (Prueba)';
+    craneGroup.name = '1. Brazo Grúa Articulado (Anidado)';
     craneGroup.isFolder = true;
     craneGroup.selectChildrenAsGroup = false;
-    craneGroup.position.set(-1.1, 0, 0);
+    craneGroup.position.set(-2.9, 0, 0);
 
-    const craneBase = new Mesh(new BoxGeometry(0.95, 0.36, 0.95), makeMat(0x334155, 0.5, 0.48));
+    const craneBase = new Mesh(new BoxGeometry(1.05, 0.36, 1.05), makeMat(0x334155, 0.5, 0.48));
     craneBase.name = 'Base Grúa';
     craneBase.position.set(0, 0.18, 0);
     craneBase.castShadow = true;
     craneBase.receiveShadow = true;
 
-    const armPivot = new Object3D();
-    armPivot.name = 'Brazo (Rota en R)';
-    armPivot.position.set(-0.22, 0.44, 0);
+    const towerPivot = new Object3D();
+    towerPivot.name = 'Torre Giratoria (Y)';
+    towerPivot.position.set(0, 0.36, 0);
 
-    const armBeam = new Mesh(new BoxGeometry(2.6, 0.24, 0.28), makeMat(0xf59e0b, 0.35, 0.4));
-    armBeam.name = 'Viga Brazo';
-    armBeam.position.set(1.25, 0, 0);
+    const towerCol = new Mesh(new BoxGeometry(0.36, 0.72, 0.36), makeMat(0x475569, 0.58, 0.4));
+    towerCol.name = 'Columna Torre';
+    towerCol.position.set(-0.2, 0.36, 0);
+    towerCol.castShadow = true;
+    towerCol.receiveShadow = true;
+    towerPivot.add(towerCol);
+
+    const craneA = makeAnchor('Anclaje A (Grúa Inf)', 0xf97316, 0.088);
+    craneA.position.set(0.36, 0.08, 0);
+    towerPivot.add(craneA);
+
+    const armPivot = new Object3D();
+    armPivot.name = 'Brazo 1 (R en Z)';
+    armPivot.position.set(-0.2, 0.68, 0);
+    armPivot.rotation.z = 0.62;
+
+    const armBeam = new Mesh(new BoxGeometry(2.1, 0.2, 0.24), makeMat(0xf59e0b, 0.35, 0.4));
+    armBeam.name = 'Viga Brazo 1';
+    armBeam.position.set(1.0, 0, 0);
     armBeam.castShadow = true;
     armBeam.receiveShadow = true;
     armPivot.add(armBeam);
-    armPivot.rotation.z = 0.72;
 
-    const craneA = new Mesh(new SphereGeometry(0.095, 14, 10), makeMat(0xf97316, 0.25, 0.45));
-    craneA.name = 'Anclaje A (Grúa)';
-    craneA.position.set(0.32, 0.36, 0);
-    craneBase.add(craneA);
-
-    const craneB = new Mesh(new SphereGeometry(0.095, 14, 10), makeMat(0x38bdf8, 0.25, 0.45));
-    craneB.name = 'Anclaje B (Grúa)';
-    craneB.position.set(1.45, -0.05, 0);
+    const craneB = makeAnchor('Anclaje B (Grúa Inf)', 0x38bdf8, 0.088);
+    craneB.position.set(1.18, -0.08, 0);
     armPivot.add(craneB);
 
-    const craneBarrel = new Mesh(shiftGeoY(new CylinderGeometry(0.1, 0.1, 0.85, 18), 0.425), makeMat(0x64748b, 0.74, 0.32));
-    craneBarrel.name = 'Cilindro Grúa';
-    craneBarrel.castShadow = true;
+    const forearmA = makeAnchor('Anclaje A (Antebrazo)', 0xf97316, 0.075);
+    forearmA.position.set(1.15, 0.14, 0);
+    armPivot.add(forearmA);
 
-    const craneRod = new Mesh(shiftGeoY(new CylinderGeometry(0.058, 0.058, 0.85, 16), 0.425), makeMat(0xe2e8f0, 0.92, 0.16));
-    craneRod.name = 'Vástago Grúa';
-    craneRod.castShadow = true;
+    const forearmPivot = new Object3D();
+    forearmPivot.name = 'Antebrazo (R en Z)';
+    forearmPivot.position.set(1.98, 0, 0);
+    forearmPivot.rotation.z = -1.18;
+
+    const forearmBeam = new Mesh(new BoxGeometry(1.45, 0.16, 0.2), makeMat(0xfbbf24, 0.38, 0.38));
+    forearmBeam.name = 'Viga Antebrazo';
+    forearmBeam.position.set(0.7, 0, 0);
+    forearmBeam.castShadow = true;
+    forearmBeam.receiveShadow = true;
+    forearmPivot.add(forearmBeam);
+
+    const forearmB = makeAnchor('Anclaje B (Antebrazo)', 0x38bdf8, 0.075);
+    forearmB.position.set(0.58, 0.11, 0);
+    forearmPivot.add(forearmB);
+
+    const clawNode = new Mesh(new BoxGeometry(0.24, 0.24, 0.24), makeMat(0x10b981, 0.55, 0.32));
+    clawNode.name = 'Garra (R2)';
+    clawNode.position.set(1.44, 0, 0);
+    clawNode.castShadow = true;
+    forearmPivot.add(clawNode);
+
+    armPivot.add(forearmPivot);
+    towerPivot.add(armPivot);
+
+    const craneLowBarrel = makeTube('Cilindro Grúa Inf', 0.092, 0.85, 0x64748b, false, 0.74, 0.32);
+    const craneLowRod = makeTube('Vástago Grúa Inf', 0.052, 0.85, 0xe2e8f0, false, 0.92, 0.16);
+    const craneHighBarrel = makeTube('Cilindro Antebrazo', 0.072, 0.78, 0x64748b, false, 0.74, 0.32);
+    const craneHighRod = makeTube('Vástago Antebrazo', 0.042, 0.78, 0xe2e8f0, false, 0.92, 0.16);
+
+    towerPivot.add(craneLowBarrel);
+    towerPivot.add(craneLowRod);
+    towerPivot.add(craneHighBarrel);
+    towerPivot.add(craneHighRod);
 
     craneGroup.add(craneBase);
-    craneGroup.add(armPivot);
-    craneGroup.add(craneBarrel);
-    craneGroup.add(craneRod);
+    craneGroup.add(towerPivot);
     scene.add(craneGroup);
     userObjects.push(craneGroup);
 
     applyHydraulicAssembly(
       {
-        rigId: 'tpl_hyd_crane',
-        name: 'Brazo Grúa',
+        rigId: 'tpl_hyd_crane_low',
+        name: 'Grúa · Pistón Inferior',
         anchorA: craneA,
-        intermediates: [craneBarrel, craneRod],
+        intermediates: [craneLowBarrel, craneLowRod],
         anchorB: craneB,
         joints: [
-          { id: 'tpl_j_crane_r', type: 'R', node: armPivot, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.26 },
-        ],
-        useMinDist: true,
-        minDist: 0.95,
-        useMaxDist: true,
-        maxDist: 1.56,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    // 2) Pistón telescópico libre de 2 etapas (R + R2)
-    const pistonGroup = new Object3D();
-    pistonGroup.name = 'Pistón Libre (2 etapas)';
-    pistonGroup.isFolder = true;
-    pistonGroup.selectChildrenAsGroup = false;
-    pistonGroup.position.set(2.15, 0, 0);
-
-    const pAnchorA = new Mesh(new SphereGeometry(0.11, 14, 10), makeMat(0xf97316, 0.25, 0.45));
-    pAnchorA.name = 'Anclaje A (Base)';
-    pAnchorA.position.set(0, 0.25, 0);
-    pAnchorA.castShadow = true;
-
-    const pAnchorB = new Mesh(new SphereGeometry(0.11, 14, 10), makeMat(0x38bdf8, 0.25, 0.45));
-    pAnchorB.name = 'Anclaje B (Punta)';
-    pAnchorB.position.set(0.35, 2.15, 0);
-    pAnchorB.castShadow = true;
-
-    const pBarrel = new Mesh(shiftGeoY(new CylinderGeometry(0.13, 0.13, 0.92, 20), 0.46), makeMat(0x64748b, 0.72, 0.34));
-    pBarrel.name = 'Cilindro';
-    pBarrel.castShadow = true;
-
-    const pSleeve = new Mesh(new CylinderGeometry(0.095, 0.095, 0.86, 18), makeMat(0x94a3b8, 0.78, 0.26));
-    pSleeve.name = 'Tubo intermedio';
-    pSleeve.castShadow = true;
-
-    const pRod = new Mesh(shiftGeoY(new CylinderGeometry(0.062, 0.062, 0.92, 18), 0.46), makeMat(0xe2e8f0, 0.92, 0.16));
-    pRod.name = 'Vástago';
-    pRod.castShadow = true;
-
-    pistonGroup.add(pAnchorA);
-    pistonGroup.add(pAnchorB);
-    pistonGroup.add(pBarrel);
-    pistonGroup.add(pSleeve);
-    pistonGroup.add(pRod);
-    scene.add(pistonGroup);
-    userObjects.push(pistonGroup);
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_piston',
-        name: 'Pistón 2 Etapas',
-        anchorA: pAnchorA,
-        intermediates: [pBarrel, pSleeve, pRod],
-        anchorB: pAnchorB,
-        joints: [
-          { id: 'tpl_j_p_r', type: 'R', node: pAnchorA, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.2 },
-          { id: 'tpl_j_p_r2', type: 'R2', node: pAnchorB, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.2 },
+          { id: 'tpl_j_crane_tower_y', type: 'R', node: towerPivot, localOffset: [0, 0, 0], axisDir: [0, 1, 0], snapMode: 'center', markerRadius: 0.34, lockAxes: true },
+          { id: 'tpl_j_crane_arm_r', type: 'R', node: armPivot, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.25, lockAxes: true },
         ],
         useMinDist: true,
         minDist: 0.92,
         useMaxDist: true,
-        maxDist: 2.35,
+        maxDist: 1.62,
         enforceStroke: true,
         axis: '+y',
       },
@@ -510,8 +508,253 @@ export function createBlankProjectSceneData(template = 'empty') {
       { isPreview: false }
     );
 
-    base.viewportCamera.position = [1.4, 2.7, 6.2];
-    base.viewportCamera.target = [0.4, 1.1, 0];
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_crane_high',
+        name: 'Grúa · Pistón Antebrazo',
+        anchorA: forearmA,
+        intermediates: [craneHighBarrel, craneHighRod],
+        anchorB: forearmB,
+        joints: [
+          { id: 'tpl_j_crane_fa_r2', type: 'R2', node: forearmA, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.16, lockAxes: true },
+          { id: 'tpl_j_crane_forearm_r', type: 'R', node: forearmPivot, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+          { id: 'tpl_j_crane_claw_r2', type: 'R2', node: clawNode, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.18, lockAxes: true },
+        ],
+        useMinDist: true,
+        minDist: 0.88,
+        useMaxDist: true,
+        maxDist: 1.62,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    // =========================================================================
+    // Estación 2 — Pistón R + R2 (Asimétrico)
+    // Arrastrar B (R2) bloquea al plano Z de A; arrastrar A (R) es libre 3D pivotando en B (R2)
+    // =========================================================================
+    const p2Group = new Object3D();
+    p2Group.name = '2. Pistón R + R2 (Asimétrico)';
+    p2Group.isFolder = true;
+    p2Group.selectChildrenAsGroup = false;
+    p2Group.position.set(0.0, 0, 0);
+
+    const p2A = makeAnchor('Anclaje A (R · Z)', 0xf97316, 0.105);
+    p2A.position.set(0, 0.25, 0);
+    const p2B = makeAnchor('Anclaje B (R2)', 0x38bdf8, 0.105);
+    p2B.position.set(0.35, 1.95, 0);
+
+    const p2Barrel = makeTube('Cilindro (R+R2)', 0.12, 0.85, 0x64748b, false, 0.72, 0.34);
+    const p2Sleeve = makeTube('Tubo medio (R+R2)', 0.088, 0.8, 0x94a3b8, true, 0.78, 0.26);
+    const p2Rod = makeTube('Vástago (R+R2)', 0.058, 0.85, 0xe2e8f0, false, 0.92, 0.16);
+
+    p2Group.add(p2A, p2B, p2Barrel, p2Sleeve, p2Rod);
+    scene.add(p2Group);
+    userObjects.push(p2Group);
+
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_r_r2',
+        name: 'Pistón R + R2',
+        anchorA: p2A,
+        intermediates: [p2Barrel, p2Sleeve, p2Rod],
+        anchorB: p2B,
+        joints: [
+          { id: 'tpl_j_p2_r', type: 'R', node: p2A, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+          { id: 'tpl_j_p2_r2', type: 'R2', node: p2B, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+        ],
+        useMinDist: true,
+        minDist: 0.88,
+        useMaxDist: true,
+        maxDist: 2.25,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    // =========================================================================
+    // Estación 3 — Pistón R2 + R2 (Libre Total 3D)
+    // =========================================================================
+    const p3Group = new Object3D();
+    p3Group.name = '3. Pistón R2 + R2 (Libre Total)';
+    p3Group.isFolder = true;
+    p3Group.selectChildrenAsGroup = false;
+    p3Group.position.set(2.0, 0, 0);
+
+    const p3A = makeAnchor('Anclaje A (R2 Libre)', 0x10b981, 0.105);
+    p3A.position.set(0, 0.25, 0);
+    const p3B = makeAnchor('Anclaje B (R2 Libre)', 0x38bdf8, 0.105);
+    p3B.position.set(-0.25, 1.95, 0.2);
+
+    const p3Barrel = makeTube('Cilindro (R2+R2)', 0.115, 0.85, 0x0ea5e9, false, 0.65, 0.3);
+    const p3Rod = makeTube('Vástago (R2+R2)', 0.06, 0.85, 0xe2e8f0, false, 0.92, 0.16);
+
+    p3Group.add(p3A, p3B, p3Barrel, p3Rod);
+    scene.add(p3Group);
+    userObjects.push(p3Group);
+
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_r2_r2',
+        name: 'Pistón R2 + R2',
+        anchorA: p3A,
+        intermediates: [p3Barrel, p3Rod],
+        anchorB: p3B,
+        joints: [
+          { id: 'tpl_j_p3_r2a', type: 'R2', node: p3A, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+          { id: 'tpl_j_p3_r2b', type: 'R2', node: p3B, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+        ],
+        useMinDist: true,
+        minDist: 0.88,
+        useMaxDist: true,
+        maxDist: 2.2,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    // =========================================================================
+    // Estación 4 — Pistón R + R (Doble Eje cruzado: Z × X => línea vertical Y)
+    // =========================================================================
+    const p4Group = new Object3D();
+    p4Group.name = '4. Pistón R + R (Doble Eje)';
+    p4Group.isFolder = true;
+    p4Group.selectChildrenAsGroup = false;
+    p4Group.position.set(3.9, 0, 0);
+
+    const p4A = makeAnchor('Anclaje A (R · Z)', 0xf59e0b, 0.105);
+    p4A.position.set(0, 0.25, 0);
+    const p4B = makeAnchor('Anclaje B (R · X)', 0xef4444, 0.105);
+    p4B.position.set(0, 1.95, 0);
+
+    const p4Barrel = makeTube('Cilindro (R+R)', 0.115, 0.85, 0xf97316, false, 0.62, 0.34);
+    const p4Rod = makeTube('Vástago (R+R)', 0.06, 0.85, 0xe2e8f0, false, 0.92, 0.16);
+
+    p4Group.add(p4A, p4B, p4Barrel, p4Rod);
+    scene.add(p4Group);
+    userObjects.push(p4Group);
+
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_r_r',
+        name: 'Pistón R + R',
+        anchorA: p4A,
+        intermediates: [p4Barrel, p4Rod],
+        anchorB: p4B,
+        joints: [
+          { id: 'tpl_j_p4_ra', type: 'R', node: p4A, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+          { id: 'tpl_j_p4_rb', type: 'R', node: p4B, localOffset: [0, 0, 0], axisDir: [1, 0, 0], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+        ],
+        useMinDist: true,
+        minDist: 0.88,
+        useMaxDist: true,
+        maxDist: 2.2,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    // =========================================================================
+    // Estación 5 — Actuador Conectado (Plataforma central + 2 Pistones acoplados)
+    // =========================================================================
+    const p5Group = new Object3D();
+    p5Group.name = '5. Actuador Conectado (2 Pistones)';
+    p5Group.isFolder = true;
+    p5Group.selectChildrenAsGroup = false;
+    p5Group.position.set(0.8, 0, -2.6);
+
+    const towerL = new Mesh(new BoxGeometry(0.32, 1.45, 0.32), makeMat(0x334155, 0.55, 0.45));
+    towerL.name = 'Torre Izq (R)';
+    towerL.position.set(-1.95, 0.725, 0);
+    towerL.castShadow = true;
+    towerL.receiveShadow = true;
+    const p5AncL = makeAnchor('Anclaje Torre Izq (R)', 0xf97316, 0.088);
+    p5AncL.position.set(0.2, 0.55, 0);
+    towerL.add(p5AncL);
+
+    const towerR = new Mesh(new BoxGeometry(0.32, 1.45, 0.32), makeMat(0x334155, 0.55, 0.45));
+    towerR.name = 'Torre Der (R2)';
+    towerR.position.set(1.95, 0.725, 0);
+    towerR.castShadow = true;
+    towerR.receiveShadow = true;
+    const p5AncR = makeAnchor('Anclaje Torre Der (R2)', 0x10b981, 0.088);
+    p5AncR.position.set(-0.2, 0.55, 0);
+    towerR.add(p5AncR);
+
+    const p5Platform = new Mesh(new BoxGeometry(0.92, 0.24, 0.68), makeMat(0x8b5cf6, 0.45, 0.35));
+    p5Platform.name = 'Plataforma Central';
+    p5Platform.position.set(0, 1.275, 0);
+    p5Platform.castShadow = true;
+    p5Platform.receiveShadow = true;
+    const p5PlatL = makeAnchor('Anclaje Plat Izq (R2)', 0x38bdf8, 0.082);
+    p5PlatL.position.set(-0.48, 0, 0);
+    const p5PlatR = makeAnchor('Anclaje Plat Der (R2)', 0x38bdf8, 0.082);
+    p5PlatR.position.set(0.48, 0, 0);
+    p5Platform.add(p5PlatL, p5PlatR);
+
+    const p5BarrelL = makeTube('Cilindro Izq (Plat)', 0.085, 0.68, 0x64748b, false, 0.74, 0.32);
+    const p5RodL = makeTube('Vástago Izq (Plat)', 0.048, 0.68, 0xe2e8f0, false, 0.92, 0.16);
+    const p5BarrelR = makeTube('Cilindro Der (Plat)', 0.085, 0.68, 0x64748b, false, 0.74, 0.32);
+    const p5RodR = makeTube('Vástago Der (Plat)', 0.048, 0.68, 0xe2e8f0, false, 0.92, 0.16);
+
+    p5Group.add(towerL, towerR, p5Platform, p5BarrelL, p5RodL, p5BarrelR, p5RodR);
+    scene.add(p5Group);
+    userObjects.push(p5Group);
+
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_plat_l',
+        name: 'Plataforma · Pistón Izq (R+R2)',
+        anchorA: p5AncL,
+        intermediates: [p5BarrelL, p5RodL],
+        anchorB: p5PlatL,
+        joints: [
+          { id: 'tpl_j_p5_l_r', type: 'R', node: p5AncL, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.2, lockAxes: true },
+          { id: 'tpl_j_p5_l_r2', type: 'R2', node: p5PlatL, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.18, lockAxes: true },
+        ],
+        useMinDist: true,
+        minDist: 0.78,
+        useMaxDist: true,
+        maxDist: 1.85,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    applyHydraulicAssembly(
+      {
+        rigId: 'tpl_hyd_plat_r',
+        name: 'Plataforma · Pistón Der (R2+R2)',
+        anchorA: p5AncR,
+        intermediates: [p5BarrelR, p5RodR],
+        anchorB: p5PlatR,
+        joints: [
+          { id: 'tpl_j_p5_r_r2a', type: 'R2', node: p5AncR, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.2, lockAxes: true },
+          { id: 'tpl_j_p5_r_r2b', type: 'R2', node: p5PlatR, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.18, lockAxes: true },
+        ],
+        useMinDist: true,
+        minDist: 0.78,
+        useMaxDist: true,
+        maxDist: 1.85,
+        enforceStroke: true,
+        axis: '+y',
+      },
+      scene,
+      { isPreview: false }
+    );
+
+    base.viewportCamera.position = [1.0, 4.2, 10.5];
+    base.viewportCamera.target = [0.8, 1.1, -0.5];
   }
 
   const isShowcase = template === 'showcase';
