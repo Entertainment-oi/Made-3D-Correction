@@ -469,6 +469,24 @@ if (_preload) {
   let bootFinished = false;
   let bootFallbackTimer = 0;
   let splashStarted = false;
+  const runPostSplashFlow = () => {
+    const continuePrompts = () => {
+      try {
+        syncInitialPrompts();
+      } catch (_) {}
+    };
+    try {
+      const shownLoss = streakHub?.maybeShowPendingLoss?.();
+      if (shownLoss) {
+        continuePrompts();
+        return;
+      }
+      if (streakHub?.maybeShowFirstPetWelcome?.(continuePrompts)) {
+        return;
+      }
+    } catch (_) {}
+    continuePrompts();
+  };
   const runInitialFlow = () => {
     if (splashStarted) return;
     splashStarted = true;
@@ -476,24 +494,12 @@ if (_preload) {
       if (shouldShowVersionSplash(VERSION)) {
         playVersionSplash({
           version: VERSION,
-          onDone: () => {
-            try {
-              streakHub?.maybeShowPendingLoss?.();
-            } catch (_) {}
-            try {
-              syncInitialPrompts();
-            } catch (_) {}
-          },
+          onDone: runPostSplashFlow,
         });
         return;
       }
     } catch (_) {}
-    try {
-      streakHub?.maybeShowPendingLoss?.();
-    } catch (_) {}
-    try {
-      syncInitialPrompts();
-    } catch (_) {}
+    runPostSplashFlow();
   };
   const completeBoot = () => {
     if (bootFinished) return;

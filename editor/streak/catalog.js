@@ -803,9 +803,9 @@ export const GIFT_CODES = Object.freeze([
   {
     code: 'A1B2C3',
     coins: 1000,
-    repeatable: true,
-    label: '1000 monedas de prueba',
-    labelEn: '1000 test coins',
+    repeatable: false,
+    label: '1000 monedas de bienvenida',
+    labelEn: '1000 welcome coins',
   },
 ]);
 

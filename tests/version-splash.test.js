@@ -133,13 +133,13 @@ function createMockDom() {
   return { doc, win };
 }
 
-test('VERSION is bumped to 0.2.5 and settings.html displays v0.2.5 Beta with replay intro hook', () => {
+test('VERSION is bumped to 0.2.5 and settings.html displays v0.2.5 Beta without replay intro test button', () => {
   assert.equal(VERSION, '0.2.5');
 
   const settingsHtml = fs.readFileSync(path.resolve('settings.html'), 'utf8');
   assert.ok(settingsHtml.includes('id="info-app-version" class="settings-badge">v0.2.5 Beta<'));
   assert.ok(settingsHtml.includes('id="info-detail-version" class="info-meta-value is-mono">v0.2.5 Beta<'));
-  assert.ok(settingsHtml.includes('id="btn-info-replay-splash"'));
+  assert.ok(!settingsHtml.includes('id="btn-info-replay-splash"'));
 
   const indexHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
   assert.ok(indexHtml.includes('v0.2.5'));

@@ -337,7 +337,7 @@ test('sw.js caches all new streak modules and index.html/studio.html wire styles
   assert.ok(settingsJs.includes('redeemGiftCode'));
 });
 
-test('test gift code A1B2C3 grants 1000 coins repeatedly without duplicate chips and rejects invalid codes', () => {
+test('gift code A1B2C3 grants 1000 coins once per user and rejects repeat or invalid codes', () => {
   const storage = createMemoryStorage();
   const now = new Date(2026, 4, 10, 15, 0, 0).getTime();
   let state = createDefaultStreakState(now);
@@ -349,21 +349,21 @@ test('test gift code A1B2C3 grants 1000 coins repeatedly without duplicate chips
   // Case-insensitive & ignores spaces
   const ok = redeemGiftCode(state, ' a1b2c3 ', now);
   assert.equal(ok.ok, true);
-  assert.equal(ok.repeatable, true);
+  assert.equal(ok.repeatable, false);
   assert.equal(ok.reward.coins, 1000);
   assert.equal(ok.state.coins, startCoins + 1000);
   assert.ok(ok.state.redeemedCodes.includes('A1B2C3'));
 
-  // Persist & reload preserves coins
+  // Persist & reload preserves coins and redeemed code
   saveStreakState(ok.state, { storage, now, skipBackup: true });
   state = loadStreakState({ storage, now });
   assert.equal(state.coins, startCoins + 1000);
 
-  // Second attempt succeeds for repeatable test code and does not duplicate redeemedCodes entry
+  // Second attempt is strictly rejected for single-use code
   const again = redeemGiftCode(state, 'A1B2C3', now);
-  assert.equal(again.ok, true);
-  assert.equal(again.state.coins, startCoins + 2000);
-  assert.equal(again.state.redeemedCodes.filter((c) => c === 'A1B2C3').length, 1);
+  assert.equal(again.ok, false);
+  assert.equal(again.reason, 'already_redeemed');
+  assert.equal(state.redeemedCodes.filter((c) => c === 'A1B2C3').length, 1);
 });
 
 test('randomizeOwnedLook only uses owned accessories and shell transitions clean up floating pet', () => {
@@ -396,4 +396,9 @@ test('randomizeOwnedLook only uses owned accessories and shell transitions clean
   assert.ok(modalJs.includes('m3d-shop-items-pane'));
   assert.ok(modalJs.includes('m3d-shop-scroll-area'));
   assert.ok(modalJs.includes('isSelfSaving'));
+  assert.ok(modalJs.includes('showFirstPetWelcomeAnimation'));
+  assert.ok(modalJs.includes('FIRST_PET_WELCOME_SEEN_KEY'));
+  assert.ok(modalJs.includes('lostDays = 14'));
+  assert.ok(modalJs.includes('m3d-lost-crack-svg'));
+  assert.ok(modalJs.includes('m3d-lost-smoke'));
 });
