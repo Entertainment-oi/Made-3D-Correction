@@ -18,8 +18,8 @@ export function collapseTinySeamSlivers(editableMesh, faceOrigins = null, { maxE
   if (!seamLengths.length) return { collapsed: 0 };
   seamLengths.sort((a, b) => a - b);
   const medSeamLen = seamLengths[(seamLengths.length * 0.5) | 0];
-  const sliverCut = Math.min(maxEdgeLen, medSeamLen * 0.18);
-  const needleCut = Math.min(maxEdgeLen * 3.0, medSeamLen * 0.35);
+  const sliverCut = Math.min(maxEdgeLen * 1.4, medSeamLen * 0.25);
+  const needleCut = Math.min(maxEdgeLen * 4.5, medSeamLen * 0.55);
   if (sliverCut <= 1e-7) return { collapsed: 0 };
 
   const triQualityInfo = (f) => {
@@ -43,7 +43,7 @@ export function collapseTinySeamSlivers(editableMesh, faceOrigins = null, { maxE
   let totalCollapsed = 0;
 
   // Paso 0: Voltear diagonales entre pares de triángulos coplanares o casi planos tocados por el corte
-  for (let fPass = 0; fPass < 3; fPass++) {
+  for (let fPass = 0; fPass < 6; fPass++) {
     const topo = editableMesh.getTopology();
     const V = verts.length;
     const vNbrs = Array.from({ length: V }, () => new Set());
@@ -63,9 +63,15 @@ export function collapseTinySeamSlivers(editableMesh, faceOrigins = null, { maxE
       const f0 = editableMesh.faces[fi0], f1 = editableMesh.faces[fi1];
       if (!f0 || !f1 || f0.length !== 3 || f1.length !== 3) continue;
       if (faceOrigins && !faceOrigins[fi0]?.wasTouched && !faceOrigins[fi1]?.wasTouched) continue;
-      if (faceOrigins && faceOrigins[fi0]?.shell !== faceOrigins[fi1]?.shell) continue;
       const n0 = fNormals[fi0], n1 = fNormals[fi1];
-      if (!n0 || !n1 || (n0.x * n1.x + n0.y * n1.y + n0.z * n1.z) < 0.992) continue;
+      if (!n0 || !n1) continue;
+      const pairDot = n0.x * n1.x + n0.y * n1.y + n0.z * n1.z;
+      const sameShell = !faceOrigins || faceOrigins[fi0]?.shell === faceOrigins[fi1]?.shell;
+      if (!sameShell) {
+        if (pairDot < 0.996) continue;
+      } else if (pairDot < 0.992) {
+        continue;
+      }
 
       const iu0 = f0.indexOf(e.a), iv0 = f0.indexOf(e.b);
       if (iu0 < 0 || iv0 < 0) continue;
@@ -79,18 +85,20 @@ export function collapseTinySeamSlivers(editableMesh, faceOrigins = null, { maxE
       const q0 = triQualityInfo(f0);
       const q1 = triQualityInfo(f1);
       const minSinBefore = Math.min(q0.sinSq, q1.sinSq);
-      if (minSinBefore >= 0.03) continue; // ya tiene ángulo >= ~10°
+      if (sameShell ? minSinBefore >= 0.08 : minSinBefore >= 0.025) continue;
 
       const nf0 = [a, d, c], nf1 = [d, b, c];
       const nn0 = computeFaceUnitNormal(nf0, verts);
       const nn1 = computeFaceUnitNormal(nf1, verts);
       if (!nn0 || !nn1) continue;
-      if (nn0.x * n0.x + nn0.y * n0.y + nn0.z * n0.z < 0.985) continue;
-      if (nn1.x * n1.x + nn1.y * n1.y + nn1.z * n1.z < 0.985) continue;
+      const guardDot = sameShell ? 0.985 : 0.995;
+      if (nn0.x * n0.x + nn0.y * n0.y + nn0.z * n0.z < guardDot) continue;
+      if (nn1.x * n1.x + nn1.y * n1.y + nn1.z * n1.z < guardDot) continue;
       const nq0 = triQualityInfo(nf0);
       const nq1 = triQualityInfo(nf1);
       const minSinAfter = Math.min(nq0.sinSq, nq1.sinSq);
-      if (minSinAfter <= minSinBefore * 1.4) continue;
+      const minImprove = sameShell ? 1.3 : 1.8;
+      if (minSinAfter <= minSinBefore * minImprove) continue;
 
       const uv0 = editableMesh.faceUvs[fi0] || [[0, 0], [0, 0], [0, 0]];
       const uv1 = editableMesh.faceUvs[fi1] || [[0, 0], [0, 0], [0, 0]];
@@ -272,7 +280,7 @@ export function collapseTinySeamSlivers(editableMesh, faceOrigins = null, { maxE
         const nl = Math.hypot(nx, ny, nz);
         if (nl < 1e-12) { valid = false; break; }
         const dot = (nx / nl) * oldN.x + (ny / nl) * oldN.y + (nz / nl) * oldN.z;
-        if (dot <= 0.45) { valid = false; break; }
+        if (dot <= 0.72) { valid = false; break; }
       }
       if (!valid) continue;
 

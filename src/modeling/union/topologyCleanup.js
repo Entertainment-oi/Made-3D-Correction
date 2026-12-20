@@ -42,7 +42,17 @@ function analyzeMergedRing2D(ring, verts, planeTol) {
     if (sinTurn < -0.008) return null; // Esquina cóncava / reflex no permitida
     if (Math.abs(sinTurn) > 0.015 || cosTurn < 0.999) trueCorners++;
   }
-  return { trueCorners, basis };
+  let maxDiamSq = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts2D[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = pts2D[j];
+      const dSq = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      if (dSq > maxDiamSq) maxDiamSq = dSq;
+    }
+  }
+  const shapeRatio = maxDiamSq > 1e-14 ? basis.area2 / maxDiamSq : 0;
+  return { trueCorners, basis, shapeRatio };
 }
 
 function tryBuildMergedFace(fA, uvA, fB, uvB, u, v, verts, planeTol) {
@@ -84,7 +94,7 @@ function tryBuildMergedFace(fA, uvA, fB, uvB, u, v, verts, planeTol) {
 
   const info = analyzeMergedRing2D(ring, verts, planeTol);
   if (!info) return null;
-  return { ring, uvs, trueCorners: info.trueCorners };
+  return { ring, uvs, trueCorners: info.trueCorners, shapeRatio: info.shapeRatio };
 }
 
 function mergeCoplanarFacesPass(
@@ -93,7 +103,8 @@ function mergeCoplanarFacesPass(
   planeTol,
   allowCrossFace,
   normalDotMin = 0.9997,
-  maxCrossCorners = 4
+  maxCrossCorners = 4,
+  allowUntouched = false
 ) {
   const verts = editableMesh.verts;
   let totalMerged = 0;
@@ -107,7 +118,7 @@ function mergeCoplanarFacesPass(
       normals[fi] = computeFaceUnitNormal(editableMesh.faces[fi], verts);
     }
 
-    // Buscar el mejor par candidato (priorizando mismo origFaceId -> quads <= 4 esquinas -> aristas más largas)
+    // Buscar el mejor par candidato (priorizando mismo origFaceId -> quads <= 4 esquinas -> eliminar triángulos aguja -> aristas más largas)
     const candidates = [];
     for (let ei = 0; ei < topo.edges.length; ei++) {
       const e = topo.edges[ei];
@@ -123,7 +134,7 @@ function mergeCoplanarFacesPass(
       const sameOrig = Boolean(origA && origB && origA.origFaceId >= 0 && origA.origFaceId === origB.origFaceId);
       if (!sameOrig) {
         if (!allowCrossFace) continue;
-        if (origA && origB && !origA.wasTouched && !origB.wasTouched) continue;
+        if (!allowUntouched && origA && origB && !origA.wasTouched && !origB.wasTouched) continue;
       }
 
       const merged = tryBuildMergedFace(
@@ -138,12 +149,18 @@ function mergeCoplanarFacesPass(
       );
       if (!merged) continue;
       if (!sameOrig && merged.trueCorners > maxCrossCorners) continue;
+      if (!sameOrig && merged.trueCorners <= 3 && merged.ring.length >= 4 && merged.shapeRatio < 0.08) continue;
+      if (allowUntouched && !sameOrig && merged.shapeRatio < 0.03) continue;
 
       const pa = verts[e.a], pb = verts[e.b];
       const edgeLenSq = (pb.x - pa.x) ** 2 + (pb.y - pa.y) ** 2 + (pb.z - pa.z) ** 2;
+      const triBonus =
+        (editableMesh.faces[fa].length === 3 ? 250 : 0) +
+        (editableMesh.faces[fb].length === 3 ? 250 : 0);
       const priority =
         (sameOrig ? 1e6 : 0) +
-        (merged.trueCorners <= 4 ? 1e4 : 0) -
+        (merged.trueCorners <= 4 ? 1e4 : 0) +
+        triBonus -
         merged.trueCorners * 100 +
         Math.min(100, edgeLenSq);
 
@@ -434,6 +451,8 @@ export function simplifyUnionTopology(editableMesh, faceOrigins = null, {
   planeTol = 1e-4,
   edgeTol = 1e-3,
   solidity = 0.8,
+  strictFlatOnly = false,
+  allowUntouched = false,
 } = {}) {
   if (!editableMesh || editableMesh.faces.length < 2) return { mergedFaces: 0, dissolvedVerts: 0 };
 
@@ -443,15 +462,21 @@ export function simplifyUnionTopology(editableMesh, faceOrigins = null, {
     return { mergedFaces: 0, dissolvedVerts: 0 };
   }
 
-  const allowCrossFace = s >= 0.45;
-  const allowCollinearDissolve = s >= 0.45;
-  const normalDotMin = s >= 0.85
-    ? 0.9996 - ((s - 0.85) / 0.15) * 0.0026
-    : 0.9999 - s * 0.0003;
-  const effPlaneTol = planeTol * (s >= 0.85 ? 1 + ((s - 0.85) / 0.15) * 1.5 : 0.5 + s * 0.625);
-  const effEdgeTol = edgeTol * (s >= 0.85 ? 1 + ((s - 0.85) / 0.15) * 0.75 : 0.6 + s * 0.5);
-  const maxCrossCorners = s >= 0.95 ? 6 : 4;
-  const collinearDotMax = -(0.99995 - s * 0.00025);
+  const allowCrossFace = strictFlatOnly ? true : s >= 0.45;
+  const allowCollinearDissolve = strictFlatOnly ? true : s >= 0.45;
+  const normalDotMin = strictFlatOnly
+    ? 0.99985
+    : (s >= 0.85
+      ? 0.9996 - ((s - 0.85) / 0.15) * 0.0026
+      : 0.9999 - s * 0.0003);
+  const effPlaneTol = strictFlatOnly
+    ? planeTol
+    : planeTol * (s >= 0.85 ? 1 + ((s - 0.85) / 0.15) * 1.5 : 0.5 + s * 0.625);
+  const effEdgeTol = strictFlatOnly
+    ? edgeTol
+    : edgeTol * (s >= 0.85 ? 1 + ((s - 0.85) / 0.15) * 0.75 : 0.6 + s * 0.5);
+  const maxCrossCorners = strictFlatOnly ? 4 : (s >= 0.95 ? 6 : 4);
+  const collinearDotMax = strictFlatOnly ? -0.9999 : -(0.99995 - s * 0.00025);
 
   let mergedFaces = 0;
   let dissolvedVerts = 0;
@@ -459,7 +484,7 @@ export function simplifyUnionTopology(editableMesh, faceOrigins = null, {
   for (let outer = 0; outer < 4; outer++) {
     let changed = false;
     // 1. Restaurar sub-triángulos de una misma cara original (sin diagonales internas innecesarias)
-    const m1 = mergeCoplanarFacesPass(editableMesh, faceOrigins, effPlaneTol, false, normalDotMin, maxCrossCorners);
+    const m1 = mergeCoplanarFacesPass(editableMesh, faceOrigins, effPlaneTol, false, normalDotMin, maxCrossCorners, allowUntouched);
     if (m1 > 0) { mergedFaces += m1; changed = true; }
 
     // 2. Eliminar vértices interiores coplanares atrapados entre sub-parches
@@ -468,7 +493,7 @@ export function simplifyUnionTopology(editableMesh, faceOrigins = null, {
 
     // 3. Fusionar caras coplanares alineadas entre parches vecinos formando rectángulos/quads limpios
     if (allowCrossFace) {
-      const m2 = mergeCoplanarFacesPass(editableMesh, faceOrigins, effPlaneTol, true, normalDotMin, maxCrossCorners);
+      const m2 = mergeCoplanarFacesPass(editableMesh, faceOrigins, effPlaneTol, true, normalDotMin, maxCrossCorners, allowUntouched);
       if (m2 > 0) { mergedFaces += m2; changed = true; }
     }
 

@@ -1,6 +1,8 @@
 import { edgeKey } from "../EditableMesh.js";
 import { computePolygonBasis3D, earClipSimplePoly } from "./polySplit.js";
-import { computeFaceUnitNormal } from "./topologyCleanup.js";
+import { computeFaceUnitNormal, simplifyUnionTopology } from "./topologyCleanup.js";
+import { collapseTinySeamSlivers } from "./seamSlivers.js";
+import { applyPlanarLoopQuadFillet } from "./hardSurfaceFillet.js";
 
 export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0) {
   const s = Math.max(0, Math.min(1, Number(seamSmooth) || 0));
@@ -11,10 +13,24 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
     return { smoothed: false, refinedFaces: 0 };
   }
 
-  const collectSeamData = () => {
+  const collectSeamData = (requireConcave = false) => {
     const topo = editableMesh.getTopology();
+    const verts = editableMesh.verts;
+    const fNormals = editableMesh.faces.map((f) => computeFaceUnitNormal(f, verts));
+    const fCenters = requireConcave
+      ? editableMesh.faces.map((f) => {
+          let cx = 0, cy = 0, cz = 0;
+          for (let k = 0; k < f.length; k++) {
+            const p = verts[f[k]];
+            cx += p.x; cy += p.y; cz += p.z;
+          }
+          const inv = f.length ? 1 / f.length : 1;
+          return { x: cx * inv, y: cy * inv, z: cz * inv };
+        })
+      : null;
     const seamVerts = new Set();
     const seamEdgeLens = [];
+    const seamEdges = [];
     for (let ei = 0; ei < topo.edges.length; ei++) {
       const e = topo.edges[ei];
       if (e.faces.length < 2) continue;
@@ -26,30 +42,70 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
         if (s0 < 0) s0 = sh;
         else if (sh !== s0) { multiShell = true; break; }
       }
-      if (multiShell) {
-        seamVerts.add(e.a);
-        seamVerts.add(e.b);
-        const pa = editableMesh.verts[e.a], pb = editableMesh.verts[e.b];
-        const l = Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
-        if (l > 1e-8) seamEdgeLens.push(l);
+      if (!multiShell) continue;
+      const pa = verts[e.a], pb = verts[e.b];
+      const mx = (pa.x + pb.x) * 0.5, my = (pa.y + pb.y) * 0.5, mz = (pa.z + pb.z) * 0.5;
+      // Ignorar uniones coplanares/planas (dot >= 0.985) y esquinas exteriores convexas (no son costuras de intersección)
+      let hasRealBend = false;
+      for (let i = 0; i < e.faces.length && !hasRealBend; i++) {
+        const fiA = e.faces[i];
+        const origA = faceOrigins[fiA];
+        const shA = origA?.shell ?? -1;
+        const nA = fNormals[fiA];
+        if (!nA || shA < 0 || origA?.isFillet) continue;
+        for (let j = i + 1; j < e.faces.length; j++) {
+          const fiB = e.faces[j];
+          const origB = faceOrigins[fiB];
+          const shB = origB?.shell ?? -1;
+          const nB = fNormals[fiB];
+          if (!nB || shB < 0 || shA === shB || origB?.isFillet) continue;
+          if (nA.x * nB.x + nA.y * nB.y + nA.z * nB.z >= 0.985) continue;
+          if (requireConcave) {
+            const cA = fCenters[fiA], cB = fCenters[fiB];
+            const dBx = cB.x - mx, dBy = cB.y - my, dBz = cB.z - mz;
+            const dBl = Math.hypot(dBx, dBy, dBz) || 1;
+            const dAx = cA.x - mx, dAy = cA.y - my, dAz = cA.z - mz;
+            const dAl = Math.hypot(dAx, dAy, dAz) || 1;
+            const sideA = (dBx * nA.x + dBy * nA.y + dBz * nA.z) / dBl;
+            const sideB = (dAx * nB.x + dAy * nB.y + dAz * nB.z) / dAl;
+            // Valle cóncavo de unión booleana: la cara vecina entra hacia el lado positivo de la normal exterior
+            if (sideA <= 0.01 && sideB <= 0.01) continue;
+          }
+          hasRealBend = true;
+          break;
+        }
       }
+      if (!hasRealBend) continue;
+      seamVerts.add(e.a);
+      seamVerts.add(e.b);
+      seamEdges.push(e);
+      const l = Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
+      if (l > 1e-8) seamEdgeLens.push(l);
     }
-    for (let vi = 0; vi < editableMesh.verts.length; vi++) {
-      if (seamVerts.has(vi)) continue;
-      const inc = topo.vertFaces[vi] || [];
-      let s0 = -1;
-      for (let i = 0; i < inc.length; i++) {
-        const sh = faceOrigins[inc[i]]?.shell ?? -1;
-        if (sh < 0) continue;
-        if (s0 < 0) s0 = sh;
-        else if (sh !== s0) { seamVerts.add(vi); break; }
-      }
-    }
-    return { topo, seamVerts, seamEdgeLens };
+    return { topo, seamVerts, seamEdgeLens, seamEdges, fNormals };
   };
 
-  let { topo, seamVerts, seamEdgeLens } = collectSeamData();
+  let { topo, seamVerts, seamEdgeLens, seamEdges, fNormals: initFNormals } = collectSeamData(true);
   if (!seamVerts.size) return { smoothed: false, refinedFaces: 0 };
+
+  // Intentar primero bisel/fillet 360° limpio con quads puros en bucles cerrados sobre caras planas
+  const filletRes = applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, s);
+  if (filletRes.applied) {
+    if (filletRes.handledEdges.size >= seamEdges.length) {
+      return { smoothed: true, refinedFaces: filletRes.refinedFaces };
+    }
+    const remaining = collectSeamData(true);
+    if (!remaining.seamVerts.size) {
+      return { smoothed: true, refinedFaces: filletRes.refinedFaces };
+    }
+    topo = remaining.topo;
+    seamVerts = remaining.seamVerts;
+    seamEdgeLens = remaining.seamEdgeLens;
+    seamEdges = remaining.seamEdges;
+    initFNormals = remaining.fNormals;
+  }
+
+  const seamEdgeKeys = new Set(seamEdges.map((e) => e.key));
 
   // 0. Triangular N-gonos (>=5 vértices) que tocan la costura para que el remallado sea válido
   {
@@ -87,11 +143,12 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
       editableMesh.faceUvs = nextUvs;
       faceOrigins.splice(0, faceOrigins.length, ...nextOrigins);
       editableMesh.invalidateTopology();
-      ({ topo, seamVerts, seamEdgeLens } = collectSeamData());
+      topo = editableMesh.getTopology();
+      initFNormals = editableMesh.faces.map((f) => computeFaceUnitNormal(f, editableMesh.verts));
     }
   }
 
-  // Calcular escala de la malla y radio geodésico del collar de transición
+  // Calcular escala de la malla y detectar si es unión hard-surface plana vs curva
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
   for (let i = 0; i < editableMesh.verts.length; i++) {
@@ -102,9 +159,32 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
   }
   const diag = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) || 1;
   seamEdgeLens.sort((a, b) => a - b);
-  const medSeamLen = seamEdgeLens.length ? seamEdgeLens[(seamEdgeLens.length * 0.5) | 0] : diag * 0.03;
-  const filletRadius = Math.max(diag * 0.015, Math.min(diag * 0.075, medSeamLen * (0.65 + 1.05 * s)));
-  const bandRadius = filletRadius * 1.25;
+  const medSeamLen = seamEdgeLens.length
+    ? seamEdgeLens[Math.min(seamEdgeLens.length - 1, Math.floor(seamEdgeLens.length * 0.6))]
+    : diag * 0.03;
+
+  // Clasificar si la costura une paredes predominantemente planas (ej. Box+Box)
+  let checkedAdj = 0;
+  let smoothCurvedAdj = 0;
+  for (let ei = 0; ei < topo.edges.length; ei++) {
+    const e = topo.edges[ei];
+    if (e.faces.length !== 2) continue;
+    if (!seamVerts.has(e.a) && !seamVerts.has(e.b)) continue;
+    const sh0 = faceOrigins[e.faces[0]]?.shell ?? -1;
+    const sh1 = faceOrigins[e.faces[1]]?.shell ?? -1;
+    if (sh0 < 0 || sh0 !== sh1) continue;
+    const n0 = initFNormals[e.faces[0]], n1 = initFNormals[e.faces[1]];
+    if (!n0 || !n1) continue;
+    const dt = n0.x * n1.x + n0.y * n1.y + n0.z * n1.z;
+    checkedAdj++;
+    if (dt > 0.72 && dt < 0.999) smoothCurvedAdj++;
+  }
+  const isHardSurfaceFlatSeam = checkedAdj > 0 && smoothCurvedAdj <= Math.max(1, checkedAdj * 0.05) && medSeamLen > diag * 0.06;
+
+  const filletRadius = isHardSurfaceFlatSeam
+    ? Math.max(diag * 0.014, Math.min(diag * (0.022 + 0.022 * s), medSeamLen * 0.35))
+    : Math.max(diag * 0.015, Math.min(diag * 0.062, medSeamLen * (0.6 + 0.9 * s)));
+  const bandRadius = filletRadius * (isHardSurfaceFlatSeam ? 1.08 : 1.12);
 
   // Dijkstra geodésico desde los vértices de costura hasta maxRadius
   const computeGeodesicDist = (maxDist) => {
@@ -226,7 +306,7 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
       const f = editableMesh.faces[fi];
       const fUv = editableMesh.faceUvs[fi] || f.map(() => [0, 0]);
       const orig = faceOrigins[fi] || { origFaceId: -1, shell: -1, wasTouched: false };
-      if (f.length === 4 && f.some((vi) => geoDist[vi] <= bandRadius * 1.55)) {
+      if (f.length === 4 && f.some((vi) => geoDist[vi] <= bandRadius * 1.1)) {
         const q02 = Math.min(triQual(f[0], f[1], f[2]), triQual(f[0], f[2], f[3]));
         const q13 = Math.min(triQual(f[1], f[2], f[3]), triQual(f[1], f[3], f[0]));
         const u0 = fUv[0] || [0, 0], u1 = fUv[1] || [0, 0], u2 = fUv[2] || [0, 0], u3 = fUv[3] || [0, 0];
@@ -250,40 +330,37 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
       editableMesh.faceUvs = nextUvs;
       faceOrigins.splice(0, faceOrigins.length, ...nextOrigins);
       editableMesh.invalidateTopology();
-      ({ topo, seamVerts } = collectSeamData());
+      topo = editableMesh.getTopology();
       ({ dist: geoDist } = computeGeodesicDist(bandRadius));
       featAdj = buildFeatureMaps();
     }
   }
 
-  // Remallado isotrópico local dentro de geoDist <= bandRadius (Edge Split -> Collapse -> Edge Flip -> Tangential Relax)
-  const targetLen = Math.max(diag * 0.008, Math.min(filletRadius * 0.42, medSeamLen * 1.05));
-  const remeshIters = 5;
+  // Remallado isotrópico local graduado por distancia dentro de geoDist <= bandRadius
+  const targetLen = isHardSurfaceFlatSeam
+    ? Math.max(diag * 0.022, filletRadius * 0.72)
+    : Math.max(diag * 0.011, Math.min(filletRadius * 0.48, medSeamLen * 1.1));
+  const remeshIters = isHardSurfaceFlatSeam ? 3 : 4;
   for (let rIter = 0; rIter < remeshIters; rIter++) {
     if (editableMesh.faces.length >= 35000) break;
 
-    // A) Edge Split en aristas largas dentro de la banda (intercalado con colapso y volteo en cada iteración)
+    // A) Edge Split graduado por distancia desde la costura (evita cascadas sobre paredes planas lejanas)
     {
-      ({ dist: geoDist, topo } = computeGeodesicDist(bandRadius * 1.15));
-      const maxLen = targetLen * 1.42;
+      ({ dist: geoDist, topo } = computeGeodesicDist(bandRadius * 1.1));
       const splitMap = new Map(); // edgeKey -> { u, v, midVi }
       for (let ei = 0; ei < topo.edges.length; ei++) {
         const e = topo.edges[ei];
         if (e.faces.length !== 2) continue;
         const fa = editableMesh.faces[e.faces[0]], fb = editableMesh.faces[e.faces[1]];
         if (!fa || !fb || fa.length !== 3 || fb.length !== 3) continue;
+        const dA = geoDist[e.a], dB = geoDist[e.b];
+        const minD = Math.min(dA, dB);
+        if (minD > bandRadius * 0.96) continue;
         const pa = editableMesh.verts[e.a], pb = editableMesh.verts[e.b];
         const len = Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
-        const endInBand = geoDist[e.a] <= bandRadius || geoDist[e.b] <= bandRadius;
-        if (!endInBand) {
-          if (len <= maxLen * 1.55) continue;
-          const oppInBand =
-            fa.some((vi) => geoDist[vi] <= bandRadius * 1.05) ||
-            fb.some((vi) => geoDist[vi] <= bandRadius * 1.05);
-          if (!oppInBand) continue;
-        } else if (len <= maxLen) {
-          continue;
-        }
+        const grad = Math.max(0, Math.min(1, ((dA === Infinity || dB === Infinity ? minD : (dA + dB) * 0.5) / (bandRadius || 1))));
+        const localMaxLen = targetLen * (1.42 + 0.85 * grad);
+        if (len <= localMaxLen) continue;
         const midVi = editableMesh.verts.length;
         editableMesh.verts.push({
           x: (pa.x + pb.x) * 0.5,
@@ -294,6 +371,12 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
           sharpFeatureEdges.delete(e.key);
           sharpFeatureEdges.add(edgeKey(e.a, midVi));
           sharpFeatureEdges.add(edgeKey(midVi, e.b));
+        }
+        if (seamEdgeKeys.has(e.key)) {
+          seamEdgeKeys.delete(e.key);
+          seamEdgeKeys.add(edgeKey(e.a, midVi));
+          seamEdgeKeys.add(edgeKey(midVi, e.b));
+          seamVerts.add(midVi);
         }
         splitMap.set(e.key, { u: e.a, v: e.b, midVi });
       }
@@ -371,7 +454,7 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
         editableMesh.faceUvs = nextUvs;
         faceOrigins.splice(0, faceOrigins.length, ...nextOrigins);
         editableMesh.invalidateTopology();
-        ({ topo, seamVerts } = collectSeamData());
+        topo = editableMesh.getTopology();
         featAdj = buildFeatureMaps();
       }
     }
@@ -478,7 +561,22 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
         }
         if (faceOrigins[fi]) faceOrigins[fi].wasTouched = true;
       }
-      // Remapear sharpFeatureEdges de drop -> kept
+      // Remapear sharpFeatureEdges y seamVerts/seamEdgeKeys de drop -> kept
+      if (seamVerts.has(drop)) {
+        seamVerts.delete(drop);
+        seamVerts.add(kept);
+      }
+      if (seamEdgeKeys.size > 0) {
+        for (const ck of [...seamEdgeKeys]) {
+          const sep = ck.indexOf('_');
+          const ca = Number(ck.slice(0, sep)), cb = Number(ck.slice(sep + 1));
+          if (ca !== drop && cb !== drop) continue;
+          seamEdgeKeys.delete(ck);
+          const na = ca === drop ? kept : ca;
+          const nb = cb === drop ? kept : cb;
+          if (na !== nb) seamEdgeKeys.add(edgeKey(na, nb));
+        }
+      }
       if (sharpFeatureEdges.size > 0) {
         for (const ck of [...sharpFeatureEdges]) {
           const sep = ck.indexOf('_');
@@ -507,7 +605,7 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
       editableMesh.faceUvs = nextUvs;
       faceOrigins.splice(0, faceOrigins.length, ...nextOrigins);
       editableMesh.invalidateTopology();
-      ({ topo, seamVerts } = collectSeamData());
+      topo = editableMesh.getTopology();
       featAdj = buildFeatureMaps();
     }
 
@@ -633,7 +731,7 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
     }
     if (flips > 0) {
       editableMesh.invalidateTopology();
-      ({ topo, seamVerts } = collectSeamData());
+      topo = editableMesh.getTopology();
     }
 
     // D) Relajación tangencial suave en la banda (preservando esquinas y filos)
@@ -728,7 +826,7 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
   }
 
   // 2. Suavizado HC-Smoothing (Vollmer 1999) con caída coseno geodésica y preservación de volumen y filos
-  ({ topo, seamVerts } = collectSeamData());
+  topo = editableMesh.getTopology();
   ({ dist: geoDist } = computeGeodesicDist(filletRadius));
   featAdj = buildFeatureMaps();
 
@@ -1125,6 +1223,22 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
       }
     }
   }
+
+  editableMesh.invalidateTopology();
+
+  // 5. Colapsar esquirlas residuales creadas durante el suavizado HC
+  collapseTinySeamSlivers(editableMesh, faceOrigins, {
+    maxEdgeLen: Math.max(diag * 4e-3, targetLen * 0.55),
+  });
+
+  // 6. Consolidar regiones que permanecieron estrictamente planas en quads limpios (sin alterar el bisel curvo)
+  simplifyUnionTopology(editableMesh, faceOrigins, {
+    planeTol: Math.max(1e-5, diag * 1.5e-4),
+    edgeTol: Math.max(1e-4, diag * 6e-4),
+    solidity: 0.9,
+    strictFlatOnly: true,
+    allowUntouched: true,
+  });
 
   editableMesh.invalidateTopology();
   return { smoothed: true, refinedFaces };

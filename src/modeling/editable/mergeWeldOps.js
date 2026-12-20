@@ -514,9 +514,16 @@ export function weldShellsImpl(mesh, {
     });
 
     if (solidity > 0) {
-      collapseTinySeamSlivers(mesh, faceOrigins, {
+      const slivRes = collapseTinySeamSlivers(mesh, faceOrigins, {
         maxEdgeLen: Math.max(activeTol * 6, diag * 4e-3),
       });
+      if (slivRes && slivRes.collapsed > 0) {
+        simplifyUnionTopology(mesh, faceOrigins, {
+          planeTol: Math.min(tol * 0.5, Math.max(1e-4, diag * 3e-4)),
+          edgeTol: activeTol * 2,
+          solidity,
+        });
+      }
     }
 
     const finalPrune = pruneNonManifoldFlaps(mesh, faceOrigins, { sealPinholes: true });
@@ -524,9 +531,11 @@ export function weldShellsImpl(mesh, {
 
     if (seamSmooth > 0) {
       smoothUnionSeam(mesh, faceOrigins, seamSmooth);
+      const postSmoothPrune = pruneNonManifoldFlaps(mesh, faceOrigins, { sealPinholes: true });
+      totalRemovedInterior += postSmoothPrune.removed;
     }
 
-    mesh.autoSmoothCos = Math.cos((50 * Math.PI) / 180);
+    mesh.autoSmoothCos = Math.cos((38 * Math.PI) / 180);
   }
   } // end if (!didOrganicUnion)
 
@@ -643,7 +652,7 @@ export function mergeMeshesImpl(EditableMesh, items, opts = {}) {
     shellIds: combinedShellIds,
   });
   if (!opts.remeshOrganic && opts.autoSmooth !== false) {
-    merged.autoSmoothCos = Math.cos((50 * Math.PI) / 180);
+    merged.autoSmoothCos = Math.cos((38 * Math.PI) / 180);
   }
 
   return {

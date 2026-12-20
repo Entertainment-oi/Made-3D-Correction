@@ -406,8 +406,19 @@ export function toGeometryImpl(mesh, { flatShading = false, creaseThreshold = 0.
       const p0 = mesh.verts[f[0]], p1 = mesh.verts[f[1]], p2 = mesh.verts[f[2]], p3 = mesh.verts[f[3]];
       const s02 = Math.min(triAlignScore(p0, p1, p2, fn), triAlignScore(p0, p2, p3, fn));
       const s13 = Math.min(triAlignScore(p1, p2, p3, fn), triAlignScore(p1, p3, p0, fn));
-      // Mantener la diagonal 0-2 consistente al mover aristas y solo alternar a 1-3 si el quad se vuelve cóncavo/invertido
-      if (s02 < 0.1 && s13 > s02 + 0.15) {
+      const quadTriShape = (pa, pb, pc) => {
+        const e1x = pb.x - pa.x, e1y = pb.y - pa.y, e1z = pb.z - pa.z;
+        const e2x = pc.x - pa.x, e2y = pc.y - pa.y, e2z = pc.z - pa.z;
+        const e3x = pc.x - pb.x, e3y = pc.y - pb.y, e3z = pc.z - pb.z;
+        const area2 = Math.hypot(e1y * e2z - e1z * e2y, e1z * e2x - e1x * e2z, e1x * e2y - e1y * e2x);
+        const sumSq = (e1x * e1x + e1y * e1y + e1z * e1z) + (e2x * e2x + e2y * e2y + e2z * e2z) + (e3x * e3x + e3y * e3y + e3z * e3z);
+        return area2 / (sumSq || 1e-12);
+      };
+      const q02 = Math.min(quadTriShape(p0, p1, p2), quadTriShape(p0, p2, p3));
+      const q13 = Math.min(quadTriShape(p1, p2, p3), quadTriShape(p1, p3, p0));
+      // Mantener la diagonal 0-2 consistente al mover aristas; alternar a 1-3 si se invierte o si 0-2 cae sobre 3 vértices casi colineales (esquirla degenerada)
+      const use13 = (s02 < 0.1 && s13 > s02 + 0.15) || (q02 < 0.035 && q13 > q02 * 2.0 && s13 >= 0.85);
+      if (use13) {
         indices.push(
           cornerIndices[1], cornerIndices[2], cornerIndices[3],
           cornerIndices[1], cornerIndices[3], cornerIndices[0]
