@@ -293,6 +293,12 @@ export function addNodeConstraint(node, type = 'aim', opts = {}) {
   if (!node) return null;
   if (!node.userData) node.userData = {};
   if (!Array.isArray(node.userData.constraints)) node.userData.constraints = [];
+  // Un mismo objeto solo puede tener una articulación principal (R o R2) para evitar conflictos
+  if (type === 'hinge' || type === 'ball') {
+    node.userData.constraints = node.userData.constraints.filter(
+      (existing) => !existing || (existing.type !== 'hinge' && existing.type !== 'ball')
+    );
+  }
   const nextOpts = { ...opts };
   if ((type === 'hinge' || type === 'limitDist') && !nextOpts.restQuat && node.quaternion) {
     nextOpts.restQuat = [node.quaternion.x, node.quaternion.y, node.quaternion.z, node.quaternion.w];
@@ -1006,27 +1012,29 @@ export function evaluateSceneConstraints(scene, options = {}) {
       entries.push({ node, list });
       for (const c of list) {
         if (!c || c.enabled === false) continue;
-        if (c.rigId && c.type === 'piston') {
-          if (c.target && c.restQuat === null && !c.target.userData?._hydAnchorRest && c.target.quaternion) {
-            c.target.userData = c.target.userData || {};
-            c.target.userData._hydAnchorRest = [
-              c.target.quaternion.x, c.target.quaternion.y, c.target.quaternion.z, c.target.quaternion.w,
+        if (c.rigId && (c.type === 'piston' || c.type === 'limitDist')) {
+          const endA = c.target;
+          const endB = c.type === 'piston' ? c.anchorB : node;
+          if (endA && !endA.userData?._hydAnchorRest && endA.quaternion) {
+            endA.userData = endA.userData || {};
+            endA.userData._hydAnchorRest = [
+              endA.quaternion.x, endA.quaternion.y, endA.quaternion.z, endA.quaternion.w,
             ];
           }
-          if (c.target?.userData?._hydAnchorRest) {
-            anchorRestMap.set(c.target, c.target.userData._hydAnchorRest);
+          if (endA?.userData?._hydAnchorRest) {
+            anchorRestMap.set(endA, endA.userData._hydAnchorRest);
           }
-          if (c.anchorB && !c.anchorB.userData?._hydAnchorRest && c.anchorB.quaternion) {
-            c.anchorB.userData = c.anchorB.userData || {};
-            c.anchorB.userData._hydAnchorRest = [
-              c.anchorB.quaternion.x, c.anchorB.quaternion.y, c.anchorB.quaternion.z, c.anchorB.quaternion.w,
+          if (endB && !endB.userData?._hydAnchorRest && endB.quaternion) {
+            endB.userData = endB.userData || {};
+            endB.userData._hydAnchorRest = [
+              endB.quaternion.x, endB.quaternion.y, endB.quaternion.z, endB.quaternion.w,
             ];
           }
-          if (c.anchorB?.userData?._hydAnchorRest) {
-            anchorRestMap.set(c.anchorB, c.anchorB.userData._hydAnchorRest);
+          if (endB?.userData?._hydAnchorRest) {
+            anchorRestMap.set(endB, endB.userData._hydAnchorRest);
           }
-          if (c.target && c.anchorB) {
-            anchorPairs.push([c.target, c.anchorB]);
+          if (endA && endB && endA !== endB) {
+            anchorPairs.push([endA, endB]);
           }
         }
       }
@@ -1197,7 +1205,7 @@ export function removeHydraulicAssembly(scene, rigId) {
   return removed;
 }
 
-export function applyHydraulicAssembly(draft, scene, { isPreview = false } = {}) {
+export function applyHydraulicAssembly(draft, scene, { isPreview = false, preservePositions = false } = {}) {
   if (!draft || !scene) return null;
   const rigId = draft.rigId || `hyd_${Date.now().toString(36)}_${_constraintSeq++}`;
   const rigName = (draft.name || 'Hidráulico').trim() || 'Hidráulico';
@@ -1210,16 +1218,33 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false } = {})
   );
   const useMinDist = Boolean(draft.useMinDist);
   const useMaxDist = Boolean(draft.useMaxDist);
-  const minDist = Number.isFinite(Number(draft.minDist)) ? Math.max(0, Number(draft.minDist)) : 0.4;
-  const maxDist = Number.isFinite(Number(draft.maxDist)) ? Math.max(minDist + 0.05, Number(draft.maxDist)) : 3.5;
+  let minDist = Number.isFinite(Number(draft.minDist)) ? Math.max(0, Number(draft.minDist)) : 0.4;
+  let maxDist = Number.isFinite(Number(draft.maxDist)) ? Math.max(minDist + 0.05, Number(draft.maxDist)) : 3.5;
   const enforceStroke = draft.enforceStroke !== false;
   const axis = CONSTRAINT_AXES.some((a) => a.id === draft.axis) ? draft.axis : '+y';
 
-  // Guardar rotación base de anclajes para bloquear su giro si no tienen R ni R2
+  // Cuando preservamos posiciones reales (creación desde el asistente), asegurar que la distancia
+  // actual quede dentro de [minDist, maxDist] para que A y B NO se muevan de donde los pusiste.
+  let segLen = 0;
+  let segDir = null;
+  let pA = null;
+  if (anchorA && anchorB && anchorA !== anchorB) {
+    pA = getWorldPos(anchorA, new Vec3());
+    const pB = getWorldPos(anchorB, new Vec3());
+    const diff = new Vec3().subVectors(pB, pA);
+    segLen = diff.length();
+    if (segLen > 1e-5) segDir = diff.multiplyScalar(1 / segLen);
+    if (preservePositions && segLen > 1e-4) {
+      if (useMinDist && minDist > segLen) minDist = Math.max(0.05, Number((segLen * 0.98).toFixed(3)));
+      if (useMaxDist && maxDist < segLen) maxDist = Number((segLen * 1.02).toFixed(3));
+    }
+  }
+
+  // Guardar rotación base actual de los anclajes (fresca al crear en sitio)
   for (const anc of [anchorA, anchorB]) {
     if (anc?.quaternion) {
       anc.userData = anc.userData || {};
-      if (!anc.userData._hydAnchorRest) {
+      if (preservePositions || !anc.userData._hydAnchorRest) {
         anc.userData._hydAnchorRest = [
           anc.quaternion.x, anc.quaternion.y, anc.quaternion.z, anc.quaternion.w,
         ];
@@ -1232,7 +1257,12 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false } = {})
     stages.forEach((stageNode, idx) => {
       let slide = 0.5;
       let flip = false;
-      if (n === 1) {
+      if (preservePositions && pA && segDir && segLen > 1e-4) {
+        const pM = getWorldPos(stageNode, new Vec3());
+        const proj = new Vec3().subVectors(pM, pA).dot(segDir) / segLen;
+        slide = clamp(proj, 0, 1);
+        flip = false;
+      } else if (n === 1) {
         slide = 0.5;
         flip = false;
       } else if (n === 2) {
@@ -1243,7 +1273,7 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false } = {})
         flip = idx === n - 1;
       }
 
-      addNodeConstraint(stageNode, 'piston', {
+      const rec = addNodeConstraint(stageNode, 'piston', {
         name: `${rigName} · Etapa ${idx + 1}`,
         target: anchorA,
         anchorB,
@@ -1251,7 +1281,7 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false } = {})
         upAxis: '+z',
         slide,
         flip,
-        followPosition: true,
+        followPosition: preservePositions ? true : true,
         useMinDist,
         minDist,
         useMaxDist,
@@ -1263,10 +1293,13 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false } = {})
         stageIndex: idx,
         isPreview,
       });
+      if (rec) ensureRestSlideDirs(rec, anchorA, anchorB);
     });
 
-    if (n === 0 && (useMinDist || useMaxDist)) {
-      addNodeConstraint(anchorB, 'limitDist', {
+    // Siempre crear el registro limitDist cuando no hay etapas intermedias,
+    // para que un hidráulico solo con A y B (sin tubos y sin R/R2) funcione y quede guardado.
+    if (n === 0) {
+      const rec = addNodeConstraint(anchorB, 'limitDist', {
         name: `${rigName} · Tope`,
         target: anchorA,
         useMinDist,
@@ -1279,16 +1312,23 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false } = {})
         rigRole: 'anchorB',
         isPreview,
       });
+      if (rec) ensureRestSlideDirs(rec, anchorA, anchorB);
     }
   }
 
-  const joints = Array.isArray(draft.joints) ? draft.joints : [];
-  joints.forEach((j, idx) => {
-    if (!j?.node) return;
+  // Deduplicar joints por nodo (si el usuario agregó R y luego R2 al mismo objeto, se queda solo el último)
+  const rawJoints = Array.isArray(draft.joints) ? draft.joints : [];
+  const jointByNode = new Map();
+  for (const j of rawJoints) {
+    if (!j?.node) continue;
+    jointByNode.set(j.node, j);
+  }
+  let jIdx = 0;
+  for (const j of jointByNode.values()) {
     const isHinge = j.type === 'R' || j.type === 'hinge';
     const restQuat = toQuatArray(j.restQuat) || toQuatArray(j.node.quaternion);
     addNodeConstraint(j.node, isHinge ? 'hinge' : 'ball', {
-      name: `${rigName} · ${isHinge ? 'Bisagra R' : 'Rótula R2'} ${idx + 1}`,
+      name: `${rigName} · ${isHinge ? 'Bisagra R' : 'Rótula R2'} ${++jIdx}`,
       rigId,
       rigName,
       rigRole: 'joint',
@@ -1300,7 +1340,7 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false } = {})
       restQuat,
       isPreview,
     });
-  });
+  }
 
   evaluateSceneConstraints(scene);
   return rigId;

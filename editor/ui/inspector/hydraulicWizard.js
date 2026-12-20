@@ -1,7 +1,6 @@
 import {
   CONSTRAINT_AXES,
   computeMagnetSnapPoints,
-  estimateAutoStrokeLimits,
   applyHydraulicAssembly,
   removeHydraulicAssembly,
   evaluateSceneConstraints,
@@ -14,16 +13,32 @@ import { markViewportDirty } from '../../viewport.js';
 let _el = null;
 let _draft = null;
 let _minimized = false;
-let _jointSeq = 1;
+let _itemSeq = 1;
 let _rigSeq = 1;
 let _savedSnapshot = new Map();
 let _originalRigBackup = null;
 let _onChanged = null;
 let _distTimer = null;
+let _openDropdown = null; // null | 'chain' | 'limit'
 
 function nodeLabel(node, fallback = 'Sin vincular') {
   if (!node) return fallback;
   return node.name || `Objeto #${node.id}`;
+}
+
+function getSelectedObjects() {
+  const list = Array.isArray(sceneStore.selectedList)
+    ? sceneStore.selectedList.filter(Boolean)
+    : [];
+  if (list.length > 0) return [...new Set(list)];
+  return sceneStore.selected ? [sceneStore.selected] : [];
+}
+
+function summarizeNodes(nodes, emptyText = 'Sin vincular') {
+  const valid = (Array.isArray(nodes) ? nodes : []).filter(Boolean);
+  if (valid.length === 0) return emptyText;
+  if (valid.length === 1) return nodeLabel(valid[0]);
+  return `${valid.length} objetos (${nodeLabel(valid[0])}…)`;
 }
 
 function captureNodeTransform(node) {
@@ -41,13 +56,8 @@ function captureNodeTransform(node) {
 
 function captureDraftTransforms(draft) {
   if (!draft) return;
-  if (draft.anchorA) captureNodeTransform(draft.anchorA);
-  if (draft.anchorB) captureNodeTransform(draft.anchorB);
-  if (Array.isArray(draft.intermediates)) {
-    draft.intermediates.forEach((n) => captureNodeTransform(n));
-  }
-  if (Array.isArray(draft.joints)) {
-    draft.joints.forEach((j) => captureNodeTransform(j?.node));
+  for (const it of draft.items || []) {
+    for (const n of it.nodes || []) captureNodeTransform(n);
   }
 }
 
@@ -61,14 +71,221 @@ function restoreSnapshots() {
   _savedSnapshot.clear();
 }
 
+function getItemByKind(draft, kind) {
+  return (draft?.items || []).find((it) => it.kind === kind) || null;
+}
+
+function getPrimaryNode(item) {
+  return (item?.nodes || []).find(Boolean) || null;
+}
+
+function getJointTargetNode(draft, item) {
+  if (!item) return null;
+  if (item.bindMode === 'points') {
+    const ptItem = getItemByKind(draft, item.targetPoint === 'A' ? 'A' : 'B');
+    return getPrimaryNode(ptItem);
+  }
+  return getPrimaryNode(item);
+}
+
 function computeCurrentDist(draft) {
-  if (!draft?.anchorA || !draft?.anchorB) return null;
-  draft.anchorA.updateWorldMatrix(true, false);
-  draft.anchorB.updateWorldMatrix(true, false);
-  const ma = draft.anchorA.matrixWorld?.elements;
-  const mb = draft.anchorB.matrixWorld?.elements;
+  const aNode = getPrimaryNode(getItemByKind(draft, 'A'));
+  const bNode = getPrimaryNode(getItemByKind(draft, 'B'));
+  if (!aNode || !bNode) return null;
+  aNode.updateWorldMatrix(true, false);
+  bNode.updateWorldMatrix(true, false);
+  const ma = aNode.matrixWorld?.elements;
+  const mb = bNode.matrixWorld?.elements;
   if (!ma || !mb) return null;
   return Math.hypot(mb[12] - ma[12], mb[13] - ma[13], mb[14] - ma[14]);
+}
+
+function rotateVectorEulerDeg(baseVec, rxDeg, ryDeg, rzDeg) {
+  let x = baseVec[0];
+  let y = baseVec[1];
+  let z = baseVec[2];
+  const rx = (Number(rxDeg) || 0) * (Math.PI / 180);
+  const ry = (Number(ryDeg) || 0) * (Math.PI / 180);
+  const rz = (Number(rzDeg) || 0) * (Math.PI / 180);
+
+  if (Math.abs(rx) > 1e-6) {
+    const c = Math.cos(rx), s = Math.sin(rx);
+    const ny = y * c - z * s;
+    const nz = y * s + z * c;
+    y = ny; z = nz;
+  }
+  if (Math.abs(ry) > 1e-6) {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    const nx = x * c + z * s;
+    const nz = -x * s + z * c;
+    x = nx; z = nz;
+  }
+  if (Math.abs(rz) > 1e-6) {
+    const c = Math.cos(rz), s = Math.sin(rz);
+    const nx = x * c - y * s;
+    const ny = x * s + y * c;
+    x = nx; y = ny;
+  }
+  const len = Math.hypot(x, y, z) || 1;
+  return [x / len, y / len, z / len];
+}
+
+function updateJointAxisFromAngles(item) {
+  const base =
+    item.axisPreset === 'x' ? [1, 0, 0] : item.axisPreset === 'y' ? [0, 1, 0] : [0, 0, 1];
+  item.axisDir = rotateVectorEulerDeg(base, item.rotX || 0, item.rotY || 0, item.rotZ || 0);
+}
+
+/**
+ * Pequeño tirón magnético automático al mover el marcador R / R2 cerca del centro o puntas de la malla.
+ */
+function applyMagnetPull(item, rawOffset, node) {
+  const out = [Number(rawOffset[0]) || 0, Number(rawOffset[1]) || 0, Number(rawOffset[2]) || 0];
+  item.snapHit = null;
+  if (!node) return out;
+  const snap = computeMagnetSnapPoints(node);
+  item.markerRadius = snap.radius;
+  const threshold = Math.max(0.09, snap.length * 0.14);
+  const candidates = [
+    ['center', snap.centerLocal],
+    ['tipA', snap.tipALocal],
+    ['tipB', snap.tipBLocal],
+  ];
+  let best = null;
+  let bestDist = threshold;
+  for (const [mode, pt] of candidates) {
+    const d = Math.hypot(out[0] - pt[0], out[1] - pt[1], out[2] - pt[2]);
+    if (d < bestDist) {
+      bestDist = d;
+      best = { mode, pt };
+    }
+  }
+  if (best) {
+    item.snapHit = best.mode;
+    item.snapMode = best.mode;
+    return [
+      Number(best.pt[0].toFixed(3)),
+      Number(best.pt[1].toFixed(3)),
+      Number(best.pt[2].toFixed(3)),
+    ];
+  }
+  item.snapMode = 'custom';
+  return [
+    Number(out[0].toFixed(3)),
+    Number(out[1].toFixed(3)),
+    Number(out[2].toFixed(3)),
+  ];
+}
+
+function buildAssemblyDraftFromWizard(draft) {
+  const itemA = getItemByKind(draft, 'A');
+  const itemB = getItemByKind(draft, 'B');
+  const anchorA = getPrimaryNode(itemA);
+  const anchorB = getPrimaryNode(itemB);
+  const intermediates = [];
+  const joints = [];
+  const multiGroups = [];
+
+  if (itemA?.nodes?.length > 1) {
+    multiGroups.push({ primary: itemA.nodes[0], extras: itemA.nodes.slice(1) });
+  }
+  if (itemB?.nodes?.length > 1) {
+    multiGroups.push({ primary: itemB.nodes[0], extras: itemB.nodes.slice(1) });
+  }
+
+  for (const it of draft.items || []) {
+    if (it.kind === 'M') {
+      const mPrimary = getPrimaryNode(it);
+      if (mPrimary && mPrimary !== anchorA && mPrimary !== anchorB) {
+        intermediates.push(mPrimary);
+        if (it.nodes.length > 1) {
+          multiGroups.push({ primary: mPrimary, extras: it.nodes.slice(1) });
+        }
+      }
+    } else if (it.kind === 'R' || it.kind === 'R2') {
+      const targetNode = getJointTargetNode(draft, it);
+      if (targetNode) {
+        joints.push({
+          id: it.id,
+          type: it.kind,
+          node: targetNode,
+          localOffset: Array.isArray(it.localOffset) ? [...it.localOffset] : [0, 0, 0],
+          axisDir: Array.isArray(it.axisDir) ? [...it.axisDir] : [0, 0, 1],
+          snapMode: it.snapMode || 'center',
+          markerRadius: it.markerRadius || 0.22,
+          lockAxes: true,
+          restQuat: targetNode.quaternion
+            ? [
+                targetNode.quaternion.x,
+                targetNode.quaternion.y,
+                targetNode.quaternion.z,
+                targetNode.quaternion.w,
+              ]
+            : [0, 0, 0, 1],
+        });
+        if (it.bindMode === 'model' && it.nodes.length > 1) {
+          multiGroups.push({ primary: targetNode, extras: it.nodes.slice(1) });
+        }
+      }
+    }
+  }
+
+  const minLim = (draft.limits || []).find((l) => l.kind === 'min' && Number.isFinite(l.value));
+  const maxLim = (draft.limits || []).find((l) => l.kind === 'max' && Number.isFinite(l.value));
+
+  return {
+    rigId: draft.rigId,
+    name: draft.name,
+    anchorA,
+    intermediates,
+    anchorB,
+    joints,
+    multiGroups,
+    useMinDist: Boolean(minLim),
+    minDist: minLim ? Number(minLim.value) : 0.4,
+    useMaxDist: Boolean(maxLim),
+    maxDist: maxLim ? Number(maxLim.value) : 3.5,
+    enforceStroke: draft.enforceStroke !== false,
+    axis: draft.axis || '+y',
+  };
+}
+
+function buildOverlayPreviewDraft(draft) {
+  const itemA = getItemByKind(draft, 'A');
+  const itemB = getItemByKind(draft, 'B');
+  const anchorA = getPrimaryNode(itemA);
+  const anchorB = getPrimaryNode(itemB);
+  const intermediates = [];
+  const joints = [];
+
+  for (const it of draft.items || []) {
+    if (it.kind === 'M') {
+      const p = getPrimaryNode(it);
+      if (p) intermediates.push(p);
+    } else if (it.kind === 'R' || it.kind === 'R2') {
+      const targetNode = getJointTargetNode(draft, it);
+      if (targetNode) {
+        joints.push({
+          id: it.id,
+          type: it.kind,
+          node: targetNode,
+          localOffset: Array.isArray(it.localOffset) ? [...it.localOffset] : [0, 0, 0],
+          axisDir: Array.isArray(it.axisDir) ? [...it.axisDir] : [0, 0, 1],
+          markerRadius: it.markerRadius || 0.22,
+          snapHit: it.snapHit || null,
+        });
+      }
+    }
+  }
+
+  return {
+    rigId: draft.rigId,
+    anchorA,
+    intermediates,
+    anchorB,
+    joints,
+    selectedJointId: draft.activeItemId,
+  };
 }
 
 function syncPreview() {
@@ -77,41 +294,48 @@ function syncPreview() {
     return;
   }
   captureDraftTransforms(_draft);
-  setConstraintPreviewDraft(_draft);
-  if (_draft.livePreview) {
-    applyHydraulicAssembly(_draft, viewport.scene, { isPreview: true });
-  } else {
-    removeHydraulicAssembly(viewport.scene, _draft.rigId);
-    evaluateSceneConstraints(viewport.scene);
-  }
+  setConstraintPreviewDraft(buildOverlayPreviewDraft(_draft));
+  // Mientras el asistente está abierto, NO movemos ni frenamos tus modelos
+  // para que puedas acomodar todo y capturar Mínimo y Máximo libremente.
   markViewportDirty(5);
 }
 
-function applySnapToJoint(joint, snapMode) {
-  if (!joint?.node) return;
-  const snap = computeMagnetSnapPoints(joint.node);
-  joint.snapMode = snapMode;
-  joint.markerRadius = snap.radius;
-  if (snapMode === 'tipA') {
-    joint.localOffset = [...snap.tipALocal];
-  } else if (snapMode === 'tipB') {
-    joint.localOffset = [...snap.tipBLocal];
-  } else {
-    joint.localOffset = [...snap.centerLocal];
+function markDirty() {
+  if (_draft) _draft.isDirty = true;
+}
+
+function reparentPreserveWorld(child, newParent) {
+  if (!child || !newParent || child === newParent || child.parent === newParent) return false;
+  // Evitar ciclos (no hacer hijo a un ancestro del padre)
+  let cur = newParent;
+  while (cur) {
+    if (cur === child) return false;
+    cur = cur.parent;
   }
+  // Conservar si el objeto ya está dentro de una carpeta existente distinta
+  if (child.parent && child.parent.isFolder && newParent !== child.parent) {
+    return false;
+  }
+  // Usar Object3D.reparent nativo (respeta pivotes, jerarquía y keepWorld)
+  if (typeof child.reparent === 'function') {
+    return child.reparent(newParent, { keepWorld: true });
+  }
+  child.updateWorldMatrix(true, false);
+  newParent.updateWorldMatrix(true, false);
+  const childMw = child.matrixWorld?.clone?.();
+  if (!childMw) return false;
+
+  newParent.add(child);
+  if (typeof newParent.matrixWorld?.clone === 'function') {
+    const invP = newParent.matrixWorld.clone().invert();
+    invP.multiply(childMw);
+    invP.decompose(child.position, child.quaternion, child.scale);
+    child.updateMatrixWorld(true, true);
+  }
+  return true;
 }
 
-function rotateAxisPreset(preset, angleDeg = 0) {
-  const rad = (Number(angleDeg) || 0) * (Math.PI / 180);
-  const c = Math.cos(rad);
-  const s = Math.sin(rad);
-  if (preset === 'x') return [c, s, 0];
-  if (preset === 'y') return [s, c, 0];
-  // Por defecto plano vertical en Z (giro izquierda/derecha o arriba/abajo)
-  return [s, 0, c];
-}
-
-function makeDraggable(panel, handle) {
+function makeDraggablePanel(panel, handle) {
   let dragging = false;
   let startX = 0;
   let startY = 0;
@@ -156,6 +380,68 @@ function makeDraggable(panel, handle) {
   handle.addEventListener('pointercancel', stop);
 }
 
+function attachRowDragHandle(handle, rowEl, itemIndex, listEl) {
+  handle.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    _openDropdown = null;
+    handle.setPointerCapture?.(e.pointerId);
+    rowEl.classList.add('is-dragging');
+
+    let slotIndex = itemIndex;
+    const rows = Array.from(listEl.querySelectorAll('.hyd-row-card'));
+
+    const onMove = (ev) => {
+      rows.forEach((r) => r.classList.remove('is-drop-above', 'is-drop-below'));
+      let chosen = rows.length;
+      for (let i = 0; i < rows.length; i++) {
+        const rect = rows[i].getBoundingClientRect();
+        const mid = rect.top + rect.height * 0.5;
+        if (ev.clientY < mid) {
+          chosen = i;
+          rows[i].classList.add('is-drop-above');
+          break;
+        }
+      }
+      if (chosen === rows.length && rows.length > 0) {
+        rows[rows.length - 1].classList.add('is-drop-below');
+      }
+      slotIndex = chosen;
+    };
+
+    const onUp = (ev) => {
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
+      try {
+        handle.releasePointerCapture?.(ev.pointerId);
+      } catch {
+        /* ignore */
+      }
+      rowEl.classList.remove('is-dragging');
+      rows.forEach((r) => r.classList.remove('is-drop-above', 'is-drop-below'));
+
+      if (_draft) {
+        const insertAt = Math.max(
+          0,
+          Math.min(_draft.items.length - 1, slotIndex > itemIndex ? slotIndex - 1 : slotIndex)
+        );
+        if (insertAt !== itemIndex) {
+          const [moved] = _draft.items.splice(itemIndex, 1);
+          _draft.items.splice(insertAt, 0, moved);
+          markDirty();
+          syncPreview();
+          render();
+        }
+      }
+    };
+
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+  });
+}
+
 function ensureContainer() {
   if (_el && document.body.contains(_el)) return _el;
   const el = document.createElement('aside');
@@ -163,17 +449,120 @@ function ensureContainer() {
   el.className = 'hydraulic-wizard';
   el.setAttribute('aria-label', 'Asistente de hidráulico');
   el.hidden = true;
+  el.addEventListener('click', () => {
+    if (_openDropdown) {
+      _openDropdown = null;
+      render();
+    }
+  });
   document.body.appendChild(el);
   _el = el;
   return el;
 }
 
-function updateLiveDistReadout() {
+function updateLiveDistReadouts() {
   if (!_el || !_draft || _el.hidden) return;
-  const el = _el.querySelector('.hyd-live-dist');
-  if (!el) return;
   const d = computeCurrentDist(_draft);
-  el.textContent = d === null ? '—' : `${d.toFixed(2)} m`;
+  const txt = d === null ? '—' : `${d.toFixed(2)} m`;
+  _el.querySelectorAll('.hyd-live-dist').forEach((node) => {
+    node.textContent = txt;
+  });
+}
+
+function createChainItem(kind, opts = {}) {
+  return {
+    id: opts.id || `hi_${Date.now().toString(36)}_${_itemSeq++}`,
+    kind, // 'A' | 'B' | 'M' | 'R' | 'R2'
+    nodes: Array.isArray(opts.nodes) ? opts.nodes.filter(Boolean) : [],
+    menuOpen: false,
+    // Propiedades solo para R / R2
+    bindMode: opts.bindMode === 'model' ? 'model' : 'points', // 'points' | 'model'
+    targetPoint: opts.targetPoint === 'A' ? 'A' : 'B',
+    localOffset: Array.isArray(opts.localOffset) ? [...opts.localOffset] : [0, 0, 0],
+    axisPreset: opts.axisPreset || 'z',
+    rotX: Number(opts.rotX) || 0,
+    rotY: Number(opts.rotY) || 0,
+    rotZ: Number(opts.rotZ) || 0,
+    axisDir: Array.isArray(opts.axisDir) ? [...opts.axisDir] : [0, 0, 1],
+    snapMode: opts.snapMode || 'center',
+    snapHit: null,
+    markerRadius: Number(opts.markerRadius) || 0.22,
+  };
+}
+
+function bindSelectedToItem(item) {
+  if (!item) return;
+  if (item.kind === 'R' || item.kind === 'R2') {
+    if (item.bindMode === 'points') {
+      const targetNode = getJointTargetNode(_draft, item);
+      if (!targetNode) {
+        setStatus(`Primero vincula el punto ${item.targetPoint} para unir ${item.kind}.`, true);
+        return;
+      }
+      // Si no se ha movido manualmente, hacer pequeño tirón al centro del modelo
+      item.localOffset = applyMagnetPull(item, item.localOffset, targetNode);
+      markDirty();
+      syncPreview();
+      render();
+      setStatus(`${item.kind} vinculado al punto ${item.targetPoint} (${nodeLabel(targetNode)}).`);
+      return;
+    }
+  }
+
+  const sel = getSelectedObjects();
+  if (sel.length === 0) {
+    setStatus('Selecciona en el visor uno o varios modelos antes de pulsar Vincular.', true);
+    return;
+  }
+  item.nodes = sel;
+  sel.forEach((n) => captureNodeTransform(n));
+  if (item.kind === 'R' || item.kind === 'R2') {
+    const primary = getPrimaryNode(item);
+    item.localOffset = applyMagnetPull(item, item.localOffset, primary);
+  }
+  markDirty();
+  syncPreview();
+  render();
+  setStatus(
+    sel.length === 1
+      ? `Vinculado "${nodeLabel(sel[0])}" a ${item.kind}.`
+      : `${sel.length} objetos vinculados a ${item.kind}.`
+  );
+}
+
+function appendSelectedToItem(item) {
+  const sel = getSelectedObjects();
+  if (sel.length === 0) {
+    setStatus('Selecciona en el visor el modelo que deseas añadir.', true);
+    return;
+  }
+  const set = new Set(item.nodes);
+  sel.forEach((n) => {
+    set.add(n);
+    captureNodeTransform(n);
+  });
+  item.nodes = [...set];
+  markDirty();
+  syncPreview();
+  render();
+}
+
+function unlinkSelectedFromViewport(item) {
+  const sel = new Set(getSelectedObjects());
+  if (sel.size === 0) {
+    setStatus('Selecciona en el visor los objetos que deseas desvincular.', true);
+    return;
+  }
+  const before = item.nodes.length;
+  item.nodes = item.nodes.filter((n) => !sel.has(n));
+  if (item.nodes.length !== before) {
+    markDirty();
+    syncPreview();
+    render();
+    setStatus(`Desvinculado(s) ${before - item.nodes.length} objeto(s) de ${item.kind}.`);
+  } else {
+    setStatus('Ninguno de los objetos seleccionados estaba vinculado aquí.', true);
+  }
 }
 
 function render() {
@@ -202,7 +591,7 @@ function render() {
   dot.className = 'hyd-dot';
   const title = document.createElement('span');
   title.className = 'hyd-title';
-  title.textContent = _minimized ? `${_draft.name} · En vivo` : 'Asistente Hidráulico';
+  title.textContent = _minimized ? `${_draft.name} · Asistente` : 'Asistente Hidráulico';
   titleWrap.append(dot, title);
 
   const headActions = document.createElement('div');
@@ -210,7 +599,7 @@ function render() {
   const minBtn = document.createElement('button');
   minBtn.type = 'button';
   minBtn.className = 'hyd-icon-btn';
-  minBtn.title = _minimized ? 'Expandir asistente' : 'Minimizar para probar en el visor';
+  minBtn.title = _minimized ? 'Expandir asistente' : 'Minimizar para mover modelos';
   minBtn.textContent = _minimized ? '▢' : '–';
   minBtn.addEventListener('click', () => {
     _minimized = !_minimized;
@@ -227,16 +616,14 @@ function render() {
   headActions.append(minBtn, closeBtn);
   head.append(titleWrap, headActions);
   panel.appendChild(head);
-  makeDraggable(panel, head);
+  makeDraggablePanel(panel, head);
 
-  if (_minimized) {
-    return;
-  }
+  if (_minimized) return;
 
   const body = document.createElement('div');
   body.className = 'hyd-body';
 
-  // Nombre del conjunto
+  // Nombre
   const nameRow = document.createElement('div');
   nameRow.className = 'hyd-field-row';
   const nameInput = document.createElement('input');
@@ -246,168 +633,457 @@ function render() {
   nameInput.placeholder = 'Nombre del hidráulico';
   nameInput.addEventListener('input', () => {
     _draft.name = nameInput.value;
+    markDirty();
   });
   nameRow.appendChild(nameInput);
   body.appendChild(nameRow);
 
-  // Cadena A -> Intermedios (N) -> B
+  // ==================== SECCIÓN 1: CADENA (+ menú: Intermedio / R / R2) ====================
   const chainSec = document.createElement('div');
   chainSec.className = 'hyd-section';
+
   const chainHead = document.createElement('div');
   chainHead.className = 'hyd-section-head';
   const chainLbl = document.createElement('span');
   chainLbl.textContent = 'Cadena de piezas';
-  const addMidBtn = document.createElement('button');
-  addMidBtn.type = 'button';
-  addMidBtn.className = 'mini-btn';
-  addMidBtn.textContent = '+ Intermedio';
-  addMidBtn.addEventListener('click', () => {
-    _draft.intermediates.push(null);
+
+  const plusWrap = document.createElement('div');
+  plusWrap.className = 'hyd-plus-wrap';
+  const plusBtn = document.createElement('button');
+  plusBtn.type = 'button';
+  plusBtn.className = 'hyd-plus-btn';
+  plusBtn.textContent = '+';
+  plusBtn.title = 'Agregar Intermedio, R o R2';
+  plusBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    _openDropdown = _openDropdown === 'chain' ? null : 'chain';
     render();
-    syncPreview();
   });
-  chainHead.append(chainLbl, addMidBtn);
+  plusWrap.appendChild(plusBtn);
+
+  if (_openDropdown === 'chain') {
+    const dd = document.createElement('div');
+    dd.className = 'hyd-dropdown';
+
+    const addOption = (txt, color, onPick) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hyd-dropdown-item';
+      const d = document.createElement('span');
+      d.className = 'hyd-dd-dot';
+      d.style.background = color;
+      b.append(d, txt);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        _openDropdown = null;
+        onPick();
+      });
+      dd.appendChild(b);
+    };
+
+    addOption('Intermedio', '#4ade80', () => {
+      const item = createChainItem('M');
+      const bIdx = _draft.items.findIndex((it) => it.kind === 'B');
+      if (bIdx >= 0) _draft.items.splice(bIdx, 0, item);
+      else _draft.items.push(item);
+      _draft.activeItemId = item.id;
+      markDirty();
+      syncPreview();
+      render();
+    });
+
+    addOption('R (1 eje)', '#22c55e', () => {
+      const item = createChainItem('R', { bindMode: 'points', targetPoint: 'B' });
+      // Colocar R en las puntas (al final si A está al inicio)
+      _draft.items.push(item);
+      _draft.activeItemId = item.id;
+      markDirty();
+      syncPreview();
+      render();
+    });
+
+    addOption('R2 (libre)', '#10b981', () => {
+      const item = createChainItem('R2', { bindMode: 'points', targetPoint: 'B' });
+      _draft.items.push(item);
+      _draft.activeItemId = item.id;
+      markDirty();
+      syncPreview();
+      render();
+    });
+
+    plusWrap.appendChild(dd);
+  }
+
+  chainHead.append(chainLbl, plusWrap);
   chainSec.appendChild(chainHead);
 
-  const makeSlotRow = (badgeTxt, badgeCls, node, { onBind, onMoveUp, onMoveDown, onRemove } = {}) => {
-    const row = document.createElement('div');
-    row.className = 'hyd-slot-row';
+  // Lista reordenable con 6 puntos (⋮⋮)
+  const listEl = document.createElement('div');
+  listEl.className = 'hyd-chain-list';
+
+  let mCounter = 0;
+  _draft.items.forEach((item, idx) => {
+    const isJoint = item.kind === 'R' || item.kind === 'R2';
+    const isEndpoint = item.kind === 'A' || item.kind === 'B';
+    const isActive = _draft.activeItemId === item.id;
+
+    let badgeTxt = item.kind;
+    let badgeCls = 'is-r';
+    if (item.kind === 'A') badgeCls = 'is-a';
+    else if (item.kind === 'B') badgeCls = 'is-b';
+    else if (item.kind === 'M') {
+      mCounter++;
+      badgeTxt = `M${mCounter}`;
+      badgeCls = 'is-m';
+    }
+
+    const card = document.createElement('div');
+    card.className = `hyd-row-card${isActive ? ' is-active' : ''}`;
+    card.addEventListener('click', () => {
+      if (_draft.activeItemId !== item.id) {
+        _draft.activeItemId = item.id;
+        syncPreview();
+        render();
+      }
+    });
+
+    const mainRow = document.createElement('div');
+    mainRow.className = 'hyd-row-main';
+
+    // Asa de 6 puntos para arrastrar arriba/abajo
+    const drag = document.createElement('span');
+    drag.className = 'hyd-drag-handle';
+    drag.textContent = '⋮⋮';
+    drag.title = 'Arrastra arriba o abajo para cambiar el orden';
+    attachRowDragHandle(drag, card, idx, listEl);
 
     const badge = document.createElement('span');
     badge.className = `hyd-slot-badge ${badgeCls}`;
     badge.textContent = badgeTxt;
 
     const name = document.createElement('span');
-    name.className = `hyd-slot-name${node ? '' : ' is-empty'}`;
-    name.textContent = nodeLabel(node);
-    name.title = nodeLabel(node);
+    let labelTxt = summarizeNodes(item.nodes);
+    let isEmpty = item.nodes.length === 0;
+    if (isJoint && item.bindMode === 'points') {
+      const targetNode = getJointTargetNode(_draft, item);
+      labelTxt = targetNode ? `En ${item.targetPoint}: ${nodeLabel(targetNode)}` : `En punto ${item.targetPoint}`;
+      isEmpty = !targetNode;
+    }
+    name.className = `hyd-slot-name${isEmpty ? ' is-empty' : ''}`;
+    name.textContent = labelTxt;
+    name.title = labelTxt;
 
     const bindBtn = document.createElement('button');
     bindBtn.type = 'button';
     bindBtn.className = 'hyd-bind-btn';
     bindBtn.textContent = 'Vincular';
-    bindBtn.title = 'Vincular el objeto seleccionado ahora en el visor';
-    bindBtn.addEventListener('click', onBind);
+    bindBtn.title = 'Vincular los modelos seleccionados actualmente en el visor';
+    bindBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      _draft.activeItemId = item.id;
+      bindSelectedToItem(item);
+    });
 
-    row.append(badge, name, bindBtn);
+    // Menú hamburguesa (≡) para ver/desvincular objetos
+    const menuBtn = document.createElement('button');
+    menuBtn.type = 'button';
+    menuBtn.className = `hyd-menu-btn${item.menuOpen ? ' is-on' : ''}`;
+    menuBtn.textContent = '≡';
+    menuBtn.title = 'Ver y desvincular objetos';
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      item.menuOpen = !item.menuOpen;
+      render();
+    });
 
-    if (onMoveUp) {
-      const upBtn = document.createElement('button');
-      upBtn.type = 'button';
-      upBtn.className = 'hyd-mini-icon';
-      upBtn.textContent = '↑';
-      upBtn.title = 'Subir en la cadena';
-      upBtn.addEventListener('click', onMoveUp);
-      row.appendChild(upBtn);
-    }
-    if (onMoveDown) {
-      const dnBtn = document.createElement('button');
-      dnBtn.type = 'button';
-      dnBtn.className = 'hyd-mini-icon';
-      dnBtn.textContent = '↓';
-      dnBtn.title = 'Bajar en la cadena';
-      dnBtn.addEventListener('click', onMoveDown);
-      row.appendChild(dnBtn);
-    }
-    if (onRemove) {
+    mainRow.append(drag, badge, name, bindBtn, menuBtn);
+
+    // Solo M, R y R2 se pueden borrar; A y B NO se pueden borrar
+    if (!isEndpoint) {
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
       rmBtn.className = 'hyd-mini-icon is-danger';
       rmBtn.textContent = '×';
-      rmBtn.title = 'Quitar de la cadena';
-      rmBtn.addEventListener('click', onRemove);
-      row.appendChild(rmBtn);
-    }
-    return row;
-  };
-
-  // Punto A
-  chainSec.appendChild(
-    makeSlotRow('A', 'is-a', _draft.anchorA, {
-      onBind: () => {
-        const sel = sceneStore.selected;
-        if (!sel) {
-          setStatus('Selecciona en el visor la pieza para el punto A.', true);
-          return;
-        }
-        _draft.anchorA = sel;
-        captureNodeTransform(sel);
+      rmBtn.title = 'Quitar';
+      rmBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        _draft.items.splice(idx, 1);
+        if (_draft.activeItemId === item.id) _draft.activeItemId = null;
+        markDirty();
         syncPreview();
         render();
-        setStatus(`Punto A vinculado: ${nodeLabel(sel)}`);
-      },
-    })
-  );
+      });
+      mainRow.appendChild(rmBtn);
+    }
 
-  // Intermedios (0..N)
-  _draft.intermediates.forEach((mNode, idx) => {
-    chainSec.appendChild(
-      makeSlotRow(`M${idx + 1}`, 'is-m', mNode, {
-        onBind: () => {
-          const sel = sceneStore.selected;
-          if (!sel) {
-            setStatus(`Selecciona la pieza para M${idx + 1}.`, true);
-            return;
-          }
-          _draft.intermediates[idx] = sel;
-          captureNodeTransform(sel);
+    card.appendChild(mainRow);
+
+    // Editor inline para R / R2 (Puntos vs Modelo + posición con imán + rotación del círculo)
+    if (isJoint && isActive) {
+      const sub = document.createElement('div');
+      sub.className = 'hyd-row-submenu';
+
+      // Selector Puntos / Modelo
+      const seg = document.createElement('div');
+      seg.className = 'hyd-mode-seg';
+      const btnPts = document.createElement('button');
+      btnPts.type = 'button';
+      btnPts.className = `hyd-mode-btn${item.bindMode === 'points' ? ' is-on' : ''}`;
+      btnPts.textContent = 'Puntos (A/B)';
+      btnPts.addEventListener('click', (e) => {
+        e.stopPropagation();
+        item.bindMode = 'points';
+        const tn = getJointTargetNode(_draft, item);
+        if (tn) item.localOffset = applyMagnetPull(item, item.localOffset, tn);
+        markDirty();
+        syncPreview();
+        render();
+      });
+      const btnMod = document.createElement('button');
+      btnMod.type = 'button';
+      btnMod.className = `hyd-mode-btn${item.bindMode === 'model' ? ' is-on' : ''}`;
+      btnMod.textContent = 'Modelo';
+      btnMod.addEventListener('click', (e) => {
+        e.stopPropagation();
+        item.bindMode = 'model';
+        markDirty();
+        syncPreview();
+        render();
+      });
+      seg.append(btnPts, btnMod);
+      sub.appendChild(seg);
+
+      // Si está en Puntos, elegir A o B
+      if (item.bindMode === 'points') {
+        const ptRow = document.createElement('div');
+        ptRow.className = 'hyd-inline-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'hyd-mini-lbl';
+        lbl.textContent = 'Anclar en:';
+        const ptBtns = document.createElement('div');
+        ptBtns.className = 'hyd-btn-pair';
+        ['A', 'B'].forEach((k) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `hyd-snap-btn${item.targetPoint === k ? ' is-on' : ''}`;
+          b.textContent = `Punto ${k}`;
+          b.addEventListener('click', (e) => {
+            e.stopPropagation();
+            item.targetPoint = k;
+            const tn = getJointTargetNode(_draft, item);
+            if (tn) item.localOffset = applyMagnetPull(item, [0, 0, 0], tn);
+            markDirty();
+            syncPreview();
+            render();
+          });
+          ptBtns.appendChild(b);
+        });
+        ptRow.append(lbl, ptBtns);
+        sub.appendChild(ptRow);
+      }
+
+      // Mover marcador (X/Y/Z) con pequeño jalón magnético automático al centro/puntas
+      const targetNode = getJointTargetNode(_draft, item);
+      if (item.snapHit) {
+        const pill = document.createElement('span');
+        pill.className = 'hyd-magnet-pill';
+        pill.textContent =
+          item.snapHit === 'center'
+            ? 'Imán: Centro'
+            : item.snapHit === 'tipA'
+            ? 'Imán: Punta 1'
+            : 'Imán: Punta 2';
+        sub.appendChild(pill);
+      }
+
+      const xyzGrid = document.createElement('div');
+      xyzGrid.className = 'hyd-xyz-grid';
+      ['X', 'Y', 'Z'].forEach((axName, axIdx) => {
+        const r = document.createElement('div');
+        r.className = 'hyd-xyz-row';
+        const l = document.createElement('span');
+        l.className = 'hyd-xyz-lbl';
+        l.textContent = axName;
+
+        const rng = document.createElement('input');
+        rng.type = 'range';
+        rng.min = '-1.5';
+        rng.max = '1.5';
+        rng.step = '0.02';
+        rng.className = 'hyd-range';
+        rng.value = String(item.localOffset[axIdx] || 0);
+
+        const num = document.createElement('input');
+        num.type = 'number';
+        num.step = '0.05';
+        num.className = 'hyd-xyz-num';
+        num.value = String(item.localOffset[axIdx] || 0);
+
+        const onVal = (rawVal) => {
+          const v = Number(rawVal);
+          if (!Number.isFinite(v)) return;
+          const next = [...item.localOffset];
+          next[axIdx] = v;
+          item.localOffset = applyMagnetPull(item, next, targetNode);
+          rng.value = String(item.localOffset[axIdx]);
+          num.value = String(item.localOffset[axIdx]);
+          markDirty();
           syncPreview();
+        };
+        rng.addEventListener('input', (e) => {
+          e.stopPropagation();
+          onVal(rng.value);
+        });
+        rng.addEventListener('change', (e) => {
+          e.stopPropagation();
           render();
-          setStatus(`Intermedio M${idx + 1} vinculado: ${nodeLabel(sel)}`);
-        },
-        onMoveUp:
-          idx > 0
-            ? () => {
-                const tmp = _draft.intermediates[idx - 1];
-                _draft.intermediates[idx - 1] = _draft.intermediates[idx];
-                _draft.intermediates[idx] = tmp;
-                syncPreview();
-                render();
-              }
-            : null,
-        onMoveDown:
-          idx < _draft.intermediates.length - 1
-            ? () => {
-                const tmp = _draft.intermediates[idx + 1];
-                _draft.intermediates[idx + 1] = _draft.intermediates[idx];
-                _draft.intermediates[idx] = tmp;
-                syncPreview();
-                render();
-              }
-            : null,
-        onRemove: () => {
-          _draft.intermediates.splice(idx, 1);
+        });
+        num.addEventListener('change', (e) => {
+          e.stopPropagation();
+          onVal(num.value);
+          render();
+        });
+
+        r.append(l, rng, num);
+        xyzGrid.appendChild(r);
+      });
+      sub.appendChild(xyzGrid);
+
+      // Si es R, rotar la dirección del círculo 3D verde
+      if (item.kind === 'R') {
+        const axRow = document.createElement('div');
+        axRow.className = 'hyd-inline-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'hyd-mini-lbl';
+        lbl.textContent = 'Plano R:';
+        const sel = document.createElement('select');
+        sel.className = 'input-select hyd-axis-select';
+        [
+          ['z', 'Z (Izq/Der)'],
+          ['x', 'X (Arr/Aba)'],
+          ['y', 'Y (Horiz.)'],
+        ].forEach(([val, txt]) => {
+          const o = document.createElement('option');
+          o.value = val;
+          o.textContent = txt;
+          if ((item.axisPreset || 'z') === val) o.selected = true;
+          sel.appendChild(o);
+        });
+        sel.addEventListener('change', (e) => {
+          e.stopPropagation();
+          item.axisPreset = sel.value;
+          updateJointAxisFromAngles(item);
+          markDirty();
           syncPreview();
-          render();
-        },
-      })
-    );
+        });
+        axRow.append(lbl, sel);
+        sub.appendChild(axRow);
+
+        const rotRow = document.createElement('div');
+        rotRow.className = 'hyd-xyz-row';
+        const rl = document.createElement('span');
+        rl.className = 'hyd-xyz-lbl';
+        rl.textContent = '°';
+        const rr = document.createElement('input');
+        rr.type = 'range';
+        rr.min = '-90';
+        rr.max = '90';
+        rr.step = '1';
+        rr.className = 'hyd-range';
+        rr.value = String(item.rotY || 0);
+        const rn = document.createElement('input');
+        rn.type = 'number';
+        rn.min = '-90';
+        rn.max = '90';
+        rn.className = 'hyd-xyz-num';
+        rn.value = String(item.rotY || 0);
+        const setAng = (v) => {
+          item.rotY = Number(v) || 0;
+          rr.value = String(item.rotY);
+          rn.value = String(item.rotY);
+          updateJointAxisFromAngles(item);
+          markDirty();
+          syncPreview();
+        };
+        rr.addEventListener('input', (e) => {
+          e.stopPropagation();
+          setAng(rr.value);
+        });
+        rn.addEventListener('change', (e) => {
+          e.stopPropagation();
+          setAng(rn.value);
+        });
+        rotRow.append(rl, rr, rn);
+        sub.appendChild(rotRow);
+      }
+
+      card.appendChild(sub);
+    }
+
+    // Submenú hamburguesa (≡) con objetos vinculados, +, Desvincular
+    if (item.menuOpen) {
+      const menu = document.createElement('div');
+      menu.className = 'hyd-row-submenu';
+      menu.addEventListener('click', (e) => e.stopPropagation());
+
+      if (item.nodes.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'hyd-empty-hint';
+        empty.textContent = 'Ningún objeto vinculado aún.';
+        menu.appendChild(empty);
+      } else {
+        item.nodes.forEach((n, nIdx) => {
+          const row = document.createElement('div');
+          row.className = 'hyd-linked-item';
+          const nm = document.createElement('span');
+          nm.className = 'hyd-linked-name';
+          nm.textContent = nodeLabel(n);
+          const rm = document.createElement('button');
+          rm.type = 'button';
+          rm.className = 'hyd-mini-icon is-danger';
+          rm.textContent = '×';
+          rm.title = 'Desvincular este objeto';
+          rm.addEventListener('click', () => {
+            item.nodes.splice(nIdx, 1);
+            markDirty();
+            syncPreview();
+            render();
+          });
+          row.append(nm, rm);
+          menu.appendChild(row);
+        });
+      }
+
+      const acts = document.createElement('div');
+      acts.className = 'hyd-submenu-actions';
+      const addSelBtn = document.createElement('button');
+      addSelBtn.type = 'button';
+      addSelBtn.className = 'mini-btn hyd-green-btn';
+      addSelBtn.textContent = '+ Añadir sel.';
+      addSelBtn.addEventListener('click', () => appendSelectedToItem(item));
+
+      const unlinkSelBtn = document.createElement('button');
+      unlinkSelBtn.type = 'button';
+      unlinkSelBtn.className = 'mini-btn';
+      unlinkSelBtn.textContent = 'Desvincular sel.';
+      unlinkSelBtn.addEventListener('click', () => unlinkSelectedFromViewport(item));
+
+      acts.append(addSelBtn, unlinkSelBtn);
+      menu.appendChild(acts);
+      card.appendChild(menu);
+    }
+
+    listEl.appendChild(card);
   });
 
-  // Punto B
-  chainSec.appendChild(
-    makeSlotRow('B', 'is-b', _draft.anchorB, {
-      onBind: () => {
-        const sel = sceneStore.selected;
-        if (!sel) {
-          setStatus('Selecciona en el visor la pieza para el punto B.', true);
-          return;
-        }
-        _draft.anchorB = sel;
-        captureNodeTransform(sel);
-        syncPreview();
-        render();
-        setStatus(`Punto B vinculado: ${nodeLabel(sel)}`);
-      },
-    })
-  );
+  chainSec.appendChild(listEl);
 
-  // Eje frontal
+  // Eje longitudinal
   const axRow = document.createElement('div');
   axRow.className = 'hyd-inline-row';
   const axLbl = document.createElement('span');
   axLbl.className = 'hyd-mini-lbl';
-  axLbl.textContent = 'Eje de los tubos:';
+  axLbl.textContent = 'Eje de tubos:';
   const axSel = document.createElement('select');
   axSel.className = 'input-select hyd-axis-select';
   CONSTRAINT_AXES.forEach((ax) => {
@@ -419,251 +1095,133 @@ function render() {
   });
   axSel.addEventListener('change', () => {
     _draft.axis = axSel.value;
+    markDirty();
     syncPreview();
   });
   axRow.append(axLbl, axSel);
   chainSec.appendChild(axRow);
   body.appendChild(chainSec);
 
-  // Sección Articulaciones R / R2 (círculos verdes pequeños con imán)
-  const jSec = document.createElement('div');
-  jSec.className = 'hyd-section';
-  const jHead = document.createElement('div');
-  jHead.className = 'hyd-section-head';
-  const jLbl = document.createElement('span');
-  jLbl.textContent = 'Articulaciones (R / R2)';
-  const jBtns = document.createElement('div');
-  jBtns.className = 'hyd-btn-pair';
-
-  const addJoint = (type) => {
-    const targetNode = sceneStore.selected || _draft.anchorB || _draft.anchorA;
-    if (!targetNode) {
-      setStatus('Selecciona un objeto primero para poner R o R2.', true);
-      return;
-    }
-    const j = {
-      id: `j_${Date.now().toString(36)}_${_jointSeq++}`,
-      type,
-      node: targetNode,
-      localOffset: [0, 0, 0],
-      axisDir: [0, 0, 1],
-      axisPreset: 'z',
-      axisAngle: 0,
-      snapMode: 'center',
-      markerRadius: 0.22,
-      lockAxes: true,
-      restQuat: targetNode.quaternion
-        ? [targetNode.quaternion.x, targetNode.quaternion.y, targetNode.quaternion.z, targetNode.quaternion.w]
-        : [0, 0, 0, 1],
-    };
-    applySnapToJoint(j, 'center');
-    _draft.joints.push(j);
-    _draft.selectedJointId = j.id;
-    syncPreview();
-    render();
-    setStatus(`${type} agregado en ${nodeLabel(targetNode)} (imán al centro).`);
-  };
-
-  const addR = document.createElement('button');
-  addR.type = 'button';
-  addR.className = 'mini-btn hyd-green-btn';
-  addR.textContent = '+ R';
-  addR.title = 'Bisagra de 1 eje (círculo verde vertical)';
-  addR.addEventListener('click', () => addJoint('R'));
-
-  const addR2 = document.createElement('button');
-  addR2.type = 'button';
-  addR2.className = 'mini-btn hyd-green-btn';
-  addR2.textContent = '+ R2';
-  addR2.title = 'Rótula libre (cruz verde como luces)';
-  addR2.addEventListener('click', () => addJoint('R2'));
-
-  jBtns.append(addR, addR2);
-  jHead.append(jLbl, jBtns);
-  jSec.appendChild(jHead);
-
-  if (_draft.joints.length === 0) {
-    const hint = document.createElement('div');
-    hint.className = 'hyd-empty-hint';
-    hint.textContent = 'Agrega puntos verdes R (1 eje) o R2 (libre) en tus piezas con imán al centro o puntas.';
-    jSec.appendChild(hint);
-  } else {
-    _draft.joints.forEach((j) => {
-      const card = document.createElement('div');
-      card.className = `hyd-joint-card${_draft.selectedJointId === j.id ? ' is-active' : ''}`;
-      card.addEventListener('click', () => {
-        if (_draft.selectedJointId !== j.id) {
-          _draft.selectedJointId = j.id;
-          syncPreview();
-          render();
-        }
-      });
-
-      const top = document.createElement('div');
-      top.className = 'hyd-joint-top';
-
-      const typeBtn = document.createElement('button');
-      typeBtn.type = 'button';
-      typeBtn.className = 'hyd-joint-badge';
-      typeBtn.textContent = j.type;
-      typeBtn.title = 'Pulsa para alternar entre R (1 eje) y R2 (libre)';
-      typeBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        j.type = j.type === 'R' ? 'R2' : 'R';
-        syncPreview();
-        render();
-      });
-
-      const jName = document.createElement('span');
-      jName.className = 'hyd-slot-name';
-      jName.textContent = nodeLabel(j.node);
-
-      const snapBtns = document.createElement('div');
-      snapBtns.className = 'hyd-snap-group';
-      [
-        ['center', 'C', 'Imán al centro'],
-        ['tipA', 'P1', 'Imán a punta 1'],
-        ['tipB', 'P2', 'Imán a punta 2'],
-      ].forEach(([mode, lbl, titleTxt]) => {
-        const sb = document.createElement('button');
-        sb.type = 'button';
-        sb.className = `hyd-snap-btn${j.snapMode === mode ? ' is-on' : ''}`;
-        sb.textContent = lbl;
-        sb.title = titleTxt;
-        sb.addEventListener('click', (e) => {
-          e.stopPropagation();
-          applySnapToJoint(j, mode);
-          syncPreview();
-          render();
-        });
-        snapBtns.appendChild(sb);
-      });
-
-      const rm = document.createElement('button');
-      rm.type = 'button';
-      rm.className = 'hyd-mini-icon is-danger';
-      rm.textContent = '×';
-      rm.addEventListener('click', (e) => {
-        e.stopPropagation();
-        _draft.joints = _draft.joints.filter((item) => item.id !== j.id);
-        if (_draft.selectedJointId === j.id) _draft.selectedJointId = null;
-        syncPreview();
-        render();
-      });
-
-      top.append(typeBtn, jName, snapBtns, rm);
-      card.appendChild(top);
-
-      // Si está seleccionada esta articulación, mostrar ajuste fino de giro del círculo (para R)
-      if (_draft.selectedJointId === j.id && j.type === 'R') {
-        const rotRow = document.createElement('div');
-        rotRow.className = 'hyd-joint-sub';
-        const presetSel = document.createElement('select');
-        presetSel.className = 'input-select hyd-axis-select';
-        [
-          ['z', 'Plano Z'],
-          ['x', 'Plano X'],
-          ['y', 'Plano Y'],
-        ].forEach(([val, txt]) => {
-          const o = document.createElement('option');
-          o.value = val;
-          o.textContent = txt;
-          if ((j.axisPreset || 'z') === val) o.selected = true;
-          presetSel.appendChild(o);
-        });
-        presetSel.addEventListener('change', (e) => {
-          e.stopPropagation();
-          j.axisPreset = presetSel.value;
-          j.axisDir = rotateAxisPreset(j.axisPreset, j.axisAngle || 0);
-          syncPreview();
-        });
-
-        const angRange = document.createElement('input');
-        angRange.type = 'range';
-        angRange.min = '-90';
-        angRange.max = '90';
-        angRange.step = '1';
-        angRange.value = String(j.axisAngle || 0);
-        angRange.className = 'hyd-range';
-        angRange.title = 'Girar dirección del círculo R';
-        angRange.addEventListener('input', (e) => {
-          e.stopPropagation();
-          j.axisAngle = Number(angRange.value) || 0;
-          j.axisDir = rotateAxisPreset(j.axisPreset || 'z', j.axisAngle);
-          syncPreview();
-        });
-
-        rotRow.append(presetSel, angRange);
-        card.appendChild(rotRow);
-      }
-
-      jSec.appendChild(card);
-    });
-  }
-  body.appendChild(jSec);
-
-  // Sección Topes automáticos (no se salen los tubos + hacer fuerza)
+  // ==================== SECCIÓN 2: LÍMITES (+ menú: Mínimo / Máximo) ====================
   const limSec = document.createElement('div');
   limSec.className = 'hyd-section';
+
   const limHead = document.createElement('div');
   limHead.className = 'hyd-section-head';
   const limLbl = document.createElement('span');
-  limLbl.textContent = 'Topes de recorrido';
-  const autoBtn = document.createElement('button');
-  autoBtn.type = 'button';
-  autoBtn.className = 'mini-btn';
-  autoBtn.textContent = 'Auto Mín / Máx';
-  autoBtn.title = 'Calcular automáticamente el recorrido seguro para que no se salgan los tubos';
-  autoBtn.addEventListener('click', () => {
-    const res = estimateAutoStrokeLimits(_draft.intermediates, _draft.anchorA, _draft.anchorB);
-    _draft.useMinDist = true;
-    _draft.useMaxDist = true;
-    _draft.minDist = res.minDist;
-    _draft.maxDist = res.maxDist;
-    syncPreview();
+  limLbl.textContent = 'Límites de recorrido';
+
+  const limPlusWrap = document.createElement('div');
+  limPlusWrap.className = 'hyd-plus-wrap';
+  const limPlusBtn = document.createElement('button');
+  limPlusBtn.type = 'button';
+  limPlusBtn.className = 'hyd-plus-btn';
+  limPlusBtn.textContent = '+';
+  limPlusBtn.title = 'Agregar límite Mínimo o Máximo';
+  limPlusBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    _openDropdown = _openDropdown === 'limit' ? null : 'limit';
     render();
-    setStatus(`Topes calculados: Mín ${res.minDist} m · Máx ${res.maxDist} m.`);
   });
-  limHead.append(limLbl, autoBtn);
+  limPlusWrap.appendChild(limPlusBtn);
+
+  if (_openDropdown === 'limit') {
+    const dd = document.createElement('div');
+    dd.className = 'hyd-dropdown';
+    [
+      ['min', 'Mínimo', '#fbbf24'],
+      ['max', 'Máximo', '#c084fc'],
+    ].forEach(([kind, txt, col]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hyd-dropdown-item';
+      const d = document.createElement('span');
+      d.className = 'hyd-dd-dot';
+      d.style.background = col;
+      b.append(d, txt);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        _openDropdown = null;
+        // Reemplazar si ya existía ese tipo
+        _draft.limits = _draft.limits.filter((l) => l.kind !== kind);
+        _draft.limits.push({ id: `lim_${kind}_${_itemSeq++}`, kind, value: null });
+        markDirty();
+        render();
+      });
+      dd.appendChild(b);
+    });
+    limPlusWrap.appendChild(dd);
+  }
+
+  limHead.append(limLbl, limPlusWrap);
   limSec.appendChild(limHead);
 
-  const limGrid = document.createElement('div');
-  limGrid.className = 'constraint-limits-row';
-  const makeLim = (flagKey, valKey, txt) => {
-    const lbl = document.createElement('label');
-    lbl.className = 'constraint-lim-item';
-    const chk = document.createElement('input');
-    chk.type = 'checkbox';
-    chk.checked = Boolean(_draft[flagKey]);
-    const span = document.createElement('span');
-    span.textContent = txt;
-    const num = document.createElement('input');
-    num.type = 'number';
-    num.step = '0.05';
-    num.min = '0';
-    num.className = 'constraint-lim-num';
-    num.value = String(_draft[valKey] ?? 0.4);
-    num.disabled = !chk.checked;
-    chk.addEventListener('change', () => {
-      _draft[flagKey] = chk.checked;
-      num.disabled = !chk.checked;
-      syncPreview();
-    });
-    num.addEventListener('input', () => {
-      const v = Number(num.value);
-      if (Number.isFinite(v) && v >= 0) {
-        _draft[valKey] = v;
-        syncPreview();
+  if (_draft.limits.length === 0) {
+    const hint = document.createElement('div');
+    hint.className = 'hyd-empty-hint';
+    hint.textContent = 'Pulsa "+" para agregar Mínimo o Máximo, mueve tu modelo y da clic en Vincular.';
+    limSec.appendChild(hint);
+  } else {
+    _draft.limits.forEach((lim) => {
+      const row = document.createElement('div');
+      row.className = 'hyd-row-main';
+
+      const bdg = document.createElement('span');
+      bdg.className = `hyd-slot-badge ${lim.kind === 'min' ? 'is-lim-min' : 'is-lim-max'}`;
+      bdg.textContent = lim.kind === 'min' ? 'Mín' : 'Máx';
+
+      const valEl = document.createElement('span');
+      valEl.className = `hyd-slot-name${Number.isFinite(lim.value) ? '' : ' is-empty'}`;
+      if (Number.isFinite(lim.value)) {
+        const num = document.createElement('input');
+        num.type = 'number';
+        num.step = '0.05';
+        num.min = '0';
+        num.className = 'hyd-lim-num-inline';
+        num.value = String(Number(lim.value).toFixed(2));
+        num.addEventListener('change', () => {
+          const parsed = Number(num.value);
+          if (Number.isFinite(parsed) && parsed >= 0) {
+            lim.value = parsed;
+            markDirty();
+          }
+        });
+        valEl.appendChild(num);
+      } else {
+        valEl.textContent = 'Mueve y vincula';
       }
+
+      const capBtn = document.createElement('button');
+      capBtn.type = 'button';
+      capBtn.className = 'hyd-bind-btn';
+      capBtn.textContent = 'Vincular';
+      capBtn.title = 'Guardar la distancia actual como este límite';
+      capBtn.addEventListener('click', () => {
+        const cur = computeCurrentDist(_draft);
+        if (cur === null) {
+          setStatus('Primero vincula el Punto A y el Punto B para capturar el límite.', true);
+          return;
+        }
+        lim.value = Number(cur.toFixed(2));
+        markDirty();
+        render();
+        setStatus(`Límite ${lim.kind === 'min' ? 'mínimo' : 'máximo'} guardado en ${lim.value} m.`);
+      });
+
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'hyd-mini-icon is-danger';
+      rmBtn.textContent = '×';
+      rmBtn.addEventListener('click', () => {
+        _draft.limits = _draft.limits.filter((item) => item.id !== lim.id);
+        markDirty();
+        render();
+      });
+
+      row.append(bdg, valEl, capBtn, rmBtn);
+      limSec.appendChild(row);
     });
-    lbl.append(chk, span, num);
-    return lbl;
-  };
-  limGrid.append(
-    makeLim('useMinDist', 'minDist', 'Mín'),
-    makeLim('useMaxDist', 'maxDist', 'Máx')
-  );
-  limSec.appendChild(limGrid);
+  }
 
   const distRow = document.createElement('div');
   distRow.className = 'hyd-dist-row';
@@ -676,32 +1234,22 @@ function render() {
   distRow.append(dLabel, dVal);
   limSec.appendChild(distRow);
 
-  const enforceLbl = document.createElement('label');
-  enforceLbl.className = 'check-row';
-  const enforceChk = document.createElement('input');
-  enforceChk.type = 'checkbox';
-  enforceChk.checked = _draft.enforceStroke !== false;
-  enforceChk.addEventListener('change', () => {
-    _draft.enforceStroke = enforceChk.checked;
-    syncPreview();
-  });
-  enforceLbl.append(enforceChk, ' Frenar objeto/brazo en los topes (real)');
-  limSec.appendChild(enforceLbl);
-
-  const liveLbl = document.createElement('label');
-  liveLbl.className = 'check-row';
-  const liveChk = document.createElement('input');
-  liveChk.type = 'checkbox';
-  liveChk.checked = Boolean(_draft.livePreview);
-  liveChk.addEventListener('change', () => {
-    _draft.livePreview = liveChk.checked;
-    syncPreview();
-  });
-  liveLbl.append(liveChk, ' Probar en vivo antes de guardar');
-  limSec.appendChild(liveLbl);
-
   body.appendChild(limSec);
   panel.appendChild(body);
+
+  // Aviso de cambios sin guardar
+  const dirtyBar = document.createElement('div');
+  dirtyBar.className = 'hyd-dirty-bar';
+  dirtyBar.hidden = !_draft.isDirty;
+  const dirtyTxt = document.createElement('span');
+  dirtyTxt.textContent = 'Tienes cambios sin guardar';
+  const dirtySave = document.createElement('button');
+  dirtySave.type = 'button';
+  dirtySave.className = 'mini-btn hyd-green-btn';
+  dirtySave.textContent = 'Guardar';
+  dirtySave.addEventListener('click', () => closeHydraulicWizard({ save: true }));
+  dirtyBar.append(dirtyTxt, dirtySave);
+  panel.appendChild(dirtyBar);
 
   // Pie: Cancelar / Guardar restricción
   const foot = document.createElement('div');
@@ -722,67 +1270,79 @@ function render() {
   panel.appendChild(foot);
 
   if (!_distTimer) {
-    _distTimer = setInterval(updateLiveDistReadout, 180);
+    _distTimer = setInterval(updateLiveDistReadouts, 180);
   }
 }
 
 export function openHydraulicWizard({ assembly = null, onChanged = null } = {}) {
   _onChanged = onChanged || _onChanged;
   _minimized = false;
+  _openDropdown = null;
   _savedSnapshot.clear();
-  _originalRigBackup = assembly
-    ? {
-        rigId: assembly.rigId,
-        name: assembly.name,
-        anchorA: assembly.anchorA,
-        intermediates: assembly.intermediates.map((m) => m.node).filter(Boolean),
-        anchorB: assembly.anchorB,
-        joints: assembly.joints.map((j) => ({ ...j })),
-        useMinDist: Boolean(assembly.useMinDist),
-        minDist: assembly.minDist,
-        useMaxDist: Boolean(assembly.useMaxDist),
-        maxDist: assembly.maxDist,
-        enforceStroke: assembly.enforceStroke !== false,
-        axis: assembly.axis || '+y',
-      }
-    : null;
 
   if (assembly) {
+    _originalRigBackup = {
+      rigId: assembly.rigId,
+      name: assembly.name,
+      anchorA: assembly.anchorA,
+      intermediates: assembly.intermediates.map((m) => m.node).filter(Boolean),
+      anchorB: assembly.anchorB,
+      joints: assembly.joints.map((j) => ({ ...j })),
+      useMinDist: Boolean(assembly.useMinDist),
+      minDist: assembly.minDist,
+      useMaxDist: Boolean(assembly.useMaxDist),
+      maxDist: assembly.maxDist,
+      enforceStroke: assembly.enforceStroke !== false,
+      axis: assembly.axis || '+y',
+    };
+
+    const items = [
+      createChainItem('A', { nodes: assembly.anchorA ? [assembly.anchorA] : [] }),
+      ...assembly.intermediates.map((m) => createChainItem('M', { nodes: m?.node ? [m.node] : [] })),
+      createChainItem('B', { nodes: assembly.anchorB ? [assembly.anchorB] : [] }),
+      ...assembly.joints.map((j) => {
+        const isA = j.node === assembly.anchorA;
+        const isB = j.node === assembly.anchorB;
+        return createChainItem(j.type === 'R2' ? 'R2' : 'R', {
+          id: j.id,
+          nodes: j.node ? [j.node] : [],
+          bindMode: isA || isB ? 'points' : 'model',
+          targetPoint: isA ? 'A' : 'B',
+          localOffset: j.localOffset,
+          axisDir: j.axisDir,
+          snapMode: j.snapMode,
+          markerRadius: j.markerRadius,
+        });
+      }),
+    ];
+    const limits = [];
+    if (assembly.useMinDist) limits.push({ id: `lim_min_${_itemSeq++}`, kind: 'min', value: assembly.minDist });
+    if (assembly.useMaxDist) limits.push({ id: `lim_max_${_itemSeq++}`, kind: 'max', value: assembly.maxDist });
+
     _draft = {
-      ..._originalRigBackup,
-      intermediates: [..._originalRigBackup.intermediates],
-      joints: _originalRigBackup.joints.map((j) => ({ ...j })),
-      livePreview: true,
-      selectedJointId: _originalRigBackup.joints[0]?.id || null,
+      rigId: assembly.rigId,
+      name: assembly.name,
+      items,
+      limits,
+      enforceStroke: assembly.enforceStroke !== false,
+      axis: assembly.axis || '+y',
+      activeItemId: items[0]?.id || null,
+      isDirty: false,
     };
   } else {
-    const selList = Array.isArray(sceneStore.selectedList) ? sceneStore.selectedList.filter(Boolean) : [];
-    let anchorA = null;
-    let anchorB = null;
-    let intermediates = [];
-    if (selList.length >= 2) {
-      anchorA = selList[0];
-      anchorB = selList[selList.length - 1];
-      intermediates = selList.slice(1, -1);
-    } else if (sceneStore.selected) {
-      anchorA = sceneStore.selected;
-    }
-    const auto = estimateAutoStrokeLimits(intermediates, anchorA, anchorB);
+    _originalRigBackup = null;
+    // Sin auto-vincular nada: A y B empiezan vacíos hasta que el usuario seleccione y pulse Vincular
+    const itemA = createChainItem('A');
+    const itemB = createChainItem('B');
     _draft = {
       rigId: `hyd_${Date.now().toString(36)}_${_rigSeq++}`,
       name: `Hidráulico ${_rigSeq - 1}`,
-      anchorA,
-      intermediates,
-      anchorB,
-      joints: [],
-      useMinDist: true,
-      minDist: auto.minDist,
-      useMaxDist: true,
-      maxDist: auto.maxDist,
+      items: [itemA, itemB],
+      limits: [],
       enforceStroke: true,
       axis: '+y',
-      livePreview: true,
-      selectedJointId: null,
+      activeItemId: itemA.id,
+      isDirty: false,
     };
   }
 
@@ -796,16 +1356,25 @@ export function closeHydraulicWizard({ save = false } = {}) {
   const activeRigId = _draft.rigId;
 
   if (save) {
-    if (!_draft.anchorA || !_draft.anchorB) {
-      setStatus('Vincula al menos el Punto A y el Punto B antes de guardar.', true);
+    const built = buildAssemblyDraftFromWizard(_draft);
+    if (!built.anchorA || !built.anchorB || built.anchorA === built.anchorB) {
+      setStatus('Vincula dos objetos distintos para el Punto A y el Punto B antes de guardar.', true);
       return;
     }
-    applyHydraulicAssembly(_draft, viewport.scene, { isPreview: false });
-    setStatus(`Restricción "${_draft.name}" guardada.`);
+
+    // Si hay múltiples objetos vinculados al mismo slot, anidarlos como hijos del principal (sin romper carpetas existentes)
+    for (const grp of built.multiGroups) {
+      for (const extra of grp.extras) {
+        reparentPreserveWorld(extra, grp.primary);
+      }
+    }
+
+    applyHydraulicAssembly(built, viewport.scene, { isPreview: false, preservePositions: true });
+    setStatus(`Restricción "${_draft.name}" guardada en su lugar.`);
   } else {
     removeHydraulicAssembly(viewport.scene, activeRigId);
     if (_originalRigBackup) {
-      applyHydraulicAssembly(_originalRigBackup, viewport.scene, { isPreview: false });
+      applyHydraulicAssembly(_originalRigBackup, viewport.scene, { isPreview: false, preservePositions: true });
     }
     restoreSnapshots();
     if (viewport.scene) evaluateSceneConstraints(viewport.scene);
@@ -814,6 +1383,7 @@ export function closeHydraulicWizard({ save = false } = {}) {
 
   _draft = null;
   _originalRigBackup = null;
+  _openDropdown = null;
   _savedSnapshot.clear();
   setConstraintPreviewDraft(null);
   if (_distTimer) {

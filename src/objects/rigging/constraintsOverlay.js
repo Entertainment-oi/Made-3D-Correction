@@ -100,30 +100,50 @@ function _getWorldDirFromLocal(node, localDir) {
 }
 
 function _drawSmallGreenJoint(ctx, vMat, pMat, W, H, centerW, axisW, type, radius, label, isHighlighted) {
-  const r = Math.min(Math.max(Number(radius) || 0.22, 0.12), 0.36);
+  const r = Math.min(Math.max(Number(radius) || 0.22, 0.14), 0.36);
   const mainCol = isHighlighted ? '#86efac' : '#22c55e';
-  const dimCol = isHighlighted ? 'rgba(134, 239, 172, 0.72)' : 'rgba(34, 197, 94, 0.68)';
+  const dimCol = isHighlighted ? 'rgba(134, 239, 172, 0.8)' : 'rgba(34, 197, 94, 0.65)';
 
   const center2d = _projectWorld(centerW.x, centerW.y, centerW.z, vMat, pMat, W, H);
   if (!center2d) return;
 
   ctx.save();
   if (type === 'R2' || type === 'ball') {
-    // R2: dos círculos ortogonales pequeños en forma de cruz (como luces puntuales)
+    // R2: líneas de canvas en cruz 3D (como los gizmos de luces) — sin mallas 3D en la escena
     const { u, v, n } = _orthonormalBasis(axisW);
     ctx.strokeStyle = mainCol;
-    ctx.lineWidth = isHighlighted ? 1.9 : 1.5;
+    ctx.lineWidth = isHighlighted ? 1.9 : 1.45;
     _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, v, r, vMat, pMat, W, H);
     ctx.strokeStyle = dimCol;
-    ctx.lineWidth = isHighlighted ? 1.6 : 1.25;
+    ctx.lineWidth = isHighlighted ? 1.55 : 1.2;
     _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, v, n, r, vMat, pMat, W, H);
-    _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, n, r * 0.92, vMat, pMat, W, H);
+    _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, n, r * 0.94, vMat, pMat, W, H);
   } else {
-    // R: círculo vertical verde pequeño mostrando el plano de giro + punto indicador en el borde
+    // R: círculo verde 3D proyectado en canvas mostrando exactamente hacia dónde gira + punto indicador
     const { u, v } = _orthonormalBasis(axisW);
-    ctx.strokeStyle = mainCol;
-    ctx.lineWidth = isHighlighted ? 2.0 : 1.65;
+    ctx.strokeStyle = 'rgba(10, 14, 18, 0.55)';
+    ctx.lineWidth = isHighlighted ? 3.2 : 2.6;
     _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, v, r, vMat, pMat, W, H);
+
+    ctx.strokeStyle = mainCol;
+    ctx.lineWidth = isHighlighted ? 2.0 : 1.6;
+    _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, v, r, vMat, pMat, W, H);
+
+    // Eje perpendicular corto para ver claramente la orientación de R
+    const axTip = new Vec3(centerW.x + axisW.x * r * 0.72, centerW.y + axisW.y * r * 0.72, centerW.z + axisW.z * r * 0.72);
+    const axOpp = new Vec3(centerW.x - axisW.x * r * 0.72, centerW.y - axisW.y * r * 0.72, centerW.z - axisW.z * r * 0.72);
+    const p1 = _projectWorld(axOpp.x, axOpp.y, axOpp.z, vMat, pMat, W, H);
+    const p2 = _projectWorld(axTip.x, axTip.y, axTip.z, vMat, pMat, W, H);
+    if (p1 && p2) {
+      ctx.strokeStyle = dimCol;
+      ctx.lineWidth = 1.15;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Punto indicador en el borde del círculo (hacia donde oscila)
     const dotW = new Vec3(
@@ -134,8 +154,8 @@ function _drawSmallGreenJoint(ctx, vMat, pMat, W, H, centerW, axisW, type, radiu
     const dot2d = _projectWorld(dotW.x, dotW.y, dotW.z, vMat, pMat, W, H);
     if (dot2d) {
       ctx.fillStyle = '#bbf7d0';
-      ctx.strokeStyle = '#15803d';
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
       ctx.arc(dot2d.x, dot2d.y, isHighlighted ? 4.0 : 3.2, 0, Math.PI * 2);
       ctx.fill();
@@ -143,7 +163,7 @@ function _drawSmallGreenJoint(ctx, vMat, pMat, W, H, centerW, axisW, type, radiu
     }
   }
 
-  // Centro pequeño
+  // Punto central pequeño
   ctx.fillStyle = mainCol;
   ctx.beginPath();
   ctx.arc(center2d.x, center2d.y, isHighlighted ? 3.2 : 2.5, 0, Math.PI * 2);

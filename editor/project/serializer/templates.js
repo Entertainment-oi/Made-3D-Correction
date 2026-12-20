@@ -397,133 +397,67 @@ export function createBlankProjectSceneData(template = 'empty') {
     };
 
     // =========================================================================
-    // Estación 1 — Brazo Grúa Articulado (Anidado: Torre Y -> Brazo R -> Antebrazo R -> Garra R2)
+    // Estación 1 — Brazo Grúa Simple (Gira la viga amarilla en su bisagra R)
     // =========================================================================
+    const shiftGeoX = (geo, dx) => {
+      const pos = geo?.attributes?.position;
+      if (!pos?.array) return geo;
+      for (let i = 0; i < pos.array.length; i += 3) pos.array[i] += dx;
+      pos.needsUpdate = true;
+      geo.computeBoundingBox?.();
+      geo.computeBoundingSphere?.();
+      return geo;
+    };
+
     const craneGroup = new Object3D();
-    craneGroup.name = '1. Brazo Grúa Articulado (Anidado)';
+    craneGroup.name = '1. Brazo Grúa (Rota la viga amarilla)';
     craneGroup.isFolder = true;
     craneGroup.selectChildrenAsGroup = false;
     craneGroup.position.set(-3.2, 0, 1.0);
 
-    const craneBase = new Mesh(new BoxGeometry(1.05, 0.36, 1.05), makeMat(0x334155, 0.5, 0.48));
+    const craneBase = new Mesh(new BoxGeometry(1.15, 0.36, 0.85), makeMat(0x334155, 0.5, 0.48));
     craneBase.name = 'Base Grúa';
     craneBase.position.set(0, 0.18, 0);
     craneBase.castShadow = true;
     craneBase.receiveShadow = true;
 
-    const towerPivot = new Object3D();
-    towerPivot.name = 'Torre Giratoria (Y)';
-    towerPivot.position.set(0, 0.36, 0);
+    const craneA = makeAnchor('Anclaje A (Base Grúa)', 0xf97316, 0.088);
+    craneA.position.set(0.48, 0.02, 0);
+    craneBase.add(craneA);
 
-    const towerCol = new Mesh(new BoxGeometry(0.36, 0.72, 0.36), makeMat(0x475569, 0.58, 0.4));
-    towerCol.name = 'Columna Torre';
-    towerCol.position.set(-0.2, 0.36, 0);
-    towerCol.castShadow = true;
-    towerCol.receiveShadow = true;
-    towerPivot.add(towerCol);
+    // La viga amarilla ES el pivote (sin Object3D invisible): su pivote queda en el extremo izquierdo
+    const craneArm = new Mesh(shiftGeoX(new BoxGeometry(2.3, 0.22, 0.26), 1.15), makeMat(0xf59e0b, 0.35, 0.4));
+    craneArm.name = 'Viga Brazo (Rota aquí en R)';
+    craneArm.position.set(-0.32, 0.48, 0);
+    craneArm.rotation.z = 0.58;
+    craneArm.castShadow = true;
+    craneArm.receiveShadow = true;
 
-    const craneA = makeAnchor('Anclaje A (Grúa Inf)', 0xf97316, 0.088);
-    craneA.position.set(0.36, 0.08, 0);
-    towerPivot.add(craneA);
+    const craneB = makeAnchor('Anclaje B (Brazo Grúa)', 0x38bdf8, 0.088);
+    craneB.position.set(1.38, -0.05, 0);
+    craneArm.add(craneB);
 
-    const armPivot = new Object3D();
-    armPivot.name = 'Brazo 1 (R en Z)';
-    armPivot.position.set(-0.2, 0.68, 0);
-    armPivot.rotation.z = 0.62;
+    const craneLowBarrel = makeTube('Cilindro Grúa', 0.095, 0.74, 0x64748b, false, 0.74, 0.32);
+    const craneLowRod = makeTube('Vástago Grúa', 0.054, 0.74, 0xe2e8f0, false, 0.92, 0.16);
 
-    const armBeam = new Mesh(new BoxGeometry(2.1, 0.2, 0.24), makeMat(0xf59e0b, 0.35, 0.4));
-    armBeam.name = 'Viga Brazo 1';
-    armBeam.position.set(1.0, 0, 0);
-    armBeam.castShadow = true;
-    armBeam.receiveShadow = true;
-    armPivot.add(armBeam);
-
-    const craneB = makeAnchor('Anclaje B (Grúa Inf)', 0x38bdf8, 0.088);
-    craneB.position.set(1.18, -0.08, 0);
-    armPivot.add(craneB);
-
-    const forearmA = makeAnchor('Anclaje A (Antebrazo)', 0xf97316, 0.075);
-    forearmA.position.set(1.15, 0.14, 0);
-    armPivot.add(forearmA);
-
-    const forearmPivot = new Object3D();
-    forearmPivot.name = 'Antebrazo (R en Z)';
-    forearmPivot.position.set(1.98, 0, 0);
-    forearmPivot.rotation.z = -1.18;
-
-    const forearmBeam = new Mesh(new BoxGeometry(1.45, 0.16, 0.2), makeMat(0xfbbf24, 0.38, 0.38));
-    forearmBeam.name = 'Viga Antebrazo';
-    forearmBeam.position.set(0.7, 0, 0);
-    forearmBeam.castShadow = true;
-    forearmBeam.receiveShadow = true;
-    forearmPivot.add(forearmBeam);
-
-    const forearmB = makeAnchor('Anclaje B (Antebrazo)', 0x38bdf8, 0.075);
-    forearmB.position.set(0.58, 0.11, 0);
-    forearmPivot.add(forearmB);
-
-    const clawNode = new Mesh(new BoxGeometry(0.24, 0.24, 0.24), makeMat(0x10b981, 0.55, 0.32));
-    clawNode.name = 'Garra (R2)';
-    clawNode.position.set(1.44, 0, 0);
-    clawNode.castShadow = true;
-    forearmPivot.add(clawNode);
-
-    armPivot.add(forearmPivot);
-    towerPivot.add(armPivot);
-
-    const craneLowBarrel = makeTube('Cilindro Grúa Inf', 0.092, 0.85, 0x64748b, false, 0.74, 0.32);
-    const craneLowRod = makeTube('Vástago Grúa Inf', 0.052, 0.85, 0xe2e8f0, false, 0.92, 0.16);
-    const craneHighBarrel = makeTube('Cilindro Antebrazo', 0.072, 0.78, 0x64748b, false, 0.74, 0.32);
-    const craneHighRod = makeTube('Vástago Antebrazo', 0.042, 0.78, 0xe2e8f0, false, 0.92, 0.16);
-
-    towerPivot.add(craneLowBarrel);
-    towerPivot.add(craneLowRod);
-    towerPivot.add(craneHighBarrel);
-    towerPivot.add(craneHighRod);
-
-    craneGroup.add(craneBase);
-    craneGroup.add(towerPivot);
+    craneGroup.add(craneBase, craneArm, craneLowBarrel, craneLowRod);
     scene.add(craneGroup);
     userObjects.push(craneGroup);
 
     applyHydraulicAssembly(
       {
         rigId: 'tpl_hyd_crane_low',
-        name: 'Grúa · Pistón Inferior',
+        name: 'Brazo Grúa',
         anchorA: craneA,
         intermediates: [craneLowBarrel, craneLowRod],
         anchorB: craneB,
         joints: [
-          { id: 'tpl_j_crane_tower_y', type: 'R', node: towerPivot, localOffset: [0, 0, 0], axisDir: [0, 1, 0], snapMode: 'center', markerRadius: 0.34, lockAxes: true },
-          { id: 'tpl_j_crane_arm_r', type: 'R', node: armPivot, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.25, lockAxes: true },
+          { id: 'tpl_j_crane_arm_r', type: 'R', node: craneArm, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.24, lockAxes: true },
         ],
         useMinDist: true,
-        minDist: 0.92,
+        minDist: 0.78,
         useMaxDist: true,
-        maxDist: 1.62,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_crane_high',
-        name: 'Grúa · Pistón Antebrazo',
-        anchorA: forearmA,
-        intermediates: [craneHighBarrel, craneHighRod],
-        anchorB: forearmB,
-        joints: [
-          { id: 'tpl_j_crane_fa_r2', type: 'R2', node: forearmA, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.16, lockAxes: true },
-          { id: 'tpl_j_crane_forearm_r', type: 'R', node: forearmPivot, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-          { id: 'tpl_j_crane_claw_r2', type: 'R2', node: clawNode, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.18, lockAxes: true },
-        ],
-        useMinDist: true,
-        minDist: 0.88,
-        useMaxDist: true,
-        maxDist: 1.62,
+        maxDist: 1.44,
         enforceStroke: true,
         axis: '+y',
       },

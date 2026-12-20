@@ -2226,4 +2226,315 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
   background: rgba(255, 255, 255, 0.03);
 }
 
+/* --- Nuevo Asistente Hidráulico (menú +, arrastrar 6 puntos, hamburguesa, límites +/-) --- */
+.hyd-plus-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hyd-plus-btn {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+  background: rgba(34, 197, 94, 0.16);
+  color: #bbf7d0;
+  cursor: pointer;
+}
+
+.hyd-plus-btn:hover {
+  background: rgba(34, 197, 94, 0.28);
+}
+
+.hyd-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 126px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--panel, #141820) 97%, #000);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+
+.hyd-dropdown-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: left;
+  padding: 5px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hyd-dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.hyd-dropdown-item .hyd-dd-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  flex: 0 0 auto;
+}
+
+.hyd-chain-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hyd-row-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 5px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  transition: border-color 120ms ease, background 120ms ease, opacity 120ms ease;
+}
+
+.hyd-row-card.is-active {
+  border-color: var(--accent-border, rgba(56, 189, 248, 0.6));
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.hyd-row-card.is-dragging {
+  opacity: 0.62;
+  border-style: dashed;
+}
+
+.hyd-row-card.is-drop-above {
+  box-shadow: 0 -2px 0 #4ade80;
+}
+
+.hyd-row-card.is-drop-below {
+  box-shadow: 0 2px 0 #4ade80;
+}
+
+.hyd-row-main {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hyd-drag-handle {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  letter-spacing: -1px;
+  color: color-mix(in srgb, var(--text) 48%, transparent);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  border-radius: 4px;
+}
+
+.hyd-drag-handle:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.hyd-drag-handle:active {
+  cursor: grabbing;
+}
+
+.hyd-slot-badge.is-r {
+  background: rgba(34, 197, 94, 0.25);
+  color: #bbf7d0;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+}
+
+.hyd-slot-badge.is-lim-min {
+  background: rgba(251, 191, 36, 0.22);
+  color: #fde68a;
+}
+
+.hyd-slot-badge.is-lim-max {
+  background: rgba(168, 85, 247, 0.24);
+  color: #e9d5ff;
+}
+
+.hyd-menu-btn {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.hyd-menu-btn.is-on {
+  border-color: var(--accent-border, rgba(56, 189, 248, 0.55));
+  background: var(--accent-soft, rgba(56, 189, 248, 0.16));
+}
+
+.hyd-row-submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.hyd-linked-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font-size: 10px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.hyd-linked-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hyd-submenu-actions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.hyd-mode-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  background: rgba(0, 0, 0, 0.22);
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.hyd-mode-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 3px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.hyd-mode-btn.is-on {
+  background: rgba(34, 197, 94, 0.24);
+  color: #bbf7d0;
+}
+
+.hyd-xyz-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.hyd-xyz-row {
+  display: grid;
+  grid-template-columns: 18px 1fr 44px;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+}
+
+.hyd-xyz-lbl {
+  font-weight: 700;
+  text-align: center;
+  color: #86efac;
+}
+
+.hyd-xyz-num {
+  width: 100%;
+  height: 20px;
+  font-size: 9.5px;
+  padding: 0 3px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  font-family: var(--mono);
+}
+
+.hyd-magnet-pill {
+  align-self: flex-start;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(34, 197, 94, 0.22);
+  color: #bbf7d0;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+}
+
+.hyd-lim-num-inline {
+  width: 54px;
+  height: 21px;
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  font-family: var(--mono);
+}
+
+.hyd-dirty-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 10px;
+  border-top: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.12);
+  font-size: 10px;
+  color: #fde68a;
+}
+
+.hyd-dirty-bar[hidden] {
+  display: none !important;
+}
+
 

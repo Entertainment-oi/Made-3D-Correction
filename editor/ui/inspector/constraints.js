@@ -240,40 +240,45 @@ export function createCranePistonDemoPreset() {
   const makeMat = (color, metalness = 0.58, roughness = 0.36) =>
     new StandardMaterial({ color, metalness, roughness });
 
+  const shiftGeoX = (geo, dx) => {
+    const pos = geo?.attributes?.position;
+    if (!pos?.array) return geo;
+    for (let i = 0; i < pos.array.length; i += 3) pos.array[i] += dx;
+    pos.needsUpdate = true;
+    geo.computeBoundingBox?.();
+    geo.computeBoundingSphere?.();
+    return geo;
+  };
+
   // Base fija
-  const base = new Mesh(new BoxGeometry(0.9, 0.35, 0.9), makeMat(0x334155, 0.5, 0.5));
+  const base = new Mesh(new BoxGeometry(1.15, 0.36, 0.85), makeMat(0x334155, 0.5, 0.5));
   base.name = 'Base Grúa';
-  base.position.set(0, 0.175, 0);
+  base.position.set(0, 0.18, 0);
   base.castShadow = true;
   base.receiveShadow = true;
 
-  // Pivote del brazo con bisagra verde R (1 eje en Z)
-  const armPivot = new Object3D();
-  armPivot.name = 'Brazo (Gira en R)';
-  armPivot.position.set(-0.22, 0.42, 0);
+  // La viga amarilla ES el pivote (sin Object3D invisible)
+  const armPivot = new Mesh(shiftGeoX(new BoxGeometry(2.3, 0.22, 0.26), 1.15), makeMat(0xf59e0b, 0.35, 0.42));
+  armPivot.name = 'Viga Brazo (Rota aquí en R)';
+  armPivot.position.set(-0.32, 0.48, 0);
+  armPivot.rotation.z = 0.58;
+  armPivot.castShadow = true;
+  armPivot.receiveShadow = true;
 
-  const armMesh = new Mesh(new BoxGeometry(2.6, 0.24, 0.28), makeMat(0xf59e0b, 0.35, 0.42));
-  armMesh.name = 'Viga Brazo';
-  armMesh.position.set(1.25, 0, 0);
-  armMesh.castShadow = true;
-  armMesh.receiveShadow = true;
-  armPivot.add(armMesh);
-  armPivot.rotation.z = 0.52;
-
-  const anchorA = new Mesh(new SphereGeometry(0.09, 12, 10), makeMat(0xf97316, 0.25, 0.45));
-  anchorA.name = 'Anclaje A (Base)';
-  anchorA.position.set(0.32, 0.36, 0);
+  const anchorA = new Mesh(new SphereGeometry(0.088, 12, 10), makeMat(0xf97316, 0.25, 0.45));
+  anchorA.name = 'Anclaje A (Base Grúa)';
+  anchorA.position.set(0.48, 0.02, 0);
   base.add(anchorA);
 
-  const anchorB = new Mesh(new SphereGeometry(0.09, 12, 10), makeMat(0x38bdf8, 0.25, 0.45));
-  anchorB.name = 'Anclaje B (Brazo)';
-  anchorB.position.set(1.45, -0.05, 0);
+  const anchorB = new Mesh(new SphereGeometry(0.088, 12, 10), makeMat(0x38bdf8, 0.25, 0.45));
+  anchorB.name = 'Anclaje B (Brazo Grúa)';
+  anchorB.position.set(1.38, -0.05, 0);
   armPivot.add(anchorB);
 
-  const barrel = new Mesh(shiftGeometryY(new CylinderGeometry(0.095, 0.095, 0.85, 18), 0.425), makeMat(0x64748b, 0.72, 0.32));
+  const barrel = new Mesh(shiftGeometryY(new CylinderGeometry(0.095, 0.095, 0.74, 18), 0.37), makeMat(0x64748b, 0.72, 0.32));
   barrel.name = 'Cilindro Grúa';
   barrel.castShadow = true;
-  const rod = new Mesh(shiftGeometryY(new CylinderGeometry(0.055, 0.055, 0.85, 16), 0.425), makeMat(0xe2e8f0, 0.92, 0.16));
+  const rod = new Mesh(shiftGeometryY(new CylinderGeometry(0.054, 0.054, 0.74, 16), 0.37), makeMat(0xe2e8f0, 0.92, 0.16));
   rod.name = 'Vástago Grúa';
   rod.castShadow = true;
 
@@ -282,7 +287,7 @@ export function createCranePistonDemoPreset() {
   group.add(barrel);
   group.add(rod);
 
-  [group, base, armPivot, armMesh, anchorA, anchorB, barrel, rod].forEach((n) => markUserNode(n));
+  [group, base, armPivot, anchorA, anchorB, barrel, rod].forEach((n) => markUserNode(n));
 
   viewport.scene.add(group);
   sceneStore.userObjects.push(group);
@@ -296,12 +301,12 @@ export function createCranePistonDemoPreset() {
       intermediates: [barrel, rod],
       anchorB,
       joints: [
-        { id: `${rigId}_r`, type: 'R', node: armPivot, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.24 },
+        { id: `${rigId}_r`, type: 'R', node: armPivot, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.24, lockAxes: true },
       ],
       useMinDist: true,
-      minDist: 0.95,
+      minDist: 0.78,
       useMaxDist: true,
-      maxDist: 1.56,
+      maxDist: 1.44,
       enforceStroke: true,
       axis: '+y',
     },
@@ -312,7 +317,7 @@ export function createCranePistonDemoPreset() {
   runConstraintsNow();
   renderObjectList();
   selectObject(armPivot);
-  setStatus('Brazo grúa creado. Rota "Brazo (Gira en R)" para ver cómo frena en el tope del pistón.');
+  setStatus('Brazo grúa creado. Selecciona la viga amarilla y rótala en Z para probar los topes del pistón.');
   return group;
 }
 
