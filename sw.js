@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v80';
+const CACHE_NAME = 'made3d-studio-static-v82';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 

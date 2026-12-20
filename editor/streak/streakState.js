@@ -949,6 +949,66 @@ export function equipAccessory(state, category, accId) {
   };
 }
 
+/**
+ * Generates a unique random look using ONLY accessories the player already owns.
+ * Tries a few rolls to avoid returning the exact same equipped combination.
+ */
+export function randomizeOwnedLook(state, rngFn = Math.random) {
+  const ownedSet = new Set(state.ownedAccessories || []);
+  const categories = ['hat', 'glasses', 'color', 'effect'];
+  const pools = {};
+  let totalOwned = 0;
+
+  for (const cat of categories) {
+    const ownedInCat = ACCESSORIES.filter((a) => a.category === cat && ownedSet.has(a.id)).map((a) => a.id);
+    pools[cat] = ownedInCat;
+    totalOwned += ownedInCat.length;
+  }
+
+  if (totalOwned === 0) {
+    return { ok: false, reason: 'no_owned_accessories', state };
+  }
+
+  const prev = state.equippedAccessories || {};
+  const prevSig = categories.map((c) => prev[c] || '').join('|');
+
+  let best = { ...prev };
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const candidate = { hat: null, glasses: null, color: null, effect: null };
+    let equippedCount = 0;
+    for (const cat of categories) {
+      const list = pools[cat];
+      if (!list.length) continue;
+      // 80% chance to wear an item from owned pool (always prefer lively outfits!)
+      const pickItem = rngFn() < 0.8 || totalOwned === 1;
+      if (pickItem) {
+        const idx = Math.floor(Math.max(0, Math.min(0.999999, Number(rngFn()) || 0)) * list.length);
+        candidate[cat] = list[idx];
+        equippedCount++;
+      }
+    }
+    if (equippedCount === 0) {
+      const nonEmptyCats = categories.filter((c) => pools[c].length > 0);
+      const chosenCat = nonEmptyCats[Math.floor(Math.max(0, Math.min(0.999999, Number(rngFn()) || 0)) * nonEmptyCats.length)];
+      const list = pools[chosenCat];
+      candidate[chosenCat] = list[Math.floor(Math.max(0, Math.min(0.999999, Number(rngFn()) || 0)) * list.length)];
+    }
+    best = candidate;
+    const candSig = categories.map((c) => candidate[c] || '').join('|');
+    if (candSig !== prevSig) break;
+  }
+
+  return {
+    ok: true,
+    equipped: best,
+    state: {
+      ...state,
+      equippedAccessories: best,
+      petExcitedUntil: Date.now() + 2200,
+    },
+  };
+}
+
 export function setActivePet(state, petUid) {
   if (!state.pets.some((p) => p.uid === petUid)) return state;
   return { ...state, activePetUid: petUid };

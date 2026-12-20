@@ -31,6 +31,7 @@ import {
   hatchIncubatorEgg,
   buyAccessory,
   equipAccessory,
+  randomizeOwnedLook,
   setFloatingPetEnabled,
   setFloatingPetPosition,
   redeemGiftCode,
@@ -363,4 +364,36 @@ test('test gift code A1B2C3 grants 1000 coins repeatedly without duplicate chips
   assert.equal(again.ok, true);
   assert.equal(again.state.coins, startCoins + 2000);
   assert.equal(again.state.redeemedCodes.filter((c) => c === 'A1B2C3').length, 1);
+});
+
+test('randomizeOwnedLook only uses owned accessories and shell transitions clean up floating pet', () => {
+  const now = new Date(2026, 4, 15, 12, 0, 0).getTime();
+  let state = createDefaultStreakState(now);
+  assert.equal(randomizeOwnedLook(state).ok, false);
+
+  state = {
+    ...state,
+    ownedAccessories: ['hat_cap', 'glasses_sun', 'color_ice', 'effect_sparks'],
+  };
+  const randRes = randomizeOwnedLook(state, () => 0.25);
+  assert.equal(randRes.ok, true);
+  const ownedSet = new Set(state.ownedAccessories);
+  for (const val of Object.values(randRes.state.equippedAccessories)) {
+    if (val) assert.ok(ownedSet.has(val), `Equipped unowned accessory: ${val}`);
+  }
+
+  const transitionJs = fs.readFileSync(path.resolve('editor/ui/pageTransition.js'), 'utf8');
+  assert.ok(transitionJs.includes('__made3dFloatingPetInstance'));
+  assert.ok(transitionJs.includes('.m3d-floating-pet'));
+
+  const modalJs = fs.readFileSync(path.resolve('editor/streak/streakModal.js'), 'utf8');
+  assert.ok(modalJs.includes('m3d-pet-prev-btn'));
+  assert.ok(modalJs.includes('m3d-pet-next-btn'));
+  assert.ok(modalJs.includes('m3d-open-my-pets-btn'));
+  assert.ok(modalJs.includes('m3d-open-full-catalog-btn'));
+  assert.ok(modalJs.includes('m3d-shop-randomize-btn'));
+  assert.ok(modalJs.includes('m3d-shop-viewer-pane'));
+  assert.ok(modalJs.includes('m3d-shop-items-pane'));
+  assert.ok(modalJs.includes('m3d-shop-scroll-area'));
+  assert.ok(modalJs.includes('isSelfSaving'));
 });

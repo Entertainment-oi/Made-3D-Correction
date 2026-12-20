@@ -26,6 +26,7 @@ import {
   hatchIncubatorEgg,
   buyAccessory,
   equipAccessory,
+  randomizeOwnedLook,
   setActivePet,
   renamePet,
   setFloatingPetEnabled,
@@ -58,19 +59,31 @@ function escapeHtml(raw) {
     .replace(/"/g, '&quot;');
 }
 
+const SVG_CHEVRON_LEFT = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`;
+const SVG_CHEVRON_RIGHT = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
+const SVG_SHUFFLE = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`;
+const SVG_GRID = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
+
 function spawnHeartPop(container, label = '♥', isCoin = false) {
   if (!container) return;
   const el = document.createElement('span');
   el.className = 'm3d-pet-heart-pop' + (isCoin ? ' is-coin' : '');
   el.textContent = label;
-  const left = 36 + Math.random() * 28;
-  const top = 32 + Math.random() * 20;
-  const dx = (Math.random() - 0.5) * 44;
+  const left = 34 + Math.random() * 32;
+  const top = 28 + Math.random() * 22;
+  const dx = (Math.random() - 0.5) * 48;
   el.style.left = `${left}%`;
   el.style.top = `${top}%`;
   el.style.setProperty('--dx', `${dx.toFixed(1)}px`);
   container.appendChild(el);
   setTimeout(() => el.remove(), 860);
+}
+
+function replayClass(el, className) {
+  if (!el || !className) return;
+  el.classList.remove('is-petted', 'is-swap-right', 'is-swap-left', 'is-shuffling');
+  void el.offsetWidth;
+  el.classList.add(className);
 }
 
 /**
@@ -122,7 +135,6 @@ export function showStreakLostAnimation({ state, lostDays, onDone }) {
 
   document.body.appendChild(overlay);
 
-  // Canvas 2D ash + dying spark burst
   const canvas = overlay.querySelector('.m3d-lost-canvas');
   let rafId = 0;
   try {
@@ -176,9 +188,7 @@ export function showStreakLostAnimation({ state, lostDays, onDone }) {
       };
       rafId = requestAnimationFrame(step);
     }
-  } catch (_) {
-    /* ignore canvas errors */
-  }
+  } catch (_) {}
 
   overlay.querySelector('#m3d-lost-ack-btn')?.addEventListener('click', () => {
     if (rafId) cancelAnimationFrame(rafId);
@@ -221,27 +231,27 @@ function showHatchReveal({
     visualHtml =
       accessory.category === 'color'
         ? renderPetSvg(activeSpeciesId || 'llamita', {
-            size: 128,
+            size: 136,
             mood: 'excited',
             equipped: previewEquipped,
           })
-        : renderAccessoryPreviewSvg(accessory.id, 108, {
+        : renderAccessoryPreviewSvg(accessory.id, 112, {
             speciesId: activeSpeciesId || 'llamita',
             equipped: activeEquipped,
           });
     titleText = en ? accessory.nameEn : accessory.name;
     descText = en
-      ? `You already own all pets of this rarity, so this egg unlocked a matching-tier accessory!`
-      : `¡Ya tenías las mascotas de esta rareza, así que este huevo te dio un accesorio acorde a su nivel!`;
+      ? 'You already own all pets of this rarity, so this egg unlocked a matching-tier accessory!'
+      : '¡Ya tenías las mascotas de esta rareza, así que este huevo te dio un accesorio acorde a su nivel!';
     extraBtnHtml = `<button type="button" class="m3d-action-btn" id="m3d-hatch-equip-btn">${en ? 'Equip now' : 'Equipar ahora'}</button>`;
   } else if (rewardType === 'coins') {
-    visualHtml = `<div style="font-size:64px;line-height:1.1;filter:drop-shadow(0 0 18px rgba(251,191,36,0.65));">✦</div>`;
+    visualHtml = `<div class="m3d-hatch-coin-burst">✦</div>`;
     titleText = `+${bonusCoins} ${en ? 'coins' : 'monedas'}`;
     descText = en
       ? 'You own every pet and accessory from this egg! Enjoy bonus coins.'
       : '¡Ya tienes todas las mascotas y accesorios de este huevo! Recibes monedas extra.';
   } else {
-    visualHtml = renderPetSvg(species.id, { size: 128, mood: 'excited' });
+    visualHtml = renderPetSvg(species.id, { size: 138, mood: 'excited' });
     titleText = en ? species.nameEn : species.name;
     descText = isDuplicate
       ? en
@@ -256,14 +266,15 @@ function showHatchReveal({
   overlay.id = 'm3d-hatch-reveal';
   overlay.className = 'm3d-hatch-reveal';
   overlay.innerHTML = `
-    <div class="m3d-hatch-card is-rarity-${rar.id}" style="border-color:${rar.border}; box-shadow:0 0 54px ${rar.glow};">
+    <div class="m3d-hatch-card is-rarity-${rar.id}" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; border-color:${rar.border}; box-shadow:0 0 64px ${rar.glow};">
+      <div class="m3d-hatch-burst-ring" aria-hidden="true"></div>
       <span class="m3d-rarity-tag" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border};">
         ${escapeHtml(en ? rar.labelEn : rar.label)}${rewardType === 'accessory' ? (en ? ' · Accessory' : ' · Accesorio') : ''}
       </span>
-      <div>${visualHtml}</div>
-      <h3 style="margin:0; font-size:20px;">${escapeHtml(titleText)}</h3>
+      <div class="m3d-hatch-visual">${visualHtml}</div>
+      <h3 style="margin:0; font-size:21px;">${escapeHtml(titleText)}</h3>
       <p style="margin:0; font-size:12.5px; color:#cbd5e1;">${escapeHtml(descText)}</p>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:4px;">
         ${extraBtnHtml}
         <button type="button" class="m3d-action-btn is-primary" id="m3d-hatch-ok-btn">
           ${en ? 'Awesome!' : '¡Genial!'}
@@ -283,6 +294,142 @@ function showHatchReveal({
   });
 }
 
+function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
+  const existing = document.getElementById('m3d-pet-catalog-overlay');
+  if (existing) existing.remove();
+
+  const en = isEn();
+  let rarityFilter = 'all';
+
+  const overlay = document.createElement('div');
+  overlay.id = 'm3d-pet-catalog-overlay';
+  overlay.className = 'm3d-pet-catalog-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  document.body.appendChild(overlay);
+
+  const ownedBySpecies = new Map(state.pets.map((p) => [p.speciesId, p]));
+  const totalUnlocked = ownedBySpecies.size;
+
+  const renderOverlay = () => {
+    const filterPillsHtml = [
+      { id: 'all', label: en ? 'All' : 'Todas', color: '#fde68a' },
+      ...RARITY_ORDER.map((r) => {
+        const meta = getRarityMeta(r);
+        return { id: r, label: en ? meta.labelEn : meta.label, color: meta.color };
+      }),
+    ]
+      .map(
+        (f) => `
+          <button
+            type="button"
+            class="m3d-cat-btn ${rarityFilter === f.id ? 'is-active' : ''}"
+            data-cat-rarity="${escapeHtml(f.id)}"
+            style="${rarityFilter === f.id ? `border-color:${f.color}; color:#fff;` : ''}"
+          >
+            ${escapeHtml(f.label)}
+          </button>
+        `
+      )
+      .join('');
+
+    const list =
+      mode === 'owned'
+        ? state.pets
+            .map((owned) => {
+              const sp = PET_SPECIES.find((s) => s.id === owned.speciesId) || PET_SPECIES[0];
+              return { sp, owned };
+            })
+            .filter((item) => rarityFilter === 'all' || item.sp.rarity === rarityFilter)
+        : PET_SPECIES.filter((sp) => rarityFilter === 'all' || sp.rarity === rarityFilter).map((sp) => ({
+            sp,
+            owned: ownedBySpecies.get(sp.id) || null,
+          }));
+
+    const cardsHtml = list.length
+      ? list
+          .map(({ sp, owned }) => {
+            const spRar = getRarityMeta(sp.rarity);
+            const isActive = owned && owned.uid === state.activePetUid;
+            const locked = !owned;
+            return `
+              <button
+                type="button"
+                class="m3d-pet-card is-catalog-card is-rarity-${spRar.id} ${isActive ? 'is-active' : ''} ${locked ? 'is-locked' : ''}"
+                style="--rar-color:${spRar.color}; --rar-glow:${spRar.glow};"
+                data-catalog-select="${owned ? escapeHtml(owned.uid) : ''}"
+                ${locked ? 'disabled' : ''}
+                title="${escapeHtml(locked ? (en ? 'Not unlocked yet' : 'Aún sin desbloquear') : (en ? sp.descEn : sp.desc))}"
+              >
+                ${isActive ? `<span class="m3d-card-active-badge">${en ? 'Active' : 'Activa'}</span>` : ''}
+                ${locked ? `<span class="m3d-card-lock-dot" aria-hidden="true">🔒</span>` : ''}
+                ${renderPetSvg(sp.id, {
+                  size: 68,
+                  mood: locked ? 'off' : isActive ? computePetMood(state) : 'happy',
+                  equipped: isActive ? state.equippedAccessories : {},
+                })}
+                <span class="m3d-pet-card-name">${escapeHtml(owned ? owned.nickname : '???')}</span>
+                <span class="m3d-rarity-tag" style="color:${spRar.color}; background:${spRar.bg}; border-color:${spRar.border}; font-size:9px; padding:1px 6px;">
+                  ${escapeHtml(en ? spRar.labelEn : spRar.label)}
+                </span>
+              </button>
+            `;
+          })
+          .join('')
+      : `<div class="m3d-catalog-empty">${en ? 'No pets in this rarity yet.' : 'Aún no tienes mascotas de esta rareza.'}</div>`;
+
+    overlay.innerHTML = `
+      <div class="m3d-catalog-card">
+        <div class="m3d-catalog-head">
+          <div>
+            <h3 class="m3d-streak-title">
+              ${
+                mode === 'owned'
+                  ? en ? 'My Pets' : 'Mis mascotas'
+                  : en ? 'Pet Catalog' : 'Catálogo de mascotas'
+              }
+            </h3>
+            <span class="m3d-section-sub">
+              ${
+                mode === 'owned'
+                  ? `${state.pets.length} ${en ? 'unlocked' : 'desbloqueadas'}`
+                  : `${totalUnlocked} / ${PET_SPECIES.length} ${en ? 'unlocked' : 'desbloqueadas'}`
+              }
+            </span>
+          </div>
+          <button type="button" class="m3d-streak-close" id="m3d-catalog-close-btn" aria-label="${en ? 'Close' : 'Cerrar'}">&times;</button>
+        </div>
+        <div class="m3d-catalog-filters">${filterPillsHtml}</div>
+        <div class="m3d-catalog-scroll">
+          <div class="m3d-pets-grid">${cardsHtml}</div>
+        </div>
+      </div>
+    `;
+
+    overlay.querySelector('#m3d-catalog-close-btn')?.addEventListener('click', () => overlay.remove());
+    for (const pill of overlay.querySelectorAll('[data-cat-rarity]')) {
+      pill.addEventListener('click', () => {
+        rarityFilter = pill.dataset.catRarity || 'all';
+        renderOverlay();
+      });
+    }
+    for (const card of overlay.querySelectorAll('[data-catalog-select]')) {
+      card.addEventListener('click', () => {
+        const uid = card.dataset.catalogSelect;
+        if (!uid) return;
+        onSelectPet?.(uid);
+        overlay.remove();
+      });
+    }
+  };
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) overlay.remove();
+  });
+
+  renderOverlay();
+}
+
 export function initStreakHub({ triggerBtn, onToast } = {}) {
   const toast = (msg, isError = false) => {
     if (typeof onToast === 'function') onToast(msg, isError);
@@ -291,11 +438,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   let activeTab = 'pet'; // 'pet' | 'streak' | 'eggs' | 'shop'
   let activeShopCat = 'hat';
   let timerId = 0;
+  let isSelfSaving = false;
 
   let state = loadStreakState();
   const initialEval = evaluateDailyStatus(state);
   state = saveStreakState(initialEval.state, { skipBackup: initialEval.status !== 'streak_lost' });
 
+  // Build persistent modal shell ONCE so switching pets/tabs/items never replays m3dModalEnter or flickers!
   const modal = document.createElement('div');
   modal.id = 'modal-streak-hub';
   modal.className = 'm3d-streak-modal';
@@ -303,7 +452,35 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   modal.setAttribute('aria-modal', 'true');
   modal.setAttribute('aria-label', isEn() ? 'Streak and Pets' : 'Racha y Mascotas');
   modal.hidden = true;
+  modal.innerHTML = `
+    <div class="m3d-streak-card">
+      <div class="m3d-streak-head">
+        <div class="m3d-streak-head-left">
+          <h2 class="m3d-streak-title" id="m3d-streak-modal-title"></h2>
+        </div>
+        <div class="m3d-streak-stats-row">
+          <span class="m3d-stat-chip is-streak" id="m3d-chip-streak"></span>
+          <span class="m3d-stat-chip is-coins" id="m3d-chip-coins"></span>
+          <button type="button" class="m3d-streak-close" id="m3d-streak-close-btn" aria-label="Cerrar">&times;</button>
+        </div>
+      </div>
+      <nav class="m3d-streak-tabs" role="tablist">
+        <button type="button" class="m3d-streak-tab" data-tab="pet"></button>
+        <button type="button" class="m3d-streak-tab" data-tab="streak"></button>
+        <button type="button" class="m3d-streak-tab" data-tab="eggs"></button>
+        <button type="button" class="m3d-streak-tab" data-tab="shop"></button>
+      </nav>
+      <div class="m3d-streak-body" id="m3d-streak-body"></div>
+    </div>
+  `;
   document.body.appendChild(modal);
+
+  const titleEl = modal.querySelector('#m3d-streak-modal-title');
+  const streakChipEl = modal.querySelector('#m3d-chip-streak');
+  const coinsChipEl = modal.querySelector('#m3d-chip-coins');
+  const closeBtnEl = modal.querySelector('#m3d-streak-close-btn');
+  const bodyEl = modal.querySelector('#m3d-streak-body');
+  const tabBtns = Array.from(modal.querySelectorAll('[data-tab]'));
 
   const canClaimNow = () => evaluateDailyStatus(state).status !== 'claimed';
 
@@ -315,10 +492,211 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     triggerBtn.classList.toggle('is-extinguished', Boolean(state.streakLostPending) || state.totalStreak === 0);
   };
 
-  const commit = (nextState) => {
-    state = saveStreakState(nextState);
+  const syncModalChrome = () => {
+    const en = isEn();
+    const claimable = canClaimNow();
+    const eggReady = state.incubator.some((s) => Date.now() >= s.finishAt);
+
+    if (titleEl) titleEl.textContent = en ? 'Streak & Pets' : 'Racha y Mascotas';
+    if (closeBtnEl) closeBtnEl.setAttribute('aria-label', en ? 'Close' : 'Cerrar');
+    if (streakChipEl) {
+      streakChipEl.textContent = `🔥 ${state.totalStreak}`;
+      streakChipEl.title = en ? 'Daily streak' : 'Racha diaria';
+    }
+    if (coinsChipEl) {
+      coinsChipEl.textContent = `✦ ${state.coins}`;
+      coinsChipEl.title = en ? 'Coins' : 'Monedas';
+    }
+
+    for (const btn of tabBtns) {
+      const t = btn.dataset.tab;
+      btn.classList.toggle('is-active', activeTab === t);
+      if (t === 'pet') btn.textContent = en ? 'Pet' : 'Mascota';
+      else if (t === 'streak') {
+        btn.innerHTML = `${en ? 'Streak' : 'Racha'}${claimable ? '<span class="m3d-tab-dot" aria-hidden="true"></span>' : ''}`;
+      } else if (t === 'eggs') {
+        btn.innerHTML = `${en ? 'Eggs' : 'Huevos'}${eggReady ? '<span class="m3d-tab-dot" aria-hidden="true"></span>' : ''}`;
+      } else if (t === 'shop') {
+        btn.textContent = en ? 'Shop' : 'Tienda';
+      }
+    }
+
+    if (bodyEl) {
+      bodyEl.classList.toggle('is-shop-tab', activeTab === 'shop');
+    }
+  };
+
+  const saveStateOnly = (nextState) => {
+    isSelfSaving = true;
+    try {
+      state = saveStreakState(nextState);
+    } finally {
+      isSelfSaving = false;
+    }
     syncTriggerButton();
-    if (!modal.hidden) renderModal();
+    syncModalChrome();
+  };
+
+  // Targeted in-place updater for Mascota tab (NO DOM teardown, NO jump, NO flicker!)
+  const updatePetShowcaseInPlace = (animClass = '') => {
+    const en = isEn();
+    const { pet, species } = getActivePet(state);
+    const rar = getRarityMeta(species.rarity);
+    const mood = computePetMood(state);
+    const moodInfo = MOOD_META[mood] || MOOD_META.normal;
+    const activeIdx = Math.max(0, state.pets.findIndex((p) => p.uid === state.activePetUid));
+
+    const showcase = bodyEl.querySelector('.m3d-pet-showcase');
+    if (!showcase) {
+      renderActiveTab();
+      return;
+    }
+    showcase.className = `m3d-pet-showcase is-rarity-${rar.id}`;
+    showcase.style.setProperty('--rar-color', rar.color);
+    showcase.style.setProperty('--rar-glow', rar.glow);
+    showcase.style.setProperty('--rar-border', rar.border);
+
+    const counterEl = showcase.querySelector('.m3d-stage-counter');
+    if (counterEl) counterEl.textContent = `${activeIdx + 1} / ${state.pets.length}`;
+
+    const figEl = showcase.querySelector('.m3d-stage-pet-figure');
+    if (figEl) {
+      figEl.innerHTML = renderPetSvg(species.id, { size: 170, mood, equipped: state.equippedAccessories });
+    }
+
+    const nameEl = showcase.querySelector('.m3d-pet-name');
+    if (nameEl) nameEl.textContent = pet.nickname;
+
+    const rarEl = showcase.querySelector('.m3d-pet-name-row .m3d-rarity-tag');
+    if (rarEl) {
+      rarEl.textContent = en ? rar.labelEn : rar.label;
+      rarEl.style.color = rar.color;
+      rarEl.style.background = rar.bg;
+      rarEl.style.borderColor = rar.border;
+    }
+
+    const moodDot = showcase.querySelector('.m3d-mood-dot');
+    if (moodDot) moodDot.style.background = moodInfo.color;
+
+    const moodText = showcase.querySelector('.m3d-mood-text');
+    if (moodText) {
+      moodText.innerHTML = `${en ? 'Mood' : 'Ánimo'}: <strong>${escapeHtml(en ? moodInfo.labelEn : moodInfo.label)}</strong> · ${Math.round(state.happiness)}%`;
+    }
+
+    const barFill = showcase.querySelector('.m3d-happiness-fill');
+    if (barFill) barFill.style.width = `${Math.round(state.happiness)}%`;
+
+    const descEl = showcase.querySelector('.m3d-pet-desc');
+    if (descEl) descEl.textContent = en ? species.descEn : species.desc;
+
+    const renameInp = showcase.querySelector('#m3d-pet-rename-input');
+    if (renameInp && document.activeElement !== renameInp) {
+      renameInp.value = pet.nickname;
+    }
+
+    const toggleEl = showcase.querySelector('#m3d-toggle-floating-pet');
+    if (toggleEl) toggleEl.checked = Boolean(state.floatingEnabled);
+
+    const prevBtn = showcase.querySelector('#m3d-pet-prev-btn');
+    const nextBtn = showcase.querySelector('#m3d-pet-next-btn');
+    if (prevBtn) prevBtn.disabled = state.pets.length <= 1;
+    if (nextBtn) nextBtn.disabled = state.pets.length <= 1;
+
+    const myPetsLabel = showcase.querySelector('#m3d-open-my-pets-label');
+    if (myPetsLabel) {
+      myPetsLabel.textContent = `${en ? 'View my pets' : 'Ver mis mascotas'} (${state.pets.length})`;
+    }
+
+    if (animClass) {
+      replayClass(showcase.querySelector('#m3d-pet-stage'), animClass);
+    }
+  };
+
+  // Targeted in-place updater for Tienda tab (preserves scroll, NO jump, NO flicker!)
+  const updateShopInPlace = (animClass = '') => {
+    const en = isEn();
+    const { pet: activePet, species: activeSpecies } = getActivePet(state);
+    const rar = getRarityMeta(activeSpecies.rarity);
+    const activeMood = computePetMood(state);
+    const activeColorDef = state.equippedAccessories.color
+      ? getAccessoryDef(state.equippedAccessories.color)
+      : null;
+
+    const stage = bodyEl.querySelector('#m3d-shop-stage');
+    if (!stage) {
+      renderActiveTab();
+      return;
+    }
+
+    stage.className = `m3d-shop-stage is-rarity-${rar.id}`;
+    stage.style.setProperty('--rar-color', rar.color);
+    stage.style.setProperty('--rar-glow', rar.glow);
+    stage.style.setProperty('--rar-border', rar.border);
+
+    const figEl = stage.querySelector('.m3d-stage-pet-figure');
+    if (figEl) {
+      figEl.innerHTML = renderPetSvg(activeSpecies.id, {
+        size: 152,
+        mood: activeMood,
+        equipped: state.equippedAccessories,
+      });
+    }
+
+    const capName = stage.querySelector('.m3d-shop-stage-caption strong');
+    if (capName) capName.textContent = activePet.nickname;
+
+    const capColor = stage.querySelector('.m3d-shop-color-label');
+    if (capColor) {
+      capColor.textContent = activeColorDef
+        ? en ? activeColorDef.nameEn : activeColorDef.name
+        : en ? 'Default color' : 'Color original';
+    }
+
+    // Update each card's equipped/buy state directly in place
+    for (const card of bodyEl.querySelectorAll('[data-acc-card-id]')) {
+      const accId = card.dataset.accCardId;
+      const def = getAccessoryDef(accId);
+      if (!def) continue;
+      const owned = state.ownedAccessories.includes(def.id);
+      const equipped = state.equippedAccessories[def.category] === def.id;
+      card.classList.toggle('is-equipped', equipped);
+
+      const actionWrap = card.querySelector('.m3d-acc-card-action');
+      if (!actionWrap) continue;
+      if (owned) {
+        actionWrap.innerHTML = `<button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-equip-acc="${escapeHtml(def.id)}" data-acc-cat="${escapeHtml(def.category)}">${equipped ? (en ? 'Remove' : 'Quitar') : (en ? 'Equip' : 'Equipar')}</button>`;
+        actionWrap.querySelector('[data-equip-acc]')?.addEventListener('click', () => {
+          saveStateOnly(equipAccessory(state, def.category, def.id));
+          updateShopInPlace('is-petted');
+        });
+      } else {
+        actionWrap.innerHTML = `<button type="button" class="m3d-action-btn is-primary" data-buy-acc="${escapeHtml(def.id)}" ${state.coins < def.price ? 'disabled' : ''}>✦ ${def.price}</button>`;
+        actionWrap.querySelector('[data-buy-acc]')?.addEventListener('click', () => {
+          const res = buyAccessory(state, def.id);
+          if (!res.ok) {
+            toast(en ? 'Not enough coins.' : 'No tienes suficientes monedas.', true);
+            return;
+          }
+          saveStateOnly(res.state);
+          updateShopInPlace('is-shuffling');
+          toast(en ? 'Accessory unlocked & equipped!' : '¡Accesorio comprado y equipado!');
+        });
+      }
+    }
+
+    if (animClass) replayClass(stage, animClass);
+  };
+
+  const commit = (nextState, { inPlace = null, animClass = '' } = {}) => {
+    saveStateOnly(nextState);
+    if (modal.hidden) return;
+    if (inPlace === 'pet' && activeTab === 'pet') {
+      updatePetShowcaseInPlace(animClass);
+    } else if (inPlace === 'shop' && activeTab === 'shop') {
+      updateShopInPlace(animClass);
+    } else {
+      renderActiveTab();
+    }
   };
 
   const maybeShowPendingLoss = () => {
@@ -326,25 +704,49 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     showStreakLostAnimation({
       state,
       lostDays: state.streakLostPending.lostDays,
-      onDone: () => {
-        commit(acknowledgeStreakLoss(state));
-      },
+      onDone: () => commit(acknowledgeStreakLoss(state)),
     });
   };
 
-  const handlePetTap = (burstContainer, stageEl) => {
+  const handlePetTap = () => {
     const res = petCompanion(state);
-    commit(res.state);
-    if (stageEl) {
-      stageEl.classList.remove('is-petted');
-      void stageEl.offsetWidth;
-      stageEl.classList.add('is-petted');
-    }
-    const targetBurst = modal.querySelector('.m3d-pet-burst-layer') || burstContainer;
-    spawnHeartPop(targetBurst, '♥', false);
+    commit(res.state, {
+      inPlace: activeTab === 'shop' ? 'shop' : 'pet',
+      animClass: 'is-petted',
+    });
+    const burst = bodyEl.querySelector('.m3d-pet-burst-layer');
+    spawnHeartPop(burst, '♥', false);
     if (res.coinsAwarded > 0) {
-      setTimeout(() => spawnHeartPop(modal.querySelector('.m3d-pet-burst-layer'), `+${res.coinsAwarded}`, true), 110);
+      setTimeout(() => spawnHeartPop(bodyEl.querySelector('.m3d-pet-burst-layer'), `+${res.coinsAwarded}`, true), 110);
     }
+  };
+
+  const cycleOwnedPet = (dir) => {
+    if (!state.pets || state.pets.length <= 1) return;
+    const idx = Math.max(0, state.pets.findIndex((p) => p.uid === state.activePetUid));
+    const nextIdx = (idx + dir + state.pets.length) % state.pets.length;
+    commit(setActivePet(state, state.pets[nextIdx].uid), {
+      inPlace: 'pet',
+      animClass: dir > 0 ? 'is-swap-right' : 'is-swap-left',
+    });
+  };
+
+  const handleRandomizeLook = (en) => {
+    const res = randomizeOwnedLook(state);
+    if (!res.ok) {
+      toast(
+        en
+          ? 'Buy or unlock at least one accessory first to randomize looks!'
+          : '¡Compra o desbloquea al menos un accesorio para crear looks al azar!',
+        true
+      );
+      return;
+    }
+    commit(res.state, {
+      inPlace: activeTab === 'shop' ? 'shop' : 'pet',
+      animClass: 'is-shuffling',
+    });
+    spawnHeartPop(bodyEl.querySelector('.m3d-pet-burst-layer'), '✦', true);
   };
 
   const renderPetTab = (en) => {
@@ -352,37 +754,56 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const rar = getRarityMeta(species.rarity);
     const mood = computePetMood(state);
     const moodInfo = MOOD_META[mood] || MOOD_META.normal;
-    const ownedSpeciesSet = new Set(state.pets.map((p) => p.speciesId));
-
-    const cardsHtml = PET_SPECIES.map((sp) => {
-      const owned = state.pets.find((p) => p.speciesId === sp.id);
-      const spRar = getRarityMeta(sp.rarity);
-      const isActive = owned && owned.uid === state.activePetUid;
-      return `
-        <button
-          type="button"
-          class="m3d-pet-card ${isActive ? 'is-active' : ''} ${owned ? '' : 'is-locked'}"
-          data-select-pet="${owned ? escapeHtml(owned.uid) : ''}"
-          ${owned ? '' : 'disabled'}
-          title="${escapeHtml(en ? sp.descEn : sp.desc)}"
-        >
-          ${renderPetSvg(sp.id, { size: 58, mood: owned ? (isActive ? mood : 'normal') : 'off', equipped: isActive ? state.equippedAccessories : {} })}
-          <span class="m3d-pet-card-name">${escapeHtml(owned ? owned.nickname : (en ? '???' : '???'))}</span>
-          <span class="m3d-rarity-tag" style="color:${spRar.color}; background:${spRar.bg}; border-color:${spRar.border}; font-size:9px; padding:1px 5px;">
-            ${escapeHtml(en ? spRar.labelEn : spRar.label)}
-          </span>
-        </button>
-      `;
-    }).join('');
+    const activeIdx = Math.max(0, state.pets.findIndex((p) => p.uid === state.activePetUid));
+    const hasMany = state.pets.length > 1;
 
     return `
-      <div class="m3d-pet-hero">
-        <div class="m3d-pet-stage" id="m3d-pet-stage" role="button" tabindex="0" aria-label="${en ? 'Pet your companion' : 'Acariciar mascota'}">
+      <div class="m3d-pet-showcase is-rarity-${rar.id}" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};">
+        <div class="m3d-pet-showcase-stage" id="m3d-pet-stage" role="button" tabindex="0" aria-label="${en ? 'Pet your companion' : 'Acariciar mascota'}">
+          <button
+            type="button"
+            class="m3d-stage-corner-btn"
+            id="m3d-pet-randomize-btn"
+            title="${en ? 'Random look with owned accessories' : 'Look al azar con tus prendas'}"
+            aria-label="${en ? 'Random look' : 'Look al azar'}"
+          >
+            ${SVG_SHUFFLE}
+            <span>${en ? 'Random' : 'Al azar'}</span>
+          </button>
+
+          <span class="m3d-stage-counter">${activeIdx + 1} / ${state.pets.length}</span>
+
           <div class="m3d-pet-burst-layer"></div>
-          ${renderPetSvg(species.id, { size: 122, mood, equipped: state.equippedAccessories })}
+          <div class="m3d-stage-pedestal" aria-hidden="true"></div>
+
+          <button
+            type="button"
+            class="m3d-stage-nav-btn is-prev"
+            id="m3d-pet-prev-btn"
+            ${hasMany ? '' : 'disabled'}
+            aria-label="${en ? 'Previous pet' : 'Mascota anterior'}"
+          >
+            ${SVG_CHEVRON_LEFT}
+          </button>
+
+          <div class="m3d-stage-pet-figure">
+            ${renderPetSvg(species.id, { size: 170, mood, equipped: state.equippedAccessories })}
+          </div>
+
+          <button
+            type="button"
+            class="m3d-stage-nav-btn is-next"
+            id="m3d-pet-next-btn"
+            ${hasMany ? '' : 'disabled'}
+            aria-label="${en ? 'Next pet' : 'Siguiente mascota'}"
+          >
+            ${SVG_CHEVRON_RIGHT}
+          </button>
+
           <span class="m3d-pet-stage-hint">${en ? 'Tap or swipe to pet' : 'Toca o desliza para acariciar'}</span>
         </div>
-        <div class="m3d-pet-info">
+
+        <div class="m3d-pet-details-panel">
           <div class="m3d-pet-name-row">
             <h3 class="m3d-pet-name">${escapeHtml(pet.nickname)}</h3>
             <span class="m3d-rarity-tag" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border};">
@@ -391,10 +812,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           </div>
           <div class="m3d-mood-line">
             <span class="m3d-mood-dot" style="background:${moodInfo.color};"></span>
-            <span>${en ? 'Mood' : 'Ánimo'}: <strong>${escapeHtml(en ? moodInfo.labelEn : moodInfo.label)}</strong> · ${Math.round(state.happiness)}%</span>
+            <span class="m3d-mood-text">${en ? 'Mood' : 'Ánimo'}: <strong>${escapeHtml(en ? moodInfo.labelEn : moodInfo.label)}</strong> · ${Math.round(state.happiness)}%</span>
           </div>
           <div class="m3d-happiness-bar"><div class="m3d-happiness-fill" style="width:${Math.round(state.happiness)}%;"></div></div>
           <p class="m3d-pet-desc">${escapeHtml(en ? species.descEn : species.desc)}</p>
+
           <div class="m3d-rename-row">
             <input
               type="text"
@@ -409,20 +831,19 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             />
             <button type="button" class="m3d-action-btn" id="m3d-pet-rename-btn">${en ? 'Rename' : 'Renombrar'}</button>
           </div>
-          <div class="m3d-pet-controls-row">
+
+          <div class="m3d-pet-footer-actions">
             <label class="m3d-toggle-row">
               <input type="checkbox" id="m3d-toggle-floating-pet" ${state.floatingEnabled ? 'checked' : ''} />
-              <span>${en ? 'Show floating pet in editor' : 'Mostrar mascota flotante en el editor'}</span>
+              <span>${en ? 'Show floating pet' : 'Mostrar mascota flotante'}</span>
             </label>
+            <button type="button" class="m3d-action-btn is-primary" id="m3d-open-my-pets-btn">
+              ${SVG_GRID}
+              <span id="m3d-open-my-pets-label">${en ? 'View my pets' : 'Ver mis mascotas'} (${state.pets.length})</span>
+            </button>
           </div>
         </div>
       </div>
-
-      <h4 class="m3d-section-title">
-        <span>${en ? 'Your Pets' : 'Colección de mascotas'}</span>
-        <span class="m3d-section-sub">${ownedSpeciesSet.size} / ${PET_SPECIES.length}</span>
-      </h4>
-      <div class="m3d-pets-grid">${cardsHtml}</div>
     `;
   };
 
@@ -493,6 +914,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   const renderEggsTab = (en) => {
     const now = Date.now();
+    const ownedSpeciesCount = new Set(state.pets.map((p) => p.speciesId)).size;
+
     const incSlots = [];
     for (let i = 0; i < MAX_INCUBATOR_SLOTS; i++) {
       const slot = state.incubator[i];
@@ -514,7 +937,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
       incSlots.push(`
         <div class="m3d-inc-slot ${ready ? 'is-ready' : ''}">
-          ${renderEggSvg(def.id, { size: 68, progress, ready })}
+          ${renderEggSvg(def.id, { size: 70, progress, ready })}
           <strong style="font-size:13px;">${escapeHtml(en ? def.nameEn : def.name)}</strong>
           <div class="m3d-inc-progress"><div class="m3d-inc-progress-fill" style="width:${Math.round(progress * 100)}%;"></div></div>
           <span class="m3d-section-sub" data-inc-countdown="${escapeHtml(slot.uid)}">${ready ? (en ? 'Ready to hatch!' : '¡Listo para eclosionar!') : formatRemainingMs(rem)}</span>
@@ -542,7 +965,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
               const full = state.incubator.length >= MAX_INCUBATOR_SLOTS;
               return `
                 <div class="m3d-shop-card">
-                  ${renderEggSvg(def.id, { size: 54 })}
+                  ${renderEggSvg(def.id, { size: 56 })}
                   <strong style="font-size:12.5px;">${escapeHtml(en ? def.nameEn : def.name)}</strong>
                   <button type="button" class="m3d-action-btn is-primary" data-place-egg="${escapeHtml(item.uid)}" ${full ? 'disabled' : ''}>
                     ${full ? (en ? 'Full' : 'Llena') : (en ? 'Incubate' : 'Incubar')}
@@ -565,8 +988,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       const mins = Math.round(egg.durationMs / 60000);
       const timeLabel = mins >= 60 ? `${Math.round((mins / 60) * 10) / 10}h` : `${mins}m`;
       return `
-        <div class="m3d-shop-card">
-          ${renderEggSvg(egg.id, { size: 64 })}
+        <div class="m3d-shop-card is-egg-card">
+          ${renderEggSvg(egg.id, { size: 68 })}
           <strong style="font-size:13px;">${escapeHtml(en ? egg.nameEn : egg.name)}</strong>
           <small style="font-size:11px;color:#94a3b8;">${en ? 'Hatch time' : 'Incubación'}: ${timeLabel}</small>
           <div class="m3d-egg-odds">${oddsHtml}</div>
@@ -578,10 +1001,16 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }).join('');
 
     return `
-      <h4 class="m3d-section-title">
-        <span>${en ? 'Incubator' : 'Incubadora'}</span>
-        <span class="m3d-section-sub">${state.incubator.length} / ${MAX_INCUBATOR_SLOTS}</span>
-      </h4>
+      <div class="m3d-eggs-top-bar">
+        <div class="m3d-section-title" style="flex:1;">
+          <span>${en ? 'Incubator' : 'Incubadora'}</span>
+          <span class="m3d-section-sub">${state.incubator.length} / ${MAX_INCUBATOR_SLOTS}</span>
+        </div>
+        <button type="button" class="m3d-action-btn" id="m3d-open-full-catalog-btn">
+          ${SVG_GRID}
+          <span>${en ? 'Pet catalog' : 'Catálogo'} (${ownedSpeciesCount}/${PET_SPECIES.length})</span>
+        </button>
+      </div>
       <div class="m3d-incubator-slots">${incSlots.join('')}</div>
       ${invHtml}
       <h4 class="m3d-section-title">
@@ -599,172 +1028,191 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     `;
   };
 
+  /**
+   * Tienda tab:
+   * - Portrait: pet viewer pinned on top, category tabs & scrolling accessories below.
+   * - Landscape/Wide: pet viewer pinned on the LEFT, category tabs pinned at top-right + scrolling accessories on the RIGHT!
+   */
   const renderShopTab = (en) => {
     const { pet: activePet, species: activeSpecies } = getActivePet(state);
+    const rar = getRarityMeta(activeSpecies.rarity);
     const activeMood = computePetMood(state);
     const activeColorDef = state.equippedAccessories.color
       ? getAccessoryDef(state.equippedAccessories.color)
       : null;
 
-    const catsHtml = ACCESSORY_CATEGORIES.map(
-      (c) => `
+    const catsHtml = ACCESSORY_CATEGORIES.map((c) => {
+      const count = ACCESSORIES.filter((a) => a.category === c.id).length;
+      return `
         <button type="button" class="m3d-cat-btn ${activeShopCat === c.id ? 'is-active' : ''}" data-shop-cat="${escapeHtml(c.id)}">
-          ${escapeHtml(en ? c.labelEn : c.label)}
+          <span>${escapeHtml(en ? c.labelEn : c.label)}</span>
+          <span class="m3d-cat-count">${count}</span>
         </button>
-      `
-    ).join('');
+      `;
+    }).join('');
 
     const itemsHtml = ACCESSORIES.filter((a) => a.category === activeShopCat)
       .map((acc) => {
         const owned = state.ownedAccessories.includes(acc.id);
         const equipped = state.equippedAccessories[acc.category] === acc.id;
-        const rar = getRarityMeta(acc.rarity);
+        const accRar = getRarityMeta(acc.rarity);
         return `
-          <div class="m3d-shop-card ${equipped ? 'is-equipped' : ''}">
-            ${renderAccessoryPreviewSvg(acc.id, 56, { speciesId: activeSpecies.id })}
+          <div class="m3d-shop-card is-acc-card ${equipped ? 'is-equipped' : ''}" data-acc-card-id="${escapeHtml(acc.id)}">
+            ${renderAccessoryPreviewSvg(acc.id, 60, { speciesId: activeSpecies.id })}
             <strong style="font-size:12.5px;">${escapeHtml(en ? acc.nameEn : acc.name)}</strong>
-            <span class="m3d-rarity-tag" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border}; font-size:9px; padding:1px 5px;">
-              ${escapeHtml(en ? rar.labelEn : rar.label)}
+            <span class="m3d-rarity-tag" style="color:${accRar.color}; background:${accRar.bg}; border-color:${accRar.border}; font-size:9px; padding:1px 6px;">
+              ${escapeHtml(en ? accRar.labelEn : accRar.label)}
             </span>
-            ${
-              owned
-                ? `<button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-equip-acc="${escapeHtml(acc.id)}" data-acc-cat="${escapeHtml(acc.category)}">${equipped ? (en ? 'Remove' : 'Quitar') : (en ? 'Equip' : 'Equipar')}</button>`
-                : `<button type="button" class="m3d-action-btn is-primary" data-buy-acc="${escapeHtml(acc.id)}" ${state.coins < acc.price ? 'disabled' : ''}>✦ ${acc.price}</button>`
-            }
+            <div class="m3d-acc-card-action">
+              ${
+                owned
+                  ? `<button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-equip-acc="${escapeHtml(acc.id)}" data-acc-cat="${escapeHtml(acc.category)}">${equipped ? (en ? 'Remove' : 'Quitar') : (en ? 'Equip' : 'Equipar')}</button>`
+                  : `<button type="button" class="m3d-action-btn is-primary" data-buy-acc="${escapeHtml(acc.id)}" ${state.coins < acc.price ? 'disabled' : ''}>✦ ${acc.price}</button>`
+              }
+            </div>
           </div>
         `;
       })
       .join('');
 
     return `
-      <div class="m3d-shop-preview-bar">
-        ${renderPetSvg(activeSpecies.id, { size: 76, mood: activeMood, equipped: state.equippedAccessories })}
-        <div class="m3d-shop-preview-meta">
-          <strong>${escapeHtml(activePet.nickname)}</strong>
-          <span>
-            ${
-              activeColorDef
-                ? `${en ? 'Color' : 'Color'}: ${escapeHtml(en ? activeColorDef.nameEn : activeColorDef.name)}`
-                : en
-                  ? 'Default color'
-                  : 'Color original'
-            }
-          </span>
-          <small>${en ? 'Previews adapt to your active pet' : 'Las vistas previas usan tu mascota activa'}</small>
+      <div class="m3d-shop-layout">
+        <div class="m3d-shop-viewer-pane">
+          <div class="m3d-shop-stage is-rarity-${rar.id}" id="m3d-shop-stage" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};">
+            <button
+              type="button"
+              class="m3d-stage-corner-btn"
+              id="m3d-shop-randomize-btn"
+              title="${en ? 'Random look with owned accessories' : 'Look al azar con tus prendas'}"
+              aria-label="${en ? 'Random look' : 'Look al azar'}"
+            >
+              ${SVG_SHUFFLE}
+              <span>${en ? 'Random' : 'Al azar'}</span>
+            </button>
+
+            <div class="m3d-pet-burst-layer"></div>
+            <div class="m3d-stage-pedestal" aria-hidden="true"></div>
+
+            <div class="m3d-stage-pet-figure">
+              ${renderPetSvg(activeSpecies.id, { size: 152, mood: activeMood, equipped: state.equippedAccessories })}
+            </div>
+
+            <div class="m3d-shop-stage-caption">
+              <strong>${escapeHtml(activePet.nickname)}</strong>
+              <span class="m3d-shop-color-label">
+                ${
+                  activeColorDef
+                    ? escapeHtml(en ? activeColorDef.nameEn : activeColorDef.name)
+                    : en
+                      ? 'Default color'
+                      : 'Color original'
+                }
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="m3d-shop-items-pane">
+          <div class="m3d-shop-cat-strip" role="tablist">${catsHtml}</div>
+          <div class="m3d-shop-scroll-area">
+            <div class="m3d-shop-grid">${itemsHtml}</div>
+          </div>
         </div>
       </div>
-      <div class="m3d-cat-pills">${catsHtml}</div>
-      <div class="m3d-shop-grid">${itemsHtml}</div>
     `;
   };
 
-  const renderModal = () => {
-    const en = isEn();
-    const claimable = canClaimNow();
-    const bodyContent =
-      activeTab === 'pet'
-        ? renderPetTab(en)
-        : activeTab === 'streak'
-          ? renderStreakTab(en)
-          : activeTab === 'eggs'
-            ? renderEggsTab(en)
-            : renderShopTab(en);
-
-    modal.innerHTML = `
-      <div class="m3d-streak-card">
-        <div class="m3d-streak-head">
-          <div class="m3d-streak-head-left">
-            <h2 class="m3d-streak-title">${en ? 'Streak & Pets' : 'Racha y Mascotas'}</h2>
-          </div>
-          <div class="m3d-streak-stats-row">
-            <span class="m3d-stat-chip is-streak" title="${en ? 'Daily streak' : 'Racha diaria'}">🔥 ${state.totalStreak}</span>
-            <span class="m3d-stat-chip is-coins" title="${en ? 'Coins' : 'Monedas'}">✦ ${state.coins}</span>
-            <button type="button" class="m3d-streak-close" id="m3d-streak-close-btn" aria-label="${en ? 'Close' : 'Cerrar'}">&times;</button>
-          </div>
-        </div>
-        <nav class="m3d-streak-tabs" role="tablist">
-          <button type="button" class="m3d-streak-tab ${activeTab === 'pet' ? 'is-active' : ''}" data-tab="pet">${en ? 'Pet' : 'Mascota'}</button>
-          <button type="button" class="m3d-streak-tab ${activeTab === 'streak' ? 'is-active' : ''}" data-tab="streak">
-            ${en ? 'Streak' : 'Racha'}
-            ${claimable ? '<span class="m3d-tab-dot" aria-hidden="true"></span>' : ''}
-          </button>
-          <button type="button" class="m3d-streak-tab ${activeTab === 'eggs' ? 'is-active' : ''}" data-tab="eggs">
-            ${en ? 'Eggs' : 'Huevos'}
-            ${state.incubator.some((s) => Date.now() >= s.finishAt) ? '<span class="m3d-tab-dot" aria-hidden="true"></span>' : ''}
-          </button>
-          <button type="button" class="m3d-streak-tab ${activeTab === 'shop' ? 'is-active' : ''}" data-tab="shop">${en ? 'Shop' : 'Tienda'}</button>
-        </nav>
-        <div class="m3d-streak-body">${bodyContent}</div>
-      </div>
-    `;
-
-    bindModalEvents();
-  };
-
-  const bindModalEvents = () => {
-    const en = isEn();
-    modal.querySelector('#m3d-streak-close-btn')?.addEventListener('click', close);
-
-    for (const tabBtn of modal.querySelectorAll('[data-tab]')) {
-      tabBtn.addEventListener('click', () => {
-        activeTab = tabBtn.dataset.tab || 'pet';
-        renderModal();
-      });
-    }
-
-    const stage = modal.querySelector('#m3d-pet-stage');
-    if (stage) {
-      let lastSwipeAt = 0;
-      stage.addEventListener('click', () => handlePetTap(stage.querySelector('.m3d-pet-burst-layer'), stage));
-      stage.addEventListener('pointermove', (e) => {
-        if (e.buttons || e.pointerType === 'touch') {
-          const now = Date.now();
-          if (now - lastSwipeAt > 480) {
-            lastSwipeAt = now;
-            handlePetTap(stage.querySelector('.m3d-pet-burst-layer'), stage);
-          }
+  const bindStageInteraction = (stageEl) => {
+    if (!stageEl) return;
+    let lastSwipeAt = 0;
+    stageEl.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      handlePetTap();
+    });
+    stageEl.addEventListener('pointermove', (e) => {
+      if (e.target.closest('button')) return;
+      if (e.buttons || e.pointerType === 'touch') {
+        const now = Date.now();
+        if (now - lastSwipeAt > 500) {
+          lastSwipeAt = now;
+          handlePetTap();
         }
-      });
-    }
+      }
+    });
+  };
 
-    modal.querySelector('#m3d-pet-rename-btn')?.addEventListener('click', () => {
-      const inp = modal.querySelector('#m3d-pet-rename-input');
+  const bindBodyEvents = () => {
+    const en = isEn();
+    bindStageInteraction(bodyEl.querySelector('#m3d-pet-stage'));
+    bindStageInteraction(bodyEl.querySelector('#m3d-shop-stage'));
+
+    bodyEl.querySelector('#m3d-pet-prev-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cycleOwnedPet(-1);
+    });
+    bodyEl.querySelector('#m3d-pet-next-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cycleOwnedPet(1);
+    });
+
+    bodyEl.querySelector('#m3d-pet-randomize-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleRandomizeLook(en);
+    });
+    bodyEl.querySelector('#m3d-shop-randomize-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleRandomizeLook(en);
+    });
+
+    bodyEl.querySelector('#m3d-open-my-pets-btn')?.addEventListener('click', () => {
+      openPetCatalogOverlay({
+        state,
+        mode: 'owned',
+        onSelectPet: (uid) => {
+          commit(setActivePet(state, uid), { inPlace: 'pet', animClass: 'is-swap-right' });
+        },
+      });
+    });
+
+    bodyEl.querySelector('#m3d-open-full-catalog-btn')?.addEventListener('click', () => {
+      openPetCatalogOverlay({
+        state,
+        mode: 'all',
+        onSelectPet: (uid) => {
+          commit(setActivePet(state, uid));
+          toast(en ? 'Active pet updated!' : '¡Mascota activa actualizada!');
+        },
+      });
+    });
+
+    bodyEl.querySelector('#m3d-pet-rename-btn')?.addEventListener('click', () => {
+      const inp = bodyEl.querySelector('#m3d-pet-rename-input');
       const val = inp?.value || '';
       if (val.trim()) {
-        commit(renamePet(state, state.activePetUid, val));
+        commit(renamePet(state, state.activePetUid, val), { inPlace: 'pet' });
         toast(en ? 'Pet renamed!' : '¡Mascota renombrada!');
       }
     });
 
-    modal.querySelector('#m3d-toggle-floating-pet')?.addEventListener('change', (e) => {
+    bodyEl.querySelector('#m3d-toggle-floating-pet')?.addEventListener('change', (e) => {
       const checked = Boolean(e.target?.checked);
-      commit(setFloatingPetEnabled(state, checked));
+      saveStateOnly(setFloatingPetEnabled(state, checked));
       toast(
         checked
-          ? en ? 'Floating pet enabled in the editor.' : 'Mascota flotante activada en el editor.'
+          ? en ? 'Floating pet enabled.' : 'Mascota flotante activada.'
           : en ? 'Floating pet hidden.' : 'Mascota flotante oculta.'
       );
     });
 
-    for (const petBtn of modal.querySelectorAll('[data-select-pet]')) {
-      petBtn.addEventListener('click', () => {
-        const uid = petBtn.dataset.selectPet;
-        if (uid) commit(setActivePet(state, uid));
-      });
-    }
-
-    modal.querySelector('#m3d-claim-daily-btn')?.addEventListener('click', () => {
+    bodyEl.querySelector('#m3d-claim-daily-btn')?.addEventListener('click', () => {
       const res = claimDailyReward(state);
       if (!res.ok) return;
       commit(res.state);
       const r = res.reward;
-      const msg = en
-        ? `Day ${state.totalStreak} claimed: ${r.labelEn}`
-        : `¡Día ${state.totalStreak} reclamado! ${r.label}`;
-      toast(msg);
+      toast(en ? `Day ${state.totalStreak} claimed: ${r.labelEn}` : `¡Día ${state.totalStreak} reclamado! ${r.label}`);
     });
 
-    for (const buyBtn of modal.querySelectorAll('[data-buy-egg]')) {
+    for (const buyBtn of bodyEl.querySelectorAll('[data-buy-egg]')) {
       buyBtn.addEventListener('click', () => {
         const res = buyEgg(state, buyBtn.dataset.buyEgg);
         if (!res.ok) {
@@ -780,7 +1228,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       });
     }
 
-    for (const placeBtn of modal.querySelectorAll('[data-place-egg]')) {
+    for (const placeBtn of bodyEl.querySelectorAll('[data-place-egg]')) {
       placeBtn.addEventListener('click', () => {
         const res = placeInventoryEggInIncubator(state, placeBtn.dataset.placeEgg);
         if (!res.ok) {
@@ -791,7 +1239,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       });
     }
 
-    for (const spdBtn of modal.querySelectorAll('[data-speedup-slot]')) {
+    for (const spdBtn of bodyEl.querySelectorAll('[data-speedup-slot]')) {
       spdBtn.addEventListener('click', () => {
         const res = speedUpIncubator(state, spdBtn.dataset.speedupSlot);
         if (!res.ok) {
@@ -803,7 +1251,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       });
     }
 
-    for (const hatchBtn of modal.querySelectorAll('[data-hatch-slot]')) {
+    for (const hatchBtn of bodyEl.querySelectorAll('[data-hatch-slot]')) {
       hatchBtn.addEventListener('click', () => {
         const activeBefore = getActivePet(state);
         const res = hatchIncubatorEgg(state, hatchBtn.dataset.hatchSlot);
@@ -827,31 +1275,95 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       });
     }
 
-    for (const catBtn of modal.querySelectorAll('[data-shop-cat]')) {
+    for (const catBtn of bodyEl.querySelectorAll('[data-shop-cat]')) {
       catBtn.addEventListener('click', () => {
         activeShopCat = catBtn.dataset.shopCat || 'hat';
-        renderModal();
+        // Only swap the accessories grid & active pill class — keep the pet viewer completely untouched!
+        const enNow = isEn();
+        for (const p of bodyEl.querySelectorAll('[data-shop-cat]')) {
+          p.classList.toggle('is-active', p.dataset.shopCat === activeShopCat);
+        }
+        const gridEl = bodyEl.querySelector('.m3d-shop-scroll-area .m3d-shop-grid');
+        const scroller = bodyEl.querySelector('.m3d-shop-scroll-area');
+        if (!gridEl) {
+          renderActiveTab();
+          return;
+        }
+        const activeSpecies = getActivePet(state).species;
+        gridEl.innerHTML = ACCESSORIES.filter((a) => a.category === activeShopCat)
+          .map((acc) => {
+            const owned = state.ownedAccessories.includes(acc.id);
+            const equipped = state.equippedAccessories[acc.category] === acc.id;
+            const accRar = getRarityMeta(acc.rarity);
+            return `
+              <div class="m3d-shop-card is-acc-card ${equipped ? 'is-equipped' : ''}" data-acc-card-id="${escapeHtml(acc.id)}">
+                ${renderAccessoryPreviewSvg(acc.id, 60, { speciesId: activeSpecies.id })}
+                <strong style="font-size:12.5px;">${escapeHtml(enNow ? acc.nameEn : acc.name)}</strong>
+                <span class="m3d-rarity-tag" style="color:${accRar.color}; background:${accRar.bg}; border-color:${accRar.border}; font-size:9px; padding:1px 6px;">
+                  ${escapeHtml(enNow ? accRar.labelEn : accRar.label)}
+                </span>
+                <div class="m3d-acc-card-action">
+                  ${
+                    owned
+                      ? `<button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-equip-acc="${escapeHtml(acc.id)}" data-acc-cat="${escapeHtml(acc.category)}">${equipped ? (enNow ? 'Remove' : 'Quitar') : (enNow ? 'Equip' : 'Equipar')}</button>`
+                      : `<button type="button" class="m3d-action-btn is-primary" data-buy-acc="${escapeHtml(acc.id)}" ${state.coins < acc.price ? 'disabled' : ''}>✦ ${acc.price}</button>`
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+        if (scroller) scroller.scrollTop = 0;
+        updateShopInPlace('');
       });
     }
 
-    for (const buyAccBtn of modal.querySelectorAll('[data-buy-acc]')) {
+    for (const buyAccBtn of bodyEl.querySelectorAll('[data-buy-acc]')) {
       buyAccBtn.addEventListener('click', () => {
         const res = buyAccessory(state, buyAccBtn.dataset.buyAcc);
         if (!res.ok) {
           toast(en ? 'Not enough coins.' : 'No tienes suficientes monedas.', true);
           return;
         }
-        commit(res.state);
+        commit(res.state, { inPlace: 'shop', animClass: 'is-shuffling' });
         toast(en ? 'Accessory unlocked & equipped!' : '¡Accesorio comprado y equipado!');
       });
     }
 
-    for (const eqBtn of modal.querySelectorAll('[data-equip-acc]')) {
+    for (const eqBtn of bodyEl.querySelectorAll('[data-equip-acc]')) {
       eqBtn.addEventListener('click', () => {
-        commit(equipAccessory(state, eqBtn.dataset.accCat, eqBtn.dataset.equipAcc));
+        commit(equipAccessory(state, eqBtn.dataset.accCat, eqBtn.dataset.equipAcc), {
+          inPlace: 'shop',
+          animClass: 'is-petted',
+        });
       });
     }
   };
+
+  const renderActiveTab = () => {
+    const en = isEn();
+    syncModalChrome();
+    bodyEl.innerHTML =
+      activeTab === 'pet'
+        ? renderPetTab(en)
+        : activeTab === 'streak'
+          ? renderStreakTab(en)
+          : activeTab === 'eggs'
+            ? renderEggsTab(en)
+            : renderShopTab(en);
+    bindBodyEvents();
+  };
+
+  // Persistent shell event listeners (bound ONCE)
+  closeBtnEl?.addEventListener('click', () => close());
+  for (const btn of tabBtns) {
+    btn.addEventListener('click', () => {
+      const nextTab = btn.dataset.tab || 'pet';
+      if (nextTab === activeTab) return;
+      activeTab = nextTab;
+      renderActiveTab();
+    });
+  }
 
   const startCountdownTick = () => {
     stopCountdownTick();
@@ -860,7 +1372,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       const now = Date.now();
       let newlyReady = false;
       for (const slot of state.incubator) {
-        const el = modal.querySelector(`[data-inc-countdown="${slot.uid}"]`);
+        const el = bodyEl.querySelector(`[data-inc-countdown="${slot.uid}"]`);
         const rem = Math.max(0, slot.finishAt - now);
         if (el) {
           el.textContent = rem <= 0 ? (isEn() ? 'Ready to hatch!' : '¡Listo para eclosionar!') : formatRemainingMs(rem);
@@ -869,7 +1381,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           newlyReady = true;
         }
       }
-      if (newlyReady) renderModal();
+      if (newlyReady) renderActiveTab();
     }, 1000);
   };
 
@@ -884,12 +1396,12 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     if (tab) activeTab = tab;
     const ev = evaluateDailyStatus(state);
     if (ev.status === 'streak_lost') {
-      state = saveStreakState(ev.state);
+      saveStateOnly(ev.state);
     } else {
       state = ev.state;
     }
     modal.hidden = false;
-    renderModal();
+    renderActiveTab();
     startCountdownTick();
     if (state.streakLostPending) {
       maybeShowPendingLoss();
@@ -899,6 +1411,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   const close = () => {
     modal.hidden = true;
     stopCountdownTick();
+    document.getElementById('m3d-pet-catalog-overlay')?.remove();
   };
 
   modal.addEventListener('click', (e) => {
@@ -906,15 +1419,28 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !modal.hidden) close();
+    if (e.key === 'Escape') {
+      const cat = document.getElementById('m3d-pet-catalog-overlay');
+      if (cat) {
+        cat.remove();
+        return;
+      }
+      if (!modal.hidden) close();
+    }
   });
 
   triggerBtn?.addEventListener('click', () => open());
 
   syncStreakAcrossTabs((next) => {
+    if (isSelfSaving) return;
     state = next;
     syncTriggerButton();
-    if (!modal.hidden) renderModal();
+    if (!modal.hidden) {
+      syncModalChrome();
+      if (activeTab === 'pet') updatePetShowcaseInPlace();
+      else if (activeTab === 'shop') updateShopInPlace();
+      else renderActiveTab();
+    }
   });
 
   syncTriggerButton();

@@ -63,6 +63,16 @@ export function initFloatingPet() {
   const stale = document.getElementById('m3d-floating-pet');
   if (stale) stale.remove();
 
+  // If mounted inside the persistent Made3D shell iframe, ensure the host shell doesn't keep a stale duplicate pet
+  try {
+    if (typeof window !== 'undefined' && window.parent && window.parent !== window && window.parent.__MADE3D_SHELL_HOST__) {
+      window.parent.__made3dFloatingPetInstance?.destroy?.();
+      window.parent.document?.getElementById?.('m3d-floating-pet')?.remove?.();
+    }
+  } catch (_) {
+    /* ignore cross-origin */
+  }
+
   let state = saveStreakState(evaluateDailyStatus(loadStreakState()).state, { skipBackup: true });
 
   const root = document.createElement('div');
