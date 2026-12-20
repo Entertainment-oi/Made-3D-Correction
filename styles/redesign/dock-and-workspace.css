@@ -193,9 +193,9 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
 }
 
 .right-dock-top {
-  flex: 0 0 var(--right-dock-split, 38%);
-  min-height: 84px;
-  max-height: calc(100% - 104px);
+  flex: 0 0 calc(var(--right-dock-split, 38%) - var(--right-dock-splitter-half, 4.5px));
+  min-height: 60px;
+  max-height: calc(100% - 70px);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -214,6 +214,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
 }
 
 .right-dock-splitter {
+  position: relative;
   flex: 0 0 9px;
   display: flex;
   align-items: center;
@@ -223,14 +224,29 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.03);
+  transition: background 140ms ease, border-color 140ms ease;
+  z-index: 4;
+}
+
+/* Generous invisible thumb hit target without bloating visible height */
+.right-dock-splitter::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -7px;
+  bottom: -7px;
+  z-index: 1;
 }
 
 .right-dock-splitter-grip {
+  position: relative;
+  z-index: 2;
   width: 34px;
   height: 2.5px;
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.25);
-  transition: background 140ms ease, width 140ms ease;
+  transition: background 140ms ease, width 140ms ease, box-shadow 140ms ease;
 }
 
 .right-dock-splitter:hover .right-dock-splitter-grip,
@@ -239,9 +255,40 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
   width: 48px;
 }
 
+.right-dock-splitter.is-snapped-center {
+  border-top-color: var(--accent-border);
+  border-bottom-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.03));
+}
+
+.right-dock-splitter.is-snapped-center .right-dock-splitter-grip {
+  width: 52px;
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+.right-dock-panes.is-resizing .right-dock-splitter.is-snapped-center::after {
+  content: '50%';
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  padding: 1px 4px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
 .right-dock-bottom {
   flex: 1 1 auto;
-  min-height: 96px;
+  min-height: 60px;
   min-width: 0;
   display: flex;
   flex-direction: column;

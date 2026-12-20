@@ -17,6 +17,10 @@ import { initDrawer } from './floatingUI.js';
 const STORAGE_KEY = 'made3d_right_dock_v1';
 const DEFAULT_WIDTH = 274;
 const DEFAULT_SPLIT = 0.38;
+export const SPLIT_MIN = 0.14;
+export const SPLIT_MAX = 0.86;
+export const SPLIT_CENTER = 0.5;
+const SPLIT_CENTER_EPS = 0.004;
 
 const dockState = {
   open: null, // boolean | null (null => responsive default)
@@ -31,6 +35,39 @@ function clamp(n, min, max, fallback) {
   const num = Number(n);
   if (!Number.isFinite(num)) return fallback;
   return Math.max(min, Math.min(max, num));
+}
+
+export function isSplitRatioCentered(ratio) {
+  const num = Number(ratio);
+  return Number.isFinite(num) && Math.abs(num - SPLIT_CENTER) <= SPLIT_CENTER_EPS;
+}
+
+export function computeSnappedSplitRatio(
+  rawRatio,
+  totalH = 400,
+  { min = SPLIT_MIN, max = SPLIT_MAX, center = SPLIT_CENTER } = {}
+) {
+  const clamped = clamp(rawRatio, min, max, DEFAULT_SPLIT);
+  const safeH = Math.max(160, Number(totalH) || 400);
+  // Adaptive ±14px magnetic detent (clamped between 3.5% and 6.5%) so center snap feels effortless on short landscape phones and desktop
+  const snapBand = clamp(14 / safeH, 0.035, 0.065, 0.045);
+  if (Math.abs(clamped - center) <= snapBand) {
+    return { ratio: center, snappedCenter: true };
+  }
+  return { ratio: clamped, snappedCenter: false };
+}
+
+function applySplitVisual(ratio, snappedCenter = isSplitRatioCentered(ratio)) {
+  const safeRatio = clamp(ratio, SPLIT_MIN, SPLIT_MAX, DEFAULT_SPLIT);
+  const pct = `${(safeRatio * 100).toFixed(2)}%`;
+  dom.studioRightDock?.style.setProperty('--right-dock-split', pct);
+  if (dom.rightDockPanes) {
+    dom.rightDockPanes.dataset.splitSnapped = snappedCenter ? 'center' : '';
+  }
+  if (dom.rightDockSplitter) {
+    dom.rightDockSplitter.classList.toggle('is-snapped-center', Boolean(snappedCenter));
+    dom.rightDockSplitter.setAttribute('aria-valuenow', String(Math.round(safeRatio * 100)));
+  }
 }
 
 function readStoredDockState() {
@@ -209,10 +246,9 @@ export function syncRightDockState({ resize = false } = {}) {
 
   const leftW = getLeftSectionOccupiedWidth();
   const safeW = clampDockWidth(dockState.width);
-  const splitPct = `${(clamp(dockState.splitRatio, 0.18, 0.82, DEFAULT_SPLIT) * 100).toFixed(2)}%`;
 
   dock.style.setProperty('--right-dock-w', `${safeW}px`);
-  dock.style.setProperty('--right-dock-split', splitPct);
+  applySplitVisual(dockState.splitRatio);
   dock.classList.toggle('is-overlay', isOverlay);
   dock.classList.toggle('is-collapsed', !open);
   dock.setAttribute('aria-hidden', open ? 'false' : 'true');
@@ -334,7 +370,7 @@ export function initRightDock() {
   const saved = readStoredDockState();
   if (typeof saved.open === 'boolean') dockState.open = saved.open;
   if (Number.isFinite(Number(saved.width))) dockState.width = clamp(saved.width, 240, 600, DEFAULT_WIDTH);
-  if (Number.isFinite(Number(saved.splitRatio))) dockState.splitRatio = clamp(saved.splitRatio, 0.18, 0.82, DEFAULT_SPLIT);
+  if (Number.isFinite(Number(saved.splitRatio))) dockState.splitRatio = clamp(saved.splitRatio, SPLIT_MIN, SPLIT_MAX, DEFAULT_SPLIT);
   if (saved.view === 'split' || saved.view === 'outliner' || saved.view === 'object') {
     dockState.view = saved.view;
   }
@@ -397,6 +433,11 @@ export function initRightDock() {
 
     // Vertical split resize (between Outliner top & Object bottom)
     if (dom.rightDockSplitter && dom.rightDockPanes) {
+      dom.rightDockSplitter.setAttribute('role', 'separator');
+      dom.rightDockSplitter.setAttribute('aria-orientation', 'horizontal');
+      dom.rightDockSplitter.setAttribute('aria-valuemin', String(Math.round(SPLIT_MIN * 100)));
+      dom.rightDockSplitter.setAttribute('aria-valuemax', String(Math.round(SPLIT_MAX * 100)));
+
       let dragH = null;
       dom.rightDockSplitter.addEventListener('pointerdown', (e) => {
         if (dockState.view !== 'split') return;
@@ -405,32 +446,43 @@ export function initRightDock() {
         const pt = clientToViewportPoint(e);
         const rect = dom.rightDockPanes.getBoundingClientRect();
         const totalH = Math.max(160, rect.height || 400);
+        const startRatio = clamp(dockState.splitRatio, SPLIT_MIN, SPLIT_MAX, DEFAULT_SPLIT);
         dragH = {
           pointerId: e.pointerId,
           startY: pt.y,
-          startRatio: dockState.splitRatio,
+          startRatio,
           totalH,
+          snappedCenter: isSplitRatioCentered(startRatio),
         };
         dom.rightDockPanes.classList.add('is-resizing');
+        applySplitVisual(startRatio, dragH.snappedCenter);
       });
       dom.rightDockSplitter.addEventListener('pointermove', (e) => {
         if (!dragH || e.pointerId !== dragH.pointerId) return;
         const pt = clientToViewportPoint(e);
         const dy = pt.y - dragH.startY;
-        const nextRatio = clamp(dragH.startRatio + dy / dragH.totalH, 0.18, 0.82, DEFAULT_SPLIT);
+        const { ratio: nextRatio, snappedCenter } = computeSnappedSplitRatio(
+          dragH.startRatio + dy / dragH.totalH,
+          dragH.totalH
+        );
+        if (snappedCenter && !dragH.snappedCenter && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try { navigator.vibrate(8); } catch (_) {}
+        }
+        dragH.snappedCenter = snappedCenter;
         dockState.splitRatio = nextRatio;
-        dom.studioRightDock?.style.setProperty('--right-dock-split', `${(nextRatio * 100).toFixed(2)}%`);
+        applySplitVisual(nextRatio, snappedCenter);
       });
       const endH = (e) => {
         if (!dragH || e.pointerId !== dragH.pointerId) return;
         dragH = null;
         dom.rightDockPanes?.classList.remove('is-resizing');
+        applySplitVisual(dockState.splitRatio);
         saveStoredDockState();
       };
       dom.rightDockSplitter.addEventListener('pointerup', endH);
       dom.rightDockSplitter.addEventListener('pointercancel', endH);
       dom.rightDockSplitter.addEventListener('dblclick', () => {
-        dockState.splitRatio = DEFAULT_SPLIT;
+        dockState.splitRatio = isSplitRatioCentered(dockState.splitRatio) ? DEFAULT_SPLIT : SPLIT_CENTER;
         saveStoredDockState();
         syncRightDockState();
       });
