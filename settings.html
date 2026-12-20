@@ -683,6 +683,22 @@
                 </svg>
                 <span data-i18n="pref.tab.idioma">Idioma</span>
               </button>
+
+              <button
+                type="button"
+                id="btn-pref-sub-animaciones"
+                class="pref-subnav-btn"
+                role="tab"
+                aria-selected="false"
+                aria-controls="pref-pane-animaciones"
+                data-pref-tab="animaciones"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z" />
+                  <path d="M19 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+                </svg>
+                <span>Animaciones</span>
+              </button>
             </div>
 
             <!-- Subsección: Orientación -->
@@ -1059,6 +1075,56 @@
 
                 <p id="pref-lang-hint" class="settings-hint" data-i18n="pref.lang.hint">
                   El idioma seleccionado se guarda automáticamente en este dispositivo. Por ahora están disponibles Español e Inglés.
+                </p>
+              </article>
+            </div>
+
+            <!-- Subsección: Animaciones -->
+            <div
+              id="pref-pane-animaciones"
+              class="pref-subpane"
+              role="tabpanel"
+              aria-labelledby="btn-pref-sub-animaciones"
+              data-pref-pane="animaciones"
+              hidden
+            >
+              <article class="settings-card">
+                <div class="settings-card-head">
+                  <div>
+                    <h2 class="settings-card-title">Animaciones de la interfaz</h2>
+                    <p class="settings-card-subtitle">Elige qué tan suaves y frecuentes son las animaciones al entrar a cada modo y abrir paneles.</p>
+                  </div>
+                  <span id="pref-motion-state" class="settings-badge">Completas</span>
+                </div>
+
+                <div class="settings-mode-switch is-triple" role="group" aria-label="Nivel de animaciones">
+                  <button type="button" id="btn-pref-motion-none" class="settings-mode-btn" aria-pressed="false" data-motion-option="none">
+                    <span class="settings-lang-code" aria-hidden="true">0</span>
+                    <div class="settings-mode-copy">
+                      <strong>Nada</strong>
+                      <small>Sin animaciones ni transiciones, cambios instantáneos</small>
+                    </div>
+                  </button>
+
+                  <button type="button" id="btn-pref-motion-subtle" class="settings-mode-btn" aria-pressed="false" data-motion-option="subtle">
+                    <span class="settings-lang-code" aria-hidden="true">~</span>
+                    <div class="settings-mode-copy">
+                      <strong>Pocas</strong>
+                      <small>Solo desvanecidos breves y suaves</small>
+                    </div>
+                  </button>
+
+                  <button type="button" id="btn-pref-motion-full" class="settings-mode-btn is-active" aria-pressed="true" data-motion-option="full">
+                    <span class="settings-lang-code" aria-hidden="true">✦</span>
+                    <div class="settings-mode-copy">
+                      <strong>Completas</strong>
+                      <small>Entrada animada en cada modo, cascadas sutiles y respuesta táctil</small>
+                    </div>
+                  </button>
+                </div>
+
+                <p id="pref-motion-hint" class="settings-hint">
+                  En "Completas", cada vez que entras a un modo verás la animación sutil de carga de sus herramientas. Se aplica al instante en todo Made3D.
                 </p>
               </article>
             </div>

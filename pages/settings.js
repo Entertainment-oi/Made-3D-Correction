@@ -18,6 +18,7 @@ import {
 } from '../editor/ui/safeArea.js';
 import { applyThemeToDocument } from '../editor/ui/themePreferences.js';
 import { LANGUAGE_STORAGE_KEY } from '../editor/ui/languagePreferences.js';
+import { MOTION_STORAGE_KEY } from '../editor/ui/motionPreferences.js';
 import { CAMERA_2D_STORAGE_KEY } from '../editor/ui/camera2dPreferences.js';
 import { initPWA, DISPLAY_MODE_STORAGE_KEY } from '../editor/ui/pwa.js';
 import { initZoomGuard } from '../editor/ui/zoomGuard.js';
@@ -33,6 +34,7 @@ import {
   initScreenCornersSection,
   initStorageSection,
   initLanguageSection,
+  initMotionSection,
 } from '../editor/settings/preferences.js';
 import { initThemeSection } from '../editor/settings/theme.js';
 import { initEditorSection } from '../editor/settings/editorControls.js';
@@ -46,6 +48,7 @@ const displayModeCtrl = initDisplayModeSection();
 const mobileOrientCtrl = initOrientationSection();
 const screenCornersCtrl = initScreenCornersSection();
 initLanguageSection();
+initMotionSection();
 
 document.getElementById('btn-settings-projects')?.addEventListener('click', (e) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -134,6 +137,7 @@ const resyncSettingsOnReturn = (ev) => {
   if (settingsRuntime.activeSection === 'tema') settingsRuntime.renderThemeWheel();
   settingsRuntime.syncEditorLayout();
   settingsRuntime.syncLanguage?.();
+  settingsRuntime.syncMotion?.();
   settingsRuntime.syncCamera2d?.();
   settingsRuntime.refreshStorageStatus();
   if (ev && ev.persisted) {
@@ -157,6 +161,7 @@ window.addEventListener('storage', (e) => {
     !e.key ||
     e.key === DISPLAY_MODE_STORAGE_KEY ||
     e.key === LANGUAGE_STORAGE_KEY ||
+    e.key === MOTION_STORAGE_KEY ||
     e.key === CAMERA_2D_STORAGE_KEY ||
     e.key === SAFE_AREA_STORAGE_KEY ||
     e.key === SCREEN_CORNERS_STORAGE_KEY ||

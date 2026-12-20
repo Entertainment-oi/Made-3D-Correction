@@ -100,6 +100,12 @@ import {
   syncLanguageAcrossTabs,
 } from '../editor/ui/languagePreferences.js';
 import {
+  applyMotionToDocument,
+  syncMotionAcrossTabs,
+  bindModeEnterAnimations,
+  replayModeEnterAnimation,
+} from '../editor/ui/motionPreferences.js';
+import {
   STUDIO_PREFERENCES_STORAGE_KEY,
   readStudioPreferences,
 } from '../editor/ui/studioPreferences.js';
@@ -150,6 +156,12 @@ applyThemeToDocument();
 syncThemeAcrossTabs();
 applyLanguageToDocument();
 syncLanguageAcrossTabs();
+applyMotionToDocument();
+syncMotionAcrossTabs();
+bindModeEnterAnimations();
+if (typeof requestAnimationFrame === 'function') {
+  requestAnimationFrame(() => replayModeEnterAnimation());
+}
 
 setAnimationHooks({
   syncTransformInputs,

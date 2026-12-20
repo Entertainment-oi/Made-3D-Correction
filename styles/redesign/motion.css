@@ -1,0 +1,266 @@
+/* ============================================================
+   SUBTLE STUDIO MOTION SYSTEM
+   Levels controlled via html[data-motion-level]:
+   - "none"   -> Nada (sin animaciones ni transiciones)
+   - "subtle" -> Pocas (desvanecidos y micro-respuestas breves)
+   - "full"   -> Completas (entrada en cada modo + cascadas sutiles)
+   ============================================================ */
+
+@keyframes m3dFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes m3dSurfaceIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes m3dBarSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes m3dBarSlideInRight {
+  from {
+    opacity: 0;
+    transform: translate3d(10px, 0, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes m3dBarRiseIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes m3dToolPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes m3dDockPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes m3dDockRowIn {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes m3dPaneIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ------------------------------------------------------------
+   LEVEL: NADA ("none") — zero animations / transitions
+   ------------------------------------------------------------ */
+html[data-motion-level="none"] *,
+html[data-motion-level="none"] *::before,
+html[data-motion-level="none"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ------------------------------------------------------------
+   LEVEL: POCAS ("subtle") — gentle brief fades only
+   ------------------------------------------------------------ */
+html[data-motion-level="subtle"] .viewport-wrap.is-mode-entering #bottom-dock:not([hidden]),
+html[data-motion-level="subtle"] .viewport-wrap.is-mode-entering .float-bar-left:not([hidden]),
+html[data-motion-level="subtle"] .viewport-wrap.is-mode-entering .float-bar-right:not([hidden]),
+html[data-motion-level="subtle"] .viewport-wrap.is-mode-entering .edit-sel-bar:not([hidden]),
+html[data-motion-level="subtle"] .viewport-wrap.is-mode-entering .paint-top-left:not([hidden]),
+html[data-motion-level="subtle"] .viewport-wrap.is-mode-entering .paint-uv-card:not([hidden]),
+html[data-motion-level="subtle"] .viewport-wrap.is-mode-entering #mode-subbar:not([hidden]),
+html[data-motion-level="subtle"] .viewport-wrap.is-mode-entering .anim-timeline:not([hidden]) {
+  animation: m3dFadeIn 190ms ease-out both;
+}
+
+html[data-motion-level="subtle"] #dock-settings:not([hidden]) {
+  animation: m3dFadeIn 160ms ease-out both;
+}
+
+html[data-motion-level="subtle"] .top-popover:not([hidden]),
+html[data-motion-level="subtle"] .vp-context-menu:not([hidden]),
+html[data-motion-level="subtle"] .studio-modal-card,
+html[data-motion-level="subtle"] .pref-subpane:not([hidden]),
+html[data-motion-level="subtle"] .settings-panel:not([hidden]) {
+  animation: m3dFadeIn 160ms ease-out both;
+}
+
+html[data-motion-level="subtle"] .right-dock-panes.is-view-switching .right-dock-top:not([hidden]),
+html[data-motion-level="subtle"] .right-dock-panes.is-view-switching .right-dock-bottom:not([hidden]) {
+  animation: m3dFadeIn 150ms ease-out both;
+}
+
+/* ------------------------------------------------------------
+   LEVEL: COMPLETAS ("full", default) — subtle choreography
+   ------------------------------------------------------------ */
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering .float-bar-left:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering .edit-sel-bar:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering .paint-top-left:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering .paint-uv-card:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering #bottom-dock[data-dock-pos="left"]:not([hidden]) {
+  animation: m3dBarSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering .float-bar-right:not([hidden]) {
+  animation: m3dBarSlideInRight 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering #bottom-dock:not([data-dock-pos="left"]):not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering #mode-subbar:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering .anim-timeline:not([hidden]) {
+  animation: m3dBarRiseIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Staggered button wave when entering ANY mode */
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering :is(#bottom-dock, .float-bar-left, .float-bar-right, .edit-sel-bar, .paint-top-left, #mode-subbar) > :is(button, .dock-btn, .brush-btn, .tool-cube-btn, .mode-subbar-btn):not([hidden]) {
+  animation: m3dToolPopIn 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering :is(#bottom-dock, .float-bar-left, .float-bar-right, .edit-sel-bar, .paint-top-left, #mode-subbar) > :nth-child(2) { animation-delay: 26ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering :is(#bottom-dock, .float-bar-left, .float-bar-right, .edit-sel-bar, .paint-top-left, #mode-subbar) > :nth-child(3) { animation-delay: 52ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering :is(#bottom-dock, .float-bar-left, .float-bar-right, .edit-sel-bar, .paint-top-left, #mode-subbar) > :nth-child(4) { animation-delay: 78ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering :is(#bottom-dock, .float-bar-left, .float-bar-right, .edit-sel-bar, .paint-top-left, #mode-subbar) > :nth-child(5) { animation-delay: 104ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering :is(#bottom-dock, .float-bar-left, .float-bar-right, .edit-sel-bar, .paint-top-left, #mode-subbar) > :nth-child(6) { animation-delay: 130ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering :is(#bottom-dock, .float-bar-left, .float-bar-right, .edit-sel-bar, .paint-top-left, #mode-subbar) > :nth-child(7) { animation-delay: 156ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering :is(#bottom-dock, .float-bar-left, .float-bar-right, .edit-sel-bar, .paint-top-left, #mode-subbar) > :nth-child(8) { animation-delay: 182ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .viewport-wrap.is-mode-entering :is(#bottom-dock, .float-bar-left, .float-bar-right, .edit-sel-bar, .paint-top-left, #mode-subbar) > :nth-child(n+9) { animation-delay: 205ms; }
+
+/* Dock settings panel & rows cascade */
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) #dock-settings:not([hidden]) {
+  animation: m3dDockPanelIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) #dock-settings.is-tab-entering > .dock-set-row,
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) #dock-settings.is-tab-entering > .dock-reset {
+  animation: m3dDockRowIn 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) #dock-settings.is-tab-entering > :nth-child(2) { animation-delay: 20ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) #dock-settings.is-tab-entering > :nth-child(3) { animation-delay: 40ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) #dock-settings.is-tab-entering > :nth-child(4) { animation-delay: 60ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) #dock-settings.is-tab-entering > :nth-child(5) { animation-delay: 80ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) #dock-settings.is-tab-entering > :nth-child(6) { animation-delay: 100ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) #dock-settings.is-tab-entering > :nth-child(7) { animation-delay: 120ms; }
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) #dock-settings.is-tab-entering > :nth-child(n+8) { animation-delay: 140ms; }
+
+/* Right dock view switch (Dividido / Jerarquía / Objeto) */
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .right-dock-panes.is-view-switching .right-dock-top:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .right-dock-panes.is-view-switching .right-dock-bottom:not([hidden]) {
+  animation: m3dPaneIn 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Popovers, context menus, modals, and settings panels */
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .top-popover:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .vp-context-menu:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .snap-popover:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .shading-popover:not([hidden]) {
+  animation: m3dSurfaceIn 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .studio-modal-card {
+  animation: m3dSurfaceIn 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .pref-subpane:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .settings-panel:not([hidden]) {
+  animation: m3dDockPanelIn 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Subtle tactile micro-press across studio controls */
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) :is(
+  .dock-btn,
+  .brush-btn,
+  .tool-cube-btn,
+  .top-menu-btn,
+  .top-icon-btn,
+  .right-dock-view-btn,
+  .chip-tab,
+  #dock-rail button,
+  .dock-reset,
+  .obj-action-icon-btn,
+  .settings-mode-btn,
+  .pref-subnav-btn
+):active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) :is(
+  .dock-btn,
+  .brush-btn,
+  .tool-cube-btn,
+  .right-dock-view-btn,
+  .chip-tab,
+  #dock-rail button,
+  .dock-reset,
+  .obj-action-icon-btn
+) {
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 160ms ease;
+}
+
+/* Gentle respect for OS reduced motion ONLY when user has not explicitly picked "full" */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion-level="full"]) *,
+  html:not([data-motion-level="full"]) *::before,
+  html:not([data-motion-level="full"]) *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

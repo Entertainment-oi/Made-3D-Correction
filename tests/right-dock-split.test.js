@@ -126,3 +126,98 @@ test('computeSnappedDockWidth snaps uniquely to initial open width (DEFAULT_WIDT
   assert.match(mobileCss, /\.studio-right-dock\.is-snapped-width/);
   assert.match(mobileCss, /\.studio-right-dock\.is-close-ready/);
 });
+
+test('motionPreferences normalizes English/Spanish values, persists, applies, and replays mode animations', async () => {
+  const {
+    MOTION_STORAGE_KEY,
+    DEFAULT_MOTION_LEVEL,
+    normalizeMotionLevel,
+    getMotionLabel,
+    readMotionPreference,
+    writeMotionPreference,
+    applyMotionToDocument,
+    replayModeEnterAnimation,
+  } = await import('../editor/ui/motionPreferences.js');
+
+  assert.equal(DEFAULT_MOTION_LEVEL, 'full');
+  assert.equal(normalizeMotionLevel('nada'), 'none');
+  assert.equal(normalizeMotionLevel('POCAS'), 'subtle');
+  assert.equal(normalizeMotionLevel('Completas'), 'full');
+  assert.equal(normalizeMotionLevel('subtle'), 'subtle');
+  assert.equal(normalizeMotionLevel('unknown'), 'full');
+
+  assert.equal(getMotionLabel('none'), 'Nada');
+  assert.equal(getMotionLabel('subtle'), 'Pocas');
+  assert.equal(getMotionLabel('full'), 'Completas');
+
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+  };
+
+  assert.equal(readMotionPreference(mockStorage), 'full');
+  assert.equal(writeMotionPreference('pocas', mockStorage), 'subtle');
+  assert.equal(store.get(MOTION_STORAGE_KEY), 'subtle');
+  assert.equal(readMotionPreference(mockStorage), 'subtle');
+
+  const mockDoc = { documentElement: { dataset: {} } };
+  assert.equal(applyMotionToDocument('nada', mockDoc), 'none');
+  assert.equal(mockDoc.documentElement.dataset.motionLevel, 'none');
+
+  const classes = new Set();
+  const mockEl = {
+    offsetWidth: 100,
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c),
+    },
+  };
+
+  // Disabled when motion level is "none"
+  assert.equal(replayModeEnterAnimation(mockEl, mockDoc), false);
+  assert.equal(classes.has('is-mode-entering'), false);
+
+  // Replays every time when motion level is "full"
+  applyMotionToDocument('full', mockDoc);
+  assert.equal(replayModeEnterAnimation(mockEl, mockDoc), true);
+  assert.equal(classes.has('is-mode-entering'), true);
+});
+
+test('upgraded dock settings CSS, motion.css, and settings.html motion selector are wired cleanly', () => {
+  const settingsHtml = readRoot('settings.html');
+  for (const id of [
+    'btn-pref-sub-animaciones',
+    'pref-pane-animaciones',
+    'btn-pref-motion-none',
+    'btn-pref-motion-subtle',
+    'btn-pref-motion-full',
+  ]) {
+    assert.match(settingsHtml, new RegExp(`id="${id}"`));
+  }
+
+  const motionCss = readRoot('styles/redesign/motion.css');
+  assert.match(motionCss, /html\[data-motion-level="none"\]/);
+  assert.match(motionCss, /html\[data-motion-level="subtle"\]/);
+  assert.match(motionCss, /\.is-mode-entering/);
+  assert.match(motionCss, /\.is-tab-entering/);
+
+  const studioRedesignCss = readRoot('styles/studio-redesign.css');
+  assert.match(studioRedesignCss, /motion\.css/);
+
+  const mobileCss = readRoot('styles/redesign/timeline-and-mobile.css');
+  for (const selector of [
+    '.dock-set-head',
+    '.dock-set-head-icon',
+    '.dock-set-row',
+    '.dock-switch',
+    '.dock-switch-thumb',
+    '.dock-val-chip',
+    '.dock-hex-chip',
+    '#dock-rail button.is-active::before',
+  ]) {
+    assert.ok(mobileCss.includes(selector), `Expected CSS selector ${selector}`);
+  }
+});
+

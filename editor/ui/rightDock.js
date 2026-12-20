@@ -333,11 +333,33 @@ export function syncRightDockState({ resize = false } = {}) {
   }
 }
 
+let _viewSwitchTimer = 0;
+
 export function setRightDockView(nextView) {
   const valid = nextView === 'outliner' || nextView === 'object' ? nextView : 'split';
+  const changed = dockState.view !== valid;
   dockState.view = valid;
   saveStoredDockState();
   syncRightDockState({ resize: true });
+  if (changed && dom.rightDockPanes?.classList) {
+    const motionLevel = typeof document !== 'undefined' ? document.documentElement?.dataset?.motionLevel : '';
+    if (motionLevel !== 'none') {
+      if (_viewSwitchTimer && typeof clearTimeout === 'function') {
+        clearTimeout(_viewSwitchTimer);
+        _viewSwitchTimer = 0;
+      }
+      dom.rightDockPanes.classList.remove('is-view-switching');
+      void dom.rightDockPanes.offsetWidth;
+      dom.rightDockPanes.classList.add('is-view-switching');
+      if (typeof setTimeout === 'function') {
+        _viewSwitchTimer = setTimeout(() => {
+          dom.rightDockPanes?.classList.remove('is-view-switching');
+          _viewSwitchTimer = 0;
+        }, 260);
+        _viewSwitchTimer?.unref?.();
+      }
+    }
+  }
 }
 
 export function openRightDock({ view = null, focusSection = null } = {}) {

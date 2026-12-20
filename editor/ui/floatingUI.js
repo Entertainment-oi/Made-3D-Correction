@@ -71,23 +71,43 @@ function initDockTabs() {
   const panel = document.createElement('div');
   panel.id = 'dock-settings';
   panel.hidden = true;
+  let tabAnimTimer = 0;
 
   const show = (key) => {
-    for (const b of rail.children) b.classList.toggle('is-active', b.dataset.key === key);
+    for (const b of rail.children) {
+      const isMatch = b.dataset.key === key;
+      b.classList.toggle('is-active', isMatch);
+      b.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+    }
     panel.hidden = key === 'object';
     bottom.classList.toggle('is-settings', !panel.hidden);
     panel.replaceChildren();
     // Los ajustes usan la ventana de Objeto: si estaba oculta, se muestra.
     if (bottom.hidden) document.getElementById('btn-dock-view-split')?.click();
     if (panel.hidden) return;
+
     const [title, items] = SETTINGS[key];
-    panel.append(Object.assign(document.createElement('h3'), { textContent: title }));
+    const head = document.createElement('div');
+    head.className = 'dock-set-head';
+    const headIcon = document.createElement('span');
+    headIcon.className = 'dock-set-head-icon';
+    headIcon.setAttribute('aria-hidden', 'true');
+    headIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[key]}</svg>`;
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    head.append(headIcon, heading);
+    panel.append(head);
+
     for (const [id, label] of items) {
       const real = document.getElementById(id);
       if (!real) continue;
       const row = document.createElement('label');
       const isSelect = real.tagName === 'SELECT';
       const isButton = real.tagName === 'BUTTON';
+      const textEl = document.createElement('span');
+      textEl.className = 'dock-set-label';
+      textEl.textContent = label;
+
       if (isSelect) {
         row.className = 'dock-set-row is-select';
         const sel = document.createElement('select');
@@ -105,17 +125,15 @@ function initDockTabs() {
           real.dispatchEvent(new Event('input', { bubbles: true }));
           real.dispatchEvent(new Event('change', { bubbles: true }));
         };
-        row.append(label, sel);
+        row.append(textEl, sel);
       } else if (real.type === 'range') {
         row.className = 'dock-set-row is-range';
         const top = document.createElement('span');
         top.className = 'dock-set-range-head';
-        const nameEl = document.createElement('span');
-        nameEl.textContent = label;
         const valEl = document.createElement('span');
-        valEl.className = 'val-num';
+        valEl.className = 'dock-val-chip';
         valEl.textContent = formatRangeVal(id, real.value);
-        top.append(nameEl, valEl);
+        top.append(textEl, valEl);
         const input = document.createElement('input');
         Object.assign(input, { type: 'range', min: real.min, max: real.max, step: real.step, value: real.value });
         syncRangeVisual(input);
@@ -129,29 +147,49 @@ function initDockTabs() {
         row.append(top, input);
       } else if (real.type === 'color') {
         row.className = 'dock-set-row is-color';
+        const colorWrap = document.createElement('span');
+        colorWrap.className = 'dock-color-wrap';
+        const hexEl = document.createElement('span');
+        hexEl.className = 'dock-hex-chip';
+        hexEl.textContent = String(real.value || '#000000').toUpperCase();
         const input = document.createElement('input');
         Object.assign(input, { type: 'color', className: 'input-color dock-set-color', value: real.value });
         input.oninput = () => {
           real.value = input.value;
+          hexEl.textContent = String(input.value || '#000000').toUpperCase();
           real.dispatchEvent(new Event('input', { bubbles: true }));
           real.dispatchEvent(new Event('change', { bubbles: true }));
         };
-        row.append(label, input);
+        colorWrap.append(hexEl, input);
+        row.append(textEl, colorWrap);
       } else {
         row.className = 'dock-set-row is-check';
+        const switchWrap = document.createElement('span');
+        switchWrap.className = 'dock-switch';
         const input = document.createElement('input');
         input.type = 'checkbox';
         input.checked = isButton ? real.getAttribute('aria-checked') === 'true' : real.checked;
+        row.classList.toggle('is-on', input.checked);
+        const thumb = document.createElement('span');
+        thumb.className = 'dock-switch-thumb';
+        thumb.setAttribute('aria-hidden', 'true');
         input.onchange = () => {
+          row.classList.toggle('is-on', input.checked);
           if (isButton) return real.click();
           real.checked = input.checked;
           real.dispatchEvent(new Event('change', { bubbles: true }));
         };
-        row.append(label, input);
+        switchWrap.append(input, thumb);
+        row.append(textEl, switchWrap);
       }
       panel.append(row);
     }
-    const reset = Object.assign(document.createElement('button'), { type: 'button', className: 'dock-reset', textContent: 'Restablecer' });
+
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'dock-reset';
+    reset.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Restablecer</span>';
     reset.onclick = () => {
       items.forEach(([id]) => {
         const real = document.getElementById(id);
@@ -174,6 +212,16 @@ function initDockTabs() {
       show(key);
     };
     panel.append(reset);
+
+    // Replay staggered entrance animation every time a dock tab opens
+    if (tabAnimTimer) clearTimeout(tabAnimTimer);
+    panel.classList.remove('is-tab-entering');
+    void panel.offsetWidth;
+    panel.classList.add('is-tab-entering');
+    tabAnimTimer = setTimeout(() => {
+      panel.classList.remove('is-tab-entering');
+      tabAnimTimer = 0;
+    }, 420);
   };
 
   for (const [key, title] of TABS) {
@@ -181,6 +229,7 @@ function initDockTabs() {
     b.type = 'button';
     b.title = title;
     b.setAttribute('aria-label', title);
+    b.setAttribute('aria-pressed', key === 'object' ? 'true' : 'false');
     b.dataset.key = key;
     b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[key]}</svg>`;
     b.onclick = () => show(key);

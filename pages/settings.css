@@ -3198,4 +3198,54 @@ html[data-theme-preset='glassmorphism'] .hub-btn.is-primary:hover {
   50% { opacity: 0.58; }
 }
 
+.settings-mode-switch.is-triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  html:not(.is-mobile-landscape-90) .settings-mode-switch.is-triple {
+    grid-template-columns: 1fr;
+  }
+}
+
+html.is-mobile-landscape-90 .settings-mode-switch.is-triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@keyframes m3dSettingsFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes m3dSettingsLift {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+html[data-motion-level="none"] *,
+html[data-motion-level="none"] *::before,
+html[data-motion-level="none"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
+}
+
+html[data-motion-level="subtle"] .pref-subpane:not([hidden]),
+html[data-motion-level="subtle"] .settings-panel:not([hidden]) {
+  animation: m3dSettingsFade 160ms ease-out both;
+}
+
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .pref-subpane:not([hidden]),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .settings-panel:not([hidden]) {
+  animation: m3dSettingsLift 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .settings-mode-btn:active:not(:disabled),
+html:not([data-motion-level="none"]):not([data-motion-level="subtle"]) .pref-subnav-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+
 

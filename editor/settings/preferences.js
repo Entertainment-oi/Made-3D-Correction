@@ -43,6 +43,13 @@ import {
   applyLanguageToDocument,
   syncLanguageAcrossTabs,
 } from '../ui/languagePreferences.js';
+import {
+  readMotionPreference,
+  writeMotionPreference,
+  getMotionLabel,
+  applyMotionToDocument,
+  syncMotionAcrossTabs,
+} from '../ui/motionPreferences.js';
 import { showToast, settingsRuntime } from './state.js';
 
 export function initOrientationSection() {
@@ -653,6 +660,53 @@ export function initLanguageSection() {
 
   settingsRuntime.syncLanguage = () => syncUI();
   syncLanguageAcrossTabs((next) => syncUI(next));
+  syncUI();
+  return { syncUI };
+}
+
+export function initMotionSection() {
+  const badgeEl = document.getElementById('pref-motion-state');
+  const btnNone = document.getElementById('btn-pref-motion-none');
+  const btnSubtle = document.getElementById('btn-pref-motion-subtle');
+  const btnFull = document.getElementById('btn-pref-motion-full');
+  const hintEl = document.getElementById('pref-motion-hint');
+
+  const HINTS = {
+    none: 'Animaciones desactivadas: la interfaz responde al instante sin desplazamientos ni desvanecidos.',
+    subtle: 'Modo "Pocas": solo desvanecidos suaves y breves al abrir paneles o cambiar de modo.',
+    full: 'En "Completas", cada vez que entras a un modo verás la animación sutil de carga de sus herramientas. Se aplica al instante en todo Made3D.',
+  };
+
+  const syncUI = (override = null) => {
+    const level = override ? applyMotionToDocument(override) : applyMotionToDocument(readMotionPreference());
+    for (const [btn, key] of [[btnNone, 'none'], [btnSubtle, 'subtle'], [btnFull, 'full']]) {
+      if (!btn) continue;
+      const active = level === key;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (badgeEl) badgeEl.textContent = getMotionLabel(level);
+    if (hintEl) hintEl.textContent = HINTS[level] || HINTS.full;
+  };
+
+  const selectLevel = (level) => {
+    const saved = writeMotionPreference(level);
+    syncUI(saved);
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('made3d:motionchange', { detail: { level: saved } }));
+    }
+    showToast(`Animaciones: ${getMotionLabel(saved)}.`);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => settingsRuntime.syncScrollbars());
+    }
+  };
+
+  btnNone?.addEventListener('click', () => selectLevel('none'));
+  btnSubtle?.addEventListener('click', () => selectLevel('subtle'));
+  btnFull?.addEventListener('click', () => selectLevel('full'));
+
+  settingsRuntime.syncMotion = () => syncUI();
+  syncMotionAcrossTabs((next) => syncUI(next));
   syncUI();
   return { syncUI };
 }

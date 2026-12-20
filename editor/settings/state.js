@@ -28,6 +28,7 @@ export const settingsRuntime = {
   syncDisplayMode: () => {},
   syncScreenCorners: () => {},
   syncLanguage: () => {},
+  syncMotion: () => {},
   syncCamera2d: () => {},
   openAccordionItem: () => {},
   refreshStorageStatus: () => {},
