@@ -1346,22 +1346,126 @@ html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[dat
   display: none !important;
 }
 
-@media (max-height: 480px) {
+@media (max-height: 540px) {
   html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"]:not([hidden]):not(.is-dock-empty) {
-    gap: calc(3px * var(--le-bar-scale, 1));
-    padding-top: 6px;
-    padding-bottom: calc(6px + var(--safe-bottom));
+    min-width: 74px;
+    gap: 2px;
+    padding: 4px 5px calc(4px + var(--safe-bottom)) calc(5px + var(--safe-left));
+    justify-content: safe center;
   }
 
-  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] [data-layout-id] {
-    height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
-    min-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
-    font-size: 11px;
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 22px;
+    max-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
+    padding: 2px 5px;
+    gap: 4px;
+    border-radius: 7px;
+    font-size: 10.5px;
+    line-height: 1;
   }
 
-  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] .undo-redo-bar.is-top-left .dock-btn {
-    height: calc(30px * var(--le-scale, 1));
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) .dock-icon {
+    width: 13.5px;
+    height: 13.5px;
   }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) .dock-label {
+    font-size: 10.5px;
+    line-height: 1;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar {
+    flex: 1 1 0;
+    flex-direction: row !important;
+    align-items: stretch;
+    gap: 3px !important;
+    min-height: 24px;
+    max-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1));
+    padding: 3px 0 0 !important;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar :is([data-layout-id], .dock-btn) {
+    flex: 1 1 0 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    min-height: 22px !important;
+    max-height: 100% !important;
+    padding: 0 !important;
+    border-radius: 7px;
+    justify-content: center;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar .dock-icon {
+    width: 13.5px;
+    height: 13.5px;
+  }
+
+  html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] .dock-undo-sep {
+    margin: 1px 0;
+  }
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"]:not([hidden]):not(.is-dock-empty) {
+  min-width: 74px;
+  gap: 2px;
+  padding: 4px 5px calc(4px + var(--safe-bottom)) calc(5px + var(--safe-left));
+  justify-content: safe center;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 22px;
+  max-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
+  padding: 2px 5px;
+  gap: 4px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) .dock-icon {
+  width: 13.5px;
+  height: 13.5px;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > :is([data-layout-id], .dock-btn) .dock-label {
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar {
+  flex: 1 1 0;
+  flex-direction: row !important;
+  align-items: stretch;
+  gap: 3px !important;
+  min-height: 24px;
+  max-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1));
+  padding: 3px 0 0 !important;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar :is([data-layout-id], .dock-btn) {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  min-height: 22px !important;
+  max-height: 100% !important;
+  padding: 0 !important;
+  border-radius: 7px;
+  justify-content: center;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] > #undo-redo-bar .dock-icon {
+  width: 13.5px;
+  height: 13.5px;
+}
+
+html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos="left"] .dock-undo-sep {
+  margin: 1px 0;
 }
 
 /* Horizontal Timeline: vertical-mode appearance + edge-to-edge collision between left gizmo & right dock */
@@ -2358,6 +2462,241 @@ html.is-layout-editor .viewport-shading-bar,
   border-color: var(--border-strong);
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-dim);
+}
+
+/* ============================================================
+   HERRAMIENTA ANOTAR (LÁPIZ GUÍA ESTILO BLENDER)
+   ============================================================ */
+.annotate-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.annotate-btn {
+  position: relative;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.annotate-btn svg {
+  width: 12.5px;
+  height: 12.5px;
+  display: block;
+}
+
+.annotate-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.annotate-btn:active {
+  transform: scale(0.92);
+}
+
+.annotate-btn.is-active {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+
+.annotate-btn.is-erasing {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.55);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45);
+}
+
+.annotate-color-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid rgba(10, 13, 20, 0.85);
+  background: #ff4d6d;
+  pointer-events: none;
+}
+
+.annotate-color-dot.is-hidden {
+  opacity: 0.35;
+}
+
+.annotate-stop-btn {
+  width: 18px;
+  height: 20px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.annotate-stop-btn[hidden] {
+  display: none !important;
+}
+
+.annotate-stop-btn svg {
+  width: 10px;
+  height: 10px;
+  display: block;
+}
+
+.annotate-stop-btn:hover {
+  background: rgba(239, 68, 68, 0.32);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #ffffff;
+}
+
+@media (pointer: coarse) {
+  .annotate-btn {
+    width: 24px;
+    height: 22px;
+  }
+  .annotate-btn svg {
+    width: 13.5px;
+    height: 13.5px;
+  }
+  .annotate-stop-btn {
+    width: 20px;
+    height: 22px;
+  }
+}
+
+.annotate-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 12;
+  pointer-events: none;
+  display: block;
+}
+
+.annotate-overlay.is-drawing {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.annotate-overlay.is-erasing {
+  pointer-events: auto;
+  cursor: none;
+  touch-action: none;
+}
+
+.annotate-popover {
+  position: fixed;
+  top: calc(var(--topbar-h) + var(--safe-bar-top) + 30px);
+  left: calc(10px + var(--safe-left));
+  z-index: 62;
+  width: min(252px, calc(var(--app-vw) - 20px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 44px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+  border-radius: 11px;
+  background: var(--panel-solid, #161b26);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: var(--text);
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.annotate-popover[hidden] {
+  display: none !important;
+}
+
+.ann-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.ann-swatch-btn {
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  transition: transform 110ms ease, box-shadow 110ms ease;
+}
+
+.ann-swatch-btn:hover {
+  transform: scale(1.1);
+}
+
+.ann-swatch-btn.is-active {
+  box-shadow: 0 0 0 2px #0f172a, 0 0 0 3.5px var(--accent-ink, #93c5fd);
+  transform: scale(1.06);
+}
+
+.ann-size-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ann-size-preview {
+  display: inline-block;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  flex: 0 0 auto;
+}
+
+.ann-actions-row {
+  display: flex;
+  gap: 5px;
+}
+
+.ann-actions-row .sh-action-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.ann-actions-row .sh-action-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+  filter: none;
+}
+
+.ann-danger-btn {
+  border-color: rgba(248, 113, 113, 0.42);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+}
+
+.ann-danger-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.26);
 }
 
 .viewport-wrap.has-compositor:not([data-comp-backend="webgl2"]) #viewport {

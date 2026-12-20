@@ -1,0 +1,945 @@
+import { Mat4, Raycaster, Vec3 } from '../../made3d.module.js';
+import { dom, setStatus } from '../dom.js';
+import { viewport, sceneStore } from '../store.js';
+import { syncRangeVisual } from './rangeControls.js';
+import { closeShadingPopover } from './shadingBar.js';
+
+export const ANNOTATE_PREFS_STORAGE_KEY = 'made3d_annotate_prefs_v1';
+
+export const ANNOTATE_SWATCHES = [
+  { color: '#ff4d6d', label: 'Coral' },
+  { color: '#facc15', label: 'Amarillo' },
+  { color: '#38bdf8', label: 'Cian' },
+  { color: '#4ade80', label: 'Verde' },
+  { color: '#f97316', label: 'Naranja' },
+  { color: '#c084fc', label: 'Violeta' },
+  { color: '#ffffff', label: 'Blanco' },
+  { color: '#111827', label: 'Negro' },
+];
+
+const DEFAULT_PREFS = {
+  color: '#ff4d6d',
+  size: 4,
+  opacity: 0.95,
+  placement: 'surface', // 'surface' | 'plane' | 'screen'
+};
+
+const VALID_PLACEMENTS = new Set(['surface', 'plane', 'screen']);
+
+const _raycaster = new Raycaster();
+const _viewProj = new Mat4();
+const _camPos = new Vec3();
+const _camFwd = new Vec3();
+const _planeOrigin = new Vec3();
+const _diff = new Vec3();
+const _hitPt = new Vec3();
+
+const state = {
+  mode: 'off', // 'off' | 'draw' | 'eraser'
+  color: DEFAULT_PREFS.color,
+  size: DEFAULT_PREFS.size,
+  opacity: DEFAULT_PREFS.opacity,
+  placement: DEFAULT_PREFS.placement,
+  visible: true,
+  popoverOpen: false,
+  strokes: [],
+};
+
+let _activeStroke = null;
+let _activePointerId = null;
+let _lastPlaneAnchor = null;
+let _lastScreenPt = null;
+let _activePointers = new Set();
+let _hoverPos = null;
+let _erasing = false;
+let _bound = false;
+let _nextStrokeId = 1;
+let _lastW = 0;
+let _lastH = 0;
+let _lastDpr = 1;
+
+function bumpViewport(frames = 3) {
+  viewport._dirtyFrames = Math.max(viewport._dirtyFrames || 0, frames);
+}
+
+function clamp(v, min, max, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function loadPrefs() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(ANNOTATE_PREFS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return;
+    if (typeof parsed.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.color)) {
+      state.color = parsed.color.toLowerCase();
+    }
+    state.size = Math.round(clamp(parsed.size, 1, 24, DEFAULT_PREFS.size));
+    state.opacity = clamp(parsed.opacity, 0.1, 1, DEFAULT_PREFS.opacity);
+    if (VALID_PLACEMENTS.has(parsed.placement)) {
+      state.placement = parsed.placement;
+    }
+  } catch (_) {
+    /* ignore storage read errors */
+  }
+}
+
+function savePrefs() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(
+      ANNOTATE_PREFS_STORAGE_KEY,
+      JSON.stringify({
+        color: state.color,
+        size: state.size,
+        opacity: state.opacity,
+        placement: state.placement,
+      })
+    );
+  } catch (_) {
+    /* ignore storage write errors */
+  }
+}
+
+function getActiveCamera() {
+  return viewport.gizmo?.camera || viewport.camera || null;
+}
+
+function getCanvasRect() {
+  const overlay = dom.annotateOverlay;
+  if (!overlay) return null;
+  const r = overlay.getBoundingClientRect();
+  return r && r.width > 0 && r.height > 0 ? r : null;
+}
+
+function syncOverlayPointerState() {
+  const overlay = dom.annotateOverlay;
+  if (!overlay) return;
+  const interactive = state.mode === 'draw' || state.mode === 'eraser';
+  overlay.classList.toggle('is-drawing', state.mode === 'draw');
+  overlay.classList.toggle('is-erasing', state.mode === 'eraser');
+  overlay.setAttribute('aria-hidden', interactive || state.strokes.length > 0 ? 'false' : 'true');
+}
+
+function syncButtonUI() {
+  const btn = dom.btnAnnotate;
+  const stopBtn = dom.btnAnnotateStop;
+  const dot = dom.annotateColorDot;
+  const isToolActive = state.mode === 'draw' || state.mode === 'eraser';
+
+  if (btn) {
+    btn.classList.toggle('is-active', state.popoverOpen || isToolActive);
+    btn.classList.toggle('is-drawing', state.mode === 'draw');
+    btn.classList.toggle('is-erasing', state.mode === 'eraser');
+    btn.setAttribute('aria-expanded', state.popoverOpen ? 'true' : 'false');
+    btn.title =
+      state.mode === 'draw'
+        ? 'Anotar: dibujando (clic para opciones)'
+        : state.mode === 'eraser'
+        ? 'Anotar: borrador activo (clic para opciones)'
+        : 'Anotar (lápiz guía en la escena)';
+  }
+  if (dot) {
+    dot.style.backgroundColor = state.color;
+    dot.classList.toggle('is-hidden', !state.visible);
+  }
+  if (stopBtn) {
+    stopBtn.hidden = !isToolActive;
+    stopBtn.setAttribute(
+      'aria-label',
+      state.mode === 'eraser' ? 'Salir del borrador' : 'Salir del lápiz'
+    );
+    stopBtn.title = 'Volver a navegar';
+  }
+  syncOverlayPointerState();
+}
+
+function el(tag, className, text = null) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== null) node.textContent = text;
+  return node;
+}
+
+function makeSection(title) {
+  const sec = el('div', 'sh-pop-sec');
+  if (title) sec.appendChild(el('div', 'sh-pop-label', title));
+  return sec;
+}
+
+function makeSegRow(items, activeId, onChange) {
+  const row = el('div', 'sh-seg-row');
+  for (const item of items) {
+    const b = el('button', 'sh-seg-btn', item.label);
+    b.type = 'button';
+    if (item.title) b.title = item.title;
+    const isAct = item.id === activeId;
+    b.classList.toggle('is-active', isAct);
+    b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    b.addEventListener('click', () => onChange(item.id));
+    row.appendChild(b);
+  }
+  return row;
+}
+
+function renderAnnotatePopover() {
+  const pop = dom.annotatePopover;
+  if (!pop) return;
+  pop.textContent = '';
+
+  const count = state.strokes.length;
+  const countLabel =
+    count === 0 ? 'Sin trazos' : count === 1 ? '1 trazo' : `${count} trazos`;
+
+  const head = el('div', 'sh-pop-head');
+  head.appendChild(el('span', 'sh-pop-title', 'Anotar (Lápiz)'));
+  head.appendChild(el('span', 'sh-pop-mode', countLabel));
+  pop.appendChild(head);
+
+  // Herramienta: Dibujar / Borrador / Navegar
+  const toolSec = makeSection('Herramienta');
+  toolSec.appendChild(
+    makeSegRow(
+      [
+        { id: 'draw', label: 'Dibujar', title: 'Dibujar trazos guía' },
+        { id: 'eraser', label: 'Borrador', title: 'Borrar trazos tocados' },
+        { id: 'off', label: 'Navegar', title: 'Mover cámara y modelar' },
+      ],
+      state.mode,
+      (id) => setAnnotateMode(id, { rerender: true })
+    )
+  );
+  pop.appendChild(toolSec);
+
+  // Ubicación del trazo: Superficie 3D / Plano 3D / Pantalla
+  const placeSec = makeSection('Ubicación');
+  placeSec.appendChild(
+    makeSegRow(
+      [
+        { id: 'surface', label: 'Superficie', title: 'Se pega a las mallas 3D' },
+        { id: 'plane', label: 'Plano 3D', title: 'Flota en un plano frente a la cámara' },
+        { id: 'screen', label: 'Pantalla', title: 'Fijo sobre el visor (2D)' },
+      ],
+      state.placement,
+      (id) => {
+        state.placement = id;
+        savePrefs();
+        renderAnnotatePopover();
+        setStatus(
+          id === 'surface'
+            ? 'Anotar en superficie 3D (se adhiere al modelo).'
+            : id === 'plane'
+            ? 'Anotar en plano 3D (gira con la escena).'
+            : 'Anotar en pantalla (fijo en el visor).'
+        );
+      }
+    )
+  );
+  pop.appendChild(placeSec);
+
+  // Color
+  const colorSec = makeSection('Color');
+  const swatchGrid = el('div', 'ann-swatch-grid');
+  for (const sw of ANNOTATE_SWATCHES) {
+    const b = el('button', 'ann-swatch-btn');
+    b.type = 'button';
+    b.title = sw.label;
+    b.setAttribute('aria-label', `Color ${sw.label}`);
+    b.style.backgroundColor = sw.color;
+    const isSel = state.color.toLowerCase() === sw.color.toLowerCase();
+    b.classList.toggle('is-active', isSel);
+    b.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+    b.addEventListener('click', () => {
+      state.color = sw.color.toLowerCase();
+      if (state.mode === 'off') state.mode = 'draw';
+      savePrefs();
+      syncButtonUI();
+      renderAnnotatePopover();
+      bumpViewport(2);
+    });
+    swatchGrid.appendChild(b);
+  }
+  colorSec.appendChild(swatchGrid);
+
+  const customRow = el('div', 'sh-color-row');
+  customRow.appendChild(el('span', '', 'Personalizado'));
+  const picker = el('input', 'sh-color-input');
+  picker.type = 'color';
+  picker.value = state.color;
+  picker.setAttribute('aria-label', 'Color personalizado de anotaciones');
+  picker.addEventListener('input', () => {
+    state.color = picker.value.toLowerCase();
+    savePrefs();
+    syncButtonUI();
+    pop.querySelectorAll('.ann-swatch-btn').forEach((sb, idx) => {
+      const sw = ANNOTATE_SWATCHES[idx];
+      const isMatch = Boolean(sw && sw.color.toLowerCase() === state.color);
+      sb.classList.toggle('is-active', isMatch);
+      sb.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+    });
+    const dotPreview = pop.querySelector('.ann-size-preview');
+    if (dotPreview) dotPreview.style.backgroundColor = state.color;
+    bumpViewport(2);
+  });
+  picker.addEventListener('change', () => renderAnnotatePopover());
+  customRow.appendChild(picker);
+  colorSec.appendChild(customRow);
+  pop.appendChild(colorSec);
+
+  // Grosor / Tamaño
+  const styleSec = makeSection('Trazo');
+  const sizeRow = el('div', 'sh-slider-row');
+  const sizeHead = el('div', 'sh-slider-head');
+  const sizeLabelWrap = el('span', 'ann-size-label');
+  sizeLabelWrap.appendChild(el('span', '', 'Grosor'));
+  const sizePreview = el('span', 'ann-size-preview');
+  const previewPx = Math.max(3, Math.min(18, state.size));
+  sizePreview.style.width = `${previewPx}px`;
+  sizePreview.style.height = `${previewPx}px`;
+  sizePreview.style.backgroundColor = state.color;
+  sizePreview.style.opacity = String(state.opacity);
+  sizeLabelWrap.appendChild(sizePreview);
+  const sizeVal = el('span', 'sh-slider-val', `${state.size} px`);
+  sizeHead.appendChild(sizeLabelWrap);
+  sizeHead.appendChild(sizeVal);
+  const sizeInput = document.createElement('input');
+  sizeInput.type = 'range';
+  sizeInput.min = '1';
+  sizeInput.max = '24';
+  sizeInput.step = '1';
+  sizeInput.value = String(state.size);
+  sizeInput.setAttribute('aria-label', 'Grosor del lápiz');
+  sizeInput.addEventListener('input', () => {
+    state.size = Math.round(clamp(sizeInput.value, 1, 24, DEFAULT_PREFS.size));
+    sizeVal.textContent = `${state.size} px`;
+    const px = Math.max(3, Math.min(18, state.size));
+    sizePreview.style.width = `${px}px`;
+    sizePreview.style.height = `${px}px`;
+    syncRangeVisual(sizeInput);
+    savePrefs();
+    bumpViewport(2);
+  });
+  sizeRow.appendChild(sizeHead);
+  sizeRow.appendChild(sizeInput);
+  syncRangeVisual(sizeInput);
+  styleSec.appendChild(sizeRow);
+
+  // Opacidad
+  const opRow = el('div', 'sh-slider-row');
+  const opHead = el('div', 'sh-slider-head');
+  opHead.appendChild(el('span', '', 'Opacidad'));
+  const opVal = el('span', 'sh-slider-val', `${Math.round(state.opacity * 100)}%`);
+  opHead.appendChild(opVal);
+  const opInput = document.createElement('input');
+  opInput.type = 'range';
+  opInput.min = '0.1';
+  opInput.max = '1';
+  opInput.step = '0.05';
+  opInput.value = String(state.opacity);
+  opInput.setAttribute('aria-label', 'Opacidad del lápiz');
+  opInput.addEventListener('input', () => {
+    state.opacity = clamp(opInput.value, 0.1, 1, DEFAULT_PREFS.opacity);
+    opVal.textContent = `${Math.round(state.opacity * 100)}%`;
+    sizePreview.style.opacity = String(state.opacity);
+    syncRangeVisual(opInput);
+    savePrefs();
+    bumpViewport(2);
+  });
+  opRow.appendChild(opHead);
+  opRow.appendChild(opInput);
+  syncRangeVisual(opInput);
+  styleSec.appendChild(opRow);
+  pop.appendChild(styleSec);
+
+  // Acciones
+  const actSec = makeSection('Acciones');
+  const actRow = el('div', 'ann-actions-row');
+
+  const undoBtn = el('button', 'sh-action-btn is-muted', 'Deshacer');
+  undoBtn.type = 'button';
+  undoBtn.disabled = count === 0;
+  undoBtn.addEventListener('click', () => {
+    undoAnnotateStroke();
+    renderAnnotatePopover();
+  });
+
+  const visBtn = el(
+    'button',
+    `sh-action-btn${state.visible ? ' is-muted' : ''}`,
+    state.visible ? 'Ocultar' : 'Mostrar'
+  );
+  visBtn.type = 'button';
+  visBtn.addEventListener('click', () => {
+    state.visible = !state.visible;
+    syncButtonUI();
+    renderAnnotatePopover();
+    bumpViewport(2);
+    setStatus(state.visible ? 'Anotaciones visibles.' : 'Anotaciones ocultas.');
+  });
+
+  const clearBtn = el('button', 'sh-action-btn ann-danger-btn', 'Borrar');
+  clearBtn.type = 'button';
+  clearBtn.disabled = count === 0;
+  clearBtn.addEventListener('click', () => {
+    clearAnnotateStrokes();
+    renderAnnotatePopover();
+  });
+
+  actRow.appendChild(undoBtn);
+  actRow.appendChild(visBtn);
+  actRow.appendChild(clearBtn);
+  actSec.appendChild(actRow);
+  pop.appendChild(actSec);
+}
+
+export function setAnnotateMode(mode, { rerender = false, silent = false } = {}) {
+  const next = mode === 'draw' || mode === 'eraser' ? mode : 'off';
+  if (next !== 'off' && !state.visible) {
+    state.visible = true;
+  }
+  state.mode = next;
+  if (next === 'off') {
+    cancelActiveStroke();
+    _hoverPos = null;
+    _erasing = false;
+  }
+  syncButtonUI();
+  if (rerender && state.popoverOpen) renderAnnotatePopover();
+  bumpViewport(2);
+  if (!silent) {
+    if (next === 'draw') setStatus('Lápiz activo: dibuja sobre el visor para guiar tu modelo.');
+    else if (next === 'eraser') setStatus('Borrador de anotaciones activo.');
+    else setStatus('Anotar pausado: puedes mover la cámara y modelar.');
+  }
+}
+
+export function undoAnnotateStroke() {
+  if (!state.strokes.length) return false;
+  state.strokes.pop();
+  syncButtonUI();
+  bumpViewport(2);
+  return true;
+}
+
+export function clearAnnotateStrokes() {
+  if (!state.strokes.length) return false;
+  state.strokes.length = 0;
+  syncButtonUI();
+  bumpViewport(2);
+  setStatus('Anotaciones borradas.');
+  return true;
+}
+
+export function closeAnnotatePopover() {
+  state.popoverOpen = false;
+  if (dom.annotatePopover) dom.annotatePopover.hidden = true;
+  syncButtonUI();
+}
+
+export function openAnnotatePopover() {
+  if (!dom.annotatePopover) return;
+  closeShadingPopover();
+  state.popoverOpen = true;
+  if (state.mode === 'off') {
+    state.mode = 'draw';
+    if (!state.visible) state.visible = true;
+  }
+  renderAnnotatePopover();
+  dom.annotatePopover.hidden = false;
+  syncButtonUI();
+  bumpViewport(2);
+}
+
+export function toggleAnnotatePopover() {
+  if (state.popoverOpen) closeAnnotatePopover();
+  else openAnnotatePopover();
+}
+
+function getPlaneAnchor(cam) {
+  if (_lastPlaneAnchor) return _lastPlaneAnchor;
+  const t = viewport.controls?.target;
+  if (t && Number.isFinite(t.x) && Number.isFinite(t.y) && Number.isFinite(t.z)) {
+    return _planeOrigin.set(t.x, t.y, t.z);
+  }
+  cam.getWorldPosition(_camPos);
+  cam.getWorldForward(_camFwd);
+  return _planeOrigin.copy(_camPos).addScaledVector(_camFwd, 6);
+}
+
+function pickWorldOrScreenPoint(clientX, clientY, { isStart = false } = {}) {
+  const rect = getCanvasRect();
+  if (!rect) return null;
+  const lx = clientX - rect.left;
+  const ly = clientY - rect.top;
+  const nx = lx / rect.width;
+  const ny = ly / rect.height;
+
+  if (state.placement === 'screen') {
+    return { pt: { nx, ny }, lx, ly };
+  }
+
+  const cam = getActiveCamera();
+  if (!cam) return null;
+  cam.updateWorldMatrix?.(true, false);
+
+  const ndcX = nx * 2 - 1;
+  const ndcY = 1 - ny * 2;
+  _raycaster.setFromCamera({ x: ndcX, y: ndcY }, cam);
+
+  if (state.placement === 'surface') {
+    const objs = sceneStore.userObjects || [];
+    if (objs.length) {
+      const hits = _raycaster.intersectObjects(objs, true);
+      for (let i = 0; i < hits.length; i++) {
+        const hit = hits[i];
+        const obj = hit?.object;
+        if (!obj || !obj.isMesh || obj.visible === false) continue;
+        if (obj.isHelper || obj.isCameraHelper || obj.isLightHelper) continue;
+        const dist = Number(hit.distance);
+        if (!Number.isFinite(dist) || dist <= 0.01) continue;
+        // Desplazamos ligeramente hacia la cámara para que el trazo quede sobre la superficie
+        const lift = Math.min(0.02, Math.max(0.0025, dist * 0.0028));
+        _hitPt
+          .copy(hit.point)
+          .addScaledVector(_raycaster.ray.direction, -lift);
+        _lastPlaneAnchor = { x: _hitPt.x, y: _hitPt.y, z: _hitPt.z };
+        return { pt: { x: _hitPt.x, y: _hitPt.y, z: _hitPt.z }, lx, ly };
+      }
+    }
+  }
+
+  // Plano paralelo a la pantalla pasando por el punto ancla (último impacto o target de órbita)
+  const anchor = isStart ? null : _lastPlaneAnchor;
+  const planePt = anchor
+    ? _planeOrigin.set(anchor.x, anchor.y, anchor.z)
+    : getPlaneAnchor(cam);
+  cam.getWorldForward(_camFwd);
+  const denom =
+    _raycaster.ray.direction.x * _camFwd.x +
+    _raycaster.ray.direction.y * _camFwd.y +
+    _raycaster.ray.direction.z * _camFwd.z;
+  if (Math.abs(denom) > 1e-4) {
+    _diff.copy(planePt).sub(_raycaster.ray.origin);
+    const t =
+      (_diff.x * _camFwd.x + _diff.y * _camFwd.y + _diff.z * _camFwd.z) / denom;
+    if (Number.isFinite(t) && t > 0.05 && t < 5000) {
+      _raycaster.at(t, _hitPt);
+      if (isStart) _lastPlaneAnchor = { x: _hitPt.x, y: _hitPt.y, z: _hitPt.z };
+      return { pt: { x: _hitPt.x, y: _hitPt.y, z: _hitPt.z }, lx, ly };
+    }
+  }
+
+  cam.getWorldPosition(_camPos);
+  const fallbackDist = Math.max(1, Math.min(50, _diff.copy(planePt).sub(_camPos).length() || 6));
+  _raycaster.at(fallbackDist, _hitPt);
+  return { pt: { x: _hitPt.x, y: _hitPt.y, z: _hitPt.z }, lx, ly };
+}
+
+function projectPoint(pt, mode, vpElems, W, H) {
+  if (mode === 'screen') {
+    return { x: pt.nx * W, y: pt.ny * H, visible: true };
+  }
+  const x = pt.x;
+  const y = pt.y;
+  const z = pt.z;
+  const w = vpElems[3] * x + vpElems[7] * y + vpElems[11] * z + vpElems[15];
+  if (!Number.isFinite(w) || w <= 0.001) {
+    return { x: 0, y: 0, visible: false };
+  }
+  const invW = 1 / w;
+  const ndcX = (vpElems[0] * x + vpElems[4] * y + vpElems[8] * z + vpElems[12]) * invW;
+  const ndcY = (vpElems[1] * x + vpElems[5] * y + vpElems[9] * z + vpElems[13]) * invW;
+  return {
+    x: (ndcX * 0.5 + 0.5) * W,
+    y: (0.5 - ndcY * 0.5) * H,
+    visible: true,
+  };
+}
+
+function distToSegmentSq(px, py, ax, ay, bx, by) {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const apx = px - ax;
+  const apy = py - ay;
+  const abLenSq = abx * abx + aby * aby;
+  if (abLenSq <= 1e-6) return apx * apx + apy * apy;
+  let t = (apx * abx + apy * aby) / abLenSq;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  const dx = ax + abx * t - px;
+  const dy = ay + aby * t - py;
+  return dx * dx + dy * dy;
+}
+
+function eraseAtClientPos(clientX, clientY) {
+  if (!state.strokes.length) return false;
+  const rect = getCanvasRect();
+  const cam = getActiveCamera();
+  if (!rect || !cam) return false;
+
+  const lx = clientX - rect.left;
+  const ly = clientY - rect.top;
+  const radius = Math.max(10, state.size * 1.6);
+  const rSq = radius * radius;
+  const W = rect.width;
+  const H = rect.height;
+
+  cam.updateWorldMatrix?.(true, false);
+  cam.updateViewMatrix?.();
+  _viewProj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  const vpElems = _viewProj.elements;
+
+  let removed = false;
+  for (let i = state.strokes.length - 1; i >= 0; i--) {
+    const stroke = state.strokes[i];
+    const pts = stroke.points;
+    if (!pts || !pts.length) continue;
+    const hitRadiusSq = rSq + Math.max(0, stroke.size * 0.5) ** 2;
+    let hit = false;
+    if (pts.length === 1) {
+      const p = projectPoint(pts[0], stroke.kind, vpElems, W, H);
+      if (p.visible) {
+        const dx = p.x - lx;
+        const dy = p.y - ly;
+        if (dx * dx + dy * dy <= hitRadiusSq) hit = true;
+      }
+    } else {
+      let prev = null;
+      for (let j = 0; j < pts.length; j++) {
+        const curr = projectPoint(pts[j], stroke.kind, vpElems, W, H);
+        if (!curr.visible) {
+          prev = null;
+          continue;
+        }
+        if (prev) {
+          if (distToSegmentSq(lx, ly, prev.x, prev.y, curr.x, curr.y) <= hitRadiusSq) {
+            hit = true;
+            break;
+          }
+        }
+        prev = curr;
+      }
+    }
+    if (hit) {
+      state.strokes.splice(i, 1);
+      removed = true;
+    }
+  }
+  if (removed) {
+    if (state.popoverOpen) renderAnnotatePopover();
+    bumpViewport(2);
+  }
+  return removed;
+}
+
+function cancelActiveStroke() {
+  if (_activeStroke) {
+    const idx = state.strokes.indexOf(_activeStroke);
+    if (idx !== -1) state.strokes.splice(idx, 1);
+    _activeStroke = null;
+  }
+  _activePointerId = null;
+  _lastPlaneAnchor = null;
+  _lastScreenPt = null;
+  _erasing = false;
+  bumpViewport(2);
+}
+
+function onPointerDown(e) {
+  if (state.mode !== 'draw' && state.mode !== 'eraser') return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+  _activePointers.add(e.pointerId);
+  if (_activePointers.size > 1) {
+    // Si entran dos dedos en móvil, cancela el trazo accidental
+    cancelActiveStroke();
+    return;
+  }
+
+  // Si el popover estaba abierto y el usuario empieza a dibujar, ciérralo para despejar la vista
+  if (state.popoverOpen) {
+    closeAnnotatePopover();
+  }
+
+  e.preventDefault();
+  e.stopPropagation();
+
+  const overlay = dom.annotateOverlay;
+  try {
+    overlay?.setPointerCapture?.(e.pointerId);
+  } catch (_) {}
+
+  _activePointerId = e.pointerId;
+  const rect = getCanvasRect();
+  if (rect) {
+    _hoverPos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  if (state.mode === 'eraser') {
+    _erasing = true;
+    eraseAtClientPos(e.clientX, e.clientY);
+    return;
+  }
+
+  _lastPlaneAnchor = null;
+  const res = pickWorldOrScreenPoint(e.clientX, e.clientY, { isStart: true });
+  if (!res) return;
+
+  const stroke = {
+    id: _nextStrokeId++,
+    kind: state.placement === 'screen' ? 'screen' : 'world',
+    color: state.color,
+    size: state.size,
+    opacity: state.opacity,
+    points: [res.pt],
+  };
+  state.strokes.push(stroke);
+  _activeStroke = stroke;
+  _lastScreenPt = { x: res.lx, y: res.ly };
+  bumpViewport(3);
+}
+
+function onPointerMove(e) {
+  if (state.mode !== 'draw' && state.mode !== 'eraser') return;
+  const rect = getCanvasRect();
+  if (rect) {
+    _hoverPos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+  if (_activePointerId !== e.pointerId) {
+    bumpViewport(1);
+    return;
+  }
+  if (_activePointers.size > 1) return;
+
+  e.preventDefault();
+  e.stopPropagation();
+
+  if (state.mode === 'eraser' && _erasing) {
+    eraseAtClientPos(e.clientX, e.clientY);
+    return;
+  }
+
+  if (!_activeStroke) return;
+  const res = pickWorldOrScreenPoint(e.clientX, e.clientY, { isStart: false });
+  if (!res) return;
+
+  if (_lastScreenPt) {
+    const dx = res.lx - _lastScreenPt.x;
+    const dy = res.ly - _lastScreenPt.y;
+    if (dx * dx + dy * dy < 6.25) return; // ~2.5 px mínimo para suavidad y rendimiento
+  }
+  _activeStroke.points.push(res.pt);
+  _lastScreenPt = { x: res.lx, y: res.ly };
+  bumpViewport(2);
+}
+
+function onPointerUpOrCancel(e) {
+  _activePointers.delete(e.pointerId);
+  const overlay = dom.annotateOverlay;
+  if (overlay?.hasPointerCapture?.(e.pointerId)) {
+    try {
+      overlay.releasePointerCapture(e.pointerId);
+    } catch (_) {}
+  }
+  if (_activePointerId === e.pointerId) {
+    _activeStroke = null;
+    _activePointerId = null;
+    _lastPlaneAnchor = null;
+    _lastScreenPt = null;
+    _erasing = false;
+    syncButtonUI();
+    bumpViewport(2);
+  }
+}
+
+function onPointerLeave() {
+  if (_activePointerId === null) {
+    _hoverPos = null;
+    bumpViewport(1);
+  }
+}
+
+function drawSmoothRun(ctx, run) {
+  const n = run.length;
+  if (n === 0) return;
+  if (n === 1) {
+    ctx.beginPath();
+    ctx.arc(run[0].x, run[0].y, ctx.lineWidth * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  ctx.beginPath();
+  ctx.moveTo(run[0].x, run[0].y);
+  if (n === 2) {
+    ctx.lineTo(run[1].x, run[1].y);
+  } else {
+    for (let i = 1; i < n - 1; i++) {
+      const midX = (run[i].x + run[i + 1].x) * 0.5;
+      const midY = (run[i].y + run[i + 1].y) * 0.5;
+      ctx.quadraticCurveTo(run[i].x, run[i].y, midX, midY);
+    }
+    const last = run[n - 1];
+    ctx.lineTo(last.x, last.y);
+  }
+  ctx.stroke();
+}
+
+export function renderAnnotateOverlay(camera) {
+  const overlay = dom.annotateOverlay;
+  if (!overlay) return;
+
+  const ref = dom.canvas || dom.viewportWrap || overlay;
+  const W = Math.max(0, Math.floor(ref.clientWidth || overlay.clientWidth || 0));
+  const H = Math.max(0, Math.floor(ref.clientHeight || overlay.clientHeight || 0));
+  if (W <= 0 || H <= 0) return;
+
+  const dpr = Math.max(1, Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2));
+  if (W !== _lastW || H !== _lastH || dpr !== _lastDpr) {
+    overlay.width = Math.round(W * dpr);
+    overlay.height = Math.round(H * dpr);
+    _lastW = W;
+    _lastH = H;
+    _lastDpr = dpr;
+  }
+
+  const ctx = overlay.getContext('2d');
+  if (!ctx) return;
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const hasStrokes = state.visible && state.strokes.length > 0;
+  const showCursor = Boolean(_hoverPos && (state.mode === 'draw' || state.mode === 'eraser'));
+  if (!hasStrokes && !showCursor) return;
+
+  if (hasStrokes && camera) {
+    camera.updateWorldMatrix?.(true, false);
+    camera.updateViewMatrix?.();
+    _viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const vpElems = _viewProj.elements;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (let i = 0; i < state.strokes.length; i++) {
+      const stroke = state.strokes[i];
+      const pts = stroke.points;
+      if (!pts || !pts.length) continue;
+
+      ctx.strokeStyle = stroke.color;
+      ctx.fillStyle = stroke.color;
+      ctx.globalAlpha = stroke.opacity;
+      ctx.lineWidth = stroke.size;
+
+      let run = [];
+      for (let j = 0; j < pts.length; j++) {
+        const p = projectPoint(pts[j], stroke.kind, vpElems, W, H);
+        if (p.visible) {
+          run.push(p);
+        } else if (run.length) {
+          drawSmoothRun(ctx, run);
+          run = [];
+        }
+      }
+      if (run.length) drawSmoothRun(ctx, run);
+    }
+    ctx.restore();
+  }
+
+  if (showCursor && _hoverPos) {
+    ctx.save();
+    if (state.mode === 'eraser') {
+      const r = Math.max(10, state.size * 1.6);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(_hoverPos.x, _hoverPos.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
+      ctx.lineDashOffset = 3.5;
+      ctx.beginPath();
+      ctx.arc(_hoverPos.x, _hoverPos.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const r = Math.max(2, state.size * 0.5);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(_hoverPos.x, _hoverPos.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = state.color;
+      ctx.globalAlpha = Math.min(0.45, state.opacity);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+export function initAnnotateTool() {
+  loadPrefs();
+  syncButtonUI();
+
+  if (_bound) return;
+  _bound = true;
+
+  if (dom.btnAnnotate) {
+    dom.btnAnnotate.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleAnnotatePopover();
+    });
+  }
+
+  if (dom.btnAnnotateStop) {
+    dom.btnAnnotateStop.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeAnnotatePopover();
+      setAnnotateMode('off');
+    });
+  }
+
+  const overlay = dom.annotateOverlay;
+  if (overlay) {
+    overlay.addEventListener('pointerdown', onPointerDown);
+    overlay.addEventListener('pointermove', onPointerMove);
+    overlay.addEventListener('pointerup', onPointerUpOrCancel);
+    overlay.addEventListener('pointercancel', onPointerUpOrCancel);
+    overlay.addEventListener('pointerleave', onPointerLeave);
+    overlay.addEventListener('contextmenu', (e) => {
+      if (state.mode === 'draw' || state.mode === 'eraser') e.preventDefault();
+    });
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', (e) => {
+      if (!state.popoverOpen) return;
+      const t = e.target;
+      if (dom.annotatePopover?.contains?.(t)) return;
+      if (dom.btnAnnotate?.contains?.(t)) return;
+      if (dom.btnAnnotateStop?.contains?.(t)) return;
+      closeAnnotatePopover();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (state.popoverOpen) {
+        closeAnnotatePopover();
+      } else if (state.mode === 'draw' || state.mode === 'eraser') {
+        setAnnotateMode('off');
+      }
+    });
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('made3d:app-mode-change', () => {
+      closeAnnotatePopover();
+    });
+    window.addEventListener('made3d:shading-popover-open', () => {
+      closeAnnotatePopover();
+    });
+  }
+}

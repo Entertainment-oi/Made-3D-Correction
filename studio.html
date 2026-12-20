@@ -707,7 +707,38 @@
       </header>
 
       <div id="studio-subbar" class="studio-subbar" role="region" aria-label="Barra de visualización">
-        <div class="studio-subbar-left"></div>
+        <div class="studio-subbar-left">
+          <div class="annotate-bar" role="group" aria-label="Anotaciones del visor">
+            <button
+              type="button"
+              id="btn-annotate"
+              class="annotate-btn"
+              title="Anotar (lápiz guía en la escena)"
+              aria-label="Anotar (lápiz)"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="annotate-popover"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              <span id="annotate-color-dot" class="annotate-color-dot" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              id="btn-annotate-stop"
+              class="annotate-stop-btn"
+              title="Volver a navegar"
+              aria-label="Salir del lápiz"
+              hidden
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                <path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" />
+              </svg>
+            </button>
+          </div>
+        </div>
         <div class="studio-subbar-right">
           <!-- ========================== CÍRCULOS DE SOMBREADO (ESTILO BLENDER) ========================== -->
           <div id="viewport-shading-bar" class="viewport-shading-bar" data-shading-pos="subbar" role="group" aria-label="Modo de sombreado del visor">
@@ -771,6 +802,7 @@
         </div>
       </div>
 
+      <div id="annotate-popover" class="annotate-popover" role="dialog" aria-label="Opciones de anotaciones" hidden></div>
       <div id="shading-popover" class="shading-popover" role="dialog" aria-label="Opciones de sombreado del visor" hidden></div>
 
       <div id="scene-save-drop-zone" class="scene-save-drop-zone" hidden>
@@ -786,6 +818,7 @@
           <canvas id="sculpt-overlay" class="sculpt-overlay" hidden></canvas>
           <canvas id="paint-overlay" class="paint-overlay" hidden></canvas>
           <canvas id="rig-overlay" class="rig-overlay" hidden></canvas>
+          <canvas id="annotate-overlay" class="annotate-overlay" aria-hidden="true"></canvas>
 
           <!-- Indicador discreto de estado / grabación -->
           <div id="loader-status" class="status-toast" hidden></div>

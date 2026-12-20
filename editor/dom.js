@@ -28,6 +28,7 @@ const DOM_IDS = {
   sculptOverlay: 'sculpt-overlay',
   paintOverlay: 'paint-overlay',
   rigOverlay: 'rig-overlay',
+  annotateOverlay: 'annotate-overlay',
 
   // Topbar & Popovers
   btnNavScene: 'btn-nav-scene',
@@ -267,6 +268,10 @@ const DOM_IDS = {
   shadingBar: 'viewport-shading-bar',
   btnShadingPopover: 'btn-shading-popover',
   shadingPopover: 'shading-popover',
+  btnAnnotate: 'btn-annotate',
+  btnAnnotateStop: 'btn-annotate-stop',
+  annotateColorDot: 'annotate-color-dot',
+  annotatePopover: 'annotate-popover',
   bottomDock: 'bottom-dock',
   dockUndoSep: 'dock-undo-sep',
 

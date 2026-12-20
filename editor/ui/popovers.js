@@ -29,6 +29,7 @@ import { syncGizmoXyzPanel } from './gizmoPanel.js';
 import { switchObjectSubtab } from './objectInspector.js';
 import { syncAllRanges } from './rangeControls.js';
 import { closeWebOverlays } from './webControls.js';
+import { closeAnnotatePopover } from './annotateTool.js';
 import {
   openRightDock,
   closeRightDock,
@@ -73,6 +74,7 @@ export function closeAllPopovers() {
   if (dom.popoverBackdrop) dom.popoverBackdrop.hidden = true;
   closeBlenderMenus();
   closeWebOverlays();
+  closeAnnotatePopover();
 }
 
 export function openPopover(id, toggle = true) {

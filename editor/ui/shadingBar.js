@@ -1121,6 +1121,9 @@ export function closeShadingPopover() {
 
 export function openShadingPopover() {
   if (!dom.shadingPopover) return;
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('made3d:shading-popover-open'));
+  }
   _popoverOpen = true;
   renderShadingPopover();
   dom.shadingPopover.hidden = false;
