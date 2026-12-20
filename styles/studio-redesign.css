@@ -2704,6 +2704,22 @@ html.is-layout-editor .viewport-shading-bar,
   display: none !important;
 }
 
+.ann-place-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 3px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+}
+
+.ann-place-btn {
+  height: 25px;
+  padding: 0 5px;
+  font-size: 10px;
+}
+
 .ann-swatch-grid {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
