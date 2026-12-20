@@ -1237,3 +1237,10 @@ El repositorio incluye **Made3D Studio** (`index.html` + `editor/`), una aplicac
   - `Q / W / E / R`: Seleccionar / Mover / Rotar / Escalar
   - `G`: Espacio Global / Local · `P`: Editar Pivote · `B`: Edición poligonal · `S`: Modelar (Esculpido)
   - `V`: Vista de cámara · `Ctrl/Cmd + Z` y `Ctrl/Cmd + Y`: Deshacer / Rehacer
+
+---
+
+## App nativa de Android (`Made3D Native`)
+
+Made3D Studio también cuenta con una app nativa de Android (WebView + puente `window.Made3DNative`) en [Entertainment-oi/Made-3D-App](https://github.com/Entertainment-oi/Made-3D-App) (`io.github.entertainmentoi.made3d.nativeapp`). Consulta [MADE3D_NATIVE_ANDROID.md](./MADE3D_NATIVE_ANDROID.md) para ver el contrato del puente JS, el flujo SAF/actualizaciones y qué cambios requieren recompilar la APK.
+
