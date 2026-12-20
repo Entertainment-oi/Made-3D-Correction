@@ -97,7 +97,8 @@ function renderRarityAura(rarity, mood) {
   if (rarity === 'rare') {
     return `
       <g class="pet-rarity-aura is-rare" aria-hidden="true">
-        <circle class="pet-aura-ring-slow" cx="60" cy="64" r="46" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="10 10" opacity="0.52" />
+        <circle class="pet-aura-pulse-soft" cx="60" cy="64" r="42" fill="rgba(56,189,248,0.08)" />
+        <circle class="pet-aura-ring-slow" cx="60" cy="64" r="46" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="10 10" stroke-linecap="round" opacity="0.58" />
         <path class="pet-aura-star-1" d="M18 30 l2 -5 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 z" fill="#7dd3fc" />
         <path class="pet-aura-star-2" d="M100 36 l1.6 -4 l1.6 4 l4 1.6 l-4 1.6 l-1.6 4 l-1.6 -4 l-4 -1.6 z" fill="#bae6fd" />
         <circle class="pet-aura-mote" cx="22" cy="84" r="2.2" fill="#38bdf8" />
@@ -108,24 +109,29 @@ function renderRarityAura(rarity, mood) {
   if (rarity === 'strange') {
     return `
       <g class="pet-rarity-aura is-strange" aria-hidden="true">
-        <ellipse class="pet-aura-orbit-tilt" cx="60" cy="64" rx="51" ry="20" transform="rotate(-22 60 64)" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-dasharray="6 7" opacity="0.68" />
-        <ellipse class="pet-aura-orbit-rev" cx="60" cy="64" rx="48" ry="18" transform="rotate(24 60 64)" fill="none" stroke="#2dd4bf" stroke-width="1.4" stroke-dasharray="4 9" opacity="0.58" />
-        <circle class="pet-aura-mote" cx="16" cy="48" r="2.8" fill="#e879f9" />
-        <circle class="pet-aura-mote is-delay" cx="104" cy="76" r="2.5" fill="#2dd4bf" />
+        <circle class="pet-aura-pulse-soft" cx="60" cy="64" r="42" fill="rgba(168,85,247,0.09)" />
+        <g transform="rotate(-22 60 64)">
+          <ellipse class="pet-aura-orbit-flow" cx="60" cy="64" rx="48" ry="18" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-dasharray="8 8" stroke-linecap="round" opacity="0.72" />
+        </g>
+        <g transform="rotate(24 60 64)">
+          <ellipse class="pet-aura-orbit-flow is-rev" cx="60" cy="64" rx="45" ry="16" fill="none" stroke="#2dd4bf" stroke-width="1.5" stroke-dasharray="6 10" stroke-linecap="round" opacity="0.62" />
+        </g>
+        <circle class="pet-aura-mote" cx="16" cy="48" r="2.6" fill="#e879f9" />
+        <circle class="pet-aura-mote is-delay" cx="104" cy="76" r="2.4" fill="#2dd4bf" />
       </g>
     `;
   }
   if (rarity === 'legendary') {
     return `
       <g class="pet-rarity-aura is-legendary" aria-hidden="true">
-        <circle class="pet-aura-pulse" cx="60" cy="62" r="46" fill="rgba(245,158,11,0.12)" stroke="rgba(253,224,71,0.45)" stroke-width="1.6" />
-        <circle class="pet-aura-ring-slow" cx="60" cy="62" r="52" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="16 8 4 8" opacity="0.82" />
-        <circle class="pet-aura-ring-rev" cx="60" cy="62" r="43" fill="none" stroke="#a855f7" stroke-width="1.6" stroke-dasharray="8 10" opacity="0.68" />
+        <circle class="pet-aura-pulse" cx="60" cy="64" r="42" fill="rgba(245,158,11,0.12)" stroke="rgba(253,224,71,0.42)" stroke-width="1.4" />
+        <circle class="pet-aura-ring-slow" cx="60" cy="64" r="48" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="14 8 4 8" stroke-linecap="round" opacity="0.78" />
+        <circle class="pet-aura-ring-rev" cx="60" cy="64" r="41" fill="none" stroke="#a855f7" stroke-width="1.5" stroke-dasharray="8 10" stroke-linecap="round" opacity="0.62" />
         <g class="pet-aura-crown-stars">
           <path d="M16 24 l2.4 -6 l2.4 6 l6 2.4 l-6 2.4 l-2.4 6 l-2.4 -6 l-6 -2.4 z" fill="#fde047" />
           <path d="M102 22 l2 -5 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 z" fill="#fffbeb" />
           <path d="M98 92 l1.8 -4.5 l1.8 4.5 l4.5 1.8 l-4.5 1.8 l-1.8 4.5 l-1.8 -4.5 l-4.5 -1.8 z" fill="#fbbf24" />
-          <circle cx="20" cy="90" r="2.6" fill="#c084fc" />
+          <circle cx="20" cy="90" r="2.4" fill="#c084fc" />
         </g>
       </g>
     `;
@@ -163,7 +169,8 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
           <g class="pet-flame-body">
             <path class="pet-flame-outer" d="M60 12 C69 30 89 40 94 64 C100 90 85 106 60 107 C35 106 20 89 26 64 C30 48 40 38 45 27 C46 37 51 42 53 44 C50 31 53 20 60 12 Z" fill="url(#${g1})" />
             <path class="pet-flame-inner" d="M61 36 C68 50 82 61 83 78 C84 96 73 103 60 104 C47 103 36 95 38 77 C40 61 52 49 61 36 Z" fill="url(#${g2})" />
-            ${isOff ? `<path class="pet-smoke" d="M56 26 Q48 16 58 8 Q66 2 58 -6" fill="none" stroke="rgba(180,190,210,0.55)" stroke-width="3" stroke-linecap="round" />` : `<circle class="pet-spark-dot" cx="28" cy="36" r="2.6" fill="${s}" /><circle class="pet-spark-dot pet-spark-dot-2" cx="92" cy="32" r="2.1" fill="${c}" />`}
+            <ellipse cx="48" cy="64" rx="5.5" ry="10" transform="rotate(16 48 64)" fill="#fff" opacity="0.22" />
+            ${isOff ? `<path class="pet-smoke" d="M56 26 Q48 16 58 8 Q66 2 58 -6" fill="none" stroke="rgba(180,190,210,0.55)" stroke-width="3" stroke-linecap="round" />` : `<circle class="pet-aura-mote" cx="28" cy="36" r="2.6" fill="${s}" /><circle class="pet-aura-mote is-delay" cx="92" cy="32" r="2.2" fill="${c}" />`}
           </g>
         `,
       };
@@ -519,12 +526,20 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
         `,
         body: `
           <g class="pet-legend-icon">
-            ${isOff ? '' : `<ellipse class="pet-legend-ring" cx="60" cy="62" rx="50" ry="18" transform="rotate(-18 60 62)" fill="none" stroke="${p}" stroke-width="2" stroke-dasharray="10 6" opacity="0.78" />`}
-            <polygon points="60,12 102,36 102,86 60,110 18,86 18,36" fill="${isOff ? '#1b1f27' : '#0f1320'}" stroke="url(#${g1})" stroke-width="5" stroke-linejoin="round" />
-            <polygon points="34,47 60,62 60,92 34,77" fill="url(#${g2})" opacity="0.26" stroke="url(#${g2})" stroke-width="3.2" stroke-linejoin="round" />
-            <polygon points="60,62 86,47 86,77 60,92" fill="url(#${g2})" opacity="0.18" stroke="url(#${g2})" stroke-width="3.2" stroke-linejoin="round" />
-            <polygon points="60,32 86,47 60,62 34,47" fill="url(#${g2})" opacity="0.34" stroke="url(#${g2})" stroke-width="3.2" stroke-linejoin="round" />
-            <rect x="36" y="49" width="48" height="32" rx="14" fill="${isOff ? '#6b7280' : hasColor ? c : '#f5d79b'}" opacity="0.94" />
+            ${
+              isOff
+                ? ''
+                : `<g transform="rotate(-18 60 62)">
+                     <ellipse class="pet-aura-orbit-flow" cx="60" cy="62" rx="48" ry="16" fill="none" stroke="${p}" stroke-width="2" stroke-dasharray="10 7" stroke-linecap="round" opacity="0.72" />
+                   </g>`
+            }
+            <polygon points="60,12 102,36 102,86 60,110 18,86 18,36" fill="${isOff ? '#1b1f27' : '#0f1320'}" stroke="url(#${g1})" stroke-width="4.8" stroke-linejoin="round" />
+            <polygon points="60,16 98,38 98,84 60,106 22,84 22,38" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.2" stroke-linejoin="round" />
+            <polygon points="34,47 60,62 60,92 34,77" fill="url(#${g2})" opacity="0.28" stroke="url(#${g2})" stroke-width="3" stroke-linejoin="round" />
+            <polygon points="60,62 86,47 86,77 60,92" fill="url(#${g2})" opacity="0.18" stroke="url(#${g2})" stroke-width="3" stroke-linejoin="round" />
+            <polygon points="60,32 86,47 60,62 34,47" fill="url(#${g2})" opacity="0.38" stroke="url(#${g2})" stroke-width="3" stroke-linejoin="round" />
+            <rect x="36" y="49" width="48" height="32" rx="14" fill="${isOff ? '#6b7280' : hasColor ? c : '#f5d79b'}" opacity="0.96" />
+            <rect x="38" y="51" width="44" height="10" rx="5" fill="#fff" opacity="0.2" />
           </g>
         `,
       };
@@ -546,6 +561,7 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
             <path d="M60 12 L68 28 L60 24 L52 28 Z" fill="${c}" />
             <ellipse cx="60" cy="68" rx="28" ry="31" fill="url(#${g1})" />
             <ellipse cx="60" cy="72" rx="20" ry="22" fill="${c}" opacity="0.88" />
+            <ellipse cx="48" cy="54" rx="6" ry="10" transform="rotate(20 48 54)" fill="#fff" opacity="0.22" />
           </g>
         `,
       };
@@ -562,6 +578,7 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
             <polygon points="84,36 92,16 72,30" fill="${c}" />
             <rect x="28" y="34" width="64" height="68" rx="24" fill="url(#${g1})" stroke="${c}" stroke-width="2.2" />
             <ellipse cx="60" cy="80" rx="18" ry="16" fill="${c}" opacity="0.88" />
+            <ellipse cx="44" cy="46" rx="8" ry="4" transform="rotate(-18 44 46)" fill="#fff" opacity="0.24" />
           </g>
         `,
       };
@@ -572,24 +589,88 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
         defs: `<linearGradient id="${g1}" x1="26" y1="28" x2="94" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c}"/><stop offset="48%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></linearGradient>`,
         body: `
           <polygon points="60,8 68,38 52,38" fill="#fde047" stroke="#f59e0b" stroke-width="1.6" stroke-linejoin="round" />
+          <line x1="55" y1="28" x2="65" y2="25" stroke="#f59e0b" stroke-width="1.5" stroke-linecap="round" opacity="0.7" />
+          <line x1="57" y1="20" x2="63" y2="18" stroke="#f59e0b" stroke-width="1.4" stroke-linecap="round" opacity="0.7" />
           <polygon points="36,44 26,26 48,36" fill="${c}" stroke="${p}" stroke-width="1.5" />
           <polygon points="84,44 94,26 72,36" fill="${c}" stroke="${p}" stroke-width="1.5" />
           <ellipse cx="60" cy="70" rx="33" ry="31" fill="url(#${g1})" stroke="#fff" stroke-width="1.8" />
+          <ellipse cx="46" cy="52" rx="9" ry="5" transform="rotate(-22 46 52)" fill="#fff" opacity="0.34" />
         `,
       };
 
-    case 'saturno_vivo':
+    case 'saturno_vivo': {
+      const clipId = `${uid}_sat_clip`;
+      const ringGrad = `${uid}_sat_ring`;
+      const orbitPathId = `${uid}_sat_orb`;
       return {
         faceY: 64,
-        defs: `<radialGradient id="${g1}" cx="38%" cy="32%" r="68%"><stop offset="0%" stop-color="${c}"/><stop offset="52%" stop-color="${s}"/><stop offset="100%" stop-color="${p}"/></radialGradient>`,
+        defs: `
+          <radialGradient id="${g1}" cx="36%" cy="30%" r="72%">
+            <stop offset="0%" stop-color="${c}" />
+            <stop offset="48%" stop-color="${s}" />
+            <stop offset="100%" stop-color="${p}" />
+          </radialGradient>
+          <linearGradient id="${ringGrad}" x1="10" y1="64" x2="110" y2="64" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="${p}" />
+            <stop offset="30%" stop-color="${c}" />
+            <stop offset="55%" stop-color="#fffef2" />
+            <stop offset="78%" stop-color="${s}" />
+            <stop offset="100%" stop-color="${p}" />
+          </linearGradient>
+          <clipPath id="${clipId}">
+            <circle cx="60" cy="64" r="28" />
+          </clipPath>
+          <path id="${orbitPathId}" d="M12,64 A48,13 0 1,1 108,64 A48,13 0 1,1 12,64" fill="none" />
+        `,
         body: `
-          <g>
-            <ellipse class="pet-legend-ring" cx="60" cy="68" rx="52" ry="15" transform="rotate(-16 60 68)" fill="none" stroke="${s}" stroke-width="6" opacity="0.72" />
-            <circle cx="60" cy="64" r="30" fill="url(#${g1})" stroke="${c}" stroke-width="2" />
-            <path d="M16 74 Q60 90 104 60" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round" opacity="0.88" />
+          <g class="pet-saturn-group">
+            <g class="pet-saturn-ring-rig">
+              <g transform="rotate(-15 60 64)">
+                <!-- Back half of Saturn rings (strictly behind planet sphere) -->
+                <path d="M12 64 A48 13 0 0 1 108 64" fill="none" stroke="url(#${ringGrad})" stroke-width="7.5" stroke-linecap="round" opacity="0.52" />
+                <path d="M19 64 A41 10.5 0 0 1 101 64" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" opacity="0.46" />
+                ${isOff ? '' : `<path class="pet-aura-orbit-flow" d="M12 64 A48 13 0 0 1 108 64" fill="none" stroke="#fffef2" stroke-width="1.6" stroke-dasharray="6 14" stroke-linecap="round" opacity="0.6" />`}
+              </g>
+            </g>
+
+            <!-- Planet sphere with clipped atmospheric cloud bands & rim light -->
+            <circle cx="60" cy="64" r="28.5" fill="url(#${g1})" stroke="${c}" stroke-width="1.6" />
+            <g clip-path="url(#${clipId})" opacity="${isOff ? '0.28' : '0.42'}">
+              <ellipse cx="60" cy="49" rx="34" ry="5.5" transform="rotate(-12 60 49)" fill="${c}" />
+              <ellipse cx="60" cy="61" rx="36" ry="4.5" transform="rotate(-12 60 61)" fill="${p}" opacity="0.55" />
+              <ellipse cx="60" cy="75" rx="34" ry="6" transform="rotate(-12 60 75)" fill="${p}" opacity="0.72" />
+              <ellipse cx="60" cy="85" rx="30" ry="5" transform="rotate(-12 60 85)" fill="${s}" opacity="0.5" />
+            </g>
+            <ellipse cx="48" cy="49" rx="9" ry="5" transform="rotate(-26 48 49)" fill="#fff" opacity="0.34" />
+            <circle cx="60" cy="64" r="28.5" fill="none" stroke="#fff" stroke-opacity="0.16" stroke-width="1" />
+
+            <!-- Front half of Saturn rings (smoothly arches across the front) -->
+            <g class="pet-saturn-ring-rig">
+              <g transform="rotate(-15 60 64)">
+                <path d="M12 64 A48 13 0 0 0 108 64" fill="none" stroke="url(#${ringGrad})" stroke-width="8" stroke-linecap="round" opacity="0.92" />
+                <path d="M18 64 A42 11 0 0 0 102 64" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" opacity="0.88" />
+                <path d="M24 64 A36 8.5 0 0 0 96 64" fill="none" stroke="${p}" stroke-width="1.3" opacity="0.45" />
+                ${
+                  isOff
+                    ? ''
+                    : `<path class="pet-aura-orbit-flow" d="M12 64 A48 13 0 0 0 108 64" fill="none" stroke="#fffef2" stroke-width="1.8" stroke-dasharray="8 16" stroke-linecap="round" opacity="0.78" />
+                       <circle r="4" fill="#fffbeb" stroke="${p}" stroke-width="1.2">
+                         <animateMotion dur="5.8s" repeatCount="indefinite" rotate="0">
+                           <mpath href="#${orbitPathId}" />
+                         </animateMotion>
+                       </circle>
+                       <circle r="2.2" fill="#fde047" opacity="0.92">
+                         <animateMotion dur="8.4s" begin="-4.2s" repeatCount="indefinite" rotate="0">
+                           <mpath href="#${orbitPathId}" />
+                         </animateMotion>
+                       </circle>`
+                }
+              </g>
+            </g>
           </g>
         `,
       };
+    }
 
     case 'leviatan_luz':
       return {
@@ -688,16 +769,18 @@ function renderAccessoryEffect(effectId) {
       return `<g class="pet-acc-effect pet-eff-sparks"><ellipse cx="20" cy="34" rx="7" ry="3.5" transform="rotate(-35 20 34)" fill="#4ade80" /><ellipse cx="98" cy="40" rx="6" ry="3" transform="rotate(28 98 40)" fill="#86efac" /><ellipse cx="26" cy="86" rx="6" ry="3" transform="rotate(18 26 86)" fill="#22c55e" /></g>`;
     case 'effect_lightning':
       return `<g class="pet-acc-effect pet-eff-sparks"><polygon points="24,18 16,38 23,38 18,54 32,32 24,32" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1" /><polygon points="98,28 92,44 98,44 94,58 106,38 99,38" fill="#fde047" stroke="#fef9c3" stroke-width="1" /></g>`;
-    case 'effect_orbit':
-      return `<g class="pet-acc-effect pet-eff-orbit"><ellipse cx="60" cy="68" rx="52" ry="15" transform="rotate(-12 60 68)" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 6" opacity="0.72" /><circle class="pet-orbit-bead" cx="109" cy="58" r="4.5" fill="#7dd3fc" /></g>`;
+    case 'effect_orbit': {
+      const effOrbId = nextId('efforb');
+      return `<g class="pet-acc-effect pet-eff-orbit"><defs><path id="${effOrbId}" d="M14,68 A46,13 0 1,1 106,68 A46,13 0 1,1 14,68" fill="none" /></defs><g transform="rotate(-12 60 68)"><ellipse class="pet-aura-orbit-flow" cx="60" cy="68" rx="46" ry="13" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 7" stroke-linecap="round" opacity="0.78" /><circle r="4.2" fill="#7dd3fc" stroke="#e0f2fe" stroke-width="1"><animateMotion dur="4.6s" repeatCount="indefinite" rotate="0"><mpath href="#${effOrbId}" /></animateMotion></circle></g></g>`;
+    }
     case 'effect_snow':
       return `<g class="pet-acc-effect pet-eff-sparks" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round"><path d="M22 24 v12 M16 30 h12 M18 26 l8 8 M26 26 l-8 8" /><path d="M98 34 v10 M93 39 h10 M95 36 l6 6 M101 36 l-6 6" /><circle cx="24" cy="86" r="2.2" fill="#e0f2fe" stroke="none" /></g>`;
     case 'effect_runes':
-      return `<g class="pet-acc-effect pet-eff-rainbow"><circle cx="60" cy="64" r="49" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-dasharray="5 9" opacity="0.82" /><polygon points="60,12 106,64 60,114 14,64" fill="none" stroke="#2dd4bf" stroke-width="1.3" opacity="0.46" /></g>`;
+      return `<g class="pet-acc-effect pet-eff-rainbow"><circle cx="60" cy="64" r="46" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-dasharray="6 9" stroke-linecap="round" opacity="0.82" /><polygon points="60,16 102,64 60,112 18,64" fill="none" stroke="#2dd4bf" stroke-width="1.4" opacity="0.48" /></g>`;
     case 'effect_rainbow':
-      return `<g class="pet-acc-effect pet-eff-rainbow"><circle cx="60" cy="64" r="50" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="14 8" opacity="0.75" /><circle cx="60" cy="64" r="44" fill="none" stroke="#c084fc" stroke-width="1.6" stroke-dasharray="9 11" opacity="0.65" /></g>`;
+      return `<g class="pet-acc-effect pet-eff-rainbow"><circle cx="60" cy="64" r="46" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="14 8" stroke-linecap="round" opacity="0.76" /><circle cx="60" cy="64" r="40" fill="none" stroke="#c084fc" stroke-width="1.6" stroke-dasharray="9 11" stroke-linecap="round" opacity="0.65" /></g>`;
     case 'effect_vortex':
-      return `<g class="pet-acc-effect pet-eff-vortex"><circle cx="60" cy="64" r="53" fill="none" stroke="#ec4899" stroke-width="2.2" stroke-dasharray="18 8 6 8" opacity="0.82" /><circle cx="60" cy="64" r="45" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="10 10" opacity="0.75" /></g>`;
+      return `<g class="pet-acc-effect pet-eff-vortex"><circle cx="60" cy="64" r="47" fill="none" stroke="#ec4899" stroke-width="2" stroke-dasharray="16 8 5 8" stroke-linecap="round" opacity="0.82" /><circle cx="60" cy="64" r="40" fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-dasharray="10 10" stroke-linecap="round" opacity="0.74" /></g>`;
     default:
       return '';
   }
@@ -725,7 +808,7 @@ export function renderPetSvg(speciesOrId, options = {}) {
   return `
     <svg
       class="m3d-pet-svg is-mood-${mood} is-rarity-${rar.id} is-species-${species.id}"
-      viewBox="0 0 120 120"
+      viewBox="-10 -10 140 140"
       width="${size}"
       height="${size}"
       role="img"
@@ -734,7 +817,7 @@ export function renderPetSvg(speciesOrId, options = {}) {
       ${inlineFilter ? `style="${inlineFilter}"` : ''}
     >
       <defs>${defs}</defs>
-      <ellipse class="pet-shadow" cx="60" cy="108" rx="28" ry="6" fill="rgba(0,0,0,0.34)" />
+      <ellipse class="pet-shadow" cx="60" cy="108" rx="26" ry="5.5" fill="rgba(0,0,0,0.34)" />
       ${aura}
       ${effect}
       <g class="pet-actor">
@@ -807,7 +890,7 @@ export function renderAccessoryPreviewSvg(accId, size = 44, options = {}) {
           ? renderAccessoryEffect(def.id)
           : '';
   return `
-    <svg viewBox="0 0 120 120" width="${size}" height="${size}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <svg viewBox="-8 -8 136 136" width="${size}" height="${size}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;">
       ${inner || renderPetSvg(targetSpecies, { size, equipped: { [def.category]: def.id }, hideAura: true })}
     </svg>
   `;

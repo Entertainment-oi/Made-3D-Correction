@@ -924,23 +924,38 @@
 }
 
 /* ============================================================
-   SVG Animations
+   SVG Animations (Seamless, centered, zero-clip motion)
    ============================================================ */
+.m3d-pet-svg {
+  overflow: visible;
+  display: block;
+}
+
+.m3d-pet-svg .pet-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: m3dShadowBreathe 3.2s ease-in-out infinite;
+}
+
+.m3d-pet-svg.is-mood-off .pet-shadow {
+  animation: none;
+}
+
 .m3d-pet-svg .pet-actor {
-  transform-origin: 60px 104px;
-  animation: m3dPetIdle 2.8s ease-in-out infinite;
+  transform-origin: 60px 64px;
+  animation: m3dPetIdle 3.2s ease-in-out infinite;
 }
 
 .m3d-pet-svg.is-mood-excited .pet-actor {
-  animation: m3dPetExcited 0.58s ease-in-out infinite alternate;
+  animation: m3dPetExcited 0.82s ease-in-out infinite;
 }
 
 .m3d-pet-svg.is-mood-sleepy .pet-actor {
-  animation: m3dPetSleepy 3.8s ease-in-out infinite;
+  animation: m3dPetSleepy 4.2s ease-in-out infinite;
 }
 
 .m3d-pet-svg.is-mood-sad .pet-actor {
-  animation: m3dPetSad 3.2s ease-in-out infinite;
+  animation: m3dPetSad 3.6s ease-in-out infinite;
 }
 
 .m3d-pet-svg.is-mood-off .pet-actor {
@@ -949,7 +964,7 @@
 
 .m3d-pet-svg .pet-flame-outer {
   transform-origin: 60px 104px;
-  animation: m3dTinyFlame 0.65s ease-in-out infinite alternate;
+  animation: m3dTinyFlame 1.3s ease-in-out infinite;
 }
 
 .m3d-pet-svg.is-mood-off .pet-flame-outer {
@@ -958,115 +973,128 @@
 }
 
 .m3d-pet-svg .pet-eyes-blink {
-  transform-origin: 60px 68px;
-  animation: m3dBlink 4.6s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: m3dBlink 4.8s ease-in-out infinite;
 }
 
 .m3d-pet-svg .pet-zzz {
-  animation: m3dZzzFloat 2.4s ease-in-out infinite;
+  animation: m3dZzzFloat 2.8s ease-in-out infinite;
+}
+
+.m3d-pet-svg .pet-saturn-ring-rig {
+  transform-origin: 60px 64px;
+  animation: m3dRingSway 5.2s ease-in-out infinite;
+}
+
+.m3d-pet-svg.is-mood-off .pet-saturn-ring-rig {
+  animation: none;
+}
+
+.m3d-pet-svg .pet-aura-orbit-flow {
+  animation: m3dOrbitFlow 4.2s linear infinite;
+}
+
+.m3d-pet-svg .pet-aura-orbit-flow.is-rev {
+  animation: m3dOrbitFlowRev 5.4s linear infinite;
 }
 
 .m3d-pet-svg .pet-legend-ring {
-  transform-origin: 60px 62px;
-  animation: m3dSlowSpin 9s linear infinite;
+  transform-origin: 60px 64px;
+  animation: m3dRingSway 5.2s ease-in-out infinite;
 }
 
 .m3d-pet-svg .pet-halo-float {
-  animation: m3dHaloBob 2.2s ease-in-out infinite;
+  animation: m3dHaloBob 2.8s ease-in-out infinite;
 }
 
 .m3d-pet-svg .pet-eff-sparks,
 .m3d-pet-svg .pet-eff-hearts {
-  animation: m3dHaloBob 1.9s ease-in-out infinite alternate;
+  animation: m3dHaloBob 2.6s ease-in-out infinite;
 }
 
 .m3d-pet-svg .pet-eff-rainbow {
   transform-origin: 60px 64px;
-  animation: m3dSlowSpin 12s linear infinite;
+  animation: m3dSlowSpin 14s linear infinite;
 }
 
 .m3d-pet-svg .pet-eff-vortex {
   transform-origin: 60px 64px;
-  animation: m3dReverseSpin 7s linear infinite;
+  animation: m3dReverseSpin 9s linear infinite;
 }
 
 /* ── Unique Rare, Strange & Legendary Animations ───────────────────────── */
 .m3d-pet-svg.is-rarity-rare:not(.is-mood-off) {
-  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.38));
+  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.36));
 }
 
 .m3d-pet-svg.is-rarity-rare:not(.is-mood-off) .pet-actor {
-  animation: m3dRareHover 3.1s ease-in-out infinite;
+  animation: m3dRareHover 3.4s ease-in-out infinite;
 }
 
 .m3d-pet-svg.is-rarity-strange:not(.is-mood-off) {
-  filter: drop-shadow(0 0 9px rgba(192, 132, 252, 0.44));
+  filter: drop-shadow(0 0 9px rgba(192, 132, 252, 0.42));
 }
 
 .m3d-pet-svg.is-rarity-strange:not(.is-mood-off) .pet-actor {
-  animation: m3dStrangeWarp 3.6s ease-in-out infinite;
+  animation: m3dStrangeWarp 4.2s ease-in-out infinite;
 }
 
 .m3d-pet-svg.is-rarity-legendary:not(.is-mood-off) {
-  animation: m3dLegendGlow 2.8s ease-in-out infinite alternate;
+  animation: m3dLegendGlow 3.2s ease-in-out infinite;
 }
 
 .m3d-pet-svg.is-rarity-legendary:not(.is-mood-off) .pet-actor {
-  animation: m3dLegendFloat 2.6s ease-in-out infinite;
+  animation: m3dLegendFloat 3.4s ease-in-out infinite;
 }
 
 .m3d-pet-svg .pet-aura-ring-slow {
-  transform-origin: 60px 62px;
-  animation: m3dSlowSpin 14s linear infinite;
+  transform-origin: 60px 64px;
+  animation: m3dSlowSpin 16s linear infinite;
 }
 
 .m3d-pet-svg .pet-aura-ring-rev {
-  transform-origin: 60px 62px;
-  animation: m3dReverseSpin 9s linear infinite;
-}
-
-.m3d-pet-svg .pet-aura-orbit-tilt {
-  transform-origin: 60px 64px;
-  animation: m3dTiltOrbit 8s linear infinite;
-}
-
-.m3d-pet-svg .pet-aura-orbit-rev {
   transform-origin: 60px 64px;
   animation: m3dReverseSpin 11s linear infinite;
 }
 
-.m3d-pet-svg .pet-aura-pulse {
-  transform-origin: 60px 62px;
-  animation: m3dAuraPulse 2.4s ease-in-out infinite alternate;
+.m3d-pet-svg .pet-aura-pulse,
+.m3d-pet-svg .pet-aura-pulse-soft {
+  transform-origin: 60px 64px;
+  animation: m3dAuraPulse 3.4s ease-in-out infinite;
 }
 
 .m3d-pet-svg .pet-aura-star-1,
 .m3d-pet-svg .pet-aura-crown-stars {
-  transform-origin: 60px 62px;
-  animation: m3dTwinkle 2.1s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: m3dTwinkle 2.8s ease-in-out infinite;
 }
 
 .m3d-pet-svg .pet-aura-star-2 {
-  transform-origin: 60px 62px;
-  animation: m3dTwinkle 2.1s ease-in-out 0.9s infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: m3dTwinkle 2.8s ease-in-out 1.4s infinite;
 }
 
 .m3d-pet-svg .pet-aura-mote {
-  animation: m3dMoteFloat 2.8s ease-in-out infinite alternate;
+  animation: m3dMoteFloat 3.4s ease-in-out infinite;
 }
 
 .m3d-pet-svg .pet-aura-mote.is-delay {
-  animation-delay: 1.2s;
+  animation-delay: 1.7s;
 }
 
 .m3d-pet-svg .pet-wing-l {
-  transform-origin: 42px 62px;
-  animation: m3dWingFlapL 1.15s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: right center;
+  animation: m3dWingFlapL 1.8s ease-in-out infinite;
 }
 
 .m3d-pet-svg .pet-wing-r {
-  transform-origin: 78px 62px;
-  animation: m3dWingFlapR 1.15s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: m3dWingFlapR 1.8s ease-in-out infinite;
 }
 
 .m3d-pet-svg.is-mood-off .pet-wing-l,
@@ -1076,8 +1104,9 @@
 }
 
 .m3d-pet-svg .pet-tentacles {
-  transform-origin: 60px 76px;
-  animation: m3dTentacleSway 2.4s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: m3dTentacleSway 3.2s ease-in-out infinite;
 }
 
 /* Live Shop Active Pet Preview Strip */
@@ -1116,118 +1145,133 @@
 
 .m3d-egg-svg.is-incubating .egg-actor {
   transform-origin: 60px 104px;
-  animation: m3dEggWobble 2.2s ease-in-out infinite;
+  animation: m3dEggWobble 2.6s ease-in-out infinite;
 }
 
 .m3d-egg-svg.is-ready .egg-actor {
   transform-origin: 60px 104px;
-  animation: m3dEggReady 0.52s ease-in-out infinite alternate;
+  animation: m3dEggReady 1.05s ease-in-out infinite;
+}
+
+@keyframes m3dShadowBreathe {
+  0%, 100% { transform: scaleX(1); opacity: 0.36; }
+  50% { transform: scaleX(0.84); opacity: 0.22; }
 }
 
 @keyframes m3dPetIdle {
   0%, 100% { transform: translateY(0) scaleY(1); }
-  50% { transform: translateY(-3px) scaleY(1.02); }
+  50% { transform: translateY(-3.5px) scaleY(1.018); }
 }
 
 @keyframes m3dPetExcited {
-  0% { transform: translateY(0) scale(0.98, 1.03); }
-  100% { transform: translateY(-8px) scale(1.03, 0.98); }
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  45% { transform: translateY(-7px) scale(1.025, 0.99); }
+  75% { transform: translateY(-1px) scale(0.99, 1.015); }
 }
 
 @keyframes m3dPetSleepy {
-  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
-  50% { transform: translateY(2px) rotate(1.5deg); }
+  0%, 100% { transform: translateY(0) rotate(-1.2deg); }
+  50% { transform: translateY(2px) rotate(1.2deg); }
 }
 
 @keyframes m3dPetSad {
-  0%, 100% { transform: translateY(2px) scaleY(0.97); }
-  50% { transform: translateY(4px) scaleY(0.94); }
+  0%, 100% { transform: translateY(1.5px) scaleY(0.985); }
+  50% { transform: translateY(3.5px) scaleY(0.96); }
 }
 
 @keyframes m3dTinyFlame {
-  0% { transform: scaleX(0.96) skewX(-2deg); }
-  100% { transform: scaleX(1.04) skewX(2.2deg); }
+  0%, 100% { transform: scaleX(0.985) skewX(-1.4deg); }
+  50% { transform: scaleX(1.02) skewX(1.4deg); }
 }
 
 @keyframes m3dBlink {
   0%, 92%, 100% { transform: scaleY(1); }
-  95% { transform: scaleY(0.12); }
+  96% { transform: scaleY(0.1); }
 }
 
 @keyframes m3dZzzFloat {
-  0%, 100% { transform: translate(0, 0); opacity: 0.7; }
-  50% { transform: translate(4px, -7px); opacity: 1; }
+  0%, 100% { transform: translate(0, 0); opacity: 0.65; }
+  50% { transform: translate(3px, -6px); opacity: 1; }
 }
 
 @keyframes m3dSlowSpin {
+  from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
 
 @keyframes m3dReverseSpin {
+  from { transform: rotate(0deg); }
   to { transform: rotate(-360deg); }
 }
 
-@keyframes m3dTiltOrbit {
-  0% { transform: rotate(-22deg) scale(1); opacity: 0.58; }
-  50% { transform: rotate(158deg) scale(1.04); opacity: 0.9; }
-  100% { transform: rotate(338deg) scale(1); opacity: 0.58; }
+@keyframes m3dRingSway {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+@keyframes m3dOrbitFlow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -64; }
+}
+
+@keyframes m3dOrbitFlowRev {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 64; }
 }
 
 @keyframes m3dRareHover {
   0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-6px) scale(1.035); }
+  50% { transform: translateY(-5px) scale(1.022); }
 }
 
 @keyframes m3dStrangeWarp {
-  0%, 100% { transform: translateY(0) rotate(0deg) skewX(0deg); }
-  25% { transform: translateY(-4px) rotate(-1.6deg) skewX(1.2deg); }
-  50% { transform: translateY(-7px) rotate(1deg) skewX(-1.4deg); }
-  75% { transform: translateY(-3px) rotate(1.8deg) skewX(0.6deg); }
+  0%, 100% { transform: translateY(0) rotate(-1.2deg); }
+  50% { transform: translateY(-5.5px) rotate(1.2deg); }
 }
 
 @keyframes m3dLegendFloat {
   0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-8px) scale(1.055); }
+  50% { transform: translateY(-6px) scale(1.03); }
 }
 
 @keyframes m3dLegendGlow {
-  0% { filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.48)) drop-shadow(0 0 18px rgba(168, 85, 247, 0.2)); }
-  100% { filter: drop-shadow(0 0 14px rgba(253, 224, 71, 0.78)) drop-shadow(0 0 26px rgba(168, 85, 247, 0.36)); }
+  0%, 100% { filter: drop-shadow(0 0 7px rgba(245, 158, 11, 0.42)) drop-shadow(0 0 14px rgba(168, 85, 247, 0.16)); }
+  50% { filter: drop-shadow(0 0 13px rgba(253, 224, 71, 0.68)) drop-shadow(0 0 22px rgba(168, 85, 247, 0.28)); }
 }
 
 @keyframes m3dAuraPulse {
-  0% { transform: scale(0.94); opacity: 0.42; }
-  100% { transform: scale(1.06); opacity: 0.9; }
+  0%, 100% { transform: scale(0.96); opacity: 0.42; }
+  50% { transform: scale(1.04); opacity: 0.84; }
 }
 
 @keyframes m3dTwinkle {
-  0% { opacity: 0.48; transform: scale(0.92); }
-  100% { opacity: 1; transform: scale(1.08); }
+  0%, 100% { opacity: 0.5; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
 }
 
 @keyframes m3dMoteFloat {
-  0% { transform: translateY(2px); opacity: 0.5; }
-  100% { transform: translateY(-8px); opacity: 1; }
+  0%, 100% { transform: translateY(1px); opacity: 0.48; }
+  50% { transform: translateY(-6px); opacity: 1; }
 }
 
 @keyframes m3dWingFlapL {
-  0% { transform: rotate(-6deg); }
-  100% { transform: rotate(16deg); }
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(12deg); }
 }
 
 @keyframes m3dWingFlapR {
-  0% { transform: rotate(6deg); }
-  100% { transform: rotate(-16deg); }
+  0%, 100% { transform: rotate(4deg); }
+  50% { transform: rotate(-12deg); }
 }
 
 @keyframes m3dTentacleSway {
-  0% { transform: skewX(-4deg); }
-  100% { transform: skewX(4deg); }
+  0%, 100% { transform: skewX(-3deg); }
+  50% { transform: skewX(3deg); }
 }
 
 @keyframes m3dHaloBob {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+  50% { transform: translateY(-3.5px); }
 }
 
 @keyframes m3dEggWobble {
@@ -1317,18 +1361,20 @@
 
 @media (prefers-reduced-motion: reduce) {
   .m3d-pet-svg,
+  .m3d-pet-svg .pet-shadow,
   .m3d-pet-svg .pet-actor,
   .m3d-pet-svg .pet-flame-outer,
   .m3d-pet-svg .pet-eyes-blink,
   .m3d-pet-svg .pet-legend-ring,
+  .m3d-pet-svg .pet-saturn-ring-rig,
+  .m3d-pet-svg .pet-aura-orbit-flow,
   .m3d-pet-svg .pet-halo-float,
   .m3d-pet-svg .pet-eff-rainbow,
   .m3d-pet-svg .pet-eff-vortex,
   .m3d-pet-svg .pet-aura-ring-slow,
   .m3d-pet-svg .pet-aura-ring-rev,
-  .m3d-pet-svg .pet-aura-orbit-tilt,
-  .m3d-pet-svg .pet-aura-orbit-rev,
   .m3d-pet-svg .pet-aura-pulse,
+  .m3d-pet-svg .pet-aura-pulse-soft,
   .m3d-pet-svg .pet-aura-star-1,
   .m3d-pet-svg .pet-aura-star-2,
   .m3d-pet-svg .pet-aura-crown-stars,
@@ -1729,24 +1775,37 @@
 }
 
 .m3d-shop-cat-strip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 2px 1px 4px;
-  scrollbar-width: thin;
-  -webkit-overflow-scrolling: touch;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  overflow: hidden;
+  padding: 2px 0 3px;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.m3d-shop-cat-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .m3d-shop-cat-strip .m3d-cat-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
   white-space: nowrap;
-  flex-shrink: 0;
+  overflow: hidden;
   height: 32px;
-  padding: 0 12px;
-  transition: transform 120ms ease, background 140ms ease, border-color 140ms ease;
+  padding: 0 6px;
+  font-size: 11.5px;
+  transition: transform 120ms ease, background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.m3d-shop-cat-strip .m3d-cat-btn > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .m3d-cat-count {
@@ -1930,6 +1989,34 @@
   100% { transform: scale(1.45); opacity: 0; }
 }
 
+/* Narrow portrait screens: fit both top modal tabs & shop category tabs cleanly with zero scrollbar */
+@media (max-width: 520px) {
+  .m3d-streak-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 7px 10px;
+    overflow: hidden;
+    scrollbar-width: none;
+  }
+  .m3d-streak-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .m3d-streak-tab {
+    justify-content: center;
+    padding: 0 6px;
+    font-size: 11.5px;
+    min-width: 0;
+  }
+  .m3d-shop-cat-strip .m3d-cat-btn {
+    padding: 0 4px;
+    font-size: 11px;
+  }
+  .m3d-shop-cat-strip .m3d-cat-count {
+    display: none;
+  }
+}
+
 /* Side-by-side landscape Shop layout: pet viewer LEFT, category tabs + scrolling accessories RIGHT */
 @media (orientation: landscape) and (min-width: 560px) {
   .m3d-shop-layout {
@@ -1950,31 +2037,6 @@
   .m3d-shop-items-pane {
     height: 100%;
     overflow: hidden;
-  }
-  .m3d-shop-cat-strip {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
-    overflow: hidden;
-    padding: 2px 0 3px;
-    scrollbar-width: none;
-    flex-shrink: 0;
-  }
-  .m3d-shop-cat-strip::-webkit-scrollbar {
-    display: none;
-  }
-  .m3d-shop-cat-strip .m3d-cat-btn {
-    min-width: 0;
-    width: 100%;
-    justify-content: center;
-    padding: 0 6px;
-    gap: 4px;
-    font-size: 11.5px;
-    overflow: hidden;
-  }
-  .m3d-shop-cat-strip .m3d-cat-btn > span:first-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .m3d-shop-scroll-area {
     padding-right: 4px;
