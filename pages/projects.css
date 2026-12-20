@@ -2383,16 +2383,22 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
   font-size: 11.5px;
 }
 
-/* Barra de carpeta abierta (breadcrumb + acciones) */
+/* Barra de carpeta abierta (título arriba + salir/acciones + estadísticas) */
 .hub-folder-bar {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 9px 12px;
+  gap: 10px;
+  padding: 12px 14px;
   border-radius: var(--radius-md);
   background: var(--panel);
   border: 1px solid var(--border-strong);
   backdrop-filter: blur(12px);
+}
+
+.hub-folder-bar-head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .hub-folder-bar-top {
@@ -2401,6 +2407,8 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
 }
 
 .hub-folder-back-btn {
@@ -2420,33 +2428,45 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
 .hub-folder-current {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hub-folder-heading-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
   flex: 1;
 }
 
 .hub-folder-current-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: rgba(255, 255, 255, 0.055);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   color: var(--accent-ink);
   flex-shrink: 0;
   overflow: hidden;
 }
 
 .hub-folder-current-icon svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
 }
 
 .hub-folder-current-name {
-  font-size: 14px;
+  margin: 0;
+  font-size: 18px;
   font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2516,11 +2536,9 @@ html[data-theme-preset='glassmorphism'] .project-card:hover {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 6px;
+  gap: 2px 5px;
   font-size: 11.5px;
   color: var(--text-dim);
-  padding-top: 6px;
-  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
 }
 
 .hub-crumb-btn {
@@ -3502,11 +3520,24 @@ html.is-hub-dragging * {
     font-size: 9.5px;
   }
   html:not(.is-mobile-landscape-90) .hub-folder-bar {
-    padding: 8px 10px;
-    gap: 7px;
+    padding: 10px 11px;
+    gap: 8px;
+  }
+  html:not(.is-mobile-landscape-90) .hub-folder-current-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+  html:not(.is-mobile-landscape-90) .hub-folder-current-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+  html:not(.is-mobile-landscape-90) .hub-folder-current-name {
+    font-size: 16px;
   }
   html:not(.is-mobile-landscape-90) .hub-folder-bar-top {
     gap: 8px;
+    padding-top: 7px;
   }
   html:not(.is-mobile-landscape-90) .hub-folder-stats {
     gap: 5px 11px;

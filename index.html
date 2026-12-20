@@ -595,6 +595,61 @@
       </header>
       <div class="hub-scroll">
         <main class="hub-main">
+        <div id="hub-folder-bar" class="hub-folder-bar" hidden>
+          <div class="hub-folder-bar-head">
+            <div class="hub-folder-current">
+              <span id="hub-folder-current-icon" class="hub-folder-current-icon" aria-hidden="true"></span>
+              <div class="hub-folder-heading-group">
+                <h2 id="hub-folder-current-name" class="hub-folder-current-name"></h2>
+                <nav id="hub-folder-breadcrumb" class="hub-folder-breadcrumb" aria-label="Ruta de carpeta" hidden></nav>
+              </div>
+              <span id="hub-folder-current-count" class="hub-folder-current-count" hidden></span>
+            </div>
+          </div>
+          <div class="hub-folder-bar-top">
+            <button type="button" id="btn-folder-back" class="hub-btn hub-folder-back-btn" title="Volver a todos los proyectos">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+              <span>Proyectos</span>
+            </button>
+            <div class="hub-folder-bar-actions">
+              <button type="button" id="btn-current-folder-move" class="card-icon-btn" title="Mover carpeta" aria-label="Mover carpeta">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+                  <polyline points="12 10 15 13 12 16" />
+                  <line x1="9" y1="13" x2="15" y2="13" />
+                </svg>
+              </button>
+              <button type="button" id="btn-current-folder-icon" class="card-icon-btn" title="Cambiar icono de la carpeta" aria-label="Cambiar icono">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="3" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+              </button>
+              <button type="button" id="btn-current-folder-rename" class="card-icon-btn" title="Renombrar carpeta" aria-label="Renombrar carpeta">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+              </button>
+              <button type="button" id="btn-current-folder-duplicate" class="card-icon-btn" title="Copiar carpeta" aria-label="Copiar carpeta">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+              </button>
+              <button type="button" id="btn-current-folder-delete" class="card-icon-btn is-danger" title="Eliminar carpeta" aria-label="Eliminar carpeta">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div id="hub-folder-stats" class="hub-folder-stats" aria-label="Estadísticas de la carpeta" hidden></div>
+        </div>
         <div class="hub-toolbar">
           <div class="hub-search-group">
             <div class="hub-search-wrap">
@@ -666,57 +721,6 @@
             </button>
             <div id="hub-stats" class="hub-stats">Cargando proyectos...</div>
           </div>
-        </div>
-        <div id="hub-folder-bar" class="hub-folder-bar" hidden>
-          <div class="hub-folder-bar-top">
-            <button type="button" id="btn-folder-back" class="hub-btn hub-folder-back-btn" title="Volver a todos los proyectos">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-              <span>Proyectos</span>
-            </button>
-            <div class="hub-folder-current">
-              <span id="hub-folder-current-icon" class="hub-folder-current-icon" aria-hidden="true"></span>
-              <span id="hub-folder-current-name" class="hub-folder-current-name"></span>
-              <span id="hub-folder-current-count" class="hub-folder-current-count" hidden></span>
-            </div>
-            <div class="hub-folder-bar-actions">
-              <button type="button" id="btn-current-folder-move" class="card-icon-btn" title="Mover carpeta" aria-label="Mover carpeta">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
-                  <polyline points="12 10 15 13 12 16" />
-                  <line x1="9" y1="13" x2="15" y2="13" />
-                </svg>
-              </button>
-              <button type="button" id="btn-current-folder-icon" class="card-icon-btn" title="Cambiar icono de la carpeta" aria-label="Cambiar icono">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="3" />
-                  <circle cx="8.5" cy="8.5" r="1.5" />
-                  <polyline points="21 15 16 10 5 21" />
-                </svg>
-              </button>
-              <button type="button" id="btn-current-folder-rename" class="card-icon-btn" title="Renombrar carpeta" aria-label="Renombrar carpeta">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 20h9" />
-                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                </svg>
-              </button>
-              <button type="button" id="btn-current-folder-duplicate" class="card-icon-btn" title="Copiar carpeta" aria-label="Copiar carpeta">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-              </button>
-              <button type="button" id="btn-current-folder-delete" class="card-icon-btn is-danger" title="Eliminar carpeta" aria-label="Eliminar carpeta">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="3 6 5 6 21 6" />
-                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                </svg>
-              </button>
-            </div>
-          </div>
-          <nav id="hub-folder-breadcrumb" class="hub-folder-breadcrumb" aria-label="Ruta de carpeta" hidden></nav>
-          <div id="hub-folder-stats" class="hub-folder-stats" aria-label="Estadísticas de la carpeta" hidden></div>
         </div>
         <div id="hub-select-banner" class="hub-select-banner" hidden>
           <span id="hub-select-count" class="hub-select-count">Toca proyectos para seleccionar</span>
