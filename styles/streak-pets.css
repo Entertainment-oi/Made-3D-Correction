@@ -3241,21 +3241,130 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
    Atuendo (Wardrobe) Split Layout — matches Tienda in landscape
    ============================================================ */
 .m3d-wardrobe-stage {
-  min-height: 178px;
-  padding: 36px 46px 22px;
+  min-height: 158px;
+  padding: 8px 10px 8px;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.m3d-wardrobe-stage-top {
+  position: relative;
+  z-index: 5;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.m3d-wardrobe-stage .m3d-wardrobe-rand-btn {
+  position: static;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.m3d-wardrobe-stage-rarity {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  padding: 2px 7px;
+  line-height: 1.25;
+}
+
+.m3d-wardrobe-stage-hud {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  max-width: 240px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 4px;
+  min-width: 0;
+}
+
+.m3d-wardrobe-hud-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.m3d-wardrobe-hud-row .m3d-pet-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m3d-wardrobe-hud-row .m3d-mood-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.m3d-wardrobe-stage-hud .m3d-happiness-bar {
+  height: 4px;
+  margin-top: 0;
+}
+
+.m3d-wardrobe-stage .m3d-stage-pet-figure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.m3d-wardrobe-stage-foot {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 18px;
+}
+
+.m3d-wardrobe-stage-foot .m3d-stage-counter {
+  position: static;
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.m3d-wardrobe-stage-foot .m3d-pet-stage-hint {
+  position: static;
+  transform: none;
+  font-size: 10px;
+  opacity: 0.72;
 }
 
 .m3d-wardrobe-stage .m3d-stage-nav-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
+  top: 56%;
 }
 
 .m3d-wardrobe-stage .m3d-stage-nav-btn.is-prev {
-  left: 8px;
+  left: 6px;
 }
 
 .m3d-wardrobe-stage .m3d-stage-nav-btn.is-next {
-  right: 8px;
+  right: 6px;
 }
 
 .m3d-wardrobe-meta-bar {
@@ -3463,6 +3572,61 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   background: rgba(255, 255, 255, 0.03);
 }
 
+@media (orientation: portrait) {
+  .m3d-wardrobe-layout {
+    gap: 8px;
+  }
+  .m3d-wardrobe-layout .m3d-wardrobe-stage {
+    min-height: 146px;
+    padding: 7px 9px 7px;
+  }
+  .m3d-wardrobe-layout .m3d-wardrobe-stage .m3d-stage-pet-figure svg {
+    width: 102px;
+    height: 102px;
+  }
+  .m3d-wardrobe-layout .m3d-pet-stage-hint {
+    display: none;
+  }
+  .m3d-wardrobe-layout .m3d-shop-items-pane {
+    gap: 6px;
+  }
+  .m3d-wardrobe-layout .m3d-shop-scroll-area {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-bottom: 6px;
+  }
+  .m3d-wardrobe-layout #m3d-wardrobe-clothes-grid {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    scroll-snap-type: x proximity;
+    padding: 6px 2px 4px;
+  }
+  .m3d-wardrobe-layout #m3d-wardrobe-clothes-grid::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  .m3d-wardrobe-layout #m3d-wardrobe-clothes-grid > .m3d-shop-card {
+    flex: 0 0 112px;
+    min-width: 112px;
+    scroll-snap-align: start;
+    padding: 8px 6px;
+  }
+  .m3d-wardrobe-layout #m3d-wardrobe-clothes-grid > .m3d-wardrobe-empty {
+    flex: 1 0 100%;
+  }
+  .m3d-wardrobe-clear-row {
+    margin-bottom: 2px;
+  }
+}
+
 @media (orientation: landscape) and (min-width: 560px) {
   .m3d-wardrobe-layout .m3d-shop-viewer-pane {
     height: 100%;
@@ -3474,11 +3638,12 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
     flex: 1 1 0;
     height: auto;
     min-height: 0;
-    padding: 32px 38px 20px;
+    padding: 8px 10px 8px;
   }
   .m3d-wardrobe-layout .m3d-wardrobe-stage.is-profile-mode {
     padding: 14px 12px 26px;
     gap: 8px;
+    justify-content: center;
   }
   .m3d-wardrobe-layout .m3d-wardrobe-stage .m3d-stage-pet-figure {
     display: flex;
@@ -3488,9 +3653,9 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
     max-height: 100%;
   }
   .m3d-wardrobe-layout .m3d-wardrobe-stage .m3d-stage-pet-figure svg {
-    width: min(138px, 100%);
+    width: min(132px, 100%);
     height: auto;
-    max-height: 138px;
+    max-height: 132px;
   }
   .m3d-wardrobe-layout .m3d-wardrobe-meta-bar {
     margin-top: 0;
@@ -3505,12 +3670,12 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
     gap: 6px;
   }
   .m3d-wardrobe-layout .m3d-wardrobe-stage {
-    padding: 26px 34px 16px;
+    padding: 6px 8px 6px;
   }
   .m3d-wardrobe-layout .m3d-wardrobe-stage .m3d-stage-pet-figure svg {
-    width: 96px;
-    height: 96px;
-    max-height: 96px;
+    width: 92px;
+    height: 92px;
+    max-height: 92px;
   }
   .m3d-wardrobe-layout .m3d-wardrobe-stage.is-profile-mode {
     padding: 10px 10px 24px;

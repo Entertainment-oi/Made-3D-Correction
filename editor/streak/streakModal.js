@@ -1326,13 +1326,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
     const figEl = stage.querySelector('.m3d-stage-pet-figure');
     if (figEl) {
-      figEl.innerHTML = renderPetSvg(species.id, { size: 148, mood, equipped: state.equippedAccessories });
+      figEl.innerHTML = renderPetSvg(species.id, { size: 136, mood, equipped: state.equippedAccessories });
     }
 
     const nameEl = bodyEl.querySelector('.m3d-pet-name');
     if (nameEl) nameEl.textContent = pet.nickname;
 
-    const rarEl = bodyEl.querySelector('.m3d-wardrobe-meta-bar .m3d-rarity-tag');
+    const rarEl = bodyEl.querySelector('.m3d-wardrobe-stage-rarity');
     if (rarEl) {
       rarEl.textContent = en ? rar.labelEn : rar.label;
       rarEl.style.color = rar.color;
@@ -2143,18 +2143,33 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     } else {
       viewerPaneHtml = `
         <div class="m3d-shop-stage m3d-wardrobe-stage is-rarity-${rar.id}" id="m3d-pet-stage" role="button" tabindex="0" aria-label="${en ? 'Pet your companion' : 'Acariciar mascota'}" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};">
-          <button
-            type="button"
-            class="m3d-stage-corner-btn"
-            id="m3d-pet-randomize-btn"
-            title="${en ? 'Random look with owned accessories' : 'Look al azar con tus prendas'}"
-            aria-label="${en ? 'Random look' : 'Look al azar'}"
-          >
-            ${SVG_SHUFFLE}
-            <span>${en ? 'Random' : 'Al azar'}</span>
-          </button>
+          <div class="m3d-wardrobe-stage-top">
+            <button
+              type="button"
+              class="m3d-stage-corner-btn m3d-wardrobe-rand-btn"
+              id="m3d-pet-randomize-btn"
+              title="${en ? 'Random look with owned accessories' : 'Look al azar con tus prendas'}"
+              aria-label="${en ? 'Random look' : 'Look al azar'}"
+            >
+              ${SVG_SHUFFLE}
+              <span>${en ? 'Random' : 'Al azar'}</span>
+            </button>
 
-          <span class="m3d-stage-counter">${activeIdx + 1} / ${state.pets.length}</span>
+            <span class="m3d-rarity-tag m3d-wardrobe-stage-rarity" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border};">
+              ${escapeHtml(en ? rar.labelEn : rar.label)}
+            </span>
+          </div>
+
+          <div class="m3d-wardrobe-stage-hud">
+            <div class="m3d-wardrobe-hud-row">
+              <strong class="m3d-pet-name">${escapeHtml(pet.nickname)}</strong>
+              <span class="m3d-mood-line">
+                <span class="m3d-mood-dot" style="background:${moodInfo.color};"></span>
+                <span class="m3d-mood-text"><strong>${escapeHtml(en ? moodInfo.labelEn : moodInfo.label)}</strong> · ${Math.round(state.happiness)}%</span>
+              </span>
+            </div>
+            <div class="m3d-happiness-bar"><div class="m3d-happiness-fill" style="width:${Math.round(state.happiness)}%;"></div></div>
+          </div>
 
           <div class="m3d-pet-burst-layer"></div>
           <div class="m3d-stage-pedestal" aria-hidden="true"></div>
@@ -2170,7 +2185,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           </button>
 
           <div class="m3d-stage-pet-figure">
-            ${renderPetSvg(species.id, { size: 148, mood, equipped: state.equippedAccessories })}
+            ${renderPetSvg(species.id, { size: 136, mood, equipped: state.equippedAccessories })}
           </div>
 
           <button
@@ -2183,21 +2198,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             ${SVG_CHEVRON_RIGHT}
           </button>
 
-          <span class="m3d-pet-stage-hint">${en ? 'Tap or swipe to pet' : 'Toca o desliza para acariciar'}</span>
-        </div>
-
-        <div class="m3d-wardrobe-meta-bar">
-          <div class="m3d-pet-name-row">
-            <h3 class="m3d-pet-name">${escapeHtml(pet.nickname)}</h3>
-            <span class="m3d-rarity-tag" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border};">
-              ${escapeHtml(en ? rar.labelEn : rar.label)}
-            </span>
+          <div class="m3d-wardrobe-stage-foot">
+            <span class="m3d-stage-counter">${activeIdx + 1} / ${state.pets.length}</span>
+            <span class="m3d-pet-stage-hint">${en ? 'Tap or swipe to pet' : 'Toca o desliza para acariciar'}</span>
           </div>
-          <div class="m3d-mood-line">
-            <span class="m3d-mood-dot" style="background:${moodInfo.color};"></span>
-            <span class="m3d-mood-text"><strong>${escapeHtml(en ? moodInfo.labelEn : moodInfo.label)}</strong> · ${Math.round(state.happiness)}%</span>
-          </div>
-          <div class="m3d-happiness-bar"><div class="m3d-happiness-fill" style="width:${Math.round(state.happiness)}%;"></div></div>
         </div>
       `;
 
