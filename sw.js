@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v89';
+const CACHE_NAME = 'made3d-studio-static-v90';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -151,6 +151,7 @@ const CORE_PRECACHE_ASSETS = [
   './editor/streak/streakModal.js',
   './editor/streak/floatingPet.js',
   './editor/streak/notifications.js',
+  './editor/streak/encryptedVault.js',
   './editor/viewport.js',
   './src/animation/AnimationClip.js',
   './src/animation/AnimationMixer.js',

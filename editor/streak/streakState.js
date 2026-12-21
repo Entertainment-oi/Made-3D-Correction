@@ -328,6 +328,11 @@ export function registerStreakBackupScheduler(fn) {
   _backupScheduler = typeof fn === 'function' ? fn : null;
 }
 
+let _signatureHook = null;
+export function registerStreakSignatureHook(fn) {
+  _signatureHook = typeof fn === 'function' ? fn : null;
+}
+
 export function loadStreakState({ storage = getDefaultStorage(), now = Date.now() } = {}) {
   if (!storage || typeof storage.getItem !== 'function') {
     return createDefaultStreakState(now);
@@ -345,7 +350,15 @@ export function saveStreakState(state, { storage = getDefaultStorage(), now = Da
   const normalized = normalizeStreakState({ ...state, updatedAt: now }, now);
   if (storage && typeof storage.setItem === 'function') {
     try {
-      storage.setItem(STREAK_STORAGE_KEY, JSON.stringify(normalized));
+      const rawJson = JSON.stringify(normalized);
+      storage.setItem(STREAK_STORAGE_KEY, rawJson);
+      if (_signatureHook) {
+        try {
+          _signatureHook(rawJson, storage);
+        } catch (_) {
+          /* ignore signature errors */
+        }
+      }
     } catch (_) {
       /* ignore quota errors */
     }

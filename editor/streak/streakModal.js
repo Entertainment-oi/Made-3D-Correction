@@ -57,6 +57,7 @@ import {
   checkStreakNotifications,
   sendStreakConfirmationNotification,
 } from './notifications.js';
+import { initStreakVaultSync } from './encryptedVault.js';
 
 function isEn() {
   try {
@@ -986,6 +987,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }
   };
 
+  void initStreakVaultSync();
   let state = loadStreakState();
   const initialEval = evaluateDailyStatus(state);
   state = saveStreakState(initialEval.state, { skipBackup: initialEval.status !== 'streak_lost' });

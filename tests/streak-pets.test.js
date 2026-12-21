@@ -41,6 +41,16 @@ import {
   getLocalDayKey,
 } from '../editor/streak/streakState.js';
 import { renderPetSvg, renderEggSvg, renderChestSvg, renderAccessoryPreviewSvg } from '../editor/streak/petRenderer.js';
+import {
+  VAULT_FOLDER_NAME,
+  VAULT_FILE_NAME,
+  STREAK_SIG_STORAGE_KEY,
+  computeStateSignature,
+  encryptVaultPayload,
+  decryptVaultPayload,
+  persistStreakVault,
+  restoreStreakFromVault,
+} from '../editor/streak/encryptedVault.js';
 
 function createMemoryStorage() {
   const map = new Map();
@@ -314,6 +324,7 @@ test('sw.js caches all new streak modules and index.html/studio.html wire styles
     './editor/streak/petRenderer.js',
     './editor/streak/streakModal.js',
     './editor/streak/floatingPet.js',
+    './editor/streak/encryptedVault.js',
   ]) {
     assert.ok(sw.includes(`'${rel}'`), `sw.js must precache ${rel}`);
     assert.equal(fs.existsSync(path.resolve(rel.slice(2))), true, `Missing file ${rel}`);
@@ -515,4 +526,69 @@ test('secret streak chests grant 3/4/4 mixed rewards with correct odds and clean
   assert.ok(modalJs.includes('data-try-acc'));
   assert.ok(modalJs.includes('m3d-shop-preview-bar'));
 });
+
+test('encryptedVault encrypts with AES-256-GCM, rejects tampering, and restores wiped or edited profiles', async () => {
+  const now = new Date(2026, 11, 25, 10, 0, 0).getTime();
+  const sample = {
+    ...createDefaultStreakState(now),
+    coins: 777,
+    ownedAccessories: ['hat_santa', 'color_santa_suit'],
+    christmasPassClaimed: true,
+    updatedAt: now,
+  };
+
+  // Envelope is opaque and never exposes plaintext JSON
+  const env1 = await encryptVaultPayload(sample, { now });
+  const env2 = await encryptVaultPayload(sample, { now });
+  assert.ok(env1.startsWith('M3DV1.'));
+  assert.notEqual(env1, env2, 'Random salt/IV should make each save unique');
+  assert.ok(!env1.includes('777') && !env1.includes('hat_santa'));
+
+  const decoded = await decryptVaultPayload(env1, { now });
+  assert.ok(decoded);
+  assert.equal(decoded.state.coins, 777);
+  assert.deepEqual(decoded.state.ownedAccessories, ['hat_santa', 'color_santa_suit']);
+  assert.equal(decoded.state.christmasPassClaimed, true);
+
+  // Flipping a single character inside the ciphertext fails GCM authentication
+  const lastIdx = env1.length - 2;
+  const tamperedChar = env1[lastIdx] === 'A' ? 'B' : 'A';
+  const tamperedEnv = env1.slice(0, lastIdx) + tamperedChar + env1.slice(lastIdx + 1);
+  assert.equal(await decryptVaultPayload(tamperedEnv, { now }), null);
+
+  // Native bridge targeting "Made3D No borrar/profile.m3dvault"
+  const disk = new Map();
+  const nativeBridge = {
+    vaultSave: (folder, file, data) => {
+      assert.equal(folder, VAULT_FOLDER_NAME);
+      assert.equal(file, VAULT_FILE_NAME);
+      disk.set(`${folder}/${file}`, data);
+    },
+    vaultLoad: (folder, file) => disk.get(`${folder}/${file}`) || null,
+  };
+
+  const storage = createMemoryStorage();
+  await persistStreakVault(sample, { storage, nativeBridge, now });
+  assert.ok(disk.has('Made3D No borrar/profile.m3dvault'));
+
+  // Wiped localStorage recovers full profile automatically from native folder
+  const wipedStorage = createMemoryStorage();
+  const recoveredWiped = await restoreStreakFromVault({ storage: wipedStorage, nativeBridge, now: now + 5000 });
+  assert.equal(recoveredWiped.restored, true);
+  assert.equal(recoveredWiped.reason, 'missing');
+  assert.equal(recoveredWiped.source, 'native');
+  assert.equal(recoveredWiped.state.coins, 777);
+  assert.equal(recoveredWiped.state.christmasPassClaimed, true);
+
+  // Tampered localStorage JSON (manual coin edit) fails signature and rolls back from vault
+  const validRaw = JSON.stringify(sample);
+  const editedStorage = createMemoryStorage();
+  editedStorage.setItem(STREAK_STORAGE_KEY, JSON.stringify({ ...sample, coins: 999999, updatedAt: now + 99999 }));
+  editedStorage.setItem(STREAK_SIG_STORAGE_KEY, computeStateSignature(validRaw));
+  const recoveredTampered = await restoreStreakFromVault({ storage: editedStorage, nativeBridge, now: now + 100000 });
+  assert.equal(recoveredTampered.restored, true);
+  assert.equal(recoveredTampered.reason, 'tampered');
+  assert.equal(recoveredTampered.state.coins, 777);
+});
+
 

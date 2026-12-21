@@ -11,6 +11,7 @@ import {
 } from './streakState.js';
 import { renderPetSvg } from './petRenderer.js';
 import { checkStreakNotifications } from './notifications.js';
+import { initStreakVaultSync } from './encryptedVault.js';
 import { readLanguagePreference } from '../ui/languagePreferences.js';
 
 function isEn() {
@@ -74,6 +75,7 @@ export function initFloatingPet() {
     /* ignore cross-origin */
   }
 
+  void initStreakVaultSync();
   let state = saveStreakState(evaluateDailyStatus(loadStreakState()).state, { skipBackup: true });
 
   const root = document.createElement('div');
