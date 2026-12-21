@@ -2397,6 +2397,31 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
   border: 1px solid rgba(74, 222, 128, 0.45);
 }
 
+.hyd-slot-badge.is-p {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.5);
+}
+
+.hyd-slot-badge.is-int {
+  background: rgba(20, 184, 166, 0.24);
+  color: #99f6e4;
+  border: 1px solid rgba(45, 212, 191, 0.5);
+}
+
+.hyd-slot-badge.is-int2 {
+  background: rgba(168, 85, 247, 0.24);
+  color: #e9d5ff;
+  border: 1px solid rgba(192, 132, 252, 0.5);
+}
+
+.hyd-wp-select-btn {
+  width: 100%;
+  border-color: rgba(45, 212, 191, 0.48);
+  background: rgba(20, 184, 166, 0.16);
+  color: #ccfbf1;
+}
+
 .hyd-slot-badge.is-lim-min {
   background: rgba(251, 191, 36, 0.22);
   color: #fde68a;

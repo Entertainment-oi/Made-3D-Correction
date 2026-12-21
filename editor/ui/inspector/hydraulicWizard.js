@@ -1,4 +1,9 @@
 import {
+  SphereGeometry,
+  StandardMaterial,
+  Mesh,
+} from '../../../made3d.module.js';
+import {
   CONSTRAINT_AXES,
   computeMagnetSnapPoints,
   computeStageFitRange,
@@ -10,8 +15,9 @@ import {
 } from '../../../src/modules/rigging.js';
 import { rectToLogicalTutorialRect } from '../tutorial.js';
 import { setStatus } from '../../dom.js';
-import { viewport, sceneStore } from '../../store.js';
-import { markViewportDirty } from '../../viewport.js';
+import { viewport, sceneStore, markUserNode } from '../../store.js';
+import { renderObjectList } from '../outliner.js';
+import { selectObject, markViewportDirty } from '../../viewport.js';
 
 let _el = null;
 let _draft = null;
@@ -19,6 +25,7 @@ let _minimized = false;
 let _itemSeq = 1;
 let _rigSeq = 1;
 let _savedSnapshot = new Map();
+let _spawnedWaypointNodes = new Set();
 let _originalRigBackup = null;
 let _onChanged = null;
 let _distTimer = null;
@@ -167,16 +174,92 @@ function getJointTargetNode(draft, item) {
   return getPrimaryNode(item);
 }
 
+function isWaypointKind(kind) {
+  return kind === 'P' || kind === 'INT' || kind === 'INT2';
+}
+
+function getChainPositionNodes(draft) {
+  const nodes = [];
+  for (const it of draft?.items || []) {
+    if (it.kind === 'A' || it.kind === 'B') {
+      const n = getPrimaryNode(it);
+      if (n) nodes.push(n);
+    } else if (isWaypointKind(it.kind) && it.handleNode) {
+      nodes.push(it.handleNode);
+    }
+  }
+  return nodes;
+}
+
 function computeCurrentDist(draft) {
-  const aNode = getPrimaryNode(getItemByKind(draft, 'A'));
-  const bNode = getPrimaryNode(getItemByKind(draft, 'B'));
-  if (!aNode || !bNode) return null;
-  aNode.updateWorldMatrix(true, false);
-  bNode.updateWorldMatrix(true, false);
-  const ma = aNode.matrixWorld?.elements;
-  const mb = bNode.matrixWorld?.elements;
-  if (!ma || !mb) return null;
-  return Math.hypot(mb[12] - ma[12], mb[13] - ma[13], mb[14] - ma[14]);
+  const nodes = getChainPositionNodes(draft);
+  if (nodes.length < 2) return null;
+  let total = 0;
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const p0 = nodes[i];
+    const p1 = nodes[i + 1];
+    p0.updateWorldMatrix(true, false);
+    p1.updateWorldMatrix(true, false);
+    const ma = p0.matrixWorld?.elements;
+    const mb = p1.matrixWorld?.elements;
+    if (!ma || !mb) return null;
+    total += Math.hypot(mb[12] - ma[12], mb[13] - ma[13], mb[14] - ma[14]);
+  }
+  return total;
+}
+
+function spawnWaypointHandle(kind, label) {
+  if (!viewport.scene) return null;
+  const color = kind === 'INT2' ? 0xa855f7 : kind === 'INT' ? 0x14b8a6 : 0xf59e0b;
+  const mat = new StandardMaterial({ color, metalness: 0.3, roughness: 0.35 });
+  const geo = new SphereGeometry(0.11, 14, 10);
+  const mesh = new Mesh(geo, mat);
+  mesh.name = label;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.userData = {
+    isHydraulicWaypoint: true,
+    waypointRole: kind,
+  };
+
+  // Colocar en el centro entre A y B si ambos existen; si no, en el centro de la escena
+  const aNode = getPrimaryNode(getItemByKind(_draft, 'A'));
+  const bNode = getPrimaryNode(getItemByKind(_draft, 'B'));
+  if (aNode && bNode) {
+    aNode.updateWorldMatrix(true, false);
+    bNode.updateWorldMatrix(true, false);
+    const ma = aNode.matrixWorld?.elements;
+    const mb = bNode.matrixWorld?.elements;
+    if (ma && mb) {
+      mesh.position.set(
+        (ma[12] + mb[12]) * 0.5,
+        (ma[13] + mb[13]) * 0.5,
+        (ma[14] + mb[14]) * 0.5
+      );
+    }
+  } else {
+    mesh.position.set(0, 0.5, 0);
+  }
+
+  markUserNode(mesh);
+  viewport.scene.add(mesh);
+  sceneStore.userObjects.push(mesh);
+  _spawnedWaypointNodes.add(mesh);
+  renderObjectList();
+  selectObject(mesh);
+  return mesh;
+}
+
+function removeSpawnedWaypointHandle(node) {
+  if (!node || !_spawnedWaypointNodes.has(node)) return;
+  _spawnedWaypointNodes.delete(node);
+  if (node.parent) node.parent.remove(node);
+  const idx = sceneStore.userObjects.indexOf(node);
+  if (idx >= 0) sceneStore.userObjects.splice(idx, 1);
+  if (sceneStore.selected === node) {
+    selectObject(null);
+  }
+  renderObjectList();
 }
 
 function computeSafeStrokeRange(draft) {
@@ -298,6 +381,8 @@ function buildAssemblyDraftFromWizard(draft) {
   const anchorA = getPrimaryNode(itemA);
   const anchorB = getPrimaryNode(itemB);
   const intermediates = [];
+  const waypoints = [];
+  const chainOrder = [];
   const joints = [];
   const multiGroups = [];
 
@@ -309,13 +394,40 @@ function buildAssemblyDraftFromWizard(draft) {
   }
 
   for (const it of draft.items || []) {
-    if (it.kind === 'M') {
+    if (it.kind === 'A' && anchorA) {
+      chainOrder.push({ kind: 'A', node: anchorA });
+    } else if (it.kind === 'B' && anchorB) {
+      chainOrder.push({ kind: 'B', node: anchorB });
+    } else if (it.kind === 'M') {
       const mPrimary = getPrimaryNode(it);
       if (mPrimary && mPrimary !== anchorA && mPrimary !== anchorB) {
         intermediates.push(mPrimary);
+        chainOrder.push({ kind: 'M', node: mPrimary });
         if (it.nodes.length > 1) {
           multiGroups.push({ primary: mPrimary, extras: it.nodes.slice(1) });
         }
+      }
+    } else if (isWaypointKind(it.kind)) {
+      const wpNode = it.handleNode || getPrimaryNode(it);
+      if (wpNode && wpNode !== anchorA && wpNode !== anchorB) {
+        const linkedExtras = (it.nodes || []).filter((n) => n && n !== wpNode);
+        if (linkedExtras.length > 0) {
+          multiGroups.push({ primary: wpNode, extras: linkedExtras });
+        }
+        const wpObj = {
+          id: it.id,
+          role: it.kind,
+          node: wpNode,
+          axisDir: Array.isArray(it.axisDir) ? [...it.axisDir] : [0, 0, 1],
+          localOffset: Array.isArray(it.localOffset) ? [...it.localOffset] : [0, 0, 0],
+          markerRadius: it.markerRadius || 0.2,
+          lockAxes: it.kind === 'INT',
+          restQuat: wpNode.quaternion
+            ? [wpNode.quaternion.x, wpNode.quaternion.y, wpNode.quaternion.z, wpNode.quaternion.w]
+            : [0, 0, 0, 1],
+        };
+        waypoints.push(wpObj);
+        chainOrder.push({ kind: it.kind, node: wpNode, wp: wpObj });
       }
     } else if (it.kind === 'R' || it.kind === 'R2') {
       const targetNode = getJointTargetNode(draft, it);
@@ -353,6 +465,8 @@ function buildAssemblyDraftFromWizard(draft) {
     name: draft.name,
     anchorA,
     intermediates,
+    waypoints,
+    chainOrder,
     anchorB,
     joints,
     multiGroups,
@@ -371,12 +485,29 @@ function buildOverlayPreviewDraft(draft) {
   const anchorA = getPrimaryNode(itemA);
   const anchorB = getPrimaryNode(itemB);
   const intermediates = [];
+  const chainNodes = [];
   const joints = [];
 
   for (const it of draft.items || []) {
-    if (it.kind === 'M') {
+    if (it.kind === 'A' && anchorA) {
+      chainNodes.push({ kind: 'A', node: anchorA });
+    } else if (it.kind === 'B' && anchorB) {
+      chainNodes.push({ kind: 'B', node: anchorB });
+    } else if (it.kind === 'M') {
       const p = getPrimaryNode(it);
-      if (p) intermediates.push(p);
+      if (p) {
+        intermediates.push(p);
+        chainNodes.push({ kind: 'M', node: p });
+      }
+    } else if (isWaypointKind(it.kind)) {
+      const wpNode = it.handleNode || getPrimaryNode(it);
+      if (wpNode) {
+        chainNodes.push({
+          kind: it.kind,
+          node: wpNode,
+          axisDir: Array.isArray(it.axisDir) ? [...it.axisDir] : [0, 0, 1],
+        });
+      }
     } else if (it.kind === 'R' || it.kind === 'R2') {
       const targetNode = getJointTargetNode(draft, it);
       if (targetNode) {
@@ -397,6 +528,7 @@ function buildOverlayPreviewDraft(draft) {
     rigId: draft.rigId,
     anchorA,
     intermediates,
+    chainNodes,
     anchorB,
     joints,
     selectedJointId: draft.activeItemId,
@@ -588,10 +720,11 @@ function updateLiveDistReadouts() {
 function createChainItem(kind, opts = {}) {
   return {
     id: opts.id || `hi_${Date.now().toString(36)}_${_itemSeq++}`,
-    kind, // 'A' | 'B' | 'M' | 'R' | 'R2'
+    kind, // 'A' | 'B' | 'M' | 'P' | 'INT' | 'INT2' | 'R' | 'R2'
     nodes: Array.isArray(opts.nodes) ? opts.nodes.filter(Boolean) : [],
+    handleNode: opts.handleNode || null, // Nodo 3D movible con el gizmo para P / INT / INT2
     menuOpen: false,
-    // Propiedades solo para R / R2
+    // Propiedades para R / R2 / INT / INT2
     bindMode: opts.bindMode === 'model' ? 'model' : 'points', // 'points' | 'model'
     targetPoint: opts.targetPoint === 'A' ? 'A' : 'B',
     localOffset: Array.isArray(opts.localOffset) ? [...opts.localOffset] : [0, 0, 0],
@@ -625,7 +758,14 @@ function bindSelectedToItem(item) {
     }
   }
 
-  const sel = getSelectedObjects();
+  let sel = getSelectedObjects();
+  if (isWaypointKind(item.kind) && item.handleNode) {
+    sel = sel.filter((n) => n !== item.handleNode);
+    if (sel.length === 0) {
+      setStatus(`Selecciona el objeto que quieres vincular a ${item.kind === 'P' ? 'Punto' : item.kind} (no el marcador mismo).`, true);
+      return;
+    }
+  }
   if (sel.length === 0) {
     setStatus('Selecciona en el visor uno o varios modelos antes de pulsar Vincular.', true);
     return;
@@ -647,7 +787,14 @@ function bindSelectedToItem(item) {
 }
 
 function appendSelectedToItem(item) {
-  const sel = getSelectedObjects();
+  let sel = getSelectedObjects();
+  if (isWaypointKind(item.kind) && item.handleNode) {
+    sel = sel.filter((n) => n !== item.handleNode);
+    if (sel.length === 0) {
+      setStatus(`Selecciona el objeto que quieres añadir a ${item.kind === 'P' ? 'Punto' : item.kind} (no el marcador mismo).`, true);
+      return;
+    }
+  }
   if (sel.length === 0) {
     setStatus('Selecciona en el visor el modelo que deseas añadir.', true);
     return;
@@ -844,7 +991,7 @@ function render() {
   plusBtn.type = 'button';
   plusBtn.className = 'hyd-plus-btn';
   plusBtn.textContent = '+';
-  plusBtn.title = 'Agregar Intermedio, R o R2';
+  plusBtn.title = 'Agregar Intermedio, Punto, INT, INT2, R o R2';
   plusBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     _openDropdown = _openDropdown === 'chain' ? null : 'chain';
@@ -883,6 +1030,48 @@ function render() {
       render();
     });
 
+    addOption('Punto (separador)', '#f59e0b', () => {
+      const count = _draft.items.filter((it) => it.kind === 'P').length + 1;
+      const handle = spawnWaypointHandle('P', `Punto ${count}`);
+      const item = createChainItem('P', { handleNode: handle });
+      const bIdx = _draft.items.findIndex((it) => it.kind === 'B');
+      if (bIdx >= 0) _draft.items.splice(bIdx, 0, item);
+      else _draft.items.push(item);
+      _draft.activeItemId = item.id;
+      markDirty();
+      syncPreview();
+      render();
+      setStatus('Punto separador creado en el centro. Muévelo con el gizmo y vincula un objeto si deseas.');
+    });
+
+    addOption('INT (1 eje)', '#14b8a6', () => {
+      const count = _draft.items.filter((it) => it.kind === 'INT').length + 1;
+      const handle = spawnWaypointHandle('INT', `INT ${count}`);
+      const item = createChainItem('INT', { handleNode: handle });
+      const bIdx = _draft.items.findIndex((it) => it.kind === 'B');
+      if (bIdx >= 0) _draft.items.splice(bIdx, 0, item);
+      else _draft.items.push(item);
+      _draft.activeItemId = item.id;
+      markDirty();
+      syncPreview();
+      render();
+      setStatus('INT (1 eje) creado en el centro. Ajusta con el gizmo y vincula el objeto; se doblará al estirarse al máximo.');
+    });
+
+    addOption('INT2 (libre)', '#a855f7', () => {
+      const count = _draft.items.filter((it) => it.kind === 'INT2').length + 1;
+      const handle = spawnWaypointHandle('INT2', `INT2 ${count}`);
+      const item = createChainItem('INT2', { handleNode: handle });
+      const bIdx = _draft.items.findIndex((it) => it.kind === 'B');
+      if (bIdx >= 0) _draft.items.splice(bIdx, 0, item);
+      else _draft.items.push(item);
+      _draft.activeItemId = item.id;
+      markDirty();
+      syncPreview();
+      render();
+      setStatus('INT2 (libre) creado en el centro. Ajusta con el gizmo y vincula el objeto; girará libremente al estirarse al máximo.');
+    });
+
     addOption('R (1 eje)', '#22c55e', () => {
       const item = createChainItem('R', { bindMode: 'points', targetPoint: 'B' });
       // Colocar R en las puntas (al final si A está al inicio)
@@ -913,8 +1102,10 @@ function render() {
   listEl.className = 'hyd-chain-list';
 
   let mCounter = 0;
+  let pCounter = 0;
   _draft.items.forEach((item, idx) => {
     const isJoint = item.kind === 'R' || item.kind === 'R2';
+    const isWp = isWaypointKind(item.kind);
     const isEndpoint = item.kind === 'A' || item.kind === 'B';
     const isActive = _draft.activeItemId === item.id;
 
@@ -926,6 +1117,16 @@ function render() {
       mCounter++;
       badgeTxt = `M${mCounter}`;
       badgeCls = 'is-m';
+    } else if (item.kind === 'P') {
+      pCounter++;
+      badgeTxt = `P${pCounter}`;
+      badgeCls = 'is-p';
+    } else if (item.kind === 'INT') {
+      badgeTxt = 'INT';
+      badgeCls = 'is-int';
+    } else if (item.kind === 'INT2') {
+      badgeTxt = 'INT2';
+      badgeCls = 'is-int2';
     }
 
     const card = document.createElement('div');
@@ -959,6 +1160,9 @@ function render() {
       const targetNode = getJointTargetNode(_draft, item);
       labelTxt = targetNode ? `En ${item.targetPoint}: ${nodeLabel(targetNode)}` : `En punto ${item.targetPoint}`;
       isEmpty = !targetNode;
+    } else if (isWp && item.nodes.length === 0 && item.handleNode) {
+      labelTxt = `${nodeLabel(item.handleNode)} (libre)`;
+      isEmpty = true;
     }
     name.className = `hyd-slot-name${isEmpty ? ' is-empty' : ''}`;
     name.textContent = labelTxt;
@@ -998,6 +1202,9 @@ function render() {
       rmBtn.title = 'Quitar';
       rmBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (isWp && item.handleNode) {
+          removeSpawnedWaypointHandle(item.handleNode);
+        }
         _draft.items.splice(idx, 1);
         if (_draft.activeItemId === item.id) _draft.activeItemId = null;
         markDirty();
@@ -1008,6 +1215,107 @@ function render() {
     }
 
     card.appendChild(mainRow);
+
+    // Editor inline para Punto / INT / INT2 (seleccionar con gizmo + eje de doblez para INT)
+    if (isWp && isActive) {
+      const sub = document.createElement('div');
+      sub.className = 'hyd-row-submenu';
+      sub.addEventListener('click', (e) => e.stopPropagation());
+
+      const hint = document.createElement('div');
+      hint.className = 'hyd-empty-hint';
+      hint.textContent =
+        item.kind === 'INT2'
+          ? 'Ajusta este punto con el gizmo y vincula un objeto. Se doblará libremente en 3D al estirarse al máximo.'
+          : item.kind === 'INT'
+          ? 'Ajusta este punto con el gizmo y vincula un objeto. Se doblará en 1 eje al estirarse al máximo.'
+          : 'Punto separador: muévelo con el gizmo para separar A y B y dar más recorrido hasta aquí.';
+      sub.appendChild(hint);
+
+      if (item.handleNode) {
+        const grabRow = document.createElement('div');
+        grabRow.className = 'hyd-inline-row';
+        const grabBtn = document.createElement('button');
+        grabBtn.type = 'button';
+        grabBtn.className = 'mini-btn hyd-wp-select-btn';
+        grabBtn.textContent = 'Mover con Gizmo';
+        grabBtn.addEventListener('click', () => {
+          selectObject(item.handleNode);
+          setStatus(`"${nodeLabel(item.handleNode)}" seleccionado. Muévelo o gíralo con el gizmo.`);
+        });
+        grabRow.appendChild(grabBtn);
+        sub.appendChild(grabRow);
+      }
+
+      if (item.kind === 'INT') {
+        const axRow = document.createElement('div');
+        axRow.className = 'hyd-inline-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'hyd-mini-lbl';
+        lbl.textContent = 'Eje INT:';
+        const sel = document.createElement('select');
+        sel.className = 'input-select hyd-axis-select';
+        [
+          ['z', 'Z (Izq/Der)'],
+          ['x', 'X (Arr/Aba)'],
+          ['y', 'Y (Horiz.)'],
+        ].forEach(([val, txt]) => {
+          const o = document.createElement('option');
+          o.value = val;
+          o.textContent = txt;
+          if ((item.axisPreset || 'z') === val) o.selected = true;
+          sel.appendChild(o);
+        });
+        sel.addEventListener('change', (e) => {
+          e.stopPropagation();
+          item.axisPreset = sel.value;
+          updateJointAxisFromAngles(item);
+          markDirty();
+          syncPreview();
+        });
+        axRow.append(lbl, sel);
+        sub.appendChild(axRow);
+
+        const rotRow = document.createElement('div');
+        rotRow.className = 'hyd-xyz-row';
+        const rl = document.createElement('span');
+        rl.className = 'hyd-xyz-lbl';
+        rl.textContent = '°';
+        const rr = document.createElement('input');
+        rr.type = 'range';
+        rr.min = '-90';
+        rr.max = '90';
+        rr.step = '1';
+        rr.className = 'hyd-range';
+        rr.value = String(item.rotY || 0);
+        const rn = document.createElement('input');
+        rn.type = 'number';
+        rn.min = '-90';
+        rn.max = '90';
+        rn.className = 'hyd-xyz-num';
+        rn.value = String(item.rotY || 0);
+        const setAng = (v) => {
+          item.rotY = Number(v) || 0;
+          rr.value = String(item.rotY);
+          rn.value = String(item.rotY);
+          updateJointAxisFromAngles(item);
+          markDirty();
+          syncPreview();
+        };
+        rr.addEventListener('input', (e) => {
+          e.stopPropagation();
+          setAng(rr.value);
+        });
+        rn.addEventListener('change', (e) => {
+          e.stopPropagation();
+          setAng(rn.value);
+        });
+        rotRow.append(rl, rr, rn);
+        sub.appendChild(rotRow);
+      }
+
+      card.appendChild(sub);
+    }
 
     // Editor inline para R / R2 (Puntos vs Modelo + posición con imán + rotación del círculo)
     if (isJoint && isActive) {
@@ -1548,11 +1856,30 @@ export function openHydraulicWizard({ assembly = null, preset = null, onChanged 
   _savedSnapshot.clear();
 
   if (assembly) {
+    const backupMiddle = [
+      ...assembly.intermediates.map((m) => ({
+        order: Number.isInteger(m.stageIndex) ? m.stageIndex : 0,
+        entry: { kind: 'M', node: m.node },
+      })),
+      ...(assembly.waypoints || []).map((w) => ({
+        order: Number.isInteger(w.stageIndex) ? w.stageIndex : 0,
+        entry: { kind: w.role === 'INT' || w.role === 'INT2' ? w.role : 'P', node: w.node, wp: { ...w } },
+      })),
+    ]
+      .sort((a, b) => a.order - b.order)
+      .map((x) => x.entry);
+
     _originalRigBackup = {
       rigId: assembly.rigId,
       name: assembly.name,
       anchorA: assembly.anchorA,
       intermediates: assembly.intermediates.map((m) => m.node).filter(Boolean),
+      waypoints: (assembly.waypoints || []).map((w) => ({ ...w })),
+      chainOrder: [
+        ...(assembly.anchorA ? [{ kind: 'A', node: assembly.anchorA }] : []),
+        ...backupMiddle,
+        ...(assembly.anchorB ? [{ kind: 'B', node: assembly.anchorB }] : []),
+      ],
       anchorB: assembly.anchorB,
       joints: assembly.joints.map((j) => ({ ...j })),
       useMinDist: Boolean(assembly.useMinDist),
@@ -1563,9 +1890,32 @@ export function openHydraulicWizard({ assembly = null, preset = null, onChanged 
       axis: assembly.axis || '+y',
     };
 
+    const middleEntries = [
+      ...assembly.intermediates.map((m) => ({
+        order: Number.isInteger(m.stageIndex) ? m.stageIndex : 0,
+        item: createChainItem('M', { nodes: m?.node ? [m.node] : [] }),
+      })),
+      ...(assembly.waypoints || []).map((w) => {
+        const linkedChildren = Array.isArray(w.node?.children)
+          ? w.node.children.filter((ch) => ch && ch !== assembly.anchorA && ch !== assembly.anchorB)
+          : [];
+        return {
+          order: Number.isInteger(w.stageIndex) ? w.stageIndex : 0,
+          item: createChainItem(w.role === 'INT' || w.role === 'INT2' ? w.role : 'P', {
+            id: w.id,
+            handleNode: w.node,
+            nodes: linkedChildren,
+            axisDir: w.axisDir,
+            localOffset: w.localOffset,
+            markerRadius: w.markerRadius,
+          }),
+        };
+      }),
+    ].sort((a, b) => a.order - b.order);
+
     const items = [
       createChainItem('A', { nodes: assembly.anchorA ? [assembly.anchorA] : [] }),
-      ...assembly.intermediates.map((m) => createChainItem('M', { nodes: m?.node ? [m.node] : [] })),
+      ...middleEntries.map((e) => e.item),
       createChainItem('B', { nodes: assembly.anchorB ? [assembly.anchorB] : [] }),
       ...assembly.joints.map((j) => {
         const isA = j.node === assembly.anchorA;
@@ -1649,6 +1999,8 @@ export function closeHydraulicWizard({ save = false } = {}) {
       preservePositions: true,
       arrangeStages: Boolean(_draft.arrangeStages),
     });
+    _spawnedWaypointNodes.clear();
+    renderObjectList();
     setStatus(
       _draft.arrangeStages
         ? `Restricción "${_draft.name}" guardada con tubos alineados entre A y B.`
@@ -1656,6 +2008,10 @@ export function closeHydraulicWizard({ save = false } = {}) {
     );
   } else {
     removeHydraulicAssembly(viewport.scene, activeRigId);
+    for (const wpNode of [..._spawnedWaypointNodes]) {
+      removeSpawnedWaypointHandle(wpNode);
+    }
+    _spawnedWaypointNodes.clear();
     if (_originalRigBackup) {
       applyHydraulicAssembly(_originalRigBackup, viewport.scene, { isPreview: false, preservePositions: true });
     }
@@ -1668,6 +2024,7 @@ export function closeHydraulicWizard({ save = false } = {}) {
   _originalRigBackup = null;
   _openDropdown = null;
   _savedSnapshot.clear();
+  _spawnedWaypointNodes.clear();
   setConstraintPreviewDraft(null);
   if (_distTimer) {
     clearInterval(_distTimer);

@@ -8,6 +8,7 @@ export const CONSTRAINT_TYPES = Object.freeze({
   limitDist: { id: 'limitDist', label: 'Límite de distancia', badge: 'Límite' },
   hinge: { id: 'hinge', label: 'Bisagra (R · 1 eje)', badge: 'R' },
   ball: { id: 'ball', label: 'Rótula (R2 · Libre)', badge: 'R2' },
+  waypoint: { id: 'waypoint', label: 'Punto / Articulación intermedia', badge: 'INT' },
   crank: { id: 'crank', label: 'Motor (biela-manivela)', badge: 'Motor' },
 });
 
@@ -49,6 +50,10 @@ const _ownerRestParentMap = new WeakMap();
 const _ownerAnchorMap = new WeakMap();
 const _posRefLocalOnAMap = new WeakMap();
 const _posRefLocalOnBMap = new WeakMap();
+const _wpLastPosMap = new WeakMap();
+const _wpPrevDistMap = new WeakMap();
+const _wpNextDistMap = new WeakMap();
+const _wpExtendedMap = new WeakMap();
 
 let _constraintSeq = 1;
 
@@ -313,7 +318,7 @@ export function addNodeConstraint(node, type = 'aim', opts = {}) {
     );
   }
   const nextOpts = { ...opts };
-  if ((type === 'hinge' || type === 'limitDist') && !nextOpts.restQuat && node.quaternion) {
+  if ((type === 'hinge' || type === 'limitDist' || type === 'waypoint') && !nextOpts.restQuat && node.quaternion) {
     nextOpts.restQuat = [node.quaternion.x, node.quaternion.y, node.quaternion.z, node.quaternion.w];
   }
   const rec = createConstraintRecord(type, nextOpts);
@@ -1010,6 +1015,261 @@ function enforceParentAnchorRotationRule(anchor, otherAnchor, scene, restMap) {
   return enforceOptionalJointRotationLock(owner, restMap);
 }
 
+function enforceWaypointAxisLock(node, c) {
+  if (!node || !c || c.enabled === false || c.type !== 'waypoint') return false;
+  if (c.rigRole !== 'INT' || c.lockAxes === false) return false;
+  const prevParent = _restQuatParentMap.get(c);
+  if (prevParent !== undefined && prevParent !== node.parent && node.quaternion) {
+    c.restQuat = [node.quaternion.x, node.quaternion.y, node.quaternion.z, node.quaternion.w];
+    _restQuatParentMap.set(c, node.parent);
+    return false;
+  }
+  if (!c.restQuat) {
+    c.restQuat = [node.quaternion.x, node.quaternion.y, node.quaternion.z, node.quaternion.w];
+    _restQuatParentMap.set(c, node.parent);
+    return false;
+  }
+  if (prevParent === undefined) _restQuatParentMap.set(c, node.parent);
+  const rest = new Quat(c.restQuat[0], c.restQuat[1], c.restQuat[2], c.restQuat[3]).normalize();
+  const invRest = rest.clone().invert();
+  const qCur = node.quaternion.clone().normalize();
+  const qDelta = invRest.multiply(qCur).normalize();
+  const axis = normalizeArr3(c.axisDir, [0, 0, 1]);
+  const qTwist = extractTwistAroundAxis(qDelta, axis);
+  const qLocked = rest.multiply(qTwist).normalize();
+  const dot = Math.abs(qCur.x * qLocked.x + qCur.y * qLocked.y + qCur.z * qLocked.z + qCur.w * qLocked.w);
+  if (dot > 0.99999) return false;
+  node.quaternion.copy(qLocked);
+  node.updateMatrixWorld(true, true);
+  return true;
+}
+
+function isNodeDirectlySelected(node, options = {}) {
+  const selected = options?.selected || null;
+  const list = Array.isArray(options?.selectedList) ? options.selectedList : (selected ? [selected] : []);
+  for (const s of list) {
+    if (!s || s.isFolder) continue;
+    if (s === node) return true;
+  }
+  return false;
+}
+
+function isNodeOrAncestorSelected(node, options = {}) {
+  const selected = options?.selected || null;
+  const list = Array.isArray(options?.selectedList) ? options.selectedList : (selected ? [selected] : []);
+  for (const s of list) {
+    if (!s || s.isFolder) continue;
+    if (isSameOrDescendant(node, s)) return true;
+  }
+  return false;
+}
+
+function shiftChainDownstream(startNode, delta, scene, visited = new Set()) {
+  if (!startNode || visited.has(startNode) || delta.lengthSq() < 1e-10) return false;
+  visited.add(startNode);
+  const curW = getWorldPos(startNode, new Vec3());
+  curW.add(delta);
+  setNodeWorldPos(startNode, curW);
+  if (startNode.userData && Array.isArray(startNode.userData.constraints)) {
+    for (const c of startNode.userData.constraints) {
+      if (!c || c.enabled === false || c.type !== 'waypoint') continue;
+      if (c.anchorB && c.anchorB !== startNode && isNodeAliveInScene(c.anchorB, scene)) {
+        const nextIsWp = getNodeConstraints(c.anchorB).some((nc) => nc && nc.type === 'waypoint' && nc.rigId === c.rigId);
+        if (nextIsWp) {
+          shiftChainDownstream(c.anchorB, delta, scene, visited);
+        } else {
+          const nw = getWorldPos(c.anchorB, new Vec3());
+          nw.add(delta);
+          setNodeWorldPos(c.anchorB, nw);
+        }
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Resuelve un punto intermedio separador (`P`) o articulación intermedia doblable (`INT` 1 eje / `INT2` libre):
+ * - Si el usuario mueve directamente el punto (`P`/`INT`/`INT2`):
+ *   - Permite separarlo libremente y actualiza el límite máximo del segmento conectado hasta esa nueva distancia.
+ *   - Arrastra el resto de la cadena aguas abajo en la misma dirección (como estirar/encoger un pistón).
+ * - Si el usuario mueve el extremo opuesto (`B` / siguiente nodo):
+ *   - Mientras NO alcance el estiramiento máximo del segmento anterior, mantiene la línea recta (`P`, `INT`, `INT2`).
+ *   - Al estirarse al máximo:
+ *     - `P` mantiene su tope recto hasta la distancia al punto separador.
+ *     - `INT` desbloquea el doblez estrictamente en el plano de su eje `axisDir` (1 eje).
+ *     - `INT2` desbloquea el doblez libre en cualquier dirección 3D.
+ */
+function solveWaypointConstraint(wpNode, c, scene, options = {}) {
+  if (!wpNode || !c || c.enabled === false || c.type !== 'waypoint') return false;
+  const prevNode = c.target;
+  const nextNode = c.anchorB;
+  if (!prevNode || !nextNode || !isNodeAliveInScene(prevNode, scene) || !isNodeAliveInScene(nextNode, scene)) {
+    return false;
+  }
+
+  const role = c.rigRole === 'INT' || c.rigRole === 'INT2' ? c.rigRole : 'P';
+  const wpPos = getWorldPos(wpNode, new Vec3());
+  const prevPos = getWorldPos(prevNode, new Vec3());
+  const nextPos = getWorldPos(nextNode, new Vec3());
+
+  const curPrevVec = new Vec3().subVectors(wpPos, prevPos);
+  const curPrevDist = curPrevVec.length();
+  const curNextVec = new Vec3().subVectors(nextPos, wpPos);
+  const curNextDist = curNextVec.length();
+
+  const lastWpPos = _wpLastPosMap.get(c);
+  const prevMoved = lastWpPos ? new Vec3().subVectors(wpPos, lastWpPos) : new Vec3();
+
+  // Inicializar referencias en la primera evaluación
+  if (!_wpPrevDistMap.has(c)) {
+    _wpPrevDistMap.set(c, Math.max(0.08, curPrevDist));
+  }
+  if (!_wpNextDistMap.has(c)) {
+    _wpNextDistMap.set(c, Math.max(0.08, curNextDist));
+  }
+  if (!c._restDirLocalOnA && curPrevDist > 1e-5) {
+    const dW = curPrevVec.clone().multiplyScalar(1 / curPrevDist);
+    const qInv = getNodeWorldQuat(prevNode, new Quat()).invert();
+    const dL = dW.applyQuaternion(qInv).normalize();
+    c._restDirLocalOnA = [dL.x, dL.y, dL.z];
+  }
+  if (!c._restDirLocalOnB && curNextDist > 1e-5) {
+    const dW = curNextVec.clone().multiplyScalar(1 / curNextDist);
+    const qInv = getNodeWorldQuat(wpNode, new Quat()).invert();
+    const dL = dW.applyQuaternion(qInv).normalize();
+    c._restDirLocalOnB = [dL.x, dL.y, dL.z];
+  }
+
+  const wpSel = isNodeDirectlySelected(wpNode, options) || isNodeOrAncestorSelected(wpNode, options);
+  const nextSel = isNodeOrAncestorSelected(nextNode, options);
+  const prevSel = isNodeOrAncestorSelected(prevNode, options);
+
+  // Caso 1: El usuario está moviendo el propio punto intermedio (P / INT / INT2)
+  if (wpSel && !nextSel && !prevSel) {
+    let changed = false;
+    // Si lo separó/acercó manualmente, actualizar el límite máximo dinámico del segmento hasta el nuevo punto
+    if (curPrevDist > 1e-4) {
+      const prevMax = Number(c.maxDist) || curPrevDist;
+      if (curPrevDist > prevMax) {
+        c.maxDist = Number(curPrevDist.toFixed(4));
+        c.useMaxDist = true;
+      }
+      _wpPrevDistMap.set(c, curPrevDist);
+    }
+    // Arrastrar el resto de la cadena (ej. punto B o siguientes waypoints) en la misma dirección
+    if (prevMoved.lengthSq() > 1e-7) {
+      shiftChainDownstream(nextNode, prevMoved, scene, new Set([wpNode]));
+      changed = true;
+    }
+    _wpLastPosMap.set(c, getWorldPos(wpNode, new Vec3()));
+    const maxSeg = Number.isFinite(Number(c.maxDist)) && c.useMaxDist ? Number(c.maxDist) : Math.max(curPrevDist, 0.08);
+    const isExt = curPrevDist >= maxSeg - 0.025;
+    _wpExtendedMap.set(c, isExt);
+    c._isExtended = isExt;
+    return changed;
+  }
+
+  // Caso 2: El usuario mueve el extremo siguiente (ej. B) u otro anclaje -> resolver tope y doblez en INT / INT2
+  const minSeg = c.useMinDist ? Math.max(0.05, Number(c.minDist) || 0.05) : 0.08;
+  const maxSeg = c.useMaxDist ? Math.max(minSeg, Number(c.maxDist) || 9999) : Infinity;
+  const prevRestMax = _wpPrevDistMap.get(c) || curPrevDist;
+  const nextRestMax = _wpNextDistMap.get(c) || curNextDist;
+
+  // Determinar si el segmento anterior está estirado al máximo
+  const refPrevMax = Number.isFinite(maxSeg) ? maxSeg : prevRestMax;
+  const prevToNext = new Vec3().subVectors(nextPos, prevPos);
+  const totalDist = prevToNext.length();
+  const isExtended = curPrevDist >= refPrevMax - 0.025 || totalDist >= refPrevMax + nextRestMax - 0.05;
+  _wpExtendedMap.set(c, isExtended);
+  c._isExtended = isExtended;
+
+  let changed = false;
+
+  if (nextSel && !wpSel) {
+    // Limitar la longitud del segmento posterior [wpNode -> nextNode] cuando B intenta separarse más allá del tope
+    const safeMinNext = Math.min(minSeg, nextRestMax * 0.5);
+    const safeMaxNext = c.useMaxDist ? Math.max(nextRestMax, safeMinNext + 0.05) : Infinity;
+
+    if (role === 'P') {
+      // Punto separador P: mantiene el límite recto sobre la dirección A -> P -> B (no se dobla)
+      const axisDirW = curPrevDist > 1e-5
+        ? curPrevVec.clone().multiplyScalar(1 / curPrevDist)
+        : transformWorldDir(prevNode, new Vec3(...(c._restDirLocalOnA || [0, 1, 0])), new Vec3());
+      const proj = curNextVec.dot(axisDirW);
+      const clampedProj = clamp(proj, safeMinNext, safeMaxNext);
+      const targetNextW = new Vec3().copy(wpPos).addScaledVector(axisDirW, clampedProj);
+      if (targetNextW.distanceToSquared(nextPos) > 1e-7) {
+        setNodeWorldPos(nextNode, targetNextW);
+        changed = true;
+      }
+    } else if (role === 'INT') {
+      // INT (1 eje): solo se dobla cuando está estirado al máximo; mientras tanto se desliza recto!
+      const axisLocal = normalizeArr3(c.axisDir, [0, 0, 1]);
+      const hingeAxisW = transformWorldDir(wpNode, new Vec3(...axisLocal), new Vec3());
+
+      if (!isExtended) {
+        // Aún no estirado al máximo => desliza recto sobre la línea prev -> wp
+        const lineDirW = curPrevDist > 1e-5
+          ? curPrevVec.clone().multiplyScalar(1 / curPrevDist)
+          : transformWorldDir(prevNode, new Vec3(...(c._restDirLocalOnA || [0, 1, 0])), new Vec3());
+        const proj = curNextVec.dot(lineDirW);
+        const clampedProj = clamp(proj, safeMinNext, safeMaxNext);
+        const targetNextW = new Vec3().copy(wpPos).addScaledVector(lineDirW, clampedProj);
+        if (targetNextW.distanceToSquared(nextPos) > 1e-7) {
+          setNodeWorldPos(nextNode, targetNextW);
+          changed = true;
+        }
+      } else {
+        // Estirado al máximo => desbloquea doblez estrictamente en el plano perpendicular a hingeAxisW
+        const planarVec = new Vec3().copy(curNextVec).addScaledVector(hingeAxisW, -curNextVec.dot(hingeAxisW));
+        const pLen = planarVec.length();
+        const targetLen = clamp(pLen > 1e-5 ? pLen : nextRestMax, safeMinNext, safeMaxNext);
+        const unitPlanar = pLen > 1e-5
+          ? planarVec.multiplyScalar(1 / pLen)
+          : (curPrevDist > 1e-5
+            ? curPrevVec.clone().addScaledVector(hingeAxisW, -curPrevVec.dot(hingeAxisW)).normalize()
+            : new Vec3(0, 1, 0));
+        const targetNextW = new Vec3().copy(wpPos).addScaledVector(unitPlanar, targetLen);
+        if (targetNextW.distanceToSquared(nextPos) > 1e-7) {
+          setNodeWorldPos(nextNode, targetNextW);
+          changed = true;
+        }
+      }
+      // Re-aplicar bloqueo de rotación en el eje de INT
+      if (enforceWaypointAxisLock(wpNode, c)) changed = true;
+    } else if (role === 'INT2') {
+      // INT2 (libre): solo se dobla en cualquier dirección cuando está estirado al máximo; mientras tanto se desliza recto!
+      if (!isExtended) {
+        const lineDirW = curPrevDist > 1e-5
+          ? curPrevVec.clone().multiplyScalar(1 / curPrevDist)
+          : transformWorldDir(prevNode, new Vec3(...(c._restDirLocalOnA || [0, 1, 0])), new Vec3());
+        const proj = curNextVec.dot(lineDirW);
+        const clampedProj = clamp(proj, safeMinNext, safeMaxNext);
+        const targetNextW = new Vec3().copy(wpPos).addScaledVector(lineDirW, clampedProj);
+        if (targetNextW.distanceToSquared(nextPos) > 1e-7) {
+          setNodeWorldPos(nextNode, targetNextW);
+          changed = true;
+        }
+      } else {
+        // Estirado al máximo => puede doblarse libremente en cualquier dirección 3D (esfera de radio [min, max])
+        const targetLen = clamp(curNextDist, safeMinNext, safeMaxNext);
+        if (Math.abs(targetLen - curNextDist) > 1e-4 && curNextDist > 1e-5) {
+          const unitDir = curNextVec.clone().multiplyScalar(1 / curNextDist);
+          const targetNextW = new Vec3().copy(wpPos).addScaledVector(unitDir, targetLen);
+          setNodeWorldPos(nextNode, targetNextW);
+          changed = true;
+        }
+      }
+    }
+  } else if (role === 'INT') {
+    if (enforceWaypointAxisLock(wpNode, c)) changed = true;
+  }
+
+  _wpLastPosMap.set(c, getWorldPos(wpNode, new Vec3()));
+  return changed;
+}
+
 function applySingleConstraint(node, c, scene, options = {}) {
   if (!c || c.enabled === false) return false;
   const influence = clamp(Number.isFinite(Number(c.influence)) ? Number(c.influence) : 1, 0, 1);
@@ -1360,13 +1620,16 @@ function solveSceneConstraints(scene, options = {}) {
   });
   if (entries.length === 0) return 0;
 
-  // Paso 1: bloquear ejes de bisagras R, bloquear giro de anclajes sin R/R2 y reflejarlo en su cubo padre
+  // Paso 1: bloquear ejes de bisagras R e INT, bloquear giro de anclajes sin R/R2 y reflejarlo en su cubo padre
   for (let i = 0; i < entries.length; i++) {
     const { node, list } = entries[i];
     for (let j = 0; j < list.length; j++) {
       const c = list[j];
-      if (c && c.enabled !== false && c.type === 'hinge') {
+      if (!c || c.enabled === false) continue;
+      if (c.type === 'hinge') {
         if (enforceHingeAxisLock(node, c)) updated++;
+      } else if (c.type === 'waypoint') {
+        if (enforceWaypointAxisLock(node, c)) updated++;
       }
     }
   }
@@ -1377,6 +1640,26 @@ function solveSceneConstraints(scene, options = {}) {
     const [a, b] = anchorPairs[i];
     if (enforceParentAnchorRotationRule(a, b, scene, anchorRestMap)) updated++;
     if (enforceParentAnchorRotationRule(b, a, scene, anchorRestMap)) updated++;
+  }
+
+  // Paso 1.5: resolver puntos intermedios separadores / articulaciones doblables (P, INT, INT2) en orden de cadena
+  const waypointEntries = [];
+  for (let i = 0; i < entries.length; i++) {
+    const { node, list } = entries[i];
+    for (let j = 0; j < list.length; j++) {
+      const c = list[j];
+      if (c && c.enabled !== false && c.type === 'waypoint') {
+        waypointEntries.push({ node, c });
+      }
+    }
+  }
+  if (waypointEntries.length > 0) {
+    waypointEntries.sort((a, b) => (a.c.stageIndex ?? 0) - (b.c.stageIndex ?? 0));
+    for (let i = 0; i < waypointEntries.length; i++) {
+      if (solveWaypointConstraint(waypointEntries[i].node, waypointEntries[i].c, scene, options)) {
+        updated++;
+      }
+    }
   }
 
   // Paso 2: topes reales de carrera (limitDist y pistones con enforceStroke)
@@ -1433,6 +1716,7 @@ export function collectHydraulicAssemblies(scene) {
           name: c.rigName || 'Hidráulico',
           anchorA: null,
           intermediates: [],
+          waypoints: [],
           anchorB: null,
           joints: [],
           useMinDist: false,
@@ -1453,8 +1737,8 @@ export function collectHydraulicAssemblies(scene) {
       if (c.anchorB) rig.participants.add(c.anchorB);
 
       if (c.type === 'piston') {
-        if (!rig.anchorA && c.target) rig.anchorA = c.target;
-        if (!rig.anchorB && c.anchorB) rig.anchorB = c.anchorB;
+        if (!rig.anchorA && c.rigRole !== 'segment_intermediate' && c.target) rig.anchorA = c.target;
+        if (!rig.anchorB && c.rigRole !== 'segment_intermediate' && c.anchorB) rig.anchorB = c.anchorB;
         if (c.useMinDist) {
           rig.useMinDist = true;
           rig.minDist = c.minDist;
@@ -1470,7 +1754,29 @@ export function collectHydraulicAssemblies(scene) {
           stageIndex: Number.isInteger(c.stageIndex) ? c.stageIndex : rig.intermediates.length,
           slide: c.slide,
           flip: Boolean(c.flip),
+          target: c.target || null,
+          anchorB: c.anchorB || null,
         });
+      } else if (c.type === 'waypoint') {
+        const wpRole = c.rigRole === 'INT' || c.rigRole === 'INT2' ? c.rigRole : 'P';
+        rig.waypoints.push({
+          id: c.id,
+          role: wpRole,
+          node,
+          stageIndex: Number.isInteger(c.stageIndex) ? c.stageIndex : rig.waypoints.length,
+          target: c.target || null,
+          anchorB: c.anchorB || null,
+          axisDir: normalizeArr3(c.axisDir, [0, 0, 1]),
+          localOffset: toVec3Array(c.localOffset, [0, 0, 0]),
+          markerRadius: c.markerRadius || 0.2,
+          lockAxes: c.lockAxes !== false,
+          restQuat: toQuatArray(c.restQuat),
+          useMinDist: Boolean(c.useMinDist),
+          minDist: c.minDist,
+          useMaxDist: Boolean(c.useMaxDist),
+          maxDist: c.maxDist,
+        });
+        if (c.axis) rig.axis = c.axis;
       } else if (c.type === 'limitDist') {
         if (!rig.anchorA && c.target) rig.anchorA = c.target;
         if (!rig.anchorB) rig.anchorB = node;
@@ -1502,6 +1808,14 @@ export function collectHydraulicAssemblies(scene) {
   const out = [];
   for (const rig of byRig.values()) {
     rig.intermediates.sort((a, b) => a.stageIndex - b.stageIndex);
+    rig.waypoints.sort((a, b) => a.stageIndex - b.stageIndex);
+    // Derivar A y B desde los extremos de la cadena de waypoints si no se fijaron por pistón/limitDist
+    if (rig.waypoints.length > 0) {
+      if (!rig.anchorA && rig.waypoints[0].target) rig.anchorA = rig.waypoints[0].target;
+      if (!rig.anchorB && rig.waypoints[rig.waypoints.length - 1].anchorB) {
+        rig.anchorB = rig.waypoints[rig.waypoints.length - 1].anchorB;
+      }
+    }
     out.push(rig);
   }
   return out;
@@ -1574,7 +1888,145 @@ export function applyHydraulicAssembly(
     }
   }
 
-  if (anchorA && anchorB && anchorA !== anchorB) {
+  const rawWaypoints = Array.isArray(draft.waypoints)
+    ? draft.waypoints.filter((w) => w?.node && w.node !== anchorA && w.node !== anchorB)
+    : [];
+
+  if (anchorA && anchorB && anchorA !== anchorB && rawWaypoints.length > 0) {
+    // Modo cadena multi-segmento: A -> W1 -> W2 -> ... -> B (con etapas M asignadas a cada segmento según orden)
+    const wpNodes = rawWaypoints.map((w) => w.node);
+    const wpSet = new Set(wpNodes);
+    const chainSeq = Array.isArray(draft.chainOrder) && draft.chainOrder.length > 0
+      ? draft.chainOrder.filter((entry) => entry && entry.node)
+      : [
+          { kind: 'A', node: anchorA },
+          ...stages.filter((n) => !wpSet.has(n)).map((n) => ({ kind: 'M', node: n })),
+          ...rawWaypoints.map((w) => ({ kind: w.role || 'P', node: w.node, wp: w })),
+          { kind: 'B', node: anchorB },
+        ];
+
+    const segAnchors = [anchorA, ...wpNodes, anchorB];
+    const segStageLists = Array.from({ length: segAnchors.length - 1 }, () => []);
+    let curSeg = 0;
+    let globalOrderIdx = 0;
+    const wpOrderMap = new Map();
+    const stageOrderMap = new Map();
+
+    for (const entry of chainSeq) {
+      if (entry.node === anchorA || entry.node === anchorB) continue;
+      if (wpSet.has(entry.node)) {
+        wpOrderMap.set(entry.node, globalOrderIdx++);
+        const nextWpPos = wpNodes.indexOf(entry.node);
+        if (nextWpPos >= 0) curSeg = Math.min(segStageLists.length - 1, nextWpPos + 1);
+      } else {
+        stageOrderMap.set(entry.node, globalOrderIdx++);
+        segStageLists[curSeg].push(entry.node);
+      }
+    }
+
+    // Calcular longitudes reales de cada segmento
+    const segLengths = [];
+    let totalChainLen = 0;
+    for (let s = 0; s < segAnchors.length - 1; s++) {
+      const p0 = getWorldPos(segAnchors[s], new Vec3());
+      const p1 = getWorldPos(segAnchors[s + 1], new Vec3());
+      const len = Math.max(0.08, p0.distanceTo(p1));
+      segLengths.push(len);
+      totalChainLen += len;
+    }
+
+    // Crear restricciones waypoint para cada P / INT / INT2
+    rawWaypoints.forEach((wp, wIdx) => {
+      const prevN = segAnchors[wIdx];
+      const nextN = segAnchors[wIdx + 2];
+      const segL = segLengths[wIdx];
+      const ratio = totalChainLen > 1e-4 ? segL / totalChainLen : 1 / segLengths.length;
+      const wpRole = wp.role === 'INT' || wp.role === 'INT2' ? wp.role : 'P';
+      const segMin = wp.useMinDist && Number.isFinite(Number(wp.minDist))
+        ? Math.max(0.05, Number(wp.minDist))
+        : (useMinDist ? Math.max(0.05, Math.min(segL * 0.96, minDist * ratio)) : 0.08);
+      const segMax = wp.useMaxDist && Number.isFinite(Number(wp.maxDist))
+        ? Math.max(segL, Number(wp.maxDist))
+        : (useMaxDist ? Math.max(segL, maxDist * ratio) : Math.max(segL, segMin + 0.1));
+
+      const restQuat = toQuatArray(wp.restQuat) || toQuatArray(wp.node.quaternion);
+      addNodeConstraint(wp.node, 'waypoint', {
+        id: wp.id || undefined,
+        name: `${rigName} · ${wpRole} ${wIdx + 1}`,
+        target: prevN,
+        anchorB: nextN,
+        axis,
+        upAxis: '+z',
+        useMinDist: useMinDist || Boolean(wp.useMinDist),
+        minDist: Number(segMin.toFixed(3)),
+        useMaxDist: useMaxDist || Boolean(wp.useMaxDist),
+        maxDist: Number(segMax.toFixed(3)),
+        enforceStroke,
+        rigId,
+        rigName,
+        rigRole: wpRole,
+        stageIndex: wpOrderMap.has(wp.node) ? wpOrderMap.get(wp.node) : wIdx,
+        lockAxes: wpRole === 'INT',
+        localOffset: toVec3Array(wp.localOffset, [0, 0, 0]),
+        axisDir: normalizeArr3(wp.axisDir, [0, 0, 1]),
+        markerRadius: wp.markerRadius || 0.2,
+        restQuat,
+        isPreview,
+      });
+    });
+
+    // Asignar cada etapa intermedia M al segmento correspondiente (se estira y apunta en dirección de su segmento!)
+    for (let s = 0; s < segStageLists.length; s++) {
+      const sStages = segStageLists[s];
+      if (!sStages.length) continue;
+      const segA = segAnchors[s];
+      const segB = segAnchors[s + 1];
+      const spA = getWorldPos(segA, new Vec3());
+      const spB = getWorldPos(segB, new Vec3());
+      const sDiff = new Vec3().subVectors(spB, spA);
+      const sLen = sDiff.length();
+      const sDir = sLen > 1e-5 ? sDiff.clone().multiplyScalar(1 / sLen) : null;
+
+      sStages.forEach((stageNode, idx) => {
+        let slide = 0.5;
+        let flip = false;
+        if (preservePositions && !arrangeStages && sDir && sLen > 1e-4) {
+          const pM = getWorldPos(stageNode, new Vec3());
+          slide = clamp(new Vec3().subVectors(pM, spA).dot(sDir) / sLen, 0, 1);
+        } else if (sStages.length === 1) {
+          slide = 0.5;
+        } else if (sStages.length === 2) {
+          slide = idx === 0 ? 0.0 : 1.0;
+          flip = idx === 1;
+        } else {
+          slide = idx / (sStages.length - 1);
+          flip = idx === sStages.length - 1;
+        }
+
+        const rec = addNodeConstraint(stageNode, 'piston', {
+          name: `${rigName} · Etapa ${s + 1}.${idx + 1}`,
+          target: segA,
+          anchorB: segB,
+          axis,
+          upAxis: '+z',
+          slide,
+          flip,
+          followPosition: true,
+          useMinDist: false,
+          minDist: 0.08,
+          useMaxDist: false,
+          maxDist: 9999,
+          enforceStroke: false,
+          rigId,
+          rigName,
+          rigRole: 'segment_intermediate',
+          stageIndex: stageOrderMap.has(stageNode) ? stageOrderMap.get(stageNode) : s * 10 + idx,
+          isPreview,
+        });
+        if (rec) ensureRestSlideDirs(rec, segA, segB);
+      });
+    }
+  } else if (anchorA && anchorB && anchorA !== anchorB) {
     const n = stages.length;
     if ((!preservePositions || arrangeStages) && n >= 2) {
       const fit = computeStageFitRange(

@@ -182,9 +182,122 @@ function _drawSmallGreenJoint(ctx, vMat, pMat, W, H, centerW, axisW, type, radiu
   ctx.restore();
 }
 
+function _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, radius, label, isHighlighted, isExtended) {
+  const r = Math.min(Math.max(Number(radius) || 0.2, 0.14), 0.34);
+  const center2d = _projectWorld(centerW.x, centerW.y, centerW.z, vMat, pMat, W, H);
+  if (!center2d) return;
+
+  ctx.save();
+  if (role === 'INT2') {
+    const mainCol = isExtended ? '#f0abfc' : isHighlighted ? '#d8b4fe' : '#a855f7';
+    const dimCol = isExtended ? 'rgba(240, 171, 252, 0.85)' : 'rgba(168, 85, 247, 0.65)';
+    const { u, v, n } = _orthonormalBasis(axisW);
+    ctx.strokeStyle = mainCol;
+    ctx.lineWidth = isHighlighted || isExtended ? 2.0 : 1.5;
+    _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, v, r, vMat, pMat, W, H);
+    ctx.strokeStyle = dimCol;
+    ctx.lineWidth = isHighlighted || isExtended ? 1.55 : 1.2;
+    _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, v, n, r, vMat, pMat, W, H);
+    _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, n, r * 0.94, vMat, pMat, W, H);
+    ctx.fillStyle = mainCol;
+    ctx.beginPath();
+    ctx.arc(center2d.x, center2d.y, isHighlighted || isExtended ? 3.5 : 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    if (label) {
+      const txt = isExtended ? `${label} · libre` : label;
+      ctx.font = '700 9.5px ui-sans-serif, system-ui, -apple-system, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = 'rgba(10, 14, 18, 0.88)';
+      ctx.strokeText(txt, center2d.x + 8, center2d.y - 8);
+      ctx.fillStyle = mainCol;
+      ctx.fillText(txt, center2d.x + 8, center2d.y - 8);
+    }
+  } else if (role === 'INT') {
+    const mainCol = isExtended ? '#5eead4' : isHighlighted ? '#2dd4bf' : '#14b8a6';
+    const dimCol = isExtended ? 'rgba(94, 234, 212, 0.85)' : 'rgba(20, 184, 166, 0.65)';
+    const { u, v } = _orthonormalBasis(axisW);
+    ctx.strokeStyle = 'rgba(10, 14, 18, 0.55)';
+    ctx.lineWidth = isHighlighted || isExtended ? 3.2 : 2.6;
+    _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, v, r, vMat, pMat, W, H);
+    ctx.strokeStyle = mainCol;
+    ctx.lineWidth = isHighlighted || isExtended ? 2.1 : 1.65;
+    _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, v, r, vMat, pMat, W, H);
+
+    const axTip = new Vec3(centerW.x + axisW.x * r * 0.72, centerW.y + axisW.y * r * 0.72, centerW.z + axisW.z * r * 0.72);
+    const axOpp = new Vec3(centerW.x - axisW.x * r * 0.72, centerW.y - axisW.y * r * 0.72, centerW.z - axisW.z * r * 0.72);
+    const p1 = _projectWorld(axOpp.x, axOpp.y, axOpp.z, vMat, pMat, W, H);
+    const p2 = _projectWorld(axTip.x, axTip.y, axTip.z, vMat, pMat, W, H);
+    if (p1 && p2) {
+      ctx.strokeStyle = dimCol;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    const dotW = new Vec3(centerW.x + v.x * r, centerW.y + v.y * r, centerW.z + v.z * r);
+    const dot2d = _projectWorld(dotW.x, dotW.y, dotW.z, vMat, pMat, W, H);
+    if (dot2d) {
+      ctx.fillStyle = '#ccfbf1';
+      ctx.strokeStyle = '#134e4a';
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.arc(dot2d.x, dot2d.y, isHighlighted || isExtended ? 4.0 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = mainCol;
+    ctx.beginPath();
+    ctx.arc(center2d.x, center2d.y, isHighlighted || isExtended ? 3.4 : 2.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (label) {
+      const txt = isExtended ? `${label} · libre` : label;
+      ctx.font = '700 9.5px ui-sans-serif, system-ui, -apple-system, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = 'rgba(10, 14, 18, 0.88)';
+      ctx.strokeText(txt, center2d.x + 8, center2d.y - 8);
+      ctx.fillStyle = mainCol;
+      ctx.fillText(txt, center2d.x + 8, center2d.y - 8);
+    }
+  } else {
+    // Punto separador (P): rombo ámbar nítido
+    const mainCol = isHighlighted ? '#fde68a' : '#f59e0b';
+    const d = isHighlighted ? 7.5 : 6.0;
+    ctx.fillStyle = mainCol;
+    ctx.strokeStyle = 'rgba(10, 14, 18, 0.9)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(center2d.x, center2d.y - d);
+    ctx.lineTo(center2d.x + d, center2d.y);
+    ctx.lineTo(center2d.x, center2d.y + d);
+    ctx.lineTo(center2d.x - d, center2d.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (label) {
+      ctx.font = '700 9.5px ui-sans-serif, system-ui, -apple-system, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = 'rgba(10, 14, 18, 0.88)';
+      ctx.strokeText(label, center2d.x + 9, center2d.y - 7);
+      ctx.fillStyle = mainCol;
+      ctx.fillText(label, center2d.x + 9, center2d.y - 7);
+    }
+  }
+  ctx.restore();
+}
+
 /**
- * Dibuja los marcadores verdes R (1 eje) y R2 (rótula cruzada) y la vista previa
- * de la cadena A → Intermedios → B cuando el asistente hidráulico está abierto.
+ * Dibuja los marcadores verdes R (1 eje) y R2 (rótula cruzada), los puntos intermedios
+ * separadores (P) / articulaciones doblables (INT / INT2) y la vista previa de la cadena
+ * A → Intermedios / Puntos → B cuando el asistente hidráulico está abierto.
  */
 export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
   if (!ctx || !camera || !scene) return;
@@ -218,17 +331,67 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
 
   ctx.save();
 
-  // 1) Dibujar articulaciones R / R2 guardadas relevantes a la selección actual
+  // 1) Dibujar articulaciones R / R2 y puntos intermedios P / INT / INT2 guardados relevantes a la selección actual
   for (const { node, list } of allNodes) {
     if (!node || node.visible === false) continue;
     const isNodeSel = node === selected || selectedSet.has(node);
     for (const c of list) {
       if (!c || c.enabled === false || c.isPreview) continue;
-      if (c.type !== 'hinge' && c.type !== 'ball') continue;
+      if (c.type !== 'hinge' && c.type !== 'ball' && c.type !== 'waypoint') continue;
       // Solo mostrar si es del objeto seleccionado o de un conjunto hidráulico visible
       if (!isNodeSel && !(c.rigId && visibleRigIds.has(c.rigId))) continue;
       // Si el draft actual ya está editando este mismo rigId, evitamos dibujarlo duplicado
       if (draft?.rigId && c.rigId === draft.rigId) continue;
+
+      if (c.type === 'waypoint') {
+        const wpRole = c.rigRole === 'INT' || c.rigRole === 'INT2' ? c.rigRole : 'P';
+        const centerW = _getWorldPointFromLocalOffset(node, [0, 0, 0]);
+        const axisW = _getWorldDirFromLocal(node, c.axisDir);
+
+        // Línea punteada conectando prev -> wp -> next para ver la separación claramente
+        if (c.target && c.anchorB) {
+          const pts = [c.target, node, c.anchorB].map((p) => {
+            p.updateWorldMatrix(true, false);
+            const mw = p.matrixWorld?.elements;
+            return mw ? _projectWorld(mw[12], mw[13], mw[14], vMat, pMat, W, H) : null;
+          });
+          if (pts[0] && pts[1] && pts[2]) {
+            ctx.save();
+            ctx.strokeStyle = c._isExtended
+              ? 'rgba(94, 234, 212, 0.9)'
+              : wpRole === 'INT2'
+              ? 'rgba(192, 132, 252, 0.72)'
+              : wpRole === 'INT'
+              ? 'rgba(45, 212, 191, 0.72)'
+              : 'rgba(251, 191, 36, 0.72)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            ctx.lineTo(pts[1].x, pts[1].y);
+            ctx.lineTo(pts[2].x, pts[2].y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+        }
+
+        _drawWaypointMarker(
+          ctx,
+          vMat,
+          pMat,
+          W,
+          H,
+          centerW,
+          axisW,
+          wpRole,
+          c.markerRadius || 0.2,
+          wpRole,
+          isNodeSel,
+          Boolean(c._isExtended)
+        );
+        continue;
+      }
 
       const centerW = _getWorldPointFromLocalOffset(node, c.localOffset);
       const axisW = _getWorldDirFromLocal(node, c.axisDir);
@@ -248,16 +411,37 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
     }
   }
 
-  // 2) Vista previa activa del asistente flotante (cadena A → Intermedios → B y joints R/R2)
+  // 2) Vista previa activa del asistente flotante (cadena A → Intermedios / Puntos → B y joints R/R2)
   if (draft) {
     const chain = [];
-    if (draft.anchorA) chain.push({ node: draft.anchorA, tag: 'A', color: '#fb923c' });
-    if (Array.isArray(draft.intermediates)) {
-      draft.intermediates.forEach((m, i) => {
-        if (m) chain.push({ node: m, tag: `M${i + 1}`, color: '#4ade80' });
-      });
+    if (Array.isArray(draft.chainNodes) && draft.chainNodes.length > 0) {
+      let mCount = 0;
+      let pCount = 0;
+      for (const entry of draft.chainNodes) {
+        if (!entry?.node) continue;
+        if (entry.kind === 'A') chain.push({ node: entry.node, tag: 'A', color: '#fb923c' });
+        else if (entry.kind === 'B') chain.push({ node: entry.node, tag: 'B', color: '#38bdf8' });
+        else if (entry.kind === 'P') {
+          pCount++;
+          chain.push({ node: entry.node, tag: `P${pCount}`, color: '#f59e0b', role: 'P' });
+        } else if (entry.kind === 'INT') {
+          chain.push({ node: entry.node, tag: 'INT', color: '#14b8a6', role: 'INT', axisDir: entry.axisDir });
+        } else if (entry.kind === 'INT2') {
+          chain.push({ node: entry.node, tag: 'INT2', color: '#a855f7', role: 'INT2', axisDir: entry.axisDir });
+        } else {
+          mCount++;
+          chain.push({ node: entry.node, tag: `M${mCount}`, color: '#4ade80' });
+        }
+      }
+    } else {
+      if (draft.anchorA) chain.push({ node: draft.anchorA, tag: 'A', color: '#fb923c' });
+      if (Array.isArray(draft.intermediates)) {
+        draft.intermediates.forEach((m, i) => {
+          if (m) chain.push({ node: m, tag: `M${i + 1}`, color: '#4ade80' });
+        });
+      }
+      if (draft.anchorB) chain.push({ node: draft.anchorB, tag: 'B', color: '#38bdf8' });
     }
-    if (draft.anchorB) chain.push({ node: draft.anchorB, tag: 'B', color: '#38bdf8' });
 
     // Línea punteada ordenando la cadena
     if (chain.length >= 2) {
@@ -288,11 +472,31 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
       ctx.restore();
     }
 
-    // Puntos A / M1..Mn / B
+    // Puntos A / M1..Mn / P1..Pn / INT / INT2 / B
     for (const item of chain) {
       item.node.updateWorldMatrix(true, false);
       const mw = item.node.matrixWorld?.elements;
       if (!mw) continue;
+      if (item.role === 'P' || item.role === 'INT' || item.role === 'INT2') {
+        const centerW = new Vec3(mw[12], mw[13], mw[14]);
+        const axisW = _getWorldDirFromLocal(item.node, item.axisDir || [0, 0, 1]);
+        _drawWaypointMarker(
+          ctx,
+          vMat,
+          pMat,
+          W,
+          H,
+          centerW,
+          axisW,
+          item.role,
+          0.2,
+          item.tag,
+          item.node === selected,
+          false
+        );
+        continue;
+      }
+
       const p2 = _projectWorld(mw[12], mw[13], mw[14], vMat, pMat, W, H);
       if (!p2) continue;
       ctx.fillStyle = item.color;
