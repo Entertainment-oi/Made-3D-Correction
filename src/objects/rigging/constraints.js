@@ -51,6 +51,7 @@ const _ownerAnchorMap = new WeakMap();
 const _posRefLocalOnAMap = new WeakMap();
 const _posRefLocalOnBMap = new WeakMap();
 const _wpLastPosMap = new WeakMap();
+const _wpLastQuatMap = new WeakMap();
 const _wpPrevDistMap = new WeakMap();
 const _wpNextDistMap = new WeakMap();
 const _wpExtendedMap = new WeakMap();
@@ -58,6 +59,10 @@ const _wpPrevNodeLastPosMap = new WeakMap();
 const _wpLastDirMap = new WeakMap();
 const _wpNextDirMap = new WeakMap();
 const _wpBendLatchMap = new WeakMap();
+
+const ALIGN_STRAIGHT_DOT = 0.9985; // ~3.1° -> línea recta/alineada (permite meter el pistón)
+const ALIGN_MAGNET_DOT = Math.cos((6.5 * Math.PI) / 180); // ~6.5° -> mini imán para alinear sin esfuerzo
+const QUAT_MAGNET_DOT = Math.cos((3.0 * Math.PI) / 180); // ~6° de rotación total -> imán a rotación recta
 
 export function normalizeWaypointRole(role) {
   if (role === 'RINT2' || role === 'INT2') return 'RINT2';
@@ -1081,14 +1086,89 @@ function getWaypointBarrelLength(wpNode, prevNode, c, allEntries = null) {
   return maxLen;
 }
 
-function computeWaypointAtMaxState(c, curPrevDist, minSeg, maxSeg, prevRestMax, wasAtMax = false) {
+function getWaypointSeg2MaxLength(wpNode, nextNode, c, allEntries = null) {
+  if (!wpNode || !nextNode || !Array.isArray(allEntries) || !allEntries.length) return 0;
+  let maxLen = 0;
+  const rigId = c?.rigId || null;
+  for (let i = 0; i < allEntries.length; i++) {
+    const { node: n, list } = allEntries[i];
+    if (!n || n === wpNode || n === nextNode || !Array.isArray(list)) continue;
+    for (let j = 0; j < list.length; j++) {
+      const mc = list[j];
+      if (!mc || mc.enabled === false || mc.type !== 'piston') continue;
+      if (rigId && mc.rigId && mc.rigId !== rigId) continue;
+      if (mc.target !== wpNode || mc.anchorB !== nextNode) continue;
+      const ax = mc.axis || '+y';
+      const fwd = getStageForwardTipOffset(n, ax);
+      let back = 0;
+      const bb = n?.geometry?.boundingBox;
+      if (bb?.min && bb?.max) {
+        const sx = Math.abs(n.scale?.x || 1);
+        const sy = Math.abs(n.scale?.y || 1);
+        const sz = Math.abs(n.scale?.z || 1);
+        if (ax === '+y') back = Math.max(0, -bb.min.y * sy);
+        else if (ax === '-y') back = Math.max(0, bb.max.y * sy);
+        else if (ax === '+x') back = Math.max(0, -bb.min.x * sx);
+        else if (ax === '-x') back = Math.max(0, bb.max.x * sx);
+        else if (ax === '+z') back = Math.max(0, -bb.min.z * sz);
+        else if (ax === '-z') back = Math.max(0, bb.max.z * sz);
+      }
+      const total = fwd + back;
+      if (total > maxLen) maxLen = total;
+    }
+  }
+  return maxLen;
+}
+
+function getLinkedModelBackExtent(wpPos, linkedTargets, refLineDirW) {
+  if (!wpPos || !Array.isArray(linkedTargets) || !linkedTargets.length || !refLineDirW) return 0;
+  let maxBack = 0;
+  const corner = new Vec3();
+  const rel = new Vec3();
+  for (let i = 0; i < linkedTargets.length; i++) {
+    const t = linkedTargets[i];
+    if (!t || !t.geometry) continue;
+    const geo = t.geometry;
+    if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+      geo.computeBoundingBox();
+    }
+    const bb = geo.boundingBox;
+    if (!bb?.min || !bb?.max) continue;
+    t.updateWorldMatrix?.(true, false);
+    const mw = t.matrixWorld?.elements;
+    if (!mw) continue;
+    const xs = [bb.min.x, bb.max.x];
+    const ys = [bb.min.y, bb.max.y];
+    const zs = [bb.min.z, bb.max.z];
+    for (let xi = 0; xi < 2; xi++) {
+      for (let yi = 0; yi < 2; yi++) {
+        for (let zi = 0; zi < 2; zi++) {
+          const lx = xs[xi], ly = ys[yi], lz = zs[zi];
+          corner.set(
+            mw[0] * lx + mw[4] * ly + mw[8] * lz + mw[12],
+            mw[1] * lx + mw[5] * ly + mw[9] * lz + mw[13],
+            mw[2] * lx + mw[6] * ly + mw[10] * lz + mw[14]
+          );
+          rel.subVectors(corner, wpPos);
+          const proj = rel.dot(refLineDirW);
+          if (-proj > maxBack) maxBack = -proj;
+        }
+      }
+    }
+  }
+  return maxBack;
+}
+
+function computeWaypointAtMaxState(c, curPrevDist, minSeg, maxSeg, prevRestMax, wasAtMax = false, extraClear = 0) {
   const hasExplicitMax = Boolean(c?.useMaxDist) && Number.isFinite(maxSeg) && maxSeg > 0;
-  const targetMax = hasExplicitMax ? maxSeg : Math.max(minSeg, Number.isFinite(prevRestMax) ? prevRestMax : curPrevDist);
+  const baseMax = hasExplicitMax ? maxSeg : Math.max(minSeg, Number.isFinite(prevRestMax) ? prevRestMax : curPrevDist);
+  const targetMax = hasExplicitMax && extraClear > 0 ? Math.min(baseMax, Math.max(minSeg, extraClear)) : baseMax;
+  const reqMax = hasExplicitMax ? Math.max(baseMax, targetMax) : targetMax;
   const margin = wasAtMax ? 0.06 : 0.03;
   return {
-    isAtMax: curPrevDist >= targetMax - margin,
+    isAtMax: curPrevDist >= reqMax - margin,
     hasExplicitMax,
-    targetMax,
+    targetMax: reqMax,
   };
 }
 
@@ -1202,6 +1282,31 @@ function shiftLinkedTargets(targets, delta, wpNode, movedSet) {
   return moved;
 }
 
+function rotateLinkedTargetsAroundPivot(targets, pivotPos, qDelta, wpNode, movedSet) {
+  if (!Array.isArray(targets) || !targets.length || !pivotPos || !qDelta) return false;
+  if (Math.abs(qDelta.w) >= 0.999999) return false;
+  let moved = false;
+  for (const t of targets) {
+    if (!t || t === wpNode || movedSet.has(t)) continue;
+    // Si ya es hijo de wpNode, rota automáticamente alrededor de wpNode.
+    if (isSameOrDescendant(t, wpNode)) {
+      movedSet.add(t);
+      continue;
+    }
+    const curW = getWorldPos(t, new Vec3());
+    const offset = curW.sub(pivotPos).applyQuaternion(qDelta);
+    setNodeWorldPos(t, pivotPos.clone().add(offset));
+    if (t.quaternion) {
+      const qCurT = getNodeWorldQuat(t, new Quat());
+      const qNextT = qDelta.clone().multiply(qCurT).normalize();
+      setNodeWorldQuat(t, qNextT, 1);
+    }
+    movedSet.add(t);
+    moved = true;
+  }
+  return moved;
+}
+
 /**
  * Resuelve un punto intermedio separador (`P`) o articulación intermedia doblable (`RINT` 1 eje / `RINT2` libre)
  * como UN solo pistón telescópico continuo:
@@ -1276,7 +1381,15 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   const nextSel = isNodeOrAncestorSelected(nextNode, options);
   const prevSel = isNodeOrAncestorSelected(prevNode, options);
 
-  // Caso 1: El usuario está moviendo el propio punto intermedio (P / RINT / RINT2)
+  const barrelLen = getWaypointBarrelLength(wpNode, prevNode, c, allEntries);
+  const seg2MaxLen = getWaypointSeg2MaxLength(wpNode, nextNode, c, allEntries);
+  const computeSeg2ClearDist = (safeMaxN) => (
+    c.telescoping && seg2MaxLen > 0
+      ? Math.min(seg2MaxLen, Number.isFinite(safeMaxN) ? safeMaxN : seg2MaxLen)
+      : 0
+  );
+
+  // Caso 1: El usuario está moviendo/rotando el propio punto intermedio (P / RINT / RINT2)
   if (wpSel && !nextSel && !prevSel) {
     let changed = false;
     // Al separarlo manualmente, el nuevo límite máximo se expande hasta la nueva distancia
@@ -1289,8 +1402,8 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
       _wpPrevDistMap.set(c, Math.max(_wpPrevDistMap.get(c) || 0, curPrevDist));
     }
 
+    const movedSet = new Set([wpNode]);
     if (wpMoved.lengthSq() > 1e-7) {
-      const movedSet = new Set([wpNode]);
       // 1) Mover SOLO los objetos que el usuario vinculó explícitamente a este punto (sin auto-vincular otros)
       if (shiftLinkedTargets(linkedTargets, wpMoved, wpNode, movedSet)) {
         changed = true;
@@ -1308,24 +1421,86 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
       }
     }
 
-    _wpLastPosMap.set(c, getWorldPos(wpNode, new Vec3()));
-    _wpPrevNodeLastPosMap.set(c, getWorldPos(prevNode, new Vec3()));
-    if (curPrevDist > 0.04) {
-      _wpLastDirMap.set(c, curPrevVec.clone().multiplyScalar(1 / curPrevDist));
-    }
+    const freshWpPos = getWorldPos(wpNode, new Vec3());
+    const freshNextPos = getWorldPos(nextNode, new Vec3());
+    const freshNextDist = freshNextPos.distanceTo(freshWpPos);
     const minSeg = c.useMinDist ? Math.max(0.05, Number(c.minDist) || 0.05) : 0.08;
     const maxSeg = Number.isFinite(Number(c.maxDist)) && c.useMaxDist ? Number(c.maxDist) : Infinity;
+    const safeMinNext = Number.isFinite(Number(c.minNextDist)) && Number(c.minNextDist) > 0
+      ? Math.max(0.05, Number(c.minNextDist))
+      : minSeg;
+    const safeMaxNext = Number.isFinite(Number(c.maxNextDist)) && Number(c.maxNextDist) > 0
+      ? Math.max(safeMinNext + 0.05, Number(c.maxNextDist))
+      : Infinity;
     const prevRestMax = _wpPrevDistMap.get(c) || curPrevDist;
-    const { isAtMax, hasExplicitMax } = computeWaypointAtMaxState(c, curPrevDist, minSeg, maxSeg, prevRestMax, Boolean(_wpExtendedMap.get(c)));
-    const canRotate = hasExplicitMax ? isAtMax : curPrevDist > minSeg + 0.02;
-    _wpExtendedMap.set(c, isAtMax);
-    c._isExtended = isAtMax;
+    const refDirForClear = curPrevDist > 1e-5
+      ? curPrevVec.clone().multiplyScalar(1 / curPrevDist)
+      : (_wpLastDirMap.get(c) || transformWorldDir(prevNode, new Vec3(...(c._restDirLocalOnA || [0, 1, 0])), new Vec3())).clone().normalize();
+    const linkedBack = barrelLen > 0 ? getLinkedModelBackExtent(freshWpPos, linkedTargets, refDirForClear) : 0;
+    const wasExt = Boolean(_wpExtendedMap.get(c));
+    const { isAtMax, hasExplicitMax } = computeWaypointAtMaxState(
+      c, curPrevDist, minSeg, maxSeg, prevRestMax, wasExt, barrelLen > 0 ? barrelLen + linkedBack : 0
+    );
+    const seg2ClearDist = computeSeg2ClearDist(safeMaxNext);
+    const seg2Margin = wasExt ? 0.06 : 0.03;
+    const isSeg2Cleared = seg2ClearDist <= 0 || freshNextDist >= seg2ClearDist - seg2Margin;
+    const canRotate = (hasExplicitMax ? isAtMax : curPrevDist > minSeg + 0.02) && isSeg2Cleared;
+    _wpExtendedMap.set(c, isAtMax && isSeg2Cleared);
+    c._isExtended = isAtMax && isSeg2Cleared;
+
     if (!canRotate && (role === 'RINT' || role === 'RINT2')) {
       _wpBendLatchMap.set(c, false);
       if (lockWaypointRotationToRest(wpNode, c)) changed = true;
-    } else if (role === 'RINT') {
-      if (enforceWaypointAxisLock(wpNode, c)) changed = true;
+    } else if (role === 'RINT' || role === 'RINT2') {
+      if (role === 'RINT' && enforceWaypointAxisLock(wpNode, c)) changed = true;
+      // Mini-imán al alinear la rotación del punto directamente con la posición recta
+      if (c.restQuat && wpNode.quaternion) {
+        const restQ = new Quat(c.restQuat[0], c.restQuat[1], c.restQuat[2], c.restQuat[3]).normalize();
+        const curQL = wpNode.quaternion.clone().normalize();
+        const qDot = Math.abs(curQL.x * restQ.x + curQL.y * restQ.y + curQL.z * restQ.z + curQL.w * restQ.w);
+        if (qDot >= QUAT_MAGNET_DOT && qDot < 0.999999) {
+          wpNode.quaternion.copy(restQ);
+          wpNode.updateMatrixWorld(true, true);
+          _wpBendLatchMap.set(c, false);
+          changed = true;
+        }
+      }
+      // Usar RINT/RINT2 como pivote exacto: rotar vinculados y brazo superior alrededor de wpPos
+      const qCurW = getNodeWorldQuat(wpNode, new Quat());
+      const qLastW = _wpLastQuatMap.get(c);
+      if (qLastW) {
+        const qDelta = qCurW.clone().multiply(qLastW.clone().invert()).normalize();
+        if (Math.abs(qDelta.w) < 0.999999) {
+          const rotMoved = new Set([wpNode]);
+          if (rotateLinkedTargetsAroundPivot(linkedTargets, freshWpPos, qDelta, wpNode, rotMoved)) {
+            changed = true;
+          }
+          if (c.telescoping && !rotMoved.has(nextNode) && !isSameOrDescendant(nextNode, wpNode)) {
+            rotateLinkedTargetsAroundPivot([nextNode], freshWpPos, qDelta, wpNode, rotMoved);
+            changed = true;
+          }
+        }
+      }
     }
+
+    const finalWpPos = getWorldPos(wpNode, new Vec3());
+    const finalPrevPos = getWorldPos(prevNode, new Vec3());
+    const finalNextPos = getWorldPos(nextNode, new Vec3());
+    _wpLastPosMap.set(c, finalWpPos);
+    _wpLastQuatMap.set(c, getNodeWorldQuat(wpNode, new Quat()));
+    _wpPrevNodeLastPosMap.set(c, finalPrevPos);
+    const fPV = new Vec3().subVectors(finalWpPos, finalPrevPos);
+    const fPL = fPV.length();
+    if (fPL > 0.04) {
+      _wpLastDirMap.set(c, fPV.clone().multiplyScalar(1 / fPL));
+    }
+    const fNV = new Vec3().subVectors(finalNextPos, finalWpPos);
+    const fNL = fNV.length();
+    if (fNL > 0.04) {
+      _wpNextDirMap.set(c, fNV.clone().multiplyScalar(1 / fNL));
+    }
+    const refAlignD = fPL > 1e-5 ? fPV.clone().multiplyScalar(1 / fPL) : refDirForClear;
+    c._isAligned = fNL <= 1e-5 || fNV.clone().multiplyScalar(1 / fNL).dot(refAlignD) >= ALIGN_STRAIGHT_DOT;
     return changed;
   }
 
@@ -1382,23 +1557,45 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
 
     const freshWpPos = getWorldPos(wpNode, new Vec3());
     const freshPrevPos = getWorldPos(prevNode, new Vec3());
-    _wpLastPosMap.set(c, freshWpPos);
-    _wpPrevNodeLastPosMap.set(c, freshPrevPos);
-    const freshPrevDist = freshWpPos.distanceTo(freshPrevPos);
+    const freshNextPos = getWorldPos(nextNode, new Vec3());
+    const freshPrevVec = new Vec3().subVectors(freshWpPos, freshPrevPos);
+    const freshPrevDist = freshPrevVec.length();
+    const freshNextVec = new Vec3().subVectors(freshNextPos, freshWpPos);
+    const freshNextDist = freshNextVec.length();
     const prevRestMax = _wpPrevDistMap.get(c) || freshPrevDist;
-    const { isAtMax } = computeWaypointAtMaxState(c, freshPrevDist, minSeg, maxSeg, prevRestMax, Boolean(_wpExtendedMap.get(c)));
-    _wpExtendedMap.set(c, isAtMax);
-    c._isExtended = isAtMax;
-    if (!isAtMax && (role === 'RINT' || role === 'RINT2')) {
+    const safeMinNext = Number.isFinite(Number(c.minNextDist)) && Number(c.minNextDist) > 0
+      ? Math.max(0.05, Number(c.minNextDist))
+      : minSeg;
+    const safeMaxNext = Number.isFinite(Number(c.maxNextDist)) && Number(c.maxNextDist) > 0
+      ? Math.max(safeMinNext + 0.05, Number(c.maxNextDist))
+      : Infinity;
+    const refDirC2 = freshPrevDist > 1e-5
+      ? freshPrevVec.clone().multiplyScalar(1 / freshPrevDist)
+      : (_wpLastDirMap.get(c) || new Vec3(0, 1, 0)).clone().normalize();
+    const linkedBack = barrelLen > 0 ? getLinkedModelBackExtent(freshWpPos, linkedTargets, refDirC2) : 0;
+    const wasExt = Boolean(_wpExtendedMap.get(c));
+    const { isAtMax } = computeWaypointAtMaxState(
+      c, freshPrevDist, minSeg, maxSeg, prevRestMax, wasExt, barrelLen > 0 ? barrelLen + linkedBack : 0
+    );
+    const seg2ClearDist = computeSeg2ClearDist(safeMaxNext);
+    const isSeg2Cleared = seg2ClearDist <= 0 || freshNextDist >= seg2ClearDist - (wasExt ? 0.06 : 0.03);
+    const isUnlocked = isAtMax && isSeg2Cleared;
+    _wpExtendedMap.set(c, isUnlocked);
+    c._isExtended = isUnlocked;
+    c._isAligned = freshNextDist <= 1e-5 || freshNextVec.clone().multiplyScalar(1 / freshNextDist).dot(refDirC2) >= ALIGN_STRAIGHT_DOT;
+    if (!isUnlocked && (role === 'RINT' || role === 'RINT2')) {
       _wpBendLatchMap.set(c, false);
       if (lockWaypointRotationToRest(wpNode, c)) changed = true;
     } else if (role === 'RINT') {
       if (enforceWaypointAxisLock(wpNode, c)) changed = true;
     }
+    _wpLastPosMap.set(c, freshWpPos);
+    _wpLastQuatMap.set(c, getNodeWorldQuat(wpNode, new Quat()));
+    _wpPrevNodeLastPosMap.set(c, freshPrevPos);
     return changed;
   }
 
-  // Caso 3: El usuario mueve el extremo siguiente (ej. B) -> pistón telescópico continuo + rotación al máximo del vinculado
+  // Caso 3: El usuario mueve el extremo siguiente (ej. B) -> pistón telescópico continuo + rotación solo al salir todo el modelo
   const minSeg = c.useMinDist ? Math.max(0.05, Number(c.minDist) || 0.05) : 0.08;
   const maxSeg = c.useMaxDist ? Math.max(minSeg, Number(c.maxDist) || 9999) : Infinity;
   const safeMinNext = Number.isFinite(Number(c.minNextDist)) && Number(c.minNextDist) > 0
@@ -1412,6 +1609,7 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   const safeMaxNext = (c.useMaxDist || (Number.isFinite(Number(c.maxNextDist)) && Number(c.maxNextDist) > 0))
     ? Math.max(expandedMaxNext, safeMinNext + 0.05)
     : Infinity;
+  const seg2ClearDist = computeSeg2ClearDist(safeMaxNext);
 
   // Dirección recta de referencia A -> P/RINT/RINT2
   let refLineDirW = curPrevDist > 1e-5
@@ -1446,18 +1644,21 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
 
   const curNextUnitW = curND > 1e-5 ? curN.clone().multiplyScalar(1 / curND) : null;
   const alignDot = curNextUnitW ? curNextUnitW.dot(refLineDirW) : 1;
-  const isBent = alignDot < 0.9985;
+  const isBent = alignDot < ALIGN_STRAIGHT_DOT;
   const wasLatched = Boolean(_wpBendLatchMap.get(c));
-  const barrelLen = getWaypointBarrelLength(wpNode, prevNode, c, allEntries);
+  const wasUnlocked = Boolean(_wpExtendedMap.get(c));
+  const linkedBack = barrelLen > 0 ? getLinkedModelBackExtent(curWpPos, linkedTargets, refLineDirW) : 0;
 
   // Al mover B en línea recta (o antes de desbloquear el doblez), arrastrar el punto telescópico
   // como UN solo pistón: hacia adentro se mete todo hasta el cilindro base, y hacia afuera sale
-  // primero el punto (con su vinculado) hasta su máximo antes de permitir rotar.
+  // primero el punto (con su vinculado) hasta su máximo y luego el modelo completo antes de permitir rotar.
   if (nextSel && !wpSel) {
     const projTotal = new Vec3().subVectors(nextPos, prevPos).dot(refLineDirW);
     const projNext = curN.dot(refLineDirW);
-    const isPushingStraightIn = projNext < safeMinNext - 1e-4 && (!wasLatched || !isBent);
-    const preMaxState = computeWaypointAtMaxState(c, curPD, minSeg, maxSeg, prevRestMax, wasLatched);
+    const isPushingStraightIn = projNext < safeMinNext - 1e-4 && !((wasLatched || wasUnlocked) && isBent);
+    const preMaxState = computeWaypointAtMaxState(
+      c, curPD, minSeg, maxSeg, prevRestMax, wasLatched, barrelLen > 0 ? barrelLen + linkedBack : 0
+    );
 
     if (isPushingStraightIn) {
       // Encoger todo: B empuja al punto (y sus vinculados) adentro del cilindro base
@@ -1472,18 +1673,29 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
     }
   }
 
-  // Verificar si el punto vinculado YA salió hasta su máximo para permitir rotar/doblar
+  // Verificar si TODO el modelo de RINT/RINT2 (punto + vinculados + tramo superior) ya salió por completo
   const curNextUnitAfter = curND > 1e-5 ? curN.clone().multiplyScalar(1 / curND) : null;
-  const isBentAfter = curNextUnitAfter ? curNextUnitAfter.dot(refLineDirW) < 0.9985 : false;
-  const { isAtMax, targetMax } = computeWaypointAtMaxState(c, curPD, minSeg, maxSeg, prevRestMax, wasLatched);
+  const alignDotAfter = curNextUnitAfter ? curNextUnitAfter.dot(refLineDirW) : 1;
+  const isBentAfter = alignDotAfter < ALIGN_STRAIGHT_DOT;
+  const projNextAfter = curN.dot(refLineDirW);
+  const linkedBackAfter = barrelLen > 0 ? getLinkedModelBackExtent(curWpPos, linkedTargets, refLineDirW) : 0;
+  const { isAtMax, targetMax } = computeWaypointAtMaxState(
+    c, curPD, minSeg, maxSeg, prevRestMax, wasLatched, barrelLen > 0 ? barrelLen + linkedBackAfter : 0
+  );
+  const seg2Margin = (wasLatched || wasUnlocked) ? 0.06 : 0.03;
+  // Si aún NO estaba desbloqueado ni doblado, exigir extensión RECTA (projNextAfter) para no trampear jalando de lado dentro del barril.
+  // Si ya estaba desbloqueado afuera y el usuario lo dobla, medir la distancia euclidiana (curND) para girar libremente (incl. >90°).
+  const useEuclidForSeg2 = (wasLatched || wasUnlocked) && isBentAfter;
+  const isSeg2Cleared = seg2ClearDist <= 0
+    || (useEuclidForSeg2 ? curND : projNextAfter) >= seg2ClearDist - seg2Margin;
 
-  let isExtended = isAtMax;
+  let isExtended = isAtMax && isSeg2Cleared;
   if (role === 'RINT' || role === 'RINT2') {
-    if (isAtMax) {
+    if (isAtMax && isSeg2Cleared) {
       isExtended = true;
       _wpBendLatchMap.set(c, true);
-    } else if (wasLatched && isBentAfter && curPD >= targetMax - 0.06) {
-      // Ya estaba doblado en el máximo: mantener el doblez sin devolverse
+    } else if (wasLatched && isBentAfter && curPD >= targetMax - 0.06 && (seg2ClearDist <= 0 || curND >= seg2ClearDist - 0.06)) {
+      // Ya estaba doblado afuera: mantener el doblez sin devolverse
       isExtended = true;
     } else {
       _wpBendLatchMap.set(c, false);
@@ -1494,6 +1706,8 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   }
   _wpExtendedMap.set(c, isExtended);
   c._isExtended = isExtended;
+
+  let finalIsAligned = !isBentAfter;
 
   if (nextSel && !wpSel) {
     const minTotal = c.telescoping ? Math.max(minSeg + safeMinNext, barrelLen) : minSeg + safeMinNext;
@@ -1508,8 +1722,9 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
         setNodeWorldPos(nextNode, targetNextW);
         changed = true;
       }
+      finalIsAligned = true;
     } else if (role === 'RINT') {
-      // RINT (1 eje): recto mientras no haya salido a su máximo; al llegar al máximo gira en 1 eje sin trabarse
+      // RINT (1 eje): recto mientras no haya salido TODO el modelo; al salir pivota en 1 eje usando RINT de pivote
       const axisLocal = normalizeArr3(c.axisDir, [0, 0, 1]);
       const hingeAxisW = transformWorldDir(wpNode, new Vec3(...axisLocal), new Vec3());
 
@@ -1522,25 +1737,38 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
           setNodeWorldPos(nextNode, targetNextW);
           changed = true;
         }
+        finalIsAligned = true;
       } else {
         const planarVec = new Vec3().copy(curN).addScaledVector(hingeAxisW, -curN.dot(hingeAxisW));
         const pLen = planarVec.length();
-        const targetLen = clamp(pLen > 1e-5 ? pLen : nextRestMax, safeMinNext, safeMaxNext);
         const unitPlanar = pLen > 1e-5
           ? planarVec.multiplyScalar(1 / pLen)
           : (curPD > 1e-5
             ? curP.clone().addScaledVector(hingeAxisW, -curP.dot(hingeAxisW)).normalize()
             : new Vec3(0, 1, 0));
-        const targetNextW = new Vec3().copy(curWpPos).addScaledVector(unitPlanar, targetLen);
+        const planarDot = unitPlanar.dot(refLineDirW);
+        // Mini-imán suave para alinear recto y poder meter el pistón sin esfuerzo
+        const snappedStraight = planarDot >= ALIGN_MAGNET_DOT;
+        const effectiveDir = snappedStraight ? refLineDirW : unitPlanar;
+        const bendMinLen = !snappedStraight && seg2ClearDist > 0
+          ? Math.max(safeMinNext, seg2ClearDist)
+          : safeMinNext;
+        const targetLen = clamp(pLen > 1e-5 ? pLen : nextRestMax, bendMinLen, safeMaxNext);
+        const targetNextW = new Vec3().copy(curWpPos).addScaledVector(effectiveDir, targetLen);
         if (targetNextW.distanceToSquared(nextPos) > 1e-7) {
           setNodeWorldPos(nextNode, targetNextW);
           changed = true;
         }
-        const finalDir = new Vec3().subVectors(targetNextW, curWpPos);
-        if (finalDir.lengthSq() > 1e-6 && finalDir.normalize().dot(refLineDirW) < 0.9985) {
-          _wpBendLatchMap.set(c, true);
-          _wpExtendedMap.set(c, true);
-          c._isExtended = true;
+        if (snappedStraight) {
+          _wpBendLatchMap.set(c, false);
+          finalIsAligned = true;
+        } else {
+          finalIsAligned = planarDot >= ALIGN_STRAIGHT_DOT;
+          if (!finalIsAligned) {
+            _wpBendLatchMap.set(c, true);
+            _wpExtendedMap.set(c, true);
+            c._isExtended = true;
+          }
         }
       }
       if (!isExtended) {
@@ -1549,7 +1777,7 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
         changed = true;
       }
     } else if (role === 'RINT2') {
-      // RINT2 (libre): recto mientras no haya salido a su máximo; al llegar al máximo gira libre en 3D sin trabarse
+      // RINT2 (libre): recto mientras no haya salido TODO el modelo; al salir pivota libre en 3D usando RINT2 de pivote
       if (!isExtended) {
         const minProjFromWp = Math.max(safeMinNext, minTotal - curPD);
         const proj = curN.dot(refLineDirW);
@@ -1559,22 +1787,36 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
           setNodeWorldPos(nextNode, targetNextW);
           changed = true;
         }
+        finalIsAligned = true;
         if (lockWaypointRotationToRest(wpNode, c)) changed = true;
       } else {
-        const dirUnit = curND > 1e-5
+        const rawDirUnit = curND > 1e-5
           ? curN.clone().multiplyScalar(1 / curND)
           : (_wpNextDirMap.get(c) || refLineDirW).clone();
-        const targetLen = clamp(curND > 1e-5 ? curND : safeMinNext, safeMinNext, safeMaxNext);
-        const targetNextW = new Vec3().copy(curWpPos).addScaledVector(dirUnit, targetLen);
+        const dirDot = rawDirUnit.dot(refLineDirW);
+        // Mini-imán suave para alinear recto y poder meter el pistón sin esfuerzo
+        const snappedStraight = dirDot >= ALIGN_MAGNET_DOT;
+        const effectiveDir = snappedStraight ? refLineDirW.clone() : rawDirUnit;
+        const bendMinLen = !snappedStraight && seg2ClearDist > 0
+          ? Math.max(safeMinNext, seg2ClearDist)
+          : safeMinNext;
+        const targetLen = clamp(curND > 1e-5 ? curND : bendMinLen, bendMinLen, safeMaxNext);
+        const targetNextW = new Vec3().copy(curWpPos).addScaledVector(effectiveDir, targetLen);
         if (targetNextW.distanceToSquared(nextPos) > 1e-7) {
           setNodeWorldPos(nextNode, targetNextW);
           changed = true;
         }
-        _wpNextDirMap.set(c, dirUnit);
-        if (dirUnit.dot(refLineDirW) < 0.9985) {
-          _wpBendLatchMap.set(c, true);
-          _wpExtendedMap.set(c, true);
-          c._isExtended = true;
+        _wpNextDirMap.set(c, effectiveDir);
+        if (snappedStraight) {
+          _wpBendLatchMap.set(c, false);
+          finalIsAligned = true;
+        } else {
+          finalIsAligned = dirDot >= ALIGN_STRAIGHT_DOT;
+          if (!finalIsAligned) {
+            _wpBendLatchMap.set(c, true);
+            _wpExtendedMap.set(c, true);
+            c._isExtended = true;
+          }
         }
       }
     }
@@ -1586,7 +1828,13 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
     }
   }
 
-  _wpLastPosMap.set(c, getWorldPos(wpNode, new Vec3()));
+  c._isAligned = finalIsAligned;
+  const freshEndWpPos = getWorldPos(wpNode, new Vec3());
+  const freshEndNextPos = getWorldPos(nextNode, new Vec3());
+  const finalNVec = new Vec3().subVectors(freshEndNextPos, freshEndWpPos);
+  const finalNLen = finalNVec.length();
+  _wpLastPosMap.set(c, freshEndWpPos);
+  _wpLastQuatMap.set(c, getNodeWorldQuat(wpNode, new Quat()));
   _wpPrevNodeLastPosMap.set(c, getWorldPos(prevNode, new Vec3()));
   if (curPD > 0.04) {
     const refD = _wpLastDirMap.get(c);
@@ -1594,10 +1842,10 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
       _wpLastDirMap.set(c, curP.clone().multiplyScalar(1 / curPD));
     }
   }
-  if (curND > 0.04) {
+  if (finalNLen > 0.04) {
     const refND = _wpNextDirMap.get(c);
-    if (!refND || curN.dot(refND) > 0.01) {
-      _wpNextDirMap.set(c, curN.clone().multiplyScalar(1 / curND));
+    if (!refND || finalNVec.dot(refND) > 0.01) {
+      _wpNextDirMap.set(c, finalNVec.clone().multiplyScalar(1 / finalNLen));
     }
   }
   return changed;
@@ -2600,6 +2848,7 @@ export function resetWaypointTracking(scene) {
         const nextNode = c.anchorB;
         const wpPos = getWorldPos(node, new Vec3());
         _wpLastPosMap.set(c, wpPos);
+        _wpLastQuatMap.set(c, getNodeWorldQuat(node, new Quat()));
         if (prevNode && isNodeAliveInScene(prevNode, scene)) {
           const prevPos = getWorldPos(prevNode, new Vec3());
           _wpPrevNodeLastPosMap.set(c, prevPos);

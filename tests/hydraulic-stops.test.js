@@ -694,18 +694,57 @@ test('pistón telescópico con RINT/RINT2 se encoge todo (incluido el punto) y s
     evaluateSceneConstraints(scene, { selected: b });
     assert.ok(Math.abs(worldPos(b)[0]) < 1e-3, `${role}: no debe doblarse antes del máximo`);
 
-    // 3) Estirar hasta que el punto (y su vinculado) salga al máximo (1.38 -> y=1.60): AHORA SÍ rota
+    // 3) Aunque el punto (y su collar) ya llegó a 1.60, si el modelo superior (s4 len=0.78) aún NO sale todo, NO debe doblarse
     b.position.set(0, 1.80, 0);
     evaluateSceneConstraints(scene, { selected: b });
     assert.ok(Math.abs(worldPos(wpNode)[1] - 1.60) < 0.02, `${role}: el punto debe salir primero hasta su máximo (y=${worldPos(wpNode)[1]})`);
     assert.ok(Math.abs(worldPos(collar)[1] - worldPos(wpNode)[1]) < 1e-2, `${role}: el collar debe salir junto al punto`);
-    assert.equal(cWp._isExtended, true, `${role}: debe desbloquear rotación cuando el vinculado llegó a su máximo`);
+    assert.equal(cWp._isExtended, false, `${role}: NO debe doblarse mientras s4 sigue parcialmente adentro`);
+    b.position.set(0.8, 1.80, role === 'RINT2' ? 0.3 : 0);
+    evaluateSceneConstraints(scene, { selected: b });
+    assert.ok(Math.abs(worldPos(b)[0]) < 1e-3, `${role}: no debe doblarse trampeando de lado dentro del barril`);
+    wpNode.rotation.set(0, 0, 0.4);
+    evaluateSceneConstraints(scene, { selected: wpNode });
+    assert.ok(Math.abs(wpNode.rotation.z) < 1e-3, `${role}: no debe rotar manualmente mientras s4 no ha salido completo`);
 
+    // 4) Estirar hasta que TODO el modelo superior salga (y >= 1.60 + 0.78 = 2.38): AHORA SÍ pivota en RINT/RINT2
+    b.position.set(0, 2.42, 0);
+    evaluateSceneConstraints(scene, { selected: b });
+    assert.equal(cWp._isExtended, true, `${role}: debe desbloquear rotación cuando TODO el modelo salió`);
+    assert.equal(cWp._isAligned, true, `${role}: recto debe marcarse alineado (línea verde)`);
+
+    // Doblar lateralmente y comprobar que RINT/RINT2 es el pivote exacto (base de s4 pegada a wp)
     b.position.set(0.7, 2.1, role === 'RINT2' ? 0.4 : 0);
     evaluateSceneConstraints(scene, { selected: b });
-    assert.ok(worldPos(b)[0] > 0.5, `${role}: debe doblarse una vez que salió al máximo`);
+    assert.ok(worldPos(b)[0] > 0.5, `${role}: debe doblarse una vez que salió todo el modelo`);
+    assert.equal(cWp._isAligned, false, `${role}: doblado debe marcarse desalineado (línea naranja)`);
+    const wpBent = worldPos(wpNode);
+    const s4Pos = worldPos(s4);
+    const s4Dist = Math.hypot(s4Pos[0] - wpBent[0], s4Pos[1] - wpBent[1], s4Pos[2] - wpBent[2]);
+    assert.ok(s4Dist < 1e-2, `${role}: la base de s4 debe pivotar exactamente en ${role} (dist=${s4Dist})`);
     if (role === 'RINT2') {
       assert.ok(worldPos(b)[2] > 0.2, 'RINT2 debe doblarse también en Z');
     }
+
+    // 5) Mini-imán: acercar B a ~4.5° de la línea recta debe encajarlo perfectamente recto y poner _isAligned=true
+    b.position.set(0.06, 2.42, role === 'RINT2' ? 0.02 : 0);
+    evaluateSceneConstraints(scene, { selected: b });
+    assert.ok(Math.abs(worldPos(b)[0]) < 1e-3, `${role}: mini-imán debe alinear X a 0`);
+    assert.ok(Math.abs(worldPos(b)[2]) < 1e-3, `${role}: mini-imán debe alinear Z a 0`);
+    assert.equal(cWp._isAligned, true, `${role}: tras el imán debe marcarse alineado (verde)`);
+
+    // 6) Rotar wpNode directamente usa wpNode como pivote exacto para un vinculado con offset y para B
+    collar.position.set(0.3, worldPos(wpNode)[1], 0);
+    evaluateSceneConstraints(scene, { selected: null });
+    const collarBefore = worldPos(collar);
+    const wpCenter = worldPos(wpNode);
+    const distBefore = Math.hypot(collarBefore[0] - wpCenter[0], collarBefore[1] - wpCenter[1], collarBefore[2] - wpCenter[2]);
+    wpNode.rotation.set(0, 0, 0.5);
+    evaluateSceneConstraints(scene, { selected: wpNode });
+    const collarAfter = worldPos(collar);
+    const distAfter = Math.hypot(collarAfter[0] - wpCenter[0], collarAfter[1] - wpCenter[1], collarAfter[2] - wpCenter[2]);
+    assert.ok(Math.abs(distAfter - distBefore) < 1e-2, `${role}: vinculado debe conservar radio respecto al pivote`);
+    assert.ok(Math.abs(collarAfter[1] - collarBefore[1]) > 0.1, `${role}: vinculado debe rotar alrededor del pivote ${role}`);
+    assert.ok(Math.abs(worldPos(b)[0]) > 0.25, `${role}: B también debe pivotar alrededor de ${role}`);
   }
 });

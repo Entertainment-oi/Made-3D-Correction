@@ -306,7 +306,7 @@ function _drawSmallGreenJoint(ctx, vMat, pMat, W, H, centerW, axisW, type, radiu
   ctx.restore();
 }
 
-function _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, radius, label, isHighlighted, isExtended) {
+function _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, radius, label, isHighlighted, isExtended, isAligned = true) {
   const normRole = normalizeWaypointRole(role);
   const r = Math.min(Math.max(Number(radius) || 0.2, 0.14), 0.34);
   const center2d = _projectWorld(centerW.x, centerW.y, centerW.z, vMat, pMat, W, H);
@@ -314,22 +314,22 @@ function _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, radius
 
   ctx.save();
   if (normRole === 'RINT2') {
-    const mainCol = isExtended ? '#f0abfc' : isHighlighted ? '#d8b4fe' : '#a855f7';
-    const dimCol = isExtended ? 'rgba(240, 171, 252, 0.85)' : 'rgba(168, 85, 247, 0.65)';
+    const mainCol = !isAligned ? '#fb923c' : isExtended ? '#f0abfc' : isHighlighted ? '#d8b4fe' : '#a855f7';
+    const dimCol = !isAligned ? 'rgba(251, 146, 60, 0.85)' : isExtended ? 'rgba(240, 171, 252, 0.85)' : 'rgba(168, 85, 247, 0.65)';
     const { u, v, n } = _orthonormalBasis(axisW);
     ctx.strokeStyle = mainCol;
-    ctx.lineWidth = isHighlighted || isExtended ? 2.1 : 1.55;
+    ctx.lineWidth = isHighlighted || isExtended || !isAligned ? 2.1 : 1.55;
     _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, v, r, vMat, pMat, W, H);
     ctx.strokeStyle = dimCol;
-    ctx.lineWidth = isHighlighted || isExtended ? 1.55 : 1.2;
+    ctx.lineWidth = isHighlighted || isExtended || !isAligned ? 1.55 : 1.2;
     _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, v, n, r, vMat, pMat, W, H);
     _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, n, r * 0.94, vMat, pMat, W, H);
     ctx.fillStyle = mainCol;
     ctx.beginPath();
-    ctx.arc(center2d.x, center2d.y, isHighlighted || isExtended ? 3.8 : 3.0, 0, Math.PI * 2);
+    ctx.arc(center2d.x, center2d.y, isHighlighted || isExtended || !isAligned ? 3.8 : 3.0, 0, Math.PI * 2);
     ctx.fill();
     if (label) {
-      const txt = isExtended ? `${label} · libre` : label;
+      const txt = !isAligned ? `${label} · doblado` : isExtended ? `${label} · libre` : label;
       ctx.font = '700 9.5px ui-sans-serif, system-ui, -apple-system, sans-serif';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 2.6;
@@ -339,14 +339,14 @@ function _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, radius
       ctx.fillText(txt, center2d.x + 8, center2d.y - 8);
     }
   } else if (normRole === 'RINT') {
-    const mainCol = isExtended ? '#5eead4' : isHighlighted ? '#2dd4bf' : '#14b8a6';
-    const dimCol = isExtended ? 'rgba(94, 234, 212, 0.85)' : 'rgba(20, 184, 166, 0.65)';
+    const mainCol = !isAligned ? '#fb923c' : isExtended ? '#5eead4' : isHighlighted ? '#2dd4bf' : '#14b8a6';
+    const dimCol = !isAligned ? 'rgba(251, 146, 60, 0.85)' : isExtended ? 'rgba(94, 234, 212, 0.85)' : 'rgba(20, 184, 166, 0.65)';
     const { u, v } = _orthonormalBasis(axisW);
     ctx.strokeStyle = 'rgba(10, 14, 18, 0.55)';
-    ctx.lineWidth = isHighlighted || isExtended ? 3.2 : 2.6;
+    ctx.lineWidth = isHighlighted || isExtended || !isAligned ? 3.2 : 2.6;
     _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, v, r, vMat, pMat, W, H);
     ctx.strokeStyle = mainCol;
-    ctx.lineWidth = isHighlighted || isExtended ? 2.15 : 1.7;
+    ctx.lineWidth = isHighlighted || isExtended || !isAligned ? 2.15 : 1.7;
     _draw3DRingVectors(ctx, centerW.x, centerW.y, centerW.z, u, v, r, vMat, pMat, W, H);
 
     const axTip = new Vec3(centerW.x + axisW.x * r * 0.72, centerW.y + axisW.y * r * 0.72, centerW.z + axisW.z * r * 0.72);
@@ -367,22 +367,22 @@ function _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, radius
     const dotW = new Vec3(centerW.x + v.x * r, centerW.y + v.y * r, centerW.z + v.z * r);
     const dot2d = _projectWorld(dotW.x, dotW.y, dotW.z, vMat, pMat, W, H);
     if (dot2d) {
-      ctx.fillStyle = '#ccfbf1';
-      ctx.strokeStyle = '#134e4a';
+      ctx.fillStyle = !isAligned ? '#ffedd5' : '#ccfbf1';
+      ctx.strokeStyle = !isAligned ? '#7c2d12' : '#134e4a';
       ctx.lineWidth = 1.15;
       ctx.beginPath();
-      ctx.arc(dot2d.x, dot2d.y, isHighlighted || isExtended ? 4.0 : 3.2, 0, Math.PI * 2);
+      ctx.arc(dot2d.x, dot2d.y, isHighlighted || isExtended || !isAligned ? 4.0 : 3.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
     ctx.fillStyle = mainCol;
     ctx.beginPath();
-    ctx.arc(center2d.x, center2d.y, isHighlighted || isExtended ? 3.5 : 2.8, 0, Math.PI * 2);
+    ctx.arc(center2d.x, center2d.y, isHighlighted || isExtended || !isAligned ? 3.5 : 2.8, 0, Math.PI * 2);
     ctx.fill();
 
     if (label) {
-      const txt = isExtended ? `${label} · libre` : label;
+      const txt = !isAligned ? `${label} · doblado` : isExtended ? `${label} · libre` : label;
       ctx.font = '700 9.5px ui-sans-serif, system-ui, -apple-system, sans-serif';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 2.6;
@@ -626,6 +626,7 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
         const axisW = _getWorldDirFromLocal(node, c.axisDir);
         const showLines = true;
 
+        const isAligned = c._isAligned !== false;
         if (showLines && c.target && c.anchorB) {
           const pts = [c.target, node, c.anchorB].map((p) => {
             p.updateWorldMatrix(true, false);
@@ -634,15 +635,12 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
           });
           if (pts[0] && pts[1] && pts[2]) {
             ctx.save();
-            ctx.strokeStyle = c._isExtended
-              ? 'rgba(94, 234, 212, 0.9)'
-              : wpRole === 'RINT2'
-              ? 'rgba(192, 132, 252, 0.72)'
-              : wpRole === 'RINT'
-              ? 'rgba(45, 212, 191, 0.72)'
-              : 'rgba(251, 191, 36, 0.72)';
-            ctx.lineWidth = 1.5;
-            ctx.setLineDash([4, 4]);
+            // Verde cuando está alineado/recto (listo para meter), naranja cuando está doblado/desalineado
+            ctx.strokeStyle = isAligned
+              ? 'rgba(34, 197, 94, 0.92)'
+              : 'rgba(249, 115, 22, 0.92)';
+            ctx.lineWidth = isAligned ? 1.9 : 2.1;
+            ctx.setLineDash(isAligned ? [6, 3] : [5, 4]);
             ctx.beginPath();
             ctx.moveTo(pts[0].x, pts[0].y);
             ctx.lineTo(pts[1].x, pts[1].y);
@@ -689,7 +687,8 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
           c.markerRadius || 0.2,
           wpRole,
           isNodeSel,
-          Boolean(c._isExtended)
+          Boolean(c._isExtended),
+          isAligned
         );
         continue;
       }
