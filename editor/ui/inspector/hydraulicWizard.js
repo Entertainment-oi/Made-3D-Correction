@@ -1,8 +1,4 @@
-import {
-  SphereGeometry,
-  StandardMaterial,
-  Mesh,
-} from '../../../made3d.module.js';
+import { Object3D } from '../../../made3d.module.js';
 import {
   CONSTRAINT_AXES,
   computeMagnetSnapPoints,
@@ -11,7 +7,11 @@ import {
   applyHydraulicAssembly,
   removeHydraulicAssembly,
   evaluateSceneConstraints,
+  normalizeWaypointRole,
   setConstraintPreviewDraft,
+  setJointHandleChangeCallback,
+  getOrCreateJointHandle,
+  clearJointHandles,
 } from '../../../src/modules/rigging.js';
 import { rectToLogicalTutorialRect } from '../tutorial.js';
 import { setStatus } from '../../dom.js';
@@ -175,7 +175,7 @@ function getJointTargetNode(draft, item) {
 }
 
 function isWaypointKind(kind) {
-  return kind === 'P' || kind === 'INT' || kind === 'INT2';
+  return kind === 'P' || kind === 'RINT' || kind === 'RINT2' || kind === 'INT' || kind === 'INT2';
 }
 
 function getChainPositionNodes(draft) {
@@ -210,16 +210,17 @@ function computeCurrentDist(draft) {
 
 function spawnWaypointHandle(kind, label) {
   if (!viewport.scene) return null;
-  const color = kind === 'INT2' ? 0xa855f7 : kind === 'INT' ? 0x14b8a6 : 0xf59e0b;
-  const mat = new StandardMaterial({ color, metalness: 0.3, roughness: 0.35 });
-  const geo = new SphereGeometry(0.11, 14, 10);
-  const mesh = new Mesh(geo, mat);
-  mesh.name = label;
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  mesh.userData = {
+  const role = normalizeWaypointRole(kind);
+  // Punto puro Object3D (sin malla ni esfera 3D) — se dibuja y selecciona como luz o cámara
+  const anchor = new Object3D();
+  anchor.name = label;
+  anchor.isHydraulicWaypoint = true;
+  anchor.exportable = false;
+  anchor.castShadow = false;
+  anchor.receiveShadow = false;
+  anchor.userData = {
     isHydraulicWaypoint: true,
-    waypointRole: kind,
+    waypointRole: role,
   };
 
   // Colocar en el centro entre A y B si ambos existen; si no, en el centro de la escena
@@ -231,23 +232,23 @@ function spawnWaypointHandle(kind, label) {
     const ma = aNode.matrixWorld?.elements;
     const mb = bNode.matrixWorld?.elements;
     if (ma && mb) {
-      mesh.position.set(
+      anchor.position.set(
         (ma[12] + mb[12]) * 0.5,
         (ma[13] + mb[13]) * 0.5,
         (ma[14] + mb[14]) * 0.5
       );
     }
   } else {
-    mesh.position.set(0, 0.5, 0);
+    anchor.position.set(0, 0.5, 0);
   }
 
-  markUserNode(mesh);
-  viewport.scene.add(mesh);
-  sceneStore.userObjects.push(mesh);
-  _spawnedWaypointNodes.add(mesh);
+  markUserNode(anchor);
+  viewport.scene.add(anchor);
+  sceneStore.userObjects.push(anchor);
+  _spawnedWaypointNodes.add(anchor);
   renderObjectList();
-  selectObject(mesh);
-  return mesh;
+  selectObject(anchor);
+  return anchor;
 }
 
 function removeSpawnedWaypointHandle(node) {
@@ -408,26 +409,26 @@ function buildAssemblyDraftFromWizard(draft) {
         }
       }
     } else if (isWaypointKind(it.kind)) {
+      const wpRole = normalizeWaypointRole(it.kind);
       const wpNode = it.handleNode || getPrimaryNode(it);
       if (wpNode && wpNode !== anchorA && wpNode !== anchorB) {
-        const linkedExtras = (it.nodes || []).filter((n) => n && n !== wpNode);
-        if (linkedExtras.length > 0) {
-          multiGroups.push({ primary: wpNode, extras: linkedExtras });
-        }
+        const linkedTargets = (it.nodes || []).filter((n) => n && n !== wpNode);
         const wpObj = {
           id: it.id,
-          role: it.kind,
+          role: wpRole,
           node: wpNode,
           axisDir: Array.isArray(it.axisDir) ? [...it.axisDir] : [0, 0, 1],
           localOffset: Array.isArray(it.localOffset) ? [...it.localOffset] : [0, 0, 0],
           markerRadius: it.markerRadius || 0.2,
-          lockAxes: it.kind === 'INT',
+          lockAxes: wpRole === 'RINT',
+          moveMode: it.moveMode === 'stretch' ? 'stretch' : 'freeze',
+          linkedTargets,
           restQuat: wpNode.quaternion
             ? [wpNode.quaternion.x, wpNode.quaternion.y, wpNode.quaternion.z, wpNode.quaternion.w]
             : [0, 0, 0, 1],
         };
         waypoints.push(wpObj);
-        chainOrder.push({ kind: it.kind, node: wpNode, wp: wpObj });
+        chainOrder.push({ kind: wpRole, node: wpNode, wp: wpObj });
       }
     } else if (it.kind === 'R' || it.kind === 'R2') {
       const targetNode = getJointTargetNode(draft, it);
@@ -718,13 +719,16 @@ function updateLiveDistReadouts() {
 }
 
 function createChainItem(kind, opts = {}) {
+  const normKind = isWaypointKind(kind) ? normalizeWaypointRole(kind) : kind;
   return {
     id: opts.id || `hi_${Date.now().toString(36)}_${_itemSeq++}`,
-    kind, // 'A' | 'B' | 'M' | 'P' | 'INT' | 'INT2' | 'R' | 'R2'
+    kind: normKind, // 'A' | 'B' | 'M' | 'P' | 'RINT' | 'RINT2' | 'R' | 'R2'
     nodes: Array.isArray(opts.nodes) ? opts.nodes.filter(Boolean) : [],
-    handleNode: opts.handleNode || null, // Nodo 3D movible con el gizmo para P / INT / INT2
+    handleNode: opts.handleNode || null, // Nodo Object3D puro (sin malla 3D) movible con el gizmo para P / RINT / RINT2
     menuOpen: false,
-    // Propiedades para R / R2 / INT / INT2
+    panelOpen: Boolean(opts.panelOpen), // Mini panel desplegable con el botón 'v'
+    moveMode: opts.moveMode === 'stretch' ? 'stretch' : 'freeze', // 'freeze' | 'stretch' para P / RINT / RINT2
+    // Propiedades para R / R2 / RINT / RINT2
     bindMode: opts.bindMode === 'model' ? 'model' : 'points', // 'points' | 'model'
     targetPoint: opts.targetPoint === 'A' ? 'A' : 'B',
     localOffset: Array.isArray(opts.localOffset) ? [...opts.localOffset] : [0, 0, 0],
@@ -991,7 +995,7 @@ function render() {
   plusBtn.type = 'button';
   plusBtn.className = 'hyd-plus-btn';
   plusBtn.textContent = '+';
-  plusBtn.title = 'Agregar Intermedio, Punto, INT, INT2, R o R2';
+  plusBtn.title = 'Agregar Intermedio, Punto, RINT, RINT2, R o R2';
   plusBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     _openDropdown = _openDropdown === 'chain' ? null : 'chain';
@@ -1033,7 +1037,7 @@ function render() {
     addOption('Punto (separador)', '#f59e0b', () => {
       const count = _draft.items.filter((it) => it.kind === 'P').length + 1;
       const handle = spawnWaypointHandle('P', `Punto ${count}`);
-      const item = createChainItem('P', { handleNode: handle });
+      const item = createChainItem('P', { handleNode: handle, panelOpen: true, moveMode: 'freeze' });
       const bIdx = _draft.items.findIndex((it) => it.kind === 'B');
       if (bIdx >= 0) _draft.items.splice(bIdx, 0, item);
       else _draft.items.push(item);
@@ -1041,13 +1045,13 @@ function render() {
       markDirty();
       syncPreview();
       render();
-      setStatus('Punto separador creado en el centro. Muévelo con el gizmo y vincula un objeto si deseas.');
+      setStatus('Punto separador creado en el centro (sin malla 3D). Tócalo o usa el gizmo para moverlo.');
     });
 
-    addOption('INT (1 eje)', '#14b8a6', () => {
-      const count = _draft.items.filter((it) => it.kind === 'INT').length + 1;
-      const handle = spawnWaypointHandle('INT', `INT ${count}`);
-      const item = createChainItem('INT', { handleNode: handle });
+    addOption('RINT (1 eje)', '#14b8a6', () => {
+      const count = _draft.items.filter((it) => it.kind === 'RINT').length + 1;
+      const handle = spawnWaypointHandle('RINT', `RINT ${count}`);
+      const item = createChainItem('RINT', { handleNode: handle, panelOpen: true, moveMode: 'freeze' });
       const bIdx = _draft.items.findIndex((it) => it.kind === 'B');
       if (bIdx >= 0) _draft.items.splice(bIdx, 0, item);
       else _draft.items.push(item);
@@ -1055,13 +1059,13 @@ function render() {
       markDirty();
       syncPreview();
       render();
-      setStatus('INT (1 eje) creado en el centro. Ajusta con el gizmo y vincula el objeto; se doblará al estirarse al máximo.');
+      setStatus('RINT (1 eje) creado en el centro. Ajusta con el gizmo y vincula un objeto; rotará al estirarse al máximo.');
     });
 
-    addOption('INT2 (libre)', '#a855f7', () => {
-      const count = _draft.items.filter((it) => it.kind === 'INT2').length + 1;
-      const handle = spawnWaypointHandle('INT2', `INT2 ${count}`);
-      const item = createChainItem('INT2', { handleNode: handle });
+    addOption('RINT2 (libre)', '#a855f7', () => {
+      const count = _draft.items.filter((it) => it.kind === 'RINT2').length + 1;
+      const handle = spawnWaypointHandle('RINT2', `RINT2 ${count}`);
+      const item = createChainItem('RINT2', { handleNode: handle, panelOpen: true, moveMode: 'freeze' });
       const bIdx = _draft.items.findIndex((it) => it.kind === 'B');
       if (bIdx >= 0) _draft.items.splice(bIdx, 0, item);
       else _draft.items.push(item);
@@ -1069,7 +1073,7 @@ function render() {
       markDirty();
       syncPreview();
       render();
-      setStatus('INT2 (libre) creado en el centro. Ajusta con el gizmo y vincula el objeto; girará libremente al estirarse al máximo.');
+      setStatus('RINT2 (libre) creado en el centro. Ajusta con el gizmo y vincula un objeto; rotará libremente al estirarse al máximo.');
     });
 
     addOption('R (1 eje)', '#22c55e', () => {
@@ -1121,14 +1125,15 @@ function render() {
       pCounter++;
       badgeTxt = `P${pCounter}`;
       badgeCls = 'is-p';
-    } else if (item.kind === 'INT') {
-      badgeTxt = 'INT';
-      badgeCls = 'is-int';
-    } else if (item.kind === 'INT2') {
-      badgeTxt = 'INT2';
-      badgeCls = 'is-int2';
+    } else if (item.kind === 'RINT' || item.kind === 'INT') {
+      badgeTxt = 'RINT';
+      badgeCls = 'is-rint';
+    } else if (item.kind === 'RINT2' || item.kind === 'INT2') {
+      badgeTxt = 'RINT2';
+      badgeCls = 'is-rint2';
     }
 
+    const isPanelOpen = Boolean(item.panelOpen);
     const card = document.createElement('div');
     card.className = `hyd-row-card${isActive ? ' is-active' : ''}`;
     card.addEventListener('click', () => {
@@ -1179,6 +1184,20 @@ function render() {
       bindSelectedToItem(item);
     });
 
+    // Botón 'v' para desplegar el mini panel de ajustes de CADA elemento (A, B, M, P, RINT, RINT2, R, R2)
+    const expandBtn = document.createElement('button');
+    expandBtn.type = 'button';
+    expandBtn.className = `hyd-expand-btn${isPanelOpen ? ' is-open' : ''}`;
+    expandBtn.textContent = '▾';
+    expandBtn.title = isPanelOpen ? 'Ocultar ajustes' : 'Abrir mini panel de ajustes';
+    expandBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      item.panelOpen = !item.panelOpen;
+      _draft.activeItemId = item.id;
+      syncPreview();
+      render();
+    });
+
     // Menú hamburguesa (≡) para ver/desvincular objetos
     const menuBtn = document.createElement('button');
     menuBtn.type = 'button';
@@ -1191,9 +1210,9 @@ function render() {
       render();
     });
 
-    mainRow.append(drag, badge, name, bindBtn, menuBtn);
+    mainRow.append(drag, badge, name, bindBtn, expandBtn, menuBtn);
 
-    // Solo M, R y R2 se pueden borrar; A y B NO se pueden borrar
+    // Solo M, P, RINT, RINT2, R y R2 se pueden borrar; A y B NO se pueden borrar
     if (!isEndpoint) {
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
@@ -1216,20 +1235,52 @@ function render() {
 
     card.appendChild(mainRow);
 
-    // Editor inline para Punto / INT / INT2 (seleccionar con gizmo + eje de doblez para INT)
-    if (isWp && isActive) {
+    // Mini panel desplegable con 'v' para A / B / M
+    if ((isEndpoint || item.kind === 'M') && isPanelOpen) {
       const sub = document.createElement('div');
       sub.className = 'hyd-row-submenu';
       sub.addEventListener('click', (e) => e.stopPropagation());
 
+      const tip = document.createElement('div');
+      tip.className = 'hyd-empty-hint';
+      tip.textContent =
+        item.kind === 'A'
+          ? 'Base A del hidráulico. No necesitas crear carpetas; solo vincula el objeto base.'
+          : item.kind === 'B'
+          ? 'Punta B móvil. Si mueves un Punto separador hacia afuera, B también podrá llegar hasta ese nuevo máximo.'
+          : 'Tubo intermedio. Si NO lo vinculas a un Punto separador, queda libre para deslizarse y contraerse en su tramo.';
+      sub.appendChild(tip);
+
+      const primary = getPrimaryNode(item);
+      if (primary) {
+        const grabBtn = document.createElement('button');
+        grabBtn.type = 'button';
+        grabBtn.className = 'mini-btn hyd-wp-select-btn';
+        grabBtn.textContent = 'Mover con Gizmo';
+        grabBtn.addEventListener('click', () => {
+          selectObject(primary);
+          setStatus(`"${nodeLabel(primary)}" seleccionado para mover con el gizmo.`);
+        });
+        sub.appendChild(grabBtn);
+      }
+      card.appendChild(sub);
+    }
+
+    // Mini panel desplegable con 'v' para Punto / RINT / RINT2
+    if (isWp && isPanelOpen) {
+      const sub = document.createElement('div');
+      sub.className = 'hyd-row-submenu';
+      sub.addEventListener('click', (e) => e.stopPropagation());
+
+      const wpRole = normalizeWaypointRole(item.kind);
       const hint = document.createElement('div');
       hint.className = 'hyd-empty-hint';
       hint.textContent =
-        item.kind === 'INT2'
-          ? 'Ajusta este punto con el gizmo y vincula un objeto. Se doblará libremente en 3D al estirarse al máximo.'
-          : item.kind === 'INT'
-          ? 'Ajusta este punto con el gizmo y vincula un objeto. Se doblará en 1 eje al estirarse al máximo.'
-          : 'Punto separador: muévelo con el gizmo para separar A y B y dar más recorrido hasta aquí.';
+        wpRole === 'RINT2'
+          ? 'Punto libre en el espacio (sin malla 3D). Vincula un objeto y rotará libremente al estirarse al máximo.'
+          : wpRole === 'RINT'
+          ? 'Punto bisagra de 1 eje (sin malla 3D). Vincula un objeto y rotará en su eje al estirarse al máximo.'
+          : 'Punto separador (sin malla 3D). Solo mueve lo que tú vincules explícitamente aquí y amplía el límite máximo.';
       sub.appendChild(hint);
 
       if (item.handleNode) {
@@ -1247,12 +1298,45 @@ function render() {
         sub.appendChild(grabRow);
       }
 
-      if (item.kind === 'INT') {
+      // Selector de comportamiento: Congelar resto (default) vs Estirar resto
+      const modeLbl = document.createElement('div');
+      modeLbl.className = 'hyd-mini-lbl';
+      modeLbl.textContent = 'Al mover este punto:';
+      sub.appendChild(modeLbl);
+
+      const modeSeg = document.createElement('div');
+      modeSeg.className = 'hyd-mode-seg';
+      const btnFreeze = document.createElement('button');
+      btnFreeze.type = 'button';
+      btnFreeze.className = `hyd-mode-btn${item.moveMode !== 'stretch' ? ' is-on' : ''}`;
+      btnFreeze.textContent = 'Congelar resto';
+      btnFreeze.title = 'Solo mueve este punto y sus objetos vinculados; deja libres los intermedios no vinculados.';
+      btnFreeze.addEventListener('click', () => {
+        item.moveMode = 'freeze';
+        markDirty();
+        syncPreview();
+        render();
+      });
+      const btnStretch = document.createElement('button');
+      btnStretch.type = 'button';
+      btnStretch.className = `hyd-mode-btn${item.moveMode === 'stretch' ? ' is-on' : ''}`;
+      btnStretch.textContent = 'Estirar resto';
+      btnStretch.title = 'Al mover este punto también empuja/jala el resto de la cadena hacia esa dirección.';
+      btnStretch.addEventListener('click', () => {
+        item.moveMode = 'stretch';
+        markDirty();
+        syncPreview();
+        render();
+      });
+      modeSeg.append(btnFreeze, btnStretch);
+      sub.appendChild(modeSeg);
+
+      if (wpRole === 'RINT') {
         const axRow = document.createElement('div');
         axRow.className = 'hyd-inline-row';
         const lbl = document.createElement('span');
         lbl.className = 'hyd-mini-lbl';
-        lbl.textContent = 'Eje INT:';
+        lbl.textContent = 'Eje RINT:';
         const sel = document.createElement('select');
         sel.className = 'input-select hyd-axis-select';
         [
@@ -1317,10 +1401,27 @@ function render() {
       card.appendChild(sub);
     }
 
-    // Editor inline para R / R2 (Puntos vs Modelo + posición con imán + rotación del círculo)
-    if (isJoint && isActive) {
+    // Mini panel desplegable con 'v' para R / R2 (Puntos vs Modelo + Mover con Gizmo + posición con imán + rotación)
+    if (isJoint && isPanelOpen) {
       const sub = document.createElement('div');
       sub.className = 'hyd-row-submenu';
+      sub.addEventListener('click', (e) => e.stopPropagation());
+
+      const jTargetNode = getJointTargetNode(_draft, item);
+      if (jTargetNode && viewport.scene) {
+        const grabBtn = document.createElement('button');
+        grabBtn.type = 'button';
+        grabBtn.className = 'mini-btn hyd-wp-select-btn';
+        grabBtn.textContent = 'Mover con Gizmo';
+        grabBtn.addEventListener('click', () => {
+          const handle = getOrCreateJointHandle(jTargetNode, item, viewport.scene, { isDraft: true });
+          if (handle) {
+            selectObject(handle);
+            setStatus(`${item.kind} seleccionado — muévelo con el gizmo (sin crear malla 3D).`);
+          }
+        });
+        sub.appendChild(grabBtn);
+      }
 
       // Selector Puntos / Modelo
       const seg = document.createElement('div');
@@ -1861,10 +1962,13 @@ export function openHydraulicWizard({ assembly = null, preset = null, onChanged 
         order: Number.isInteger(m.stageIndex) ? m.stageIndex : 0,
         entry: { kind: 'M', node: m.node },
       })),
-      ...(assembly.waypoints || []).map((w) => ({
-        order: Number.isInteger(w.stageIndex) ? w.stageIndex : 0,
-        entry: { kind: w.role === 'INT' || w.role === 'INT2' ? w.role : 'P', node: w.node, wp: { ...w } },
-      })),
+      ...(assembly.waypoints || []).map((w) => {
+        const r = normalizeWaypointRole(w.role);
+        return {
+          order: Number.isInteger(w.stageIndex) ? w.stageIndex : 0,
+          entry: { kind: r, node: w.node, wp: { ...w, role: r } },
+        };
+      }),
     ]
       .sort((a, b) => a.order - b.order)
       .map((x) => x.entry);
@@ -1874,7 +1978,7 @@ export function openHydraulicWizard({ assembly = null, preset = null, onChanged 
       name: assembly.name,
       anchorA: assembly.anchorA,
       intermediates: assembly.intermediates.map((m) => m.node).filter(Boolean),
-      waypoints: (assembly.waypoints || []).map((w) => ({ ...w })),
+      waypoints: (assembly.waypoints || []).map((w) => ({ ...w, role: normalizeWaypointRole(w.role) })),
       chainOrder: [
         ...(assembly.anchorA ? [{ kind: 'A', node: assembly.anchorA }] : []),
         ...backupMiddle,
@@ -1896,15 +2000,17 @@ export function openHydraulicWizard({ assembly = null, preset = null, onChanged 
         item: createChainItem('M', { nodes: m?.node ? [m.node] : [] }),
       })),
       ...(assembly.waypoints || []).map((w) => {
-        const linkedChildren = Array.isArray(w.node?.children)
-          ? w.node.children.filter((ch) => ch && ch !== assembly.anchorA && ch !== assembly.anchorB)
+        const wpRole = normalizeWaypointRole(w.role);
+        const linkedNodes = Array.isArray(w.linkedTargets)
+          ? w.linkedTargets.filter((n) => n && n !== w.node)
           : [];
         return {
           order: Number.isInteger(w.stageIndex) ? w.stageIndex : 0,
-          item: createChainItem(w.role === 'INT' || w.role === 'INT2' ? w.role : 'P', {
+          item: createChainItem(wpRole, {
             id: w.id,
             handleNode: w.node,
-            nodes: linkedChildren,
+            nodes: linkedNodes,
+            moveMode: w.moveMode === 'stretch' ? 'stretch' : 'freeze',
             axisDir: w.axisDir,
             localOffset: w.localOffset,
             markerRadius: w.markerRadius,
@@ -1971,6 +2077,16 @@ export function openHydraulicWizard({ assembly = null, preset = null, onChanged 
     };
   }
 
+  setJointHandleChangeCallback(({ jointRef, isDraft }) => {
+    if (!_draft || !isDraft || !jointRef?.id) return;
+    const item = (_draft.items || []).find((it) => it.id === jointRef.id);
+    if (!item) return;
+    if (Array.isArray(jointRef.localOffset)) item.localOffset = [...jointRef.localOffset];
+    if (Array.isArray(jointRef.axisDir)) item.axisDir = [...jointRef.axisDir];
+    markDirty();
+    syncPreview();
+  });
+
   captureDraftTransforms(_draft);
   render();
   syncPreview();
@@ -1987,7 +2103,7 @@ export function closeHydraulicWizard({ save = false } = {}) {
       return;
     }
 
-    // Si hay múltiples objetos vinculados al mismo slot, anidarlos como hijos del principal (sin romper carpetas existentes)
+    // Solo anidar grupos extra de A / B / M (NO los puntos P / RINT / RINT2, que usan linkedTargets explícitos)
     for (const grp of built.multiGroups) {
       for (const extra of grp.extras) {
         reparentPreserveWorld(extra, grp.primary);
@@ -2025,6 +2141,11 @@ export function closeHydraulicWizard({ save = false } = {}) {
   _openDropdown = null;
   _savedSnapshot.clear();
   _spawnedWaypointNodes.clear();
+  setJointHandleChangeCallback(null);
+  clearJointHandles(viewport.scene);
+  if (sceneStore.selected?.isHydraulicJointHandle) {
+    selectObject(null);
+  }
   setConstraintPreviewDraft(null);
   if (_distTimer) {
     clearInterval(_distTimer);

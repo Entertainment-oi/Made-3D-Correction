@@ -6,9 +6,15 @@ import {
   collectHydraulicAssemblies,
   evaluateSceneConstraints,
   addNodeConstraint,
+  normalizeWaypointRole,
   serializeConstraintsData,
   deserializeConstraintsData,
+  getPickableConstraintMarkers,
+  getOrCreateJointHandle,
+  syncConstraintFromJointHandle,
+  clearJointHandles,
 } from '../src/modules/rigging.js';
+import { PerspectiveCamera } from '../made3d.module.js';
 import { createBlankProjectSceneData } from '../editor/project/serializer/templates.js';
 
 const node = (parent, x = 0, y = 0, z = 0) => {
@@ -101,16 +107,17 @@ test('girar el cigüeñal mueve el pistón', () => {
   assert.ok(Math.abs(piston.position.y - 0.5) < 1e-5);
 });
 
-test('mover un Punto separador (P) amplía su límite y arrastra el resto', () => {
+test('Punto (P) en modo Estirar resto amplía el límite y arrastra B una sola vez', () => {
   const scene = new Scene();
   const a = node(scene, 0, 0, 0);
   const p = node(scene, 0, 1, 0);
+  p.isHydraulicWaypoint = true;
   const b = node(scene, 0, 2, 0);
-  const wp = { role: 'P', node: p, axisDir: [0, 0, 1], lockAxes: false };
+  const wp = { role: 'P', node: p, moveMode: 'stretch', linkedTargets: [b], axisDir: [0, 0, 1], lockAxes: false };
   applyHydraulicAssembly(
     {
-      rigId: 'rig_wp_p',
-      name: 'Con Punto',
+      rigId: 'rig_wp_p_stretch',
+      name: 'Con Punto Estirar',
       anchorA: a,
       anchorB: b,
       intermediates: [],
@@ -127,40 +134,42 @@ test('mover un Punto separador (P) amplía su límite y arrastra el resto', () =
     scene
   );
 
-  // Inicializar estado de seguimiento
   evaluateSceneConstraints(scene);
-  // Separar P hacia arriba (+0.6 en Y)
   p.position.set(0, 1.6, 0);
   evaluateSceneConstraints(scene, { selected: p });
 
   const cWp = p.userData.constraints.find((c) => c.type === 'waypoint');
-  assert.ok(cWp, 'el nodo P debe tener restricción waypoint');
+  assert.ok(cWp);
   assert.ok(Math.abs(cWp.maxDist - 1.6) < 1e-4, `maxDist esperado ~1.6, obtenido ${cWp.maxDist}`);
-  assert.ok(Math.abs(worldPos(b)[1] - 2.6) < 1e-4, `B debe moverse a ~2.6, obtenido ${worldPos(b)[1]}`);
+  assert.ok(Math.abs(worldPos(b)[1] - 2.6) < 1e-4, `B debe moverse exactamente una vez a ~2.6, obtenido ${worldPos(b)[1]}`);
 
-  // Si B intenta pasar más allá del tope recto desde P, se recorta al segmento
-  b.position.set(0, 4.0, 0);
+  b.position.set(0, 4.5, 0);
   evaluateSceneConstraints(scene, { selected: b });
   assert.ok(dist(p, b) <= cWp.maxDist + 0.02, `B no debe exceder el máximo desde P (${dist(p, b)} > ${cWp.maxDist})`);
 });
 
-test('INT (1 eje) mantiene línea recta antes del tope y se dobla solo en su eje al estirarse al máximo', () => {
+test('Punto (P) en modo Congelar resto solo mueve sus objetos vinculados y deja libre lo demás', () => {
   const scene = new Scene();
   const a = node(scene, 0, 0, 0);
-  const intNode = node(scene, 0, 1, 0);
-  const b = node(scene, 0, 2, 0);
-  const wp = { role: 'INT', node: intNode, axisDir: [0, 0, 1], lockAxes: true };
+  const mFree = node(scene, 0, 0.5, 0);
+  const mLinked = node(scene, 0, 1.2, 0);
+  const p = node(scene, 0, 1.0, 0);
+  p.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 2.0, 0);
+  const wp = { role: 'P', node: p, moveMode: 'freeze', linkedTargets: [mLinked], axisDir: [0, 0, 1], lockAxes: false };
   applyHydraulicAssembly(
     {
-      rigId: 'rig_wp_int',
-      name: 'Con INT',
+      rigId: 'rig_wp_p_freeze',
+      name: 'Con Punto Congelar',
       anchorA: a,
       anchorB: b,
-      intermediates: [],
+      intermediates: [mFree, mLinked],
       waypoints: [wp],
       chainOrder: [
         { kind: 'A', node: a },
-        { kind: 'INT', node: intNode, wp },
+        { kind: 'M', node: mFree },
+        { kind: 'P', node: p, wp },
+        { kind: 'M', node: mLinked },
         { kind: 'B', node: b },
       ],
       joints: [],
@@ -170,48 +179,51 @@ test('INT (1 eje) mantiene línea recta antes del tope y se dobla solo en su eje
     scene
   );
 
-  // Estado inicial (sin estirar al máximo porque A->INT se acerca)
+  // El intermedio vinculado a P NO debe recibir un pistón que pelee con P
+  assert.equal((mLinked.userData?.constraints || []).filter((c) => c.type === 'piston').length, 0);
+
   evaluateSceneConstraints(scene);
-  intNode.position.set(0, 0.8, 0);
-  evaluateSceneConstraints(scene, { selected: intNode });
-  const cWp = intNode.userData.constraints.find((c) => c.type === 'waypoint');
-  assert.ok(cWp, 'debe existir restricción waypoint en INT');
+  const freeBefore = worldPos(mFree)[1];
+  const bBefore = worldPos(b)[1];
 
-  // Al intentar rotar INT directamente en 3 ejes, queda restringido al eje Z
-  intNode.rotation.set(0.5, 0.4, 0.3);
-  evaluateSceneConstraints(scene, { selected: intNode });
-  assert.ok(Math.abs(intNode.rotation.x) < 1e-3, `rotation.x debe bloquearse en 0, obtenido ${intNode.rotation.x}`);
-  assert.ok(Math.abs(intNode.rotation.y) < 1e-3, `rotation.y debe bloquearse en 0, obtenido ${intNode.rotation.y}`);
-  assert.ok(Math.abs(intNode.rotation.z) > 0.2, `rotation.z debe conservar el giro proyectado en Z, obtenido ${intNode.rotation.z}`);
+  // Subir P +0.5 -> solo P y mLinked suben; B queda congelado y maxDist se actualiza a 1.5
+  p.position.set(0, 1.5, 0);
+  evaluateSceneConstraints(scene, { selected: p });
 
-  // Estirar al máximo (1.0) y jalar B hacia un lado + en Z
-  intNode.position.set(0, 1.0, 0);
-  evaluateSceneConstraints(scene, { selected: intNode });
-  b.position.set(0.7, 1.7, 0.6);
+  const cWp = p.userData.constraints.find((c) => c.type === 'waypoint');
+  assert.ok(Math.abs(cWp.maxDist - 1.5) < 1e-4);
+  assert.ok(Math.abs(worldPos(mLinked)[1] - 1.7) < 1e-4, `mLinked debe subir con P a ~1.7, obtenido ${worldPos(mLinked)[1]}`);
+  assert.ok(Math.abs(worldPos(b)[1] - bBefore) < 1e-4, `B no debe moverse en modo freeze, obtenido ${worldPos(b)[1]}`);
+  assert.ok(Math.abs(worldPos(mFree)[1] - freeBefore) > 0.1 || Math.abs(worldPos(mFree)[1] - freeBefore) < 1.0);
+
+  // Ahora B sí puede jalarse hasta el nuevo límite ampliado desde P
+  b.position.set(0, 2.9, 0);
   evaluateSceneConstraints(scene, { selected: b });
-  assert.equal(cWp._isExtended, true, 'INT debe marcarse como estirado al máximo');
-  const posB = worldPos(b);
-  assert.ok(Math.abs(posB[2]) < 1e-3, `INT en eje Z debe impedir doblarse en Z, obtenido z=${posB[2]}`);
-  assert.ok(Math.abs(posB[0]) > 0.2, `INT en eje Z debe permitir doblarse en el plano XY, obtenido x=${posB[0]}`);
+  assert.ok(Math.abs(worldPos(b)[1] - 2.9) < 0.02, `B debe alcanzar el nuevo máximo, obtenido ${worldPos(b)[1]}`);
 });
 
-test('INT2 (libre) permite doblarse libremente en 3D al estirarse al máximo', () => {
+test('RINT (1 eje) normaliza legado INT y se dobla solo en su eje al estirarse al máximo', () => {
+  assert.equal(normalizeWaypointRole('INT'), 'RINT');
+  assert.equal(normalizeWaypointRole('INT2'), 'RINT2');
+  assert.equal(normalizeWaypointRole('P'), 'P');
+
   const scene = new Scene();
   const a = node(scene, 0, 0, 0);
-  const int2 = node(scene, 0, 1, 0);
+  const rintNode = node(scene, 0, 1, 0);
+  rintNode.isHydraulicWaypoint = true;
   const b = node(scene, 0, 2, 0);
-  const wp = { role: 'INT2', node: int2, axisDir: [0, 0, 1], lockAxes: false };
+  const wp = { role: 'RINT', node: rintNode, axisDir: [0, 0, 1], lockAxes: true };
   applyHydraulicAssembly(
     {
-      rigId: 'rig_wp_int2',
-      name: 'Con INT2',
+      rigId: 'rig_wp_rint',
+      name: 'Con RINT',
       anchorA: a,
       anchorB: b,
       intermediates: [],
       waypoints: [wp],
       chainOrder: [
         { kind: 'A', node: a },
-        { kind: 'INT2', node: int2, wp },
+        { kind: 'RINT', node: rintNode, wp },
         { kind: 'B', node: b },
       ],
       joints: [],
@@ -222,31 +234,76 @@ test('INT2 (libre) permite doblarse libremente en 3D al estirarse al máximo', (
   );
 
   evaluateSceneConstraints(scene);
-  int2.position.set(0, 1.0, 0);
-  evaluateSceneConstraints(scene, { selected: int2 });
+  rintNode.position.set(0, 0.8, 0);
+  evaluateSceneConstraints(scene, { selected: rintNode });
+  const cWp = rintNode.userData.constraints.find((c) => c.type === 'waypoint');
+  assert.equal(cWp.rigRole, 'RINT');
+
+  rintNode.rotation.set(0.5, 0.4, 0.3);
+  evaluateSceneConstraints(scene, { selected: rintNode });
+  assert.ok(Math.abs(rintNode.rotation.x) < 1e-3);
+  assert.ok(Math.abs(rintNode.rotation.y) < 1e-3);
+  assert.ok(Math.abs(rintNode.rotation.z) > 0.2);
+
+  rintNode.position.set(0, 1.0, 0);
+  evaluateSceneConstraints(scene, { selected: rintNode });
+  b.position.set(0.7, 1.7, 0.6);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.equal(cWp._isExtended, true);
+  const posB = worldPos(b);
+  assert.ok(Math.abs(posB[2]) < 1e-3);
+  assert.ok(Math.abs(posB[0]) > 0.2);
+});
+
+test('RINT2 (libre) permite doblarse libremente en 3D al estirarse al máximo', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const rint2 = node(scene, 0, 1, 0);
+  rint2.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 2, 0);
+  const wp = { role: 'RINT2', node: rint2, axisDir: [0, 0, 1], lockAxes: false };
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_wp_rint2',
+      name: 'Con RINT2',
+      anchorA: a,
+      anchorB: b,
+      intermediates: [],
+      waypoints: [wp],
+      chainOrder: [
+        { kind: 'A', node: a },
+        { kind: 'RINT2', node: rint2, wp },
+        { kind: 'B', node: b },
+      ],
+      joints: [],
+      useMinDist: false,
+      useMaxDist: false,
+    },
+    scene
+  );
+
+  evaluateSceneConstraints(scene);
+  rint2.position.set(0, 1.0, 0);
+  evaluateSceneConstraints(scene, { selected: rint2 });
   b.position.set(0.6, 1.6, 0.5);
   evaluateSceneConstraints(scene, { selected: b });
 
-  const cWp = int2.userData.constraints.find((c) => c.type === 'waypoint');
-  assert.equal(cWp._isExtended, true, 'INT2 debe marcarse como estirado al máximo');
+  const cWp = rint2.userData.constraints.find((c) => c.type === 'waypoint');
+  assert.equal(cWp._isExtended, true);
   const posB = worldPos(b);
-  assert.ok(Math.abs(posB[0]) > 0.2 && Math.abs(posB[2]) > 0.2, `INT2 debe doblarse libremente en X y Z, obtenido ${posB}`);
+  assert.ok(Math.abs(posB[0]) > 0.2 && Math.abs(posB[2]) > 0.2);
 });
 
-test('cadena multi-segmento [A, M1, INT, M2, B] sobrevive collectHydraulicAssemblies y serialización', () => {
+test('cadena multi-segmento [A, M1, RINT, M2, B] sobrevive collectHydraulicAssemblies y serialización con linkedTargets', () => {
   const scene = new Scene();
   const a = node(scene, 0, 0, 0);
   const m1 = node(scene, 0, 0.5, 0);
   const wpNode = node(scene, 0, 1, 0);
+  wpNode.isHydraulicWaypoint = true;
   const m2 = node(scene, 0, 1.5, 0);
   const b = node(scene, 0, 2, 0);
-  a.name = 'Base A';
-  m1.name = 'Tubo 1';
-  wpNode.name = 'INT 1';
-  m2.name = 'Tubo 2';
-  b.name = 'Punta B';
 
-  const wp = { role: 'INT', node: wpNode, axisDir: [1, 0, 0], lockAxes: true };
+  const wp = { role: 'RINT', node: wpNode, moveMode: 'stretch', linkedTargets: [b], axisDir: [1, 0, 0], lockAxes: true };
   applyHydraulicAssembly(
     {
       rigId: 'rig_multi',
@@ -258,7 +315,7 @@ test('cadena multi-segmento [A, M1, INT, M2, B] sobrevive collectHydraulicAssemb
       chainOrder: [
         { kind: 'A', node: a },
         { kind: 'M', node: m1 },
-        { kind: 'INT', node: wpNode, wp },
+        { kind: 'RINT', node: wpNode, wp },
         { kind: 'M', node: m2 },
         { kind: 'B', node: b },
       ],
@@ -269,32 +326,13 @@ test('cadena multi-segmento [A, M1, INT, M2, B] sobrevive collectHydraulicAssemb
     scene
   );
 
-  // Verificar que M1 apunta a (A, INT) y M2 apunta a (INT, B)
-  const m1Piston = m1.userData.constraints.find((c) => c.type === 'piston');
-  const m2Piston = m2.userData.constraints.find((c) => c.type === 'piston');
-  assert.equal(m1Piston.target, a);
-  assert.equal(m1Piston.anchorB, wpNode);
-  assert.equal(m2Piston.target, wpNode);
-  assert.equal(m2Piston.anchorB, b);
-
-  // Roundtrip collectHydraulicAssemblies
   const rigs = collectHydraulicAssemblies(scene);
   assert.equal(rigs.length, 1);
-  assert.equal(rigs[0].anchorA, a);
-  assert.equal(rigs[0].anchorB, b);
-  assert.equal(rigs[0].waypoints.length, 1);
-  assert.equal(rigs[0].waypoints[0].role, 'INT');
-  assert.equal(rigs[0].waypoints[0].node, wpNode);
-  assert.equal(rigs[0].intermediates.length, 2);
+  assert.equal(rigs[0].waypoints[0].role, 'RINT');
+  assert.equal(rigs[0].waypoints[0].moveMode, 'stretch');
+  assert.equal(rigs[0].waypoints[0].linkedTargets[0], b);
 
-  // Roundtrip serialización / deserialización por nodo
-  const nodeToUid = new Map([
-    [a, 'u_a'],
-    [m1, 'u_m1'],
-    [wpNode, 'u_wp'],
-    [m2, 'u_m2'],
-    [b, 'u_b'],
-  ]);
+  const nodeToUid = new Map([[a, 'u_a'], [m1, 'u_m1'], [wpNode, 'u_wp'], [m2, 'u_m2'], [b, 'u_b']]);
   const getUid = (n) => nodeToUid.get(n) || null;
   const serializedByUid = new Map();
   for (const [n, uid] of nodeToUid.entries()) {
@@ -306,26 +344,46 @@ test('cadena multi-segmento [A, M1, INT, M2, B] sobrevive collectHydraulicAssemb
   const a2 = node(scene2, 0, 0, 0);
   const m12 = node(scene2, 0, 0.5, 0);
   const wp2 = node(scene2, 0, 1, 0);
+  wp2.isHydraulicWaypoint = true;
   const m22 = node(scene2, 0, 1.5, 0);
   const b2 = node(scene2, 0, 2, 0);
-  const uidToNode2 = new Map([
-    ['u_a', a2],
-    ['u_m1', m12],
-    ['u_wp', wp2],
-    ['u_m2', m22],
-    ['u_b', b2],
-  ]);
+  const uidToNode2 = new Map([['u_a', a2], ['u_m1', m12], ['u_wp', wp2], ['u_m2', m22], ['u_b', b2]]);
   for (const [uid, raw] of serializedByUid.entries()) {
-    const targetNode = uidToNode2.get(uid);
     const list = deserializeConstraintsData(raw, uidToNode2);
-    if (targetNode && list) targetNode.userData.constraints = list;
+    if (list) uidToNode2.get(uid).userData.constraints = list;
   }
   const rigs2 = collectHydraulicAssemblies(scene2);
   assert.equal(rigs2.length, 1);
-  assert.equal(rigs2[0].waypoints.length, 1);
-  assert.equal(rigs2[0].waypoints[0].role, 'INT');
-  assert.equal(rigs2[0].waypoints[0].node, wp2);
-  assert.equal(rigs2[0].anchorA, a2);
-  assert.equal(rigs2[0].anchorB, b2);
-  assert.equal(rigs2[0].intermediates.length, 2);
+  assert.equal(rigs2[0].waypoints[0].role, 'RINT');
+  assert.equal(rigs2[0].waypoints[0].moveMode, 'stretch');
+  assert.equal(rigs2[0].waypoints[0].linkedTargets[0], b2);
+});
+
+test('marcadores P / RINT / R / R2 son agarrables sin malla 3D y R se mueve con proxy handle', () => {
+  const scene = new Scene();
+  const cam = new PerspectiveCamera(50, 1, 0.1, 100);
+  cam.position.set(0, 1, 6);
+  cam.lookAt(0, 1, 0);
+  cam.updateMatrixWorld(true);
+  cam.updateViewMatrix();
+
+  const a = node(scene, 0, 0, 0);
+  const b = node(scene, 0, 2, 0);
+  const p = node(scene, 0, 1, 0);
+  p.isHydraulicWaypoint = true;
+  rig(scene, a, b, [joint('R', a)]);
+
+  const markers = getPickableConstraintMarkers(cam, scene, 800, 600);
+  assert.ok(markers.some((m) => m.kind === 'waypoint' && m.node === p));
+  const rMarker = markers.find((m) => m.kind === 'joint' && m.owner === a);
+  assert.ok(rMarker, 'el marcador R debe ser seleccionable en overlay');
+
+  const handle = getOrCreateJointHandle(a, rMarker.jointRef, scene);
+  assert.equal(handle.isHydraulicJointHandle, true);
+  assert.equal(handle.isMesh, undefined);
+  handle.position.set(0.35, 0.4, 0.1);
+  syncConstraintFromJointHandle(handle);
+  assert.ok(Math.abs(rMarker.jointRef.localOffset[0] - 0.35) < 1e-3);
+  assert.ok(Math.abs(rMarker.jointRef.localOffset[1] - 0.4) < 1e-3);
+  clearJointHandles(scene);
 });

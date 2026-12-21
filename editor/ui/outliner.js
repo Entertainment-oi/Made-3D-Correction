@@ -166,6 +166,15 @@ function getOutlinerIconMeta(obj, isOpenFolder = false) {
   if (obj.isCamera) {
     return { cls: 'is-camera', svg: OUTLINER_ICONS.camera, label: 'Cámara' };
   }
+  if (obj.isHydraulicWaypoint) {
+    const role = obj.userData?.waypointRole || 'P';
+    const label = role === 'RINT2' || role === 'INT2' ? 'RINT2 (libre)' : role === 'RINT' || role === 'INT' ? 'RINT (1 eje)' : 'Punto hidráulico';
+    return {
+      cls: 'is-waypoint',
+      svg: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 9-8 9-8-9z"/></svg>`,
+      label,
+    };
+  }
   if (obj.geometry?.isTextGeometry || obj.isText) {
     return { cls: 'is-text', svg: OUTLINER_ICONS.text, label: 'Texto 3D' };
   }
@@ -211,6 +220,7 @@ function isInternalHelper(node) {
     node.isCameraHelper ||
     node.isLightOverlay ||
     node.isCameraOverlay ||
+    node.isHydraulicJointHandle ||
     node.isParticleMesh
   ) {
     return true;

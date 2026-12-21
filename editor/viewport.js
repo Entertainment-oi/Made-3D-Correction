@@ -17,6 +17,7 @@ import {
 import { GridHelper } from '../src/modules/helpers.js';
 import { GizmoMade3d, GizmoClassic } from '../src/modules/gizmo.js';
 import { MeshEditor } from '../src/modules/modeling.js';
+import { syncConstraintFromJointHandle } from '../src/modules/rigging.js';
 import { syncSnapCircleUI, syncProportionalFromEngine, getSnapSettingsSnapshot } from './ui/snapPopover.js';
 import {
   dom,
@@ -555,10 +556,17 @@ export function buildGizmo(style) {
       setStatus(`Cámara seleccionada: ${hit.object.name || 'Cámara'}`);
     } else if (hit.type === 'particle' && hit.object) {
       setStatus(`Emisor seleccionado: ${hit.object.name || 'Partículas'}`);
+    } else if (hit.type === 'waypoint' && hit.object) {
+      setStatus(`${hit.role || 'Punto'} seleccionado: ${hit.object.name || 'Punto hidráulico'} — muévelo con el gizmo.`);
+    } else if (hit.type === 'joint' && hit.object) {
+      setStatus(`${hit.role || 'R'} seleccionado en "${hit.jointOwner?.name || 'objeto'}" — arrastra el gizmo para acomodarlo.`);
     }
   });
 
   gizmo.addEventListener('objectChange', () => {
+    if (sceneStore.selected?.isHydraulicJointHandle) {
+      syncConstraintFromJointHandle(sceneStore.selected);
+    }
     syncGizmoXyzPanel();
     markViewportDirty(3);
   });

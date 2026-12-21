@@ -105,6 +105,8 @@ function isSnapIgnoredNode(o) {
     o.isCameraHelper ||
     o.isLightOverlay ||
     o.isCameraOverlay ||
+    o.isHydraulicWaypoint ||
+    o.isHydraulicJointHandle ||
     o.isParticleMesh ||
     o.isParticleEmitter ||
     o.isFloor ||
@@ -134,6 +136,8 @@ export function computeObjectLowestWorldY(o) {
       node.isCameraHelper ||
       node.isLightOverlay ||
       node.isCameraOverlay ||
+      node.isHydraulicWaypoint ||
+      node.isHydraulicJointHandle ||
       node.isParticleMesh
     ) {
       return;

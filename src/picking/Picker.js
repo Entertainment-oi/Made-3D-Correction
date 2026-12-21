@@ -2,6 +2,7 @@ import { Raycaster } from '../core/Raycaster.js';
 import { Vec3 } from '../math/Vec3.js';
 import { pointSegment2D } from '../core/raycast.js';
 import { clientToLocalPointFromRect } from '../core/viewportCoords.js';
+import { getPickableConstraintMarkers, getOrCreateJointHandle } from '../objects/rigging/constraintsOverlay.js';
 
 const _v1 = new Vec3(), _v2 = new Vec3(), _v3 = new Vec3();
 const _p1 = new Vec3(), _p2 = new Vec3();
@@ -79,6 +80,7 @@ export class Picker {
     const lightHit = this._pickLight(ndcX, ndcY, camera, roots);
     const cameraHit = this._pickCamera(ndcX, ndcY, camera, roots);
     const particleHit = this._pickParticle(ndcX, ndcY, camera, roots);
+    const rigMarkerHit = this._pickHydraulicMarker(ndcX, ndcY, camera, roots);
 
     let hit = null;
     if (boneHit && meshHit) {
@@ -96,11 +98,15 @@ export class Picker {
     if (particleHit && (!hit || particleHit.depth < (hit.distance ?? hit.depth ?? Infinity) + 0.05)) {
       hit = particleHit;
     }
+    // Los puntos P / RINT / RINT2 / R / R2 se agarran por encima de mallas igual que luces/cámaras
+    if (rigMarkerHit) {
+      hit = rigMarkerHit;
+    }
 
     if (!hit) { this._lastBonePick = null; return null; }
     if (hit.type !== 'bone') this._lastBonePick = null;
 
-    const pickedObject = (hit.type !== 'bone' && hit.type !== 'light' && hit.type !== 'camera' && hit.type !== 'particle')
+    const pickedObject = (hit.type !== 'bone' && hit.type !== 'light' && hit.type !== 'camera' && hit.type !== 'particle' && hit.type !== 'waypoint' && hit.type !== 'joint')
       ? (hit.object.getPickTarget ? hit.object.getPickTarget() : (hit.object.userData?.pickTarget || hit.object))
       : hit.object;
 
@@ -131,6 +137,23 @@ export class Picker {
       type: 'particle',
       object: hit.object,
       particleEmitter: hit.object,
+      distance: hit.depth,
+      point: hit.point,
+      screenDistance: hit.px,
+    } : hit.type === 'waypoint' ? {
+      type: 'waypoint',
+      object: hit.object,
+      waypoint: hit.object,
+      role: hit.role,
+      distance: hit.depth,
+      point: hit.point,
+      screenDistance: hit.px,
+    } : hit.type === 'joint' ? {
+      type: 'joint',
+      object: hit.object,
+      jointOwner: hit.jointOwner,
+      jointRef: hit.jointRef,
+      role: hit.role,
       distance: hit.depth,
       point: hit.point,
       screenDistance: hit.px,
@@ -323,6 +346,43 @@ export class Picker {
       for (const c of o.children) walk(c);
     };
     for (const r of roots) walk(r);
+    return best;
+  }
+
+  _pickHydraulicMarker(ndcX, ndcY, camera, roots) {
+    const W = this.width, H = this.height;
+    const px = (ndcX * 0.5 + 0.5) * W, py = (1 - (ndcY * 0.5 + 0.5)) * H;
+    const tol = this.rigMarkerTolerance || 22;
+    const rootScene = roots[0];
+    if (!rootScene) return null;
+    let best = null;
+    for (const r of roots) {
+      const markers = getPickableConstraintMarkers(camera, r, W, H);
+      for (const m of markers) {
+        const d = Math.hypot(px - m.screenX, py - m.screenY);
+        if (d > tol) continue;
+        const depth = this.raycaster.distanceToPoint(m.worldPos);
+        if (!best || d < best.px - 2 || (Math.abs(d - best.px) <= 2 && depth < best.depth)) {
+          if (m.kind === 'waypoint' && m.node) {
+            best = { type: 'waypoint', object: m.node, role: m.role, depth, px: d, point: m.worldPos.clone() };
+          } else if (m.kind === 'joint' && m.owner && m.jointRef) {
+            const handle = getOrCreateJointHandle(m.owner, m.jointRef, rootScene, { isDraft: Boolean(m.isDraft) });
+            if (handle) {
+              best = {
+                type: 'joint',
+                object: handle,
+                jointOwner: m.owner,
+                jointRef: m.jointRef,
+                role: m.role,
+                depth,
+                px: d,
+                point: m.worldPos.clone(),
+              };
+            }
+          }
+        }
+      }
+    }
     return best;
   }
 

@@ -139,6 +139,7 @@ export function serializeStudioScene({
       outline: node.outline !== false,
       isFolder: Boolean(node.isFolder),
       isGroup: Boolean(node.isGroup),
+      ...(node.isHydraulicWaypoint ? { isHydraulicWaypoint: true } : {}),
       selectChildrenAsGroup: node.selectChildrenAsGroup !== false,
       isSpinning: Boolean(sceneStore.spinObjects?.has(node)),
       position: [node.position.x, node.position.y, node.position.z],
@@ -706,6 +707,7 @@ export async function restoreProjectSceneData(sceneData, {
     obj.outline = nd.outline !== false;
     obj.isFolder = Boolean(nd.isFolder);
     obj.isGroup = Boolean(nd.isGroup);
+    if (nd.isHydraulicWaypoint) obj.isHydraulicWaypoint = true;
     obj.selectChildrenAsGroup = nd.selectChildrenAsGroup !== false;
     const numOr = (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
     if (Array.isArray(nd.position) && nd.position.length === 3) {

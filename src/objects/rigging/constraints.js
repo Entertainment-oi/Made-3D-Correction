@@ -8,7 +8,7 @@ export const CONSTRAINT_TYPES = Object.freeze({
   limitDist: { id: 'limitDist', label: 'Límite de distancia', badge: 'Límite' },
   hinge: { id: 'hinge', label: 'Bisagra (R · 1 eje)', badge: 'R' },
   ball: { id: 'ball', label: 'Rótula (R2 · Libre)', badge: 'R2' },
-  waypoint: { id: 'waypoint', label: 'Punto / Articulación intermedia', badge: 'INT' },
+  waypoint: { id: 'waypoint', label: 'Punto / Articulación intermedia', badge: 'RINT' },
   crank: { id: 'crank', label: 'Motor (biela-manivela)', badge: 'Motor' },
 });
 
@@ -54,6 +54,13 @@ const _wpLastPosMap = new WeakMap();
 const _wpPrevDistMap = new WeakMap();
 const _wpNextDistMap = new WeakMap();
 const _wpExtendedMap = new WeakMap();
+const _wpPrevNodeLastPosMap = new WeakMap();
+
+export function normalizeWaypointRole(role) {
+  if (role === 'RINT2' || role === 'INT2') return 'RINT2';
+  if (role === 'RINT' || role === 'INT') return 'RINT';
+  return 'P';
+}
 
 let _constraintSeq = 1;
 
@@ -294,6 +301,8 @@ export function createConstraintRecord(type = 'aim', opts = {}) {
     axisDir: normalizeArr3(opts.axisDir, [0, 0, 1]),
     snapMode: typeof opts.snapMode === 'string' ? opts.snapMode : 'center',
     markerRadius: Number.isFinite(Number(opts.markerRadius)) ? clamp(Number(opts.markerRadius), 0.06, 1.5) : 0.22,
+    moveMode: opts.moveMode === 'stretch' ? 'stretch' : 'freeze',
+    linkedTargets: Array.isArray(opts.linkedTargets) ? opts.linkedTargets.filter(Boolean) : [],
     isPreview: Boolean(opts.isPreview),
     crankRadius: Number(opts.crankRadius) || 0,
     rodLength: Number(opts.rodLength) || 0,
@@ -1017,7 +1026,7 @@ function enforceParentAnchorRotationRule(anchor, otherAnchor, scene, restMap) {
 
 function enforceWaypointAxisLock(node, c) {
   if (!node || !c || c.enabled === false || c.type !== 'waypoint') return false;
-  if (c.rigRole !== 'INT' || c.lockAxes === false) return false;
+  if (normalizeWaypointRole(c.rigRole) !== 'RINT' || c.lockAxes === false) return false;
   const prevParent = _restQuatParentMap.get(c);
   if (prevParent !== undefined && prevParent !== node.parent && node.quaternion) {
     c.restQuat = [node.quaternion.x, node.quaternion.y, node.quaternion.z, node.quaternion.w];
@@ -1088,17 +1097,35 @@ function shiftChainDownstream(startNode, delta, scene, visited = new Set()) {
   return true;
 }
 
+function shiftLinkedTargets(targets, delta, wpNode, movedSet) {
+  if (!Array.isArray(targets) || !targets.length || delta.lengthSq() < 1e-10) return false;
+  let moved = false;
+  for (const t of targets) {
+    if (!t || t === wpNode || movedSet.has(t)) continue;
+    // Si ya es hijo de wpNode, se mueve automáticamente con su padre: evitar doble movimiento.
+    if (isSameOrDescendant(t, wpNode)) {
+      movedSet.add(t);
+      continue;
+    }
+    const curW = getWorldPos(t, new Vec3());
+    curW.add(delta);
+    setNodeWorldPos(t, curW);
+    movedSet.add(t);
+    moved = true;
+  }
+  return moved;
+}
+
 /**
- * Resuelve un punto intermedio separador (`P`) o articulación intermedia doblable (`INT` 1 eje / `INT2` libre):
- * - Si el usuario mueve directamente el punto (`P`/`INT`/`INT2`):
- *   - Permite separarlo libremente y actualiza el límite máximo del segmento conectado hasta esa nueva distancia.
- *   - Arrastra el resto de la cadena aguas abajo en la misma dirección (como estirar/encoger un pistón).
- * - Si el usuario mueve el extremo opuesto (`B` / siguiente nodo):
- *   - Mientras NO alcance el estiramiento máximo del segmento anterior, mantiene la línea recta (`P`, `INT`, `INT2`).
- *   - Al estirarse al máximo:
- *     - `P` mantiene su tope recto hasta la distancia al punto separador.
- *     - `INT` desbloquea el doblez estrictamente en el plano de su eje `axisDir` (1 eje).
- *     - `INT2` desbloquea el doblez libre en cualquier dirección 3D.
+ * Resuelve un punto intermedio separador (`P`) o articulación intermedia doblable (`RINT` 1 eje / `RINT2` libre):
+ * - Si el usuario mueve directamente el punto (`P`/`RINT`/`RINT2`):
+ *   - Permite moverlo libremente y actualiza el límite máximo dinámico del segmento hasta esa nueva distancia.
+ *   - Mueve SIEMPRE los objetos explícitamente vinculados en `c.linkedTargets` (una sola vez, sin auto-vincular nada más).
+ *   - Solo si `c.moveMode === 'stretch'`, arrastra además el resto de la cadena aguas abajo.
+ *   - Si `c.moveMode === 'freeze'` (por defecto), deja congelados/libres los objetos no vinculados para que puedas moverlos y contraerlos aparte.
+ * - Si el usuario mueve `A` o `B`:
+ *   - Respeta el límite actualizado y mantiene línea recta mientras no esté estirado al máximo.
+ *   - Al estirarse al máximo: `P` conserva tope recto, `RINT` se dobla en su eje `axisDir` (1 eje) y `RINT2` se dobla libremente en 3D.
  */
 function solveWaypointConstraint(wpNode, c, scene, options = {}) {
   if (!wpNode || !c || c.enabled === false || c.type !== 'waypoint') return false;
@@ -1108,7 +1135,12 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
     return false;
   }
 
-  const role = c.rigRole === 'INT' || c.rigRole === 'INT2' ? c.rigRole : 'P';
+  const role = normalizeWaypointRole(c.rigRole);
+  const moveMode = c.moveMode === 'stretch' ? 'stretch' : 'freeze';
+  const linkedTargets = Array.isArray(c.linkedTargets)
+    ? c.linkedTargets.filter((n) => n && n !== wpNode && isNodeAliveInScene(n, scene))
+    : [];
+
   const wpPos = getWorldPos(wpNode, new Vec3());
   const prevPos = getWorldPos(prevNode, new Vec3());
   const nextPos = getWorldPos(nextNode, new Vec3());
@@ -1119,7 +1151,9 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
   const curNextDist = curNextVec.length();
 
   const lastWpPos = _wpLastPosMap.get(c);
-  const prevMoved = lastWpPos ? new Vec3().subVectors(wpPos, lastWpPos) : new Vec3();
+  const wpMoved = lastWpPos ? new Vec3().subVectors(wpPos, lastWpPos) : new Vec3();
+  const lastPrevPos = _wpPrevNodeLastPosMap.get(c);
+  const prevNodeMoved = lastPrevPos ? new Vec3().subVectors(prevPos, lastPrevPos) : new Vec3();
 
   // Inicializar referencias en la primera evaluación
   if (!_wpPrevDistMap.has(c)) {
@@ -1145,24 +1179,40 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
   const nextSel = isNodeOrAncestorSelected(nextNode, options);
   const prevSel = isNodeOrAncestorSelected(prevNode, options);
 
-  // Caso 1: El usuario está moviendo el propio punto intermedio (P / INT / INT2)
+  // Caso 1: El usuario está moviendo el propio punto intermedio (P / RINT / RINT2)
   if (wpSel && !nextSel && !prevSel) {
     let changed = false;
-    // Si lo separó/acercó manualmente, actualizar el límite máximo dinámico del segmento hasta el nuevo punto
+    // Al separarlo manualmente, el nuevo límite máximo se expande hasta la nueva distancia
     if (curPrevDist > 1e-4) {
-      const prevMax = Number(c.maxDist) || curPrevDist;
+      const prevMax = Number.isFinite(Number(c.maxDist)) && c.useMaxDist ? Number(c.maxDist) : 0;
       if (curPrevDist > prevMax) {
         c.maxDist = Number(curPrevDist.toFixed(4));
         c.useMaxDist = true;
       }
-      _wpPrevDistMap.set(c, curPrevDist);
+      _wpPrevDistMap.set(c, Math.max(_wpPrevDistMap.get(c) || 0, curPrevDist));
     }
-    // Arrastrar el resto de la cadena (ej. punto B o siguientes waypoints) en la misma dirección
-    if (prevMoved.lengthSq() > 1e-7) {
-      shiftChainDownstream(nextNode, prevMoved, scene, new Set([wpNode]));
-      changed = true;
+
+    if (wpMoved.lengthSq() > 1e-7) {
+      const movedSet = new Set([wpNode]);
+      // 1) Mover SOLO los objetos que el usuario vinculó explícitamente a este punto (sin auto-vincular otros)
+      if (shiftLinkedTargets(linkedTargets, wpMoved, wpNode, movedSet)) {
+        changed = true;
+      }
+      // 2) Solo si el usuario activó "Estirar resto", arrastrar el resto de la cadena aguas abajo
+      if (moveMode === 'stretch' && !movedSet.has(nextNode) && !isSameOrDescendant(nextNode, wpNode)) {
+        shiftChainDownstream(nextNode, wpMoved, scene, movedSet);
+        changed = true;
+      }
+      // Si está en 'freeze', los nodos no vinculados (incluidos intermedios abajo) se quedan libres donde están
+      const updatedNextPos = getWorldPos(nextNode, new Vec3());
+      const updatedNextDist = updatedNextPos.distanceTo(wpPos);
+      if (moveMode === 'freeze' && updatedNextDist > (_wpNextDistMap.get(c) || 0)) {
+        _wpNextDistMap.set(c, updatedNextDist);
+      }
     }
+
     _wpLastPosMap.set(c, getWorldPos(wpNode, new Vec3()));
+    _wpPrevNodeLastPosMap.set(c, getWorldPos(prevNode, new Vec3()));
     const maxSeg = Number.isFinite(Number(c.maxDist)) && c.useMaxDist ? Number(c.maxDist) : Math.max(curPrevDist, 0.08);
     const isExt = curPrevDist >= maxSeg - 0.025;
     _wpExtendedMap.set(c, isExt);
@@ -1170,7 +1220,42 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
     return changed;
   }
 
-  // Caso 2: El usuario mueve el extremo siguiente (ej. B) u otro anclaje -> resolver tope y doblez en INT / INT2
+  // Caso 2: El usuario mueve el extremo anterior (A) -> en modo 'stretch' arrastra el punto y sus vinculados;
+  // en modo 'freeze' respeta el tope si A se aleja más allá del máximo.
+  if (prevSel && !wpSel && !nextSel) {
+    let changed = false;
+    const minSeg = c.useMinDist ? Math.max(0.05, Number(c.minDist) || 0.05) : 0.08;
+    const maxSeg = c.useMaxDist ? Math.max(minSeg, Number(c.maxDist) || 9999) : Infinity;
+
+    if (moveMode === 'stretch' && prevNodeMoved.lengthSq() > 1e-7) {
+      const movedSet = new Set([prevNode]);
+      if (!isSameOrDescendant(wpNode, prevNode)) {
+        const nw = wpPos.clone().add(prevNodeMoved);
+        setNodeWorldPos(wpNode, nw);
+        movedSet.add(wpNode);
+        shiftLinkedTargets(linkedTargets, prevNodeMoved, wpNode, movedSet);
+        shiftChainDownstream(nextNode, prevNodeMoved, scene, movedSet);
+        changed = true;
+      }
+    } else if (curPrevDist > maxSeg + 1e-4 && Number.isFinite(maxSeg)) {
+      const dirToPrev = curPrevDist > 1e-5 ? curPrevVec.clone().multiplyScalar(-1 / curPrevDist) : new Vec3(0, -1, 0);
+      const clampedPrevW = wpPos.clone().addScaledVector(dirToPrev, maxSeg);
+      if (clampedPrevW.distanceToSquared(prevPos) > 1e-7) {
+        setNodeWorldPos(prevNode, clampedPrevW);
+        changed = true;
+      }
+    }
+
+    _wpLastPosMap.set(c, getWorldPos(wpNode, new Vec3()));
+    _wpPrevNodeLastPosMap.set(c, getWorldPos(prevNode, new Vec3()));
+    const freshPrevDist = getWorldPos(wpNode, new Vec3()).distanceTo(getWorldPos(prevNode, new Vec3()));
+    const isExt = Number.isFinite(maxSeg) ? freshPrevDist >= maxSeg - 0.025 : false;
+    _wpExtendedMap.set(c, isExt);
+    c._isExtended = isExt;
+    return changed;
+  }
+
+  // Caso 3: El usuario mueve el extremo siguiente (ej. B) -> resolver tope y doblez en RINT / RINT2
   const minSeg = c.useMinDist ? Math.max(0.05, Number(c.minDist) || 0.05) : 0.08;
   const maxSeg = c.useMaxDist ? Math.max(minSeg, Number(c.maxDist) || 9999) : Infinity;
   const prevRestMax = _wpPrevDistMap.get(c) || curPrevDist;
@@ -1187,9 +1272,10 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
   let changed = false;
 
   if (nextSel && !wpSel) {
-    // Limitar la longitud del segmento posterior [wpNode -> nextNode] cuando B intenta separarse más allá del tope
+    // El máximo para B respeta el nuevo límite ampliado del punto separador
     const safeMinNext = Math.min(minSeg, nextRestMax * 0.5);
-    const safeMaxNext = c.useMaxDist ? Math.max(nextRestMax, safeMinNext + 0.05) : Infinity;
+    const expandedMax = Number.isFinite(maxSeg) ? Math.max(nextRestMax, maxSeg) : Infinity;
+    const safeMaxNext = c.useMaxDist ? Math.max(expandedMax, safeMinNext + 0.05) : Infinity;
 
     if (role === 'P') {
       // Punto separador P: mantiene el límite recto sobre la dirección A -> P -> B (no se dobla)
@@ -1203,13 +1289,12 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
         setNodeWorldPos(nextNode, targetNextW);
         changed = true;
       }
-    } else if (role === 'INT') {
-      // INT (1 eje): solo se dobla cuando está estirado al máximo; mientras tanto se desliza recto!
+    } else if (role === 'RINT') {
+      // RINT (1 eje): solo se dobla cuando está estirado al máximo; mientras tanto se desliza recto!
       const axisLocal = normalizeArr3(c.axisDir, [0, 0, 1]);
       const hingeAxisW = transformWorldDir(wpNode, new Vec3(...axisLocal), new Vec3());
 
       if (!isExtended) {
-        // Aún no estirado al máximo => desliza recto sobre la línea prev -> wp
         const lineDirW = curPrevDist > 1e-5
           ? curPrevVec.clone().multiplyScalar(1 / curPrevDist)
           : transformWorldDir(prevNode, new Vec3(...(c._restDirLocalOnA || [0, 1, 0])), new Vec3());
@@ -1221,7 +1306,6 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
           changed = true;
         }
       } else {
-        // Estirado al máximo => desbloquea doblez estrictamente en el plano perpendicular a hingeAxisW
         const planarVec = new Vec3().copy(curNextVec).addScaledVector(hingeAxisW, -curNextVec.dot(hingeAxisW));
         const pLen = planarVec.length();
         const targetLen = clamp(pLen > 1e-5 ? pLen : nextRestMax, safeMinNext, safeMaxNext);
@@ -1236,10 +1320,9 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
           changed = true;
         }
       }
-      // Re-aplicar bloqueo de rotación en el eje de INT
       if (enforceWaypointAxisLock(wpNode, c)) changed = true;
-    } else if (role === 'INT2') {
-      // INT2 (libre): solo se dobla en cualquier dirección cuando está estirado al máximo; mientras tanto se desliza recto!
+    } else if (role === 'RINT2') {
+      // RINT2 (libre): solo se dobla en cualquier dirección cuando está estirado al máximo; mientras tanto se desliza recto!
       if (!isExtended) {
         const lineDirW = curPrevDist > 1e-5
           ? curPrevVec.clone().multiplyScalar(1 / curPrevDist)
@@ -1252,7 +1335,6 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
           changed = true;
         }
       } else {
-        // Estirado al máximo => puede doblarse libremente en cualquier dirección 3D (esfera de radio [min, max])
         const targetLen = clamp(curNextDist, safeMinNext, safeMaxNext);
         if (Math.abs(targetLen - curNextDist) > 1e-4 && curNextDist > 1e-5) {
           const unitDir = curNextVec.clone().multiplyScalar(1 / curNextDist);
@@ -1262,11 +1344,12 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
         }
       }
     }
-  } else if (role === 'INT') {
+  } else if (role === 'RINT') {
     if (enforceWaypointAxisLock(wpNode, c)) changed = true;
   }
 
   _wpLastPosMap.set(c, getWorldPos(wpNode, new Vec3()));
+  _wpPrevNodeLastPosMap.set(c, getWorldPos(prevNode, new Vec3()));
   return changed;
 }
 
@@ -1595,10 +1678,13 @@ function solveSceneConstraints(scene, options = {}) {
       for (const c of list) {
         if (!c || c.enabled === false) continue;
         if (c.rigId && (c.type === 'piston' || c.type === 'limitDist')) {
+          // Las etapas internas de una cadena multi-segmento con waypoints (P / RINT / RINT2)
+          // NO deben bloquear la rotación ni pelear con A, P o B.
+          if (c.rigRole === 'segment_intermediate') continue;
           const endA = c.target;
           const endB = c.type === 'piston' ? c.anchorB : node;
           const syncAnchorRest = (end) => {
-            if (!end || !end.quaternion) return;
+            if (!end || !end.quaternion || end.isHydraulicWaypoint) return;
             end.userData = end.userData || {};
             const prevParent = _anchorRestParentMap.get(end);
             if (!end.userData._hydAnchorRest || (prevParent !== undefined && prevParent !== end.parent)) {
@@ -1611,7 +1697,7 @@ function solveSceneConstraints(scene, options = {}) {
           };
           syncAnchorRest(endA);
           syncAnchorRest(endB);
-          if (endA && endB && endA !== endB) {
+          if (endA && endB && endA !== endB && !endA.isHydraulicWaypoint && !endB.isHydraulicWaypoint) {
             anchorPairs.push([endA, endB]);
           }
         }
@@ -1758,7 +1844,7 @@ export function collectHydraulicAssemblies(scene) {
           anchorB: c.anchorB || null,
         });
       } else if (c.type === 'waypoint') {
-        const wpRole = c.rigRole === 'INT' || c.rigRole === 'INT2' ? c.rigRole : 'P';
+        const wpRole = normalizeWaypointRole(c.rigRole);
         rig.waypoints.push({
           id: c.id,
           role: wpRole,
@@ -1775,6 +1861,8 @@ export function collectHydraulicAssemblies(scene) {
           minDist: c.minDist,
           useMaxDist: Boolean(c.useMaxDist),
           maxDist: c.maxDist,
+          moveMode: c.moveMode === 'stretch' ? 'stretch' : 'freeze',
+          linkedTargets: Array.isArray(c.linkedTargets) ? c.linkedTargets.filter(Boolean) : [],
         });
         if (c.axis) rig.axis = c.axis;
       } else if (c.type === 'limitDist') {
@@ -1893,17 +1981,38 @@ export function applyHydraulicAssembly(
     : [];
 
   if (anchorA && anchorB && anchorA !== anchorB && rawWaypoints.length > 0) {
-    // Modo cadena multi-segmento: A -> W1 -> W2 -> ... -> B (con etapas M asignadas a cada segmento según orden)
-    const wpNodes = rawWaypoints.map((w) => w.node);
-    const wpSet = new Set(wpNodes);
+    // Ordenar waypoints según su posición real en chainOrder para que segAnchors coincida siempre con el usuario
+    const rawWpSet = new Set(rawWaypoints.map((w) => w.node));
+    const wpByNode = new Map(rawWaypoints.map((w) => [w.node, w]));
     const chainSeq = Array.isArray(draft.chainOrder) && draft.chainOrder.length > 0
       ? draft.chainOrder.filter((entry) => entry && entry.node)
       : [
           { kind: 'A', node: anchorA },
-          ...stages.filter((n) => !wpSet.has(n)).map((n) => ({ kind: 'M', node: n })),
-          ...rawWaypoints.map((w) => ({ kind: w.role || 'P', node: w.node, wp: w })),
+          ...stages.filter((n) => !rawWpSet.has(n)).map((n) => ({ kind: 'M', node: n })),
+          ...rawWaypoints.map((w) => ({ kind: normalizeWaypointRole(w.role), node: w.node, wp: w })),
           { kind: 'B', node: anchorB },
         ];
+
+    const orderedWaypoints = [];
+    for (const entry of chainSeq) {
+      if (wpByNode.has(entry.node) && !orderedWaypoints.includes(wpByNode.get(entry.node))) {
+        orderedWaypoints.push(wpByNode.get(entry.node));
+      }
+    }
+    for (const w of rawWaypoints) {
+      if (!orderedWaypoints.includes(w)) orderedWaypoints.push(w);
+    }
+
+    const wpNodes = orderedWaypoints.map((w) => w.node);
+    const wpSet = new Set(wpNodes);
+    const linkedToAnyWp = new Set();
+    for (const w of orderedWaypoints) {
+      if (Array.isArray(w.linkedTargets)) {
+        for (const t of w.linkedTargets) {
+          if (t && t !== anchorA && t !== anchorB && !wpSet.has(t)) linkedToAnyWp.add(t);
+        }
+      }
+    }
 
     const segAnchors = [anchorA, ...wpNodes, anchorB];
     const segStageLists = Array.from({ length: segAnchors.length - 1 }, () => []);
@@ -1920,7 +2029,10 @@ export function applyHydraulicAssembly(
         if (nextWpPos >= 0) curSeg = Math.min(segStageLists.length - 1, nextWpPos + 1);
       } else {
         stageOrderMap.set(entry.node, globalOrderIdx++);
-        segStageLists[curSeg].push(entry.node);
+        // Si un intermedio está vinculado explícitamente a un P/RINT/RINT2, NO le ponemos pistón que pelee con el punto!
+        if (!linkedToAnyWp.has(entry.node)) {
+          segStageLists[curSeg].push(entry.node);
+        }
       }
     }
 
@@ -1935,13 +2047,13 @@ export function applyHydraulicAssembly(
       totalChainLen += len;
     }
 
-    // Crear restricciones waypoint para cada P / INT / INT2
-    rawWaypoints.forEach((wp, wIdx) => {
+    // Crear restricciones waypoint para cada P / RINT / RINT2
+    orderedWaypoints.forEach((wp, wIdx) => {
       const prevN = segAnchors[wIdx];
       const nextN = segAnchors[wIdx + 2];
       const segL = segLengths[wIdx];
       const ratio = totalChainLen > 1e-4 ? segL / totalChainLen : 1 / segLengths.length;
-      const wpRole = wp.role === 'INT' || wp.role === 'INT2' ? wp.role : 'P';
+      const wpRole = normalizeWaypointRole(wp.role);
       const segMin = wp.useMinDist && Number.isFinite(Number(wp.minDist))
         ? Math.max(0.05, Number(wp.minDist))
         : (useMinDist ? Math.max(0.05, Math.min(segL * 0.96, minDist * ratio)) : 0.08);
@@ -1950,6 +2062,9 @@ export function applyHydraulicAssembly(
         : (useMaxDist ? Math.max(segL, maxDist * ratio) : Math.max(segL, segMin + 0.1));
 
       const restQuat = toQuatArray(wp.restQuat) || toQuatArray(wp.node.quaternion);
+      const linked = Array.isArray(wp.linkedTargets)
+        ? wp.linkedTargets.filter((n) => n && n !== wp.node)
+        : [];
       addNodeConstraint(wp.node, 'waypoint', {
         id: wp.id || undefined,
         name: `${rigName} · ${wpRole} ${wIdx + 1}`,
@@ -1966,16 +2081,18 @@ export function applyHydraulicAssembly(
         rigName,
         rigRole: wpRole,
         stageIndex: wpOrderMap.has(wp.node) ? wpOrderMap.get(wp.node) : wIdx,
-        lockAxes: wpRole === 'INT',
+        lockAxes: wpRole === 'RINT',
         localOffset: toVec3Array(wp.localOffset, [0, 0, 0]),
         axisDir: normalizeArr3(wp.axisDir, [0, 0, 1]),
         markerRadius: wp.markerRadius || 0.2,
+        moveMode: wp.moveMode === 'stretch' ? 'stretch' : 'freeze',
+        linkedTargets: linked,
         restQuat,
         isPreview,
       });
     });
 
-    // Asignar cada etapa intermedia M al segmento correspondiente (se estira y apunta en dirección de su segmento!)
+    // Asignar cada etapa intermedia M no vinculada a un punto al segmento correspondiente
     for (let s = 0; s < segStageLists.length; s++) {
       const sStages = segStageLists[s];
       if (!sStages.length) continue;
@@ -2176,6 +2293,11 @@ export function serializeConstraintsData(constraints, getUid) {
       rodLength: Number(c.rodLength) || 0,
       phase: Number(c.phase) || 0,
       markerRadius: Number.isFinite(Number(c.markerRadius)) ? Number(c.markerRadius) : 0.22,
+      moveMode: c.moveMode === 'stretch' ? 'stretch' : 'freeze',
+      linkedTargetUids:
+        Array.isArray(c.linkedTargets) && typeof getUid === 'function'
+          ? c.linkedTargets.map((n) => getUid(n)).filter(Boolean)
+          : [],
     });
   }
   return out.length ? out : null;
@@ -2221,6 +2343,10 @@ export function deserializeConstraintsData(raw, byUid) {
         crankRadius: item.crankRadius,
         rodLength: item.rodLength,
         phase: item.phase,
+        moveMode: item.moveMode === 'stretch' ? 'stretch' : 'freeze',
+        linkedTargets: Array.isArray(item.linkedTargetUids)
+          ? item.linkedTargetUids.map((u) => resolveNode(u)).filter(Boolean)
+          : [],
       })
     );
   return list.length ? list : null;

@@ -65,11 +65,18 @@ export {
   applyHydraulicAssembly,
   evaluateSceneConstraints,
   solveCranks,
+  normalizeWaypointRole,
   serializeConstraintsData,
   deserializeConstraintsData,
 } from '../objects/rigging/constraints.js';
 export {
   setConstraintPreviewDraft,
   getConstraintPreviewDraft,
+  setJointHandleChangeCallback,
+  getPickableConstraintMarkers,
+  getOrCreateJointHandle,
+  syncJointHandleFromConstraint,
+  syncConstraintFromJointHandle,
+  clearJointHandles,
   drawConstraintsOverlay,
 } from '../objects/rigging/constraintsOverlay.js';
