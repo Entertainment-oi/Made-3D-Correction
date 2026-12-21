@@ -522,8 +522,9 @@ test('la plantilla hidráulica actualizada incluye estaciones P, RINT y RINT2 fu
   assert.ok(roles.has('RINT'), 'falta estación RINT');
   assert.ok(roles.has('RINT2'), 'falta estación RINT2');
   for (const [rigId, list] of wpPistons.entries()) {
-    assert.equal(list.length, 4, `${rigId} debe tener 2 pares telescópicos (sin huecos)`);
-    assert.ok(list.some((c) => c.slide === 0 && !c.flip), `${rigId} debe tener cilindro en slide 0`);
+    assert.equal(list.length, 6, `${rigId} debe tener 6 etapas telescópicas continuas (3 por segmento)`);
+    assert.ok(list.some((c) => c.slide === 0 && !c.flip), `${rigId} debe tener base en slide 0`);
+    assert.ok(list.some((c) => c.slide === 0.5 && !c.flip), `${rigId} debe tener camisa intermedia en slide 0.5`);
     assert.ok(list.some((c) => c.slide === 1 && c.flip), `${rigId} debe tener vástago en slide 1 flip`);
   }
   assert.equal(data.clips.length, 1, 'debe conservar el motor animado');
@@ -589,5 +590,122 @@ test('RINT y RINT2 se doblan sin trabarse al máximo y no se devuelven al soltar
     assert.ok(Math.abs(afterRelease[0] - beforeRelease[0]) < 1e-3, `${role} se movió en X al soltar`);
     assert.ok(Math.abs(afterRelease[1] - beforeRelease[1]) < 1e-3, `${role} se movió en Y al soltar`);
     assert.ok(Math.abs(afterRelease[2] - beforeRelease[2]) < 1e-3, `${role} se movió en Z al soltar`);
+  }
+});
+
+test('pistón telescópico con RINT/RINT2 se encoge todo (incluido el punto) y solo rota al salir al máximo', () => {
+  for (const role of ['RINT', 'RINT2']) {
+    const scene = new Scene();
+    const a = node(scene, 0, 0.22, 0);
+    const wpNode = node(scene, 0, 1.32, 0);
+    wpNode.isHydraulicWaypoint = true;
+    const collar = node(scene, 0, 1.32, 0);
+    const b = node(scene, 0, 2.42, 0);
+
+    const makeTube = (len, centered = false) => {
+      const geo = new CylinderGeometry(0.1, 0.1, len, 8);
+      if (!centered) {
+        const pos = geo.attributes.position.array;
+        for (let i = 1; i < pos.length; i += 3) pos[i] += len * 0.5;
+      }
+      geo.computeBoundingBox();
+      const m = new Mesh(geo, new StandardMaterial({}));
+      scene.add(m);
+      return m;
+    };
+
+    const s1 = makeTube(0.78, false);
+    const s2 = makeTube(0.78, true);
+    const s3 = makeTube(0.78, false);
+    const s4 = makeTube(0.78, false);
+    const s5 = makeTube(0.78, true);
+    const s6 = makeTube(0.78, false);
+
+    applyHydraulicAssembly(
+      {
+        rigId: `rig_tele_single_${role}`,
+        name: `Tele ${role}`,
+        anchorA: a,
+        anchorB: b,
+        intermediates: [s1, s2, s3, s4, s5, s6],
+        waypoints: [
+          {
+            role,
+            node: wpNode,
+            linkedTargets: [collar],
+            axisDir: [0, 0, 1],
+            moveMode: 'freeze',
+            telescoping: true,
+            useMinDist: true,
+            minDist: 0.05,
+            minNextDist: 0.05,
+            useMaxDist: true,
+            maxDist: 1.38,
+            maxNextDist: 1.38,
+          },
+        ],
+        chainOrder: [
+          { kind: 'A', node: a },
+          { kind: 'M', node: s1 },
+          { kind: 'M', node: s2 },
+          { kind: 'M', node: s3 },
+          { kind: role, node: wpNode },
+          { kind: 'M', node: s4 },
+          { kind: 'M', node: s5 },
+          { kind: 'M', node: s6 },
+          { kind: 'B', node: b },
+        ],
+        telescoping: true,
+        joints: [],
+        useMinDist: true,
+        minDist: 0.78,
+        useMaxDist: true,
+        maxDist: 2.76,
+      },
+      scene,
+      { preservePositions: false }
+    );
+
+    const cWp = wpNode.userData.constraints.find((c) => c.type === 'waypoint');
+
+    // 1) Empujar B hacia abajo: encoge TODO como un solo pistón (B baja hasta el borde del barril y RINT + collar se meten adentro)
+    b.position.set(0, 0.50, 0);
+    evaluateSceneConstraints(scene, { selected: b });
+    assert.ok(worldPos(b)[1] <= 1.02 && worldPos(b)[1] >= 0.99, `${role}: B debe quedar al ras del barril (y=${worldPos(b)[1]})`);
+    assert.ok(worldPos(wpNode)[1] <= 1.00, `${role}: el punto debe meterse adentro del barril (y=${worldPos(wpNode)[1]})`);
+    assert.ok(Math.abs(worldPos(collar)[1] - worldPos(wpNode)[1]) < 1e-2, `${role}: el collar vinculado debe bajar junto con el punto`);
+    for (const [idx, m] of [s1, s2, s3, s4, s5, s6].entries()) {
+      const my = worldPos(m)[1];
+      const bb = m.geometry.boundingBox;
+      const bottom = my + bb.min.y;
+      assert.ok(bottom >= 0.21, `${role}: etapa ${idx + 1} traspasó el piso (bottom=${bottom})`);
+    }
+    assert.equal(cWp._isExtended, false, `${role}: encogido NO debe poder rotar`);
+    wpNode.rotation.set(0.3, 0.2, 0.5);
+    evaluateSceneConstraints(scene, { selected: wpNode });
+    assert.ok(Math.abs(wpNode.rotation.z) < 1e-3, `${role}: no debe rotar mientras está encogido`);
+
+    // 2) Sacarlo parcialmente (aún NO llega al máximo 1.38): sigue bloqueado
+    b.position.set(0, 1.35, 0);
+    evaluateSceneConstraints(scene, { selected: b });
+    assert.ok(worldPos(wpNode)[1] - 0.22 < 1.35, `${role}: aún no debe llegar al máximo`);
+    assert.equal(cWp._isExtended, false, `${role}: no debe rotar antes de salir al máximo`);
+    b.position.set(0.5, 1.35, 0.3);
+    evaluateSceneConstraints(scene, { selected: b });
+    assert.ok(Math.abs(worldPos(b)[0]) < 1e-3, `${role}: no debe doblarse antes del máximo`);
+
+    // 3) Estirar hasta que el punto (y su vinculado) salga al máximo (1.38 -> y=1.60): AHORA SÍ rota
+    b.position.set(0, 1.80, 0);
+    evaluateSceneConstraints(scene, { selected: b });
+    assert.ok(Math.abs(worldPos(wpNode)[1] - 1.60) < 0.02, `${role}: el punto debe salir primero hasta su máximo (y=${worldPos(wpNode)[1]})`);
+    assert.ok(Math.abs(worldPos(collar)[1] - worldPos(wpNode)[1]) < 1e-2, `${role}: el collar debe salir junto al punto`);
+    assert.equal(cWp._isExtended, true, `${role}: debe desbloquear rotación cuando el vinculado llegó a su máximo`);
+
+    b.position.set(0.7, 2.1, role === 'RINT2' ? 0.4 : 0);
+    evaluateSceneConstraints(scene, { selected: b });
+    assert.ok(worldPos(b)[0] > 0.5, `${role}: debe doblarse una vez que salió al máximo`);
+    if (role === 'RINT2') {
+      assert.ok(worldPos(b)[2] > 0.2, 'RINT2 debe doblarse también en Z');
+    }
   }
 });

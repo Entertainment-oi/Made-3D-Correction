@@ -1085,7 +1085,7 @@ export function createBlankProjectSceneData(template = 'empty') {
       return wp;
     };
 
-    // Estación 14 — Punto separador P (A → Tubo/Vástago 1 → P → Tubo/Vástago 2 → B, sin separarse nunca)
+    // Estación 14 — Punto separador P (telescópico continuo con 6 etapas intermedias)
     const wpPGroup = makeStation('14. Separador P (Selecciona para ver P)', -3.8, 5.6, 2.6, 2.0);
     const wpPA = makeAnchor('Anclaje A (P)', 0xf97316, 0.1);
     wpPA.position.set(0, 0.22, 0);
@@ -1093,13 +1093,15 @@ export function createBlankProjectSceneData(template = 'empty') {
     wpPB.position.set(0, 2.42, 0);
     const wpP = makeWaypointAnchor('Punto P', 'P');
     wpP.position.set(0, 1.32, 0);
-    const wpPCollar = makeTube('Collarín P (Vinculado)', 0.135, 0.14, 0xf59e0b, true, 0.5, 0.35);
+    const wpPCollar = makeTube('Collarín P (Vinculado)', 0.116, 0.12, 0xf59e0b, true, 0.5, 0.35);
     wpPCollar.position.set(0, 1.32, 0);
-    const wpPBarrel1 = makeTube('Cilindro Inf (P)', 0.102, 0.78, 0x64748b, false, 0.74, 0.32);
-    const wpPRod1 = makeTube('Vástago Inf (P)', 0.058, 0.78, 0xe2e8f0, false, 0.92, 0.16);
-    const wpPBarrel2 = makeTube('Cilindro Sup (P)', 0.092, 0.78, 0x475569, false, 0.74, 0.32);
-    const wpPRod2 = makeTube('Vástago Sup (P)', 0.052, 0.78, 0xf1f5f9, false, 0.92, 0.16);
-    wpPGroup.add(wpPA, wpPBarrel1, wpPRod1, wpP, wpPCollar, wpPBarrel2, wpPRod2, wpPB);
+    const wpPStage1 = makeTube('Etapa 1 (P)', 0.138, 0.78, 0x334155, false, 0.72, 0.34);
+    const wpPStage2 = makeTube('Etapa 2 (P)', 0.118, 0.78, 0x475569, true, 0.76, 0.3);
+    const wpPStage3 = makeTube('Etapa 3 (P)', 0.098, 0.78, 0x64748b, false, 0.8, 0.26);
+    const wpPStage4 = makeTube('Etapa 4 (P)', 0.082, 0.78, 0x94a3b8, false, 0.84, 0.22);
+    const wpPStage5 = makeTube('Etapa 5 (P)', 0.066, 0.78, 0xcbd5e1, true, 0.88, 0.18);
+    const wpPStage6 = makeTube('Vástago (P)', 0.048, 0.78, 0xf1f5f9, false, 0.94, 0.14);
+    wpPGroup.add(wpPA, wpPStage1, wpPStage2, wpPStage3, wpP, wpPCollar, wpPStage4, wpPStage5, wpPStage6, wpPB);
 
     applyHydraulicAssembly(
       {
@@ -1107,7 +1109,7 @@ export function createBlankProjectSceneData(template = 'empty') {
         name: 'Separador P',
         anchorA: wpPA,
         anchorB: wpPB,
-        intermediates: [wpPBarrel1, wpPRod1, wpPBarrel2, wpPRod2],
+        intermediates: [wpPStage1, wpPStage2, wpPStage3, wpPStage4, wpPStage5, wpPStage6],
         waypoints: [
           {
             id: 'tpl_wp_p_1',
@@ -1115,23 +1117,29 @@ export function createBlankProjectSceneData(template = 'empty') {
             node: wpP,
             linkedTargets: [wpPCollar],
             moveMode: 'freeze',
+            telescoping: true,
             useMinDist: true,
-            minDist: 0.82,
+            minDist: 0.05,
+            minNextDist: 0.05,
             useMaxDist: true,
             maxDist: 1.38,
+            maxNextDist: 1.38,
           },
         ],
         chainOrder: [
           { kind: 'A', node: wpPA },
-          { kind: 'M', node: wpPBarrel1 },
-          { kind: 'M', node: wpPRod1 },
+          { kind: 'M', node: wpPStage1 },
+          { kind: 'M', node: wpPStage2 },
+          { kind: 'M', node: wpPStage3 },
           { kind: 'P', node: wpP },
-          { kind: 'M', node: wpPBarrel2 },
-          { kind: 'M', node: wpPRod2 },
+          { kind: 'M', node: wpPStage4 },
+          { kind: 'M', node: wpPStage5 },
+          { kind: 'M', node: wpPStage6 },
           { kind: 'B', node: wpPB },
         ],
+        telescoping: true,
         useMinDist: true,
-        minDist: 1.64,
+        minDist: 0.78,
         useMaxDist: true,
         maxDist: 2.76,
         enforceStroke: true,
@@ -1141,19 +1149,21 @@ export function createBlankProjectSceneData(template = 'empty') {
       { isPreview: false }
     );
 
-    // Estación 15 — Articulación intermedia RINT (1 eje: tubos telescópicos coherentes + doblez suave al máximo)
-    const wpRintGroup = makeStation('15. RINT 1 Eje (Dobla al máximo)', 0.0, 5.6, 2.6, 2.0);
+    // Estación 15 — Articulación intermedia RINT (1 eje: un solo telescópico que se encoge todo y rota al salir al máximo)
+    const wpRintGroup = makeStation('15. RINT 1 Eje (Encoge todo · Rota al máx)', 0.0, 5.6, 2.6, 2.0);
     const wpRA = makeAnchor('Anclaje A (RINT)', 0xf97316, 0.1);
     wpRA.position.set(0, 0.22, 0);
     const wpRB = makeAnchor('Anclaje B (RINT)', 0x38bdf8, 0.1);
     wpRB.position.set(0, 2.42, 0);
     const wpR = makeWaypointAnchor('RINT (1 eje)', 'RINT');
     wpR.position.set(0, 1.32, 0);
-    const wpRBarrel1 = makeTube('Cilindro Inf (RINT)', 0.102, 0.78, 0x0f766e, false, 0.65, 0.34);
-    const wpRRod1 = makeTube('Vástago Inf (RINT)', 0.058, 0.78, 0x99f6e4, false, 0.85, 0.22);
-    const wpRBarrel2 = makeTube('Cilindro Sup (RINT)', 0.092, 0.78, 0x115e59, false, 0.65, 0.34);
-    const wpRRod2 = makeTube('Vástago Sup (RINT)', 0.052, 0.78, 0xccfbf1, false, 0.85, 0.22);
-    wpRintGroup.add(wpRA, wpRBarrel1, wpRRod1, wpR, wpRBarrel2, wpRRod2, wpRB);
+    const wpRStage1 = makeTube('Etapa 1 (RINT)', 0.138, 0.78, 0x115e59, false, 0.68, 0.34);
+    const wpRStage2 = makeTube('Etapa 2 (RINT)', 0.118, 0.78, 0x0f766e, true, 0.72, 0.3);
+    const wpRStage3 = makeTube('Etapa 3 (RINT)', 0.098, 0.78, 0x14b8a6, false, 0.76, 0.26);
+    const wpRStage4 = makeTube('Etapa 4 (RINT)', 0.082, 0.78, 0x5eead4, false, 0.82, 0.22);
+    const wpRStage5 = makeTube('Etapa 5 (RINT)', 0.066, 0.78, 0x99f6e4, true, 0.88, 0.18);
+    const wpRStage6 = makeTube('Vástago (RINT)', 0.048, 0.78, 0xccfbf1, false, 0.92, 0.14);
+    wpRintGroup.add(wpRA, wpRStage1, wpRStage2, wpRStage3, wpR, wpRStage4, wpRStage5, wpRStage6, wpRB);
 
     applyHydraulicAssembly(
       {
@@ -1161,7 +1171,7 @@ export function createBlankProjectSceneData(template = 'empty') {
         name: 'Articulación RINT',
         anchorA: wpRA,
         anchorB: wpRB,
-        intermediates: [wpRBarrel1, wpRRod1, wpRBarrel2, wpRRod2],
+        intermediates: [wpRStage1, wpRStage2, wpRStage3, wpRStage4, wpRStage5, wpRStage6],
         waypoints: [
           {
             id: 'tpl_wp_rint_1',
@@ -1169,23 +1179,29 @@ export function createBlankProjectSceneData(template = 'empty') {
             node: wpR,
             axisDir: [0, 0, 1],
             moveMode: 'freeze',
+            telescoping: true,
             useMinDist: true,
-            minDist: 0.82,
+            minDist: 0.05,
+            minNextDist: 0.05,
             useMaxDist: true,
             maxDist: 1.38,
+            maxNextDist: 1.38,
           },
         ],
         chainOrder: [
           { kind: 'A', node: wpRA },
-          { kind: 'M', node: wpRBarrel1 },
-          { kind: 'M', node: wpRRod1 },
+          { kind: 'M', node: wpRStage1 },
+          { kind: 'M', node: wpRStage2 },
+          { kind: 'M', node: wpRStage3 },
           { kind: 'RINT', node: wpR },
-          { kind: 'M', node: wpRBarrel2 },
-          { kind: 'M', node: wpRRod2 },
+          { kind: 'M', node: wpRStage4 },
+          { kind: 'M', node: wpRStage5 },
+          { kind: 'M', node: wpRStage6 },
           { kind: 'B', node: wpRB },
         ],
+        telescoping: true,
         useMinDist: true,
-        minDist: 1.64,
+        minDist: 0.78,
         useMaxDist: true,
         maxDist: 2.76,
         enforceStroke: true,
@@ -1195,19 +1211,21 @@ export function createBlankProjectSceneData(template = 'empty') {
       { isPreview: false }
     );
 
-    // Estación 16 — Articulación intermedia RINT2 (Libre 3D: tubos telescópicos coherentes + giro suave en 3D)
-    const wpRint2Group = makeStation('16. RINT2 Libre (Dobla en 3D)', 3.8, 5.6, 2.6, 2.0);
+    // Estación 16 — Articulación intermedia RINT2 (Libre 3D: un solo telescópico que se encoge todo y rota al salir al máximo)
+    const wpRint2Group = makeStation('16. RINT2 Libre (Encoge todo · Rota al máx)', 3.8, 5.6, 2.6, 2.0);
     const wpR2A = makeAnchor('Anclaje A (RINT2)', 0xf97316, 0.1);
     wpR2A.position.set(0, 0.22, 0);
     const wpR2B = makeAnchor('Anclaje B (RINT2)', 0x38bdf8, 0.1);
     wpR2B.position.set(0, 2.42, 0);
     const wpR2 = makeWaypointAnchor('RINT2 (libre)', 'RINT2');
     wpR2.position.set(0, 1.32, 0);
-    const wpR2Barrel1 = makeTube('Cilindro Inf (RINT2)', 0.102, 0.78, 0x7e22ce, false, 0.65, 0.34);
-    const wpR2Rod1 = makeTube('Vástago Inf (RINT2)', 0.058, 0.78, 0xe9d5ff, false, 0.85, 0.22);
-    const wpR2Barrel2 = makeTube('Cilindro Sup (RINT2)', 0.092, 0.78, 0x6b21a8, false, 0.65, 0.34);
-    const wpR2Rod2 = makeTube('Vástago Sup (RINT2)', 0.052, 0.78, 0xf3e8ff, false, 0.85, 0.22);
-    wpRint2Group.add(wpR2A, wpR2Barrel1, wpR2Rod1, wpR2, wpR2Barrel2, wpR2Rod2, wpR2B);
+    const wpR2Stage1 = makeTube('Etapa 1 (RINT2)', 0.138, 0.78, 0x581c87, false, 0.68, 0.34);
+    const wpR2Stage2 = makeTube('Etapa 2 (RINT2)', 0.118, 0.78, 0x6b21a8, true, 0.72, 0.3);
+    const wpR2Stage3 = makeTube('Etapa 3 (RINT2)', 0.098, 0.78, 0x7e22ce, false, 0.76, 0.26);
+    const wpR2Stage4 = makeTube('Etapa 4 (RINT2)', 0.082, 0.78, 0xa855f7, false, 0.82, 0.22);
+    const wpR2Stage5 = makeTube('Etapa 5 (RINT2)', 0.066, 0.78, 0xd8b4fe, true, 0.88, 0.18);
+    const wpR2Stage6 = makeTube('Vástago (RINT2)', 0.048, 0.78, 0xf3e8ff, false, 0.92, 0.14);
+    wpRint2Group.add(wpR2A, wpR2Stage1, wpR2Stage2, wpR2Stage3, wpR2, wpR2Stage4, wpR2Stage5, wpR2Stage6, wpR2B);
 
     applyHydraulicAssembly(
       {
@@ -1215,30 +1233,36 @@ export function createBlankProjectSceneData(template = 'empty') {
         name: 'Articulación RINT2',
         anchorA: wpR2A,
         anchorB: wpR2B,
-        intermediates: [wpR2Barrel1, wpR2Rod1, wpR2Barrel2, wpR2Rod2],
+        intermediates: [wpR2Stage1, wpR2Stage2, wpR2Stage3, wpR2Stage4, wpR2Stage5, wpR2Stage6],
         waypoints: [
           {
             id: 'tpl_wp_rint2_1',
             role: 'RINT2',
             node: wpR2,
             moveMode: 'freeze',
+            telescoping: true,
             useMinDist: true,
-            minDist: 0.82,
+            minDist: 0.05,
+            minNextDist: 0.05,
             useMaxDist: true,
             maxDist: 1.38,
+            maxNextDist: 1.38,
           },
         ],
         chainOrder: [
           { kind: 'A', node: wpR2A },
-          { kind: 'M', node: wpR2Barrel1 },
-          { kind: 'M', node: wpR2Rod1 },
+          { kind: 'M', node: wpR2Stage1 },
+          { kind: 'M', node: wpR2Stage2 },
+          { kind: 'M', node: wpR2Stage3 },
           { kind: 'RINT2', node: wpR2 },
-          { kind: 'M', node: wpR2Barrel2 },
-          { kind: 'M', node: wpR2Rod2 },
+          { kind: 'M', node: wpR2Stage4 },
+          { kind: 'M', node: wpR2Stage5 },
+          { kind: 'M', node: wpR2Stage6 },
           { kind: 'B', node: wpR2B },
         ],
+        telescoping: true,
         useMinDist: true,
-        minDist: 1.64,
+        minDist: 0.78,
         useMaxDist: true,
         maxDist: 2.76,
         enforceStroke: true,

@@ -422,6 +422,10 @@ function buildAssemblyDraftFromWizard(draft) {
           localOffset: Array.isArray(it.localOffset) ? [...it.localOffset] : [0, 0, 0],
           markerRadius: it.markerRadius || 0.2,
           lockAxes: wpRole === 'RINT',
+          telescoping: true,
+          useMinDist: true,
+          minDist: 0.05,
+          minNextDist: 0.05,
           moveMode: it.moveMode === 'stretch' ? 'stretch' : 'freeze',
           linkedTargets,
           restQuat: wpNode.quaternion
@@ -477,6 +481,7 @@ function buildAssemblyDraftFromWizard(draft) {
     useMaxDist: Boolean(maxLim),
     maxDist: maxLim ? Number(maxLim.value) : 3.5,
     enforceStroke: draft.enforceStroke !== false,
+    telescoping: waypoints.length > 0,
     axis: draft.axis || '+y',
   };
 }
@@ -1060,7 +1065,7 @@ function render() {
       markDirty();
       syncPreview();
       render();
-      setStatus('RINT (1 eje) creado en el centro. Ajusta con el gizmo y vincula un objeto; rotará al estirarse al máximo.');
+      setStatus('RINT (1 eje) creado en el centro. Se encoge junto con el pistón y rotará cuando su tramo vinculado salga al máximo.');
     });
 
     addOption('RINT2 (libre)', '#a855f7', () => {
@@ -1074,7 +1079,7 @@ function render() {
       markDirty();
       syncPreview();
       render();
-      setStatus('RINT2 (libre) creado en el centro. Ajusta con el gizmo y vincula un objeto; rotará libremente al estirarse al máximo.');
+      setStatus('RINT2 (libre) creado en el centro. Se encoge junto con el pistón y rotará libremente cuando su tramo vinculado salga al máximo.');
     });
 
     addOption('R (1 eje)', '#22c55e', () => {
@@ -1278,9 +1283,9 @@ function render() {
       hint.className = 'hyd-empty-hint';
       hint.textContent =
         wpRole === 'RINT2'
-          ? 'Punto libre en el espacio (sin malla 3D). Vincula un objeto y rotará libremente al estirarse al máximo.'
+          ? 'Punto libre en el espacio (sin malla 3D). Se encoge adentro del pistón y rota libremente cuando su tramo vinculado sale al máximo.'
           : wpRole === 'RINT'
-          ? 'Punto bisagra de 1 eje (sin malla 3D). Vincula un objeto y rotará en su eje al estirarse al máximo.'
+          ? 'Punto bisagra de 1 eje (sin malla 3D). Se encoge adentro del pistón y rota en su eje cuando su tramo vinculado sale al máximo.'
           : 'Punto separador (sin malla 3D). Solo mueve lo que tú vincules explícitamente aquí y amplía el límite máximo.';
       sub.appendChild(hint);
 
