@@ -1866,6 +1866,33 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
   gap: 6px;
 }
 
+.hyd-arrange-btn {
+  appearance: none;
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(74, 222, 128, 0.48);
+  background: rgba(34, 197, 94, 0.14);
+  color: #bbf7d0;
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.hyd-arrange-btn:hover {
+  background: rgba(34, 197, 94, 0.25);
+  border-color: rgba(134, 239, 172, 0.72);
+}
+
+.hyd-arrange-btn.is-on {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.2);
+  color: #e0f2fe;
+}
+
 .constraint-type-badge.is-green {
   background: rgba(34, 197, 94, 0.16);
   border-color: rgba(74, 222, 128, 0.45);
@@ -2539,35 +2566,196 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
 
 
 
-/* Asistente hidráulico: debajo de las barras y botón de guardar flotante */
-.hydraulic-wizard { top: var(--hyd-top, 72px); max-height: calc(var(--app-vh, 100vh) - var(--hyd-top, 72px) - 8px); }
+.hyd-foot {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1.45fr;
+  gap: 6px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel, #141820) 96%, rgba(255, 255, 255, 0.04));
+}
+
+.hyd-cancel-btn,
+.hyd-save-btn {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hyd-cancel-btn {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+
+.hyd-cancel-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.hyd-save-btn {
+  border: 1px solid rgba(74, 222, 128, 0.65);
+  background: #22c55e;
+  color: #052e14;
+}
+
+.hyd-save-btn:hover {
+  filter: brightness(1.06);
+}
+
+.hyd-lim-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
+.hyd-auto-btn {
+  appearance: none;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.hyd-auto-btn:hover {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(125, 211, 252, 0.72);
+}
+
+.hyd-safe-range {
+  font-size: 9.5px;
+  font-family: var(--mono);
+  color: color-mix(in srgb, var(--text) 68%, transparent);
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+}
+
+/* Asistente hidráulico: debajo de las barras */
+.hydraulic-wizard {
+  top: var(--hyd-top, 72px);
+  max-height: calc(var(--app-vh, 100vh) - var(--hyd-top, 72px) - 8px);
+}
 .hyd-head { flex: 0 0 auto; }
-.hyd-body { min-height: 0; }
-
-.hyd-save-pill {
-  position: fixed; z-index: 951; display: flex; gap: 4px; padding: 4px;
-  left: calc(env(safe-area-inset-left, 0px) + 80px); bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
-  border-radius: 999px; border: 1px solid var(--border-strong); background: var(--panel, #141820);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
+.hyd-body {
+  flex: 1 1 auto;
+  min-height: 0;
 }
-.hyd-save-pill[hidden] { display: none; }
-.hyd-save-pill button {
-  appearance: none; height: 30px; min-width: 30px; padding: 0 12px; border: 0; border-radius: 999px;
-  font: 700 12px/1 inherit; font-family: inherit; cursor: pointer; background: rgba(255, 255, 255, .08); color: var(--text);
-}
-.hyd-save-pill .hyd-save-go, .hyd-save-pill .hyd-save-open { background: #22c55e; color: #052e14; }
-.hyd-save-pill .hyd-save-hide, .hyd-save-pill .hyd-save-open { padding: 0; }
 
-/* Horizontal (poca altura): panel ancho, a la derecha y en dos columnas */
+.hyd-side-toggle,
+.hyd-pane-tabs {
+  display: none;
+}
+
+/* Horizontal (poca altura): ventana compacta en UNA columna que alterna Piezas ↔ Límites sin estirarse */
 @media (orientation: landscape) and (max-height: 560px) {
-  .hydraulic-wizard { left: auto; right: calc(env(safe-area-inset-right, 0px) + 8px); width: min(470px, 58vw); }
-  .hydraulic-wizard.is-minimized { width: auto; }
-  .hyd-head { padding: 5px 10px; }
-  .hyd-icon-btn { width: 30px; height: 26px; }
-  .hyd-body { display: grid; grid-template-columns: 1.15fr 1fr; grid-template-rows: max-content max-content minmax(0, 1fr); flex: 1 1 auto; overflow: hidden; column-gap: 10px; row-gap: 6px; padding: 7px 9px; }
-  .hyd-body > :nth-child(2) { grid-column: 1; grid-row: 1 / -1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .hyd-body > :nth-child(4) { min-height: 0; overflow-y: auto; }
-  .hydraulic-wizard:not(.is-minimized) { height: calc(var(--app-vh, 100vh) - var(--hyd-top, 72px) - 8px); }
-  .hyd-body > :not(:nth-child(2)) { grid-column: 2; }
-  .hydraulic-wizard .hyd-bind-btn, .hydraulic-wizard .hyd-menu-btn, .hydraulic-wizard .hyd-plus-btn { min-height: 28px; min-width: 28px; }
+  .hydraulic-wizard {
+    left: auto;
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    width: min(300px, 48vw);
+  }
+  .hydraulic-wizard.is-minimized {
+    width: auto;
+  }
+  .hydraulic-wizard:not(.is-minimized) {
+    height: calc(var(--app-vh, 100vh) - var(--hyd-top, 72px) - 8px);
+  }
+  .hyd-head { padding: 5px 9px; }
+  .hyd-icon-btn {
+    width: 28px;
+    height: 25px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .hyd-side-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-color: rgba(74, 222, 128, 0.42);
+    color: #bbf7d0;
+    background: rgba(34, 197, 94, 0.14);
+  }
+  .hyd-side-toggle.is-limits {
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #bae6fd;
+    background: rgba(56, 189, 248, 0.18);
+  }
+  .hyd-pane-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.02);
+    flex: 0 0 auto;
+  }
+  .hyd-pane-tab {
+    appearance: none;
+    height: 26px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04);
+    color: color-mix(in srgb, var(--text) 72%, transparent);
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+  .hyd-pane-tab.is-active {
+    border-color: rgba(74, 222, 128, 0.55);
+    background: rgba(34, 197, 94, 0.18);
+    color: #bbf7d0;
+  }
+  .hyd-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    gap: 7px;
+    padding: 7px 8px;
+  }
+  .hydraulic-wizard.is-pane-chain .hyd-body > .hyd-name-row,
+  .hydraulic-wizard.is-pane-chain .hyd-body > .hyd-limits-sec {
+    display: none;
+  }
+  .hydraulic-wizard.is-pane-limits .hyd-body > .hyd-chain-sec {
+    display: none;
+  }
+  .hyd-foot {
+    padding: 6px 8px;
+  }
+  .hydraulic-wizard .hyd-bind-btn,
+  .hydraulic-wizard .hyd-menu-btn,
+  .hydraulic-wizard .hyd-plus-btn,
+  .hydraulic-wizard .hyd-auto-btn {
+    min-height: 26px;
+  }
+  .hydraulic-wizard .hyd-menu-btn,
+  .hydraulic-wizard .hyd-plus-btn {
+    min-width: 26px;
+  }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .hydraulic-wizard,
+  .hyd-pane-tab,
+  .hyd-auto-btn {
+    transition: none;
+  }
+}
+

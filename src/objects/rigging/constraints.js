@@ -1523,7 +1523,11 @@ export function removeHydraulicAssembly(scene, rigId) {
   return removed;
 }
 
-export function applyHydraulicAssembly(draft, scene, { isPreview = false, preservePositions = false } = {}) {
+export function applyHydraulicAssembly(
+  draft,
+  scene,
+  { isPreview = false, preservePositions = false, arrangeStages = false } = {}
+) {
   if (!draft || !scene) return null;
   const rigId = draft.rigId || `hyd_${Date.now().toString(36)}_${_constraintSeq++}`;
   const rigName = (draft.name || 'Hidráulico').trim() || 'Hidráulico';
@@ -1572,7 +1576,7 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false, preser
 
   if (anchorA && anchorB && anchorA !== anchorB) {
     const n = stages.length;
-    if (!preservePositions && n >= 2) {
+    if ((!preservePositions || arrangeStages) && n >= 2) {
       const fit = computeStageFitRange(
         stages,
         stages.map((_, i) => i / (n - 1)),
@@ -1584,8 +1588,8 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false, preser
         if (useMaxDist) maxDist = clamp(maxDist, minDist + 0.1, fit.max);
       }
     }
-    // Asistente: las piezas se quedan donde las pusiste; solo se baja el máximo para que no se separen
-    if (preservePositions && useMaxDist && n >= 2 && pA && segDir && segLen > 1e-4) {
+    // Asistente sin reacomodo: las piezas se quedan donde las pusiste; solo se baja el máximo para que no se separen
+    if (preservePositions && !arrangeStages && useMaxDist && n >= 2 && pA && segDir && segLen > 1e-4) {
       const slides = stages.map((node) =>
         clamp(getWorldPos(node, new Vec3()).sub(pA).dot(segDir) / segLen, 0, 1)
       );
@@ -1595,7 +1599,7 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false, preser
     stages.forEach((stageNode, idx) => {
       let slide = 0.5;
       let flip = false;
-      if (preservePositions && pA && segDir && segLen > 1e-4) {
+      if (preservePositions && !arrangeStages && pA && segDir && segLen > 1e-4) {
         const pM = getWorldPos(stageNode, new Vec3());
         const proj = new Vec3().subVectors(pM, pA).dot(segDir) / segLen;
         slide = clamp(proj, 0, 1);

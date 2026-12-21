@@ -1,9 +1,10 @@
 /**
  * Made, la mascota guía de la plantilla "Hidráulicos".
- * Se puede arrastrar y no se cierra: al tocarla crece y abre su menú.
+ * Se puede arrastrar, se acopla semi-transparente a la orilla al cerrarla,
+ * y nunca reinicia la lección al minimizar su menú.
  * Independiente de la mascota de racha (floatingPet.js).
  */
-import { BoxGeometry, CylinderGeometry, SphereGeometry, StandardMaterial, Mesh, Object3D } from '../../made3d.module.js';
+import { BoxGeometry, CylinderGeometry, SphereGeometry, StandardMaterial, Mesh, Object3D, Vec3 } from '../../made3d.module.js';
 import { collectHydraulicAssemblies, applyHydraulicAssembly } from '../../src/modules/rigging.js';
 import { viewport, sceneStore, markUserNode, isInScene } from '../store.js';
 import { selectObject, focusOnObject, markViewportDirty } from '../viewport.js';
@@ -11,22 +12,118 @@ import { renderObjectList } from '../ui/outliner.js';
 import { openRightDock } from '../ui/rightDock.js';
 import { markProjectDirty, projectState } from '../projectController.js';
 import { rectToLogicalTutorialRect } from '../ui/tutorial.js';
+import { HYDRAULIC_PRESETS } from '../ui/inspector/hydraulicWizard.js';
 
 const POS_KEY = 'made3d:guide-pos';
 
-const FACE = `<svg viewBox="0 0 64 64" aria-hidden="true">
-<polygon points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" fill="#0d0e12" stroke="#8ea4e0" stroke-width="3.5" stroke-linejoin="round"/>
-<polygon points="32,11 49,21 32,31 15,21" fill="#fde68a"/>
-<polygon points="15,21 32,31 32,52 15,42" fill="#f59e0b"/>
-<polygon points="32,31 49,21 49,42 32,52" fill="#d97706"/>
-<g class="mg-eyes" fill="#0d0e12"><ellipse cx="24" cy="34" rx="3" ry="4.5"/><ellipse cx="40" cy="34" rx="3" ry="4.5"/></g>
-<path d="M27 43 Q32 48 37 43" fill="none" stroke="#0d0e12" stroke-width="2.6" stroke-linecap="round"/>
-</svg>`;
+function buildMadeSvg(prefix = 'mgm', mini = false) {
+  const auraId = `${prefix}_aura`;
+  const shellId = `${prefix}_shell`;
+  const rimId = `${prefix}_rim`;
+  const topId = `${prefix}_top`;
+  const leftId = `${prefix}_left`;
+  const rightId = `${prefix}_right`;
+  const visorId = `${prefix}_visor`;
+
+  return `<svg class="mg-svg${mini ? ' is-mini' : ''}" viewBox="0 0 88 88" aria-hidden="true">
+    <defs>
+      <radialGradient id="${auraId}" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.34"/>
+        <stop offset="60%" stop-color="#6366f1" stop-opacity="0.16"/>
+        <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="${shellId}" x1="20" y1="14" x2="68" y2="78" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#253159"/>
+        <stop offset="55%" stop-color="#14192d"/>
+        <stop offset="100%" stop-color="#0b0e18"/>
+      </linearGradient>
+      <linearGradient id="${rimId}" x1="16" y1="14" x2="72" y2="76" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#e0e7ff"/>
+        <stop offset="48%" stop-color="#818cf8"/>
+        <stop offset="100%" stop-color="#fbbf24"/>
+      </linearGradient>
+      <linearGradient id="${topId}" x1="26" y1="22" x2="62" y2="42" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#fffbeb"/>
+        <stop offset="55%" stop-color="#fde68a"/>
+        <stop offset="100%" stop-color="#fbbf24"/>
+      </linearGradient>
+      <linearGradient id="${leftId}" x1="22" y1="32" x2="44" y2="68" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#fbbf24"/>
+        <stop offset="100%" stop-color="#ea580c"/>
+      </linearGradient>
+      <linearGradient id="${rightId}" x1="44" y1="32" x2="66" y2="68" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#f59e0b"/>
+        <stop offset="100%" stop-color="#b45309"/>
+      </linearGradient>
+      <linearGradient id="${visorId}" x1="44" y1="38" x2="44" y2="62" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#fffef5"/>
+        <stop offset="100%" stop-color="#fde68a"/>
+      </linearGradient>
+    </defs>
+
+    ${mini ? '' : `<circle class="mg-halo" cx="44" cy="46" r="36" fill="url(#${auraId})"/>`}
+
+    <g class="mg-actor">
+      <!-- Sleek rounded hexagon shell -->
+      <path class="mg-shell" d="M40.5 14.5 Q44 12.5 47.5 14.5 L71 28 Q74.5 30 74.5 34 L74.5 60 Q74.5 64 71 66 L47.5 79.5 Q44 81.5 40.5 79.5 L17 66 Q13.5 64 13.5 60 L13.5 34 Q13.5 30 17 28 Z" fill="url(#${shellId})" stroke="url(#${rimId})" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M19 32 Q44 18 69 32" fill="none" stroke="#fff" stroke-opacity="0.16" stroke-width="2.2" stroke-linecap="round"/>
+
+      <!-- Cute rounded golden 3D cube character -->
+      <g class="mg-cube">
+        <!-- Top face -->
+        <path d="M41.8 23.6 Q44 22.4 46.2 23.6 L62.2 32.8 Q64.2 34 62.2 35.2 L46.2 44.4 Q44 45.6 41.8 44.4 L25.8 35.2 Q23.8 34 25.8 32.8 Z" fill="url(#${topId})" stroke="#fef9c3" stroke-width="1" stroke-linejoin="round"/>
+        <!-- Left face -->
+        <path d="M24.2 35.2 L43.4 46.2 L43.4 66 Q43.4 67.6 41.6 66.6 L25.8 57.6 Q24.2 56.6 24.2 54.4 Z" fill="url(#${leftId})" stroke="#f59e0b" stroke-width="0.8" stroke-linejoin="round"/>
+        <!-- Right face -->
+        <path d="M63.8 35.2 L44.6 46.2 L44.6 66 Q44.6 67.6 46.4 66.6 L62.2 57.6 Q63.8 56.6 63.8 54.4 Z" fill="url(#${rightId})" stroke="#d97706" stroke-width="0.8" stroke-linejoin="round"/>
+        <!-- Soft top shine -->
+        <ellipse cx="38" cy="30.5" rx="7.5" ry="2.8" transform="rotate(-14 38 30.5)" fill="#fff" opacity="0.58"/>
+
+        <!-- Smooth rounded visor/face plate -->
+        <rect x="27" y="40" width="34" height="22" rx="11" fill="url(#${visorId})" stroke="#f59e0b" stroke-width="1.35"/>
+        <path d="M33 43.2 H52" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
+
+        <!-- Soft blush cheeks -->
+        <g class="mg-cheeks">
+          <ellipse cx="32.4" cy="54.2" rx="3.4" ry="2" fill="#fb7185" opacity="0.58"/>
+          <ellipse cx="55.6" cy="54.2" rx="3.4" ry="2" fill="#fb7185" opacity="0.58"/>
+        </g>
+
+        <!-- Normal blinking eyes -->
+        <g class="mg-face-normal">
+          <g class="mg-eyes">
+            <ellipse cx="37.2" cy="49.5" rx="3.6" ry="4.4" fill="#171b2d"/>
+            <circle cx="35.9" cy="47.8" r="1.45" fill="#fff"/>
+            <circle cx="38.2" cy="51.2" r="0.7" fill="#bae6fd" opacity="0.85"/>
+            <ellipse cx="50.8" cy="49.5" rx="3.6" ry="4.4" fill="#171b2d"/>
+            <circle cx="49.5" cy="47.8" r="1.45" fill="#fff"/>
+            <circle cx="51.8" cy="51.2" r="0.7" fill="#bae6fd" opacity="0.85"/>
+          </g>
+          <path d="M40.6 54.6 Q44 58 47.4 54.6" fill="none" stroke="#171b2d" stroke-width="2.1" stroke-linecap="round"/>
+        </g>
+
+        <!-- Happy ^ ^ face (greeting / talking / hover) -->
+        <g class="mg-face-happy">
+          <path d="M33.6 50.2 Q37.2 44.8 40.8 50.2" fill="none" stroke="#171b2d" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M47.2 50.2 Q50.8 44.8 54.4 50.2" fill="none" stroke="#171b2d" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M40 53.8 Q44 59.2 48 53.8 Z" fill="#fb7185" stroke="#171b2d" stroke-width="1.5" stroke-linejoin="round"/>
+        </g>
+
+        <!-- Starry excited face (celebration!) -->
+        <g class="mg-face-excited">
+          <path d="M37.2 45.2 l1.3 3.1 l3.1 1.3 l-3.1 1.3 l-1.3 3.1 l-1.3 -3.1 l-3.1 -1.3 l3.1 -1.3 z" fill="#f59e0b" stroke="#171b2d" stroke-width="1" stroke-linejoin="round"/>
+          <path d="M50.8 45.2 l1.3 3.1 l3.1 1.3 l-3.1 1.3 l-1.3 3.1 l-1.3 -3.1 l-3.1 -1.3 l3.1 -1.3 z" fill="#f59e0b" stroke="#171b2d" stroke-width="1" stroke-linejoin="round"/>
+          <path d="M39.4 53.6 Q44 60.4 48.6 53.6 Z" fill="#fb7185" stroke="#171b2d" stroke-width="1.5" stroke-linejoin="round"/>
+        </g>
+      </g>
+    </g>
+  </svg>`;
+}
 
 /* n = número de la estación en la plantilla */
 const VARIANTS = [
   ['R + R', 7, 'Bisagra en las dos puntas. Cada R gira en un solo plano, como una puerta. Sirve para compuertas y brazos que no deben ladearse.'],
-  ['R + R2', 5, 'Una punta es bisagra (R) y la otra gira libre (R2). Es la combinación del pistón listo.'],
+  ['R + R2', 5, 'Una punta es bisagra (R) y la otra gira libre (R2). Es la combinación del pistón con tubos de 3 etapas.'],
   ['R2 + R2', 6, 'Las dos puntas giran libres, como rótulas. Úsala si las piezas se mueven en cualquier dirección.'],
   ['Nada + Nada', 9, 'Sin juntas verdes: el pistón solo se desliza, se estira y se encoge.'],
   ['R2 + Nada', 10, 'Solo una punta gira libre. La otra sigue a su pieza padre.'],
@@ -63,35 +160,169 @@ function mountGuide() {
   layer.id = 'made-guide';
   const ring = el('div', 'mg-ring');
   ring.hidden = true;
+  const beacon = el('div', 'mg-3d-beacon');
+  beacon.hidden = true;
+  beacon.setAttribute('aria-hidden', 'true');
+  const beaconPill = el('span', 'mg-3d-beacon-pill');
+  const beaconArrow = el('span', 'mg-3d-beacon-arrow');
+  beacon.append(beaconPill, beaconArrow);
   const bubble = el('div', 'mg-bubble');
   bubble.hidden = true;
   bubble.setAttribute('aria-live', 'polite');
   const mascot = el('button', 'mg-mascot');
   mascot.type = 'button';
   mascot.setAttribute('aria-label', 'Made, tu guía de hidráulicos');
-  mascot.innerHTML = FACE;
-  layer.append(ring, bubble, mascot);
+  const burstLayer = el('span', 'mg-burst-layer');
+  burstLayer.setAttribute('aria-hidden', 'true');
+  mascot.innerHTML = buildMadeSvg('mgm');
+  mascot.appendChild(burstLayer);
+  layer.append(ring, beacon, bubble, mascot);
   document.body.appendChild(layer);
   layer.addEventListener('pointerdown', (e) => e.stopPropagation());
 
   let pos = { x: 0.14, y: 0.6 };
   try { pos = JSON.parse(localStorage.getItem(POS_KEY)) || pos; } catch (_) {}
+  let bubblePos = null; // {x, y} normalizado si el usuario arrastra la ventana abierta
 
-  let lesson = null; // {parts, baseline, wizardSeen}
+  let lesson = null; // {parts, baseline, wizardSeen, preset}
   let lastTarget = null;
+  let beaconPart = null;
+  let beaconOrigEmissive = null;
+  let beaconRaf = 0;
   let lastHtml = '';
+  let waveTimer = null;
+  let celebrateTimer = null;
+  let drag = null;
+  let winDrag = null;
 
-  /* ---------- Posición y arrastre ---------- */
+  // Estructura fija de la ventana para que el retrato de Made parpadee y anime sin reiniciarse
+  const head = el('div', 'mg-bubble-head');
+  const portraitBtn = el('button', 'mg-portrait-btn');
+  portraitBtn.type = 'button';
+  portraitBtn.title = 'Toca a Made para cerrar su menú y pegarla a la orilla';
+  portraitBtn.setAttribute('aria-label', portraitBtn.title);
+  portraitBtn.innerHTML = buildMadeSvg('mgwin', true);
+  const portraitBurstLayer = el('span', 'mg-burst-layer');
+  portraitBurstLayer.setAttribute('aria-hidden', 'true');
+  portraitBtn.appendChild(portraitBurstLayer);
+
+  const headMeta = el('div', 'mg-head-meta');
+  const nameEl = el('span', 'mg-bubble-name');
+  nameEl.textContent = 'Made';
+  const badgeEl = el('span', 'mg-bubble-badge');
+  badgeEl.textContent = 'Menú';
+  headMeta.append(nameEl, badgeEl);
+
+  const winControls = el('div', 'mg-win-controls');
+  const minBtn = el('button', 'mg-win-btn is-min');
+  minBtn.type = 'button';
+  minBtn.textContent = '–';
+  minBtn.title = 'Minimizar (conserva la lección)';
+  minBtn.setAttribute('aria-label', minBtn.title);
+
+  const closeBtn = el('button', 'mg-win-btn is-close');
+  closeBtn.type = 'button';
+  closeBtn.textContent = '×';
+  closeBtn.title = 'Cerrar ventana';
+  closeBtn.setAttribute('aria-label', closeBtn.title);
+
+  winControls.append(minBtn, closeBtn);
+  head.append(portraitBtn, headMeta, winControls);
+
+  const bubbleBody = el('div', 'mg-bubble-body');
+  const bodyText = el('p');
+  const optionsBox = el('div', 'mg-options');
+  bubbleBody.append(bodyText, optionsBox);
+  bubble.append(head, bubbleBody);
+
+  portraitBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    hide();
+  });
+  minBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    hide();
+  });
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeWindow();
+  });
+
+  function triggerWave(ms = 1100) {
+    mascot.classList.remove('is-wave');
+    bubble.classList.remove('is-wave');
+    void mascot.offsetWidth;
+    void bubble.offsetWidth;
+    mascot.classList.add('is-wave');
+    bubble.classList.add('is-wave');
+    clearTimeout(waveTimer);
+    waveTimer = setTimeout(() => {
+      mascot.classList.remove('is-wave');
+      bubble.classList.remove('is-wave');
+    }, ms);
+  }
+
+  function spawnSparkles(count = 8) {
+    const targetLayer = bubble.hidden ? burstLayer : portraitBurstLayer;
+    const glyphs = ['✦', '★', '✧'];
+    for (let i = 0; i < count; i++) {
+      const s = el('span', 'mg-burst-particle');
+      s.textContent = glyphs[i % glyphs.length];
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const dist = (bubble.hidden ? 34 : 26) + Math.random() * 18;
+      s.style.setProperty('--mg-dx', `${Math.round(Math.cos(angle) * dist)}px`);
+      s.style.setProperty('--mg-dy', `${Math.round(Math.sin(angle) * dist - 6)}px`);
+      s.style.animationDelay = `${i * 35}ms`;
+      targetLayer.appendChild(s);
+      setTimeout(() => s.remove(), 920);
+    }
+  }
+
+  function triggerCelebrate(ms = 2400) {
+    mascot.classList.remove('is-celebrate', 'is-docked', 'is-dock-left', 'is-dock-right');
+    bubble.classList.remove('is-celebrate');
+    void mascot.offsetWidth;
+    void bubble.offsetWidth;
+    mascot.classList.add('is-celebrate');
+    bubble.classList.add('is-celebrate');
+    spawnSparkles(10);
+    clearTimeout(celebrateTimer);
+    celebrateTimer = setTimeout(() => {
+      mascot.classList.remove('is-celebrate');
+      bubble.classList.remove('is-celebrate');
+    }, ms);
+  }
+
+  /* ---------- Posición, orilla y arrastre ---------- */
   const logical = (rect) => rectToLogicalTutorialRect(rect);
   const size = () => ({ w: layer.clientWidth || innerWidth, h: layer.clientHeight || innerHeight });
   const clamp = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v));
 
+  function syncDockState() {
+    const windowOpen = !bubble.hidden;
+    const shouldDock = !windowOpen && !drag;
+    const dockLeft = pos.x < 0.5;
+    mascot.classList.toggle('is-in-window', windowOpen);
+    mascot.classList.toggle('is-docked', shouldDock);
+    mascot.classList.toggle('is-dock-left', shouldDock && dockLeft);
+    mascot.classList.toggle('is-dock-right', shouldDock && !dockLeft);
+    return shouldDock;
+  }
+
   function place() {
     const { w, h } = size();
-    const s = mascot.offsetWidth || 64;
+    const docked = syncDockState();
+    const s = docked ? 52 : (mascot.offsetWidth || 72);
+    const y = clamp(pos.y * h - s / 2, 10, h - s - 10);
+
+    if (docked) {
+      const dockX = pos.x < 0.5 ? -10 : w - s + 10;
+      mascot.style.left = `${dockX}px`;
+      mascot.style.top = `${y}px`;
+      return;
+    }
+
     let x = clamp(pos.x * w - s / 2, 6, w - s - 6);
-    const y = clamp(pos.y * h - s / 2, 6, h - s - 6);
-    // Cuánto tapa un rectángulo {x,y,w,h} a un elemento de la app.
     const boxOf = (node) => {
       if (!node?.isConnected || !node.getClientRects().length) return null;
       const r = logical(node.getBoundingClientRect());
@@ -101,23 +332,25 @@ function mountGuide() {
       * Math.max(0, Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y)) : 0;
     const target = boxOf(lastTarget);
     const wizard = boxOf(document.querySelector('#hydraulic-wizard-panel:not([hidden])'));
-    // Ni la mascota puede quedar encima del botón señalado: se hace a un lado.
     if (target && over({ x, y, w: s, h: s }, target)) {
       x = target.x > s + 12 ? target.x - s - 6 : clamp(target.x + target.w + 6, 6, w - s - 6);
     }
     mascot.style.left = `${x}px`;
     mascot.style.top = `${y}px`;
     if (bubble.hidden) return;
-    const bw = bubble.offsetWidth;
-    const bh = bubble.offsetHeight;
-    const me = { x, y, w: s, h: s };
+    const bw = bubble.offsetWidth || 296;
+    const bh = bubble.offsetHeight || 200;
+    if (bubblePos) {
+      bubble.style.left = `${clamp(bubblePos.x * w, 6, w - bw - 6)}px`;
+      bubble.style.top = `${clamp(bubblePos.y * h, 6, h - bh - 6)}px`;
+      return;
+    }
     const mid = clamp(y + s / 2 - bh / 2, 6, h - bh - 6);
-    const spots = [[x + s + 8, mid], [x - bw - 8, mid], [6, 6], [6, h - bh - 6], [w - bw - 6, 6], [w - bw - 6, h - bh - 6]];
+    const spots = [[x, mid], [6, 6], [6, h - bh - 6], [w - bw - 6, 6], [w - bw - 6, h - bh - 6]];
     let best = null;
     for (const [sx, sy] of spots) {
       const p = { x: clamp(sx, 6, w - bw - 6), y: clamp(sy, 6, h - bh - 6), w: bw, h: bh };
-      // El botón señalado pesa más que todo; luego el asistente, la mascota y la distancia.
-      const cost = over(p, target) * 1000 + over(p, wizard) * 4 + over(p, me) * 8 + Math.hypot(p.x - x, p.y - y);
+      const cost = over(p, target) * 1000 + over(p, wizard) * 6 + Math.hypot(p.x - x, p.y - y);
       if (!best || cost < best.cost) best = { ...p, cost };
     }
     bubble.style.left = `${best.x}px`;
@@ -128,7 +361,6 @@ function mountGuide() {
     const r = logical({ left: e.clientX, top: e.clientY, width: 0, height: 0 });
     return { x: r.left, y: r.top };
   };
-  let drag = null;
   mascot.addEventListener('pointerdown', (e) => {
     const p = point(e);
     drag = { id: e.pointerId, p, x: pos.x, y: pos.y, moved: false };
@@ -139,87 +371,210 @@ function mountGuide() {
     const p = point(e);
     const dx = p.x - drag.p.x;
     const dy = p.y - drag.p.y;
-    if (Math.hypot(dx, dy) > 8) drag.moved = true;
+    if (Math.hypot(dx, dy) > 8) {
+      drag.moved = true;
+      mascot.classList.add('is-dragging');
+      mascot.classList.remove('is-docked', 'is-dock-left', 'is-dock-right');
+    }
     if (!drag.moved) return;
     const { w, h } = size();
-    pos = { x: clamp(drag.x + dx / w, 0, 1), y: clamp(drag.y + dy / h, 0, 1) };
+    pos = { x: clamp(drag.x + dx / w, 0.04, 0.96), y: clamp(drag.y + dy / h, 0.06, 0.94) };
     place();
   });
   const endDrag = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const { moved } = drag;
     drag = null;
+    mascot.classList.remove('is-dragging');
     if (moved) {
       try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch (_) {}
-    } else if (e.type === 'pointerup') toggle();
+      place();
+    } else if (e.type === 'pointerup') {
+      toggle();
+    }
   };
   mascot.addEventListener('pointerup', endDrag);
   mascot.addEventListener('pointercancel', endDrag);
-  // Teclado (Enter / espacio). Los toques ya se manejan arriba.
   mascot.addEventListener('click', (e) => { if (e.detail === 0) toggle(); });
 
-  /* ---------- Globo ---------- */
+  // Arrastre de la ventana abierta desde su cabecera
+  head.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    const p = point(e);
+    const r = logical(bubble.getBoundingClientRect());
+    winDrag = { id: e.pointerId, p, left: r.left, top: r.top };
+    bubble.classList.add('is-dragging');
+    head.setPointerCapture?.(e.pointerId);
+  });
+  head.addEventListener('pointermove', (e) => {
+    if (!winDrag || e.pointerId !== winDrag.id) return;
+    const p = point(e);
+    const { w, h } = size();
+    const bw = bubble.offsetWidth || 296;
+    const bh = bubble.offsetHeight || 200;
+    const nx = clamp(winDrag.left + (p.x - winDrag.p.x), 6, w - bw - 6);
+    const ny = clamp(winDrag.top + (p.y - winDrag.p.y), 6, h - bh - 6);
+    bubblePos = { x: nx / Math.max(1, w), y: ny / Math.max(1, h) };
+    bubble.style.left = `${nx}px`;
+    bubble.style.top = `${ny}px`;
+  });
+  const endWinDrag = (e) => {
+    if (!winDrag || e.pointerId !== winDrag.id) return;
+    winDrag = null;
+    bubble.classList.remove('is-dragging');
+  };
+  head.addEventListener('pointerup', endWinDrag);
+  head.addEventListener('pointercancel', endWinDrag);
+
+  /* ---------- Ventana ---------- */
   function toggle() {
     if (!bubble.hidden) return hide();
-    mascot.classList.add('is-big');
-    if (lesson) { bubble.hidden = false; lastHtml = ''; tick(); }
-    else menu();
+    mascot.classList.remove('is-docked', 'is-dock-left', 'is-dock-right');
+    mascot.classList.add('is-in-window');
+    if (lesson) {
+      bubble.hidden = false;
+      lastHtml = '';
+      mascot.classList.add('is-thinking');
+      tick();
+    } else {
+      menu();
+    }
+    triggerWave();
     setTimeout(place, 220);
   }
   function hide() {
     bubble.hidden = true;
-    mascot.classList.remove('is-big');
+    mascot.classList.remove('is-big', 'is-in-window');
+    // IMPORTANTE: no borramos "lesson" al ocultar/minimizar para que puedas seguir luego sin reiniciar.
     setTarget(null);
+    setBeaconPart(null);
+    place();
     setTimeout(place, 220);
   }
+  function closeWindow() {
+    stop();
+    hide();
+  }
 
-  function say(text, options = []) {
-    const key = text + options.map((o) => o[0]).join('|');
+  function say(text, options = [], badgeLabel = 'Guía') {
+    const key = `${badgeLabel}|${text}|${options.map((o) => o[0]).join('|')}`;
     if (key !== lastHtml) {
       lastHtml = key;
-      bubble.innerHTML = '';
-      const p = el('p');
-      p.textContent = text;
-      const box = el('div', 'mg-options');
+      badgeEl.textContent = badgeLabel;
+      const minTitle = lesson ? 'Minimizar (sin reiniciar la lección)' : 'Minimizar y pegar a la orilla';
+      minBtn.title = minTitle;
+      minBtn.setAttribute('aria-label', minTitle);
+      bodyText.textContent = text;
+      optionsBox.innerHTML = '';
       for (const [label, fn] of options) {
         const b = el('button', 'mg-option');
         b.type = 'button';
         b.textContent = label;
         b.addEventListener('click', fn);
-        box.appendChild(b);
+        optionsBox.appendChild(b);
       }
-      bubble.append(p, box);
-      bubble.scrollTop = 0;
+      bubbleBody.scrollTop = 0;
+      bubble.classList.remove('is-pop');
+      void bubble.offsetWidth;
+      bubble.classList.add('is-pop');
     }
     bubble.hidden = false;
+    mascot.classList.remove('is-docked', 'is-dock-left', 'is-dock-right');
+    mascot.classList.add('is-in-window');
     place();
   }
 
-  const stop = () => { lesson = null; setTarget(null); };
+  const stop = () => {
+    lesson = null;
+    mascot.classList.remove('is-thinking');
+    setTarget(null);
+    setBeaconPart(null);
+  };
   const back = ['Volver al menú', () => menu()];
+
+  const HELP_SECTIONS = [
+    [
+      'Piezas (A, B y M)',
+      'Ayuda · Piezas',
+      'Punto A es la base fija o inicial, y Punto B es la punta que se mueve. Los Intermedios (M1, M2, M3...) son los tubos que se deslizan uno dentro de otro. Puedes arrastrar las filas con ⋮⋮ para cambiar su orden, usar ≡ para añadir o quitar objetos vinculados y tocar "Acomodar" para alinear y repartir tubos desordenados entre A y B sin mover A ni B.',
+    ],
+    [
+      'Juntas (R y R2)',
+      'Ayuda · Juntas',
+      'R es una bisagra de 1 eje: solo gira en un plano, como una puerta o una grúa. R2 es una rótula libre: permite girar en cualquier dirección. Si no pones R ni R2 en una punta, esa punta solo se desliza sin rotar. Toca la fila de R o R2 para elegir si va en Punto A, Punto B o en un modelo específico.',
+    ],
+    [
+      'Límites y Automático',
+      'Ayuda · Límites',
+      'Mín evita que los tubos se metan demasiado y Máx evita que se separen al estirarse. El botón "Automático" calcula ambos topes de forma segura usando el largo real de los tubos. Si prefieres fijarlos a mano, usa "+" → Mínimo o Máximo, mueve la bola azul (B) y toca "Vincular" (el asistente avisa y ajusta si te pasas del rango seguro).',
+    ],
+    [
+      'Paneles y botones',
+      'Ayuda · Paneles',
+      'En horizontal, el asistente mantiene una sola columna compacta: usa las pestañas "Piezas" y "Límites" (o el botón de intercambio en la cabecera) para alternar sin estirar la ventana. El botón "–" minimiza sin perder tu progreso, "Guardar" aplica el hidráulico y "Cancelar" descarta los cambios. En Made, tocar su retrato o "–" la pega a la orilla sin reiniciar tu lección.',
+    ],
+    [
+      'Cómo probar y animar',
+      'Ayuda · Pruebas',
+      'Después de guardar, selecciona la bola azul (B) o una pieza con bisagra R y usa Mover o Rotar para probar los topes reales. Si tienes un mecanismo con animación (como el motor de la estación 13), dale Play en la línea de tiempo para verlo funcionar.',
+    ],
+    [
+      'Trucos rápidos',
+      'Ayuda · Trucos',
+      '¿Tubos regados? Usa "Acomodar" dentro de Piezas. ¿Quieres elegir qué tipo armar (R+R, R+R2, R2+R2, R+Nada, R2+Nada o Sin R/R2)? Entra a "Crear uno paso a paso" aquí mismo en Made. ¿Te perdiste o necesitas mover la cámara? Minimiza a Made con "–" y al volver seguirás exactamente en el mismo paso.',
+    ],
+  ];
+
+  function helpMenu() {
+    stop();
+    say(
+      'Aquí tienes toda la ayuda por secciones. Elige un tema para ver para qué sirve y cómo funciona:',
+      [
+        ...HELP_SECTIONS.map((sec) => [sec[0], () => showHelpSection(sec)]),
+        ['Recorrido de botones', () => buttonTour(0)],
+        back,
+      ],
+      'Ayuda'
+    );
+  }
+
+  function showHelpSection([, badge, text]) {
+    say(
+      text,
+      [
+        ['Otras secciones', helpMenu],
+        ['Crear uno paso a paso', startLesson],
+        back,
+      ],
+      badge
+    );
+  }
 
   function menu() {
     stop();
-    say('¡Hola! Soy Made. Bienvenido a la plantilla de hidráulicos: aquí aprendes a crear pistones y a hacer que muevan tus piezas. ¿Qué quieres hacer?', [
+    triggerWave(900);
+    say('¡Hola! Soy Made. Te enseño a crear hidráulicos con tubos como los de la escena y a mover tus piezas. ¿Qué quieres hacer?', [
       ['¿Qué es un hidráulico?', basics],
       ['Crear uno paso a paso', startLesson],
+      ['Ayuda', helpMenu],
       ['Para qué sirve cada botón', () => buttonTour(0)],
       ['Conocer las variantes', () => list('Cada variante cambia cómo giran las puntas. Elige una:', VARIANTS)],
       ['Ver los ejemplos', () => list('Estos son mecanismos ya armados:', EXAMPLES)],
-      ['Ocultar el texto', hide],
-    ]);
+      ['Ocultar', hide],
+    ], 'Menú');
   }
 
   function basics() {
-    say('Es un pistón que une dos piezas. Punto A es donde empieza y punto B donde termina. Entre ellos van los tubos (Intermedios), que se deslizan uno dentro de otro. Las juntas verdes R y R2 dicen cómo pueden girar las puntas, y los topes Mín y Máx, cuánto puede encogerse o estirarse.', [
+    say('Es un pistón que une dos piezas: Punto A es la base y Punto B es la punta. Entre ellos van los tubos (Intermedios), que se deslizan uno dentro de otro. Las juntas verdes R y R2 controlan cómo giran las puntas, y los límites Mín y Máx frenan el recorrido.', [
       ['Crear uno paso a paso', startLesson],
+      ['Ver ayuda completa', helpMenu],
       back,
-    ]);
+    ], 'Básico');
   }
 
   function list(text, items) {
     stop();
-    say(text, [...items.map((item) => [item[0], () => show(item, text, items)]), back]);
+    say(text, [...items.map((item) => [item[0], () => show(item, text, items)]), back], 'Escena');
   }
 
   function show([label, n, info], text, items) {
@@ -227,17 +582,18 @@ function mountGuide() {
     if (station) { selectObject(station); focusOnObject(station); }
     say(
       station ? `${label} (estación ${n}). ${info}` : `${label}. ${info} No encontré la estación ${n}; quizá la borraste o le cambiaste el nombre.`,
-      [['Ver otra', () => list(text, items)], ['Crear uno paso a paso', startLesson], back]
+      [['Ver otra', () => list(text, items)], ['Crear uno paso a paso', startLesson], back],
+      `Estación ${n}`
     );
   }
 
   /* ---------- Recorrido de botones ---------- */
   const TOUR = [
     ['[data-mode="select"]', 'Cursor: toca una pieza para seleccionarla.'],
-    ['[data-mode="translate"]', 'Mover: arrastra las flechas para cambiar de lugar la pieza. Úsalo para estirar un pistón.'],
+    ['[data-mode="translate"]', 'Mover: arrastra las flechas para mover la pieza o estirar un pistón.'],
     ['[data-mode="rotate"]', 'Rotar: gira la pieza. Úsalo en las piezas con bisagra R.'],
     ['[data-mode="scale"]', 'Escalar: cambia el tamaño de la pieza.'],
-    ['#btn-right-dock-edge, #btn-right-dock-collapse', 'Panel derecho: ahí están la lista de piezas y las propiedades. En Objeto, la pestaña Restricciones tiene el modo Rápido para crear hidráulicos.'],
+    ['#btn-right-dock-edge, #btn-right-dock-collapse', 'Panel derecho: ahí están las piezas y propiedades. En Objeto → Restricciones → Rápido creas hidráulicos.'],
   ];
   function buttonTour(i) {
     stop();
@@ -246,29 +602,73 @@ function mountGuide() {
     say(text, [
       i < TOUR.length - 1 ? ['Siguiente botón', () => buttonTour(i + 1)] : ['Crear uno paso a paso', startLesson],
       back,
-    ]);
+    ], `Botón ${i + 1}/${TOUR.length}`);
   }
 
-  /* ---------- Lección ---------- */
-  function startLesson() {
+  /* ---------- Lección: elegir variante en el menú de Made ---------- */
+  function startLesson(presetId = null) {
+    const id = typeof presetId === 'string' ? presetId : null;
+    if (!id) {
+      stop();
+      const choices = HYDRAULIC_PRESETS.filter((p) => p.id !== 'empty');
+      return say(
+        'Elige qué tipo de hidráulico quieres armar paso a paso. Cada opción te guía con sus juntas y topes Mín/Máx en una zona despejada:',
+        [
+          ...choices.map((p) => [p.label, () => startLesson(p.id)]),
+          back,
+        ],
+        'Elegir tipo'
+      );
+    }
+    const preset = HYDRAULIC_PRESETS.find((p) => p.id === id) || HYDRAULIC_PRESETS.find((p) => p.id === 'r_r2');
     stop();
-    lesson = { parts: null, baseline: null };
+    lesson = { parts: null, baseline: null, wizardSeen: false, preset };
     mascot.classList.remove('is-big');
+    mascot.classList.add('is-thinking');
     lastHtml = '';
     tick();
   }
 
+  function observeLessonProgress() {
+    if (!lesson || !lesson.parts || !viewport.scene) return;
+    const wiz = document.getElementById('hydraulic-wizard-panel');
+    const open = Boolean(wiz && !wiz.hidden);
+    const count = collectHydraulicAssemblies(viewport.scene).length;
+    if (open) {
+      lesson.wizardSeen = true;
+    } else if (lesson.baseline === null) {
+      lesson.baseline = count;
+    } else if (lesson.wizardSeen && count > lesson.baseline) {
+      // Si el usuario guardó el hidráulico mientras Made estaba minimizada, celebramos igual.
+      finished();
+    }
+  }
+
   function tick() {
+    if (!lesson) return;
+    observeLessonProgress();
     if (!lesson || bubble.hidden) return;
-    const { parts } = lesson;
-    const quit = ['Salir de la lección', menu];
+    const { parts, preset } = lesson;
+    const variantLabel = preset?.label || 'R + R2';
+    const hideBtn = ['Minimizar', hide];
+    const quit = ['Salir', menu];
 
     if (!parts || !Object.values(parts).every(isInScene)) {
       setTarget(null);
-      return say('Vamos a crear uno juntos. Primero te pongo una mini grúa sin armar: base, viga amarilla, bola naranja (A), bola azul (B) y dos tubos.', [
-        ['Poner la grúa', () => { lesson.parts = createPracticeParts(); tick(); }],
-        quit,
-      ]);
+      return say(
+        `Vamos a armar un pistón con 3 tubos y topes Mín/Máx (${variantLabel}). Primero te llevo a una zona despejada lejos del resto.`,
+        [
+          ['Ir a zona libre y empezar', () => {
+            lesson.parts = createPracticeParts();
+            triggerWave(900);
+            tick();
+          }],
+          ['Cambiar tipo', () => startLesson()],
+          hideBtn,
+          quit,
+        ],
+        `Paso 1 · ${variantLabel}`
+      );
     }
 
     const wiz = document.getElementById('hydraulic-wizard-panel');
@@ -278,71 +678,227 @@ function mountGuide() {
     if (!open) {
       if (lesson.baseline !== null && lesson.wizardSeen && count > lesson.baseline) return finished();
       lesson.baseline = count;
-      return guideToWizard(quit);
+      return guideToWizard(hideBtn, quit);
     }
     lesson.wizardSeen = true;
 
     if (wiz.classList.contains('is-minimized')) {
       setTarget(wiz.querySelector('.hyd-icon-btn'));
-      return say('El asistente está minimizado. Toca ▢ para abrirlo.', [quit]);
+      return say('El asistente está minimizado. Toca ▢ para abrirlo.', [hideBtn, quit], 'Asistente');
     }
 
     const rows = [...wiz.querySelectorAll('.hyd-chain-list .hyd-row-card')];
     const rowsOf = (cls) => rows.filter((r) => r.querySelector(`.hyd-slot-badge.${cls}`));
+    const jointRowByType = (type) =>
+      rows.find((r) => r.querySelector('.hyd-slot-badge.is-r')?.textContent.trim() === type) || null;
     const empty = (r) => r.querySelector('.hyd-slot-name.is-empty');
 
-    const bind = (row, part, text) => {
+    const bind = (row, part, text, badgeLabel) => {
       if (sceneStore.selected === part) {
+        setBeaconPart(null);
         setTarget(row.querySelector('.hyd-bind-btn'));
-        return say(`${text} Ya está seleccionada: toca Vincular.`, [quit]);
+        return say(`${text} Ya está seleccionada: toca Vincular.`, [hideBtn, quit], badgeLabel);
       }
       setTarget(null);
-      return say(`${text} Tócala en la escena, o pide que te la seleccione.`, [
-        ['Selecciónala por mí', () => { selectObject(part); tick(); }],
+      say(`${text} Ya te la marqué con brillo y flecha en el visor.`, [
+        ['Selecciónala por mí', () => { selectObject(part); setBeaconPart(null); tick(); }],
+        hideBtn,
         quit,
-      ]);
+      ], badgeLabel);
+      setBeaconPart(part, `Toca: ${part?.name || 'esta pieza'}`);
     };
-    const addFromPlus = (label, text, shown = label) => {
-      const item = [...wiz.querySelectorAll('.hyd-dropdown-item')].find((b) => b.textContent.startsWith(label));
-      setTarget(item || wiz.querySelector('.hyd-plus-btn'));
-      say(item ? `${text} Ahora elige "${shown}".` : `${text} Toca el + de "Cadena de piezas".`, [quit]);
+    const addFromPlus = (label, text, shown = label, badgeLabel = 'Asistente') => {
+      setBeaconPart(null);
+      const chainSec = wiz.querySelector('.hyd-chain-sec') || wiz;
+      const item = [...chainSec.querySelectorAll('.hyd-dropdown-item')].find((b) => b.textContent.startsWith(label));
+      setTarget(item || chainSec.querySelector('.hyd-plus-btn'));
+      say(item ? `${text} Ahora elige "${shown}".` : `${text} Toca el + de "Cadena de piezas".`, [hideBtn, quit], badgeLabel);
     };
 
+    // 1. Punto A (naranja) y Punto B (azul)
     const a = rowsOf('is-a')[0];
     const b = rowsOf('is-b')[0];
-    if (a && empty(a)) return bind(a, parts.a, 'El punto A es el inicio: usa la bola naranja.');
-    if (b && empty(b)) return bind(b, parts.b, 'El punto B es el final: usa la bola azul.');
+    if (a && empty(a)) return bind(a, parts.a, 'Punto A es la base del pistón: usa la bola naranja.', 'Paso 2 · A');
+    if (b && empty(b)) return bind(b, parts.b, 'Punto B es la punta que se mueve: usa la bola azul.', 'Paso 3 · B');
 
+    // 2. Tres tubos intermedios (Cilindro, Tubo medio, Vástago)
     const mids = rowsOf('is-m');
+    const tubeSpecs = [
+      [parts.barrel, 'M1 es el tubo grueso (Cilindro exterior).'],
+      [parts.sleeve, 'M2 es el tubo medio (la camisa que desliza en el centro).'],
+      [parts.rod, 'M3 es el tubo delgado cromado (Vástago).'],
+    ];
     const blank = mids.findIndex(empty);
-    if (blank >= 0) return bind(mids[blank], blank === 0 ? parts.barrel : parts.rod, blank === 0 ? 'Este intermedio es el tubo grueso.' : 'Este intermedio es el tubo delgado.');
-    if (mids.length < 2) return addFromPlus('Intermedio', mids.length ? 'Falta el tubo delgado.' : 'Ahora los tubos.');
-    const hinge = rowsOf('is-r')[0];
-    if (!hinge) return addFromPlus('R (', 'Ahora la bisagra para que la viga amarilla pueda girar.', 'R (1 eje)');
-    const slot = hinge.querySelector('.hyd-slot-name');
-    // Lista cuando está unida a un modelo (no a un punto A/B).
-    if (empty(hinge) || slot.textContent.startsWith('En ')) {
-      const model = [...hinge.querySelectorAll('.hyd-mode-btn')].find((x) => x.textContent === 'Modelo');
-      if (!model) {
-        setTarget(hinge.querySelector('.hyd-menu-btn'));
-        return say('Abre las opciones de la bisagra con el botón ≡.', [quit]);
+    if (blank >= 0) {
+      const spec = tubeSpecs[blank] || tubeSpecs[tubeSpecs.length - 1];
+      return bind(mids[blank], spec[0], spec[1], `Paso 4 · M${blank + 1}`);
+    }
+    if (mids.length < 3) {
+      const hints = [
+        'Ahora añade el tubo grueso exterior (Cilindro).',
+        '¡Bien! Ahora añade el tubo medio (camisa).',
+        '¡Casi listo! Falta el tubo delgado cromado (Vástago).',
+      ];
+      return addFromPlus('Intermedio', hints[mids.length], 'Intermedio', `Tubos ${mids.length}/3`);
+    }
+    setBeaconPart(null);
+
+    // 3 y 4. Juntas según la variante elegida en el menú de Made (R+R, R+R2, R2+R2, R+Nada, R2+Nada, Sin R/R2)
+    const requiredJoints = Array.isArray(preset?.joints)
+      ? preset.joints
+      : [
+          { kind: 'R', targetPoint: 'A' },
+          { kind: 'R2', targetPoint: 'B' },
+        ];
+    const allJointRows = rows.filter((r) => {
+      const t = r.querySelector('.hyd-slot-badge.is-r')?.textContent.trim();
+      return t === 'R' || t === 'R2';
+    });
+    const usedRows = new Set();
+    for (let ji = 0; ji < requiredJoints.length; ji++) {
+      const req = requiredJoints[ji];
+      const pointLabel = req.targetPoint === 'A' ? 'Punto A' : 'Punto B';
+      const ballDesc = req.targetPoint === 'A' ? 'bola naranja (base)' : 'bola azul (punta)';
+      const prefix = `En ${req.targetPoint}:`;
+      let match = allJointRows.find(
+        (r) =>
+          !usedRows.has(r) &&
+          r.querySelector('.hyd-slot-badge.is-r')?.textContent.trim() === req.kind &&
+          (r.querySelector('.hyd-slot-name')?.textContent || '').startsWith(prefix)
+      );
+      if (!match) {
+        match = allJointRows.find(
+          (r) =>
+            !usedRows.has(r) &&
+            r.querySelector('.hyd-slot-badge.is-r')?.textContent.trim() === req.kind
+        );
       }
-      if (!model.classList.contains('is-on')) {
-        setTarget(model);
-        return say('Toca "Modelo": la bisagra irá en una pieza, no en la bola.', [quit]);
+      if (!match) {
+        const ddLabel = req.kind === 'R' ? 'R (' : 'R2';
+        const shown = req.kind === 'R' ? 'R (1 eje)' : 'R2 (libre)';
+        const desc = req.kind === 'R'
+          ? `Ahora agregamos la bisagra R (1 eje) para la ${ballDesc}.`
+          : `Ahora agregamos la rótula libre R2 para la ${ballDesc}.`;
+        return addFromPlus(ddLabel, desc, shown, `Paso ${5 + ji} · ${req.kind}`);
       }
-      return bind(hinge, parts.arm, 'La bisagra va en la viga amarilla.');
+      usedRows.add(match);
+      const nameTxt = match.querySelector('.hyd-slot-name')?.textContent || '';
+      if (empty(match) || !nameTxt.startsWith(prefix)) {
+        const ptBtn = [...match.querySelectorAll('.hyd-snap-btn')].find((btn) => btn.textContent.trim() === pointLabel);
+        if (!ptBtn) {
+          setTarget(match);
+          return say(`Toca la fila "${req.kind}" para abrir sus opciones y anclarla en ${pointLabel}.`, [hideBtn, quit], `Paso ${5 + ji} · ${req.kind}`);
+        }
+        setTarget(ptBtn);
+        return say(`Toca "${pointLabel}" para que ${req.kind} quede en la ${ballDesc}.`, [hideBtn, quit], `Paso ${5 + ji} · ${req.kind}`);
+      }
     }
 
-    const save = document.querySelector('#hyd-save-pill .hyd-save-go, #hyd-save-pill .hyd-save-open');
+    // 5. Límites de recorrido: Automático o Mínimo y Máximo manual
+    const limSec = wiz.querySelector('.hyd-limits-sec');
+    if (limSec) {
+      const limHiddenInLandscape =
+        wiz.classList.contains('is-pane-chain') &&
+        getComputedStyle(limSec).display === 'none';
+      if (limHiddenInLandscape) {
+        const tabLimits = wiz.querySelector('.hyd-pane-tab[data-pane="limits"]') || wiz.querySelector('.hyd-side-toggle');
+        setTarget(tabLimits);
+        return say(
+          'Ahora toca "Límites" para cambiar de panel (sin estirar la ventana) y configurar Mínimo y Máximo.',
+          [hideBtn, quit],
+          'Paso 7 · Topes'
+        );
+      }
+
+      const limRows = [...limSec.querySelectorAll('.hyd-row-main')];
+      const findLimRow = (cls) => limRows.find((r) => r.querySelector(`.hyd-slot-badge.${cls}`)) || null;
+      const isLimSet = (row) => Boolean(row && row.querySelector('.hyd-lim-num-inline'));
+      const limDdItem = (label) =>
+        [...limSec.querySelectorAll('.hyd-dropdown-item')].find((btn) => btn.textContent.startsWith(label)) || null;
+
+      const minRow = findLimRow('is-lim-min');
+      const maxRow = findLimRow('is-lim-max');
+      if (!minRow && !maxRow) {
+        const item = limDdItem('Mínimo');
+        if (item) {
+          setTarget(item);
+          return say(
+            'Ahora elige "Mínimo" para marcar cuánto se puede encoger el pistón.',
+            [hideBtn, quit],
+            'Paso 7 · Mín'
+          );
+        }
+        setTarget(limSec.querySelector('.hyd-auto-btn') || limSec.querySelector('.hyd-plus-btn'));
+        return say(
+          '¡Ahora los topes Mín y Máx! Toca "Automático" para calcularlos seguros según el largo de los tubos, o toca "+" si prefieres fijarlos a mano.',
+          [hideBtn, quit],
+          'Paso 7 · Topes'
+        );
+      }
+      if (!minRow) {
+        const item = limDdItem('Mínimo');
+        setTarget(item || limSec.querySelector('.hyd-plus-btn'));
+        return say(
+          item
+            ? 'Elige "Mínimo" para completar el par de topes.'
+            : 'Falta el límite "Mínimo": tócalo en "+" o pulsa "Automático".',
+          [hideBtn, quit],
+          'Paso 7 · Mín'
+        );
+      }
+      if (!isLimSet(minRow)) {
+        const moveMin = () => {
+          parts.b.position.y = (parts.a.position?.y ?? 0.27) + 0.92;
+          parts.b.updateMatrixWorld?.(true, true);
+          markViewportDirty(4);
+          tick();
+        };
+        setTarget(minRow.querySelector('.hyd-bind-btn'));
+        return say(
+          'Acerca la bola azul (B) hasta lo más corto que quieras y toca "Vincular" en Mín.',
+          [['Acercar bola B por mí', moveMin], hideBtn, quit],
+          'Paso 7 · Mín'
+        );
+      }
+
+      if (!maxRow) {
+        const item = limDdItem('Máximo');
+        setTarget(item || limSec.querySelector('.hyd-plus-btn'));
+        return say(
+          item
+            ? 'Ahora elige "Máximo" para marcar hasta dónde se puede estirar.'
+            : '¡Genial! Ahora toca otra vez el + de "Límites de recorrido" para agregar el Máximo.',
+          [hideBtn, quit],
+          'Paso 8 · Máx'
+        );
+      }
+      if (!isLimSet(maxRow)) {
+        const moveMax = () => {
+          parts.b.position.y = (parts.a.position?.y ?? 0.27) + 2.22;
+          parts.b.updateMatrixWorld?.(true, true);
+          markViewportDirty(4);
+          tick();
+        };
+        setTarget(maxRow.querySelector('.hyd-bind-btn'));
+        return say(
+          'Ahora estira la bola azul (B) hasta lo más largo que quieras y toca "Vincular" en Máx.',
+          [['Estirar bola B por mí', moveMax], hideBtn, quit],
+          'Paso 8 · Máx'
+        );
+      }
+    }
+
+    // 6. Guardar
+    const save = document.querySelector('#hydraulic-wizard-panel .hyd-save-btn');
     setTarget(save);
-    say('¡Ya está completo! Toca "Guardar", abajo a la izquierda.', [quit]);
+    say('¡Completo! Toca "Guardar" en la parte de abajo de la ventana para armar los 3 tubos con tus topes Mín y Máx.', [hideBtn, quit], '¡Guardar!');
   }
 
-  function guideToWizard(quit) {
-    const step = (target, text, extra = []) => {
+  function guideToWizard(hideBtn, quit) {
+    const step = (target, text, extra = [], beaconNode = null, beaconLabel = '') => {
       setTarget(target);
-      say(text, [...extra, quit]);
+      say(text, [...extra, hideBtn, quit], 'Asistente');
+      setBeaconPart(beaconNode, beaconLabel);
     };
     const button = firstVisible('#btn-constraint-open-wizard');
     if (button) return step(button, 'Toca "Crear nuevo hidráulico (Asistente)".');
@@ -351,65 +907,217 @@ function mountGuide() {
     const tab = document.getElementById('tab-btn-obj-constraints');
     const docked = /has-right-dock-(open|overlay)/.test(document.documentElement.className);
     if (!docked) {
-      // La línea de tiempo puede tapar la pestaña del borde: se ofrece abrirlo directo.
       return step(firstVisible('#btn-right-dock-edge'), 'Abre el panel derecho (la pestañita de la orilla).', [
         ['Ábrelo por mí', () => { openRightDock({ view: 'object' }); tick(); }],
       ]);
     }
     if (!sceneStore.selected) {
-      return step(null, 'Toca una pieza de la grúa de práctica para seleccionarla.', [
-        ['Selecciónala por mí', () => { selectObject(lesson.parts.a); tick(); }],
-      ]);
+      return step(
+        null,
+        'Toca la bola naranja (A) del área de práctica para empezar. Ya te la marqué con brillo y flecha.',
+        [['Selecciónala por mí', () => { selectObject(lesson.parts.a); setBeaconPart(null); tick(); }]],
+        lesson.parts.a,
+        'Toca: Bola A (naranja)'
+      );
     }
     if (tab?.getClientRects().length) return step(tab, 'Abre la pestaña "Restricciones".');
     return step(firstVisible('#btn-dock-view-object'), 'Toca "Objeto" para ver las propiedades.');
   }
 
   function finished() {
-    const { parts } = lesson;
+    const { parts, preset } = lesson;
+    const label = preset?.label || 'R + R2';
     lesson = null;
-    finishCrane(parts);
-    const rotate = () => {
-      selectObject(parts.arm);
-      focusOnObject(parts.arm);
-      setTarget(firstVisible('[data-mode="rotate"]'));
+    mascot.classList.remove('is-thinking');
+    setBeaconPart(null);
+    finishTubularPiston(parts, preset);
+    const moveTip = () => {
+      selectObject(parts.b);
+      framePracticeArea(parts.group);
+      setTarget(firstVisible('[data-mode="translate"]'));
     };
-    setTarget(firstVisible('[data-mode="rotate"]'));
-    say('¡Armaste tu primera grúa! Selecciona la viga amarilla, toca Rotar y gírala: el pistón se estira y se encoge con ella. Le puse topes como a la grúa de la estación 1.', [
-      ['Selecciona la viga', rotate],
-      ['Conocer las variantes', () => list('Elige una variante:', VARIANTS)],
-      back,
-    ]);
+    setTarget(firstVisible('[data-mode="translate"]'));
+    say(
+      `¡Lo lograste! Ya tienes tu hidráulico (${label}) de 3 tubos telescópicos con topes Mín y Máx. Selecciona la bola azul (B), toca Mover y pruébalo.`,
+      [
+        ['Mover la bola azul (B)', moveTip],
+        ['Armar otro tipo', () => startLesson()],
+        back,
+      ],
+      '¡Listo!'
+    );
+    triggerCelebrate();
   }
 
-  /* ---------- Aro que señala el botón ---------- */
+  /* ---------- Señal directa sobre el botón (0 desfase) + señal 3D sobre la pieza ---------- */
+  const _proj = new Vec3();
+
   function setTarget(node) {
-    if (node && node !== lastTarget) scrollInside(node);
-    lastTarget = node || null;
+    const next = node && node.isConnected && !bubble.hidden ? node : null;
+    if (lastTarget && lastTarget !== next) {
+      lastTarget.classList.remove('mg-target-highlight');
+    }
+    if (next && next !== lastTarget) {
+      scrollInside(next);
+    }
+    lastTarget = next;
+    ring.hidden = true;
+    if (lastTarget) {
+      lastTarget.classList.add('mg-target-highlight');
+    }
     place();
-    drawRing();
   }
+
+  function restoreBeaconEmissive() {
+    if (beaconPart?.material?.emissive && beaconOrigEmissive !== null) {
+      beaconPart.material.emissive.setHex(beaconOrigEmissive);
+      markViewportDirty(2);
+    }
+    beaconOrigEmissive = null;
+  }
+
+  function setBeaconPart(part, label = '') {
+    const valid = part && isInScene(part) && !bubble.hidden ? part : null;
+    if (valid === beaconPart) {
+      if (valid && label) beaconPill.textContent = label;
+      return;
+    }
+    restoreBeaconEmissive();
+    beaconPart = valid;
+    if (!beaconPart) {
+      beacon.hidden = true;
+      if (beaconRaf) {
+        cancelAnimationFrame(beaconRaf);
+        beaconRaf = 0;
+      }
+      return;
+    }
+    if (beaconPart.material?.emissive) {
+      beaconOrigEmissive = beaconPart.material.emissive.getHex();
+    }
+    beaconPill.textContent = label || `Toca: ${beaconPart.name || 'esta pieza'}`;
+    beacon.hidden = false;
+    updateBeaconFrame();
+    ensureBeaconLoop();
+  }
+
+  function updateBeaconFrame() {
+    if (!beaconPart || !isInScene(beaconPart) || bubble.hidden || !viewport.camera) {
+      beacon.hidden = true;
+      return;
+    }
+    // Pulso dorado suave en el propio modelo 3D
+    if (beaconPart.material?.emissive) {
+      const pulse = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(performance.now() * 0.008));
+      beaconPart.material.emissive.setRGB(pulse * 1.0, pulse * 0.66, pulse * 0.08);
+      markViewportDirty(1);
+    }
+    // Actualizar toda la cadena de padres (el grupo de práctica está en x >= 13.5) y la cámara
+    beaconPart.updateWorldMatrix?.(true, false);
+    viewport.camera.updateWorldMatrix?.(true, false);
+
+    const e = beaconPart.matrixWorld?.elements;
+    const bb = beaconPart.geometry?.boundingBox || (beaconPart.geometry?.computeBoundingBox?.(), beaconPart.geometry?.boundingBox);
+    let wx = e ? e[12] : (beaconPart.position?.x || 0);
+    let wy = e ? e[13] : (beaconPart.position?.y || 0);
+    let wz = e ? e[14] : (beaconPart.position?.z || 0);
+
+    if (e && bb?.min && bb?.max) {
+      const xs = [bb.min.x, bb.max.x];
+      const ys = [bb.min.y, bb.max.y];
+      const zs = [bb.min.z, bb.max.z];
+      let sumX = 0;
+      let sumZ = 0;
+      let maxY = -Infinity;
+      for (let ix = 0; ix < 2; ix++) {
+        for (let iy = 0; iy < 2; iy++) {
+          for (let iz = 0; iz < 2; iz++) {
+            const lx = xs[ix];
+            const ly = ys[iy];
+            const lz = zs[iz];
+            sumX += e[0] * lx + e[4] * ly + e[8] * lz + e[12];
+            const cy = e[1] * lx + e[5] * ly + e[9] * lz + e[13];
+            sumZ += e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+            if (cy > maxY) maxY = cy;
+          }
+        }
+      }
+      wx = sumX / 8;
+      wz = sumZ / 8;
+      wy = maxY + 0.14;
+    } else {
+      wy += 0.36;
+    }
+
+    _proj.set(wx, wy, wz).project(viewport.camera);
+    if (_proj.z < -1 || _proj.z > 1 || !Number.isFinite(_proj.x) || !Number.isFinite(_proj.y)) {
+      beacon.hidden = true;
+      return;
+    }
+
+    // Proyectar sobre el rectángulo REAL del canvas 3D (#viewport), no sobre toda la ventana
+    const canvasEl = document.getElementById('viewport');
+    const cRect = canvasEl ? logical(canvasEl.getBoundingClientRect()) : null;
+    const baseLeft = cRect && cRect.width > 20 ? cRect.left : 0;
+    const baseTop = cRect && cRect.height > 20 ? cRect.top : 0;
+    const baseW = cRect && cRect.width > 20 ? cRect.width : size().w;
+    const baseH = cRect && cRect.height > 20 ? cRect.height : size().h;
+    const sx = baseLeft + (_proj.x * 0.5 + 0.5) * baseW;
+    const sy = baseTop + (-_proj.y * 0.5 + 0.5) * baseH;
+
+    if (
+      sx < baseLeft - 48 ||
+      sx > baseLeft + baseW + 48 ||
+      sy < baseTop - 48 ||
+      sy > baseTop + baseH + 48
+    ) {
+      beacon.hidden = true;
+      return;
+    }
+
+    beacon.hidden = false;
+    beacon.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+  }
+
+  function ensureBeaconLoop() {
+    if (beaconRaf) return;
+    const step = () => {
+      if (!layer.isConnected || !beaconPart || bubble.hidden) {
+        beaconRaf = 0;
+        if (!beaconPart || bubble.hidden) restoreBeaconEmissive();
+        beacon.hidden = true;
+        return;
+      }
+      updateBeaconFrame();
+      beaconRaf = requestAnimationFrame(step);
+    };
+    beaconRaf = requestAnimationFrame(step);
+  }
+
   function drawRing() {
-    const rect = lastTarget?.isConnected && !bubble.hidden ? lastTarget.getBoundingClientRect() : null;
-    ring.hidden = !rect || !rect.width;
-    if (ring.hidden) return;
-    const r = logical(rect);
-    Object.assign(ring.style, {
-      left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 10}px`, height: `${r.height + 10}px`,
-    });
+    ring.hidden = true;
+    if (lastTarget && (!lastTarget.isConnected || bubble.hidden)) {
+      lastTarget.classList.remove('mg-target-highlight');
+      lastTarget = null;
+    }
   }
 
   const timer = setInterval(() => {
-    if (!layer.isConnected) return clearInterval(timer);
-    if (drag) return;
+    if (!layer.isConnected) {
+      restoreBeaconEmissive();
+      if (beaconRaf) cancelAnimationFrame(beaconRaf);
+      if (lastTarget) lastTarget.classList.remove('mg-target-highlight');
+      return clearInterval(timer);
+    }
+    if (drag || winDrag) return;
     if (lesson) tick();
     place();
     drawRing();
   }, 300);
-  addEventListener('resize', () => { place(); drawRing(); });
+  addEventListener('resize', () => { place(); if (beaconPart) updateBeaconFrame(); });
 
-  mascot.classList.add('is-big');
   menu();
+  triggerWave(1200);
   setTimeout(place, 220);
 }
 
@@ -446,36 +1154,97 @@ function scrollInside(node) {
   }
 }
 
-/* Deja la grúa como las de la plantilla: cada tubo pegado a su bola y con topes Mín / Máx. */
-function finishCrane(parts) {
+/* Alinea los 3 tubos telescópicos entre A y B respetando la variante y los topes Mín/Máx elegidos. */
+function finishTubularPiston(parts, preset = null) {
   const rig = collectHydraulicAssemblies(viewport.scene).find((r) => r.anchorA === parts.a && r.anchorB === parts.b);
   if (!rig) return;
+  const fallbackSpecs = Array.isArray(preset?.joints)
+    ? preset.joints
+    : [
+        { kind: 'R', targetPoint: 'A' },
+        { kind: 'R2', targetPoint: 'B' },
+      ];
+  const joints = rig.joints.length
+    ? rig.joints.map((j) => ({ ...j }))
+    : fallbackSpecs.map((spec, idx) => ({
+        id: `${rig.rigId}_j${idx}`,
+        type: spec.kind,
+        node: spec.targetPoint === 'A' ? parts.a : parts.b,
+        localOffset: [0, 0, 0],
+        axisDir: [0, 0, 1],
+        snapMode: 'center',
+        markerRadius: 0.22,
+        lockAxes: true,
+      }));
+  const hasMin = Boolean(rig.useMinDist && Number.isFinite(Number(rig.minDist)));
+  const hasMax = Boolean(rig.useMaxDist && Number.isFinite(Number(rig.maxDist)));
+  let minDist = hasMin ? Math.max(0.2, Number(rig.minDist)) : 0.88;
+  let maxDist = hasMax ? Math.max(0.3, Number(rig.maxDist)) : 2.25;
+  if (minDist > maxDist) [minDist, maxDist] = [maxDist, minDist];
+  if (maxDist - minDist < 0.1) maxDist = minDist + 0.1;
+
   applyHydraulicAssembly(
     {
       rigId: rig.rigId,
-      name: rig.name,
+      name: rig.name || `Pistón Práctica (${preset?.label || 'R + R2'})`,
       anchorA: parts.a,
-      intermediates: [parts.barrel, parts.rod],
+      intermediates: [parts.barrel, parts.sleeve, parts.rod],
       anchorB: parts.b,
-      joints: rig.joints.map((j) => ({ ...j })),
+      joints,
       useMinDist: true,
-      minDist: 0.78,
+      minDist,
       useMaxDist: true,
-      maxDist: 1.44,
+      maxDist,
       enforceStroke: true,
       axis: '+y',
     },
-    viewport.scene
+    viewport.scene,
+    { isPreview: false, preservePositions: false }
   );
   markProjectDirty();
   markViewportDirty(6);
 }
 
+/* Busca una zona completamente despejada a un lado de todas las estaciones existentes. */
+function findEmptyPracticeSpot() {
+  let maxX = 6.5;
+  for (const obj of sceneStore.userObjects || []) {
+    if (!obj || !isInScene(obj) || obj.name === 'Práctica con Made') continue;
+    const x = Number(obj.position?.x) || 0;
+    if (x > maxX) maxX = x;
+  }
+  return { x: Math.max(13.5, Math.ceil(maxX + 6.5)), y: 0, z: 0 };
+}
+
+function framePracticeArea(group) {
+  if (!group) return;
+  focusOnObject(group);
+  const ctrl = viewport.controls;
+  if (ctrl && ctrl.camera && ctrl.target) {
+    const gx = Number(group.position?.x) || 0;
+    const gy = Number(group.position?.y) || 0;
+    const gz = Number(group.position?.z) || 0;
+    ctrl.target.set(gx + 0.55, gy + 1.05, gz);
+    ctrl.camera.position.set(gx + 0.9, gy + 2.1, gz + 5.2);
+    ctrl.syncFromCamera?.();
+  }
+  markViewportDirty(6);
+}
+
 function createPracticeParts() {
+  const prev = sceneStore.userObjects.filter((o) => o && o.name === 'Práctica con Made');
+  for (const old of prev) {
+    old.parent?.remove?.(old);
+    const idx = sceneStore.userObjects.indexOf(old);
+    if (idx >= 0) sceneStore.userObjects.splice(idx, 1);
+  }
+
   const mat = (color, metalness = 0.6, roughness = 0.35) => new StandardMaterial({ color, metalness, roughness });
-  const shift = (geo, axis, d) => {
-    const arr = geo.attributes.position.array;
-    for (let i = axis; i < arr.length; i += 3) arr[i] += d;
+  const shiftY = (geo, dy) => {
+    const pos = geo?.attributes?.position;
+    if (!pos?.array) return geo;
+    for (let i = 1; i < pos.array.length; i += 3) pos.array[i] += dy;
+    pos.needsUpdate = true;
     geo.computeBoundingBox?.();
     geo.computeBoundingSphere?.();
     return geo;
@@ -488,36 +1257,45 @@ function createPracticeParts() {
     m.receiveShadow = true;
     return m;
   };
-  // El asistente respeta a qué altura (entre A y B) está cada tubo: ya salen a la altura correcta, solo al frente.
-  const tube = (name, r, color, x, y, z) => make(name, shift(new CylinderGeometry(r, r, 0.74, 18), 1, 0.37), mat(color, 0.8, 0.26), x, y, z);
-  const ball = (name, color, x, y) => make(name, new SphereGeometry(0.088, 14, 10), mat(color, 0.28, 0.42), x, y);
+  const tube = (name, r, len, color, centered, metalness, roughness, x, y, z) =>
+    make(
+      name,
+      centered ? new CylinderGeometry(r, r, len, 20) : shiftY(new CylinderGeometry(r, r, len, 20), len * 0.5),
+      mat(color, metalness, roughness),
+      x,
+      y,
+      z
+    );
 
+  const spot = findEmptyPracticeSpot();
   const group = new Object3D();
   group.name = 'Práctica con Made';
   group.isFolder = true;
   group.selectChildrenAsGroup = false;
   group.userData = { isFolder: true };
-  group.position.set(0, 0, 5.6);
+  group.position.set(spot.x, spot.y, spot.z);
 
-  const plinth = make('Plataforma de práctica', new BoxGeometry(3.0, 0.08, 2.1), mat(0x1e293b, 0.18, 0.78), 0, -0.04);
-  const base = make('Base de la grúa', new BoxGeometry(1.15, 0.36, 0.85), mat(0x334155, 0.5, 0.48), 0, 0.18);
-  const arm = make('Viga amarilla', shift(new BoxGeometry(2.3, 0.22, 0.26), 0, 1.15), mat(0xf59e0b, 0.35, 0.4), -0.32, 0.48);
-  arm.rotation.z = 0.58;
-  const a = ball('Bola A (naranja)', 0xf97316, 0.48, 0.02);
-  const b = ball('Bola B (azul)', 0x38bdf8, 1.38, -0.05);
-  base.add(a);
-  arm.add(b);
-  const barrel = tube('Tubo grueso', 0.095, 0x64748b, 0.48, 0.2, 0.65);
-  const rod = tube('Tubo delgado', 0.054, 0xe2e8f0, 0.595, 0.5, 1.0);
-  group.add(plinth, base, arm, barrel, rod);
-  [group, plinth, base, arm, a, b, barrel, rod].forEach((n) => markUserNode(n));
+  const plinth = make('Plataforma de práctica', new BoxGeometry(3.4, 0.08, 2.2), mat(0x1e293b, 0.18, 0.78), 0.55, -0.04, 0);
+  const trim = make('Marco zona libre', new BoxGeometry(3.52, 0.025, 2.32), mat(0x38bdf8, 0.45, 0.38), 0.55, -0.075, 0);
+  trim.castShadow = false;
+  const pedestal = make('Base de apoyo', new CylinderGeometry(0.28, 0.34, 0.16, 20), mat(0x334155, 0.55, 0.44), 0, 0.08, 0);
+
+  const a = make('Bola A (naranja)', new SphereGeometry(0.115, 16, 12), mat(0xf97316, 0.25, 0.42), 0, 0.27, 0);
+  const b = make('Bola B (azul)', new SphereGeometry(0.115, 16, 12), mat(0x38bdf8, 0.25, 0.42), 0, 1.75, 0);
+
+  // Tres tubos separados y bien visibles (como Estación 5: Pistón R + R2)
+  const barrel = tube('Tubo 1: Cilindro', 0.12, 0.85, 0x64748b, false, 0.74, 0.32, 0.68, 0.27, 0.14);
+  const sleeve = tube('Tubo 2: Tubo medio', 0.088, 0.8, 0x94a3b8, true, 0.8, 0.24, 1.12, 1.12, 0.14);
+  const rod = tube('Tubo 3: Vástago', 0.058, 0.85, 0xe2e8f0, false, 0.94, 0.15, 1.52, 1.1, 0.14);
+
+  group.add(trim, plinth, pedestal, a, b, barrel, sleeve, rod);
+  [group, trim, plinth, pedestal, a, b, barrel, sleeve, rod].forEach((n) => markUserNode(n));
 
   viewport.scene.add(group);
   sceneStore.userObjects.push(group);
   renderObjectList();
   markProjectDirty();
   selectObject(a);
-  focusOnObject(group);
-  markViewportDirty(6);
-  return { a, b, barrel, rod, arm };
+  framePracticeArea(group);
+  return { group, a, b, barrel, sleeve, rod };
 }

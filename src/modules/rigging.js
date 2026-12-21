@@ -59,6 +59,7 @@ export {
   computeMagnetSnapPoints,
   estimateMeshLengthAlongAxis,
   estimateAutoStrokeLimits,
+  computeStageFitRange,
   collectHydraulicAssemblies,
   removeHydraulicAssembly,
   applyHydraulicAssembly,

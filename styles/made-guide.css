@@ -1,32 +1,569 @@
 /* Made, mascota guía de la plantilla de hidráulicos */
-.mg-layer { position: fixed; inset: 0; z-index: 9000; pointer-events: none; }
+.mg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  pointer-events: none;
+}
+
 .mg-mascot {
-  position: absolute; width: 60px; height: 60px; padding: 0; border: 0; background: none;
-  pointer-events: auto; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .5)); transition: width .18s, height .18s; z-index: 2;
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+  opacity: 1;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.52));
+  transition:
+    left 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 200ms ease,
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease,
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 200ms ease;
+  z-index: 2;
 }
-.mg-mascot.is-big { width: 84px; height: 84px; animation: mg-hello .7s ease 1; }
-.mg-mascot svg { width: 100%; height: 100%; pointer-events: none; }
-.mg-mascot:focus-visible, .mg-option:focus-visible { outline: 2px solid #fde68a; outline-offset: 2px; }
-.mg-eyes { transform-origin: 32px 34px; animation: mg-blink 4.5s infinite; }
+
+.mg-mascot:hover {
+  filter: drop-shadow(0 10px 22px rgba(251, 191, 36, 0.38));
+}
+
+.mg-mascot.is-big {
+  width: 94px;
+  height: 94px;
+}
+
+/* Cuando el menú está abierto, Made se mete al recuadro de la esquina de la ventana */
+.mg-mascot.is-in-window {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: scale(0.75);
+}
+
+/* Cuando se cierra/minimiza el menú: más pequeña, semi-transparente y pegada a la orilla */
+.mg-mascot.is-docked {
+  width: 52px;
+  height: 52px;
+  opacity: 0.42;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.36));
+}
+
+.mg-mascot.is-docked:hover,
+.mg-mascot.is-docked:focus-visible {
+  opacity: 0.94;
+}
+
+.mg-mascot.is-docked.is-dock-left:hover,
+.mg-mascot.is-docked.is-dock-left:focus-visible {
+  transform: translateX(10px);
+}
+
+.mg-mascot.is-docked.is-dock-right:hover,
+.mg-mascot.is-docked.is-dock-right:focus-visible {
+  transform: translateX(-10px);
+}
+
+.mg-mascot.is-dragging {
+  cursor: grabbing;
+  opacity: 1;
+  transition: none !important;
+  filter: drop-shadow(0 14px 26px rgba(99, 102, 241, 0.45));
+}
+
+.mg-mascot .mg-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mg-mascot:focus-visible,
+.mg-option:focus-visible,
+.mg-portrait-btn:focus-visible,
+.mg-win-btn:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+
+/* Caras según el estado de Made (tanto fuera como dentro del recuadro de la ventana) */
+.mg-svg .mg-face-happy,
+.mg-svg .mg-face-excited {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.mg-svg .mg-face-normal {
+  opacity: 1;
+  transition: opacity 160ms ease;
+}
+
+.mg-mascot:hover .mg-face-normal,
+.mg-mascot.is-wave .mg-face-normal,
+.mg-mascot.is-celebrate .mg-face-normal,
+.mg-portrait-btn:hover .mg-face-normal,
+.mg-bubble.is-wave .mg-portrait-btn .mg-face-normal,
+.mg-bubble.is-celebrate .mg-portrait-btn .mg-face-normal {
+  opacity: 0;
+}
+
+.mg-mascot:hover .mg-face-happy,
+.mg-mascot.is-wave .mg-face-happy,
+.mg-portrait-btn:hover .mg-face-happy,
+.mg-bubble.is-wave .mg-portrait-btn .mg-face-happy {
+  opacity: 1;
+}
+
+.mg-mascot.is-celebrate .mg-face-happy,
+.mg-bubble.is-celebrate .mg-portrait-btn .mg-face-happy {
+  opacity: 0;
+}
+
+.mg-mascot.is-celebrate .mg-face-excited,
+.mg-bubble.is-celebrate .mg-portrait-btn .mg-face-excited {
+  opacity: 1;
+}
+
+.mg-mascot.is-celebrate .mg-cheeks ellipse,
+.mg-mascot.is-wave .mg-cheeks ellipse,
+.mg-bubble.is-celebrate .mg-portrait-btn .mg-cheeks ellipse,
+.mg-bubble.is-wave .mg-portrait-btn .mg-cheeks ellipse {
+  opacity: 0.85;
+}
+
+/* Animaciones principales (respiración, flotar, parpadeo, saludo, celebración) */
+.mg-mascot:not(.is-dragging):not(.is-docked) .mg-actor {
+  transform-origin: 44px 48px;
+  animation: mg-float-breathe 3.4s ease-in-out infinite;
+}
+
+.mg-mascot.is-docked .mg-actor {
+  transform-origin: 44px 48px;
+  animation: mg-dock-breathe 4.4s ease-in-out infinite;
+}
+
+.mg-mascot.is-dragging .mg-actor {
+  transform-origin: 44px 48px;
+  animation: mg-drag-wobble 0.7s ease-in-out infinite alternate;
+}
+
+.mg-mascot.is-big:not(.is-dragging):not(.is-celebrate) .mg-actor {
+  animation: mg-talk-bob 2.2s ease-in-out infinite;
+}
+
+.mg-mascot.is-thinking:not(.is-dragging):not(.is-celebrate):not(.is-docked) .mg-actor {
+  animation: mg-curious-tilt 2.8s ease-in-out infinite;
+}
+
+.mg-portrait-btn .mg-actor {
+  transform-origin: 44px 48px;
+  animation: mg-float-breathe 3.2s ease-in-out infinite;
+}
+
+.mg-bubble.is-wave .mg-portrait-btn .mg-actor,
+.mg-mascot.is-wave .mg-actor {
+  animation: mg-hello 0.75s cubic-bezier(0.22, 1, 0.36, 1) 1 !important;
+}
+
+.mg-bubble.is-celebrate .mg-portrait-btn .mg-actor,
+.mg-mascot.is-celebrate .mg-actor {
+  animation: mg-celebrate-jump 0.65s cubic-bezier(0.22, 1, 0.36, 1) 3 !important;
+}
+
+.mg-svg .mg-halo {
+  transform-origin: 44px 46px;
+  animation: mg-halo-pulse 3.2s ease-in-out infinite;
+}
+
+.mg-svg .mg-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mg-blink 4.6s ease-in-out infinite;
+}
+
+/* Chispas de celebración */
+.mg-burst-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 4;
+}
+
+.mg-burst-particle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fde047;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+  pointer-events: none;
+  animation: mg-burst-pop 860ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Ventana de diálogo con retrato de Made en la esquina */
 .mg-bubble {
-  position: absolute; box-sizing: border-box; width: min(270px, calc(100% - 16px)); max-height: min(320px, 72%);
-  overflow-y: auto; overscroll-behavior: contain; padding: 12px; pointer-events: auto; z-index: 1;
-  background: #171922; color: #f1f3f9; border: 2px solid #f59e0b; border-radius: 16px;
-  font-size: 13px; line-height: 1.45; box-shadow: 0 10px 28px rgba(0, 0, 0, .5);
+  position: absolute;
+  box-sizing: border-box;
+  width: min(306px, calc(100% - 16px));
+  max-height: min(360px, 78%);
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  padding: 0;
+  pointer-events: auto;
+  z-index: 4;
+  background: linear-gradient(180deg, rgba(26, 31, 49, 0.97), rgba(15, 18, 30, 0.98));
+  color: #f4f6fb;
+  border: 1.5px solid rgba(251, 191, 36, 0.72);
+  border-radius: 15px;
+  font-size: 12.6px;
+  line-height: 1.48;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
 }
-.mg-bubble[hidden], .mg-ring[hidden] { display: none; }
-.mg-bubble p { margin: 0 0 9px; }
-.mg-options { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.mg-bubble.is-pop {
+  animation: mg-bubble-in 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mg-bubble.is-dragging {
+  cursor: grabbing;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(251, 191, 36, 0.45);
+}
+
+.mg-bubble[hidden],
+.mg-ring[hidden] {
+  display: none !important;
+}
+
+.mg-bubble-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px 8px 8px;
+  border-radius: 13px 13px 0 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mg-bubble-head:active {
+  cursor: grabbing;
+}
+
+.mg-portrait-btn {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(251, 191, 36, 0.58);
+  background:
+    radial-gradient(circle at 50% 35%, rgba(251, 191, 36, 0.22), transparent 62%),
+    linear-gradient(160deg, #1f2744 0%, #101526 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 3px 10px rgba(0, 0, 0, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: visible;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, filter 140ms ease;
+}
+
+.mg-portrait-btn:hover {
+  border-color: #fde68a;
+  filter: brightness(1.08);
+  transform: scale(1.04);
+}
+
+.mg-portrait-btn:active {
+  transform: scale(0.94);
+}
+
+.mg-portrait-btn .mg-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mg-head-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.mg-bubble-name {
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1.15;
+  color: #fde68a;
+  letter-spacing: 0.01em;
+}
+
+.mg-bubble-badge {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #c7d2fe;
+  background: rgba(99, 102, 241, 0.24);
+  border: 1px solid rgba(129, 140, 248, 0.42);
+}
+
+.mg-win-controls {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+}
+
+.mg-win-btn {
+  appearance: none;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.mg-win-btn.is-min:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(251, 191, 36, 0.6);
+  color: #fde68a;
+}
+
+.mg-win-btn.is-close:hover {
+  background: rgba(239, 68, 68, 0.26);
+  border-color: rgba(248, 113, 113, 0.72);
+  color: #fecaca;
+}
+
+.mg-bubble-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px 12px;
+}
+
+.mg-bubble p {
+  margin: 0 0 10px;
+}
+
+.mg-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .mg-option {
-  min-height: 34px; padding: 6px 11px; border-radius: 10px; border: 1px solid #5b78bd;
-  background: #242a40; color: inherit; font: inherit; cursor: pointer;
+  min-height: 33px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(129, 140, 248, 0.55);
+  background: linear-gradient(180deg, rgba(46, 56, 92, 0.9), rgba(31, 37, 62, 0.92));
+  color: #f4f6fb;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 140ms ease, background 140ms ease;
 }
+
+.mg-option:hover {
+  border-color: #fde68a;
+  background: linear-gradient(180deg, rgba(61, 74, 118, 0.95), rgba(39, 47, 78, 0.95));
+  transform: translateY(-1px);
+}
+
+.mg-option:active {
+  transform: scale(0.97);
+}
+
 .mg-ring {
-  position: absolute; box-sizing: border-box; border: 3px solid #fde68a; border-radius: 10px;
-  box-shadow: 0 0 0 3px #d97706, 0 0 16px 4px #f59e0b; animation: mg-pulse 1s ease-in-out infinite alternate;
+  display: none !important;
 }
-@keyframes mg-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
-@keyframes mg-hello { 25% { transform: rotate(-12deg); } 60% { transform: rotate(10deg); } }
-@keyframes mg-pulse { to { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .mg-mascot, .mg-eyes, .mg-ring { animation: none !important; transition: none; } }
+
+/* Resaltado pegado directamente al botón/panel (0 desfase al mover o hacer scroll) */
+.mg-target-highlight {
+  outline: 2.5px solid #fde68a !important;
+  outline-offset: -1px !important;
+  box-shadow:
+    0 0 0 2px #d97706,
+    0 0 12px 2px rgba(245, 158, 11, 0.75),
+    inset 0 0 0 1px rgba(254, 240, 138, 0.5) !important;
+  animation: mg-target-glow 0.95s ease-in-out infinite alternate !important;
+}
+
+/* Señal flotante sobre el modelo 3D que hay que seleccionar */
+.mg-3d-beacon {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.mg-3d-beacon[hidden] {
+  display: none !important;
+}
+
+.mg-3d-beacon-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.96), rgba(217, 119, 6, 0.96));
+  color: #1a1204;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  border: 1.5px solid #fef3c7;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+  animation: mg-beacon-bob 0.85s ease-in-out infinite alternate;
+}
+
+.mg-3d-beacon-arrow {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 8px solid #fbbf24;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+  animation: mg-beacon-bob 0.85s ease-in-out infinite alternate;
+}
+
+@keyframes mg-target-glow {
+  from {
+    outline-color: #fde68a;
+    box-shadow:
+      0 0 0 2px #d97706,
+      0 0 10px 1px rgba(245, 158, 11, 0.6),
+      inset 0 0 0 1px rgba(254, 240, 138, 0.4);
+  }
+  to {
+    outline-color: #fffbeb;
+    box-shadow:
+      0 0 0 2.5px #f59e0b,
+      0 0 16px 4px rgba(251, 191, 36, 0.88),
+      inset 0 0 0 1px rgba(254, 249, 195, 0.65);
+  }
+}
+
+@keyframes mg-beacon-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-7px); }
+}
+
+@keyframes mg-float-breathe {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-4px) scale(1.025, 0.985); }
+}
+
+@keyframes mg-dock-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.02, 0.98); }
+}
+
+@keyframes mg-talk-bob {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg) scale(1, 1); }
+  50% { transform: translateY(-4.5px) rotate(1.5deg) scale(1.03, 0.98); }
+}
+
+@keyframes mg-curious-tilt {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-3px) rotate(4deg); }
+}
+
+@keyframes mg-drag-wobble {
+  0% { transform: rotate(-7deg) scale(1.06, 0.96); }
+  100% { transform: rotate(7deg) scale(0.98, 1.05); }
+}
+
+@keyframes mg-hello {
+  0% { transform: scale(1) rotate(0deg); }
+  22% { transform: scale(1.08, 0.93) rotate(-11deg) translateY(2px); }
+  50% { transform: scale(0.97, 1.06) rotate(9deg) translateY(-6px); }
+  78% { transform: scale(1.03, 0.98) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes mg-celebrate-jump {
+  0%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+  30% { transform: translateY(3px) scale(1.12, 0.88) rotate(-5deg); }
+  62% { transform: translateY(-10px) scale(0.94, 1.1) rotate(5deg); }
+}
+
+@keyframes mg-halo-pulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes mg-blink {
+  0%, 44%, 48%, 92%, 100% { transform: scaleY(1); }
+  46%, 95% { transform: scaleY(0.12); }
+}
+
+@keyframes mg-burst-pop {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.5); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--mg-dx, 0px)), calc(-50% + var(--mg-dy, -30px))) scale(1.2); }
+}
+
+@keyframes mg-bubble-in {
+  0% { opacity: 0; transform: translateY(6px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes mg-pulse {
+  to { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-mascot,
+  .mg-mascot .mg-actor,
+  .mg-svg .mg-halo,
+  .mg-svg .mg-eyes,
+  .mg-bubble,
+  .mg-burst-particle,
+  .mg-ring {
+    animation: none !important;
+    transition: none;
+  }
+}

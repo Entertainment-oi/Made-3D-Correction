@@ -1,6 +1,8 @@
 import {
   CONSTRAINT_AXES,
   computeMagnetSnapPoints,
+  computeStageFitRange,
+  estimateAutoStrokeLimits,
   applyHydraulicAssembly,
   removeHydraulicAssembly,
   evaluateSceneConstraints,
@@ -21,6 +23,82 @@ let _originalRigBackup = null;
 let _onChanged = null;
 let _distTimer = null;
 let _openDropdown = null; // null | 'chain' | 'limit'
+const ACTIVE_PANE_KEY = 'made3d:hyd-active-pane';
+let _activePane = 'chain'; // 'chain' | 'limits'
+try {
+  const savedPane = typeof localStorage !== 'undefined' ? localStorage.getItem(ACTIVE_PANE_KEY) : null;
+  if (savedPane === 'limits' || savedPane === 'chain') _activePane = savedPane;
+} catch {
+  _activePane = 'chain';
+}
+
+export const HYDRAULIC_PRESETS = [
+  {
+    id: 'r_r',
+    label: 'R + R',
+    badge: '2 bisagras',
+    desc: 'Bisagra de 1 eje en A y B (compuertas, brazos).',
+    defaultName: 'Hidráulico R + R',
+    joints: [
+      { kind: 'R', targetPoint: 'A' },
+      { kind: 'R', targetPoint: 'B' },
+    ],
+  },
+  {
+    id: 'r_r2',
+    label: 'R + R2',
+    badge: 'Tubos',
+    desc: 'Bisagra R en A y libre R2 en B (telescópico).',
+    defaultName: 'Hidráulico R + R2',
+    joints: [
+      { kind: 'R', targetPoint: 'A' },
+      { kind: 'R2', targetPoint: 'B' },
+    ],
+  },
+  {
+    id: 'r2_r2',
+    label: 'R2 + R2',
+    badge: 'Libre',
+    desc: 'Rótula libre en ambas puntas (cualquier ángulo).',
+    defaultName: 'Hidráulico R2 + R2',
+    joints: [
+      { kind: 'R2', targetPoint: 'A' },
+      { kind: 'R2', targetPoint: 'B' },
+    ],
+  },
+  {
+    id: 'r_none',
+    label: 'R + Nada',
+    badge: '1 punta',
+    desc: 'Solo bisagra R en la base A.',
+    defaultName: 'Hidráulico R + Nada',
+    joints: [{ kind: 'R', targetPoint: 'A' }],
+  },
+  {
+    id: 'r2_none',
+    label: 'R2 + Nada',
+    badge: '1 punta',
+    desc: 'Solo rótula libre R2 en la base A.',
+    defaultName: 'Hidráulico R2 + Nada',
+    joints: [{ kind: 'R2', targetPoint: 'A' }],
+  },
+  {
+    id: 'none',
+    label: 'Sin R / R2',
+    badge: 'Simple',
+    desc: 'Solo pistón deslizante entre A y B.',
+    defaultName: 'Pistón sin R/R2',
+    joints: [],
+  },
+  {
+    id: 'empty',
+    label: 'Desde cero',
+    badge: 'Vacío',
+    desc: 'Abrir el asistente en blanco para armarlo a tu gusto.',
+    defaultName: null,
+    joints: [],
+  },
+];
 
 function nodeLabel(node, fallback = 'Sin vincular') {
   if (!node) return fallback;
@@ -99,6 +177,42 @@ function computeCurrentDist(draft) {
   const mb = bNode.matrixWorld?.elements;
   if (!ma || !mb) return null;
   return Math.hypot(mb[12] - ma[12], mb[13] - ma[13], mb[14] - ma[14]);
+}
+
+function computeSafeStrokeRange(draft) {
+  if (!draft) return null;
+  const anchorA = getPrimaryNode(getItemByKind(draft, 'A'));
+  const anchorB = getPrimaryNode(getItemByKind(draft, 'B'));
+  const stages = (draft.items || [])
+    .filter((it) => it.kind === 'M')
+    .map((it) => getPrimaryNode(it))
+    .filter((n) => n && n !== anchorA && n !== anchorB);
+
+  if (stages.length >= 2) {
+    const n = stages.length;
+    const fit = computeStageFitRange(
+      stages,
+      stages.map((_, i) => i / (n - 1)),
+      stages.map((_, i) => i === n - 1),
+      draft.axis || '+y'
+    );
+    if (fit && Number.isFinite(fit.min) && Number.isFinite(fit.max)) {
+      return {
+        minDist: Math.max(0.1, fit.min),
+        maxDist: Math.max(fit.min + 0.1, fit.max),
+        fromTubes: true,
+      };
+    }
+  }
+  const est = estimateAutoStrokeLimits(stages, anchorA, anchorB);
+  if (est && Number.isFinite(est.minDist) && Number.isFinite(est.maxDist)) {
+    return {
+      minDist: est.minDist,
+      maxDist: est.maxDist,
+      fromTubes: stages.length > 0,
+    };
+  }
+  return null;
 }
 
 function rotateVectorEulerDeg(baseVec, rxDeg, ryDeg, rzDeg) {
@@ -567,40 +681,9 @@ function unlinkSelectedFromViewport(item) {
   }
 }
 
-let _savePill = null;
-let _savePillMin = false;
-
-function renderSavePill() {
-  if (!_savePill) {
-    _savePill = document.createElement('div');
-    _savePill.id = 'hyd-save-pill';
-    _savePill.className = 'hyd-save-pill';
-    document.body.appendChild(_savePill);
-  }
-  _savePill.hidden = !_draft;
-  if (!_draft) return;
-  _savePill.innerHTML = '';
-  _savePill.classList.toggle('is-min', _savePillMin);
-  const button = (className, text, label, onClick) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = className;
-    b.textContent = text;
-    b.title = label;
-    b.setAttribute('aria-label', label);
-    b.addEventListener('click', onClick);
-    _savePill.appendChild(b);
-  };
-  const toggle = () => {
-    _savePillMin = !_savePillMin;
-    renderSavePill();
-  };
-  if (_savePillMin) {
-    button('hyd-save-open', '✓', 'Mostrar botón de guardar', toggle);
-  } else {
-    button('hyd-save-go', 'Guardar', 'Guardar restricción', () => closeHydraulicWizard({ save: true }));
-    button('hyd-save-hide', '–', 'Minimizar botón de guardar', toggle);
-  }
+function removeLegacySavePill() {
+  const stale = document.getElementById('hyd-save-pill');
+  if (stale) stale.remove();
 }
 
 /* Borde inferior de las barras superiores: el panel nunca sube más que eso. */
@@ -615,13 +698,29 @@ function toolbarBottom() {
   return Math.round(bottom || 66) + 8;
 }
 
+function setActivePane(pane) {
+  _activePane = pane === 'limits' ? 'limits' : 'chain';
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(ACTIVE_PANE_KEY, _activePane);
+    }
+  } catch {
+    /* ignore */
+  }
+  _openDropdown = null;
+  render();
+}
+
+function toggleActivePane() {
+  setActivePane(_activePane === 'limits' ? 'chain' : 'limits');
+}
+
 function render() {
   const panel = ensureContainer();
-  // En horizontal cada columna tiene su propio scroll.
-  const scrolls = ['.hyd-body', '.hyd-body > :nth-child(2)', '.hyd-body > :nth-child(4)'];
+  const scrolls = ['.hyd-body', '.hyd-chain-sec', '.hyd-limits-sec'];
   const saved = scrolls.map((q) => panel.querySelector(q)?.scrollTop || 0);
   panel.style.setProperty('--hyd-top', `${toolbarBottom()}px`);
-  renderSavePill();
+  removeLegacySavePill();
   if (!_draft) {
     panel.hidden = true;
     setConstraintPreviewDraft(null);
@@ -634,6 +733,8 @@ function render() {
 
   panel.hidden = false;
   panel.classList.toggle('is-minimized', _minimized);
+  panel.classList.toggle('is-pane-chain', !_minimized && _activePane === 'chain');
+  panel.classList.toggle('is-pane-limits', !_minimized && _activePane === 'limits');
   panel.innerHTML = '';
 
   // Cabecera arrastrable
@@ -661,6 +762,17 @@ function render() {
     render();
   });
 
+  const swapBtn = document.createElement('button');
+  swapBtn.type = 'button';
+  swapBtn.className = `hyd-icon-btn hyd-side-toggle${_activePane === 'limits' ? ' is-limits' : ''}`;
+  swapBtn.setAttribute('aria-label', _activePane === 'chain' ? 'Cambiar a Límites y nombre' : 'Cambiar a Cadena de piezas');
+  swapBtn.title = _activePane === 'chain' ? 'Cambiar a Límites' : 'Cambiar a Piezas';
+  swapBtn.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h9.5l-2.3-2.3"/><path d="M13 10.5H3.5l2.3 2.3"/></svg>';
+  swapBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleActivePane();
+  });
+
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'hyd-icon-btn';
@@ -668,19 +780,43 @@ function render() {
   closeBtn.textContent = '×';
   closeBtn.addEventListener('click', () => closeHydraulicWizard({ save: false }));
 
-  headActions.append(minBtn, closeBtn);
+  if (!_minimized) headActions.append(minBtn, swapBtn, closeBtn);
+  else headActions.append(minBtn, closeBtn);
   head.append(titleWrap, headActions);
   panel.appendChild(head);
   makeDraggablePanel(panel, head);
 
   if (_minimized) return;
 
+  // Selector de panel en horizontal: cambia entre Piezas y Límites en el mismo espacio
+  const paneTabs = document.createElement('div');
+  paneTabs.className = 'hyd-pane-tabs';
+  paneTabs.setAttribute('role', 'tablist');
+  [
+    ['chain', 'Piezas'],
+    ['limits', 'Límites'],
+  ].forEach(([paneKey, label]) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = `hyd-pane-tab${_activePane === paneKey ? ' is-active' : ''}`;
+    tab.dataset.pane = paneKey;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', _activePane === paneKey ? 'true' : 'false');
+    tab.textContent = label;
+    tab.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setActivePane(paneKey);
+    });
+    paneTabs.appendChild(tab);
+  });
+  panel.appendChild(paneTabs);
+
   const body = document.createElement('div');
   body.className = 'hyd-body';
 
   // Nombre
   const nameRow = document.createElement('div');
-  nameRow.className = 'hyd-field-row';
+  nameRow.className = 'hyd-field-row hyd-name-row';
   const nameInput = document.createElement('input');
   nameInput.type = 'text';
   nameInput.className = 'input-text hyd-name-input';
@@ -695,7 +831,7 @@ function render() {
 
   // ==================== SECCIÓN 1: CADENA (+ menú: Intermedio / R / R2) ====================
   const chainSec = document.createElement('div');
-  chainSec.className = 'hyd-section';
+  chainSec.className = 'hyd-section hyd-chain-sec';
 
   const chainHead = document.createElement('div');
   chainHead.className = 'hyd-section-head';
@@ -1133,12 +1269,12 @@ function render() {
 
   chainSec.appendChild(listEl);
 
-  // Eje longitudinal
+  // Eje longitudinal y botón para acomodar tubos desordenados entre A y B
   const axRow = document.createElement('div');
   axRow.className = 'hyd-inline-row';
   const axLbl = document.createElement('span');
   axLbl.className = 'hyd-mini-lbl';
-  axLbl.textContent = 'Eje de tubos:';
+  axLbl.textContent = 'Eje:';
   const axSel = document.createElement('select');
   axSel.className = 'input-select hyd-axis-select';
   CONSTRAINT_AXES.forEach((ax) => {
@@ -1153,18 +1289,79 @@ function render() {
     markDirty();
     syncPreview();
   });
-  axRow.append(axLbl, axSel);
+
+  const arrangeBtn = document.createElement('button');
+  arrangeBtn.type = 'button';
+  arrangeBtn.className = `hyd-arrange-btn${_draft.arrangeStages ? ' is-on' : ''}`;
+  arrangeBtn.textContent = _draft.arrangeStages ? 'Alineados ✓' : 'Acomodar';
+  arrangeBtn.title = 'Alinear y repartir automáticamente los tubos entre A y B en el orden de la lista';
+  arrangeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const built = buildAssemblyDraftFromWizard(_draft);
+    if (!built.anchorA || !built.anchorB || built.anchorA === built.anchorB) {
+      setStatus('Vincula primero el Punto A y el Punto B para acomodar los tubos.', true);
+      return;
+    }
+    if (built.intermediates.length === 0) {
+      setStatus('Agrega al menos un tubo Intermedio para acomodarlo entre A y B.', true);
+      return;
+    }
+    if (!viewport.scene) return;
+    _draft.arrangeStages = true;
+    applyHydraulicAssembly(built, viewport.scene, {
+      isPreview: true,
+      preservePositions: true,
+      arrangeStages: true,
+    });
+    // Quitamos la restricción temporal para que puedas seguir moviendo A y B libremente antes de guardar
+    removeHydraulicAssembly(viewport.scene, built.rigId);
+    markDirty();
+    syncPreview();
+    render();
+    setStatus('Tubos alineados y repartidos entre A y B en el orden de la lista.');
+  });
+
+  axRow.append(axLbl, axSel, arrangeBtn);
   chainSec.appendChild(axRow);
   body.appendChild(chainSec);
 
-  // ==================== SECCIÓN 2: LÍMITES (+ menú: Mínimo / Máximo) ====================
+  // ==================== SECCIÓN 2: LÍMITES (Automático + menú +: Mínimo / Máximo) ====================
   const limSec = document.createElement('div');
-  limSec.className = 'hyd-section';
+  limSec.className = 'hyd-section hyd-limits-sec';
+  const safeRange = computeSafeStrokeRange(_draft);
 
   const limHead = document.createElement('div');
   limHead.className = 'hyd-section-head';
   const limLbl = document.createElement('span');
   limLbl.textContent = 'Límites de recorrido';
+
+  const limActions = document.createElement('div');
+  limActions.className = 'hyd-lim-head-actions';
+
+  const autoBtn = document.createElement('button');
+  autoBtn.type = 'button';
+  autoBtn.className = 'hyd-auto-btn';
+  autoBtn.textContent = 'Automático';
+  autoBtn.title = 'Calcular automáticamente el Mínimo y Máximo seguros según el largo de los tubos';
+  autoBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const calc = computeSafeStrokeRange(_draft);
+    if (!calc) {
+      setStatus('Vincula primero el Punto A y el Punto B para calcular los límites.', true);
+      return;
+    }
+    _draft.limits = [
+      { id: `lim_min_${_itemSeq++}`, kind: 'min', value: Number(calc.minDist.toFixed(2)) },
+      { id: `lim_max_${_itemSeq++}`, kind: 'max', value: Number(calc.maxDist.toFixed(2)) },
+    ];
+    markDirty();
+    render();
+    setStatus(
+      calc.fromTubes
+        ? `Topes automáticos: Mín ${calc.minDist.toFixed(2)} m · Máx ${calc.maxDist.toFixed(2)} m (sin separarse ni encimarse).`
+        : `Topes estimados: Mín ${calc.minDist.toFixed(2)} m · Máx ${calc.maxDist.toFixed(2)} m.`
+    );
+  });
 
   const limPlusWrap = document.createElement('div');
   limPlusWrap.className = 'hyd-plus-wrap';
@@ -1197,7 +1394,6 @@ function render() {
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         _openDropdown = null;
-        // Reemplazar si ya existía ese tipo
         _draft.limits = _draft.limits.filter((l) => l.kind !== kind);
         _draft.limits.push({ id: `lim_${kind}_${_itemSeq++}`, kind, value: null });
         markDirty();
@@ -1208,13 +1404,14 @@ function render() {
     limPlusWrap.appendChild(dd);
   }
 
-  limHead.append(limLbl, limPlusWrap);
+  limActions.append(autoBtn, limPlusWrap);
+  limHead.append(limLbl, limActions);
   limSec.appendChild(limHead);
 
   if (_draft.limits.length === 0) {
     const hint = document.createElement('div');
     hint.className = 'hyd-empty-hint';
-    hint.textContent = 'Pulsa "+" para agregar Mínimo o Máximo, mueve tu modelo y da clic en Vincular.';
+    hint.textContent = 'Pulsa "Automático" para calcular Mín y Máx sin que se separen los tubos, o "+" para fijarlos a mano.';
     limSec.appendChild(hint);
   } else {
     _draft.limits.forEach((lim) => {
@@ -1237,7 +1434,17 @@ function render() {
         num.addEventListener('change', () => {
           const parsed = Number(num.value);
           if (Number.isFinite(parsed) && parsed >= 0) {
-            lim.value = parsed;
+            if (safeRange?.fromTubes && lim.kind === 'max' && parsed > safeRange.maxDist + 0.01) {
+              lim.value = Number(safeRange.maxDist.toFixed(2));
+              num.value = lim.value.toFixed(2);
+              setStatus(`Máximo ajustado a ${lim.value.toFixed(2)} m para que los tubos no se separen.`);
+            } else if (safeRange?.fromTubes && lim.kind === 'min' && parsed < safeRange.minDist - 0.01) {
+              lim.value = Number(safeRange.minDist.toFixed(2));
+              num.value = lim.value.toFixed(2);
+              setStatus(`Mínimo ajustado a ${lim.value.toFixed(2)} m para que los tubos no se metan de más.`);
+            } else {
+              lim.value = parsed;
+            }
             markDirty();
           }
         });
@@ -1257,10 +1464,19 @@ function render() {
           setStatus('Primero vincula el Punto A y el Punto B para capturar el límite.', true);
           return;
         }
-        lim.value = Number(cur.toFixed(2));
+        let nextVal = Number(cur.toFixed(2));
+        if (safeRange?.fromTubes && lim.kind === 'max' && nextVal > safeRange.maxDist + 0.01) {
+          nextVal = Number(safeRange.maxDist.toFixed(2));
+          setStatus(`Máximo limitado a ${nextVal.toFixed(2)} m según el largo real de tus tubos.`);
+        } else if (safeRange?.fromTubes && lim.kind === 'min' && nextVal < safeRange.minDist - 0.01) {
+          nextVal = Number(safeRange.minDist.toFixed(2));
+          setStatus(`Mínimo limitado a ${nextVal.toFixed(2)} m para que no se metan demasiado.`);
+        } else {
+          setStatus(`Límite ${lim.kind === 'min' ? 'mínimo' : 'máximo'} guardado en ${nextVal} m.`);
+        }
+        lim.value = nextVal;
         markDirty();
         render();
-        setStatus(`Límite ${lim.kind === 'min' ? 'mínimo' : 'máximo'} guardado en ${lim.value} m.`);
       });
 
       const rmBtn = document.createElement('button');
@@ -1289,8 +1505,32 @@ function render() {
   distRow.append(dLabel, dVal);
   limSec.appendChild(distRow);
 
+  if (safeRange?.fromTubes) {
+    const safeRow = document.createElement('div');
+    safeRow.className = 'hyd-safe-range';
+    safeRow.textContent = `Rango seguro tubos: ${safeRange.minDist.toFixed(2)} – ${safeRange.maxDist.toFixed(2)} m`;
+    limSec.appendChild(safeRow);
+  }
+
   body.appendChild(limSec);
-  panel.appendChild(body);
+
+  // Pie de ventana integrado con Cancelar y Guardar (sin botón flotante aparte)
+  const foot = document.createElement('div');
+  foot.className = 'hyd-foot';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'action-btn hyd-cancel-btn';
+  cancelBtn.textContent = 'Cancelar';
+  cancelBtn.addEventListener('click', () => closeHydraulicWizard({ save: false }));
+
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.className = 'action-btn hyd-save-btn';
+  saveBtn.textContent = 'Guardar';
+  saveBtn.addEventListener('click', () => closeHydraulicWizard({ save: true }));
+
+  foot.append(cancelBtn, saveBtn);
+  panel.append(body, foot);
   scrolls.forEach((q, i) => {
     const node = panel.querySelector(q);
     if (node) node.scrollTop = saved[i];
@@ -1301,7 +1541,7 @@ function render() {
   }
 }
 
-export function openHydraulicWizard({ assembly = null, onChanged = null } = {}) {
+export function openHydraulicWizard({ assembly = null, preset = null, onChanged = null } = {}) {
   _onChanged = onChanged || _onChanged;
   _minimized = false;
   _openDropdown = null;
@@ -1353,21 +1593,29 @@ export function openHydraulicWizard({ assembly = null, onChanged = null } = {}) 
       limits,
       enforceStroke: assembly.enforceStroke !== false,
       axis: assembly.axis || '+y',
+      arrangeStages: false,
       activeItemId: items[0]?.id || null,
       isDirty: false,
     };
   } else {
     _originalRigBackup = null;
+    const presetSpec = HYDRAULIC_PRESETS.find((p) => p.id === preset) || null;
     // Sin auto-vincular nada: A y B empiezan vacíos hasta que el usuario seleccione y pulse Vincular
     const itemA = createChainItem('A');
     const itemB = createChainItem('B');
+    const presetJoints = (presetSpec?.joints || []).map((j) =>
+      createChainItem(j.kind, { bindMode: 'points', targetPoint: j.targetPoint })
+    );
+    const num = _rigSeq++;
+    const baseName = presetSpec?.defaultName ? `${presetSpec.defaultName} ${num}` : `Hidráulico ${num}`;
     _draft = {
-      rigId: `hyd_${Date.now().toString(36)}_${_rigSeq++}`,
-      name: `Hidráulico ${_rigSeq - 1}`,
-      items: [itemA, itemB],
+      rigId: `hyd_${Date.now().toString(36)}_${num}`,
+      name: baseName,
+      items: [itemA, itemB, ...presetJoints],
       limits: [],
       enforceStroke: true,
       axis: '+y',
+      arrangeStages: false,
       activeItemId: itemA.id,
       isDirty: false,
     };
@@ -1396,8 +1644,16 @@ export function closeHydraulicWizard({ save = false } = {}) {
       }
     }
 
-    applyHydraulicAssembly(built, viewport.scene, { isPreview: false, preservePositions: true });
-    setStatus(`Restricción "${_draft.name}" guardada en su lugar.`);
+    applyHydraulicAssembly(built, viewport.scene, {
+      isPreview: false,
+      preservePositions: true,
+      arrangeStages: Boolean(_draft.arrangeStages),
+    });
+    setStatus(
+      _draft.arrangeStages
+        ? `Restricción "${_draft.name}" guardada con tubos alineados entre A y B.`
+        : `Restricción "${_draft.name}" guardada en su lugar.`
+    );
   } else {
     removeHydraulicAssembly(viewport.scene, activeRigId);
     if (_originalRigBackup) {
