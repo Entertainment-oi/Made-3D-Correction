@@ -502,11 +502,17 @@ test('deshacer/rehacer de hidráulicos restaura piezas vinculadas y límite máx
 test('la plantilla hidráulica actualizada incluye estaciones P, RINT y RINT2 funcionales', () => {
   const data = createBlankProjectSceneData('hydraulic');
   const roles = new Set();
+  const wpPistons = new Map();
   const walk = (nodes) => {
     for (const n of nodes || []) {
       if (n.isHydraulicWaypoint) roles.add(n.waypointRole);
       for (const c of n.constraints || []) {
         if (c.type === 'waypoint') roles.add(c.rigRole);
+        if (c.type === 'piston' && c.rigRole === 'segment_intermediate') {
+          const arr = wpPistons.get(c.rigId) || [];
+          arr.push(c);
+          wpPistons.set(c.rigId, arr);
+        }
       }
       walk(n.children);
     }
@@ -515,5 +521,73 @@ test('la plantilla hidráulica actualizada incluye estaciones P, RINT y RINT2 fu
   assert.ok(roles.has('P'), 'falta estación P');
   assert.ok(roles.has('RINT'), 'falta estación RINT');
   assert.ok(roles.has('RINT2'), 'falta estación RINT2');
+  for (const [rigId, list] of wpPistons.entries()) {
+    assert.equal(list.length, 4, `${rigId} debe tener 2 pares telescópicos (sin huecos)`);
+    assert.ok(list.some((c) => c.slide === 0 && !c.flip), `${rigId} debe tener cilindro en slide 0`);
+    assert.ok(list.some((c) => c.slide === 1 && c.flip), `${rigId} debe tener vástago en slide 1 flip`);
+  }
   assert.equal(data.clips.length, 1, 'debe conservar el motor animado');
+});
+
+test('RINT y RINT2 se doblan sin trabarse al máximo y no se devuelven al soltar', () => {
+  for (const role of ['RINT', 'RINT2']) {
+    const scene = new Scene();
+    const a = node(scene, 0, 0.22, 0);
+    const wpNode = node(scene, 0, 1.32, 0);
+    wpNode.isHydraulicWaypoint = true;
+    const b = node(scene, 0, 2.42, 0);
+    applyHydraulicAssembly(
+      {
+        rigId: `rig_bend_${role}`,
+        name: `Bend ${role}`,
+        anchorA: a,
+        anchorB: b,
+        intermediates: [],
+        waypoints: [{ role, node: wpNode, axisDir: [0, 0, 1], moveMode: 'freeze', useMinDist: true, minDist: 0.82, useMaxDist: true, maxDist: 1.38 }],
+        chainOrder: [
+          { kind: 'A', node: a },
+          { kind: role, node: wpNode },
+          { kind: 'B', node: b },
+        ],
+        joints: [],
+        useMinDist: true,
+        minDist: 1.64,
+        useMaxDist: true,
+        maxDist: 2.76,
+      },
+      scene,
+      { preservePositions: false }
+    );
+
+    const cWp = wpNode.userData.constraints.find((c) => c.type === 'waypoint');
+
+    // 1) Estirar B al máximo (distancia Segmento 2 = 1.38, aunque Segmento 1 siga en 1.10)
+    b.position.set(0, 2.70, 0);
+    evaluateSceneConstraints(scene, { selected: b });
+    assert.equal(cWp._isExtended, true, `${role} debe habilitar doblez al llegar al máximo del segmento`);
+
+    // 2) Doblar B lateralmente ~60° (baja totalDist respecto a la recta)
+    b.position.set(1.15, 1.95, 0);
+    evaluateSceneConstraints(scene, { selected: b });
+    const bentX = worldPos(b)[0];
+    assert.ok(bentX > 0.9, `${role} no debe devolverse a la línea recta al doblar (x=${bentX})`);
+
+    // 3) Para RINT2, doblar incluso más allá de 90° (hacia abajo respecto al punto)
+    if (role === 'RINT2') {
+      b.position.set(0.95, 0.85, 0.5);
+      evaluateSceneConstraints(scene, { selected: b });
+      assert.ok(worldPos(b)[0] > 0.7 && worldPos(b)[1] < 1.0, 'RINT2 debe girar libremente más allá de 90°');
+      assert.ok(worldPos(b)[2] > 0.25, 'RINT2 debe girar libremente en Z');
+    }
+
+    // 4) Soltar selección y re-evaluar varios frames: no debe reacomodarse ni devolverse
+    const beforeRelease = worldPos(b);
+    for (let i = 0; i < 4; i++) {
+      evaluateSceneConstraints(scene, { selected: null });
+    }
+    const afterRelease = worldPos(b);
+    assert.ok(Math.abs(afterRelease[0] - beforeRelease[0]) < 1e-3, `${role} se movió en X al soltar`);
+    assert.ok(Math.abs(afterRelease[1] - beforeRelease[1]) < 1e-3, `${role} se movió en Y al soltar`);
+    assert.ok(Math.abs(afterRelease[2] - beforeRelease[2]) < 1e-3, `${role} se movió en Z al soltar`);
+  }
 });

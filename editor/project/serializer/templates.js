@@ -1085,7 +1085,7 @@ export function createBlankProjectSceneData(template = 'empty') {
       return wp;
     };
 
-    // Estación 14 — Punto separador P (A → M1 → P → M2 → B, con Collarín vinculado a P)
+    // Estación 14 — Punto separador P (A → Tubo/Vástago 1 → P → Tubo/Vástago 2 → B, sin separarse nunca)
     const wpPGroup = makeStation('14. Separador P (Selecciona para ver P)', -3.8, 5.6, 2.6, 2.0);
     const wpPA = makeAnchor('Anclaje A (P)', 0xf97316, 0.1);
     wpPA.position.set(0, 0.22, 0);
@@ -1095,9 +1095,11 @@ export function createBlankProjectSceneData(template = 'empty') {
     wpP.position.set(0, 1.32, 0);
     const wpPCollar = makeTube('Collarín P (Vinculado)', 0.135, 0.14, 0xf59e0b, true, 0.5, 0.35);
     wpPCollar.position.set(0, 1.32, 0);
-    const wpPM1 = makeTube('Tubo Inferior (P)', 0.105, 0.78, 0x64748b, false, 0.74, 0.32);
-    const wpPM2 = makeTube('Vástago Superior (P)', 0.06, 0.78, 0xe2e8f0, false, 0.92, 0.16);
-    wpPGroup.add(wpPA, wpPM1, wpP, wpPCollar, wpPM2, wpPB);
+    const wpPBarrel1 = makeTube('Cilindro Inf (P)', 0.102, 0.78, 0x64748b, false, 0.74, 0.32);
+    const wpPRod1 = makeTube('Vástago Inf (P)', 0.058, 0.78, 0xe2e8f0, false, 0.92, 0.16);
+    const wpPBarrel2 = makeTube('Cilindro Sup (P)', 0.092, 0.78, 0x475569, false, 0.74, 0.32);
+    const wpPRod2 = makeTube('Vástago Sup (P)', 0.052, 0.78, 0xf1f5f9, false, 0.92, 0.16);
+    wpPGroup.add(wpPA, wpPBarrel1, wpPRod1, wpP, wpPCollar, wpPBarrel2, wpPRod2, wpPB);
 
     applyHydraulicAssembly(
       {
@@ -1105,7 +1107,7 @@ export function createBlankProjectSceneData(template = 'empty') {
         name: 'Separador P',
         anchorA: wpPA,
         anchorB: wpPB,
-        intermediates: [wpPM1, wpPM2],
+        intermediates: [wpPBarrel1, wpPRod1, wpPBarrel2, wpPRod2],
         waypoints: [
           {
             id: 'tpl_wp_p_1',
@@ -1114,30 +1116,32 @@ export function createBlankProjectSceneData(template = 'empty') {
             linkedTargets: [wpPCollar],
             moveMode: 'freeze',
             useMinDist: true,
-            minDist: 0.78,
+            minDist: 0.82,
             useMaxDist: true,
-            maxDist: 1.45,
+            maxDist: 1.38,
           },
         ],
         chainOrder: [
           { kind: 'A', node: wpPA },
-          { kind: 'M', node: wpPM1 },
+          { kind: 'M', node: wpPBarrel1 },
+          { kind: 'M', node: wpPRod1 },
           { kind: 'P', node: wpP },
-          { kind: 'M', node: wpPM2 },
+          { kind: 'M', node: wpPBarrel2 },
+          { kind: 'M', node: wpPRod2 },
           { kind: 'B', node: wpPB },
         ],
         useMinDist: true,
-        minDist: 1.56,
+        minDist: 1.64,
         useMaxDist: true,
-        maxDist: 2.9,
+        maxDist: 2.76,
         enforceStroke: true,
         axis: '+y',
       },
       scene,
-      { isPreview: false, preservePositions: true }
+      { isPreview: false }
     );
 
-    // Estación 15 — Articulación intermedia RINT (1 eje: se dobla solo en su eje al estirar al máximo)
+    // Estación 15 — Articulación intermedia RINT (1 eje: tubos telescópicos coherentes + doblez suave al máximo)
     const wpRintGroup = makeStation('15. RINT 1 Eje (Dobla al máximo)', 0.0, 5.6, 2.6, 2.0);
     const wpRA = makeAnchor('Anclaje A (RINT)', 0xf97316, 0.1);
     wpRA.position.set(0, 0.22, 0);
@@ -1145,9 +1149,11 @@ export function createBlankProjectSceneData(template = 'empty') {
     wpRB.position.set(0, 2.42, 0);
     const wpR = makeWaypointAnchor('RINT (1 eje)', 'RINT');
     wpR.position.set(0, 1.32, 0);
-    const wpRM1 = makeTube('Tubo Base (RINT)', 0.105, 0.78, 0x0f766e, false, 0.65, 0.34);
-    const wpRM2 = makeTube('Vástago (RINT)', 0.06, 0.78, 0x99f6e4, false, 0.85, 0.22);
-    wpRintGroup.add(wpRA, wpRM1, wpR, wpRM2, wpRB);
+    const wpRBarrel1 = makeTube('Cilindro Inf (RINT)', 0.102, 0.78, 0x0f766e, false, 0.65, 0.34);
+    const wpRRod1 = makeTube('Vástago Inf (RINT)', 0.058, 0.78, 0x99f6e4, false, 0.85, 0.22);
+    const wpRBarrel2 = makeTube('Cilindro Sup (RINT)', 0.092, 0.78, 0x115e59, false, 0.65, 0.34);
+    const wpRRod2 = makeTube('Vástago Sup (RINT)', 0.052, 0.78, 0xccfbf1, false, 0.85, 0.22);
+    wpRintGroup.add(wpRA, wpRBarrel1, wpRRod1, wpR, wpRBarrel2, wpRRod2, wpRB);
 
     applyHydraulicAssembly(
       {
@@ -1155,7 +1161,7 @@ export function createBlankProjectSceneData(template = 'empty') {
         name: 'Articulación RINT',
         anchorA: wpRA,
         anchorB: wpRB,
-        intermediates: [wpRM1, wpRM2],
+        intermediates: [wpRBarrel1, wpRRod1, wpRBarrel2, wpRRod2],
         waypoints: [
           {
             id: 'tpl_wp_rint_1',
@@ -1164,30 +1170,32 @@ export function createBlankProjectSceneData(template = 'empty') {
             axisDir: [0, 0, 1],
             moveMode: 'freeze',
             useMinDist: true,
-            minDist: 0.78,
+            minDist: 0.82,
             useMaxDist: true,
-            maxDist: 1.4,
+            maxDist: 1.38,
           },
         ],
         chainOrder: [
           { kind: 'A', node: wpRA },
-          { kind: 'M', node: wpRM1 },
+          { kind: 'M', node: wpRBarrel1 },
+          { kind: 'M', node: wpRRod1 },
           { kind: 'RINT', node: wpR },
-          { kind: 'M', node: wpRM2 },
+          { kind: 'M', node: wpRBarrel2 },
+          { kind: 'M', node: wpRRod2 },
           { kind: 'B', node: wpRB },
         ],
         useMinDist: true,
-        minDist: 1.56,
+        minDist: 1.64,
         useMaxDist: true,
-        maxDist: 2.8,
+        maxDist: 2.76,
         enforceStroke: true,
         axis: '+y',
       },
       scene,
-      { isPreview: false, preservePositions: true }
+      { isPreview: false }
     );
 
-    // Estación 16 — Articulación intermedia RINT2 (Libre 3D al estirar al máximo)
+    // Estación 16 — Articulación intermedia RINT2 (Libre 3D: tubos telescópicos coherentes + giro suave en 3D)
     const wpRint2Group = makeStation('16. RINT2 Libre (Dobla en 3D)', 3.8, 5.6, 2.6, 2.0);
     const wpR2A = makeAnchor('Anclaje A (RINT2)', 0xf97316, 0.1);
     wpR2A.position.set(0, 0.22, 0);
@@ -1195,9 +1203,11 @@ export function createBlankProjectSceneData(template = 'empty') {
     wpR2B.position.set(0, 2.42, 0);
     const wpR2 = makeWaypointAnchor('RINT2 (libre)', 'RINT2');
     wpR2.position.set(0, 1.32, 0);
-    const wpR2M1 = makeTube('Tubo Base (RINT2)', 0.105, 0.78, 0x7e22ce, false, 0.65, 0.34);
-    const wpR2M2 = makeTube('Vástago (RINT2)', 0.06, 0.78, 0xe9d5ff, false, 0.85, 0.22);
-    wpRint2Group.add(wpR2A, wpR2M1, wpR2, wpR2M2, wpR2B);
+    const wpR2Barrel1 = makeTube('Cilindro Inf (RINT2)', 0.102, 0.78, 0x7e22ce, false, 0.65, 0.34);
+    const wpR2Rod1 = makeTube('Vástago Inf (RINT2)', 0.058, 0.78, 0xe9d5ff, false, 0.85, 0.22);
+    const wpR2Barrel2 = makeTube('Cilindro Sup (RINT2)', 0.092, 0.78, 0x6b21a8, false, 0.65, 0.34);
+    const wpR2Rod2 = makeTube('Vástago Sup (RINT2)', 0.052, 0.78, 0xf3e8ff, false, 0.85, 0.22);
+    wpRint2Group.add(wpR2A, wpR2Barrel1, wpR2Rod1, wpR2, wpR2Barrel2, wpR2Rod2, wpR2B);
 
     applyHydraulicAssembly(
       {
@@ -1205,7 +1215,7 @@ export function createBlankProjectSceneData(template = 'empty') {
         name: 'Articulación RINT2',
         anchorA: wpR2A,
         anchorB: wpR2B,
-        intermediates: [wpR2M1, wpR2M2],
+        intermediates: [wpR2Barrel1, wpR2Rod1, wpR2Barrel2, wpR2Rod2],
         waypoints: [
           {
             id: 'tpl_wp_rint2_1',
@@ -1213,27 +1223,29 @@ export function createBlankProjectSceneData(template = 'empty') {
             node: wpR2,
             moveMode: 'freeze',
             useMinDist: true,
-            minDist: 0.78,
+            minDist: 0.82,
             useMaxDist: true,
-            maxDist: 1.4,
+            maxDist: 1.38,
           },
         ],
         chainOrder: [
           { kind: 'A', node: wpR2A },
-          { kind: 'M', node: wpR2M1 },
+          { kind: 'M', node: wpR2Barrel1 },
+          { kind: 'M', node: wpR2Rod1 },
           { kind: 'RINT2', node: wpR2 },
-          { kind: 'M', node: wpR2M2 },
+          { kind: 'M', node: wpR2Barrel2 },
+          { kind: 'M', node: wpR2Rod2 },
           { kind: 'B', node: wpR2B },
         ],
         useMinDist: true,
-        minDist: 1.56,
+        minDist: 1.64,
         useMaxDist: true,
-        maxDist: 2.8,
+        maxDist: 2.76,
         enforceStroke: true,
         axis: '+y',
       },
       scene,
-      { isPreview: false, preservePositions: true }
+      { isPreview: false }
     );
 
     base.viewportCamera.position = [0.2, 9.6, 20.6];
