@@ -5,6 +5,9 @@ import {
   applyHydraulicAssembly,
   collectHydraulicAssemblies,
   evaluateSceneConstraints,
+  resetWaypointTracking,
+  captureConstraintUndoSnapshot,
+  applyConstraintUndoSnapshot,
   addNodeConstraint,
   normalizeWaypointRole,
   serializeConstraintsData,
@@ -359,7 +362,7 @@ test('cadena multi-segmento [A, M1, RINT, M2, B] sobrevive collectHydraulicAssem
   assert.equal(rigs2[0].waypoints[0].linkedTargets[0], b2);
 });
 
-test('marcadores P / RINT / R / R2 son agarrables sin malla 3D y R se mueve con proxy handle', () => {
+test('marcadores P / RINT / R / R2 están ocultos hasta seleccionarlos y se mueven con proxy handle', () => {
   const scene = new Scene();
   const cam = new PerspectiveCamera(50, 1, 0.1, 100);
   cam.position.set(0, 1, 6);
@@ -373,10 +376,18 @@ test('marcadores P / RINT / R / R2 son agarrables sin malla 3D y R se mueve con 
   p.isHydraulicWaypoint = true;
   rig(scene, a, b, [joint('R', a)]);
 
-  const markers = getPickableConstraintMarkers(cam, scene, 800, 600);
-  assert.ok(markers.some((m) => m.kind === 'waypoint' && m.node === p));
-  const rMarker = markers.find((m) => m.kind === 'joint' && m.owner === a);
-  assert.ok(rMarker, 'el marcador R debe ser seleccionable en overlay');
+  // Sin selección: ocultos (limpio en el visor)
+  const hiddenMarkers = getPickableConstraintMarkers(cam, scene, 800, 600);
+  assert.equal(hiddenMarkers.length, 0);
+
+  // Al seleccionar el punto p: aparece p
+  const wpMarkers = getPickableConstraintMarkers(cam, scene, 800, 600, { selected: p });
+  assert.ok(wpMarkers.some((m) => m.kind === 'waypoint' && m.node === p));
+
+  // Al seleccionar a: aparece el marcador R de su hidráulico
+  const rigMarkers = getPickableConstraintMarkers(cam, scene, 800, 600, { selected: a });
+  const rMarker = rigMarkers.find((m) => m.kind === 'joint' && m.owner === a);
+  assert.ok(rMarker, 'el marcador R debe ser seleccionable al seleccionar su rig');
 
   const handle = getOrCreateJointHandle(a, rMarker.jointRef, scene);
   assert.equal(handle.isHydraulicJointHandle, true);
@@ -386,4 +397,123 @@ test('marcadores P / RINT / R / R2 son agarrables sin malla 3D y R se mueve con 
   assert.ok(Math.abs(rMarker.jointRef.localOffset[0] - 0.35) < 1e-3);
   assert.ok(Math.abs(rMarker.jointRef.localOffset[1] - 0.4) < 1e-3);
   clearJointHandles(scene);
+});
+
+test('mover A hacia arriba contrae suavemente y nunca traspasa el punto P ni los modelos', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const m1 = new Mesh(new CylinderGeometry(0.1, 0.1, 0.8, 12), new StandardMaterial({ color: 0xffffff }));
+  m1.position.set(0, 0.5, 0);
+  scene.add(m1);
+  const p = node(scene, 0, 1.5, 0);
+  p.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 3.0, 0);
+
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_antipass',
+      name: 'Anti traspaso',
+      anchorA: a,
+      anchorB: b,
+      intermediates: [m1],
+      waypoints: [{ role: 'P', node: p, moveMode: 'freeze', useMinDist: true, minDist: 0.6, useMaxDist: true, maxDist: 2.0 }],
+      chainOrder: [
+        { kind: 'A', node: a },
+        { kind: 'M', node: m1 },
+        { kind: 'P', node: p },
+        { kind: 'B', node: b },
+      ],
+      joints: [],
+      useMinDist: true,
+      minDist: 1.2,
+      useMaxDist: true,
+      maxDist: 4.0,
+    },
+    scene,
+    { preservePositions: true }
+  );
+
+  // Contracción válida: A sube de 0 a 0.5 (distancia 1.0 >= 0.6)
+  a.position.set(0, 0.5, 0);
+  evaluateSceneConstraints(scene, { selected: a });
+  assert.ok(Math.abs(worldPos(a)[1] - 0.5) < 1e-3);
+  assert.ok(Math.abs(worldPos(p)[1] - 1.5) < 1e-3);
+
+  // Intento de traspasar P: A sube a 2.8 (> P en 1.5) -> frenado estrictamente en 1.5 - 0.6 = 0.9
+  a.position.set(0, 2.8, 0);
+  evaluateSceneConstraints(scene, { selected: a });
+  assert.ok(worldPos(a)[1] <= 0.9 + 1e-3, `A traspasó P: y=${worldPos(a)[1]}`);
+  assert.ok(Math.abs(worldPos(a)[1] - 0.9) < 1e-3);
+});
+
+test('deshacer/rehacer de hidráulicos restaura piezas vinculadas y límite máximo dinámico', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const p = node(scene, 0, 1.0, 0);
+  p.isHydraulicWaypoint = true;
+  const collar = node(scene, 0, 1.0, 0);
+  const b = node(scene, 0, 2.0, 0);
+
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_undo',
+      name: 'Undo test',
+      anchorA: a,
+      anchorB: b,
+      intermediates: [],
+      waypoints: [{ role: 'P', node: p, moveMode: 'freeze', linkedTargets: [collar], useMaxDist: true, maxDist: 1.0 }],
+      chainOrder: [
+        { kind: 'A', node: a },
+        { kind: 'P', node: p },
+        { kind: 'B', node: b },
+      ],
+      joints: [],
+      useMinDist: false,
+      useMaxDist: true,
+      maxDist: 2.0,
+    },
+    scene,
+    { preservePositions: true }
+  );
+
+  const before = captureConstraintUndoSnapshot(scene);
+  const cWp = p.userData.constraints.find((c) => c.type === 'waypoint');
+
+  p.position.set(0, 2.2, 0);
+  evaluateSceneConstraints(scene, { selected: p });
+  assert.ok(Math.abs(worldPos(collar)[1] - 2.2) < 1e-3);
+  assert.ok(cWp.maxDist >= 2.19);
+  const after = captureConstraintUndoSnapshot(scene);
+
+  // Deshacer
+  applyConstraintUndoSnapshot(before, scene);
+  assert.ok(Math.abs(worldPos(p)[1] - 1.0) < 1e-3);
+  assert.ok(Math.abs(worldPos(collar)[1] - 1.0) < 1e-3);
+  assert.ok(cWp.maxDist <= 1.05);
+
+  // Rehacer
+  applyConstraintUndoSnapshot(after, scene);
+  assert.ok(Math.abs(worldPos(p)[1] - 2.2) < 1e-3);
+  assert.ok(Math.abs(worldPos(collar)[1] - 2.2) < 1e-3);
+  assert.ok(cWp.maxDist >= 2.19);
+  assert.ok(resetWaypointTracking(scene) >= 1);
+});
+
+test('la plantilla hidráulica actualizada incluye estaciones P, RINT y RINT2 funcionales', () => {
+  const data = createBlankProjectSceneData('hydraulic');
+  const roles = new Set();
+  const walk = (nodes) => {
+    for (const n of nodes || []) {
+      if (n.isHydraulicWaypoint) roles.add(n.waypointRole);
+      for (const c of n.constraints || []) {
+        if (c.type === 'waypoint') roles.add(c.rigRole);
+      }
+      walk(n.children);
+    }
+  };
+  walk(data.nodes || data.scene?.nodes || []);
+  assert.ok(roles.has('P'), 'falta estación P');
+  assert.ok(roles.has('RINT'), 'falta estación RINT');
+  assert.ok(roles.has('RINT2'), 'falta estación RINT2');
+  assert.equal(data.clips.length, 1, 'debe conservar el motor animado');
 });

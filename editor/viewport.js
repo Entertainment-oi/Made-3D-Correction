@@ -17,7 +17,10 @@ import {
 import { GridHelper } from '../src/modules/helpers.js';
 import { GizmoMade3d, GizmoClassic } from '../src/modules/gizmo.js';
 import { MeshEditor } from '../src/modules/modeling.js';
-import { syncConstraintFromJointHandle } from '../src/modules/rigging.js';
+import {
+  syncConstraintFromJointHandle,
+  captureConstraintUndoSnapshot,
+} from '../src/modules/rigging.js';
 import { syncSnapCircleUI, syncProportionalFromEngine, getSnapSettingsSnapshot } from './ui/snapPopover.js';
 import {
   dom,
@@ -571,7 +574,9 @@ export function buildGizmo(style) {
     markViewportDirty(3);
   });
 
+  let _dragConstraintBefore = null;
   gizmo.addEventListener('dragstart', () => {
+    _dragConstraintBefore = viewport.scene ? captureConstraintUndoSnapshot(viewport.scene) : null;
     updateReadout(gizmo);
     markViewportDirty(4);
   });
@@ -583,6 +588,10 @@ export function buildGizmo(style) {
 
   gizmo.addEventListener('dragend', (e) => {
     if (dom.gizmoReadout) dom.gizmoReadout.hidden = true;
+    const constraintBefore = _dragConstraintBefore;
+    _dragConstraintBefore = null;
+    const constraintAfter =
+      constraintBefore && viewport.scene ? captureConstraintUndoSnapshot(viewport.scene) : null;
     if (e && e.os && e.before && e.after) {
       history.runGrouped('Transformar', () => {
         history.push({
@@ -591,6 +600,7 @@ export function buildGizmo(style) {
           before: e.before.map(cloneLocalState),
           after: e.after.map(cloneLocalState),
           ...(e.ikPolePatch ? { ikPolePatch: e.ikPolePatch } : {}),
+          ...(constraintBefore && constraintAfter ? { constraintBefore, constraintAfter } : {}),
         });
         recordAutoKeyframeIfNeeded(e.os, {
           beforeList: e.before,
@@ -784,6 +794,16 @@ export async function initEngine(backendPref = null) {
   bindCameraViewControls(controls);
 
   const picker = new Picker(viewport.renderer.domElement);
+  picker.getSelection = () => ({
+    selected: sceneStore.selected,
+    selectedSet: new Set(
+      Array.isArray(sceneStore.selectedList) && sceneStore.selectedList.length
+        ? sceneStore.selectedList
+        : sceneStore.selected
+        ? [sceneStore.selected]
+        : []
+    ),
+  });
   viewport.picker = picker;
 
   const grid = new GridHelper(28, 28, 0x4b515c, 0x22262e, { opacity: 0.7 });

@@ -1,5 +1,12 @@
 import { HistoryManager, estimateCommandBytes } from '../made3d.module.js';
-import { Skeleton, collectIkRootNodes, refreshSkeletonsForRoot } from '../src/modules/rigging.js';
+import {
+  Skeleton,
+  collectIkRootNodes,
+  refreshSkeletonsForRoot,
+  applyConstraintUndoSnapshot,
+  resetWaypointTracking,
+  syncJointHandleFromConstraint,
+} from '../src/modules/rigging.js';
 import { Sculptor } from '../src/modules/sculpt.js';
 import { Painter } from '../src/modules/paint.js';
 import { restoreMeshModelingState, syncEditableBaseFromGeometry } from '../src/modules/modeling.js';
@@ -177,7 +184,16 @@ export const history = new HistoryManager({
       if (sceneStore.mixer?.invalidateCache) sceneStore.mixer.invalidateCache();
     },
 
-    onTransformRestored: (cmd, valid) => {
+    onTransformRestored: (cmd, valid, dir) => {
+      if (viewport.scene) {
+        if (dir === 'undo' && cmd?.constraintBefore) {
+          applyConstraintUndoSnapshot(cmd.constraintBefore, viewport.scene);
+        } else if (dir === 'redo' && cmd?.constraintAfter) {
+          applyConstraintUndoSnapshot(cmd.constraintAfter, viewport.scene);
+        } else {
+          resetWaypointTracking(viewport.scene);
+        }
+      }
       if (valid.length) {
         sceneStore.selected = valid[valid.length - 1];
         sceneStore.selectedList = valid.slice();
@@ -185,6 +201,9 @@ export const history = new HistoryManager({
           viewport.gizmo.attach(valid);
           viewport.gizmo.visible = !(cameraView.activeSceneCam && sceneStore.selected === cameraView.activeSceneCam);
         }
+      }
+      if (sceneStore.selected?.isHydraulicJointHandle) {
+        syncJointHandleFromConstraint(sceneStore.selected);
       }
       const restored = valid.length ? valid : (cmd.os || []);
       if (restored.length) {

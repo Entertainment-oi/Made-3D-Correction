@@ -355,9 +355,10 @@ export class Picker {
     const tol = this.rigMarkerTolerance || 22;
     const rootScene = roots[0];
     if (!rootScene) return null;
+    const selInfo = typeof this.getSelection === 'function' ? this.getSelection() : {};
     let best = null;
     for (const r of roots) {
-      const markers = getPickableConstraintMarkers(camera, r, W, H);
+      const markers = getPickableConstraintMarkers(camera, r, W, H, selInfo);
       for (const m of markers) {
         const d = Math.hypot(px - m.screenX, py - m.screenY);
         if (d > tol) continue;

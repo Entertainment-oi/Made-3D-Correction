@@ -18,6 +18,7 @@ import { setStatus } from '../../dom.js';
 import { viewport, sceneStore, markUserNode } from '../../store.js';
 import { renderObjectList } from '../outliner.js';
 import { selectObject, markViewportDirty } from '../../viewport.js';
+import { history } from '../../history.js';
 
 let _el = null;
 let _draft = null;
@@ -2117,6 +2118,8 @@ export function closeHydraulicWizard({ save = false } = {}) {
     });
     _spawnedWaypointNodes.clear();
     renderObjectList();
+    history._hooks.onProjectDirty?.();
+    void history._hooks.saveCurrentProject?.({ silent: true, fast: true });
     setStatus(
       _draft.arrangeStages
         ? `Restricción "${_draft.name}" guardada con tubos alineados entre A y B.`

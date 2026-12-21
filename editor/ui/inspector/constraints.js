@@ -30,6 +30,7 @@ import { renderObjectList } from '../outliner.js';
 import { selectObject, markViewportDirty } from '../../viewport.js';
 import { syncAllRanges, syncRangeVisual } from '../rangeControls.js';
 import { openHydraulicWizard } from './hydraulicWizard.js';
+import { history } from '../../history.js';
 
 let _bound = false;
 let _pistonPresetSeq = 1;
@@ -121,6 +122,7 @@ function runConstraintsNow() {
       selected: sceneStore.selected,
       selectedList: sceneStore.selectedList,
     });
+    history._hooks.onProjectDirty?.();
     markViewportDirty(4);
   }
 }
@@ -395,6 +397,7 @@ function renderQuickAssembliesList(obj) {
     delBtn.textContent = 'Quitar';
     delBtn.addEventListener('click', () => {
       removeHydraulicAssembly(viewport.scene, rig.rigId);
+      history._hooks.onProjectDirty?.();
       syncConstraintsInspectorUI(sceneStore.selected);
       markViewportDirty(4);
       setStatus(`Hidráulico "${rig.name}" eliminado.`);
@@ -460,6 +463,7 @@ export function syncConstraintsInspectorUI(obj = sceneStore.selected) {
     delBtn.textContent = '×';
     delBtn.addEventListener('click', () => {
       removeNodeConstraint(obj, c.id);
+      history._hooks.onProjectDirty?.();
       syncConstraintsInspectorUI(obj);
       markViewportDirty(4);
       setStatus('Restricción eliminada.');
@@ -786,6 +790,7 @@ export function bindConstraintsInspectorControls() {
       extra.snapMode = 'center';
     }
     addNodeConstraint(sel, type, extra);
+    history._hooks.onProjectDirty?.();
     syncConstraintsInspectorUI(sel);
     markViewportDirty(4);
     setStatus(`Restricción "${CONSTRAINT_TYPES[type]?.label || type}" añadida.`);

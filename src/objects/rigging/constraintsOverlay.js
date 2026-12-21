@@ -428,11 +428,35 @@ function _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, radius
   ctx.restore();
 }
 
+function _collectVisibleRigIds(scene, selected, selectedSet, draft) {
+  const visibleRigIds = new Set();
+  if (draft?.rigId) visibleRigIds.add(draft.rigId);
+  const selJointMeta = selected?.isHydraulicJointHandle ? selected.userData?._jointMeta : null;
+  const allNodes = [];
+  scene.traverse((n) => {
+    const list = getNodeConstraints(n);
+    if (!list.length) return;
+    allNodes.push({ node: n, list });
+    const isDirectlySelected = n === selected || selectedSet.has(n) || (selJointMeta?.owner === n);
+    for (const c of list) {
+      if (!c) continue;
+      if (isDirectlySelected && c.rigId) visibleRigIds.add(c.rigId);
+      if (c.rigId && (selectedSet.has(c.target) || selectedSet.has(c.anchorB))) {
+        visibleRigIds.add(c.rigId);
+      }
+      if (c.rigId && Array.isArray(c.linkedTargets) && c.linkedTargets.some((t) => selectedSet.has(t))) {
+        visibleRigIds.add(c.rigId);
+      }
+    }
+  });
+  return { visibleRigIds, allNodes, selJointMeta };
+}
+
 /**
  * Devuelve todos los marcadores interactivos (P, RINT, RINT2, R, R2) proyectados en pantalla
- * para que `Picker.js` pueda seleccionarlos al hacer clic igual que una luz o una cámara.
+ * que están visibles según la selección actual (ocultos hasta seleccionar su hidráulico o punto).
  */
-export function getPickableConstraintMarkers(camera, scene, W, H) {
+export function getPickableConstraintMarkers(camera, scene, W, H, options = {}) {
   const markers = [];
   if (!camera || !scene) return markers;
 
@@ -441,7 +465,12 @@ export function getPickableConstraintMarkers(camera, scene, W, H) {
   const pMat = camera.projectionMatrix;
   if (!vMat || !pMat) return markers;
 
+  const selected = options.selected || null;
+  const selectedSet = options.selectedSet instanceof Set
+    ? options.selectedSet
+    : new Set(selected ? [selected] : []);
   const draft = _activePreviewDraft;
+  const { visibleRigIds } = _collectVisibleRigIds(scene, selected, selectedSet, draft);
   const seenWaypoints = new Set();
 
   // 1) Vista previa activa del asistente (prioridad mientras se está editando)
@@ -489,10 +518,11 @@ export function getPickableConstraintMarkers(camera, scene, W, H) {
     }
   }
 
-  // 2) Waypoints y articulaciones guardados en la escena (los waypoints son siempre agarrables, igual que luces/cámaras)
+  // 2) Waypoints y articulaciones guardados en la escena (solo visibles/agarrables al seleccionar su rig o el punto)
   const walk = (node) => {
     if (!node || node.visible === false) return;
-    if (node.isHydraulicWaypoint && !seenWaypoints.has(node)) {
+    const isNodeSel = node === selected || selectedSet.has(node);
+    if (node.isHydraulicWaypoint && isNodeSel && !seenWaypoints.has(node)) {
       const centerW = _getWorldPointFromLocalOffset(node, [0, 0, 0]);
       const pt = _projectWorld(centerW.x, centerW.y, centerW.z, vMat, pMat, W, H);
       if (pt) {
@@ -512,6 +542,8 @@ export function getPickableConstraintMarkers(camera, scene, W, H) {
     for (const c of list) {
       if (!c || c.enabled === false || c.isPreview) continue;
       if (draft?.rigId && c.rigId === draft.rigId) continue;
+      const isVisible = isNodeSel || Boolean(c.rigId && visibleRigIds.has(c.rigId));
+      if (!isVisible) continue;
       if (c.type === 'waypoint' && !seenWaypoints.has(node)) {
         const centerW = _getWorldPointFromLocalOffset(node, [0, 0, 0]);
         const pt = _projectWorld(centerW.x, centerW.y, centerW.z, vMat, pMat, W, H);
@@ -556,48 +588,28 @@ export function getPickableConstraintMarkers(camera, scene, W, H) {
 
 /**
  * Dibuja los marcadores verdes R (1 eje) y R2 (rótula cruzada), los puntos intermedios
- * separadores (P) / articulaciones doblables (RINT / RINT2) y la vista previa de la cadena
- * A → Intermedios / Puntos → B.
- * Los waypoints P / RINT / RINT2 se dibujan siempre (como luces o cámaras) para poder agarrarlos con el Gizmo.
+ * separadores (P) / articulaciones doblables (RINT / RINT2) y la vista previa de la cadena.
+ * Todos los marcadores guardados permanecen ocultos hasta seleccionar el hidráulico o el punto.
  */
 export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
   if (!ctx || !camera || !scene) return;
   const selected = options.selected || null;
-  const selectedSet = options.selectedSet || new Set();
+  const selectedSet = options.selectedSet instanceof Set
+    ? options.selectedSet
+    : new Set(selected ? [selected] : []);
   const draft = _activePreviewDraft;
-  const selJointMeta = selected?.isHydraulicJointHandle ? selected.userData?._jointMeta : null;
 
   camera.updateWorldMatrix(true, false);
   const vMat = camera.viewMatrix;
   const pMat = camera.projectionMatrix;
   if (!vMat || !pMat) return;
 
-  // Determinar qué rigIds están relacionados con la selección actual
-  const visibleRigIds = new Set();
-  if (draft?.rigId) visibleRigIds.add(draft.rigId);
-
-  const allNodes = [];
+  const { visibleRigIds, allNodes, selJointMeta } = _collectVisibleRigIds(scene, selected, selectedSet, draft);
   const drawnWaypoints = new Set();
-  scene.traverse((n) => {
-    const list = getNodeConstraints(n);
-    if (!list.length) return;
-    allNodes.push({ node: n, list });
-    const isDirectlySelected = n === selected || selectedSet.has(n) || (selJointMeta?.owner === n);
-    for (const c of list) {
-      if (!c) continue;
-      if (isDirectlySelected && c.rigId) visibleRigIds.add(c.rigId);
-      if (c.rigId && (selectedSet.has(c.target) || selectedSet.has(c.anchorB))) {
-        visibleRigIds.add(c.rigId);
-      }
-      if (c.rigId && Array.isArray(c.linkedTargets) && c.linkedTargets.some((t) => selectedSet.has(t))) {
-        visibleRigIds.add(c.rigId);
-      }
-    }
-  });
 
   ctx.save();
 
-  // 1) Dibujar articulaciones R / R2 y puntos intermedios P / RINT / RINT2 guardados
+  // 1) Dibujar articulaciones R / R2 y puntos intermedios P / RINT / RINT2 guardados (solo si están seleccionados)
   for (const { node, list } of allNodes) {
     if (!node || node.visible === false) continue;
     const isNodeSel = node === selected || selectedSet.has(node);
@@ -607,10 +619,12 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
       if (draft?.rigId && c.rigId === draft.rigId) continue;
 
       if (c.type === 'waypoint') {
+        const showWp = isNodeSel || Boolean(c.rigId && visibleRigIds.has(c.rigId));
+        if (!showWp) continue;
         const wpRole = normalizeWaypointRole(c.rigRole);
         const centerW = _getWorldPointFromLocalOffset(node, [0, 0, 0]);
         const axisW = _getWorldDirFromLocal(node, c.axisDir);
-        const showLines = isNodeSel || Boolean(c.rigId && visibleRigIds.has(c.rigId));
+        const showLines = true;
 
         if (showLines && c.target && c.anchorB) {
           const pts = [c.target, node, c.anchorB].map((p) => {
@@ -841,13 +855,14 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
     }
   }
 
-  // 3) Waypoints recién creados en escena que aún no se guardaron (para verlos igual que luces/cámaras)
+  // 3) Waypoints recién creados aún sin guardar: solo se muestran si están seleccionados
   scene.traverse((n) => {
     if (!n || !n.isHydraulicWaypoint || n.visible === false || drawnWaypoints.has(n)) return;
+    if (n !== selected && !selectedSet.has(n)) return;
     const role = normalizeWaypointRole(n.userData?.waypointRole);
     const centerW = _getWorldPointFromLocalOffset(n, [0, 0, 0]);
     const axisW = _getWorldDirFromLocal(n, [0, 0, 1]);
-    _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, 0.2, role, n === selected, false);
+    _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, 0.2, role, true, false);
   });
 
   ctx.restore();

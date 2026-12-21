@@ -55,6 +55,8 @@ const _wpPrevDistMap = new WeakMap();
 const _wpNextDistMap = new WeakMap();
 const _wpExtendedMap = new WeakMap();
 const _wpPrevNodeLastPosMap = new WeakMap();
+const _wpLastDirMap = new WeakMap();
+const _wpNextDirMap = new WeakMap();
 
 export function normalizeWaypointRole(role) {
   if (role === 'RINT2' || role === 'INT2') return 'RINT2';
@@ -1174,6 +1176,20 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
     const dL = dW.applyQuaternion(qInv).normalize();
     c._restDirLocalOnB = [dL.x, dL.y, dL.z];
   }
+  if (!_wpLastDirMap.has(c)) {
+    const initDir = curPrevDist > 1e-5
+      ? curPrevVec.clone().multiplyScalar(1 / curPrevDist)
+      : transformWorldDir(prevNode, new Vec3(...(c._restDirLocalOnA || [0, 1, 0])), new Vec3());
+    if (initDir.lengthSq() < 1e-8) initDir.set(0, 1, 0);
+    _wpLastDirMap.set(c, initDir.normalize());
+  }
+  if (!_wpNextDirMap.has(c)) {
+    const initNextDir = curNextDist > 1e-5
+      ? curNextVec.clone().multiplyScalar(1 / curNextDist)
+      : transformWorldDir(wpNode, new Vec3(...(c._restDirLocalOnB || [0, 1, 0])), new Vec3());
+    if (initNextDir.lengthSq() < 1e-8) initNextDir.set(0, 1, 0);
+    _wpNextDirMap.set(c, initNextDir.normalize());
+  }
 
   const wpSel = isNodeDirectlySelected(wpNode, options) || isNodeOrAncestorSelected(wpNode, options);
   const nextSel = isNodeOrAncestorSelected(nextNode, options);
@@ -1213,6 +1229,9 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
 
     _wpLastPosMap.set(c, getWorldPos(wpNode, new Vec3()));
     _wpPrevNodeLastPosMap.set(c, getWorldPos(prevNode, new Vec3()));
+    if (curPrevDist > 0.04) {
+      _wpLastDirMap.set(c, curPrevVec.clone().multiplyScalar(1 / curPrevDist));
+    }
     const maxSeg = Number.isFinite(Number(c.maxDist)) && c.useMaxDist ? Number(c.maxDist) : Math.max(curPrevDist, 0.08);
     const isExt = curPrevDist >= maxSeg - 0.025;
     _wpExtendedMap.set(c, isExt);
@@ -1221,7 +1240,7 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
   }
 
   // Caso 2: El usuario mueve el extremo anterior (A) -> en modo 'stretch' arrastra el punto y sus vinculados;
-  // en modo 'freeze' respeta el tope si A se aleja más allá del máximo.
+  // en modo 'freeze' contrae/estira con topes [minSeg, maxSeg] y NUNCA deja que A traspase a P ni los modelos.
   if (prevSel && !wpSel && !nextSel) {
     let changed = false;
     const minSeg = c.useMinDist ? Math.max(0.05, Number(c.minDist) || 0.05) : 0.08;
@@ -1237,18 +1256,45 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
         shiftChainDownstream(nextNode, prevNodeMoved, scene, movedSet);
         changed = true;
       }
-    } else if (curPrevDist > maxSeg + 1e-4 && Number.isFinite(maxSeg)) {
-      const dirToPrev = curPrevDist > 1e-5 ? curPrevVec.clone().multiplyScalar(-1 / curPrevDist) : new Vec3(0, -1, 0);
-      const clampedPrevW = wpPos.clone().addScaledVector(dirToPrev, maxSeg);
-      if (clampedPrevW.distanceToSquared(prevPos) > 1e-7) {
-        setNodeWorldPos(prevNode, clampedPrevW);
-        changed = true;
+    } else {
+      const refDirW = _wpLastDirMap.get(c)
+        || transformWorldDir(prevNode, new Vec3(...(c._restDirLocalOnA || [0, 1, 0])), new Vec3());
+      const signedAlongPrev = curPrevVec.dot(refDirW);
+      const crossedSide = curPrevDist < 1e-4 || signedAlongPrev <= 1e-3;
+
+      if (crossedSide) {
+        // A intentó traspasar el punto P/RINT/RINT2: frenarlo estrictamente en su lado válido a minSeg
+        const clampedPrevW = wpPos.clone().addScaledVector(refDirW, -minSeg);
+        if (clampedPrevW.distanceToSquared(prevPos) > 1e-7) {
+          setNodeWorldPos(prevNode, clampedPrevW);
+          changed = true;
+        }
+      } else if (curPrevDist < minSeg - 1e-4) {
+        // Tope mínimo de contracción
+        const unitDir = curPrevVec.clone().multiplyScalar(1 / curPrevDist);
+        const clampedPrevW = wpPos.clone().addScaledVector(unitDir, -minSeg);
+        if (clampedPrevW.distanceToSquared(prevPos) > 1e-7) {
+          setNodeWorldPos(prevNode, clampedPrevW);
+          changed = true;
+        }
+      } else if (Number.isFinite(maxSeg) && curPrevDist > maxSeg + 1e-4) {
+        // Tope máximo de extensión
+        const unitDir = curPrevVec.clone().multiplyScalar(1 / curPrevDist);
+        const clampedPrevW = wpPos.clone().addScaledVector(unitDir, -maxSeg);
+        if (clampedPrevW.distanceToSquared(prevPos) > 1e-7) {
+          setNodeWorldPos(prevNode, clampedPrevW);
+          changed = true;
+        }
+      } else if (signedAlongPrev > 0.02) {
+        _wpLastDirMap.set(c, curPrevVec.clone().multiplyScalar(1 / curPrevDist));
       }
     }
 
-    _wpLastPosMap.set(c, getWorldPos(wpNode, new Vec3()));
-    _wpPrevNodeLastPosMap.set(c, getWorldPos(prevNode, new Vec3()));
-    const freshPrevDist = getWorldPos(wpNode, new Vec3()).distanceTo(getWorldPos(prevNode, new Vec3()));
+    const freshWpPos = getWorldPos(wpNode, new Vec3());
+    const freshPrevPos = getWorldPos(prevNode, new Vec3());
+    _wpLastPosMap.set(c, freshWpPos);
+    _wpPrevNodeLastPosMap.set(c, freshPrevPos);
+    const freshPrevDist = freshWpPos.distanceTo(freshPrevPos);
     const isExt = Number.isFinite(maxSeg) ? freshPrevDist >= maxSeg - 0.025 : false;
     _wpExtendedMap.set(c, isExt);
     c._isExtended = isExt;
@@ -1335,12 +1381,24 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
           changed = true;
         }
       } else {
-        const targetLen = clamp(curNextDist, safeMinNext, safeMaxNext);
-        if (Math.abs(targetLen - curNextDist) > 1e-4 && curNextDist > 1e-5) {
-          const unitDir = curNextVec.clone().multiplyScalar(1 / curNextDist);
-          const targetNextW = new Vec3().copy(wpPos).addScaledVector(unitDir, targetLen);
+        const refNextDirW = _wpNextDirMap.get(c)
+          || transformWorldDir(wpNode, new Vec3(...(c._restDirLocalOnB || [0, 1, 0])), new Vec3());
+        const signedNext = curNextVec.dot(refNextDirW);
+        if (curNextDist < 1e-4 || signedNext <= 1e-3) {
+          const targetNextW = new Vec3().copy(wpPos).addScaledVector(refNextDirW, safeMinNext);
           setNodeWorldPos(nextNode, targetNextW);
           changed = true;
+        } else {
+          const targetLen = clamp(curNextDist, safeMinNext, safeMaxNext);
+          if (Math.abs(targetLen - curNextDist) > 1e-4) {
+            const unitDir = curNextVec.clone().multiplyScalar(1 / curNextDist);
+            const targetNextW = new Vec3().copy(wpPos).addScaledVector(unitDir, targetLen);
+            setNodeWorldPos(nextNode, targetNextW);
+            changed = true;
+          }
+          if (signedNext > 0.02) {
+            _wpNextDirMap.set(c, curNextVec.clone().multiplyScalar(1 / curNextDist));
+          }
         }
       }
     }
@@ -1350,6 +1408,18 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}) {
 
   _wpLastPosMap.set(c, getWorldPos(wpNode, new Vec3()));
   _wpPrevNodeLastPosMap.set(c, getWorldPos(prevNode, new Vec3()));
+  if (curPrevDist > 0.04) {
+    const refD = _wpLastDirMap.get(c);
+    if (!refD || curPrevVec.dot(refD) > 0.01) {
+      _wpLastDirMap.set(c, curPrevVec.clone().multiplyScalar(1 / curPrevDist));
+    }
+  }
+  if (curNextDist > 0.04) {
+    const refND = _wpNextDirMap.get(c);
+    if (!refND || curNextVec.dot(refND) > 0.01) {
+      _wpNextDirMap.set(c, curNextVec.clone().multiplyScalar(1 / curNextDist));
+    }
+  }
   return changed;
 }
 
@@ -2052,11 +2122,15 @@ export function applyHydraulicAssembly(
       const prevN = segAnchors[wIdx];
       const nextN = segAnchors[wIdx + 2];
       const segL = segLengths[wIdx];
+      const sStagesForMin = segStageLists[wIdx] || [];
       const ratio = totalChainLen > 1e-4 ? segL / totalChainLen : 1 / segLengths.length;
       const wpRole = normalizeWaypointRole(wp.role);
+      const autoStageMin = sStagesForMin.length > 0
+        ? Math.max(0.08, Math.min(segL * 0.94, Math.max(...sStagesForMin.map((n) => estimateMeshLengthAlongAxis(n))) * 0.9))
+        : 0.08;
       const segMin = wp.useMinDist && Number.isFinite(Number(wp.minDist))
         ? Math.max(0.05, Number(wp.minDist))
-        : (useMinDist ? Math.max(0.05, Math.min(segL * 0.96, minDist * ratio)) : 0.08);
+        : (useMinDist ? Math.max(0.05, Math.min(segL * 0.96, minDist * ratio)) : autoStageMin);
       const segMax = wp.useMaxDist && Number.isFinite(Number(wp.maxDist))
         ? Math.max(segL, Number(wp.maxDist))
         : (useMaxDist ? Math.max(segL, maxDist * ratio) : Math.max(segL, segMin + 0.1));
@@ -2072,7 +2146,7 @@ export function applyHydraulicAssembly(
         anchorB: nextN,
         axis,
         upAxis: '+z',
-        useMinDist: useMinDist || Boolean(wp.useMinDist),
+        useMinDist: useMinDist || Boolean(wp.useMinDist) || sStagesForMin.length > 0,
         minDist: Number(segMin.toFixed(3)),
         useMaxDist: useMaxDist || Boolean(wp.useMaxDist),
         maxDist: Number(segMax.toFixed(3)),
@@ -2255,6 +2329,143 @@ export function applyHydraulicAssembly(
 
   evaluateSceneConstraints(scene);
   return rigId;
+}
+
+/**
+ * Re-sincroniza los mapas internos de seguimiento (deltas de waypoints, direcciones positivas
+ * y últimas poses válidas de pistones) con la pose ACTUAL de la escena.
+ * Se llama tras Deshacer/Rehacer para que las restricciones nunca peleen contra la pose restaurada.
+ */
+export function resetWaypointTracking(scene) {
+  if (!scene || typeof scene.traverse !== 'function') return 0;
+  scene.updateMatrixWorld?.(true);
+  let count = 0;
+  scene.traverse((node) => {
+    const list = getNodeConstraints(node);
+    for (const c of list) {
+      if (!c) continue;
+      if (c.type === 'waypoint') {
+        const prevNode = c.target;
+        const nextNode = c.anchorB;
+        const wpPos = getWorldPos(node, new Vec3());
+        _wpLastPosMap.set(c, wpPos);
+        if (prevNode && isNodeAliveInScene(prevNode, scene)) {
+          const prevPos = getWorldPos(prevNode, new Vec3());
+          _wpPrevNodeLastPosMap.set(c, prevPos);
+          const pv = new Vec3().subVectors(wpPos, prevPos);
+          const pLen = pv.length();
+          if (pLen > 1e-4) {
+            _wpPrevDistMap.set(c, pLen);
+            _wpLastDirMap.set(c, pv.multiplyScalar(1 / pLen));
+          }
+        }
+        if (nextNode && isNodeAliveInScene(nextNode, scene)) {
+          const nextPos = getWorldPos(nextNode, new Vec3());
+          const nv = new Vec3().subVectors(nextPos, wpPos);
+          const nLen = nv.length();
+          if (nLen > 1e-4) {
+            _wpNextDistMap.set(c, nLen);
+            _wpNextDirMap.set(c, nv.multiplyScalar(1 / nLen));
+          }
+        }
+        count++;
+      } else if (c.type === 'piston' || c.type === 'limitDist') {
+        const a = c.target;
+        const b = c.type === 'piston' ? c.anchorB : node;
+        if (a && b && isNodeAliveInScene(a, scene) && isNodeAliveInScene(b, scene)) {
+          saveLastEndpoints(c, a, b);
+          for (const end of [a, b]) {
+            for (let n = end; n && n !== scene; n = n.parent) {
+              if (n.quaternion) {
+                _lastValidPose.set(n, { pos: n.position.clone(), quat: n.quaternion.clone(), parent: n.parent });
+              }
+            }
+          }
+          count++;
+        }
+      }
+    }
+  });
+  return count;
+}
+
+/**
+ * Captura una instantánea compacta de todos los nodos y parámetros dinámicos de restricciones
+ * para que Deshacer/Rehacer restaure también piezas acopladas y límites `maxDist` actualizados.
+ */
+export function captureConstraintUndoSnapshot(scene) {
+  if (!scene || typeof scene.traverse !== 'function') return null;
+  const nodeSet = new Set();
+  const constraintRefs = [];
+  scene.traverse((node) => {
+    if (node.isHydraulicWaypoint) nodeSet.add(node);
+    const list = getNodeConstraints(node);
+    if (!list.length) return;
+    nodeSet.add(node);
+    for (const c of list) {
+      if (!c || c.isPreview) continue;
+      if (c.target) nodeSet.add(c.target);
+      if (c.anchorB) nodeSet.add(c.anchorB);
+      if (Array.isArray(c.linkedTargets)) {
+        for (const lt of c.linkedTargets) {
+          if (lt) nodeSet.add(lt);
+        }
+      }
+      constraintRefs.push(c);
+    }
+  });
+  if (constraintRefs.length === 0 && nodeSet.size === 0) return null;
+
+  const nodes = [];
+  for (const n of nodeSet) {
+    if (!n || !n.position || !n.quaternion || !n.scale) continue;
+    nodes.push({
+      node: n,
+      pos: [n.position.x, n.position.y, n.position.z],
+      quat: [n.quaternion.x, n.quaternion.y, n.quaternion.z, n.quaternion.w],
+      scale: [n.scale.x, n.scale.y, n.scale.z],
+    });
+  }
+  const constraints = constraintRefs.map((c) => ({
+    c,
+    useMinDist: Boolean(c.useMinDist),
+    minDist: c.minDist,
+    useMaxDist: Boolean(c.useMaxDist),
+    maxDist: c.maxDist,
+    localOffset: Array.isArray(c.localOffset) ? [...c.localOffset] : null,
+    axisDir: Array.isArray(c.axisDir) ? [...c.axisDir] : null,
+    isExtended: Boolean(c._isExtended),
+  }));
+  return { nodes, constraints };
+}
+
+export function applyConstraintUndoSnapshot(snapshot, scene) {
+  if (!snapshot) return false;
+  for (const item of snapshot.constraints || []) {
+    const c = item?.c;
+    if (!c) continue;
+    c.useMinDist = Boolean(item.useMinDist);
+    c.minDist = item.minDist;
+    c.useMaxDist = Boolean(item.useMaxDist);
+    c.maxDist = item.maxDist;
+    if (Array.isArray(item.localOffset)) c.localOffset = [...item.localOffset];
+    if (Array.isArray(item.axisDir)) c.axisDir = [...item.axisDir];
+    c._isExtended = Boolean(item.isExtended);
+    _wpExtendedMap.set(c, Boolean(item.isExtended));
+  }
+  for (const entry of snapshot.nodes || []) {
+    const n = entry?.node;
+    if (!n || (scene && !isNodeAliveInScene(n, scene))) continue;
+    n.position?.set(entry.pos[0], entry.pos[1], entry.pos[2]);
+    n.quaternion?.set(entry.quat[0], entry.quat[1], entry.quat[2], entry.quat[3]);
+    n.scale?.set(entry.scale[0], entry.scale[1], entry.scale[2]);
+    n.updateMatrixWorld?.(true, true);
+  }
+  if (scene) {
+    resetWaypointTracking(scene);
+    solveCranks(scene);
+  }
+  return true;
 }
 
 export function serializeConstraintsData(constraints, getUid) {
