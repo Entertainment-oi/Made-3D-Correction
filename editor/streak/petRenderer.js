@@ -165,8 +165,9 @@ function renderRarityAura(rarity, mood) {
   return '';
 }
 
-function renderBodyMarkup(species, mood, uid, colorPalette = null) {
+function renderBodyMarkup(species, mood, uid, colorPalette = null, isStatic = false) {
   const isOff = mood === 'off';
+  const disableMotion = isOff || isStatic;
   const hasColor = !isOff && colorPalette && colorPalette.primary;
   const p = isOff ? '#525866' : hasColor ? colorPalette.primary : species.primary;
   const s = isOff ? '#757d8c' : hasColor ? colorPalette.secondary : species.secondary;
@@ -831,7 +832,7 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
                 <path d="M18 64 A42 11 0 0 0 102 64" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" opacity="0.88" />
                 <path d="M24 64 A36 8.5 0 0 0 96 64" fill="none" stroke="${p}" stroke-width="1.3" opacity="0.45" />
                 ${
-                  isOff
+                  disableMotion
                     ? ''
                     : `<path class="pet-aura-orbit-flow" d="M12 64 A48 13 0 0 0 108 64" fill="none" stroke="#fffef2" stroke-width="1.8" stroke-dasharray="8 16" stroke-linecap="round" opacity="0.78" />
                        <circle r="4" fill="#fffbeb" stroke="${p}" stroke-width="1.2">
@@ -1240,7 +1241,7 @@ function renderAccessoryGlasses(glassesId, cy = 68) {
   }
 }
 
-function renderAccessoryEffectLayers(effectId) {
+function renderAccessoryEffectLayers(effectId, isStatic = false) {
   switch (effectId) {
     case 'effect_sparks':
       return {
@@ -1270,8 +1271,16 @@ function renderAccessoryEffectLayers(effectId) {
     case 'effect_orbit': {
       const orbPath = 'M14,68 A46,13 0 1,1 106,68 A46,13 0 1,1 14,68';
       return {
-        back: `<g class="pet-acc-effect pet-eff-orbit"><g transform="rotate(-12 60 68)"><path class="pet-aura-orbit-flow" d="M14,68 A46,13 0 0,1 106,68" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 7" stroke-linecap="round" opacity="0.6" /><circle r="3.6" fill="#38bdf8" stroke="#bae6fd" stroke-width="0.9"><animateMotion dur="4.6s" repeatCount="indefinite" rotate="0" path="${orbPath}" /><animate attributeName="opacity" values="0.9;0.9;0;0" keyTimes="0;0.495;0.5;1" dur="4.6s" repeatCount="indefinite" /></circle></g></g>`,
-        front: `<g class="pet-acc-effect pet-eff-orbit"><g transform="rotate(-12 60 68)"><path class="pet-aura-orbit-flow" d="M106,68 A46,13 0 0,1 14,68" fill="none" stroke="#7dd3fc" stroke-width="2.3" stroke-dasharray="7 7" stroke-linecap="round" opacity="0.92" /><circle r="4.4" fill="#7dd3fc" stroke="#f0f9ff" stroke-width="1.1"><animateMotion dur="4.6s" repeatCount="indefinite" rotate="0" path="${orbPath}" /><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.495;0.5;1" dur="4.6s" repeatCount="indefinite" /></circle></g></g>`,
+        back: `<g class="pet-acc-effect pet-eff-orbit"><g transform="rotate(-12 60 68)"><path class="pet-aura-orbit-flow" d="M14,68 A46,13 0 0,1 106,68" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 7" stroke-linecap="round" opacity="0.6" />${
+          isStatic
+            ? ''
+            : `<circle r="3.6" fill="#38bdf8" stroke="#bae6fd" stroke-width="0.9"><animateMotion dur="4.6s" repeatCount="indefinite" rotate="0" path="${orbPath}" /><animate attributeName="opacity" values="0.9;0.9;0;0" keyTimes="0;0.495;0.5;1" dur="4.6s" repeatCount="indefinite" /></circle>`
+        }</g></g>`,
+        front: `<g class="pet-acc-effect pet-eff-orbit"><g transform="rotate(-12 60 68)"><path class="pet-aura-orbit-flow" d="M106,68 A46,13 0 0,1 14,68" fill="none" stroke="#7dd3fc" stroke-width="2.3" stroke-dasharray="7 7" stroke-linecap="round" opacity="0.92" />${
+          isStatic
+            ? `<circle cx="82" cy="79" r="4.2" fill="#7dd3fc" stroke="#f0f9ff" stroke-width="1.1" />`
+            : `<circle r="4.4" fill="#7dd3fc" stroke="#f0f9ff" stroke-width="1.1"><animateMotion dur="4.6s" repeatCount="indefinite" rotate="0" path="${orbPath}" /><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.495;0.5;1" dur="4.6s" repeatCount="indefinite" /></circle>`
+        }</g></g>`,
       };
     }
     case 'effect_snow':
@@ -1317,12 +1326,13 @@ export function renderPetSvg(speciesOrId, options = {}) {
   const uid = nextId('pet');
   const colorDef = equipped.color ? getAccessoryDef(equipped.color) : null;
   const colorPalette = colorDef?.palette || null;
+  const isStatic = Boolean(options.static);
 
-  const { defs, body, faceY, overlay = '' } = renderBodyMarkup(species, mood, uid, colorPalette);
+  const { defs, body, faceY, overlay = '' } = renderBodyMarkup(species, mood, uid, colorPalette, isStatic);
   const face = renderFaceMarkup(mood, 60, faceY, species.id === 'made3d_icon');
   const hat = equipped.hat ? renderAccessoryHat(equipped.hat) : '';
   const glasses = equipped.glasses ? renderAccessoryGlasses(equipped.glasses, faceY) : '';
-  const effectLayers = equipped.effect ? renderAccessoryEffectLayers(equipped.effect) : { back: '', front: '' };
+  const effectLayers = equipped.effect ? renderAccessoryEffectLayers(equipped.effect, isStatic) : { back: '', front: '' };
   const rar = getRarityMeta(species.rarity);
   const aura = options.hideAura ? '' : renderRarityAura(rar.id, mood);
 
@@ -1330,7 +1340,7 @@ export function renderPetSvg(speciesOrId, options = {}) {
 
   return `
     <svg
-      class="m3d-pet-svg is-mood-${mood} is-rarity-${rar.id} is-species-${species.id}"
+      class="m3d-pet-svg is-mood-${mood} is-rarity-${rar.id} is-species-${species.id}${isStatic ? ' is-static' : ''}"
       viewBox="-10 -10 140 140"
       width="${size}"
       height="${size}"
@@ -1404,7 +1414,7 @@ export function renderAccessoryPreviewSvg(accId, size = 44, options = {}) {
   const targetSpecies = options.speciesId || 'llamita';
   if (def.category === 'color') {
     const equipped = { ...(options.equipped || {}), color: def.id };
-    return `<div class="acc-color-swatch" style="width:${size}px;height:${size}px;">${renderPetSvg(targetSpecies, { size, mood: 'happy', equipped, hideAura: true })}</div>`;
+    return `<div class="acc-color-swatch" style="width:${size}px;height:${size}px;">${renderPetSvg(targetSpecies, { size, mood: 'happy', equipped, hideAura: true, static: true })}</div>`;
   }
   const inner =
     def.category === 'hat'
@@ -1413,13 +1423,13 @@ export function renderAccessoryPreviewSvg(accId, size = 44, options = {}) {
         ? renderAccessoryGlasses(def.id, 62)
         : def.category === 'effect'
           ? (() => {
-              const eff = renderAccessoryEffectLayers(def.id);
+              const eff = renderAccessoryEffectLayers(def.id, true);
               return `${eff.back}${eff.front}`;
             })()
           : '';
   return `
     <svg viewBox="-8 -8 136 136" width="${size}" height="${size}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;">
-      ${inner || renderPetSvg(targetSpecies, { size, equipped: { [def.category]: def.id }, hideAura: true })}
+      ${inner || renderPetSvg(targetSpecies, { size, equipped: { [def.category]: def.id }, hideAura: true, static: true })}
     </svg>
   `;
 }

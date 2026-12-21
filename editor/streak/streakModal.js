@@ -789,7 +789,7 @@ function showChestOpeningOverlay({
             let equipBtn = '';
 
             if (item.rewardType === 'pet' && item.species) {
-              thumbHtml = renderPetSvg(item.species.id, { size: 68, mood: 'excited', hideAura: item.rarity === 'common' });
+              thumbHtml = renderPetSvg(item.species.id, { size: 68, mood: 'excited', hideAura: item.rarity === 'common', static: true });
               nameText = en ? item.species.nameEn : item.species.name;
               badgeText = item.isDuplicate ? `+${item.bonusCoins} ✦` : en ? 'New pet!' : '¡Nueva mascota!';
             } else if (item.rewardType === 'accessory' && item.accessory) {
@@ -899,6 +899,7 @@ function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
           size: 68,
           mood: locked ? 'off' : isActive ? computePetMood(state) : 'happy',
           equipped: isActive ? state.equippedAccessories : {},
+          static: true,
         })}
         <span class="m3d-pet-card-name">${escapeHtml(displayName)}</span>
         <span class="m3d-rarity-tag" style="color:${spRar.color}; background:${spRar.bg}; border-color:${spRar.border}; font-size:9px; padding:1px 6px;">
@@ -2299,6 +2300,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
                   mood: isAct ? mood : 'happy',
                   equipped: isAct ? state.equippedAccessories : {},
                   hideAura: !isAct,
+                  static: true,
                 })}
                 <span class="m3d-pet-card-name">${escapeHtml(p.nickname)}</span>
                 <span class="m3d-rarity-tag" style="color:${spRar.color}; background:${spRar.bg}; border-color:${spRar.border}; font-size:9px; padding:1px 6px;">
@@ -2942,7 +2944,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             return `
               <div class="m3d-shop-card is-acc-card is-pass-card is-pass-pet-card ${!unlocked && !ownedPet ? 'is-pass-locked' : ''} ${isSelected ? 'is-previewing' : ''} ${claimed && ownedPet ? 'is-equipped' : ''}" data-pass-card-gift="${escapeHtml(gKey)}">
                 <div class="m3d-acc-preview-tap" data-pass-try-gift-tap="${escapeHtml(gKey)}" title="${en ? 'Tap to put on stage' : 'Toca para ponerla en el probador'}">
-                  <div class="m3d-pass-pet-visual" aria-hidden="true">${renderPetSvg(sp.id, { size: 64, mood: 'happy', hideAura: true })}</div>
+                  <div class="m3d-pass-pet-visual" aria-hidden="true">${renderPetSvg(sp.id, { size: 64, mood: 'happy', hideAura: true, static: true })}</div>
                 </div>
                 <strong style="font-size:12.5px;">${escapeHtml(en ? sp.nameEn : sp.name)}</strong>
                 <span class="m3d-rarity-tag" style="color:${spRar.color}; background:${spRar.bg}; border-color:${spRar.border}; font-size:9px; padding:1px 6px;">
@@ -3786,7 +3788,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       const samplePets = (res.pets || []).slice(0, 2);
       samplePets.forEach((sp, idx) => {
         flyItemToTab(btn, 'pet', {
-          html: renderPetSvg(sp.id, { size: 30, mood: 'happy', hideAura: true }),
+          html: renderPetSvg(sp.id, { size: 30, mood: 'happy', hideAura: true, static: true }),
           color: getRarityMeta(sp.rarity).color,
           delayMs: 80 + idx * 110,
         });

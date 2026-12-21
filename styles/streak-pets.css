@@ -75,9 +75,7 @@
   align-items: center;
   justify-content: center;
   padding: calc(12px + var(--safe-top, 0px)) calc(12px + var(--safe-right, 0px)) calc(12px + var(--safe-bottom, 0px)) calc(12px + var(--safe-left, 0px));
-  background: rgba(5, 7, 13, 0.78);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(5, 7, 13, 0.88);
 }
 
 .m3d-streak-modal[hidden] {
@@ -723,8 +721,7 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(5, 7, 14, 0.84);
-  backdrop-filter: blur(8px);
+  background: rgba(5, 7, 14, 0.9);
 }
 
 .m3d-hatch-card {
@@ -755,8 +752,7 @@
   justify-content: center;
   gap: 14px;
   padding: 24px;
-  background: radial-gradient(circle at 50% 45%, rgba(60, 20, 14, 0.92), rgba(6, 7, 12, 0.97));
-  backdrop-filter: blur(10px);
+  background: radial-gradient(circle at 50% 45%, rgba(60, 20, 14, 0.95), rgba(6, 7, 12, 0.98));
   text-align: center;
   overflow-x: hidden;
   overflow-y: auto;
@@ -1036,29 +1032,65 @@
   animation: m3dReverseSpin 9s linear infinite;
 }
 
-/* ── Unique Rare, Strange & Legendary Animations ───────────────────────── */
-.m3d-pet-svg.is-rarity-rare:not(.is-mood-off) {
-  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.36));
+/* ── Unique Rare, Strange & Legendary Animations (GPU-friendly) ────────── */
+.m3d-stage-pet-figure .m3d-pet-svg.is-rarity-rare:not(.is-mood-off):not(.is-static),
+.m3d-floating-pet .m3d-pet-svg.is-rarity-rare:not(.is-mood-off):not(.is-static),
+.m3d-hatch-card .m3d-pet-svg.is-rarity-rare:not(.is-mood-off):not(.is-static) {
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.34));
 }
 
-.m3d-pet-svg.is-rarity-rare:not(.is-mood-off) .pet-actor {
+.m3d-pet-svg.is-rarity-rare:not(.is-mood-off):not(.is-static) .pet-actor {
   animation: m3dRareHover 3.4s ease-in-out infinite;
 }
 
-.m3d-pet-svg.is-rarity-strange:not(.is-mood-off) {
-  filter: drop-shadow(0 0 9px rgba(192, 132, 252, 0.42));
+.m3d-stage-pet-figure .m3d-pet-svg.is-rarity-strange:not(.is-mood-off):not(.is-static),
+.m3d-floating-pet .m3d-pet-svg.is-rarity-strange:not(.is-mood-off):not(.is-static),
+.m3d-hatch-card .m3d-pet-svg.is-rarity-strange:not(.is-mood-off):not(.is-static) {
+  filter: drop-shadow(0 0 7px rgba(192, 132, 252, 0.38));
 }
 
-.m3d-pet-svg.is-rarity-strange:not(.is-mood-off) .pet-actor {
+.m3d-pet-svg.is-rarity-strange:not(.is-mood-off):not(.is-static) .pet-actor {
   animation: m3dStrangeWarp 4.2s ease-in-out infinite;
 }
 
-.m3d-pet-svg.is-rarity-legendary:not(.is-mood-off) {
-  animation: m3dLegendGlow 3.2s ease-in-out infinite;
+.m3d-stage-pet-figure .m3d-pet-svg.is-rarity-legendary:not(.is-mood-off):not(.is-static),
+.m3d-floating-pet .m3d-pet-svg.is-rarity-legendary:not(.is-mood-off):not(.is-static),
+.m3d-hatch-card .m3d-pet-svg.is-rarity-legendary:not(.is-mood-off):not(.is-static) {
+  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.46));
 }
 
-.m3d-pet-svg.is-rarity-legendary:not(.is-mood-off) .pet-actor {
+.m3d-pet-svg.is-rarity-legendary:not(.is-mood-off):not(.is-static) .pet-actor {
   animation: m3dLegendFloat 3.4s ease-in-out infinite;
+}
+
+/* Freeze infinite animations and filters inside dense scrolling cards */
+.m3d-pet-svg.is-static,
+.m3d-pet-svg.is-static *,
+.m3d-pet-card .m3d-pet-svg,
+.m3d-pet-card .m3d-pet-svg *,
+.m3d-shop-card .m3d-pet-svg,
+.m3d-shop-card .m3d-pet-svg *,
+.m3d-catalog-scroll .m3d-pet-svg,
+.m3d-catalog-scroll .m3d-pet-svg *,
+.m3d-pass-grid .m3d-pet-svg,
+.m3d-pass-grid .m3d-pet-svg *,
+.m3d-shop-card svg .pet-xmas-bulb,
+.m3d-shop-card svg .pet-snow-flake,
+.m3d-shop-card svg .pet-aura-orbit-flow,
+.m3d-shop-card svg .pet-eff-sparks,
+.m3d-shop-card svg .pet-eff-hearts,
+.m3d-shop-card svg .pet-eff-rainbow,
+.m3d-shop-card svg .pet-eff-vortex {
+  animation: none !important;
+}
+
+.m3d-pet-card,
+.m3d-shop-card {
+  contain: layout style paint;
+}
+
+.m3d-stage-pet-figure {
+  transform: translateZ(0);
 }
 
 .m3d-pet-svg .pet-aura-ring-slow {
@@ -1287,8 +1319,8 @@
 }
 
 @keyframes m3dLegendGlow {
-  0%, 100% { filter: drop-shadow(0 0 7px rgba(245, 158, 11, 0.42)) drop-shadow(0 0 14px rgba(168, 85, 247, 0.16)); }
-  50% { filter: drop-shadow(0 0 13px rgba(253, 224, 71, 0.68)) drop-shadow(0 0 22px rgba(168, 85, 247, 0.28)); }
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
 }
 
 @keyframes m3dAuraPulse {
@@ -1638,13 +1670,12 @@
   height: 40px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(15, 20, 36, 0.82);
+  background: rgba(15, 20, 36, 0.9);
   color: #f8fafc;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  backdrop-filter: blur(6px);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
   transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
 }
@@ -1684,12 +1715,11 @@
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid rgba(253, 224, 71, 0.42);
-  background: rgba(15, 20, 36, 0.84);
+  background: rgba(15, 20, 36, 0.92);
   color: #fde68a;
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
-  backdrop-filter: blur(6px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
 }
@@ -1893,9 +1923,7 @@
   align-items: center;
   justify-content: center;
   padding: calc(14px + var(--safe-top, 0px)) calc(14px + var(--safe-right, 0px)) calc(14px + var(--safe-bottom, 0px)) calc(14px + var(--safe-left, 0px));
-  background: rgba(5, 7, 14, 0.82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(5, 7, 14, 0.9);
 }
 
 .m3d-catalog-card {
@@ -2280,12 +2308,11 @@
   padding: 0 14px;
   border-radius: 9px;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(15, 20, 34, 0.72);
+  background: rgba(15, 20, 34, 0.88);
   color: #e2e8f0;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  backdrop-filter: blur(8px);
   transition: background 140ms ease, border-color 140ms ease;
 }
 
@@ -2302,9 +2329,7 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: radial-gradient(circle at 50% 42%, rgba(92, 42, 12, 0.94) 0%, rgba(12, 14, 24, 0.98) 72%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: radial-gradient(circle at 50% 42%, rgba(92, 42, 12, 0.95) 0%, rgba(12, 14, 24, 0.98) 72%);
   overflow-x: hidden;
   overflow-y: auto;
   transition: opacity 240ms ease, transform 240ms ease;
@@ -2993,8 +3018,7 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(5, 7, 14, 0.86);
-  backdrop-filter: blur(9px);
+  background: rgba(5, 7, 14, 0.92);
 }
 
 .m3d-chest-card {
@@ -3886,11 +3910,10 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   padding: 3px 9px;
   border-radius: 7px;
   border: 1px solid rgba(253, 224, 71, 0.42);
-  background: rgba(127, 29, 29, 0.72);
+  background: rgba(127, 29, 29, 0.88);
   color: #fef08a;
   font-size: 10.5px;
   font-weight: 700;
-  backdrop-filter: blur(6px);
 }
 
 .m3d-pass-banner {
@@ -4086,6 +4109,8 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   animation-duration: 3.1s;
 }
 .m3d-pet-svg .pet-xmas-bulb {
+  transform-box: fill-box;
+  transform-origin: center;
   animation: m3dBulbTwinkle 1.6s ease-in-out infinite alternate;
 }
 .m3d-pet-svg .pet-xmas-bulb.is-y { animation-delay: -0.4s; }
@@ -4098,8 +4123,8 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 }
 
 @keyframes m3dBulbTwinkle {
-  0% { opacity: 0.55; filter: brightness(0.85); }
-  100% { opacity: 1; filter: brightness(1.35) drop-shadow(0 0 4px currentColor); }
+  0% { opacity: 0.5; transform: scale(0.92); }
+  100% { opacity: 1; transform: scale(1.1); }
 }
 
 @media (orientation: landscape) and (max-width: 720px) {
@@ -4225,8 +4250,7 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   align-items: center;
   justify-content: center;
   padding: 14px;
-  background: rgba(4, 7, 14, 0.78);
-  backdrop-filter: blur(8px);
+  background: rgba(4, 7, 14, 0.9);
 }
 
 .m3d-profiles-card {
@@ -4880,8 +4904,8 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 }
 
 @keyframes m3dRenoNoseGlow {
-  0%, 100% { filter: drop-shadow(0 0 2px rgba(239, 68, 68, 0.55)); }
-  50% { filter: drop-shadow(0 0 7px rgba(255, 77, 109, 0.92)); }
+  0%, 100% { opacity: 0.76; }
+  50% { opacity: 1; }
 }
 
 .pet-reno-nose {
