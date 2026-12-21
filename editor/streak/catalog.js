@@ -759,7 +759,85 @@ export const ACCESSORIES = Object.freeze([
   { id: 'effect_runes', category: 'effect', name: 'Runas Arcanas', nameEn: 'Arcane Runes', price: 290, rarity: 'strange', color: '#c084fc' },
   { id: 'effect_rainbow', category: 'effect', name: 'Aura Estelar', nameEn: 'Star Aura', price: 420, rarity: 'legendary', color: '#f59e0b' },
   { id: 'effect_vortex', category: 'effect', name: 'Vórtice Cósmico', nameEn: 'Cosmic Vortex', price: 490, rarity: 'legendary', color: '#ec4899' },
+
+  // ── Christmas Pass 2026 Exclusive Items (unlocks Dec 24, 2026) ──────────
+  { id: 'hat_santa', category: 'hat', name: 'Gorro Santa', nameEn: 'Santa Hat', price: 0, rarity: 'rare', color: '#dc2626', passOnly: true, event: 'christmas_2026' },
+  { id: 'hat_reindeer', category: 'hat', name: 'Cuernos Reno', nameEn: 'Reindeer Antlers', price: 0, rarity: 'uncommon', color: '#92400e', passOnly: true, event: 'christmas_2026' },
+  { id: 'hat_elf', category: 'hat', name: 'Gorro Duende', nameEn: 'Elf Hat', price: 0, rarity: 'rare', color: '#16a34a', passOnly: true, event: 'christmas_2026' },
+  { id: 'hat_holly', category: 'hat', name: 'Corona Acebo', nameEn: 'Holly Wreath', price: 0, rarity: 'legendary', color: '#15803d', passOnly: true, event: 'christmas_2026' },
+  { id: 'glasses_xmas', category: 'glasses', name: 'Lentes Navidad', nameEn: 'Festive Specs', price: 0, rarity: 'uncommon', color: '#dc2626', passOnly: true, event: 'christmas_2026' },
+  { id: 'glasses_santa_beard', category: 'glasses', name: 'Barba Santa', nameEn: 'Santa Beard', price: 0, rarity: 'rare', color: '#f8fafc', passOnly: true, event: 'christmas_2026' },
+  {
+    id: 'color_santa_suit',
+    category: 'color',
+    name: 'Traje Santa',
+    nameEn: 'Santa Suit',
+    price: 0,
+    rarity: 'legendary',
+    passOnly: true,
+    event: 'christmas_2026',
+    palette: { primary: '#b91c1c', secondary: '#ef4444', core: '#fef2f2' },
+  },
+  {
+    id: 'color_elf_suit',
+    category: 'color',
+    name: 'Traje Duende',
+    nameEn: 'Elf Suit',
+    price: 0,
+    rarity: 'rare',
+    passOnly: true,
+    event: 'christmas_2026',
+    palette: { primary: '#15803d', secondary: '#22c55e', core: '#fef08a' },
+  },
+  {
+    id: 'color_xmas_gold',
+    category: 'color',
+    name: 'Nieve Dorada',
+    nameEn: 'Golden Snow',
+    price: 0,
+    rarity: 'legendary',
+    passOnly: true,
+    event: 'christmas_2026',
+    palette: { primary: '#d97706', secondary: '#fde047', core: '#fffbeb' },
+  },
+  { id: 'effect_xmas_snow', category: 'effect', name: 'Nevando', nameEn: 'Falling Snow', price: 0, rarity: 'rare', color: '#e0f2fe', passOnly: true, event: 'christmas_2026' },
+  { id: 'effect_xmas_lights', category: 'effect', name: 'Luces Navidad', nameEn: 'Fairy Lights', price: 0, rarity: 'legendary', color: '#fde047', passOnly: true, event: 'christmas_2026' },
 ]);
+
+export const CHRISTMAS_PASS_EVENT_ID = 'christmas_2026';
+export const CHRISTMAS_PASS_BONUS_COINS = 500;
+export const CHRISTMAS_PASS_ITEMS = Object.freeze(
+  ACCESSORIES.filter((a) => a.event === CHRISTMAS_PASS_EVENT_ID)
+);
+export const SHOP_ACCESSORIES = Object.freeze(
+  ACCESSORIES.filter((a) => !a.passOnly)
+);
+
+/**
+ * Unlocks automatically for everyone once local date reaches Dec 24, 2026 or later.
+ */
+export function isChristmasPassUnlocked(now = Date.now()) {
+  const d = new Date(now);
+  const year = d.getFullYear();
+  if (year > 2026) return true;
+  if (year === 2026 && d.getMonth() === 11 && d.getDate() >= 24) return true;
+  return false;
+}
+
+export function getChristmasPassCountdown(now = Date.now()) {
+  const unlocked = isChristmasPassUnlocked(now);
+  if (unlocked) {
+    return { unlocked: true, remainingMs: 0, days: 0, hours: 0, minutes: 0, seconds: 0 };
+  }
+  const targetMs = new Date(2026, 11, 24, 0, 0, 0, 0).getTime();
+  const remainingMs = Math.max(0, targetMs - now);
+  const totalSec = Math.ceil(remainingMs / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+  return { unlocked: false, remainingMs, days, hours, minutes, seconds };
+}
 
 export const MOOD_META = Object.freeze({
   happy: { id: 'happy', label: 'Feliz', labelEn: 'Happy', color: '#34d399' },
@@ -828,8 +906,8 @@ export function getSpeciesByRarity(rarityId) {
   return PET_SPECIES.filter((p) => p.rarity === rarityId);
 }
 
-export function getAccessoriesByRarity(rarityId) {
-  return ACCESSORIES.filter((a) => a.rarity === rarityId);
+export function getAccessoriesByRarity(rarityId, { includePassOnly = false } = {}) {
+  return ACCESSORIES.filter((a) => a.rarity === rarityId && (includePassOnly || !a.passOnly));
 }
 
 /**

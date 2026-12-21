@@ -898,6 +898,56 @@ function renderAccessoryHat(hatId) {
       return `<g class="pet-acc-hat"><polygon points="36,38 38,16 50,27 60,12 70,27 82,16 84,38" fill="#f59e0b" stroke="#78350f" stroke-width="2" stroke-linejoin="round" /><circle cx="60" cy="24" r="3" fill="#ef4444" /><circle cx="44" cy="30" r="2.2" fill="#38bdf8" /><circle cx="76" cy="30" r="2.2" fill="#34d399" /></g>`;
     case 'hat_cosmic_tiara':
       return `<g class="pet-acc-hat pet-halo-float"><path d="M34 38 L44 20 L60 8 L76 20 L86 38 Q60 30 34 38 Z" fill="#a855f7" stroke="#f5d0fe" stroke-width="2" stroke-linejoin="round" /><path d="M60 15 l2.2 -5 l2.2 5 l5 2.2 l-5 2.2 l-2.2 5 l-2.2 -5 l-5 -2.2 z" fill="#fde047" /></g>`;
+    case 'hat_santa': {
+      const hg = nextId('santa_hat');
+      const fg = nextId('santa_fur');
+      const pg = nextId('santa_pom');
+      return `<g class="pet-acc-hat">
+        <defs>
+          <linearGradient id="${hg}" x1="30" y1="6" x2="88" y2="40" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#f43f5e" />
+            <stop offset="42%" stop-color="#dc2626" />
+            <stop offset="100%" stop-color="#991b1b" />
+          </linearGradient>
+          <linearGradient id="${fg}" x1="60" y1="28" x2="60" y2="46" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="68%" stop-color="#f1f5f9" />
+            <stop offset="100%" stop-color="#cbd5e1" />
+          </linearGradient>
+          <radialGradient id="${pg}" cx="35%" cy="32%" r="68%">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="70%" stop-color="#f1f5f9" />
+            <stop offset="100%" stop-color="#cbd5e1" />
+          </radialGradient>
+        </defs>
+        <!-- Back drooping tail shadow -->
+        <path d="M74 14 C88 16 97 22 99 30 C92 31 85 28 80 22 Z" fill="#7f1d1d" stroke="#7f1d1d" stroke-width="1.2" stroke-linejoin="round" />
+        <!-- Main plush red cone with soft curve & droop -->
+        <path d="M27 38 C28 15 47 4 65 7 C79 9 91 17 97 29 L83 31 C78 24 73 20 69 20 C75 24 81 30 85 38 Z" fill="url(#${hg})" stroke="#7f1d1d" stroke-width="2" stroke-linejoin="round" />
+        <!-- Deep fold crease for 3D velvet depth -->
+        <path d="M58 17 C67 16 74 20 79 28" fill="none" stroke="#7f1d1d" stroke-width="2.2" stroke-linecap="round" opacity="0.45" />
+        <path d="M62 22 C69 21 75 25 80 33" fill="none" stroke="#450a0a" stroke-width="1.2" stroke-linecap="round" opacity="0.28" />
+        <!-- Cozy velvet highlight & sheen -->
+        <path d="M35 30 C39 16 50 11 61 12" fill="none" stroke="#fda4af" stroke-width="3" stroke-linecap="round" opacity="0.5" />
+        <path d="M40 21 C44 15 51 12 57 12.5" fill="none" stroke="#fff1f2" stroke-width="1.3" stroke-linecap="round" opacity="0.65" />
+        <!-- Fluffy drop shadow under cuff -->
+        <path d="M24 39 Q56 34 88 39 Q56 47 24 39 Z" fill="rgba(15,23,42,0.22)" />
+        <!-- Scalloped cloud-like fur cuff curving gently around head -->
+        <path d="M23 39 C20 35 23 30 29 31 C33 27 40 28 44 30 C50 26 60 26 66 30 C72 28 79 28 83 31 C89 31 92 36 89 40 C89 44 82 46 77 44 C71 46 64 45 60 43 C54 46 46 46 41 43 C35 46 27 45 25 42 C22 41 22 40 23 39 Z" fill="url(#${fg})" stroke="#94a3b8" stroke-width="1.5" stroke-linejoin="round" />
+        <!-- Subtle top highlight & fluffy tuft ticks on cuff -->
+        <path d="M31 33 Q40 31 48 32 M62 32 Q71 31 79 33" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.92" />
+        <path d="M37 40 Q40 42 43 40 M55 39 Q58 41 61 39 M71 40 Q74 42 77 40" fill="none" stroke="#cbd5e1" stroke-width="1.1" stroke-linecap="round" />
+        <!-- Fluffy scalloped pom-pom -->
+        <path d="M97 22 C101 21 105 24 104 28 C107 31 105 36 101 36 C99 39 94 39 92 36 C88 35 87 30 90 27 C90 23 94 21 97 22 Z" fill="url(#${pg})" stroke="#94a3b8" stroke-width="1.5" stroke-linejoin="round" />
+        <circle cx="95" cy="27" r="2.2" fill="#ffffff" opacity="0.9" />
+      </g>`;
+    }
+    case 'hat_reindeer':
+      return `<g class="pet-acc-hat"><path d="M44 36 C34 26 24 22 22 10 M28 24 L18 22 M32 18 L34 8" fill="none" stroke="#92400e" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" /><path d="M76 36 C86 26 96 22 98 10 M92 24 L102 22 M88 18 L86 8" fill="none" stroke="#92400e" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" /><ellipse cx="38" cy="34" rx="7" ry="4.5" transform="rotate(-24 38 34)" fill="#b45309" stroke="#78350f" stroke-width="1.5" /><ellipse cx="82" cy="34" rx="7" ry="4.5" transform="rotate(24 82 34)" fill="#b45309" stroke="#78350f" stroke-width="1.5" /><path d="M48 34 Q60 28 72 34" fill="none" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round" /><circle cx="60" cy="30" r="4" fill="#ef4444" stroke="#991b1b" stroke-width="1.2" /></g>`;
+    case 'hat_elf':
+      return `<g class="pet-acc-hat"><path d="M30 40 C36 16 68 8 92 14 C82 22 80 30 88 40 Z" fill="#16a34a" stroke="#14532d" stroke-width="2" stroke-linejoin="round" /><path d="M27 36 L34 28 L42 36 L51 28 L60 36 L69 28 L78 36 L86 28 L93 36 L89 44 L31 44 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5" stroke-linejoin="round" /><circle cx="93" cy="14" r="5.5" fill="#fde047" stroke="#b45309" stroke-width="1.5" /><circle cx="92" cy="13" r="1.5" fill="#fff" opacity="0.8" /></g>`;
+    case 'hat_holly':
+      return `<g class="pet-acc-hat pet-halo-float"><ellipse cx="60" cy="24" rx="26" ry="9" fill="none" stroke="#15803d" stroke-width="7" stroke-dasharray="10 5" stroke-linecap="round" /><ellipse cx="60" cy="24" rx="26" ry="9" fill="none" stroke="#22c55e" stroke-width="3" stroke-dasharray="7 8" stroke-linecap="round" /><path d="M51 31 Q60 22 69 31 Q60 37 51 31 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.2" /><circle cx="56" cy="20" r="3" fill="#ef4444" /><circle cx="64" cy="20" r="3" fill="#ef4444" /><circle cx="60" cy="15" r="3.2" fill="#dc2626" /><circle cx="59" cy="14" r="1" fill="#fecaca" /></g>`;
     default:
       return '';
   }
@@ -925,6 +975,10 @@ function renderAccessoryGlasses(glassesId, cy = 68) {
       return `<g class="pet-acc-glasses"><circle cx="71" cy="${cy - 1}" r="10" fill="rgba(253,230,138,0.14)" stroke="#f59e0b" stroke-width="2.4" /><path d="M81 ${cy + 2} Q86 ${cy + 14} 80 ${cy + 26}" fill="none" stroke="#f59e0b" stroke-width="1.6" /></g>`;
     case 'glasses_galaxy':
       return `<g class="pet-acc-glasses"><rect x="33" y="${cy - 9}" width="54" height="15" rx="7" fill="rgba(168,85,247,0.45)" stroke="#f0abfc" stroke-width="2" /><circle cx="46" cy="${cy - 2}" r="2" fill="#fde047" /><circle cx="66" cy="${cy - 4}" r="1.6" fill="#7dd3fc" /><circle cx="77" cy="${cy}" r="1.8" fill="#fff" /></g>`;
+    case 'glasses_xmas':
+      return `<g class="pet-acc-glasses"><rect x="35" y="${cy - 9}" width="21" height="14" rx="5" fill="rgba(220,38,38,0.48)" stroke="#f8fafc" stroke-width="2.2" /><rect x="64" y="${cy - 9}" width="21" height="14" rx="5" fill="rgba(22,163,74,0.48)" stroke="#f8fafc" stroke-width="2.2" /><line x1="56" y1="${cy - 2}" x2="64" y2="${cy - 2}" stroke="#dc2626" stroke-width="2.8" /><path d="M38 ${cy - 6} L44 ${cy + 2} M78 ${cy - 6} L72 ${cy + 2}" stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity="0.65" /><circle cx="35" cy="${cy - 9}" r="2.6" fill="#dc2626" /><circle cx="85" cy="${cy - 9}" r="2.6" fill="#16a34a" /></g>`;
+    case 'glasses_santa_beard':
+      return `<g class="pet-acc-glasses"><path d="M34 ${cy + 8} Q36 ${cy + 28} 48 ${cy + 29} Q60 ${cy + 36} 72 ${cy + 29} Q84 ${cy + 28} 86 ${cy + 8} Q74 ${cy + 14} 60 ${cy + 11} Q46 ${cy + 14} 34 ${cy + 8} Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.8" stroke-linejoin="round" /><path d="M40 ${cy + 10} Q50 ${cy + 4} 60 ${cy + 9} Q70 ${cy + 4} 80 ${cy + 10} Q70 ${cy + 16} 60 ${cy + 12} Q50 ${cy + 16} 40 ${cy + 10} Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4" /><circle cx="60" cy="${cy + 6}" r="4.2" fill="#ef4444" stroke="#991b1b" stroke-width="1" /><circle cx="58.6" cy="${cy + 4.8}" r="1.2" fill="#fecaca" /></g>`;
     default:
       return '';
   }
@@ -954,6 +1008,10 @@ function renderAccessoryEffect(effectId) {
       return `<g class="pet-acc-effect pet-eff-rainbow"><circle cx="60" cy="64" r="46" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="14 8" stroke-linecap="round" opacity="0.76" /><circle cx="60" cy="64" r="40" fill="none" stroke="#c084fc" stroke-width="1.6" stroke-dasharray="9 11" stroke-linecap="round" opacity="0.65" /></g>`;
     case 'effect_vortex':
       return `<g class="pet-acc-effect pet-eff-vortex"><circle cx="60" cy="64" r="47" fill="none" stroke="#ec4899" stroke-width="2" stroke-dasharray="16 8 5 8" stroke-linecap="round" opacity="0.82" /><circle cx="60" cy="64" r="40" fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-dasharray="10 10" stroke-linecap="round" opacity="0.74" /></g>`;
+    case 'effect_xmas_snow':
+      return `<g class="pet-acc-effect pet-eff-xmas-snow" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round"><path class="pet-snow-flake" d="M18 18 v12 M12 24 h12 M14 20 l8 8 M22 20 l-8 8" /><path class="pet-snow-flake is-2" d="M100 26 v10 M95 31 h10 M97 28 l6 6 M103 28 l-6 6" /><path class="pet-snow-flake is-3" d="M22 76 v10 M17 81 h10 M19 78 l6 6 M25 78 l-6 6" /><circle class="pet-snow-flake is-2" cx="98" cy="78" r="3" fill="#fff" stroke="none" /><circle class="pet-snow-flake" cx="44" cy="14" r="2.2" fill="#bae6fd" stroke="none" /><circle class="pet-snow-flake is-3" cx="78" cy="14" r="2.4" fill="#fff" stroke="none" /><circle class="pet-snow-flake is-2" cx="12" cy="54" r="2.3" fill="#fff" stroke="none" /><circle class="pet-snow-flake" cx="108" cy="54" r="2.1" fill="#bae6fd" stroke="none" /></g>`;
+    case 'effect_xmas_lights':
+      return `<g class="pet-acc-effect pet-eff-xmas-lights"><path d="M10 34 Q60 12 110 34" fill="none" stroke="#15803d" stroke-width="2.6" stroke-linecap="round" /><path d="M12 88 Q60 112 108 88" fill="none" stroke="#15803d" stroke-width="2.4" stroke-linecap="round" opacity="0.85" /><circle class="pet-xmas-bulb is-r" cx="22" cy="29" r="4.2" fill="#ef4444" /><circle class="pet-xmas-bulb is-y" cx="42" cy="22" r="4.2" fill="#fde047" /><circle class="pet-xmas-bulb is-g" cx="62" cy="20" r="4.2" fill="#22c55e" /><circle class="pet-xmas-bulb is-b" cx="82" cy="23" r="4.2" fill="#38bdf8" /><circle class="pet-xmas-bulb is-r" cx="100" cy="30" r="4.2" fill="#f472b6" /><circle class="pet-xmas-bulb is-y" cx="24" cy="94" r="3.8" fill="#fde047" /><circle class="pet-xmas-bulb is-b" cx="46" cy="100" r="3.8" fill="#38bdf8" /><circle class="pet-xmas-bulb is-r" cx="74" cy="100" r="3.8" fill="#ef4444" /><circle class="pet-xmas-bulb is-g" cx="96" cy="94" r="3.8" fill="#22c55e" /></g>`;
     default:
       return '';
   }

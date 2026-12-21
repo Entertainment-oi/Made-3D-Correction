@@ -13,6 +13,9 @@ import {
   getRarityMeta,
   getSpeciesByRarity,
   seededRand,
+  CHRISTMAS_PASS_ITEMS,
+  CHRISTMAS_PASS_BONUS_COINS,
+  isChristmasPassUnlocked,
 } from './catalog.js';
 
 export const STREAK_STORAGE_KEY = 'made3d_streak_state_v1';
@@ -158,6 +161,7 @@ export function createDefaultStreakState(now = Date.now()) {
     petExcitedUntil: 0,
     streakLostPending: null, // { lostDays, at }
     redeemedCodes: [],
+    christmasPassClaimed: false,
     floatingEnabled: true,
     floatingPos: { xPct: 0.88, yPct: 0.72 },
   };
@@ -313,6 +317,7 @@ export function normalizeStreakState(raw, now = Date.now()) {
           )
         )
       : [],
+    christmasPassClaimed: Boolean(raw.christmasPassClaimed),
     floatingEnabled: raw.floatingEnabled !== false,
     floatingPos: { xPct, yPct },
   };
@@ -1060,6 +1065,7 @@ export function openChest(state, chestUid, { now = Date.now(), rngFn = Math.rand
 export function buyAccessory(state, accId) {
   const def = getAccessoryDef(accId);
   if (!def) return { ok: false, reason: 'invalid_accessory', state };
+  if (def.passOnly) return { ok: false, reason: 'pass_only', state };
   if (state.ownedAccessories.includes(def.id)) {
     return { ok: false, reason: 'already_owned', state };
   }
@@ -1222,6 +1228,38 @@ export function redeemGiftCode(state, rawCode, now = Date.now()) {
       redeemedCodes: nextRedeemed,
       happiness: Math.min(100, (Number(state.happiness) || 80) + 12),
       petExcitedUntil: now + 4500,
+    },
+  };
+}
+
+export function claimChristmasPass(state, now = Date.now()) {
+  if (!isChristmasPassUnlocked(now)) {
+    return { ok: false, reason: 'locked', state, items: [], coinsAwarded: 0 };
+  }
+  if (state.christmasPassClaimed) {
+    return { ok: false, reason: 'already_claimed', state, items: [], coinsAwarded: 0 };
+  }
+  const ownedSet = new Set(Array.isArray(state.ownedAccessories) ? state.ownedAccessories : []);
+  const grantedItems = [];
+  for (const item of CHRISTMAS_PASS_ITEMS) {
+    if (!ownedSet.has(item.id)) {
+      ownedSet.add(item.id);
+      grantedItems.push(item);
+    }
+  }
+  const coinsAwarded = CHRISTMAS_PASS_BONUS_COINS;
+  return {
+    ok: true,
+    reason: null,
+    coinsAwarded,
+    items: grantedItems,
+    state: {
+      ...state,
+      coins: state.coins + coinsAwarded,
+      ownedAccessories: Array.from(ownedSet),
+      christmasPassClaimed: true,
+      happiness: Math.min(100, (Number(state.happiness) || 80) + 15),
+      petExcitedUntil: now + 5000,
     },
   };
 }
