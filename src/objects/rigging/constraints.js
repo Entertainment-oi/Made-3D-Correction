@@ -40,6 +40,15 @@ const _tmpV1 = new Vec3();
 const _tmpV2 = new Vec3();
 const _tmpV3 = new Vec3();
 
+// Seguimiento por WeakMap (no ensucia userData/JSON) para detectar cambios de jerarquía
+// después de crear el hidráulico y recordar siempre el "lado positivo" (evitar volteos).
+const _restQuatParentMap = new WeakMap();
+const _anchorRestParentMap = new WeakMap();
+const _ownerRestParentMap = new WeakMap();
+const _ownerAnchorMap = new WeakMap();
+const _posRefLocalOnAMap = new WeakMap();
+const _posRefLocalOnBMap = new WeakMap();
+
 let _constraintSeq = 1;
 
 function axisVec(axisId, out = new Vec3()) {
@@ -487,9 +496,20 @@ function findStrokeJointPivot(anchorB, anchorA, scene) {
  */
 function enforceHingeAxisLock(node, c) {
   if (!node || !c || c.enabled === false || c.type !== 'hinge' || c.lockAxes === false) return false;
+  const prevParent = _restQuatParentMap.get(c);
+  if (prevParent !== undefined && prevParent !== node.parent && node.quaternion) {
+    // El nodo cambió de padre después de crear el hidráulico: recalibrar restQuat en el nuevo espacio padre
+    c.restQuat = [node.quaternion.x, node.quaternion.y, node.quaternion.z, node.quaternion.w];
+    _restQuatParentMap.set(c, node.parent);
+    return false;
+  }
   if (!c.restQuat) {
     c.restQuat = [node.quaternion.x, node.quaternion.y, node.quaternion.z, node.quaternion.w];
+    _restQuatParentMap.set(c, node.parent);
     return false;
+  }
+  if (prevParent === undefined) {
+    _restQuatParentMap.set(c, node.parent);
   }
   const rest = new Quat(c.restQuat[0], c.restQuat[1], c.restQuat[2], c.restQuat[3]).normalize();
   const invRest = rest.clone().invert();
@@ -531,10 +551,14 @@ function isSameOrDescendant(node, ancestor) {
   return false;
 }
 
+function isPistonStageNode(node) {
+  return getNodeConstraints(node).some((c) => c && c.enabled !== false && c.type === 'piston');
+}
+
 function getMoveTargetForAnchor(anchorFixed, movingEnd, scene) {
   let targetMoveNode = movingEnd;
   const p = movingEnd?.parent;
-  if (p && p !== scene && !p.isFolder && p !== anchorFixed) {
+  if (p && p !== scene && !p.isFolder && p !== anchorFixed && !isPistonStageNode(p)) {
     if (!isSameOrDescendant(anchorFixed, p)) {
       targetMoveNode = p;
     }
@@ -587,18 +611,50 @@ function saveLastEndpoints(constraint, nodeA, nodeB) {
 
 function ensureRestSlideDirs(constraint, nodeA, nodeB) {
   if (!constraint || !nodeA || !nodeB) return;
-  if (constraint._restDirLocalOnA && constraint._restDirLocalOnB) return;
-  getWorldPos(nodeA, _posA);
-  getWorldPos(nodeB, _posB);
-  const diff = new Vec3().subVectors(_posB, _posA);
-  if (diff.lengthSq() < 1e-8) return;
-  diff.normalize();
-  const qAInv = getNodeWorldQuat(nodeA, new Quat()).invert();
-  const qBInv = getNodeWorldQuat(nodeB, new Quat()).invert();
-  const dA = diff.clone().applyQuaternion(qAInv).normalize();
-  const dB = diff.clone().multiplyScalar(-1).applyQuaternion(qBInv).normalize();
-  constraint._restDirLocalOnA = [dA.x, dA.y, dA.z];
-  constraint._restDirLocalOnB = [dB.x, dB.y, dB.z];
+  if (!constraint._restDirLocalOnA || !constraint._restDirLocalOnB) {
+    getWorldPos(nodeA, _posA);
+    getWorldPos(nodeB, _posB);
+    const diff = new Vec3().subVectors(_posB, _posA);
+    if (diff.lengthSq() < 1e-8) return;
+    diff.normalize();
+    const qAInv = getNodeWorldQuat(nodeA, new Quat()).invert();
+    const qBInv = getNodeWorldQuat(nodeB, new Quat()).invert();
+    const dA = diff.clone().applyQuaternion(qAInv).normalize();
+    const dB = diff.clone().multiplyScalar(-1).applyQuaternion(qBInv).normalize();
+    constraint._restDirLocalOnA = [dA.x, dA.y, dA.z];
+    constraint._restDirLocalOnB = [dB.x, dB.y, dB.z];
+  }
+  if (!_posRefLocalOnAMap.has(constraint) && constraint._restDirLocalOnA) {
+    _posRefLocalOnAMap.set(constraint, [...constraint._restDirLocalOnA]);
+  }
+  if (!_posRefLocalOnBMap.has(constraint) && constraint._restDirLocalOnB) {
+    _posRefLocalOnBMap.set(constraint, [...constraint._restDirLocalOnB]);
+  }
+}
+
+function getPositiveRefDirW(fixed, constraint, moverIsA, fallbackLocalAxis, hingeFixed = null) {
+  const map = moverIsA ? _posRefLocalOnBMap : _posRefLocalOnAMap;
+  const hasJoint = Boolean(findActiveBallOnNode(fixed) || hingeFixed);
+  const localArr = (hasJoint && constraint ? map.get(constraint) : null)
+    || (Array.isArray(fallbackLocalAxis) && fallbackLocalAxis.length >= 3 ? fallbackLocalAxis : [0, 1, 0]);
+  const localV = new Vec3(localArr[0], localArr[1], localArr[2]);
+  if (localV.lengthSq() < 1e-8) localV.set(0, 1, 0);
+  const dirW = transformWorldDir(fixed, localV.normalize(), new Vec3());
+  if (hingeFixed) {
+    const planeN = transformWorldDir(fixed, new Vec3(...normalizeArr3(hingeFixed.axisDir, [0, 0, 1])), new Vec3());
+    dirW.addScaledVector(planeN, -dirW.dot(planeN));
+    if (dirW.lengthSq() > 1e-8) dirW.normalize();
+    else dirW.copy(transformWorldDir(fixed, new Vec3(0, 1, 0), new Vec3()));
+  }
+  return dirW;
+}
+
+function recordPositiveRefDir(constraint, moverIsA, fixed, worldDir) {
+  if (!constraint || !fixed || !worldDir || worldDir.lengthSq() < 1e-8) return;
+  const qInv = getNodeWorldQuat(fixed, new Quat()).invert();
+  const localD = worldDir.clone().normalize().applyQuaternion(qInv).normalize();
+  const map = moverIsA ? _posRefLocalOnBMap : _posRefLocalOnAMap;
+  map.set(constraint, [localD.x, localD.y, localD.z]);
 }
 
 /**
@@ -669,18 +725,30 @@ function enforceAnchorMotionPlane(fixed, mover, scene, slideAxisId = '+y', restD
  * - Si NO hay R/R2: bloquea el giro de la pieza y frena su posición (o la de su padre directo no-carpeta)
  *   para que el usuario no pueda jalarlo más allá del límite.
  */
-function enforceStrokeLimit(anchorA, anchorB, minDist, maxDist, scene, influence = 1) {
+function enforceStrokeLimit(anchorA, anchorB, minDist, maxDist, scene, influence = 1, ctx = null) {
   if (!anchorA || !anchorB || anchorA === anchorB) return false;
   if (!isNodeAliveInScene(anchorA, scene) || !isNodeAliveInScene(anchorB, scene)) return false;
+
+  const safeMin = Math.max(Number.isFinite(Number(minDist)) ? Number(minDist) : 0, 0.04);
+  const effectiveMax = Number.isFinite(Number(maxDist)) ? Math.max(safeMin, Number(maxDist)) : Infinity;
+  const constraint = ctx?.constraint || null;
+  const moverIsA = Boolean(ctx?.moverIsA);
+  const restDirLocalOnFixed = ctx?.restDirLocalOnFixed || null;
+  const slideAxisId = ctx?.slideAxisId || '+y';
+
+  const hingeFixed = findActiveHingeOnNode(anchorA);
+  const ballFixed = findActiveBallOnNode(anchorA);
+  const fallbackLocal = Array.isArray(restDirLocalOnFixed) && restDirLocalOnFixed.length >= 3
+    ? restDirLocalOnFixed
+    : axisVec(slideAxisId, new Vec3()).toArray();
+  const refDirW = getPositiveRefDirW(anchorA, constraint, moverIsA, fallbackLocal, hingeFixed);
 
   getWorldPos(anchorA, _posA);
   getWorldPos(anchorB, _posB);
   _dir.subVectors(_posB, _posA);
   const dist = _dir.length();
-  if (dist < 1e-6) return false;
-
-  const targetDist = clamp(dist, minDist, maxDist);
-  if (Math.abs(targetDist - dist) < 1e-4) return false;
+  const signedAlongRef = _dir.dot(refDirW);
+  const crossedSide = dist < 1e-4 || signedAlongRef <= 1e-3;
 
   const pivotInfo = findStrokeJointPivot(anchorB, anchorA, scene);
   if (pivotInfo?.node) {
@@ -691,6 +759,14 @@ function enforceStrokeLimit(anchorA, anchorB, minDist, maxDist, scene, influence
     const aVec = new Vec3().subVectors(_posA, pivotPos);
     const rLen = rVec.length();
     const aLen = aVec.length();
+
+    const targetDist = clamp(dist, safeMin, effectiveMax);
+    if (!crossedSide && Math.abs(targetDist - dist) < 1e-4) {
+      if (dist > safeMin * 0.5 && signedAlongRef > 0.02) {
+        recordPositiveRefDir(constraint, moverIsA, anchorA, _dir);
+      }
+      return false;
+    }
 
     if (rLen > 1e-4 && aLen > 1e-4) {
       if (joint.type === 'hinge') {
@@ -711,15 +787,16 @@ function enforceStrokeLimit(anchorA, anchorB, minDist, maxDist, scene, influence
           const curCos = clamp(rProj.dot(aProj) / (rP * aP), -1, 1);
           const curCross = new Vec3().crossVectors(aProj, rProj).dot(axisWorld);
           const curSigned = Math.atan2(curCross, curCos * rP * aP);
-          // Elegir la rama más cercana y evitar saltos caóticos de ~180°
           let d1 = phi - curSigned;
           let d2 = -phi - curSigned;
           while (d1 > Math.PI) d1 -= Math.PI * 2;
           while (d1 < -Math.PI) d1 += Math.PI * 2;
           while (d2 > Math.PI) d2 -= Math.PI * 2;
           while (d2 < -Math.PI) d2 += Math.PI * 2;
+          // Elegir la rama más cercana y permitir recuperar si el brazo cruzó el límite
           const bestDelta = Math.abs(d1) <= Math.abs(d2) ? d1 : d2;
-          if (Math.abs(bestDelta) < Math.PI * 0.65) {
+          const maxAllowed = crossedSide ? Math.PI * 0.98 : Math.PI * 0.85;
+          if (Math.abs(bestDelta) <= maxAllowed) {
             const qCur = getNodeWorldQuat(pivotNode, new Quat());
             _qDelta.setFromAxisAngle(axisWorld, bestDelta * influence);
             _qTarget.copy(_qDelta).multiply(qCur).normalize();
@@ -729,7 +806,6 @@ function enforceStrokeLimit(anchorA, anchorB, minDist, maxDist, scene, influence
           }
         }
       } else {
-        // Rótula R2: giro suave por el arco mínimo en el plano (r, a)
         const cosPhi = clamp((rLen * rLen + aLen * aLen - targetDist * targetDist) / (2 * rLen * aLen), -1, 1);
         const phi = Math.acos(cosPhi);
         const curCos = clamp(rVec.dot(aVec) / (rLen * aLen), -1, 1);
@@ -738,7 +814,7 @@ function enforceStrokeLimit(anchorA, anchorB, minDist, maxDist, scene, influence
         if (rotAxis.lengthSq() > 1e-8) {
           rotAxis.normalize();
           const delta = (phi - curAngle) * influence;
-          if (Math.abs(delta) < Math.PI * 0.65) {
+          if (Math.abs(delta) <= Math.PI * 0.9) {
             const qCur = getNodeWorldQuat(pivotNode, new Quat());
             _qDelta.setFromAxisAngle(rotAxis, delta);
             _qTarget.copy(_qDelta).multiply(qCur).normalize();
@@ -751,27 +827,47 @@ function enforceStrokeLimit(anchorA, anchorB, minDist, maxDist, scene, influence
     return false;
   }
 
-  // Sin articulación R/R2 en ancestros: frenar el desplazamiento del padre directo (si no es carpeta
-  // ni contiene a A) o del propio anclaje B para que el usuario no pueda jalarlo más allá del límite.
-  const shiftVec = new Vec3().copy(_dir).multiplyScalar((targetDist - dist) / dist);
-  if (influence < 0.999) shiftVec.multiplyScalar(influence);
-
-  let targetMoveNode = anchorB;
-  const p = anchorB.parent;
-  if (p && p !== scene && !p.isFolder && p !== anchorA) {
-    // Asegurarse de que p NO contenga a anchorA (si lo contuviera, mover p movería a ambos!)
-    let containsA = false;
-    let walker = anchorA.parent;
-    while (walker) {
-      if (walker === p) {
-        containsA = true;
-        break;
-      }
-      walker = walker.parent;
+  // Sin pivote articular en ancestros: tope ESTRICTO en [safeMin, effectiveMax] y NUNCA cruzar al lado opuesto!
+  let desiredMoverW = null;
+  if (!hingeFixed && !ballFixed) {
+    // Línea recta (sin R ni R2): clampa la distancia CON SIGNO sobre el eje positivo
+    const clampedSigned = clamp(signedAlongRef, safeMin, effectiveMax);
+    if (!crossedSide && Math.abs(clampedSigned - signedAlongRef) < 1e-4 && dist <= effectiveMax + 1e-4 && dist >= safeMin - 1e-4) {
+      return false;
     }
-    if (!containsA) targetMoveNode = p;
+    desiredMoverW = new Vec3().copy(_posA).addScaledVector(refDirW, clampedSigned);
+  } else if (crossedSide) {
+    // Intentó encogerse más allá de A y pasarse al otro lado => devolver estrictamente al lado positivo!
+    desiredMoverW = new Vec3().copy(_posA).addScaledVector(refDirW, safeMin);
+  } else {
+    const targetDist = clamp(dist, safeMin, effectiveMax);
+    if (Math.abs(targetDist - dist) < 1e-4) {
+      if (signedAlongRef > 0.05) {
+        recordPositiveRefDir(constraint, moverIsA, anchorA, _dir);
+      }
+      return false;
+    }
+    const unitDir = new Vec3().copy(_dir).multiplyScalar(1 / dist);
+    if (hingeFixed) {
+      const planeN = transformWorldDir(anchorA, new Vec3(...normalizeArr3(hingeFixed.axisDir, [0, 0, 1])), new Vec3());
+      unitDir.addScaledVector(planeN, -unitDir.dot(planeN));
+      if (unitDir.lengthSq() > 1e-8) unitDir.normalize();
+      else unitDir.copy(refDirW);
+    }
+    if (unitDir.dot(refDirW) > 0.05) {
+      recordPositiveRefDir(constraint, moverIsA, anchorA, unitDir);
+    }
+    desiredMoverW = new Vec3().copy(_posA).addScaledVector(unitDir, targetDist);
   }
 
+  const shiftVec = new Vec3().subVectors(desiredMoverW, _posB);
+  if (shiftVec.lengthSq() < 1e-10) return false;
+  // Al frenar un tope duro o evitar volteo, aplicar fuerza completa para que nunca se estire de más ni traspase
+  if (!crossedSide && dist <= effectiveMax && influence < 0.999) {
+    shiftVec.multiplyScalar(influence);
+  }
+
+  const targetMoveNode = getMoveTargetForAnchor(anchorA, anchorB, scene);
   const curW = getWorldPos(targetMoveNode, _curPos);
   curW.add(shiftVec);
   setNodeWorldPos(targetMoveNode, curW);
@@ -824,9 +920,32 @@ function getPistonUpHint(fixed, mover, upAxisId = '+z') {
 function getSolidOwnerParentForAnchor(anchor, otherAnchor, scene) {
   const p = anchor?.parent;
   if (!p || p === scene || p.isFolder || p === otherAnchor) return null;
+  if (isPistonStageNode(p)) return null;
   if (isSameOrDescendant(otherAnchor, p)) return null;
   if (nodeHasJoint(p)) return null;
   return p;
+}
+
+function syncOwnerRestQuat(owner, anchor) {
+  if (!owner?.quaternion) return false;
+  if (!owner.userData) owner.userData = {};
+  const prevParent = _ownerRestParentMap.get(owner);
+  const prevAnchor = _ownerAnchorMap.get(owner);
+  const needSeed =
+    !owner.userData._hydParentRestQuat ||
+    (prevParent !== undefined && prevParent !== owner.parent) ||
+    (prevAnchor !== undefined && prevAnchor !== anchor);
+  if (needSeed) {
+    owner.userData._hydParentRestQuat = [
+      owner.quaternion.x, owner.quaternion.y, owner.quaternion.z, owner.quaternion.w,
+    ];
+    _ownerRestParentMap.set(owner, owner.parent);
+    _ownerAnchorMap.set(owner, anchor);
+    return true;
+  }
+  if (prevParent === undefined) _ownerRestParentMap.set(owner, owner.parent);
+  if (prevAnchor === undefined) _ownerAnchorMap.set(owner, anchor);
+  return false;
 }
 
 function enforceParentAnchorRotationRule(anchor, otherAnchor, scene, restMap) {
@@ -834,15 +953,9 @@ function enforceParentAnchorRotationRule(anchor, otherAnchor, scene, restMap) {
   if (!owner) return false;
   if (findActiveBallOnNode(anchor)) return false; // R2 => padre rota libre en 3D
   const hinge = findActiveHingeOnNode(anchor);
+  if (syncOwnerRestQuat(owner, anchor)) return false;
   if (hinge) {
     // R => padre solo rota en el eje de R
-    if (!owner.userData) owner.userData = {};
-    if (!owner.userData._hydParentRestQuat && owner.quaternion) {
-      owner.userData._hydParentRestQuat = [
-        owner.quaternion.x, owner.quaternion.y, owner.quaternion.z, owner.quaternion.w,
-      ];
-      return false;
-    }
     const restArr = owner.userData._hydParentRestQuat;
     if (!restArr) return false;
     const rest = new Quat(restArr[0], restArr[1], restArr[2], restArr[3]).normalize();
@@ -858,13 +971,6 @@ function enforceParentAnchorRotationRule(anchor, otherAnchor, scene, restMap) {
     return true;
   }
   // Sin R ni R2 => padre no puede rotar
-  if (!owner.userData) owner.userData = {};
-  if (!owner.userData._hydParentRestQuat && owner.quaternion) {
-    owner.userData._hydParentRestQuat = [
-      owner.quaternion.x, owner.quaternion.y, owner.quaternion.z, owner.quaternion.w,
-    ];
-    return false;
-  }
   restMap.set(owner, owner.userData._hydParentRestQuat);
   return enforceOptionalJointRotationLock(owner, restMap);
 }
@@ -902,7 +1008,7 @@ function applySingleConstraint(node, c, scene, options = {}) {
     if (!a || !b || a === node || b === node || a === b) return false;
     if (!isNodeAliveInScene(a, scene) || !isNodeAliveInScene(b, scene)) return false;
 
-    const minD = c.useMinDist ? Math.max(0, Number(c.minDist) || 0) : 0;
+    const minD = c.useMinDist ? Math.max(0.04, Number(c.minDist) || 0.04) : 0.08;
     const maxD = c.useMaxDist ? Math.max(minD, Number(c.maxDist) || 9999) : Infinity;
 
     ensureRestSlideDirs(c, a, b);
@@ -915,9 +1021,14 @@ function applySingleConstraint(node, c, scene, options = {}) {
       enforceAnchorMotionPlane(fixed, mover, scene, c.axis || '+y', restDirOnFixed);
     }
 
-    // 2) Frenar distancia en [minDist, maxDist] respecto al anclaje fijo real
-    if (c.enforceStroke && (c.useMinDist || c.useMaxDist)) {
-      enforceStrokeLimit(fixed, mover, minD, maxD, scene, influence);
+    // 2) Frenar distancia en [minDist, maxDist] y evitar SIEMPRE que se voltee o traspase al otro lado
+    if (c.enforceStroke) {
+      enforceStrokeLimit(fixed, mover, minD, maxD, scene, influence, {
+        constraint: c,
+        moverIsA,
+        restDirLocalOnFixed: restDirOnFixed,
+        slideAxisId: c.axis || '+y',
+      });
     }
 
     getWorldPos(a, _posA);
@@ -928,6 +1039,15 @@ function applySingleConstraint(node, c, scene, options = {}) {
     _dir.multiplyScalar(1 / rawDist);
 
     const clampedDist = clamp(rawDist, minD, maxD);
+
+    // Si el usuario creó una jerarquía donde esta etapa es PADRE de A o B,
+    // preservamos la posición/rotación mundial de A/B para que la jerarquía nunca se rompa.
+    const keepA = isSameOrDescendant(a, node) && node !== a;
+    const keepB = isSameOrDescendant(b, node) && node !== b;
+    const savedAPos = keepA ? getWorldPos(a, new Vec3()) : null;
+    const savedAQuat = keepA ? getNodeWorldQuat(a, new Quat()) : null;
+    const savedBPos = keepB ? getWorldPos(b, new Vec3()) : null;
+    const savedBQuat = keepB ? getNodeWorldQuat(b, new Quat()) : null;
 
     if (c.followPosition !== false) {
       const t = clamp(Number.isFinite(Number(c.slide)) ? Number(c.slide) : 0, 0, 1);
@@ -945,6 +1065,16 @@ function applySingleConstraint(node, c, scene, options = {}) {
     if (q) {
       setNodeWorldQuat(node, q, influence);
     }
+
+    if (keepA && savedAPos && savedAQuat) {
+      setNodeWorldPos(a, savedAPos);
+      setNodeWorldQuat(a, savedAQuat, 1);
+    }
+    if (keepB && savedBPos && savedBQuat) {
+      setNodeWorldPos(b, savedBPos);
+      setNodeWorldQuat(b, savedBQuat, 1);
+    }
+
     saveLastEndpoints(c, a, b);
     return true;
   }
@@ -952,32 +1082,19 @@ function applySingleConstraint(node, c, scene, options = {}) {
   if (c.type === 'limitDist') {
     const target = c.target;
     if (!target || target === node || !isNodeAliveInScene(target, scene)) return false;
-    const minD = c.useMinDist ? Math.max(0, Number(c.minDist) || 0) : 0;
+    const minD = c.useMinDist ? Math.max(0.04, Number(c.minDist) || 0.04) : 0.08;
     const maxD = c.useMaxDist ? Math.max(minD, Number(c.maxDist) || 9999) : Infinity;
 
     ensureRestSlideDirs(c, target, node);
     const { fixed, mover, moverIsA } = resolveAnchorAndMover(target, node, c, options);
     const restDirOnFixed = moverIsA ? c._restDirLocalOnB : c._restDirLocalOnA;
     const movedPlane = enforceAnchorMotionPlane(fixed, mover, scene, c.axis || '+y', restDirOnFixed);
-    if (c.enforceStroke && (c.useMinDist || c.useMaxDist)) {
-      const clamped = enforceStrokeLimit(fixed, mover, minD, maxD, scene, influence);
-      saveLastEndpoints(c, target, node);
-      return movedPlane || clamped;
-    }
-
-    getWorldPos(target, _posA);
-    getWorldPos(node, _posB);
-    _dir.subVectors(_posB, _posA);
-    const dist = _dir.length();
-    if (dist < 1e-6) return movedPlane;
-
-    const targetDist = clamp(dist, minD, maxD);
-    if (Math.abs(targetDist - dist) < 1e-5) {
-      saveLastEndpoints(c, target, node);
-      return movedPlane;
-    }
-
-    const clamped = enforceStrokeLimit(fixed, mover, minD, maxD, scene, influence);
+    const clamped = enforceStrokeLimit(fixed, mover, minD, maxD, scene, influence, {
+      constraint: c,
+      moverIsA,
+      restDirLocalOnFixed: restDirOnFixed,
+      slideAxisId: c.axis || '+y',
+    });
     saveLastEndpoints(c, target, node);
     return clamped || movedPlane;
   }
@@ -1015,24 +1132,20 @@ export function evaluateSceneConstraints(scene, options = {}) {
         if (c.rigId && (c.type === 'piston' || c.type === 'limitDist')) {
           const endA = c.target;
           const endB = c.type === 'piston' ? c.anchorB : node;
-          if (endA && !endA.userData?._hydAnchorRest && endA.quaternion) {
-            endA.userData = endA.userData || {};
-            endA.userData._hydAnchorRest = [
-              endA.quaternion.x, endA.quaternion.y, endA.quaternion.z, endA.quaternion.w,
-            ];
-          }
-          if (endA?.userData?._hydAnchorRest) {
-            anchorRestMap.set(endA, endA.userData._hydAnchorRest);
-          }
-          if (endB && !endB.userData?._hydAnchorRest && endB.quaternion) {
-            endB.userData = endB.userData || {};
-            endB.userData._hydAnchorRest = [
-              endB.quaternion.x, endB.quaternion.y, endB.quaternion.z, endB.quaternion.w,
-            ];
-          }
-          if (endB?.userData?._hydAnchorRest) {
-            anchorRestMap.set(endB, endB.userData._hydAnchorRest);
-          }
+          const syncAnchorRest = (end) => {
+            if (!end || !end.quaternion) return;
+            end.userData = end.userData || {};
+            const prevParent = _anchorRestParentMap.get(end);
+            if (!end.userData._hydAnchorRest || (prevParent !== undefined && prevParent !== end.parent)) {
+              end.userData._hydAnchorRest = [
+                end.quaternion.x, end.quaternion.y, end.quaternion.z, end.quaternion.w,
+              ];
+            }
+            _anchorRestParentMap.set(end, end.parent);
+            anchorRestMap.set(end, end.userData._hydAnchorRest);
+          };
+          syncAnchorRest(endA);
+          syncAnchorRest(endB);
           if (endA && endB && endA !== endB) {
             anchorPairs.push([endA, endB]);
           }
