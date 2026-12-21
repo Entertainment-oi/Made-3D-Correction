@@ -866,6 +866,255 @@ function renderBodyMarkup(species, mood, uid, colorPalette = null) {
         `,
       };
 
+    // ── CHRISTMAS PASS 2026 EXCLUSIVE ──────────────────────────────────────
+    case 'reno_vertex': {
+      const noseGlow = `${uid}_rn_glow`;
+      const bodyGrad = `${uid}_rn_body`;
+      const antlerGrad = `${uid}_rn_ant`;
+      return {
+        faceY: 60,
+        defs: `
+          <radialGradient id="${bodyGrad}" cx="40%" cy="32%" r="72%">
+            <stop offset="0%" stop-color="${hasColor ? s : '#ea8c3e'}" />
+            <stop offset="56%" stop-color="${hasColor ? p : '#b45309'}" />
+            <stop offset="100%" stop-color="${isOff ? '#3d424d' : hasColor ? p : '#78350f'}" />
+          </radialGradient>
+          <linearGradient id="${antlerGrad}" x1="20" y1="6" x2="100" y2="42" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fef08a" />
+            <stop offset="55%" stop-color="#f59e0b" />
+            <stop offset="100%" stop-color="#b45309" />
+          </linearGradient>
+          <radialGradient id="${noseGlow}" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ff4d6d" stop-opacity="0.95" />
+            <stop offset="48%" stop-color="#ef4444" stop-opacity="0.52" />
+            <stop offset="100%" stop-color="#ef4444" stop-opacity="0" />
+          </radialGradient>
+        `,
+        body: `
+          <g class="pet-reno-group">
+            <!-- Low-poly golden geometric antlers -->
+            <path d="M44 40 L33 22 L20 20 L31 15 L29 6 L39 14 L44 7 L44 19 L50 36 Z" fill="url(#${antlerGrad})" stroke="#78350f" stroke-width="1.5" stroke-linejoin="round" />
+            <path d="M76 40 L87 22 L100 20 L89 15 L91 6 L81 14 L76 7 L76 19 L70 36 Z" fill="url(#${antlerGrad})" stroke="#78350f" stroke-width="1.5" stroke-linejoin="round" />
+            <path d="M33 22 L44 19 L46 34" fill="none" stroke="#fffbeb" stroke-width="1" opacity="0.55" stroke-linejoin="round" />
+            <path d="M87 22 L76 19 L74 34" fill="none" stroke="#fffbeb" stroke-width="1" opacity="0.55" stroke-linejoin="round" />
+            <circle cx="20" cy="20" r="2.2" fill="#fffbeb" stroke="#d97706" stroke-width="1" />
+            <circle cx="29" cy="6" r="2.1" fill="#fffbeb" stroke="#d97706" stroke-width="1" />
+            <circle cx="100" cy="20" r="2.2" fill="#fffbeb" stroke="#d97706" stroke-width="1" />
+            <circle cx="91" cy="6" r="2.1" fill="#fffbeb" stroke="#d97706" stroke-width="1" />
+
+            <!-- Cozy little ears -->
+            <path d="M34 49 Q18 40 16 51 Q20 60 35 58 Z" fill="url(#${bodyGrad})" stroke="#451a03" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M31 51 Q22 46 21 51 Q24 56 32 55 Z" fill="#fed7aa" opacity="0.88" />
+            <path d="M86 49 Q102 40 104 51 Q100 60 85 58 Z" fill="url(#${bodyGrad})" stroke="#451a03" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M89 51 Q98 46 99 51 Q96 56 88 55 Z" fill="#fed7aa" opacity="0.88" />
+
+            <!-- Little hooves / lower body -->
+            <ellipse cx="44" cy="101" rx="8" ry="5" fill="#451a03" />
+            <ellipse cx="76" cy="101" rx="8" ry="5" fill="#451a03" />
+            <path d="M34 78 C32 95 41 103 60 103 C79 103 88 95 86 78 Z" fill="url(#${bodyGrad})" stroke="#451a03" stroke-width="1.7" />
+            <ellipse cx="60" cy="91" rx="14" ry="10" fill="${c}" opacity="0.92" />
+
+            <!-- Red festive collar + golden jingle bell -->
+            <path d="M36 79 Q60 90 84 79" fill="none" stroke="#dc2626" stroke-width="6.5" stroke-linecap="round" />
+            <path d="M37 78.5 Q60 89 83 78.5" fill="none" stroke="#fca5a5" stroke-width="1.2" stroke-linecap="round" opacity="0.65" />
+            <circle cx="60" cy="87" r="5.5" fill="#fbbf24" stroke="#78350f" stroke-width="1.4" />
+            <circle cx="60" cy="88.5" r="1.3" fill="#78350f" />
+            <line x1="56.5" y1="88" x2="63.5" y2="88" stroke="#78350f" stroke-width="0.9" opacity="0.55" />
+
+            <!-- Head with soft cream muzzle patch -->
+            <ellipse cx="60" cy="59" rx="29" ry="24.5" fill="url(#${bodyGrad})" stroke="#451a03" stroke-width="1.8" />
+            <ellipse cx="48" cy="44" rx="10" ry="5" transform="rotate(-18 48 44)" fill="#fff" opacity="0.22" />
+            <ellipse cx="60" cy="68.5" rx="16.5" ry="10.5" fill="${c}" opacity="0.92" />
+
+            <!-- Holly accent beside right antler -->
+            <g transform="translate(71,36) rotate(16)">
+              <ellipse cx="-4" cy="2" rx="5.5" ry="2.8" transform="rotate(-24 -4 2)" fill="#16a34a" stroke="#14532d" stroke-width="1" />
+              <ellipse cx="5" cy="1" rx="5.2" ry="2.7" transform="rotate(22 5 1)" fill="#22c55e" stroke="#14532d" stroke-width="1" />
+              <circle cx="0" cy="3" r="2.6" fill="#ef4444" stroke="#7f1d1d" stroke-width="0.8" />
+              <circle cx="-0.7" cy="2.1" r="0.8" fill="#fecaca" />
+            </g>
+          </g>
+        `,
+        overlay: `
+          <g class="pet-reno-nose">
+            ${isOff ? '' : `<circle cx="60" cy="65.5" r="11" fill="url(#${noseGlow})" opacity="0.72" />`}
+            <ellipse cx="60" cy="65.5" rx="5.6" ry="4.4" fill="${isOff ? '#64748b' : '#ef4444'}" stroke="${isOff ? '#334155' : '#7f1d1d'}" stroke-width="1.3" />
+            <ellipse cx="58" cy="63.9" rx="2.1" ry="1.2" fill="#fff" opacity="0.8" />
+          </g>
+        `,
+      };
+    }
+
+    case 'osito_frost': {
+      const earGrad = `${uid}_of_ear`;
+      const frostGrad = `${uid}_of_grad`;
+      return {
+        faceY: 60,
+        defs: `
+          <radialGradient id="${frostGrad}" cx="36%" cy="28%" r="74%">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="48%" stop-color="${hasColor ? c : '#e0f2fe'}" />
+            <stop offset="82%" stop-color="${hasColor ? s : '#7dd3fc'}" />
+            <stop offset="100%" stop-color="${hasColor ? p : '#0284c7'}" />
+          </radialGradient>
+          <linearGradient id="${earGrad}" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#a5f3fc" />
+            <stop offset="100%" stop-color="#c4b5fd" />
+          </linearGradient>
+        `,
+        body: `
+          <g class="pet-frost-bear">
+            <!-- Soft floating ice crystals -->
+            ${
+              isOff
+                ? ''
+                : `<polygon points="18,34 21,28 24,34 21,40" fill="#bae6fd" stroke="#fff" stroke-width="0.8" opacity="0.9" />
+                   <polygon points="100,40 103,33 106,40 103,47" fill="#c4b5fd" stroke="#fff" stroke-width="0.8" opacity="0.85" />
+                   <circle cx="94" cy="22" r="2.2" fill="#e0f2fe" opacity="0.9" />
+                   <circle cx="26" cy="22" r="1.8" fill="#a5f3fc" opacity="0.85" />`
+            }
+
+            <!-- Fluffy round bear ears with aurora sheen -->
+            <circle cx="35" cy="39" r="11" fill="url(#${frostGrad})" stroke="#0369a1" stroke-width="1.6" />
+            <circle cx="35" cy="39" r="6" fill="url(#${earGrad})" opacity="0.82" />
+            <circle cx="85" cy="39" r="11" fill="url(#${frostGrad})" stroke="#0369a1" stroke-width="1.6" />
+            <circle cx="85" cy="39" r="6" fill="url(#${earGrad})" opacity="0.82" />
+
+            <!-- Chubby seated cub body -->
+            <ellipse cx="60" cy="84" rx="28" ry="20" fill="url(#${frostGrad})" stroke="#0369a1" stroke-width="1.7" />
+            <ellipse cx="60" cy="87" rx="16.5" ry="12" fill="#ffffff" opacity="0.72" />
+            <!-- Faceted crystal shimmer on belly -->
+            <polygon points="60,77 65,83 60,91 55,83" fill="#bae6fd" opacity="0.48" />
+
+            <!-- Cozy ice-blue scarf -->
+            <path d="M36 73 Q60 83 84 73" fill="none" stroke="#0284c7" stroke-width="5.5" stroke-linecap="round" />
+            <path d="M38 72.5 Q60 82 82 72.5" fill="none" stroke="#bae6fd" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="5 5" opacity="0.85" />
+            <path d="M72 76 L79 92 L71 91 L67 78 Z" fill="#0369a1" stroke="#e0f2fe" stroke-width="1" stroke-linejoin="round" />
+
+            <!-- Little paws -->
+            <ellipse cx="38" cy="96" rx="8.5" ry="5.5" fill="url(#${frostGrad})" stroke="#0369a1" stroke-width="1.5" />
+            <ellipse cx="82" cy="96" rx="8.5" ry="5.5" fill="url(#${frostGrad})" stroke="#0369a1" stroke-width="1.5" />
+
+            <!-- Big adorable polar bear head -->
+            <ellipse cx="60" cy="58" rx="30" ry="24.5" fill="url(#${frostGrad})" stroke="#0369a1" stroke-width="1.8" />
+            <ellipse cx="46" cy="43" rx="10" ry="5" transform="rotate(-22 46 43)" fill="#ffffff" opacity="0.65" />
+            <ellipse cx="60" cy="68" rx="14" ry="9" fill="#ffffff" opacity="0.86" />
+          </g>
+        `,
+        overlay: `
+          <ellipse cx="60" cy="65" rx="4.4" ry="3.2" fill="#0f172a" />
+          <ellipse cx="58.6" cy="63.9" rx="1.4" ry="0.9" fill="#bae6fd" opacity="0.85" />
+        `,
+      };
+    }
+
+    case 'muneco_quad': {
+      const snowGrad = `${uid}_mq_snow`;
+      const scarfGrad = `${uid}_mq_scarf`;
+      return {
+        faceY: 54,
+        defs: `
+          <radialGradient id="${snowGrad}" cx="36%" cy="28%" r="74%">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="58%" stop-color="${hasColor ? c : '#f0f9ff'}" />
+            <stop offset="100%" stop-color="${hasColor ? s : '#bae6fd'}" />
+          </radialGradient>
+          <linearGradient id="${scarfGrad}" x1="28" y1="68" x2="92" y2="92" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ef4444" />
+            <stop offset="55%" stop-color="#dc2626" />
+            <stop offset="100%" stop-color="#991b1b" />
+          </linearGradient>
+        `,
+        body: `
+          <g class="pet-snowman-quad">
+            <!-- Cute twig arms with red mitten tips -->
+            <path d="M31 79 L15 67 M18 70 L16 61" fill="none" stroke="#78350f" stroke-width="3.2" stroke-linecap="round" />
+            <circle cx="14" cy="66" r="4.5" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.2" />
+            <path d="M89 79 L105 67 M102 70 L104 61" fill="none" stroke="#78350f" stroke-width="3.2" stroke-linecap="round" />
+            <circle cx="106" cy="66" r="4.5" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.2" />
+
+            <!-- Plump bottom snowball -->
+            <ellipse cx="60" cy="84" rx="30" ry="21.5" fill="url(#${snowGrad})" stroke="#38bdf8" stroke-width="1.8" />
+            <ellipse cx="46" cy="76" rx="8" ry="4" transform="rotate(-18 46 76)" fill="#fff" opacity="0.82" />
+            <!-- Glossy coal buttons -->
+            <circle cx="60" cy="83" r="3.4" fill="#1e293b" />
+            <circle cx="58.9" cy="81.9" r="1" fill="#94a3b8" />
+            <circle cx="60" cy="94" r="3.4" fill="#1e293b" />
+            <circle cx="58.9" cy="92.9" r="1" fill="#94a3b8" />
+
+            <!-- Cozy striped scarf -->
+            <path d="M74 68 L84 91 L73 93 L65 70 Z" fill="url(#${scarfGrad})" stroke="#7f1d1d" stroke-width="1.4" stroke-linejoin="round" />
+            <line x1="71" y1="84" x2="80" y2="82" stroke="#fef3c7" stroke-width="2.4" stroke-linecap="round" opacity="0.85" />
+            <line x1="74" y1="90" x2="82" y2="89" stroke="#fef3c7" stroke-width="2" stroke-linecap="round" opacity="0.7" />
+            <path d="M35 66 Q60 76 85 66 Q87 72 83 75 Q60 83 37 75 Q33 72 35 66 Z" fill="url(#${scarfGrad})" stroke="#7f1d1d" stroke-width="1.5" stroke-linejoin="round" />
+            <path d="M40 69 Q60 77 80 69" fill="none" stroke="#fef3c7" stroke-width="1.8" stroke-dasharray="6 6" opacity="0.8" />
+
+            <!-- Sweet round head snowball -->
+            <circle cx="60" cy="52" r="24.5" fill="url(#${snowGrad})" stroke="#38bdf8" stroke-width="1.8" />
+            <ellipse cx="48" cy="39" rx="8" ry="4" transform="rotate(-24 48 39)" fill="#fff" opacity="0.9" />
+            <!-- Soft floating snowflakes -->
+            ${
+              isOff
+                ? ''
+                : `<circle cx="24" cy="35" r="2" fill="#e0f2fe" opacity="0.9" />
+                   <circle cx="96" cy="30" r="2.4" fill="#bae6fd" opacity="0.85" />`
+            }
+          </g>
+        `,
+        overlay: `
+          <g class="pet-carrot-nose">
+            <polygon points="58,56.5 74,59.5 58,62.5" fill="#fb923c" stroke="#9a3412" stroke-width="1.2" stroke-linejoin="round" />
+            <line x1="62" y1="58" x2="62.5" y2="60.8" stroke="#c2410c" stroke-width="1" stroke-linecap="round" opacity="0.7" />
+            <line x1="67" y1="58.7" x2="67.2" y2="60.5" stroke="#c2410c" stroke-width="0.9" stroke-linecap="round" opacity="0.7" />
+          </g>
+        `,
+      };
+    }
+
+    case 'galletita_bevel': {
+      const doughGrad = `${uid}_gb_dough`;
+      return {
+        faceY: 54,
+        defs: `
+          <radialGradient id="${doughGrad}" cx="40%" cy="30%" r="72%">
+            <stop offset="0%" stop-color="${hasColor ? s : '#e09a5c'}" />
+            <stop offset="60%" stop-color="${hasColor ? p : '#b8682f'}" />
+            <stop offset="100%" stop-color="${isOff ? '#475569' : '#7c3a14'}" />
+          </radialGradient>
+        `,
+        body: `
+          <g class="pet-gingerbread-bevel">
+            <!-- Chubby gingerbread cookie silhouette with toasted bevel rim -->
+            <path d="M40 73 C28 73 20 67 22 59 C24 53 33 54 41 59 L40 50 C39 36 48 28 60 28 C72 28 81 36 80 50 L79 59 C87 54 96 53 98 59 C100 67 92 73 80 73 L79 84 C84 91 86 101 77 104 C69 107 64 99 60 95 C56 99 51 107 43 104 C34 101 36 91 41 84 Z"
+              fill="url(#${doughGrad})" stroke="#5c280a" stroke-width="2.6" stroke-linejoin="round" />
+            <!-- Soft inner baked bevel highlight -->
+            <path d="M44 70 C35 70 28 66 28 61 M80 70 C89 70 93 66 93 61" fill="none" stroke="#fde68a" stroke-width="1.6" opacity="0.28" stroke-linecap="round" />
+
+            <!-- Scalloped vanilla icing wave on top of head -->
+            <path d="M42 40 Q48 31 60 31 Q72 31 78 40 Q74 44 70 39 Q65 44 60 39 Q55 44 50 39 Q46 44 42 40 Z"
+              fill="#fffbeb" stroke="#f59e0b" stroke-width="0.9" opacity="0.95" />
+
+            <!-- Zig-zag icing cuffs on chubby arms & little feet -->
+            <path d="M27 60 Q31 66 34 62 Q36 67 39 63" fill="none" stroke="#fffbeb" stroke-width="2.5" stroke-linecap="round" />
+            <path d="M93 60 Q89 66 86 62 Q84 67 81 63" fill="none" stroke="#fffbeb" stroke-width="2.5" stroke-linecap="round" />
+            <path d="M39 95 Q44 91 48 96 Q51 93 53 97" fill="none" stroke="#fffbeb" stroke-width="2.4" stroke-linecap="round" />
+            <path d="M81 95 Q76 91 72 96 Q69 93 67 97" fill="none" stroke="#fffbeb" stroke-width="2.4" stroke-linecap="round" />
+
+            <!-- Sweet crimson icing bowtie -->
+            <path d="M60 73 L49 67 Q46 73 49 79 Z" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.2" stroke-linejoin="round" />
+            <path d="M60 73 L71 67 Q74 73 71 79 Z" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.2" stroke-linejoin="round" />
+            <circle cx="60" cy="73" r="3.2" fill="#fca5a5" stroke="#7f1d1d" stroke-width="1.1" />
+
+            <!-- Glossy candy gumdrop buttons -->
+            <circle cx="60" cy="83" r="4" fill="#34d399" stroke="#065f46" stroke-width="1.1" />
+            <circle cx="58.7" cy="81.8" r="1.2" fill="#fff" opacity="0.82" />
+            <circle cx="60" cy="92.5" r="4" fill="#fb7185" stroke="#9f1239" stroke-width="1.1" />
+            <circle cx="58.7" cy="91.3" r="1.2" fill="#fff" opacity="0.82" />
+          </g>
+        `,
+      };
+    }
+
     default:
       return {
         faceY: 68,
@@ -1033,7 +1282,7 @@ export function renderPetSvg(speciesOrId, options = {}) {
   const colorDef = equipped.color ? getAccessoryDef(equipped.color) : null;
   const colorPalette = colorDef?.palette || null;
 
-  const { defs, body, faceY } = renderBodyMarkup(species, mood, uid, colorPalette);
+  const { defs, body, faceY, overlay = '' } = renderBodyMarkup(species, mood, uid, colorPalette);
   const face = renderFaceMarkup(mood, 60, faceY, species.id === 'made3d_icon');
   const hat = equipped.hat ? renderAccessoryHat(equipped.hat) : '';
   const glasses = equipped.glasses ? renderAccessoryGlasses(equipped.glasses, faceY) : '';
@@ -1061,6 +1310,7 @@ export function renderPetSvg(speciesOrId, options = {}) {
       <g class="pet-actor">
         ${body}
         ${face}
+        ${overlay}
         ${glasses}
         ${hat}
       </g>

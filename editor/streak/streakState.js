@@ -14,6 +14,7 @@ import {
   getSpeciesByRarity,
   seededRand,
   CHRISTMAS_PASS_ITEMS,
+  CHRISTMAS_PASS_PETS,
   CHRISTMAS_PASS_BONUS_COINS,
   isChristmasPassUnlocked,
 } from './catalog.js';
@@ -1247,10 +1248,10 @@ export function redeemGiftCode(state, rawCode, now = Date.now()) {
 
 export function claimChristmasPass(state, now = Date.now()) {
   if (!isChristmasPassUnlocked(now)) {
-    return { ok: false, reason: 'locked', state, items: [], coinsAwarded: 0 };
+    return { ok: false, reason: 'locked', state, items: [], pets: [], coinsAwarded: 0 };
   }
   if (state.christmasPassClaimed) {
-    return { ok: false, reason: 'already_claimed', state, items: [], coinsAwarded: 0 };
+    return { ok: false, reason: 'already_claimed', state, items: [], pets: [], coinsAwarded: 0 };
   }
   const ownedSet = new Set(Array.isArray(state.ownedAccessories) ? state.ownedAccessories : []);
   const grantedItems = [];
@@ -1260,15 +1261,35 @@ export function claimChristmasPass(state, now = Date.now()) {
       grantedItems.push(item);
     }
   }
+  const existingPets = Array.isArray(state.pets) ? state.pets : [];
+  const ownedSpeciesSet = new Set(existingPets.map((p) => p.speciesId));
+  const grantedPets = [];
+  const nextPets = [...existingPets];
+  CHRISTMAS_PASS_PETS.forEach((sp, idx) => {
+    if (!ownedSpeciesSet.has(sp.id)) {
+      ownedSpeciesSet.add(sp.id);
+      const petObj = {
+        uid: `pet_xmas_${now}_${idx}_${sp.id}`,
+        speciesId: sp.id,
+        nickname: sp.name,
+        hatchedAt: now,
+        rarity: sp.rarity,
+      };
+      nextPets.push(petObj);
+      grantedPets.push(sp);
+    }
+  });
   const coinsAwarded = CHRISTMAS_PASS_BONUS_COINS;
   return {
     ok: true,
     reason: null,
     coinsAwarded,
     items: grantedItems,
+    pets: grantedPets,
     state: {
       ...state,
       coins: state.coins + coinsAwarded,
+      pets: nextPets,
       ownedAccessories: Array.from(ownedSet),
       christmasPassClaimed: true,
       happiness: Math.min(100, (Number(state.happiness) || 80) + 15),

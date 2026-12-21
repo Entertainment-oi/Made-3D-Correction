@@ -47,6 +47,8 @@ Es el canal que conecta la interfaz web con Android (el script del puente se sir
 | `window.__made3dUpdateState(state)` | Permite que Android actualice el estado visual del botón: `checking`, `uptodate`, `available`, `offline`, `busy`, `updating`, `idle`. |
 | `window.__made3dNativeProgress(info)` | Envía el progreso real en bytes (`kind`: `read`, `write`, `save`, `download`, `done`, `total`, `pct`) para mostrar el porcentaje exacto (1–100%), los MB y la velocidad al importar, exportar o sincronizar carpetas. |
 | `window.__made3dRehydrateHandle(saved)` | Cuando la web lee de `IndexedDB` la carpeta vinculada (`__m3dNative`), el puente vuelve a adjuntar los métodos nativos al objeto (porque `IndexedDB` solo guarda datos, no funciones). |
+| `Made3DNative.vaultSave(folder, file, data)` / `vaultLoad(folder, file)` | Guarda y carga el respaldo cifrado de perfiles (`Made3D No borrar` / `profile.m3dvault`) fuera de `localStorage` para conservar el progreso al reinstalar. |
+| `Made3DNative.vaultHasAccess()` / `requestVaultAccess()` / `getVaultKey()` | Comprueba/solicita permiso para la bóveda nativa y provee una clave opcional del dispositivo para reforzar el cifrado `M3DV1`. |
 
 ---
 

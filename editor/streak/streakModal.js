@@ -5,6 +5,7 @@ import {
   SHOP_ACCESSORIES,
   ACCESSORY_CATEGORIES,
   CHRISTMAS_PASS_ITEMS,
+  CHRISTMAS_PASS_PETS,
   CHRISTMAS_PASS_BONUS_COINS,
   CHRISTMAS_PASS_BANNERS,
   CHRISTMAS_PASS_AVATARS,
@@ -991,7 +992,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   let shopPreviewEquipped = {};
   let shopProfilePreview = { banner: null, avatar: null };
   let profilePurchaseBusy = false;
-  // Temporary preview-only overrides on Made (`made3d_icon`) or adaptive gift preview inside the Christmas Pass tab (never persisted!)
+  // Temporary preview-only overrides on the selected Christmas Pass pet or adaptive gift preview inside the Pass tab (never persisted!)
+  let passPreviewSpeciesId = CHRISTMAS_PASS_PETS[0]?.id || 'reno_vertex';
   let passPreviewEquipped = {};
   let passPreviewItem = null; // null | { type: 'banner'|'avatar'|'slot'|'coins', id?: string }
   let timerId = 0;
@@ -1029,6 +1031,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     passPreviewEquipped = {};
     passPreviewItem = null;
   };
+  const selectPassPetSpecies = (speciesId) => {
+    if (!CHRISTMAS_PASS_PETS.some((p) => p.id === speciesId)) return;
+    passPreviewSpeciesId = speciesId;
+    passPreviewItem = null;
+  };
   const togglePassPreview = (accDef) => {
     if (!accDef || !['hat', 'glasses', 'color', 'effect'].includes(accDef.category)) return;
     passPreviewItem = null;
@@ -1046,6 +1053,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       const idx = giftKey.indexOf(':');
       type = giftKey.slice(0, idx);
       id = giftKey.slice(idx + 1);
+    }
+    if (type === 'pet' && id) {
+      selectPassPetSpecies(id);
+      return;
     }
     if (passPreviewItem && passPreviewItem.type === type && (passPreviewItem.id || null) === (id || null)) {
       passPreviewItem = null;
@@ -1713,33 +1724,46 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       `;
     }
 
+    const activePassPet =
+      CHRISTMAS_PASS_PETS.find((p) => p.id === passPreviewSpeciesId) ||
+      CHRISTMAS_PASS_PETS[0];
+    const activePassPetId = activePassPet?.id || 'reno_vertex';
     const previewIds = Object.values(passPreviewEquipped).filter(Boolean);
     const activePreviewDef = previewIds.length ? getAccessoryDef(previewIds[previewIds.length - 1]) : null;
+    const petStripHtml = CHRISTMAS_PASS_PETS.map((sp) => {
+      const isAct = sp.id === activePassPetId;
+      return `
+        <button type="button" class="m3d-pass-pet-dot ${isAct ? 'is-active' : ''}" data-pass-pick-pet="${escapeHtml(sp.id)}" title="${escapeHtml(en ? sp.nameEn : sp.name)}" aria-label="${escapeHtml(en ? sp.nameEn : sp.name)}" aria-pressed="${isAct ? 'true' : 'false'}">
+          ${renderPetSvg(sp.id, { size: 28, mood: 'happy', hideAura: true })}
+        </button>
+      `;
+    }).join('');
     return `
       ${snowHtml}
-      <span class="m3d-pass-made-tag">Made · ${en ? 'Try-on' : 'Probador'}</span>
+      <span class="m3d-pass-made-tag">${en ? 'Try-on' : 'Probador'}</span>
       ${previewBarHtml}
+      <div class="m3d-pass-pet-switcher" role="group" aria-label="${en ? 'Choose holiday pet' : 'Elegir mascota del pase'}">${petStripHtml}</div>
       <div class="m3d-pet-burst-layer"></div>
       <div class="m3d-stage-pedestal is-pass-pedestal" aria-hidden="true"></div>
       <div class="m3d-stage-pet-figure">
-        ${renderPetSvg('made3d_icon', { size: 152, mood: 'happy', equipped: passPreviewEquipped })}
+        ${renderPetSvg(activePassPetId, { size: 146, mood: 'happy', equipped: passPreviewEquipped })}
       </div>
       <div class="m3d-shop-stage-caption">
-        <strong>Made</strong>
+        <strong class="m3d-pass-pet-caption-name">${escapeHtml(activePassPet ? (en ? activePassPet.nameEn : activePassPet.name) : 'Reno Vertex')}</strong>
         <span class="m3d-shop-color-label m3d-pass-preview-item-label">
           ${
             activePreviewDef
               ? `${escapeHtml(en ? activePreviewDef.nameEn : activePreviewDef.name)}${previewIds.length > 1 ? ` +${previewIds.length - 1}` : ''}`
               : en
-                ? 'Try any gift!'
-                : '¡Prueba un regalo!'
+                ? 'Dress it up!'
+                : '¡Vístela con los regalos!'
           }
         </span>
       </div>
     `;
   };
 
-  // Targeted in-place updater for Christmas Pass tab (preserves scroll, swaps cleanly between Made & custom gift previews!)
+  // Targeted in-place updater for Christmas Pass tab (preserves scroll, swaps cleanly between chosen Pass pet & custom gift previews!)
   const updatePassInPlace = (animClass = '') => {
     const en = isEn();
     const unlocked = isChristmasPassUnlocked();
@@ -1756,21 +1780,48 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     stage.classList.toggle('is-previewing', previewingAny);
     stage.classList.toggle('is-custom-preview', customMode);
 
-    if (customMode || wasCustomMode !== customMode) {
-      stage.innerHTML = renderPassStageInnerHtml(en);
+    const activePassPet =
+      CHRISTMAS_PASS_PETS.find((p) => p.id === passPreviewSpeciesId) ||
+      CHRISTMAS_PASS_PETS[0];
+    const activePassPetId = activePassPet?.id || 'reno_vertex';
+
+    const bindPassStageControls = () => {
       stage.querySelector('#m3d-pass-clear-preview-btn')?.addEventListener('click', (e) => {
         e.stopPropagation();
         clearPassPreview();
         updatePassInPlace('');
       });
+      for (const dot of stage.querySelectorAll('[data-pass-pick-pet]')) {
+        dot.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectPassPetSpecies(dot.dataset.passPickPet);
+          updatePassInPlace('is-petted');
+        });
+      }
+    };
+
+    if (customMode || wasCustomMode !== customMode) {
+      stage.innerHTML = renderPassStageInnerHtml(en);
+      bindPassStageControls();
     } else {
       const figEl = stage.querySelector('.m3d-stage-pet-figure');
       if (figEl) {
-        figEl.innerHTML = renderPetSvg('made3d_icon', {
-          size: 152,
+        figEl.innerHTML = renderPetSvg(activePassPetId, {
+          size: 146,
           mood: 'happy',
           equipped: passPreviewEquipped,
         });
+      }
+
+      const petNameEl = stage.querySelector('.m3d-pass-pet-caption-name');
+      if (petNameEl && activePassPet) {
+        petNameEl.textContent = en ? activePassPet.nameEn : activePassPet.name;
+      }
+
+      for (const dot of stage.querySelectorAll('[data-pass-pick-pet]')) {
+        const isAct = dot.dataset.passPickPet === activePassPetId;
+        dot.classList.toggle('is-active', isAct);
+        dot.setAttribute('aria-pressed', isAct ? 'true' : 'false');
       }
 
       const previewBar = stage.querySelector('#m3d-pass-preview-bar');
@@ -1783,20 +1834,37 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         previewItemLabel.textContent = firstDef
           ? `${en ? firstDef.nameEn : firstDef.name}${ids.length > 1 ? ` +${ids.length - 1}` : ''}`
           : en
-            ? 'Try any gift!'
-            : '¡Prueba un regalo!';
+            ? 'Dress it up!'
+            : '¡Vístela con los regalos!';
       }
     }
 
     const activeGiftKey = getPassGiftKey(passPreviewItem);
     for (const giftCard of bodyEl.querySelectorAll('[data-pass-card-gift]')) {
       const key = giftCard.dataset.passCardGift;
-      const isPrev = Boolean(key && activeGiftKey === key);
+      const isPetCard = Boolean(key && key.startsWith('pet:'));
+      const isPrev = isPetCard
+        ? !passPreviewItem && key === `pet:${activePassPetId}`
+        : Boolean(key && activeGiftKey === key);
       giftCard.classList.toggle('is-previewing', isPrev);
       const tryBtn = giftCard.querySelector('[data-pass-try-gift]');
       if (tryBtn) {
         tryBtn.classList.toggle('is-trying', isPrev);
-        tryBtn.textContent = isPrev ? (en ? 'Trying' : 'Probando') : (en ? 'Try' : 'Probar');
+        tryBtn.textContent = isPetCard
+          ? isPrev
+            ? en ? 'Selected' : 'Puesta'
+            : en ? 'Use' : 'Poner'
+          : isPrev
+            ? en ? 'Trying' : 'Probando'
+            : en ? 'Try' : 'Probar';
+      }
+    }
+
+    for (const card of bodyEl.querySelectorAll('[data-pass-card-id]')) {
+      const accId = card.dataset.passCardId;
+      const accPreviewTap = card.querySelector('[data-pass-try-tap]');
+      if (accPreviewTap && getAccessoryDef(accId)) {
+        accPreviewTap.innerHTML = renderAccessoryPreviewSvg(accId, 60, { speciesId: activePassPetId });
       }
     }
 
@@ -2760,6 +2828,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const profileGiftsCount = CHRISTMAS_PASS_BANNERS.length + CHRISTMAS_PASS_AVATARS.length + 1;
     const passCats = [
       { id: 'all', label: 'Todo', labelEn: 'All' },
+      { id: 'pets', label: 'Mascotas', labelEn: 'Pets' },
       { id: 'hat', label: 'Gorros', labelEn: 'Hats' },
       { id: 'glasses', label: 'Rostro', labelEn: 'Face' },
       { id: 'color', label: 'Trajes', labelEn: 'Suits' },
@@ -2771,10 +2840,12 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       .map((c) => {
         const count =
           c.id === 'all'
-            ? CHRISTMAS_PASS_ITEMS.length + profileGiftsCount
-            : c.id === 'profile'
-              ? profileGiftsCount
-              : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === c.id).length;
+            ? CHRISTMAS_PASS_ITEMS.length + CHRISTMAS_PASS_PETS.length + profileGiftsCount
+            : c.id === 'pets'
+              ? CHRISTMAS_PASS_PETS.length
+              : c.id === 'profile'
+                ? profileGiftsCount
+                : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === c.id).length;
         return `
           <button type="button" class="m3d-cat-btn ${activePassCat === c.id ? 'is-active' : ''}" data-pass-cat="${escapeHtml(c.id)}">
             <span>${escapeHtml(en ? c.labelEn : c.label)}</span>
@@ -2787,7 +2858,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const visibleItems =
       activePassCat === 'all'
         ? CHRISTMAS_PASS_ITEMS
-        : activePassCat === 'profile'
+        : activePassCat === 'profile' || activePassCat === 'pets'
           ? []
           : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === activePassCat);
 
@@ -2816,6 +2887,31 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             <div class="m3d-acc-card-action has-try">${renderGiftTryBtn('coins')}${passChip}</div>
           </div>
         `
+        : '';
+
+    const petGiftsHtml =
+      activePassCat === 'all' || activePassCat === 'pets'
+        ? CHRISTMAS_PASS_PETS.map((sp) => {
+            const spRar = getRarityMeta(sp.rarity);
+            const gKey = `pet:${sp.id}`;
+            const ownedPet = (state.pets || []).some((p) => p.speciesId === sp.id);
+            const isSelected = !passPreviewItem && passPreviewSpeciesId === sp.id;
+            return `
+              <div class="m3d-shop-card is-acc-card is-pass-card is-pass-pet-card ${!unlocked && !ownedPet ? 'is-pass-locked' : ''} ${isSelected ? 'is-previewing' : ''} ${claimed && ownedPet ? 'is-equipped' : ''}" data-pass-card-gift="${escapeHtml(gKey)}">
+                <div class="m3d-acc-preview-tap" data-pass-try-gift-tap="${escapeHtml(gKey)}" title="${en ? 'Tap to put on stage' : 'Toca para ponerla en el probador'}">
+                  <div class="m3d-pass-pet-visual" aria-hidden="true">${renderPetSvg(sp.id, { size: 64, mood: 'happy', hideAura: true })}</div>
+                </div>
+                <strong style="font-size:12.5px;">${escapeHtml(en ? sp.nameEn : sp.name)}</strong>
+                <span class="m3d-rarity-tag" style="color:${spRar.color}; background:${spRar.bg}; border-color:${spRar.border}; font-size:9px; padding:1px 6px;">
+                  ${escapeHtml(en ? spRar.labelEn : spRar.label)}
+                </span>
+                <div class="m3d-acc-card-action has-try">
+                  <button type="button" class="m3d-action-btn m3d-try-btn ${isSelected ? 'is-trying' : ''}" data-pass-try-gift="${escapeHtml(gKey)}">${isSelected ? (en ? 'Selected' : 'Puesta') : (en ? 'Use' : 'Poner')}</button>
+                  ${passChip}
+                </div>
+              </div>
+            `;
+          }).join('')
         : '';
 
     const profileGiftsHtml =
@@ -2874,8 +2970,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         const accRar = getRarityMeta(acc.rarity);
         return `
           <div class="m3d-shop-card is-acc-card is-pass-card ${!unlocked && !owned ? 'is-pass-locked' : ''} ${previewing ? 'is-previewing' : ''} ${owned && equipped ? 'is-equipped' : ''}" data-pass-card-id="${escapeHtml(acc.id)}">
-            <div class="m3d-acc-preview-tap" data-pass-try-tap="${escapeHtml(acc.id)}" title="${en ? 'Tap to try on Made' : 'Toca para probar en Made'}">
-              ${renderAccessoryPreviewSvg(acc.id, 60, { speciesId: 'made3d_icon' })}
+            <div class="m3d-acc-preview-tap" data-pass-try-tap="${escapeHtml(acc.id)}" title="${en ? 'Tap to try on holiday pet' : 'Toca para probar en la mascota'}">
+              ${renderAccessoryPreviewSvg(acc.id, 60, { speciesId: passPreviewSpeciesId })}
             </div>
             <strong style="font-size:12.5px;">${escapeHtml(en ? acc.nameEn : acc.name)}</strong>
             <span class="m3d-rarity-tag" style="color:${accRar.color}; background:${accRar.bg}; border-color:${accRar.border}; font-size:9px; padding:1px 6px;">
@@ -2904,7 +3000,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           <div class="m3d-pass-banner is-unlocked">
             <div class="m3d-pass-banner-copy">
               <strong><span class="m3d-inline-ico">${SVG_GIFT}</span>${en ? 'Free Pass!' : '¡Pase gratis!'}</strong>
-              <span>${CHRISTMAS_PASS_ITEMS.length} + ${CHRISTMAS_PASS_BONUS_COINS}✦</span>
+              <span>${CHRISTMAS_PASS_PETS.length} ${en ? 'pets' : 'mascotas'} + ${CHRISTMAS_PASS_ITEMS.length} + ${CHRISTMAS_PASS_BONUS_COINS}✦</span>
             </div>
             <button type="button" class="m3d-action-btn is-primary is-xmas-claim" id="m3d-claim-pass-btn">${en ? 'Claim' : 'Reclamar'}</button>
           </div>
@@ -2931,7 +3027,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           ${bannerHtml}
           <div class="m3d-shop-cat-strip m3d-pass-cat-strip" role="tablist">${catsHtml}</div>
           <div class="m3d-shop-scroll-area">
-            <div class="m3d-shop-grid">${bonusCoinsCardHtml}${profileGiftsHtml}${itemsHtml}</div>
+            <div class="m3d-shop-grid">${bonusCoinsCardHtml}${petGiftsHtml}${profileGiftsHtml}${itemsHtml}</div>
           </div>
         </div>
       </div>
@@ -3643,22 +3739,38 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       if (res.coinsAwarded > 0) {
         flyCoinsToCounter(btn, res.coinsAwarded, prevCoins, res.state.coins);
       }
-      // Fly a cheerful cluster of Christmas items toward the Atuendo tab
-      const sample = res.items.slice(0, 4);
+      // Fly a cheerful cluster of Christmas pets & items toward the Atuendo tab
+      const samplePets = (res.pets || []).slice(0, 2);
+      samplePets.forEach((sp, idx) => {
+        flyItemToTab(btn, 'pet', {
+          html: renderPetSvg(sp.id, { size: 30, mood: 'happy', hideAura: true }),
+          color: getRarityMeta(sp.rarity).color,
+          delayMs: 80 + idx * 110,
+        });
+      });
+      const sample = res.items.slice(0, 3);
       sample.forEach((it, idx) => {
         flyItemToTab(btn, 'pet', {
           html: renderAccessoryPreviewSvg(it.id, 30, { speciesId: 'made3d_icon' }),
           color: '#ef4444',
-          delayMs: 120 + idx * 110,
+          delayMs: 280 + idx * 110,
         });
       });
       renderActiveTab();
       toast(
         en
-          ? `Merry Christmas! +${res.items.length} gifts, profile rewards & +${res.coinsAwarded} coins!`
-          : `¡Feliz Navidad! +${res.items.length} regalos, premios de perfil y +${res.coinsAwarded} monedas.`
+          ? `Merry Christmas! +${(res.pets || []).length} pets, +${res.items.length} gifts, profile rewards & +${res.coinsAwarded} coins!`
+          : `¡Feliz Navidad! +${(res.pets || []).length} mascotas, +${res.items.length} regalos, premios de perfil y +${res.coinsAwarded} monedas.`
       );
     });
+
+    for (const dot of bodyEl.querySelectorAll('[data-pass-pick-pet]')) {
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectPassPetSpecies(dot.dataset.passPickPet);
+        updatePassInPlace('is-petted');
+      });
+    }
 
     for (const catBtn of bodyEl.querySelectorAll('[data-pass-cat]')) {
       catBtn.addEventListener('click', () => {
@@ -3666,6 +3778,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         activePassCat = nextCat;
         if (nextCat === 'profile') {
           passPreviewEquipped = {};
+          passPreviewItem = null;
         } else if (nextCat !== 'all') {
           passPreviewItem = null;
         }

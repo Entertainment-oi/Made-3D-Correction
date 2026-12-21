@@ -334,3 +334,15 @@ El selector superior (#menu-mode) organiza el estudio en 6 modos:
   Archivos: editor/ui/layoutConfig.js (anclajes, `docked`, migración v1→v2),
   styles/mode-docks.css (nuevo), editor/paintController.js (submenú de pinceles),
   sw.js (caché v40). Los diseños guardados que el usuario movió se respetan.
+
+--------------------------------------------------------------------------------
+2026-12-21 — REPOSITORIO DE LA APP NATIVA ANDROID Y RESPALDO DE PERFILES
+--------------------------------------------------------------------------------
+  - Repositorio de la app nativa (APK / WebView / CodeAssist):
+    https://github.com/Entertainment-oi/Made-3D-App
+  - Paquete Android: io.github.entertainmentoi.made3d.nativeapp
+  - Respaldo cifrado de perfiles (editor/streak/encryptedVault.js):
+    Carpeta: "Made3D No borrar" · Archivo: "profile.m3dvault"
+    Métodos del puente nativo: vaultSave, vaultLoad, vaultHasAccess,
+    requestVaultAccess y getVaultKey (documentados en MADE3D_NATIVE_ANDROID.md).
+

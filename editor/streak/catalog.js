@@ -471,6 +471,60 @@ export const PET_SPECIES = Object.freeze([
     secondary: '#38bdf8',
     core: '#ffffff',
   },
+
+  // ── CHRISTMAS PASS 2026 EXCLUSIVE (4) ────────────────────────────────────
+  {
+    id: 'reno_vertex',
+    name: 'Reno Vertex',
+    nameEn: 'Vertex Reindeer',
+    rarity: 'legendary',
+    passOnly: true,
+    event: 'christmas_2026',
+    desc: 'Renito geométrico con cuernos dorados y nariz roja que brilla suave.',
+    descEn: 'Geometric reindeer with golden antlers and a softly glowing red nose.',
+    primary: '#b45309',
+    secondary: '#d97706',
+    core: '#fef3c7',
+  },
+  {
+    id: 'osito_frost',
+    name: 'Osito Frost',
+    nameEn: 'Frost Bear',
+    rarity: 'strange',
+    passOnly: true,
+    event: 'christmas_2026',
+    desc: 'Osito polar de cristal helado con destellos suaves de aurora.',
+    descEn: 'Little glacial polar bear cub sparkling with soft aurora light.',
+    primary: '#0284c7',
+    secondary: '#7dd3fc',
+    core: '#f0f9ff',
+  },
+  {
+    id: 'muneco_quad',
+    name: 'Muñeco Quad',
+    nameEn: 'Quad Snowman',
+    rarity: 'rare',
+    passOnly: true,
+    event: 'christmas_2026',
+    desc: 'Muñequito de nieve redondito con bufanda roja y botones de carbón.',
+    descEn: 'Chubby little snowman in a cozy red scarf with coal buttons.',
+    primary: '#38bdf8',
+    secondary: '#e0f2fe',
+    core: '#ffffff',
+  },
+  {
+    id: 'galletita_bevel',
+    name: 'Galletita Bevel',
+    nameEn: 'Bevel Cookie',
+    rarity: 'rare',
+    passOnly: true,
+    event: 'christmas_2026',
+    desc: 'Galleta de jengibre con glaseado blanco y botones de caramelo.',
+    descEn: 'Sweet gingerbread cookie with white icing and candy buttons.',
+    primary: '#9a3412',
+    secondary: '#c2783e',
+    core: '#fffbeb',
+  },
 ]);
 
 export const EGG_SHOP = Object.freeze([
@@ -806,6 +860,9 @@ export const ACCESSORIES = Object.freeze([
 
 export const CHRISTMAS_PASS_EVENT_ID = 'christmas_2026';
 export const CHRISTMAS_PASS_BONUS_COINS = 500;
+export const CHRISTMAS_PASS_PETS = Object.freeze(
+  PET_SPECIES.filter((p) => p.event === CHRISTMAS_PASS_EVENT_ID)
+);
 export const CHRISTMAS_PASS_ITEMS = Object.freeze(
   ACCESSORIES.filter((a) => a.event === CHRISTMAS_PASS_EVENT_ID)
 );
@@ -1021,8 +1078,8 @@ export function getRarityMeta(rarityId) {
   return RARITY_META[rarityId] || RARITY_META.common;
 }
 
-export function getSpeciesByRarity(rarityId) {
-  return PET_SPECIES.filter((p) => p.rarity === rarityId);
+export function getSpeciesByRarity(rarityId, { includePassOnly = false } = {}) {
+  return PET_SPECIES.filter((p) => p.rarity === rarityId && (includePassOnly || !p.passOnly));
 }
 
 export function getAccessoriesByRarity(rarityId, { includePassOnly = false } = {}) {

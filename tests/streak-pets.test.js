@@ -12,6 +12,9 @@ import {
   getPetSpecies,
   getSpeciesByRarity,
   getAccessoriesByRarity,
+  CHRISTMAS_PASS_PETS,
+  CHRISTMAS_PASS_ITEMS,
+  CHRISTMAS_PASS_BONUS_COINS,
 } from '../editor/streak/catalog.js';
 import {
   STREAK_STORAGE_KEY,
@@ -38,6 +41,7 @@ import {
   setFloatingPetEnabled,
   setFloatingPetPosition,
   redeemGiftCode,
+  claimChristmasPass,
   getLocalDayKey,
 } from '../editor/streak/streakState.js';
 import { renderPetSvg, renderEggSvg, renderChestSvg, renderAccessoryPreviewSvg } from '../editor/streak/petRenderer.js';
@@ -693,4 +697,46 @@ test('encryptedVault encrypts with AES-256-GCM, rejects tampering, and restores 
   assert.equal(denyLast.reason, 'last_profile');
 });
 
+test('Christmas Pass includes 4 exclusive holiday pets rendered cleanly and excluded from egg pools', () => {
+  const expectedIds = ['reno_vertex', 'osito_frost', 'muneco_quad', 'galletita_bevel'];
+  assert.equal(CHRISTMAS_PASS_PETS.length, 4);
+  for (const id of expectedIds) {
+    const sp = CHRISTMAS_PASS_PETS.find((p) => p.id === id);
+    assert.ok(sp, `Missing pass pet ${id}`);
+    assert.equal(sp.passOnly, true);
+    assert.equal(sp.event, 'christmas_2026');
 
+    const defaultPool = getSpeciesByRarity(sp.rarity);
+    assert.ok(!defaultPool.some((p) => p.id === id), `${id} must not drop from random eggs/chests`);
+    const fullPool = getSpeciesByRarity(sp.rarity, { includePassOnly: true });
+    assert.ok(fullPool.some((p) => p.id === id), `${id} should appear when includePassOnly is true`);
+
+    const svg = renderPetSvg(id, { size: 120, mood: 'happy' });
+    assert.ok(svg.includes(`is-species-${id}`), `SVG missing class for ${id}`);
+    assert.ok(!svg.includes('undefined'), `SVG contains undefined for ${id}`);
+    assert.ok(!svg.includes('NaN'), `SVG contains NaN for ${id}`);
+  }
+
+  assert.ok(renderPetSvg('reno_vertex', { mood: 'normal' }).includes('pet-reno-nose'));
+  assert.ok(renderPetSvg('osito_frost', { mood: 'normal' }).includes('pet-frost-bear'));
+  assert.ok(renderPetSvg('muneco_quad', { mood: 'normal' }).includes('pet-carrot-nose'));
+  assert.ok(renderPetSvg('galletita_bevel', { mood: 'normal' }).includes('pet-gingerbread-bevel'));
+
+  const base = createDefaultStreakState(Date.UTC(2026, 11, 20, 12, 0, 0));
+  const locked = claimChristmasPass(base, Date.UTC(2026, 11, 20, 12, 0, 0));
+  assert.equal(locked.ok, false);
+  assert.equal(locked.reason, 'locked');
+
+  const dec24 = new Date(2026, 11, 24, 12, 0, 0).getTime();
+  const claimed = claimChristmasPass(base, dec24);
+  assert.equal(claimed.ok, true);
+  assert.equal(claimed.pets.length, 4);
+  assert.equal(claimed.items.length, CHRISTMAS_PASS_ITEMS.length);
+  assert.equal(claimed.coinsAwarded, CHRISTMAS_PASS_BONUS_COINS);
+  for (const id of expectedIds) {
+    assert.ok(claimed.state.pets.some((p) => p.speciesId === id), `Claimed state missing ${id}`);
+  }
+  const second = claimChristmasPass(claimed.state, dec24 + 5000);
+  assert.equal(second.ok, false);
+  assert.equal(second.reason, 'already_claimed');
+});
