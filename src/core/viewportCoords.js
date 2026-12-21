@@ -76,7 +76,7 @@ export function getVisibleViewportSize(
 
   if (screenW >= 200 && screenH >= 200) {
     const looksPhoneScreen = Math.min(sw, sh) <= 600 || isMobilePhoneDevice({ window: win, navigator: win?.navigator });
-    if (looksPhoneScreen) {
+    if (looksPhoneScreen && !isDesktopSizedViewport(win)) {
       if (width > screenW) width = screenW;
       if (height > screenH) {
         height = !hasFullscreen && availH >= 200 && availH < screenH ? availH : screenH;
@@ -138,10 +138,20 @@ export function clientToLocalPoint(el, e, targetWidth = null, targetHeight = nul
   return clientToLocalPointFromRect(rect, e, w, h);
 }
 
+/** Vista tamaño computadora (modo escritorio o resolución forzada) aunque el equipo sea un teléfono. */
+export function isDesktopSizedViewport(win) {
+  const iw = Number(win?.innerWidth || 0);
+  const ih = Number(win?.innerHeight || 0);
+  if (iw < 700) return false;
+  const longSide = Math.max(Number(win?.screen?.width || 0), Number(win?.screen?.height || 0));
+  return Math.min(iw, ih) >= 700 || (longSide > 0 && iw > longSide * 1.15);
+}
+
 export function isMobilePhoneDevice(env = {}) {
   const nav = env.navigator !== undefined ? env.navigator : (typeof navigator !== 'undefined' ? navigator : null);
   const win = env.window !== undefined ? env.window : (typeof window !== 'undefined' ? window : null);
   if (!nav || !win) return false;
+  if (isDesktopSizedViewport(win)) return false;
 
   if (nav.userAgentData && typeof nav.userAgentData.mobile === 'boolean') {
     if (nav.userAgentData.mobile) return true;

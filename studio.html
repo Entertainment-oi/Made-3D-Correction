@@ -56,6 +56,9 @@
           var isPhone = Boolean((nav.userAgentData && nav.userAgentData.mobile) || isPhoneUA || (!isTabletUA && !isDesktop && coarse && Number(nav.maxTouchPoints || 0) > 0 && shortSide <= 600));
           var isLayoutEditorHoriz = String(window.location.search || '').indexOf('layoutEditor=horizontal') !== -1;
           var isLayoutEditorVert = String(window.location.search || '').indexOf('layoutEditor=vertical') !== -1;
+          var dw = Number(window.innerWidth || 0), dh = Number(window.innerHeight || 0);
+          var longSide = Math.max(Number(window.screen && window.screen.width) || 0, Number(window.screen && window.screen.height) || 0);
+          if (dw >= 700 && (Math.min(dw, dh) >= 700 || (longSide > 0 && dw > longSide * 1.15))) isPhone = false;
           if (isPhone) {
             doc.classList.add('is-mobile-phone');
             var iw = Number(window.innerWidth || 0);
@@ -403,6 +406,7 @@
     </script>
     <link rel="stylesheet" href="./pages/style.css" />
     <link rel="stylesheet" href="./styles/streak-pets.css" />
+    <link rel="stylesheet" href="./styles/made-guide.css" />
   </head>
   <body>
     <div id="app-boot-loader" class="app-boot-loader" role="status" aria-live="polite" aria-label="Cargando estudio 3D">

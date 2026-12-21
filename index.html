@@ -54,6 +54,9 @@
           var coarse = typeof window.matchMedia === 'function' ? Boolean(window.matchMedia('(pointer: coarse)').matches) : false;
           var shortSide = Math.min(Number(window.screen && window.screen.width) || window.innerWidth || 9999, Number(window.screen && window.screen.height) || window.innerHeight || 9999);
           var isPhone = Boolean((nav.userAgentData && nav.userAgentData.mobile) || isPhoneUA || (!isTabletUA && !isDesktop && coarse && Number(nav.maxTouchPoints || 0) > 0 && shortSide <= 600));
+          var dw = Number(window.innerWidth || 0), dh = Number(window.innerHeight || 0);
+          var longSide = Math.max(Number(window.screen && window.screen.width) || 0, Number(window.screen && window.screen.height) || 0);
+          if (dw >= 700 && (Math.min(dw, dh) >= 700 || (longSide > 0 && dw > longSide * 1.15))) isPhone = false;
           if (isPhone) {
             doc.classList.add('is-mobile-phone');
             var iw = Number(window.innerWidth || 0);
@@ -817,7 +820,7 @@
             </button>
             <button type="button" class="template-option" data-template="hydraulic">
               <strong>Prueba hidráulica</strong>
-              <small>Brazo grúa + pistón telescópico con R y R2 (temporal)</small>
+              <small>Pistones con R y R2 + motor animado (temporal)</small>
             </button>
           </div>
         </div>

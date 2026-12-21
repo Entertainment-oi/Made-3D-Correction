@@ -277,7 +277,7 @@ export function initZoomGuard(
     if (e.touches && e.touches.length >= 2) {
       activeSingleTouch = null;
       if (!isMultiTouchZoomAllowed(e)) {
-        e.preventDefault();
+        if (e.cancelable !== false) e.preventDefault();
       }
       return;
     }
@@ -305,7 +305,7 @@ export function initZoomGuard(
       return;
     }
     if (!canTouchScrollInDirection(targetEl, stepDx, stepDy, doc, win)) {
-      e.preventDefault();
+      if (e.cancelable !== false) e.preventDefault();
     }
   };
 

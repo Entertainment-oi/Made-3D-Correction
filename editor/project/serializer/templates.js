@@ -33,7 +33,7 @@ import { MatcapMaterial, HologramMaterial, ToonMaterial } from '../../../src/mod
 import { NodeShaderMaterial } from '../../../src/materials/NodeShaderMaterial.js';
 import { createDefaultShaderGraph } from '../../../src/shaders/ShaderNodeRegistry.js';
 import { AnimationClip, NumberKeyframeTrack } from '../../../src/modules/animation.js';
-import { Rigger, applyHydraulicAssembly } from '../../../src/modules/rigging.js';
+import { addNodeConstraint, solveCranks, Rigger, applyHydraulicAssembly } from '../../../src/modules/rigging.js';
 import { createProceduralEnvironment } from '../../../src/modules/environment.js';
 import { PROJECT_FORMAT_VERSION } from './buffers.js';
 import { canvasToDataUrlAsync, prewarmSceneTextureCache } from './textures.js';
@@ -154,6 +154,8 @@ export function createBlankProjectSceneData(template = 'empty') {
   const spinObjects = new Set();
   let showcaseClip = null;
   let emblem = null;
+  let motorClip = null;
+  let motorGroup = null;
 
   if (template === 'cube') {
     const mesh = new Mesh(
@@ -516,8 +518,8 @@ export function createBlankProjectSceneData(template = 'empty') {
 
     const exBar1 = makeTube('Cilindro Pluma', 0.086, 0.72, 0x475569, false, 0.76, 0.3);
     const exRod1 = makeTube('Vástago Pluma', 0.05, 0.72, 0xe2e8f0, false, 0.92, 0.16);
-    const exBar2 = makeTube('Cilindro Brazo', 0.072, 0.68, 0x475569, false, 0.76, 0.3);
-    const exRod2 = makeTube('Vástago Brazo', 0.042, 0.68, 0xe2e8f0, false, 0.92, 0.16);
+    const exBar2 = makeTube('Cilindro Brazo', 0.072, 0.85, 0x475569, false, 0.76, 0.3);
+    const exRod2 = makeTube('Vástago Brazo', 0.042, 0.85, 0xe2e8f0, false, 0.92, 0.16);
 
     exGroup.add(exBase, exBoom, exBar1, exRod1, exBar2, exRod2);
 
@@ -586,8 +588,8 @@ export function createBlankProjectSceneData(template = 'empty') {
     hatchB.position.set(-0.55, 0.72, -0.06);
     hatchLid.add(hatchB);
 
-    const hatchBar = makeTube('Cilindro Compuerta', 0.072, 0.62, 0x64748b, false, 0.74, 0.3);
-    const hatchRod = makeTube('Vástago Compuerta', 0.04, 0.62, 0xe2e8f0, false, 0.92, 0.16);
+    const hatchBar = makeTube('Cilindro Compuerta', 0.072, 0.85, 0x64748b, false, 0.74, 0.3);
+    const hatchRod = makeTube('Vástago Compuerta', 0.04, 0.85, 0xe2e8f0, false, 0.92, 0.16);
     hatchGroup.add(hatchFrame, hatchLid, hatchBar, hatchRod);
 
     applyHydraulicAssembly(
@@ -699,8 +701,8 @@ export function createBlankProjectSceneData(template = 'empty') {
     p3A.position.set(0, 0.25, 0);
     const p3B = makeAnchor('Anclaje B (R2 Libre)', 0x38bdf8, 0.105);
     p3B.position.set(-0.25, 1.95, 0.2);
-    const p3Barrel = makeTube('Cilindro (R2+R2)', 0.115, 0.85, 0x0ea5e9, false, 0.65, 0.3);
-    const p3Rod = makeTube('Vástago (R2+R2)', 0.06, 0.85, 0xe2e8f0, false, 0.92, 0.16);
+    const p3Barrel = makeTube('Cilindro (R2+R2)', 0.115, 1.0, 0x0ea5e9, false, 0.65, 0.3);
+    const p3Rod = makeTube('Vástago (R2+R2)', 0.06, 1.0, 0xe2e8f0, false, 0.92, 0.16);
     p3Group.add(p3A, p3B, p3Barrel, p3Rod);
 
     applyHydraulicAssembly(
@@ -731,8 +733,8 @@ export function createBlankProjectSceneData(template = 'empty') {
     p4A.position.set(0, 0.25, 0);
     const p4B = makeAnchor('Anclaje B (R · X)', 0xef4444, 0.105);
     p4B.position.set(0, 1.95, 0);
-    const p4Barrel = makeTube('Cilindro (R+R)', 0.115, 0.85, 0xf97316, false, 0.62, 0.34);
-    const p4Rod = makeTube('Vástago (R+R)', 0.06, 0.85, 0xe2e8f0, false, 0.92, 0.16);
+    const p4Barrel = makeTube('Cilindro (R+R)', 0.115, 1.0, 0xf97316, false, 0.62, 0.34);
+    const p4Rod = makeTube('Vástago (R+R)', 0.06, 1.0, 0xe2e8f0, false, 0.92, 0.16);
     p4Group.add(p4A, p4B, p4Barrel, p4Rod);
 
     applyHydraulicAssembly(
@@ -801,8 +803,8 @@ export function createBlankProjectSceneData(template = 'empty') {
     p5NoneA.position.set(0, 0.25, 0);
     const p5NoneB = makeAnchor('Anclaje B (Sin R)', 0x94a3b8, 0.105);
     p5NoneB.position.set(0, 1.95, 0);
-    const p5NoneBarrel = makeTube('Cilindro (Sin R)', 0.115, 0.85, 0x475569, false, 0.68, 0.36);
-    const p5NoneRod = makeTube('Vástago (Sin R)', 0.06, 0.85, 0xe2e8f0, false, 0.92, 0.16);
+    const p5NoneBarrel = makeTube('Cilindro (Sin R)', 0.115, 1.0, 0x475569, false, 0.68, 0.36);
+    const p5NoneRod = makeTube('Vástago (Sin R)', 0.06, 1.0, 0xe2e8f0, false, 0.92, 0.16);
     p5NoneGroup.add(p5NoneA, p5NoneB, p5NoneBarrel, p5NoneRod);
 
     applyHydraulicAssembly(
@@ -997,11 +999,84 @@ export function createBlankProjectSceneData(template = 'empty') {
       { isPreview: false }
     );
 
-    base.viewportCamera.position = [0.2, 7.6, 16.4];
-    base.viewportCamera.target = [0.0, 0.9, -0.7];
+    // Estación 13 — Motor de 4 cilindros en línea (animado: pulsa Play)
+    motorGroup = makeStation('13. Motor 4 Cilindros (Play)', 0, -7.4, 3.6, 2.0);
+    const CRANK_Y = 0.5;
+    const RADIUS = 0.22;
+    const ROD = 0.72;
+    const PHASES = [0, Math.PI, Math.PI, 0];
+    const cylX = (i) => -0.9 + i * 0.6;
+
+    const crank = new Object3D();
+    crank.name = 'Cigüeñal';
+    crank.position.set(0, CRANK_Y, 0);
+    const alongX = (mesh, x, y = 0, z = 0) => {
+      mesh.position.set(x, y, z);
+      mesh.rotation.z = Math.PI / 2;
+      crank.add(mesh);
+      return mesh;
+    };
+    alongX(makeTube('Eje principal', 0.05, 2.75, 0x94a3b8, true), 0.1);
+    alongX(makeTube('Volante', 0.34, 0.12, 0x334155, true, 0.6, 0.4), 1.4);
+    const mark = new Mesh(new BoxGeometry(0.04, 0.2, 0.08), makeMat(0xf97316, 0.3, 0.4));
+    mark.name = 'Marca del volante';
+    mark.position.set(1.48, 0.2, 0);
+    crank.add(mark);
+
+    const rods = [];
+    const pistons = [];
+    PHASES.forEach((phase, i) => {
+      const py = RADIUS * Math.cos(phase);
+      const pz = RADIUS * Math.sin(phase);
+      alongX(makeTube(`Muñequilla ${i + 1}`, 0.045, 0.22, 0xe2e8f0, true), cylX(i), py, pz);
+      for (const side of [-0.13, 0.13]) {
+        const web = new Mesh(new BoxGeometry(0.05, RADIUS + 0.14, 0.12), makeMat(0x64748b, 0.7, 0.35));
+        web.name = `Brazo cigüeñal ${i + 1}`;
+        web.position.set(cylX(i) + side, py * 0.5, pz * 0.5);
+        web.rotation.x = phase;
+        crank.add(web);
+      }
+
+      const rod = new Mesh(new BoxGeometry(0.07, ROD, 0.07), makeMat(0xf59e0b, 0.55, 0.35));
+      rod.name = `Biela ${i + 1}`;
+      const piston = makeTube(`Pistón ${i + 1}`, 0.19, 0.24, 0x38bdf8, true, 0.75, 0.28);
+      const liner = new Mesh(
+        new CylinderGeometry(0.215, 0.215, 0.72, 20, 1, true),
+        new StandardMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.2, metalness: 0.4, roughness: 0.3 })
+      );
+      liner.name = `Camisa ${i + 1}`;
+      liner.position.set(cylX(i), CRANK_Y + ROD, 0);
+      motorGroup.add(rod, piston, liner);
+      rods.push(rod);
+      pistons.push(piston);
+    });
+    motorGroup.add(crank);
+
+    // Motor mecánico: el cigüeñal gira (solo en X) y mueve solas las bielas y pistones
+    PHASES.forEach((phase, i) => {
+      const link = { target: crank, crankRadius: RADIUS, rodLength: ROD, phase, localOffset: [cylX(i), 0, 0] };
+      addNodeConstraint(rods[i], 'crank', { ...link, rigRole: 'rod' });
+      addNodeConstraint(pistons[i], 'crank', { ...link, rigRole: 'piston' });
+    });
+    addNodeConstraint(crank, 'hinge', { name: 'Cigüeñal · R', axisDir: [1, 0, 0], restQuat: [0, 0, 0, 1], markerRadius: 0.2 });
+    const STEPS = 24;
+    const DURATION = 1.6;
+    motorClip = new AnimationClip('Motor en marcha', DURATION);
+    for (let k = 0; k <= STEPS; k++) {
+      crank.rotation.set((k / STEPS) * Math.PI * 2, 0, 0);
+      motorClip.setObjectKeyframe(crank, (k / STEPS) * DURATION, ['quaternion']);
+    }
+    for (const track of motorClip.tracks) track.interpolation = 'linear';
+    crank.rotation.set(0, 0, 0);
+    solveCranks(motorGroup);
+
+    base.viewportCamera.position = [0.2, 8.6, 17.8];
+    base.viewportCamera.target = [0.0, 0.9, -1.8];
   }
 
   const isShowcase = template === 'showcase';
+  const templateClip = showcaseClip || motorClip;
+  const templateClipOwner = showcaseClip ? emblem : motorGroup;
   const serialized = serializeStudioScene({
     viewport: {
       scene,
@@ -1019,15 +1094,15 @@ export function createBlankProjectSceneData(template = 'empty') {
       lightCounter: 0,
       grid: { visible: true },
       floor: { visible: true },
-      animations: isShowcase && typeof showcaseClip !== 'undefined' ? [showcaseClip] : [],
+      animations: templateClip ? [templateClip] : [],
     },
     lighting: isShowcase
       ? { fogColorHex: '#0d1117', fogEnabled: true, fogFar: 45, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.2 }, dirLight: null, pointLight: null }
       : { fogColorHex: '#000000', fogEnabled: true, fogFar: 38, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.35 }, dirLight: null, pointLight: null },
     cameraView: null,
-    timeline: isShowcase && typeof showcaseClip !== 'undefined' ? {
-      getAllClips: () => [showcaseClip],
-      getClipOwner: () => emblem,
+    timeline: templateClip ? {
+      getAllClips: () => [templateClip],
+      getClipOwner: () => templateClipOwner,
     } : null,
     getCameraMeta: null,
     binaryTypedArrays: true,

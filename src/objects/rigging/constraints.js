@@ -8,6 +8,7 @@ export const CONSTRAINT_TYPES = Object.freeze({
   limitDist: { id: 'limitDist', label: 'Límite de distancia', badge: 'Límite' },
   hinge: { id: 'hinge', label: 'Bisagra (R · 1 eje)', badge: 'R' },
   ball: { id: 'ball', label: 'Rótula (R2 · Libre)', badge: 'R2' },
+  crank: { id: 'crank', label: 'Motor (biela-manivela)', badge: 'Motor' },
 });
 
 export const CONSTRAINT_AXES = Object.freeze([
@@ -289,6 +290,9 @@ export function createConstraintRecord(type = 'aim', opts = {}) {
     snapMode: typeof opts.snapMode === 'string' ? opts.snapMode : 'center',
     markerRadius: Number.isFinite(Number(opts.markerRadius)) ? clamp(Number(opts.markerRadius), 0.06, 1.5) : 0.22,
     isPreview: Boolean(opts.isPreview),
+    crankRadius: Number(opts.crankRadius) || 0,
+    rodLength: Number(opts.rodLength) || 0,
+    phase: Number(opts.phase) || 0,
   };
   return rec;
 }
@@ -592,6 +596,10 @@ function resolveAnchorAndMover(nodeA, nodeB, constraint, options = {}) {
   const movedA = lastA ? Math.hypot(_posA.x - lastA[0], _posA.y - lastA[1], _posA.z - lastA[2]) : 0;
   const movedB = lastB ? Math.hypot(_posB.x - lastB[0], _posB.y - lastB[1], _posB.z - lastB[2]) : 0;
 
+  // Si solo se movió uno (ej. deshacer), ese es el móvil aunque el seleccionado sea el otro
+  if (movedA > 1e-4 && movedB <= 1e-4) return { fixed: nodeB, mover: nodeA, moverIsA: true };
+  if (movedB > 1e-4 && movedA <= 1e-4) return { fixed: nodeA, mover: nodeB, moverIsA: false };
+
   // Preferir el extremo seleccionado cuando solo uno está seleccionado
   if (selA && !selB) return { fixed: nodeB, mover: nodeA, moverIsA: true };
   if (selB && !selA) return { fixed: nodeA, mover: nodeB, moverIsA: false };
@@ -607,6 +615,16 @@ function saveLastEndpoints(constraint, nodeA, nodeB) {
   getWorldPos(nodeB, _posB);
   constraint._lastPosA = [_posA.x, _posA.y, _posA.z];
   constraint._lastPosB = [_posB.x, _posB.y, _posB.z];
+  const d = new Vec3().subVectors(_posB, _posA);
+  constraint._lastRelA = d.clone().applyQuaternion(getNodeWorldQuat(nodeA, new Quat()).invert()).toArray();
+  constraint._lastRelB = d.multiplyScalar(-1).applyQuaternion(getNodeWorldQuat(nodeB, new Quat()).invert()).toArray();
+}
+
+/** Separación anterior (mover - fixed) en mundo, o null si aún no hay historial. */
+function getPrevOffset(constraint, fixed, moverIsA) {
+  const rel = moverIsA ? constraint?._lastRelB : constraint?._lastRelA;
+  if (!rel) return null;
+  return new Vec3(rel[0], rel[1], rel[2]).applyQuaternion(getNodeWorldQuat(fixed, new Quat()));
 }
 
 function ensureRestSlideDirs(constraint, nodeA, nodeB) {
@@ -667,7 +685,7 @@ function recordPositiveRefDir(constraint, moverIsA, fixed, worldDir) {
  *
  * La ROTACIÓN propia de `mover` se controla por separado según la articulación del propio `mover`.
  */
-function enforceAnchorMotionPlane(fixed, mover, scene, slideAxisId = '+y', restDirLocalOnFixed = null) {
+function enforceAnchorMotionPlane(fixed, mover, scene, slideAxisId = '+y', restDirLocalOnFixed = null, prevOffset = null) {
   if (!fixed || !mover || fixed === mover) return false;
   if (!isNodeAliveInScene(fixed, scene) || !isNodeAliveInScene(mover, scene)) return false;
 
@@ -684,6 +702,26 @@ function enforceAnchorMotionPlane(fixed, mover, scene, slideAxisId = '+y', restD
   getWorldPos(fixed, _posA);
   getWorldPos(mover, _posB);
   _dir.subVectors(_posB, _posA);
+
+  // Con historial: recortar solo lo que se movió ahora, conservando la pose donde la dejó el usuario
+  if (prevOffset && prevOffset.lengthSq() > 1e-8) {
+    const delta = new Vec3().subVectors(_dir, prevOffset);
+    if (delta.lengthSq() < 1e-8) return false;
+    const blocked = new Vec3();
+    if (hingeFixed) {
+      const n = transformWorldDir(fixed, new Vec3(...normalizeArr3(hingeFixed.axisDir, [0, 0, 1])), new Vec3());
+      blocked.copy(n).multiplyScalar(delta.dot(n));
+    } else {
+      const u = prevOffset.clone().normalize();
+      blocked.copy(delta).addScaledVector(u, -delta.dot(u));
+    }
+    if (blocked.lengthSq() < 1e-8) return false;
+    const node = getMoveTargetForAnchor(fixed, mover, scene);
+    const w = getWorldPos(node, _curPos);
+    w.sub(blocked);
+    setNodeWorldPos(node, w);
+    return true;
+  }
 
   // Caso 2: El pivote opuesto (fixed) es R => mover se desliza en el plano del círculo verde de fixed
   // (Sin intersectar con el R de mover, para que R + R nunca se bloqueen uno al otro)
@@ -741,7 +779,10 @@ function enforceStrokeLimit(anchorA, anchorB, minDist, maxDist, scene, influence
   const fallbackLocal = Array.isArray(restDirLocalOnFixed) && restDirLocalOnFixed.length >= 3
     ? restDirLocalOnFixed
     : axisVec(slideAxisId, new Vec3()).toArray();
-  const refDirW = getPositiveRefDirW(anchorA, constraint, moverIsA, fallbackLocal, hingeFixed);
+  const prevOffset = getPrevOffset(constraint, anchorA, moverIsA);
+  const refDirW = prevOffset && prevOffset.lengthSq() > 1e-8
+    ? prevOffset.normalize()
+    : getPositiveRefDirW(anchorA, constraint, moverIsA, fallbackLocal, hingeFixed);
 
   getWorldPos(anchorA, _posA);
   getWorldPos(anchorB, _posB);
@@ -848,12 +889,6 @@ function enforceStrokeLimit(anchorA, anchorB, minDist, maxDist, scene, influence
       return false;
     }
     const unitDir = new Vec3().copy(_dir).multiplyScalar(1 / dist);
-    if (hingeFixed) {
-      const planeN = transformWorldDir(anchorA, new Vec3(...normalizeArr3(hingeFixed.axisDir, [0, 0, 1])), new Vec3());
-      unitDir.addScaledVector(planeN, -unitDir.dot(planeN));
-      if (unitDir.lengthSq() > 1e-8) unitDir.normalize();
-      else unitDir.copy(refDirW);
-    }
     if (unitDir.dot(refDirW) > 0.05) {
       recordPositiveRefDir(constraint, moverIsA, anchorA, unitDir);
     }
@@ -1018,7 +1053,7 @@ function applySingleConstraint(node, c, scene, options = {}) {
     // 1) Respetar EXCLUSIVAMENTE la regla del pivote opuesto (fixed):
     //    R2 => libre 3D, R => plano de fixed, Nada => línea recta del eje del pistón
     if (c.enforceStroke || findActiveHingeOnNode(a) || findActiveHingeOnNode(b)) {
-      enforceAnchorMotionPlane(fixed, mover, scene, c.axis || '+y', restDirOnFixed);
+      enforceAnchorMotionPlane(fixed, mover, scene, c.axis || '+y', restDirOnFixed, getPrevOffset(c, fixed, moverIsA));
     }
 
     // 2) Frenar distancia en [minDist, maxDist] y evitar SIEMPRE que se voltee o traspase al otro lado
@@ -1075,7 +1110,6 @@ function applySingleConstraint(node, c, scene, options = {}) {
       setNodeWorldQuat(b, savedBQuat, 1);
     }
 
-    saveLastEndpoints(c, a, b);
     return true;
   }
 
@@ -1088,18 +1122,52 @@ function applySingleConstraint(node, c, scene, options = {}) {
     ensureRestSlideDirs(c, target, node);
     const { fixed, mover, moverIsA } = resolveAnchorAndMover(target, node, c, options);
     const restDirOnFixed = moverIsA ? c._restDirLocalOnB : c._restDirLocalOnA;
-    const movedPlane = enforceAnchorMotionPlane(fixed, mover, scene, c.axis || '+y', restDirOnFixed);
+    const movedPlane = enforceAnchorMotionPlane(fixed, mover, scene, c.axis || '+y', restDirOnFixed, getPrevOffset(c, fixed, moverIsA));
     const clamped = enforceStrokeLimit(fixed, mover, minD, maxD, scene, influence, {
       constraint: c,
       moverIsA,
       restDirLocalOnFixed: restDirOnFixed,
       slideAxisId: c.axis || '+y',
     });
-    saveLastEndpoints(c, target, node);
     return clamped || movedPlane;
   }
 
   return false;
+}
+
+/**
+ * Motor mecánico: cada biela y pistón (hermanos del cigüeñal) se colocan según el giro en X del cigüeñal.
+ * El cigüeñal es `target`; rigRole 'rod' o 'piston'; localOffset[0] = posición a lo largo del eje.
+ */
+export function solveCranks(root) {
+  if (!root || typeof root.traverse !== 'function') return 0;
+  let moved = 0;
+  root.traverse((node) => {
+    for (const c of getNodeConstraints(node)) {
+      if (!c || c.type !== 'crank' || c.enabled === false) continue;
+      const crank = c.target;
+      const r = c.crankRadius;
+      const len = c.rodLength;
+      if (!crank || crank.parent !== node.parent || !(r > 0) || !(len > r)) continue;
+      const angle = 2 * Math.atan2(crank.quaternion.x, crank.quaternion.w) + c.phase;
+      const z = r * Math.sin(angle);
+      const rise = Math.sqrt(len * len - z * z);
+      const x = crank.position.x + c.localOffset[0];
+      const isRod = c.rigRole === 'rod';
+      const y = crank.position.y + r * Math.cos(angle) + (isRod ? rise / 2 : rise);
+      const nz = crank.position.z + (isRod ? z / 2 : 0);
+      const tilt = isRod ? Math.atan2(-z, rise) : null;
+      const same =
+        Math.abs(node.position.x - x) + Math.abs(node.position.y - y) + Math.abs(node.position.z - nz) < 1e-5 &&
+        (tilt === null || Math.abs(node.quaternion.x - Math.sin(tilt / 2)) < 1e-5);
+      if (same) continue;
+      node.position.set(x, y, nz);
+      if (tilt !== null) node.rotation.set(tilt, 0, 0);
+      node.updateMatrixWorld(true, true);
+      moved++;
+    }
+  });
+  return moved;
 }
 
 /**
@@ -1113,6 +1181,143 @@ function applySingleConstraint(node, c, scene, options = {}) {
  */
 export function evaluateSceneConstraints(scene, options = {}) {
   if (!scene || typeof scene.traverse !== 'function') return 0;
+  let updated = solveSceneConstraints(scene, options) + solveCranks(scene);
+  if (enforceSharedStops(scene, options)) updated += 1 + solveSceneConstraints(scene, options);
+  commitStrokeState(scene);
+  return updated;
+}
+
+const _lastValidPose = new WeakMap();
+
+function collectStrokes(scene) {
+  const out = [];
+  scene.traverse((node) => {
+    for (const c of getNodeConstraints(node)) {
+      if (!c || c.enabled === false) continue;
+      const isPiston = c.type === 'piston';
+      if (!isPiston && c.type !== 'limitDist') continue;
+      const a = c.target;
+      const b = isPiston ? c.anchorB : node;
+      if (!a || !b || a === b || !isNodeAliveInScene(a, scene) || !isNodeAliveInScene(b, scene)) continue;
+      out.push({ c, a, b });
+    }
+  });
+  return out;
+}
+
+function strokeIsValid({ c, a, b }) {
+  const pa = getWorldPos(a, new Vec3());
+  const d = getWorldPos(b, new Vec3()).sub(pa);
+  const len = d.length();
+  if (c.useMinDist && len < (Number(c.minDist) || 0) - 0.003) return false;
+  if (c.useMaxDist && len > (Number(c.maxDist) || 9999) + 0.003) return false;
+  const prev = getPrevOffset(c, a, false);
+  return !prev || prev.dot(d) > 0;
+}
+
+/**
+ * Si el objeto seleccionado mueve varios pistones a la vez (o es el padre de un anclaje),
+ * lo detiene justo en el tope, tanto al moverlo como al rotarlo.
+ */
+function enforceSharedStops(scene, options) {
+  const list = Array.isArray(options.selectedList) && options.selectedList.length
+    ? options.selectedList
+    : options.selected ? [options.selected] : [];
+  if (!list.length) return false;
+  const strokes = collectStrokes(scene).filter((s) => s.c.enforceStroke);
+  if (!strokes.length) return false;
+  let changed = false;
+
+  for (const node of list) {
+    if (!node?.quaternion) continue;
+    const affected = strokes.filter((s) => isSameOrDescendant(s.a, node) !== isSameOrDescendant(s.b, node));
+    if (!affected.length) continue;
+    // Un solo anclaje de un solo pistón ya lo resuelve el tope normal (permite deslizar)
+    if (affected.length === 1 && (affected[0].a === node || affected[0].b === node)) continue;
+    if (affected.every(strokeIsValid)) continue;
+    const last = _lastValidPose.get(node);
+    if (!last || last.parent !== node.parent) continue;
+
+    const toPos = node.position.clone();
+    const toQuat = node.quaternion.clone();
+    const apply = (t) => {
+      node.position.copy(last.pos).lerp(toPos, t);
+      node.quaternion.copy(last.quat).slerp(toQuat, t);
+      node.updateMatrixWorld(true, true);
+    };
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      apply(mid);
+      if (affected.every(strokeIsValid)) lo = mid;
+      else hi = mid;
+    }
+    apply(lo);
+    changed = true;
+  }
+  return changed;
+}
+
+/** Guarda la última pose válida y la separación de cada pistón. */
+function commitStrokeState(scene) {
+  const strokes = collectStrokes(scene);
+  const ok = new Map();
+  for (const s of strokes) {
+    const valid = strokeIsValid(s);
+    for (const end of [s.a, s.b]) {
+      for (let n = end; n && n !== scene; n = n.parent) ok.set(n, valid && ok.get(n) !== false);
+    }
+  }
+  for (const [n, valid] of ok) {
+    if (valid && n.quaternion) {
+      _lastValidPose.set(n, { pos: n.position.clone(), quat: n.quaternion.clone(), parent: n.parent });
+    }
+  }
+  for (const s of strokes) saveLastEndpoints(s.c, s.a, s.b);
+}
+
+/** Rango real en el que las piezas de un pistón siguen encajadas (sin separarse ni sobresalir). */
+export function computeStageFitRange(stages, slides, flips, axis = '+y', { gapsOnly = false } = {}) {
+  const key = axis.slice(-1);
+  const sign = axis.startsWith('-') ? -1 : 1;
+  const spans = [];
+  for (const node of stages) {
+    const geo = node?.geometry;
+    if (!geo) return null;
+    geo.computeBoundingBox?.();
+    const box = geo.boundingBox;
+    if (!box) return null;
+    const k = Math.abs(node.scale?.[key] ?? 1);
+    const lo = box.min[key] * sign * k;
+    const hi = box.max[key] * sign * k;
+    spans.push([Math.min(lo, hi), Math.max(lo, hi)]);
+  }
+  if (spans.length < 2) return null;
+  let min = null;
+  let max = null;
+  for (let d = 0.05; d <= 30; d += 0.01) {
+    const seg = spans
+      .map(([lo, hi], i) => {
+        const at = slides[i] * d;
+        return flips[i] ? [at - hi, at - lo] : [at + lo, at + hi];
+      })
+      .sort((x, y) => x[0] - y[0]);
+    let end = 0;
+    let fits = true;
+    for (const [from, to] of seg) {
+      if ((!gapsOnly && (from < -0.03 || to > d + 0.03)) || from > end - (end > 0 ? 0.05 : -0.03)) fits = false;
+      end = Math.max(end, to);
+    }
+    if (fits && end >= d - 0.03) {
+      if (min === null) min = d;
+      max = d;
+    } else if (min !== null) break;
+  }
+  return min === null ? null : { min: Number(min.toFixed(2)), max: Number(max.toFixed(2)) };
+}
+
+function solveSceneConstraints(scene, options = {}) {
   let updated = 0;
 
   // Paso 0: asegurar matrices frescas desde la raíz antes de leer cualquier posición mundial
@@ -1367,6 +1572,26 @@ export function applyHydraulicAssembly(draft, scene, { isPreview = false, preser
 
   if (anchorA && anchorB && anchorA !== anchorB) {
     const n = stages.length;
+    if (!preservePositions && n >= 2) {
+      const fit = computeStageFitRange(
+        stages,
+        stages.map((_, i) => i / (n - 1)),
+        stages.map((_, i) => i === n - 1),
+        axis
+      );
+      if (fit && fit.max > fit.min + 0.1) {
+        if (useMinDist) minDist = clamp(minDist, fit.min, fit.max - 0.1);
+        if (useMaxDist) maxDist = clamp(maxDist, minDist + 0.1, fit.max);
+      }
+    }
+    // Asistente: las piezas se quedan donde las pusiste; solo se baja el máximo para que no se separen
+    if (preservePositions && useMaxDist && n >= 2 && pA && segDir && segLen > 1e-4) {
+      const slides = stages.map((node) =>
+        clamp(getWorldPos(node, new Vec3()).sub(pA).dot(segDir) / segLen, 0, 1)
+      );
+      const fit = computeStageFitRange(stages, slides, stages.map(() => false), axis, { gapsOnly: true });
+      if (fit && fit.max >= segLen) maxDist = Math.max(minDist + 0.05, Math.min(maxDist, fit.max));
+    }
     stages.forEach((stageNode, idx) => {
       let slide = 0.5;
       let flip = false;
@@ -1491,6 +1716,9 @@ export function serializeConstraintsData(constraints, getUid) {
       localOffset: toVec3Array(c.localOffset, [0, 0, 0]),
       axisDir: normalizeArr3(c.axisDir, [0, 0, 1]),
       snapMode: c.snapMode || 'center',
+      crankRadius: Number(c.crankRadius) || 0,
+      rodLength: Number(c.rodLength) || 0,
+      phase: Number(c.phase) || 0,
       markerRadius: Number.isFinite(Number(c.markerRadius)) ? Number(c.markerRadius) : 0.22,
     });
   }
@@ -1534,6 +1762,9 @@ export function deserializeConstraintsData(raw, byUid) {
         axisDir: item.axisDir,
         snapMode: item.snapMode,
         markerRadius: item.markerRadius,
+        crankRadius: item.crankRadius,
+        rodLength: item.rodLength,
+        phase: item.phase,
       })
     );
   return list.length ? list : null;

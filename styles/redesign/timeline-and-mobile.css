@@ -2538,3 +2538,36 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
 }
 
 
+
+/* Asistente hidráulico: debajo de las barras y botón de guardar flotante */
+.hydraulic-wizard { top: var(--hyd-top, 72px); max-height: calc(var(--app-vh, 100vh) - var(--hyd-top, 72px) - 8px); }
+.hyd-head { flex: 0 0 auto; }
+.hyd-body { min-height: 0; }
+
+.hyd-save-pill {
+  position: fixed; z-index: 951; display: flex; gap: 4px; padding: 4px;
+  left: calc(env(safe-area-inset-left, 0px) + 80px); bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  border-radius: 999px; border: 1px solid var(--border-strong); background: var(--panel, #141820);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
+}
+.hyd-save-pill[hidden] { display: none; }
+.hyd-save-pill button {
+  appearance: none; height: 30px; min-width: 30px; padding: 0 12px; border: 0; border-radius: 999px;
+  font: 700 12px/1 inherit; font-family: inherit; cursor: pointer; background: rgba(255, 255, 255, .08); color: var(--text);
+}
+.hyd-save-pill .hyd-save-go, .hyd-save-pill .hyd-save-open { background: #22c55e; color: #052e14; }
+.hyd-save-pill .hyd-save-hide, .hyd-save-pill .hyd-save-open { padding: 0; }
+
+/* Horizontal (poca altura): panel ancho, a la derecha y en dos columnas */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hydraulic-wizard { left: auto; right: calc(env(safe-area-inset-right, 0px) + 8px); width: min(470px, 58vw); }
+  .hydraulic-wizard.is-minimized { width: auto; }
+  .hyd-head { padding: 5px 10px; }
+  .hyd-icon-btn { width: 30px; height: 26px; }
+  .hyd-body { display: grid; grid-template-columns: 1.15fr 1fr; grid-template-rows: max-content max-content minmax(0, 1fr); flex: 1 1 auto; overflow: hidden; column-gap: 10px; row-gap: 6px; padding: 7px 9px; }
+  .hyd-body > :nth-child(2) { grid-column: 1; grid-row: 1 / -1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .hyd-body > :nth-child(4) { min-height: 0; overflow-y: auto; }
+  .hydraulic-wizard:not(.is-minimized) { height: calc(var(--app-vh, 100vh) - var(--hyd-top, 72px) - 8px); }
+  .hyd-body > :not(:nth-child(2)) { grid-column: 2; }
+  .hydraulic-wizard .hyd-bind-btn, .hydraulic-wizard .hyd-menu-btn, .hydraulic-wizard .hyd-plus-btn { min-height: 28px; min-width: 28px; }
+}

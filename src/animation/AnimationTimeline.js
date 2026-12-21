@@ -1,3 +1,4 @@
+import { solveCranks } from '../objects/rigging/constraints.js';
 import { AnimationClip } from './AnimationClip.js';
 
 function isDescendantOrSelf(node, ancestor) {
@@ -527,7 +528,10 @@ export class AnimationTimeline {
   evaluateClipAt(clip, time, fallbackRoot = null) {
     if (!clip || !clip.tracks.length) return [];
     const owner = this.getClipOwner(clip) || fallbackRoot;
-    return clip.evaluateAt(time, owner);
+    const updated = clip.evaluateAt(time, owner);
+    // Los motores mecánicos siguen al cigüeñal también al renderizar o exportar
+    solveCranks(owner);
+    return updated;
   }
 
   evaluateAt(time, roots = [], fallbackRoot = null) {

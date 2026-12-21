@@ -63,6 +63,7 @@ export {
   removeHydraulicAssembly,
   applyHydraulicAssembly,
   evaluateSceneConstraints,
+  solveCranks,
   serializeConstraintsData,
   deserializeConstraintsData,
 } from '../objects/rigging/constraints.js';

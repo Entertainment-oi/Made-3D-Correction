@@ -140,6 +140,7 @@ import { initSnapPopover } from '../editor/ui/snapPopover.js';
 import { initModeSubbar } from '../editor/ui/modeSubbar.js';
 import { registerStreakBackupScheduler } from '../editor/streak/streakState.js';
 import { initFloatingPet } from '../editor/streak/floatingPet.js';
+import { initMadeGuide } from '../editor/guide/madeGuide.js';
 import { scheduleStreakSyncToDeviceFolder } from '../editor/deviceStorage.js';
 import {
   bindAnimationUI,
@@ -934,6 +935,7 @@ if (engineReady) {
         initModeSubbar();
         registerStreakBackupScheduler(scheduleStreakSyncToDeviceFolder);
         initFloatingPet();
+        initMadeGuide();
       }
     } catch (layoutErr) {
       console.error('[studio] Error preparando interfaz del estudio:', layoutErr);

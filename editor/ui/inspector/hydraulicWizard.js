@@ -6,6 +6,7 @@ import {
   evaluateSceneConstraints,
   setConstraintPreviewDraft,
 } from '../../../src/modules/rigging.js';
+import { rectToLogicalTutorialRect } from '../tutorial.js';
 import { setStatus } from '../../dom.js';
 import { viewport, sceneStore } from '../../store.js';
 import { markViewportDirty } from '../../viewport.js';
@@ -362,9 +363,10 @@ function makeDraggablePanel(panel, handle) {
     const maxL = Math.max(8, window.innerWidth - panel.offsetWidth - 8);
     const maxT = Math.max(8, window.innerHeight - 44);
     const nextL = Math.max(8, Math.min(maxL, origLeft + (e.clientX - startX)));
-    const nextT = Math.max(8, Math.min(maxT, origTop + (e.clientY - startY)));
+    const nextT = Math.max(toolbarBottom(), Math.min(maxT, origTop + (e.clientY - startY)));
     panel.style.left = `${nextL}px`;
     panel.style.top = `${nextT}px`;
+    panel.style.setProperty('--hyd-top', `${nextT}px`);
   });
 
   const stop = (e) => {
@@ -565,8 +567,61 @@ function unlinkSelectedFromViewport(item) {
   }
 }
 
+let _savePill = null;
+let _savePillMin = false;
+
+function renderSavePill() {
+  if (!_savePill) {
+    _savePill = document.createElement('div');
+    _savePill.id = 'hyd-save-pill';
+    _savePill.className = 'hyd-save-pill';
+    document.body.appendChild(_savePill);
+  }
+  _savePill.hidden = !_draft;
+  if (!_draft) return;
+  _savePill.innerHTML = '';
+  _savePill.classList.toggle('is-min', _savePillMin);
+  const button = (className, text, label, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = className;
+    b.textContent = text;
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.addEventListener('click', onClick);
+    _savePill.appendChild(b);
+  };
+  const toggle = () => {
+    _savePillMin = !_savePillMin;
+    renderSavePill();
+  };
+  if (_savePillMin) {
+    button('hyd-save-open', '✓', 'Mostrar botón de guardar', toggle);
+  } else {
+    button('hyd-save-go', 'Guardar', 'Guardar restricción', () => closeHydraulicWizard({ save: true }));
+    button('hyd-save-hide', '–', 'Minimizar botón de guardar', toggle);
+  }
+}
+
+/* Borde inferior de las barras superiores: el panel nunca sube más que eso. */
+function toolbarBottom() {
+  let bottom = 0;
+  for (const node of document.querySelectorAll('header.topbar, #viewport-shading-bar')) {
+    const rect = node.getBoundingClientRect();
+    if (!rect.height) continue;
+    const r = rectToLogicalTutorialRect(rect);
+    if (r.top < 160) bottom = Math.max(bottom, r.bottom);
+  }
+  return Math.round(bottom || 66) + 8;
+}
+
 function render() {
   const panel = ensureContainer();
+  // En horizontal cada columna tiene su propio scroll.
+  const scrolls = ['.hyd-body', '.hyd-body > :nth-child(2)', '.hyd-body > :nth-child(4)'];
+  const saved = scrolls.map((q) => panel.querySelector(q)?.scrollTop || 0);
+  panel.style.setProperty('--hyd-top', `${toolbarBottom()}px`);
+  renderSavePill();
   if (!_draft) {
     panel.hidden = true;
     setConstraintPreviewDraft(null);
@@ -1236,38 +1291,10 @@ function render() {
 
   body.appendChild(limSec);
   panel.appendChild(body);
-
-  // Aviso de cambios sin guardar
-  const dirtyBar = document.createElement('div');
-  dirtyBar.className = 'hyd-dirty-bar';
-  dirtyBar.hidden = !_draft.isDirty;
-  const dirtyTxt = document.createElement('span');
-  dirtyTxt.textContent = 'Tienes cambios sin guardar';
-  const dirtySave = document.createElement('button');
-  dirtySave.type = 'button';
-  dirtySave.className = 'mini-btn hyd-green-btn';
-  dirtySave.textContent = 'Guardar';
-  dirtySave.addEventListener('click', () => closeHydraulicWizard({ save: true }));
-  dirtyBar.append(dirtyTxt, dirtySave);
-  panel.appendChild(dirtyBar);
-
-  // Pie: Cancelar / Guardar restricción
-  const foot = document.createElement('div');
-  foot.className = 'hyd-foot';
-  const cancelBtn = document.createElement('button');
-  cancelBtn.type = 'button';
-  cancelBtn.className = 'action-btn';
-  cancelBtn.textContent = 'Cancelar';
-  cancelBtn.addEventListener('click', () => closeHydraulicWizard({ save: false }));
-
-  const saveBtn = document.createElement('button');
-  saveBtn.type = 'button';
-  saveBtn.className = 'action-btn is-accent';
-  saveBtn.textContent = 'Guardar restricción';
-  saveBtn.addEventListener('click', () => closeHydraulicWizard({ save: true }));
-
-  foot.append(cancelBtn, saveBtn);
-  panel.appendChild(foot);
+  scrolls.forEach((q, i) => {
+    const node = panel.querySelector(q);
+    if (node) node.scrollTop = saved[i];
+  });
 
   if (!_distTimer) {
     _distTimer = setInterval(updateLiveDistReadouts, 180);
