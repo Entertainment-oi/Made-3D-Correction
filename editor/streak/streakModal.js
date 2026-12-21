@@ -6,6 +6,11 @@ import {
   ACCESSORY_CATEGORIES,
   CHRISTMAS_PASS_ITEMS,
   CHRISTMAS_PASS_BONUS_COINS,
+  CHRISTMAS_PASS_BANNERS,
+  CHRISTMAS_PASS_AVATARS,
+  PROFILE_BANNERS,
+  PROFILE_AVATAR_ITEMS,
+  getProfileBannerDef,
   isChristmasPassUnlocked,
   getChristmasPassCountdown,
   MOOD_META,
@@ -59,8 +64,9 @@ import {
 } from './notifications.js';
 import {
   VAULT_FOLDER_NAME,
-  PROFILE_AVATARS,
   PROFILE_COLORS,
+  MAX_PROFILES,
+  getProfileSlotPrice,
   initStreakVaultSync,
   loadProfilesRegistry,
   getActiveProfileMeta,
@@ -68,7 +74,12 @@ import {
   switchProfile,
   renameProfile,
   deleteProfile,
+  buyProfileSlot,
+  buyProfileBanner,
+  buyProfileAvatar,
+  grantChristmasPassProfileRewards,
   isNativeVaultAvailable,
+  isOutdatedNativeApk,
   isNativeVaultAccessGranted,
   requestNativeVaultAccess,
 } from './encryptedVault.js';
@@ -2145,20 +2156,24 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const previewIds = Object.values(passPreviewEquipped).filter(Boolean);
     const activePreviewDef = previewIds.length ? getAccessoryDef(previewIds[previewIds.length - 1]) : null;
 
+    const profileGiftsCount = CHRISTMAS_PASS_BANNERS.length + CHRISTMAS_PASS_AVATARS.length + 1;
     const passCats = [
       { id: 'all', label: 'Todo', labelEn: 'All' },
       { id: 'hat', label: 'Gorros', labelEn: 'Hats' },
       { id: 'glasses', label: 'Rostro', labelEn: 'Face' },
       { id: 'color', label: 'Trajes', labelEn: 'Suits' },
       { id: 'effect', label: 'Efectos', labelEn: 'Effects' },
+      { id: 'profile', label: 'Perfil', labelEn: 'Profile' },
     ];
 
     const catsHtml = passCats
       .map((c) => {
         const count =
           c.id === 'all'
-            ? CHRISTMAS_PASS_ITEMS.length
-            : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === c.id).length;
+            ? CHRISTMAS_PASS_ITEMS.length + profileGiftsCount
+            : c.id === 'profile'
+              ? profileGiftsCount
+              : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === c.id).length;
         return `
           <button type="button" class="m3d-cat-btn ${activePassCat === c.id ? 'is-active' : ''}" data-pass-cat="${escapeHtml(c.id)}">
             <span>${escapeHtml(en ? c.labelEn : c.label)}</span>
@@ -2171,7 +2186,15 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const visibleItems =
       activePassCat === 'all'
         ? CHRISTMAS_PASS_ITEMS
-        : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === activePassCat);
+        : activePassCat === 'profile'
+          ? []
+          : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === activePassCat);
+
+    const passChip = claimed
+      ? `<span class="m3d-pass-ready-chip is-claimed">✓ ${en ? 'Claimed' : 'Recibido'}</span>`
+      : !unlocked
+        ? `<span class="m3d-pass-lock-chip">🔒 24 dic</span>`
+        : `<span class="m3d-pass-ready-chip">🎁 ${en ? 'Included' : 'Incluido'}</span>`;
 
     const bonusCoinsCardHtml =
       activePassCat === 'all'
@@ -2182,16 +2205,48 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             <span class="m3d-rarity-tag" style="color:#fde68a; background:rgba(245,158,11,0.16); border-color:rgba(251,191,36,0.45); font-size:9px; padding:1px 6px;">
               ${en ? 'Bonus Gift' : 'Bono Navidad'}
             </span>
-            <div class="m3d-acc-card-action">
-              ${
-                claimed
-                  ? `<span class="m3d-pass-ready-chip is-claimed">✓ ${en ? 'Claimed' : 'Recibido'}</span>`
-                  : !unlocked
-                    ? `<span class="m3d-pass-lock-chip">🔒 24 dic</span>`
-                    : `<span class="m3d-pass-ready-chip">🎁 ${en ? 'Included' : 'Incluido'}</span>`
-              }
-            </div>
+            <div class="m3d-acc-card-action">${passChip}</div>
           </div>
+        `
+        : '';
+
+    const profileGiftsHtml =
+      activePassCat === 'all' || activePassCat === 'profile'
+        ? `
+          <div class="m3d-shop-card is-acc-card is-pass-card is-pass-coins-card ${claimed ? 'is-equipped' : ''}">
+            <div class="m3d-pass-profile-visual" aria-hidden="true">🪪</div>
+            <strong style="font-size:12.5px;">${en ? '+1 Profile Slot' : '+1 Espacio Perfil'}</strong>
+            <span class="m3d-rarity-tag" style="color:#a7f3d0; background:rgba(16,185,129,0.16); border-color:rgba(52,211,153,0.45); font-size:9px; padding:1px 6px;">
+              ${en ? 'Profile' : 'Perfil'}
+            </span>
+            <div class="m3d-acc-card-action">${passChip}</div>
+          </div>
+          ${CHRISTMAS_PASS_BANNERS.map((b) => {
+            const bRar = getRarityMeta(b.rarity);
+            return `
+              <div class="m3d-shop-card is-acc-card is-pass-card ${!unlocked && !claimed ? 'is-pass-locked' : ''} ${claimed ? 'is-equipped' : ''}">
+                <div class="m3d-pass-banner-swatch" style="background:${escapeHtml(b.css)};" aria-hidden="true"></div>
+                <strong style="font-size:12px;">${escapeHtml(en ? b.nameEn : b.name)}</strong>
+                <span class="m3d-rarity-tag" style="color:${bRar.color}; background:${bRar.bg}; border-color:${bRar.border}; font-size:9px; padding:1px 6px;">
+                  ${en ? 'Banner' : 'Banner'}
+                </span>
+                <div class="m3d-acc-card-action">${passChip}</div>
+              </div>
+            `;
+          }).join('')}
+          ${CHRISTMAS_PASS_AVATARS.map((a) => {
+            const aRar = getRarityMeta(a.rarity);
+            return `
+              <div class="m3d-shop-card is-acc-card is-pass-card ${!unlocked && !claimed ? 'is-pass-locked' : ''} ${claimed ? 'is-equipped' : ''}">
+                <div class="m3d-pass-avatar-visual" aria-hidden="true">${escapeHtml(a.emoji)}</div>
+                <strong style="font-size:12px;">${escapeHtml(en ? a.nameEn : a.name)}</strong>
+                <span class="m3d-rarity-tag" style="color:${aRar.color}; background:${aRar.bg}; border-color:${aRar.border}; font-size:9px; padding:1px 6px;">
+                  ${en ? 'Avatar' : 'Avatar'}
+                </span>
+                <div class="m3d-acc-card-action">${passChip}</div>
+              </div>
+            `;
+          }).join('')}
         `
         : '';
 
@@ -2289,7 +2344,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           ${bannerHtml}
           <div class="m3d-shop-cat-strip m3d-pass-cat-strip" role="tablist">${catsHtml}</div>
           <div class="m3d-shop-scroll-area">
-            <div class="m3d-shop-grid">${bonusCoinsCardHtml}${itemsHtml}</div>
+            <div class="m3d-shop-grid">${bonusCoinsCardHtml}${profileGiftsHtml}${itemsHtml}</div>
           </div>
         </div>
       </div>
@@ -2740,6 +2795,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         return;
       }
       saveStateOnly(res.state);
+      void grantChristmasPassProfileRewards();
       if (res.coinsAwarded > 0) {
         flyCoinsToCounter(btn, res.coinsAwarded, prevCoins, res.state.coins);
       }
@@ -2755,8 +2811,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       renderActiveTab();
       toast(
         en
-          ? `Merry Christmas! +${res.items.length} gifts & +${res.coinsAwarded} coins!`
-          : `¡Feliz Navidad! +${res.items.length} regalos y +${res.coinsAwarded} monedas.`
+          ? `Merry Christmas! +${res.items.length} gifts, profile rewards & +${res.coinsAwarded} coins!`
+          : `¡Feliz Navidad! +${res.items.length} regalos, premios de perfil y +${res.coinsAwarded} monedas.`
       );
     });
 
@@ -2890,11 +2946,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   const openProfilesOverlay = () => {
     document.getElementById('m3d-profiles-overlay')?.remove();
     const en = isEn();
+    let overlayTab = 'profiles'; // 'profiles' | 'shop'
     let mode = 'list'; // 'list' | 'create' | 'edit'
     let editingId = null;
     let confirmDeleteId = null;
     let draftName = '';
-    let draftAvatar = PROFILE_AVATARS[0];
+    let draftAvatar = '😊';
+    let draftBanner = 'banner_night';
     let draftColor = PROFILE_COLORS[0];
     let statusMsg = '';
     let busy = false;
@@ -2908,25 +2966,41 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
     const renderOverlay = () => {
       const reg = loadProfilesRegistry();
+      const account = reg.account;
       const nativeOk = isNativeVaultAvailable();
+      const outdatedApk = isOutdatedNativeApk();
       const nativeGranted = isNativeVaultAccessGranted();
+      const slotPrice = getProfileSlotPrice(account.unlockedSlots);
+      const canCreateMore = reg.profiles.length < account.unlockedSlots;
 
-      const vaultNoteHtml = nativeOk
-        ? nativeGranted
-          ? `<div class="m3d-vault-note is-ok">🔒 ${en ? `Encrypted backup active in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>` : `Respaldo cifrado activo en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>`}</div>`
-          : `<div class="m3d-vault-note is-warn">
-               <span>📁 ${en ? `Grant folder access to save in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>` : `Activa el permiso para guardar en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>`}</span>
-               <button type="button" class="m3d-action-btn is-primary" id="m3d-vault-grant-btn">${en ? 'Enable' : 'Activar'}</button>
-             </div>`
-        : `<div class="m3d-vault-note">🔒 ${en ? 'Encrypted backup active locally (AES-256).' : 'Respaldo cifrado activo (AES-256).'}</div>`;
+      const vaultNoteHtml = outdatedApk
+        ? `<div class="m3d-vault-note is-warn">
+             <span>⚠️ ${en ? `Update the Made3D APK to back up your profile in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>. Your current data is safe while you don't uninstall.` : `Actualiza la APK de Made3D para guardar respaldo en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>. Tu progreso actual sigue guardado mientras no desinstales.`}</span>
+           </div>`
+        : nativeOk
+          ? nativeGranted
+            ? `<div class="m3d-vault-note is-ok">✓ ${en ? `Backup active in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>` : `Respaldo activo en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>`}</div>`
+            : `<div class="m3d-vault-note is-warn">
+                 <span>📁 ${en ? `Enable permission to back up in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>` : `Activa el permiso para guardar en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>`}</span>
+                 <button type="button" class="m3d-action-btn is-primary" id="m3d-vault-grant-btn">${en ? 'Enable' : 'Activar'}</button>
+               </div>`
+          : `<div class="m3d-vault-note">✓ ${en ? 'Auto-backup active.' : 'Respaldo automático activo.'}</div>`;
 
+      const draftBannerDef = getProfileBannerDef(draftBanner);
       const formHtml =
-        mode === 'create' || mode === 'edit'
+        overlayTab === 'profiles' && (mode === 'create' || mode === 'edit')
           ? `
             <div class="m3d-profile-form">
               <div class="m3d-profile-form-head">
                 <strong>${mode === 'create' ? (en ? 'New profile' : 'Nuevo perfil') : (en ? 'Edit profile' : 'Editar perfil')}</strong>
                 <button type="button" class="m3d-action-btn" id="m3d-pf-cancel">${en ? 'Cancel' : 'Cancelar'}</button>
+              </div>
+              <div class="m3d-profile-live-preview" style="background:${escapeHtml(draftBannerDef.css)}; border-color:${escapeHtml(draftColor)};">
+                <div class="m3d-profile-item-avatar" style="background:${escapeHtml(draftColor)};">${escapeHtml(draftAvatar)}</div>
+                <div class="m3d-profile-item-info">
+                  <strong>${escapeHtml(draftName.trim() || (en ? 'Your name' : 'Tu nombre'))}</strong>
+                  <span class="m3d-profile-preview-sub">${escapeHtml(en ? draftBannerDef.nameEn : draftBannerDef.name)}</span>
+                </div>
               </div>
               <input
                 type="text"
@@ -2936,11 +3010,23 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
                 value="${escapeHtml(draftName)}"
                 placeholder="${en ? 'Profile name...' : 'Nombre del perfil...'}"
               />
-              <div class="m3d-profile-picker-row">
-                ${PROFILE_AVATARS.map(
-                  (av) => `<button type="button" class="m3d-pf-avatar-opt ${draftAvatar === av ? 'is-selected' : ''}" data-pf-avatar="${escapeHtml(av)}">${escapeHtml(av)}</button>`
-                ).join('')}
+              <div class="m3d-pf-section-label">${en ? 'Banner' : 'Banner'}</div>
+              <div class="m3d-pf-banner-grid">
+                ${PROFILE_BANNERS.map((b) => {
+                  const owned = account.ownedBanners.includes(b.id);
+                  const selected = draftBanner === b.id;
+                  return `<button type="button" class="m3d-pf-banner-opt ${selected ? 'is-selected' : ''} ${!owned ? 'is-locked' : ''}" data-pf-banner="${escapeHtml(b.id)}" data-pf-banner-owned="${owned ? '1' : '0'}" style="background:${escapeHtml(b.css)};" title="${escapeHtml(en ? b.nameEn : b.name)}">${owned ? '' : b.passOnly ? '🎄' : '🔒'}</button>`;
+                }).join('')}
               </div>
+              <div class="m3d-pf-section-label">${en ? 'Avatar' : 'Emoji / Avatar'}</div>
+              <div class="m3d-profile-picker-row">
+                ${PROFILE_AVATAR_ITEMS.map((av) => {
+                  const owned = account.ownedAvatars.includes(av.id);
+                  const selected = draftAvatar === av.emoji;
+                  return `<button type="button" class="m3d-pf-avatar-opt ${selected ? 'is-selected' : ''} ${!owned ? 'is-locked' : ''}" data-pf-avatar="${escapeHtml(av.emoji)}" data-pf-avatar-owned="${owned ? '1' : '0'}" title="${escapeHtml(en ? av.nameEn : av.name)}">${escapeHtml(av.emoji)}${owned ? '' : `<i class="m3d-pf-mini-lock">${av.passOnly ? '🎄' : '🔒'}</i>`}</button>`;
+                }).join('')}
+              </div>
+              <div class="m3d-pf-section-label">${en ? 'Color' : 'Color'}</div>
               <div class="m3d-profile-picker-row is-colors">
                 ${PROFILE_COLORS.map(
                   (col) => `<button type="button" class="m3d-pf-color-opt ${draftColor === col ? 'is-selected' : ''}" data-pf-color="${escapeHtml(col)}" style="background:${escapeHtml(col)};" aria-label="${escapeHtml(col)}"></button>`
@@ -2953,56 +3039,131 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           `
           : '';
 
-      const listHtml = reg.profiles
-        .map((p) => {
-          const isActive = p.id === reg.activeProfileId;
-          const isConfirmingDel = confirmDeleteId === p.id;
-          return `
-            <div class="m3d-profile-item ${isActive ? 'is-active' : ''}">
-              <div class="m3d-profile-item-avatar" style="background:${escapeHtml(p.color)};">${escapeHtml(p.avatar)}</div>
-              <div class="m3d-profile-item-info">
-                <div class="m3d-profile-item-top">
-                  <strong>${escapeHtml(p.name)}</strong>
-                  ${isActive ? `<span class="m3d-profile-active-tag">${en ? 'Active' : 'Activo'}</span>` : ''}
+      const listHtml =
+        overlayTab === 'profiles'
+          ? reg.profiles
+              .map((p) => {
+                const isActive = p.id === reg.activeProfileId;
+                const isConfirmingDel = confirmDeleteId === p.id;
+                const bDef = getProfileBannerDef(p.banner);
+                return `
+                  <div class="m3d-profile-item has-banner ${isActive ? 'is-active' : ''}" style="background:${escapeHtml(bDef.css)};">
+                    <div class="m3d-profile-item-avatar" style="background:${escapeHtml(p.color)};">${escapeHtml(p.avatar)}</div>
+                    <div class="m3d-profile-item-info">
+                      <div class="m3d-profile-item-top">
+                        <strong>${escapeHtml(p.name)}</strong>
+                        ${isActive ? `<span class="m3d-profile-active-tag">${en ? 'Active' : 'Activo'}</span>` : ''}
+                      </div>
+                      <span class="m3d-profile-item-meta">🔥 ${p.totalStreak} · ✦ ${p.coins} · 🐾 ${p.petsCount} · 👕 ${p.accCount}</span>
+                    </div>
+                    <div class="m3d-profile-item-actions">
+                      ${
+                        !isActive
+                          ? `<button type="button" class="m3d-action-btn is-primary" data-pf-use="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>${en ? 'Use' : 'Usar'}</button>`
+                          : ''
+                      }
+                      <button type="button" class="m3d-action-btn" data-pf-edit="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>✏️</button>
+                      ${
+                        reg.profiles.length > 1
+                          ? isConfirmingDel
+                            ? `<button type="button" class="m3d-action-btn is-danger" data-pf-del-confirm="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>${en ? 'Confirm' : 'Borrar'}</button>`
+                            : `<button type="button" class="m3d-action-btn" data-pf-del="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''} title="${en ? 'Delete profile' : 'Eliminar perfil'}">🗑</button>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')
+          : '';
+
+      const shopBanners = PROFILE_BANNERS.filter((b) => !b.passOnly && b.price > 0);
+      const shopAvatars = PROFILE_AVATAR_ITEMS.filter((a) => !a.passOnly && a.price > 0);
+      const shopHtml =
+        overlayTab === 'shop'
+          ? `
+            <div class="m3d-pf-shop-scroll">
+              <div class="m3d-pf-shop-card is-slot">
+                <div>
+                  <strong>🪪 ${en ? 'Extra Profile Slot' : 'Espacio de Perfil'}</strong>
+                  <span>${account.unlockedSlots} / ${MAX_PROFILES} ${en ? 'unlocked' : 'desbloqueados'}</span>
                 </div>
-                <span class="m3d-profile-item-meta">🔥 ${p.totalStreak} · ✦ ${p.coins} · 🐾 ${p.petsCount} · 👕 ${p.accCount}</span>
-              </div>
-              <div class="m3d-profile-item-actions">
                 ${
-                  !isActive
-                    ? `<button type="button" class="m3d-action-btn is-primary" data-pf-use="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>${en ? 'Use' : 'Usar'}</button>`
-                    : ''
-                }
-                <button type="button" class="m3d-action-btn" data-pf-edit="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>✏️</button>
-                ${
-                  reg.profiles.length > 1
-                    ? isConfirmingDel
-                      ? `<button type="button" class="m3d-action-btn is-danger" data-pf-del-confirm="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>${en ? 'Confirm' : 'Borrar'}</button>`
-                      : `<button type="button" class="m3d-action-btn" data-pf-del="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''} title="${en ? 'Delete profile' : 'Eliminar perfil'}">🗑</button>`
-                    : ''
+                  account.unlockedSlots >= MAX_PROFILES
+                    ? `<span class="m3d-pass-ready-chip is-claimed">✓ Max</span>`
+                    : `<button type="button" class="m3d-action-btn is-primary" id="m3d-pf-buy-slot" ${busy || state.coins < slotPrice ? 'disabled' : ''}>✦ ${slotPrice}</button>`
                 }
               </div>
+              <div class="m3d-pf-section-label">${en ? 'Banners' : 'Banners'}</div>
+              <div class="m3d-pf-shop-grid">
+                ${shopBanners
+                  .map((b) => {
+                    const owned = account.ownedBanners.includes(b.id);
+                    return `
+                      <div class="m3d-pf-shop-item">
+                        <div class="m3d-pass-banner-swatch" style="background:${escapeHtml(b.css)};"></div>
+                        <strong>${escapeHtml(en ? b.nameEn : b.name)}</strong>
+                        ${
+                          owned
+                            ? `<span class="m3d-pass-ready-chip is-claimed">✓</span>`
+                            : `<button type="button" class="m3d-action-btn is-primary" data-pf-buy-banner="${escapeHtml(b.id)}" ${busy || state.coins < b.price ? 'disabled' : ''}>✦ ${b.price}</button>`
+                        }
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>
+              <div class="m3d-pf-section-label">${en ? 'Emoji Avatars' : 'Emojis de Avatar'}</div>
+              <div class="m3d-pf-shop-grid is-avatars">
+                ${shopAvatars
+                  .map((a) => {
+                    const owned = account.ownedAvatars.includes(a.id);
+                    return `
+                      <div class="m3d-pf-shop-item">
+                        <div class="m3d-pass-avatar-visual">${escapeHtml(a.emoji)}</div>
+                        <strong>${escapeHtml(en ? a.nameEn : a.name)}</strong>
+                        ${
+                          owned
+                            ? `<span class="m3d-pass-ready-chip is-claimed">✓</span>`
+                            : `<button type="button" class="m3d-action-btn is-primary" data-pf-buy-avatar="${escapeHtml(a.id)}" ${busy || state.coins < a.price ? 'disabled' : ''}>✦ ${a.price}</button>`
+                        }
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>
+              <div class="m3d-pf-pass-hint">🎄 ${en ? 'More banners, emojis & +1 slot in the Dec 24 Pass!' : '¡Más banners, emojis y +1 espacio en el Pase del 24 dic!'}</div>
             </div>
-          `;
-        })
-        .join('');
+          `
+          : '';
 
       overlay.innerHTML = `
         <div class="m3d-profiles-card">
           <div class="m3d-profiles-head">
             <h3>${en ? 'Profiles' : 'Perfiles'}</h3>
-            <button type="button" class="m3d-streak-close" id="m3d-profiles-close" aria-label="${en ? 'Close' : 'Cerrar'}">&times;</button>
+            <div class="m3d-pf-head-right">
+              <span class="m3d-stat-chip is-coins">✦ ${state.coins}</span>
+              <button type="button" class="m3d-streak-close" id="m3d-profiles-close" aria-label="${en ? 'Close' : 'Cerrar'}">&times;</button>
+            </div>
+          </div>
+          <div class="m3d-pf-tabs" role="tablist">
+            <button type="button" class="m3d-cat-btn ${overlayTab === 'profiles' ? 'is-active' : ''}" data-pf-tab="profiles">${en ? 'My profiles' : 'Mis perfiles'} (${reg.profiles.length}/${account.unlockedSlots})</button>
+            <button type="button" class="m3d-cat-btn ${overlayTab === 'shop' ? 'is-active' : ''}" data-pf-tab="shop">🛒 ${en ? 'Shop' : 'Tienda'}</button>
           </div>
           ${vaultNoteHtml}
           ${statusMsg ? `<div class="m3d-profile-status">${escapeHtml(statusMsg)}</div>` : ''}
           ${formHtml}
-          <div class="m3d-profiles-list">${listHtml}</div>
+          ${overlayTab === 'profiles' ? `<div class="m3d-profiles-list">${listHtml}</div>` : shopHtml}
           ${
-            mode === 'list'
+            overlayTab === 'profiles' && mode === 'list'
               ? `<div class="m3d-profiles-foot">
-                   <button type="button" class="m3d-action-btn is-primary" id="m3d-pf-new-btn" ${reg.profiles.length >= 8 ? 'disabled' : ''}>
-                     + ${en ? 'New profile' : 'Nuevo perfil'}
-                   </button>
+                   ${
+                     canCreateMore
+                       ? `<button type="button" class="m3d-action-btn is-primary" id="m3d-pf-new-btn">+ ${en ? 'New profile' : 'Nuevo perfil'}</button>`
+                       : reg.profiles.length < MAX_PROFILES
+                         ? `<button type="button" class="m3d-action-btn is-primary" id="m3d-pf-unlock-slot-btn">🔓 ${en ? 'Buy slot' : 'Comprar espacio'} (✦ ${slotPrice})</button>`
+                         : ''
+                   }
                  </div>`
               : ''
           }
@@ -3010,11 +3171,26 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       `;
 
       overlay.querySelector('#m3d-profiles-close')?.addEventListener('click', () => overlay.remove());
+      overlay.querySelectorAll('[data-pf-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          overlayTab = btn.dataset.pfTab;
+          mode = 'list';
+          statusMsg = '';
+          renderOverlay();
+        });
+      });
+
       overlay.querySelector('#m3d-vault-grant-btn')?.addEventListener('click', () => {
         requestNativeVaultAccess();
         statusMsg = en
-          ? 'Allow "All files access" and return to Made3D.'
+          ? 'Enable "All files access" and return to Made3D.'
           : 'Activa "Acceso a todos los archivos" y vuelve a Made3D.';
+        renderOverlay();
+      });
+
+      overlay.querySelector('#m3d-pf-unlock-slot-btn')?.addEventListener('click', () => {
+        overlayTab = 'shop';
+        statusMsg = '';
         renderOverlay();
       });
 
@@ -3023,7 +3199,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         editingId = null;
         confirmDeleteId = null;
         draftName = en ? `Profile ${reg.profiles.length + 1}` : `Perfil ${reg.profiles.length + 1}`;
-        draftAvatar = PROFILE_AVATARS[reg.profiles.length % PROFILE_AVATARS.length];
+        const firstAv = PROFILE_AVATAR_ITEMS.find((a) => account.ownedAvatars.includes(a.id));
+        draftAvatar = firstAv ? firstAv.emoji : '😊';
+        draftBanner = account.ownedBanners[reg.profiles.length % account.ownedBanners.length] || 'banner_night';
         draftColor = PROFILE_COLORS[reg.profiles.length % PROFILE_COLORS.length];
         statusMsg = '';
         renderOverlay();
@@ -3040,10 +3218,31 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       const nameInput = overlay.querySelector('#m3d-pf-name-input');
       nameInput?.addEventListener('input', () => {
         draftName = nameInput.value;
+        const previewName = overlay.querySelector('.m3d-profile-live-preview strong');
+        if (previewName) previewName.textContent = draftName.trim() || (en ? 'Your name' : 'Tu nombre');
+      });
+
+      overlay.querySelectorAll('[data-pf-banner]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.dataset.pfBannerOwned !== '1') {
+            overlayTab = 'shop';
+            statusMsg = en ? 'Unlock banners in Shop or the Christmas Pass.' : 'Desbloquea banners en Tienda o en el Pase.';
+            renderOverlay();
+            return;
+          }
+          draftBanner = btn.dataset.pfBanner;
+          renderOverlay();
+        });
       });
 
       overlay.querySelectorAll('[data-pf-avatar]').forEach((btn) => {
         btn.addEventListener('click', () => {
+          if (btn.dataset.pfAvatarOwned !== '1') {
+            overlayTab = 'shop';
+            statusMsg = en ? 'Unlock emojis in Shop or the Christmas Pass.' : 'Desbloquea emojis en Tienda o en el Pase.';
+            renderOverlay();
+            return;
+          }
           draftAvatar = btn.dataset.pfAvatar;
           renderOverlay();
         });
@@ -3052,6 +3251,57 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       overlay.querySelectorAll('[data-pf-color]').forEach((btn) => {
         btn.addEventListener('click', () => {
           draftColor = btn.dataset.pfColor;
+          renderOverlay();
+        });
+      });
+
+      overlay.querySelector('#m3d-pf-buy-slot')?.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        renderOverlay();
+        const res = await buyProfileSlot();
+        busy = false;
+        if (res.ok) {
+          state = res.state;
+          displayedCoinsValue = state.coins;
+          statusMsg = en ? 'New profile slot unlocked!' : '¡Nuevo espacio de perfil desbloqueado!';
+          syncModalChrome();
+        } else if (res.reason === 'insufficient_coins') {
+          statusMsg = en ? 'Not enough coins.' : 'No tienes suficientes monedas.';
+        }
+        renderOverlay();
+      });
+
+      overlay.querySelectorAll('[data-pf-buy-banner]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (busy) return;
+          busy = true;
+          renderOverlay();
+          const res = await buyProfileBanner(btn.dataset.pfBuyBanner);
+          busy = false;
+          if (res.ok) {
+            state = res.state;
+            displayedCoinsValue = state.coins;
+            statusMsg = en ? `Unlocked "${res.banner.nameEn}"!` : `¡Banner "${res.banner.name}" desbloqueado!`;
+            syncModalChrome();
+          }
+          renderOverlay();
+        });
+      });
+
+      overlay.querySelectorAll('[data-pf-buy-avatar]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (busy) return;
+          busy = true;
+          renderOverlay();
+          const res = await buyProfileAvatar(btn.dataset.pfBuyAvatar);
+          busy = false;
+          if (res.ok) {
+            state = res.state;
+            displayedCoinsValue = state.coins;
+            statusMsg = en ? `Unlocked ${res.avatar.emoji}!` : `¡Emoji ${res.avatar.emoji} desbloqueado!`;
+            syncModalChrome();
+          }
           renderOverlay();
         });
       });
@@ -3068,7 +3318,12 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         statusMsg = '';
         renderOverlay();
         if (mode === 'create') {
-          const res = await createProfile({ name: cleanName, avatar: draftAvatar, color: draftColor });
+          const res = await createProfile({
+            name: cleanName,
+            avatar: draftAvatar,
+            banner: draftBanner,
+            color: draftColor,
+          });
           busy = false;
           if (res.ok) {
             state = res.state;
@@ -3080,11 +3335,18 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             syncTriggerButton();
             syncModalChrome();
             renderActiveTab();
+          } else if (res.reason === 'slot_locked') {
+            overlayTab = 'shop';
+            statusMsg = en ? 'Unlock an extra slot first.' : 'Desbloquea un espacio extra primero.';
           } else {
             statusMsg = en ? 'Maximum number of profiles reached.' : 'Límite máximo de perfiles alcanzado.';
           }
         } else if (mode === 'edit' && editingId) {
-          const res = await renameProfile(editingId, cleanName, { avatar: draftAvatar, color: draftColor });
+          const res = await renameProfile(editingId, cleanName, {
+            avatar: draftAvatar,
+            banner: draftBanner,
+            color: draftColor,
+          });
           busy = false;
           if (res.ok) {
             mode = 'list';
@@ -3127,6 +3389,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           confirmDeleteId = null;
           draftName = target.name;
           draftAvatar = target.avatar;
+          draftBanner = target.banner || 'banner_night';
           draftColor = target.color;
           statusMsg = '';
           renderOverlay();

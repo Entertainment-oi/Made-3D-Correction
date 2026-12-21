@@ -3506,7 +3506,7 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 }
 
 .m3d-pass-cat-strip {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .m3d-shop-card.is-pass-card.is-pass-locked {
@@ -3965,6 +3965,189 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   .m3d-profile-chip-btn {
     padding: 0 4px;
   }
+}
+
+/* ── Profile Banners, Live Preview & Shop ── */
+.m3d-pf-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.m3d-pf-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.m3d-profile-live-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.m3d-profile-preview-sub {
+  font-size: 10.5px;
+  color: rgba(241, 245, 249, 0.85);
+}
+
+.m3d-pf-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.m3d-pf-banner-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.m3d-pf-banner-opt {
+  height: 28px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.m3d-pf-banner-opt.is-selected {
+  border-color: #fde047;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55);
+}
+
+.m3d-pf-banner-opt.is-locked {
+  opacity: 0.65;
+}
+
+.m3d-pf-avatar-opt {
+  position: relative;
+}
+
+.m3d-pf-avatar-opt.is-locked {
+  opacity: 0.62;
+}
+
+.m3d-pf-mini-lock {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.m3d-profile-item.has-banner {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.m3d-profile-item.has-banner .m3d-profile-item-meta {
+  color: rgba(241, 245, 249, 0.86);
+}
+
+.m3d-pf-shop-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 2px;
+}
+
+.m3d-pf-shop-card.is-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.34), rgba(15, 23, 42, 0.6));
+}
+
+.m3d-pf-shop-card.is-slot strong {
+  display: block;
+  font-size: 12.5px;
+}
+
+.m3d-pf-shop-card.is-slot span {
+  font-size: 10.5px;
+  color: #a7f3d0;
+}
+
+.m3d-pf-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.m3d-pf-shop-grid.is-avatars {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.m3d-pf-shop-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  text-align: center;
+}
+
+.m3d-pf-shop-item strong {
+  font-size: 11px;
+}
+
+.m3d-pf-shop-item .m3d-action-btn {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 10.5px;
+}
+
+.m3d-pass-banner-swatch {
+  width: 100%;
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.m3d-pass-profile-visual,
+.m3d-pass-avatar-visual {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+}
+
+.m3d-pf-pass-hint {
+  font-size: 10.5px;
+  text-align: center;
+  color: #fde68a;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px dashed rgba(251, 191, 36, 0.38);
+  background: rgba(127, 29, 29, 0.22);
+}
+
+.m3d-profile-form {
+  max-height: 52vh;
+  overflow-y: auto;
 }
 
 

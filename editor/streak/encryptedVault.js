@@ -7,16 +7,30 @@ import {
   registerStreakBackupScheduler,
   registerStreakSignatureHook,
 } from './streakState.js';
+import {
+  PROFILE_BANNERS,
+  PROFILE_AVATAR_ITEMS,
+  CHRISTMAS_PASS_BANNERS,
+  CHRISTMAS_PASS_AVATARS,
+  getProfileBannerDef,
+  getProfileAvatarDef,
+} from './catalog.js';
 
 export const VAULT_FOLDER_NAME = 'Made3D No borrar';
 export const VAULT_FILE_NAME = 'profile.m3dvault';
 export const STREAK_VAULT_STORAGE_KEY = 'made3d_streak_vault_v1';
 export const STREAK_SIG_STORAGE_KEY = 'made3d_streak_sig_v1';
 export const PROFILES_META_STORAGE_KEY = 'made3d_profiles_meta_v1';
+export const MAX_PROFILES = 8;
 
-export const PROFILE_AVATARS = Object.freeze([
-  '😊', '🦊', '🐱', '🐼', '🐉', '⭐', '🎄', '🎨', '🚀', '🔥',
-]);
+const DEFAULT_FREE_BANNERS = Object.freeze(
+  PROFILE_BANNERS.filter((b) => !b.passOnly && (b.price || 0) === 0).map((b) => b.id)
+);
+const DEFAULT_FREE_AVATARS = Object.freeze(
+  PROFILE_AVATAR_ITEMS.filter((a) => !a.passOnly && (a.price || 0) === 0).map((a) => a.id)
+);
+
+export const PROFILE_AVATARS = Object.freeze(PROFILE_AVATAR_ITEMS.map((a) => a.emoji));
 export const PROFILE_COLORS = Object.freeze([
   '#5b78bd', '#f59e0b', '#10b981', '#ef4444', '#a855f7', '#06b6d4', '#ec4899', '#84cc16',
 ]);
@@ -26,16 +40,23 @@ const PBKDF2_ITERATIONS = 30000;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
 const SAVE_DEBOUNCE_MS = 350;
-const MAX_PROFILES = 8;
 
 // Built-in client passphrase assembled from segments so plain string grep won't spot it directly.
-// Note: client-side encryption stops casual viewing/editing and detects tampering;
-// for full anti-cheat guarantees against binary reverse engineering, combine with a server/cloud backend.
 const _K_PARTS = ['M3d', '::Vlt', '-2026', '#NoB', 'orrar', '!9xQ'];
 
 // In-memory cache of decrypted v2 profile states so switching profiles stays fast and safe.
 let _cachedProfilesMap = null; // Map<profileId, { meta, state }>
+let _cachedAccount = null; // { unlockedSlots, ownedBanners, ownedAvatars, passProfileBonusGranted }
 let _activeProfileId = 'default';
+
+export function getProfileSlotPrice(currentSlots = 1) {
+  const n = Math.max(1, Number(currentSlots) || 1);
+  if (n >= MAX_PROFILES) return 0;
+  if (n === 1) return 150;
+  if (n === 2) return 250;
+  if (n === 3) return 350;
+  return 450;
+}
 
 function getBaseSecret(overrideSecret) {
   const nativeSecret = getNativeVaultKey();
@@ -83,6 +104,15 @@ export function isNativeVaultAvailable(nativeBridge) {
       typeof bridge.vaultSave === 'function' &&
       typeof bridge.vaultLoad === 'function'
   );
+}
+
+/**
+ * Returns true when running inside the Android native APK (`window.Made3DNative` exists)
+ * on an older build that does not yet include `vaultSave` / `vaultLoad`.
+ */
+export function isOutdatedNativeApk(nativeBridge) {
+  const bridge = getNativeBridge(nativeBridge);
+  return Boolean(bridge && !isNativeVaultAvailable(bridge));
 }
 
 export function isNativeVaultAccessGranted(nativeBridge) {
@@ -161,12 +191,44 @@ function sanitizeProfileName(name, fallback = 'Perfil 1') {
 
 function sanitizeAvatar(avatar) {
   const s = String(avatar ?? '').trim();
-  return PROFILE_AVATARS.includes(s) ? s : PROFILE_AVATARS[0];
+  const def = PROFILE_AVATAR_ITEMS.find((a) => a.emoji === s || a.id === s);
+  return def ? def.emoji : PROFILE_AVATAR_ITEMS[0].emoji;
+}
+
+function sanitizeBanner(bannerId) {
+  const s = String(bannerId ?? '').trim();
+  return PROFILE_BANNERS.some((b) => b.id === s) ? s : PROFILE_BANNERS[0].id;
 }
 
 function sanitizeColor(color) {
   const s = String(color ?? '').trim();
   return PROFILE_COLORS.includes(s) ? s : PROFILE_COLORS[0];
+}
+
+function normalizeAccount(raw, minSlots = 1) {
+  const bannersSet = new Set(DEFAULT_FREE_BANNERS);
+  if (Array.isArray(raw?.ownedBanners)) {
+    for (const id of raw.ownedBanners) {
+      if (PROFILE_BANNERS.some((b) => b.id === id)) bannersSet.add(id);
+    }
+  }
+  const avatarsSet = new Set(DEFAULT_FREE_AVATARS);
+  if (Array.isArray(raw?.ownedAvatars)) {
+    for (const idOrEmoji of raw.ownedAvatars) {
+      const def = PROFILE_AVATAR_ITEMS.find((a) => a.id === idOrEmoji || a.emoji === idOrEmoji);
+      if (def) avatarsSet.add(def.id);
+    }
+  }
+  const unlockedSlots = Math.max(
+    1,
+    Math.min(MAX_PROFILES, Math.max(Number(raw?.unlockedSlots) || 1, Number(minSlots) || 1))
+  );
+  return {
+    unlockedSlots,
+    ownedBanners: Array.from(bannersSet),
+    ownedAvatars: Array.from(avatarsSet),
+    passProfileBonusGranted: Boolean(raw?.passProfileBonusGranted),
+  };
 }
 
 function buildProfileMeta(raw, state, now = Date.now(), index = 0) {
@@ -175,6 +237,7 @@ function buildProfileMeta(raw, state, now = Date.now(), index = 0) {
     id: String(raw?.id || (index === 0 ? 'default' : `p_${now.toString(36)}_${index}`)),
     name: sanitizeProfileName(raw?.name, `Perfil ${index + 1}`),
     avatar: sanitizeAvatar(raw?.avatar),
+    banner: sanitizeBanner(raw?.banner),
     color: sanitizeColor(raw?.color || PROFILE_COLORS[index % PROFILE_COLORS.length]),
     createdAt: Number(raw?.createdAt) || now,
     updatedAt: Number(normState.updatedAt) || Number(raw?.updatedAt) || now,
@@ -185,12 +248,12 @@ function buildProfileMeta(raw, state, now = Date.now(), index = 0) {
   };
 }
 
-function emitProfilesUpdated(metaList, activeId) {
+function emitProfilesUpdated(metaList, activeId, account) {
   try {
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(
         new CustomEvent('made3d:profiles-updated', {
-          detail: { activeProfileId: activeId, profiles: metaList },
+          detail: { activeProfileId: activeId, profiles: metaList, account },
         })
       );
     }
@@ -212,6 +275,7 @@ function readStoredProfilesMeta(storage = getDefaultStorage(), now = Date.now())
       id: String(p?.id || `p_${i}`),
       name: sanitizeProfileName(p?.name, `Perfil ${i + 1}`),
       avatar: sanitizeAvatar(p?.avatar),
+      banner: sanitizeBanner(p?.banner),
       color: sanitizeColor(p?.color || PROFILE_COLORS[i % PROFILE_COLORS.length]),
       createdAt: Number(p?.createdAt) || now,
       updatedAt: Number(p?.updatedAt) || now,
@@ -223,18 +287,20 @@ function readStoredProfilesMeta(storage = getDefaultStorage(), now = Date.now())
     const activeProfileId = profiles.some((p) => p.id === parsed.activeProfileId)
       ? parsed.activeProfileId
       : profiles[0].id;
-    return { activeProfileId, profiles };
+    const account = normalizeAccount(parsed.account, profiles.length);
+    return { activeProfileId, profiles, account };
   } catch (_) {
     return null;
   }
 }
 
-function writeStoredProfilesMeta(activeId, metaList, storage = getDefaultStorage()) {
+function writeStoredProfilesMeta(activeId, metaList, account, storage = getDefaultStorage()) {
   if (!storage || typeof storage.setItem !== 'function') return;
   try {
+    const normAcc = normalizeAccount(account, metaList.length);
     storage.setItem(
       PROFILES_META_STORAGE_KEY,
-      JSON.stringify({ activeProfileId: activeId, profiles: metaList })
+      JSON.stringify({ activeProfileId: activeId, profiles: metaList, account: normAcc })
     );
   } catch (_) {
     /* ignore */
@@ -249,20 +315,31 @@ export function loadProfilesRegistry({ storage = getDefaultStorage(), now = Date
     const profiles = stored.profiles.map((p) =>
       p.id === stored.activeProfileId ? buildProfileMeta(p, currentState, now) : p
     );
+    const account = normalizeAccount(stored.account || _cachedAccount, profiles.length);
     _activeProfileId = stored.activeProfileId;
-    writeStoredProfilesMeta(_activeProfileId, profiles, storage);
-    return { activeProfileId: _activeProfileId, profiles };
+    _cachedAccount = account;
+    writeStoredProfilesMeta(_activeProfileId, profiles, account, storage);
+    return { activeProfileId: _activeProfileId, profiles, account };
   }
 
   const starterMeta = buildProfileMeta(
-    { id: 'default', name: 'Perfil 1', avatar: '😊', color: PROFILE_COLORS[0], createdAt: now },
+    {
+      id: 'default',
+      name: 'Perfil 1',
+      avatar: '😊',
+      banner: 'banner_night',
+      color: PROFILE_COLORS[0],
+      createdAt: now,
+    },
     currentState,
     now,
     0
   );
+  const account = normalizeAccount(_cachedAccount, 1);
   _activeProfileId = starterMeta.id;
-  writeStoredProfilesMeta(_activeProfileId, [starterMeta], storage);
-  return { activeProfileId: _activeProfileId, profiles: [starterMeta] };
+  _cachedAccount = account;
+  writeStoredProfilesMeta(_activeProfileId, [starterMeta], account, storage);
+  return { activeProfileId: _activeProfileId, profiles: [starterMeta], account };
 }
 
 export function getActiveProfileMeta({ storage = getDefaultStorage(), now = Date.now() } = {}) {
@@ -290,12 +367,12 @@ function ensureCachedMap(storage = getDefaultStorage(), now = Date.now()) {
       });
     }
   }
-  // Remove stale IDs not in registry
   const validIds = new Set(reg.profiles.map((p) => p.id));
   for (const k of Array.from(_cachedProfilesMap.keys())) {
     if (!validIds.has(k)) _cachedProfilesMap.delete(k);
   }
   _activeProfileId = reg.activeProfileId;
+  _cachedAccount = reg.account;
   return _cachedProfilesMap;
 }
 
@@ -345,8 +422,7 @@ async function deriveAesKey(saltBytes, secret) {
 
 /**
  * Encrypts either a single streak state or a v2 multi-profile vault bundle into an
- * opaque AES-256-GCM authenticated envelope: `M3DV1.<saltB64>.<ivB64>.<cipherB64>`.
- * Modifying any single byte invalidates the GCM auth tag and fails decryption.
+ * opaque authenticated envelope. Modifying any single byte fails verification.
  */
 export async function encryptVaultPayload(stateOrBundle, { secret, now = Date.now() } = {}) {
   const subtle = getSubtleCrypto();
@@ -365,6 +441,7 @@ export async function encryptVaultPayload(stateOrBundle, { secret, now = Date.no
           v: 2,
           savedAt: Number(now) || Date.now(),
           activeProfileId: String(stateOrBundle.activeProfileId || stateOrBundle.profiles[0]?.id || 'default'),
+          account: normalizeAccount(stateOrBundle.account, stateOrBundle.profiles.length),
           profiles: stateOrBundle.profiles,
         }
       : {
@@ -382,9 +459,7 @@ export async function encryptVaultPayload(stateOrBundle, { secret, now = Date.no
 }
 
 /**
- * Decrypts and authenticates an `M3DV1.*` vault envelope (supports both v1 single-state
- * and v2 multi-profile bundles). Returns `{ v, activeProfileId, profiles, state, savedAt }`
- * on success, or `null` if invalid/corrupted/tampered.
+ * Decrypts and authenticates an `M3DV1.*` vault envelope (supports v1 and v2).
  */
 export async function decryptVaultPayload(envelope, { secret, now = Date.now() } = {}) {
   if (typeof envelope !== 'string') return null;
@@ -420,9 +495,11 @@ export async function decryptVaultPayload(envelope, { secret, now = Date.now() }
         ? parsed.activeProfileId
         : profiles[0].id;
       const activeProfile = profiles.find((p) => p.id === activeId) || profiles[0];
+      const account = normalizeAccount(parsed.account, profiles.length);
       return {
         v: 2,
         activeProfileId: activeId,
+        account,
         profiles,
         state: activeProfile.state,
         savedAt: Number(parsed.savedAt) || Number(activeProfile.state.updatedAt) || 0,
@@ -435,6 +512,7 @@ export async function decryptVaultPayload(envelope, { secret, now = Date.now() }
     return {
       v: 1,
       activeProfileId: meta.id,
+      account: normalizeAccount(null, 1),
       profiles: [{ ...meta, state: normState }],
       state: normState,
       savedAt: Number(parsed.savedAt) || Number(normState.updatedAt) || 0,
@@ -477,11 +555,6 @@ async function hydrateCacheFromVault(storage = getDefaultStorage(), nativeBridge
   return { bestVault: candidates[0] || null, localVaultRaw };
 }
 
-/**
- * Encrypts and persists ALL profiles (with the supplied state updating the active slot)
- * both to localStorage vault mirror and, inside the Android native APK, to
- * `Made3D No borrar/profile.m3dvault`.
- */
 export async function persistStreakVault(
   state,
   { storage = getDefaultStorage(), nativeBridge, secret, now = Date.now(), profilesBundle = null } = {}
@@ -504,12 +577,15 @@ export async function persistStreakVault(
         }
         return { ...(entry?.meta || p), state: normalizeStreakState(entry?.state || createDefaultStreakState(now), now) };
       });
+      const account = normalizeAccount(reg.account || _cachedAccount, profiles.length);
+      _cachedAccount = account;
       writeStoredProfilesMeta(
         activeId,
         profiles.map(({ state: _s, ...m }) => m),
+        account,
         storage
       );
-      bundle = { activeProfileId: activeId, profiles };
+      bundle = { activeProfileId: activeId, account, profiles };
     }
 
     const envelope = await encryptVaultPayload(bundle, { secret, now });
@@ -551,19 +627,12 @@ export function scheduleStreakVaultSave(state) {
   _debounceTimer?.unref?.();
 }
 
-/**
- * Restores all profiles and the active profile state from the encrypted vault
- * (`Made3D No borrar/profile.m3dvault` on Android APK or encrypted mirror in localStorage)
- * when localStorage is wiped, tampered with, or older than the vault backup.
- */
 export async function restoreStreakFromVault({
   storage = getDefaultStorage(),
   nativeBridge,
   secret,
   now = Date.now(),
 } = {}) {
-  // Capture localStorage synchronously BEFORE any await so boot-time default saves
-  // in floatingPet/streakModal never mask a wiped or tampered localStorage.
   let localRaw = null;
   let localSig = null;
   if (storage && typeof storage.getItem === 'function') {
@@ -593,28 +662,24 @@ export async function restoreStreakFromVault({
   const { bestVault, localVaultRaw } = await hydrateCacheFromVault(storage, bridge, secret, now);
 
   if (bestVault) {
-    // Hydrate in-memory multi-profile cache from the decrypted vault.
     _cachedProfilesMap = new Map();
     for (const p of bestVault.profiles) {
       const { state: pState, ...meta } = p;
       _cachedProfilesMap.set(meta.id, { meta, state: pState });
     }
     _activeProfileId = bestVault.activeProfileId;
+    _cachedAccount = normalizeAccount(bestVault.account, bestVault.profiles.length);
 
     const activeEntry =
       bestVault.profiles.find((p) => p.id === bestVault.activeProfileId) || bestVault.profiles[0];
     const vaultTs = Number(activeEntry.state.updatedAt || bestVault.savedAt || 0);
     const localTs = Number(localState?.updatedAt || 0);
-    const shouldRestore =
-      localMissing ||
-      !localState ||
-      localTampered ||
-      vaultTs > localTs;
+    const shouldRestore = localMissing || !localState || localTampered || vaultTs > localTs;
 
     const metaList = bestVault.profiles.map(({ state: _s, ...m }) => m);
 
     if (shouldRestore) {
-      writeStoredProfilesMeta(bestVault.activeProfileId, metaList, storage);
+      writeStoredProfilesMeta(bestVault.activeProfileId, metaList, _cachedAccount, storage);
       const restored = saveStreakState(activeEntry.state, {
         storage,
         now: vaultTs || now,
@@ -626,10 +691,14 @@ export async function restoreStreakFromVault({
           nativeBridge: null,
           secret,
           now: vaultTs || now,
-          profilesBundle: { activeProfileId: bestVault.activeProfileId, profiles: bestVault.profiles },
+          profilesBundle: {
+            activeProfileId: bestVault.activeProfileId,
+            account: _cachedAccount,
+            profiles: bestVault.profiles,
+          },
         });
       }
-      emitProfilesUpdated(metaList, bestVault.activeProfileId);
+      emitProfilesUpdated(metaList, bestVault.activeProfileId, _cachedAccount);
       return {
         restored: true,
         reason: localTampered ? 'tampered' : localMissing || !localState ? 'missing' : 'newer_vault',
@@ -637,10 +706,10 @@ export async function restoreStreakFromVault({
         state: restored,
         profiles: metaList,
         activeProfileId: bestVault.activeProfileId,
+        account: _cachedAccount,
       };
     }
 
-    // Keep local active profile state (it's newer & valid) and sync metadata + vault if needed.
     const nextMetaList = metaList.map((m) =>
       m.id === bestVault.activeProfileId ? buildProfileMeta(m, localState, now) : m
     );
@@ -648,12 +717,13 @@ export async function restoreStreakFromVault({
       meta: nextMetaList.find((m) => m.id === bestVault.activeProfileId),
       state: localState,
     });
-    writeStoredProfilesMeta(bestVault.activeProfileId, nextMetaList, storage);
-    emitProfilesUpdated(nextMetaList, bestVault.activeProfileId);
+    writeStoredProfilesMeta(bestVault.activeProfileId, nextMetaList, _cachedAccount, storage);
+    emitProfilesUpdated(nextMetaList, bestVault.activeProfileId, _cachedAccount);
 
     if (!localVaultRaw || bestVault.v === 1 || (isNativeVaultAvailable(bridge) && bestVault.source !== 'native')) {
       const bundle = {
         activeProfileId: bestVault.activeProfileId,
+        account: _cachedAccount,
         profiles: bestVault.profiles.map((p) =>
           p.id === bestVault.activeProfileId
             ? { ...buildProfileMeta(p, localState, now), state: localState }
@@ -675,10 +745,11 @@ export async function restoreStreakFromVault({
       state: localState,
       profiles: nextMetaList,
       activeProfileId: bestVault.activeProfileId,
+      account: _cachedAccount,
     };
   }
 
-  // First-time migration: no valid vault exists yet, so keep existing local data as Perfil 1!
+  // First-time migration: preserve existing user profile as Perfil 1!
   const current = localState || loadStreakState({ storage, now });
   if (localRaw && !localSig && storage && typeof storage.setItem === 'function') {
     try {
@@ -688,22 +759,28 @@ export async function restoreStreakFromVault({
     }
   }
   const starterMeta = buildProfileMeta(
-    { id: 'default', name: 'Perfil 1', avatar: '😊', color: PROFILE_COLORS[0], createdAt: now },
+    { id: 'default', name: 'Perfil 1', avatar: '😊', banner: 'banner_night', color: PROFILE_COLORS[0], createdAt: now },
     current,
     now,
     0
   );
+  const account = normalizeAccount(null, 1);
   _activeProfileId = starterMeta.id;
+  _cachedAccount = account;
   _cachedProfilesMap = new Map([[starterMeta.id, { meta: starterMeta, state: current }]]);
-  writeStoredProfilesMeta(starterMeta.id, [starterMeta], storage);
+  writeStoredProfilesMeta(starterMeta.id, [starterMeta], account, storage);
   await persistStreakVault(current, {
     storage,
     nativeBridge: bridge,
     secret,
     now,
-    profilesBundle: { activeProfileId: starterMeta.id, profiles: [{ ...starterMeta, state: current }] },
+    profilesBundle: {
+      activeProfileId: starterMeta.id,
+      account,
+      profiles: [{ ...starterMeta, state: current }],
+    },
   });
-  emitProfilesUpdated([starterMeta], starterMeta.id);
+  emitProfilesUpdated([starterMeta], starterMeta.id, account);
   return {
     restored: false,
     reason: 'migrated',
@@ -711,12 +788,10 @@ export async function restoreStreakFromVault({
     state: current,
     profiles: [starterMeta],
     activeProfileId: starterMeta.id,
+    account,
   };
 }
 
-/**
- * Ensures the in-memory profile cache has full states for all inactive profiles.
- */
 async function ensureHydratedProfiles(storage = getDefaultStorage(), nativeBridge, secret, now = Date.now()) {
   const reg = loadProfilesRegistry({ storage, now });
   if (!_cachedProfilesMap || _cachedProfilesMap.size < reg.profiles.length) {
@@ -728,18 +803,30 @@ async function ensureHydratedProfiles(storage = getDefaultStorage(), nativeBridg
         const { state: pState, ...meta } = p;
         _cachedProfilesMap.set(meta.id, { meta, state: pState });
       }
+      _cachedAccount = normalizeAccount(bestVault.account, Math.max(reg.profiles.length, bestVault.profiles.length));
     }
   }
   return ensureCachedMap(storage, now);
 }
 
-/**
- * Creates a brand-new profile with a fresh starter pet and switches to it immediately.
- */
-export async function createProfile({
-  name,
-  avatar,
-  color,
+function buildBundleFromMap(map, reg, activeId, account) {
+  const orderedIds = reg.profiles.map((p) => p.id).filter((id) => map.has(id));
+  for (const id of map.keys()) {
+    if (!orderedIds.includes(id)) orderedIds.push(id);
+  }
+  const bundleProfiles = orderedIds.map((pid) => {
+    const entry = map.get(pid);
+    return { ...entry.meta, state: entry.state };
+  });
+  return {
+    activeProfileId: activeId,
+    account: normalizeAccount(account, bundleProfiles.length),
+    profiles: bundleProfiles,
+    metaList: bundleProfiles.map(({ state: _s, ...m }) => m),
+  };
+}
+
+export async function buyProfileSlot({
   storage = getDefaultStorage(),
   nativeBridge,
   secret,
@@ -747,11 +834,154 @@ export async function createProfile({
 } = {}) {
   const map = await ensureHydratedProfiles(storage, nativeBridge, secret, now);
   const reg = loadProfilesRegistry({ storage, now });
-  if (reg.profiles.length >= MAX_PROFILES) {
-    return { ok: false, reason: 'max_profiles' };
+  const account = normalizeAccount(reg.account, reg.profiles.length);
+  if (account.unlockedSlots >= MAX_PROFILES) {
+    return { ok: false, reason: 'max_slots' };
+  }
+  const price = getProfileSlotPrice(account.unlockedSlots);
+  const curState = loadStreakState({ storage, now });
+  if (curState.coins < price) {
+    return { ok: false, reason: 'insufficient_coins', price };
   }
 
-  // Save current active profile into map first
+  const nextState = saveStreakState(
+    { ...curState, coins: curState.coins - price },
+    { storage, now, skipBackup: true }
+  );
+  const curMeta = buildProfileMeta(
+    reg.profiles.find((p) => p.id === reg.activeProfileId) || { id: reg.activeProfileId },
+    nextState,
+    now
+  );
+  map.set(curMeta.id, { meta: curMeta, state: nextState });
+
+  const nextAccount = normalizeAccount(
+    { ...account, unlockedSlots: account.unlockedSlots + 1 },
+    reg.profiles.length
+  );
+  _cachedAccount = nextAccount;
+  const bundle = buildBundleFromMap(map, reg, reg.activeProfileId, nextAccount);
+  writeStoredProfilesMeta(reg.activeProfileId, bundle.metaList, nextAccount, storage);
+  await persistStreakVault(nextState, {
+    storage,
+    nativeBridge,
+    secret,
+    now,
+    profilesBundle: { activeProfileId: reg.activeProfileId, account: nextAccount, profiles: bundle.profiles },
+  });
+  emitProfilesUpdated(bundle.metaList, reg.activeProfileId, nextAccount);
+  return { ok: true, price, state: nextState, account: nextAccount, profiles: bundle.metaList };
+}
+
+export async function buyProfileBanner(
+  bannerId,
+  { storage = getDefaultStorage(), nativeBridge, secret, now = Date.now() } = {}
+) {
+  const def = PROFILE_BANNERS.find((b) => b.id === bannerId);
+  if (!def) return { ok: false, reason: 'not_found' };
+  if (def.passOnly) return { ok: false, reason: 'pass_only' };
+
+  const map = await ensureHydratedProfiles(storage, nativeBridge, secret, now);
+  const reg = loadProfilesRegistry({ storage, now });
+  const account = normalizeAccount(reg.account, reg.profiles.length);
+  if (account.ownedBanners.includes(def.id)) {
+    return { ok: false, reason: 'owned' };
+  }
+  const curState = loadStreakState({ storage, now });
+  if (curState.coins < def.price) {
+    return { ok: false, reason: 'insufficient_coins', price: def.price };
+  }
+
+  const nextState = saveStreakState(
+    { ...curState, coins: curState.coins - def.price },
+    { storage, now, skipBackup: true }
+  );
+  const curMeta = buildProfileMeta(
+    reg.profiles.find((p) => p.id === reg.activeProfileId) || { id: reg.activeProfileId },
+    nextState,
+    now
+  );
+  map.set(curMeta.id, { meta: curMeta, state: nextState });
+
+  const nextAccount = normalizeAccount(
+    { ...account, ownedBanners: [...account.ownedBanners, def.id] },
+    reg.profiles.length
+  );
+  _cachedAccount = nextAccount;
+  const bundle = buildBundleFromMap(map, reg, reg.activeProfileId, nextAccount);
+  writeStoredProfilesMeta(reg.activeProfileId, bundle.metaList, nextAccount, storage);
+  await persistStreakVault(nextState, {
+    storage,
+    nativeBridge,
+    secret,
+    now,
+    profilesBundle: { activeProfileId: reg.activeProfileId, account: nextAccount, profiles: bundle.profiles },
+  });
+  emitProfilesUpdated(bundle.metaList, reg.activeProfileId, nextAccount);
+  return { ok: true, banner: def, state: nextState, account: nextAccount, profiles: bundle.metaList };
+}
+
+export async function buyProfileAvatar(
+  avatarId,
+  { storage = getDefaultStorage(), nativeBridge, secret, now = Date.now() } = {}
+) {
+  const def = PROFILE_AVATAR_ITEMS.find((a) => a.id === avatarId || a.emoji === avatarId);
+  if (!def) return { ok: false, reason: 'not_found' };
+  if (def.passOnly) return { ok: false, reason: 'pass_only' };
+
+  const map = await ensureHydratedProfiles(storage, nativeBridge, secret, now);
+  const reg = loadProfilesRegistry({ storage, now });
+  const account = normalizeAccount(reg.account, reg.profiles.length);
+  if (account.ownedAvatars.includes(def.id)) {
+    return { ok: false, reason: 'owned' };
+  }
+  const curState = loadStreakState({ storage, now });
+  if (curState.coins < def.price) {
+    return { ok: false, reason: 'insufficient_coins', price: def.price };
+  }
+
+  const nextState = saveStreakState(
+    { ...curState, coins: curState.coins - def.price },
+    { storage, now, skipBackup: true }
+  );
+  const curMeta = buildProfileMeta(
+    reg.profiles.find((p) => p.id === reg.activeProfileId) || { id: reg.activeProfileId },
+    nextState,
+    now
+  );
+  map.set(curMeta.id, { meta: curMeta, state: nextState });
+
+  const nextAccount = normalizeAccount(
+    { ...account, ownedAvatars: [...account.ownedAvatars, def.id] },
+    reg.profiles.length
+  );
+  _cachedAccount = nextAccount;
+  const bundle = buildBundleFromMap(map, reg, reg.activeProfileId, nextAccount);
+  writeStoredProfilesMeta(reg.activeProfileId, bundle.metaList, nextAccount, storage);
+  await persistStreakVault(nextState, {
+    storage,
+    nativeBridge,
+    secret,
+    now,
+    profilesBundle: { activeProfileId: reg.activeProfileId, account: nextAccount, profiles: bundle.profiles },
+  });
+  emitProfilesUpdated(bundle.metaList, reg.activeProfileId, nextAccount);
+  return { ok: true, avatar: def, state: nextState, account: nextAccount, profiles: bundle.metaList };
+}
+
+/**
+ * Grants the Christmas Pass profile gifts once: 2 banners, 4 emoji avatars, and +1 profile slot.
+ */
+export async function grantChristmasPassProfileRewards({
+  storage = getDefaultStorage(),
+  nativeBridge,
+  secret,
+  now = Date.now(),
+} = {}) {
+  const map = await ensureHydratedProfiles(storage, nativeBridge, secret, now);
+  const reg = loadProfilesRegistry({ storage, now });
+  const account = normalizeAccount(reg.account, reg.profiles.length);
+
   const curState = loadStreakState({ storage, now });
   const curMeta = buildProfileMeta(
     reg.profiles.find((p) => p.id === reg.activeProfileId) || { id: reg.activeProfileId },
@@ -760,13 +990,76 @@ export async function createProfile({
   );
   map.set(curMeta.id, { meta: curMeta, state: curState });
 
+  const bonusSlot = account.passProfileBonusGranted ? 0 : 1;
+  const nextAccount = normalizeAccount(
+    {
+      ...account,
+      unlockedSlots: Math.min(MAX_PROFILES, account.unlockedSlots + bonusSlot),
+      ownedBanners: [...account.ownedBanners, ...CHRISTMAS_PASS_BANNERS.map((b) => b.id)],
+      ownedAvatars: [...account.ownedAvatars, ...CHRISTMAS_PASS_AVATARS.map((a) => a.id)],
+      passProfileBonusGranted: true,
+    },
+    reg.profiles.length
+  );
+  _cachedAccount = nextAccount;
+  const bundle = buildBundleFromMap(map, reg, reg.activeProfileId, nextAccount);
+  writeStoredProfilesMeta(reg.activeProfileId, bundle.metaList, nextAccount, storage);
+  await persistStreakVault(curState, {
+    storage,
+    nativeBridge,
+    secret,
+    now,
+    profilesBundle: { activeProfileId: reg.activeProfileId, account: nextAccount, profiles: bundle.profiles },
+  });
+  emitProfilesUpdated(bundle.metaList, reg.activeProfileId, nextAccount);
+  return { ok: true, bonusSlot, account: nextAccount, profiles: bundle.metaList };
+}
+
+export async function createProfile({
+  name,
+  avatar,
+  banner,
+  color,
+  storage = getDefaultStorage(),
+  nativeBridge,
+  secret,
+  now = Date.now(),
+} = {}) {
+  const map = await ensureHydratedProfiles(storage, nativeBridge, secret, now);
+  const reg = loadProfilesRegistry({ storage, now });
+  const account = normalizeAccount(reg.account, reg.profiles.length);
+  if (reg.profiles.length >= MAX_PROFILES) {
+    return { ok: false, reason: 'max_profiles' };
+  }
+  if (reg.profiles.length >= account.unlockedSlots) {
+    return { ok: false, reason: 'slot_locked', price: getProfileSlotPrice(account.unlockedSlots) };
+  }
+
+  const curState = loadStreakState({ storage, now });
+  const curMeta = buildProfileMeta(
+    reg.profiles.find((p) => p.id === reg.activeProfileId) || { id: reg.activeProfileId },
+    curState,
+    now
+  );
+  map.set(curMeta.id, { meta: curMeta, state: curState });
+
+  const requestedAvatarDef = getProfileAvatarDef(avatar);
+  const safeAvatar = account.ownedAvatars.includes(requestedAvatarDef.id)
+    ? requestedAvatarDef.emoji
+    : PROFILE_AVATAR_ITEMS[0].emoji;
+  const requestedBannerDef = getProfileBannerDef(banner);
+  const safeBanner = account.ownedBanners.includes(requestedBannerDef.id)
+    ? requestedBannerDef.id
+    : PROFILE_BANNERS[0].id;
+
   const id = `p_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const freshState = createDefaultStreakState(now);
   const nextMeta = buildProfileMeta(
     {
       id,
       name: sanitizeProfileName(name, `Perfil ${reg.profiles.length + 1}`),
-      avatar: sanitizeAvatar(avatar || PROFILE_AVATARS[reg.profiles.length % PROFILE_AVATARS.length]),
+      avatar: safeAvatar,
+      banner: safeBanner,
       color: sanitizeColor(color || PROFILE_COLORS[reg.profiles.length % PROFILE_COLORS.length]),
       createdAt: now,
     },
@@ -776,30 +1069,21 @@ export async function createProfile({
   );
   map.set(id, { meta: nextMeta, state: freshState });
 
-  const orderedIds = [...reg.profiles.map((p) => p.id), id];
-  const bundleProfiles = orderedIds.map((pid) => {
-    const entry = map.get(pid);
-    return { ...entry.meta, state: entry.state };
-  });
-  const metaList = bundleProfiles.map(({ state: _s, ...m }) => m);
-
+  const bundle = buildBundleFromMap(map, reg, id, account);
   _activeProfileId = id;
-  writeStoredProfilesMeta(id, metaList, storage);
+  writeStoredProfilesMeta(id, bundle.metaList, account, storage);
   const saved = saveStreakState(freshState, { storage, now, skipBackup: true });
   await persistStreakVault(saved, {
     storage,
     nativeBridge,
     secret,
     now,
-    profilesBundle: { activeProfileId: id, profiles: bundleProfiles },
+    profilesBundle: { activeProfileId: id, account, profiles: bundle.profiles },
   });
-  emitProfilesUpdated(metaList, id);
-  return { ok: true, profile: nextMeta, state: saved, profiles: metaList, activeProfileId: id };
+  emitProfilesUpdated(bundle.metaList, id, account);
+  return { ok: true, profile: nextMeta, state: saved, profiles: bundle.metaList, activeProfileId: id, account };
 }
 
-/**
- * Switches to another saved profile, preserving the previous profile inside the encrypted vault.
- */
 export async function switchProfile(
   targetId,
   { storage = getDefaultStorage(), nativeBridge, secret, now = Date.now() } = {}
@@ -810,10 +1094,9 @@ export async function switchProfile(
     return { ok: false, reason: 'not_found' };
   }
   if (targetId === reg.activeProfileId) {
-    return { ok: true, state: loadStreakState({ storage, now }), profiles: reg.profiles, activeProfileId: targetId };
+    return { ok: true, state: loadStreakState({ storage, now }), profiles: reg.profiles, activeProfileId: targetId, account: reg.account };
   }
 
-  // Persist current active state into its slot before switching
   const curState = loadStreakState({ storage, now });
   const curMeta = buildProfileMeta(
     reg.profiles.find((p) => p.id === reg.activeProfileId) || { id: reg.activeProfileId },
@@ -829,36 +1112,29 @@ export async function switchProfile(
   const targetMeta = buildProfileMeta(targetEntry.meta, targetState, now);
   map.set(targetId, { meta: targetMeta, state: targetState });
 
-  const bundleProfiles = reg.profiles.map((p) => {
-    const entry = map.get(p.id);
-    return { ...entry.meta, state: entry.state };
-  });
-  const metaList = bundleProfiles.map(({ state: _s, ...m }) => m);
-
+  const bundle = buildBundleFromMap(map, reg, targetId, reg.account);
   _activeProfileId = targetId;
-  writeStoredProfilesMeta(targetId, metaList, storage);
+  writeStoredProfilesMeta(targetId, bundle.metaList, reg.account, storage);
   const loaded = saveStreakState(targetState, { storage, now: Number(targetState.updatedAt) || now, skipBackup: true });
   await persistStreakVault(loaded, {
     storage,
     nativeBridge,
     secret,
     now,
-    profilesBundle: { activeProfileId: targetId, profiles: bundleProfiles },
+    profilesBundle: { activeProfileId: targetId, account: reg.account, profiles: bundle.profiles },
   });
-  emitProfilesUpdated(metaList, targetId);
-  return { ok: true, profile: targetMeta, state: loaded, profiles: metaList, activeProfileId: targetId };
+  emitProfilesUpdated(bundle.metaList, targetId, reg.account);
+  return { ok: true, profile: targetMeta, state: loaded, profiles: bundle.metaList, activeProfileId: targetId, account: reg.account };
 }
 
-/**
- * Renames a profile and optionally updates its avatar/color.
- */
 export async function renameProfile(
   targetId,
   newName,
-  { avatar, color, storage = getDefaultStorage(), nativeBridge, secret, now = Date.now() } = {}
+  { avatar, banner, color, storage = getDefaultStorage(), nativeBridge, secret, now = Date.now() } = {}
 ) {
   const map = await ensureHydratedProfiles(storage, nativeBridge, secret, now);
   const reg = loadProfilesRegistry({ storage, now });
+  const account = normalizeAccount(reg.account, reg.profiles.length);
   const idx = reg.profiles.findIndex((p) => p.id === targetId);
   if (idx < 0) return { ok: false, reason: 'not_found' };
 
@@ -867,11 +1143,24 @@ export async function renameProfile(
     targetId === reg.activeProfileId
       ? loadStreakState({ storage, now })
       : normalizeStreakState(entry?.state || createDefaultStreakState(now), now);
+
+  let nextAvatar = reg.profiles[idx].avatar;
+  if (avatar) {
+    const def = getProfileAvatarDef(avatar);
+    if (account.ownedAvatars.includes(def.id)) nextAvatar = def.emoji;
+  }
+  let nextBanner = reg.profiles[idx].banner;
+  if (banner) {
+    const bDef = getProfileBannerDef(banner);
+    if (account.ownedBanners.includes(bDef.id)) nextBanner = bDef.id;
+  }
+
   const updatedMeta = buildProfileMeta(
     {
       ...reg.profiles[idx],
       name: sanitizeProfileName(newName, reg.profiles[idx].name),
-      avatar: avatar ? sanitizeAvatar(avatar) : reg.profiles[idx].avatar,
+      avatar: nextAvatar,
+      banner: nextBanner,
       color: color ? sanitizeColor(color) : reg.profiles[idx].color,
     },
     state,
@@ -880,27 +1169,19 @@ export async function renameProfile(
   );
   map.set(targetId, { meta: updatedMeta, state });
 
-  const bundleProfiles = reg.profiles.map((p) => {
-    const e = map.get(p.id);
-    return { ...e.meta, state: e.state };
-  });
-  const metaList = bundleProfiles.map(({ state: _s, ...m }) => m);
-
-  writeStoredProfilesMeta(reg.activeProfileId, metaList, storage);
+  const bundle = buildBundleFromMap(map, reg, reg.activeProfileId, account);
+  writeStoredProfilesMeta(reg.activeProfileId, bundle.metaList, account, storage);
   await persistStreakVault(loadStreakState({ storage, now }), {
     storage,
     nativeBridge,
     secret,
     now,
-    profilesBundle: { activeProfileId: reg.activeProfileId, profiles: bundleProfiles },
+    profilesBundle: { activeProfileId: reg.activeProfileId, account, profiles: bundle.profiles },
   });
-  emitProfilesUpdated(metaList, reg.activeProfileId);
-  return { ok: true, profile: updatedMeta, profiles: metaList, activeProfileId: reg.activeProfileId };
+  emitProfilesUpdated(bundle.metaList, reg.activeProfileId, account);
+  return { ok: true, profile: updatedMeta, profiles: bundle.metaList, activeProfileId: reg.activeProfileId, account };
 }
 
-/**
- * Deletes a saved profile (keeps at least 1 profile alive).
- */
 export async function deleteProfile(
   targetId,
   { storage = getDefaultStorage(), nativeBridge, secret, now = Date.now() } = {}
@@ -910,7 +1191,6 @@ export async function deleteProfile(
   if (reg.profiles.length <= 1) return { ok: false, reason: 'last_profile' };
   if (!reg.profiles.some((p) => p.id === targetId)) return { ok: false, reason: 'not_found' };
 
-  // Save current active profile before deleting if it's not the target
   if (targetId !== reg.activeProfileId) {
     const curState = loadStreakState({ storage, now });
     const curMeta = buildProfileMeta(
@@ -925,14 +1205,9 @@ export async function deleteProfile(
   const remaining = reg.profiles.filter((p) => p.id !== targetId);
   const nextActiveId = targetId === reg.activeProfileId ? remaining[0].id : reg.activeProfileId;
 
-  const bundleProfiles = remaining.map((p) => {
-    const e = map.get(p.id);
-    return { ...e.meta, state: e.state };
-  });
-  const metaList = bundleProfiles.map(({ state: _s, ...m }) => m);
-
+  const bundle = buildBundleFromMap(map, { profiles: remaining }, nextActiveId, reg.account);
   _activeProfileId = nextActiveId;
-  writeStoredProfilesMeta(nextActiveId, metaList, storage);
+  writeStoredProfilesMeta(nextActiveId, bundle.metaList, reg.account, storage);
   const nextActiveState =
     targetId === reg.activeProfileId
       ? saveStreakState(map.get(nextActiveId).state, {
@@ -947,19 +1222,15 @@ export async function deleteProfile(
     nativeBridge,
     secret,
     now,
-    profilesBundle: { activeProfileId: nextActiveId, profiles: bundleProfiles },
+    profilesBundle: { activeProfileId: nextActiveId, account: reg.account, profiles: bundle.profiles },
   });
-  emitProfilesUpdated(metaList, nextActiveId);
-  return { ok: true, state: nextActiveState, profiles: metaList, activeProfileId: nextActiveId };
+  emitProfilesUpdated(bundle.metaList, nextActiveId, reg.account);
+  return { ok: true, state: nextActiveState, profiles: bundle.metaList, activeProfileId: nextActiveId, account: reg.account };
 }
 
 let _vaultInitialized = false;
 let _vaultRestorePromise = null;
 
-/**
- * Installs synchronous tamper signature + debounced encrypted vault backup hooks,
- * and triggers one-time startup recovery from `Made3D No borrar/profile.m3dvault` (or local vault).
- */
 export function initStreakVaultSync() {
   if (!_vaultInitialized) {
     _vaultInitialized = true;

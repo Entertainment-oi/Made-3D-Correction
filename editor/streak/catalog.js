@@ -813,6 +813,125 @@ export const SHOP_ACCESSORIES = Object.freeze(
   ACCESSORIES.filter((a) => !a.passOnly)
 );
 
+// ── Profile Banners & Emoji Avatars (shared across Perfiles & Christmas Pass) ──
+export const PROFILE_BANNERS = Object.freeze([
+  {
+    id: 'banner_night',
+    name: 'Noche Estelar',
+    nameEn: 'Starry Night',
+    price: 0,
+    rarity: 'common',
+    css: 'linear-gradient(135deg, #1e293b 0%, #312e81 60%, #0f172a 100%)',
+  },
+  {
+    id: 'banner_sunset',
+    name: 'Atardecer',
+    nameEn: 'Sunset',
+    price: 0,
+    rarity: 'common',
+    css: 'linear-gradient(135deg, #431407 0%, #9a3412 45%, #581c87 100%)',
+  },
+  {
+    id: 'banner_mint',
+    name: 'Menta 3D',
+    nameEn: '3D Mint',
+    price: 0,
+    rarity: 'common',
+    css: 'linear-gradient(135deg, #064e3b 0%, #0f766e 55%, #0c4a6e 100%)',
+  },
+  {
+    id: 'banner_neon',
+    name: 'Neón Cyber',
+    nameEn: 'Cyber Neon',
+    price: 220,
+    rarity: 'rare',
+    css: 'linear-gradient(135deg, #090d16 0%, #0ea5e9 45%, #a855f7 100%)',
+  },
+  {
+    id: 'banner_sakura',
+    name: 'Sakura',
+    nameEn: 'Sakura',
+    price: 260,
+    rarity: 'rare',
+    css: 'linear-gradient(135deg, #4a044e 0%, #db2777 55%, #fda4af 100%)',
+  },
+  {
+    id: 'banner_galaxy',
+    name: 'Galaxia',
+    nameEn: 'Galaxy',
+    price: 320,
+    rarity: 'strange',
+    css: 'linear-gradient(135deg, #0f172a 0%, #4c1d95 45%, #be185d 85%, #1e1b4b 100%)',
+  },
+  {
+    id: 'banner_gold',
+    name: 'Oro Real',
+    nameEn: 'Royal Gold',
+    price: 380,
+    rarity: 'legendary',
+    css: 'linear-gradient(135deg, #451a03 0%, #b45309 48%, #f59e0b 82%, #78350f 100%)',
+  },
+  {
+    id: 'banner_xmas_aurora',
+    name: 'Aurora Navideña',
+    nameEn: 'Holiday Aurora',
+    price: 0,
+    rarity: 'legendary',
+    passOnly: true,
+    event: CHRISTMAS_PASS_EVENT_ID,
+    css: 'linear-gradient(135deg, #052e16 0%, #15803d 40%, #991b1b 82%, #450a0a 100%)',
+  },
+  {
+    id: 'banner_xmas_cozy',
+    name: 'Chimenea',
+    nameEn: 'Cozy Hearth',
+    price: 0,
+    rarity: 'rare',
+    passOnly: true,
+    event: CHRISTMAS_PASS_EVENT_ID,
+    css: 'linear-gradient(135deg, #450a0a 0%, #b91c1c 48%, #d97706 100%)',
+  },
+]);
+
+export const PROFILE_AVATAR_ITEMS = Object.freeze([
+  { id: 'av_smile', emoji: '😊', name: 'Alegre', nameEn: 'Happy', price: 0, rarity: 'common' },
+  { id: 'av_cool', emoji: '😎', name: 'Pro', nameEn: 'Cool', price: 0, rarity: 'common' },
+  { id: 'av_cat', emoji: '🐱', name: 'Michi', nameEn: 'Kitty', price: 0, rarity: 'common' },
+  { id: 'av_fox', emoji: '🦊', name: 'Zorro', nameEn: 'Fox', price: 0, rarity: 'common' },
+  { id: 'av_panda', emoji: '🐼', name: 'Panda', nameEn: 'Panda', price: 0, rarity: 'common' },
+  { id: 'av_star', emoji: '⭐', name: 'Estrella', nameEn: 'Star', price: 0, rarity: 'common' },
+  { id: 'av_art', emoji: '🎨', name: 'Artista', nameEn: 'Artist', price: 0, rarity: 'common' },
+  { id: 'av_rocket', emoji: '🚀', name: 'Cohete', nameEn: 'Rocket', price: 0, rarity: 'common' },
+  { id: 'av_alien', emoji: '👾', name: 'Pixel', nameEn: 'Pixel', price: 160, rarity: 'uncommon' },
+  { id: 'av_dragon', emoji: '🐉', name: 'Dragón', nameEn: 'Dragon', price: 180, rarity: 'rare' },
+  { id: 'av_fire', emoji: '🔥', name: 'Fuego', nameEn: 'Fire', price: 190, rarity: 'rare' },
+  { id: 'av_unicorn', emoji: '🦄', name: 'Unicornio', nameEn: 'Unicorn', price: 200, rarity: 'rare' },
+  { id: 'av_diamond', emoji: '💎', name: 'Diamante', nameEn: 'Diamond', price: 300, rarity: 'strange' },
+  { id: 'av_crown', emoji: '👑', name: 'Corona', nameEn: 'Crown', price: 350, rarity: 'legendary' },
+  { id: 'av_santa', emoji: '🎅', name: 'Santa', nameEn: 'Santa', price: 0, rarity: 'legendary', passOnly: true, event: CHRISTMAS_PASS_EVENT_ID },
+  { id: 'av_snowman', emoji: '⛄', name: 'Muñeco Nieve', nameEn: 'Snowman', price: 0, rarity: 'rare', passOnly: true, event: CHRISTMAS_PASS_EVENT_ID },
+  { id: 'av_tree', emoji: '🎄', name: 'Pino', nameEn: 'Tree', price: 0, rarity: 'rare', passOnly: true, event: CHRISTMAS_PASS_EVENT_ID },
+  { id: 'av_gift', emoji: '🎁', name: 'Regalo', nameEn: 'Gift', price: 0, rarity: 'uncommon', passOnly: true, event: CHRISTMAS_PASS_EVENT_ID },
+]);
+
+export const CHRISTMAS_PASS_BANNERS = Object.freeze(
+  PROFILE_BANNERS.filter((b) => b.event === CHRISTMAS_PASS_EVENT_ID)
+);
+export const CHRISTMAS_PASS_AVATARS = Object.freeze(
+  PROFILE_AVATAR_ITEMS.filter((a) => a.event === CHRISTMAS_PASS_EVENT_ID)
+);
+
+export function getProfileBannerDef(id) {
+  return PROFILE_BANNERS.find((b) => b.id === id) || PROFILE_BANNERS[0];
+}
+
+export function getProfileAvatarDef(idOrEmoji) {
+  return (
+    PROFILE_AVATAR_ITEMS.find((a) => a.id === idOrEmoji || a.emoji === idOrEmoji) ||
+    PROFILE_AVATAR_ITEMS[0]
+  );
+}
+
 /**
  * Unlocks automatically for everyone once local date reaches Dec 24, 2026 or later.
  */

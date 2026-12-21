@@ -54,6 +54,11 @@ import {
   switchProfile,
   renameProfile,
   deleteProfile,
+  buyProfileSlot,
+  buyProfileBanner,
+  buyProfileAvatar,
+  grantChristmasPassProfileRewards,
+  isOutdatedNativeApk,
 } from '../editor/streak/encryptedVault.js';
 
 function createMemoryStorage() {
@@ -594,10 +599,55 @@ test('encryptedVault encrypts with AES-256-GCM, rejects tampering, and restores 
   assert.equal(recoveredTampered.reason, 'tampered');
   assert.equal(recoveredTampered.state.coins, 777);
 
+  // Outdated APK detection: Made3DNative exists without vaultSave/vaultLoad
+  assert.equal(isOutdatedNativeApk({ checkForUpdates: () => {} }), true);
+  assert.equal(isOutdatedNativeApk(nativeBridge), false);
+  assert.equal(isOutdatedNativeApk(null), false);
+
+  // Creating 2nd profile is locked until slot is purchased or granted by Christmas Pass
+  const lockedP2 = await createProfile({
+    name: 'Nuevo',
+    avatar: '🦊',
+    color: '#f59e0b',
+    storage: editedStorage,
+    nativeBridge,
+    now: now + 100500,
+  });
+  assert.equal(lockedP2.ok, false);
+  assert.equal(lockedP2.reason, 'slot_locked');
+
+  // Buy slot + banner + avatar with coins
+  const slotRes = await buyProfileSlot({ storage: editedStorage, nativeBridge, now: now + 100600 });
+  assert.equal(slotRes.ok, true);
+  assert.equal(slotRes.account.unlockedSlots, 2);
+
+  const banRes = await buyProfileBanner('banner_neon', { storage: editedStorage, nativeBridge, now: now + 100700 });
+  assert.equal(banRes.ok, true);
+  assert.ok(banRes.account.ownedBanners.includes('banner_neon'));
+
+  const avRes = await buyProfileAvatar('av_dragon', { storage: editedStorage, nativeBridge, now: now + 100800 });
+  assert.equal(avRes.ok, true);
+  assert.ok(avRes.account.ownedAvatars.includes('av_dragon'));
+
+  const expectedCoins = 777 - 150 - 220 - 180;
+  assert.equal(avRes.state.coins, expectedCoins);
+
+  // Christmas Pass grants +1 extra slot, festive banners & festive emoji avatars (idempotently)
+  const passRes = await grantChristmasPassProfileRewards({ storage: editedStorage, nativeBridge, now: now + 100900 });
+  assert.equal(passRes.ok, true);
+  assert.equal(passRes.bonusSlot, 1);
+  assert.equal(passRes.account.unlockedSlots, 3);
+  assert.ok(passRes.account.ownedBanners.includes('banner_xmas_aurora'));
+  assert.ok(passRes.account.ownedAvatars.includes('av_santa'));
+
+  const passResAgain = await grantChristmasPassProfileRewards({ storage: editedStorage, nativeBridge, now: now + 100950 });
+  assert.equal(passResAgain.bonusSlot, 0, 'Pass bonus slot must only grant once');
+
   // Multi-profile create, switch, rename, delete inside encrypted vault
   const p2 = await createProfile({
     name: 'Nuevo',
-    avatar: '🦊',
+    avatar: '🎅',
+    banner: 'banner_xmas_aurora',
     color: '#f59e0b',
     storage: editedStorage,
     nativeBridge,
@@ -605,6 +655,8 @@ test('encryptedVault encrypts with AES-256-GCM, rejects tampering, and restores 
   });
   assert.equal(p2.ok, true);
   assert.equal(p2.profiles.length, 2);
+  assert.equal(p2.profile.banner, 'banner_xmas_aurora');
+  assert.equal(p2.profile.avatar, '🎅');
   assert.equal(p2.state.ownedAccessories.length, 0, 'New profile starts fresh');
 
   const backToP1 = await switchProfile(p2.profiles[0].id, {
@@ -613,7 +665,7 @@ test('encryptedVault encrypts with AES-256-GCM, rejects tampering, and restores 
     now: now + 102000,
   });
   assert.equal(backToP1.ok, true);
-  assert.equal(backToP1.state.coins, 777);
+  assert.equal(backToP1.state.coins, expectedCoins);
   assert.equal(backToP1.state.christmasPassClaimed, true);
 
   const renamed = await renameProfile(p2.profile.id, 'Ismael', {
