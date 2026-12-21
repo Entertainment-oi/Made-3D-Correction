@@ -185,7 +185,7 @@ function sanitizeProfileName(name, fallback = 'Perfil 1') {
   const cleaned = String(name ?? '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 24);
+    .slice(0, 25);
   return cleaned || fallback;
 }
 

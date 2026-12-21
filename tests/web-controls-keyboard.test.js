@@ -366,12 +366,13 @@ function createTypingPreviewDomHarness({ innerW = 844, innerH = 390, vvH = 190, 
   return { doc, win, makeEl };
 }
 
-test('typingPreview elimina la barra flotante, usa proxy contenteditable="plaintext-only" en Android horizontal y desplaza el campo encima del teclado', async () => {
+test('typingPreview usa compositor acoplado encima del teclado sin mover la web y cierra al tocar afuera', async () => {
   const {
     initTypingPreview,
     isTypingPreviewProtectingBlur,
     shouldUseInlineContentEditable,
     computeKeyboardLiftPx,
+    computeComposerTopPx,
   } = await import('../editor/ui/typingPreview.js');
   const { doc, win, makeEl } = createTypingPreviewDomHarness({
     innerW: 844,
@@ -380,51 +381,19 @@ test('typingPreview elimina la barra flotante, usa proxy contenteditable="plaint
     vvTop: 0,
   });
 
-  // Scroll helper mock support
-  win.getComputedStyle = (el) => ({
-    overflowY: el._overflowY || 'visible',
-    overflow: el._overflowY || 'visible',
-    width: '280px',
-    height: '36px',
-  });
-
   const cleanup = initTypingPreview(doc, win);
   try {
     assert.equal(doc.getElementById('m3d-typing-preview'), null);
     assert.ok(doc.getElementById('m3d-kb-lift-styles'));
 
-    // 1. Direct math: non-Android, Android contenteditable proxy (14px), and Android native fallback (56px)
+    // 1. Helpers math stays intact
     assert.equal(
       computeKeyboardLiftPx({ rectTop: 260, rectBottom: 300, currentLiftY: 0, visibleTop: 0, visibleBottom: 190 }),
       137
     );
     assert.equal(
-      computeKeyboardLiftPx({
-        rectTop: 260,
-        rectBottom: 300,
-        currentLiftY: 0,
-        visibleTop: 0,
-        visibleBottom: 190,
-        isAndroid: true,
-        isContentEditableProxy: true,
-      }),
-      124 // 300 - (190 - 14)
-    );
-    // Fallback clearance for native Android inputs (e.g. password/email/tel)
-    assert.equal(
-      computeKeyboardLiftPx({
-        rectTop: 70,
-        rectBottom: 106,
-        currentLiftY: 0,
-        visibleTop: 0,
-        visibleBottom: 148,
-        isAndroid: true,
-      }),
-      14
-    );
-    assert.equal(
-      computeKeyboardLiftPx({ rectTop: 40, rectBottom: 80, currentLiftY: 0, visibleTop: 0, visibleBottom: 190 }),
-      0
+      computeComposerTopPx({ visibleTop: 0, visibleBottom: 190, composerHeight: 64, gapPx: 6 }),
+      120
     );
 
     // 1b. Security/native-input exclusions stay native
@@ -438,107 +407,77 @@ test('typingPreview elimina la barra flotante, usa proxy contenteditable="plaint
     telInput.type = 'tel';
     assert.equal(shouldUseInlineContentEditable(telInput, doc, win), false);
 
-    // 2. Scrollable textarea mounts in-place contenteditable="plaintext-only" sibling and scrolls with 14px clearance
-    const scrollWrap = makeEl('div');
-    scrollWrap._overflowY = 'auto';
-    scrollWrap.scrollHeight = 600;
-    scrollWrap.clientHeight = 300;
-    scrollWrap.scrollTop = 0;
-    scrollWrap.getBoundingClientRect = () => ({ top: 0, bottom: 300, left: 0, right: 400, width: 400, height: 300 });
+    // 2. Focusing textarea opens docked composer right above keyboard WITHOUT moving body
+    const area = makeEl('textarea');
+    area.id = 'text-content';
+    area.value = 'Hola mundo';
+    doc.body.appendChild(area);
 
-    const areaInScroll = makeEl('textarea');
-    areaInScroll.id = 'text-content';
-    areaInScroll.value = 'Hola mundo';
-    areaInScroll.getBoundingClientRect = () => ({
-      top: 240 - scrollWrap.scrollTop,
-      bottom: 290 - scrollWrap.scrollTop,
-      left: 16,
-      right: 300,
-      width: 284,
-      height: 50,
-    });
-    scrollWrap.appendChild(areaInScroll);
-    doc.body.appendChild(scrollWrap);
-
-    areaInScroll.focus();
-    const areaProxy = scrollWrap.children[scrollWrap.children.indexOf(areaInScroll) + 1];
-    assert.ok(areaProxy);
-    assert.equal(areaProxy.getAttribute('data-m3d-inline-ce'), 'true');
-    assert.equal(areaProxy.getAttribute('contenteditable'), 'plaintext-only');
-    assert.equal(areaProxy.getAttribute('data-multiline'), 'true');
-    assert.equal(doc.activeElement, areaProxy);
-    assert.equal(areaInScroll.style.display, 'none');
-    assert.equal(isTypingPreviewProtectingBlur(areaInScroll), true);
-    assert.equal(scrollWrap.scrollTop, 114); // 290 - (190 - 14)
+    area.focus();
+    const composer = doc.getElementById('m3d-kb-composer');
+    const backdrop = doc.getElementById('m3d-kb-backdrop');
+    assert.ok(composer);
+    assert.ok(backdrop);
+    assert.equal(composer.hidden, false);
+    assert.equal(backdrop.hidden, false);
     assert.equal(doc.body.style.transform || '', '');
+    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '');
+    assert.equal(isTypingPreviewProtectingBlur(area), true);
 
-    // 3. Non-scrollable fixed input (#gizmo-val-x) switches to proxy, lifts body with 14px clearance, and syncs Enter/maxLength
+    const row = composer.children[1];
+    const areaEditor = row.children[0];
+    assert.equal(areaEditor.getAttribute('data-m3d-inline-ce'), 'true');
+    assert.equal(areaEditor.getAttribute('contenteditable'), 'plaintext-only');
+    assert.equal(areaEditor.getAttribute('data-multiline'), 'true');
+    assert.equal(doc.activeElement, areaEditor);
+    // 190 - 84 (default multiline height) - 6 = 100px
+    assert.equal(composer.style.top, '100px');
+
+    // 3. Focusing numeric input syncs live, handles Enter, and never touches body.style.transform
     const numInput = makeEl('input');
     numInput.id = 'gizmo-val-x';
     numInput.type = 'number';
     numInput.value = '1.25';
-    let currentLift = 0;
-    Object.defineProperty(doc.body.style, 'transform', {
-      configurable: true,
-      get() {
-        return currentLift > 0 ? `translate3d(0, -${currentLift}px, 0)` : '';
-      },
-      set(val) {
-        const m = String(val || '').match(/-(\d+)px/);
-        currentLift = m ? Number(m[1]) : 0;
-      },
-    });
-    numInput.getBoundingClientRect = () => ({
-      top: 280 - currentLift,
-      bottom: 316 - currentLift,
-      left: 500,
-      right: 600,
-      width: 100,
-      height: 36,
-    });
     doc.body.appendChild(numInput);
 
-    let areaChanges = 0;
     let areaBlurs = 0;
-    areaInScroll.addEventListener('change', () => { areaChanges++; });
-    areaInScroll.addEventListener('blur', () => { areaBlurs++; });
+    let areaChanges = 0;
+    area.addEventListener('blur', () => { areaBlurs++; });
+    area.addEventListener('change', () => { areaChanges++; });
 
     numInput.focus();
-    // Moving directly to numInput unmounts areaProxy cleanly
-    assert.equal(isTypingPreviewProtectingBlur(areaInScroll), false);
-    assert.equal(areaInScroll.style.display, '');
-    assert.equal(areaChanges, 0); // unchanged value should not fire spurious change
+    assert.equal(isTypingPreviewProtectingBlur(area), false);
+    assert.equal(areaChanges, 0);
     assert.equal(areaBlurs, 1);
 
-    const numProxy = doc.body.children[doc.body.children.indexOf(numInput) + 1];
-    assert.ok(numProxy);
-    assert.equal(numProxy.getAttribute('contenteditable'), 'plaintext-only');
-    assert.equal(numProxy.getAttribute('inputmode'), 'decimal');
-    assert.equal(doc.activeElement, numProxy);
+    const numEditor = row.children[0];
+    assert.equal(numEditor.getAttribute('inputmode'), 'decimal');
+    assert.equal(doc.activeElement, numEditor);
     assert.equal(isTypingPreviewProtectingBlur(numInput), true);
-    // 316 - (190 - 14) = 140px lift
-    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '140px');
-    assert.equal(doc.body.style.transform, 'translate3d(0, -140px, 0)');
+    assert.equal(doc.body.style.transform || '', '');
+    // 190 - 64 - 6 = 120px
+    assert.equal(composer.style.top, '120px');
 
-    // Typing syncs back to real input; Enter commits once and restores real input
     let inputEvents = 0;
     let changeEvents = 0;
     let enterKeyEvents = 0;
     numInput.addEventListener('input', () => { inputEvents++; });
     numInput.addEventListener('change', () => { changeEvents++; });
     numInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') enterKeyEvents++; });
-    numProxy.textContent = '3.50';
-    numProxy.dispatchEvent({ type: 'input' });
+
+    numEditor.textContent = '3.50';
+    numEditor.dispatchEvent({ type: 'input' });
     assert.equal(numInput.value, '3.50');
     assert.equal(inputEvents, 1);
-    numProxy.dispatchEvent({ type: 'keydown', key: 'Enter' });
+
+    numEditor.dispatchEvent({ type: 'keydown', key: 'Enter' });
     assert.equal(enterKeyEvents, 1);
     assert.equal(changeEvents, 1);
-    assert.equal(numInput.style.display, '');
+    assert.equal(composer.hidden, true);
+    assert.equal(backdrop.hidden, true);
     assert.equal(isTypingPreviewProtectingBlur(numInput), false);
-    assert.equal(numProxy.parentElement, null);
 
-    // 4. data-no-enter-submit="true" and maxLength + Escape cancellation do not submit or double-fire change
+    // 4. Tapping outside (backdrop) commits edits and closes composer cleanly
     const form = makeEl('form');
     let submitCount = 0;
     form.requestSubmit = () => { submitCount++; };
@@ -548,44 +487,44 @@ test('typingPreview elimina la barra flotante, usa proxy contenteditable="plaint
     folderInput.value = 'ABC';
     folderInput.form = form;
     folderInput.setAttribute('data-no-enter-submit', 'true');
-    folderInput.getBoundingClientRect = () => ({ top: 280 - currentLift, bottom: 316 - currentLift, left: 20, right: 300, width: 280, height: 36 });
     form.appendChild(folderInput);
     doc.body.appendChild(form);
 
     let folderChanges = 0;
     folderInput.addEventListener('change', () => { folderChanges++; });
     folderInput.focus();
-    const folderProxy = form.children[form.children.indexOf(folderInput) + 1];
-    folderProxy.textContent = 'ABCDEFGH';
-    folderProxy.dispatchEvent({ type: 'input' });
+    const folderEditor = row.children[0];
+    folderEditor.textContent = 'ABCDEFGH';
+    folderEditor.dispatchEvent({ type: 'input' });
     assert.equal(folderInput.value, 'ABCDEF');
-    folderProxy.dispatchEvent({ type: 'keydown', key: 'Enter' });
+
+    backdrop.dispatchEvent({ type: 'pointerdown' });
     assert.equal(submitCount, 0);
     assert.equal(folderChanges, 1);
-    assert.equal(folderInput.style.display, '');
-
-    // Escape restores without firing change
-    folderInput.focus();
-    const escProxy = form.children[form.children.indexOf(folderInput) + 1];
-    let escChanges = 0;
-    let escKeys = 0;
-    const onEscChange = () => { escChanges++; };
-    const onEscKey = (e) => { if (e.key === 'Escape') escKeys++; };
-    folderInput.addEventListener('change', onEscChange);
-    folderInput.addEventListener('keydown', onEscKey);
-    escProxy.textContent = 'XYZ';
-    escProxy.dispatchEvent({ type: 'keydown', key: 'Escape' });
-    assert.equal(escKeys, 1);
-    assert.equal(escChanges, 0);
-    assert.equal(folderInput.style.display, '');
+    assert.equal(composer.hidden, true);
+    assert.equal(backdrop.hidden, true);
     assert.equal(isTypingPreviewProtectingBlur(folderInput), false);
 
-    // Password input stays native with 56px Android accessory clearance
-    pwdInput.getBoundingClientRect = () => ({ top: 280 - currentLift, bottom: 316 - currentLift, left: 20, right: 300, width: 280, height: 36 });
+    // 5. Escape cancels without firing change
+    folderInput.focus();
+    const escEditor = row.children[0];
+    let escChanges = 0;
+    let escKeys = 0;
+    folderInput.addEventListener('change', () => { escChanges++; });
+    folderInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') escKeys++; });
+    escEditor.textContent = 'XYZ';
+    escEditor.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    assert.equal(escKeys, 1);
+    assert.equal(escChanges, 0);
+    assert.equal(composer.hidden, true);
+
+    // 6. Password input uses a real <input type="password"> inside the composer
     doc.body.appendChild(pwdInput);
     pwdInput.focus();
-    assert.equal(doc.activeElement, pwdInput);
-    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '182px'); // 316 - (190 - 56)
+    const pwdEditor = row.children[0];
+    assert.equal(pwdEditor.tagName, 'INPUT');
+    assert.equal(pwdEditor.type, 'password');
+    assert.equal(composer.hidden, false);
   } finally {
     cleanup();
   }
@@ -607,7 +546,7 @@ test('resizes-visual y protección anti-submit de #new-project-name siguen activ
   assert.ok(projectsJs.includes("ui.newName?.addEventListener('keydown'"));
 });
 
-test('typingPreview en iframe hijo (#m3d-shell-frame) lee y escucha el visualViewport del host para subir el campo encima del teclado', async () => {
+test('typingPreview en iframe hijo (#m3d-shell-frame) acopla el compositor exactamente arriba del teclado del host', async () => {
   const { initTypingPreview } = await import('../editor/ui/typingPreview.js');
   const { doc, win, makeEl } = createTypingPreviewDomHarness({
     innerW: 844,
@@ -666,55 +605,37 @@ test('typingPreview en iframe hijo (#m3d-shell-frame) lee y escucha el visualVie
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 844, height: 390, bottom: 390 }),
   };
 
-  let currentLift = 0;
-  Object.defineProperty(doc.body.style, 'transform', {
-    configurable: true,
-    get() {
-      return currentLift > 0 ? `translate3d(0, -${currentLift}px, 0)` : '';
-    },
-    set(val) {
-      const m = String(val || '').match(/-(\d+)px/);
-      currentLift = m ? Number(m[1]) : 0;
-    },
-  });
-
   const cleanup = initTypingPreview(doc, win);
   try {
     const xyzX = makeEl('input');
     xyzX.id = 'gizmo-val-x';
     xyzX.type = 'number';
     xyzX.value = '0.00';
-    xyzX.getBoundingClientRect = () => ({
-      top: 280 - currentLift,
-      bottom: 316 - currentLift,
-      left: 500,
-      right: 600,
-      width: 100,
-      height: 36,
-    });
     doc.body.appendChild(xyzX);
 
-    // Focus inicial antes de abrir teclado: sin desplazamiento
     xyzX.focus();
+    const composer = doc.getElementById('m3d-kb-composer');
+    assert.ok(composer);
     assert.equal(doc.getElementById('m3d-typing-preview'), null);
-    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '');
+    assert.equal(doc.body.style.transform || '', '');
+    assert.equal(composer.style.top, '320px'); // 390 - 64 - 6
 
-    // El teclado se abre en la ventana host -> hostVv.height baja a 190
-    // Proxy contenteditable en Android usa margen de 14px: 316 - (190 - 14) = 140px
+    // Keyboard opens in host window -> hostVv.height drops to 190
     hostVv.height = 190;
     hostVv.dispatchEvent({ type: 'resize' });
-    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '140px');
+    assert.equal(composer.style.top, '120px'); // 190 - 64 - 6
+    assert.equal(doc.body.style.transform || '', '');
 
-    // Si el navegador hace pan vertical (offsetTop > 0), solo desplaza lo restante
+    // If browser pans visually (offsetTop > 0), composer tracks visibleBottom directly
     hostVv.offsetTop = 80;
     hostVv.dispatchEvent({ type: 'scroll' });
-    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '60px');
+    assert.equal(composer.style.top, '200px'); // 270 - 64 - 6
 
-    // Al cerrar el teclado vuelve a 0
+    // Closing keyboard via system Back dismisses composer cleanly
     hostVv.height = 390;
     hostVv.offsetTop = 0;
     hostVv.dispatchEvent({ type: 'resize' });
-    assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '');
+    assert.equal(composer.hidden, true);
   } finally {
     cleanup();
   }
@@ -739,13 +660,6 @@ test('typingPreview oculta la barra de sugerencias/autocompletado en Android ver
   doc.documentElement.classList.remove('is-studio-horizontal');
   win.screen.orientation.angle = 0;
 
-  win.getComputedStyle = () => ({
-    overflowY: 'visible',
-    overflow: 'visible',
-    width: '280px',
-    height: '40px',
-  });
-
   const cleanup = initTypingPreview(doc, win);
   try {
     assert.equal(shouldHideAndroidAutofillBar(doc, win), true);
@@ -762,35 +676,25 @@ test('typingPreview oculta la barra de sugerencias/autocompletado en Android ver
     const textarea = makeEl('textarea');
     assert.equal(shouldUseInlineContentEditable(textarea, doc, win), true);
 
-    // password, email, tel remain native in portrait as well
     for (const type of ['password', 'email', 'tel']) {
       const special = makeEl('input');
       special.type = type;
       assert.equal(shouldUseInlineContentEditable(special, doc, win), false);
     }
 
-    // Focusing a text input in portrait mounts the plaintext-only proxy and disables autofill
     doc.body.appendChild(textInput);
-    let focusOpts = null;
-    const origCreate = doc.createElement;
-    doc.createElement = (tag) => {
-      const el = origCreate(tag);
-      const origFocus = el.focus;
-      el.focus = (opts) => {
-        focusOpts = opts ?? null;
-        return origFocus.call(el);
-      };
-      return el;
-    };
     textInput.focus();
-    const proxy = doc.body.children[doc.body.children.indexOf(textInput) + 1];
-    assert.ok(proxy);
-    assert.equal(proxy.getAttribute('contenteditable'), 'plaintext-only');
-    assert.equal(proxy.getAttribute('autocomplete'), 'off');
-    assert.equal(proxy.getAttribute('aria-autocomplete'), 'none');
-    assert.equal(doc.activeElement, proxy);
-    // In portrait, do not suppress native scroll-into-view on focus
-    assert.equal(focusOpts, null);
+    const composer = doc.getElementById('m3d-kb-composer');
+    assert.ok(composer);
+    assert.equal(composer.hidden, false);
+    assert.equal(composer.style.top, '450px'); // 520 - 64 - 6
+    const editor = composer.children[1].children[0];
+    assert.ok(editor);
+    assert.equal(editor.getAttribute('contenteditable'), 'plaintext-only');
+    assert.equal(editor.getAttribute('autocomplete'), 'off');
+    assert.equal(editor.getAttribute('aria-autocomplete'), 'none');
+    assert.equal(doc.activeElement, editor);
+    assert.equal(doc.body.style.transform || '', '');
     assert.equal(doc.documentElement.style.getPropertyValue('--m3d-kb-lift'), '');
   } finally {
     cleanup();

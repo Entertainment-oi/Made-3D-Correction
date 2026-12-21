@@ -53,6 +53,9 @@ import {
   renderEggSvg,
   renderChestSvg,
   renderAccessoryPreviewSvg,
+  renderProfileAvatarSvg,
+  renderProfileSlotSvg,
+  renderBannerDecorSvg,
 } from './petRenderer.js';
 import { readLanguagePreference } from '../ui/languagePreferences.js';
 import {
@@ -106,6 +109,19 @@ const SVG_CHEVRON_LEFT = `<svg viewBox="0 0 24 24" width="20" height="20" fill="
 const SVG_CHEVRON_RIGHT = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
 const SVG_SHUFFLE = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`;
 const SVG_GRID = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
+const SVG_LOCK = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+const SVG_UNLOCK = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>`;
+const SVG_SNOWFLAKE = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/><line x1="19.07" y1="4.93" x2="4.93" y2="19.07"/></svg>`;
+const SVG_GIFT = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>`;
+const SVG_CHECK = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+const SVG_EDIT = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
+const SVG_TRASH = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+const SVG_FLAME = `<svg class="m3d-inline-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12 2c.7 3.2 3.2 5.3 4.8 7.9 1.1 1.8 1.7 3.5 1.7 5.2a6.5 6.5 0 0 1-13 0c0-2.6 1.2-4.8 2.8-6.4.1 1.4.8 2.4 1.7 2.8C9.8 7.9 10.6 4.7 12 2z"/></svg>`;
+const SVG_PAW = `<svg class="m3d-inline-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><circle cx="7" cy="9" r="2.2"/><circle cx="12" cy="6.5" r="2.2"/><circle cx="17" cy="9" r="2.2"/><path d="M12 11.2c-3.1 0-5.8 2.4-5.8 5.2 0 2 1.5 3.1 3.3 3.1 1 0 1.8-.4 2.5-.4s1.5.4 2.5.4c1.8 0 3.3-1.1 3.3-3.1 0-2.8-2.7-5.2-5.8-5.2z"/></svg>`;
+const SVG_SHIRT = `<svg class="m3d-inline-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23Z"/></svg>`;
+const SVG_FOLDER = `<svg class="m3d-inline-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>`;
+const SVG_WARN = `<svg class="m3d-inline-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+const SVG_STAR_SM = `<svg class="m3d-inline-icon" viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.2H22l-6.1 4.4 2.3 7.2L12 16.4l-6.2 4.4 2.3-7.2L2 9.2h7.6Z"/></svg>`;
 
 function spawnHeartPop(container, label = '♥', isCoin = false) {
   if (!container) return;
@@ -973,8 +989,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   let activePassCat = 'all'; // 'all' | 'hat' | 'glasses' | 'color' | 'effect'
   // Temporary preview-only overrides while inside the Shop tab (never persisted!)
   let shopPreviewEquipped = {};
-  // Temporary preview-only overrides on Made (`made3d_icon`) inside the Christmas Pass tab (never persisted!)
+  let shopProfilePreview = { banner: null, avatar: null };
+  let profilePurchaseBusy = false;
+  // Temporary preview-only overrides on Made (`made3d_icon`) or adaptive gift preview inside the Christmas Pass tab (never persisted!)
   let passPreviewEquipped = {};
+  let passPreviewItem = null; // null | { type: 'banner'|'avatar'|'slot'|'coins', id?: string }
   let timerId = 0;
   let isSelfSaving = false;
   let coinAnimRaf = 0;
@@ -985,6 +1004,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   const hasShopPreview = () => Object.keys(shopPreviewEquipped).length > 0;
   const clearShopPreview = () => {
     shopPreviewEquipped = {};
+  };
+  const hasShopProfilePreview = () => Boolean(shopProfilePreview.banner || shopProfilePreview.avatar);
+  const clearShopProfilePreview = () => {
+    shopProfilePreview = { banner: null, avatar: null };
   };
   const getShopDisplayedEquipped = () => ({
     ...state.equippedAccessories,
@@ -999,18 +1022,72 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }
   };
 
-  const hasPassPreview = () => Object.keys(passPreviewEquipped).length > 0;
+  const hasPassPreview = () => Object.keys(passPreviewEquipped).length > 0 || Boolean(passPreviewItem);
+  const isPassCustomPreview = () =>
+    Boolean(passPreviewItem) || (activePassCat === 'profile' && Object.keys(passPreviewEquipped).length === 0);
   const clearPassPreview = () => {
     passPreviewEquipped = {};
+    passPreviewItem = null;
   };
   const togglePassPreview = (accDef) => {
     if (!accDef || !['hat', 'glasses', 'color', 'effect'].includes(accDef.category)) return;
+    passPreviewItem = null;
     if (passPreviewEquipped[accDef.category] === accDef.id) {
       delete passPreviewEquipped[accDef.category];
     } else {
       passPreviewEquipped[accDef.category] = accDef.id;
     }
   };
+  const togglePassGiftPreview = (giftKey) => {
+    if (!giftKey) return;
+    let type = giftKey;
+    let id = null;
+    if (giftKey.includes(':')) {
+      const idx = giftKey.indexOf(':');
+      type = giftKey.slice(0, idx);
+      id = giftKey.slice(idx + 1);
+    }
+    if (passPreviewItem && passPreviewItem.type === type && (passPreviewItem.id || null) === (id || null)) {
+      passPreviewItem = null;
+    } else {
+      passPreviewEquipped = {};
+      passPreviewItem = id ? { type, id } : { type };
+    }
+  };
+  const getPassGiftKey = (item) => {
+    if (!item) return '';
+    return item.id ? `${item.type}:${item.id}` : item.type;
+  };
+  const renderPassCoinsCrestSvg = (size = 86) => `
+    <svg width="${size}" height="${size}" viewBox="0 0 96 96" aria-hidden="true">
+      <defs>
+        <radialGradient id="m3dPassCoinGlow" cx="50%" cy="46%" r="52%">
+          <stop offset="0%" stop-color="#fef08a" stop-opacity="0.95"/>
+          <stop offset="52%" stop-color="#f59e0b" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="m3dPassCoinRim" x1="15%" y1="10%" x2="85%" y2="90%">
+          <stop offset="0%" stop-color="#fef9c3"/>
+          <stop offset="48%" stop-color="#fbbf24"/>
+          <stop offset="100%" stop-color="#b45309"/>
+        </linearGradient>
+        <linearGradient id="m3dPassCoinFace" x1="20%" y1="14%" x2="82%" y2="86%">
+          <stop offset="0%" stop-color="#fde047"/>
+          <stop offset="65%" stop-color="#f59e0b"/>
+          <stop offset="100%" stop-color="#d97706"/>
+        </linearGradient>
+      </defs>
+      <circle cx="48" cy="48" r="46" fill="url(#m3dPassCoinGlow)"/>
+      <circle cx="28" cy="56" r="17" fill="#b45309" stroke="#fef08a" stroke-width="2" opacity="0.92"/>
+      <circle cx="68" cy="56" r="17" fill="#b45309" stroke="#fef08a" stroke-width="2" opacity="0.92"/>
+      <circle cx="48" cy="46" r="28" fill="url(#m3dPassCoinRim)" stroke="#fef9c3" stroke-width="2"/>
+      <circle cx="48" cy="46" r="22" fill="url(#m3dPassCoinFace)" stroke="#fef08a" stroke-width="1.2" stroke-opacity="0.65"/>
+      <path d="M48 28 L52.4 40.2 L64.5 44.5 L52.4 48.8 L48 61 L43.6 48.8 L31.5 44.5 L43.6 40.2 Z" fill="#fef9c3"/>
+      <circle cx="40" cy="34" r="3" fill="#ffffff" opacity="0.6"/>
+      <path d="M74 22 L75.6 26.4 L80 28 L75.6 29.6 L74 34 L72.4 29.6 L68 28 L72.4 26.4 Z" fill="#fef08a"/>
+      <path d="M22 28 L23.2 31.2 L26.4 32.4 L23.2 33.6 L22 36.8 L20.8 33.6 L17.6 32.4 L20.8 31.2 Z" fill="#fef9c3" opacity="0.9"/>
+    </svg>
+  `;
 
   void initStreakVaultSync();
   let state = loadStreakState();
@@ -1159,12 +1236,12 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     if (closeBtnEl) closeBtnEl.setAttribute('aria-label', en ? 'Close' : 'Cerrar');
     if (profileBtnEl) {
       const activeMeta = getActiveProfileMeta();
-      profileBtnEl.innerHTML = `<span class="m3d-profile-chip-dot" style="background:${escapeHtml(activeMeta.color)};">${escapeHtml(activeMeta.avatar)}</span><span class="m3d-profile-chip-name">${escapeHtml(activeMeta.name)}</span>`;
+      profileBtnEl.innerHTML = `<span class="m3d-profile-chip-dot" style="background:${escapeHtml(activeMeta.color)};">${renderProfileAvatarSvg(activeMeta.avatar, 18)}</span><span class="m3d-profile-chip-name">${escapeHtml(activeMeta.name)}</span>`;
       profileBtnEl.title = en ? 'Profiles' : 'Perfiles';
       profileBtnEl.setAttribute('aria-label', `${en ? 'Profile' : 'Perfil'}: ${activeMeta.name}`);
     }
     if (streakChipEl) {
-      streakChipEl.textContent = `🔥 ${state.totalStreak}`;
+      streakChipEl.innerHTML = `<span class="m3d-chip-ico is-flame">${SVG_FLAME}</span><span>${state.totalStreak}</span>`;
       streakChipEl.title = en ? 'Daily streak' : 'Racha diaria';
     }
     if (coinsChipEl) {
@@ -1215,6 +1292,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   // Targeted in-place updater for Atuendo tab (NO DOM teardown, NO jump, NO flicker!)
   const updatePetShowcaseInPlace = (animClass = '') => {
+    if (activeWardrobePane === 'profiles') return;
     const en = isEn();
     const { pet, species } = getActivePet(state);
     const rar = getRarityMeta(species.rarity);
@@ -1350,8 +1428,84 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     `;
   };
 
+  // Helper to update the Profile Shop live card preview in-place without losing scroll
+  const updateShopProfileInPlace = () => {
+    const en = isEn();
+    const stage = bodyEl.querySelector('#m3d-shop-stage');
+    if (!stage || activeShopCat !== 'profile') {
+      renderActiveTab();
+      return;
+    }
+    const activeMeta = getActiveProfileMeta();
+    const reg = loadProfilesRegistry();
+    const account = reg.account;
+    const displayedBannerId = shopProfilePreview.banner || activeMeta.banner || 'banner_night';
+    const displayedBannerDef = getProfileBannerDef(displayedBannerId);
+    const displayedAvatarKey = shopProfilePreview.avatar || activeMeta.avatar;
+    const previewingAny = hasShopProfilePreview();
+    stage.classList.toggle('is-previewing', previewingAny);
+
+    const previewBar = stage.querySelector('#m3d-shop-preview-bar');
+    if (previewBar) previewBar.hidden = !previewingAny;
+
+    const card = stage.querySelector('.m3d-shop-profile-preview-card');
+    if (card) {
+      card.style.background = displayedBannerDef.css;
+      card.style.borderColor = activeMeta.color;
+      const decorSvg = renderBannerDecorSvg(displayedBannerId);
+      const oldDecor = card.querySelector('.m3d-banner-decor');
+      if (oldDecor) oldDecor.outerHTML = decorSvg;
+      else if (decorSvg) card.insertAdjacentHTML('afterbegin', decorSvg);
+      const bannerNameEl = card.querySelector('.m3d-shop-profile-preview-info span');
+      if (bannerNameEl) bannerNameEl.textContent = en ? displayedBannerDef.nameEn : displayedBannerDef.name;
+    }
+    const avWrap = stage.querySelector('.m3d-shop-profile-preview-avatar');
+    if (avWrap) {
+      avWrap.style.background = activeMeta.color;
+      avWrap.innerHTML = renderProfileAvatarSvg(displayedAvatarKey, 64);
+    }
+    const capLabel = stage.querySelector('.m3d-shop-color-label');
+    if (capLabel) {
+      const avDef = shopProfilePreview.avatar
+        ? PROFILE_AVATAR_ITEMS.find((a) => a.id === shopProfilePreview.avatar)
+        : null;
+      capLabel.textContent = avDef
+        ? en ? avDef.nameEn : avDef.name
+        : shopProfilePreview.banner
+          ? en ? displayedBannerDef.nameEn : displayedBannerDef.name
+          : en ? 'Tap any item to preview' : 'Toca para probar';
+    }
+
+    for (const bannerCard of bodyEl.querySelectorAll('[data-pf-banner-card]')) {
+      const id = bannerCard.dataset.pfBannerCard;
+      const isOwned = account.ownedBanners.includes(id);
+      const isPrev = !isOwned && shopProfilePreview.banner === id;
+      bannerCard.classList.toggle('is-previewing', isPrev);
+      const tryBtn = bannerCard.querySelector('[data-try-pf-banner-btn]');
+      if (tryBtn) {
+        tryBtn.classList.toggle('is-trying', isPrev);
+        tryBtn.textContent = isPrev ? (en ? 'Trying' : 'Probando') : (en ? 'Try' : 'Probar');
+      }
+    }
+    for (const avCard of bodyEl.querySelectorAll('[data-pf-avatar-card]')) {
+      const id = avCard.dataset.pfAvatarCard;
+      const isOwned = account.ownedAvatars.includes(id);
+      const isPrev = !isOwned && shopProfilePreview.avatar === id;
+      avCard.classList.toggle('is-previewing', isPrev);
+      const tryBtn = avCard.querySelector('[data-try-pf-avatar-btn]');
+      if (tryBtn) {
+        tryBtn.classList.toggle('is-trying', isPrev);
+        tryBtn.textContent = isPrev ? (en ? 'Trying' : 'Probando') : (en ? 'Try' : 'Probar');
+      }
+    }
+  };
+
   // Targeted in-place updater for Tienda tab (preserves scroll, NO jump, NO flicker!)
   const updateShopInPlace = (animClass = '') => {
+    if (activeShopCat === 'profile') {
+      updateShopProfileInPlace();
+      return;
+    }
     const en = isEn();
     const { pet: activePet, species: activeSpecies } = getActivePet(state);
     const rar = getRarityMeta(activeSpecies.rarity);
@@ -1457,7 +1611,135 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     if (animClass) replayClass(stage, animClass);
   };
 
-  // Targeted in-place updater for Christmas Pass tab (always uses made3d_icon as mannequin!)
+  // Renders adaptive stage content for the Christmas Pass (Made mannequin OR Profile/Slot/Coins preview)
+  const renderPassStageInnerHtml = (en) => {
+    const previewingAny = hasPassPreview();
+    const customMode = isPassCustomPreview();
+    const snowHtml = `
+      <div class="m3d-pass-snow" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+    `;
+    const previewBarHtml = `
+      <div class="m3d-shop-preview-bar m3d-pass-preview-bar" id="m3d-pass-preview-bar" ${previewingAny ? '' : 'hidden'}>
+        <span class="m3d-preview-pill">${en ? 'Preview' : 'Probando'}</span>
+        <button type="button" class="m3d-preview-clear-btn" id="m3d-pass-clear-preview-btn" title="${en ? 'Clear try-on' : 'Quitar vista previa'}">&times;</button>
+      </div>
+    `;
+
+    if (customMode) {
+      const reg = loadProfilesRegistry();
+      const account = reg.account;
+      const activeMeta = getActiveProfileMeta();
+      const pItem = passPreviewItem;
+
+      if (pItem?.type === 'slot') {
+        const nextSlots = Math.min(MAX_PROFILES, account.unlockedSlots + 1);
+        return `
+          ${snowHtml}
+          <span class="m3d-pass-made-tag">${en ? 'Profile Slot' : 'Espacio extra'}</span>
+          ${previewBarHtml}
+          <div class="m3d-pass-custom-preview-card is-slot-card">
+            <div class="m3d-pass-slot-preview">${renderProfileSlotSvg(82)}</div>
+            <div class="m3d-pass-custom-copy">
+              <strong>${en ? '+1 Profile Slot' : '+1 Espacio de Perfil'}</strong>
+              <span>${account.unlockedSlots} &rarr; ${nextSlots} / ${MAX_PROFILES}</span>
+            </div>
+          </div>
+          <div class="m3d-shop-stage-caption">
+            <strong>${en ? 'Extra profile space' : 'Más perfiles'}</strong>
+            <span class="m3d-shop-color-label m3d-pass-preview-item-label">${en ? 'Dec 24 gift' : 'Regalo del 24 dic'}</span>
+          </div>
+        `;
+      }
+
+      if (pItem?.type === 'coins') {
+        return `
+          ${snowHtml}
+          <span class="m3d-pass-made-tag">${en ? 'Bonus Coins' : 'Bono Navidad'}</span>
+          ${previewBarHtml}
+          <div class="m3d-pass-custom-preview-card is-coins-card">
+            <div class="m3d-pass-coins-crest">${renderPassCoinsCrestSvg(84)}</div>
+            <div class="m3d-pass-custom-copy">
+              <strong>+${CHRISTMAS_PASS_BONUS_COINS} ${en ? 'Coins' : 'Monedas'}</strong>
+              <span>${en ? 'Added on claim' : 'Al reclamar el pase'}</span>
+            </div>
+          </div>
+          <div class="m3d-shop-stage-caption">
+            <strong>${en ? 'Christmas bonus' : 'Regalo especial'}</strong>
+            <span class="m3d-shop-color-label m3d-pass-preview-item-label">${en ? 'Free for everyone' : 'Gratis para todos'}</span>
+          </div>
+        `;
+      }
+
+      const defaultBannerId = CHRISTMAS_PASS_BANNERS[0]?.id || activeMeta.banner || 'banner_xmas_aurora';
+      const displayedBannerId =
+        pItem?.type === 'banner'
+          ? pItem.id
+          : pItem?.type === 'avatar'
+            ? activeMeta.banner || defaultBannerId
+            : defaultBannerId;
+      const displayedBannerDef = getProfileBannerDef(displayedBannerId);
+      const displayedAvatarKey =
+        pItem?.type === 'avatar' ? pItem.id : activeMeta.avatar;
+      const avDef =
+        pItem?.type === 'avatar'
+          ? CHRISTMAS_PASS_AVATARS.find((a) => a.id === pItem.id)
+          : null;
+      const captionName = avDef
+        ? en ? avDef.nameEn : avDef.name
+        : pItem?.type === 'banner'
+          ? en ? displayedBannerDef.nameEn : displayedBannerDef.name
+          : en ? 'Tap any item to preview' : 'Toca un regalo para probar';
+
+      return `
+        ${snowHtml}
+        <span class="m3d-pass-made-tag">${en ? 'Profile Preview' : 'Vista de Perfil'}</span>
+        ${previewBarHtml}
+        <div class="m3d-shop-profile-preview-card" style="background:${escapeHtml(displayedBannerDef.css)}; border-color:${escapeHtml(activeMeta.color)};">
+          ${renderBannerDecorSvg(displayedBannerId)}
+          <div class="m3d-shop-profile-preview-avatar" style="background:${escapeHtml(activeMeta.color)};">
+            ${renderProfileAvatarSvg(displayedAvatarKey, 64)}
+          </div>
+          <div class="m3d-shop-profile-preview-info">
+            <strong>${escapeHtml(activeMeta.name)}</strong>
+            <span>${escapeHtml(en ? displayedBannerDef.nameEn : displayedBannerDef.name)}</span>
+          </div>
+        </div>
+        <div class="m3d-shop-stage-caption">
+          <strong>${en ? 'Your profile' : 'Tu perfil'}</strong>
+          <span class="m3d-shop-color-label m3d-pass-preview-item-label">${escapeHtml(captionName)}</span>
+        </div>
+      `;
+    }
+
+    const previewIds = Object.values(passPreviewEquipped).filter(Boolean);
+    const activePreviewDef = previewIds.length ? getAccessoryDef(previewIds[previewIds.length - 1]) : null;
+    return `
+      ${snowHtml}
+      <span class="m3d-pass-made-tag">Made · ${en ? 'Try-on' : 'Probador'}</span>
+      ${previewBarHtml}
+      <div class="m3d-pet-burst-layer"></div>
+      <div class="m3d-stage-pedestal is-pass-pedestal" aria-hidden="true"></div>
+      <div class="m3d-stage-pet-figure">
+        ${renderPetSvg('made3d_icon', { size: 152, mood: 'happy', equipped: passPreviewEquipped })}
+      </div>
+      <div class="m3d-shop-stage-caption">
+        <strong>Made</strong>
+        <span class="m3d-shop-color-label m3d-pass-preview-item-label">
+          ${
+            activePreviewDef
+              ? `${escapeHtml(en ? activePreviewDef.nameEn : activePreviewDef.name)}${previewIds.length > 1 ? ` +${previewIds.length - 1}` : ''}`
+              : en
+                ? 'Try any gift!'
+                : '¡Prueba un regalo!'
+          }
+        </span>
+      </div>
+    `;
+  };
+
+  // Targeted in-place updater for Christmas Pass tab (preserves scroll, swaps cleanly between Made & custom gift previews!)
   const updatePassInPlace = (animClass = '') => {
     const en = isEn();
     const unlocked = isChristmasPassUnlocked();
@@ -1469,29 +1751,53 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }
 
     const previewingAny = hasPassPreview();
+    const customMode = isPassCustomPreview();
+    const wasCustomMode = stage.classList.contains('is-custom-preview');
     stage.classList.toggle('is-previewing', previewingAny);
+    stage.classList.toggle('is-custom-preview', customMode);
 
-    const figEl = stage.querySelector('.m3d-stage-pet-figure');
-    if (figEl) {
-      figEl.innerHTML = renderPetSvg('made3d_icon', {
-        size: 152,
-        mood: 'happy',
-        equipped: passPreviewEquipped,
+    if (customMode || wasCustomMode !== customMode) {
+      stage.innerHTML = renderPassStageInnerHtml(en);
+      stage.querySelector('#m3d-pass-clear-preview-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        clearPassPreview();
+        updatePassInPlace('');
       });
+    } else {
+      const figEl = stage.querySelector('.m3d-stage-pet-figure');
+      if (figEl) {
+        figEl.innerHTML = renderPetSvg('made3d_icon', {
+          size: 152,
+          mood: 'happy',
+          equipped: passPreviewEquipped,
+        });
+      }
+
+      const previewBar = stage.querySelector('#m3d-pass-preview-bar');
+      if (previewBar) previewBar.hidden = !previewingAny;
+
+      const previewItemLabel = stage.querySelector('.m3d-pass-preview-item-label');
+      if (previewItemLabel) {
+        const ids = Object.values(passPreviewEquipped).filter(Boolean);
+        const firstDef = ids.length ? getAccessoryDef(ids[ids.length - 1]) : null;
+        previewItemLabel.textContent = firstDef
+          ? `${en ? firstDef.nameEn : firstDef.name}${ids.length > 1 ? ` +${ids.length - 1}` : ''}`
+          : en
+            ? 'Try any gift!'
+            : '¡Prueba un regalo!';
+      }
     }
 
-    const previewBar = stage.querySelector('#m3d-pass-preview-bar');
-    if (previewBar) previewBar.hidden = !previewingAny;
-
-    const previewItemLabel = stage.querySelector('.m3d-pass-preview-item-label');
-    if (previewItemLabel) {
-      const ids = Object.values(passPreviewEquipped).filter(Boolean);
-      const firstDef = ids.length ? getAccessoryDef(ids[ids.length - 1]) : null;
-      previewItemLabel.textContent = firstDef
-        ? `${en ? firstDef.nameEn : firstDef.name}${ids.length > 1 ? ` +${ids.length - 1}` : ''}`
-        : en
-          ? 'Try any gift!'
-          : '¡Prueba un regalo!';
+    const activeGiftKey = getPassGiftKey(passPreviewItem);
+    for (const giftCard of bodyEl.querySelectorAll('[data-pass-card-gift]')) {
+      const key = giftCard.dataset.passCardGift;
+      const isPrev = Boolean(key && activeGiftKey === key);
+      giftCard.classList.toggle('is-previewing', isPrev);
+      const tryBtn = giftCard.querySelector('[data-pass-try-gift]');
+      if (tryBtn) {
+        tryBtn.classList.toggle('is-trying', isPrev);
+        tryBtn.textContent = isPrev ? (en ? 'Trying' : 'Probando') : (en ? 'Try' : 'Probar');
+      }
     }
 
     for (const card of bodyEl.querySelectorAll('[data-pass-card-id]')) {
@@ -1522,7 +1828,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       }
     }
 
-    if (animClass) replayClass(stage, animClass);
+    if (animClass && !customMode) replayClass(stage, animClass);
   };
 
   const commit = (nextState, { inPlace = null, animClass = '' } = {}) => {
@@ -1643,6 +1949,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
    * - Landscape: active pet stage on LEFT + sub-tabs & wardrobe on RIGHT.
    */
   const renderPetTab = (en) => {
+    const isProfilesPane = activeWardrobePane === 'profiles';
     const { pet, species } = getActivePet(state);
     const rar = getRarityMeta(species.rarity);
     const mood = computePetMood(state);
@@ -1656,165 +1963,297 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       <div class="m3d-wardrobe-subtabs" role="tablist">
         <button type="button" class="m3d-cat-btn ${activeWardrobePane === 'clothes' ? 'is-active' : ''}" data-wardrobe-pane="clothes">${en ? 'Clothes' : 'Ropa'} (${state.ownedAccessories.length})</button>
         <button type="button" class="m3d-cat-btn ${activeWardrobePane === 'pets' ? 'is-active' : ''}" data-wardrobe-pane="pets">${en ? 'Pets' : 'Mascotas'} (${state.pets.length})</button>
+        <button type="button" class="m3d-cat-btn ${isProfilesPane ? 'is-active' : ''}" data-wardrobe-pane="profiles">${en ? 'Profiles' : 'Perfiles'}</button>
         <button type="button" class="m3d-cat-btn ${activeWardrobePane === 'settings' ? 'is-active' : ''}" data-wardrobe-pane="settings">${en ? 'Settings' : 'Ajustes'}</button>
       </div>
     `;
 
+    let viewerPaneHtml = '';
     let rightPaneContentHtml = '';
-    if (activeWardrobePane === 'clothes') {
-      const catsHtml = ACCESSORY_CATEGORIES.map((c) => {
-        const count = ACCESSORIES.filter((a) => a.category === c.id && ownedSet.has(a.id)).length;
-        return `
-          <button type="button" class="m3d-cat-btn ${activeWardrobeCat === c.id ? 'is-active' : ''}" data-wardrobe-cat="${escapeHtml(c.id)}">
-            <span>${escapeHtml(en ? c.labelEn : c.label)}</span>
-            <span class="m3d-cat-count">${count}</span>
-          </button>
-        `;
-      }).join('');
-      rightPaneContentHtml = `
-        <div class="m3d-shop-cat-strip" role="tablist">${catsHtml}</div>
-        <div class="m3d-shop-scroll-area">
-          ${hasEquippedAny ? `<div class="m3d-wardrobe-clear-row"><button type="button" class="m3d-action-btn" id="m3d-wardrobe-clear-all-btn">${en ? 'Unequip all' : 'Quitar todo'}</button></div>` : ''}
-          <div class="m3d-shop-grid" id="m3d-wardrobe-clothes-grid">${renderWardrobeClothesGridHtml(species.id, en)}</div>
+
+    if (isProfilesPane) {
+      const reg = loadProfilesRegistry();
+      const account = reg.account;
+      const activeMeta = getActiveProfileMeta();
+      const activeBannerDef = getProfileBannerDef(activeMeta.banner || 'banner_night');
+      const canCreateMore = reg.profiles.length < account.unlockedSlots;
+      const slotPrice = getProfileSlotPrice(account.unlockedSlots);
+      const nameLen = String(activeMeta.name || '').length;
+
+      viewerPaneHtml = `
+        <div class="m3d-shop-stage m3d-wardrobe-stage is-profile-mode" id="m3d-pet-stage" aria-label="${en ? 'Active profile preview' : 'Vista previa de tu perfil'}">
+          <div class="m3d-shop-profile-preview-card" id="m3d-wardrobe-pf-preview" style="background:${escapeHtml(activeBannerDef.css)}; border-color:${escapeHtml(activeMeta.color)};">
+            ${renderBannerDecorSvg(activeMeta.banner || 'banner_night')}
+            <div class="m3d-shop-profile-preview-avatar" style="background:${escapeHtml(activeMeta.color)};">
+              ${renderProfileAvatarSvg(activeMeta.avatar, 64)}
+            </div>
+            <div class="m3d-shop-profile-preview-info">
+              <strong id="m3d-wardrobe-pf-preview-name">${escapeHtml(activeMeta.name)}</strong>
+              <span id="m3d-wardrobe-pf-preview-banner">${escapeHtml(en ? activeBannerDef.nameEn : activeBannerDef.name)}</span>
+            </div>
+          </div>
+          <div class="m3d-shop-stage-caption">
+            <strong>${en ? 'Active profile' : 'Perfil activo'}</strong>
+            <span class="m3d-shop-color-label">${reg.profiles.length}/${account.unlockedSlots}</span>
+          </div>
+        </div>
+
+        <div class="m3d-wardrobe-meta-bar is-profile-name-bar">
+          <div class="m3d-wardrobe-pf-name-head">
+            <label for="m3d-wardrobe-pf-name-input">${en ? 'Your name' : 'Tu nombre'}</label>
+            <span class="m3d-wardrobe-pf-char-count" id="m3d-wardrobe-pf-char-count">${nameLen}/25</span>
+          </div>
+          <div class="m3d-rename-row m3d-wardrobe-pf-name-row">
+            <input
+              type="text"
+              id="m3d-wardrobe-pf-name-input"
+              class="m3d-rename-input"
+              maxlength="25"
+              value="${escapeHtml(activeMeta.name)}"
+              placeholder="${en ? 'Your name...' : 'Tu nombre...'}"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
+            />
+            <button type="button" class="m3d-action-btn is-primary" id="m3d-wardrobe-pf-name-save">${en ? 'Save' : 'Guardar'}</button>
+          </div>
         </div>
       `;
-    } else if (activeWardrobePane === 'pets') {
-      const petCards = state.pets
+
+      const profilesListHtml = reg.profiles
         .map((p) => {
-          const sp = getPetSpecies(p.speciesId);
-          const spRar = getRarityMeta(sp.rarity);
-          const isAct = p.uid === state.activePetUid;
+          const isAct = p.id === reg.activeProfileId;
+          const bDef = getProfileBannerDef(p.banner);
           return `
-            <button
-              type="button"
-              class="m3d-pet-card is-catalog-card ${isAct ? 'is-active' : ''}"
-              data-quick-pet-uid="${escapeHtml(p.uid)}"
-              style="--rar-color:${spRar.color}; --rar-glow:${spRar.glow};"
-            >
-              ${isAct ? `<span class="m3d-card-active-badge">${en ? 'Active' : 'Activa'}</span>` : ''}
-              ${renderPetSvg(sp.id, {
-                size: 58,
-                mood: isAct ? mood : 'happy',
-                equipped: isAct ? state.equippedAccessories : {},
-                hideAura: !isAct,
-              })}
-              <span class="m3d-pet-card-name">${escapeHtml(p.nickname)}</span>
-              <span class="m3d-rarity-tag" style="color:${spRar.color}; background:${spRar.bg}; border-color:${spRar.border}; font-size:9px; padding:1px 6px;">
-                ${escapeHtml(en ? spRar.labelEn : spRar.label)}
-              </span>
-            </button>
+            <div class="m3d-profile-item has-banner ${isAct ? 'is-active' : ''}" data-wpf-row="${escapeHtml(p.id)}" style="background:${escapeHtml(bDef.css)};">
+              ${renderBannerDecorSvg(p.banner)}
+              <div class="m3d-profile-item-avatar" style="background:${escapeHtml(p.color)};">${renderProfileAvatarSvg(p.avatar, 36)}</div>
+              <div class="m3d-profile-item-info">
+                <div class="m3d-profile-item-top">
+                  <strong>${escapeHtml(p.name)}</strong>
+                  ${isAct ? `<span class="m3d-profile-active-tag">${en ? 'Active' : 'Activo'}</span>` : ''}
+                </div>
+                <span class="m3d-profile-item-meta">
+                  <span class="m3d-pf-meta-chip">${SVG_FLAME}${p.totalStreak}</span>
+                  <span class="m3d-pf-meta-chip">${SVG_STAR_SM}${p.coins}</span>
+                  <span class="m3d-pf-meta-chip">${SVG_PAW}${p.petsCount}</span>
+                </span>
+              </div>
+              <div class="m3d-profile-item-actions">
+                ${
+                  !isAct
+                    ? `<button type="button" class="m3d-action-btn is-primary" data-wpf-use="${escapeHtml(p.id)}">${en ? 'Use' : 'Usar'}</button>`
+                    : ''
+                }
+              </div>
+            </div>
           `;
         })
         .join('');
+
       rightPaneContentHtml = `
-        <div class="m3d-wardrobe-pets-toolbar">
-          <button type="button" class="m3d-action-btn is-primary" id="m3d-open-my-pets-btn">
-            ${SVG_GRID}
-            <span id="m3d-open-my-pets-label">${en ? 'View my pets' : 'Ver mis mascotas'} (${state.pets.length})</span>
-          </button>
-        </div>
         <div class="m3d-shop-scroll-area">
-          <div class="m3d-pets-grid">${petCards}</div>
+          <div class="m3d-wardrobe-profiles-box">
+            <div class="m3d-wardrobe-pf-toolbar">
+              <span class="m3d-pf-section-label">${en ? 'Switch profile' : 'Cambiar perfil'}</span>
+              <div class="m3d-wardrobe-pf-toolbar-actions">
+                <button type="button" class="m3d-action-btn" id="m3d-wardrobe-pf-manage-btn">${SVG_EDIT}<span>${canCreateMore ? (en ? 'Manage / New' : 'Gestionar / Nuevo') : (en ? 'Manage' : 'Gestionar')}</span></button>
+                ${
+                  !canCreateMore && reg.profiles.length < MAX_PROFILES
+                    ? `<button type="button" class="m3d-action-btn is-primary" id="m3d-wardrobe-pf-buy-slot-btn">${SVG_UNLOCK}<span>✦ ${slotPrice}</span></button>`
+                    : ''
+                }
+              </div>
+            </div>
+            <div class="m3d-wardrobe-pf-list">${profilesListHtml}</div>
+
+            <div class="m3d-pf-section-label">${en ? 'Banner' : 'Banner'}</div>
+            <div class="m3d-pf-banner-grid">
+              ${PROFILE_BANNERS.map((b) => {
+                const owned = account.ownedBanners.includes(b.id);
+                const selected = (activeMeta.banner || 'banner_night') === b.id;
+                return `<button type="button" class="m3d-pf-banner-opt ${selected ? 'is-selected' : ''} ${!owned ? 'is-locked' : ''}" data-wpf-banner="${escapeHtml(b.id)}" data-wpf-owned="${owned ? '1' : '0'}" style="background:${escapeHtml(b.css)};" title="${escapeHtml(en ? b.nameEn : b.name)}">${renderBannerDecorSvg(b.id)}${owned ? '' : `<span class="m3d-pf-lock-badge">${b.passOnly ? SVG_SNOWFLAKE : SVG_LOCK}</span>`}</button>`;
+              }).join('')}
+            </div>
+
+            <div class="m3d-pf-section-label">${en ? 'Avatar' : 'Avatar'}</div>
+            <div class="m3d-profile-picker-row">
+              ${PROFILE_AVATAR_ITEMS.map((av) => {
+                const owned = account.ownedAvatars.includes(av.id);
+                const selected = activeMeta.avatar === av.emoji || activeMeta.avatar === av.id;
+                return `<button type="button" class="m3d-pf-avatar-opt ${selected ? 'is-selected' : ''} ${!owned ? 'is-locked' : ''}" data-wpf-avatar="${escapeHtml(av.emoji)}" data-wpf-owned="${owned ? '1' : '0'}" title="${escapeHtml(en ? av.nameEn : av.name)}">${renderProfileAvatarSvg(av.id, 28)}${owned ? '' : `<i class="m3d-pf-mini-lock">${av.passOnly ? SVG_SNOWFLAKE : SVG_LOCK}</i>`}</button>`;
+              }).join('')}
+            </div>
+
+            <div class="m3d-pf-section-label">${en ? 'Color' : 'Color'}</div>
+            <div class="m3d-profile-picker-row is-colors">
+              ${PROFILE_COLORS.map(
+                (col) => `<button type="button" class="m3d-pf-color-opt ${activeMeta.color === col ? 'is-selected' : ''}" data-wpf-color="${escapeHtml(col)}" style="background:${escapeHtml(col)};" aria-label="${escapeHtml(col)}"></button>`
+              ).join('')}
+            </div>
+          </div>
         </div>
       `;
     } else {
-      rightPaneContentHtml = `
-        <div class="m3d-shop-scroll-area">
-          <div class="m3d-wardrobe-settings-box">
-            <p class="m3d-pet-desc">${escapeHtml(en ? species.descEn : species.desc)}</p>
-            <div class="m3d-rename-row">
-              <input
-                type="text"
-                id="m3d-pet-rename-input"
-                class="m3d-rename-input"
-                maxlength="24"
-                value="${escapeHtml(pet.nickname)}"
-                placeholder="${en ? 'Pet name' : 'Nombre de la mascota'}"
-                autocomplete="off"
-                autocorrect="off"
-                spellcheck="false"
-              />
-              <button type="button" class="m3d-action-btn" id="m3d-pet-rename-btn">${en ? 'Rename' : 'Renombrar'}</button>
-            </div>
-            <div class="m3d-pet-toggles-stack">
-              <label class="m3d-toggle-row">
-                <input type="checkbox" id="m3d-toggle-floating-pet" ${state.floatingEnabled ? 'checked' : ''} />
-                <span>${en ? 'Show floating pet' : 'Mostrar mascota flotante'}</span>
-              </label>
-              <label class="m3d-toggle-row">
-                <input type="checkbox" id="m3d-toggle-streak-notifs" ${areStreakNotificationsEnabled() ? 'checked' : ''} />
-                <span>${en ? 'Streak reminders' : 'Recordatorios'}</span>
-              </label>
-            </div>
-            <button type="button" class="m3d-action-btn" id="m3d-open-my-pets-btn">
+      viewerPaneHtml = `
+        <div class="m3d-shop-stage m3d-wardrobe-stage is-rarity-${rar.id}" id="m3d-pet-stage" role="button" tabindex="0" aria-label="${en ? 'Pet your companion' : 'Acariciar mascota'}" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};">
+          <button
+            type="button"
+            class="m3d-stage-corner-btn"
+            id="m3d-pet-randomize-btn"
+            title="${en ? 'Random look with owned accessories' : 'Look al azar con tus prendas'}"
+            aria-label="${en ? 'Random look' : 'Look al azar'}"
+          >
+            ${SVG_SHUFFLE}
+            <span>${en ? 'Random' : 'Al azar'}</span>
+          </button>
+
+          <span class="m3d-stage-counter">${activeIdx + 1} / ${state.pets.length}</span>
+
+          <div class="m3d-pet-burst-layer"></div>
+          <div class="m3d-stage-pedestal" aria-hidden="true"></div>
+
+          <button
+            type="button"
+            class="m3d-stage-nav-btn is-prev"
+            id="m3d-pet-prev-btn"
+            ${hasMany ? '' : 'disabled'}
+            aria-label="${en ? 'Previous pet' : 'Mascota anterior'}"
+          >
+            ${SVG_CHEVRON_LEFT}
+          </button>
+
+          <div class="m3d-stage-pet-figure">
+            ${renderPetSvg(species.id, { size: 148, mood, equipped: state.equippedAccessories })}
+          </div>
+
+          <button
+            type="button"
+            class="m3d-stage-nav-btn is-next"
+            id="m3d-pet-next-btn"
+            ${hasMany ? '' : 'disabled'}
+            aria-label="${en ? 'Next pet' : 'Siguiente mascota'}"
+          >
+            ${SVG_CHEVRON_RIGHT}
+          </button>
+
+          <span class="m3d-pet-stage-hint">${en ? 'Tap or swipe to pet' : 'Toca o desliza para acariciar'}</span>
+        </div>
+
+        <div class="m3d-wardrobe-meta-bar">
+          <div class="m3d-pet-name-row">
+            <h3 class="m3d-pet-name">${escapeHtml(pet.nickname)}</h3>
+            <span class="m3d-rarity-tag" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border};">
+              ${escapeHtml(en ? rar.labelEn : rar.label)}
+            </span>
+          </div>
+          <div class="m3d-mood-line">
+            <span class="m3d-mood-dot" style="background:${moodInfo.color};"></span>
+            <span class="m3d-mood-text"><strong>${escapeHtml(en ? moodInfo.labelEn : moodInfo.label)}</strong> · ${Math.round(state.happiness)}%</span>
+          </div>
+          <div class="m3d-happiness-bar"><div class="m3d-happiness-fill" style="width:${Math.round(state.happiness)}%;"></div></div>
+        </div>
+      `;
+
+      if (activeWardrobePane === 'clothes') {
+        const catsHtml = ACCESSORY_CATEGORIES.map((c) => {
+          const count = ACCESSORIES.filter((a) => a.category === c.id && ownedSet.has(a.id)).length;
+          return `
+            <button type="button" class="m3d-cat-btn ${activeWardrobeCat === c.id ? 'is-active' : ''}" data-wardrobe-cat="${escapeHtml(c.id)}">
+              <span>${escapeHtml(en ? c.labelEn : c.label)}</span>
+              <span class="m3d-cat-count">${count}</span>
+            </button>
+          `;
+        }).join('');
+        rightPaneContentHtml = `
+          <div class="m3d-shop-cat-strip" role="tablist">${catsHtml}</div>
+          <div class="m3d-shop-scroll-area">
+            ${hasEquippedAny ? `<div class="m3d-wardrobe-clear-row"><button type="button" class="m3d-action-btn" id="m3d-wardrobe-clear-all-btn">${en ? 'Unequip all' : 'Quitar todo'}</button></div>` : ''}
+            <div class="m3d-shop-grid" id="m3d-wardrobe-clothes-grid">${renderWardrobeClothesGridHtml(species.id, en)}</div>
+          </div>
+        `;
+      } else if (activeWardrobePane === 'pets') {
+        const petCards = state.pets
+          .map((p) => {
+            const sp = getPetSpecies(p.speciesId);
+            const spRar = getRarityMeta(sp.rarity);
+            const isAct = p.uid === state.activePetUid;
+            return `
+              <button
+                type="button"
+                class="m3d-pet-card is-catalog-card ${isAct ? 'is-active' : ''}"
+                data-quick-pet-uid="${escapeHtml(p.uid)}"
+                style="--rar-color:${spRar.color}; --rar-glow:${spRar.glow};"
+              >
+                ${isAct ? `<span class="m3d-card-active-badge">${en ? 'Active' : 'Activa'}</span>` : ''}
+                ${renderPetSvg(sp.id, {
+                  size: 58,
+                  mood: isAct ? mood : 'happy',
+                  equipped: isAct ? state.equippedAccessories : {},
+                  hideAura: !isAct,
+                })}
+                <span class="m3d-pet-card-name">${escapeHtml(p.nickname)}</span>
+                <span class="m3d-rarity-tag" style="color:${spRar.color}; background:${spRar.bg}; border-color:${spRar.border}; font-size:9px; padding:1px 6px;">
+                  ${escapeHtml(en ? spRar.labelEn : spRar.label)}
+                </span>
+              </button>
+            `;
+          })
+          .join('');
+        rightPaneContentHtml = `
+          <div class="m3d-wardrobe-pets-toolbar">
+            <button type="button" class="m3d-action-btn is-primary" id="m3d-open-my-pets-btn">
               ${SVG_GRID}
               <span id="m3d-open-my-pets-label">${en ? 'View my pets' : 'Ver mis mascotas'} (${state.pets.length})</span>
             </button>
           </div>
-        </div>
-      `;
+          <div class="m3d-shop-scroll-area">
+            <div class="m3d-pets-grid">${petCards}</div>
+          </div>
+        `;
+      } else {
+        rightPaneContentHtml = `
+          <div class="m3d-shop-scroll-area">
+            <div class="m3d-wardrobe-settings-box">
+              <p class="m3d-pet-desc">${escapeHtml(en ? species.descEn : species.desc)}</p>
+              <div class="m3d-rename-row">
+                <input
+                  type="text"
+                  id="m3d-pet-rename-input"
+                  class="m3d-rename-input"
+                  maxlength="24"
+                  value="${escapeHtml(pet.nickname)}"
+                  placeholder="${en ? 'Pet name' : 'Nombre de la mascota'}"
+                  autocomplete="off"
+                  autocorrect="off"
+                  spellcheck="false"
+                />
+                <button type="button" class="m3d-action-btn" id="m3d-pet-rename-btn">${en ? 'Rename' : 'Renombrar'}</button>
+              </div>
+              <div class="m3d-pet-toggles-stack">
+                <label class="m3d-toggle-row">
+                  <input type="checkbox" id="m3d-toggle-floating-pet" ${state.floatingEnabled ? 'checked' : ''} />
+                  <span>${en ? 'Show floating pet' : 'Mostrar mascota flotante'}</span>
+                </label>
+                <label class="m3d-toggle-row">
+                  <input type="checkbox" id="m3d-toggle-streak-notifs" ${areStreakNotificationsEnabled() ? 'checked' : ''} />
+                  <span>${en ? 'Streak reminders' : 'Recordatorios'}</span>
+                </label>
+              </div>
+              <button type="button" class="m3d-action-btn" id="m3d-open-my-pets-btn">
+                ${SVG_GRID}
+                <span id="m3d-open-my-pets-label">${en ? 'View my pets' : 'Ver mis mascotas'} (${state.pets.length})</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }
     }
 
     return `
       <div class="m3d-shop-layout m3d-wardrobe-layout">
         <div class="m3d-shop-viewer-pane">
-          <div class="m3d-shop-stage m3d-wardrobe-stage is-rarity-${rar.id}" id="m3d-pet-stage" role="button" tabindex="0" aria-label="${en ? 'Pet your companion' : 'Acariciar mascota'}" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};">
-            <button
-              type="button"
-              class="m3d-stage-corner-btn"
-              id="m3d-pet-randomize-btn"
-              title="${en ? 'Random look with owned accessories' : 'Look al azar con tus prendas'}"
-              aria-label="${en ? 'Random look' : 'Look al azar'}"
-            >
-              ${SVG_SHUFFLE}
-              <span>${en ? 'Random' : 'Al azar'}</span>
-            </button>
-
-            <span class="m3d-stage-counter">${activeIdx + 1} / ${state.pets.length}</span>
-
-            <div class="m3d-pet-burst-layer"></div>
-            <div class="m3d-stage-pedestal" aria-hidden="true"></div>
-
-            <button
-              type="button"
-              class="m3d-stage-nav-btn is-prev"
-              id="m3d-pet-prev-btn"
-              ${hasMany ? '' : 'disabled'}
-              aria-label="${en ? 'Previous pet' : 'Mascota anterior'}"
-            >
-              ${SVG_CHEVRON_LEFT}
-            </button>
-
-            <div class="m3d-stage-pet-figure">
-              ${renderPetSvg(species.id, { size: 148, mood, equipped: state.equippedAccessories })}
-            </div>
-
-            <button
-              type="button"
-              class="m3d-stage-nav-btn is-next"
-              id="m3d-pet-next-btn"
-              ${hasMany ? '' : 'disabled'}
-              aria-label="${en ? 'Next pet' : 'Siguiente mascota'}"
-            >
-              ${SVG_CHEVRON_RIGHT}
-            </button>
-
-            <span class="m3d-pet-stage-hint">${en ? 'Tap or swipe to pet' : 'Toca o desliza para acariciar'}</span>
-          </div>
-
-          <div class="m3d-wardrobe-meta-bar">
-            <div class="m3d-pet-name-row">
-              <h3 class="m3d-pet-name">${escapeHtml(pet.nickname)}</h3>
-              <span class="m3d-rarity-tag" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border};">
-                ${escapeHtml(en ? rar.labelEn : rar.label)}
-              </span>
-            </div>
-            <div class="m3d-mood-line">
-              <span class="m3d-mood-dot" style="background:${moodInfo.color};"></span>
-              <span class="m3d-mood-text"><strong>${escapeHtml(en ? moodInfo.labelEn : moodInfo.label)}</strong> · ${Math.round(state.happiness)}%</span>
-            </div>
-            <div class="m3d-happiness-bar"><div class="m3d-happiness-fill" style="width:${Math.round(state.happiness)}%;"></div></div>
-          </div>
+          ${viewerPaneHtml}
         </div>
 
         <div class="m3d-shop-items-pane">
@@ -2038,81 +2477,243 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     `;
   };
 
+  const renderShopProfilesHtml = (en) => {
+    const reg = loadProfilesRegistry();
+    const account = reg.account;
+    const slotPrice = getProfileSlotPrice(account.unlockedSlots);
+    const shopBanners = PROFILE_BANNERS.filter((b) => !b.passOnly && b.price > 0);
+    const shopAvatars = PROFILE_AVATAR_ITEMS.filter((a) => !a.passOnly && a.price > 0);
+
+    const slotHtml = `
+      <div class="m3d-shop-profile-slot-card">
+        <div class="m3d-shop-profile-slot-left">
+          <div class="m3d-shop-profile-slot-icon">${renderProfileSlotSvg(46)}</div>
+          <div class="m3d-shop-profile-slot-copy">
+            <strong>${en ? 'Extra Profile Slot' : 'Espacio de Perfil'}</strong>
+            <span>${account.unlockedSlots} / ${MAX_PROFILES} ${en ? 'unlocked' : 'desbloqueados'}</span>
+          </div>
+        </div>
+        ${
+          account.unlockedSlots >= MAX_PROFILES
+            ? `<span class="m3d-pass-ready-chip is-claimed">${SVG_CHECK} Max</span>`
+            : `<button type="button" class="m3d-action-btn is-primary" id="m3d-shop-buy-slot" ${profilePurchaseBusy || state.coins < slotPrice ? 'disabled' : ''}>✦ ${slotPrice}</button>`
+        }
+      </div>
+    `;
+
+    const bannersHtml = shopBanners
+      .map((b) => {
+        const owned = account.ownedBanners.includes(b.id);
+        const previewing = !owned && shopProfilePreview.banner === b.id;
+        const bRar = getRarityMeta(b.rarity);
+        return `
+          <div class="m3d-shop-card is-acc-card is-profile-shop-card ${previewing ? 'is-previewing' : ''} ${owned ? 'is-owned-pf' : ''}" data-pf-banner-card="${escapeHtml(b.id)}">
+            <div class="m3d-acc-preview-tap m3d-pf-swatch-tap" ${owned ? '' : `data-try-pf-banner="${escapeHtml(b.id)}"`} title="${en ? 'Tap to preview' : 'Toca para probar'}">
+              <div class="m3d-pass-banner-swatch is-shop-swatch" style="background:${escapeHtml(b.css)};">${renderBannerDecorSvg(b.id)}</div>
+            </div>
+            <strong style="font-size:12px;">${escapeHtml(en ? b.nameEn : b.name)}</strong>
+            <span class="m3d-rarity-tag" style="color:${bRar.color}; background:${bRar.bg}; border-color:${bRar.border}; font-size:9px; padding:1px 6px;">
+              ${escapeHtml(en ? bRar.labelEn : bRar.label)}
+            </span>
+            <div class="m3d-acc-card-action ${owned ? '' : 'has-try'}">
+              ${
+                owned
+                  ? `<span class="m3d-pass-ready-chip is-claimed">${SVG_CHECK} ${en ? 'Owned' : 'Tuyo'}</span>`
+                  : `
+                    <button type="button" class="m3d-action-btn m3d-try-btn ${previewing ? 'is-trying' : ''}" data-try-pf-banner-btn="${escapeHtml(b.id)}">
+                      ${previewing ? (en ? 'Trying' : 'Probando') : (en ? 'Try' : 'Probar')}
+                    </button>
+                    <button type="button" class="m3d-action-btn is-primary" data-pf-buy-banner="${escapeHtml(b.id)}" ${profilePurchaseBusy || state.coins < b.price ? 'disabled' : ''}>✦ ${b.price}</button>
+                  `
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const avatarsHtml = shopAvatars
+      .map((a) => {
+        const owned = account.ownedAvatars.includes(a.id);
+        const previewing = !owned && shopProfilePreview.avatar === a.id;
+        const aRar = getRarityMeta(a.rarity);
+        return `
+          <div class="m3d-shop-card is-acc-card is-profile-shop-card ${previewing ? 'is-previewing' : ''} ${owned ? 'is-owned-pf' : ''}" data-pf-avatar-card="${escapeHtml(a.id)}">
+            <div class="m3d-acc-preview-tap" ${owned ? '' : `data-try-pf-avatar="${escapeHtml(a.id)}"`} title="${en ? 'Tap to preview' : 'Toca para probar'}">
+              <div class="m3d-shop-avatar-art">${renderProfileAvatarSvg(a.id, 54)}</div>
+            </div>
+            <strong style="font-size:12px;">${escapeHtml(en ? a.nameEn : a.name)}</strong>
+            <span class="m3d-rarity-tag" style="color:${aRar.color}; background:${aRar.bg}; border-color:${aRar.border}; font-size:9px; padding:1px 6px;">
+              ${escapeHtml(en ? aRar.labelEn : aRar.label)}
+            </span>
+            <div class="m3d-acc-card-action ${owned ? '' : 'has-try'}">
+              ${
+                owned
+                  ? `<span class="m3d-pass-ready-chip is-claimed">${SVG_CHECK} ${en ? 'Owned' : 'Tuyo'}</span>`
+                  : `
+                    <button type="button" class="m3d-action-btn m3d-try-btn ${previewing ? 'is-trying' : ''}" data-try-pf-avatar-btn="${escapeHtml(a.id)}">
+                      ${previewing ? (en ? 'Trying' : 'Probando') : (en ? 'Try' : 'Probar')}
+                    </button>
+                    <button type="button" class="m3d-action-btn is-primary" data-pf-buy-avatar="${escapeHtml(a.id)}" ${profilePurchaseBusy || state.coins < a.price ? 'disabled' : ''}>✦ ${a.price}</button>
+                  `
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      <div class="m3d-shop-profile-sections">
+        ${slotHtml}
+        <div class="m3d-pf-section-label">${en ? 'Banners' : 'Banners'}</div>
+        <div class="m3d-shop-grid is-profile-banners">${bannersHtml}</div>
+        <div class="m3d-pf-section-label">${en ? 'Avatars' : 'Avatares'}</div>
+        <div class="m3d-shop-grid is-profile-avatars">${avatarsHtml}</div>
+        <div class="m3d-pf-pass-hint">${SVG_SNOWFLAKE}<span>${en ? 'More banners, avatars & +1 slot in the Dec 24 Pass!' : '¡Más banners, avatares y +1 espacio en el Pase del 24 dic!'}</span></div>
+      </div>
+    `;
+  };
+
   /**
    * Tienda tab:
-   * - Portrait: pet viewer pinned on top, category tabs & scrolling accessories below.
-   * - Landscape/Wide: pet viewer pinned on the LEFT, category tabs pinned at top-right + scrolling accessories on the RIGHT!
+   * - Portrait: pet viewer (or live profile preview) pinned on top, category tabs & scrolling items below.
+   * - Landscape/Wide: viewer pinned on the LEFT, category tabs pinned at top-right + scrolling items on the RIGHT!
    */
   const renderShopTab = (en) => {
+    const isProfileMode = activeShopCat === 'profile';
     const { pet: activePet, species: activeSpecies } = getActivePet(state);
     const rar = getRarityMeta(activeSpecies.rarity);
     const activeMood = computePetMood(state);
     const displayedEquipped = getShopDisplayedEquipped();
-    const previewingAny = hasShopPreview();
+    const previewingAny = isProfileMode ? hasShopProfilePreview() : hasShopPreview();
     const activeColorDef = displayedEquipped.color
       ? getAccessoryDef(displayedEquipped.color)
       : null;
 
-    const catsHtml = ACCESSORY_CATEGORIES.map((c) => {
-      const count = SHOP_ACCESSORIES.filter((a) => a.category === c.id).length;
-      return `
-        <button type="button" class="m3d-cat-btn ${activeShopCat === c.id ? 'is-active' : ''}" data-shop-cat="${escapeHtml(c.id)}">
-          <span>${escapeHtml(en ? c.labelEn : c.label)}</span>
-          <span class="m3d-cat-count">${count}</span>
-        </button>
-      `;
-    }).join('');
+    const shopBannersCount = PROFILE_BANNERS.filter((b) => !b.passOnly && b.price > 0).length;
+    const shopAvatarsCount = PROFILE_AVATAR_ITEMS.filter((a) => !a.passOnly && a.price > 0).length;
+    const profileShopTotal = 1 + shopBannersCount + shopAvatarsCount;
 
-    const itemsHtml = SHOP_ACCESSORIES.filter((a) => a.category === activeShopCat)
-      .map((acc) => renderShopAccCardHtml(acc, activeSpecies.id, en))
-      .join('');
+    const catsHtml = [
+      ...ACCESSORY_CATEGORIES.map((c) => {
+        const count = SHOP_ACCESSORIES.filter((a) => a.category === c.id).length;
+        return `
+          <button type="button" class="m3d-cat-btn ${activeShopCat === c.id ? 'is-active' : ''}" data-shop-cat="${escapeHtml(c.id)}">
+            <span>${escapeHtml(en ? c.labelEn : c.label)}</span>
+            <span class="m3d-cat-count">${count}</span>
+          </button>
+        `;
+      }),
+      `<button type="button" class="m3d-cat-btn ${isProfileMode ? 'is-active' : ''}" data-shop-cat="profile">
+        <span>${en ? 'Profiles' : 'Perfiles'}</span>
+        <span class="m3d-cat-count">${profileShopTotal}</span>
+      </button>`,
+    ].join('');
+
+    let stageInnerHtml = '';
+    let stageClass = `m3d-shop-stage is-rarity-${rar.id}${previewingAny ? ' is-previewing' : ''}`;
+    let stageStyle = `--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};`;
+    let scrollContentHtml = '';
+
+    if (isProfileMode) {
+      const activeMeta = getActiveProfileMeta();
+      const displayedBannerId = shopProfilePreview.banner || activeMeta.banner || 'banner_night';
+      const displayedBannerDef = getProfileBannerDef(displayedBannerId);
+      const displayedAvatarKey = shopProfilePreview.avatar || activeMeta.avatar;
+      const previewAvDef = shopProfilePreview.avatar
+        ? PROFILE_AVATAR_ITEMS.find((a) => a.id === shopProfilePreview.avatar)
+        : null;
+      stageClass = `m3d-shop-stage is-profile-mode${previewingAny ? ' is-previewing' : ''}`;
+      stageStyle = '';
+      stageInnerHtml = `
+        <button type="button" class="m3d-stage-corner-btn" id="m3d-shop-randomize-btn" hidden>${SVG_SHUFFLE}</button>
+        <div class="m3d-shop-preview-bar" id="m3d-shop-preview-bar" ${previewingAny ? '' : 'hidden'}>
+          <span class="m3d-preview-pill">${en ? 'Preview' : 'Vista previa'}</span>
+          <button type="button" class="m3d-preview-clear-btn" id="m3d-shop-clear-preview-btn" title="${en ? 'Remove preview' : 'Quitar vista previa'}">&times;</button>
+        </div>
+        <div class="m3d-shop-profile-preview-card" style="background:${escapeHtml(displayedBannerDef.css)}; border-color:${escapeHtml(activeMeta.color)};">
+          ${renderBannerDecorSvg(displayedBannerId)}
+          <div class="m3d-shop-profile-preview-avatar" style="background:${escapeHtml(activeMeta.color)};">
+            ${renderProfileAvatarSvg(displayedAvatarKey, 64)}
+          </div>
+          <div class="m3d-shop-profile-preview-info">
+            <strong>${escapeHtml(activeMeta.name)}</strong>
+            <span>${escapeHtml(en ? displayedBannerDef.nameEn : displayedBannerDef.name)}</span>
+          </div>
+        </div>
+        <div class="m3d-shop-stage-caption">
+          <strong>${en ? 'Your profile' : 'Tu perfil'}</strong>
+          <span class="m3d-shop-color-label">
+            ${
+              previewAvDef
+                ? escapeHtml(en ? previewAvDef.nameEn : previewAvDef.name)
+                : shopProfilePreview.banner
+                  ? escapeHtml(en ? displayedBannerDef.nameEn : displayedBannerDef.name)
+                  : en
+                    ? 'Tap any item to preview'
+                    : 'Toca para probar'
+            }
+          </span>
+        </div>
+      `;
+      scrollContentHtml = renderShopProfilesHtml(en);
+    } else {
+      const itemsHtml = SHOP_ACCESSORIES.filter((a) => a.category === activeShopCat)
+        .map((acc) => renderShopAccCardHtml(acc, activeSpecies.id, en))
+        .join('');
+      stageInnerHtml = `
+        <button
+          type="button"
+          class="m3d-stage-corner-btn"
+          id="m3d-shop-randomize-btn"
+          title="${en ? 'Random look with owned accessories' : 'Look al azar con tus prendas'}"
+          aria-label="${en ? 'Random look' : 'Look al azar'}"
+        >
+          ${SVG_SHUFFLE}
+          <span>${en ? 'Random' : 'Al azar'}</span>
+        </button>
+
+        <div class="m3d-shop-preview-bar" id="m3d-shop-preview-bar" ${previewingAny ? '' : 'hidden'}>
+          <span class="m3d-preview-pill">${en ? 'Preview' : 'Vista previa'}</span>
+          <button type="button" class="m3d-preview-clear-btn" id="m3d-shop-clear-preview-btn" title="${en ? 'Remove unowned preview items' : 'Quitar vista previa'}">&times;</button>
+        </div>
+
+        <div class="m3d-pet-burst-layer"></div>
+        <div class="m3d-stage-pedestal" aria-hidden="true"></div>
+
+        <div class="m3d-stage-pet-figure">
+          ${renderPetSvg(activeSpecies.id, { size: 152, mood: activeMood, equipped: displayedEquipped })}
+        </div>
+
+        <div class="m3d-shop-stage-caption">
+          <strong>${escapeHtml(activePet.nickname)}</strong>
+          <span class="m3d-shop-color-label">
+            ${
+              activeColorDef
+                ? escapeHtml(en ? activeColorDef.nameEn : activeColorDef.name)
+                : en
+                  ? 'Default color'
+                  : 'Color original'
+            }
+          </span>
+        </div>
+      `;
+      scrollContentHtml = `<div class="m3d-shop-grid">${itemsHtml}</div>`;
+    }
 
     return `
       <div class="m3d-shop-layout">
         <div class="m3d-shop-viewer-pane">
-          <div class="m3d-shop-stage is-rarity-${rar.id}${previewingAny ? ' is-previewing' : ''}" id="m3d-shop-stage" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};">
-            <button
-              type="button"
-              class="m3d-stage-corner-btn"
-              id="m3d-shop-randomize-btn"
-              title="${en ? 'Random look with owned accessories' : 'Look al azar con tus prendas'}"
-              aria-label="${en ? 'Random look' : 'Look al azar'}"
-            >
-              ${SVG_SHUFFLE}
-              <span>${en ? 'Random' : 'Al azar'}</span>
-            </button>
-
-            <div class="m3d-shop-preview-bar" id="m3d-shop-preview-bar" ${previewingAny ? '' : 'hidden'}>
-              <span class="m3d-preview-pill">${en ? 'Preview' : 'Vista previa'}</span>
-              <button type="button" class="m3d-preview-clear-btn" id="m3d-shop-clear-preview-btn" title="${en ? 'Remove unowned preview items' : 'Quitar vista previa'}">&times;</button>
-            </div>
-
-            <div class="m3d-pet-burst-layer"></div>
-            <div class="m3d-stage-pedestal" aria-hidden="true"></div>
-
-            <div class="m3d-stage-pet-figure">
-              ${renderPetSvg(activeSpecies.id, { size: 152, mood: activeMood, equipped: displayedEquipped })}
-            </div>
-
-            <div class="m3d-shop-stage-caption">
-              <strong>${escapeHtml(activePet.nickname)}</strong>
-              <span class="m3d-shop-color-label">
-                ${
-                  activeColorDef
-                    ? escapeHtml(en ? activeColorDef.nameEn : activeColorDef.name)
-                    : en
-                      ? 'Default color'
-                      : 'Color original'
-                }
-              </span>
-            </div>
+          <div class="${stageClass}" id="m3d-shop-stage" style="${stageStyle}">
+            ${stageInnerHtml}
           </div>
         </div>
 
         <div class="m3d-shop-items-pane">
           <div class="m3d-shop-cat-strip" role="tablist">${catsHtml}</div>
           <div class="m3d-shop-scroll-area">
-            <div class="m3d-shop-grid">${itemsHtml}</div>
+            ${scrollContentHtml}
           </div>
         </div>
       </div>
@@ -2136,8 +2737,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       </button>
       ${
         !unlocked
-          ? `<span class="m3d-pass-lock-chip" aria-label="${en ? 'Locked until Dec 24' : 'Bloqueado hasta el 24 dic'}">🔒 24 dic</span>`
-          : `<span class="m3d-pass-ready-chip">🎁 ${en ? 'Ready' : 'Listo'}</span>`
+          ? `<span class="m3d-pass-lock-chip" aria-label="${en ? 'Locked until Dec 24' : 'Bloqueado hasta el 24 dic'}">${SVG_LOCK}<span>24 dic</span></span>`
+          : `<span class="m3d-pass-ready-chip">${SVG_GIFT}<span>${en ? 'Ready' : 'Listo'}</span></span>`
       }
     `;
   };
@@ -2153,8 +2754,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const claimed = Boolean(state.christmasPassClaimed);
     const cd = getChristmasPassCountdown();
     const previewingAny = hasPassPreview();
-    const previewIds = Object.values(passPreviewEquipped).filter(Boolean);
-    const activePreviewDef = previewIds.length ? getAccessoryDef(previewIds[previewIds.length - 1]) : null;
+    const customMode = isPassCustomPreview();
+    const activeGiftKey = getPassGiftKey(passPreviewItem);
 
     const profileGiftsCount = CHRISTMAS_PASS_BANNERS.length + CHRISTMAS_PASS_AVATARS.length + 1;
     const passCats = [
@@ -2191,21 +2792,28 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === activePassCat);
 
     const passChip = claimed
-      ? `<span class="m3d-pass-ready-chip is-claimed">✓ ${en ? 'Claimed' : 'Recibido'}</span>`
+      ? `<span class="m3d-pass-ready-chip is-claimed">${SVG_CHECK}<span>${en ? 'Claimed' : 'Recibido'}</span></span>`
       : !unlocked
-        ? `<span class="m3d-pass-lock-chip">🔒 24 dic</span>`
-        : `<span class="m3d-pass-ready-chip">🎁 ${en ? 'Included' : 'Incluido'}</span>`;
+        ? `<span class="m3d-pass-lock-chip">${SVG_LOCK}<span>24 dic</span></span>`
+        : `<span class="m3d-pass-ready-chip">${SVG_GIFT}<span>${en ? 'Included' : 'Incluido'}</span></span>`;
+
+    const renderGiftTryBtn = (giftKey) => {
+      const isPrev = activeGiftKey === giftKey;
+      return `<button type="button" class="m3d-action-btn m3d-try-btn ${isPrev ? 'is-trying' : ''}" data-pass-try-gift="${escapeHtml(giftKey)}">${isPrev ? (en ? 'Trying' : 'Probando') : (en ? 'Try' : 'Probar')}</button>`;
+    };
 
     const bonusCoinsCardHtml =
       activePassCat === 'all'
         ? `
-          <div class="m3d-shop-card is-acc-card is-pass-card is-pass-coins-card ${claimed ? 'is-equipped' : ''}">
-            <div class="m3d-pass-coins-visual" aria-hidden="true">✦</div>
+          <div class="m3d-shop-card is-acc-card is-pass-card is-pass-coins-card ${activeGiftKey === 'coins' ? 'is-previewing' : ''} ${claimed ? 'is-equipped' : ''}" data-pass-card-gift="coins">
+            <div class="m3d-acc-preview-tap" data-pass-try-gift-tap="coins" title="${en ? 'Tap to preview' : 'Toca para probar'}">
+              <div class="m3d-pass-coins-visual" aria-hidden="true">${renderPassCoinsCrestSvg(52)}</div>
+            </div>
             <strong style="font-size:12.5px;">+${CHRISTMAS_PASS_BONUS_COINS} ${en ? 'Coins' : 'Monedas'}</strong>
             <span class="m3d-rarity-tag" style="color:#fde68a; background:rgba(245,158,11,0.16); border-color:rgba(251,191,36,0.45); font-size:9px; padding:1px 6px;">
               ${en ? 'Bonus Gift' : 'Bono Navidad'}
             </span>
-            <div class="m3d-acc-card-action">${passChip}</div>
+            <div class="m3d-acc-card-action has-try">${renderGiftTryBtn('coins')}${passChip}</div>
           </div>
         `
         : '';
@@ -2213,37 +2821,45 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const profileGiftsHtml =
       activePassCat === 'all' || activePassCat === 'profile'
         ? `
-          <div class="m3d-shop-card is-acc-card is-pass-card is-pass-coins-card ${claimed ? 'is-equipped' : ''}">
-            <div class="m3d-pass-profile-visual" aria-hidden="true">🪪</div>
+          <div class="m3d-shop-card is-acc-card is-pass-card is-pass-coins-card ${activeGiftKey === 'slot' ? 'is-previewing' : ''} ${claimed ? 'is-equipped' : ''}" data-pass-card-gift="slot">
+            <div class="m3d-acc-preview-tap" data-pass-try-gift-tap="slot" title="${en ? 'Tap to preview' : 'Toca para probar'}">
+              <div class="m3d-pass-profile-visual" aria-hidden="true">${renderProfileSlotSvg(50)}</div>
+            </div>
             <strong style="font-size:12.5px;">${en ? '+1 Profile Slot' : '+1 Espacio Perfil'}</strong>
             <span class="m3d-rarity-tag" style="color:#a7f3d0; background:rgba(16,185,129,0.16); border-color:rgba(52,211,153,0.45); font-size:9px; padding:1px 6px;">
               ${en ? 'Profile' : 'Perfil'}
             </span>
-            <div class="m3d-acc-card-action">${passChip}</div>
+            <div class="m3d-acc-card-action has-try">${renderGiftTryBtn('slot')}${passChip}</div>
           </div>
           ${CHRISTMAS_PASS_BANNERS.map((b) => {
             const bRar = getRarityMeta(b.rarity);
+            const gKey = `banner:${b.id}`;
             return `
-              <div class="m3d-shop-card is-acc-card is-pass-card ${!unlocked && !claimed ? 'is-pass-locked' : ''} ${claimed ? 'is-equipped' : ''}">
-                <div class="m3d-pass-banner-swatch" style="background:${escapeHtml(b.css)};" aria-hidden="true"></div>
+              <div class="m3d-shop-card is-acc-card is-pass-card ${!unlocked && !claimed ? 'is-pass-locked' : ''} ${activeGiftKey === gKey ? 'is-previewing' : ''} ${claimed ? 'is-equipped' : ''}" data-pass-card-gift="${escapeHtml(gKey)}">
+                <div class="m3d-acc-preview-tap m3d-pf-swatch-tap" data-pass-try-gift-tap="${escapeHtml(gKey)}" title="${en ? 'Tap to preview' : 'Toca para probar'}">
+                  <div class="m3d-pass-banner-swatch" style="background:${escapeHtml(b.css)};" aria-hidden="true">${renderBannerDecorSvg(b.id)}</div>
+                </div>
                 <strong style="font-size:12px;">${escapeHtml(en ? b.nameEn : b.name)}</strong>
                 <span class="m3d-rarity-tag" style="color:${bRar.color}; background:${bRar.bg}; border-color:${bRar.border}; font-size:9px; padding:1px 6px;">
                   ${en ? 'Banner' : 'Banner'}
                 </span>
-                <div class="m3d-acc-card-action">${passChip}</div>
+                <div class="m3d-acc-card-action has-try">${renderGiftTryBtn(gKey)}${passChip}</div>
               </div>
             `;
           }).join('')}
           ${CHRISTMAS_PASS_AVATARS.map((a) => {
             const aRar = getRarityMeta(a.rarity);
+            const gKey = `avatar:${a.id}`;
             return `
-              <div class="m3d-shop-card is-acc-card is-pass-card ${!unlocked && !claimed ? 'is-pass-locked' : ''} ${claimed ? 'is-equipped' : ''}">
-                <div class="m3d-pass-avatar-visual" aria-hidden="true">${escapeHtml(a.emoji)}</div>
+              <div class="m3d-shop-card is-acc-card is-pass-card ${!unlocked && !claimed ? 'is-pass-locked' : ''} ${activeGiftKey === gKey ? 'is-previewing' : ''} ${claimed ? 'is-equipped' : ''}" data-pass-card-gift="${escapeHtml(gKey)}">
+                <div class="m3d-acc-preview-tap" data-pass-try-gift-tap="${escapeHtml(gKey)}" title="${en ? 'Tap to preview' : 'Toca para probar'}">
+                  <div class="m3d-pass-avatar-visual" aria-hidden="true">${renderProfileAvatarSvg(a.id, 52)}</div>
+                </div>
                 <strong style="font-size:12px;">${escapeHtml(en ? a.nameEn : a.name)}</strong>
                 <span class="m3d-rarity-tag" style="color:${aRar.color}; background:${aRar.bg}; border-color:${aRar.border}; font-size:9px; padding:1px 6px;">
                   ${en ? 'Avatar' : 'Avatar'}
                 </span>
-                <div class="m3d-acc-card-action">${passChip}</div>
+                <div class="m3d-acc-card-action has-try">${renderGiftTryBtn(gKey)}${passChip}</div>
               </div>
             `;
           }).join('')}
@@ -2277,7 +2893,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       ? `
         <div class="m3d-pass-banner is-claimed">
           <div class="m3d-pass-banner-copy">
-            <strong>🎄 ${en ? 'Claimed!' : '¡Reclamado!'}</strong>
+            <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Claimed!' : '¡Reclamado!'}</strong>
             <span>${en ? 'In Outfit' : 'Ya en Atuendo'}</span>
           </div>
           <button type="button" class="m3d-action-btn is-primary" id="m3d-pass-go-outfit-btn">${en ? 'Outfit' : 'Atuendo'}</button>
@@ -2287,7 +2903,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         ? `
           <div class="m3d-pass-banner is-unlocked">
             <div class="m3d-pass-banner-copy">
-              <strong>🎁 ${en ? 'Free Pass!' : '¡Pase gratis!'}</strong>
+              <strong><span class="m3d-inline-ico">${SVG_GIFT}</span>${en ? 'Free Pass!' : '¡Pase gratis!'}</strong>
               <span>${CHRISTMAS_PASS_ITEMS.length} + ${CHRISTMAS_PASS_BONUS_COINS}✦</span>
             </div>
             <button type="button" class="m3d-action-btn is-primary is-xmas-claim" id="m3d-claim-pass-btn">${en ? 'Claim' : 'Reclamar'}</button>
@@ -2296,7 +2912,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         : `
           <div class="m3d-pass-banner is-locked">
             <div class="m3d-pass-banner-copy">
-              <strong>🎄 ${en ? 'Dec 24' : '24 dic'}</strong>
+              <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Dec 24' : '24 dic'}</strong>
               <span>${en ? 'Free for all' : 'Gratis para todos'}</span>
             </div>
             <span class="m3d-pass-countdown-pill" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>
@@ -2306,37 +2922,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     return `
       <div class="m3d-shop-layout m3d-pass-layout">
         <div class="m3d-shop-viewer-pane">
-          <div class="m3d-shop-stage m3d-pass-stage ${previewingAny ? 'is-previewing' : ''}" id="m3d-pass-stage" aria-label="${en ? 'Christmas preview on Made' : 'Vista previa navideña en Made'}">
-            <div class="m3d-pass-snow" aria-hidden="true">
-              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-            </div>
-
-            <span class="m3d-pass-made-tag">Made · ${en ? 'Try-on' : 'Probador'}</span>
-
-            <div class="m3d-shop-preview-bar m3d-pass-preview-bar" id="m3d-pass-preview-bar" ${previewingAny ? '' : 'hidden'}>
-              <span class="m3d-preview-pill">${en ? 'Preview' : 'Probando'}</span>
-              <button type="button" class="m3d-preview-clear-btn" id="m3d-pass-clear-preview-btn" title="${en ? 'Clear try-on' : 'Quitar vista previa'}">&times;</button>
-            </div>
-
-            <div class="m3d-pet-burst-layer"></div>
-            <div class="m3d-stage-pedestal is-pass-pedestal" aria-hidden="true"></div>
-
-            <div class="m3d-stage-pet-figure">
-              ${renderPetSvg('made3d_icon', { size: 152, mood: 'happy', equipped: passPreviewEquipped })}
-            </div>
-
-            <div class="m3d-shop-stage-caption">
-              <strong>Made</strong>
-              <span class="m3d-shop-color-label m3d-pass-preview-item-label">
-                ${
-                  activePreviewDef
-                    ? `${escapeHtml(en ? activePreviewDef.nameEn : activePreviewDef.name)}${previewIds.length > 1 ? ` +${previewIds.length - 1}` : ''}`
-                    : en
-                      ? 'Try any gift!'
-                      : '¡Prueba un regalo!'
-                }
-              </span>
-            </div>
+          <div class="m3d-shop-stage m3d-pass-stage ${previewingAny ? 'is-previewing' : ''} ${customMode ? 'is-custom-preview' : ''}" id="m3d-pass-stage" aria-label="${en ? 'Christmas preview' : 'Vista previa navideña'}">
+            ${renderPassStageInnerHtml(en)}
           </div>
         </div>
 
@@ -2355,10 +2942,12 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     if (!stageEl) return;
     let lastSwipeAt = 0;
     stageEl.addEventListener('click', (e) => {
+      if (stageEl.classList.contains('is-profile-mode') || stageEl.classList.contains('is-custom-preview')) return;
       if (e.target.closest('button')) return;
       handlePetTap();
     });
     stageEl.addEventListener('pointermove', (e) => {
+      if (stageEl.classList.contains('is-profile-mode') || stageEl.classList.contains('is-custom-preview')) return;
       if (e.target.closest('button')) return;
       if (e.buttons || e.pointerType === 'touch') {
         const now = Date.now();
@@ -2372,17 +2961,177 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   const bindBodyEvents = () => {
     const en = isEn();
-    bindStageInteraction(bodyEl.querySelector('#m3d-pet-stage'));
-    bindStageInteraction(bodyEl.querySelector('#m3d-shop-stage'));
+    if (!(activeTab === 'pet' && activeWardrobePane === 'profiles')) {
+      bindStageInteraction(bodyEl.querySelector('#m3d-pet-stage'));
+    }
+    if (activeShopCat !== 'profile') {
+      bindStageInteraction(bodyEl.querySelector('#m3d-shop-stage'));
+    }
     bindStageInteraction(bodyEl.querySelector('#m3d-pass-stage'));
 
-    // Atuendo sub-tabs (Ropa / Mascotas / Ajustes)
+    // Desktop mouse-wheel horizontal scrolling for hidden-scrollbar category strips
+    for (const strip of bodyEl.querySelectorAll('.m3d-shop-cat-strip, .m3d-wardrobe-subtabs')) {
+      strip.addEventListener(
+        'wheel',
+        (e) => {
+          if (strip.scrollWidth <= strip.clientWidth) return;
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.preventDefault();
+            strip.scrollLeft += e.deltaY;
+          }
+        },
+        { passive: false }
+      );
+    }
+
+    // Atuendo sub-tabs (Ropa / Mascotas / Perfiles / Ajustes)
     for (const btn of bodyEl.querySelectorAll('[data-wardrobe-pane]')) {
       btn.addEventListener('click', () => {
         const nextPane = btn.dataset.wardrobePane || 'clothes';
         if (nextPane === activeWardrobePane) return;
         activeWardrobePane = nextPane;
         renderActiveTab();
+      });
+    }
+
+    // Atuendo -> Perfiles: live 25-char name editor, switching & quick customization
+    const wpfNameInput = bodyEl.querySelector('#m3d-wardrobe-pf-name-input');
+    const wpfNameCount = bodyEl.querySelector('#m3d-wardrobe-pf-char-count');
+    const wpfPreviewName = bodyEl.querySelector('#m3d-wardrobe-pf-preview-name');
+    const saveWardrobeProfileName = async () => {
+      if (!wpfNameInput) return;
+      const cleanName = String(wpfNameInput.value || '').trim().slice(0, 25);
+      if (!cleanName) {
+        toast(en ? 'Enter a profile name.' : 'Escribe un nombre para tu perfil.', true);
+        wpfNameInput.focus();
+        return;
+      }
+      const activeMeta = getActiveProfileMeta();
+      const res = await renameProfile(activeMeta.id, cleanName, {
+        avatar: activeMeta.avatar,
+        banner: activeMeta.banner,
+        color: activeMeta.color,
+      });
+      if (res.ok) {
+        wpfNameInput.value = res.profile.name;
+        if (wpfNameCount) wpfNameCount.textContent = `${res.profile.name.length}/25`;
+        if (wpfPreviewName) wpfPreviewName.textContent = res.profile.name;
+        const activeRowName = bodyEl.querySelector(`[data-wpf-row="${res.profile.id}"] strong`);
+        if (activeRowName) activeRowName.textContent = res.profile.name;
+        syncModalChrome();
+        toast(en ? 'Name saved!' : '¡Nombre guardado!');
+      }
+    };
+    wpfNameInput?.addEventListener('input', () => {
+      const val = wpfNameInput.value.slice(0, 25);
+      if (wpfNameInput.value !== val) wpfNameInput.value = val;
+      if (wpfNameCount) wpfNameCount.textContent = `${val.length}/25`;
+      if (wpfPreviewName) {
+        wpfPreviewName.textContent = val.trim() || (en ? 'Your name' : 'Tu nombre');
+      }
+    });
+    wpfNameInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        void saveWardrobeProfileName();
+      }
+    });
+    bodyEl.querySelector('#m3d-wardrobe-pf-name-save')?.addEventListener('click', () => {
+      void saveWardrobeProfileName();
+    });
+
+    bodyEl.querySelector('#m3d-wardrobe-pf-manage-btn')?.addEventListener('click', () => {
+      openProfilesOverlay();
+    });
+    bodyEl.querySelector('#m3d-wardrobe-pf-buy-slot-btn')?.addEventListener('click', () => {
+      goToProfileShop();
+    });
+
+    for (const useBtn of bodyEl.querySelectorAll('[data-wpf-use]')) {
+      useBtn.addEventListener('click', async () => {
+        const id = useBtn.dataset.wpfUse;
+        if (!id || profilePurchaseBusy) return;
+        profilePurchaseBusy = true;
+        const res = await switchProfile(id);
+        profilePurchaseBusy = false;
+        if (res.ok) {
+          state = res.state;
+          displayedCoinsValue = state.coins;
+          clearShopPreview();
+          clearShopProfilePreview();
+          clearPassPreview();
+          syncTriggerButton();
+          syncModalChrome();
+          renderActiveTab();
+          toast(en ? `Switched to "${res.profile.name}"` : `Cambiaste a "${res.profile.name}"`);
+        }
+      });
+    }
+
+    for (const bBtn of bodyEl.querySelectorAll('[data-wpf-banner]')) {
+      bBtn.addEventListener('click', async () => {
+        if (bBtn.dataset.wpfOwned !== '1') {
+          goToProfileShop(
+            en
+              ? 'Unlock banners in Shop -> Profiles or the Pass.'
+              : 'Desbloquea banners en Tienda -> Perfiles o en el Pase.'
+          );
+          return;
+        }
+        const activeMeta = getActiveProfileMeta();
+        const bannerId = bBtn.dataset.wpfBanner;
+        if (!bannerId || bannerId === activeMeta.banner) return;
+        const res = await renameProfile(activeMeta.id, activeMeta.name, {
+          avatar: activeMeta.avatar,
+          banner: bannerId,
+          color: activeMeta.color,
+        });
+        if (res.ok) {
+          syncModalChrome();
+          renderActiveTab();
+        }
+      });
+    }
+
+    for (const avBtn of bodyEl.querySelectorAll('[data-wpf-avatar]')) {
+      avBtn.addEventListener('click', async () => {
+        if (avBtn.dataset.wpfOwned !== '1') {
+          goToProfileShop(
+            en
+              ? 'Unlock avatars in Shop -> Profiles or the Pass.'
+              : 'Desbloquea avatares en Tienda -> Perfiles o en el Pase.'
+          );
+          return;
+        }
+        const activeMeta = getActiveProfileMeta();
+        const avatarVal = avBtn.dataset.wpfAvatar;
+        if (!avatarVal || avatarVal === activeMeta.avatar) return;
+        const res = await renameProfile(activeMeta.id, activeMeta.name, {
+          avatar: avatarVal,
+          banner: activeMeta.banner,
+          color: activeMeta.color,
+        });
+        if (res.ok) {
+          syncModalChrome();
+          renderActiveTab();
+        }
+      });
+    }
+
+    for (const colBtn of bodyEl.querySelectorAll('[data-wpf-color]')) {
+      colBtn.addEventListener('click', async () => {
+        const activeMeta = getActiveProfileMeta();
+        const colorVal = colBtn.dataset.wpfColor;
+        if (!colorVal || colorVal === activeMeta.color) return;
+        const res = await renameProfile(activeMeta.id, activeMeta.name, {
+          avatar: activeMeta.avatar,
+          banner: activeMeta.banner,
+          color: colorVal,
+        });
+        if (res.ok) {
+          syncModalChrome();
+          renderActiveTab();
+        }
       });
     }
 
@@ -2461,8 +3210,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     });
     bodyEl.querySelector('#m3d-shop-clear-preview-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      clearShopPreview();
-      updateShopInPlace('');
+      if (activeShopCat === 'profile') {
+        clearShopProfilePreview();
+        updateShopProfileInPlace();
+      } else {
+        clearShopPreview();
+        updateShopInPlace('');
+      }
     });
 
     bodyEl.querySelector('#m3d-open-my-pets-btn')?.addEventListener('click', () => {
@@ -2690,7 +3444,14 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
     for (const catBtn of bodyEl.querySelectorAll('[data-shop-cat]')) {
       catBtn.addEventListener('click', () => {
-        activeShopCat = catBtn.dataset.shopCat || 'hat';
+        const nextCat = catBtn.dataset.shopCat || 'hat';
+        const prevCat = activeShopCat;
+        if (nextCat === prevCat) return;
+        activeShopCat = nextCat;
+        if (nextCat === 'profile' || prevCat === 'profile') {
+          renderActiveTab();
+          return;
+        }
         // Only swap the accessories grid & active pill class — keep the pet viewer completely untouched!
         const enNow = isEn();
         for (const p of bodyEl.querySelectorAll('[data-shop-cat]')) {
@@ -2717,6 +3478,89 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         }
         if (scroller) scroller.scrollTop = 0;
         updateShopInPlace('');
+      });
+    }
+
+    // ── Profile shop wiring (inside main Tienda -> Perfiles) ───────────
+    for (const el of bodyEl.querySelectorAll('[data-try-pf-banner], [data-try-pf-banner-btn]')) {
+      el.addEventListener('click', () => {
+        const id = el.dataset.tryPfBanner || el.dataset.tryPfBannerBtn;
+        if (!id) return;
+        shopProfilePreview.banner = shopProfilePreview.banner === id ? null : id;
+        updateShopProfileInPlace();
+      });
+    }
+
+    for (const el of bodyEl.querySelectorAll('[data-try-pf-avatar], [data-try-pf-avatar-btn]')) {
+      el.addEventListener('click', () => {
+        const id = el.dataset.tryPfAvatar || el.dataset.tryPfAvatarBtn;
+        if (!id) return;
+        shopProfilePreview.avatar = shopProfilePreview.avatar === id ? null : id;
+        updateShopProfileInPlace();
+      });
+    }
+
+    bodyEl.querySelector('#m3d-shop-buy-slot')?.addEventListener('click', async () => {
+      if (profilePurchaseBusy) return;
+      profilePurchaseBusy = true;
+      const prevCoins = state.coins;
+      const res = await buyProfileSlot();
+      profilePurchaseBusy = false;
+      if (res.ok) {
+        state = res.state;
+        displayedCoinsValue = state.coins;
+        if (coinsChipEl && state.coins < prevCoins) pulseElement(coinsChipEl, 'is-spent', 360);
+        syncModalChrome();
+        renderActiveTab();
+        toast(en ? 'New profile slot unlocked!' : '¡Nuevo espacio de perfil desbloqueado!');
+      } else if (res.reason === 'insufficient_coins') {
+        toast(en ? 'Not enough coins.' : 'No tienes suficientes monedas.', true);
+      }
+    });
+
+    for (const btn of bodyEl.querySelectorAll('[data-pf-buy-banner]')) {
+      btn.addEventListener('click', async () => {
+        if (profilePurchaseBusy) return;
+        const id = btn.dataset.pfBuyBanner;
+        if (!id) return;
+        profilePurchaseBusy = true;
+        const prevCoins = state.coins;
+        const res = await buyProfileBanner(id);
+        profilePurchaseBusy = false;
+        if (res.ok) {
+          state = res.state;
+          displayedCoinsValue = state.coins;
+          if (shopProfilePreview.banner === id) shopProfilePreview.banner = null;
+          if (coinsChipEl && state.coins < prevCoins) pulseElement(coinsChipEl, 'is-spent', 360);
+          syncModalChrome();
+          renderActiveTab();
+          toast(en ? `Unlocked "${res.banner.nameEn}"!` : `¡Banner "${res.banner.name}" desbloqueado!`);
+        } else if (res.reason === 'insufficient_coins') {
+          toast(en ? 'Not enough coins.' : 'No tienes suficientes monedas.', true);
+        }
+      });
+    }
+
+    for (const btn of bodyEl.querySelectorAll('[data-pf-buy-avatar]')) {
+      btn.addEventListener('click', async () => {
+        if (profilePurchaseBusy) return;
+        const id = btn.dataset.pfBuyAvatar;
+        if (!id) return;
+        profilePurchaseBusy = true;
+        const prevCoins = state.coins;
+        const res = await buyProfileAvatar(id);
+        profilePurchaseBusy = false;
+        if (res.ok) {
+          state = res.state;
+          displayedCoinsValue = state.coins;
+          if (shopProfilePreview.avatar === id) shopProfilePreview.avatar = null;
+          if (coinsChipEl && state.coins < prevCoins) pulseElement(coinsChipEl, 'is-spent', 360);
+          syncModalChrome();
+          renderActiveTab();
+          toast(en ? `Unlocked "${res.avatar.nameEn}"!` : `¡Avatar "${res.avatar.name}" desbloqueado!`);
+        } else if (res.reason === 'insufficient_coins') {
+          toast(en ? 'Not enough coins.' : 'No tienes suficientes monedas.', true);
+        }
       });
     }
 
@@ -2818,8 +3662,28 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
     for (const catBtn of bodyEl.querySelectorAll('[data-pass-cat]')) {
       catBtn.addEventListener('click', () => {
-        activePassCat = catBtn.dataset.passCat || 'all';
+        const nextCat = catBtn.dataset.passCat || 'all';
+        activePassCat = nextCat;
+        if (nextCat === 'profile') {
+          passPreviewEquipped = {};
+        } else if (nextCat !== 'all') {
+          passPreviewItem = null;
+        }
         renderActiveTab();
+      });
+    }
+
+    for (const tapEl of bodyEl.querySelectorAll('[data-pass-try-gift-tap]')) {
+      tapEl.addEventListener('click', () => {
+        togglePassGiftPreview(tapEl.dataset.passTryGiftTap);
+        updatePassInPlace('');
+      });
+    }
+
+    for (const tryBtn of bodyEl.querySelectorAll('[data-pass-try-gift]')) {
+      tryBtn.addEventListener('click', () => {
+        togglePassGiftPreview(tryBtn.dataset.passTryGift);
+        updatePassInPlace('');
       });
     }
 
@@ -2875,7 +3739,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     btn.addEventListener('click', () => {
       const nextTab = btn.dataset.tab || 'pet';
       if (nextTab === activeTab) return;
-      if (activeTab === 'shop') clearShopPreview();
+      if (activeTab === 'shop') {
+        clearShopPreview();
+        clearShopProfilePreview();
+      }
       if (activeTab === 'pass') clearPassPreview();
       activeTab = nextTab;
       renderActiveTab();
@@ -2943,10 +3810,19 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }
   };
 
+  const goToProfileShop = (hintMsg = '') => {
+    document.getElementById('m3d-profiles-overlay')?.remove();
+    clearShopPreview();
+    clearShopProfilePreview();
+    activeTab = 'shop';
+    activeShopCat = 'profile';
+    renderActiveTab();
+    if (hintMsg) toast(hintMsg);
+  };
+
   const openProfilesOverlay = () => {
     document.getElementById('m3d-profiles-overlay')?.remove();
     const en = isEn();
-    let overlayTab = 'profiles'; // 'profiles' | 'shop'
     let mode = 'list'; // 'list' | 'create' | 'edit'
     let editingId = null;
     let confirmDeleteId = null;
@@ -2975,20 +3851,20 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
       const vaultNoteHtml = outdatedApk
         ? `<div class="m3d-vault-note is-warn">
-             <span>⚠️ ${en ? `Update the Made3D APK to back up your profile in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>. Your current data is safe while you don't uninstall.` : `Actualiza la APK de Made3D para guardar respaldo en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>. Tu progreso actual sigue guardado mientras no desinstales.`}</span>
+             <span class="m3d-vault-copy">${SVG_WARN}<span>${en ? `Update the Made3D APK to back up your profile in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>. Your current data is safe while you don't uninstall.` : `Actualiza la APK de Made3D para guardar respaldo en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>. Tu progreso actual sigue guardado mientras no desinstales.`}</span></span>
            </div>`
         : nativeOk
           ? nativeGranted
-            ? `<div class="m3d-vault-note is-ok">✓ ${en ? `Backup active in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>` : `Respaldo activo en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>`}</div>`
+            ? `<div class="m3d-vault-note is-ok"><span class="m3d-vault-copy">${SVG_CHECK}<span>${en ? `Backup active in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>` : `Respaldo activo en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>`}</span></span></div>`
             : `<div class="m3d-vault-note is-warn">
-                 <span>📁 ${en ? `Enable permission to back up in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>` : `Activa el permiso para guardar en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>`}</span>
+                 <span class="m3d-vault-copy">${SVG_FOLDER}<span>${en ? `Enable permission to back up in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>` : `Activa el permiso para guardar en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>`}</span></span>
                  <button type="button" class="m3d-action-btn is-primary" id="m3d-vault-grant-btn">${en ? 'Enable' : 'Activar'}</button>
                </div>`
-          : `<div class="m3d-vault-note">✓ ${en ? 'Auto-backup active.' : 'Respaldo automático activo.'}</div>`;
+          : `<div class="m3d-vault-note"><span class="m3d-vault-copy">${SVG_CHECK}<span>${en ? 'Auto-backup active.' : 'Respaldo automático activo.'}</span></span></div>`;
 
       const draftBannerDef = getProfileBannerDef(draftBanner);
       const formHtml =
-        overlayTab === 'profiles' && (mode === 'create' || mode === 'edit')
+        mode === 'create' || mode === 'edit'
           ? `
             <div class="m3d-profile-form">
               <div class="m3d-profile-form-head">
@@ -2996,7 +3872,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
                 <button type="button" class="m3d-action-btn" id="m3d-pf-cancel">${en ? 'Cancel' : 'Cancelar'}</button>
               </div>
               <div class="m3d-profile-live-preview" style="background:${escapeHtml(draftBannerDef.css)}; border-color:${escapeHtml(draftColor)};">
-                <div class="m3d-profile-item-avatar" style="background:${escapeHtml(draftColor)};">${escapeHtml(draftAvatar)}</div>
+                ${renderBannerDecorSvg(draftBanner)}
+                <div class="m3d-profile-item-avatar" style="background:${escapeHtml(draftColor)};">${renderProfileAvatarSvg(draftAvatar, 38)}</div>
                 <div class="m3d-profile-item-info">
                   <strong>${escapeHtml(draftName.trim() || (en ? 'Your name' : 'Tu nombre'))}</strong>
                   <span class="m3d-profile-preview-sub">${escapeHtml(en ? draftBannerDef.nameEn : draftBannerDef.name)}</span>
@@ -3006,7 +3883,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
                 type="text"
                 id="m3d-pf-name-input"
                 class="m3d-profile-input"
-                maxlength="24"
+                maxlength="25"
                 value="${escapeHtml(draftName)}"
                 placeholder="${en ? 'Profile name...' : 'Nombre del perfil...'}"
               />
@@ -3015,15 +3892,15 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
                 ${PROFILE_BANNERS.map((b) => {
                   const owned = account.ownedBanners.includes(b.id);
                   const selected = draftBanner === b.id;
-                  return `<button type="button" class="m3d-pf-banner-opt ${selected ? 'is-selected' : ''} ${!owned ? 'is-locked' : ''}" data-pf-banner="${escapeHtml(b.id)}" data-pf-banner-owned="${owned ? '1' : '0'}" style="background:${escapeHtml(b.css)};" title="${escapeHtml(en ? b.nameEn : b.name)}">${owned ? '' : b.passOnly ? '🎄' : '🔒'}</button>`;
+                  return `<button type="button" class="m3d-pf-banner-opt ${selected ? 'is-selected' : ''} ${!owned ? 'is-locked' : ''}" data-pf-banner="${escapeHtml(b.id)}" data-pf-banner-owned="${owned ? '1' : '0'}" style="background:${escapeHtml(b.css)};" title="${escapeHtml(en ? b.nameEn : b.name)}">${renderBannerDecorSvg(b.id)}${owned ? '' : `<span class="m3d-pf-lock-badge">${b.passOnly ? SVG_SNOWFLAKE : SVG_LOCK}</span>`}</button>`;
                 }).join('')}
               </div>
-              <div class="m3d-pf-section-label">${en ? 'Avatar' : 'Emoji / Avatar'}</div>
+              <div class="m3d-pf-section-label">${en ? 'Avatar' : 'Avatar'}</div>
               <div class="m3d-profile-picker-row">
                 ${PROFILE_AVATAR_ITEMS.map((av) => {
                   const owned = account.ownedAvatars.includes(av.id);
-                  const selected = draftAvatar === av.emoji;
-                  return `<button type="button" class="m3d-pf-avatar-opt ${selected ? 'is-selected' : ''} ${!owned ? 'is-locked' : ''}" data-pf-avatar="${escapeHtml(av.emoji)}" data-pf-avatar-owned="${owned ? '1' : '0'}" title="${escapeHtml(en ? av.nameEn : av.name)}">${escapeHtml(av.emoji)}${owned ? '' : `<i class="m3d-pf-mini-lock">${av.passOnly ? '🎄' : '🔒'}</i>`}</button>`;
+                  const selected = draftAvatar === av.emoji || draftAvatar === av.id;
+                  return `<button type="button" class="m3d-pf-avatar-opt ${selected ? 'is-selected' : ''} ${!owned ? 'is-locked' : ''}" data-pf-avatar="${escapeHtml(av.emoji)}" data-pf-avatar-owned="${owned ? '1' : '0'}" title="${escapeHtml(en ? av.nameEn : av.name)}">${renderProfileAvatarSvg(av.id, 28)}${owned ? '' : `<i class="m3d-pf-mini-lock">${av.passOnly ? SVG_SNOWFLAKE : SVG_LOCK}</i>`}</button>`;
                 }).join('')}
               </div>
               <div class="m3d-pf-section-label">${en ? 'Color' : 'Color'}</div>
@@ -3039,129 +3916,68 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           `
           : '';
 
-      const listHtml =
-        overlayTab === 'profiles'
-          ? reg.profiles
-              .map((p) => {
-                const isActive = p.id === reg.activeProfileId;
-                const isConfirmingDel = confirmDeleteId === p.id;
-                const bDef = getProfileBannerDef(p.banner);
-                return `
-                  <div class="m3d-profile-item has-banner ${isActive ? 'is-active' : ''}" style="background:${escapeHtml(bDef.css)};">
-                    <div class="m3d-profile-item-avatar" style="background:${escapeHtml(p.color)};">${escapeHtml(p.avatar)}</div>
-                    <div class="m3d-profile-item-info">
-                      <div class="m3d-profile-item-top">
-                        <strong>${escapeHtml(p.name)}</strong>
-                        ${isActive ? `<span class="m3d-profile-active-tag">${en ? 'Active' : 'Activo'}</span>` : ''}
-                      </div>
-                      <span class="m3d-profile-item-meta">🔥 ${p.totalStreak} · ✦ ${p.coins} · 🐾 ${p.petsCount} · 👕 ${p.accCount}</span>
-                    </div>
-                    <div class="m3d-profile-item-actions">
-                      ${
-                        !isActive
-                          ? `<button type="button" class="m3d-action-btn is-primary" data-pf-use="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>${en ? 'Use' : 'Usar'}</button>`
-                          : ''
-                      }
-                      <button type="button" class="m3d-action-btn" data-pf-edit="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>✏️</button>
-                      ${
-                        reg.profiles.length > 1
-                          ? isConfirmingDel
-                            ? `<button type="button" class="m3d-action-btn is-danger" data-pf-del-confirm="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>${en ? 'Confirm' : 'Borrar'}</button>`
-                            : `<button type="button" class="m3d-action-btn" data-pf-del="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''} title="${en ? 'Delete profile' : 'Eliminar perfil'}">🗑</button>`
-                          : ''
-                      }
-                    </div>
-                  </div>
-                `;
-              })
-              .join('')
-          : '';
-
-      const shopBanners = PROFILE_BANNERS.filter((b) => !b.passOnly && b.price > 0);
-      const shopAvatars = PROFILE_AVATAR_ITEMS.filter((a) => !a.passOnly && a.price > 0);
-      const shopHtml =
-        overlayTab === 'shop'
-          ? `
-            <div class="m3d-pf-shop-scroll">
-              <div class="m3d-pf-shop-card is-slot">
-                <div>
-                  <strong>🪪 ${en ? 'Extra Profile Slot' : 'Espacio de Perfil'}</strong>
-                  <span>${account.unlockedSlots} / ${MAX_PROFILES} ${en ? 'unlocked' : 'desbloqueados'}</span>
+      const listHtml = reg.profiles
+        .map((p) => {
+          const isActive = p.id === reg.activeProfileId;
+          const isConfirmingDel = confirmDeleteId === p.id;
+          const bDef = getProfileBannerDef(p.banner);
+          return `
+            <div class="m3d-profile-item has-banner ${isActive ? 'is-active' : ''}" style="background:${escapeHtml(bDef.css)};">
+              ${renderBannerDecorSvg(p.banner)}
+              <div class="m3d-profile-item-avatar" style="background:${escapeHtml(p.color)};">${renderProfileAvatarSvg(p.avatar, 38)}</div>
+              <div class="m3d-profile-item-info">
+                <div class="m3d-profile-item-top">
+                  <strong>${escapeHtml(p.name)}</strong>
+                  ${isActive ? `<span class="m3d-profile-active-tag">${en ? 'Active' : 'Activo'}</span>` : ''}
                 </div>
+                <span class="m3d-profile-item-meta">
+                  <span class="m3d-pf-meta-chip">${SVG_FLAME}${p.totalStreak}</span>
+                  <span class="m3d-pf-meta-chip">${SVG_STAR_SM}${p.coins}</span>
+                  <span class="m3d-pf-meta-chip">${SVG_PAW}${p.petsCount}</span>
+                  <span class="m3d-pf-meta-chip">${SVG_SHIRT}${p.accCount}</span>
+                </span>
+              </div>
+              <div class="m3d-profile-item-actions">
                 ${
-                  account.unlockedSlots >= MAX_PROFILES
-                    ? `<span class="m3d-pass-ready-chip is-claimed">✓ Max</span>`
-                    : `<button type="button" class="m3d-action-btn is-primary" id="m3d-pf-buy-slot" ${busy || state.coins < slotPrice ? 'disabled' : ''}>✦ ${slotPrice}</button>`
+                  !isActive
+                    ? `<button type="button" class="m3d-action-btn is-primary" data-pf-use="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>${en ? 'Use' : 'Usar'}</button>`
+                    : ''
+                }
+                <button type="button" class="m3d-action-btn m3d-icon-action-btn" data-pf-edit="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''} title="${en ? 'Edit profile' : 'Editar perfil'}" aria-label="${en ? 'Edit profile' : 'Editar perfil'}">${SVG_EDIT}</button>
+                ${
+                  reg.profiles.length > 1
+                    ? isConfirmingDel
+                      ? `<button type="button" class="m3d-action-btn is-danger" data-pf-del-confirm="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>${en ? 'Confirm' : 'Borrar'}</button>`
+                      : `<button type="button" class="m3d-action-btn m3d-icon-action-btn" data-pf-del="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''} title="${en ? 'Delete profile' : 'Eliminar perfil'}" aria-label="${en ? 'Delete profile' : 'Eliminar perfil'}">${SVG_TRASH}</button>`
+                    : ''
                 }
               </div>
-              <div class="m3d-pf-section-label">${en ? 'Banners' : 'Banners'}</div>
-              <div class="m3d-pf-shop-grid">
-                ${shopBanners
-                  .map((b) => {
-                    const owned = account.ownedBanners.includes(b.id);
-                    return `
-                      <div class="m3d-pf-shop-item">
-                        <div class="m3d-pass-banner-swatch" style="background:${escapeHtml(b.css)};"></div>
-                        <strong>${escapeHtml(en ? b.nameEn : b.name)}</strong>
-                        ${
-                          owned
-                            ? `<span class="m3d-pass-ready-chip is-claimed">✓</span>`
-                            : `<button type="button" class="m3d-action-btn is-primary" data-pf-buy-banner="${escapeHtml(b.id)}" ${busy || state.coins < b.price ? 'disabled' : ''}>✦ ${b.price}</button>`
-                        }
-                      </div>
-                    `;
-                  })
-                  .join('')}
-              </div>
-              <div class="m3d-pf-section-label">${en ? 'Emoji Avatars' : 'Emojis de Avatar'}</div>
-              <div class="m3d-pf-shop-grid is-avatars">
-                ${shopAvatars
-                  .map((a) => {
-                    const owned = account.ownedAvatars.includes(a.id);
-                    return `
-                      <div class="m3d-pf-shop-item">
-                        <div class="m3d-pass-avatar-visual">${escapeHtml(a.emoji)}</div>
-                        <strong>${escapeHtml(en ? a.nameEn : a.name)}</strong>
-                        ${
-                          owned
-                            ? `<span class="m3d-pass-ready-chip is-claimed">✓</span>`
-                            : `<button type="button" class="m3d-action-btn is-primary" data-pf-buy-avatar="${escapeHtml(a.id)}" ${busy || state.coins < a.price ? 'disabled' : ''}>✦ ${a.price}</button>`
-                        }
-                      </div>
-                    `;
-                  })
-                  .join('')}
-              </div>
-              <div class="m3d-pf-pass-hint">🎄 ${en ? 'More banners, emojis & +1 slot in the Dec 24 Pass!' : '¡Más banners, emojis y +1 espacio en el Pase del 24 dic!'}</div>
             </div>
-          `
-          : '';
+          `;
+        })
+        .join('');
 
       overlay.innerHTML = `
         <div class="m3d-profiles-card">
           <div class="m3d-profiles-head">
-            <h3>${en ? 'Profiles' : 'Perfiles'}</h3>
+            <h3>${en ? 'Profiles' : 'Perfiles'} <span class="m3d-pf-slots-count">${reg.profiles.length}/${account.unlockedSlots}</span></h3>
             <div class="m3d-pf-head-right">
               <span class="m3d-stat-chip is-coins">✦ ${state.coins}</span>
               <button type="button" class="m3d-streak-close" id="m3d-profiles-close" aria-label="${en ? 'Close' : 'Cerrar'}">&times;</button>
             </div>
           </div>
-          <div class="m3d-pf-tabs" role="tablist">
-            <button type="button" class="m3d-cat-btn ${overlayTab === 'profiles' ? 'is-active' : ''}" data-pf-tab="profiles">${en ? 'My profiles' : 'Mis perfiles'} (${reg.profiles.length}/${account.unlockedSlots})</button>
-            <button type="button" class="m3d-cat-btn ${overlayTab === 'shop' ? 'is-active' : ''}" data-pf-tab="shop">🛒 ${en ? 'Shop' : 'Tienda'}</button>
-          </div>
           ${vaultNoteHtml}
           ${statusMsg ? `<div class="m3d-profile-status">${escapeHtml(statusMsg)}</div>` : ''}
           ${formHtml}
-          ${overlayTab === 'profiles' ? `<div class="m3d-profiles-list">${listHtml}</div>` : shopHtml}
+          <div class="m3d-profiles-list">${listHtml}</div>
           ${
-            overlayTab === 'profiles' && mode === 'list'
+            mode === 'list'
               ? `<div class="m3d-profiles-foot">
                    ${
                      canCreateMore
                        ? `<button type="button" class="m3d-action-btn is-primary" id="m3d-pf-new-btn">+ ${en ? 'New profile' : 'Nuevo perfil'}</button>`
                        : reg.profiles.length < MAX_PROFILES
-                         ? `<button type="button" class="m3d-action-btn is-primary" id="m3d-pf-unlock-slot-btn">🔓 ${en ? 'Buy slot' : 'Comprar espacio'} (✦ ${slotPrice})</button>`
+                         ? `<button type="button" class="m3d-action-btn is-primary" id="m3d-pf-unlock-slot-btn">${SVG_UNLOCK}<span>${en ? 'Buy slot in Shop' : 'Comprar en Tienda'} (✦ ${slotPrice})</span></button>`
                          : ''
                    }
                  </div>`
@@ -3171,14 +3987,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       `;
 
       overlay.querySelector('#m3d-profiles-close')?.addEventListener('click', () => overlay.remove());
-      overlay.querySelectorAll('[data-pf-tab]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          overlayTab = btn.dataset.pfTab;
-          mode = 'list';
-          statusMsg = '';
-          renderOverlay();
-        });
-      });
 
       overlay.querySelector('#m3d-vault-grant-btn')?.addEventListener('click', () => {
         requestNativeVaultAccess();
@@ -3189,9 +3997,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       });
 
       overlay.querySelector('#m3d-pf-unlock-slot-btn')?.addEventListener('click', () => {
-        overlayTab = 'shop';
-        statusMsg = '';
-        renderOverlay();
+        goToProfileShop();
       });
 
       overlay.querySelector('#m3d-pf-new-btn')?.addEventListener('click', () => {
@@ -3225,9 +4031,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       overlay.querySelectorAll('[data-pf-banner]').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (btn.dataset.pfBannerOwned !== '1') {
-            overlayTab = 'shop';
-            statusMsg = en ? 'Unlock banners in Shop or the Christmas Pass.' : 'Desbloquea banners en Tienda o en el Pase.';
-            renderOverlay();
+            goToProfileShop(
+              en
+                ? 'Unlock banners in Shop -> Profiles or the Pass.'
+                : 'Desbloquea banners en Tienda -> Perfiles o en el Pase.'
+            );
             return;
           }
           draftBanner = btn.dataset.pfBanner;
@@ -3238,9 +4046,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       overlay.querySelectorAll('[data-pf-avatar]').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (btn.dataset.pfAvatarOwned !== '1') {
-            overlayTab = 'shop';
-            statusMsg = en ? 'Unlock emojis in Shop or the Christmas Pass.' : 'Desbloquea emojis en Tienda o en el Pase.';
-            renderOverlay();
+            goToProfileShop(
+              en
+                ? 'Unlock avatars in Shop -> Profiles or the Pass.'
+                : 'Desbloquea avatares en Tienda -> Perfiles o en el Pase.'
+            );
             return;
           }
           draftAvatar = btn.dataset.pfAvatar;
@@ -3251,57 +4061,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       overlay.querySelectorAll('[data-pf-color]').forEach((btn) => {
         btn.addEventListener('click', () => {
           draftColor = btn.dataset.pfColor;
-          renderOverlay();
-        });
-      });
-
-      overlay.querySelector('#m3d-pf-buy-slot')?.addEventListener('click', async () => {
-        if (busy) return;
-        busy = true;
-        renderOverlay();
-        const res = await buyProfileSlot();
-        busy = false;
-        if (res.ok) {
-          state = res.state;
-          displayedCoinsValue = state.coins;
-          statusMsg = en ? 'New profile slot unlocked!' : '¡Nuevo espacio de perfil desbloqueado!';
-          syncModalChrome();
-        } else if (res.reason === 'insufficient_coins') {
-          statusMsg = en ? 'Not enough coins.' : 'No tienes suficientes monedas.';
-        }
-        renderOverlay();
-      });
-
-      overlay.querySelectorAll('[data-pf-buy-banner]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          if (busy) return;
-          busy = true;
-          renderOverlay();
-          const res = await buyProfileBanner(btn.dataset.pfBuyBanner);
-          busy = false;
-          if (res.ok) {
-            state = res.state;
-            displayedCoinsValue = state.coins;
-            statusMsg = en ? `Unlocked "${res.banner.nameEn}"!` : `¡Banner "${res.banner.name}" desbloqueado!`;
-            syncModalChrome();
-          }
-          renderOverlay();
-        });
-      });
-
-      overlay.querySelectorAll('[data-pf-buy-avatar]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          if (busy) return;
-          busy = true;
-          renderOverlay();
-          const res = await buyProfileAvatar(btn.dataset.pfBuyAvatar);
-          busy = false;
-          if (res.ok) {
-            state = res.state;
-            displayedCoinsValue = state.coins;
-            statusMsg = en ? `Unlocked ${res.avatar.emoji}!` : `¡Emoji ${res.avatar.emoji} desbloqueado!`;
-            syncModalChrome();
-          }
           renderOverlay();
         });
       });
@@ -3329,6 +4088,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             state = res.state;
             displayedCoinsValue = state.coins;
             clearShopPreview();
+            clearShopProfilePreview();
             clearPassPreview();
             mode = 'list';
             statusMsg = en ? `Created "${res.profile.name}".` : `Perfil "${res.profile.name}" creado.`;
@@ -3336,8 +4096,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             syncModalChrome();
             renderActiveTab();
           } else if (res.reason === 'slot_locked') {
-            overlayTab = 'shop';
-            statusMsg = en ? 'Unlock an extra slot first.' : 'Desbloquea un espacio extra primero.';
+            goToProfileShop(
+              en ? 'Unlock an extra slot in Shop -> Profiles.' : 'Desbloquea un espacio extra en Tienda -> Perfiles.'
+            );
+            return;
           } else {
             statusMsg = en ? 'Maximum number of profiles reached.' : 'Límite máximo de perfiles alcanzado.';
           }
@@ -3353,6 +4115,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             editingId = null;
             statusMsg = en ? 'Profile updated.' : 'Perfil actualizado.';
             syncModalChrome();
+            if (activeTab === 'shop' && activeShopCat === 'profile') renderActiveTab();
           }
         }
         renderOverlay();
@@ -3369,6 +4132,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             state = res.state;
             displayedCoinsValue = state.coins;
             clearShopPreview();
+            clearShopProfilePreview();
             clearPassPreview();
             confirmDeleteId = null;
             statusMsg = en ? `Active: ${res.profile.name}` : `Activo: ${res.profile.name}`;
@@ -3416,6 +4180,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             state = res.state;
             displayedCoinsValue = state.coins;
             clearShopPreview();
+            clearShopProfilePreview();
             clearPassPreview();
             statusMsg = en ? 'Profile deleted.' : 'Perfil eliminado.';
             syncTriggerButton();
@@ -3439,6 +4204,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   const close = () => {
     clearShopPreview();
+    clearShopProfilePreview();
     clearPassPreview();
     modal.hidden = true;
     stopCountdownTick();

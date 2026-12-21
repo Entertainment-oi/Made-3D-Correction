@@ -1,14 +1,17 @@
 import { isMobilePhoneDevice } from '../../src/core/viewportCoords.js';
 
-const KEYBOARD_LIFT_STYLE_ID = 'm3d-kb-lift-styles';
-const KEYBOARD_LIFT_CLASS = 'is-kb-lifting';
+const KEYBOARD_COMPOSER_STYLE_ID = 'm3d-kb-lift-styles';
 const KEYBOARD_LIFT_VAR = '--m3d-kb-lift';
 const INLINE_PROXY_ATTR = 'data-m3d-inline-ce';
+const COMPOSER_ID = 'm3d-kb-composer';
+const BACKDROP_ID = 'm3d-kb-backdrop';
 const KEYBOARD_ACTIVE_THRESHOLD_PX = 40;
+const KEYBOARD_CLOSED_THRESHOLD_PX = 24;
 const KEYBOARD_GAP_MAX_PX = 12;
 const KEYBOARD_GAP_MIN_PX = 6;
 const ANDROID_ACCESSORY_CLEARANCE_PX = 56;
 const CONTENTEDITABLE_CLEARANCE_PX = 14;
+const DOCK_GAP_PX = 6;
 
 const SKIP_INPUT_TYPES = new Set([
   'checkbox',
@@ -258,102 +261,6 @@ export function shouldUseInlineContentEditable(el, doc, win) {
   return true;
 }
 
-function injectStyles(doc) {
-  if (!doc?.head || doc.getElementById?.(KEYBOARD_LIFT_STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = KEYBOARD_LIFT_STYLE_ID;
-  style.textContent = `
-    html.${KEYBOARD_LIFT_CLASS} > body {
-      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: transform;
-    }
-    [${INLINE_PROXY_ATTR}="true"] {
-      display: flex;
-      align-items: center;
-      box-sizing: border-box;
-      outline: none;
-      white-space: pre;
-      overflow-x: auto;
-      overflow-y: hidden;
-      scrollbar-width: none;
-      -webkit-user-select: text;
-      user-select: text;
-      caret-color: var(--accent, #5b78bd);
-      border-color: var(--accent, #5b78bd) !important;
-      box-shadow: 0 0 0 2px var(--accent-soft, rgba(91, 120, 189, 0.24)) !important;
-      cursor: text;
-      touch-action: pan-x;
-    }
-    [${INLINE_PROXY_ATTR}="true"]::-webkit-scrollbar {
-      display: none;
-    }
-    [${INLINE_PROXY_ATTR}="true"][data-multiline="true"] {
-      display: block;
-      white-space: pre-wrap;
-      overflow-wrap: break-word;
-      overflow-y: auto;
-      overflow-x: auto;
-      touch-action: pan-y pan-x;
-    }
-    [${INLINE_PROXY_ATTR}="true"]:empty::before {
-      content: attr(data-placeholder);
-      color: var(--text-dim, #a0a7b5);
-      opacity: 0.72;
-      pointer-events: none;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      html.${KEYBOARD_LIFT_CLASS} > body {
-        transition: none;
-      }
-    }
-  `;
-  doc.head.appendChild(style);
-}
-
-function isVerticallyScrollable(el, win) {
-  if (!el || el.nodeType !== 1) return false;
-  const tag = String(el.tagName || '').toUpperCase();
-  if (tag === 'HTML' || tag === 'BODY') return false;
-  const scrollH = Number(el.scrollHeight || 0);
-  const clientH = Number(el.clientHeight || 0);
-  if (!(scrollH > clientH + 1)) return false;
-  try {
-    const cs = win?.getComputedStyle?.(el);
-    if (!cs) return false;
-    const oy = String(cs.overflowY || cs.overflow || '').toLowerCase();
-    return oy === 'auto' || oy === 'scroll' || oy === 'overlay';
-  } catch (_) {
-    return false;
-  }
-}
-
-function scrollAncestorsToReveal(el, doc, win, targetSafeTop, targetSafeBottom) {
-  if (!el || typeof el.getBoundingClientRect !== 'function') return;
-  let parent = el.parentElement || null;
-  while (parent && parent !== doc.body && parent !== doc.documentElement) {
-    if (isVerticallyScrollable(parent, win)) {
-      try {
-        const elRect = el.getBoundingClientRect();
-        const pRect = parent.getBoundingClientRect();
-        if (elRect && pRect) {
-          const clampBottom = Math.min(targetSafeBottom, pRect.bottom - 8);
-          const clampTop = Math.max(targetSafeTop, pRect.top + 8);
-          const maxScroll = Math.max(0, (Number(parent.scrollHeight) || 0) - (Number(parent.clientHeight) || 0));
-          const curScroll = Number(parent.scrollTop) || 0;
-          if (elRect.bottom > clampBottom) {
-            const delta = elRect.bottom - clampBottom;
-            parent.scrollTop = Math.min(maxScroll, curScroll + delta);
-          } else if (elRect.top < clampTop) {
-            const delta = clampTop - elRect.top;
-            parent.scrollTop = Math.max(0, curScroll - delta);
-          }
-        }
-      } catch (_) {}
-    }
-    parent = parent.parentElement || null;
-  }
-}
-
 export function getKeyboardSafeZone({
   visibleTop = 0,
   visibleBottom = 0,
@@ -409,70 +316,192 @@ export function computeKeyboardLiftPx({
   return Math.round(Math.min(overflowBelow, maxLift));
 }
 
+export function computeComposerTopPx({
+  visibleTop = 0,
+  visibleBottom = 0,
+  composerHeight = 62,
+  gapPx = DOCK_GAP_PX,
+} = {}) {
+  const safeTop = Math.round((Number(visibleTop) || 0) + gapPx);
+  const desiredTop = Math.round((Number(visibleBottom) || 0) - Math.max(40, Number(composerHeight) || 62) - gapPx);
+  return Math.max(safeTop, desiredTop);
+}
+
+function injectStyles(doc) {
+  if (!doc?.head || doc.getElementById?.(KEYBOARD_COMPOSER_STYLE_ID)) return;
+  const style = doc.createElement('style');
+  style.id = KEYBOARD_COMPOSER_STYLE_ID;
+  style.textContent = `
+    #${BACKDROP_ID} {
+      position: fixed;
+      inset: 0;
+      z-index: 2147482998;
+      background: rgba(4, 7, 15, 0.24);
+      touch-action: manipulation;
+    }
+    #${BACKDROP_ID}[hidden] {
+      display: none !important;
+    }
+    #${COMPOSER_ID} {
+      position: fixed;
+      left: 6px;
+      right: 6px;
+      top: 8px;
+      z-index: 2147483000;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px 8px 7px;
+      border-radius: 13px;
+      border: 1.5px solid rgba(129, 140, 248, 0.72);
+      background: rgba(11, 16, 29, 0.97);
+      color: #f8fafc;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-family: inherit;
+      box-sizing: border-box;
+      pointer-events: auto;
+      touch-action: manipulation;
+    }
+    #${COMPOSER_ID}[hidden] {
+      display: none !important;
+    }
+    #${COMPOSER_ID} .m3d-kbc-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+      min-height: 14px;
+    }
+    #${COMPOSER_ID} .m3d-kbc-label {
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #93c5fd;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #${COMPOSER_ID} .m3d-kbc-count {
+      font-family: var(--mono, monospace);
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #fde68a;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    #${COMPOSER_ID} .m3d-kbc-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    #${COMPOSER_ID} .m3d-kbc-field {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 36px;
+      max-height: 76px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      background: rgba(2, 6, 23, 0.85);
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.3;
+      box-sizing: border-box;
+      outline: none;
+      caret-color: #fbbf24;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    #${COMPOSER_ID} .m3d-kbc-field:focus {
+      border-color: #818cf8;
+      box-shadow: 0 0 0 2px rgba(129, 140, 248, 0.25);
+    }
+    #${COMPOSER_ID} .m3d-kbc-field[${INLINE_PROXY_ATTR}="true"] {
+      display: flex;
+      align-items: center;
+      white-space: pre;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none;
+      touch-action: pan-x;
+    }
+    #${COMPOSER_ID} .m3d-kbc-field[${INLINE_PROXY_ATTR}="true"]::-webkit-scrollbar {
+      display: none;
+    }
+    #${COMPOSER_ID} .m3d-kbc-field[${INLINE_PROXY_ATTR}="true"][data-multiline="true"] {
+      display: block;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+      overflow-y: auto;
+      overflow-x: auto;
+      touch-action: pan-y pan-x;
+    }
+    #${COMPOSER_ID} .m3d-kbc-field[${INLINE_PROXY_ATTR}="true"]:empty::before {
+      content: attr(data-placeholder);
+      color: rgba(148, 163, 184, 0.78);
+      font-weight: 500;
+      pointer-events: none;
+    }
+    #${COMPOSER_ID} textarea.m3d-kbc-field {
+      resize: none;
+      overflow-y: auto;
+      min-height: 48px;
+    }
+    #${COMPOSER_ID} .m3d-kbc-btn {
+      flex: 0 0 auto;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+    }
+    #${COMPOSER_ID} .m3d-kbc-btn.is-clear {
+      width: 34px;
+      padding: 0;
+      font-size: 17px;
+      line-height: 1;
+      color: #cbd5e1;
+    }
+    #${COMPOSER_ID} .m3d-kbc-btn.is-done {
+      border-color: rgba(251, 191, 36, 0.72);
+      background: #f59e0b;
+      color: #111215;
+    }
+    html.is-mobile-landscape-90 #${COMPOSER_ID} {
+      top: 6px !important;
+      left: 6px;
+      right: 6px;
+    }
+  `;
+  doc.head.appendChild(style);
+}
+
 function dispatchTargetEvent(el, win, eventType, EventCtorName = 'Event', init = {}) {
   if (!el || typeof el.dispatchEvent !== 'function') return true;
   try {
-    const Ctor = win?.[EventCtorName] || (typeof globalThis[EventCtorName] === 'function' ? globalThis[EventCtorName] : null);
+    const Ctor =
+      win?.[EventCtorName] ||
+      (typeof globalThis[EventCtorName] === 'function' ? globalThis[EventCtorName] : null);
     if (!Ctor) return true;
     const ev = new Ctor(eventType, init);
     return el.dispatchEvent(ev);
   } catch (_) {
     return true;
-  }
-}
-
-function applyProxyStylesFromInput(proxy, source, win) {
-  if (!proxy?.style) return;
-  const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(source) : null;
-  if (!cs) return;
-  const props = [
-    'width',
-    'minWidth',
-    'maxWidth',
-    'height',
-    'minHeight',
-    'maxHeight',
-    'paddingTop',
-    'paddingRight',
-    'paddingBottom',
-    'paddingLeft',
-    'marginTop',
-    'marginRight',
-    'marginBottom',
-    'marginLeft',
-    'borderTopWidth',
-    'borderRightWidth',
-    'borderBottomWidth',
-    'borderLeftWidth',
-    'borderTopStyle',
-    'borderRightStyle',
-    'borderBottomStyle',
-    'borderLeftStyle',
-    'borderTopColor',
-    'borderRightColor',
-    'borderBottomColor',
-    'borderLeftColor',
-    'borderTopLeftRadius',
-    'borderTopRightRadius',
-    'borderBottomRightRadius',
-    'borderBottomLeftRadius',
-    'backgroundColor',
-    'color',
-    'fontFamily',
-    'fontSize',
-    'fontWeight',
-    'fontStyle',
-    'lineHeight',
-    'letterSpacing',
-    'textAlign',
-    'flex',
-    'gridArea',
-  ];
-  for (const prop of props) {
-    const val = cs[prop];
-    if (val !== undefined && val !== '') {
-      proxy.style[prop] = val;
-    }
   }
 }
 
@@ -497,6 +526,70 @@ function placeCaretInContentEditable(el, start, end, doc, win) {
   } catch (_) {}
 }
 
+function getFieldLabelText(source, doc) {
+  if (!source) return '';
+  try {
+    const id = String(source.id || '').trim();
+    if (id && typeof doc?.querySelector === 'function') {
+      const escaped = id.replace(/["\\]/g, '\\$&');
+      const lbl = doc.querySelector(`label[for="${escaped}"]`);
+      const txt = String(lbl?.textContent || '').trim();
+      if (txt) return txt;
+    }
+  } catch (_) {}
+  const aria = String(source.getAttribute?.('aria-label') || '').trim();
+  if (aria) return aria;
+  const ph = String(source.getAttribute?.('placeholder') || source.placeholder || '').trim();
+  if (ph) return ph;
+  const isEn = String(doc?.documentElement?.lang || 'es').toLowerCase().startsWith('en');
+  return isEn ? 'Type text' : 'Escribir';
+}
+
+function readSourceValue(source) {
+  if (!source) return '';
+  if (isContentEditableNode(source)) {
+    return String(source.textContent ?? '');
+  }
+  return String(source.value ?? '');
+}
+
+function writeSourceValue(source, val) {
+  if (!source) return false;
+  if (isContentEditableNode(source)) {
+    const prev = String(source.textContent ?? '');
+    if (prev !== val) {
+      source.textContent = val;
+      return true;
+    }
+    return false;
+  }
+  if (source.value !== val) {
+    source.value = val;
+    return true;
+  }
+  return false;
+}
+
+function readSourceMaxLength(source) {
+  if (!source) return 0;
+  const raw = Number(source.maxLength ?? source.getAttribute?.('maxlength'));
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+}
+
+function applyNoAutofillAttrs(el) {
+  if (!el?.setAttribute) return;
+  el.setAttribute('autocomplete', 'off');
+  el.setAttribute('autocorrect', 'off');
+  el.setAttribute('autocapitalize', 'off');
+  el.setAttribute('spellcheck', 'false');
+  el.setAttribute('writingsuggestions', 'false');
+  el.setAttribute('aria-autocomplete', 'none');
+  el.setAttribute('data-lpignore', 'true');
+  el.setAttribute('data-1p-ignore', 'true');
+  el.setAttribute('data-bwignore', 'true');
+  el.setAttribute('data-form-type', 'other');
+}
+
 export function initTypingPreview(
   doc = typeof document !== 'undefined' ? document : null,
   win = typeof window !== 'undefined' ? window : null
@@ -518,17 +611,27 @@ export function initTypingPreview(
 
   injectStyles(doc);
 
-  let activeEl = null; // real input or contenteditable element
-  let proxyEl = null; // in-place contenteditable replacement on Android landscape
-  let proxySource = null;
-  let proxyInitialValue = '';
-  let proxySourcePrevDisplay = '';
-  let proxyCleanupFns = [];
-  let currentLiftY = 0;
-  let rafId = 0;
+  let sourceEl = null;
+  let editorEl = null;
+  let editorIsCe = false;
+  let editorIsMultiline = false;
+  let initialValue = '';
+  let sourceMaxLen = 0;
+  let sawKeyboardOpen = false;
+  let isOpening = false;
+  let editorCleanupFns = [];
   let settleTimers = [];
-  let clearClassTimer = 0;
-  let blurTimer = 0;
+  let rafId = 0;
+
+  let backdropEl = null;
+  let composerEl = null;
+  let labelEl = null;
+  let countEl = null;
+  let rowEl = null;
+  let clearBtnEl = null;
+  let doneBtnEl = null;
+
+  const isEnLang = () => String(doc?.documentElement?.lang || 'es').toLowerCase().startsWith('en');
 
   const clearSettleTimers = () => {
     while (settleTimers.length) {
@@ -536,433 +639,489 @@ export function initTypingPreview(
     }
   };
 
-  const clearBlurTimer = () => {
-    if (blurTimer) {
-      clearTimeout(blurTimer);
-      blurTimer = 0;
-    }
-  };
-
-  const clearResetClassTimer = () => {
-    if (clearClassTimer) {
-      clearTimeout(clearClassTimer);
-      clearClassTimer = 0;
-    }
-  };
-
-  const setLiftY = (nextY, { immediate = false } = {}) => {
-    const clamped = Math.max(0, Math.round(Number(nextY) || 0));
-    clearResetClassTimer();
-
-    if (clamped > 0) {
-      currentLiftY = clamped;
-      rootEl?.classList?.add?.(KEYBOARD_LIFT_CLASS);
-      rootEl?.style?.setProperty?.(KEYBOARD_LIFT_VAR, `${clamped}px`);
-      if (doc.body?.style) {
-        doc.body.style.transform = `translate3d(0, -${clamped}px, 0)`;
-      }
-      return;
-    }
-
-    const hadLift = currentLiftY > 0;
-    currentLiftY = 0;
+  const clearLiftVar = () => {
     rootEl?.style?.removeProperty?.(KEYBOARD_LIFT_VAR);
-    if (!doc.body?.style) {
-      rootEl?.classList?.remove?.(KEYBOARD_LIFT_CLASS);
-      return;
-    }
-
-    if (immediate || !hadLift) {
+    if (doc.body?.style?.transform) {
       doc.body.style.transform = '';
-      rootEl?.classList?.remove?.(KEYBOARD_LIFT_CLASS);
-      return;
     }
-
-    doc.body.style.transform = 'translate3d(0, 0px, 0)';
-    clearClassTimer = setTimeout(() => {
-      clearClassTimer = 0;
-      if (currentLiftY === 0) {
-        if (doc.body?.style) doc.body.style.transform = '';
-        rootEl?.classList?.remove?.(KEYBOARD_LIFT_CLASS);
-      }
-    }, 200);
   };
 
-  const syncProxyToSource = ({ dispatchInput = true, dispatchChange = false } = {}) => {
-    if (!proxyEl || !proxySource) return;
-    const isMultiline = proxyEl.getAttribute?.('data-multiline') === 'true';
-    let val = String(proxyEl.textContent ?? '');
-    if (!isMultiline && /[\r\n]/.test(val)) {
+  const readEditorValue = () => {
+    if (!editorEl) return '';
+    return editorIsCe ? String(editorEl.textContent ?? '') : String(editorEl.value ?? '');
+  };
+
+  const updateMetaUI = (val) => {
+    if (clearBtnEl) {
+      clearBtnEl.hidden = val.length === 0;
+    }
+    if (countEl) {
+      if (sourceMaxLen > 0) {
+        countEl.textContent = `${val.length}/${sourceMaxLen}`;
+        countEl.hidden = false;
+      } else {
+        countEl.hidden = true;
+      }
+    }
+  };
+
+  const syncEditorToSource = ({ dispatchInput = true, dispatchChange = false } = {}) => {
+    if (!sourceEl || !editorEl) return;
+    let val = readEditorValue();
+    if (!editorIsMultiline && /[\r\n]/.test(val)) {
       val = val.replace(/[\r\n]+/g, '');
-      proxyEl.textContent = val;
-      placeCaretInContentEditable(proxyEl, val.length, val.length, doc, win);
+      if (editorIsCe) {
+        editorEl.textContent = val;
+        placeCaretInContentEditable(editorEl, val.length, val.length, doc, win);
+      } else {
+        editorEl.value = val;
+      }
     }
-    const maxLen = Number(proxySource.maxLength);
-    if (Number.isFinite(maxLen) && maxLen > 0 && val.length > maxLen) {
-      val = val.slice(0, maxLen);
-      proxyEl.textContent = val;
-      placeCaretInContentEditable(proxyEl, val.length, val.length, doc, win);
+    if (sourceMaxLen > 0 && val.length > sourceMaxLen) {
+      val = val.slice(0, sourceMaxLen);
+      if (editorIsCe) {
+        editorEl.textContent = val;
+        placeCaretInContentEditable(editorEl, val.length, val.length, doc, win);
+      } else {
+        editorEl.value = val;
+      }
     }
-    // Keep :empty placeholder working if Chromium leaves a stray <br> after clearing
-    if (val === '' && typeof proxyEl.innerHTML === 'string' && proxyEl.innerHTML !== '') {
-      proxyEl.innerHTML = '';
+    if (editorIsCe && val === '' && typeof editorEl.innerHTML === 'string' && editorEl.innerHTML !== '') {
+      editorEl.innerHTML = '';
     }
-    const changedFromSource = proxySource.value !== val;
-    if (changedFromSource) {
-      proxySource.value = val;
-    }
+    const changedFromSource = writeSourceValue(sourceEl, val);
     if (dispatchInput && changedFromSource) {
-      dispatchTargetEvent(proxySource, win, 'input', 'Event', { bubbles: true, cancelable: true });
+      dispatchTargetEvent(sourceEl, win, 'input', 'Event', { bubbles: true, cancelable: true });
     }
-    if (dispatchChange && val !== proxyInitialValue) {
-      proxyInitialValue = val;
-      dispatchTargetEvent(proxySource, win, 'change', 'Event', { bubbles: true, cancelable: true });
+    if (dispatchChange && val !== initialValue) {
+      initialValue = val;
+      dispatchTargetEvent(sourceEl, win, 'change', 'Event', { bubbles: true, cancelable: true });
     }
+    updateMetaUI(val);
   };
 
-  const unmountProxy = ({ finalize = false, dispatchBlur = finalize } = {}) => {
-    const src = proxySource;
-    const prx = proxyEl;
-    if (!prx && !src) return;
-
-    if (finalize && src && prx) {
-      syncProxyToSource({ dispatchInput: true, dispatchChange: true });
-    }
-
-    while (proxyCleanupFns.length) {
-      try {
-        proxyCleanupFns.pop()();
-      } catch (_) {}
-    }
-
-    proxyEl = null;
-    proxySource = null;
-    proxyInitialValue = '';
-
-    if (src) {
-      if (src.style) {
-        src.style.display = proxySourcePrevDisplay;
-      }
-      _protectedBlurTargets.delete(src);
-      if (dispatchBlur) {
-        dispatchTargetEvent(src, win, 'blur', 'FocusEvent', { bubbles: false });
-      }
-    }
-    proxySourcePrevDisplay = '';
-    prx?.remove?.();
-  };
-
-  const getVisualTarget = () => proxyEl || activeEl;
-
-  const syncLift = () => {
-    rafId = 0;
-    const target = getVisualTarget();
-    if (!target || !shouldShowTypingPreview(doc, win)) {
-      if (currentLiftY > 0) setLiftY(0);
-      return;
-    }
-    if (!proxyEl && !isTypingPreviewInput(target)) {
-      if (currentLiftY > 0) setLiftY(0);
-      return;
-    }
-
+  const positionComposer = () => {
+    if (!composerEl || composerEl.hidden) return;
     const metrics = getViewportMetrics(doc, win);
-    if (metrics.isRotated90 || metrics.keyboardInset <= KEYBOARD_ACTIVE_THRESHOLD_PX) {
-      if (currentLiftY > 0) setLiftY(0);
+    if (metrics.keyboardInset > KEYBOARD_ACTIVE_THRESHOLD_PX) {
+      sawKeyboardOpen = true;
+    } else if (sawKeyboardOpen && metrics.keyboardInset <= KEYBOARD_CLOSED_THRESHOLD_PX) {
+      // System back button dismissed the soft keyboard — close cleanly without leaving a floating box
+      closeComposer({ finalize: true, blurEditor: true });
       return;
     }
 
-    if (typeof target.getBoundingClientRect !== 'function') return;
-    let initialRect = null;
-    try {
-      initialRect = target.getBoundingClientRect();
-    } catch (_) {
-      return;
-    }
-    if (!initialRect || !Number.isFinite(initialRect.top) || !Number.isFinite(initialRect.bottom)) return;
-
-    const android = isAndroidDevice(win);
-    const usingCe = Boolean(proxyEl || isContentEditableNode(target));
-    const { targetSafeTop, targetSafeBottom } = getKeyboardSafeZone({
+    const barH = Number(composerEl.offsetHeight) || (editorIsMultiline ? 84 : 64);
+    const topPx = computeComposerTopPx({
       visibleTop: metrics.visibleTop,
       visibleBottom: metrics.visibleBottom,
-      fieldHeight: initialRect.bottom - initialRect.top,
-      isAndroid: android,
-      isContentEditableProxy: usingCe,
+      composerHeight: barH,
+      gapPx: DOCK_GAP_PX,
     });
-
-    scrollAncestorsToReveal(target, doc, win, targetSafeTop, targetSafeBottom);
-
-    let rect = initialRect;
-    try {
-      rect = target.getBoundingClientRect() || initialRect;
-    } catch (_) {
-      rect = initialRect;
+    if (composerEl.style) {
+      composerEl.style.top = `${topPx}px`;
     }
-    if (!rect || !Number.isFinite(rect.top) || !Number.isFinite(rect.bottom)) return;
-
-    const nextLift = computeKeyboardLiftPx({
-      rectTop: rect.top,
-      rectBottom: rect.bottom,
-      currentLiftY,
-      visibleTop: metrics.visibleTop,
-      visibleBottom: metrics.visibleBottom,
-      isAndroid: android,
-      isContentEditableProxy: usingCe,
-    });
-
-    setLiftY(nextLift);
+    // Never move/lift the underlying webpage
+    clearLiftVar();
   };
 
-  const scheduleSync = () => {
+  const schedulePosition = () => {
     if (typeof win.requestAnimationFrame === 'function') {
       if (rafId) return;
-      rafId = win.requestAnimationFrame(syncLift);
+      rafId = win.requestAnimationFrame(() => {
+        rafId = 0;
+        positionComposer();
+      });
     } else {
-      syncLift();
+      positionComposer();
     }
   };
 
-  const scheduleKeyboardSettle = () => {
+  const scheduleSettle = () => {
     clearSettleTimers();
-    for (const ms of [50, 160, 320, 550]) {
+    for (const ms of [35, 110, 220, 360, 560]) {
       const tid = setTimeout(() => {
         settleTimers = settleTimers.filter((id) => id !== tid);
-        if (activeEl || proxyEl) syncLift();
+        if (composerEl && !composerEl.hidden) positionComposer();
       }, ms);
       settleTimers.push(tid);
     }
   };
 
-  const mountInlineProxy = (source) => {
-    if (!source || !source.parentNode) return false;
-    if (proxySource === source && proxyEl) return true;
-    unmountProxy({ finalize: true });
-
-    const kind = getInputKind(source);
-    const isMultiline = kind === 'textarea';
-    const val = String(source.value ?? '');
-    let start = val.length;
-    let end = val.length;
-    try {
-      if (typeof source.selectionStart === 'number' && Number.isFinite(source.selectionStart)) {
-        start = Math.max(0, Math.min(val.length, source.selectionStart));
-      }
-      if (typeof source.selectionEnd === 'number' && Number.isFinite(source.selectionEnd)) {
-        end = Math.max(start, Math.min(val.length, source.selectionEnd));
-      }
-    } catch (_) {}
-
-    const prx = doc.createElement('div');
-    prx.className = source.className || '';
-    prx.setAttribute(INLINE_PROXY_ATTR, 'true');
-    // contenteditable="plaintext-only" makes Chromium classify this as kContenteditableField
-    // so Chrome hides its key / credit card / address autofill accessory bar.
-    prx.setAttribute('contenteditable', 'plaintext-only');
-    prx.setAttribute('role', 'textbox');
-    prx.setAttribute('aria-multiline', isMultiline ? 'true' : 'false');
-    prx.setAttribute('data-multiline', isMultiline ? 'true' : 'false');
-    prx.setAttribute('data-placeholder', String(source.getAttribute?.('placeholder') || source.placeholder || ''));
-    const ariaLbl = String(source.getAttribute?.('aria-label') || '').trim();
-    if (ariaLbl) prx.setAttribute('aria-label', ariaLbl);
-    prx.setAttribute('inputmode', getTargetInputMode(source, kind));
-    const explicitEnterHint = String(source.getAttribute?.('enterkeyhint') || '').trim().toLowerCase();
-    prx.setAttribute('enterkeyhint', explicitEnterHint || (isMultiline ? 'enter' : (kind === 'search' ? 'search' : 'done')));
-    prx.setAttribute('autocomplete', 'off');
-    prx.setAttribute('autocorrect', 'off');
-    prx.setAttribute('autocapitalize', 'off');
-    prx.setAttribute('spellcheck', 'false');
-    prx.setAttribute('writingsuggestions', 'false');
-    prx.setAttribute('aria-autocomplete', 'none');
-    prx.setAttribute('data-lpignore', 'true');
-    prx.setAttribute('data-1p-ignore', 'true');
-    prx.setAttribute('data-bwignore', 'true');
-    prx.setAttribute('data-form-type', 'other');
-    prx.textContent = val;
-
-    applyProxyStylesFromInput(prx, source, win);
-
-    proxySource = source;
-    proxyEl = prx;
-    proxyInitialValue = val;
-    proxySourcePrevDisplay = source.style?.display || '';
-    _protectedBlurTargets.add(source);
-
-    if (typeof source.parentNode.insertBefore === 'function') {
-      source.parentNode.insertBefore(prx, source.nextSibling || null);
-    } else if (typeof source.parentNode.appendChild === 'function') {
-      source.parentNode.appendChild(prx);
-    }
-    if (source.style) {
-      source.style.display = 'none';
+  const closeComposer = ({ finalize = true, blurEditor = false, dispatchBlur = finalize } = {}) => {
+    clearSettleTimers();
+    if (rafId && typeof win.cancelAnimationFrame === 'function') {
+      win.cancelAnimationFrame(rafId);
+      rafId = 0;
     }
 
-    const onProxyInput = () => {
-      syncProxyToSource();
-      scheduleSync();
+    const src = sourceEl;
+    const ed = editorEl;
+
+    if (finalize && src && ed) {
+      syncEditorToSource({ dispatchInput: true, dispatchChange: true });
+    }
+
+    while (editorCleanupFns.length) {
+      try {
+        editorCleanupFns.pop()();
+      } catch (_) {}
+    }
+
+    sourceEl = null;
+    editorEl = null;
+    editorIsCe = false;
+    editorIsMultiline = false;
+    initialValue = '';
+    sourceMaxLen = 0;
+    sawKeyboardOpen = false;
+
+    if (composerEl) composerEl.hidden = true;
+    if (backdropEl) backdropEl.hidden = true;
+    clearLiftVar();
+
+    if (blurEditor && ed) {
+      try {
+        ed.blur?.();
+      } catch (_) {}
+    }
+    ed?.remove?.();
+
+    if (src) {
+      _protectedBlurTargets.delete(src);
+      if (dispatchBlur) {
+        dispatchTargetEvent(src, win, 'blur', 'FocusEvent', { bubbles: false });
+      }
+    }
+  };
+
+  const ensureComposerShell = () => {
+    if (composerEl && backdropEl) return true;
+    if (!doc.body?.appendChild || typeof doc.createElement !== 'function') return false;
+
+    const backdrop = doc.createElement('div');
+    backdrop.id = BACKDROP_ID;
+    backdrop.hidden = true;
+    backdrop.addEventListener?.('pointerdown', (e) => {
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
+      closeComposer({ finalize: true, blurEditor: true });
+    });
+    backdrop.addEventListener?.('mousedown', (e) => {
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
+      closeComposer({ finalize: true, blurEditor: true });
+    });
+
+    const bar = doc.createElement('div');
+    bar.id = COMPOSER_ID;
+    bar.hidden = true;
+    bar.setAttribute?.('role', 'dialog');
+    bar.setAttribute?.('aria-label', isEnLang() ? 'Text input' : 'Campo de texto');
+
+    const head = doc.createElement('div');
+    head.className = 'm3d-kbc-head';
+    const label = doc.createElement('span');
+    label.className = 'm3d-kbc-label';
+    const count = doc.createElement('span');
+    count.className = 'm3d-kbc-count';
+    count.hidden = true;
+    head.appendChild(label);
+    head.appendChild(count);
+
+    const row = doc.createElement('div');
+    row.className = 'm3d-kbc-row';
+
+    const clearBtn = doc.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'm3d-kbc-btn is-clear';
+    clearBtn.textContent = '×';
+    clearBtn.setAttribute?.('aria-label', isEnLang() ? 'Clear text' : 'Limpiar texto');
+
+    const doneBtn = doc.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'm3d-kbc-btn is-done';
+    doneBtn.textContent = isEnLang() ? 'Done' : 'Listo';
+
+    const keepFocus = (e) => {
+      e?.preventDefault?.();
     };
-    const onProxyKeyDown = (e) => {
-      if (!e || !proxySource) return;
-      if (e.key === 'Escape') {
-        e.preventDefault?.();
-        const src = proxySource;
-        dispatchTargetEvent(src, win, 'keydown', 'KeyboardEvent', {
-          key: 'Escape',
-          code: 'Escape',
-          bubbles: true,
-          cancelable: true,
-        });
-        unmountProxy({ finalize: false, dispatchBlur: true });
-        activeEl = null;
-        clearSettleTimers();
-        setLiftY(0);
-        try {
-          prx.blur?.();
-        } catch (_) {}
-        return;
+    clearBtn.addEventListener?.('pointerdown', keepFocus);
+    clearBtn.addEventListener?.('mousedown', keepFocus);
+    doneBtn.addEventListener?.('pointerdown', keepFocus);
+    doneBtn.addEventListener?.('mousedown', keepFocus);
+
+    clearBtn.addEventListener?.('click', (e) => {
+      e?.preventDefault?.();
+      if (!editorEl) return;
+      if (editorIsCe) {
+        editorEl.textContent = '';
+        if (typeof editorEl.innerHTML === 'string') editorEl.innerHTML = '';
+        placeCaretInContentEditable(editorEl, 0, 0, doc, win);
+      } else {
+        editorEl.value = '';
       }
-      if (e.key === 'Enter' && !isMultiline) {
-        e.preventDefault?.();
-        syncProxyToSource({ dispatchInput: true, dispatchChange: true });
-        const src = proxySource;
-        const allowed = dispatchTargetEvent(src, win, 'keydown', 'KeyboardEvent', {
+      syncEditorToSource({ dispatchInput: true });
+    });
+
+    doneBtn.addEventListener?.('click', (e) => {
+      e?.preventDefault?.();
+      const src = sourceEl;
+      if (src && !editorIsMultiline) {
+        syncEditorToSource({ dispatchInput: true, dispatchChange: true });
+        dispatchTargetEvent(src, win, 'keydown', 'KeyboardEvent', {
           key: 'Enter',
           code: 'Enter',
           bubbles: true,
           cancelable: true,
         });
-        const noEnterSubmit =
-          src.dataset?.noEnterSubmit === 'true' ||
-          src.getAttribute?.('data-no-enter-submit') === 'true';
-        if (allowed && !noEnterSubmit && src.form && typeof src.form.requestSubmit === 'function') {
-          try {
-            src.form.requestSubmit();
-          } catch (_) {}
+        closeComposer({ finalize: false, blurEditor: true, dispatchBlur: true });
+      } else {
+        closeComposer({ finalize: true, blurEditor: true });
+      }
+    });
+
+    row.appendChild(clearBtn);
+    row.appendChild(doneBtn);
+
+    bar.appendChild(head);
+    bar.appendChild(row);
+
+    doc.body.appendChild(backdrop);
+    doc.body.appendChild(bar);
+
+    backdropEl = backdrop;
+    composerEl = bar;
+    labelEl = label;
+    countEl = count;
+    rowEl = row;
+    clearBtnEl = clearBtn;
+    doneBtnEl = doneBtn;
+    return true;
+  };
+
+  const openComposerFor = (source) => {
+    if (!source || !ensureComposerShell()) return false;
+    if (sourceEl === source && editorEl) {
+      positionComposer();
+      return true;
+    }
+
+    isOpening = true;
+    try {
+      if (sourceEl || editorEl) {
+        closeComposer({ finalize: true, blurEditor: false });
+      }
+
+      const kind = getInputKind(source);
+      const isMultiline = kind === 'textarea';
+      const useCe = shouldUseInlineContentEditable(source, doc, win);
+      const val = readSourceValue(source);
+      const maxLen = readSourceMaxLength(source);
+      const placeholder = String(source.getAttribute?.('placeholder') || source.placeholder || '');
+      const inputMode = getTargetInputMode(source, kind);
+      const explicitEnterHint = String(source.getAttribute?.('enterkeyhint') || '').trim().toLowerCase();
+      const enterHint = explicitEnterHint || (isMultiline ? 'enter' : kind === 'search' ? 'search' : 'done');
+
+      let start = val.length;
+      let end = val.length;
+      try {
+        if (typeof source.selectionStart === 'number' && Number.isFinite(source.selectionStart)) {
+          start = Math.max(0, Math.min(val.length, source.selectionStart));
         }
-        unmountProxy({ finalize: false, dispatchBlur: true });
-        activeEl = null;
-        clearSettleTimers();
-        setLiftY(0);
-        try {
-          prx.blur?.();
-        } catch (_) {}
+        if (typeof source.selectionEnd === 'number' && Number.isFinite(source.selectionEnd)) {
+          end = Math.max(start, Math.min(val.length, source.selectionEnd));
+        }
+      } catch (_) {}
+
+      let ed;
+      if (useCe) {
+        ed = doc.createElement('div');
+        ed.className = 'm3d-kbc-field';
+        ed.setAttribute(INLINE_PROXY_ATTR, 'true');
+        ed.setAttribute('contenteditable', 'plaintext-only');
+        ed.setAttribute('role', 'textbox');
+        ed.setAttribute('aria-multiline', isMultiline ? 'true' : 'false');
+        ed.setAttribute('data-multiline', isMultiline ? 'true' : 'false');
+        ed.setAttribute('data-placeholder', placeholder);
+        ed.textContent = val;
+      } else if (isMultiline) {
+        ed = doc.createElement('textarea');
+        ed.className = 'm3d-kbc-field';
+        ed.rows = 2;
+        ed.placeholder = placeholder;
+        ed.value = val;
+        if (maxLen > 0) ed.maxLength = maxLen;
+      } else {
+        ed = doc.createElement('input');
+        ed.className = 'm3d-kbc-field';
+        ed.type = kind === 'password' || kind === 'email' || kind === 'tel' || kind === 'number' || kind === 'search' || kind === 'url' ? kind : 'text';
+        ed.placeholder = placeholder;
+        ed.value = val;
+        if (maxLen > 0) ed.maxLength = maxLen;
       }
-    };
-    const onFormSubmit = () => {
-      if (proxyEl === prx && proxySource === source) {
-        syncProxyToSource({ dispatchChange: true });
-        unmountProxy({ finalize: false });
-        activeEl = null;
-        clearSettleTimers();
-        setLiftY(0);
+
+      ed.setAttribute?.('inputmode', inputMode);
+      ed.setAttribute?.('enterkeyhint', enterHint);
+      ed.setAttribute?.('aria-label', getFieldLabelText(source, doc));
+      applyNoAutofillAttrs(ed);
+
+      if (typeof rowEl.insertBefore === 'function') {
+        rowEl.insertBefore(ed, clearBtnEl || null);
+      } else {
+        rowEl.appendChild(ed);
       }
-    };
 
-    prx.addEventListener?.('input', onProxyInput);
-    prx.addEventListener?.('keydown', onProxyKeyDown);
-    const formEl = source.form;
-    formEl?.addEventListener?.('submit', onFormSubmit, { capture: true });
+      sourceEl = source;
+      editorEl = ed;
+      editorIsCe = useCe;
+      editorIsMultiline = isMultiline;
+      initialValue = val;
+      sourceMaxLen = maxLen;
+      sawKeyboardOpen = getViewportMetrics(doc, win).keyboardInset > KEYBOARD_ACTIVE_THRESHOLD_PX;
+      _protectedBlurTargets.add(source);
 
-    proxyCleanupFns = [
-      () => prx.removeEventListener?.('input', onProxyInput),
-      () => prx.removeEventListener?.('keydown', onProxyKeyDown),
-      () => formEl?.removeEventListener?.('submit', onFormSubmit, { capture: true }),
-    ];
+      if (labelEl) labelEl.textContent = getFieldLabelText(source, doc);
+      updateMetaUI(val);
 
-    if (typeof prx.focus === 'function') {
-      if (shouldShowTypingPreview(doc, win)) {
+      const onEditorInput = () => {
+        syncEditorToSource({ dispatchInput: true });
+        if (editorIsMultiline) schedulePosition();
+      };
+
+      const onEditorKeyDown = (e) => {
+        if (!e || !sourceEl) return;
+        if (e.key === 'Escape') {
+          e.preventDefault?.();
+          const src = sourceEl;
+          dispatchTargetEvent(src, win, 'keydown', 'KeyboardEvent', {
+            key: 'Escape',
+            code: 'Escape',
+            bubbles: true,
+            cancelable: true,
+          });
+          closeComposer({ finalize: false, blurEditor: true, dispatchBlur: true });
+          return;
+        }
+        if (e.key === 'Enter' && !isMultiline) {
+          e.preventDefault?.();
+          syncEditorToSource({ dispatchInput: true, dispatchChange: true });
+          const src = sourceEl;
+          const allowed = dispatchTargetEvent(src, win, 'keydown', 'KeyboardEvent', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          });
+          const noEnterSubmit =
+            src.dataset?.noEnterSubmit === 'true' ||
+            src.getAttribute?.('data-no-enter-submit') === 'true';
+          if (allowed && !noEnterSubmit && src.form && typeof src.form.requestSubmit === 'function') {
+            try {
+              src.form.requestSubmit();
+            } catch (_) {}
+          }
+          closeComposer({ finalize: false, blurEditor: true, dispatchBlur: true });
+        }
+      };
+
+      const onFormSubmit = () => {
+        if (sourceEl === source) {
+          syncEditorToSource({ dispatchChange: true });
+          closeComposer({ finalize: false, blurEditor: true });
+        }
+      };
+
+      ed.addEventListener?.('input', onEditorInput);
+      ed.addEventListener?.('keydown', onEditorKeyDown);
+      const formEl = source.form;
+      formEl?.addEventListener?.('submit', onFormSubmit, { capture: true });
+
+      editorCleanupFns = [
+        () => ed.removeEventListener?.('input', onEditorInput),
+        () => ed.removeEventListener?.('keydown', onEditorKeyDown),
+        () => formEl?.removeEventListener?.('submit', onFormSubmit, { capture: true }),
+      ];
+
+      backdropEl.hidden = false;
+      composerEl.hidden = false;
+      clearLiftVar();
+
+      if (typeof ed.focus === 'function') {
         try {
-          prx.focus({ preventScroll: true });
+          ed.focus({ preventScroll: true });
         } catch (_) {
           try {
-            prx.focus();
+            ed.focus();
           } catch (_) {}
         }
-      } else {
+      }
+
+      if (useCe) {
+        placeCaretInContentEditable(ed, start, end, doc, win);
+      } else if (typeof ed.setSelectionRange === 'function') {
         try {
-          prx.focus();
+          ed.setSelectionRange(start, end);
         } catch (_) {}
       }
+
+      positionComposer();
+      scheduleSettle();
+      return true;
+    } finally {
+      isOpening = false;
     }
-    placeCaretInContentEditable(prx, start, end, doc, win);
-    return true;
   };
 
   const onFocusIn = (e) => {
     const el = resolveElement(e?.target);
     if (!el) return;
-    if (proxyEl && el === proxyEl) {
-      clearBlurTimer();
-      syncLift();
-      scheduleKeyboardSettle();
+    if (editorEl && el === editorEl) {
+      positionComposer();
+      scheduleSettle();
       return;
     }
+    if (composerEl && (el === composerEl || composerEl.contains?.(el))) return;
     if (!isTypingPreviewInput(el)) return;
-    clearBlurTimer();
-    activeEl = el;
-    if (shouldUseInlineContentEditable(el, doc, win)) {
-      if (mountInlineProxy(el)) return;
-    } else if (proxyEl) {
-      unmountProxy({ finalize: true });
+
+    const metrics = getViewportMetrics(doc, win);
+    if (!metrics.isCompactMobile) {
+      return;
     }
-    syncLift();
-    scheduleKeyboardSettle();
+    openComposerFor(el);
   };
 
   const onFocusOut = (e) => {
+    if (isOpening) return;
     const el = resolveElement(e?.target);
-    // Ignore the synthetic blur fired when handing off focus from real input to inline proxy
-    if (proxySource && el === proxySource) return;
-
-    const prevProxy = proxyEl;
-    const prevActive = activeEl;
-    if (!prevProxy && !prevActive) return;
-
+    if (sourceEl && el === sourceEl) return;
+    if (!editorEl || el !== editorEl) return;
     const related = resolveElement(e?.relatedTarget);
-    if (related && (related === prevProxy || isTypingPreviewInput(related))) return;
+    if (related && composerEl && (related === composerEl || composerEl.contains?.(related))) return;
 
-    clearBlurTimer();
-    blurTimer = setTimeout(() => {
-      blurTimer = 0;
+    const prevEd = editorEl;
+    setTimeout(() => {
+      if (isOpening) return;
+      if (editorEl !== prevEd) return;
       const now = doc.activeElement;
-      if (now && (now === proxyEl || isTypingPreviewInput(now))) {
-        if (now !== proxyEl) {
-          activeEl = now;
-        }
-        syncLift();
+      if (now && composerEl && (now === editorEl || now === composerEl || composerEl.contains?.(now))) {
         return;
       }
-      if (proxyEl === prevProxy && proxyEl) {
-        unmountProxy({ finalize: true });
-        activeEl = null;
-        clearSettleTimers();
-        setLiftY(0);
-      } else if (activeEl === prevActive) {
-        activeEl = null;
-        clearSettleTimers();
-        setLiftY(0);
-      }
-    }, 32);
-  };
-
-  const onInputOrCaret = (e) => {
-    const target = resolveElement(e?.target);
-    if (target === proxyEl) return;
-    if (activeEl || proxyEl) scheduleSync();
+      closeComposer({ finalize: true, blurEditor: false });
+    }, 60);
   };
 
   const onViewportChange = () => {
-    if (activeEl || proxyEl) {
-      scheduleSync();
-    } else if (currentLiftY > 0) {
-      setLiftY(0);
+    if (editorEl && composerEl && !composerEl.hidden) {
+      schedulePosition();
+    } else {
+      clearLiftVar();
     }
   };
 
   const ancestorWindows = getSameOriginWindowChain(win);
   doc.addEventListener('focusin', onFocusIn, { capture: true });
   doc.addEventListener('focusout', onFocusOut, { capture: true });
-  doc.addEventListener('input', onInputOrCaret, { capture: true });
   for (const w of ancestorWindows) {
     try {
       w.addEventListener?.('resize', onViewportChange);
@@ -974,19 +1133,18 @@ export function initTypingPreview(
   }
 
   const cleanup = () => {
-    clearSettleTimers();
-    clearBlurTimer();
-    clearResetClassTimer();
-    if (rafId && typeof win.cancelAnimationFrame === 'function') {
-      win.cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
-    unmountProxy({ finalize: false });
-    activeEl = null;
-    setLiftY(0, { immediate: true });
+    closeComposer({ finalize: false, blurEditor: false });
+    backdropEl?.remove?.();
+    composerEl?.remove?.();
+    backdropEl = null;
+    composerEl = null;
+    labelEl = null;
+    countEl = null;
+    rowEl = null;
+    clearBtnEl = null;
+    doneBtnEl = null;
     doc.removeEventListener('focusin', onFocusIn, { capture: true });
     doc.removeEventListener('focusout', onFocusOut, { capture: true });
-    doc.removeEventListener('input', onInputOrCaret, { capture: true });
     for (const w of ancestorWindows) {
       try {
         w.removeEventListener?.('resize', onViewportChange);
@@ -996,7 +1154,7 @@ export function initTypingPreview(
         w.navigator?.virtualKeyboard?.removeEventListener?.('geometrychange', onViewportChange);
       } catch (_) {}
     }
-    const styleEl = doc.getElementById?.(KEYBOARD_LIFT_STYLE_ID);
+    const styleEl = doc.getElementById?.(KEYBOARD_COMPOSER_STYLE_ID);
     styleEl?.remove?.();
     if (rootEl && rootEl._m3dKbLiftCleanup === cleanup) {
       delete rootEl._m3dKbLiftCleanup;
