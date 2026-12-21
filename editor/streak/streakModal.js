@@ -857,74 +857,129 @@ function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
   document.body.appendChild(overlay);
 
   const ownedBySpecies = new Map(state.pets.map((p) => [p.speciesId, p]));
-  const totalUnlocked = ownedBySpecies.size;
+  const regularSpecies = PET_SPECIES.filter((sp) => !sp.passOnly);
+  const passSpecies = CHRISTMAS_PASS_PETS;
+  const ownedRegularCount = regularSpecies.filter((sp) => ownedBySpecies.has(sp.id)).length;
+  const ownedPassCount = passSpecies.filter((sp) => ownedBySpecies.has(sp.id)).length;
+
+  const renderCatalogCard = ({ sp, owned, inPassBox = false }) => {
+    const spRar = getRarityMeta(sp.rarity);
+    const isActive = owned && owned.uid === state.activePetUid;
+    const locked = !owned;
+    const displayName = owned ? owned.nickname : inPassBox ? (en ? sp.nameEn : sp.name) : '???';
+    const titleText = locked
+      ? inPassBox
+        ? en
+          ? `${sp.nameEn} · Exclusive to Christmas Pass`
+          : `${sp.name} · Exclusiva del Pase de Navidad`
+        : en
+          ? 'Not unlocked yet'
+          : 'Aún sin desbloquear'
+      : en
+        ? sp.descEn
+        : sp.desc;
+    return `
+      <button
+        type="button"
+        class="m3d-pet-card is-catalog-card is-rarity-${spRar.id} ${inPassBox ? 'is-pass-pet-card' : ''} ${isActive ? 'is-active' : ''} ${locked ? 'is-locked' : ''}"
+        style="--rar-color:${spRar.color}; --rar-glow:${spRar.glow};"
+        data-catalog-select="${owned ? escapeHtml(owned.uid) : ''}"
+        ${locked ? 'disabled' : ''}
+        title="${escapeHtml(titleText)}"
+      >
+        ${
+          isActive
+            ? `<span class="m3d-card-active-badge">${en ? 'Active' : 'Activa'}</span>`
+            : inPassBox
+              ? `<span class="m3d-card-pass-badge">${SVG_SNOWFLAKE}<span>${en ? 'Pass' : 'Pase'}</span></span>`
+              : ''
+        }
+        ${locked ? `<span class="m3d-card-lock-dot" aria-hidden="true">🔒</span>` : ''}
+        ${renderPetSvg(sp.id, {
+          size: 68,
+          mood: locked ? 'off' : isActive ? computePetMood(state) : 'happy',
+          equipped: isActive ? state.equippedAccessories : {},
+        })}
+        <span class="m3d-pet-card-name">${escapeHtml(displayName)}</span>
+        <span class="m3d-rarity-tag" style="color:${spRar.color}; background:${spRar.bg}; border-color:${spRar.border}; font-size:9px; padding:1px 6px;">
+          ${escapeHtml(en ? spRar.labelEn : spRar.label)}
+        </span>
+      </button>
+    `;
+  };
 
   const renderOverlay = () => {
-    const filterPillsHtml = [
+    const filterDefs = [
       { id: 'all', label: en ? 'All' : 'Todas', color: '#fde68a' },
       ...RARITY_ORDER.map((r) => {
         const meta = getRarityMeta(r);
         return { id: r, label: en ? meta.labelEn : meta.label, color: meta.color };
       }),
-    ]
+    ];
+    if (mode === 'all' && passSpecies.length > 0) {
+      filterDefs.push({ id: 'pass', label: en ? 'Pass' : 'Pase', color: '#7dd3fc', isPass: true });
+    }
+
+    const filterPillsHtml = filterDefs
       .map(
         (f) => `
           <button
             type="button"
-            class="m3d-cat-btn ${rarityFilter === f.id ? 'is-active' : ''}"
+            class="m3d-cat-btn ${f.isPass ? 'is-pass-filter' : ''} ${rarityFilter === f.id ? 'is-active' : ''}"
             data-cat-rarity="${escapeHtml(f.id)}"
             style="${rarityFilter === f.id ? `border-color:${f.color}; color:#fff;` : ''}"
           >
-            ${escapeHtml(f.label)}
+            ${f.isPass ? SVG_SNOWFLAKE : ''}${escapeHtml(f.label)}
           </button>
         `
       )
       .join('');
 
-    const list =
-      mode === 'owned'
+    const showRegularGrid = mode === 'owned' || rarityFilter !== 'pass';
+    const showPassBox =
+      mode === 'all' && passSpecies.length > 0 && (rarityFilter === 'all' || rarityFilter === 'pass');
+
+    const list = !showRegularGrid
+      ? []
+      : mode === 'owned'
         ? state.pets
             .map((owned) => {
               const sp = PET_SPECIES.find((s) => s.id === owned.speciesId) || PET_SPECIES[0];
               return { sp, owned };
             })
             .filter((item) => rarityFilter === 'all' || item.sp.rarity === rarityFilter)
-        : PET_SPECIES.filter((sp) => rarityFilter === 'all' || sp.rarity === rarityFilter).map((sp) => ({
-            sp,
-            owned: ownedBySpecies.get(sp.id) || null,
-          }));
+        : regularSpecies
+            .filter((sp) => rarityFilter === 'all' || sp.rarity === rarityFilter)
+            .map((sp) => ({
+              sp,
+              owned: ownedBySpecies.get(sp.id) || null,
+            }));
 
     const cardsHtml = list.length
-      ? list
-          .map(({ sp, owned }) => {
-            const spRar = getRarityMeta(sp.rarity);
-            const isActive = owned && owned.uid === state.activePetUid;
-            const locked = !owned;
-            return `
-              <button
-                type="button"
-                class="m3d-pet-card is-catalog-card is-rarity-${spRar.id} ${isActive ? 'is-active' : ''} ${locked ? 'is-locked' : ''}"
-                style="--rar-color:${spRar.color}; --rar-glow:${spRar.glow};"
-                data-catalog-select="${owned ? escapeHtml(owned.uid) : ''}"
-                ${locked ? 'disabled' : ''}
-                title="${escapeHtml(locked ? (en ? 'Not unlocked yet' : 'Aún sin desbloquear') : (en ? sp.descEn : sp.desc))}"
-              >
-                ${isActive ? `<span class="m3d-card-active-badge">${en ? 'Active' : 'Activa'}</span>` : ''}
-                ${locked ? `<span class="m3d-card-lock-dot" aria-hidden="true">🔒</span>` : ''}
-                ${renderPetSvg(sp.id, {
-                  size: 68,
-                  mood: locked ? 'off' : isActive ? computePetMood(state) : 'happy',
-                  equipped: isActive ? state.equippedAccessories : {},
-                })}
-                <span class="m3d-pet-card-name">${escapeHtml(owned ? owned.nickname : '???')}</span>
-                <span class="m3d-rarity-tag" style="color:${spRar.color}; background:${spRar.bg}; border-color:${spRar.border}; font-size:9px; padding:1px 6px;">
-                  ${escapeHtml(en ? spRar.labelEn : spRar.label)}
-                </span>
-              </button>
-            `;
-          })
-          .join('')
+      ? list.map((item) => renderCatalogCard({ ...item, inPassBox: false })).join('')
       : `<div class="m3d-catalog-empty">${en ? 'No pets in this rarity yet.' : 'Aún no tienes mascotas de esta rareza.'}</div>`;
+
+    const passBoxHtml = showPassBox
+      ? `
+        <section class="m3d-catalog-pass-box" aria-label="${en ? 'Christmas Pass Pets' : 'Mascotas del Pase de Navidad'}">
+          <div class="m3d-catalog-pass-head">
+            <div class="m3d-catalog-pass-title">
+              <span class="m3d-catalog-pass-ico">${SVG_SNOWFLAKE}</span>
+              <div>
+                <strong>${en ? 'Christmas Pass Pets' : 'Mascotas del Pase'}</strong>
+                <small>${en ? 'Pass exclusives · Not from eggs' : 'Exclusivas del pase · No salen en huevos'}</small>
+              </div>
+            </div>
+            <span class="m3d-catalog-pass-count">${ownedPassCount} / ${passSpecies.length}</span>
+          </div>
+          <div class="m3d-pets-grid m3d-catalog-pass-grid">
+            ${passSpecies
+              .map((sp) => renderCatalogCard({ sp, owned: ownedBySpecies.get(sp.id) || null, inPassBox: true }))
+              .join('')}
+          </div>
+        </section>
+      `
+      : '';
 
     overlay.innerHTML = `
       <div class="m3d-catalog-card">
@@ -941,7 +996,9 @@ function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
               ${
                 mode === 'owned'
                   ? `${state.pets.length} ${en ? 'unlocked' : 'desbloqueadas'}`
-                  : `${totalUnlocked} / ${PET_SPECIES.length} ${en ? 'unlocked' : 'desbloqueadas'}`
+                  : `${ownedRegularCount} / ${regularSpecies.length} ${en ? 'unlocked' : 'desbloqueadas'}${
+                      passSpecies.length > 0 ? ` · ${ownedPassCount}/${passSpecies.length} ${en ? 'pass' : 'pase'}` : ''
+                    }`
               }
             </span>
           </div>
@@ -949,7 +1006,8 @@ function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
         </div>
         <div class="m3d-catalog-filters">${filterPillsHtml}</div>
         <div class="m3d-catalog-scroll">
-          <div class="m3d-pets-grid">${cardsHtml}</div>
+          ${showRegularGrid ? `<div class="m3d-pets-grid">${cardsHtml}</div>` : ''}
+          ${passBoxHtml}
         </div>
       </div>
     `;
@@ -2413,7 +2471,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   const renderEggsTab = (en) => {
     const now = Date.now();
-    const ownedSpeciesCount = new Set(state.pets.map((p) => p.speciesId)).size;
+    const regularSpeciesIds = new Set(PET_SPECIES.filter((sp) => !sp.passOnly).map((sp) => sp.id));
+    const ownedRegularSpeciesCount = new Set(
+      state.pets.map((p) => p.speciesId).filter((id) => regularSpeciesIds.has(id))
+    ).size;
 
     const incSlots = [];
     for (let i = 0; i < MAX_INCUBATOR_SLOTS; i++) {
@@ -2507,7 +2568,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         </div>
         <button type="button" class="m3d-action-btn" id="m3d-open-full-catalog-btn">
           ${SVG_GRID}
-          <span>${en ? 'Pet catalog' : 'Catálogo'} (${ownedSpeciesCount}/${PET_SPECIES.length})</span>
+          <span>${en ? 'Pet catalog' : 'Catálogo'} (${ownedRegularSpeciesCount}/${regularSpeciesIds.size})</span>
         </button>
       </div>
       <div class="m3d-incubator-slots">${incSlots.join('')}</div>

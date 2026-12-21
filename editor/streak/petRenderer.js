@@ -1240,36 +1240,72 @@ function renderAccessoryGlasses(glassesId, cy = 68) {
   }
 }
 
-function renderAccessoryEffect(effectId) {
+function renderAccessoryEffectLayers(effectId) {
   switch (effectId) {
     case 'effect_sparks':
-      return `<g class="pet-acc-effect pet-eff-sparks"><path d="M18 32 l2 -5 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 z" fill="#fde047" /><path d="M100 44 l1.6 -4 l1.6 4 l4 1.6 l-4 1.6 l-1.6 4 l-1.6 -4 l-4 -1.6 z" fill="#fb923c" /><circle cx="24" cy="86" r="2.6" fill="#fef08a" /><circle cx="96" cy="88" r="2.2" fill="#fde68a" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-sparks" opacity="0.72"><circle cx="24" cy="86" r="2.6" fill="#fef08a" /><circle cx="96" cy="88" r="2.2" fill="#fde68a" /><path d="M88 22 l1.4 -3.5 l1.4 3.5 l3.5 1.4 l-3.5 1.4 l-1.4 3.5 l-1.4 -3.5 l-3.5 -1.4 z" fill="#fde047" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-sparks"><path d="M18 32 l2 -5 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 z" fill="#fde047" /><path d="M100 44 l1.6 -4 l1.6 4 l4 1.6 l-4 1.6 l-1.6 4 l-1.6 -4 l-4 -1.6 z" fill="#fb923c" /><path d="M30 92 l1.5 -3.6 l1.5 3.6 l3.6 1.5 l-3.6 1.5 l-1.5 3.6 l-1.5 -3.6 l-3.6 -1.5 z" fill="#fef08a" /><circle cx="92" cy="78" r="2" fill="#fffbeb" /></g>`,
+      };
     case 'effect_bubbles':
-      return `<g class="pet-acc-effect pet-eff-sparks"><circle cx="20" cy="36" r="6" fill="rgba(125,211,252,0.22)" stroke="#bae6fd" stroke-width="1.6" /><circle cx="98" cy="32" r="4.5" fill="rgba(125,211,252,0.22)" stroke="#bae6fd" stroke-width="1.5" /><circle cx="94" cy="82" r="7" fill="rgba(125,211,252,0.18)" stroke="#7dd3fc" stroke-width="1.6" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-sparks" opacity="0.68"><circle cx="14" cy="64" r="4.5" fill="rgba(125,211,252,0.2)" stroke="#bae6fd" stroke-width="1.3" /><circle cx="102" cy="58" r="3.6" fill="rgba(125,211,252,0.18)" stroke="#7dd3fc" stroke-width="1.2" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-sparks"><circle cx="20" cy="36" r="6" fill="rgba(125,211,252,0.24)" stroke="#bae6fd" stroke-width="1.6" /><circle cx="18" cy="34" r="1.4" fill="#f0f9ff" opacity="0.9" /><circle cx="98" cy="32" r="4.8" fill="rgba(125,211,252,0.24)" stroke="#bae6fd" stroke-width="1.5" /><circle cx="96.5" cy="30.5" r="1.1" fill="#f0f9ff" opacity="0.9" /><circle cx="92" cy="84" r="6.8" fill="rgba(125,211,252,0.22)" stroke="#7dd3fc" stroke-width="1.6" /><circle cx="89.8" cy="81.6" r="1.5" fill="#f0f9ff" opacity="0.9" /><circle cx="28" cy="88" r="4" fill="rgba(125,211,252,0.2)" stroke="#bae6fd" stroke-width="1.3" /></g>`,
+      };
     case 'effect_hearts':
-      return `<g class="pet-acc-effect pet-eff-hearts" fill="#fb7185"><path d="M18 36 c0 -4 5 -5 6 -1 c1 -4 6 -3 6 1 c0 4 -6 8 -6 8 s-6 -4 -6 -8 z" /><path d="M92 26 c0 -3 4 -4 5 -1 c1 -3 5 -2 5 1 c0 3 -5 6 -5 6 s-5 -3 -5 -6 z" fill="#fda4af" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-hearts" opacity="0.65" fill="#f472b6"><path d="M16 74 c0 -2.6 3.4 -3.4 4.2 -0.8 c0.8 -2.6 4.2 -1.8 4.2 0.8 c0 2.8 -4.2 5.4 -4.2 5.4 s-4.2 -2.6 -4.2 -5.4 z" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-hearts" fill="#fb7185"><path d="M18 36 c0 -4 5 -5 6 -1 c1 -4 6 -3 6 1 c0 4 -6 8 -6 8 s-6 -4 -6 -8 z" /><path d="M92 26 c0 -3 4 -4 5 -1 c1 -3 5 -2 5 1 c0 3 -5 6 -5 6 s-5 -3 -5 -6 z" fill="#fda4af" /><path d="M88 82 c0 -2.8 3.6 -3.6 4.4 -0.9 c0.8 -2.7 4.4 -1.9 4.4 0.9 c0 2.9 -4.4 5.7 -4.4 5.7 s-4.4 -2.8 -4.4 -5.7 z" fill="#fb7185" /></g>`,
+      };
     case 'effect_leaves':
-      return `<g class="pet-acc-effect pet-eff-sparks"><ellipse cx="20" cy="34" rx="7" ry="3.5" transform="rotate(-35 20 34)" fill="#4ade80" /><ellipse cx="98" cy="40" rx="6" ry="3" transform="rotate(28 98 40)" fill="#86efac" /><ellipse cx="26" cy="86" rx="6" ry="3" transform="rotate(18 26 86)" fill="#22c55e" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-sparks" opacity="0.68"><ellipse cx="16" cy="58" rx="5.5" ry="2.8" transform="rotate(-22 16 58)" fill="#16a34a" /><ellipse cx="102" cy="68" rx="5" ry="2.5" transform="rotate(34 102 68)" fill="#4ade80" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-sparks"><ellipse cx="20" cy="34" rx="7" ry="3.5" transform="rotate(-35 20 34)" fill="#4ade80" /><ellipse cx="98" cy="40" rx="6" ry="3" transform="rotate(28 98 40)" fill="#86efac" /><ellipse cx="28" cy="88" rx="6.2" ry="3.1" transform="rotate(18 28 88)" fill="#22c55e" /></g>`,
+      };
     case 'effect_lightning':
-      return `<g class="pet-acc-effect pet-eff-sparks"><polygon points="24,18 16,38 23,38 18,54 32,32 24,32" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1" /><polygon points="98,28 92,44 98,44 94,58 106,38 99,38" fill="#fde047" stroke="#fef9c3" stroke-width="1" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-sparks" opacity="0.6"><polygon points="60,8 55,22 61,22 57,34 69,18 62,18" fill="#7dd3fc" stroke="#e0f2fe" stroke-width="0.9" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-sparks"><polygon points="24,18 16,38 23,38 18,54 32,32 24,32" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1" /><polygon points="98,28 92,44 98,44 94,58 106,38 99,38" fill="#fde047" stroke="#fef9c3" stroke-width="1" /><polygon points="28,76 23,88 28,88 25,98 35,84 29,84" fill="#38bdf8" stroke="#e0f2fe" stroke-width="0.9" /></g>`,
+      };
     case 'effect_orbit': {
-      const effOrbId = nextId('efforb');
-      return `<g class="pet-acc-effect pet-eff-orbit"><defs><path id="${effOrbId}" d="M14,68 A46,13 0 1,1 106,68 A46,13 0 1,1 14,68" fill="none" /></defs><g transform="rotate(-12 60 68)"><ellipse class="pet-aura-orbit-flow" cx="60" cy="68" rx="46" ry="13" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 7" stroke-linecap="round" opacity="0.78" /><circle r="4.2" fill="#7dd3fc" stroke="#e0f2fe" stroke-width="1"><animateMotion dur="4.6s" repeatCount="indefinite" rotate="0"><mpath href="#${effOrbId}" /></animateMotion></circle></g></g>`;
+      const orbPath = 'M14,68 A46,13 0 1,1 106,68 A46,13 0 1,1 14,68';
+      return {
+        back: `<g class="pet-acc-effect pet-eff-orbit"><g transform="rotate(-12 60 68)"><path class="pet-aura-orbit-flow" d="M14,68 A46,13 0 0,1 106,68" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="7 7" stroke-linecap="round" opacity="0.6" /><circle r="3.6" fill="#38bdf8" stroke="#bae6fd" stroke-width="0.9"><animateMotion dur="4.6s" repeatCount="indefinite" rotate="0" path="${orbPath}" /><animate attributeName="opacity" values="0.9;0.9;0;0" keyTimes="0;0.495;0.5;1" dur="4.6s" repeatCount="indefinite" /></circle></g></g>`,
+        front: `<g class="pet-acc-effect pet-eff-orbit"><g transform="rotate(-12 60 68)"><path class="pet-aura-orbit-flow" d="M106,68 A46,13 0 0,1 14,68" fill="none" stroke="#7dd3fc" stroke-width="2.3" stroke-dasharray="7 7" stroke-linecap="round" opacity="0.92" /><circle r="4.4" fill="#7dd3fc" stroke="#f0f9ff" stroke-width="1.1"><animateMotion dur="4.6s" repeatCount="indefinite" rotate="0" path="${orbPath}" /><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.495;0.5;1" dur="4.6s" repeatCount="indefinite" /></circle></g></g>`,
+      };
     }
     case 'effect_snow':
-      return `<g class="pet-acc-effect pet-eff-sparks" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round"><path d="M22 24 v12 M16 30 h12 M18 26 l8 8 M26 26 l-8 8" /><path d="M98 34 v10 M93 39 h10 M95 36 l6 6 M101 36 l-6 6" /><circle cx="24" cy="86" r="2.2" fill="#e0f2fe" stroke="none" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-sparks" opacity="0.65" stroke="#bae6fd" stroke-width="1.5" stroke-linecap="round"><circle cx="42" cy="18" r="2" fill="#e0f2fe" stroke="none" /><circle cx="80" cy="20" r="1.8" fill="#bae6fd" stroke="none" /><circle cx="94" cy="84" r="2.1" fill="#e0f2fe" stroke="none" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-sparks" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round"><path d="M22 24 v12 M16 30 h12 M18 26 l8 8 M26 26 l-8 8" /><path d="M98 34 v10 M93 39 h10 M95 36 l6 6 M101 36 l-6 6" /><circle cx="24" cy="86" r="2.5" fill="#f0f9ff" stroke="none" /><circle cx="92" cy="76" r="2.2" fill="#bae6fd" stroke="none" /></g>`,
+      };
     case 'effect_runes':
-      return `<g class="pet-acc-effect pet-eff-rainbow"><circle cx="60" cy="64" r="46" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-dasharray="6 9" stroke-linecap="round" opacity="0.82" /><polygon points="60,16 102,64 60,112 18,64" fill="none" stroke="#2dd4bf" stroke-width="1.4" opacity="0.48" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-rainbow"><circle cx="60" cy="64" r="46" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-dasharray="6 9" stroke-linecap="round" opacity="0.82" /><polygon points="60,16 102,64 60,112 18,64" fill="none" stroke="#2dd4bf" stroke-width="1.4" opacity="0.52" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-sparks"><path d="M20 78 l1.8 -4.4 l1.8 4.4 l4.4 1.8 l-4.4 1.8 l-1.8 4.4 l-1.8 -4.4 l-4.4 -1.8 z" fill="#c084fc" opacity="0.9" /><circle cx="98" cy="36" r="2.2" fill="#2dd4bf" /><circle cx="92" cy="90" r="2" fill="#e9d5ff" /></g>`,
+      };
     case 'effect_rainbow':
-      return `<g class="pet-acc-effect pet-eff-rainbow"><circle cx="60" cy="64" r="46" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="14 8" stroke-linecap="round" opacity="0.76" /><circle cx="60" cy="64" r="40" fill="none" stroke="#c084fc" stroke-width="1.6" stroke-dasharray="9 11" stroke-linecap="round" opacity="0.65" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-rainbow"><circle cx="60" cy="64" r="46" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="14 8" stroke-linecap="round" opacity="0.78" /><circle cx="60" cy="64" r="40" fill="none" stroke="#c084fc" stroke-width="1.6" stroke-dasharray="9 11" stroke-linecap="round" opacity="0.68" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-sparks"><path d="M18 32 l2 -4.8 l2 4.8 l4.8 2 l-4.8 2 l-2 4.8 l-2 -4.8 l-4.8 -2 z" fill="#fde047" /><path d="M98 78 l1.7 -4 l1.7 4 l4 1.7 l-4 1.7 l-1.7 4 l-1.7 -4 l-4 -1.7 z" fill="#f472b6" /><circle cx="92" cy="24" r="2.2" fill="#38bdf8" /></g>`,
+      };
     case 'effect_vortex':
-      return `<g class="pet-acc-effect pet-eff-vortex"><circle cx="60" cy="64" r="47" fill="none" stroke="#ec4899" stroke-width="2" stroke-dasharray="16 8 5 8" stroke-linecap="round" opacity="0.82" /><circle cx="60" cy="64" r="40" fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-dasharray="10 10" stroke-linecap="round" opacity="0.74" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-vortex"><circle cx="60" cy="64" r="47" fill="none" stroke="#ec4899" stroke-width="2" stroke-dasharray="16 8 5 8" stroke-linecap="round" opacity="0.82" /><circle cx="60" cy="64" r="40" fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-dasharray="10 10" stroke-linecap="round" opacity="0.74" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-orbit"><path class="pet-aura-orbit-flow is-rev" d="M104,76 A45,14 0 0,1 16,76" fill="none" stroke="#f472b6" stroke-width="1.9" stroke-dasharray="9 8" stroke-linecap="round" opacity="0.78" /><circle cx="22" cy="40" r="2.3" fill="#38bdf8" /><circle cx="100" cy="54" r="2.2" fill="#f472b6" /></g>`,
+      };
     case 'effect_xmas_snow':
-      return `<g class="pet-acc-effect pet-eff-xmas-snow" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round"><path class="pet-snow-flake" d="M18 18 v12 M12 24 h12 M14 20 l8 8 M22 20 l-8 8" /><path class="pet-snow-flake is-2" d="M100 26 v10 M95 31 h10 M97 28 l6 6 M103 28 l-6 6" /><path class="pet-snow-flake is-3" d="M22 76 v10 M17 81 h10 M19 78 l6 6 M25 78 l-6 6" /><circle class="pet-snow-flake is-2" cx="98" cy="78" r="3" fill="#fff" stroke="none" /><circle class="pet-snow-flake" cx="44" cy="14" r="2.2" fill="#bae6fd" stroke="none" /><circle class="pet-snow-flake is-3" cx="78" cy="14" r="2.4" fill="#fff" stroke="none" /><circle class="pet-snow-flake is-2" cx="12" cy="54" r="2.3" fill="#fff" stroke="none" /><circle class="pet-snow-flake" cx="108" cy="54" r="2.1" fill="#bae6fd" stroke="none" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-xmas-snow" opacity="0.66" stroke="#bae6fd" stroke-width="1.6" stroke-linecap="round"><circle class="pet-snow-flake" cx="44" cy="14" r="2.2" fill="#bae6fd" stroke="none" /><circle class="pet-snow-flake is-3" cx="78" cy="14" r="2.4" fill="#fff" stroke="none" /><circle class="pet-snow-flake is-2" cx="12" cy="54" r="2.3" fill="#fff" stroke="none" /><circle class="pet-snow-flake" cx="108" cy="54" r="2.1" fill="#bae6fd" stroke="none" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-xmas-snow" stroke="#f0f9ff" stroke-width="1.9" stroke-linecap="round"><path class="pet-snow-flake" d="M18 18 v12 M12 24 h12 M14 20 l8 8 M22 20 l-8 8" /><path class="pet-snow-flake is-2" d="M100 26 v10 M95 31 h10 M97 28 l6 6 M103 28 l-6 6" /><path class="pet-snow-flake is-3" d="M22 78 v10 M17 83 h10 M19 80 l6 6 M25 80 l-6 6" /><circle class="pet-snow-flake is-2" cx="98" cy="80" r="3" fill="#ffffff" stroke="none" /><circle class="pet-snow-flake is-3" cx="84" cy="96" r="2.2" fill="#e0f2fe" stroke="none" /></g>`,
+      };
     case 'effect_xmas_lights':
-      return `<g class="pet-acc-effect pet-eff-xmas-lights"><path d="M10 34 Q60 12 110 34" fill="none" stroke="#15803d" stroke-width="2.6" stroke-linecap="round" /><path d="M12 88 Q60 112 108 88" fill="none" stroke="#15803d" stroke-width="2.4" stroke-linecap="round" opacity="0.85" /><circle class="pet-xmas-bulb is-r" cx="22" cy="29" r="4.2" fill="#ef4444" /><circle class="pet-xmas-bulb is-y" cx="42" cy="22" r="4.2" fill="#fde047" /><circle class="pet-xmas-bulb is-g" cx="62" cy="20" r="4.2" fill="#22c55e" /><circle class="pet-xmas-bulb is-b" cx="82" cy="23" r="4.2" fill="#38bdf8" /><circle class="pet-xmas-bulb is-r" cx="100" cy="30" r="4.2" fill="#f472b6" /><circle class="pet-xmas-bulb is-y" cx="24" cy="94" r="3.8" fill="#fde047" /><circle class="pet-xmas-bulb is-b" cx="46" cy="100" r="3.8" fill="#38bdf8" /><circle class="pet-xmas-bulb is-r" cx="74" cy="100" r="3.8" fill="#ef4444" /><circle class="pet-xmas-bulb is-g" cx="96" cy="94" r="3.8" fill="#22c55e" /></g>`;
+      return {
+        back: `<g class="pet-acc-effect pet-eff-xmas-lights"><path d="M8 38 Q60 10 112 38" fill="none" stroke="#15803d" stroke-width="2.6" stroke-linecap="round" opacity="0.92" /><circle class="pet-xmas-bulb is-r" cx="22" cy="31" r="4" fill="#ef4444" /><circle class="pet-xmas-bulb is-y" cx="42" cy="24" r="4" fill="#fde047" /><circle class="pet-xmas-bulb is-g" cx="60" cy="22" r="4" fill="#22c55e" /><circle class="pet-xmas-bulb is-b" cx="78" cy="24" r="4" fill="#38bdf8" /><circle class="pet-xmas-bulb is-r" cx="98" cy="31" r="4" fill="#f472b6" /></g>`,
+        front: `<g class="pet-acc-effect pet-eff-xmas-lights"><path d="M8 82 Q60 114 112 82" fill="none" stroke="#166534" stroke-width="3" stroke-linecap="round" /><path d="M8 82 Q60 114 112 82" fill="none" stroke="#22c55e" stroke-width="1.2" stroke-linecap="round" opacity="0.55" /><circle class="pet-xmas-bulb is-y" cx="22" cy="90" r="4.2" fill="#fde047" stroke="rgba(15,23,42,0.45)" stroke-width="0.8" /><circle class="pet-xmas-bulb is-b" cx="42" cy="96" r="4.2" fill="#38bdf8" stroke="rgba(15,23,42,0.45)" stroke-width="0.8" /><circle class="pet-xmas-bulb is-r" cx="60" cy="98" r="4.2" fill="#ef4444" stroke="rgba(15,23,42,0.45)" stroke-width="0.8" /><circle class="pet-xmas-bulb is-g" cx="78" cy="96" r="4.2" fill="#22c55e" stroke="rgba(15,23,42,0.45)" stroke-width="0.8" /><circle class="pet-xmas-bulb is-y" cx="98" cy="90" r="4.2" fill="#f472b6" stroke="rgba(15,23,42,0.45)" stroke-width="0.8" /></g>`,
+      };
     default:
-      return '';
+      return { back: '', front: '' };
   }
 }
 
@@ -1286,7 +1322,7 @@ export function renderPetSvg(speciesOrId, options = {}) {
   const face = renderFaceMarkup(mood, 60, faceY, species.id === 'made3d_icon');
   const hat = equipped.hat ? renderAccessoryHat(equipped.hat) : '';
   const glasses = equipped.glasses ? renderAccessoryGlasses(equipped.glasses, faceY) : '';
-  const effect = equipped.effect ? renderAccessoryEffect(equipped.effect) : '';
+  const effectLayers = equipped.effect ? renderAccessoryEffectLayers(equipped.effect) : { back: '', front: '' };
   const rar = getRarityMeta(species.rarity);
   const aura = options.hideAura ? '' : renderRarityAura(rar.id, mood);
 
@@ -1306,7 +1342,7 @@ export function renderPetSvg(speciesOrId, options = {}) {
       <defs>${defs}</defs>
       <ellipse class="pet-shadow" cx="60" cy="108" rx="26" ry="5.5" fill="rgba(0,0,0,0.34)" />
       ${aura}
-      ${effect}
+      ${effectLayers.back}
       <g class="pet-actor">
         ${body}
         ${face}
@@ -1314,6 +1350,7 @@ export function renderPetSvg(speciesOrId, options = {}) {
         ${glasses}
         ${hat}
       </g>
+      ${effectLayers.front}
     </svg>
   `;
 }
@@ -1375,7 +1412,10 @@ export function renderAccessoryPreviewSvg(accId, size = 44, options = {}) {
       : def.category === 'glasses'
         ? renderAccessoryGlasses(def.id, 62)
         : def.category === 'effect'
-          ? renderAccessoryEffect(def.id)
+          ? (() => {
+              const eff = renderAccessoryEffectLayers(def.id);
+              return `${eff.back}${eff.front}`;
+            })()
           : '';
   return `
     <svg viewBox="-8 -8 136 136" width="${size}" height="${size}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;">

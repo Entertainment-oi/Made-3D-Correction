@@ -1980,6 +1980,131 @@
   font-size: 13px;
 }
 
+.m3d-cat-btn.is-pass-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: rgba(125, 211, 252, 0.32);
+  color: #bae6fd;
+}
+
+.m3d-cat-btn.is-pass-filter svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.m3d-cat-btn.is-pass-filter.is-active {
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.45), rgba(185, 28, 28, 0.32));
+}
+
+.m3d-catalog-pass-box {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  background:
+    radial-gradient(circle at top right, rgba(220, 38, 38, 0.14), transparent 55%),
+    radial-gradient(circle at bottom left, rgba(56, 189, 248, 0.12), transparent 55%),
+    rgba(11, 18, 34, 0.78);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.m3d-catalog-pass-box:first-child {
+  margin-top: 0;
+}
+
+.m3d-catalog-pass-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.m3d-catalog-pass-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.m3d-catalog-pass-title > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.m3d-catalog-pass-title strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f0f9ff;
+  line-height: 1.2;
+}
+
+.m3d-catalog-pass-title small {
+  font-size: 10.5px;
+  color: #93c5fd;
+  line-height: 1.25;
+}
+
+.m3d-catalog-pass-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #bae6fd;
+  border: 1px solid rgba(125, 211, 252, 0.32);
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.38), rgba(185, 28, 28, 0.28));
+}
+
+.m3d-catalog-pass-ico svg {
+  width: 16px;
+  height: 16px;
+}
+
+.m3d-catalog-pass-count {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(125, 211, 252, 0.3);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.m3d-card-pass-badge {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  background: rgba(12, 74, 110, 0.85);
+  color: #e0f2fe;
+  font-size: 8.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.m3d-card-pass-badge svg {
+  width: 9px;
+  height: 9px;
+}
+
+.m3d-pet-card.is-pass-pet-card {
+  border-color: rgba(125, 211, 252, 0.22);
+  background: linear-gradient(180deg, rgba(18, 30, 52, 0.82), rgba(12, 18, 32, 0.92));
+}
+
 /* ── Hatch Reveal Burst Ring ───────────────────────────────────────────── */
 .m3d-hatch-card {
   position: relative;
