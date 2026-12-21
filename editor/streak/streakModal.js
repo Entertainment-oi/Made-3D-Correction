@@ -57,7 +57,21 @@ import {
   checkStreakNotifications,
   sendStreakConfirmationNotification,
 } from './notifications.js';
-import { initStreakVaultSync } from './encryptedVault.js';
+import {
+  VAULT_FOLDER_NAME,
+  PROFILE_AVATARS,
+  PROFILE_COLORS,
+  initStreakVaultSync,
+  loadProfilesRegistry,
+  getActiveProfileMeta,
+  createProfile,
+  switchProfile,
+  renameProfile,
+  deleteProfile,
+  isNativeVaultAvailable,
+  isNativeVaultAccessGranted,
+  requestNativeVaultAccess,
+} from './encryptedVault.js';
 
 function isEn() {
   try {
@@ -1008,6 +1022,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           <h2 class="m3d-streak-title" id="m3d-streak-modal-title"></h2>
         </div>
         <div class="m3d-streak-stats-row">
+          <button type="button" class="m3d-profile-chip-btn" id="m3d-profile-btn" aria-label="${isEn() ? 'Profiles' : 'Perfiles'}"></button>
           <span class="m3d-stat-chip is-streak" id="m3d-chip-streak"></span>
           <span class="m3d-stat-chip is-coins" id="m3d-chip-coins"></span>
           <button type="button" class="m3d-streak-close" id="m3d-streak-close-btn" aria-label="Cerrar">&times;</button>
@@ -1026,6 +1041,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   document.body.appendChild(modal);
 
   const titleEl = modal.querySelector('#m3d-streak-modal-title');
+  const profileBtnEl = modal.querySelector('#m3d-profile-btn');
   const streakChipEl = modal.querySelector('#m3d-chip-streak');
   const coinsChipEl = modal.querySelector('#m3d-chip-coins');
   const closeBtnEl = modal.querySelector('#m3d-streak-close-btn');
@@ -1130,6 +1146,12 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
     if (titleEl) titleEl.textContent = en ? 'Streak & Pets' : 'Racha y Mascotas';
     if (closeBtnEl) closeBtnEl.setAttribute('aria-label', en ? 'Close' : 'Cerrar');
+    if (profileBtnEl) {
+      const activeMeta = getActiveProfileMeta();
+      profileBtnEl.innerHTML = `<span class="m3d-profile-chip-dot" style="background:${escapeHtml(activeMeta.color)};">${escapeHtml(activeMeta.avatar)}</span><span class="m3d-profile-chip-name">${escapeHtml(activeMeta.name)}</span>`;
+      profileBtnEl.title = en ? 'Profiles' : 'Perfiles';
+      profileBtnEl.setAttribute('aria-label', `${en ? 'Profile' : 'Perfil'}: ${activeMeta.name}`);
+    }
     if (streakChipEl) {
       streakChipEl.textContent = `🔥 ${state.totalStreak}`;
       streakChipEl.title = en ? 'Daily streak' : 'Racha diaria';
@@ -2865,11 +2887,299 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }
   };
 
+  const openProfilesOverlay = () => {
+    document.getElementById('m3d-profiles-overlay')?.remove();
+    const en = isEn();
+    let mode = 'list'; // 'list' | 'create' | 'edit'
+    let editingId = null;
+    let confirmDeleteId = null;
+    let draftName = '';
+    let draftAvatar = PROFILE_AVATARS[0];
+    let draftColor = PROFILE_COLORS[0];
+    let statusMsg = '';
+    let busy = false;
+
+    const overlay = document.createElement('div');
+    overlay.id = 'm3d-profiles-overlay';
+    overlay.className = 'm3d-profiles-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', en ? 'Profiles' : 'Perfiles');
+
+    const renderOverlay = () => {
+      const reg = loadProfilesRegistry();
+      const nativeOk = isNativeVaultAvailable();
+      const nativeGranted = isNativeVaultAccessGranted();
+
+      const vaultNoteHtml = nativeOk
+        ? nativeGranted
+          ? `<div class="m3d-vault-note is-ok">🔒 ${en ? `Encrypted backup active in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>` : `Respaldo cifrado activo en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>`}</div>`
+          : `<div class="m3d-vault-note is-warn">
+               <span>📁 ${en ? `Grant folder access to save in <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>` : `Activa el permiso para guardar en <strong>${escapeHtml(VAULT_FOLDER_NAME)}</strong>`}</span>
+               <button type="button" class="m3d-action-btn is-primary" id="m3d-vault-grant-btn">${en ? 'Enable' : 'Activar'}</button>
+             </div>`
+        : `<div class="m3d-vault-note">🔒 ${en ? 'Encrypted backup active locally (AES-256).' : 'Respaldo cifrado activo (AES-256).'}</div>`;
+
+      const formHtml =
+        mode === 'create' || mode === 'edit'
+          ? `
+            <div class="m3d-profile-form">
+              <div class="m3d-profile-form-head">
+                <strong>${mode === 'create' ? (en ? 'New profile' : 'Nuevo perfil') : (en ? 'Edit profile' : 'Editar perfil')}</strong>
+                <button type="button" class="m3d-action-btn" id="m3d-pf-cancel">${en ? 'Cancel' : 'Cancelar'}</button>
+              </div>
+              <input
+                type="text"
+                id="m3d-pf-name-input"
+                class="m3d-profile-input"
+                maxlength="24"
+                value="${escapeHtml(draftName)}"
+                placeholder="${en ? 'Profile name...' : 'Nombre del perfil...'}"
+              />
+              <div class="m3d-profile-picker-row">
+                ${PROFILE_AVATARS.map(
+                  (av) => `<button type="button" class="m3d-pf-avatar-opt ${draftAvatar === av ? 'is-selected' : ''}" data-pf-avatar="${escapeHtml(av)}">${escapeHtml(av)}</button>`
+                ).join('')}
+              </div>
+              <div class="m3d-profile-picker-row is-colors">
+                ${PROFILE_COLORS.map(
+                  (col) => `<button type="button" class="m3d-pf-color-opt ${draftColor === col ? 'is-selected' : ''}" data-pf-color="${escapeHtml(col)}" style="background:${escapeHtml(col)};" aria-label="${escapeHtml(col)}"></button>`
+                ).join('')}
+              </div>
+              <button type="button" class="m3d-action-btn is-primary" id="m3d-pf-submit" ${busy ? 'disabled' : ''}>
+                ${mode === 'create' ? (en ? 'Create profile' : 'Crear perfil') : (en ? 'Save changes' : 'Guardar')}
+              </button>
+            </div>
+          `
+          : '';
+
+      const listHtml = reg.profiles
+        .map((p) => {
+          const isActive = p.id === reg.activeProfileId;
+          const isConfirmingDel = confirmDeleteId === p.id;
+          return `
+            <div class="m3d-profile-item ${isActive ? 'is-active' : ''}">
+              <div class="m3d-profile-item-avatar" style="background:${escapeHtml(p.color)};">${escapeHtml(p.avatar)}</div>
+              <div class="m3d-profile-item-info">
+                <div class="m3d-profile-item-top">
+                  <strong>${escapeHtml(p.name)}</strong>
+                  ${isActive ? `<span class="m3d-profile-active-tag">${en ? 'Active' : 'Activo'}</span>` : ''}
+                </div>
+                <span class="m3d-profile-item-meta">🔥 ${p.totalStreak} · ✦ ${p.coins} · 🐾 ${p.petsCount} · 👕 ${p.accCount}</span>
+              </div>
+              <div class="m3d-profile-item-actions">
+                ${
+                  !isActive
+                    ? `<button type="button" class="m3d-action-btn is-primary" data-pf-use="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>${en ? 'Use' : 'Usar'}</button>`
+                    : ''
+                }
+                <button type="button" class="m3d-action-btn" data-pf-edit="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>✏️</button>
+                ${
+                  reg.profiles.length > 1
+                    ? isConfirmingDel
+                      ? `<button type="button" class="m3d-action-btn is-danger" data-pf-del-confirm="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''}>${en ? 'Confirm' : 'Borrar'}</button>`
+                      : `<button type="button" class="m3d-action-btn" data-pf-del="${escapeHtml(p.id)}" ${busy ? 'disabled' : ''} title="${en ? 'Delete profile' : 'Eliminar perfil'}">🗑</button>`
+                    : ''
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      overlay.innerHTML = `
+        <div class="m3d-profiles-card">
+          <div class="m3d-profiles-head">
+            <h3>${en ? 'Profiles' : 'Perfiles'}</h3>
+            <button type="button" class="m3d-streak-close" id="m3d-profiles-close" aria-label="${en ? 'Close' : 'Cerrar'}">&times;</button>
+          </div>
+          ${vaultNoteHtml}
+          ${statusMsg ? `<div class="m3d-profile-status">${escapeHtml(statusMsg)}</div>` : ''}
+          ${formHtml}
+          <div class="m3d-profiles-list">${listHtml}</div>
+          ${
+            mode === 'list'
+              ? `<div class="m3d-profiles-foot">
+                   <button type="button" class="m3d-action-btn is-primary" id="m3d-pf-new-btn" ${reg.profiles.length >= 8 ? 'disabled' : ''}>
+                     + ${en ? 'New profile' : 'Nuevo perfil'}
+                   </button>
+                 </div>`
+              : ''
+          }
+        </div>
+      `;
+
+      overlay.querySelector('#m3d-profiles-close')?.addEventListener('click', () => overlay.remove());
+      overlay.querySelector('#m3d-vault-grant-btn')?.addEventListener('click', () => {
+        requestNativeVaultAccess();
+        statusMsg = en
+          ? 'Allow "All files access" and return to Made3D.'
+          : 'Activa "Acceso a todos los archivos" y vuelve a Made3D.';
+        renderOverlay();
+      });
+
+      overlay.querySelector('#m3d-pf-new-btn')?.addEventListener('click', () => {
+        mode = 'create';
+        editingId = null;
+        confirmDeleteId = null;
+        draftName = en ? `Profile ${reg.profiles.length + 1}` : `Perfil ${reg.profiles.length + 1}`;
+        draftAvatar = PROFILE_AVATARS[reg.profiles.length % PROFILE_AVATARS.length];
+        draftColor = PROFILE_COLORS[reg.profiles.length % PROFILE_COLORS.length];
+        statusMsg = '';
+        renderOverlay();
+        overlay.querySelector('#m3d-pf-name-input')?.focus();
+      });
+
+      overlay.querySelector('#m3d-pf-cancel')?.addEventListener('click', () => {
+        mode = 'list';
+        editingId = null;
+        statusMsg = '';
+        renderOverlay();
+      });
+
+      const nameInput = overlay.querySelector('#m3d-pf-name-input');
+      nameInput?.addEventListener('input', () => {
+        draftName = nameInput.value;
+      });
+
+      overlay.querySelectorAll('[data-pf-avatar]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          draftAvatar = btn.dataset.pfAvatar;
+          renderOverlay();
+        });
+      });
+
+      overlay.querySelectorAll('[data-pf-color]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          draftColor = btn.dataset.pfColor;
+          renderOverlay();
+        });
+      });
+
+      overlay.querySelector('#m3d-pf-submit')?.addEventListener('click', async () => {
+        if (busy) return;
+        const cleanName = String(draftName || '').trim();
+        if (!cleanName) {
+          statusMsg = en ? 'Enter a profile name.' : 'Escribe un nombre para el perfil.';
+          renderOverlay();
+          return;
+        }
+        busy = true;
+        statusMsg = '';
+        renderOverlay();
+        if (mode === 'create') {
+          const res = await createProfile({ name: cleanName, avatar: draftAvatar, color: draftColor });
+          busy = false;
+          if (res.ok) {
+            state = res.state;
+            displayedCoinsValue = state.coins;
+            clearShopPreview();
+            clearPassPreview();
+            mode = 'list';
+            statusMsg = en ? `Created "${res.profile.name}".` : `Perfil "${res.profile.name}" creado.`;
+            syncTriggerButton();
+            syncModalChrome();
+            renderActiveTab();
+          } else {
+            statusMsg = en ? 'Maximum number of profiles reached.' : 'Límite máximo de perfiles alcanzado.';
+          }
+        } else if (mode === 'edit' && editingId) {
+          const res = await renameProfile(editingId, cleanName, { avatar: draftAvatar, color: draftColor });
+          busy = false;
+          if (res.ok) {
+            mode = 'list';
+            editingId = null;
+            statusMsg = en ? 'Profile updated.' : 'Perfil actualizado.';
+            syncModalChrome();
+          }
+        }
+        renderOverlay();
+      });
+
+      overlay.querySelectorAll('[data-pf-use]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (busy) return;
+          busy = true;
+          renderOverlay();
+          const res = await switchProfile(btn.dataset.pfUse);
+          busy = false;
+          if (res.ok) {
+            state = res.state;
+            displayedCoinsValue = state.coins;
+            clearShopPreview();
+            clearPassPreview();
+            confirmDeleteId = null;
+            statusMsg = en ? `Active: ${res.profile.name}` : `Activo: ${res.profile.name}`;
+            syncTriggerButton();
+            syncModalChrome();
+            renderActiveTab();
+          }
+          renderOverlay();
+        });
+      });
+
+      overlay.querySelectorAll('[data-pf-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = reg.profiles.find((p) => p.id === btn.dataset.pfEdit);
+          if (!target) return;
+          mode = 'edit';
+          editingId = target.id;
+          confirmDeleteId = null;
+          draftName = target.name;
+          draftAvatar = target.avatar;
+          draftColor = target.color;
+          statusMsg = '';
+          renderOverlay();
+          overlay.querySelector('#m3d-pf-name-input')?.focus();
+        });
+      });
+
+      overlay.querySelectorAll('[data-pf-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          confirmDeleteId = btn.dataset.pfDel;
+          renderOverlay();
+        });
+      });
+
+      overlay.querySelectorAll('[data-pf-del-confirm]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (busy) return;
+          busy = true;
+          renderOverlay();
+          const res = await deleteProfile(btn.dataset.pfDelConfirm);
+          busy = false;
+          confirmDeleteId = null;
+          if (res.ok) {
+            state = res.state;
+            displayedCoinsValue = state.coins;
+            clearShopPreview();
+            clearPassPreview();
+            statusMsg = en ? 'Profile deleted.' : 'Perfil eliminado.';
+            syncTriggerButton();
+            syncModalChrome();
+            renderActiveTab();
+          }
+          renderOverlay();
+        });
+      });
+    };
+
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) overlay.remove();
+    });
+
+    document.body.appendChild(overlay);
+    renderOverlay();
+  };
+
+  profileBtnEl?.addEventListener('click', () => openProfilesOverlay());
+
   const close = () => {
     clearShopPreview();
     clearPassPreview();
     modal.hidden = true;
     stopCountdownTick();
+    document.getElementById('m3d-profiles-overlay')?.remove();
     document.getElementById('m3d-pet-catalog-overlay')?.remove();
     document.getElementById('m3d-chest-overlay')?.remove();
   };
@@ -2880,6 +3190,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      const pf = document.getElementById('m3d-profiles-overlay');
+      if (pf) {
+        pf.remove();
+        return;
+      }
       const chest = document.getElementById('m3d-chest-overlay');
       if (chest) {
         chest.remove();
@@ -2895,6 +3210,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   });
 
   triggerBtn?.addEventListener('click', () => open());
+
+  window.addEventListener('made3d:profiles-updated', () => {
+    if (!modal.hidden) syncModalChrome();
+  });
 
   syncStreakAcrossTabs((next) => {
     if (isSelfSaving) return;

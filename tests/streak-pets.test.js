@@ -50,6 +50,10 @@ import {
   decryptVaultPayload,
   persistStreakVault,
   restoreStreakFromVault,
+  createProfile,
+  switchProfile,
+  renameProfile,
+  deleteProfile,
 } from '../editor/streak/encryptedVault.js';
 
 function createMemoryStorage() {
@@ -589,6 +593,52 @@ test('encryptedVault encrypts with AES-256-GCM, rejects tampering, and restores 
   assert.equal(recoveredTampered.restored, true);
   assert.equal(recoveredTampered.reason, 'tampered');
   assert.equal(recoveredTampered.state.coins, 777);
+
+  // Multi-profile create, switch, rename, delete inside encrypted vault
+  const p2 = await createProfile({
+    name: 'Nuevo',
+    avatar: '🦊',
+    color: '#f59e0b',
+    storage: editedStorage,
+    nativeBridge,
+    now: now + 101000,
+  });
+  assert.equal(p2.ok, true);
+  assert.equal(p2.profiles.length, 2);
+  assert.equal(p2.state.ownedAccessories.length, 0, 'New profile starts fresh');
+
+  const backToP1 = await switchProfile(p2.profiles[0].id, {
+    storage: editedStorage,
+    nativeBridge,
+    now: now + 102000,
+  });
+  assert.equal(backToP1.ok, true);
+  assert.equal(backToP1.state.coins, 777);
+  assert.equal(backToP1.state.christmasPassClaimed, true);
+
+  const renamed = await renameProfile(p2.profile.id, 'Ismael', {
+    storage: editedStorage,
+    nativeBridge,
+    now: now + 103000,
+  });
+  assert.equal(renamed.ok, true);
+  assert.equal(renamed.profile.name, 'Ismael');
+
+  const deleted = await deleteProfile(p2.profile.id, {
+    storage: editedStorage,
+    nativeBridge,
+    now: now + 104000,
+  });
+  assert.equal(deleted.ok, true);
+  assert.equal(deleted.profiles.length, 1);
+
+  const denyLast = await deleteProfile(deleted.profiles[0].id, {
+    storage: editedStorage,
+    nativeBridge,
+    now: now + 105000,
+  });
+  assert.equal(denyLast.ok, false);
+  assert.equal(denyLast.reason, 'last_profile');
 });
 
 
