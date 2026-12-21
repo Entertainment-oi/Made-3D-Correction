@@ -2155,20 +2155,20 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
               <span>${en ? 'Random' : 'Al azar'}</span>
             </button>
 
+            <div class="m3d-wardrobe-stage-hud">
+              <div class="m3d-wardrobe-hud-row">
+                <strong class="m3d-pet-name">${escapeHtml(pet.nickname)}</strong>
+                <span class="m3d-mood-line">
+                  <span class="m3d-mood-dot" style="background:${moodInfo.color};"></span>
+                  <span class="m3d-mood-text"><strong>${escapeHtml(en ? moodInfo.labelEn : moodInfo.label)}</strong> · ${Math.round(state.happiness)}%</span>
+                </span>
+              </div>
+              <div class="m3d-happiness-bar"><div class="m3d-happiness-fill" style="width:${Math.round(state.happiness)}%;"></div></div>
+            </div>
+
             <span class="m3d-rarity-tag m3d-wardrobe-stage-rarity" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border};">
               ${escapeHtml(en ? rar.labelEn : rar.label)}
             </span>
-          </div>
-
-          <div class="m3d-wardrobe-stage-hud">
-            <div class="m3d-wardrobe-hud-row">
-              <strong class="m3d-pet-name">${escapeHtml(pet.nickname)}</strong>
-              <span class="m3d-mood-line">
-                <span class="m3d-mood-dot" style="background:${moodInfo.color};"></span>
-                <span class="m3d-mood-text"><strong>${escapeHtml(en ? moodInfo.labelEn : moodInfo.label)}</strong> · ${Math.round(state.happiness)}%</span>
-              </span>
-            </div>
-            <div class="m3d-happiness-bar"><div class="m3d-happiness-fill" style="width:${Math.round(state.happiness)}%;"></div></div>
           </div>
 
           <div class="m3d-pet-burst-layer"></div>
