@@ -1730,23 +1730,14 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const activePassPetId = activePassPet?.id || 'reno_vertex';
     const previewIds = Object.values(passPreviewEquipped).filter(Boolean);
     const activePreviewDef = previewIds.length ? getAccessoryDef(previewIds[previewIds.length - 1]) : null;
-    const petStripHtml = CHRISTMAS_PASS_PETS.map((sp) => {
-      const isAct = sp.id === activePassPetId;
-      return `
-        <button type="button" class="m3d-pass-pet-dot ${isAct ? 'is-active' : ''}" data-pass-pick-pet="${escapeHtml(sp.id)}" title="${escapeHtml(en ? sp.nameEn : sp.name)}" aria-label="${escapeHtml(en ? sp.nameEn : sp.name)}" aria-pressed="${isAct ? 'true' : 'false'}">
-          ${renderPetSvg(sp.id, { size: 28, mood: 'happy', hideAura: true })}
-        </button>
-      `;
-    }).join('');
     return `
       ${snowHtml}
       <span class="m3d-pass-made-tag">${en ? 'Try-on' : 'Probador'}</span>
       ${previewBarHtml}
-      <div class="m3d-pass-pet-switcher" role="group" aria-label="${en ? 'Choose holiday pet' : 'Elegir mascota del pase'}">${petStripHtml}</div>
       <div class="m3d-pet-burst-layer"></div>
       <div class="m3d-stage-pedestal is-pass-pedestal" aria-hidden="true"></div>
       <div class="m3d-stage-pet-figure">
-        ${renderPetSvg(activePassPetId, { size: 146, mood: 'happy', equipped: passPreviewEquipped })}
+        ${renderPetSvg(activePassPetId, { size: 152, mood: 'happy', equipped: passPreviewEquipped })}
       </div>
       <div class="m3d-shop-stage-caption">
         <strong class="m3d-pass-pet-caption-name">${escapeHtml(activePassPet ? (en ? activePassPet.nameEn : activePassPet.name) : 'Reno Vertex')}</strong>
@@ -1791,13 +1782,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         clearPassPreview();
         updatePassInPlace('');
       });
-      for (const dot of stage.querySelectorAll('[data-pass-pick-pet]')) {
-        dot.addEventListener('click', (e) => {
-          e.stopPropagation();
-          selectPassPetSpecies(dot.dataset.passPickPet);
-          updatePassInPlace('is-petted');
-        });
-      }
     };
 
     if (customMode || wasCustomMode !== customMode) {
@@ -1807,7 +1791,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       const figEl = stage.querySelector('.m3d-stage-pet-figure');
       if (figEl) {
         figEl.innerHTML = renderPetSvg(activePassPetId, {
-          size: 146,
+          size: 152,
           mood: 'happy',
           equipped: passPreviewEquipped,
         });
@@ -1816,12 +1800,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       const petNameEl = stage.querySelector('.m3d-pass-pet-caption-name');
       if (petNameEl && activePassPet) {
         petNameEl.textContent = en ? activePassPet.nameEn : activePassPet.name;
-      }
-
-      for (const dot of stage.querySelectorAll('[data-pass-pick-pet]')) {
-        const isAct = dot.dataset.passPickPet === activePassPetId;
-        dot.classList.toggle('is-active', isAct);
-        dot.setAttribute('aria-pressed', isAct ? 'true' : 'false');
       }
 
       const previewBar = stage.querySelector('#m3d-pass-preview-bar');
@@ -3027,7 +3005,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           ${bannerHtml}
           <div class="m3d-shop-cat-strip m3d-pass-cat-strip" role="tablist">${catsHtml}</div>
           <div class="m3d-shop-scroll-area">
-            <div class="m3d-shop-grid">${bonusCoinsCardHtml}${petGiftsHtml}${profileGiftsHtml}${itemsHtml}</div>
+            <div class="m3d-shop-grid">${petGiftsHtml}${bonusCoinsCardHtml}${profileGiftsHtml}${itemsHtml}</div>
           </div>
         </div>
       </div>
@@ -3763,14 +3741,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           : `¡Feliz Navidad! +${(res.pets || []).length} mascotas, +${res.items.length} regalos, premios de perfil y +${res.coinsAwarded} monedas.`
       );
     });
-
-    for (const dot of bodyEl.querySelectorAll('[data-pass-pick-pet]')) {
-      dot.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectPassPetSpecies(dot.dataset.passPickPet);
-        updatePassInPlace('is-petted');
-      });
-    }
 
     for (const catBtn of bodyEl.querySelectorAll('[data-pass-cat]')) {
       catBtn.addEventListener('click', () => {
