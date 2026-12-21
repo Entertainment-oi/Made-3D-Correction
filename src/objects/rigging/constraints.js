@@ -1851,6 +1851,483 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   return changed;
 }
 
+/**
+ * Resuelve en conjunto una cadena multi-punto (2, 3 o más P / RINT / RINT2 dentro de una SOLA restricción rigId):
+ * - Empujar B hacia adentro encoge todo en secuencia (B -> wpK -> ... -> wp1) hasta quedar dentro del cilindro base sin traspasar el piso.
+ * - Jalar B hacia afuera saca primero wp1 al máximo, luego wp2, ..., luego B; recién al salir TODO el tramo previo se habilita doblar/rotar.
+ * - Cada RINT/RINT2 pivota exactamente en su centro y arrastra todos sus vinculados y tramos superiores como un brazo rígido.
+ * - Cada articulación tiene su propio estado `_isAligned` (línea verde/naranja) y mini-imán suave (~6.5° / ~6°).
+ */
+function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) {
+  if (!Array.isArray(chain) || chain.length < 2) return false;
+  const K = chain.length;
+  const anchors = [chain[0].c.target];
+  for (let i = 0; i < K; i++) anchors.push(chain[i].node);
+  anchors.push(chain[K - 1].c.anchorB);
+
+  for (let s = 0; s < anchors.length; s++) {
+    if (!anchors[s] || !isNodeAliveInScene(anchors[s], scene)) return false;
+  }
+
+  let changed = false;
+  const minSeg = new Array(K + 1);
+  const maxSeg = new Array(K + 1);
+  const segLenMax = new Array(K + 1);
+  const isTele = chain.some((item) => Boolean(item.c.telescoping));
+
+  for (let i = 0; i < K; i++) {
+    const ci = chain[i].c;
+    minSeg[i] = ci.useMinDist ? Math.max(0.05, Number(ci.minDist) || 0.05) : 0.08;
+    maxSeg[i] = ci.useMaxDist ? Math.max(minSeg[i], Number(ci.maxDist) || 9999) : Infinity;
+    segLenMax[i] = isTele ? getWaypointSeg2MaxLength(anchors[i], anchors[i + 1], ci, allEntries) : 0;
+  }
+  const cLast = chain[K - 1].c;
+  minSeg[K] = Number.isFinite(Number(cLast.minNextDist)) && Number(cLast.minNextDist) > 0
+    ? Math.max(0.05, Number(cLast.minNextDist))
+    : minSeg[K - 1];
+  maxSeg[K] = Number.isFinite(Number(cLast.maxNextDist)) && Number(cLast.maxNextDist) > 0
+    ? Math.max(minSeg[K] + 0.05, Number(cLast.maxNextDist))
+    : (Number.isFinite(maxSeg[K - 1]) ? Math.max(minSeg[K] + 0.05, maxSeg[K - 1]) : Infinity);
+  segLenMax[K] = isTele ? getWaypointSeg2MaxLength(anchors[K], anchors[K + 1], cLast, allEntries) : 0;
+
+  // Mínimo acumulado desde A para que ninguna etapa se hunda por debajo de A
+  const minCum = new Array(K + 1).fill(0);
+  for (let s = 0; s <= K; s++) {
+    const prevCum = s === 0 ? 0 : minCum[s - 1];
+    let val = Math.max(prevCum + minSeg[s], isTele ? (segLenMax[s] || 0) : 0);
+    if (s === 0 && Number.isFinite(maxSeg[0])) val = Math.min(val, maxSeg[0]);
+    minCum[s] = val;
+  }
+
+  // Inicializar referencias para cada waypoint en la primera evaluación
+  for (let i = 0; i < K; i++) {
+    const { node: wpN, c } = chain[i];
+    const pPos = getWorldPos(anchors[i], new Vec3());
+    const wPos = getWorldPos(wpN, new Vec3());
+    const nPos = getWorldPos(anchors[i + 2], new Vec3());
+    const pv = new Vec3().subVectors(wPos, pPos);
+    const pLen = pv.length();
+    const nv = new Vec3().subVectors(nPos, wPos);
+    const nLen = nv.length();
+    if (!_wpPrevDistMap.has(c)) _wpPrevDistMap.set(c, Math.max(0.08, pLen));
+    if (!_wpNextDistMap.has(c)) _wpNextDistMap.set(c, Math.max(0.08, nLen));
+    if (!c._restDirLocalOnA && pLen > 1e-5) {
+      const qInv = getNodeWorldQuat(anchors[i], new Quat()).invert();
+      const dL = pv.clone().multiplyScalar(1 / pLen).applyQuaternion(qInv).normalize();
+      c._restDirLocalOnA = [dL.x, dL.y, dL.z];
+    }
+    if (!c._restDirLocalOnB && nLen > 1e-5) {
+      const qInv = getNodeWorldQuat(wpN, new Quat()).invert();
+      const dL = nv.clone().multiplyScalar(1 / nLen).applyQuaternion(qInv).normalize();
+      c._restDirLocalOnB = [dL.x, dL.y, dL.z];
+    }
+    if (!_wpLastDirMap.has(c)) {
+      const d = pLen > 1e-5
+        ? pv.clone().multiplyScalar(1 / pLen)
+        : transformWorldDir(anchors[i], new Vec3(...(c._restDirLocalOnA || [0, 1, 0])), new Vec3());
+      _wpLastDirMap.set(c, (d.lengthSq() > 1e-8 ? d : new Vec3(0, 1, 0)).normalize());
+    }
+    if (!_wpNextDirMap.has(c)) {
+      const d = nLen > 1e-5
+        ? nv.clone().multiplyScalar(1 / nLen)
+        : transformWorldDir(wpN, new Vec3(...(c._restDirLocalOnB || [0, 1, 0])), new Vec3());
+      _wpNextDirMap.set(c, (d.lengthSq() > 1e-8 ? d : new Vec3(0, 1, 0)).normalize());
+    }
+    if (!_wpLastQuatMap.has(c)) {
+      _wpLastQuatMap.set(c, getNodeWorldQuat(wpN, new Quat()));
+    }
+  }
+
+  const getAliveLinked = (wpIdx) => {
+    const wpNode = chain[wpIdx].node;
+    const raw = chain[wpIdx].c.linkedTargets;
+    return Array.isArray(raw) ? raw.filter((n) => n && n !== wpNode && isNodeAliveInScene(n, scene)) : [];
+  };
+
+  const shiftWpWithLinked = (wpIdx, newPos) => {
+    const wpNode = chain[wpIdx].node;
+    const curPos = getWorldPos(wpNode, new Vec3());
+    const delta = new Vec3().subVectors(newPos, curPos);
+    if (delta.lengthSq() <= 1e-9) return false;
+    setNodeWorldPos(wpNode, newPos);
+    shiftLinkedTargets(getAliveLinked(wpIdx), delta, wpNode, new Set([wpNode]));
+    changed = true;
+    return true;
+  };
+
+  const shiftDownstreamFrom = (startWpIdx, delta, movedSet) => {
+    if (delta.lengthSq() <= 1e-9) return;
+    for (let j = startWpIdx; j < K; j++) {
+      const wj = chain[j].node;
+      if (!movedSet.has(wj) && !isSameOrDescendant(wj, anchors[startWpIdx])) {
+        setNodeWorldPos(wj, getWorldPos(wj, new Vec3()).add(delta));
+        movedSet.add(wj);
+        changed = true;
+      }
+      shiftLinkedTargets(getAliveLinked(j), delta, wj, movedSet);
+    }
+    const endB = anchors[K + 1];
+    if (!movedSet.has(endB) && !isSameOrDescendant(endB, anchors[startWpIdx])) {
+      setNodeWorldPos(endB, getWorldPos(endB, new Vec3()).add(delta));
+      movedSet.add(endB);
+      changed = true;
+    }
+  };
+
+  const rotateDownstreamAroundPivot = (startWpIdx, pivotPos, qDelta, pivotNode) => {
+    if (Math.abs(qDelta.w) >= 0.999999) return;
+    const movedSet = new Set([pivotNode]);
+    // Vincular primero los propios objetos de startWpIdx
+    const selfLinked = getAliveLinked(startWpIdx);
+    if (rotateLinkedTargetsAroundPivot(selfLinked, pivotPos, qDelta, pivotNode, movedSet)) {
+      changed = true;
+    }
+    // Rotar todos los waypoints aguas abajo, sus vinculados y el extremo B
+    const targets = [];
+    for (let j = startWpIdx + 1; j < K; j++) {
+      targets.push(chain[j].node);
+      for (const lt of getAliveLinked(j)) targets.push(lt);
+    }
+    targets.push(anchors[K + 1]);
+    if (rotateLinkedTargetsAroundPivot(targets, pivotPos, qDelta, pivotNode, movedSet)) {
+      changed = true;
+    }
+  };
+
+  const readState = () => {
+    const pos = anchors.map((n) => getWorldPos(n, new Vec3()));
+    const vec = new Array(K + 1);
+    const dist = new Array(K + 1);
+    const dir = new Array(K + 1);
+    for (let s = 0; s <= K; s++) {
+      vec[s] = new Vec3().subVectors(pos[s + 1], pos[s]);
+      dist[s] = vec[s].length();
+      if (dist[s] > 1e-5) {
+        dir[s] = vec[s].clone().multiplyScalar(1 / dist[s]);
+      } else if (s === 0) {
+        dir[s] = (_wpLastDirMap.get(chain[0].c) || new Vec3(0, 1, 0)).clone().normalize();
+      } else {
+        dir[s] = dir[s - 1].clone();
+      }
+    }
+    return { pos, vec, dist, dir };
+  };
+
+  const solvePivotTarget = (wpIdx, pivotPos, curTargetPos, prevDir, minL, maxL, clearL, isUnlockedNow) => {
+    const { node: wpNode, c } = chain[wpIdx];
+    const role = normalizeWaypointRole(c.rigRole);
+    const curN = new Vec3().subVectors(curTargetPos, pivotPos);
+    const curND = curN.length();
+
+    if (role === 'P' || !isUnlockedNow) {
+      const proj = clamp(curN.dot(prevDir), minL, maxL);
+      return {
+        targetPos: pivotPos.clone().addScaledVector(prevDir, proj),
+        snappedStraight: true,
+        aligned: true,
+      };
+    }
+
+    let unitDir;
+    let rawLen;
+    if (role === 'RINT') {
+      const axisLocal = normalizeArr3(c.axisDir, [0, 0, 1]);
+      const hingeAxisW = transformWorldDir(wpNode, new Vec3(...axisLocal), new Vec3());
+      const planar = curN.clone().addScaledVector(hingeAxisW, -curN.dot(hingeAxisW));
+      rawLen = planar.length();
+      unitDir = rawLen > 1e-5 ? planar.multiplyScalar(1 / rawLen) : prevDir.clone();
+    } else {
+      rawLen = curND;
+      unitDir = curND > 1e-5 ? curN.clone().multiplyScalar(1 / curND) : prevDir.clone();
+    }
+
+    const dot = unitDir.dot(prevDir);
+    const snappedStraight = dot >= ALIGN_MAGNET_DOT;
+    const effectiveDir = snappedStraight ? prevDir.clone() : unitDir;
+    const bendMin = !snappedStraight && clearL > 0 ? Math.max(minL, clearL) : minL;
+    const targetLen = clamp(rawLen > 1e-5 ? rawLen : bendMin, bendMin, maxL);
+    return {
+      targetPos: pivotPos.clone().addScaledVector(effectiveDir, targetLen),
+      snappedStraight,
+      aligned: snappedStraight || dot >= ALIGN_STRAIGHT_DOT,
+    };
+  };
+
+  const selA = isNodeOrAncestorSelected(anchors[0], options);
+  const selB = isNodeOrAncestorSelected(anchors[K + 1], options);
+  let selWpIdx = -1;
+  for (let i = 0; i < K; i++) {
+    if (isNodeDirectlySelected(chain[i].node, options) || isNodeOrAncestorSelected(chain[i].node, options)) {
+      selWpIdx = i;
+      break;
+    }
+  }
+
+  const st0 = readState();
+
+  const applyTelescopeRange = (startAnchorIdx, axisDir, totalBudget) => {
+    // Sub-cadena desde anchors[startAnchorIdx] hasta anchors[K+1] (B)
+    const nSeg = (K + 1) - startAnchorIdx;
+    const subMinCum = new Array(nSeg).fill(0);
+    for (let k = 0; k < nSeg; k++) {
+      const s = startAnchorIdx + k;
+      const prevC = k === 0 ? 0 : subMinCum[k - 1];
+      let val = Math.max(prevC + minSeg[s], isTele ? (segLenMax[s] || 0) : 0);
+      if (k === 0 && Number.isFinite(maxSeg[s])) val = Math.min(val, maxSeg[s]);
+      subMinCum[k] = val;
+    }
+    const subMinTotal = subMinCum[nSeg - 1];
+    let subMaxTotal = 0;
+    for (let k = 0; k < nSeg; k++) {
+      const ms = maxSeg[startAnchorIdx + k];
+      subMaxTotal = Number.isFinite(ms) && Number.isFinite(subMaxTotal) ? subMaxTotal + ms : Infinity;
+    }
+    const clampedTotal = clamp(totalBudget, subMinTotal, subMaxTotal);
+    const subDist = new Array(nSeg);
+    for (let k = 0; k < nSeg; k++) {
+      subDist[k] = subMinCum[k] - (k === 0 ? 0 : subMinCum[k - 1]);
+    }
+    let rem = Math.max(0, clampedTotal - subMinTotal);
+    for (let k = 0; k < nSeg && rem > 1e-6; k++) {
+      const ms = maxSeg[startAnchorIdx + k];
+      const cap = Number.isFinite(ms) ? Math.max(0, ms - subDist[k]) : Infinity;
+      const add = Math.min(rem, cap);
+      subDist[k] += add;
+      rem -= add;
+    }
+    const originPos = getWorldPos(anchors[startAnchorIdx], new Vec3());
+    let cum = 0;
+    for (let k = 0; k < nSeg; k++) {
+      cum += subDist[k];
+      const nextIdx = startAnchorIdx + k + 1;
+      const desired = originPos.clone().addScaledVector(axisDir, cum);
+      if (nextIdx <= K) {
+        shiftWpWithLinked(nextIdx - 1, desired);
+      } else if (desired.distanceToSquared(getWorldPos(anchors[nextIdx], new Vec3())) > 1e-7) {
+        setNodeWorldPos(anchors[nextIdx], desired);
+        changed = true;
+      }
+    }
+  };
+
+  // --- Caso A: El usuario mueve el extremo B ---
+  if (selB && selWpIdx < 0 && !selA) {
+    let lastBentIdx = -1;
+    for (let i = 0; i < K; i++) {
+      const ci = chain[i].c;
+      const wasUnlockedOrLatched = Boolean(_wpBendLatchMap.get(ci) || _wpExtendedMap.get(ci));
+      if (wasUnlockedOrLatched && st0.dir[i].dot(st0.dir[i + 1]) < ALIGN_STRAIGHT_DOT) {
+        lastBentIdx = i;
+      }
+    }
+    const lastIdx = K - 1;
+    const lastC = chain[lastIdx].c;
+    const lastWasUnlocked = Boolean(_wpExtendedMap.get(lastC) || _wpBendLatchMap.get(lastC));
+    const isLastBentNow = lastWasUnlocked && st0.dir[lastIdx].dot(st0.dir[K]) < ALIGN_STRAIGHT_DOT;
+    const lastProj = st0.vec[K].dot(st0.dir[lastIdx]);
+
+    const shouldPivotTip = lastBentIdx === lastIdx
+      || (lastWasUnlocked && isLastBentNow)
+      || (lastWasUnlocked && lastProj >= Math.max(minSeg[K], segLenMax[K]) - 0.06 && isLastBentNow);
+
+    if (shouldPivotTip && (lastBentIdx === lastIdx || lastWasUnlocked)) {
+      const clearL = isTele ? Math.min(segLenMax[K] || 0, Number.isFinite(maxSeg[K]) ? maxSeg[K] : (segLenMax[K] || 0)) : 0;
+      const res = solvePivotTarget(
+        lastIdx,
+        st0.pos[K],
+        st0.pos[K + 1],
+        st0.dir[lastIdx],
+        minSeg[K],
+        maxSeg[K],
+        clearL,
+        true
+      );
+      if (res.targetPos.distanceToSquared(st0.pos[K + 1]) > 1e-7) {
+        setNodeWorldPos(anchors[K + 1], res.targetPos);
+        changed = true;
+      }
+      if (res.snappedStraight) _wpBendLatchMap.set(lastC, false);
+      else _wpBendLatchMap.set(lastC, true);
+    } else if (lastBentIdx >= 0) {
+      // Un punto anterior está doblado mientras el tramo final sigue recto: encoger/estirar solo desde ese punto doblado hacia B
+      const subAxis = st0.dir[lastBentIdx + 1];
+      const totalSub = new Vec3().subVectors(st0.pos[K + 1], st0.pos[lastBentIdx + 1]).dot(subAxis);
+      applyTelescopeRange(lastBentIdx + 1, subAxis, totalSub);
+    } else {
+      // Toda la cadena está recta: encoger/estirar como un solo pistón telescópico continuo
+      const refDir = st0.dir[0];
+      const projTotal = new Vec3().subVectors(st0.pos[K + 1], st0.pos[0]).dot(refDir);
+      applyTelescopeRange(0, refDir, projTotal);
+    }
+  }
+  // --- Caso B: El usuario mueve o rota un waypoint intermedio wp_s ---
+  else if (selWpIdx >= 0 && !selB && !selA) {
+    const wpNode = chain[selWpIdx].node;
+    const c = chain[selWpIdx].c;
+    const role = normalizeWaypointRole(c.rigRole);
+    const lastWpPos = _wpLastPosMap.get(c);
+    const wpMoved = lastWpPos ? new Vec3().subVectors(st0.pos[selWpIdx + 1], lastWpPos) : new Vec3();
+    const wpMovedLenSq = wpMoved.lengthSq();
+
+    if (wpMovedLenSq > 1e-7) {
+      if (selWpIdx === 0) {
+        const d0 = st0.dist[0];
+        if (d0 > 1e-4) {
+          const prevMax = Number.isFinite(Number(c.maxDist)) && c.useMaxDist ? Number(c.maxDist) : 0;
+          if (d0 > prevMax) {
+            c.maxDist = Number(d0.toFixed(4));
+            c.useMaxDist = true;
+            maxSeg[0] = d0;
+          }
+          _wpPrevDistMap.set(c, Math.max(_wpPrevDistMap.get(c) || 0, d0));
+        }
+        const movedSet = new Set([wpNode]);
+        shiftLinkedTargets(getAliveLinked(0), wpMoved, wpNode, movedSet);
+        if (c.moveMode === 'stretch') shiftDownstreamFrom(1, wpMoved, movedSet);
+      } else {
+        const parentIdx = selWpIdx - 1;
+        const parentC = chain[parentIdx].c;
+        const parentUnlocked = Boolean(_wpExtendedMap.get(parentC) || _wpBendLatchMap.get(parentC));
+        const clearL = isTele ? Math.min(segLenMax[selWpIdx] || 0, Number.isFinite(maxSeg[selWpIdx]) ? maxSeg[selWpIdx] : (segLenMax[selWpIdx] || 0)) : 0;
+        const res = solvePivotTarget(
+          parentIdx,
+          st0.pos[parentIdx + 1],
+          st0.pos[selWpIdx + 1],
+          st0.dir[parentIdx],
+          minSeg[selWpIdx],
+          maxSeg[selWpIdx],
+          clearL,
+          parentUnlocked
+        );
+        const finalPos = res.targetPos;
+        const effectiveDelta = new Vec3().subVectors(finalPos, lastWpPos);
+        setNodeWorldPos(wpNode, finalPos);
+        changed = true;
+        const movedSet = new Set([wpNode]);
+        shiftLinkedTargets(getAliveLinked(selWpIdx), effectiveDelta, wpNode, movedSet);
+        shiftDownstreamFrom(selWpIdx + 1, effectiveDelta, movedSet);
+        if (res.snappedStraight) _wpBendLatchMap.set(parentC, false);
+        else _wpBendLatchMap.set(parentC, true);
+      }
+    }
+
+    // Verificar si wp_sel puede rotar manualmente (todos los tramos previos al máx + su tramo superior salido)
+    const stAfterMove = readState();
+    let upOk = true;
+    for (let u = 0; u <= selWpIdx; u++) {
+      const cu = chain[u].c;
+      const wasU = Boolean(_wpExtendedMap.get(cu) || _wpBendLatchMap.get(cu));
+      const { isAtMax: uMax } = computeWaypointAtMaxState(cu, stAfterMove.dist[u], minSeg[u], maxSeg[u], _wpPrevDistMap.get(cu) || stAfterMove.dist[u], wasU);
+      if (!uMax) { upOk = false; break; }
+    }
+    const nextSegClear = !isTele || segLenMax[selWpIdx + 1] <= 0
+      || stAfterMove.dist[selWpIdx + 1] >= Math.min(segLenMax[selWpIdx + 1], Number.isFinite(maxSeg[selWpIdx + 1]) ? maxSeg[selWpIdx + 1] : segLenMax[selWpIdx + 1]) - (Boolean(_wpExtendedMap.get(c)) ? 0.06 : 0.03);
+    const canRot = upOk && nextSegClear;
+
+    if (!canRot && (role === 'RINT' || role === 'RINT2')) {
+      _wpBendLatchMap.set(c, false);
+      if (lockWaypointRotationToRest(wpNode, c)) changed = true;
+    } else if (role === 'RINT' || role === 'RINT2') {
+      if (role === 'RINT' && enforceWaypointAxisLock(wpNode, c)) changed = true;
+      if (c.restQuat && wpNode.quaternion) {
+        const restQ = new Quat(c.restQuat[0], c.restQuat[1], c.restQuat[2], c.restQuat[3]).normalize();
+        const curQL = wpNode.quaternion.clone().normalize();
+        const qDot = Math.abs(curQL.x * restQ.x + curQL.y * restQ.y + curQL.z * restQ.z + curQL.w * restQ.w);
+        if (qDot >= QUAT_MAGNET_DOT && qDot < 0.999999) {
+          wpNode.quaternion.copy(restQ);
+          wpNode.updateMatrixWorld(true, true);
+          _wpBendLatchMap.set(c, false);
+          changed = true;
+        }
+      }
+      const qCurW = getNodeWorldQuat(wpNode, new Quat());
+      const qLastW = _wpLastQuatMap.get(c);
+      if (qLastW) {
+        const qDelta = qCurW.clone().multiply(qLastW.clone().invert()).normalize();
+        if (Math.abs(qDelta.w) < 0.999999) {
+          rotateDownstreamAroundPivot(selWpIdx, getWorldPos(wpNode, new Vec3()), qDelta, wpNode);
+        }
+      }
+    }
+  }
+  // --- Caso C: El usuario mueve el extremo A ---
+  else if (selA && selWpIdx < 0 && !selB) {
+    const c0 = chain[0].c;
+    const lastPrevPos = _wpPrevNodeLastPosMap.get(c0);
+    const prevMoved = lastPrevPos ? new Vec3().subVectors(st0.pos[0], lastPrevPos) : new Vec3();
+    if (c0.moveMode === 'stretch' && prevMoved.lengthSq() > 1e-7) {
+      const movedSet = new Set([anchors[0]]);
+      shiftDownstreamFrom(0, prevMoved, movedSet);
+    } else {
+      const refDirW = _wpLastDirMap.get(c0) || st0.dir[0];
+      const signed = st0.vec[0].dot(refDirW);
+      if (st0.dist[0] < 1e-4 || signed <= 1e-3) {
+        setNodeWorldPos(anchors[0], st0.pos[1].clone().addScaledVector(refDirW, -minSeg[0]));
+        changed = true;
+      } else if (st0.dist[0] < minSeg[0] - 1e-4) {
+        setNodeWorldPos(anchors[0], st0.pos[1].clone().addScaledVector(st0.dir[0], -minSeg[0]));
+        changed = true;
+      } else if (Number.isFinite(maxSeg[0]) && st0.dist[0] > maxSeg[0] + 1e-4) {
+        setNodeWorldPos(anchors[0], st0.pos[1].clone().addScaledVector(st0.dir[0], -maxSeg[0]));
+        changed = true;
+      }
+    }
+  }
+
+  // --- Paso final: actualizar estados de desbloqueo, alineación y cachés para TODOS los waypoints ---
+  const stF = readState();
+  let upstreamAllAtMax = true;
+  for (let i = 0; i < K; i++) {
+    const { node: wpN, c } = chain[i];
+    const role = normalizeWaypointRole(c.rigRole);
+    const wasLatched = Boolean(_wpBendLatchMap.get(c));
+    const wasUnlocked = Boolean(_wpExtendedMap.get(c));
+    const { isAtMax, targetMax } = computeWaypointAtMaxState(
+      c, stF.dist[i], minSeg[i], maxSeg[i], _wpPrevDistMap.get(c) || stF.dist[i], wasLatched || wasUnlocked
+    );
+    const alignDot = stF.dir[i].dot(stF.dir[i + 1]);
+    const isAligned = stF.dist[i + 1] <= 1e-5 || alignDot >= ALIGN_STRAIGHT_DOT;
+    const isBent = !isAligned;
+    const clearL = isTele ? Math.min(segLenMax[i + 1] || 0, Number.isFinite(maxSeg[i + 1]) ? maxSeg[i + 1] : (segLenMax[i + 1] || 0)) : 0;
+    const marginNext = (wasLatched || wasUnlocked) ? 0.06 : 0.03;
+    const projNext = stF.vec[i + 1].dot(stF.dir[i]);
+    const useEuclid = (wasLatched || wasUnlocked) && isBent;
+    const isNextCleared = clearL <= 0 || (useEuclid ? stF.dist[i + 1] : projNext) >= clearL - marginNext;
+
+    let unlocked = upstreamAllAtMax && isAtMax && isNextCleared;
+    if (role === 'RINT' || role === 'RINT2') {
+      if (unlocked) {
+        if (isBent) _wpBendLatchMap.set(c, true);
+      } else if (wasLatched && isBent && upstreamAllAtMax && stF.dist[i] >= targetMax - 0.06 && (clearL <= 0 || stF.dist[i + 1] >= clearL - 0.06)) {
+        unlocked = true;
+      } else {
+        _wpBendLatchMap.set(c, false);
+        unlocked = false;
+      }
+      if (!unlocked && selWpIdx !== i) {
+        if (lockWaypointRotationToRest(wpN, c)) changed = true;
+      } else if (unlocked && role === 'RINT' && selWpIdx !== i) {
+        if (enforceWaypointAxisLock(wpN, c)) changed = true;
+      }
+    } else {
+      _wpBendLatchMap.set(c, false);
+    }
+
+    upstreamAllAtMax = upstreamAllAtMax && isAtMax;
+    _wpExtendedMap.set(c, unlocked);
+    c._isExtended = unlocked;
+    c._isAligned = isAligned;
+
+    _wpLastPosMap.set(c, stF.pos[i + 1].clone());
+    _wpLastQuatMap.set(c, getNodeWorldQuat(wpN, new Quat()));
+    _wpPrevNodeLastPosMap.set(c, stF.pos[i].clone());
+    if (stF.dist[i] > 0.04) _wpLastDirMap.set(c, stF.dir[i].clone());
+    if (stF.dist[i + 1] > 0.04) _wpNextDirMap.set(c, stF.dir[i + 1].clone());
+  }
+
+  return changed;
+}
+
 function applySingleConstraint(node, c, scene, options = {}) {
   if (!c || c.enabled === false) return false;
   const influence = clamp(Number.isFinite(Number(c.influence)) ? Number(c.influence) : 1, 0, 1);
@@ -2283,9 +2760,29 @@ function solveSceneConstraints(scene, options = {}) {
     }
   }
   if (waypointEntries.length > 0) {
-    waypointEntries.sort((a, b) => (a.c.stageIndex ?? 0) - (b.c.stageIndex ?? 0));
+    // Agrupar por rigId para resolver cadenas con 2 o más waypoints (P / RINT / RINT2) como un solo pistón articulado
+    const byRig = new Map();
+    const standalone = [];
     for (let i = 0; i < waypointEntries.length; i++) {
-      if (solveWaypointConstraint(waypointEntries[i].node, waypointEntries[i].c, scene, options, entries)) {
+      const item = waypointEntries[i];
+      if (item.c.rigId) {
+        const arr = byRig.get(item.c.rigId) || [];
+        arr.push(item);
+        byRig.set(item.c.rigId, arr);
+      } else {
+        standalone.push(item);
+      }
+    }
+    for (const group of byRig.values()) {
+      group.sort((a, b) => (a.c.stageIndex ?? 0) - (b.c.stageIndex ?? 0));
+      if (group.length >= 2) {
+        if (solveMultiWaypointChain(group, scene, options, entries)) updated++;
+      } else if (solveWaypointConstraint(group[0].node, group[0].c, scene, options, entries)) {
+        updated++;
+      }
+    }
+    for (let i = 0; i < standalone.length; i++) {
+      if (solveWaypointConstraint(standalone[i].node, standalone[i].c, scene, options, entries)) {
         updated++;
       }
     }

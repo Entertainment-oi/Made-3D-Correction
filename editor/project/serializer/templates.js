@@ -1071,8 +1071,8 @@ export function createBlankProjectSceneData(template = 'empty') {
     solveCranks(motorGroup);
 
     // =========================================================================
-    // FILA 0 (Frente destacado, z = 5.6) — Nuevos puntos P, RINT (1 eje) y RINT2 (libre)
-    // Selecciona cualquier pieza de una estación para ver y mover su punto.
+    // FILA 0 (z = 5.8) — Estaciones individuales P, RINT (1 eje) y RINT2 (libre)
+    // FILA -1 (Frente amplio, z = 9.8) — Cadenas experimentales 2x y 3x telescopio
     // =========================================================================
     const makeWaypointAnchor = (name, role) => {
       const wp = new Object3D();
@@ -1085,195 +1085,341 @@ export function createBlankProjectSceneData(template = 'empty') {
       return wp;
     };
 
-    // Estación 14 — Punto separador P (telescópico continuo con 6 etapas intermedias)
-    const wpPGroup = makeStation('14. Separador P (Selecciona para ver P)', -3.8, 5.6, 2.6, 2.0);
-    const wpPA = makeAnchor('Anclaje A (P)', 0xf97316, 0.1);
-    wpPA.position.set(0, 0.22, 0);
-    const wpPB = makeAnchor('Anclaje B (P)', 0x38bdf8, 0.1);
-    wpPB.position.set(0, 2.42, 0);
-    const wpP = makeWaypointAnchor('Punto P', 'P');
-    wpP.position.set(0, 1.32, 0);
-    const wpPCollar = makeTube('Collarín P (Vinculado)', 0.116, 0.12, 0xf59e0b, true, 0.5, 0.35);
-    wpPCollar.position.set(0, 1.32, 0);
-    const wpPStage1 = makeTube('Etapa 1 (P)', 0.138, 0.78, 0x334155, false, 0.72, 0.34);
-    const wpPStage2 = makeTube('Etapa 2 (P)', 0.118, 0.78, 0x475569, true, 0.76, 0.3);
-    const wpPStage3 = makeTube('Etapa 3 (P)', 0.098, 0.78, 0x64748b, false, 0.8, 0.26);
-    const wpPStage4 = makeTube('Etapa 4 (P)', 0.082, 0.78, 0x94a3b8, false, 0.84, 0.22);
-    const wpPStage5 = makeTube('Etapa 5 (P)', 0.066, 0.78, 0xcbd5e1, true, 0.88, 0.18);
-    const wpPStage6 = makeTube('Vástago (P)', 0.048, 0.78, 0xf1f5f9, false, 0.94, 0.14);
-    wpPGroup.add(wpPA, wpPStage1, wpPStage2, wpPStage3, wpP, wpPCollar, wpPStage4, wpPStage5, wpPStage6, wpPB);
+    const buildTelescopingUnit = ({
+      group,
+      parentAnchorA = null,
+      rigId,
+      name,
+      role,
+      tag,
+      baseY = 0.22,
+      spanHalf = 1.1,
+      tubeLen = 0.78,
+      maxSeg = 1.38,
+      colors,
+      collarColor = null,
+      moveMode = 'freeze',
+      scaleR = 1.0,
+      axisDir = [0, 0, 1],
+      tipBoxColor = null,
+    }) => {
+      const anchorA = parentAnchorA || makeAnchor(`Anclaje A (${tag})`, 0xf97316, 0.1 * scaleR);
+      if (!parentAnchorA) {
+        anchorA.position.set(0, baseY, 0);
+        group.add(anchorA);
+      }
+      const wp = makeWaypointAnchor(`${role} (${tag})`, role);
+      const wpLocalY = baseY + spanHalf;
+      wp.position.set(0, wpLocalY, 0);
 
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_wp_p',
-        name: 'Separador P',
-        anchorA: wpPA,
-        anchorB: wpPB,
-        intermediates: [wpPStage1, wpPStage2, wpPStage3, wpPStage4, wpPStage5, wpPStage6],
-        waypoints: [
-          {
-            id: 'tpl_wp_p_1',
-            role: 'P',
-            node: wpP,
-            linkedTargets: [wpPCollar],
+      const anchorB = makeAnchor(`Anclaje B (${tag})`, 0x38bdf8, 0.1 * scaleR);
+      anchorB.position.set(0, baseY + spanHalf * 2, 0);
+
+      const linkedTargets = [];
+      let collar = null;
+      if (collarColor !== null) {
+        collar = makeTube(`Collarín (${tag})`, 0.12 * scaleR, 0.13 * scaleR, collarColor, true, 0.45, 0.35);
+        collar.position.set(0, wpLocalY, 0);
+        group.add(collar);
+        linkedTargets.push(collar);
+      }
+
+      if (tipBoxColor !== null) {
+        const head = new Mesh(new BoxGeometry(0.32 * scaleR, 0.22 * scaleR, 0.26 * scaleR), makeMat(tipBoxColor, 0.38, 0.35));
+        head.name = `Cabezal (${tag})`;
+        head.position.set(0, 0.11 * scaleR, 0);
+        head.castShadow = true;
+        head.receiveShadow = true;
+        anchorB.add(head);
+      }
+
+      const radii = [0.138, 0.118, 0.098, 0.082, 0.066, 0.048].map((r) => +(r * scaleR).toFixed(3));
+      const centered = [false, true, false, false, true, false];
+      const metals = [0.68, 0.72, 0.76, 0.82, 0.88, 0.94];
+      const roughs = [0.34, 0.3, 0.26, 0.22, 0.18, 0.14];
+      const stages = radii.map((r, i) =>
+        makeTube(i === 5 ? `Vástago (${tag})` : `Etapa ${i + 1} (${tag})`, r, tubeLen, colors[i], centered[i], metals[i], roughs[i])
+      );
+
+      group.add(stages[0], stages[1], stages[2], wp, stages[3], stages[4], stages[5], anchorB);
+
+      applyHydraulicAssembly(
+        {
+          rigId,
+          name,
+          anchorA,
+          anchorB,
+          intermediates: stages,
+          waypoints: [
+            {
+              id: `${rigId}_wp`,
+              role,
+              node: wp,
+              ...(role === 'RINT' ? { axisDir } : {}),
+              ...(linkedTargets.length ? { linkedTargets } : {}),
+              moveMode,
+              telescoping: true,
+              useMinDist: true,
+              minDist: 0.05,
+              minNextDist: 0.05,
+              useMaxDist: true,
+              maxDist: maxSeg,
+              maxNextDist: maxSeg,
+            },
+          ],
+          chainOrder: [
+            { kind: 'A', node: anchorA },
+            { kind: 'M', node: stages[0] },
+            { kind: 'M', node: stages[1] },
+            { kind: 'M', node: stages[2] },
+            { kind: role, node: wp },
+            { kind: 'M', node: stages[3] },
+            { kind: 'M', node: stages[4] },
+            { kind: 'M', node: stages[5] },
+            { kind: 'B', node: anchorB },
+          ],
+          telescoping: true,
+          useMinDist: true,
+          minDist: tubeLen,
+          useMaxDist: true,
+          maxDist: +(maxSeg * 2).toFixed(3),
+          enforceStroke: true,
+          axis: '+y',
+        },
+        scene,
+        { isPreview: false }
+      );
+
+      return { anchorA, wp, anchorB, collar, stages };
+    };
+
+    // Estación 14 — Punto separador P (más grande, con collarín vinculado)
+    const wpPGroup = makeStation('14. Separador P (Selecciona para ver P)', -4.6, 5.8, 3.2, 2.4);
+    buildTelescopingUnit({
+      group: wpPGroup,
+      rigId: 'tpl_hyd_wp_p',
+      name: 'Separador P',
+      role: 'P',
+      tag: 'P',
+      baseY: 0.22,
+      spanHalf: 1.15,
+      tubeLen: 0.84,
+      maxSeg: 1.48,
+      colors: [0x334155, 0x475569, 0x64748b, 0x94a3b8, 0xcbd5e1, 0xf1f5f9],
+      collarColor: 0xf59e0b,
+      scaleR: 1.08,
+    });
+
+    // Estación 15 — Articulación intermedia RINT (1 eje, más grande, con collarín vinculado)
+    const wpRintGroup = makeStation('15. RINT 1 Eje (Encoge todo · Pivota al salir)', 0.0, 5.8, 3.2, 2.4);
+    buildTelescopingUnit({
+      group: wpRintGroup,
+      rigId: 'tpl_hyd_wp_rint',
+      name: 'Articulación RINT',
+      role: 'RINT',
+      tag: 'RINT',
+      baseY: 0.22,
+      spanHalf: 1.15,
+      tubeLen: 0.84,
+      maxSeg: 1.48,
+      colors: [0x115e59, 0x0f766e, 0x14b8a6, 0x5eead4, 0x99f6e4, 0xccfbf1],
+      collarColor: 0x2dd4bf,
+      scaleR: 1.08,
+      axisDir: [0, 0, 1],
+    });
+
+    // Estación 16 — Articulación intermedia RINT2 (Libre 3D, más grande, con collarín vinculado)
+    const wpRint2Group = makeStation('16. RINT2 Libre (Encoge todo · Pivota 3D)', 4.6, 5.8, 3.2, 2.4);
+    buildTelescopingUnit({
+      group: wpRint2Group,
+      rigId: 'tpl_hyd_wp_rint2',
+      name: 'Articulación RINT2',
+      role: 'RINT2',
+      tag: 'RINT2',
+      baseY: 0.22,
+      spanHalf: 1.15,
+      tubeLen: 0.84,
+      maxSeg: 1.48,
+      colors: [0x581c87, 0x6b21a8, 0x7e22ce, 0xa855f7, 0xd8b4fe, 0xf3e8ff],
+      collarColor: 0xc084fc,
+      scaleR: 1.08,
+    });
+
+    // Helper para construir UNA SOLA restricción hidráulica con 2, 3 o más RINT/RINT2 encadenados
+    const buildMultiWaypointRig = ({
+      group,
+      rigId,
+      name,
+      tag,
+      baseY = 0.22,
+      segments, // [{ span, tubeLen, maxSeg, role?, collarColor?, scaleR?, axisDir?, colors: [c0,c1,c2] }]
+      tipBoxColor = null,
+      tipScaleR = 0.9,
+    }) => {
+      const anchorA = makeAnchor(`Anclaje A (${tag})`, 0xf97316, 0.1 * (segments[0].scaleR || 1));
+      anchorA.position.set(0, baseY, 0);
+      group.add(anchorA);
+
+      const intermediates = [];
+      const waypoints = [];
+      const chainOrder = [{ kind: 'A', node: anchorA }];
+      let y = baseY;
+      let totalMax = 0;
+
+      for (let s = 0; s < segments.length; s++) {
+        const seg = segments[s];
+        const sr = seg.scaleR || 1;
+        const radii = [
+          +(0.138 * sr * (1 - s * 0.08)).toFixed(3),
+          +(0.118 * sr * (1 - s * 0.08)).toFixed(3),
+          +(0.098 * sr * (1 - s * 0.08)).toFixed(3),
+        ];
+        const centered = [false, true, false];
+        const metals = [0.68 + s * 0.04, 0.74 + s * 0.04, 0.8 + s * 0.04];
+        const roughs = [0.34 - s * 0.03, 0.28 - s * 0.03, 0.22 - s * 0.02];
+
+        for (let k = 0; k < 3; k++) {
+          const isLastTip = s === segments.length - 1 && k === 2;
+          const m = makeTube(
+            isLastTip ? `Vástago (${tag})` : `Etapa ${s + 1}.${k + 1} (${tag})`,
+            Math.max(0.038, radii[k]),
+            seg.tubeLen,
+            seg.colors[k],
+            centered[k],
+            Math.min(0.95, metals[k]),
+            Math.max(0.12, roughs[k])
+          );
+          group.add(m);
+          intermediates.push(m);
+          chainOrder.push({ kind: 'M', node: m });
+        }
+
+        y += seg.span;
+        totalMax += seg.maxSeg;
+
+        if (s < segments.length - 1) {
+          const wpRole = seg.role || 'RINT';
+          const wp = makeWaypointAnchor(`${wpRole} ${s + 1} (${tag})`, wpRole);
+          wp.position.set(0, y, 0);
+          group.add(wp);
+
+          const linkedTargets = [];
+          if (seg.collarColor !== null && seg.collarColor !== undefined) {
+            const collar = makeTube(`Collarín ${s + 1} (${tag})`, Math.max(0.08, 0.122 * sr), 0.13 * sr, seg.collarColor, true, 0.45, 0.35);
+            collar.position.set(0, y, 0);
+            group.add(collar);
+            linkedTargets.push(collar);
+          }
+
+          const nextSeg = segments[s + 1];
+          waypoints.push({
+            id: `${rigId}_wp_${s + 1}`,
+            role: wpRole,
+            node: wp,
+            ...(wpRole === 'RINT' ? { axisDir: seg.axisDir || [0, 0, 1] } : {}),
+            ...(linkedTargets.length ? { linkedTargets } : {}),
             moveMode: 'freeze',
             telescoping: true,
             useMinDist: true,
             minDist: 0.05,
             minNextDist: 0.05,
             useMaxDist: true,
-            maxDist: 1.38,
-            maxNextDist: 1.38,
-          },
-        ],
-        chainOrder: [
-          { kind: 'A', node: wpPA },
-          { kind: 'M', node: wpPStage1 },
-          { kind: 'M', node: wpPStage2 },
-          { kind: 'M', node: wpPStage3 },
-          { kind: 'P', node: wpP },
-          { kind: 'M', node: wpPStage4 },
-          { kind: 'M', node: wpPStage5 },
-          { kind: 'M', node: wpPStage6 },
-          { kind: 'B', node: wpPB },
-        ],
-        telescoping: true,
-        useMinDist: true,
-        minDist: 0.78,
-        useMaxDist: true,
-        maxDist: 2.76,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
+            maxDist: seg.maxSeg,
+            maxNextDist: nextSeg.maxSeg,
+          });
+          chainOrder.push({ kind: wpRole, node: wp });
+        }
+      }
 
-    // Estación 15 — Articulación intermedia RINT (1 eje: un solo telescópico que se encoge todo y rota al salir al máximo)
-    const wpRintGroup = makeStation('15. RINT 1 Eje (Encoge todo · Rota al máx)', 0.0, 5.6, 2.6, 2.0);
-    const wpRA = makeAnchor('Anclaje A (RINT)', 0xf97316, 0.1);
-    wpRA.position.set(0, 0.22, 0);
-    const wpRB = makeAnchor('Anclaje B (RINT)', 0x38bdf8, 0.1);
-    wpRB.position.set(0, 2.42, 0);
-    const wpR = makeWaypointAnchor('RINT (1 eje)', 'RINT');
-    wpR.position.set(0, 1.32, 0);
-    const wpRStage1 = makeTube('Etapa 1 (RINT)', 0.138, 0.78, 0x115e59, false, 0.68, 0.34);
-    const wpRStage2 = makeTube('Etapa 2 (RINT)', 0.118, 0.78, 0x0f766e, true, 0.72, 0.3);
-    const wpRStage3 = makeTube('Etapa 3 (RINT)', 0.098, 0.78, 0x14b8a6, false, 0.76, 0.26);
-    const wpRStage4 = makeTube('Etapa 4 (RINT)', 0.082, 0.78, 0x5eead4, false, 0.82, 0.22);
-    const wpRStage5 = makeTube('Etapa 5 (RINT)', 0.066, 0.78, 0x99f6e4, true, 0.88, 0.18);
-    const wpRStage6 = makeTube('Vástago (RINT)', 0.048, 0.78, 0xccfbf1, false, 0.92, 0.14);
-    wpRintGroup.add(wpRA, wpRStage1, wpRStage2, wpRStage3, wpR, wpRStage4, wpRStage5, wpRStage6, wpRB);
+      const anchorB = makeAnchor(`Anclaje B (${tag})`, 0x38bdf8, 0.1 * tipScaleR);
+      anchorB.position.set(0, y, 0);
+      if (tipBoxColor !== null) {
+        const head = new Mesh(new BoxGeometry(0.32 * tipScaleR, 0.22 * tipScaleR, 0.26 * tipScaleR), makeMat(tipBoxColor, 0.38, 0.35));
+        head.name = `Cabezal (${tag})`;
+        head.position.set(0, 0.11 * tipScaleR, 0);
+        head.castShadow = true;
+        head.receiveShadow = true;
+        anchorB.add(head);
+      }
+      group.add(anchorB);
+      chainOrder.push({ kind: 'B', node: anchorB });
 
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_wp_rint',
-        name: 'Articulación RINT',
-        anchorA: wpRA,
-        anchorB: wpRB,
-        intermediates: [wpRStage1, wpRStage2, wpRStage3, wpRStage4, wpRStage5, wpRStage6],
-        waypoints: [
-          {
-            id: 'tpl_wp_rint_1',
-            role: 'RINT',
-            node: wpR,
-            axisDir: [0, 0, 1],
-            moveMode: 'freeze',
-            telescoping: true,
-            useMinDist: true,
-            minDist: 0.05,
-            minNextDist: 0.05,
-            useMaxDist: true,
-            maxDist: 1.38,
-            maxNextDist: 1.38,
-          },
-        ],
-        chainOrder: [
-          { kind: 'A', node: wpRA },
-          { kind: 'M', node: wpRStage1 },
-          { kind: 'M', node: wpRStage2 },
-          { kind: 'M', node: wpRStage3 },
-          { kind: 'RINT', node: wpR },
-          { kind: 'M', node: wpRStage4 },
-          { kind: 'M', node: wpRStage5 },
-          { kind: 'M', node: wpRStage6 },
-          { kind: 'B', node: wpRB },
-        ],
-        telescoping: true,
-        useMinDist: true,
-        minDist: 0.78,
-        useMaxDist: true,
-        maxDist: 2.76,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
+      applyHydraulicAssembly(
+        {
+          rigId,
+          name,
+          anchorA,
+          anchorB,
+          intermediates,
+          waypoints,
+          chainOrder,
+          telescoping: true,
+          useMinDist: true,
+          minDist: segments[0].tubeLen,
+          useMaxDist: true,
+          maxDist: +totalMax.toFixed(3),
+          enforceStroke: true,
+          axis: '+y',
+        },
+        scene,
+        { isPreview: false }
+      );
+    };
 
-    // Estación 16 — Articulación intermedia RINT2 (Libre 3D: un solo telescópico que se encoge todo y rota al salir al máximo)
-    const wpRint2Group = makeStation('16. RINT2 Libre (Encoge todo · Rota al máx)', 3.8, 5.6, 2.6, 2.0);
-    const wpR2A = makeAnchor('Anclaje A (RINT2)', 0xf97316, 0.1);
-    wpR2A.position.set(0, 0.22, 0);
-    const wpR2B = makeAnchor('Anclaje B (RINT2)', 0x38bdf8, 0.1);
-    wpR2B.position.set(0, 2.42, 0);
-    const wpR2 = makeWaypointAnchor('RINT2 (libre)', 'RINT2');
-    wpR2.position.set(0, 1.32, 0);
-    const wpR2Stage1 = makeTube('Etapa 1 (RINT2)', 0.138, 0.78, 0x581c87, false, 0.68, 0.34);
-    const wpR2Stage2 = makeTube('Etapa 2 (RINT2)', 0.118, 0.78, 0x6b21a8, true, 0.72, 0.3);
-    const wpR2Stage3 = makeTube('Etapa 3 (RINT2)', 0.098, 0.78, 0x7e22ce, false, 0.76, 0.26);
-    const wpR2Stage4 = makeTube('Etapa 4 (RINT2)', 0.082, 0.78, 0xa855f7, false, 0.82, 0.22);
-    const wpR2Stage5 = makeTube('Etapa 5 (RINT2)', 0.066, 0.78, 0xd8b4fe, true, 0.88, 0.18);
-    const wpR2Stage6 = makeTube('Vástago (RINT2)', 0.048, 0.78, 0xf3e8ff, false, 0.92, 0.14);
-    wpRint2Group.add(wpR2A, wpR2Stage1, wpR2Stage2, wpR2Stage3, wpR2, wpR2Stage4, wpR2Stage5, wpR2Stage6, wpR2B);
+    // Estación 17 — 1 SOLA restricción con 2 RINT (1 eje)
+    const dblRintGroup = makeStation('17. Doble RINT (1 Restricción · 2 RINT)', -5.2, 9.8, 3.6, 2.6);
+    buildMultiWaypointRig({
+      group: dblRintGroup,
+      rigId: 'tpl_hyd_multi_dbl_rint',
+      name: 'Doble RINT (1 Restricción)',
+      tag: 'DR',
+      baseY: 0.22,
+      tipBoxColor: 0xf59e0b,
+      tipScaleR: 0.9,
+      segments: [
+        { span: 1.05, tubeLen: 0.78, maxSeg: 1.38, role: 'RINT', collarColor: 0x14b8a6, scaleR: 1.08, axisDir: [0, 0, 1], colors: [0x115e59, 0x0f766e, 0x0d9488] },
+        { span: 1.0, tubeLen: 0.74, maxSeg: 1.32, role: 'RINT', collarColor: 0x38bdf8, scaleR: 1.0, axisDir: [0, 0, 1], colors: [0x0c4a6e, 0x0369a1, 0x0284c7] },
+        { span: 0.95, tubeLen: 0.7, maxSeg: 1.24, scaleR: 0.9, colors: [0x38bdf8, 0x7dd3fc, 0xe0f2fe] },
+      ],
+    });
 
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_wp_rint2',
-        name: 'Articulación RINT2',
-        anchorA: wpR2A,
-        anchorB: wpR2B,
-        intermediates: [wpR2Stage1, wpR2Stage2, wpR2Stage3, wpR2Stage4, wpR2Stage5, wpR2Stage6],
-        waypoints: [
-          {
-            id: 'tpl_wp_rint2_1',
-            role: 'RINT2',
-            node: wpR2,
-            moveMode: 'freeze',
-            telescoping: true,
-            useMinDist: true,
-            minDist: 0.05,
-            minNextDist: 0.05,
-            useMaxDist: true,
-            maxDist: 1.38,
-            maxNextDist: 1.38,
-          },
-        ],
-        chainOrder: [
-          { kind: 'A', node: wpR2A },
-          { kind: 'M', node: wpR2Stage1 },
-          { kind: 'M', node: wpR2Stage2 },
-          { kind: 'M', node: wpR2Stage3 },
-          { kind: 'RINT2', node: wpR2 },
-          { kind: 'M', node: wpR2Stage4 },
-          { kind: 'M', node: wpR2Stage5 },
-          { kind: 'M', node: wpR2Stage6 },
-          { kind: 'B', node: wpR2B },
-        ],
-        telescoping: true,
-        useMinDist: true,
-        minDist: 0.78,
-        useMaxDist: true,
-        maxDist: 2.76,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
+    // Estación 18 — 1 SOLA restricción con 3 articulaciones (RINT + RINT2 + RINT)
+    const triGroup = makeStation('18. Brazo Triple (1 Restricción · 3 Puntos)', 0.0, 9.8, 4.0, 2.8);
+    buildMultiWaypointRig({
+      group: triGroup,
+      rigId: 'tpl_hyd_multi_triple',
+      name: 'Brazo Triple (1 Restricción)',
+      tag: 'TRI',
+      baseY: 0.22,
+      tipBoxColor: 0x06b6d4,
+      tipScaleR: 0.85,
+      segments: [
+        { span: 0.98, tubeLen: 0.76, maxSeg: 1.32, role: 'RINT', collarColor: 0x2dd4bf, scaleR: 1.14, axisDir: [0, 0, 1], colors: [0x115e59, 0x0f766e, 0x14b8a6] },
+        { span: 0.92, tubeLen: 0.7, maxSeg: 1.24, role: 'RINT2', collarColor: 0xc084fc, scaleR: 1.04, colors: [0x581c87, 0x6b21a8, 0x7e22ce] },
+        { span: 0.86, tubeLen: 0.64, maxSeg: 1.16, role: 'RINT', collarColor: 0xfbbf24, scaleR: 0.94, axisDir: [0, 0, 1], colors: [0x92400e, 0xb45309, 0xf59e0b] },
+        { span: 0.8, tubeLen: 0.58, maxSeg: 1.08, scaleR: 0.84, colors: [0xfbbf24, 0xfde68a, 0xfef3c7] },
+      ],
+    });
 
-    base.viewportCamera.position = [0.2, 9.6, 20.6];
-    base.viewportCamera.target = [0.0, 0.9, -0.4];
+    // Estación 19 — 1 SOLA restricción con 2 RINT2 (Libre 3D + cabezal)
+    const dblRint2Group = makeStation('19. Doble RINT2 (1 Restricción · 2x 3D)', 5.2, 9.8, 3.6, 2.6);
+    buildMultiWaypointRig({
+      group: dblRint2Group,
+      rigId: 'tpl_hyd_multi_dbl_rint2',
+      name: 'Doble RINT2 (1 Restricción)',
+      tag: 'DR2',
+      baseY: 0.22,
+      tipBoxColor: 0xf97316,
+      tipScaleR: 0.9,
+      segments: [
+        { span: 1.05, tubeLen: 0.78, maxSeg: 1.38, role: 'RINT2', collarColor: 0xa855f7, scaleR: 1.08, colors: [0x581c87, 0x6b21a8, 0x7e22ce] },
+        { span: 1.0, tubeLen: 0.74, maxSeg: 1.32, role: 'RINT2', collarColor: 0xf472b6, scaleR: 1.0, colors: [0x831843, 0x9d174d, 0xbe185d] },
+        { span: 0.95, tubeLen: 0.7, maxSeg: 1.24, scaleR: 0.9, colors: [0xec4899, 0xf472b6, 0xfce7f3] },
+      ],
+    });
+
+    base.viewportCamera.position = [0.2, 12.2, 27.5];
+    base.viewportCamera.target = [0.0, 1.4, 1.8];
   }
 
   const isShowcase = template === 'showcase';
@@ -1300,7 +1446,7 @@ export function createBlankProjectSceneData(template = 'empty') {
     },
     lighting: isShowcase
       ? { fogColorHex: '#0d1117', fogEnabled: true, fogFar: 45, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.2 }, dirLight: null, pointLight: null }
-      : { fogColorHex: '#000000', fogEnabled: true, fogFar: 38, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.35 }, dirLight: null, pointLight: null },
+      : { fogColorHex: '#000000', fogEnabled: true, fogFar: 55, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.35 }, dirLight: null, pointLight: null },
     cameraView: null,
     timeline: templateClip ? {
       getAllClips: () => [templateClip],

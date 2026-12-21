@@ -503,11 +503,15 @@ test('la plantilla hidráulica actualizada incluye estaciones P, RINT y RINT2 fu
   const data = createBlankProjectSceneData('hydraulic');
   const roles = new Set();
   const wpPistons = new Map();
+  const wpCountByRig = new Map();
   const walk = (nodes) => {
     for (const n of nodes || []) {
       if (n.isHydraulicWaypoint) roles.add(n.waypointRole);
       for (const c of n.constraints || []) {
-        if (c.type === 'waypoint') roles.add(c.rigRole);
+        if (c.type === 'waypoint') {
+          roles.add(c.rigRole);
+          wpCountByRig.set(c.rigId, (wpCountByRig.get(c.rigId) || 0) + 1);
+        }
         if (c.type === 'piston' && c.rigRole === 'segment_intermediate') {
           const arr = wpPistons.get(c.rigId) || [];
           arr.push(c);
@@ -521,8 +525,13 @@ test('la plantilla hidráulica actualizada incluye estaciones P, RINT y RINT2 fu
   assert.ok(roles.has('P'), 'falta estación P');
   assert.ok(roles.has('RINT'), 'falta estación RINT');
   assert.ok(roles.has('RINT2'), 'falta estación RINT2');
+  assert.equal(wpCountByRig.get('tpl_hyd_multi_dbl_rint'), 2, 'Estación 17 debe tener 2 RINT en 1 sola restricción');
+  assert.equal(wpCountByRig.get('tpl_hyd_multi_triple'), 3, 'Estación 18 debe tener 3 puntos en 1 sola restricción');
+  assert.equal(wpCountByRig.get('tpl_hyd_multi_dbl_rint2'), 2, 'Estación 19 debe tener 2 RINT2 en 1 sola restricción');
   for (const [rigId, list] of wpPistons.entries()) {
-    assert.equal(list.length, 6, `${rigId} debe tener 6 etapas telescópicas continuas (3 por segmento)`);
+    const wpCount = wpCountByRig.get(rigId) || 1;
+    const expectedStages = 3 * (wpCount + 1);
+    assert.equal(list.length, expectedStages, `${rigId} debe tener ${expectedStages} etapas telescópicas continuas (3 por segmento)`);
     assert.ok(list.some((c) => c.slide === 0 && !c.flip), `${rigId} debe tener base en slide 0`);
     assert.ok(list.some((c) => c.slide === 0.5 && !c.flip), `${rigId} debe tener camisa intermedia en slide 0.5`);
     assert.ok(list.some((c) => c.slide === 1 && c.flip), `${rigId} debe tener vástago en slide 1 flip`);
@@ -747,4 +756,121 @@ test('pistón telescópico con RINT/RINT2 se encoge todo (incluido el punto) y s
     assert.ok(Math.abs(collarAfter[1] - collarBefore[1]) > 0.1, `${role}: vinculado debe rotar alrededor del pivote ${role}`);
     assert.ok(Math.abs(worldPos(b)[0]) > 0.25, `${role}: B también debe pivotar alrededor de ${role}`);
   }
+});
+
+test('1 sola restricción soporta 2 o 3 RINT/RINT2 encadenados (encoger todo, salir en orden, pivotar y mini-imán)', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0.22, 0);
+  const wp1 = node(scene, 0, 1.27, 0);
+  wp1.isHydraulicWaypoint = true;
+  const wp2 = node(scene, 0, 2.27, 0);
+  wp2.isHydraulicWaypoint = true;
+  const collar1 = node(scene, 0, 1.27, 0);
+  const collar2 = node(scene, 0, 2.27, 0);
+  const b = node(scene, 0, 3.22, 0);
+
+  const makeTube = (len, centered = false) => {
+    const geo = new CylinderGeometry(0.1, 0.1, len, 8);
+    if (!centered) {
+      const pos = geo.attributes.position.array;
+      for (let i = 1; i < pos.length; i += 3) pos[i] += len * 0.5;
+    }
+    geo.computeBoundingBox();
+    const m = new Mesh(geo, new StandardMaterial({}));
+    scene.add(m);
+    return m;
+  };
+
+  const stages = [
+    makeTube(0.78, false), makeTube(0.78, true), makeTube(0.78, false),
+    makeTube(0.74, false), makeTube(0.74, true), makeTube(0.74, false),
+    makeTube(0.7, false), makeTube(0.7, true), makeTube(0.7, false),
+  ];
+
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_multi_rint_2',
+      name: 'Multi 2 RINT',
+      anchorA: a,
+      anchorB: b,
+      intermediates: stages,
+      waypoints: [
+        { role: 'RINT', node: wp1, linkedTargets: [collar1], axisDir: [0, 0, 1], moveMode: 'freeze', telescoping: true, useMinDist: true, minDist: 0.05, minNextDist: 0.05, useMaxDist: true, maxDist: 1.38, maxNextDist: 1.32 },
+        { role: 'RINT2', node: wp2, linkedTargets: [collar2], moveMode: 'freeze', telescoping: true, useMinDist: true, minDist: 0.05, minNextDist: 0.05, useMaxDist: true, maxDist: 1.32, maxNextDist: 1.24 },
+      ],
+      chainOrder: [
+        { kind: 'A', node: a },
+        { kind: 'M', node: stages[0] }, { kind: 'M', node: stages[1] }, { kind: 'M', node: stages[2] },
+        { kind: 'RINT', node: wp1 },
+        { kind: 'M', node: stages[3] }, { kind: 'M', node: stages[4] }, { kind: 'M', node: stages[5] },
+        { kind: 'RINT2', node: wp2 },
+        { kind: 'M', node: stages[6] }, { kind: 'M', node: stages[7] }, { kind: 'M', node: stages[8] },
+        { kind: 'B', node: b },
+      ],
+      telescoping: true,
+      useMinDist: true,
+      minDist: 0.78,
+      useMaxDist: true,
+      maxDist: 3.94,
+    },
+    scene,
+    { preservePositions: false }
+  );
+
+  const c1 = wp1.userData.constraints.find((c) => c.type === 'waypoint');
+  const c2 = wp2.userData.constraints.find((c) => c.type === 'waypoint');
+
+  // 1) Empujar B hacia abajo: encoge TODO (B, wp2, wp1, collares y 9 etapas) adentro del barril sin traspasar el piso
+  b.position.set(0, 0.5, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(worldPos(wp1)[1] <= 1.01, `wp1 debe meterse en el barril (y=${worldPos(wp1)[1]})`);
+  assert.ok(worldPos(wp2)[1] <= 1.08, `wp2 debe bajar junto al barril (y=${worldPos(wp2)[1]})`);
+  assert.ok(Math.abs(worldPos(collar1)[1] - worldPos(wp1)[1]) < 1e-2);
+  assert.ok(Math.abs(worldPos(collar2)[1] - worldPos(wp2)[1]) < 1e-2);
+  assert.equal(c1._isExtended, false);
+  assert.equal(c2._isExtended, false);
+  for (const [idx, m] of stages.entries()) {
+    const bottom = worldPos(m)[1] + m.geometry.boundingBox.min.y;
+    assert.ok(bottom >= 0.21, `etapa ${idx + 1} traspasó el piso (bottom=${bottom})`);
+  }
+
+  // 2) Estirar parcialmente: wp1 sale primero al máximo (1.38 -> y=1.60), wp2 aún no sale -> ambos bloqueados
+  b.position.set(0, 2.0, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(Math.abs(worldPos(wp1)[1] - 1.60) < 0.02, `wp1 debe salir primero a 1.60 (y=${worldPos(wp1)[1]})`);
+  assert.equal(c2._isExtended, false, 'wp2 NO debe doblarse antes de salir todo');
+
+  // 3) Estirar hasta que wp1 (1.60), wp2 (2.92) y el tramo final (0.70 -> y=3.62) salgan completos
+  b.position.set(0, 3.66, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(Math.abs(worldPos(wp1)[1] - 1.60) < 0.02);
+  assert.ok(Math.abs(worldPos(wp2)[1] - 2.92) < 0.02);
+  assert.equal(c2._isExtended, true, 'wp2 debe desbloquear rotación cuando todo salió');
+  assert.equal(c2._isAligned, true);
+
+  // 4) Doblar B en 3D alrededor de wp2: solo wp2 queda desalineado (naranja), wp1 sigue alineado (verde)
+  b.position.set(0.65, 3.35, 0.35);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(worldPos(b)[0] > 0.5 && worldPos(b)[2] > 0.2, 'B debe doblarse en 3D alrededor de wp2');
+  assert.equal(c1._isAligned, true, 'wp1 debe seguir recto (verde)');
+  assert.equal(c2._isAligned, false, 'wp2 debe marcarse doblado (naranja)');
+
+  // 5) Mini-imán en wp2: acercar B a la recta lo deja alineado en X y Z
+  b.position.set(0.05, 3.66, 0.02);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(Math.abs(worldPos(b)[0]) < 1e-3, 'mini-imán multi debe alinear X');
+  assert.ok(Math.abs(worldPos(b)[2]) < 1e-3, 'mini-imán multi debe alinear Z');
+  assert.equal(c2._isAligned, true);
+
+  // 6) Rotar wp1 directamente pivota wp2, collar2 y B alrededor de wp1
+  const wp1C = worldPos(wp1);
+  const wp2Before = worldPos(wp2);
+  const rBefore = Math.hypot(wp2Before[0] - wp1C[0], wp2Before[1] - wp1C[1], wp2Before[2] - wp1C[2]);
+  wp1.rotation.set(0, 0, 0.5);
+  evaluateSceneConstraints(scene, { selected: wp1 });
+  const wp2After = worldPos(wp2);
+  const rAfter = Math.hypot(wp2After[0] - wp1C[0], wp2After[1] - wp1C[1], wp2After[2] - wp1C[2]);
+  assert.ok(Math.abs(rAfter - rBefore) < 1e-2, 'wp2 debe conservar su radio al pivotar en wp1');
+  assert.ok(Math.abs(wp2After[0] - wp2Before[0]) > 0.3, 'wp2 debe girar alrededor de wp1');
+  assert.ok(Math.abs(worldPos(b)[0]) > 0.5, 'B debe girar junto con toda la cadena alrededor de wp1');
 });
