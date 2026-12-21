@@ -4,6 +4,13 @@ import {
   ACCESSORIES,
   SHOP_ACCESSORIES,
   ACCESSORY_CATEGORIES,
+  PET_ANIMATIONS,
+  SHOP_PET_ANIMATIONS,
+  CHRISTMAS_PASS_ANIMATIONS,
+  MAX_EQUIPPED_ANIMATIONS,
+  MAX_EQUIPPED_ANIMATIONS_PER_STATE,
+  ANIMATION_STATE_TABS,
+  ANIMATION_TRIGGER_META,
   CHRISTMAS_PASS_ITEMS,
   CHRISTMAS_PASS_PETS,
   CHRISTMAS_PASS_BONUS_COINS,
@@ -19,6 +26,7 @@ import {
   getEggDef,
   getChestDef,
   getAccessoryDef,
+  getPetAnimationDef,
   getRarityMeta,
   RARITY_ORDER,
 } from './catalog.js';
@@ -40,6 +48,11 @@ import {
   hatchIncubatorEgg,
   buyAccessory,
   equipAccessory,
+  buyPetAnimation,
+  toggleEquipPetAnimation,
+  clearEquippedPetAnimations,
+  getEquippedAnimationIdsForState,
+  getEquippedAnimationsByTrigger,
   randomizeOwnedLook,
   setActivePet,
   renamePet,
@@ -54,6 +67,7 @@ import {
   renderEggSvg,
   renderChestSvg,
   renderAccessoryPreviewSvg,
+  renderAnimationPreviewSvg,
   renderProfileAvatarSvg,
   renderProfileSlotSvg,
   renderBannerDecorSvg,
@@ -456,10 +470,14 @@ export function showStreakLostAnimation({ state, lostDays = 14, onDone } = {}) {
   const leftPart = daysStr.slice(0, mid);
   const rightPart = daysStr.slice(mid) || (en ? 'd' : 'd');
 
+  const lostAnims = state ? getEquippedAnimationsByTrigger(state, 'streak_lost') : [];
+  const chosenLostAnim = lostAnims.length ? lostAnims[Math.floor(Math.random() * lostAnims.length)] : null;
+  const lostAnimClass = chosenLostAnim?.cssClass ? ` ${chosenLostAnim.cssClass}` : '';
+
   overlay.innerHTML = `
     <canvas class="m3d-lost-canvas" aria-hidden="true"></canvas>
     <button type="button" class="m3d-anim-skip-btn" id="m3d-lost-skip-btn">${en ? 'Skip' : 'Saltar'}</button>
-    <div class="m3d-lost-pet-wrap">
+    <div class="m3d-lost-pet-wrap${escapeHtml(lostAnimClass)}">
       <svg class="m3d-lost-smoke" viewBox="0 0 80 60" width="80" height="60" aria-hidden="true">
         <path class="m3d-smoke-wisp is-1" d="M28 54 Q18 36 32 22 Q44 10 30 2" fill="none" stroke="rgba(203,213,225,0.52)" stroke-width="4" stroke-linecap="round" />
         <path class="m3d-smoke-wisp is-2" d="M52 54 Q62 38 48 24 Q38 14 52 4" fill="none" stroke="rgba(148,163,184,0.44)" stroke-width="3.5" stroke-linecap="round" />
@@ -1044,17 +1062,22 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   let activeTab = 'pet'; // 'pet' (Atuendo) | 'streak' | 'eggs' | 'shop' | 'pass'
   let activeShopCat = 'hat';
+  let activeShopAnimState = 'idle'; // 'idle' | 'drag' | 'pet' | 'streak_lost'
   let activeWardrobePane = 'clothes'; // 'clothes' | 'pets' | 'settings'
   let activeWardrobeCat = 'hat';
+  let activeWardrobeAnimState = 'idle'; // 'idle' | 'drag' | 'pet' | 'streak_lost'
   let activePassCat = 'all'; // 'all' | 'hat' | 'glasses' | 'color' | 'effect'
   // Temporary preview-only overrides while inside the Shop tab (never persisted!)
   let shopPreviewEquipped = {};
+  let shopPreviewAnimId = null;
   let shopProfilePreview = { banner: null, avatar: null };
   let profilePurchaseBusy = false;
   // Temporary preview-only overrides on the selected Christmas Pass pet or adaptive gift preview inside the Pass tab (never persisted!)
   let passPreviewSpeciesId = CHRISTMAS_PASS_PETS[0]?.id || 'reno_vertex';
   let passPreviewEquipped = {};
+  let passPreviewAnimId = null;
   let passPreviewItem = null; // null | { type: 'banner'|'avatar'|'slot'|'coins', id?: string }
+  let petReactionCursor = 0;
   let timerId = 0;
   let isSelfSaving = false;
   let coinAnimRaf = 0;
@@ -1062,9 +1085,73 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   let coinFlightInProgress = false;
   let lastPassUnlocked = isChristmasPassUnlocked();
 
-  const hasShopPreview = () => Object.keys(shopPreviewEquipped).length > 0;
+  const ALL_PET_ANIM_CLASSES = PET_ANIMATIONS.map((a) => a.cssClass).filter(Boolean);
+  const getAnimTriggerLabel = (trigger, en) => {
+    const meta = ANIMATION_TRIGGER_META[trigger];
+    if (!meta) return '';
+    return en ? meta.labelEn : meta.label;
+  };
+  const getStageIdleAnimClasses = (previewAnimId = null) => {
+    if (previewAnimId) {
+      const def = getPetAnimationDef(previewAnimId);
+      if (def?.trigger === 'idle' && def.cssClass) return [def.cssClass];
+    }
+    return getEquippedAnimationsByTrigger(state, 'idle')
+      .map((a) => a.cssClass)
+      .filter(Boolean);
+  };
+  const applyStageIdleClasses = (stageEl, previewAnimId = null) => {
+    const figEl = stageEl?.querySelector?.('.m3d-stage-pet-figure');
+    if (!figEl) return;
+    const idleClasses = new Set(getStageIdleAnimClasses(previewAnimId));
+    for (const def of PET_ANIMATIONS) {
+      if (def.trigger !== 'idle' || !def.cssClass) continue;
+      figEl.classList.toggle(def.cssClass, idleClasses.has(def.cssClass));
+    }
+  };
+  const playOneShotPetAnimation = (stageEl, animDef, { burst = true } = {}) => {
+    if (!stageEl || !animDef) return;
+    const figEl = stageEl.querySelector('.m3d-stage-pet-figure');
+    const burstLayer = stageEl.querySelector('.m3d-pet-burst-layer');
+    if (figEl) {
+      if (animDef.trigger === 'idle') {
+        for (const def of PET_ANIMATIONS) {
+          if (def.trigger === 'idle' && def.cssClass) figEl.classList.remove(def.cssClass);
+        }
+        void figEl.offsetWidth;
+        if (animDef.cssClass) figEl.classList.add(animDef.cssClass);
+      } else {
+        for (const cls of ALL_PET_ANIM_CLASSES) {
+          const def = PET_ANIMATIONS.find((a) => a.cssClass === cls);
+          if (def?.trigger !== 'idle') figEl.classList.remove(cls);
+        }
+        void figEl.offsetWidth;
+        if (animDef.cssClass) {
+          const durationMs = animDef.trigger === 'streak_lost' ? 1650 : 950;
+          figEl.classList.add(animDef.cssClass);
+          figEl.dataset.playingAnim = animDef.cssClass;
+          setTimeout(() => {
+            if (figEl.dataset.playingAnim === animDef.cssClass) {
+              figEl.classList.remove(animDef.cssClass);
+              delete figEl.dataset.playingAnim;
+            }
+          }, durationMs);
+        }
+      }
+    }
+    if (burst && burstLayer && Array.isArray(animDef.popSymbols) && animDef.popSymbols.length) {
+      const count = Math.min(3, animDef.popSymbols.length);
+      for (let i = 0; i < count; i++) {
+        const sym = animDef.popSymbols[i];
+        setTimeout(() => spawnHeartPop(burstLayer, sym, i > 0), i * 85);
+      }
+    }
+  };
+
+  const hasShopPreview = () => Object.keys(shopPreviewEquipped).length > 0 || Boolean(shopPreviewAnimId);
   const clearShopPreview = () => {
     shopPreviewEquipped = {};
+    shopPreviewAnimId = null;
   };
   const hasShopProfilePreview = () => Boolean(shopProfilePreview.banner || shopProfilePreview.avatar);
   const clearShopProfilePreview = () => {
@@ -1082,12 +1169,23 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       shopPreviewEquipped[accDef.category] = accDef.id;
     }
   };
+  const toggleShopAnimPreview = (animDef) => {
+    if (!animDef) return false;
+    if (shopPreviewAnimId === animDef.id) {
+      shopPreviewAnimId = null;
+      return false;
+    }
+    shopPreviewAnimId = animDef.id;
+    return true;
+  };
 
-  const hasPassPreview = () => Object.keys(passPreviewEquipped).length > 0 || Boolean(passPreviewItem);
+  const hasPassPreview = () =>
+    Object.keys(passPreviewEquipped).length > 0 || Boolean(passPreviewItem) || Boolean(passPreviewAnimId);
   const isPassCustomPreview = () =>
-    Boolean(passPreviewItem) || (activePassCat === 'profile' && Object.keys(passPreviewEquipped).length === 0);
+    Boolean(passPreviewItem) || (activePassCat === 'profile' && Object.keys(passPreviewEquipped).length === 0 && !passPreviewAnimId);
   const clearPassPreview = () => {
     passPreviewEquipped = {};
+    passPreviewAnimId = null;
     passPreviewItem = null;
   };
   const selectPassPetSpecies = (speciesId) => {
@@ -1103,6 +1201,16 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     } else {
       passPreviewEquipped[accDef.category] = accDef.id;
     }
+  };
+  const togglePassAnimPreview = (animDef) => {
+    if (!animDef) return false;
+    passPreviewItem = null;
+    if (passPreviewAnimId === animDef.id) {
+      passPreviewAnimId = null;
+      return false;
+    }
+    passPreviewAnimId = animDef.id;
+    return true;
   };
   const togglePassGiftPreview = (giftKey) => {
     if (!giftKey) return;
@@ -1457,9 +1565,109 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       }
     }
 
+    applyStageIdleClasses(stage);
     if (animClass) {
       replayClass(stage, animClass);
     }
+  };
+
+  const renderShopAnimActionHtml = (def, en) => {
+    const owned = (state.ownedAnimations || []).includes(def.id);
+    const equipped = (state.equippedAnimations || []).includes(def.id);
+    const previewing = !owned && shopPreviewAnimId === def.id;
+    if (owned) {
+      return `
+        <button type="button" class="m3d-action-btn m3d-try-btn" data-play-anim="${escapeHtml(def.id)}" title="${en ? 'Replay animation' : 'Reproducir animación'}">
+          ${en ? 'Play' : 'Ver'}
+        </button>
+        <button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-equip-anim="${escapeHtml(def.id)}">
+          ${equipped ? (en ? 'Remove' : 'Quitar') : (en ? 'Equip' : 'Equipar')}
+        </button>
+      `;
+    }
+    return `
+      <button type="button" class="m3d-action-btn m3d-try-btn ${previewing ? 'is-trying' : ''}" data-try-anim="${escapeHtml(def.id)}" title="${en ? 'Preview on your pet before buying' : 'Probar en tu mascota antes de comprar'}">
+        ${previewing ? (en ? 'Trying' : 'Probando') : (en ? 'Try' : 'Probar')}
+      </button>
+      <button type="button" class="m3d-action-btn is-primary" data-buy-anim="${escapeHtml(def.id)}" ${state.coins < def.price ? 'disabled' : ''}>✦ ${def.price}</button>
+    `;
+  };
+
+  const renderShopAnimCardHtml = (anim, en) => {
+    const owned = (state.ownedAnimations || []).includes(anim.id);
+    const equipped = (state.equippedAnimations || []).includes(anim.id);
+    const previewing = !owned && shopPreviewAnimId === anim.id;
+    const rar = getRarityMeta(anim.rarity);
+    return `
+      <div class="m3d-shop-card is-acc-card is-anim-card ${equipped ? 'is-equipped' : ''} ${previewing ? 'is-previewing' : ''}" data-anim-card-id="${escapeHtml(anim.id)}">
+        <div class="m3d-acc-preview-tap" data-try-anim-tap="${escapeHtml(anim.id)}" title="${en ? 'Tap to preview animation' : 'Toca para ver la animación'}">
+          ${renderAnimationPreviewSvg(anim.id, 60)}
+        </div>
+        <strong style="font-size:12.5px;">${escapeHtml(en ? anim.nameEn : anim.name)}</strong>
+        <div class="m3d-anim-badges-row">
+          <span class="m3d-rarity-tag" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border}; font-size:9px; padding:1px 6px;">
+            ${escapeHtml(en ? rar.labelEn : rar.label)}
+          </span>
+          <span class="m3d-anim-trigger-tag is-trigger-${escapeHtml(anim.trigger)}">${escapeHtml(getAnimTriggerLabel(anim.trigger, en))}</span>
+        </div>
+        <div class="m3d-acc-card-action has-try">
+          ${renderShopAnimActionHtml(anim, en)}
+        </div>
+      </div>
+    `;
+  };
+
+  const renderAnimStateTabsHtml = (activeStateId, scope, en) => {
+    const attrName = scope === 'shop' ? 'data-shop-anim-state' : 'data-wardrobe-anim-state';
+    return `
+      <div class="m3d-anim-state-tabs" role="tablist" aria-label="${en ? 'Animation state' : 'Estado de animación'}">
+        ${ANIMATION_STATE_TABS.map((tab) => {
+          const count = getEquippedAnimationIdsForState(state, tab.id).length;
+          return `
+            <button type="button" class="m3d-anim-state-tab ${activeStateId === tab.id ? 'is-active' : ''}" ${attrName}="${escapeHtml(tab.id)}" role="tab" aria-selected="${activeStateId === tab.id ? 'true' : 'false'}">
+              <span>${escapeHtml(en ? tab.labelEn : tab.label)}</span>
+              <span class="m3d-anim-state-count">${count}/${MAX_EQUIPPED_ANIMATIONS_PER_STATE}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+  };
+
+  const renderAnimSlotsBarHtml = (en, trigger = 'idle') => {
+    const tabMeta = ANIMATION_STATE_TABS.find((t) => t.id === trigger) || ANIMATION_STATE_TABS[0];
+    const equippedIds = getEquippedAnimationIdsForState(state, tabMeta.id);
+    const slots = [];
+    for (let i = 0; i < MAX_EQUIPPED_ANIMATIONS_PER_STATE; i++) {
+      const id = equippedIds[i];
+      const def = id ? getPetAnimationDef(id) : null;
+      if (def) {
+        const rar = getRarityMeta(def.rarity);
+        slots.push(`
+          <button type="button" class="m3d-anim-slot-chip is-filled" data-slot-remove-anim="${escapeHtml(def.id)}" style="--slot-color:${rar.color};" title="${en ? 'Tap to unequip' : 'Toca para quitar'}">
+            <span class="m3d-anim-slot-dot" style="background:${escapeHtml(def.color)};"></span>
+            <span class="m3d-anim-slot-name">${escapeHtml(en ? def.nameEn : def.name)}</span>
+            <span class="m3d-anim-slot-x" aria-hidden="true">&times;</span>
+          </button>
+        `);
+      } else {
+        slots.push(`
+          <div class="m3d-anim-slot-chip is-empty">
+            <span class="m3d-anim-slot-plus">+</span>
+            <span>${en ? `Slot ${i + 1}` : `Ranura ${i + 1}`}</span>
+          </div>
+        `);
+      }
+    }
+    return `
+      <div class="m3d-anim-slots-bar">
+        <div class="m3d-anim-slots-head">
+          <strong>${escapeHtml(en ? tabMeta.labelEn : tabMeta.label)} · <span class="m3d-anim-slots-hint">${escapeHtml(en ? tabMeta.hintEn : tabMeta.hint)}</span></strong>
+          <span class="m3d-anim-slots-count">${equippedIds.length} / ${MAX_EQUIPPED_ANIMATIONS_PER_STATE}</span>
+        </div>
+        <div class="m3d-anim-slots-row">${slots.join('')}</div>
+      </div>
+    `;
   };
 
   const renderShopAccActionHtml = (def, en) => {
@@ -1570,6 +1778,104 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }
   };
 
+  const wireSlotRemoveButtons = (scope = bodyEl, mode = 'pet') => {
+    for (const rmBtn of scope.querySelectorAll('[data-slot-remove-anim]')) {
+      rmBtn.addEventListener('click', () => {
+        const animId = rmBtn.dataset.slotRemoveAnim;
+        const res = toggleEquipPetAnimation(state, animId);
+        if (res.ok) {
+          commit(res.state, { inPlace: mode });
+          if (mode === 'pet') renderActiveTab();
+        }
+      });
+    }
+  };
+
+  const handleEquipAnimToggle = (animId, mode, enNow) => {
+    const res = toggleEquipPetAnimation(state, animId);
+    if (!res.ok) {
+      if (res.reason === 'slots_full') {
+        const stLabel = getAnimTriggerLabel(res.trigger || 'idle', enNow);
+        toast(
+          enNow
+            ? `Max ${MAX_EQUIPPED_ANIMATIONS_PER_STATE} animations in "${stLabel}"! Remove one first.`
+            : `¡Máximo ${MAX_EQUIPPED_ANIMATIONS_PER_STATE} en "${stLabel}"! Quita una primero.`,
+          true
+        );
+      }
+      return;
+    }
+    if (mode === 'shop' && shopPreviewAnimId === animId) shopPreviewAnimId = null;
+    if (mode === 'pass' && passPreviewAnimId === animId) passPreviewAnimId = null;
+    commit(res.state, { inPlace: mode });
+    if (res.equipped && res.animation) {
+      const stageEl = bodyEl.querySelector(
+        mode === 'shop' ? '#m3d-shop-stage' : mode === 'pass' ? '#m3d-pass-stage' : '#m3d-pet-stage'
+      );
+      playOneShotPetAnimation(stageEl, res.animation, { burst: true });
+    }
+    if (mode === 'pet') renderActiveTab();
+  };
+
+  const wireShopAnimActionWrap = (actionWrap, card, def, enNow) => {
+    actionWrap.querySelector('[data-play-anim]')?.addEventListener('click', () => {
+      const stageEl = bodyEl.querySelector('#m3d-shop-stage');
+      playOneShotPetAnimation(stageEl, def, { burst: true });
+    });
+    actionWrap.querySelector('[data-equip-anim]')?.addEventListener('click', () => {
+      handleEquipAnimToggle(def.id, 'shop', enNow);
+    });
+    actionWrap.querySelector('[data-try-anim]')?.addEventListener('click', () => {
+      const active = toggleShopAnimPreview(def);
+      updateShopInPlace('');
+      if (active) {
+        playOneShotPetAnimation(bodyEl.querySelector('#m3d-shop-stage'), def, { burst: true });
+      }
+    });
+    actionWrap.querySelector('[data-buy-anim]')?.addEventListener('click', (e) => {
+      const buyBtn = e.currentTarget;
+      const prevCoins = state.coins;
+      const res = buyPetAnimation(state, def.id);
+      if (!res.ok) {
+        toast(enNow ? 'Not enough coins.' : 'No tienes suficientes monedas.', true);
+        return;
+      }
+      if (shopPreviewAnimId === def.id) shopPreviewAnimId = null;
+      saveStateOnly(res.state);
+      flyItemToTab(buyBtn || card, 'pet', {
+        html: renderAnimationPreviewSvg(def.id, 30),
+        color: getRarityMeta(def.rarity).color,
+      });
+      if (coinsChipEl && res.state.coins < prevCoins) {
+        pulseElement(coinsChipEl, 'is-spent', 360);
+      }
+      updateShopInPlace('');
+      playOneShotPetAnimation(bodyEl.querySelector('#m3d-shop-stage'), def, { burst: true });
+      toast(
+        res.autoEquipped
+          ? enNow
+            ? `"${def.nameEn}" unlocked & equipped!`
+            : `¡"${def.name}" desbloqueada y equipada!`
+          : enNow
+            ? `"${def.nameEn}" sent to Outfit → Animations!`
+            : `¡"${def.name}" enviada a Atuendo → Animaciones!`
+      );
+    });
+  };
+
+  const wirePassAnimActionWrap = (actionWrap, def, enNow) => {
+    actionWrap.querySelector('[data-pass-try-anim]')?.addEventListener('click', () => {
+      const active = togglePassAnimPreview(def);
+      updatePassInPlace('');
+      if (active) {
+        playOneShotPetAnimation(bodyEl.querySelector('#m3d-pass-stage'), def, { burst: true });
+      }
+    });
+    actionWrap.querySelector('[data-pass-equip-anim]')?.addEventListener('click', () => {
+      handleEquipAnimToggle(def.id, 'pass', enNow);
+    });
+  };
+
   // Targeted in-place updater for Tienda tab (preserves scroll, NO jump, NO flicker!)
   const updateShopInPlace = (animClass = '') => {
     if (activeShopCat === 'profile') {
@@ -1676,6 +1982,43 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           toast(en ? 'Accessory unlocked & sent to Outfit!' : '¡Accesorio comprado y enviado a Atuendo!');
         });
       }
+    }
+
+    applyStageIdleClasses(stage, shopPreviewAnimId);
+
+    // Update animation cards in place (if Tienda -> Animaciones is active)
+    for (const card of bodyEl.querySelectorAll('[data-anim-card-id]')) {
+      const animId = card.dataset.animCardId;
+      const def = getPetAnimationDef(animId);
+      if (!def) continue;
+      const owned = (state.ownedAnimations || []).includes(def.id);
+      const equipped = (state.equippedAnimations || []).includes(def.id);
+      const previewing = !owned && shopPreviewAnimId === def.id;
+      card.classList.toggle('is-equipped', equipped);
+      card.classList.toggle('is-previewing', previewing);
+      const actionWrap = card.querySelector('.m3d-acc-card-action');
+      if (!actionWrap) continue;
+      actionWrap.innerHTML = renderShopAnimActionHtml(def, en);
+      wireShopAnimActionWrap(actionWrap, card, def, en);
+    }
+
+    const animTabsWrap = bodyEl.querySelector('#m3d-shop-anim-state-tabs-wrap');
+    if (animTabsWrap) {
+      animTabsWrap.innerHTML = renderAnimStateTabsHtml(activeShopAnimState, 'shop', en);
+      for (const tabBtn of animTabsWrap.querySelectorAll('[data-shop-anim-state]')) {
+        tabBtn.addEventListener('click', () => {
+          const nextState = tabBtn.dataset.shopAnimState || 'idle';
+          if (nextState === activeShopAnimState) return;
+          activeShopAnimState = nextState;
+          renderActiveTab();
+        });
+      }
+    }
+
+    const animSlotsWrap = bodyEl.querySelector('#m3d-shop-anim-slots-wrap');
+    if (animSlotsWrap) {
+      animSlotsWrap.innerHTML = renderAnimSlotsBarHtml(en, activeShopAnimState);
+      wireSlotRemoveButtons(animSlotsWrap, 'shop');
     }
 
     if (animClass) replayClass(stage, animClass);
@@ -1789,24 +2132,28 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const activePassPetId = activePassPet?.id || 'reno_vertex';
     const previewIds = Object.values(passPreviewEquipped).filter(Boolean);
     const activePreviewDef = previewIds.length ? getAccessoryDef(previewIds[previewIds.length - 1]) : null;
+    const activePassAnimDef = passPreviewAnimId ? getPetAnimationDef(passPreviewAnimId) : null;
+    const idleClasses = getStageIdleAnimClasses(passPreviewAnimId).join(' ');
     return `
       ${snowHtml}
       <span class="m3d-pass-made-tag">${en ? 'Try-on' : 'Probador'}</span>
       ${previewBarHtml}
       <div class="m3d-pet-burst-layer"></div>
       <div class="m3d-stage-pedestal is-pass-pedestal" aria-hidden="true"></div>
-      <div class="m3d-stage-pet-figure">
+      <div class="m3d-stage-pet-figure ${idleClasses}">
         ${renderPetSvg(activePassPetId, { size: 152, mood: 'happy', equipped: passPreviewEquipped })}
       </div>
       <div class="m3d-shop-stage-caption">
         <strong class="m3d-pass-pet-caption-name">${escapeHtml(activePassPet ? (en ? activePassPet.nameEn : activePassPet.name) : 'Reno Vertex')}</strong>
         <span class="m3d-shop-color-label m3d-pass-preview-item-label">
           ${
-            activePreviewDef
-              ? `${escapeHtml(en ? activePreviewDef.nameEn : activePreviewDef.name)}${previewIds.length > 1 ? ` +${previewIds.length - 1}` : ''}`
-              : en
-                ? 'Dress it up!'
-                : '¡Vístela con los regalos!'
+            activePassAnimDef
+              ? escapeHtml(en ? activePassAnimDef.nameEn : activePassAnimDef.name)
+              : activePreviewDef
+                ? `${escapeHtml(en ? activePreviewDef.nameEn : activePreviewDef.name)}${previewIds.length > 1 ? ` +${previewIds.length - 1}` : ''}`
+                : en
+                  ? 'Dress it up!'
+                  : '¡Vístela con los regalos!'
           }
         </span>
       </div>
@@ -1933,6 +2280,25 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       }
     }
 
+    applyStageIdleClasses(stage, passPreviewAnimId);
+
+    for (const card of bodyEl.querySelectorAll('[data-pass-anim-id]')) {
+      const animId = card.dataset.passAnimId;
+      const def = getPetAnimationDef(animId);
+      if (!def) continue;
+      const owned = (state.ownedAnimations || []).includes(def.id);
+      const equipped = (state.equippedAnimations || []).includes(def.id);
+      const previewing = passPreviewAnimId === def.id;
+      card.classList.toggle('is-previewing', previewing);
+      card.classList.toggle('is-equipped', owned && equipped);
+      card.classList.toggle('is-pass-locked', !unlocked && !owned);
+      const actionWrap = card.querySelector('.m3d-acc-card-action');
+      if (actionWrap) {
+        actionWrap.innerHTML = renderPassAnimActionHtml(def, { unlocked, claimed, owned, equipped, previewing, en });
+        wirePassAnimActionWrap(actionWrap, def, en);
+      }
+    }
+
     if (animClass && !customMode) replayClass(stage, animClass);
   };
 
@@ -1981,8 +2347,22 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const stageEl = bodyEl.querySelector(
       activeTab === 'shop' ? '#m3d-shop-stage' : activeTab === 'pass' ? '#m3d-pass-stage' : '#m3d-pet-stage'
     );
+    const overrideAnimId =
+      activeTab === 'shop' ? shopPreviewAnimId : activeTab === 'pass' ? passPreviewAnimId : null;
+    const overrideDef = overrideAnimId ? getPetAnimationDef(overrideAnimId) : null;
+    const petAnims = getEquippedAnimationsByTrigger(state, 'pet');
+    const chosenAnim =
+      overrideDef && overrideDef.trigger === 'pet'
+        ? overrideDef
+        : petAnims.length
+          ? petAnims[petReactionCursor++ % petAnims.length]
+          : null;
     const burst = stageEl?.querySelector('.m3d-pet-burst-layer') || bodyEl.querySelector('.m3d-pet-burst-layer');
-    spawnHeartPop(burst, '♥', false);
+    if (chosenAnim) {
+      playOneShotPetAnimation(stageEl, chosenAnim, { burst: true });
+    } else {
+      spawnHeartPop(burst, '♥', false);
+    }
     if (res.coinsAwarded > 0) {
       setTimeout(() => spawnHeartPop(burst, `+${res.coinsAwarded}`, true), 110);
       flyCoinsToCounter(stageEl || burst, res.coinsAwarded, prevCoins, res.state.coins);
@@ -2018,6 +2398,49 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   };
 
   const renderWardrobeClothesGridHtml = (speciesId, en) => {
+    if (activeWardrobeCat === 'anim') {
+      const ownedAnimSet = new Set(state.ownedAnimations || []);
+      const ownedAnims = PET_ANIMATIONS.filter(
+        (a) => ownedAnimSet.has(a.id) && a.trigger === activeWardrobeAnimState
+      );
+      if (!ownedAnims.length) {
+        const stLabel = getAnimTriggerLabel(activeWardrobeAnimState, en);
+        return `
+          <div class="m3d-wardrobe-empty">
+            <p>${en ? `No "${escapeHtml(stLabel)}" animations yet. Grab some in the Shop!` : `Aún no tienes animaciones de "${escapeHtml(stLabel)}". ¡Consíguelas en la Tienda!`}</p>
+            <button type="button" class="m3d-action-btn is-primary" id="m3d-wardrobe-go-anim-shop-btn">${en ? 'Go to Animations' : 'Ir a Animaciones'}</button>
+          </div>
+        `;
+      }
+      const equippedSet = new Set(getEquippedAnimationIdsForState(state, activeWardrobeAnimState));
+      return ownedAnims
+        .map((anim) => {
+          const equipped = equippedSet.has(anim.id);
+          const rar = getRarityMeta(anim.rarity);
+          return `
+            <div class="m3d-shop-card is-acc-card is-anim-card ${equipped ? 'is-equipped' : ''}" data-wardrobe-anim-id="${escapeHtml(anim.id)}">
+              <div class="m3d-acc-preview-tap" data-wardrobe-play-anim="${escapeHtml(anim.id)}" title="${en ? 'Tap to preview' : 'Toca para ver'}">
+                ${renderAnimationPreviewSvg(anim.id, 58)}
+              </div>
+              <strong style="font-size:12.5px;">${escapeHtml(en ? anim.nameEn : anim.name)}</strong>
+              <div class="m3d-anim-badges-row">
+                <span class="m3d-rarity-tag" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border}; font-size:9px; padding:1px 6px;">
+                  ${escapeHtml(en ? rar.labelEn : rar.label)}
+                </span>
+                <span class="m3d-anim-trigger-tag is-trigger-${escapeHtml(anim.trigger)}">${escapeHtml(getAnimTriggerLabel(anim.trigger, en))}</span>
+              </div>
+              <div class="m3d-acc-card-action has-try">
+                <button type="button" class="m3d-action-btn m3d-try-btn" data-wardrobe-play-anim="${escapeHtml(anim.id)}">${en ? 'Play' : 'Ver'}</button>
+                <button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-wardrobe-equip-anim="${escapeHtml(anim.id)}">
+                  ${equipped ? (en ? 'Remove' : 'Quitar') : (en ? 'Equip' : 'Equipar')}
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
     const ownedSet = new Set(state.ownedAccessories || []);
     const ownedInCat = ACCESSORIES.filter((a) => a.category === activeWardrobeCat && ownedSet.has(a.id));
     if (!ownedInCat.length) {
@@ -2066,7 +2489,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
     const subTabsHtml = `
       <div class="m3d-wardrobe-subtabs" role="tablist">
-        <button type="button" class="m3d-cat-btn ${activeWardrobePane === 'clothes' ? 'is-active' : ''}" data-wardrobe-pane="clothes">${en ? 'Clothes' : 'Ropa'} (${state.ownedAccessories.length})</button>
+        <button type="button" class="m3d-cat-btn ${activeWardrobePane === 'clothes' ? 'is-active' : ''}" data-wardrobe-pane="clothes">${en ? 'Clothes' : 'Ropa'} (${state.ownedAccessories.length + (state.ownedAnimations?.length || 0)})</button>
         <button type="button" class="m3d-cat-btn ${activeWardrobePane === 'pets' ? 'is-active' : ''}" data-wardrobe-pane="pets">${en ? 'Pets' : 'Mascotas'} (${state.pets.length})</button>
         <button type="button" class="m3d-cat-btn ${isProfilesPane ? 'is-active' : ''}" data-wardrobe-pane="profiles">${en ? 'Profiles' : 'Perfiles'}</button>
         <button type="button" class="m3d-cat-btn ${activeWardrobePane === 'settings' ? 'is-active' : ''}" data-wardrobe-pane="settings">${en ? 'Settings' : 'Ajustes'}</button>
@@ -2243,7 +2666,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             ${SVG_CHEVRON_LEFT}
           </button>
 
-          <div class="m3d-stage-pet-figure">
+          <div class="m3d-stage-pet-figure ${getStageIdleAnimClasses().join(' ')}">
             ${renderPetSvg(species.id, { size: 136, mood, equipped: state.equippedAccessories })}
           </div>
 
@@ -2265,19 +2688,37 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       `;
 
       if (activeWardrobePane === 'clothes') {
-        const catsHtml = ACCESSORY_CATEGORIES.map((c) => {
-          const count = ACCESSORIES.filter((a) => a.category === c.id && ownedSet.has(a.id)).length;
-          return `
-            <button type="button" class="m3d-cat-btn ${activeWardrobeCat === c.id ? 'is-active' : ''}" data-wardrobe-cat="${escapeHtml(c.id)}">
-              <span>${escapeHtml(en ? c.labelEn : c.label)}</span>
-              <span class="m3d-cat-count">${count}</span>
-            </button>
-          `;
-        }).join('');
+        const ownedAnimCount = (state.ownedAnimations || []).length;
+        const catsHtml = [
+          ...ACCESSORY_CATEGORIES.map((c) => {
+            const count = ACCESSORIES.filter((a) => a.category === c.id && ownedSet.has(a.id)).length;
+            return `
+              <button type="button" class="m3d-cat-btn ${activeWardrobeCat === c.id ? 'is-active' : ''}" data-wardrobe-cat="${escapeHtml(c.id)}">
+                <span>${escapeHtml(en ? c.labelEn : c.label)}</span>
+                <span class="m3d-cat-count">${count}</span>
+              </button>
+            `;
+          }),
+          `<button type="button" class="m3d-cat-btn ${activeWardrobeCat === 'anim' ? 'is-active' : ''}" data-wardrobe-cat="anim">
+            <span>${en ? 'Animations' : 'Animaciones'}</span>
+            <span class="m3d-cat-count">${ownedAnimCount}</span>
+          </button>`,
+        ].join('');
+        const isAnimCat = activeWardrobeCat === 'anim';
+        const hasEquippedAnimsInState = getEquippedAnimationIdsForState(state, activeWardrobeAnimState).length > 0;
+        const activeStateLabel = getAnimTriggerLabel(activeWardrobeAnimState, en);
         rightPaneContentHtml = `
           <div class="m3d-shop-cat-strip" role="tablist">${catsHtml}</div>
           <div class="m3d-shop-scroll-area">
-            ${hasEquippedAny ? `<div class="m3d-wardrobe-clear-row"><button type="button" class="m3d-action-btn" id="m3d-wardrobe-clear-all-btn">${en ? 'Unequip all' : 'Quitar todo'}</button></div>` : ''}
+            ${isAnimCat ? `<div id="m3d-wardrobe-anim-state-tabs-wrap">${renderAnimStateTabsHtml(activeWardrobeAnimState, 'wardrobe', en)}</div>` : ''}
+            ${isAnimCat ? `<div id="m3d-wardrobe-anim-slots-wrap">${renderAnimSlotsBarHtml(en, activeWardrobeAnimState)}</div>` : ''}
+            ${
+              !isAnimCat && hasEquippedAny
+                ? `<div class="m3d-wardrobe-clear-row"><button type="button" class="m3d-action-btn" id="m3d-wardrobe-clear-all-btn">${en ? 'Unequip all' : 'Quitar todo'}</button></div>`
+                : isAnimCat && hasEquippedAnimsInState
+                  ? `<div class="m3d-wardrobe-clear-row"><button type="button" class="m3d-action-btn" id="m3d-wardrobe-clear-anims-btn">${en ? `Clear ${escapeHtml(activeStateLabel)}` : `Quitar de ${escapeHtml(activeStateLabel)}`}</button></div>`
+                  : ''
+            }
             <div class="m3d-shop-grid" id="m3d-wardrobe-clothes-grid">${renderWardrobeClothesGridHtml(species.id, en)}</div>
           </div>
         `;
@@ -2718,6 +3159,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           </button>
         `;
       }),
+      `<button type="button" class="m3d-cat-btn ${activeShopCat === 'anim' ? 'is-active' : ''}" data-shop-cat="anim">
+        <span>${en ? 'Animations' : 'Animaciones'}</span>
+        <span class="m3d-cat-count">${SHOP_PET_ANIMATIONS.length}</span>
+      </button>`,
       `<button type="button" class="m3d-cat-btn ${isProfileMode ? 'is-active' : ''}" data-shop-cat="profile">
         <span>${en ? 'Profiles' : 'Perfiles'}</span>
         <span class="m3d-cat-count">${profileShopTotal}</span>
@@ -2772,9 +3217,15 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       `;
       scrollContentHtml = renderShopProfilesHtml(en);
     } else {
-      const itemsHtml = SHOP_ACCESSORIES.filter((a) => a.category === activeShopCat)
-        .map((acc) => renderShopAccCardHtml(acc, activeSpecies.id, en))
-        .join('');
+      const isAnimShop = activeShopCat === 'anim';
+      const itemsHtml = isAnimShop
+        ? SHOP_PET_ANIMATIONS.filter((anim) => anim.trigger === activeShopAnimState)
+            .map((anim) => renderShopAnimCardHtml(anim, en))
+            .join('')
+        : SHOP_ACCESSORIES.filter((a) => a.category === activeShopCat)
+            .map((acc) => renderShopAccCardHtml(acc, activeSpecies.id, en))
+            .join('');
+      const idleClasses = getStageIdleAnimClasses(shopPreviewAnimId).join(' ');
       stageInnerHtml = `
         <button
           type="button"
@@ -2795,7 +3246,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         <div class="m3d-pet-burst-layer"></div>
         <div class="m3d-stage-pedestal" aria-hidden="true"></div>
 
-        <div class="m3d-stage-pet-figure">
+        <div class="m3d-stage-pet-figure ${idleClasses}">
           ${renderPetSvg(activeSpecies.id, { size: 152, mood: activeMood, equipped: displayedEquipped })}
         </div>
 
@@ -2812,7 +3263,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           </span>
         </div>
       `;
-      scrollContentHtml = `<div class="m3d-shop-grid">${itemsHtml}</div>`;
+      scrollContentHtml = `
+        ${isAnimShop ? `<div id="m3d-shop-anim-state-tabs-wrap">${renderAnimStateTabsHtml(activeShopAnimState, 'shop', en)}</div>` : ''}
+        ${isAnimShop ? `<div id="m3d-shop-anim-slots-wrap">${renderAnimSlotsBarHtml(en, activeShopAnimState)}</div>` : ''}
+        <div class="m3d-shop-grid">${itemsHtml}</div>
+      `;
     }
 
     return `
@@ -2856,6 +3311,29 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     `;
   };
 
+  const renderPassAnimActionHtml = (def, { unlocked, claimed, owned, equipped, previewing, en }) => {
+    if (owned && claimed) {
+      return `
+        <button type="button" class="m3d-action-btn m3d-try-btn ${previewing ? 'is-trying' : ''}" data-pass-try-anim="${escapeHtml(def.id)}" title="${en ? 'Preview animation' : 'Probar animación'}">
+          ${previewing ? (en ? 'On Made' : 'En Made') : (en ? 'Try' : 'Probar')}
+        </button>
+        <button type="button" class="m3d-action-btn ${equipped ? '' : 'is-primary'}" data-pass-equip-anim="${escapeHtml(def.id)}">
+          ${equipped ? (en ? 'Remove' : 'Quitar') : (en ? 'Equip' : 'Equipar')}
+        </button>
+      `;
+    }
+    return `
+      <button type="button" class="m3d-action-btn m3d-try-btn ${previewing ? 'is-trying' : ''}" data-pass-try-anim="${escapeHtml(def.id)}">
+        ${previewing ? (en ? 'Trying' : 'Probando') : (en ? 'Try' : 'Probar')}
+      </button>
+      ${
+        !unlocked
+          ? `<span class="m3d-pass-lock-chip" aria-label="${en ? 'Locked until Dec 24' : 'Bloqueado hasta el 24 dic'}">${SVG_LOCK}<span>24 dic</span></span>`
+          : `<span class="m3d-pass-ready-chip">${SVG_GIFT}<span>${en ? 'Ready' : 'Listo'}</span></span>`
+      }
+    `;
+  };
+
   /**
    * Pase tab (Christmas Event Pass, unlocks Dec 24, 2026):
    * - Same split layout as Tienda in portrait & landscape!
@@ -2874,6 +3352,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const passCats = [
       { id: 'all', label: 'Todo', labelEn: 'All' },
       { id: 'pets', label: 'Mascotas', labelEn: 'Pets' },
+      { id: 'anim', label: 'Animaciones', labelEn: 'Animations' },
       { id: 'hat', label: 'Gorros', labelEn: 'Hats' },
       { id: 'glasses', label: 'Rostro', labelEn: 'Face' },
       { id: 'color', label: 'Trajes', labelEn: 'Suits' },
@@ -2885,12 +3364,14 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       .map((c) => {
         const count =
           c.id === 'all'
-            ? CHRISTMAS_PASS_ITEMS.length + CHRISTMAS_PASS_PETS.length + profileGiftsCount
+            ? CHRISTMAS_PASS_ITEMS.length + CHRISTMAS_PASS_PETS.length + CHRISTMAS_PASS_ANIMATIONS.length + profileGiftsCount
             : c.id === 'pets'
               ? CHRISTMAS_PASS_PETS.length
-              : c.id === 'profile'
-                ? profileGiftsCount
-                : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === c.id).length;
+              : c.id === 'anim'
+                ? CHRISTMAS_PASS_ANIMATIONS.length
+                : c.id === 'profile'
+                  ? profileGiftsCount
+                  : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === c.id).length;
         return `
           <button type="button" class="m3d-cat-btn ${activePassCat === c.id ? 'is-active' : ''}" data-pass-cat="${escapeHtml(c.id)}">
             <span>${escapeHtml(en ? c.labelEn : c.label)}</span>
@@ -2903,7 +3384,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const visibleItems =
       activePassCat === 'all'
         ? CHRISTMAS_PASS_ITEMS
-        : activePassCat === 'profile' || activePassCat === 'pets'
+        : activePassCat === 'profile' || activePassCat === 'pets' || activePassCat === 'anim'
           ? []
           : CHRISTMAS_PASS_ITEMS.filter((a) => a.category === activePassCat);
 
@@ -3030,6 +3511,33 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       })
       .join('');
 
+    const animGiftsHtml =
+      activePassCat === 'all' || activePassCat === 'anim'
+        ? CHRISTMAS_PASS_ANIMATIONS.map((anim) => {
+            const owned = (state.ownedAnimations || []).includes(anim.id);
+            const equipped = (state.equippedAnimations || []).includes(anim.id);
+            const previewing = passPreviewAnimId === anim.id;
+            const aRar = getRarityMeta(anim.rarity);
+            return `
+              <div class="m3d-shop-card is-acc-card is-pass-card is-anim-card ${!unlocked && !owned ? 'is-pass-locked' : ''} ${previewing ? 'is-previewing' : ''} ${owned && equipped ? 'is-equipped' : ''}" data-pass-anim-id="${escapeHtml(anim.id)}">
+                <div class="m3d-acc-preview-tap" data-pass-try-anim-tap="${escapeHtml(anim.id)}" title="${en ? 'Tap to preview animation' : 'Toca para ver la animación'}">
+                  ${renderAnimationPreviewSvg(anim.id, 60)}
+                </div>
+                <strong style="font-size:12.5px;">${escapeHtml(en ? anim.nameEn : anim.name)}</strong>
+                <div class="m3d-anim-badges-row">
+                  <span class="m3d-rarity-tag" style="color:${aRar.color}; background:${aRar.bg}; border-color:${aRar.border}; font-size:9px; padding:1px 6px;">
+                    ${escapeHtml(en ? aRar.labelEn : aRar.label)}
+                  </span>
+                  <span class="m3d-anim-trigger-tag is-trigger-${escapeHtml(anim.trigger)}">${escapeHtml(getAnimTriggerLabel(anim.trigger, en))}</span>
+                </div>
+                <div class="m3d-acc-card-action has-try">
+                  ${renderPassAnimActionHtml(anim, { unlocked, claimed, owned, equipped, previewing, en })}
+                </div>
+              </div>
+            `;
+          }).join('')
+        : '';
+
     const bannerHtml = claimed
       ? `
         <div class="m3d-pass-banner is-claimed">
@@ -3045,7 +3553,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           <div class="m3d-pass-banner is-unlocked">
             <div class="m3d-pass-banner-copy">
               <strong><span class="m3d-inline-ico">${SVG_GIFT}</span>${en ? 'Free Pass!' : '¡Pase gratis!'}</strong>
-              <span>${CHRISTMAS_PASS_PETS.length} ${en ? 'pets' : 'mascotas'} + ${CHRISTMAS_PASS_ITEMS.length} + ${CHRISTMAS_PASS_BONUS_COINS}✦</span>
+              <span>${CHRISTMAS_PASS_PETS.length} ${en ? 'pets' : 'mascotas'} + ${CHRISTMAS_PASS_ANIMATIONS.length} ${en ? 'anims' : 'anim.'} + ${CHRISTMAS_PASS_ITEMS.length} + ${CHRISTMAS_PASS_BONUS_COINS}✦</span>
             </div>
             <button type="button" class="m3d-action-btn is-primary is-xmas-claim" id="m3d-claim-pass-btn">${en ? 'Claim' : 'Reclamar'}</button>
           </div>
@@ -3072,7 +3580,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           ${bannerHtml}
           <div class="m3d-shop-cat-strip m3d-pass-cat-strip" role="tablist">${catsHtml}</div>
           <div class="m3d-shop-scroll-area">
-            <div class="m3d-shop-grid">${petGiftsHtml}${bonusCoinsCardHtml}${profileGiftsHtml}${itemsHtml}</div>
+            <div class="m3d-shop-grid">${petGiftsHtml}${animGiftsHtml}${bonusCoinsCardHtml}${profileGiftsHtml}${itemsHtml}</div>
           </div>
         </div>
       </div>
@@ -3279,7 +3787,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     // Atuendo clothes category pills
     for (const catBtn of bodyEl.querySelectorAll('[data-wardrobe-cat]')) {
       catBtn.addEventListener('click', () => {
-        activeWardrobeCat = catBtn.dataset.wardrobeCat || 'hat';
+        const nextCat = catBtn.dataset.wardrobeCat || 'hat';
+        const prevCat = activeWardrobeCat;
+        activeWardrobeCat = nextCat;
+        if (nextCat === 'anim' || prevCat === 'anim') {
+          renderActiveTab();
+          return;
+        }
         const enNow = isEn();
         for (const p of bodyEl.querySelectorAll('[data-wardrobe-cat]')) {
           p.classList.toggle('is-active', p.dataset.wardrobeCat === activeWardrobeCat);
@@ -3305,8 +3819,28 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           });
         });
       }
+      for (const playBtn of scope.querySelectorAll('[data-wardrobe-play-anim]')) {
+        playBtn.addEventListener('click', () => {
+          const def = getPetAnimationDef(playBtn.dataset.wardrobePlayAnim);
+          if (!def) return;
+          const stageEl = bodyEl.querySelector('#m3d-pet-stage');
+          playOneShotPetAnimation(stageEl, def, { burst: true });
+        });
+      }
+      for (const eqAnimBtn of scope.querySelectorAll('[data-wardrobe-equip-anim]')) {
+        eqAnimBtn.addEventListener('click', () => {
+          handleEquipAnimToggle(eqAnimBtn.dataset.wardrobeEquipAnim, 'pet', isEn());
+        });
+      }
+      wireSlotRemoveButtons(scope, 'pet');
       scope.querySelector('#m3d-wardrobe-go-shop-btn')?.addEventListener('click', () => {
         activeTab = 'shop';
+        renderActiveTab();
+      });
+      scope.querySelector('#m3d-wardrobe-go-anim-shop-btn')?.addEventListener('click', () => {
+        activeTab = 'shop';
+        activeShopCat = 'anim';
+        activeShopAnimState = activeWardrobeAnimState;
         renderActiveTab();
       });
     };
@@ -3320,6 +3854,18 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         },
         { inPlace: 'pet', animClass: 'is-petted' }
       );
+      renderActiveTab();
+    });
+    for (const tabBtn of bodyEl.querySelectorAll('[data-wardrobe-anim-state]')) {
+      tabBtn.addEventListener('click', () => {
+        const nextState = tabBtn.dataset.wardrobeAnimState || 'idle';
+        if (nextState === activeWardrobeAnimState) return;
+        activeWardrobeAnimState = nextState;
+        renderActiveTab();
+      });
+    }
+    bodyEl.querySelector('#m3d-wardrobe-clear-anims-btn')?.addEventListener('click', () => {
+      commit(clearEquippedPetAnimations(state, activeWardrobeAnimState), { inPlace: 'pet' });
       renderActiveTab();
     });
 
@@ -3589,7 +4135,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         const prevCat = activeShopCat;
         if (nextCat === prevCat) return;
         activeShopCat = nextCat;
-        if (nextCat === 'profile' || prevCat === 'profile') {
+        if (nextCat === 'profile' || prevCat === 'profile' || nextCat === 'anim' || prevCat === 'anim') {
           renderActiveTab();
           return;
         }
@@ -3621,6 +4167,34 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         updateShopInPlace('');
       });
     }
+
+    for (const card of bodyEl.querySelectorAll('[data-anim-card-id]')) {
+      const def = getPetAnimationDef(card.dataset.animCardId);
+      if (!def) continue;
+      card.querySelector('[data-try-anim-tap]')?.addEventListener('click', () => {
+        if ((state.ownedAnimations || []).includes(def.id)) {
+          playOneShotPetAnimation(bodyEl.querySelector('#m3d-shop-stage'), def, { burst: true });
+          return;
+        }
+        const active = toggleShopAnimPreview(def);
+        updateShopInPlace('');
+        if (active) {
+          playOneShotPetAnimation(bodyEl.querySelector('#m3d-shop-stage'), def, { burst: true });
+        }
+      });
+      const actionWrap = card.querySelector('.m3d-acc-card-action');
+      if (actionWrap) wireShopAnimActionWrap(actionWrap, card, def, en);
+    }
+    for (const tabBtn of bodyEl.querySelectorAll('[data-shop-anim-state]')) {
+      tabBtn.addEventListener('click', () => {
+        const nextState = tabBtn.dataset.shopAnimState || 'idle';
+        if (nextState === activeShopAnimState) return;
+        activeShopAnimState = nextState;
+        renderActiveTab();
+      });
+    }
+    const shopAnimSlotsWrap = bodyEl.querySelector('#m3d-shop-anim-slots-wrap');
+    if (shopAnimSlotsWrap) wireSlotRemoveButtons(shopAnimSlotsWrap, 'shop');
 
     // ── Profile shop wiring (inside main Tienda -> Perfiles) ───────────
     for (const el of bodyEl.querySelectorAll('[data-try-pf-banner], [data-try-pf-banner-btn]')) {
@@ -3801,11 +4375,19 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           delayMs: 280 + idx * 110,
         });
       });
+      const sampleAnims = (res.animations || []).slice(0, 3);
+      sampleAnims.forEach((an, idx) => {
+        flyItemToTab(btn, 'pet', {
+          html: renderAnimationPreviewSvg(an.id, 30),
+          color: an.color || '#fde047',
+          delayMs: 420 + idx * 110,
+        });
+      });
       renderActiveTab();
       toast(
         en
-          ? `Merry Christmas! +${(res.pets || []).length} pets, +${res.items.length} gifts, profile rewards & +${res.coinsAwarded} coins!`
-          : `¡Feliz Navidad! +${(res.pets || []).length} mascotas, +${res.items.length} regalos, premios de perfil y +${res.coinsAwarded} monedas.`
+          ? `Merry Christmas! +${(res.pets || []).length} pets, +${(res.animations || []).length} animations, +${res.items.length} gifts & +${res.coinsAwarded} coins!`
+          : `¡Feliz Navidad! +${(res.pets || []).length} mascotas, +${(res.animations || []).length} animaciones, +${res.items.length} regalos y +${res.coinsAwarded} monedas.`
       );
     });
 
@@ -3864,6 +4446,20 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           animClass: 'is-petted',
         });
       });
+    }
+
+    for (const card of bodyEl.querySelectorAll('[data-pass-anim-id]')) {
+      const def = getPetAnimationDef(card.dataset.passAnimId);
+      if (!def) continue;
+      card.querySelector('[data-pass-try-anim-tap]')?.addEventListener('click', () => {
+        const active = togglePassAnimPreview(def);
+        updatePassInPlace('');
+        if (active) {
+          playOneShotPetAnimation(bodyEl.querySelector('#m3d-pass-stage'), def, { burst: true });
+        }
+      });
+      const actionWrap = card.querySelector('.m3d-acc-card-action');
+      if (actionWrap) wirePassAnimActionWrap(actionWrap, def, en);
     }
   };
 

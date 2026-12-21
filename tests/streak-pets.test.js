@@ -15,6 +15,14 @@ import {
   CHRISTMAS_PASS_PETS,
   CHRISTMAS_PASS_ITEMS,
   CHRISTMAS_PASS_BONUS_COINS,
+  MAX_EQUIPPED_ANIMATIONS,
+  MAX_EQUIPPED_ANIMATIONS_PER_STATE,
+  ANIMATION_STATES,
+  PET_ANIMATIONS,
+  SHOP_PET_ANIMATIONS,
+  CHRISTMAS_PASS_ANIMATIONS,
+  getPetAnimationDef,
+  getPetAnimationsByRarity,
 } from '../editor/streak/catalog.js';
 import {
   STREAK_STORAGE_KEY,
@@ -37,6 +45,11 @@ import {
   hatchIncubatorEgg,
   buyAccessory,
   equipAccessory,
+  buyPetAnimation,
+  toggleEquipPetAnimation,
+  clearEquippedPetAnimations,
+  getEquippedAnimationIdsForState,
+  getEquippedAnimationsByTrigger,
   randomizeOwnedLook,
   setFloatingPetEnabled,
   setFloatingPetPosition,
@@ -44,7 +57,7 @@ import {
   claimChristmasPass,
   getLocalDayKey,
 } from '../editor/streak/streakState.js';
-import { renderPetSvg, renderEggSvg, renderChestSvg, renderAccessoryPreviewSvg } from '../editor/streak/petRenderer.js';
+import { renderPetSvg, renderEggSvg, renderChestSvg, renderAccessoryPreviewSvg, renderAnimationPreviewSvg } from '../editor/streak/petRenderer.js';
 import {
   VAULT_FOLDER_NAME,
   VAULT_FILE_NAME,
@@ -740,3 +753,139 @@ test('Christmas Pass includes 4 exclusive holiday pets rendered cleanly and excl
   assert.equal(second.ok, false);
   assert.equal(second.reason, 'already_claimed');
 });
+
+test('pet animation packs cover 4 states with up to 3 slots per state, migrate legacy saves, and grant pass exclusives', () => {
+  assert.equal(MAX_EQUIPPED_ANIMATIONS, 3);
+  assert.equal(MAX_EQUIPPED_ANIMATIONS_PER_STATE, 3);
+  assert.deepEqual(ANIMATION_STATES, ['idle', 'drag', 'pet', 'streak_lost']);
+  assert.equal(PET_ANIMATIONS.length, 26);
+  assert.equal(SHOP_PET_ANIMATIONS.length, 23);
+  assert.equal(CHRISTMAS_PASS_ANIMATIONS.length, 3);
+
+  const ids = new Set();
+  const cssClasses = new Set();
+  const validTriggers = new Set(ANIMATION_STATES);
+
+  for (const rarity of RARITY_ORDER) {
+    assert.ok(SHOP_PET_ANIMATIONS.some((a) => a.rarity === rarity), `Missing shop animation for rarity ${rarity}`);
+    assert.ok(getPetAnimationsByRarity(rarity).every((a) => !a.passOnly));
+  }
+
+  for (const st of ANIMATION_STATES) {
+    assert.ok(SHOP_PET_ANIMATIONS.filter((a) => a.trigger === st).length >= 5, `Expected at least 5 shop packs for ${st}`);
+  }
+
+  for (const anim of PET_ANIMATIONS) {
+    assert.ok(!ids.has(anim.id), `Duplicate animation id: ${anim.id}`);
+    assert.ok(!cssClasses.has(anim.cssClass), `Duplicate animation cssClass: ${anim.cssClass}`);
+    assert.ok(validTriggers.has(anim.trigger), `Invalid trigger for ${anim.id}: ${anim.trigger}`);
+    assert.equal(getPetAnimationDef(anim.id)?.id, anim.id);
+    ids.add(anim.id);
+    cssClasses.add(anim.cssClass);
+
+    const svg = renderAnimationPreviewSvg(anim.id, 56);
+    assert.ok(svg.includes('<svg'), `Preview SVG missing root tag for ${anim.id}`);
+    assert.ok(svg.includes('m3d-anim-preview-svg'), `Preview SVG missing class for ${anim.id}`);
+    assert.ok(!svg.includes('undefined'), `Preview SVG contains undefined for ${anim.id}`);
+    assert.ok(!svg.includes('NaN'), `Preview SVG contains NaN for ${anim.id}`);
+  }
+
+  for (const passAnim of CHRISTMAS_PASS_ANIMATIONS) {
+    assert.equal(passAnim.passOnly, true);
+    assert.equal(passAnim.event, 'christmas_2026');
+    assert.ok(!getPetAnimationsByRarity(passAnim.rarity).some((a) => a.id === passAnim.id));
+    assert.ok(getPetAnimationsByRarity(passAnim.rarity, { includePassOnly: true }).some((a) => a.id === passAnim.id));
+  }
+
+  // Shop purchase + auto-equip up to 3 PER state independently
+  const now = Date.UTC(2026, 11, 20, 12, 0, 0);
+  let state = { ...createDefaultStreakState(now), coins: 5000 };
+
+  assert.equal(buyPetAnimation(state, 'nonexistent').reason, 'invalid_animation');
+  assert.equal(buyPetAnimation(state, 'anim_xmas_jingle').reason, 'pass_only');
+  assert.equal(buyPetAnimation({ ...state, coins: 10 }, 'anim_boing').reason, 'insufficient_coins');
+
+  // Fill all 3 `pet` slots
+  state = buyPetAnimation(state, 'anim_boing').state;
+  state = buyPetAnimation(state, 'anim_wiggle').state;
+  state = buyPetAnimation(state, 'anim_spin').state;
+  assert.equal(buyPetAnimation(state, 'anim_boing').reason, 'already_owned');
+  assert.equal(getEquippedAnimationIdsForState(state, 'pet').length, 3);
+
+  // 4th `pet` pack stays unequipped because `pet` bucket is full
+  const buy4Pet = buyPetAnimation(state, 'anim_confetti');
+  assert.equal(buy4Pet.ok, true);
+  assert.equal(buy4Pet.autoEquipped, false);
+  state = buy4Pet.state;
+  assert.equal(toggleEquipPetAnimation(state, 'anim_confetti').reason, 'slots_full');
+
+  // Equip `idle`, `drag`, and `streak_lost` independently even though `pet` is already 3/3!
+  const buyIdle = buyPetAnimation(state, 'anim_breathe');
+  assert.equal(buyIdle.autoEquipped, true);
+  state = buyIdle.state;
+
+  state = buyPetAnimation(state, 'anim_elastic').state;
+  state = buyPetAnimation(state, 'anim_drag_swing').state;
+  state = buyPetAnimation(state, 'anim_drag_panic').state;
+  assert.equal(getEquippedAnimationIdsForState(state, 'drag').length, 3);
+  assert.equal(buyPetAnimation(state, 'anim_drag_jetpack').autoEquipped, false);
+
+  state = buyPetAnimation(state, 'anim_lost_dramatic').state;
+  state = buyPetAnimation(state, 'anim_lost_cry').state;
+  state = buyPetAnimation(state, 'anim_lost_ghost').state;
+  assert.equal(getEquippedAnimationIdsForState(state, 'streak_lost').length, 3);
+
+  assert.equal(getEquippedAnimationsByTrigger(state, 'pet').length, 3);
+  assert.equal(getEquippedAnimationsByTrigger(state, 'idle').length, 1);
+  assert.equal(getEquippedAnimationsByTrigger(state, 'drag').length, 3);
+  assert.equal(getEquippedAnimationsByTrigger(state, 'streak_lost').length, 3);
+  assert.equal(getEquippedAnimationsByTrigger(state).length, 10);
+
+  // Unequip one `pet` pack and equip the 4th
+  assert.equal(toggleEquipPetAnimation(state, 'anim_zoomies').reason, 'not_owned');
+  const unequipped = toggleEquipPetAnimation(state, 'anim_boing');
+  assert.equal(unequipped.ok, true);
+  assert.equal(unequipped.equipped, false);
+  const reequipped = toggleEquipPetAnimation(unequipped.state, 'anim_confetti');
+  assert.equal(reequipped.ok, true);
+  assert.equal(reequipped.equipped, true);
+  assert.ok(getEquippedAnimationIdsForState(reequipped.state, 'pet').includes('anim_confetti'));
+
+  // Clear only one state leaves other states untouched
+  const clearedDrag = clearEquippedPetAnimations(reequipped.state, 'drag');
+  assert.deepEqual(getEquippedAnimationIdsForState(clearedDrag, 'drag'), []);
+  assert.equal(getEquippedAnimationIdsForState(clearedDrag, 'pet').length, 3);
+  assert.equal(getEquippedAnimationIdsForState(clearedDrag, 'streak_lost').length, 3);
+
+  // Persistence & legacy migration + sanitization
+  const storage = createMemoryStorage();
+  const legacyState = {
+    ...createDefaultStreakState(now),
+    ownedAnimations: ['anim_boing', 'anim_wiggle', 'anim_spin', 'anim_confetti', 'anim_breathe', 'anim_lost_cry'],
+    equippedAnimations: ['anim_boing', 'anim_wiggle', 'anim_spin', 'anim_confetti', 'anim_breathe', 'anim_lost_cry', 'bogus'],
+  };
+  delete legacyState.equippedAnimationsByState;
+  saveStreakState(legacyState, { storage, now, skipBackup: true });
+  const reloaded = loadStreakState({ storage, now });
+  assert.deepEqual(reloaded.equippedAnimationsByState.pet, ['anim_boing', 'anim_wiggle', 'anim_spin']);
+  assert.deepEqual(reloaded.equippedAnimationsByState.idle, ['anim_breathe']);
+  assert.deepEqual(reloaded.equippedAnimationsByState.streak_lost, ['anim_lost_cry']);
+  assert.deepEqual(reloaded.equippedAnimationsByState.drag, []);
+
+  // Clear all states at once
+  const clearedAll = clearEquippedPetAnimations(reloaded);
+  assert.deepEqual(clearedAll.equippedAnimations, []);
+
+  // Christmas Pass grants all 3 exclusive animation packs
+  const dec24 = new Date(2026, 11, 24, 12, 0, 0).getTime();
+  const passLocked = claimChristmasPass(createDefaultStreakState(now), now);
+  assert.deepEqual(passLocked.animations, []);
+
+  const passClaimed = claimChristmasPass(createDefaultStreakState(now), dec24);
+  assert.equal(passClaimed.ok, true);
+  assert.equal(passClaimed.animations.length, 3);
+  for (const passAnim of CHRISTMAS_PASS_ANIMATIONS) {
+    assert.ok(passClaimed.state.ownedAnimations.includes(passAnim.id), `Claimed pass missing ${passAnim.id}`);
+  }
+});
+

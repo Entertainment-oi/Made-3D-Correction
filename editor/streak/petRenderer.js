@@ -3,6 +3,7 @@ import {
   getEggDef,
   getChestDef,
   getAccessoryDef,
+  getPetAnimationDef,
   getRarityMeta,
   getProfileAvatarDef,
 } from './catalog.js';
@@ -1430,6 +1431,250 @@ export function renderAccessoryPreviewSvg(accId, size = 44, options = {}) {
   return `
     <svg viewBox="-8 -8 136 136" width="${size}" height="${size}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;">
       ${inner || renderPetSvg(targetSpecies, { size, equipped: { [def.category]: def.id }, hideAura: true, static: true })}
+    </svg>
+  `;
+}
+
+export function renderAnimationPreviewSvg(animId, size = 56) {
+  const def = getPetAnimationDef(animId);
+  if (!def) return '';
+  const uid = nextId('anim');
+  const col = def.color || '#38bdf8';
+  const rar = getRarityMeta(def.rarity);
+  const rim = rar.color || col;
+  const key = def.iconKey || 'bounce';
+
+  let glyph = '';
+  switch (key) {
+    case 'bounce':
+      glyph = `
+        <path d="M16 46 Q32 52 48 46" fill="none" stroke="${col}" stroke-width="2.2" stroke-linecap="round" opacity="0.55"/>
+        <ellipse cx="32" cy="39" rx="13" ry="6.5" fill="${col}" opacity="0.26"/>
+        <circle cx="32" cy="24" r="10.5" fill="url(#${uid}_g)" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.4"/>
+        <path d="M22 19 L17 13 M42 19 L47 13" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M28 24.5 L30.5 22 L33.5 25 L36 22.5" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      `;
+      break;
+    case 'wiggle':
+      glyph = `
+        <path d="M14 25 C11 30 11 36 14 41" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" opacity="0.7"/>
+        <path d="M50 25 C53 30 53 36 50 41" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" opacity="0.7"/>
+        <path d="M32 45 C22 39 19 32 19 26.5 C19 22 22.8 19 26.8 19 C29.2 19 31.1 20.4 32 22.2 C32.9 20.4 34.8 19 37.2 19 C41.2 19 45 22 45 26.5 C45 32 42 39 32 45 Z" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.4" stroke-width="1.4"/>
+      `;
+      break;
+    case 'breathe':
+      glyph = `
+        <circle cx="32" cy="32" r="20" fill="none" stroke="${col}" stroke-width="1.8" stroke-dasharray="4 4" opacity="0.6"/>
+        <circle cx="32" cy="32" r="14" fill="${col}" opacity="0.24"/>
+        <circle cx="32" cy="32" r="8.5" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.45" stroke-width="1.2"/>
+        <circle cx="32" cy="32" r="3" fill="#ffffff" opacity="0.9"/>
+      `;
+      break;
+    case 'spin':
+      glyph = `
+        <path d="M18 22 A18 18 0 0 1 48 25" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round"/>
+        <polyline points="43,19 49,25 41,28" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M46 42 A18 18 0 0 1 16 39" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" opacity="0.72"/>
+        <polyline points="21,45 15,39 23,36" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.72"/>
+        <circle cx="32" cy="32" r="6.5" fill="url(#${uid}_g)"/>
+      `;
+      break;
+    case 'sway':
+      glyph = `
+        <path d="M32 48 L32 38" stroke="${col}" stroke-width="2.4" stroke-linecap="round" opacity="0.6"/>
+        <g transform="rotate(-14 32 36)">
+          <rect x="20" y="18" width="24" height="22" rx="9" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.38" stroke-width="1.4"/>
+          <circle cx="28" cy="28" r="2.2" fill="#0f172a"/>
+          <circle cx="36" cy="28" r="2.2" fill="#0f172a"/>
+        </g>
+        <path d="M48 16 L51 12 M51 22 L55 21" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>
+      `;
+      break;
+    case 'drift':
+      glyph = `
+        <path d="M14 32 C14 21 27 21 32 32 C37 43 50 43 50 32 C50 21 37 21 32 32 C27 43 14 43 14 32 Z" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" opacity="0.88"/>
+        <circle cx="21" cy="26" r="4.8" fill="url(#${uid}_g)"/>
+        <circle cx="44" cy="36" r="3.4" fill="#fff" opacity="0.85"/>
+      `;
+      break;
+    case 'stars':
+      glyph = `
+        <polygon points="32,12 36.2,23.2 48,24 38.8,31.6 41.8,43.2 32,36.8 22.2,43.2 25.2,31.6 16,24 27.8,23.2" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.48" stroke-width="1.2" stroke-linejoin="round"/>
+        <circle cx="15" cy="15" r="2.3" fill="${col}"/>
+        <circle cx="50" cy="18" r="1.9" fill="#fde047"/>
+        <circle cx="48" cy="46" r="2.6" fill="${col}"/>
+      `;
+      break;
+    case 'music':
+      glyph = `
+        <path d="M25 40 V19 L45 14 V35" fill="none" stroke="${col}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M25 25 L45 20" stroke="${col}" stroke-width="2.4" stroke-linecap="round" opacity="0.7"/>
+        <ellipse cx="20.5" cy="41.5" rx="6" ry="4.5" fill="url(#${uid}_g)"/>
+        <ellipse cx="40.5" cy="36.5" rx="6" ry="4.5" fill="url(#${uid}_g)"/>
+        <circle cx="50" cy="24" r="2" fill="#fff" opacity="0.85"/>
+      `;
+      break;
+    case 'elastic':
+      glyph = `
+        <path d="M12 32 L19 25 L25 39 L31 23 L37 41 L43 26 L49 35 L53 32" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="12" cy="32" r="4" fill="#fff" opacity="0.9"/>
+        <circle cx="53" cy="32" r="4" fill="url(#${uid}_g)"/>
+      `;
+      break;
+    case 'quantum':
+      glyph = `
+        <polygon points="32,12 49,22 49,42 32,52 15,42 15,22" fill="none" stroke="${col}" stroke-width="2.4" stroke-dasharray="5 3"/>
+        <polygon points="32,19 42,32 32,45 22,32" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.5" stroke-width="1.2"/>
+        <circle cx="32" cy="32" r="3.4" fill="#ffffff"/>
+      `;
+      break;
+    case 'levitate':
+      glyph = `
+        <ellipse cx="32" cy="47" rx="14" ry="4" fill="none" stroke="${col}" stroke-width="2.2" opacity="0.78"/>
+        <ellipse cx="32" cy="47" rx="8" ry="2.2" fill="${col}" opacity="0.45"/>
+        <circle cx="32" cy="26" r="11" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.42" stroke-width="1.4"/>
+        <path d="M16 20 Q32 8 48 20" fill="none" stroke="#e9d5ff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+      `;
+      break;
+    case 'zoomies':
+      glyph = `
+        <path d="M12 24 H24 M10 32 H21 M14 40 H26" stroke="${col}" stroke-width="2.4" stroke-linecap="round" opacity="0.78"/>
+        <polygon points="38,12 25,34 34,34 29,52 46,27 36,27" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.5" stroke-width="1.2" stroke-linejoin="round"/>
+      `;
+      break;
+    case 'supernova':
+      glyph = `
+        <circle cx="32" cy="32" r="20" fill="${col}" opacity="0.2"/>
+        <path d="M32 8 L35.8 25.2 L52 16 L39.5 29.8 L56 32 L39.5 34.2 L52 48 L35.8 38.8 L32 56 L28.2 38.8 L12 48 L24.5 34.2 L8 32 L24.5 29.8 L12 16 L28.2 25.2 Z" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.55" stroke-width="1"/>
+        <circle cx="32" cy="32" r="5" fill="#fffbeb"/>
+      `;
+      break;
+    case 'disco':
+      glyph = `
+        <circle cx="32" cy="32" r="17" fill="url(#${uid}_prism)" stroke="#fff" stroke-opacity="0.55" stroke-width="1.4"/>
+        <path d="M15 32 H49 M32 15 V49 M20 20 L44 44 M44 20 L20 44" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.2"/>
+        <polygon points="15,14 17,19 22,20 17,22 15,27 13,22 8,20 13,19" fill="#fde047"/>
+        <polygon points="50,38 51.5,42 55.5,43 51.5,44.5 50,48.5 48.5,44.5 44.5,43 48.5,42" fill="#38bdf8"/>
+      `;
+      break;
+    case 'comet':
+      glyph = `
+        <path d="M12 48 Q24 38 38 22" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" opacity="0.28"/>
+        <path d="M15 45 Q26 36 39 23" fill="none" stroke="#fde047" stroke-width="3.2" stroke-linecap="round" opacity="0.82"/>
+        <polygon points="43,12 46.5,20 55,21 48.5,26.8 50.5,35 43,30.5 35.5,35 37.5,26.8 31,21 39.5,20" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.5" stroke-width="1.1"/>
+      `;
+      break;
+    case 'jingle':
+      glyph = `
+        <path d="M32 14 C23 14 19 21 19 30 V39 L14 43 H50 L45 39 V30 C45 21 41 14 32 14 Z" fill="url(#${uid}_g)" stroke="#fde047" stroke-width="1.6" stroke-linejoin="round"/>
+        <circle cx="32" cy="46.5" r="4" fill="#fde047"/>
+        <path d="M26 16 Q32 10 38 16" fill="none" stroke="#4ade80" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M12 24 L9 20 M52 24 L55 20" stroke="#fde047" stroke-width="2.2" stroke-linecap="round"/>
+      `;
+      break;
+    case 'snowdance':
+      glyph = `
+        <g stroke="${col}" stroke-width="2.8" stroke-linecap="round">
+          <line x1="32" y1="11" x2="32" y2="53"/>
+          <line x1="13" y1="22" x2="51" y2="42"/>
+          <line x1="51" y1="22" x2="13" y2="42"/>
+        </g>
+        <g stroke="#e0f2fe" stroke-width="1.9" stroke-linecap="round">
+          <polyline points="27,16 32,21 37,16"/>
+          <polyline points="27,48 32,43 37,48"/>
+        </g>
+        <circle cx="32" cy="32" r="5.5" fill="url(#${uid}_g)" stroke="#fff" stroke-width="1.2"/>
+      `;
+      break;
+    case 'sleigh':
+      glyph = `
+        <path d="M12 42 Q26 42 36 33 L46 21" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+        <path d="M14 40 H41 Q49 40 50 32" fill="none" stroke="#fde047" stroke-width="3.2" stroke-linecap="round"/>
+        <rect x="20" y="25" width="22" height="12" rx="4" fill="url(#${uid}_g)" stroke="#fde047" stroke-width="1.4"/>
+        <polygon points="48,13 50,18 55,19 50,21 48,26 46,21 41,19 46,18" fill="#fef08a"/>
+      `;
+      break;
+    case 'swing':
+      glyph = `
+        <path d="M14 14 Q32 22 50 14" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="3 3" opacity="0.55"/>
+        <line x1="32" y1="12" x2="40" y2="38" stroke="${rim}" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="40" cy="41" r="8" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.45" stroke-width="1.2"/>
+        <path d="M22 44 Q18 39 18 32" fill="none" stroke="${col}" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/>
+      `;
+      break;
+    case 'panic':
+      glyph = `
+        <path d="M18 18 L12 12 M46 18 L52 12 M15 32 H9 M55 32 H49" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>
+        <rect x="28" y="16" width="8" height="22" rx="4" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.4" stroke-width="1.1"/>
+        <circle cx="32" cy="46" r="4.5" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.4" stroke-width="1.1"/>
+      `;
+      break;
+    case 'jetpack':
+      glyph = `
+        <path d="M16 48 Q22 38 30 34" fill="none" stroke="#fde047" stroke-width="6" stroke-linecap="round" opacity="0.6"/>
+        <path d="M13 51 Q19 43 26 39" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round"/>
+        <path d="M46 16 C38 18 29 25 26 34 L34 42 C43 39 50 30 52 22 Z" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.5" stroke-width="1.2"/>
+        <circle cx="40" cy="27" r="3.4" fill="#e0f2fe"/>
+      `;
+      break;
+    case 'faint':
+      glyph = `
+        <ellipse cx="32" cy="45" rx="19" ry="7" fill="${col}" opacity="0.22"/>
+        <path d="M18 38 C22 24 42 24 46 38 Z" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.35" stroke-width="1.2"/>
+        <path d="M23 19 L29 25 M29 19 L23 25 M37 19 L43 25 M43 19 L37 25" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round"/>
+      `;
+      break;
+    case 'sob':
+      glyph = `
+        <path d="M16 26 Q24 22 30 26 M34 26 Q40 22 48 26" fill="none" stroke="#e2e8f0" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M22 31 C22 31 16 41 16 45 A6 6 0 0 0 28 45 C28 41 22 31 22 31 Z" fill="url(#${uid}_g)"/>
+        <path d="M42 33 C42 33 36 42 36 46 A6 6 0 0 0 48 46 C48 42 42 33 42 33 Z" fill="url(#${uid}_g)" opacity="0.86"/>
+      `;
+      break;
+    case 'shatter':
+      glyph = `
+        <polygon points="32,10 50,24 42,50 18,48 14,22" fill="${col}" fill-opacity="0.2" stroke="${col}" stroke-width="2"/>
+        <polyline points="32,10 28,27 38,34 31,49" fill="none" stroke="#ecfeff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="20,16 24,20 18,22" fill="#e0f2fe"/>
+        <polygon points="46,34 52,32 48,40" fill="#a5f3fc"/>
+      `;
+      break;
+    case 'ghost':
+      glyph = `
+        <path d="M18 46 V30 A14 14 0 0 1 46 30 V46 L40 41 L32 47 L24 41 Z" fill="url(#${uid}_g)" stroke="#fff" stroke-opacity="0.5" stroke-width="1.3" stroke-linejoin="round"/>
+        <circle cx="27" cy="29" r="3" fill="#1e1b4b"/>
+        <circle cx="37" cy="29" r="3" fill="#1e1b4b"/>
+        <ellipse cx="32" cy="36" rx="3" ry="2.2" fill="#1e1b4b" opacity="0.72"/>
+      `;
+      break;
+    case 'eclipse':
+      glyph = `
+        <circle cx="32" cy="32" r="20" fill="${col}" opacity="0.28"/>
+        <circle cx="32" cy="32" r="15" fill="#0f172a" stroke="url(#${uid}_g)" stroke-width="4.2"/>
+        <polygon points="48,14 50,19 55,20 50,22 48,27 46,22 41,20 46,19" fill="#fde047"/>
+      `;
+      break;
+    default:
+      glyph = `<circle cx="32" cy="32" r="14" fill="url(#${uid}_g)"/>`;
+  }
+
+  return `
+    <svg class="m3d-anim-preview-svg is-trigger-${def.trigger}" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="${uid}_g" x1="15%" y1="10%" x2="85%" y2="90%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92"/>
+          <stop offset="35%" stop-color="${col}"/>
+          <stop offset="100%" stop-color="${rim}"/>
+        </linearGradient>
+        <linearGradient id="${uid}_prism" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#ec4899"/>
+          <stop offset="35%" stop-color="#fbbf24"/>
+          <stop offset="70%" stop-color="#38bdf8"/>
+          <stop offset="100%" stop-color="#a855f7"/>
+        </linearGradient>
+      </defs>
+      <rect x="4" y="4" width="56" height="56" rx="16" fill="${col}" fill-opacity="0.11" stroke="${rim}" stroke-opacity="0.34" stroke-width="1.4"/>
+      <g class="m3d-anim-preview-glyph">${glyph}</g>
     </svg>
   `;
 }

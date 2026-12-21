@@ -8,7 +8,9 @@ import {
   setFloatingPetEnabled,
   setFloatingPetPosition,
   getActivePet,
+  getEquippedAnimationsByTrigger,
 } from './streakState.js';
+import { PET_ANIMATIONS } from './catalog.js';
 import { renderPetSvg } from './petRenderer.js';
 import { checkStreakNotifications } from './notifications.js';
 import { initStreakVaultSync } from './encryptedVault.js';
@@ -125,6 +127,31 @@ export function initFloatingPet() {
   let lastSpriteSig = '';
   let dragging = false;
   let isSelfSaving = false;
+  let reactionCursor = 0;
+  let dragCursor = 0;
+  let activeDragClass = '';
+
+  const syncFloatingAnimClasses = () => {
+    const idleSet = new Set(
+      getEquippedAnimationsByTrigger(state, 'idle')
+        .map((a) => a.cssClass)
+        .filter(Boolean)
+    );
+    const dragList = getEquippedAnimationsByTrigger(state, 'drag')
+      .map((a) => a.cssClass)
+      .filter(Boolean);
+    const chosenDragClass = dragging && dragList.length
+      ? (dragList.includes(activeDragClass) ? activeDragClass : dragList[0])
+      : '';
+    for (const def of PET_ANIMATIONS) {
+      if (!def.cssClass) continue;
+      if (def.trigger === 'idle') {
+        spriteEl.classList.toggle(def.cssClass, !dragging && idleSet.has(def.cssClass));
+      } else if (def.trigger === 'drag') {
+        spriteEl.classList.toggle(def.cssClass, dragging && def.cssClass === chosenDragClass);
+      }
+    }
+  };
 
   const render = () => {
     const enabled = state.floatingEnabled !== false;
@@ -142,6 +169,7 @@ export function initFloatingPet() {
         equipped: state.equippedAccessories,
       });
     }
+    syncFloatingAnimClasses();
   };
 
   let moved = false;
@@ -194,7 +222,17 @@ export function initFloatingPet() {
     const dy = e.clientY - startY;
     if (!moved && Math.hypot(dx, dy) > 8) {
       moved = true;
+      const dragList = getEquippedAnimationsByTrigger(state, 'drag')
+        .map((a) => a.cssClass)
+        .filter(Boolean);
+      if (dragList.length) {
+        activeDragClass = dragList[dragCursor % dragList.length];
+        dragCursor += 1;
+      } else {
+        activeDragClass = '';
+      }
       root.classList.add('is-dragging');
+      syncFloatingAnimClasses();
     }
     if (moved) {
       e.preventDefault();
@@ -215,6 +253,7 @@ export function initFloatingPet() {
     moved = false;
     pointerId = null;
     root.classList.remove('is-dragging');
+    syncFloatingAnimClasses();
     try {
       root.releasePointerCapture?.(capturedId);
     } catch (_) {}
@@ -247,12 +286,36 @@ export function initFloatingPet() {
     const res = petCompanion(state, now);
     saveQuietly(res.state);
     render();
-    root.classList.remove('is-petted');
-    void root.offsetWidth;
-    root.classList.add('is-petted');
-    popEffect(popLayer, '♥', false);
+    const petAnims = getEquippedAnimationsByTrigger(state, 'pet');
+    const chosenAnim = petAnims.length ? petAnims[reactionCursor++ % petAnims.length] : null;
+    if (chosenAnim?.cssClass) {
+      for (const def of PET_ANIMATIONS) {
+        if (def.trigger === 'pet' && def.cssClass) spriteEl.classList.remove(def.cssClass);
+      }
+      void spriteEl.offsetWidth;
+      spriteEl.classList.add(chosenAnim.cssClass);
+      spriteEl.dataset.playingAnim = chosenAnim.cssClass;
+      setTimeout(() => {
+        if (spriteEl.dataset.playingAnim === chosenAnim.cssClass) {
+          spriteEl.classList.remove(chosenAnim.cssClass);
+          delete spriteEl.dataset.playingAnim;
+        }
+      }, 950);
+    } else {
+      root.classList.remove('is-petted');
+      void root.offsetWidth;
+      root.classList.add('is-petted');
+    }
+    if (chosenAnim?.popSymbols?.length) {
+      const syms = chosenAnim.popSymbols.slice(0, 3);
+      syms.forEach((sym, i) => {
+        setTimeout(() => popEffect(popLayer, sym, i > 0), i * 80);
+      });
+    } else {
+      popEffect(popLayer, '♥', false);
+    }
     if (res.coinsAwarded > 0) {
-      setTimeout(() => popEffect(popLayer, `+${res.coinsAwarded}`, true), 90);
+      setTimeout(() => popEffect(popLayer, `+${res.coinsAwarded}`, true), 120);
     }
     scheduleMoodRefresh(2900);
   };

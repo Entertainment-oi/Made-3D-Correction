@@ -15,7 +15,12 @@ import {
   seededRand,
   CHRISTMAS_PASS_ITEMS,
   CHRISTMAS_PASS_PETS,
+  CHRISTMAS_PASS_ANIMATIONS,
   CHRISTMAS_PASS_BONUS_COINS,
+  MAX_EQUIPPED_ANIMATIONS,
+  MAX_EQUIPPED_ANIMATIONS_PER_STATE,
+  ANIMATION_STATES,
+  getPetAnimationDef,
   isChristmasPassUnlocked,
 } from './catalog.js';
 
@@ -154,6 +159,14 @@ export function createDefaultStreakState(now = Date.now()) {
       color: null,
       effect: null,
     },
+    ownedAnimations: [],
+    equippedAnimations: [],
+    equippedAnimationsByState: {
+      idle: [],
+      drag: [],
+      pet: [],
+      streak_lost: [],
+    },
     eggInventory: [],
     chests: [],
     incubator: [],
@@ -172,6 +185,68 @@ function sanitizeAccessorySlot(val, ownedSet) {
   if (typeof val !== 'string' || !val) return null;
   if (!ownedSet.has(val)) return null;
   return getAccessoryDef(val) ? val : null;
+}
+
+function createEmptyEquippedAnimationsByState() {
+  return {
+    idle: [],
+    drag: [],
+    pet: [],
+    streak_lost: [],
+  };
+}
+
+function flattenEquippedAnimationsByState(byState) {
+  const out = [];
+  for (const st of ANIMATION_STATES) {
+    const list = Array.isArray(byState?.[st]) ? byState[st] : [];
+    for (const id of list) {
+      if (!out.includes(id)) out.push(id);
+    }
+  }
+  return out;
+}
+
+function sanitizeEquippedAnimationsByState(rawByState, legacyFlat, ownedAnimSet) {
+  const res = createEmptyEquippedAnimationsByState();
+  const hasStructured = rawByState && typeof rawByState === 'object' && !Array.isArray(rawByState);
+  if (hasStructured) {
+    for (const st of ANIMATION_STATES) {
+      const list = Array.isArray(rawByState[st]) ? rawByState[st] : [];
+      const clean = [];
+      for (const id of list) {
+        if (typeof id !== 'string' || !ownedAnimSet.has(id) || clean.includes(id)) continue;
+        const def = getPetAnimationDef(id);
+        if (!def || def.trigger !== st) continue;
+        clean.push(id);
+        if (clean.length >= MAX_EQUIPPED_ANIMATIONS_PER_STATE) break;
+      }
+      res[st] = clean;
+    }
+    return res;
+  }
+  if (Array.isArray(legacyFlat)) {
+    for (const id of legacyFlat) {
+      if (typeof id !== 'string' || !ownedAnimSet.has(id)) continue;
+      const def = getPetAnimationDef(id);
+      if (!def || !ANIMATION_STATES.includes(def.trigger)) continue;
+      const bucket = res[def.trigger];
+      if (!bucket.includes(id) && bucket.length < MAX_EQUIPPED_ANIMATIONS_PER_STATE) {
+        bucket.push(id);
+      }
+    }
+  }
+  return res;
+}
+
+export function getEquippedAnimationIdsForState(state, trigger) {
+  if (!ANIMATION_STATES.includes(trigger)) return [];
+  const byState = state?.equippedAnimationsByState;
+  if (byState && typeof byState === 'object' && Array.isArray(byState[trigger])) {
+    return byState[trigger].filter((id) => getPetAnimationDef(id)?.trigger === trigger).slice(0, MAX_EQUIPPED_ANIMATIONS_PER_STATE);
+  }
+  const flat = Array.isArray(state?.equippedAnimations) ? state.equippedAnimations : [];
+  return flat.filter((id) => getPetAnimationDef(id)?.trigger === trigger).slice(0, MAX_EQUIPPED_ANIMATIONS_PER_STATE);
 }
 
 export function normalizeStreakState(raw, now = Date.now()) {
@@ -208,6 +283,17 @@ export function normalizeStreakState(raw, now = Date.now()) {
     color: sanitizeAccessorySlot(equippedRaw.color, ownedSet),
     effect: sanitizeAccessorySlot(equippedRaw.effect, ownedSet),
   };
+
+  const ownedAnimations = Array.isArray(raw.ownedAnimations)
+    ? Array.from(new Set(raw.ownedAnimations.filter((id) => Boolean(getPetAnimationDef(id)))))
+    : [];
+  const ownedAnimSet = new Set(ownedAnimations);
+  const equippedAnimationsByState = sanitizeEquippedAnimationsByState(
+    raw.equippedAnimationsByState,
+    raw.equippedAnimations,
+    ownedAnimSet
+  );
+  const equippedAnimations = flattenEquippedAnimationsByState(equippedAnimationsByState);
 
   const eggInventory = Array.isArray(raw.eggInventory)
     ? raw.eggInventory
@@ -302,6 +388,9 @@ export function normalizeStreakState(raw, now = Date.now()) {
     activePetUid,
     ownedAccessories,
     equippedAccessories,
+    ownedAnimations,
+    equippedAnimations,
+    equippedAnimationsByState,
     eggInventory,
     chests,
     incubator,
@@ -1125,6 +1214,127 @@ export function equipAccessory(state, category, accId) {
   };
 }
 
+export function buyPetAnimation(state, animId) {
+  const def = getPetAnimationDef(animId);
+  if (!def) return { ok: false, reason: 'invalid_animation', state };
+  if (def.passOnly) return { ok: false, reason: 'pass_only', state };
+  const owned = Array.isArray(state.ownedAnimations) ? state.ownedAnimations : [];
+  if (owned.includes(def.id)) {
+    return { ok: false, reason: 'already_owned', state };
+  }
+  if (state.coins < def.price) {
+    return { ok: false, reason: 'insufficient_coins', state };
+  }
+  const trigger = def.trigger;
+  const byState = {
+    idle: getEquippedAnimationIdsForState(state, 'idle'),
+    drag: getEquippedAnimationIdsForState(state, 'drag'),
+    pet: getEquippedAnimationIdsForState(state, 'pet'),
+    streak_lost: getEquippedAnimationIdsForState(state, 'streak_lost'),
+  };
+  const currentBucket = byState[trigger] || [];
+  const canAutoEquip = currentBucket.length < MAX_EQUIPPED_ANIMATIONS_PER_STATE && !currentBucket.includes(def.id);
+  if (canAutoEquip) {
+    byState[trigger] = [...currentBucket, def.id];
+  }
+  return {
+    ok: true,
+    animation: def,
+    autoEquipped: canAutoEquip,
+    state: {
+      ...state,
+      coins: state.coins - def.price,
+      ownedAnimations: [...owned, def.id],
+      equippedAnimationsByState: byState,
+      equippedAnimations: flattenEquippedAnimationsByState(byState),
+    },
+  };
+}
+
+export function toggleEquipPetAnimation(state, animId) {
+  const def = getPetAnimationDef(animId);
+  const owned = Array.isArray(state.ownedAnimations) ? state.ownedAnimations : [];
+  if (!def || !owned.includes(def.id)) {
+    return { ok: false, reason: 'not_owned', state };
+  }
+  const trigger = def.trigger;
+  const byState = {
+    idle: getEquippedAnimationIdsForState(state, 'idle'),
+    drag: getEquippedAnimationIdsForState(state, 'drag'),
+    pet: getEquippedAnimationIdsForState(state, 'pet'),
+    streak_lost: getEquippedAnimationIdsForState(state, 'streak_lost'),
+  };
+  const bucket = byState[trigger] || [];
+  if (bucket.includes(def.id)) {
+    byState[trigger] = bucket.filter((id) => id !== def.id);
+    return {
+      ok: true,
+      equipped: false,
+      trigger,
+      animation: def,
+      state: {
+        ...state,
+        equippedAnimationsByState: byState,
+        equippedAnimations: flattenEquippedAnimationsByState(byState),
+      },
+    };
+  }
+  if (bucket.length >= MAX_EQUIPPED_ANIMATIONS_PER_STATE) {
+    return { ok: false, reason: 'slots_full', trigger, state };
+  }
+  byState[trigger] = [...bucket, def.id];
+  return {
+    ok: true,
+    equipped: true,
+    trigger,
+    animation: def,
+    state: {
+      ...state,
+      equippedAnimationsByState: byState,
+      equippedAnimations: flattenEquippedAnimationsByState(byState),
+    },
+  };
+}
+
+export function clearEquippedPetAnimations(state, trigger = null) {
+  if (trigger && ANIMATION_STATES.includes(trigger)) {
+    const byState = {
+      idle: getEquippedAnimationIdsForState(state, 'idle'),
+      drag: getEquippedAnimationIdsForState(state, 'drag'),
+      pet: getEquippedAnimationIdsForState(state, 'pet'),
+      streak_lost: getEquippedAnimationIdsForState(state, 'streak_lost'),
+    };
+    byState[trigger] = [];
+    return {
+      ...state,
+      equippedAnimationsByState: byState,
+      equippedAnimations: flattenEquippedAnimationsByState(byState),
+    };
+  }
+  const empty = createEmptyEquippedAnimationsByState();
+  return {
+    ...state,
+    equippedAnimationsByState: empty,
+    equippedAnimations: [],
+  };
+}
+
+export function getEquippedAnimationsByTrigger(state, trigger = null) {
+  if (trigger) {
+    return getEquippedAnimationIdsForState(state, trigger)
+      .map((id) => getPetAnimationDef(id))
+      .filter(Boolean);
+  }
+  const out = [];
+  for (const st of ANIMATION_STATES) {
+    for (const id of getEquippedAnimationIdsForState(state, st)) {
+      const def = getPetAnimationDef(id);
+      if (def) out.push(def);
+    }
+  }
+  return out;
+}
+
 /**
  * Generates a unique random look using ONLY accessories the player already owns.
  * Tries a few rolls to avoid returning the exact same equipped combination.
@@ -1248,10 +1458,10 @@ export function redeemGiftCode(state, rawCode, now = Date.now()) {
 
 export function claimChristmasPass(state, now = Date.now()) {
   if (!isChristmasPassUnlocked(now)) {
-    return { ok: false, reason: 'locked', state, items: [], pets: [], coinsAwarded: 0 };
+    return { ok: false, reason: 'locked', state, items: [], pets: [], animations: [], coinsAwarded: 0 };
   }
   if (state.christmasPassClaimed) {
-    return { ok: false, reason: 'already_claimed', state, items: [], pets: [], coinsAwarded: 0 };
+    return { ok: false, reason: 'already_claimed', state, items: [], pets: [], animations: [], coinsAwarded: 0 };
   }
   const ownedSet = new Set(Array.isArray(state.ownedAccessories) ? state.ownedAccessories : []);
   const grantedItems = [];
@@ -1259,6 +1469,14 @@ export function claimChristmasPass(state, now = Date.now()) {
     if (!ownedSet.has(item.id)) {
       ownedSet.add(item.id);
       grantedItems.push(item);
+    }
+  }
+  const ownedAnimSet = new Set(Array.isArray(state.ownedAnimations) ? state.ownedAnimations : []);
+  const grantedAnimations = [];
+  for (const anim of CHRISTMAS_PASS_ANIMATIONS) {
+    if (!ownedAnimSet.has(anim.id)) {
+      ownedAnimSet.add(anim.id);
+      grantedAnimations.push(anim);
     }
   }
   const existingPets = Array.isArray(state.pets) ? state.pets : [];
@@ -1286,11 +1504,13 @@ export function claimChristmasPass(state, now = Date.now()) {
     coinsAwarded,
     items: grantedItems,
     pets: grantedPets,
+    animations: grantedAnimations,
     state: {
       ...state,
       coins: state.coins + coinsAwarded,
       pets: nextPets,
       ownedAccessories: Array.from(ownedSet),
+      ownedAnimations: Array.from(ownedAnimSet),
       christmasPassClaimed: true,
       happiness: Math.min(100, (Number(state.happiness) || 80) + 15),
       petExcitedUntil: now + 5000,
