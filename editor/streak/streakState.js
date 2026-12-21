@@ -21,6 +21,7 @@ import {
   MAX_EQUIPPED_ANIMATIONS_PER_STATE,
   ANIMATION_STATES,
   getPetAnimationDef,
+  getPetAnimationsByRarity,
   isChristmasPassUnlocked,
 } from './catalog.js';
 
@@ -1043,33 +1044,90 @@ export function openChest(state, chestUid, { now = Date.now(), rngFn = Math.rand
   const ownedSpeciesIds = new Set(nextPets.map((p) => p.speciesId));
   const nextOwnedAccs = [...state.ownedAccessories];
   const ownedAccSet = new Set(nextOwnedAccs);
+  const nextOwnedAnims = Array.isArray(state.ownedAnimations) ? [...state.ownedAnimations] : [];
+  const ownedAnimSet = new Set(nextOwnedAnims);
   const pickedSpeciesIds = new Set();
   const pickedAccIds = new Set();
+  const pickedAnimIds = new Set();
+  const usedRewardTypes = new Set();
+  let coinBundlesGranted = 0;
   let coins = state.coins;
   let totalBonusCoins = 0;
 
   const rewards = [];
   const count = Math.max(1, Number(chestDef.giftCount) || 3);
 
+  const pickIndex = (len) => Math.floor(rngFn() * len) % len;
+  const rollBonusCoinAmount = (rarityId) => {
+    const meta = getRarityMeta(rarityId);
+    const base = Math.max(40, Math.round(((meta.duplicateCoins || 60) * 1.4) / 5) * 5);
+    return base;
+  };
+
   for (let i = 0; i < count; i++) {
     const rolledRarity = rollChestRarity(chestDef.id, rngFn);
     const petPool = getSpeciesByRarity(rolledRarity);
     const accPool = getAccessoriesByRarity(rolledRarity);
+    const animPool = getPetAnimationsByRarity(rolledRarity);
 
     const newPets = petPool.filter((sp) => !ownedSpeciesIds.has(sp.id) && !pickedSpeciesIds.has(sp.id));
     const newAccs = accPool.filter((a) => !ownedAccSet.has(a.id) && !pickedAccIds.has(a.id));
+    const newAnims = animPool.filter((an) => !ownedAnimSet.has(an.id) && !pickedAnimIds.has(an.id));
 
-    const preferPet = rngFn() < 0.5;
+    const availableCollectibleTypes = [];
+    if (newPets.length > 0) availableCollectibleTypes.push('pet');
+    if (newAccs.length > 0) availableCollectibleTypes.push('accessory');
+    if (newAnims.length > 0) availableCollectibleTypes.push('animation');
+
+    // Weighted roll: pet 32%, accessory 32%, animation 26%, bonus coins 10% (max 1 direct coin bundle per chest)
+    const allowCoinBundle = coinBundlesGranted < 1;
+    const roll = rngFn();
+    let preferredType = 'pet';
+    if (roll < 0.32) preferredType = 'pet';
+    else if (roll < 0.64) preferredType = 'accessory';
+    else if (roll < 0.90) preferredType = 'animation';
+    else preferredType = allowCoinBundle ? 'coins' : 'animation';
+
+    // Favor variety inside a single chest so multi-gift pulls mix categories when possible
+    if (
+      preferredType !== 'coins' &&
+      usedRewardTypes.has(preferredType) &&
+      availableCollectibleTypes.some((t) => !usedRewardTypes.has(t))
+    ) {
+      const freshTypes = availableCollectibleTypes.filter((t) => !usedRewardTypes.has(t));
+      preferredType = freshTypes[pickIndex(freshTypes.length)];
+    }
+
+    if (preferredType === 'coins' && allowCoinBundle) {
+      const bonusCoins = rollBonusCoinAmount(rolledRarity);
+      coins += bonusCoins;
+      totalBonusCoins += bonusCoins;
+      coinBundlesGranted += 1;
+      usedRewardTypes.add('coins');
+      rewards.push({
+        rewardType: 'coins',
+        rarity: RARITY_ORDER.includes(rolledRarity) ? rolledRarity : 'common',
+        rolledRarity,
+        isDuplicate: false,
+        bonusCoins,
+      });
+      continue;
+    }
+
     let chosenType = null;
-    if (preferPet && newPets.length > 0) chosenType = 'pet';
-    else if (!preferPet && newAccs.length > 0) chosenType = 'accessory';
-    else if (newPets.length > 0) chosenType = 'pet';
-    else if (newAccs.length > 0) chosenType = 'accessory';
+    if (availableCollectibleTypes.includes(preferredType)) {
+      chosenType = preferredType;
+    } else if (availableCollectibleTypes.length > 0) {
+      const freshTypes = availableCollectibleTypes.filter((t) => !usedRewardTypes.has(t));
+      const pool = freshTypes.length > 0 ? freshTypes : availableCollectibleTypes;
+      chosenType = pool[pickIndex(pool.length)];
+    }
 
     if (chosenType === 'pet') {
-      const sp = newPets[Math.floor(rngFn() * newPets.length) % newPets.length];
+      const sp = newPets[pickIndex(newPets.length)];
       pickedSpeciesIds.add(sp.id);
       ownedSpeciesIds.add(sp.id);
+      usedRewardTypes.add('pet');
       const petObj = {
         uid: `pet_${now}_${i}_${sp.id}_${Math.floor(rngFn() * 10000)}`,
         speciesId: sp.id,
@@ -1091,10 +1149,11 @@ export function openChest(state, chestUid, { now = Date.now(), rngFn = Math.rand
     }
 
     if (chosenType === 'accessory') {
-      const acc = newAccs[Math.floor(rngFn() * newAccs.length) % newAccs.length];
+      const acc = newAccs[pickIndex(newAccs.length)];
       pickedAccIds.add(acc.id);
       ownedAccSet.add(acc.id);
       nextOwnedAccs.push(acc.id);
+      usedRewardTypes.add('accessory');
       rewards.push({
         rewardType: 'accessory',
         rarity: acc.rarity,
@@ -1106,7 +1165,24 @@ export function openChest(state, chestUid, { now = Date.now(), rngFn = Math.rand
       continue;
     }
 
-    // All pets & accessories of rolled rarity are already owned -> duplicate coin reward!
+    if (chosenType === 'animation') {
+      const anim = newAnims[pickIndex(newAnims.length)];
+      pickedAnimIds.add(anim.id);
+      ownedAnimSet.add(anim.id);
+      nextOwnedAnims.push(anim.id);
+      usedRewardTypes.add('animation');
+      rewards.push({
+        rewardType: 'animation',
+        rarity: anim.rarity,
+        rolledRarity,
+        animation: anim,
+        isDuplicate: false,
+        bonusCoins: 0,
+      });
+      continue;
+    }
+
+    // All pets, accessories & animations of rolled rarity are already owned -> duplicate coin reward!
     const fallbackRarity = RARITY_ORDER.includes(rolledRarity) ? rolledRarity : 'common';
     const meta = getRarityMeta(fallbackRarity);
     const bonusCoins = meta.duplicateCoins || 60;
@@ -1115,8 +1191,21 @@ export function openChest(state, chestUid, { now = Date.now(), rngFn = Math.rand
 
     const dupCandidatesPet = petPool.filter((sp) => !pickedSpeciesIds.has(sp.id));
     const dupCandidatesAcc = accPool.filter((a) => !pickedAccIds.has(a.id));
-    if (preferPet && dupCandidatesPet.length > 0) {
-      const sp = dupCandidatesPet[Math.floor(rngFn() * dupCandidatesPet.length) % dupCandidatesPet.length];
+    const dupCandidatesAnim = animPool.filter((an) => !pickedAnimIds.has(an.id));
+
+    if (preferredType === 'animation' && dupCandidatesAnim.length > 0) {
+      const anim = dupCandidatesAnim[pickIndex(dupCandidatesAnim.length)];
+      pickedAnimIds.add(anim.id);
+      rewards.push({
+        rewardType: 'animation',
+        rarity: anim.rarity,
+        rolledRarity,
+        animation: anim,
+        isDuplicate: true,
+        bonusCoins,
+      });
+    } else if (preferredType === 'pet' && dupCandidatesPet.length > 0) {
+      const sp = dupCandidatesPet[pickIndex(dupCandidatesPet.length)];
       pickedSpeciesIds.add(sp.id);
       rewards.push({
         rewardType: 'pet',
@@ -1127,13 +1216,35 @@ export function openChest(state, chestUid, { now = Date.now(), rngFn = Math.rand
         bonusCoins,
       });
     } else if (dupCandidatesAcc.length > 0) {
-      const acc = dupCandidatesAcc[Math.floor(rngFn() * dupCandidatesAcc.length) % dupCandidatesAcc.length];
+      const acc = dupCandidatesAcc[pickIndex(dupCandidatesAcc.length)];
       pickedAccIds.add(acc.id);
       rewards.push({
         rewardType: 'accessory',
         rarity: acc.rarity,
         rolledRarity,
         accessory: acc,
+        isDuplicate: true,
+        bonusCoins,
+      });
+    } else if (dupCandidatesAnim.length > 0) {
+      const anim = dupCandidatesAnim[pickIndex(dupCandidatesAnim.length)];
+      pickedAnimIds.add(anim.id);
+      rewards.push({
+        rewardType: 'animation',
+        rarity: anim.rarity,
+        rolledRarity,
+        animation: anim,
+        isDuplicate: true,
+        bonusCoins,
+      });
+    } else if (dupCandidatesPet.length > 0) {
+      const sp = dupCandidatesPet[pickIndex(dupCandidatesPet.length)];
+      pickedSpeciesIds.add(sp.id);
+      rewards.push({
+        rewardType: 'pet',
+        rarity: sp.rarity,
+        rolledRarity,
+        species: sp,
         isDuplicate: true,
         bonusCoins,
       });
@@ -1158,9 +1269,32 @@ export function openChest(state, chestUid, { now = Date.now(), rngFn = Math.rand
       coins,
       pets: nextPets,
       ownedAccessories: nextOwnedAccs,
+      ownedAnimations: nextOwnedAnims,
       chests: remainingChests,
       happiness: Math.min(100, state.happiness + 18),
       petExcitedUntil: now + 5000,
+    },
+  };
+}
+
+export function openBonusChest(state, chestId = 'chest_legendary', { now = Date.now(), rngFn = Math.random } = {}) {
+  const chestDef = getChestDef(chestId) || CHEST_SHOP[CHEST_SHOP.length - 1] || CHEST_SHOP[0];
+  const tempUid = `bonus_chest_${now}_${chestDef.id}_${Math.floor(rngFn() * 100000)}`;
+  const existingChests = Array.isArray(state.chests) ? state.chests : [];
+  const res = openChest(
+    {
+      ...state,
+      chests: [...existingChests, { uid: tempUid, chestId: chestDef.id, obtainedAt: now }],
+    },
+    tempUid,
+    { now, rngFn }
+  );
+  if (!res.ok) return res;
+  return {
+    ...res,
+    state: {
+      ...res.state,
+      chests: existingChests,
     },
   };
 }
@@ -1440,12 +1574,26 @@ export function redeemGiftCode(state, rawCode, now = Date.now()) {
     return { ok: false, reason: 'already_redeemed', state, reward: null };
   }
   const coinsAwarded = Math.max(0, Math.floor(Number(def.coins) || 0));
+  const kind = def.kind === 'chest_pick' ? 'chest_pick' : 'coins';
+  const chestPickMeta =
+    kind === 'chest_pick'
+      ? {
+          chestId: def.chestId || 'chest_legendary',
+          chestCount: Math.max(1, Math.min(5, Math.floor(Number(def.chestCount) || 3))),
+        }
+      : null;
   const nextRedeemed = already.includes(def.code) ? already : [...already, def.code];
   return {
     ok: true,
     reason: null,
+    kind,
     repeatable: Boolean(def.repeatable),
-    reward: { ...def, coins: coinsAwarded },
+    reward: {
+      ...def,
+      kind,
+      coins: coinsAwarded,
+      ...(chestPickMeta || {}),
+    },
     state: {
       ...state,
       coins: state.coins + coinsAwarded,

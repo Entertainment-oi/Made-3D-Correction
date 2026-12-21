@@ -1659,7 +1659,7 @@ export function renderAnimationPreviewSvg(animId, size = 56) {
   }
 
   return `
-    <svg class="m3d-anim-preview-svg is-trigger-${def.trigger}" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <svg class="m3d-anim-preview-svg is-trigger-${def.trigger} is-rarity-${def.rarity}" data-anim-key="${def.iconKey}" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="${uid}_g" x1="15%" y1="10%" x2="85%" y2="90%">
           <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92"/>

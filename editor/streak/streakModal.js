@@ -153,6 +153,98 @@ function spawnHeartPop(container, label = '♥', isCoin = false) {
   setTimeout(() => el.remove(), 860);
 }
 
+function getAnimDurationMs(animDef) {
+  if (!animDef) return 950;
+  switch (animDef.iconKey) {
+    case 'supernova':
+    case 'sleigh':
+      return 1250;
+    case 'confetti':
+    case 'quantum':
+    case 'zoomies':
+    case 'jingle':
+    case 'spin':
+      return 1080;
+    case 'faint':
+    case 'sob':
+    case 'shatter':
+    case 'ghost':
+    case 'eclipse':
+      return 1850;
+    default:
+      return 960;
+  }
+}
+
+function spawnAnimationFxBurst(layer, animDef, { compact = false } = {}) {
+  if (!layer || !animDef || isReducedMotion()) return;
+  const color = animDef.color || '#38bdf8';
+  const key = animDef.iconKey || '';
+  const isLost = animDef.trigger === 'streak_lost';
+  const isLegendary = animDef.rarity === 'legendary';
+  const isStrange = animDef.rarity === 'strange';
+
+  // Expanding shockwave / energy ring
+  const ring = document.createElement('span');
+  ring.className = `m3d-anim-fx-ring ${isLost ? 'is-lost' : ''} ${isLegendary ? 'is-double' : ''}`;
+  ring.style.setProperty('--fx-color', color);
+  layer.appendChild(ring);
+  setTimeout(() => ring.remove(), isLost ? 1200 : 880);
+
+  if (isLegendary || key === 'quantum' || key === 'jingle' || key === 'shatter' || key === 'eclipse') {
+    const ring2 = document.createElement('span');
+    ring2.className = 'm3d-anim-fx-ring is-delayed';
+    ring2.style.setProperty('--fx-color', key === 'supernova' || key === 'sleigh' ? '#fef08a' : key === 'shatter' ? '#e0f2fe' : color);
+    layer.appendChild(ring2);
+    setTimeout(() => ring2.remove(), 1100);
+  }
+
+  // Radial particles / streaks / tears / snow depending on pack identity
+  const count = compact ? (isLegendary ? 8 : 6) : (isLegendary ? 14 : isStrange ? 11 : 8);
+  const spread = compact ? 52 : 84;
+  const palette =
+    key === 'disco'
+      ? ['#ec4899', '#fbbf24', '#38bdf8', '#a855f7', '#34d399']
+      : key === 'supernova' || key === 'sleigh'
+        ? ['#fef08a', '#fbbf24', '#f59e0b', '#ffffff']
+        : key === 'confetti'
+          ? ['#fbbf24', '#f472b6', '#38bdf8', '#34d399', '#c084fc']
+          : key === 'jingle'
+            ? ['#ef4444', '#fde047', '#4ade80', '#ffffff']
+            : key === 'snowdance' || key === 'shatter'
+              ? ['#e0f2fe', '#7dd3fc', '#67e8f9', '#ffffff']
+              : key === 'ghost'
+                ? ['#ddd6fe', '#c4b5fd', '#a78bfa', '#ffffff']
+                : key === 'sob'
+                  ? ['#93c5fd', '#60a5fa', '#38bdf8']
+                  : [color, '#ffffff', color];
+
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('span');
+    const pColor = palette[i % palette.length];
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+    const dist = spread * (0.68 + Math.random() * 0.45);
+    const dx = Math.cos(angle) * dist;
+    const dy = key === 'sob'
+      ? Math.abs(Math.sin(angle)) * (spread * 0.72) + 22
+      : key === 'ghost'
+        ? -Math.abs(Math.sin(angle)) * (spread * 0.9) - 14
+        : Math.sin(angle) * dist - (key === 'boing' || key === 'sleigh' ? 14 : 4);
+    const isStreak = key === 'zoomies' || key === 'comet' || key === 'jetpack' || key === 'quantum';
+    const isSnow = key === 'snowdance' || key === 'sleigh' || key === 'jingle' || key === 'shatter';
+    const isTear = key === 'sob';
+    p.className = `m3d-anim-fx-spark ${isStreak ? 'is-streak' : ''} ${isTear ? 'is-tear' : ''} ${isSnow ? 'is-diamond' : ''}`;
+    p.style.setProperty('--fx-x', `${dx.toFixed(1)}px`);
+    p.style.setProperty('--fx-y', `${dy.toFixed(1)}px`);
+    p.style.setProperty('--fx-color', pColor);
+    p.style.setProperty('--fx-rot', `${(angle * 180) / Math.PI}deg`);
+    p.style.setProperty('--fx-delay', `${(i * 18)}ms`);
+    p.style.setProperty('--fx-size', `${(compact ? 5 : 6.5) + Math.random() * (compact ? 3 : 5)}px`);
+    layer.appendChild(p);
+    setTimeout(() => p.remove(), isLost ? 1350 : 980);
+  }
+}
+
 function replayClass(el, className) {
   if (!el || !className) return;
   el.classList.remove('is-petted', 'is-swap-right', 'is-swap-left', 'is-shuffling');
@@ -478,6 +570,7 @@ export function showStreakLostAnimation({ state, lostDays = 14, onDone } = {}) {
     <canvas class="m3d-lost-canvas" aria-hidden="true"></canvas>
     <button type="button" class="m3d-anim-skip-btn" id="m3d-lost-skip-btn">${en ? 'Skip' : 'Saltar'}</button>
     <div class="m3d-lost-pet-wrap${escapeHtml(lostAnimClass)}">
+      <div class="m3d-pet-burst-layer" aria-hidden="true"></div>
       <svg class="m3d-lost-smoke" viewBox="0 0 80 60" width="80" height="60" aria-hidden="true">
         <path class="m3d-smoke-wisp is-1" d="M28 54 Q18 36 32 22 Q44 10 30 2" fill="none" stroke="rgba(203,213,225,0.52)" stroke-width="4" stroke-linecap="round" />
         <path class="m3d-smoke-wisp is-2" d="M52 54 Q62 38 48 24 Q38 14 52 4" fill="none" stroke="rgba(148,163,184,0.44)" stroke-width="3.5" stroke-linecap="round" />
@@ -510,6 +603,10 @@ export function showStreakLostAnimation({ state, lostDays = 14, onDone } = {}) {
   `;
 
   document.body.appendChild(overlay);
+  if (chosenLostAnim) {
+    const lostBurstLayer = overlay.querySelector('.m3d-lost-pet-wrap .m3d-pet-burst-layer');
+    setTimeout(() => spawnAnimationFxBurst(lostBurstLayer, chosenLostAnim, { compact: false }), 140);
+  }
 
   const canvas = overlay.querySelector('.m3d-lost-canvas');
   let rafId = 0;
@@ -690,12 +787,102 @@ function showHatchReveal({
   });
 }
 
+function renderChestRewardCardsHtml(rewards, { activeSpeciesId, activeEquipped, en } = {}) {
+  return rewards
+    .map((item, idx) => {
+      const itemRar = getRarityMeta(item.rarity);
+      let thumbHtml = '';
+      let nameText = '';
+      let metaHtml = '';
+      let badgeText = '';
+      let equipBtn = '';
+      const kindClass = `is-kind-${item.rewardType || 'coins'}`;
+
+      if (item.rewardType === 'pet' && item.species) {
+        thumbHtml = renderPetSvg(item.species.id, {
+          size: 68,
+          mood: 'excited',
+          hideAura: item.rarity === 'common',
+          static: true,
+        });
+        nameText = en ? item.species.nameEn : item.species.name;
+        metaHtml = `<span class="m3d-chest-gift-meta">${en ? 'Pet' : 'Mascota'}</span>`;
+        badgeText = item.isDuplicate ? `+${item.bonusCoins} ✦` : en ? 'New pet!' : '¡Nueva mascota!';
+      } else if (item.rewardType === 'accessory' && item.accessory) {
+        thumbHtml = renderAccessoryPreviewSvg(item.accessory.id, 62, {
+          speciesId: activeSpeciesId || 'llamita',
+          equipped: activeEquipped,
+        });
+        nameText = en ? item.accessory.nameEn : item.accessory.name;
+        metaHtml = `<span class="m3d-chest-gift-meta">${en ? 'Accessory' : 'Accesorio'}</span>`;
+        badgeText = item.isDuplicate ? `+${item.bonusCoins} ✦` : en ? 'New item!' : '¡Nuevo!';
+        if (!item.isDuplicate) {
+          equipBtn = `<button type="button" class="m3d-chest-equip-btn" data-chest-equip="${escapeHtml(item.accessory.id)}" data-chest-cat="${escapeHtml(item.accessory.category)}">${en ? 'Equip' : 'Equipar'}</button>`;
+        }
+      } else if (item.rewardType === 'animation' && item.animation) {
+        const triggerMeta = ANIMATION_TRIGGER_META[item.animation.trigger] || ANIMATION_TRIGGER_META.pet;
+        thumbHtml = renderAnimationPreviewSvg(item.animation.id, 62);
+        nameText = en ? item.animation.nameEn : item.animation.name;
+        metaHtml = `<span class="m3d-chest-gift-meta">${escapeHtml(en ? triggerMeta.labelEn : triggerMeta.label)}</span>`;
+        badgeText = item.isDuplicate ? `+${item.bonusCoins} ✦` : en ? 'New anim!' : '¡Animación!';
+        if (!item.isDuplicate) {
+          equipBtn = `<button type="button" class="m3d-chest-equip-btn is-anim" data-chest-equip-anim="${escapeHtml(item.animation.id)}">${en ? 'Equip' : 'Equipar'}</button>`;
+        }
+      } else {
+        thumbHtml = `<div class="m3d-chest-coin-icon" aria-hidden="true">✦</div>`;
+        nameText = `+${item.bonusCoins} ${en ? 'coins' : 'monedas'}`;
+        metaHtml = `<span class="m3d-chest-gift-meta">${en ? 'Coin pouch' : 'Bolsa de monedas'}</span>`;
+        badgeText = item.isDuplicate ? (en ? 'Extra' : 'Extra') : en ? 'Bonus!' : '¡Bono!';
+      }
+
+      return `
+        <div class="m3d-chest-gift-card ${kindClass} is-rarity-${itemRar.id}" style="--rar-color:${itemRar.color}; --rar-glow:${itemRar.glow}; --rar-border:${itemRar.border}; --stagger:${idx * 110}ms;">
+          <span class="m3d-rarity-tag" style="color:${itemRar.color}; background:${itemRar.bg}; border-color:${itemRar.border}; font-size:9px; padding:1px 6px;">
+            ${escapeHtml(en ? itemRar.labelEn : itemRar.label)}
+          </span>
+          <div class="m3d-chest-gift-thumb">${thumbHtml}</div>
+          <strong class="m3d-chest-gift-name">${escapeHtml(nameText)}</strong>
+          ${metaHtml}
+          <span class="m3d-chest-gift-badge ${item.isDuplicate ? 'is-dup' : ''}">${escapeHtml(badgeText)}</span>
+          ${equipBtn}
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function bindChestRewardActions(gridEl, { onEquipAccessory, onEquipAnimation, en } = {}) {
+  if (!gridEl) return;
+  for (const eqBtn of gridEl.querySelectorAll('[data-chest-equip]')) {
+    eqBtn.addEventListener('click', () => {
+      onEquipAccessory?.(eqBtn.dataset.chestCat, eqBtn.dataset.chestEquip);
+      eqBtn.textContent = en ? 'Equipped' : 'Equipado';
+      eqBtn.disabled = true;
+    });
+  }
+  for (const animBtn of gridEl.querySelectorAll('[data-chest-equip-anim]')) {
+    animBtn.addEventListener('click', () => {
+      const res = onEquipAnimation?.(animBtn.dataset.chestEquipAnim);
+      if (res && res.ok === false && res.reason === 'slots_full') {
+        animBtn.textContent = en ? '3/3 full' : '3/3 lleno';
+        animBtn.classList.add('is-full');
+        animBtn.disabled = true;
+        return;
+      }
+      if (res && res.ok === false) return;
+      animBtn.textContent = en ? 'Equipped' : 'Equipada';
+      animBtn.disabled = true;
+    });
+  }
+}
+
 function showChestOpeningOverlay({
   chestEntry,
   activeSpeciesId,
   activeEquipped,
   onOpen,
   onEquipAccessory,
+  onEquipAnimation,
   onClose,
 }) {
   if (!chestEntry) return;
@@ -798,55 +985,12 @@ function showChestOpeningOverlay({
 
       if (gridEl) {
         gridEl.hidden = false;
-        gridEl.innerHTML = result.rewards
-          .map((item, idx) => {
-            const itemRar = getRarityMeta(item.rarity);
-            let thumbHtml = '';
-            let nameText = '';
-            let badgeText = '';
-            let equipBtn = '';
-
-            if (item.rewardType === 'pet' && item.species) {
-              thumbHtml = renderPetSvg(item.species.id, { size: 68, mood: 'excited', hideAura: item.rarity === 'common', static: true });
-              nameText = en ? item.species.nameEn : item.species.name;
-              badgeText = item.isDuplicate ? `+${item.bonusCoins} ✦` : en ? 'New pet!' : '¡Nueva mascota!';
-            } else if (item.rewardType === 'accessory' && item.accessory) {
-              thumbHtml = renderAccessoryPreviewSvg(item.accessory.id, 62, {
-                speciesId: activeSpeciesId || 'llamita',
-                equipped: activeEquipped,
-              });
-              nameText = en ? item.accessory.nameEn : item.accessory.name;
-              badgeText = item.isDuplicate ? `+${item.bonusCoins} ✦` : en ? 'New item!' : '¡Nuevo!';
-              if (!item.isDuplicate) {
-                equipBtn = `<button type="button" class="m3d-chest-equip-btn" data-chest-equip="${escapeHtml(item.accessory.id)}" data-chest-cat="${escapeHtml(item.accessory.category)}">${en ? 'Equip' : 'Equipar'}</button>`;
-              }
-            } else {
-              thumbHtml = `<div class="m3d-chest-coin-icon">✦</div>`;
-              nameText = `+${item.bonusCoins} ${en ? 'coins' : 'monedas'}`;
-              badgeText = en ? 'Bonus' : 'Extra';
-            }
-
-            return `
-              <div class="m3d-chest-gift-card is-rarity-${itemRar.id}" style="--rar-color:${itemRar.color}; --rar-glow:${itemRar.glow}; --rar-border:${itemRar.border}; --stagger:${idx * 110}ms;">
-                <span class="m3d-rarity-tag" style="color:${itemRar.color}; background:${itemRar.bg}; border-color:${itemRar.border}; font-size:9px; padding:1px 6px;">
-                  ${escapeHtml(en ? itemRar.labelEn : itemRar.label)}
-                </span>
-                <div class="m3d-chest-gift-thumb">${thumbHtml}</div>
-                <strong class="m3d-chest-gift-name">${escapeHtml(nameText)}</strong>
-                <span class="m3d-chest-gift-badge ${item.isDuplicate ? 'is-dup' : ''}">${escapeHtml(badgeText)}</span>
-                ${equipBtn}
-              </div>
-            `;
-          })
-          .join('');
-
-        for (const eqBtn of gridEl.querySelectorAll('[data-chest-equip]')) {
-          eqBtn.addEventListener('click', () => {
-            onEquipAccessory?.(eqBtn.dataset.chestCat, eqBtn.dataset.chestEquip);
-            eqBtn.textContent = en ? 'Equipped' : 'Equipado';
-            eqBtn.disabled = true;
-          });
-        }
+        gridEl.innerHTML = renderChestRewardCardsHtml(result.rewards, {
+          activeSpeciesId,
+          activeEquipped,
+          en,
+        });
+        bindChestRewardActions(gridEl, { onEquipAccessory, onEquipAnimation, en });
       }
 
       if (actionsEl) {
@@ -858,6 +1002,230 @@ function showChestOpeningOverlay({
 
   overlay.querySelector('#m3d-chest-open-btn')?.addEventListener('click', triggerOpen);
   overlay.querySelector('#m3d-chest-visual')?.addEventListener('click', triggerOpen);
+}
+
+/**
+ * Celebratory 3-chest picker overlay unlocked by gift codes (e.g. COFRE3).
+ * Lets the player pick and open 1 of N legendary chests; the others dim/lock.
+ */
+export function showGiftChestPickerOverlay({
+  chestId = 'chest_legendary',
+  chestCount = 3,
+  activeSpeciesId,
+  activeEquipped,
+  onPickChest,
+  onDeferChest,
+  onEquipAccessory,
+  onEquipAnimation,
+  onClose,
+} = {}) {
+  const existing = document.getElementById('m3d-gift-chest-overlay');
+  if (existing) existing.remove();
+
+  const en = isEn();
+  const count = Math.max(2, Math.min(5, Math.floor(Number(chestCount) || 3)));
+  const chestDef = getChestDef(chestId) || getChestDef('chest_legendary');
+  const rar = getRarityMeta(chestDef.rarity);
+
+  const oddsHtml = RARITY_ORDER.filter((r) => (chestDef.odds?.[r] || 0) > 0)
+    .map((r) => {
+      const m = getRarityMeta(r);
+      return `<span class="m3d-chest-odd" style="color:${m.color}; border-color:${m.border}; background:${m.bg};">${escapeHtml(en ? m.labelEn : m.label)} ${chestDef.odds[r]}%</span>`;
+    })
+    .join('');
+
+  const slotsHtml = Array.from({ length: count }, (_, idx) => {
+    const label = en ? `Chest ${idx + 1}` : `Cofre ${idx + 1}`;
+    const pickHint = en ? 'Pick' : 'Elegir';
+    return `
+      <button
+        type="button"
+        class="m3d-gift-chest-slot"
+        data-gift-chest-idx="${idx}"
+        aria-label="${escapeHtml(`${label} · ${en ? chestDef.nameEn : chestDef.name}`)}"
+        style="--slot-delay:${idx * 90}ms;"
+      >
+        <span class="m3d-gift-chest-burst" aria-hidden="true"></span>
+        <span class="m3d-gift-chest-pedestal" aria-hidden="true"></span>
+        <span class="m3d-gift-chest-visual">
+          ${renderChestSvg(chestDef.id, { size: 108, idle: true })}
+        </span>
+        <span class="m3d-gift-chest-slot-label">${escapeHtml(label)}</span>
+        <span class="m3d-gift-chest-slot-cta">${escapeHtml(pickHint)}</span>
+      </button>
+    `;
+  }).join('');
+
+  const overlay = document.createElement('div');
+  overlay.id = 'm3d-gift-chest-overlay';
+  overlay.className = `m3d-chest-overlay m3d-gift-chest-overlay is-tier-${chestDef.id}`;
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'm3d-gift-chest-title');
+  overlay.innerHTML = `
+    <div class="m3d-chest-card m3d-gift-chest-card is-rarity-${rar.id}" style="--rar-color:${rar.color}; --rar-glow:${rar.glow}; --rar-border:${rar.border};">
+      <span class="m3d-rarity-tag" style="color:${rar.color}; background:${rar.bg}; border-color:${rar.border};">
+        ${escapeHtml(en ? chestDef.nameEn : chestDef.name)} · ${chestDef.giftCount} ${en ? 'gifts' : 'regalos'}
+      </span>
+      <h3 class="m3d-chest-title" id="m3d-gift-chest-title">
+        ${en ? `Pick 1 of ${count} legendary chests!` : `¡Elige 1 de ${count} cofres legendarios!`}
+      </h3>
+      <p class="m3d-chest-desc" id="m3d-gift-chest-desc">
+        ${en ? 'Tap one chest to reveal its legendary rewards. The other two will disappear.' : 'Toca uno de los cofres para abrirlo y descubrir sus recompensas. Solo puedes elegir uno.'}
+      </p>
+      <div class="m3d-chest-odds" id="m3d-gift-chest-odds">${oddsHtml}</div>
+      <div class="m3d-gift-chest-grid" id="m3d-gift-chest-grid">${slotsHtml}</div>
+      <div class="m3d-chest-rewards-grid" id="m3d-gift-chest-rewards" hidden></div>
+      <div class="m3d-chest-actions" id="m3d-gift-chest-actions">
+        <button type="button" class="m3d-action-btn" id="m3d-gift-chest-later-btn">${en ? 'Save for later' : 'Guardar para después'}</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  let opened = false;
+  let opening = false;
+  let deferred = false;
+  let timerId = null;
+
+  const cleanup = () => {
+    if (timerId != null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+    document.removeEventListener('keydown', onKeyDown);
+    overlay.remove();
+  };
+
+  const finishClose = ({ shouldDefer = false } = {}) => {
+    if (shouldDefer && !opened && !opening && !deferred) {
+      deferred = true;
+      onDeferChest?.();
+    }
+    cleanup();
+    onClose?.({ opened, deferred });
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape' && (!opening || opened)) {
+      finishClose({ shouldDefer: !opened });
+    }
+  };
+  document.addEventListener('keydown', onKeyDown);
+
+  overlay.querySelector('#m3d-gift-chest-later-btn')?.addEventListener('click', () => {
+    finishClose({ shouldDefer: true });
+  });
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay && (!opening || opened)) {
+      finishClose({ shouldDefer: !opened });
+    }
+  });
+
+  const spawnSparkles = (slotEl) => {
+    if (!slotEl || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const colors = ['#fde047', '#f59e0b', '#fef08a', '#f472b6', '#c084fc', '#67e8f9'];
+    const total = 14;
+    for (let i = 0; i < total; i++) {
+      const spark = document.createElement('span');
+      spark.className = 'm3d-gift-chest-sparkle';
+      spark.setAttribute('aria-hidden', 'true');
+      const angle = (Math.PI * 2 * i) / total + (Math.random() - 0.5) * 0.25;
+      const dist = 58 + Math.random() * 52;
+      spark.style.setProperty('--tx', `${Math.round(Math.cos(angle) * dist)}px`);
+      spark.style.setProperty('--ty', `${Math.round(Math.sin(angle) * dist) - 18}px`);
+      spark.style.setProperty('--spark-color', colors[i % colors.length]);
+      spark.style.setProperty('--spark-size', `${5 + Math.round(Math.random() * 5)}px`);
+      slotEl.appendChild(spark);
+      setTimeout(() => spark.remove(), 820);
+    }
+  };
+
+  const slotButtons = Array.from(overlay.querySelectorAll('[data-gift-chest-idx]'));
+  for (const btn of slotButtons) {
+    btn.addEventListener('click', () => {
+      if (opened || opening) return;
+      opening = true;
+
+      const pickedIdx = Number(btn.dataset.giftChestIdx);
+      const laterBtn = overlay.querySelector('#m3d-gift-chest-later-btn');
+      if (laterBtn) laterBtn.hidden = true;
+
+      slotButtons.forEach((slot) => {
+        slot.disabled = true;
+        if (slot === btn) {
+          slot.classList.add('is-chosen', 'is-shaking');
+          const cta = slot.querySelector('.m3d-gift-chest-slot-cta');
+          if (cta) cta.textContent = en ? 'Opening...' : 'Abriendo...';
+        } else {
+          slot.classList.add('is-unpicked');
+          const cta = slot.querySelector('.m3d-gift-chest-slot-cta');
+          if (cta) cta.textContent = en ? 'Not picked' : 'No elegido';
+        }
+      });
+
+      const result = onPickChest?.(pickedIdx);
+      if (!result || !result.ok) {
+        opening = false;
+        finishClose({ shouldDefer: false });
+        return;
+      }
+
+      timerId = setTimeout(() => {
+        timerId = null;
+        opened = true;
+        btn.classList.remove('is-shaking');
+        btn.classList.add('is-opened');
+        overlay.querySelector('.m3d-gift-chest-card')?.classList.add('is-opened');
+
+        const visual = btn.querySelector('.m3d-gift-chest-visual');
+        if (visual) {
+          visual.innerHTML = renderChestSvg(chestDef.id, { size: 112, open: true });
+        }
+        const cta = btn.querySelector('.m3d-gift-chest-slot-cta');
+        if (cta) cta.textContent = en ? 'Opened!' : '¡Abierto!';
+        spawnSparkles(btn);
+
+        const titleEl = overlay.querySelector('#m3d-gift-chest-title');
+        const descEl = overlay.querySelector('#m3d-gift-chest-desc');
+        const oddsEl = overlay.querySelector('#m3d-gift-chest-odds');
+        const rewardsEl = overlay.querySelector('#m3d-gift-chest-rewards');
+        const actionsEl = overlay.querySelector('#m3d-gift-chest-actions');
+
+        if (titleEl) {
+          titleEl.textContent = en ? 'Your legendary rewards!' : '¡Tus regalos legendarios!';
+        }
+        if (descEl) {
+          descEl.textContent =
+            result.totalBonusCoins > 0
+              ? en
+                ? `Duplicates converted into +${result.totalBonusCoins} coins.`
+                : `Repetidos convertidos en +${result.totalBonusCoins} monedas.`
+              : en
+                ? 'Everything has been added to your collection.'
+                : 'Todo se guardó en tu colección.';
+        }
+        if (oddsEl) oddsEl.hidden = true;
+
+        if (rewardsEl) {
+          rewardsEl.hidden = false;
+          rewardsEl.innerHTML = renderChestRewardCardsHtml(result.rewards, {
+            activeSpeciesId,
+            activeEquipped,
+            en,
+          });
+          bindChestRewardActions(rewardsEl, { onEquipAccessory, onEquipAnimation, en });
+        }
+
+        if (actionsEl) {
+          actionsEl.innerHTML = `<button type="button" class="m3d-action-btn is-primary" id="m3d-gift-chest-done-btn">${en ? 'Awesome!' : '¡Genial!'}</button>`;
+          actionsEl.querySelector('#m3d-gift-chest-done-btn')?.addEventListener('click', () => {
+            finishClose({ shouldDefer: false });
+          });
+        }
+      }, 680);
+    });
+  }
 }
 
 function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
@@ -1113,37 +1481,64 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     if (!stageEl || !animDef) return;
     const figEl = stageEl.querySelector('.m3d-stage-pet-figure');
     const burstLayer = stageEl.querySelector('.m3d-pet-burst-layer');
+    const pedestal = stageEl.querySelector('.m3d-stage-pedestal');
     if (figEl) {
+      const savedIdle = PET_ANIMATIONS
+        .filter((d) => d.trigger === 'idle' && d.cssClass && figEl.classList.contains(d.cssClass))
+        .map((d) => d.cssClass);
+
       if (animDef.trigger === 'idle') {
         for (const def of PET_ANIMATIONS) {
-          if (def.trigger === 'idle' && def.cssClass) figEl.classList.remove(def.cssClass);
+          if (def.cssClass) figEl.classList.remove(def.cssClass);
         }
+        delete figEl.dataset.playingAnim;
         void figEl.offsetWidth;
         if (animDef.cssClass) figEl.classList.add(animDef.cssClass);
       } else {
         for (const cls of ALL_PET_ANIM_CLASSES) {
-          const def = PET_ANIMATIONS.find((a) => a.cssClass === cls);
-          if (def?.trigger !== 'idle') figEl.classList.remove(cls);
+          figEl.classList.remove(cls);
         }
         void figEl.offsetWidth;
         if (animDef.cssClass) {
-          const durationMs = animDef.trigger === 'streak_lost' ? 1650 : 950;
+          const durationMs = getAnimDurationMs(animDef);
+          const token = `${animDef.cssClass}_${Date.now()}`;
           figEl.classList.add(animDef.cssClass);
-          figEl.dataset.playingAnim = animDef.cssClass;
+          figEl.dataset.playingAnim = token;
+          if (pedestal && (animDef.trigger === 'pet' || animDef.trigger === 'streak_lost')) {
+            pedestal.classList.remove('is-anim-pulse');
+            void pedestal.offsetWidth;
+            pedestal.classList.add('is-anim-pulse');
+          }
           setTimeout(() => {
-            if (figEl.dataset.playingAnim === animDef.cssClass) {
+            if (figEl.dataset.playingAnim === token) {
               figEl.classList.remove(animDef.cssClass);
               delete figEl.dataset.playingAnim;
+              pedestal?.classList.remove('is-anim-pulse');
+              // Restore equipped idle animation smoothly after one-shot finishes
+              const activePreview =
+                stageEl.id === 'm3d-shop-stage'
+                  ? shopPreviewAnimId
+                  : stageEl.id === 'm3d-pass-stage'
+                    ? passPreviewAnimId
+                    : null;
+              const restoreClasses = getStageIdleAnimClasses(activePreview);
+              const classesToRestore = restoreClasses.length ? restoreClasses : savedIdle;
+              for (const cls of classesToRestore) {
+                figEl.classList.add(cls);
+              }
             }
           }, durationMs);
         }
       }
     }
-    if (burst && burstLayer && Array.isArray(animDef.popSymbols) && animDef.popSymbols.length) {
-      const count = Math.min(3, animDef.popSymbols.length);
-      for (let i = 0; i < count; i++) {
-        const sym = animDef.popSymbols[i];
-        setTimeout(() => spawnHeartPop(burstLayer, sym, i > 0), i * 85);
+    if (burst && burstLayer) {
+      spawnAnimationFxBurst(burstLayer, animDef, { compact: false });
+      if (Array.isArray(animDef.popSymbols) && animDef.popSymbols.length) {
+        const count = Math.min(3, animDef.popSymbols.length);
+        for (let i = 0; i < count; i++) {
+          const sym = animDef.popSymbols[i];
+          setTimeout(() => spawnHeartPop(burstLayer, sym, i > 0), 60 + i * 95);
+        }
       }
     }
   };
@@ -3998,6 +4393,16 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         onEquipAccessory: (cat, accId) => {
           commit(equipAccessory(state, cat, accId));
           toast(en ? 'Accessory equipped!' : '¡Accesorio equipado!');
+        },
+        onEquipAnimation: (animId) => {
+          const res = toggleEquipPetAnimation(state, animId);
+          if (res.ok) {
+            commit(res.state);
+            toast(en ? 'Animation equipped!' : '¡Animación equipada!');
+          } else if (res.reason === 'slots_full') {
+            toast(en ? 'All 3 animation slots for that state are full.' : 'Ya tienes 3/3 animaciones en ese estado.');
+          }
+          return res;
         },
         onClose: () => {
           if (pendingChestCoins > 0) {

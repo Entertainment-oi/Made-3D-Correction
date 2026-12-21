@@ -35,6 +35,7 @@ import {
   claimDailyReward,
   rollChestRarity,
   openChest,
+  openBonusChest,
   acknowledgeStreakLoss,
   computePetMood,
   petCompanion,
@@ -521,7 +522,7 @@ test('secret streak chests grant 3/4/4 mixed rewards with correct odds and clean
   assert.equal(openNormal.state.chests.length, 0);
   for (const r of openNormal.rewards) {
     assert.ok(['common', 'uncommon'].includes(r.rarity));
-    assert.ok(['pet', 'accessory'].includes(r.rewardType));
+    assert.ok(['pet', 'accessory', 'animation', 'coins'].includes(r.rewardType));
   }
 
   const openLeg = openChest(
@@ -533,7 +534,38 @@ test('secret streak chests grant 3/4/4 mixed rewards with correct odds and clean
   assert.equal(openLeg.rewards.length, 4);
   for (const r of openLeg.rewards) {
     assert.equal(r.rarity, 'legendary');
+    assert.ok(['pet', 'accessory', 'animation', 'coins'].includes(r.rewardType));
   }
+
+  // Across multiple legendary openings, chests grant pets, accessories, animations, and coin bundles (never >1 direct coin bundle per chest)
+  const seenTypes = new Set();
+  let curState = createDefaultStreakState(d3);
+  let seed = 1337;
+  const detRng = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let n = 0; n < 12; n++) {
+    const uid = `c_var_${n}`;
+    const res = openChest({ ...curState, chests: [{ uid, chestId: 'chest_legendary', obtainedAt: d3 }] }, uid, {
+      now: d3,
+      rngFn: detRng,
+    });
+    assert.equal(res.ok, true);
+    const directCoins = res.rewards.filter((r) => r.rewardType === 'coins' && !r.isDuplicate).length;
+    assert.ok(directCoins <= 1, 'At most 1 direct coin bundle per chest');
+    for (const r of res.rewards) {
+      seenTypes.add(r.rewardType);
+      if (r.rewardType === 'animation' && !r.isDuplicate) {
+        assert.ok(res.state.ownedAnimations.includes(r.animation.id));
+      }
+    }
+    curState = res.state;
+  }
+  assert.ok(seenTypes.has('pet'), 'Chests should grant pets');
+  assert.ok(seenTypes.has('accessory'), 'Chests should grant accessories');
+  assert.ok(seenTypes.has('animation'), 'Chests should grant animation packs');
+  assert.ok(seenTypes.has('coins'), 'Chests should grant bonus coins');
 
   // All chest SVGs render cleanly in both closed and open states
   for (const id of ['chest_normal', 'chest_rare', 'chest_legendary']) {
@@ -544,9 +576,12 @@ test('secret streak chests grant 3/4/4 mixed rewards with correct odds and clean
     }
   }
 
-  // Modal wires chest opening overlay and non-persisted shop try-on preview
+  // Modal wires chest opening overlay, animation equip action, and non-persisted shop try-on preview
   const modalJs = fs.readFileSync(path.resolve('editor/streak/streakModal.js'), 'utf8');
   assert.ok(modalJs.includes('showChestOpeningOverlay'));
+  assert.ok(modalJs.includes('renderChestRewardCardsHtml'));
+  assert.ok(modalJs.includes('onEquipAnimation'));
+  assert.ok(modalJs.includes('data-chest-equip-anim'));
   assert.ok(modalJs.includes('shopPreviewEquipped'));
   assert.ok(modalJs.includes('clearShopPreview'));
   assert.ok(modalJs.includes('data-try-acc'));
@@ -888,4 +923,51 @@ test('pet animation packs cover 4 states with up to 3 slots per state, migrate l
     assert.ok(passClaimed.state.ownedAnimations.includes(passAnim.id), `Claimed pass missing ${passAnim.id}`);
   }
 });
+
+test('gift code COFRE3 unlocks a 3 legendary chests picker once and openBonusChest awards valid rewards', () => {
+  const storage = createMemoryStorage();
+  const now = new Date(2026, 6, 1, 12, 0, 0).getTime();
+  let state = createDefaultStreakState(now);
+  const existingChest = { uid: 'chest_existing_1', chestId: 'chest_normal', obtainedAt: now };
+  state = { ...state, chests: [existingChest] };
+
+  // Case-insensitive & whitespace-tolerant redemption
+  const res = redeemGiftCode(state, ' cofre3 ', now);
+  assert.equal(res.ok, true);
+  assert.equal(res.kind, 'chest_pick');
+  assert.equal(res.repeatable, false);
+  assert.equal(res.reward.chestId, 'chest_legendary');
+  assert.equal(res.reward.chestCount, 3);
+  assert.equal(res.reward.coins, 0);
+  assert.ok(res.state.redeemedCodes.includes('COFRE3'));
+
+  // Persist & reject repeat redemption
+  saveStreakState(res.state, { storage, now, skipBackup: true });
+  const reloaded = loadStreakState({ storage, now });
+  const again = redeemGiftCode(reloaded, 'COFRE3', now);
+  assert.equal(again.ok, false);
+  assert.equal(again.reason, 'already_redeemed');
+
+  // Opening the chosen legendary chest awards 4 valid rewards without touching existing inventory chests
+  const picked = openBonusChest(reloaded, res.reward.chestId, { now, rngFn: () => 0.42 });
+  assert.equal(picked.ok, true);
+  assert.equal(picked.chest.id, 'chest_legendary');
+  assert.equal(picked.rewards.length, 4);
+  assert.deepEqual(picked.state.chests, [existingChest]);
+  assert.ok(
+    picked.state.pets.length > reloaded.pets.length ||
+      picked.state.ownedAccessories.length > reloaded.ownedAccessories.length ||
+      picked.totalBonusCoins > 0,
+    'Legendary chest must grant pets, accessories, or bonus coins'
+  );
+
+  // Verify settings UI & modal wiring
+  const settingsJs = fs.readFileSync(path.resolve('pages/settings.js'), 'utf8');
+  assert.ok(settingsJs.includes('showGiftChestPickerOverlay'));
+  assert.ok(settingsJs.includes('openBonusChest'));
+  const modalJs = fs.readFileSync(path.resolve('editor/streak/streakModal.js'), 'utf8');
+  assert.ok(modalJs.includes('export function showGiftChestPickerOverlay'));
+  assert.ok(modalJs.includes('m3d-gift-chest-grid'));
+});
+
 

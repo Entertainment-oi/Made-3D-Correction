@@ -46,8 +46,13 @@ import {
   saveStreakState,
   syncStreakAcrossTabs,
   redeemGiftCode,
+  openBonusChest,
+  equipAccessory,
+  toggleEquipPetAnimation,
+  getActivePet,
   registerStreakBackupScheduler,
 } from '../editor/streak/streakState.js';
+import { showGiftChestPickerOverlay } from '../editor/streak/streakModal.js';
 import { initFloatingPet } from '../editor/streak/floatingPet.js';
 import { scheduleStreakSyncToDeviceFolder } from '../editor/deviceStorage.js';
 
@@ -155,6 +160,70 @@ function initGiftCodeSection() {
     const saved = saveStreakState(res.state);
     input.value = '';
     renderState(saved);
+
+    if (res.kind === 'chest_pick') {
+      const chestId = res.reward.chestId || 'chest_legendary';
+      const chestCount = res.reward.chestCount || 3;
+      const pickMsg = `¡Código canjeado! Elige 1 de los ${chestCount} cofres legendarios.`;
+      showFeedback(pickMsg, true);
+      showToast(pickMsg);
+
+      const activePet = getActivePet(saved);
+      showGiftChestPickerOverlay({
+        chestId,
+        chestCount,
+        activeSpeciesId: activePet?.speciesId || 'llamita',
+        activeEquipped: saved.equippedAccessories || {},
+        onPickChest: () => {
+          const latest = loadStreakState();
+          const openRes = openBonusChest(latest, chestId);
+          if (!openRes.ok) return openRes;
+          const updated = saveStreakState(openRes.state);
+          renderState(updated);
+          return { ...openRes, state: updated };
+        },
+        onDeferChest: () => {
+          const latest = loadStreakState();
+          const existingChests = Array.isArray(latest.chests) ? latest.chests : [];
+          const deferredChest = {
+            uid: `chest_gift_${Date.now()}_${chestId}`,
+            chestId,
+            obtainedAt: Date.now(),
+          };
+          const updated = saveStreakState({
+            ...latest,
+            chests: [...existingChests, deferredChest],
+          });
+          renderState(updated);
+          const deferMsg = 'Guardamos 1 cofre legendario en tu panel de racha para después.';
+          showFeedback(deferMsg, true);
+          showToast(deferMsg);
+        },
+        onEquipAccessory: (category, accId) => {
+          const latest = loadStreakState();
+          const eqRes = equipAccessory(latest, category, accId);
+          if (eqRes.ok) {
+            saveStreakState(eqRes.state);
+          }
+        },
+        onEquipAnimation: (animId) => {
+          const latest = loadStreakState();
+          const eqRes = toggleEquipPetAnimation(latest, animId);
+          if (eqRes.ok) {
+            saveStreakState(eqRes.state);
+          }
+          return eqRes;
+        },
+        onClose: ({ opened } = {}) => {
+          renderState(loadStreakState());
+          if (opened) {
+            showToast('¡Recompensas legendarias añadidas a tu colección!');
+          }
+        },
+      });
+      return;
+    }
+
     const msg = res.repeatable
       ? `¡Código de prueba canjeado! Recibiste +${res.reward.coins} monedas (puedes volver a usarlo).`
       : `¡Código canjeado! Recibiste +${res.reward.coins} monedas.`;

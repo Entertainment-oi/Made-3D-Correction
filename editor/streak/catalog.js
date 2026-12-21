@@ -1448,8 +1448,8 @@ export const CHEST_SHOP = Object.freeze([
     rarity: 'common',
     giftCount: 3,
     odds: { common: 65, uncommon: 35, rare: 0, strange: 0, legendary: 0 },
-    desc: '3 regalos (mascotas o accesorios) comunes o poco comunes.',
-    descEn: '3 gifts (pets or accessories), common or uncommon.',
+    desc: '3 regalos variados (mascotas, accesorios, animaciones o monedas) comunes o poco comunes.',
+    descEn: '3 varied gifts (pets, accessories, animations or coins), common or uncommon.',
   },
   {
     id: 'chest_rare',
@@ -1458,8 +1458,8 @@ export const CHEST_SHOP = Object.freeze([
     rarity: 'rare',
     giftCount: 4,
     odds: { common: 0, uncommon: 70, rare: 30, strange: 0, legendary: 0 },
-    desc: '4 regalos (mascotas o accesorios) poco comunes o raros.',
-    descEn: '4 gifts (pets or accessories), uncommon or rare.',
+    desc: '4 regalos variados (mascotas, accesorios, animaciones o monedas) poco comunes o raros.',
+    descEn: '4 varied gifts (pets, accessories, animations or coins), uncommon or rare.',
   },
   {
     id: 'chest_legendary',
@@ -1468,8 +1468,8 @@ export const CHEST_SHOP = Object.freeze([
     rarity: 'legendary',
     giftCount: 4,
     odds: { common: 0, uncommon: 50, rare: 30, strange: 15, legendary: 5 },
-    desc: '4 regalos con baja probabilidad de legendario.',
-    descEn: '4 gifts with a small chance for a legendary pull.',
+    desc: '4 regalos variados (mascotas, accesorios, animaciones y monedas) con opción a legendario.',
+    descEn: '4 varied gifts (pets, accessories, animations and coins) with a chance for legendary.',
   },
 ]);
 
@@ -1521,6 +1521,16 @@ export const GIFT_CODES = Object.freeze([
     repeatable: false,
     label: '1000 monedas de bienvenida',
     labelEn: '1000 welcome coins',
+  },
+  {
+    code: 'COFRE3',
+    kind: 'chest_pick',
+    chestId: 'chest_legendary',
+    chestCount: 3,
+    coins: 0,
+    repeatable: false,
+    label: 'Elige 1 de 3 cofres legendarios',
+    labelEn: 'Pick 1 of 3 legendary chests',
   },
 ]);
 

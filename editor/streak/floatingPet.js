@@ -48,6 +48,56 @@ function popEffect(layer, symbol, isCoin = false) {
   setTimeout(() => el.remove(), 820);
 }
 
+function spawnMiniFxBurst(layer, animDef) {
+  if (!layer || !animDef) return;
+  try {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  } catch (_) {}
+  const color = animDef.color || '#38bdf8';
+  const ring = document.createElement('span');
+  ring.className = 'm3d-anim-fx-ring is-mini';
+  ring.style.setProperty('--fx-color', color);
+  layer.appendChild(ring);
+  setTimeout(() => ring.remove(), 760);
+
+  const count = animDef.rarity === 'legendary' ? 8 : 6;
+  const palette =
+    animDef.iconKey === 'supernova' || animDef.iconKey === 'sleigh'
+      ? ['#fef08a', '#fbbf24', '#ffffff']
+      : animDef.iconKey === 'confetti'
+        ? ['#fbbf24', '#f472b6', '#38bdf8', '#34d399']
+        : animDef.iconKey === 'jingle'
+          ? ['#ef4444', '#fde047', '#4ade80']
+          : [color, '#ffffff'];
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('span');
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+    const dist = 34 + Math.random() * 18;
+    p.className = 'm3d-anim-fx-spark is-mini';
+    p.style.setProperty('--fx-x', `${(Math.cos(angle) * dist).toFixed(1)}px`);
+    p.style.setProperty('--fx-y', `${(Math.sin(angle) * dist - 4).toFixed(1)}px`);
+    p.style.setProperty('--fx-color', palette[i % palette.length]);
+    p.style.setProperty('--fx-size', `${4.5 + Math.random() * 2.5}px`);
+    p.style.setProperty('--fx-delay', `${i * 15}ms`);
+    layer.appendChild(p);
+    setTimeout(() => p.remove(), 760);
+  }
+}
+
+function spawnDragTrail(layer, animDef) {
+  if (!layer || !animDef) return;
+  try {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  } catch (_) {}
+  const dot = document.createElement('span');
+  dot.className = 'm3d-anim-fx-trail';
+  dot.style.setProperty('--fx-color', animDef.color || '#38bdf8');
+  dot.style.left = `${38 + Math.random() * 24}%`;
+  dot.style.top = `${52 + Math.random() * 18}%`;
+  layer.appendChild(dot);
+  setTimeout(() => dot.remove(), 520);
+}
+
 const SINGLETON_KEY = '__made3dFloatingPetInstance';
 
 /**
@@ -129,19 +179,19 @@ export function initFloatingPet() {
   let isSelfSaving = false;
   let reactionCursor = 0;
   let dragCursor = 0;
-  let activeDragClass = '';
+  let activeDragAnim = null;
+  let lastTrailAt = 0;
 
   const syncFloatingAnimClasses = () => {
+    if (spriteEl.dataset.playingAnim) return;
     const idleSet = new Set(
       getEquippedAnimationsByTrigger(state, 'idle')
         .map((a) => a.cssClass)
         .filter(Boolean)
     );
-    const dragList = getEquippedAnimationsByTrigger(state, 'drag')
-      .map((a) => a.cssClass)
-      .filter(Boolean);
+    const dragList = getEquippedAnimationsByTrigger(state, 'drag').filter((a) => a.cssClass);
     const chosenDragClass = dragging && dragList.length
-      ? (dragList.includes(activeDragClass) ? activeDragClass : dragList[0])
+      ? (activeDragAnim && dragList.some((a) => a.id === activeDragAnim.id) ? activeDragAnim.cssClass : dragList[0].cssClass)
       : '';
     for (const def of PET_ANIMATIONS) {
       if (!def.cssClass) continue;
@@ -222,14 +272,13 @@ export function initFloatingPet() {
     const dy = e.clientY - startY;
     if (!moved && Math.hypot(dx, dy) > 8) {
       moved = true;
-      const dragList = getEquippedAnimationsByTrigger(state, 'drag')
-        .map((a) => a.cssClass)
-        .filter(Boolean);
+      delete spriteEl.dataset.playingAnim;
+      const dragList = getEquippedAnimationsByTrigger(state, 'drag').filter((a) => a.cssClass);
       if (dragList.length) {
-        activeDragClass = dragList[dragCursor % dragList.length];
+        activeDragAnim = dragList[dragCursor % dragList.length];
         dragCursor += 1;
       } else {
-        activeDragClass = '';
+        activeDragAnim = null;
       }
       root.classList.add('is-dragging');
       syncFloatingAnimClasses();
@@ -238,6 +287,10 @@ export function initFloatingPet() {
       e.preventDefault();
       const { x, y, w, h } = clampCenter(e.clientX + offsetX, e.clientY + offsetY);
       setTransform(x, y);
+      if (activeDragAnim && performance.now() - lastTrailAt > 110) {
+        lastTrailAt = performance.now();
+        spawnDragTrail(popLayer, activeDragAnim);
+      }
       state = {
         ...state,
         floatingPos: { xPct: x / w, yPct: y / h },
@@ -290,17 +343,21 @@ export function initFloatingPet() {
     const chosenAnim = petAnims.length ? petAnims[reactionCursor++ % petAnims.length] : null;
     if (chosenAnim?.cssClass) {
       for (const def of PET_ANIMATIONS) {
-        if (def.trigger === 'pet' && def.cssClass) spriteEl.classList.remove(def.cssClass);
+        if (def.cssClass) spriteEl.classList.remove(def.cssClass);
       }
       void spriteEl.offsetWidth;
+      const durationMs = chosenAnim.rarity === 'legendary' ? 1220 : 1040;
+      const token = `${chosenAnim.cssClass}_${now}`;
       spriteEl.classList.add(chosenAnim.cssClass);
-      spriteEl.dataset.playingAnim = chosenAnim.cssClass;
+      spriteEl.dataset.playingAnim = token;
+      spawnMiniFxBurst(popLayer, chosenAnim);
       setTimeout(() => {
-        if (spriteEl.dataset.playingAnim === chosenAnim.cssClass) {
+        if (spriteEl.dataset.playingAnim === token) {
           spriteEl.classList.remove(chosenAnim.cssClass);
           delete spriteEl.dataset.playingAnim;
+          syncFloatingAnimClasses();
         }
-      }, 950);
+      }, durationMs);
     } else {
       root.classList.remove('is-petted');
       void root.offsetWidth;
@@ -309,7 +366,7 @@ export function initFloatingPet() {
     if (chosenAnim?.popSymbols?.length) {
       const syms = chosenAnim.popSymbols.slice(0, 3);
       syms.forEach((sym, i) => {
-        setTimeout(() => popEffect(popLayer, sym, i > 0), i * 80);
+        setTimeout(() => popEffect(popLayer, sym, i > 0), 50 + i * 85);
       });
     } else {
       popEffect(popLayer, '♥', false);
