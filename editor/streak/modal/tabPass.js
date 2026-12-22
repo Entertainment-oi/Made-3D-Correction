@@ -1,7 +1,34 @@
-import { CHRISTMAS_PASS_ANIMATIONS, CHRISTMAS_PASS_ITEMS, CHRISTMAS_PASS_PETS, CHRISTMAS_PASS_BONUS_COINS, CHRISTMAS_PASS_BANNERS, CHRISTMAS_PASS_AVATARS, getProfileBannerDef, isChristmasPassUnlocked, isChristmasPassExpired, getChristmasPassCountdown, getAccessoryDef, getPetAnimationDef, getRarityMeta } from '../catalog.js';
-import { renderPetSvg, renderAccessoryPreviewSvg, renderAnimationPreviewSvg, renderProfileAvatarSvg, renderProfileSlotSvg, renderBannerDecorSvg } from '../petRenderer.js';
-import { MAX_PROFILES, loadProfilesRegistry, getActiveProfileMeta } from '../encryptedVault.js';
-import { escapeHtml, formatPassCountdown } from './helpers.js';
+import {
+  CHRISTMAS_PASS_ANIMATIONS,
+  CHRISTMAS_PASS_ITEMS,
+  CHRISTMAS_PASS_PETS,
+  CHRISTMAS_PASS_BONUS_COINS,
+  CHRISTMAS_PASS_BANNERS,
+  CHRISTMAS_PASS_AVATARS,
+  getProfileBannerDef,
+  isChristmasPassUnlocked,
+  isChristmasPassExpired,
+  getChristmasPassCountdown,
+  getAccessoryDef,
+  getPetAnimationDef,
+  getRarityMeta } from '../catalog.js';
+import { renderPetSvg,
+  renderAccessoryPreviewSvg,
+  renderAnimationPreviewSvg,
+  renderProfileAvatarSvg,
+  renderProfileSlotSvg,
+  renderBannerDecorSvg } from '../petRenderer.js';
+import { MAX_PROFILES,
+  loadProfilesRegistry,
+  getActiveProfileMeta } from '../encryptedVault.js';
+import {
+  escapeHtml,
+  formatPassCountdown,
+  SVG_LOCK,
+  SVG_SNOWFLAKE,
+  SVG_GIFT,
+  SVG_CHECK,
+} from './helpers.js';
 import { renderPassCoinsCrestSvg, renderPassClaimedLandscapeSvg, renderJanuaryPassLandscapeSvg } from './passSvgs.js';
 
 export function createPassTab(hub) {

@@ -1,8 +1,35 @@
-import { SHOP_ACCESSORIES, ACCESSORY_CATEGORIES, SHOP_PET_ANIMATIONS, MAX_EQUIPPED_ANIMATIONS_PER_STATE, ANIMATION_STATE_TABS, PROFILE_BANNERS, PROFILE_AVATAR_ITEMS, getProfileBannerDef, isChristmasPassExpired, getAccessoryDef, getPetAnimationDef, getRarityMeta } from '../catalog.js';
-import { computePetMood, getEquippedAnimationIdsForState, getActivePet } from '../streakState.js';
-import { renderPetSvg, renderAccessoryPreviewSvg, renderAnimationPreviewSvg, renderProfileAvatarSvg, renderProfileSlotSvg, renderBannerDecorSvg } from '../petRenderer.js';
-import { MAX_PROFILES, getProfileSlotPrice, loadProfilesRegistry, getActiveProfileMeta } from '../encryptedVault.js';
-import { escapeHtml } from './helpers.js';
+import {
+  SHOP_ACCESSORIES,
+  ACCESSORY_CATEGORIES,
+  SHOP_PET_ANIMATIONS,
+  MAX_EQUIPPED_ANIMATIONS_PER_STATE,
+  ANIMATION_STATE_TABS,
+  PROFILE_BANNERS,
+  PROFILE_AVATAR_ITEMS,
+  getProfileBannerDef,
+  isChristmasPassExpired,
+  getAccessoryDef,
+  getPetAnimationDef,
+  getRarityMeta } from '../catalog.js';
+import { computePetMood,
+  getEquippedAnimationIdsForState,
+  getActivePet } from '../streakState.js';
+import { renderPetSvg,
+  renderAccessoryPreviewSvg,
+  renderAnimationPreviewSvg,
+  renderProfileAvatarSvg,
+  renderProfileSlotSvg,
+  renderBannerDecorSvg } from '../petRenderer.js';
+import { MAX_PROFILES,
+  getProfileSlotPrice,
+  loadProfilesRegistry,
+  getActiveProfileMeta } from '../encryptedVault.js';
+import {
+  escapeHtml,
+  SVG_SHUFFLE,
+  SVG_SNOWFLAKE,
+  SVG_CHECK,
+} from './helpers.js';
 
 export function createShopTab(hub) {
   const renderShopAnimActionHtml = (def, en) => {

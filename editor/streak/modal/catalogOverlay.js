@@ -1,7 +1,16 @@
-import { PET_SPECIES, CHRISTMAS_PASS_PETS, isChristmasPassExpired, getRarityMeta, RARITY_ORDER } from '../catalog.js';
+import {
+  PET_SPECIES,
+  CHRISTMAS_PASS_PETS,
+  isChristmasPassExpired,
+  getRarityMeta,
+  RARITY_ORDER } from '../catalog.js';
 import { computePetMood } from '../streakState.js';
 import { renderPetSvg } from '../petRenderer.js';
-import { isEn, escapeHtml } from './helpers.js';
+import {
+  isEn,
+  escapeHtml,
+  SVG_SNOWFLAKE,
+} from './helpers.js';
 
 export function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
   const existing = document.getElementById('m3d-pet-catalog-overlay');

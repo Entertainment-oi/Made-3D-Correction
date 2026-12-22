@@ -1,6 +1,16 @@
-import { ANIMATION_TRIGGER_META, getChestDef, getRarityMeta, RARITY_ORDER } from '../catalog.js';
-import { renderPetSvg, renderChestSvg, renderAccessoryPreviewSvg, renderAnimationPreviewSvg } from '../petRenderer.js';
-import { isEn, escapeHtml } from './helpers.js';
+import {
+  ANIMATION_TRIGGER_META,
+  getChestDef,
+  getRarityMeta,
+  RARITY_ORDER } from '../catalog.js';
+import { renderPetSvg,
+  renderChestSvg,
+  renderAccessoryPreviewSvg,
+  renderAnimationPreviewSvg } from '../petRenderer.js';
+import {
+  isEn,
+  escapeHtml,
+} from './helpers.js';
 
 export function showHatchReveal({
   rewardType = 'pet',

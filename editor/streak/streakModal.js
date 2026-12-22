@@ -86,10 +86,7 @@ import {
 } from './streakCinematics.js';
 export {
   showDay10HeartsCinematic,
-  showHeartsRefillCinematic,
-  showMilestoneCelebrationCinematic,
-  showStreakMilestoneCinematic,
-};
+  };
 import {
   areStreakNotificationsEnabled,
   requestStreakNotificationPermission,
@@ -130,6 +127,8 @@ import {
   pulseElement,
   launchFlyingTokens,
   formatPassCountdown,
+  SVG_SNOWFLAKE,
+  SVG_FLAME,
 } from './modal/helpers.js';
 import {
   FIRST_PET_WELCOME_SEEN_KEY,

@@ -1,9 +1,55 @@
-import { PET_SPECIES, EGG_SHOP, ACCESSORIES, ACCESSORY_CATEGORIES, PET_ANIMATIONS, PROFILE_BANNERS, PROFILE_AVATAR_ITEMS, getProfileBannerDef, MOOD_META, getPetSpecies, getEggDef, getChestDef, getRarityMeta, RARITY_ORDER } from '../catalog.js';
-import { MAX_INCUBATOR_SLOTS, MAX_STREAK_HEARTS, STREAK_HEARTS_RESET_EVERY_DAYS, evaluateDailyStatus, computePetMood, getIncubatorSpeedupCost, getEquippedAnimationIdsForState, getActivePet, getNextRewardSlot, formatRemainingMs } from '../streakState.js';
-import { renderPetSvg, renderEggSvg, renderChestSvg, renderAccessoryPreviewSvg, renderAnimationPreviewSvg, renderProfileAvatarSvg, renderBannerDecorSvg } from '../petRenderer.js';
+import {
+  PET_SPECIES,
+  EGG_SHOP,
+  ACCESSORIES,
+  ACCESSORY_CATEGORIES,
+  PET_ANIMATIONS,
+  PROFILE_BANNERS,
+  PROFILE_AVATAR_ITEMS,
+  getProfileBannerDef,
+  MOOD_META,
+  getPetSpecies,
+  getEggDef,
+  getChestDef,
+  getRarityMeta,
+  RARITY_ORDER } from '../catalog.js';
+import { MAX_INCUBATOR_SLOTS,
+  MAX_STREAK_HEARTS,
+  STREAK_HEARTS_RESET_EVERY_DAYS,
+  evaluateDailyStatus,
+  computePetMood,
+  getIncubatorSpeedupCost,
+  getEquippedAnimationIdsForState,
+  getActivePet,
+  getNextRewardSlot,
+  formatRemainingMs } from '../streakState.js';
+import { renderPetSvg,
+  renderEggSvg,
+  renderChestSvg,
+  renderAccessoryPreviewSvg,
+  renderAnimationPreviewSvg,
+  renderProfileAvatarSvg,
+  renderBannerDecorSvg } from '../petRenderer.js';
 import { areStreakNotificationsEnabled } from '../notifications.js';
-import { PROFILE_COLORS, MAX_PROFILES, getProfileSlotPrice, loadProfilesRegistry, getActiveProfileMeta } from '../encryptedVault.js';
-import { escapeHtml } from './helpers.js';
+import { PROFILE_COLORS,
+  MAX_PROFILES,
+  getProfileSlotPrice,
+  loadProfilesRegistry,
+  getActiveProfileMeta } from '../encryptedVault.js';
+import {
+  escapeHtml,
+  SVG_CHEVRON_LEFT,
+  SVG_CHEVRON_RIGHT,
+  SVG_SHUFFLE,
+  SVG_GRID,
+  SVG_LOCK,
+  SVG_UNLOCK,
+  SVG_SNOWFLAKE,
+  SVG_EDIT,
+  SVG_FLAME,
+  SVG_PAW,
+  SVG_STAR_SM,
+} from './helpers.js';
 
 export function createPetAndStreakTabs(hub) {
   const renderWardrobeClothesGridHtml = (speciesId, en) => {

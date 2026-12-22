@@ -1,7 +1,38 @@
-import { PROFILE_BANNERS, PROFILE_AVATAR_ITEMS, getProfileBannerDef } from '../catalog.js';
-import { renderProfileAvatarSvg, renderBannerDecorSvg } from '../petRenderer.js';
-import { VAULT_FOLDER_NAME, PROFILE_COLORS, MAX_PROFILES, getProfileSlotPrice, loadProfilesRegistry, createProfile, switchProfile, renameProfile, deleteProfile, isNativeVaultAvailable, isOutdatedNativeApk, isNativeVaultAccessGranted, requestNativeVaultAccess } from '../encryptedVault.js';
-import { isEn, escapeHtml } from './helpers.js';
+import {
+  PROFILE_BANNERS,
+  PROFILE_AVATAR_ITEMS,
+  getProfileBannerDef } from '../catalog.js';
+import { renderProfileAvatarSvg,
+  renderBannerDecorSvg } from '../petRenderer.js';
+import { VAULT_FOLDER_NAME,
+  PROFILE_COLORS,
+  MAX_PROFILES,
+  getProfileSlotPrice,
+  loadProfilesRegistry,
+  createProfile,
+  switchProfile,
+  renameProfile,
+  deleteProfile,
+  isNativeVaultAvailable,
+  isOutdatedNativeApk,
+  isNativeVaultAccessGranted,
+  requestNativeVaultAccess } from '../encryptedVault.js';
+import {
+  isEn,
+  escapeHtml,
+  SVG_LOCK,
+  SVG_UNLOCK,
+  SVG_SNOWFLAKE,
+  SVG_CHECK,
+  SVG_EDIT,
+  SVG_TRASH,
+  SVG_FLAME,
+  SVG_PAW,
+  SVG_SHIRT,
+  SVG_FOLDER,
+  SVG_WARN,
+  SVG_STAR_SM,
+} from './helpers.js';
 
 export function openProfilesOverlay(hub) {
     const { syncModalChrome, syncTriggerButton, renderActiveTab, modal, clearShopPreview, clearShopProfilePreview, clearPassPreview, goToProfileShop } = hub;

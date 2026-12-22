@@ -1,6 +1,14 @@
-import { getEquippedAnimationsByTrigger, getActivePet } from '../streakState.js';
+import {
+  getEquippedAnimationsByTrigger,
+  getActivePet } from '../streakState.js';
 import { renderPetSvg } from '../petRenderer.js';
-import { isEn, escapeHtml, spawnHeartPop, spawnAnimationFxBurst, replayClass } from './helpers.js';
+import {
+  isEn,
+  escapeHtml,
+  spawnHeartPop,
+  spawnAnimationFxBurst,
+  replayClass,
+} from './helpers.js';
 
 export const FIRST_PET_WELCOME_SEEN_KEY = 'made3d_first_pet_welcome_seen_v1';
 
