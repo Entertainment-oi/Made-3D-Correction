@@ -1185,13 +1185,13 @@ test('milestone cinematics trigger at Day 5, Day 10 (hearts reveal), and every 5
   assert.ok(modalJs.includes('m3d-streak-footnote'));
   assert.ok(modalJs.includes('maybeShowPendingMilestone'));
   assert.ok(modalJs.includes('showHeartsRefillCinematic'));
-  assert.ok(modalJs.includes('id="m3d-cin-menu-btn"'));
-  assert.ok(modalJs.includes('id="m3d-cin-as-made-toggle"'));
-  assert.ok(modalJs.includes('data-preview-cin="day5"'));
-  assert.ok(modalJs.includes('data-preview-cin="day10"'));
-  assert.ok(modalJs.includes('data-preview-cin="day15"'));
-  assert.ok(modalJs.includes('data-preview-cin="day20_repair"'));
-  assert.ok(modalJs.includes('data-preview-cin="day20_intact"'));
-  assert.ok(modalJs.includes('data-preview-cin="hearts_pop"'));
+  assert.ok(!modalJs.includes('id="m3d-cin-menu-btn"'));
+  assert.ok(!modalJs.includes('id="m3d-cin-as-made-toggle"'));
+  assert.ok(!modalJs.includes('data-preview-cin='));
+
+  const viteCfg = fs.readFileSync(path.resolve('vite.config.js'), 'utf8');
+  assert.ok(viteCfg.includes('__MADE3D_ACTIVE_CACHES__'));
+  assert.ok(viteCfg.includes("made3d-pages-cache-${buildId}"));
+  assert.ok(viteCfg.includes("url.pathname.endsWith('/app-files.json')"));
 });
 

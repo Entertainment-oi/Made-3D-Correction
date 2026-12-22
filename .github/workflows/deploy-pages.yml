@@ -31,6 +31,21 @@ jobs:
         run: npm run build
       - name: Generate app-files.json (lista de archivos para la app Android nativa)
         run: node scripts/make-app-manifest.mjs dist
+      - name: Verify PWA service worker & version files
+        run: |
+          node -e '
+            const fs = require("fs");
+            for (const f of ["dist/sw.js", "dist/sw-notifications.js", "dist/manifest.json", "dist/version.json", "dist/app-files.json"]) {
+              if (!fs.existsSync(f) || fs.statSync(f).size === 0) {
+                throw new Error("Missing or empty PWA artifact: " + f);
+              }
+            }
+            const ver = JSON.parse(fs.readFileSync("dist/version.json", "utf8"));
+            if (!ver.id) throw new Error("dist/version.json is missing build id");
+            const swNotif = fs.readFileSync("dist/sw-notifications.js", "utf8");
+            if (!swNotif.includes(ver.id)) throw new Error("dist/sw-notifications.js is out of sync with version.json");
+            console.log("PWA update ready:", ver);
+          '
       - name: Add .nojekyll for GitHub Pages
         run: touch dist/.nojekyll
       - name: Upload Pages artifact

@@ -23,8 +23,12 @@ function getIconMimeType(filename) {
 }
 
 export default defineConfig(() => {
-  // Identificador único de este build: la página lo compara con version.json para detectar versiones nuevas.
-  const buildId = Date.now().toString(36);
+  // Identificador único de este build: la página y el Service Worker lo usan para actualizar la PWA en cada deploy.
+  const commitShort = String(process.env.GITHUB_SHA || '').trim().slice(0, 7);
+  const buildId = commitShort ? `${commitShort}-${Date.now().toString(36)}` : Date.now().toString(36);
+  const manifestCacheName = `made3d-manifest-cache-${buildId}`;
+  const pagesCacheName = `made3d-pages-cache-${buildId}`;
+  const assetsCacheName = `made3d-assets-cache-${buildId}`;
   return {
     base: './',
     publicDir: false,
@@ -52,19 +56,55 @@ export default defineConfig(() => {
               res.end();
               return;
             }
-            res.end(JSON.stringify({ id: buildId, builtAt: new Date().toISOString() }));
+            const builtAt = new Date().toISOString();
+            res.end(JSON.stringify({ id: buildId, commit: commitShort, builtAt }));
           });
         },
         generateBundle() {
+          const builtAt = new Date().toISOString();
           this.emitFile({
             type: 'asset',
             fileName: 'version.json',
-            source: JSON.stringify({ id: buildId, builtAt: new Date().toISOString() }),
+            source: JSON.stringify({ id: buildId, commit: commitShort, builtAt }),
           });
           this.emitFile({
             type: 'asset',
             fileName: 'sw-notifications.js',
-            source: `self.addEventListener('notificationclick', (event) => {
+            source: `// Made3D PWA build: ${buildId} (${builtAt})
+const __MADE3D_ACTIVE_CACHES__ = new Set([
+  ${JSON.stringify(manifestCacheName)},
+  ${JSON.stringify(pagesCacheName)},
+  ${JSON.stringify(assetsCacheName)},
+]);
+
+self.addEventListener('message', (event) => {
+  if (event && event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((key) => {
+            if (__MADE3D_ACTIVE_CACHES__.has(key)) return false;
+            return (
+              key.startsWith('made3d-studio-') ||
+              key.startsWith('made3d-pages-cache') ||
+              key.startsWith('made3d-assets-cache') ||
+              key.startsWith('made3d-manifest-cache')
+            );
+          })
+          .map((key) => caches.delete(key))
+      );
+    } catch (_) {}
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
   event.notification && event.notification.close && event.notification.close();
   const targetUrl = new URL((event.notification && event.notification.data && event.notification.data.url) || './index.html', self.location.href).href;
   event.waitUntil((async () => {
@@ -256,15 +296,16 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
-              // version.json siempre desde la red: sirve para detectar versiones nuevas.
-              urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('/version.json'),
+              // version.json y app-files.json siempre desde la red: sirven para detectar versiones nuevas.
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin && (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/app-files.json')),
               handler: 'NetworkOnly',
             },
             {
               urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('/manifest.json'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'made3d-manifest-cache',
+                cacheName: manifestCacheName,
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -276,7 +317,7 @@ export default defineConfig(() => {
                 sameOrigin && request.mode === 'navigate',
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'made3d-pages-cache',
+                cacheName: pagesCacheName,
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -288,7 +329,7 @@ export default defineConfig(() => {
                 sameOrigin && request.mode !== 'navigate',
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'made3d-assets-cache',
+                cacheName: assetsCacheName,
                 networkTimeoutSeconds: 3,
                 cacheableResponse: {
                   statuses: [0, 200],

@@ -1711,69 +1711,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     <div class="m3d-streak-card">
       <div class="m3d-streak-head">
         <div class="m3d-streak-head-left">
-          <div class="m3d-cin-menu-wrap" id="m3d-cin-menu-wrap">
-            <button type="button" class="m3d-streak-menu-btn" id="m3d-cin-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="m3d-cin-menu-popover" title="${isEn() ? 'Test animations' : 'Probar animaciones'}" aria-label="${isEn() ? 'Test animations' : 'Probar animaciones'}">
-              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <line x1="3.5" y1="5.5" x2="16.5" y2="5.5" />
-                <line x1="3.5" y1="10" x2="16.5" y2="10" />
-                <line x1="3.5" y1="14.5" x2="16.5" y2="14.5" />
-              </svg>
-            </button>
-            <div class="m3d-cin-menu-popover" id="m3d-cin-menu-popover" role="menu" hidden>
-              <div class="m3d-cin-menu-title" id="m3d-cin-menu-title"></div>
-              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="day5">
-                <span class="m3d-cin-menu-ico" aria-hidden="true">🔥</span>
-                <span class="m3d-cin-menu-text">
-                  <strong data-cin-label="day5"></strong>
-                  <small data-cin-sub="day5"></small>
-                </span>
-              </button>
-              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="day10">
-                <span class="m3d-cin-menu-ico" aria-hidden="true">💛</span>
-                <span class="m3d-cin-menu-text">
-                  <strong data-cin-label="day10"></strong>
-                  <small data-cin-sub="day10"></small>
-                </span>
-              </button>
-              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="day15">
-                <span class="m3d-cin-menu-ico" aria-hidden="true">🎉</span>
-                <span class="m3d-cin-menu-text">
-                  <strong data-cin-label="day15"></strong>
-                  <small data-cin-sub="day15"></small>
-                </span>
-              </button>
-              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="day20_repair">
-                <span class="m3d-cin-menu-ico" aria-hidden="true">💔</span>
-                <span class="m3d-cin-menu-text">
-                  <strong data-cin-label="day20_repair"></strong>
-                  <small data-cin-sub="day20_repair"></small>
-                </span>
-              </button>
-              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="day20_intact">
-                <span class="m3d-cin-menu-ico" aria-hidden="true">❤️</span>
-                <span class="m3d-cin-menu-text">
-                  <strong data-cin-label="day20_intact"></strong>
-                  <small data-cin-sub="day20_intact"></small>
-                </span>
-              </button>
-              <div class="m3d-cin-menu-sep" aria-hidden="true"></div>
-              <button type="button" class="m3d-cin-menu-item is-toggle" id="m3d-cin-as-made-toggle" role="menuitemcheckbox" aria-checked="false">
-                <span class="m3d-cin-menu-ico" aria-hidden="true">✨</span>
-                <span class="m3d-cin-menu-text">
-                  <strong data-cin-label="as_made"></strong>
-                  <small data-cin-sub="as_made"></small>
-                </span>
-                <span class="m3d-cin-toggle-pill" id="m3d-cin-as-made-pill" aria-hidden="true">OFF</span>
-              </button>
-              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="hearts_pop">
-                <span class="m3d-cin-menu-ico" aria-hidden="true">💖</span>
-                <span class="m3d-cin-menu-text">
-                  <strong data-cin-label="hearts_pop"></strong>
-                  <small data-cin-sub="hearts_pop"></small>
-                </span>
-              </button>
-            </div>
-          </div>
           <h2 class="m3d-streak-title" id="m3d-streak-modal-title"></h2>
         </div>
         <div class="m3d-streak-stats-row">
@@ -1801,9 +1738,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   document.body.appendChild(modal);
 
   const titleEl = modal.querySelector('#m3d-streak-modal-title');
-  const cinMenuWrapEl = modal.querySelector('#m3d-cin-menu-wrap');
-  const cinMenuBtnEl = modal.querySelector('#m3d-cin-menu-btn');
-  const cinMenuPopoverEl = modal.querySelector('#m3d-cin-menu-popover');
   const profileBtnEl = modal.querySelector('#m3d-profile-btn');
   const streakChipEl = modal.querySelector('#m3d-chip-streak');
   const coinsChipEl = modal.querySelector('#m3d-chip-coins');
@@ -1958,37 +1892,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
     if (titleEl) titleEl.textContent = en ? 'Streak & Pets' : 'Racha y Mascotas';
     if (closeBtnEl) closeBtnEl.setAttribute('aria-label', en ? 'Close' : 'Cerrar');
-    if (cinMenuBtnEl) {
-      const label = en ? 'Test animations' : 'Probar animaciones';
-      cinMenuBtnEl.title = label;
-      cinMenuBtnEl.setAttribute('aria-label', label);
-    }
-    if (cinMenuPopoverEl) {
-      const menuTitle = cinMenuPopoverEl.querySelector('#m3d-cin-menu-title');
-      if (menuTitle) menuTitle.textContent = en ? 'Preview animations' : 'Probar animaciones';
-      const labels = {
-        day5: en ? ['Day 5 · Motivating', 'First mascot celebration'] : ['Día 5 · Motivacional', 'Primera celebración'],
-        day10: en ? ['Day 10 · Made & 3 Hearts', 'Full 8-phase cinematic'] : ['Día 10 · Made y 3 corazones', 'Cinemática completa'],
-        day15: en ? ['Day 15 · Every 5 Days', 'Main mascots cheer'] : ['Día 15 · Cada 5 días', 'Celebración de mascotas'],
-        day20_repair: en ? ['Day 20 · Repair Hearts', 'Broken tossed → 3 new'] : ['Día 20 · Reparar corazones', 'Rotos → 3 nuevos'],
-        day20_intact: en ? ['Day 20 · All 3 Intact', 'Congrats + celebrate'] : ['Día 20 · 3 intactos', 'Felicitación y fiesta'],
-        hearts_pop: en ? ['Hearts Reveal (Banner)', 'Temporary preview in Streak'] : ['Aparición de corazones', 'Vista previa en Racha'],
-        as_made: en ? ['Preview as Made', 'Random mascot takes Made’s spot'] : ['Probar llevando a Made', 'Otra mascota aleatoria entrega'],
-      };
-      for (const [k, [titleTxt, subTxt]] of Object.entries(labels)) {
-        const lEl = cinMenuPopoverEl.querySelector(`[data-cin-label="${k}"]`);
-        const sEl = cinMenuPopoverEl.querySelector(`[data-cin-sub="${k}"]`);
-        if (lEl) lEl.textContent = titleTxt;
-        if (sEl) sEl.textContent = subTxt;
-      }
-      const asMadeBtn = cinMenuPopoverEl.querySelector('#m3d-cin-as-made-toggle');
-      const asMadePill = cinMenuPopoverEl.querySelector('#m3d-cin-as-made-pill');
-      if (asMadeBtn) {
-        asMadeBtn.setAttribute('aria-checked', cinPreviewAsMade ? 'true' : 'false');
-        asMadeBtn.classList.toggle('is-active', cinPreviewAsMade);
-      }
-      if (asMadePill) asMadePill.textContent = cinPreviewAsMade ? 'ON' : 'OFF';
-    }
     if (profileBtnEl) {
       const activeMeta = getActiveProfileMeta();
       profileBtnEl.innerHTML = `<span class="m3d-profile-chip-dot" style="background:${escapeHtml(activeMeta.color)};">${renderProfileAvatarSvg(activeMeta.avatar, 18)}</span><span class="m3d-profile-chip-name">${escapeHtml(activeMeta.name)}</span>`;
@@ -2978,108 +2881,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   };
 
   let heartsJustRevealed = false;
-  let heartsPreviewForce = false;
-  let heartsPreviewTimer = 0;
   let milestoneActive = false;
-
-  const setCinMenuOpen = (open) => {
-    if (!cinMenuPopoverEl || !cinMenuBtnEl) return;
-    cinMenuPopoverEl.hidden = !open;
-    cinMenuBtnEl.setAttribute('aria-expanded', open ? 'true' : 'false');
-    cinMenuBtnEl.classList.toggle('is-open', Boolean(open));
-  };
-
-  const triggerHeartsBannerPreview = () => {
-    if (heartsPreviewTimer) clearTimeout(heartsPreviewTimer);
-    heartsPreviewForce = true;
-    heartsJustRevealed = true;
-    if (activeTab === 'shop') {
-      clearShopPreview();
-      clearShopProfilePreview();
-    }
-    if (activeTab === 'pass') {
-      clearPassPreview();
-    }
-    activeTab = 'streak';
-    renderActiveTab();
-    toast(
-      isEn()
-        ? 'Previewing hearts unlock animation (streak unchanged)'
-        : 'Vista previa de corazones (tu racha no cambia)'
-    );
-    heartsPreviewTimer = setTimeout(() => {
-      heartsPreviewTimer = 0;
-      heartsJustRevealed = false;
-      heartsPreviewForce = false;
-      if (!modal.hidden && activeTab === 'streak') {
-        renderActiveTab();
-      }
-    }, 3600);
-  };
-
-  let cinPreviewAsMade = false;
-
-  const getCinPreviewState = () => {
-    if (!cinPreviewAsMade) return state;
-    const madeUid = '__preview_made_active__';
-    return {
-      ...state,
-      activePetUid: madeUid,
-      pets: [
-        { uid: madeUid, speciesId: 'made3d_icon', nickname: 'Made', rarity: 'legendary' },
-        ...(Array.isArray(state?.pets) ? state.pets : []),
-      ],
-    };
-  };
-
-  const runCinPreview = (kind) => {
-    setCinMenuOpen(false);
-    if (kind === 'hearts_pop') {
-      triggerHeartsBannerPreview();
-      return;
-    }
-    if (milestoneActive) return;
-    milestoneActive = true;
-    const previewState = getCinPreviewState();
-    const finishPreview = () => {
-      milestoneActive = false;
-    };
-    if (kind === 'day10') {
-      showDay10HeartsCinematic({ state: previewState, onDone: finishPreview });
-    } else if (kind === 'day5') {
-      showMilestoneCelebrationCinematic({
-        state: previewState,
-        day: 5,
-        kind: 'day5',
-        heartsRefilled: false,
-        onDone: finishPreview,
-      });
-    } else if (kind === 'day15') {
-      showMilestoneCelebrationCinematic({
-        state: previewState,
-        day: 15,
-        kind: 'every5',
-        heartsRefilled: false,
-        onDone: finishPreview,
-      });
-    } else if (kind === 'day20_repair') {
-      showHeartsRefillCinematic({
-        state: previewState,
-        day: 20,
-        heartsBefore: 1,
-        onDone: finishPreview,
-      });
-    } else if (kind === 'day20_intact') {
-      showHeartsRefillCinematic({
-        state: previewState,
-        day: 20,
-        heartsBefore: MAX_STREAK_HEARTS,
-        onDone: finishPreview,
-      });
-    } else {
-      milestoneActive = false;
-    }
-  };
 
   const maybeShowPendingMilestone = (onDone) => {
     if (!state.pendingMilestone || milestoneActive) return false;
@@ -3666,10 +3468,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       })
       .join('');
 
-    const heartsCount = heartsPreviewForce
-      ? MAX_STREAK_HEARTS
-      : Math.min(MAX_STREAK_HEARTS, Math.max(0, Math.floor(Number(state.streakHearts) || 0)));
-    const showHeartsBadge = Boolean(state.heartsRevealed || heartsPreviewForce);
+    const heartsCount = Math.min(MAX_STREAK_HEARTS, Math.max(0, Math.floor(Number(state.streakHearts) || 0)));
+    const showHeartsBadge = Boolean(state.heartsRevealed);
     const nextHeartsResetDay = (Math.floor(state.totalStreak / STREAK_HEARTS_RESET_EVERY_DAYS) + 1) * STREAK_HEARTS_RESET_EVERY_DAYS;
     const heartsIconsHtml = Array.from({ length: MAX_STREAK_HEARTS }, (_, i) => {
       const filled = i < heartsCount;
@@ -6535,42 +6335,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   };
 
   profileBtnEl?.addEventListener('click', () => {
-    setCinMenuOpen(false);
     openProfilesOverlay();
   });
 
-  cinMenuBtnEl?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const isOpen = Boolean(cinMenuPopoverEl && !cinMenuPopoverEl.hidden);
-    setCinMenuOpen(!isOpen);
-  });
-
-  cinMenuPopoverEl?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const toggleBtn = e.target.closest?.('#m3d-cin-as-made-toggle');
-    if (toggleBtn) {
-      cinPreviewAsMade = !cinPreviewAsMade;
-      syncModalChrome();
-      return;
-    }
-    const btn = e.target.closest?.('[data-preview-cin]');
-    if (!btn) return;
-    runCinPreview(btn.dataset.previewCin);
-  });
-
-  document.addEventListener('click', (e) => {
-    if (!cinMenuPopoverEl || cinMenuPopoverEl.hidden) return;
-    if (cinMenuWrapEl && cinMenuWrapEl.contains(e.target)) return;
-    setCinMenuOpen(false);
-  });
-
   const close = () => {
-    setCinMenuOpen(false);
-    if (heartsPreviewTimer) {
-      clearTimeout(heartsPreviewTimer);
-      heartsPreviewTimer = 0;
-    }
-    heartsPreviewForce = false;
     heartsJustRevealed = false;
     clearShopPreview();
     clearShopProfilePreview();
@@ -6589,10 +6357,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (document.getElementById('m3d-milestone-cinematic')) {
-        return;
-      }
-      if (cinMenuPopoverEl && !cinMenuPopoverEl.hidden) {
-        setCinMenuOpen(false);
         return;
       }
       const pf = document.getElementById('m3d-profiles-overlay');
