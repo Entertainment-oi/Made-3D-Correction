@@ -241,21 +241,24 @@ export function renderPresenterMascotSvg({
   }
   const pawId = `${prefix}_paw`;
   const pawBackId = `${prefix}_paw_back`;
+  const handHighlight = species.core || '#f1f5f9';
+  const handMid = species.secondary || species.primary || '#94a3b8';
+  const handBase = species.primary || '#475569';
   const backHands = showHands
     ? `<svg class="m3d-presenter-hands-svg is-back" viewBox="-14 -6 116 102" width="${size}" height="${size}" aria-hidden="true">
          <defs>
            <radialGradient id="${pawBackId}" cx="40%" cy="34%" r="68%">
-             <stop offset="0%" stop-color="#cbd5e1"/>
-             <stop offset="55%" stop-color="#64748b"/>
-             <stop offset="100%" stop-color="#334155"/>
+             <stop offset="0%" stop-color="${handMid}"/>
+             <stop offset="55%" stop-color="${handBase}"/>
+             <stop offset="100%" stop-color="#0f172a"/>
            </radialGradient>
          </defs>
          <g class="m3d-made-arms-back">
            <g class="m3d-made-arm-back is-left">
-             <circle class="m3d-made-hand-dot" cx="12" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="#1e293b" stroke-width="1.3"/>
+             <circle class="m3d-made-hand-dot" cx="12" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="${handBase}" stroke-width="1.2"/>
            </g>
            <g class="m3d-made-arm-back is-right">
-             <circle class="m3d-made-hand-dot" cx="76" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="#1e293b" stroke-width="1.3"/>
+             <circle class="m3d-made-hand-dot" cx="76" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="${handBase}" stroke-width="1.2"/>
            </g>
          </g>
        </svg>`
@@ -264,19 +267,19 @@ export function renderPresenterMascotSvg({
     ? `<svg class="m3d-presenter-hands-svg is-front" viewBox="-14 -6 116 102" width="${size}" height="${size}" aria-hidden="true">
          <defs>
            <radialGradient id="${pawId}" cx="36%" cy="30%" r="68%">
-             <stop offset="0%" stop-color="#f1f5f9"/>
-             <stop offset="48%" stop-color="#94a3b8"/>
-             <stop offset="100%" stop-color="#475569"/>
+             <stop offset="0%" stop-color="${handHighlight}"/>
+             <stop offset="48%" stop-color="${handMid}"/>
+             <stop offset="100%" stop-color="${handBase}"/>
            </radialGradient>
          </defs>
          <g class="m3d-made-arms-front">
            <g class="m3d-made-arm-front is-left">
-             <circle class="m3d-made-hand-dot" cx="3" cy="49" r="7.2" fill="url(#${pawId})" stroke="#334155" stroke-width="1.4"/>
-             <circle cx="0.6" cy="46.6" r="2.1" fill="#fff" opacity="0.58"/>
+             <circle class="m3d-made-hand-dot" cx="3" cy="49" r="7.2" fill="url(#${pawId})" stroke="${handBase}" stroke-width="1.4"/>
+             <circle cx="0.6" cy="46.6" r="2.1" fill="#fff" opacity="0.62"/>
            </g>
            <g class="m3d-made-arm-front is-right">
-             <circle class="m3d-made-hand-dot" cx="85" cy="49" r="7.2" fill="url(#${pawId})" stroke="#334155" stroke-width="1.4"/>
-             <circle cx="82.6" cy="46.6" r="2.1" fill="#fff" opacity="0.58"/>
+             <circle class="m3d-made-hand-dot" cx="85" cy="49" r="7.2" fill="url(#${pawId})" stroke="${handBase}" stroke-width="1.4"/>
+             <circle cx="82.6" cy="46.6" r="2.1" fill="#fff" opacity="0.62"/>
            </g>
          </g>
        </svg>`
@@ -1270,8 +1273,8 @@ export function showMilestoneCelebrationCinematic({
 
     // Distribute counts along the 4 edges proportional to usable span
     const padX = Math.max(22, Math.min(44, vw * 0.055));
-    const topY = Math.round(topbarBottom + (isLandscape ? 26 : 36));
-    const botY = vh - Math.max(28, Math.min(40, vh * (isLandscape ? 0.068 : 0.048)));
+    const topY = Math.round(topbarBottom + (isLandscape ? 16 : 36));
+    const botY = vh - Math.max(26, Math.min(38, vh * (isLandscape ? 0.064 : 0.048)));
     const usableW = Math.max(160, vw - padX * 2);
     const usableH = Math.max(120, botY - topY);
 

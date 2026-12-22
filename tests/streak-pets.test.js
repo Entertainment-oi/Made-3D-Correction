@@ -63,7 +63,7 @@ import {
   getLocalDayKey,
 } from '../editor/streak/streakState.js';
 import { renderPetSvg, renderEggSvg, renderChestSvg, renderAccessoryPreviewSvg, renderAnimationPreviewSvg } from '../editor/streak/petRenderer.js';
-import { renderMadeMascotSvg } from '../editor/streak/streakCinematics.js';
+import { renderMadeMascotSvg, renderPresenterMascotSvg, pickRandomPresenterSpecies } from '../editor/streak/streakCinematics.js';
 import {
   VAULT_FOLDER_NAME,
   VAULT_FILE_NAME,
@@ -1167,6 +1167,16 @@ test('milestone cinematics trigger at Day 5, Day 10 (hearts reveal), and every 5
   assert.ok(streakCss.includes('.m3d-cin-wave.is-w0'));
   assert.ok(streakCss.includes('.m3d-presenter-wrap'));
 
+  // Random substitute presenter gets species-colored dot hands (and never duplicates made3d_icon)
+  const sub = pickRandomPresenterSpecies(['made3d_icon'], () => 0);
+  assert.notEqual(sub.id, 'made3d_icon');
+  const subHandsSvg = renderPresenterMascotSvg({ species: sub, prefix: 'testsub', size: 120, showHands: true });
+  assert.ok(subHandsSvg.includes('m3d-presenter-wrap'));
+  assert.ok(subHandsSvg.includes(sub.primary));
+  assert.ok(subHandsSvg.includes('m3d-made-hand-dot'));
+  const subNoHandsSvg = renderPresenterMascotSvg({ species: sub, prefix: 'testsub_nh', size: 120, showHands: false });
+  assert.ok(!subNoHandsSvg.includes('m3d-made-hand-dot'));
+
   // Service worker & modal wiring check
   const swJs = fs.readFileSync(path.resolve('sw.js'), 'utf8');
   assert.ok(swJs.includes('./editor/streak/streakCinematics.js'));
@@ -1176,6 +1186,7 @@ test('milestone cinematics trigger at Day 5, Day 10 (hearts reveal), and every 5
   assert.ok(modalJs.includes('maybeShowPendingMilestone'));
   assert.ok(modalJs.includes('showHeartsRefillCinematic'));
   assert.ok(modalJs.includes('id="m3d-cin-menu-btn"'));
+  assert.ok(modalJs.includes('id="m3d-cin-as-made-toggle"'));
   assert.ok(modalJs.includes('data-preview-cin="day5"'));
   assert.ok(modalJs.includes('data-preview-cin="day10"'));
   assert.ok(modalJs.includes('data-preview-cin="day15"'));

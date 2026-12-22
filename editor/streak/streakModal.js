@@ -1757,8 +1757,16 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
                 </span>
               </button>
               <div class="m3d-cin-menu-sep" aria-hidden="true"></div>
-              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="hearts_pop">
+              <button type="button" class="m3d-cin-menu-item is-toggle" id="m3d-cin-as-made-toggle" role="menuitemcheckbox" aria-checked="false">
                 <span class="m3d-cin-menu-ico" aria-hidden="true">✨</span>
+                <span class="m3d-cin-menu-text">
+                  <strong data-cin-label="as_made"></strong>
+                  <small data-cin-sub="as_made"></small>
+                </span>
+                <span class="m3d-cin-toggle-pill" id="m3d-cin-as-made-pill" aria-hidden="true">OFF</span>
+              </button>
+              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="hearts_pop">
+                <span class="m3d-cin-menu-ico" aria-hidden="true">💖</span>
                 <span class="m3d-cin-menu-text">
                   <strong data-cin-label="hearts_pop"></strong>
                   <small data-cin-sub="hearts_pop"></small>
@@ -1965,6 +1973,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         day20_repair: en ? ['Day 20 · Repair Hearts', 'Broken tossed → 3 new'] : ['Día 20 · Reparar corazones', 'Rotos → 3 nuevos'],
         day20_intact: en ? ['Day 20 · All 3 Intact', 'Congrats + celebrate'] : ['Día 20 · 3 intactos', 'Felicitación y fiesta'],
         hearts_pop: en ? ['Hearts Reveal (Banner)', 'Temporary preview in Streak'] : ['Aparición de corazones', 'Vista previa en Racha'],
+        as_made: en ? ['Preview as Made', 'Random mascot takes Made’s spot'] : ['Probar llevando a Made', 'Otra mascota aleatoria entrega'],
       };
       for (const [k, [titleTxt, subTxt]] of Object.entries(labels)) {
         const lEl = cinMenuPopoverEl.querySelector(`[data-cin-label="${k}"]`);
@@ -1972,6 +1981,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         if (lEl) lEl.textContent = titleTxt;
         if (sEl) sEl.textContent = subTxt;
       }
+      const asMadeBtn = cinMenuPopoverEl.querySelector('#m3d-cin-as-made-toggle');
+      const asMadePill = cinMenuPopoverEl.querySelector('#m3d-cin-as-made-pill');
+      if (asMadeBtn) {
+        asMadeBtn.setAttribute('aria-checked', cinPreviewAsMade ? 'true' : 'false');
+        asMadeBtn.classList.toggle('is-active', cinPreviewAsMade);
+      }
+      if (asMadePill) asMadePill.textContent = cinPreviewAsMade ? 'ON' : 'OFF';
     }
     if (profileBtnEl) {
       const activeMeta = getActiveProfileMeta();
@@ -3001,6 +3017,21 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }, 3600);
   };
 
+  let cinPreviewAsMade = false;
+
+  const getCinPreviewState = () => {
+    if (!cinPreviewAsMade) return state;
+    const madeUid = '__preview_made_active__';
+    return {
+      ...state,
+      activePetUid: madeUid,
+      pets: [
+        { uid: madeUid, speciesId: 'made3d_icon', nickname: 'Made', rarity: 'legendary' },
+        ...(Array.isArray(state?.pets) ? state.pets : []),
+      ],
+    };
+  };
+
   const runCinPreview = (kind) => {
     setCinMenuOpen(false);
     if (kind === 'hearts_pop') {
@@ -3009,14 +3040,15 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }
     if (milestoneActive) return;
     milestoneActive = true;
+    const previewState = getCinPreviewState();
     const finishPreview = () => {
       milestoneActive = false;
     };
     if (kind === 'day10') {
-      showDay10HeartsCinematic({ state, onDone: finishPreview });
+      showDay10HeartsCinematic({ state: previewState, onDone: finishPreview });
     } else if (kind === 'day5') {
       showMilestoneCelebrationCinematic({
-        state,
+        state: previewState,
         day: 5,
         kind: 'day5',
         heartsRefilled: false,
@@ -3024,7 +3056,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       });
     } else if (kind === 'day15') {
       showMilestoneCelebrationCinematic({
-        state,
+        state: previewState,
         day: 15,
         kind: 'every5',
         heartsRefilled: false,
@@ -3032,14 +3064,14 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       });
     } else if (kind === 'day20_repair') {
       showHeartsRefillCinematic({
-        state,
+        state: previewState,
         day: 20,
         heartsBefore: 1,
         onDone: finishPreview,
       });
     } else if (kind === 'day20_intact') {
       showHeartsRefillCinematic({
-        state,
+        state: previewState,
         day: 20,
         heartsBefore: MAX_STREAK_HEARTS,
         onDone: finishPreview,
@@ -6515,6 +6547,12 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   cinMenuPopoverEl?.addEventListener('click', (e) => {
     e.stopPropagation();
+    const toggleBtn = e.target.closest?.('#m3d-cin-as-made-toggle');
+    if (toggleBtn) {
+      cinPreviewAsMade = !cinPreviewAsMade;
+      syncModalChrome();
+      return;
+    }
     const btn = e.target.closest?.('[data-preview-cin]');
     if (!btn) return;
     runCinPreview(btn.dataset.previewCin);
