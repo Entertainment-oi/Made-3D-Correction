@@ -122,22 +122,38 @@ function buildMadeSvg(prefix = 'mgm', mini = false) {
 
 /* n = número de la estación en la plantilla */
 const VARIANTS = [
-  ['R + R', 7, 'Bisagra en las dos puntas. Cada R gira en un solo plano, como una puerta. Sirve para compuertas y brazos que no deben ladearse.'],
-  ['R + R2', 5, 'Una punta es bisagra (R) y la otra gira libre (R2). Es la combinación del pistón con tubos de 3 etapas.'],
-  ['R2 + R2', 6, 'Las dos puntas giran libres, como rótulas. Úsala si las piezas se mueven en cualquier dirección.'],
-  ['Nada + Nada', 9, 'Sin juntas verdes: el pistón solo se desliza, se estira y se encoge.'],
-  ['R2 + Nada', 10, 'Solo una punta gira libre. La otra sigue a su pieza padre.'],
-  ['R + Nada', 11, 'Solo una punta hace de bisagra. La otra sigue a su pieza padre.'],
-  ['Telescópico', 8, 'Tiene varios tubos intermedios, así alcanza más largo. En el asistente agrega un "Intermedio" por cada tubo.'],
-  ['Dos pistones', 12, 'Dos pistones sostienen la misma pieza y se detiene cuando cualquiera llega a su tope.'],
-  ['Motor', 13, 'Cuatro cilindros movidos por un cigüeñal. Dale Play en la línea de tiempo para verlo.'],
+  ['Sin R / R2', 1, 'Solo pistón deslizante: se estira y encoge entre A y B sin juntas que giren en las puntas.'],
+  ['R + Nada', 9, 'Solo bisagra R (1 eje) en la base A. La otra punta sigue a su pieza padre sin rotar aparte.'],
+  ['R2 + Nada', 17, 'Solo rótula libre R2 en la base A. Permite girar en 3D desde la base mientras B se desliza.'],
+  ['R + R', 25, 'Bisagra de 1 eje en A y B. Cada R gira en un solo plano, ideal para compuertas y brazos que no deben ladearse.'],
+  ['R2 + R2', 33, 'Rótula libre en las dos puntas. Úsala cuando A y B se mueven en cualquier dirección 3D.'],
+  ['R + R2', 41, 'Bisagra R en la base A y rótula libre R2 en la punta B. La combinación clásica de pistón telescópico.'],
+  ['Punto (P)', 2, 'Separador interno sin malla 3D. Divide tramos del pistón y al moverlo arrastra lo que vincules a él (collarines, tubos o etapas).'],
+  ['RINT (1 eje)', 3, 'Bisagra interna dentro del pistón. Se encoge con los tubos al cerrarse y gira en 1 solo eje (Z, X o Y) cuando su tramo sale al máximo.'],
+  ['RINT2 (libre)', 4, 'Rótula interna libre en 3D dentro del pistón. Se encoge con los tubos y gira en cualquier dirección al extenderse su tramo.'],
+  ['P + RINT', 5, 'Combina un separador P (para dividir y arrastrar) con una bisagra interna RINT de 1 eje.'],
+  ['P + RINT2', 6, 'Combina un separador P con una rótula interna libre RINT2 para articular el brazo en 3D.'],
+  ['RINT + RINT2', 7, 'Dos puntos internos: una bisagra RINT de 1 eje y una rótula libre RINT2 en la misma cadena.'],
+  ['P + RINT + RINT2', 8, 'Los tres tipos de puntos internos juntos en un mismo hidráulico (separador, bisagra y rótula).'],
+  ['Doble RINT', 53, 'Una sola restricción con 2 bisagras internas RINT seguidas para crear un brazo articulado en el mismo plano.'],
+  ['Doble RINT2', 54, 'Una sola restricción con 2 rótulas internas libres RINT2 para flexión 3D tipo serpiente o cuello.'],
+  ['Brazo Triple', 55, 'Tres articulaciones internas (RINT + RINT2 + RINT) en una sola cadena.'],
+  ['Separador P (R+R2)', 56, 'Separador P no telescópico: M1 abajo topa normal, M2 vinculado al separador, M3 encima y juntas R y R2.'],
+  ['RINT Z + X', 57, 'Dos bisagras RINT con ejes cruzados a 90° (Z y X), funcionando como una unión tipo cardán.'],
+  ['Súper Brazo (4 pts)', 58, 'Cuatro puntos en una sola cadena: P + RINT Z + RINT2 + RINT X.'],
 ];
 
 const EXAMPLES = [
-  ['Brazo grúa', 1, 'La viga amarilla gira en su bisagra R. Selecciónala y usa Rotar.'],
-  ['Excavadora', 2, 'Dos pistones en cadena: uno mueve la pluma y otro el brazo.'],
-  ['Compuerta', 3, 'Una tapa con bisagra que el pistón abre y cierra.'],
-  ['Elevador', 4, 'Sube y baja en línea recta, sin girar.'],
+  ['Brazo grúa', 49, 'La viga amarilla gira en su bisagra R. Selecciónala y usa Rotar.'],
+  ['Excavadora', 50, 'Dos pistones en cadena: uno mueve la pluma y otro el brazo.'],
+  ['Compuerta', 51, 'Una tapa con bisagra R que el pistón abre y cierra.'],
+  ['Motor 4 cilindros', 52, 'Cuatro cilindros movidos por un cigüeñal. Dale Play en la línea de tiempo para verlo.'],
+  ['Doble RINT', 53, 'Dos bisagras internas RINT dentro de una sola restricción.'],
+  ['Doble RINT2', 54, 'Dos rótulas internas libres RINT2 en una sola restricción.'],
+  ['Brazo Triple', 55, 'Cadena RINT + RINT2 + RINT en un mismo hidráulico.'],
+  ['Separador P completo', 56, 'Etapa inferior fija, collarín M2 pegado al separador P y juntas R + R2.'],
+  ['RINT Z + X (90°)', 57, 'Ejes cruzados 90° con dos bisagras RINT.'],
+  ['Súper Brazo 4 puntos', 58, 'El ejemplo más completo: P + RINT Z + RINT2 + RINT X.'],
 ];
 
 export function initMadeGuide() {
@@ -581,6 +597,36 @@ function mountGuide() {
       'R es una bisagra de 1 eje: solo gira en un plano, como una puerta o una grúa. R2 es una rótula libre: permite girar en cualquier dirección. Si no pones R ni R2 en una punta, esa punta solo se desliza sin rotar. Toca la fila de R o R2 para elegir si va en Punto A, Punto B o en un modelo específico.',
     ],
     [
+      'Punto separador (P)',
+      'Ayuda · Punto P',
+      'El Punto (P) es un marcador invisible (sin malla 3D) que colocas en medio de la cadena para separar tramos. Al moverlo, arrastra los objetos que le hayas vinculado (como un collarín M2 o una plataforma), además de lo de arriba y B, dejando abajo las piezas fijas. En el asistente puedes añadirlo en "+" → "Punto (separador)" y luego vincularle un modelo (nunca el marcador mismo). Mira la Estación 2 y la Estación 56.',
+    ],
+    [
+      'RINT (1 eje)',
+      'Ayuda · RINT',
+      'RINT es una bisagra interna de 1 eje que vive DENTRO del pistón o brazo (no en las puntas A o B). Cuando cierras el pistón, se encoge adentro junto con los tubos; cuando su tramo se estira al máximo, gira alrededor del eje que elijas (Z, X o Y) como un codo mecánico. Para cambiar su eje, abre la flechita (▾) de su fila y elige "Eje RINT". Prueba la Estación 3, Doble RINT (53) o Ejes cruzados Z + X (57).',
+    ],
+    [
+      'RINT2 (libre 3D)',
+      'Ayuda · RINT2',
+      'RINT2 es una rótula interna libre en 3D que también vive dentro de la cadena. Igual que RINT, se encoge dentro del pistón al comprimirse, pero al salir al máximo puede girar en CUALQUIER ángulo (izquierda/derecha, adelante/atrás e inclinarse). Es ideal para brazos robóticos, cuellos articulados o suspensiones. Prueba la Estación 4 y Doble RINT2 (54).',
+    ],
+    [
+      'R vs RINT · R2 vs RINT2',
+      'Ayuda · Diferencias',
+      'R y R2 van en los EXTREMOS (Punto A o Punto B) o sobre un modelo concreto; controlan cómo gira toda la punta del pistón. En cambio, RINT y RINT2 son PUNTOS INTERNOS (entre A y B): dividen la cadena en tramos telescópicos y permiten doblar el hidráulico por la mitad. La diferencia entre R/RINT y R2/RINT2 es siempre la misma: sin "2" = 1 eje (bisagra plana); con "2" = libre en 3D (rótula).',
+    ],
+    [
+      'Congelar vs Estirar',
+      'Ayuda · Modos',
+      'En el mini panel (▾) de cada Punto (P, RINT o RINT2) puedes elegir cómo reacciona al moverlo con el gizmo: "Congelar resto" (por defecto en RINT/RINT2) mueve solo ese punto y lo vinculado a él, dejando libres los tubos no vinculados. "Estirar resto" (por defecto en P) empuja o jala el resto de la cadena contigo y puede ampliar el límite máximo.',
+    ],
+    [
+      'Ejes Z, X e Y',
+      'Ayuda · Ejes',
+      'En una bisagra R o RINT el eje define hacia dónde se dobla: Z gira de izquierda a derecha (como la vista frontal), X gira de arriba a abajo / adelante-atrás, y Y gira en horizontal (como una puerta de armario). Si combinas un RINT en Z con otro RINT en X (Estación 57), logras una articulación tipo cardán de 90°.',
+    ],
+    [
       'Límites y Automático',
       'Ayuda · Límites',
       'Mín evita que los tubos se metan demasiado y Máx evita que se separen al estirarse. El botón "Automático" calcula ambos topes de forma segura usando el largo real de los tubos. Si prefieres fijarlos a mano, usa "+" → Mínimo o Máximo, mueve la bola azul (B) y toca "Vincular" (el asistente avisa y ajusta si te pasas del rango seguro).',
@@ -593,7 +639,7 @@ function mountGuide() {
     [
       'Cómo probar y animar',
       'Ayuda · Pruebas',
-      'Después de guardar, selecciona la bola azul (B) o una pieza con bisagra R y usa Mover o Rotar para probar los topes reales. Si tienes un mecanismo con animación (como el motor de la estación 13), dale Play en la línea de tiempo para verlo funcionar.',
+      'Después de guardar, selecciona la bola azul (B), un punto P/RINT/RINT2 o una pieza con bisagra R y usa Mover o Rotar para probar los topes reales. Si tienes un mecanismo con animación (como el motor de la estación 52), dale Play en la línea de tiempo para verlo funcionar.',
     ],
     [
       'Trucos rápidos',
@@ -601,6 +647,23 @@ function mountGuide() {
       '¿Tubos regados? Usa "Acomodar" dentro de Piezas. En "Crear uno paso a paso" tienes las 54 combinaciones (R, R2, P, RINT, RINT2 y especiales) con barra de búsqueda: escribe por ejemplo "R + RINT2". ¿Te perdiste o necesitas mover la cámara? Minimiza a Made con "–" y al volver seguirás exactamente en el mismo paso.',
     ],
   ];
+
+  function pointsGuide() {
+    stop();
+    const pointSections = HELP_SECTIONS.filter((sec) =>
+      ['Punto separador (P)', 'RINT (1 eje)', 'RINT2 (libre 3D)', 'R vs RINT · R2 vs RINT2', 'Congelar vs Estirar', 'Ejes Z, X e Y'].includes(sec[0])
+    );
+    say(
+      'P, RINT y RINT2 son los puntos internos que van entre A y B para dividir, arrastrar o doblar un hidráulico. Elige qué quieres aprender:',
+      [
+        ...pointSections.map((sec) => [sec[0], () => showHelpSection(sec)]),
+        ['Ver ejemplos en escena', () => list('Estos ejemplos muestran P, RINT y RINT2 en acción:', EXAMPLES.slice(4))],
+        ['Crear uno paso a paso', startLesson],
+        back,
+      ],
+      'Puntos internos'
+    );
+  }
 
   function helpMenu() {
     stop();
@@ -619,6 +682,7 @@ function mountGuide() {
     say(
       text,
       [
+        ['Puntos (P / RINT / RINT2)', pointsGuide],
         ['Otras secciones', helpMenu],
         ['Crear uno paso a paso', startLesson],
         back,
@@ -630,19 +694,21 @@ function mountGuide() {
   function menu() {
     stop();
     triggerWave(900);
-    say('¡Hola! Soy Made. Te enseño a crear hidráulicos con tubos como los de la escena y a mover tus piezas. ¿Qué quieres hacer?', [
+    say('¡Hola! Soy Made. Te enseño a crear hidráulicos con tubos, juntas R/R2 y puntos internos (P, RINT, RINT2). ¿Qué quieres hacer?', [
       ['¿Qué es un hidráulico?', basics],
+      ['Puntos (P, RINT y RINT2)', pointsGuide],
       ['Crear uno paso a paso', startLesson],
       ['Ayuda', helpMenu],
       ['Para qué sirve cada botón', () => buttonTour(0)],
-      ['Conocer las variantes', () => list('Cada variante cambia cómo giran las puntas. Elige una:', VARIANTS)],
+      ['Conocer las variantes', () => list('Cada variante cambia las juntas y puntos internos. Elige una:', VARIANTS)],
       ['Ver los ejemplos', () => list('Estos son mecanismos ya armados:', EXAMPLES)],
       ['Ocultar', hide],
     ], 'Menú');
   }
 
   function basics() {
-    say('Es un pistón que une dos piezas: Punto A es la base y Punto B es la punta. Entre ellos van los tubos (Intermedios), que se deslizan uno dentro de otro. Las juntas verdes R y R2 controlan cómo giran las puntas, y los límites Mín y Máx frenan el recorrido.', [
+    say('Es un pistón que une dos piezas: Punto A es la base y Punto B es la punta. Entre ellos van los tubos (Intermedios M), que se deslizan uno dentro de otro. En las puntas puedes poner juntas R (1 eje) o R2 (libre 3D). Y dentro de la cadena puedes añadir Punto separador (P), bisagra interna RINT (1 eje) o rótula interna RINT2 (libre 3D), con límites Mín y Máx.', [
+      ['Puntos (P, RINT y RINT2)', pointsGuide],
       ['Crear uno paso a paso', startLesson],
       ['Ver ayuda completa', helpMenu],
       back,
