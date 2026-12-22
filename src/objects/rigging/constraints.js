@@ -62,6 +62,7 @@ const _wpBendLatchMap = new WeakMap();
 const _wpLastEndBMap = new WeakMap();
 const _chainLastEndBMap = new WeakMap();
 const _chainLastTargetBMap = new WeakMap();
+const _chainCursorMap = new WeakMap();
 const _chainLastPoseMap = new WeakMap();
 
 const ALIGN_STRAIGHT_DOT = Math.cos((1.8 * Math.PI) / 180); // ~1.8° -> línea recta/alineada (permite meter el pistón)
@@ -1910,6 +1911,61 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
  * - Cada RINT/RINT2 pivota exactamente en su centro y arrastra todos sus vinculados y tramos superiores como un brazo rígido.
  * - Cada articulación tiene su propio estado `_isAligned` (línea verde/naranja) y mini-imán suave (~6.5° / ~6°).
  */
+/**
+ * Red de seguridad al arrastrar (o soltar) B o un RINT/RINT2: ningún punto de la cadena puede
+ * moverse mucho más que el propio dedo. Si el cálculo produce un salto, se descarta.
+ */
+function solveChainWithoutJumps(chain, scene, options = {}, allEntries = null) {
+  const key = chain?.[0]?.c;
+  const solve = () => solveMultiWaypointChain(chain, scene, options, allEntries);
+  const prevEndB = key && _chainLastEndBMap.get(key);
+  const endB = chain?.[chain.length - 1]?.c?.anchorB;
+  const points = prevEndB && endB
+    ? [...chain.map(({ node, c }) => [node, _wpLastPosMap.get(c)]), [endB, prevEndB]]
+    : [];
+  const dragged = points.find(([n]) => isNodeOrAncestorSelected(n, options));
+  // Solo se vigilan arrastres que mueven un punto (no los giros ni los cambios desde el panel)
+  const drag = _chainCursorMap.get(key);
+  if (!options.gizmoDragging) _chainCursorMap.delete(key);
+  if (!dragged || points.some(([, p]) => !p)) return solve();
+
+  const [node, prevPos] = dragged;
+  const target = getWorldPos(node, new Vec3());
+  const moved = Boolean(options.gizmoDragging) && target.distanceToSquared(prevPos) > 1e-8;
+  if (!moved && drag?.node !== node) return solve();
+  // Al soltar, o en fotogramas sin movimiento del dedo, no se permite ningún reacomodo
+  const step = moved ? target.distanceTo(drag?.node === node ? drag.target : prevPos) : 0;
+  if (moved) _chainCursorMap.set(key, { node, target });
+
+  const nodes = points.map(([n]) => n);
+  for (const { c } of chain) nodes.push(...(Array.isArray(c.linkedTargets) ? c.linkedTargets.filter(Boolean) : []));
+  const pose = nodes.map((n) => {
+    const known = points.find(([p]) => p === n);
+    return [n, known ? known[1] : getWorldPos(n, new Vec3()), getNodeWorldQuat(n, new Quat())];
+  });
+  const maps = [_wpLastPosMap, _wpLastQuatMap, _wpPrevDistMap, _wpNextDistMap, _wpExtendedMap,
+    _wpPrevNodeLastPosMap, _wpLastDirMap, _wpNextDirMap, _wpBendLatchMap, _wpLastEndBMap,
+    _chainLastEndBMap, _chainLastTargetBMap, _chainLastPoseMap];
+  const memory = chain.map(({ c }) => maps.map((m) => [m.has(c), m.get(c)]));
+
+  const changed = solve();
+  const limit = step * 2 + 0.1;
+  if (points.every(([n, p]) => getWorldPos(n, new Vec3()).distanceTo(p) <= limit)) return changed;
+
+  for (const [n, pos, quat] of pose) {
+    if (n.quaternion) setNodeWorldQuat(n, quat, 1);
+    setNodeWorldPos(n, pos);
+  }
+  chain.forEach(({ c }, i) => maps.forEach((m, j) => {
+    const [had, value] = memory[i][j];
+    if (had) m.set(c, value);
+    else m.delete(c);
+  }));
+  // El siguiente paso se mide desde donde está el dedo, no desde el anterior
+  if (node === endB && options.gizmoDragging) _chainLastTargetBMap.set(key, target);
+  return true;
+}
+
 function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) {
   if (!Array.isArray(chain) || chain.length < 2) return false;
   const K = chain.length;
@@ -2363,10 +2419,11 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
 
     // Sub-cadena alineada por encima del último punto doblado (de wp_{lastBentIdx} hasta B)
     let partialRetractHandled = false;
-    if (lastBentIdx >= 0 && lastBentIdx < K - 1 && !shouldSnapChainStraight) {
+    if (lastBentIdx >= 0 && lastBentIdx < K && !shouldSnapChainStraight) {
       const subStart = lastBentIdx + 1;
       const subOrigin = st0.pos[subStart];
-      const subAxis = st0.dir[subStart].clone();
+      // Si el doblez es el del último punto, el eje del tramo es el anterior (B ya se movió)
+      const subAxis = (subStart === K ? (_wpNextDirMap.get(lastCPre) || st0.dir[K]) : st0.dir[subStart]).clone().normalize();
       const subVec = new Vec3().subVectors(targetB, subOrigin);
       const subLen = subVec.length();
       const subProj = subVec.dot(subAxis);
@@ -2451,11 +2508,34 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
       setNodeWorldPos(anchors[K + 1], restoredB);
       changed = true;
 
+      // Tope de bajada: sin él, al seguir jalando hacia abajo la cadena se enrosca hacia la base
+      // y B "retrocede". Se limita el objetivo y B se queda quieto en el fondo.
+      const firstBend = canBendArr.indexOf(true);
+      const bendPivot = getWorldPos(anchors[firstBend + 1], new Vec3());
+      let reach = prevTipLen;
+      for (let s = firstBend + 1; s < K; s++) reach += st0.dist[s];
+      const rel = new Vec3().subVectors(targetB, bendPivot);
+      const axial = rel.dot(refDir);
+      const side = rel.addScaledVector(refDir, -axial);
+      const sideLen = Math.min(side.length(), reach);
+      // Si B ya estaba por debajo (doblez cerrado con el tramo metido), su altura actual es el
+      // tope: el límite solo frena la bajada, nunca lo sube de golpe.
+      const curAxial = new Vec3().subVectors(restoredB, bendPivot).dot(refDir);
+      const floor = Math.min(curAxial, -Math.min(0.2 * reach, Math.sqrt(reach * reach - sideLen * sideLen)));
+      const goalB = axial >= floor
+        ? targetB
+        : bendPivot.clone().addScaledVector(refDir, floor).add(side.normalize().multiplyScalar(sideLen));
+
       // 2) CCD IK suave y balanceado sobre TODOS los RINT/RINT2 desbloqueados (evita latigazos y dobla en curva orgánica)
       const qStep = new Quat();
       const qIdentity = new Quat();
       const MAX_BEND_COS = -0.82; // ~145° máximo de doblez por articulación (evita colapsar sobre su propia barra)
       const iterCount = 16;
+      // Lado del doblez: el codo siempre apunta hacia donde está B respecto a la recta base.
+      // Así no puede "brincar" al lado contrario a mitad del arrastre.
+      const sideVec = new Vec3().subVectors(targetB, st0.pos[0]);
+      sideVec.addScaledVector(refDir, -sideVec.dot(refDir));
+      const sideDir = sideVec.length() > 0.15 ? sideVec.normalize() : null;
       for (let iter = 0; iter < iterCount; iter++) {
         const baseDamp = iter < 12 ? 0.42 : 0.62;
         for (let i = K - 1; i >= 0; i--) {
@@ -2471,7 +2551,7 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
           const nextAnchorPos = getWorldPos(anchors[i + 2], new Vec3());
           const effPos = getWorldPos(anchors[K + 1], new Vec3());
           const toEff = new Vec3().subVectors(effPos, pivotPos);
-          const toTgt = new Vec3().subVectors(targetB, pivotPos);
+          const toTgt = new Vec3().subVectors(goalB, pivotPos);
           if (toEff.lengthSq() < 1e-6 || toTgt.lengthSq() < 1e-6) continue;
 
           qStep.set(0, 0, 0, 1);
@@ -2504,6 +2584,12 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
               const pDir = parentV.normalize();
               const cDirNew = childV.normalize().applyQuaternion(qStep).normalize();
               if (pDir.dot(cDirNew) < MAX_BEND_COS) continue;
+              // Si el paso dobla hacia el lado contrario, frenar la articulación en recto
+              const lateral = cDirNew.clone().addScaledVector(pDir, -cDirNew.dot(pDir));
+              if (sideDir && lateral.dot(sideDir) < -1e-3) {
+                const cDirNow = new Vec3().subVectors(nextAnchorPos, pivotPos).normalize();
+                qStep.copy(quatFromUnitVectors(cDirNow, pDir));
+              }
             }
             if (wpNode.quaternion) {
               const qCurW = getNodeWorldQuat(wpNode, new Quat());
@@ -2513,7 +2599,7 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
           }
         }
         // Si ya llegó al objetivo con buena precisión, salir temprano
-        if (getWorldPos(anchors[K + 1], new Vec3()).distanceToSquared(targetB) < 1e-6) break;
+        if (getWorldPos(anchors[K + 1], new Vec3()).distanceToSquared(goalB) < 1e-6) break;
       }
 
       // 3) Mini-imán fino por articulación (~1.2°): no aplana curvas suaves multi-junta ni invierte dirección de arrastre
@@ -3230,7 +3316,7 @@ function solveSceneConstraints(scene, options = {}) {
     for (const group of byRig.values()) {
       group.sort((a, b) => (a.c.stageIndex ?? 0) - (b.c.stageIndex ?? 0));
       if (group.length >= 2) {
-        if (solveMultiWaypointChain(group, scene, options, entries)) updated++;
+        if (solveChainWithoutJumps(group, scene, options, entries)) updated++;
       } else if (solveWaypointConstraint(group[0].node, group[0].c, scene, options, entries)) {
         updated++;
       }

@@ -476,7 +476,7 @@ export function stepRotateDrag(d, ray, snapStep = null) {
 
 export function beginDrag(gizmo, key, F, ray, x, y, e) {
   const m = gizmo.editPivot ? 'pivot' : gizmo._mode;
-  const axn = /^[xyz][+-]?$/.test(key) ? key[0] : null;
+  const axn = /^[xyzp][+-]?$/.test(key) ? key[0] : null;
   const sg = key[1] === '-' ? -1 : 1;
   const A = axn ? V().copy(F.ax[axn]).multiplyScalar(sg) : null;
 
@@ -726,7 +726,7 @@ export function updateDrag(gizmo, d, ray, x, y) {
       let k = t - d.t0;
       if (gridStep) k = Math.round(k / gridStep) * gridStep;
       del.addScaledVector(d.A, k);
-      text = `${d.axis.toUpperCase()}  ${fmt(k * d.sg)}`;
+      text = `${d.axis === 'p' ? 'Pistón' : d.axis.toUpperCase()}  ${fmt(k * d.sg)}`;
     } else {
       const h = planeHit(d.P0, d.n, ray);
       if (!h) return false;

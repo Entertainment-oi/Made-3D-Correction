@@ -1040,10 +1040,10 @@ test('el gizmo Mover en hidráulicos alinea Y al eje del pistón (incluso a 45°
   wp.rotation.z = -Math.PI / 4;
   b.rotation.z = -Math.PI / 4;
   const f45B = renderer2d.computeFrame(makeGizmo(b, 'translate', 'local'));
-  assert.ok(Math.abs(f45B.ax.y.x - Math.SQRT1_2) < 1e-3 && Math.abs(f45B.ax.y.y - Math.SQRT1_2) < 1e-3, 'Y en B a 45° debe seguir el eje del pistón');
-  assert.ok(f45B.ax.x.x > 0.5, '+X en B a 45° debe seguir apuntando hacia la derecha');
+  assert.ok(Math.abs(f45B.ax.p.x - Math.SQRT1_2) < 1e-3 && Math.abs(f45B.ax.p.y - Math.SQRT1_2) < 1e-3, 'Pistón en B a 45° debe seguir el eje del pistón');
+  assert.ok(f45B.ax.x.x > 0.5, 'X de mundo queda fija');
   const f45Wp = renderer2d.computeFrame(makeGizmo(wp, 'translate', 'local'));
-  assert.ok(Math.abs(f45Wp.ax.y.x - Math.SQRT1_2) < 1e-3 && Math.abs(f45Wp.ax.y.y - Math.SQRT1_2) < 1e-3, 'Y en RINT a 45° debe seguir el eje del pistón');
+  assert.ok(Math.abs(f45Wp.ax.p.x - Math.SQRT1_2) < 1e-3 && Math.abs(f45Wp.ax.p.y - Math.SQRT1_2) < 1e-3, 'Pistón en RINT a 45° debe seguir el eje del pistón');
 
   // 2) Brazo doblado ~155° (antes X+ se invertía hacia la izquierda): Y sigue el tramo real y +X se mantiene hacia la derecha
   const ang155 = (155 * Math.PI) / 180;
@@ -1051,10 +1051,11 @@ test('el gizmo Mover en hidráulicos alinea Y al eje del pistón (incluso a 45°
   b.rotation.z = ang155;
   wp.rotation.z = ang155;
   const f155B = renderer2d.computeFrame(makeGizmo(b, 'translate', 'local'));
-  assert.ok(f155B.ax.y.y < -0.8, 'Y en B doblado a 155° debe seguir la dirección real de la barra');
+  assert.ok(f155B.ax.p.y < -0.8, 'Pistón en B doblado a 155° debe seguir la dirección real de la barra');
   assert.ok(f155B.ax.x.x > 0.5, '+X en B doblado a 155° NO debe invertirse hacia la izquierda');
 
   // 3) Si el usuario elige explícitamente modo Mundo: respeta ejes puros del mundo
+  assert.ok(Math.abs(f155B.ax.y.y - 1) < 1e-6 && Math.abs(f155B.ax.x.x - 1) < 1e-6, 'las flechas de mundo no rotan con la barra');
   const fWorld = renderer2d.computeFrame(makeGizmo(b, 'translate', 'world'));
   assert.ok(fWorld.ax.x.x > 0.999 && Math.abs(fWorld.ax.y.y - 1) < 1e-4, 'modo Mundo debe respetar ejes globales');
 
@@ -1808,3 +1809,251 @@ test('meter todo dejando solo el último intermedio fuera no expulsa el resto al
   }
 });
 
+
+test('arrastrar B poco a poco no hace brincar el codo al lado contrario', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const wp1 = node(scene, 0, 1, 0);
+  const wp2 = node(scene, 0, 2, 0);
+  wp1.isHydraulicWaypoint = wp2.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 3, 0);
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_side', anchorA: a, anchorB: b, intermediates: [],
+      waypoints: [{ role: 'RINT', node: wp1, axisDir: [0, 0, 1] }, { role: 'RINT2', node: wp2 }],
+      chainOrder: [{ kind: 'A', node: a }, { kind: 'RINT', node: wp1 }, { kind: 'RINT2', node: wp2 }, { kind: 'B', node: b }],
+      useMinDist: true, minDist: 0.05, useMaxDist: true, maxDist: 1,
+    },
+    scene,
+    { preservePositions: false }
+  );
+  const drag = (x, y) => {
+    b.position.set(x, y, 0);
+    evaluateSceneConstraints(scene, { selected: b, gizmoDragging: true });
+    evaluateSceneConstraints(scene, { selected: b, gizmoDragging: true });
+    assert.ok(worldPos(wp2)[0] > -0.02, `codo al lado contrario (x=${worldPos(wp2)[0]}) en B=${x},${y}`);
+  };
+  drag(0, 3);
+  for (let i = 1; i <= 30; i++) drag(0.6 * i / 30, 3 - 0.4 * i / 30);
+  for (let i = 1; i <= 30; i++) drag(0.6 + 0.9 * i / 30, 2.6 - 2.4 * i / 30);
+});
+
+test('seguir jalando B hacia abajo lo deja quieto en el fondo, sin retroceder', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const wp1 = node(scene, 0, 1, 0);
+  const wp2 = node(scene, 0, 2, 0);
+  wp1.isHydraulicWaypoint = wp2.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 3, 0);
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_floor', anchorA: a, anchorB: b, intermediates: [],
+      waypoints: [{ role: 'RINT', node: wp1, axisDir: [0, 0, 1] }, { role: 'RINT2', node: wp2 }],
+      chainOrder: [{ kind: 'A', node: a }, { kind: 'RINT', node: wp1 }, { kind: 'RINT2', node: wp2 }, { kind: 'B', node: b }],
+      useMinDist: true, minDist: 0.05, useMaxDist: true, maxDist: 1,
+    },
+    scene,
+    { preservePositions: false }
+  );
+  const drag = (x, y) => {
+    b.position.set(x, y, 0);
+    evaluateSceneConstraints(scene, { selected: b, gizmoDragging: true });
+    evaluateSceneConstraints(scene, { selected: b, gizmoDragging: true });
+    return worldPos(b);
+  };
+  drag(0, 3);
+  for (let i = 1; i <= 30; i++) drag(1.2 * i / 30, 3 - 0.4 * i / 30);
+  for (let y = 2.6; y > 0; y -= 0.05) drag(1.2, y);
+  const bottom = drag(1.2, 0);
+  for (let y = -0.1; y >= -3; y -= 0.1) {
+    const p = drag(1.2, y);
+    assert.ok(Math.hypot(p[0] - bottom[0], p[1] - bottom[1]) < 0.03, `B se movió al seguir jalando: ${p}`);
+  }
+});
+
+test('girado y en línea, la flecha de pistón mete el tramo sin deshacer el doblez de abajo', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const wp1 = node(scene, 0, 1, 0);
+  const wp2 = node(scene, 0, 2, 0);
+  wp1.isHydraulicWaypoint = wp2.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 3, 0);
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_p', anchorA: a, anchorB: b, intermediates: [],
+      waypoints: [{ role: 'RINT', node: wp1, axisDir: [0, 0, 1] }, { role: 'RINT2', node: wp2 }],
+      chainOrder: [{ kind: 'A', node: a }, { kind: 'RINT', node: wp1 }, { kind: 'RINT2', node: wp2 }, { kind: 'B', node: b }],
+      useMinDist: true, minDist: 0.05, useMaxDist: true, maxDist: 1,
+    },
+    scene,
+    { preservePositions: false }
+  );
+  const solve = () => evaluateSceneConstraints(scene, { selected: b, gizmoDragging: true });
+  const drag = (x, y) => { b.position.set(x, y, 0); solve(); solve(); };
+  drag(0, 3);
+  wp1.rotation.set(0, 0, -0.9);
+  evaluateSceneConstraints(scene, { selected: wp1 });
+  const elbow = worldPos(wp1);
+  const tip = worldPos(wp2);
+  const start = worldPos(b);
+  const len = dist(wp1, b);
+  const dir = start.map((v, i) => (v - tip[i]) / dist(wp2, b));
+  for (let i = 1; i <= 10; i++) drag(start[0] - dir[0] * 0.05 * i, start[1] - dir[1] * 0.05 * i);
+  assert.ok(dist(wp1, b) < len - 0.4, `el último tramo debe meterse (${len} -> ${dist(wp1, b)})`);
+  assert.ok(Math.abs(worldPos(b)[0]) > 0.5, 'debe seguir inclinado');
+  assert.ok(Math.hypot(worldPos(wp1)[0] - elbow[0], worldPos(wp1)[1] - elbow[1]) < 0.05, 'el codo no debe moverse');
+});
+
+test('doblez muy cerrado con el tramo metido: mover apenas B no lo empuja hacia afuera', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const wp1 = node(scene, 0, 1, 0);
+  const wp2 = node(scene, 0, 2, 0);
+  wp1.isHydraulicWaypoint = wp2.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 3, 0);
+  const stages = [0, 1, 2].map((y) => {
+    const geo = new CylinderGeometry(0.1, 0.1, 0.8, 8);
+    const pos = geo.attributes.position.array;
+    for (let i = 1; i < pos.length; i += 3) pos[i] += 0.4;
+    geo.computeBoundingBox();
+    const m = new Mesh(geo, new StandardMaterial({}));
+    m.position.set(0, y, 0);
+    scene.add(m);
+    return m;
+  });
+  const wpData = (n) => ({ role: 'RINT', node: n, axisDir: [0, 0, 1], telescoping: true, useMaxDist: true, maxDist: 1.4, maxNextDist: 1.4 });
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_closed', anchorA: a, anchorB: b, intermediates: stages, telescoping: true,
+      waypoints: [wpData(wp1), wpData(wp2)],
+      chainOrder: [
+        { kind: 'A', node: a }, { kind: 'M', node: stages[0] }, { kind: 'RINT', node: wp1 },
+        { kind: 'M', node: stages[1] }, { kind: 'RINT', node: wp2 }, { kind: 'M', node: stages[2] }, { kind: 'B', node: b },
+      ],
+      useMinDist: true, minDist: 0.05, useMaxDist: true, maxDist: 4,
+    },
+    scene,
+    { preservePositions: false }
+  );
+  const drag = (x, y) => {
+    b.position.set(x, y, 0);
+    const o = { selected: b, selectedList: [b], gizmoDragging: true };
+    evaluateSceneConstraints(scene, o);
+    evaluateSceneConstraints(scene, o);
+    return worldPos(b);
+  };
+  drag(0, 3);
+  for (let y = 3; y <= 4.4; y += 0.1) drag(0, y);
+  wp1.rotation.set(0, 0, -2.3);
+  evaluateSceneConstraints(scene, { selected: wp1 });
+  let p = worldPos(b);
+  const tip = worldPos(wp2);
+  const len = dist(wp2, b);
+  const start = p;
+  const dir = p.map((v, i) => (v - tip[i]) / len);
+  for (let i = 1; i <= 30; i++) p = drag(start[0] - dir[0] * 0.05 * i, start[1] - dir[1] * 0.05 * i);
+  evaluateSceneConstraints(scene, { selected: b, gizmoDragging: false });
+  p = worldPos(b);
+  const q = drag(p[0] + 0.01, p[1]);
+  assert.ok(Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.07, `B saltó: ${p} -> ${q}`);
+});
+
+test('doblez en el RINT de arriba: meter hasta el tope y mover no empuja hacia afuera', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const wp1 = node(scene, 0, 1, 0);
+  const wp2 = node(scene, 0, 2, 0);
+  wp1.isHydraulicWaypoint = wp2.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 3, 0);
+  const stages = [0, 1, 2].map((y) => {
+    const geo = new CylinderGeometry(0.1, 0.1, 0.8, 8);
+    const pos = geo.attributes.position.array;
+    for (let i = 1; i < pos.length; i += 3) pos[i] += 0.4;
+    geo.computeBoundingBox();
+    const m = new Mesh(geo, new StandardMaterial({}));
+    m.position.set(0, y, 0);
+    scene.add(m);
+    return m;
+  });
+  const wpData = (n) => ({ role: 'RINT', node: n, axisDir: [0, 0, 1], telescoping: true, useMaxDist: true, maxDist: 1.4, maxNextDist: 1.4 });
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_top', anchorA: a, anchorB: b, intermediates: stages, telescoping: true,
+      waypoints: [wpData(wp1), wpData(wp2)],
+      chainOrder: [
+        { kind: 'A', node: a }, { kind: 'M', node: stages[0] }, { kind: 'RINT', node: wp1 },
+        { kind: 'M', node: stages[1] }, { kind: 'RINT', node: wp2 }, { kind: 'M', node: stages[2] }, { kind: 'B', node: b },
+      ],
+      useMinDist: true, minDist: 0.05, useMaxDist: true, maxDist: 4,
+    },
+    scene,
+    { preservePositions: false }
+  );
+  const drag = (x, y) => {
+    b.position.set(x, y, 0);
+    const o = { selected: b, selectedList: [b], gizmoDragging: true };
+    evaluateSceneConstraints(scene, o);
+    evaluateSceneConstraints(scene, o);
+    return worldPos(b);
+  };
+  drag(0, 3);
+  for (let y = 3; y <= 4.4; y += 0.1) drag(0, y);
+  wp2.rotation.set(0, 0, -0.5);
+  evaluateSceneConstraints(scene, { selected: wp2 });
+  const elbow = worldPos(wp2);
+  const stroke = (dir, total, steps) => {
+    const start = worldPos(b);
+    for (let i = 1; i <= steps; i++) {
+      b.position.set(start[0] + (dir[0] * total * i) / steps, start[1] + (dir[1] * total * i) / steps, 0);
+      evaluateSceneConstraints(scene, { selected: b, gizmoDragging: true, gizmoDragAxis: dir });
+    }
+    evaluateSceneConstraints(scene, { selected: b, gizmoDragging: false });
+  };
+  const len = dist(wp2, b);
+  const u = worldPos(b).map((v, i) => (v - elbow[i]) / len);
+  stroke(u.map((v) => -v), 2.5, 30);
+  assert.ok(dist(wp2, b) > 0.75 && dist(wp2, b) < 0.85, `debe quedar en el tope (${dist(wp2, b)})`);
+  assert.ok(Math.hypot(worldPos(wp2)[0] - elbow[0], worldPos(wp2)[1] - elbow[1]) < 0.05, 'el codo no debe moverse');
+  const p = worldPos(b);
+  stroke([0, 1, 0], 0.02, 1);
+  const q = worldPos(b);
+  assert.ok(Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.1, `B saltó: ${p} -> ${q}`);
+});
+
+{
+const W = worldPos;
+const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+function build(){ // estación 19
+ const s=new Scene(),g=new Object3D();g.position.set(5.2,0,9.8);s.add(g);
+ const nd=(y)=>{const n=new Object3D();n.position.set(0,y,0);g.add(n);return n};
+ const tube=(len,c)=>{const q=new CylinderGeometry(.1,.1,len,8);const p=q.attributes.position.array;if(!c)for(let i=1;i<p.length;i+=3)p[i]+=len/2;q.computeBoundingBox();const m=new Mesh(q,new StandardMaterial({}));g.add(m);return m};
+ const segs=[{span:1.05,len:.78,max:1.38},{span:1,len:.74,max:1.32},{span:.95,len:.7,max:1.24}];
+ const a=nd(.22),ms=[],wps=[],order=[{kind:'A',node:a}],ws=[];let y=.22,tot=0;
+ segs.forEach((sg,i)=>{for(let k=0;k<3;k++){const m=tube(sg.len,k===1);ms.push(m);order.push({kind:'M',node:m})}y+=sg.span;tot+=sg.max;
+  if(i<2){const w=nd(y);w.isHydraulicWaypoint=true;ws.push(w);const col=tube(.13,true);col.position.set(0,y,0);wps.push({role:'RINT2',node:w,linkedTargets:[col],moveMode:'freeze',telescoping:true,useMinDist:true,minDist:.05,minNextDist:.05,useMaxDist:true,maxDist:sg.max,maxNextDist:segs[i+1].max});order.push({kind:'RINT2',node:w})}});
+ const b=nd(y);order.push({kind:'B',node:b});
+ applyHydraulicAssembly({rigId:'dr2',anchorA:a,anchorB:b,intermediates:ms,waypoints:wps,chainOrder:order,telescoping:true,useMinDist:true,minDist:.78,useMaxDist:true,maxDist:tot,enforceStroke:true,axis:'+y'},s,{isPreview:false});
+ const ev=(drag,axis)=>evaluateSceneConstraints(s,{selected:b,selectedList:[b],gizmoDragging:drag,gizmoDragAxis:axis});
+ ev(false,null);
+ return {s,g,a,b,w:ws,ev};
+}
+function pAxis(r){const p=W(r.b);let best=null,bd=1e9;for(const w of r.w){const d=d3(W(w),p);if(d>1e-3&&d<bd){bd=d;best=w}}const q=W(best);return p.map((v,i)=>(v-q[i])/bd)}
+
+test('doble RINT2 de ejemplo: arrastrar B nunca lo hace saltar', () => {
+  const r = build();
+  for (const [kind, total] of [['y', 1.02], ['p', -0.73], ['x', 0.35], ['p', -2.32]]) {
+    const axis = kind === 'x' ? [1, 0, 0] : kind === 'y' ? [0, 1, 0] : pAxis(r);
+    const start = [r.b.position.x, r.b.position.y, r.b.position.z];
+    const steps = Math.ceil(Math.abs(total) / 0.04);
+    for (let i = 1; i <= steps; i++) {
+      const before = W(r.b);
+      r.b.position.set(...start.map((v, j) => v + (axis[j] * total * i) / steps));
+      r.ev(true, axis);
+      r.ev(true, axis);
+      r.ev(true, axis);
+      assert.ok(d3(before, W(r.b)) < 0.25, `B saltó en ${kind}${total}: ${before} -> ${W(r.b)}`);
+    }
+    r.ev(false, null);
+  }
+});
+}

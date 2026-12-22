@@ -2,7 +2,7 @@ import { Vec3 as Vector3 } from '../math/Vec3.js';
 import { Quat as Quaternion } from '../math/Quat.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const COL = { x: '#ff5d5d', y: '#3ddc84', z: '#4d9bff' };
+export const COL = { x: '#ff5d5d', y: '#3ddc84', z: '#4d9bff', p: '#ffd23f' };
 export const HOT = '#ffd60a';
 export const PAIRS = { xy: ['x', 'y', 'z'], yz: ['y', 'z', 'x'], xz: ['x', 'z', 'y'] }; // [u, v, normal]
 export const PCOL = { xy: COL.z, yz: COL.x, xz: COL.y };
@@ -165,8 +165,10 @@ export class GizmoRenderer2D {
     P.multiplyScalar(1 / os.length);
 
     let ax = null;
-    if (!gizmo.editPivot && gizmo._mode === 'translate' && gizmo._space === 'local' && os.length === 1) {
-      ax = _computeHydraulicTranslateAxes(os[0], gizmo);
+    if (!gizmo.editPivot && gizmo._mode === 'translate' && os.length === 1) {
+      // Hidráulicos: flechas de mundo fijas + flecha "p" (pistón) que sigue la barra
+      const rod = _computeHydraulicTranslateAxes(os[0], gizmo);
+      if (rod) ax = { x: V(1, 0, 0), y: V(0, 1, 0), z: V(0, 0, 1), p: rod.y };
     }
     if (!ax) {
       if (os.length === 1 && (gizmo._space === 'local' || (!gizmo.editPivot && gizmo._mode === 'scale'))) {
@@ -240,6 +242,26 @@ export class GizmoRenderer2D {
           z: b.w,
           f: end * (k.bothSides ? clamp((0.55 - away) / 0.35, 0, 1) : 1),
         });
+        }
+      }
+      if (m === 'translate' && ax.p) {
+        const dv = ax.p.dot(view);
+        // Salen del centro como las demás; solo se apartan si la barra coincide con un eje de mundo
+        const onAxis = Math.max(Math.abs(ax.p.x), Math.abs(ax.p.y), Math.abs(ax.p.z)) > 0.985;
+        for (const sg of [1, -1]) {
+          const a = pr(at('p', sg * (onAxis ? k.arrowB * 1.3 : k.arrowA)));
+          const b = pr(at('p', sg * k.arrowB * (onAxis ? 1.7 : 1.35)));
+          S.push({
+            key: sg > 0 ? 'p+' : 'p-',
+            kind: 'arrow',
+            c: COL.p,
+            a,
+            b,
+            head: k.head,
+            box: k.box,
+            z: b.w,
+            f: clamp((1 - Math.abs(dv)) * 7, 0, 1),
+          });
         }
       }
       S.push({
