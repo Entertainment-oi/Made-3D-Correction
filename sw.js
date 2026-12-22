@@ -397,6 +397,13 @@ const CORE_PRECACHE_ASSETS = [
   './editor/ui/layoutEditor/constants.js',
   './editor/ui/layoutEditor/fabPanelTemplate.js',
   './editor/ui/layoutEditor/snapZones.js',
+  './src/objects/rigging/rigger/weights/brush.js',
+  './src/objects/rigging/rigger/weights/session.js',
+  './src/objects/rigging/rigger/bones/boneTool.js',
+  './src/objects/rigging/rigger/interaction/attach.js',
+  './src/modeling/meshEditor/operations/topology.js',
+  './src/modeling/meshEditor/operations/numericTransform.js',
+  './src/modeling/meshEditor/interaction/attach.js',
 ];
 
 function isCssPathname(pathname) {
