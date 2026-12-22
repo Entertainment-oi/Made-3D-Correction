@@ -309,7 +309,8 @@ function launchFlyingTokens(sourceEl, targetEl, { count = 1, className = 'm3d-fl
       token.style.height = `${size}px`;
     }
     if (color) token.style.setProperty('--fly-color', color);
-    if (content && content.startsWith('<')) token.innerHTML = content;
+    const trimmedContent = typeof content === 'string' ? content.trim() : '';
+    if (trimmedContent.startsWith('<')) token.innerHTML = trimmedContent;
     else token.textContent = content || '✦';
     token.style.left = `${srcX}px`;
     token.style.top = `${srcY}px`;
@@ -1463,13 +1464,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   let displayedCoinsValue = null;
   let coinFlightInProgress = false;
   let lastPassPhase = getChristmasPassCountdown().phase;
-  let passDebugMode = null; // null | 'active' | 'expired'
+  let passDebugMode = null; // null | 'active' | 'claimed' | 'expired'
   let passDebugMenuOpen = false;
   let passDebugAnchorMs = 0;
   let passDebugRestoreTimer = 0;
 
   const getEffectivePassCd = (now = Date.now()) => {
-    if (passDebugMode === 'active') {
+    if (passDebugMode === 'active' || passDebugMode === 'claimed') {
       const sampleTotalMs = (7 * 24 + 12) * 3600000;
       const elapsedMs = Math.max(0, now - passDebugAnchorMs);
       const remainingMs = Math.max(1000, sampleTotalMs - elapsedMs);
@@ -3843,21 +3844,374 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     `;
   };
 
+  const renderPassClaimedLandscapeSvg = () => `
+    <svg class="m3d-pass-scene-svg" viewBox="0 0 800 420" preserveAspectRatio="xMidYMin slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="m3d-xp-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#07122b" />
+          <stop offset="46%" stop-color="#112a52" />
+          <stop offset="78%" stop-color="#1b4d66" />
+          <stop offset="100%" stop-color="#2c6f7e" />
+        </linearGradient>
+        <radialGradient id="m3d-xp-moon-halo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.52" />
+          <stop offset="45%" stop-color="#e0f2fe" stop-opacity="0.18" />
+          <stop offset="100%" stop-color="#bae6fd" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient id="m3d-xp-aurora-1" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#34d399" stop-opacity="0" />
+          <stop offset="30%" stop-color="#34d399" stop-opacity="0.34" />
+          <stop offset="65%" stop-color="#38bdf8" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="#a78bfa" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="m3d-xp-aurora-2" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#a78bfa" stop-opacity="0" />
+          <stop offset="40%" stop-color="#6ee7b7" stop-opacity="0.26" />
+          <stop offset="78%" stop-color="#818cf8" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="m3d-xp-mtn-far" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#24486b" />
+          <stop offset="100%" stop-color="#132c48" />
+        </linearGradient>
+        <linearGradient id="m3d-xp-snow-1" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#dbeafe" />
+          <stop offset="100%" stop-color="#93c5fd" />
+        </linearGradient>
+        <linearGradient id="m3d-xp-snow-2" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#f8fafc" />
+          <stop offset="100%" stop-color="#cbd5e1" />
+        </linearGradient>
+        <radialGradient id="m3d-xp-rudolph-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ff5a5f" stop-opacity="0.95" />
+          <stop offset="50%" stop-color="#ef4444" stop-opacity="0.38" />
+          <stop offset="100%" stop-color="#ef4444" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient id="m3d-xp-trail" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#fde047" stop-opacity="0" />
+          <stop offset="65%" stop-color="#fde68a" stop-opacity="0.55" />
+          <stop offset="100%" stop-color="#fef9c3" stop-opacity="0.9" />
+        </linearGradient>
+        <filter id="m3d-xp-soft-glow" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="6" />
+        </filter>
+      </defs>
+
+      <!-- Sky -->
+      <rect width="800" height="420" fill="url(#m3d-xp-sky)" />
+
+      <!-- Aurora ribbons -->
+      <g class="m3d-xp-aurora">
+        <path d="M-20 135 Q160 55 340 120 T720 82 L840 60 L840 165 Q640 190 420 140 T-20 195 Z" fill="url(#m3d-xp-aurora-1)" filter="url(#m3d-xp-soft-glow)" />
+        <path d="M40 95 Q240 25 460 95 T840 55 L840 130 Q620 155 410 115 T40 150 Z" fill="url(#m3d-xp-aurora-2)" filter="url(#m3d-xp-soft-glow)" />
+      </g>
+
+      <!-- Stars -->
+      <g class="m3d-xp-stars" fill="#fef9c3">
+        <circle cx="58" cy="48" r="1.6" opacity="0.85" />
+        <circle cx="118" cy="86" r="1.2" opacity="0.65" />
+        <circle cx="176" cy="34" r="1.8" opacity="0.9" />
+        <circle cx="242" cy="70" r="1.3" opacity="0.7" />
+        <circle cx="308" cy="42" r="2.1" opacity="0.95" />
+        <circle cx="386" cy="76" r="1.2" opacity="0.6" />
+        <circle cx="448" cy="32" r="1.6" opacity="0.85" />
+        <circle cx="512" cy="64" r="1.4" opacity="0.75" />
+        <circle cx="576" cy="28" r="1.8" opacity="0.9" />
+        <circle cx="712" cy="44" r="1.5" opacity="0.8" />
+        <circle cx="754" cy="96" r="1.3" opacity="0.65" />
+        <circle cx="88" cy="148" r="1.3" opacity="0.6" />
+        <circle cx="215" cy="128" r="1.1" opacity="0.55" />
+        <circle cx="545" cy="138" r="1.3" opacity="0.6" />
+        <circle cx="742" cy="162" r="1.5" opacity="0.7" />
+        <path d="M308 33 L310 40 L317 42 L310 44 L308 51 L306 44 L299 42 L306 40 Z" fill="#fefce8" opacity="0.92" />
+        <path d="M576 21 L577.6 26.5 L583 28 L577.6 29.5 L576 35 L574.4 29.5 L569 28 L574.4 26.5 Z" fill="#fefce8" opacity="0.85" />
+      </g>
+
+      <!-- Full Moon -->
+      <circle cx="645" cy="96" r="88" fill="url(#m3d-xp-moon-halo)" />
+      <circle cx="645" cy="96" r="42" fill="#fef9c3" />
+      <circle cx="634" cy="84" r="7" fill="#fde68a" opacity="0.4" />
+      <circle cx="658" cy="106" r="9.5" fill="#fde68a" opacity="0.32" />
+      <circle cx="650" cy="76" r="4" fill="#fde68a" opacity="0.32" />
+
+      <!-- Santa Claus & Reindeer gliding across the sky -->
+      <g class="m3d-xp-sleigh-group" transform="translate(275, 108) rotate(-4)">
+        <!-- Stardust trail -->
+        <path d="M-125 68 Q-55 58 18 46" fill="none" stroke="url(#m3d-xp-trail)" stroke-width="4" stroke-linecap="round" opacity="0.85" />
+        <circle cx="-95" cy="61" r="2.2" fill="#fef08a" opacity="0.75" />
+        <circle cx="-62" cy="54" r="1.8" fill="#fef9c3" opacity="0.85" />
+        <circle cx="-30" cy="60" r="2.6" fill="#fde047" opacity="0.7" />
+        <circle cx="-12" cy="48" r="1.7" fill="#fffbeb" opacity="0.9" />
+
+        <!-- Reins connecting sleigh to reindeer -->
+        <path d="M74 34 Q112 42 146 31 Q175 26 205 26" fill="none" stroke="#fde68a" stroke-width="1.4" opacity="0.9" />
+        <path d="M74 38 Q118 48 158 37 Q184 32 212 30" fill="none" stroke="#d97706" stroke-width="1.1" opacity="0.8" />
+
+        <!-- Sleigh gift sack & colorful presents -->
+        <path d="M18 32 Q6 10 24 4 Q42 -2 48 14 L52 34 Z" fill="#92400e" stroke="#78350f" stroke-width="1.2" />
+        <rect x="19" y="10" width="12" height="12" rx="2" fill="#10b981" transform="rotate(-14 25 16)" />
+        <rect x="24" y="10" width="2.4" height="12" fill="#fde047" transform="rotate(-14 25 16)" />
+        <rect x="30" y="13" width="11" height="11" rx="2" fill="#38bdf8" transform="rotate(10 35 18)" />
+        <rect x="34.5" y="13" width="2.2" height="11" fill="#f8fafc" transform="rotate(10 35 18)" />
+
+        <!-- Santa Claus -->
+        <g transform="translate(46, 0)">
+          <!-- Waving arm -->
+          <path d="M14 23 Q26 15 28 4" fill="none" stroke="#dc2626" stroke-width="6.5" stroke-linecap="round" />
+          <circle cx="29" cy="3" r="3.4" fill="#f8fafc" />
+          <circle cx="30" cy="0" r="2.6" fill="#fef2f2" />
+          <!-- Body -->
+          <path d="M-2 36 C-2 21 6 16 14 16 C22 16 25 24 25 36 Z" fill="#dc2626" />
+          <rect x="-1" y="29" width="25" height="4" rx="1.5" fill="#111827" />
+          <rect x="8.5" y="28.5" width="5.5" height="5" rx="1" fill="#fde047" />
+          <!-- Head -->
+          <circle cx="12" cy="11" r="7.5" fill="#fed7aa" />
+          <circle cx="14.6" cy="9.5" r="1.2" fill="#1e293b" />
+          <circle cx="16.2" cy="11.8" r="1.7" fill="#fca5a5" opacity="0.85" />
+          <!-- Fluffy white beard & mustache -->
+          <path d="M5 13 C4 24 14 27 19 20 C21 16 20 13 17 12 Z" fill="#ffffff" />
+          <path d="M11 12.2 Q14.5 14.5 18.2 12.4" fill="none" stroke="#e2e8f0" stroke-width="1.2" stroke-linecap="round" />
+          <!-- Santa Hat -->
+          <path d="M4 7 C6 -3 15 -6 21 2 L20 6 Z" fill="#dc2626" />
+          <path d="M4 7 C0 5 -3 8 -4 11" fill="none" stroke="#dc2626" stroke-width="4.2" stroke-linecap="round" />
+          <circle cx="-4.5" cy="11.5" r="2.8" fill="#ffffff" />
+          <rect x="4" y="4.8" width="16.2" height="3.8" rx="1.9" fill="#ffffff" />
+        </g>
+
+        <!-- Crimson & gold sleigh body -->
+        <path d="M8 28 Q6 42 22 44 L76 44 Q88 44 90 30 Q91 22 82 22 Q76 22 76 28 Q76 34 68 34 L24 34 Q15 34 14 24 Z" fill="#dc2626" stroke="#991b1b" stroke-width="1.5" />
+        <path d="M15 36 L74 36" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" opacity="0.9" />
+        <!-- Curved golden runners -->
+        <path d="M4 51 L82 51 Q95 51 98 41 Q100 35 94 33" fill="none" stroke="#fbbf24" stroke-width="3.2" stroke-linecap="round" />
+        <path d="M24 44 L22 51 M62 44 L64 51" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" />
+
+        <!-- Reindeer 1 (Back) -->
+        <g transform="translate(132, 16)">
+          <!-- Legs -->
+          <path d="M6 25 L-3 36 M12 26 L8 37 M26 25 L32 35 M31 24 L40 31" stroke="#78350f" stroke-width="3.2" stroke-linecap="round" />
+          <!-- Body & tail -->
+          <ellipse cx="19" cy="21" rx="16" ry="8.5" fill="#92400e" />
+          <circle cx="2" cy="18" r="2.8" fill="#fef3c7" />
+          <!-- Neck & head -->
+          <path d="M30 18 L36 6 L43 9 L36 22 Z" fill="#92400e" />
+          <ellipse cx="42" cy="7" rx="7.5" ry="4.5" transform="rotate(-10 42 7)" fill="#a16207" />
+          <!-- Antlers -->
+          <path d="M38 3 L35 -7 M36 -2 L31 -4 M41 2 L44 -8 M42.5 -3 L48 -4" stroke="#fef3c7" stroke-width="1.8" stroke-linecap="round" fill="none" />
+          <!-- Harness -->
+          <path d="M29 14 L34 25" stroke="#dc2626" stroke-width="3" stroke-linecap="round" />
+          <circle cx="32" cy="20" r="2" fill="#fde047" />
+          <circle cx="43.5" cy="5.5" r="1.1" fill="#0f172a" />
+          <circle cx="49" cy="6.8" r="1.5" fill="#451a03" />
+        </g>
+
+        <!-- Reindeer 2 (Lead - Rudolph!) -->
+        <g transform="translate(198, 9)">
+          <!-- Legs -->
+          <path d="M6 26 L-4 37 M13 27 L9 38 M28 25 L35 35 M33 23 L43 30" stroke="#78350f" stroke-width="3.4" stroke-linecap="round" />
+          <!-- Body & tail -->
+          <ellipse cx="20" cy="21.5" rx="17" ry="9" fill="#a16207" />
+          <ellipse cx="20" cy="25" rx="10" ry="3.5" fill="#fde68a" opacity="0.35" />
+          <circle cx="2" cy="18" r="3" fill="#fef3c7" />
+          <!-- Neck & head -->
+          <path d="M32 18 L39 5 L47 8 L39 22 Z" fill="#a16207" />
+          <ellipse cx="45" cy="6.5" rx="8.2" ry="4.8" transform="rotate(-12 45 6.5)" fill="#b45309" />
+          <!-- Antlers -->
+          <path d="M40 2 L36 -9 M38 -3 L32 -6 M43 1 L46 -10 M44.5 -4 L51 -5" stroke="#fef3c7" stroke-width="2" stroke-linecap="round" fill="none" />
+          <!-- Harness -->
+          <path d="M31 13.5 L36 25" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round" />
+          <circle cx="34" cy="20" r="2.2" fill="#fde047" />
+          <!-- Eye -->
+          <circle cx="46" cy="5" r="1.2" fill="#0f172a" />
+          <!-- Glowing Red Rudolph Nose -->
+          <circle cx="53.5" cy="6" r="10" fill="url(#m3d-xp-rudolph-glow)" />
+          <circle cx="53.5" cy="6" r="2.6" fill="#ff3b3f" />
+          <circle cx="52.7" cy="5.2" r="0.8" fill="#ffe4e6" />
+        </g>
+      </g>
+
+      <!-- Distant snowy mountains -->
+      <path d="M0 305 L110 218 L220 288 L355 198 L490 278 L620 210 L745 270 L800 242 L800 420 L0 420 Z" fill="url(#m3d-xp-mtn-far)" />
+      <!-- Snow caps -->
+      <path d="M110 218 L142 240 L125 236 L112 246 L98 236 L82 242 Z" fill="#dbeafe" opacity="0.78" />
+      <path d="M355 198 L398 225 L376 220 L358 233 L336 220 L315 227 Z" fill="#e0f2fe" opacity="0.82" />
+      <path d="M620 210 L656 230 L638 228 L622 238 L606 227 L588 232 Z" fill="#dbeafe" opacity="0.76" />
+
+      <!-- Mid snow ridge -->
+      <path d="M0 322 Q180 276 375 314 T800 292 L800 420 L0 420 Z" fill="url(#m3d-xp-snow-1)" />
+
+      <!-- Pine tree cluster (background) -->
+      <g fill="#0f3d3e">
+        <path d="M68 292 L48 332 L88 332 Z" />
+        <path d="M68 274 L52 308 L84 308 Z" />
+        <path d="M108 286 L84 336 L132 336 Z" />
+        <path d="M108 262 L89 306 L127 306 Z" />
+        <path d="M150 294 L132 332 L168 332 Z" />
+        <path d="M676 286 L652 334 L700 334 Z" />
+        <path d="M676 262 L657 306 L695 306 Z" />
+        <path d="M726 274 L698 334 L754 334 Z" />
+        <path d="M726 248 L704 300 L748 300 Z" />
+      </g>
+      <!-- Snow tips on pines -->
+      <g fill="#e0f2fe" opacity="0.9">
+        <path d="M108 262 L98 284 L108 280 L118 284 Z" />
+        <path d="M676 262 L666 284 L676 280 L686 284 Z" />
+        <path d="M726 248 L715 272 L726 267 L737 272 Z" />
+      </g>
+
+      <!-- Cozy North Pole cabin -->
+      <g transform="translate(560, 266)">
+        <!-- Chimney & soft smoke -->
+        <rect x="64" y="2" width="12" height="24" rx="1.5" fill="#7c2d12" />
+        <rect x="62" y="0" width="16" height="5" rx="2" fill="#f8fafc" />
+        <circle cx="71" cy="-9" r="5" fill="#e2e8f0" opacity="0.48" />
+        <circle cx="78" cy="-19" r="7" fill="#e2e8f0" opacity="0.34" />
+        <!-- Walls -->
+        <rect x="12" y="28" width="76" height="44" rx="3" fill="#78350f" />
+        <!-- Roof -->
+        <path d="M0 32 L50 2 L100 32 L92 37 L50 12 L8 37 Z" fill="#f8fafc" />
+        <path d="M6 34 L50 8 L94 34" fill="none" stroke="#cbd5e1" stroke-width="2" />
+        <!-- Warm glowing windows -->
+        <rect x="22" y="38" width="18" height="16" rx="2" fill="#fde047" />
+        <path d="M31 38 V54 M22 46 H40" stroke="#78350f" stroke-width="1.6" />
+        <rect x="60" y="38" width="18" height="16" rx="2" fill="#fde047" />
+        <path d="M69 38 V54 M60 46 H78" stroke="#78350f" stroke-width="1.6" />
+        <!-- Window glow halo -->
+        <rect x="18" y="34" width="26" height="24" rx="6" fill="#fbbf24" opacity="0.22" filter="url(#m3d-xp-soft-glow)" />
+        <rect x="56" y="34" width="26" height="24" rx="6" fill="#fbbf24" opacity="0.22" filter="url(#m3d-xp-soft-glow)" />
+        <!-- Door + tiny wreath -->
+        <rect x="44" y="47" width="12" height="25" rx="2" fill="#451a03" />
+        <circle cx="50" cy="54" r="3.2" fill="none" stroke="#16a34a" stroke-width="1.8" />
+        <circle cx="50" cy="51.2" r="1.1" fill="#ef4444" />
+      </g>
+
+      <!-- Foreground snowy hills -->
+      <path d="M0 356 Q220 318 460 354 T800 338 L800 420 L0 420 Z" fill="url(#m3d-xp-snow-2)" />
+
+      <!-- Foreground cute evergreen with glowing ornaments -->
+      <g transform="translate(88, 252)">
+        <rect x="-5" y="102" width="10" height="18" rx="2" fill="#78350f" />
+        <path d="M0 44 L-36 106 L36 106 Z" fill="#115e59" />
+        <path d="M0 22 L-28 76 L28 76 Z" fill="#0f766e" />
+        <path d="M0 0 L-20 44 L20 44 Z" fill="#14b8a6" />
+        <!-- Snow patches -->
+        <path d="M0 0 L-10 22 L0 18 L10 22 Z" fill="#f8fafc" />
+        <path d="M-19 56 L-9 52 L-3 57 L8 52 L19 56 L12 46 L0 50 L-12 46 Z" fill="#f8fafc" opacity="0.88" />
+        <!-- Star topper & warm lights -->
+        <path d="M0 -10 L2.5 -3 L9.5 -3 L3.8 1.5 L5.8 8 L0 4 L-5.8 8 L-3.8 1.5 L-9.5 -3 L-2.5 -3 Z" fill="#fde047" />
+        <circle cx="-8" cy="34" r="2.6" fill="#ef4444" />
+        <circle cx="11" cy="40" r="2.4" fill="#fde047" />
+        <circle cx="-16" cy="68" r="2.8" fill="#38bdf8" />
+        <circle cx="5" cy="70" r="2.6" fill="#fde047" />
+        <circle cx="18" cy="94" r="2.8" fill="#ef4444" />
+        <circle cx="-12" cy="96" r="2.6" fill="#fde047" />
+      </g>
+
+      <!-- Gentle snow particles -->
+      <g class="m3d-xp-snowfall" fill="#ffffff">
+        <circle cx="48" cy="30" r="2.4" opacity="0.72" />
+        <circle cx="142" cy="112" r="2" opacity="0.6" />
+        <circle cx="228" cy="52" r="2.6" opacity="0.7" />
+        <circle cx="326" cy="146" r="2" opacity="0.58" />
+        <circle cx="406" cy="58" r="2.3" opacity="0.65" />
+        <circle cx="518" cy="108" r="2.6" opacity="0.72" />
+        <circle cx="604" cy="176" r="2.1" opacity="0.6" />
+        <circle cx="710" cy="118" r="2.5" opacity="0.68" />
+        <circle cx="192" cy="212" r="2.2" opacity="0.55" />
+        <circle cx="364" cy="242" r="2.4" opacity="0.56" />
+        <circle cx="496" cy="222" r="2" opacity="0.6" />
+        <circle cx="766" cy="204" r="2.6" opacity="0.66" />
+      </g>
+    </svg>
+  `;
+
   /**
    * Pase tab (Christmas Event Pass, unlocks Dec 24, 2026):
-   * - Same split layout as Tienda in portrait & landscape!
-   * - Always previews items on Made (`made3d_icon`) so users can try before Dec 24.
-   * - Locked before Dec 24 (view/try only, cannot equip/claim).
+   * - Same split layout as Tienda in portrait & landscape before claiming.
+   * - Once claimed, hides all reward cards and shows a cozy Santa Claus & reindeer winter landscape.
    */
   const renderPassTab = (en) => {
     const cd = getEffectivePassCd();
     const isPreview = passDebugMode !== null;
     const unlocked = cd.unlocked;
     const expired = cd.expired;
-    const claimed = isPreview ? false : Boolean(state.christmasPassClaimed);
+    const claimed = passDebugMode === 'claimed' ? true : isPreview ? false : Boolean(state.christmasPassClaimed);
     const previewingAny = hasPassPreview();
     const customMode = isPassCustomPreview();
     const activeGiftKey = getPassGiftKey(passPreviewItem);
+
+    const debugMenuHtml = `
+      <div class="m3d-pass-debug-wrap">
+        <button
+          type="button"
+          class="m3d-pass-debug-btn ${passDebugMenuOpen ? 'is-open' : ''} ${passDebugMode ? 'has-override' : ''}"
+          id="m3d-pass-debug-btn"
+          aria-label="${en ? 'Preview options' : 'Opciones de vista previa'}"
+          aria-expanded="${passDebugMenuOpen ? 'true' : 'false'}"
+          title="${en ? 'Preview options' : 'Vista previa del pase'}"
+        >
+          <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="3" y1="4.5" x2="15" y2="4.5"></line>
+            <line x1="3" y1="9" x2="15" y2="9"></line>
+            <line x1="3" y1="13.5" x2="15" y2="13.5"></line>
+          </svg>
+        </button>
+        <div class="m3d-pass-debug-menu" id="m3d-pass-debug-menu" role="menu" ${passDebugMenuOpen ? '' : 'hidden'}>
+          <button type="button" class="m3d-pass-debug-item ${passDebugMode === null ? 'is-active' : ''}" role="menuitem" data-pass-debug="real">
+            <span>${en ? 'Real (current date)' : 'Real (fecha actual)'}</span>
+          </button>
+          <button type="button" class="m3d-pass-debug-item ${passDebugMode === 'active' ? 'is-active' : ''}" role="menuitem" data-pass-debug="active">
+            <span>${en ? 'Preview Claim (Dec 24–31)' : 'Ver Reclamar (24–31 dic)'}</span>
+          </button>
+          <button type="button" class="m3d-pass-debug-item ${passDebugMode === 'claimed' ? 'is-active' : ''}" role="menuitem" data-pass-debug="claimed">
+            <span>${en ? 'Preview Pass Claimed' : 'Ver Pase Reclamado'}</span>
+          </button>
+          <button type="button" class="m3d-pass-debug-item ${passDebugMode === 'expired' ? 'is-active' : ''}" role="menuitem" data-pass-debug="expired">
+            <span>${en ? 'Preview unavailable' : 'Ver no disponible'}</span>
+          </button>
+          <div class="m3d-pass-debug-sep" aria-hidden="true"></div>
+          <button type="button" class="m3d-pass-debug-item is-accent" role="menuitem" data-pass-debug="animate">
+            <span>${en ? 'Test claim animation' : 'Probar animación'}</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    if (claimed) {
+      const totalProfileGifts = CHRISTMAS_PASS_BANNERS.length + CHRISTMAS_PASS_AVATARS.length + 1;
+      const pillText = !cd.expired ? formatPassCountdown(cd, en) : en ? 'Jan Pass soon' : 'Enero pronto';
+      return `
+        <div class="m3d-pass-claimed-scene">
+          ${renderPassClaimedLandscapeSvg()}
+          <div class="m3d-pass-claimed-topbar">
+            <span class="m3d-pass-countdown-pill ${!cd.expired ? 'is-active' : 'is-expired'}" id="m3d-pass-countdown">${escapeHtml(pillText)}</span>
+            ${debugMenuHtml}
+          </div>
+          <div class="m3d-pass-claimed-overlay">
+            <div class="m3d-pass-claimed-badge">
+              <span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>
+              <span>${en ? 'Christmas 2026' : 'Navidad 2026'}</span>
+            </div>
+            <h3 class="m3d-pass-claimed-title">${en ? 'Pass Claimed!' : '¡Pase Reclamado!'}</h3>
+            <p class="m3d-pass-claimed-sub">
+              ${
+                en
+                  ? 'All your holiday gifts are saved forever in your collection.'
+                  : 'Todos tus regalos navideños ya están guardados en tu colección para siempre.'
+              }
+            </p>
+            <div class="m3d-pass-claimed-stats">
+              <span>${CHRISTMAS_PASS_PETS.length} ${en ? 'Pets' : 'Mascotas'}</span>
+              <span>${CHRISTMAS_PASS_ANIMATIONS.length} ${en ? 'Animations' : 'Animaciones'}</span>
+              <span>${CHRISTMAS_PASS_ITEMS.length + totalProfileGifts} ${en ? 'Gifts' : 'Regalos'}</span>
+              <span class="is-coins">+${CHRISTMAS_PASS_BONUS_COINS} ✦</span>
+            </div>
+            <button type="button" class="m3d-action-btn is-primary m3d-pass-claimed-cta" id="m3d-pass-go-outfit-btn">
+              ${en ? 'Go to Outfit' : 'Ir a Atuendo'}
+            </button>
+          </div>
+        </div>
+      `;
+    }
 
     const profileGiftsCount = CHRISTMAS_PASS_BANNERS.length + CHRISTMAS_PASS_AVATARS.length + 1;
     const passCats = [
@@ -4049,85 +4403,39 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           }).join('')
         : '';
 
-    const debugMenuHtml = `
-      <div class="m3d-pass-debug-wrap">
-        <button
-          type="button"
-          class="m3d-pass-debug-btn ${passDebugMenuOpen ? 'is-open' : ''} ${passDebugMode ? 'has-override' : ''}"
-          id="m3d-pass-debug-btn"
-          aria-label="${en ? 'Preview options' : 'Opciones de vista previa'}"
-          aria-expanded="${passDebugMenuOpen ? 'true' : 'false'}"
-          title="${en ? 'Preview options' : 'Vista previa del pase'}"
-        >
-          <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <line x1="3" y1="4.5" x2="15" y2="4.5"></line>
-            <line x1="3" y1="9" x2="15" y2="9"></line>
-            <line x1="3" y1="13.5" x2="15" y2="13.5"></line>
-          </svg>
-        </button>
-        <div class="m3d-pass-debug-menu" id="m3d-pass-debug-menu" role="menu" ${passDebugMenuOpen ? '' : 'hidden'}>
-          <button type="button" class="m3d-pass-debug-item ${passDebugMode === null ? 'is-active' : ''}" role="menuitem" data-pass-debug="real">
-            <span>${en ? 'Real (current date)' : 'Real (fecha actual)'}</span>
-          </button>
-          <button type="button" class="m3d-pass-debug-item ${passDebugMode === 'active' ? 'is-active' : ''}" role="menuitem" data-pass-debug="active">
-            <span>${en ? 'Preview Claim (Dec 24–31)' : 'Ver Reclamar (24–31 dic)'}</span>
-          </button>
-          <button type="button" class="m3d-pass-debug-item ${passDebugMode === 'expired' ? 'is-active' : ''}" role="menuitem" data-pass-debug="expired">
-            <span>${en ? 'Preview unavailable' : 'Ver no disponible'}</span>
-          </button>
-          <div class="m3d-pass-debug-sep" aria-hidden="true"></div>
-          <button type="button" class="m3d-pass-debug-item is-accent" role="menuitem" data-pass-debug="animate">
-            <span>${en ? 'Test claim animation' : 'Probar animación'}</span>
-          </button>
-        </div>
-      </div>
-    `;
-
-    const bannerHtml = claimed
+    const bannerHtml = unlocked
       ? `
-        <div class="m3d-pass-banner is-claimed">
+        <div class="m3d-pass-banner is-unlocked">
           <div class="m3d-pass-banner-copy">
-            <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Claimed!' : '¡Reclamado!'}</strong>
+            <strong><span class="m3d-inline-ico">${SVG_GIFT}</span>${en ? 'Free Pass!' : '¡Pase gratis!'}</strong>
             <span>${en ? 'From Dec 24 to 31' : 'Desde el 24 hasta el 31'}</span>
           </div>
-          ${!cd.expired ? `<span class="m3d-pass-countdown-pill is-active" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>` : ''}
-          <button type="button" class="m3d-action-btn is-primary" id="m3d-pass-go-outfit-btn">${en ? 'Outfit' : 'Atuendo'}</button>
+          <span class="m3d-pass-countdown-pill is-active" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>
+          <button type="button" class="m3d-action-btn is-primary is-xmas-claim" id="m3d-claim-pass-btn">${en ? 'Claim' : 'Reclamar'}</button>
           ${debugMenuHtml}
         </div>
       `
-      : unlocked
+      : cd.expired
         ? `
-          <div class="m3d-pass-banner is-unlocked">
+          <div class="m3d-pass-banner is-locked is-expired">
             <div class="m3d-pass-banner-copy">
-              <strong><span class="m3d-inline-ico">${SVG_GIFT}</span>${en ? 'Free Pass!' : '¡Pase gratis!'}</strong>
-              <span>${en ? 'From Dec 24 to 31' : 'Desde el 24 hasta el 31'}</span>
+              <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Ended' : 'Finalizado'}</strong>
+              <span>${en ? 'Christmas Pass closed · January Pass coming soon' : 'Pase de Navidad cerrado · Pronto Pase de enero'}</span>
             </div>
-            <span class="m3d-pass-countdown-pill is-active" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>
-            <button type="button" class="m3d-action-btn is-primary is-xmas-claim" id="m3d-claim-pass-btn">${en ? 'Claim' : 'Reclamar'}</button>
+            <span class="m3d-pass-countdown-pill is-expired" id="m3d-pass-countdown">${escapeHtml(en ? 'Jan Pass soon' : 'Enero pronto')}</span>
             ${debugMenuHtml}
           </div>
         `
-        : cd.expired
-          ? `
-            <div class="m3d-pass-banner is-locked is-expired">
-              <div class="m3d-pass-banner-copy">
-                <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Ended' : 'Finalizado'}</strong>
-                <span>${en ? 'Christmas Pass closed · January Pass coming soon' : 'Pase de Navidad cerrado · Pronto Pase de enero'}</span>
-              </div>
-              <span class="m3d-pass-countdown-pill is-expired" id="m3d-pass-countdown">${escapeHtml(en ? 'Jan Pass soon' : 'Enero pronto')}</span>
-              ${debugMenuHtml}
+        : `
+          <div class="m3d-pass-banner is-locked">
+            <div class="m3d-pass-banner-copy">
+              <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Dec 24–31' : '24–31 dic'}</strong>
+              <span>${en ? 'From Dec 24 to 31' : 'Desde el 24 hasta el 31'}</span>
             </div>
-          `
-          : `
-            <div class="m3d-pass-banner is-locked">
-              <div class="m3d-pass-banner-copy">
-                <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Dec 24–31' : '24–31 dic'}</strong>
-                <span>${en ? 'From Dec 24 to 31' : 'Desde el 24 hasta el 31'}</span>
-              </div>
-              <span class="m3d-pass-countdown-pill" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>
-              ${debugMenuHtml}
-            </div>
-          `;
+            <span class="m3d-pass-countdown-pill" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>
+            ${debugMenuHtml}
+          </div>
+        `;
 
     return `
       <div class="m3d-shop-layout m3d-pass-layout">
@@ -4959,6 +5267,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           renderActiveTab();
           return;
         }
+        if (mode === 'claimed') {
+          passDebugMode = 'claimed';
+          if (!passDebugAnchorMs) passDebugAnchorMs = Date.now();
+          clearPassDebugRestore(true);
+          renderActiveTab();
+          return;
+        }
         if (mode === 'expired') {
           passDebugMode = 'expired';
           clearPassDebugRestore(true);
@@ -4969,13 +5284,15 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           if (passDebugMode !== 'active') {
             passDebugMode = 'active';
             passDebugAnchorMs = Date.now();
+            renderActiveTab();
           }
-          renderActiveTab();
           const sourceBtn =
             bodyEl.querySelector('#m3d-claim-pass-btn') ||
             bodyEl.querySelector('#m3d-pass-debug-btn') ||
             bodyEl.querySelector('.m3d-pass-banner');
           triggerPreviewClaimAnim(sourceBtn);
+          passDebugMode = 'claimed';
+          renderActiveTab();
         }
       });
     }
@@ -4985,6 +5302,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       if (passDebugMode === 'active') {
         closePassDebugMenu();
         triggerPreviewClaimAnim(btn);
+        passDebugMode = 'claimed';
+        renderActiveTab();
         return;
       }
       const prevCoins = state.coins;
@@ -5137,7 +5456,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         }
       }
       if (activeTab === 'pass') {
-        if (passDebugMode === 'active') {
+        if (passDebugMode === 'active' || passDebugMode === 'claimed') {
           const el = bodyEl.querySelector('#m3d-pass-countdown');
           if (el) el.textContent = formatPassCountdown(getEffectivePassCd(now), isEn());
           return;
