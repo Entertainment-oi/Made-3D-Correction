@@ -152,6 +152,7 @@ const CORE_PRECACHE_ASSETS = [
   './editor/streak/streakState.js',
   './editor/streak/petRenderer.js',
   './editor/streak/streakModal.js',
+  './editor/streak/streakCinematics.js',
   './editor/streak/floatingPet.js',
   './editor/streak/notifications.js',
   './editor/streak/encryptedVault.js',

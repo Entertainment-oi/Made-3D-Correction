@@ -32,6 +32,17 @@ export const DAILY_PET_BONUS_CAP = 5;
 export const DAILY_PET_COIN_REWARD = 3;
 export const MAX_STREAK_HEARTS = 3;
 export const STREAK_HEARTS_RESET_EVERY_DAYS = 10;
+export const STREAK_MILESTONE_EVERY_DAYS = 5;
+
+export function getStreakMilestoneKind(streakDay) {
+  const day = Math.floor(Number(streakDay) || 0);
+  if (day < STREAK_MILESTONE_EVERY_DAYS || day % STREAK_MILESTONE_EVERY_DAYS !== 0) {
+    return null;
+  }
+  if (day === STREAK_MILESTONE_EVERY_DAYS) return 'day5';
+  if (day === STREAK_HEARTS_RESET_EVERY_DAYS) return 'day10_hearts';
+  return 'every5';
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -154,7 +165,9 @@ export function createDefaultStreakState(now = Date.now()) {
     totalStreak: 0,
     bestStreak: 0,
     streakHearts: 0,
+    heartsRevealed: false,
     streakHeartSavedPending: null,
+    pendingMilestone: null,
     cycleIndex: 1,
     cycleStartStreak: 1,
     cycleClaimedSlots: [],
@@ -400,6 +413,32 @@ export function normalizeStreakState(raw, now = Date.now()) {
     MAX_STREAK_HEARTS,
     Math.max(0, Math.floor(Number(raw.streakHearts) || 0))
   );
+  const heartsRevealed =
+    raw.heartsRevealed !== undefined
+      ? Boolean(raw.heartsRevealed)
+      : totalStreak >= STREAK_HEARTS_RESET_EVERY_DAYS || streakHearts > 0;
+  const rawMs = raw.pendingMilestone;
+  const validMsKinds = ['day5', 'day10_hearts', 'every5'];
+  const pendingMilestone =
+    rawMs &&
+    typeof rawMs === 'object' &&
+    validMsKinds.includes(rawMs.kind) &&
+    Number(rawMs.day) >= STREAK_MILESTONE_EVERY_DAYS
+      ? {
+          day: Math.floor(Number(rawMs.day)),
+          kind: rawMs.kind,
+          heartsRefilled: Boolean(rawMs.heartsRefilled),
+          ...(Number.isFinite(Number(rawMs.heartsBefore))
+            ? {
+                heartsBefore: Math.min(
+                  MAX_STREAK_HEARTS,
+                  Math.max(0, Math.floor(Number(rawMs.heartsBefore)))
+                ),
+              }
+            : {}),
+          at: Number.isFinite(Number(rawMs.at)) ? Number(rawMs.at) : now,
+        }
+      : null;
   const heartSavedPending =
     raw.streakHeartSavedPending &&
     typeof raw.streakHeartSavedPending === 'object' &&
@@ -431,7 +470,9 @@ export function normalizeStreakState(raw, now = Date.now()) {
     totalStreak,
     bestStreak,
     streakHearts,
+    heartsRevealed,
     streakHeartSavedPending: heartSavedPending,
+    pendingMilestone,
     cycleIndex,
     cycleStartStreak,
     cycleClaimedSlots,
@@ -607,7 +648,9 @@ export function evaluateDailyStatus(state, now = Date.now()) {
     ...next,
     totalStreak: 0,
     streakHearts: 0,
+    heartsRevealed: false,
     streakHeartSavedPending: null,
+    pendingMilestone: null,
     cycleIndex: newCycleIndex,
     cycleStartStreak: 1,
     cycleClaimedSlots: [],
@@ -638,6 +681,16 @@ export function acknowledgeHeartSaved(state) {
   return {
     ...state,
     streakHeartSavedPending: null,
+  };
+}
+
+export function acknowledgeStreakMilestone(state, { revealHearts = false, now = Date.now() } = {}) {
+  const shouldReveal = Boolean(revealHearts || state?.pendingMilestone?.kind === 'day10_hearts' || state?.heartsRevealed);
+  return {
+    ...state,
+    heartsRevealed: shouldReveal,
+    pendingMilestone: null,
+    petExcitedUntil: Math.max(Number(state?.petExcitedUntil) || 0, now + 5000),
   };
 }
 
@@ -725,6 +778,22 @@ export function claimDailyReward(state, now = Date.now()) {
   const prevHearts = Math.min(MAX_STREAK_HEARTS, Math.max(0, Math.floor(Number(cur.streakHearts) || 0)));
   const hitHeartsMilestone = newStreak > 0 && newStreak % STREAK_HEARTS_RESET_EVERY_DAYS === 0;
   const nextHearts = hitHeartsMilestone ? MAX_STREAK_HEARTS : prevHearts;
+  const milestoneKind = getStreakMilestoneKind(newStreak);
+  const isHeartsRefillMilestone = hitHeartsMilestone && milestoneKind === 'every5';
+  const milestone = milestoneKind
+    ? {
+        day: newStreak,
+        kind: milestoneKind,
+        heartsRefilled: isHeartsRefillMilestone,
+        ...(isHeartsRefillMilestone ? { heartsBefore: prevHearts } : {}),
+        at: now,
+      }
+    : null;
+  // Keep hearts hidden on Day 10 until the Day 10 Made hearts gift cinematic reveals them!
+  const nextHeartsRevealed =
+    milestoneKind === 'day10_hearts'
+      ? false
+      : Boolean(cur.heartsRevealed || (hitHeartsMilestone && newStreak > STREAK_HEARTS_RESET_EVERY_DAYS));
 
   const nextState = {
     ...cur,
@@ -732,7 +801,9 @@ export function claimDailyReward(state, now = Date.now()) {
     totalStreak: newStreak,
     bestStreak: newBest,
     streakHearts: nextHearts,
+    heartsRevealed: nextHeartsRevealed,
     streakHeartSavedPending: null,
+    pendingMilestone: milestone || cur.pendingMilestone || null,
     lastClaimDay: todayKey,
     cycleClaimedSlots: claimedSlots,
     eggInventory,
@@ -753,6 +824,7 @@ export function claimDailyReward(state, now = Date.now()) {
       grantedAccessoryId,
       duplicateRefund,
     },
+    milestone,
     heartsRestored: hitHeartsMilestone,
     heartsUnlocked: hitHeartsMilestone && newStreak === STREAK_HEARTS_RESET_EVERY_DAYS,
     heartSavedBeforeClaim: evaluated.status === 'heart_saved',

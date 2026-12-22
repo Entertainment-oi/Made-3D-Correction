@@ -39,6 +39,8 @@ import {
   openBonusChest,
   acknowledgeStreakLoss,
   acknowledgeHeartSaved,
+  acknowledgeStreakMilestone,
+  getStreakMilestoneKind,
   computePetMood,
   petCompanion,
   buyEgg,
@@ -61,6 +63,7 @@ import {
   getLocalDayKey,
 } from '../editor/streak/streakState.js';
 import { renderPetSvg, renderEggSvg, renderChestSvg, renderAccessoryPreviewSvg, renderAnimationPreviewSvg } from '../editor/streak/petRenderer.js';
+import { renderMadeMascotSvg } from '../editor/streak/streakCinematics.js';
 import {
   VAULT_FOLDER_NAME,
   VAULT_FILE_NAME,
@@ -1050,4 +1053,107 @@ test('streak hearts unlock at Day 10, save up to 3 misses, refill every 10 days,
   assert.equal(broken.status, 'streak_lost');
   assert.equal(broken.state.totalStreak, 0);
   assert.equal(broken.state.streakHearts, 0);
+  assert.equal(broken.state.heartsRevealed, false);
+  assert.equal(broken.state.pendingMilestone, null);
 });
+
+test('milestone cinematics trigger at Day 5, Day 10 (hearts reveal), and every 5 days with hidden hearts before Day 10', () => {
+  const dayMs = (n) => new Date(2026, 6, 1 + n, 12, 0, 0).getTime();
+  assert.equal(getStreakMilestoneKind(4), null);
+  assert.equal(getStreakMilestoneKind(5), 'day5');
+  assert.equal(getStreakMilestoneKind(9), null);
+  assert.equal(getStreakMilestoneKind(10), 'day10_hearts');
+  assert.equal(getStreakMilestoneKind(15), 'every5');
+  assert.equal(getStreakMilestoneKind(20), 'every5');
+
+  let state = createDefaultStreakState(dayMs(0));
+  assert.equal(state.heartsRevealed, false);
+  assert.equal(state.pendingMilestone, null);
+
+  // Days 1..4: no milestone, hearts stay hidden
+  for (let i = 0; i < 4; i++) {
+    const res = claimDailyReward(state, dayMs(i));
+    state = res.state;
+    assert.equal(res.milestone, null);
+    assert.equal(state.heartsRevealed, false);
+  }
+
+  // Day 5: motivating cinematic milestone, hearts still hidden
+  const day5 = claimDailyReward(state, dayMs(4));
+  assert.equal(day5.milestone?.kind, 'day5');
+  assert.equal(day5.milestone?.day, 5);
+  assert.equal(day5.state.heartsRevealed, false);
+  assert.deepEqual(day5.state.pendingMilestone, day5.milestone);
+  state = acknowledgeStreakMilestone(day5.state);
+  assert.equal(state.pendingMilestone, null);
+  assert.equal(state.heartsRevealed, false);
+
+  // Days 6..9: no milestone
+  for (let i = 5; i < 9; i++) {
+    const res = claimDailyReward(state, dayMs(i));
+    state = res.state;
+    assert.equal(res.milestone, null);
+    assert.equal(state.heartsRevealed, false);
+  }
+
+  // Day 10: special Made 3-hearts gift cinematic; hearts stay hidden until cinematic acknowledges!
+  const day10 = claimDailyReward(state, dayMs(9));
+  assert.equal(day10.milestone?.kind, 'day10_hearts');
+  assert.equal(day10.milestone?.day, 10);
+  assert.equal(day10.state.streakHearts, MAX_STREAK_HEARTS);
+  assert.equal(day10.state.heartsRevealed, false);
+  assert.equal(day10.state.pendingMilestone?.kind, 'day10_hearts');
+  state = acknowledgeStreakMilestone(day10.state, { revealHearts: true });
+  assert.equal(state.pendingMilestone, null);
+  assert.equal(state.heartsRevealed, true);
+
+  // Day 15: every-5-days mascot celebration (no refill)
+  for (let i = 10; i < 14; i++) state = claimDailyReward(state, dayMs(i)).state;
+  const day15 = claimDailyReward(state, dayMs(14));
+  assert.equal(day15.milestone?.kind, 'every5');
+  assert.equal(day15.milestone?.day, 15);
+  assert.equal(day15.milestone?.heartsRefilled, false);
+  state = acknowledgeStreakMilestone(day15.state);
+
+  // Day 20: every-5-days celebration WITH hearts refill flag & heartsBefore snapshot
+  for (let i = 15; i < 19; i++) state = claimDailyReward(state, dayMs(i)).state;
+  const day20 = claimDailyReward(state, dayMs(19));
+  assert.equal(day20.milestone?.kind, 'every5');
+  assert.equal(day20.milestone?.day, 20);
+  assert.equal(day20.milestone?.heartsRefilled, true);
+  assert.equal(day20.milestone?.heartsBefore, MAX_STREAK_HEARTS);
+  assert.equal(day20.state.heartsRevealed, true);
+
+  // Made mascot SVG renders both front and back cute gray dot hands (no orange noodle arms)
+  const madeSvg = renderMadeMascotSvg({ prefix: 'testmade', size: 120 });
+  assert.ok(madeSvg.includes('m3d-made-arms-back'));
+  assert.ok(madeSvg.includes('m3d-made-arms-front'));
+  assert.ok(madeSvg.includes('m3d-made-hand-dot'));
+  assert.ok(madeSvg.includes('m3d-made-cube'));
+  assert.ok(!madeSvg.includes('M16 54 Q4 52'));
+
+  // No duplicate made3d_icon in celebration squad; Day 20 refill cinematic supports repair & intact
+  const cinJs = fs.readFileSync(path.resolve('editor/streak/streakCinematics.js'), 'utf8');
+  assert.ok(!cinJs.includes("'made3d_icon'"));
+  assert.ok(cinJs.includes('export function showHeartsRefillCinematic'));
+  assert.ok(cinJs.includes('buildBrokenHeartSvg'));
+  assert.ok(cinJs.includes('phase-toss'));
+  assert.ok(cinJs.includes('phase-notice'));
+
+  // Service worker & modal wiring check
+  const swJs = fs.readFileSync(path.resolve('sw.js'), 'utf8');
+  assert.ok(swJs.includes('./editor/streak/streakCinematics.js'));
+  const modalJs = fs.readFileSync(path.resolve('editor/streak/streakModal.js'), 'utf8');
+  assert.ok(modalJs.includes('state.heartsRevealed'));
+  assert.ok(modalJs.includes('m3d-streak-footnote'));
+  assert.ok(modalJs.includes('maybeShowPendingMilestone'));
+  assert.ok(modalJs.includes('showHeartsRefillCinematic'));
+  assert.ok(modalJs.includes('id="m3d-cin-menu-btn"'));
+  assert.ok(modalJs.includes('data-preview-cin="day5"'));
+  assert.ok(modalJs.includes('data-preview-cin="day10"'));
+  assert.ok(modalJs.includes('data-preview-cin="day15"'));
+  assert.ok(modalJs.includes('data-preview-cin="day20_repair"'));
+  assert.ok(modalJs.includes('data-preview-cin="day20_intact"'));
+  assert.ok(modalJs.includes('data-preview-cin="hearts_pop"'));
+});
+

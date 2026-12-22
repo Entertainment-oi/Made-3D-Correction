@@ -41,6 +41,7 @@ import {
   evaluateDailyStatus,
   acknowledgeStreakLoss,
   acknowledgeHeartSaved,
+  acknowledgeStreakMilestone,
   claimDailyReward,
   openChest,
   computePetMood,
@@ -77,6 +78,18 @@ import {
   renderBannerDecorSvg,
 } from './petRenderer.js';
 import { readLanguagePreference } from '../ui/languagePreferences.js';
+import {
+  showDay10HeartsCinematic,
+  showHeartsRefillCinematic,
+  showMilestoneCelebrationCinematic,
+  showStreakMilestoneCinematic,
+} from './streakCinematics.js';
+export {
+  showDay10HeartsCinematic,
+  showHeartsRefillCinematic,
+  showMilestoneCelebrationCinematic,
+  showStreakMilestoneCinematic,
+};
 import {
   areStreakNotificationsEnabled,
   requestStreakNotificationPermission,
@@ -1698,6 +1711,61 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     <div class="m3d-streak-card">
       <div class="m3d-streak-head">
         <div class="m3d-streak-head-left">
+          <div class="m3d-cin-menu-wrap" id="m3d-cin-menu-wrap">
+            <button type="button" class="m3d-streak-menu-btn" id="m3d-cin-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="m3d-cin-menu-popover" title="${isEn() ? 'Test animations' : 'Probar animaciones'}" aria-label="${isEn() ? 'Test animations' : 'Probar animaciones'}">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <line x1="3.5" y1="5.5" x2="16.5" y2="5.5" />
+                <line x1="3.5" y1="10" x2="16.5" y2="10" />
+                <line x1="3.5" y1="14.5" x2="16.5" y2="14.5" />
+              </svg>
+            </button>
+            <div class="m3d-cin-menu-popover" id="m3d-cin-menu-popover" role="menu" hidden>
+              <div class="m3d-cin-menu-title" id="m3d-cin-menu-title"></div>
+              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="day5">
+                <span class="m3d-cin-menu-ico" aria-hidden="true">🔥</span>
+                <span class="m3d-cin-menu-text">
+                  <strong data-cin-label="day5"></strong>
+                  <small data-cin-sub="day5"></small>
+                </span>
+              </button>
+              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="day10">
+                <span class="m3d-cin-menu-ico" aria-hidden="true">💛</span>
+                <span class="m3d-cin-menu-text">
+                  <strong data-cin-label="day10"></strong>
+                  <small data-cin-sub="day10"></small>
+                </span>
+              </button>
+              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="day15">
+                <span class="m3d-cin-menu-ico" aria-hidden="true">🎉</span>
+                <span class="m3d-cin-menu-text">
+                  <strong data-cin-label="day15"></strong>
+                  <small data-cin-sub="day15"></small>
+                </span>
+              </button>
+              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="day20_repair">
+                <span class="m3d-cin-menu-ico" aria-hidden="true">💔</span>
+                <span class="m3d-cin-menu-text">
+                  <strong data-cin-label="day20_repair"></strong>
+                  <small data-cin-sub="day20_repair"></small>
+                </span>
+              </button>
+              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="day20_intact">
+                <span class="m3d-cin-menu-ico" aria-hidden="true">❤️</span>
+                <span class="m3d-cin-menu-text">
+                  <strong data-cin-label="day20_intact"></strong>
+                  <small data-cin-sub="day20_intact"></small>
+                </span>
+              </button>
+              <div class="m3d-cin-menu-sep" aria-hidden="true"></div>
+              <button type="button" class="m3d-cin-menu-item" role="menuitem" data-preview-cin="hearts_pop">
+                <span class="m3d-cin-menu-ico" aria-hidden="true">✨</span>
+                <span class="m3d-cin-menu-text">
+                  <strong data-cin-label="hearts_pop"></strong>
+                  <small data-cin-sub="hearts_pop"></small>
+                </span>
+              </button>
+            </div>
+          </div>
           <h2 class="m3d-streak-title" id="m3d-streak-modal-title"></h2>
         </div>
         <div class="m3d-streak-stats-row">
@@ -1725,6 +1793,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   document.body.appendChild(modal);
 
   const titleEl = modal.querySelector('#m3d-streak-modal-title');
+  const cinMenuWrapEl = modal.querySelector('#m3d-cin-menu-wrap');
+  const cinMenuBtnEl = modal.querySelector('#m3d-cin-menu-btn');
+  const cinMenuPopoverEl = modal.querySelector('#m3d-cin-menu-popover');
   const profileBtnEl = modal.querySelector('#m3d-profile-btn');
   const streakChipEl = modal.querySelector('#m3d-chip-streak');
   const coinsChipEl = modal.querySelector('#m3d-chip-coins');
@@ -1879,6 +1950,29 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
     if (titleEl) titleEl.textContent = en ? 'Streak & Pets' : 'Racha y Mascotas';
     if (closeBtnEl) closeBtnEl.setAttribute('aria-label', en ? 'Close' : 'Cerrar');
+    if (cinMenuBtnEl) {
+      const label = en ? 'Test animations' : 'Probar animaciones';
+      cinMenuBtnEl.title = label;
+      cinMenuBtnEl.setAttribute('aria-label', label);
+    }
+    if (cinMenuPopoverEl) {
+      const menuTitle = cinMenuPopoverEl.querySelector('#m3d-cin-menu-title');
+      if (menuTitle) menuTitle.textContent = en ? 'Preview animations' : 'Probar animaciones';
+      const labels = {
+        day5: en ? ['Day 5 · Motivating', 'First mascot celebration'] : ['Día 5 · Motivacional', 'Primera celebración'],
+        day10: en ? ['Day 10 · Made & 3 Hearts', 'Full 8-phase cinematic'] : ['Día 10 · Made y 3 corazones', 'Cinemática completa'],
+        day15: en ? ['Day 15 · Every 5 Days', 'Main mascots cheer'] : ['Día 15 · Cada 5 días', 'Celebración de mascotas'],
+        day20_repair: en ? ['Day 20 · Repair Hearts', 'Broken tossed → 3 new'] : ['Día 20 · Reparar corazones', 'Rotos → 3 nuevos'],
+        day20_intact: en ? ['Day 20 · All 3 Intact', 'Congrats + celebrate'] : ['Día 20 · 3 intactos', 'Felicitación y fiesta'],
+        hearts_pop: en ? ['Hearts Reveal (Banner)', 'Temporary preview in Streak'] : ['Aparición de corazones', 'Vista previa en Racha'],
+      };
+      for (const [k, [titleTxt, subTxt]] of Object.entries(labels)) {
+        const lEl = cinMenuPopoverEl.querySelector(`[data-cin-label="${k}"]`);
+        const sEl = cinMenuPopoverEl.querySelector(`[data-cin-sub="${k}"]`);
+        if (lEl) lEl.textContent = titleTxt;
+        if (sEl) sEl.textContent = subTxt;
+      }
+    }
     if (profileBtnEl) {
       const activeMeta = getActiveProfileMeta();
       profileBtnEl.innerHTML = `<span class="m3d-profile-chip-dot" style="background:${escapeHtml(activeMeta.color)};">${renderProfileAvatarSvg(activeMeta.avatar, 18)}</span><span class="m3d-profile-chip-name">${escapeHtml(activeMeta.name)}</span>`;
@@ -2867,6 +2961,122 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     return true;
   };
 
+  let heartsJustRevealed = false;
+  let heartsPreviewForce = false;
+  let heartsPreviewTimer = 0;
+  let milestoneActive = false;
+
+  const setCinMenuOpen = (open) => {
+    if (!cinMenuPopoverEl || !cinMenuBtnEl) return;
+    cinMenuPopoverEl.hidden = !open;
+    cinMenuBtnEl.setAttribute('aria-expanded', open ? 'true' : 'false');
+    cinMenuBtnEl.classList.toggle('is-open', Boolean(open));
+  };
+
+  const triggerHeartsBannerPreview = () => {
+    if (heartsPreviewTimer) clearTimeout(heartsPreviewTimer);
+    heartsPreviewForce = true;
+    heartsJustRevealed = true;
+    if (activeTab === 'shop') {
+      clearShopPreview();
+      clearShopProfilePreview();
+    }
+    if (activeTab === 'pass') {
+      clearPassPreview();
+    }
+    activeTab = 'streak';
+    renderActiveTab();
+    toast(
+      isEn()
+        ? 'Previewing hearts unlock animation (streak unchanged)'
+        : 'Vista previa de corazones (tu racha no cambia)'
+    );
+    heartsPreviewTimer = setTimeout(() => {
+      heartsPreviewTimer = 0;
+      heartsJustRevealed = false;
+      heartsPreviewForce = false;
+      if (!modal.hidden && activeTab === 'streak') {
+        renderActiveTab();
+      }
+    }, 3600);
+  };
+
+  const runCinPreview = (kind) => {
+    setCinMenuOpen(false);
+    if (kind === 'hearts_pop') {
+      triggerHeartsBannerPreview();
+      return;
+    }
+    if (milestoneActive) return;
+    milestoneActive = true;
+    const finishPreview = () => {
+      milestoneActive = false;
+    };
+    if (kind === 'day10') {
+      showDay10HeartsCinematic({ state, onDone: finishPreview });
+    } else if (kind === 'day5') {
+      showMilestoneCelebrationCinematic({
+        state,
+        day: 5,
+        kind: 'day5',
+        heartsRefilled: false,
+        onDone: finishPreview,
+      });
+    } else if (kind === 'day15') {
+      showMilestoneCelebrationCinematic({
+        state,
+        day: 15,
+        kind: 'every5',
+        heartsRefilled: false,
+        onDone: finishPreview,
+      });
+    } else if (kind === 'day20_repair') {
+      showHeartsRefillCinematic({
+        state,
+        day: 20,
+        heartsBefore: 1,
+        onDone: finishPreview,
+      });
+    } else if (kind === 'day20_intact') {
+      showHeartsRefillCinematic({
+        state,
+        day: 20,
+        heartsBefore: MAX_STREAK_HEARTS,
+        onDone: finishPreview,
+      });
+    } else {
+      milestoneActive = false;
+    }
+  };
+
+  const maybeShowPendingMilestone = (onDone) => {
+    if (!state.pendingMilestone || milestoneActive) return false;
+    const ms = state.pendingMilestone;
+    milestoneActive = true;
+    showStreakMilestoneCinematic({
+      state,
+      milestone: ms,
+      onDone: ({ revealHearts } = {}) => {
+        milestoneActive = false;
+        const willReveal = Boolean(revealHearts || ms.kind === 'day10_hearts');
+        if (willReveal) heartsJustRevealed = true;
+        commit(acknowledgeStreakMilestone(state, { revealHearts: willReveal }));
+        if (willReveal) {
+          toast(
+            isEn()
+              ? '3 streak hearts unlocked and ready!'
+              : '¡3 corazones de racha desbloqueados y visibles!'
+          );
+          setTimeout(() => {
+            heartsJustRevealed = false;
+          }, 1200);
+        }
+        onDone?.();
+      },
+    });
+    return true;
+  };
+
   const maybeShowFirstPetWelcome = (onDone) => {
     if (!shouldShowFirstPetWelcome()) return false;
     showFirstPetWelcomeAnimation({
@@ -3424,7 +3634,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       })
       .join('');
 
-    const heartsCount = Math.min(MAX_STREAK_HEARTS, Math.max(0, Math.floor(Number(state.streakHearts) || 0)));
+    const heartsCount = heartsPreviewForce
+      ? MAX_STREAK_HEARTS
+      : Math.min(MAX_STREAK_HEARTS, Math.max(0, Math.floor(Number(state.streakHearts) || 0)));
+    const showHeartsBadge = Boolean(state.heartsRevealed || heartsPreviewForce);
     const nextHeartsResetDay = (Math.floor(state.totalStreak / STREAK_HEARTS_RESET_EVERY_DAYS) + 1) * STREAK_HEARTS_RESET_EVERY_DAYS;
     const heartsIconsHtml = Array.from({ length: MAX_STREAK_HEARTS }, (_, i) => {
       const filled = i < heartsCount;
@@ -3434,14 +3647,16 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         </svg>
       `;
     }).join('');
-    const heartsText =
-      heartsCount === 0 && state.totalStreak < STREAK_HEARTS_RESET_EVERY_DAYS
-        ? en
-          ? `${heartsCount}/${MAX_STREAK_HEARTS} · Unlock at Day ${STREAK_HEARTS_RESET_EVERY_DAYS}`
-          : `${heartsCount}/${MAX_STREAK_HEARTS} · Se activan en Día ${STREAK_HEARTS_RESET_EVERY_DAYS}`
-        : en
-          ? `${heartsCount}/${MAX_STREAK_HEARTS} · Refill: Day ${nextHeartsResetDay}`
-          : `${heartsCount}/${MAX_STREAK_HEARTS} · Se restablecen: Día ${nextHeartsResetDay}`;
+    const heartsText = en
+      ? `${heartsCount}/${MAX_STREAK_HEARTS} · Refill: Day ${nextHeartsResetDay}`
+      : `${heartsCount}/${MAX_STREAK_HEARTS} · Se restablecen: Día ${nextHeartsResetDay}`;
+    const heartsRowHtml = showHeartsBadge
+      ? `
+          <div class="m3d-streak-hearts-row${heartsJustRevealed ? ' is-just-revealed' : ''}" title="${en ? 'Save your streak up to 3 times. Refills every 10 days.' : 'Protege tu racha hasta 3 veces. Se restablecen cada 10 días.'}">
+            <span class="m3d-streak-hearts-icons">${heartsIconsHtml}</span>
+            <span class="m3d-streak-hearts-label">${escapeHtml(heartsText)}</span>
+          </div>`
+      : '';
 
     return `
       <div class="m3d-streak-banner">
@@ -3450,10 +3665,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           <div class="m3d-streak-meta">
             ${en ? `Cycle #${state.cycleIndex} (rolling 7 days) · Best: ${state.bestStreak}d` : `Ciclo #${state.cycleIndex} (ruta móvil de 7 días) · Récord: ${state.bestStreak}d`}
           </div>
-          <div class="m3d-streak-hearts-row" title="${en ? 'Save your streak up to 3 times. Refills every 10 days.' : 'Protege tu racha hasta 3 veces. Se restablecen cada 10 días.'}">
-            <span class="m3d-streak-hearts-icons">${heartsIconsHtml}</span>
-            <span class="m3d-streak-hearts-label">${escapeHtml(heartsText)}</span>
-          </div>
+          ${heartsRowHtml}
         </div>
         <button type="button" class="m3d-action-btn is-primary" id="m3d-claim-daily-btn" ${claimable ? '' : 'disabled'}>
           ${claimable ? (en ? 'Claim today’s reward' : 'Reclamar recompensa de hoy') : (en ? 'Claimed today' : 'Ya reclamaste hoy')}
@@ -3465,11 +3677,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         <span class="m3d-section-sub">${en ? 'Secret chest every 3 days' : 'Cofre secreto cada 3 días'}</span>
       </h4>
       <div class="m3d-days-track">${daysHtml}</div>
-      <p style="margin:0;font-size:11.5px;color:#94a3b8;">
+      <p class="m3d-streak-footnote">
         ${
           en
-            ? 'Every 3rd day unlocks a Normal, Rare, or Legendary chest full of pets and accessories. Missing a full day resets the streak.'
-            : 'Cada 3 días desbloqueas un cofre Normal, Raro o Legendario lleno de mascotas y accesorios. Si dejas pasar un día completo, la racha se reinicia.'
+            ? 'Every 3rd day unlocks a Normal, Rare, or Legendary chest full of pets and accessories. Every 5 days the main mascots celebrate your streak and cheer you on. Reaching <strong>Day 10 grants 3 hearts</strong> that protect your streak automatically if you miss a day (refilling every 10 days). Missing a full day without hearts resets the streak.'
+            : 'Cada 3 días desbloqueas un cofre Normal, Raro o Legendario lleno de mascotas y accesorios. Cada 5 días las mascotas principales celebran tu racha y te animan a seguir. Al llegar al <strong>Día 10 recibes 3 corazones</strong> que protegen tu racha automáticamente si faltas un día (y se restablecen cada 10 días). Si dejas pasar un día completo sin corazones, la racha se reinicia.'
         }
       </p>
     `;
@@ -5271,7 +5483,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       }
     });
 
-    const openChestByEntry = (chestEntry, sourceEl = null) => {
+    const openChestByEntry = (chestEntry, sourceEl = null, onAfterClose = null) => {
       if (!chestEntry) return;
       const activeBefore = getActivePet(state);
       let pendingChestCoins = 0;
@@ -5307,6 +5519,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           if (pendingChestCoins > 0) {
             flyCoinsToCounter(sourceEl || bodyEl, pendingChestCoins, coinsBeforeChest, coinsBeforeChest + pendingChestCoins);
           }
+          onAfterClose?.();
         },
       });
     };
@@ -5338,17 +5551,25 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         });
       }
       const baseMsg = en ? `Day ${state.totalStreak} claimed: ${r.labelEn}` : `¡Día ${state.totalStreak} reclamado! ${r.label}`;
-      if (res.heartsRestored) {
+      if (res.milestone?.kind === 'day10_hearts') {
+        toast(baseMsg);
+      } else if (res.heartsRestored && state.heartsRevealed) {
         toast(
           en
-            ? `${baseMsg} · ${res.heartsUnlocked ? '3 streak hearts unlocked!' : '3 streak hearts refilled!'}`
-            : `${baseMsg} · ${res.heartsUnlocked ? '¡3 corazones de racha desbloqueados!' : '¡Tus 3 corazones se restablecieron!'}`
+            ? `${baseMsg} · 3 streak hearts refilled!`
+            : `${baseMsg} · ¡Tus 3 corazones se restablecieron!`
         );
       } else {
         toast(baseMsg);
       }
       if (r.grantedChest) {
-        openChestByEntry(r.grantedChest, btn);
+        openChestByEntry(r.grantedChest, btn, () => {
+          if (res.milestone) maybeShowPendingMilestone();
+        });
+      } else if (res.milestone) {
+        setTimeout(() => {
+          maybeShowPendingMilestone();
+        }, 280);
       }
     });
 
@@ -5886,6 +6107,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       );
     } else if (state.streakLostPending) {
       maybeShowPendingLoss();
+    } else if (state.pendingMilestone) {
+      maybeShowPendingMilestone();
     }
   };
 
@@ -6279,9 +6502,38 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     renderOverlay();
   };
 
-  profileBtnEl?.addEventListener('click', () => openProfilesOverlay());
+  profileBtnEl?.addEventListener('click', () => {
+    setCinMenuOpen(false);
+    openProfilesOverlay();
+  });
+
+  cinMenuBtnEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = Boolean(cinMenuPopoverEl && !cinMenuPopoverEl.hidden);
+    setCinMenuOpen(!isOpen);
+  });
+
+  cinMenuPopoverEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const btn = e.target.closest?.('[data-preview-cin]');
+    if (!btn) return;
+    runCinPreview(btn.dataset.previewCin);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!cinMenuPopoverEl || cinMenuPopoverEl.hidden) return;
+    if (cinMenuWrapEl && cinMenuWrapEl.contains(e.target)) return;
+    setCinMenuOpen(false);
+  });
 
   const close = () => {
+    setCinMenuOpen(false);
+    if (heartsPreviewTimer) {
+      clearTimeout(heartsPreviewTimer);
+      heartsPreviewTimer = 0;
+    }
+    heartsPreviewForce = false;
+    heartsJustRevealed = false;
     clearShopPreview();
     clearShopProfilePreview();
     clearPassPreview();
@@ -6298,6 +6550,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (document.getElementById('m3d-milestone-cinematic')) {
+        return;
+      }
+      if (cinMenuPopoverEl && !cinMenuPopoverEl.hidden) {
+        setCinMenuOpen(false);
+        return;
+      }
       const pf = document.getElementById('m3d-profiles-overlay');
       if (pf) {
         pf.remove();
@@ -6344,6 +6603,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     close,
     getState: () => state,
     maybeShowPendingLoss,
+    maybeShowPendingMilestone,
     maybeShowFirstPetWelcome,
   };
 }
