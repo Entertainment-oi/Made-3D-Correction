@@ -978,8 +978,8 @@ test('arrastrar B cruzando cerca del eje vertical no aplana bruscamente un brazo
   const c1 = wp1.userData.constraints.find((c) => c.type === 'waypoint');
   const c2 = wp2.userData.constraints.find((c) => c.type === 'waypoint');
 
-  // Extender completamente y doblar bastante
-  b.position.set(0, 3.66, 0);
+  // Extender completamente (0.22 + 1.38 + 1.32 + 1.24 = 4.16) y doblar bastante
+  b.position.set(0, 4.16, 0);
   evaluateSceneConstraints(scene, { selected: b });
   b.position.set(1.2, 2.5, 0);
   evaluateSceneConstraints(scene, { selected: b });
@@ -1165,8 +1165,8 @@ test('en cadena de 2 RINT, el tramo alineado cercano a B se mete hasta el doblad
     { preservePositions: false }
   );
 
-  // 1) Extender todo
-  b.position.set(0, 3.66, 0);
+  // 1) Extender todo (0.22 + 1.38 + 1.32 + 1.24 = 4.16)
+  b.position.set(0, 4.16, 0);
   evaluateSceneConstraints(scene, { selected: b });
   assert.ok(Math.abs(worldPos(wp1)[1] - 1.60) < 0.02);
   assert.ok(Math.abs(worldPos(wp2)[1] - 2.92) < 0.02);
@@ -1584,3 +1584,227 @@ test('RINT/RINT2 con frames rAF intermedios: sin inversión, sin salirse al arra
     assert.ok(segLenSum(r) <= sum2 + 0.015, 'tras soltar y agarrar en +Z no debe dispararse');
   }
 });
+
+test('meter todo dejando solo el último intermedio fuera no expulsa el resto al moverlo ni al bajar wp0 al barril', () => {
+  const makeTube = (scene, len) => {
+    const geo = new CylinderGeometry(0.1, 0.1, len, 8);
+    const pos = geo.attributes.position.array;
+    for (let i = 1; i < pos.length; i += 3) pos[i] += len * 0.5;
+    geo.computeBoundingBox();
+    const m = new Mesh(geo, new StandardMaterial({}));
+    scene.add(m);
+    return m;
+  };
+  const makeMulti = (rigId, roles, lens, extra = 0.6) => {
+    const scene = new Scene();
+    const a = node(scene, 0, 0.22, 0);
+    const wps = [];
+    const stages = [];
+    const chainOrder = [{ kind: 'A', node: a }];
+    let y = 0.22;
+    for (let s = 0; s < roles.length + 1; s++) {
+      const m0 = makeTube(scene, lens[s]);
+      const m1 = makeTube(scene, lens[s]);
+      const m2 = makeTube(scene, lens[s]);
+      stages.push(m0, m1, m2);
+      chainOrder.push({ kind: 'M', node: m0 }, { kind: 'M', node: m1 }, { kind: 'M', node: m2 });
+      y += lens[s];
+      if (s < roles.length) {
+        const wp = node(scene, 0, y, 0);
+        wp.isHydraulicWaypoint = true;
+        wps.push({ role: roles[s], node: wp, axisDir: [0, 0, 1], moveMode: 'freeze', telescoping: true, useMinDist: true, minDist: 0.05, minNextDist: 0.05, useMaxDist: true, maxDist: lens[s] + extra, maxNextDist: lens[s + 1] + extra });
+        chainOrder.push({ kind: roles[s], node: wp });
+      }
+    }
+    const b = node(scene, 0, y, 0);
+    chainOrder.push({ kind: 'B', node: b });
+    applyHydraulicAssembly(
+      {
+        rigId,
+        name: rigId,
+        anchorA: a,
+        anchorB: b,
+        intermediates: stages,
+        waypoints: wps,
+        chainOrder,
+        telescoping: true,
+        useMinDist: true,
+        minDist: lens[0],
+        useMaxDist: true,
+        maxDist: lens.reduce((acc, v) => acc + v + extra, 0),
+      },
+      scene,
+      { preservePositions: false }
+    );
+    return { scene, a, b, wps: wps.map((w) => w.node), barrelMin: lens[0] };
+  };
+  const dist = (p, q) => {
+    const a = worldPos(p);
+    const b = worldPos(q);
+    return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  };
+  const segs = (r) => {
+    const pts = [r.a, ...r.wps, r.b];
+    return pts.slice(0, -1).map((p, i) => dist(p, pts[i + 1]));
+  };
+
+  // 1) Doble RINT: todo metido dejando solo el último intermedio fuera + pequeños movimientos de B
+  {
+    const r = makeMulti('pop_dr', ['RINT', 'RINT'], [0.78, 0.72, 0.64], 0.6);
+    for (let i = 1; i <= 30; i++) {
+      r.b.position.set(0, Math.max(0.4, 3.2 - i * 0.1), 0);
+      evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    }
+    const lastWp = r.wps[r.wps.length - 1];
+    const lp0 = worldPos(lastWp);
+    for (let i = 1; i <= 17; i++) {
+      lastWp.position.set(lp0[0], lp0[1] + i * 0.05, lp0[2]);
+      evaluateSceneConstraints(r.scene, { selected: lastWp, selectedList: [lastWp], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    }
+    const sInit = segs(r);
+    assert.ok(Math.abs(sInit[0] - 0.78) < 0.02, `seg0 debe seguir metido al barril (${sInit})`);
+    assert.ok(sInit[1] > 0.8 && sInit[2] < 0.08, `solo el último intermedio debe sobresalir (${sInit})`);
+
+    for (const [nm, dx, dy, dz, ax] of [
+      ['+Y', 0, 0.01, 0, [0, 1, 0]],
+      ['-Y', 0, -0.01, 0, [0, 1, 0]],
+      ['+X', 0.01, 0, 0, [1, 0, 0]],
+    ]) {
+      const bef = segs(r);
+      const bp = worldPos(r.b);
+      r.b.position.set(bp[0] + dx, bp[1] + dy, bp[2] + dz);
+      evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: true, gizmoDragAxis: ax });
+      const aft = segs(r);
+      const maxDelta = Math.max(...aft.map((v, i) => Math.abs(v - bef[i])));
+      assert.ok(maxDelta <= 0.025, `DR ${nm}: no debe empujar hacia afuera (${bef} -> ${aft})`);
+    }
+  }
+
+  // 2) Triple: todo metido dejando solo wp2 fuera + mover B -Y
+  {
+    const r = makeMulti('pop_tri', ['RINT', 'RINT', 'RINT'], [0.76, 0.70, 0.64, 0.58], 0.56);
+    for (let i = 1; i <= 35; i++) {
+      r.b.position.set(0, Math.max(0.4, 3.8 - i * 0.1), 0);
+      evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    }
+    const lastWp = r.wps[r.wps.length - 1];
+    const lp0 = worldPos(lastWp);
+    for (let i = 1; i <= 17; i++) {
+      lastWp.position.set(lp0[0], lp0[1] + i * 0.05, lp0[2]);
+      evaluateSceneConstraints(r.scene, { selected: lastWp, selectedList: [lastWp], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    }
+    const bef = segs(r);
+    const bp = worldPos(r.b);
+    r.b.position.set(bp[0], bp[1] - 0.01, bp[2]);
+    evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    const aft = segs(r);
+    assert.ok(aft[0] <= bef[0] + 0.015 && aft[1] <= bef[1] + 0.015, `TRI -Y: no debe expulsar wp0/wp1 (${bef} -> ${aft})`);
+  }
+
+  // 3) DR: bajar wp0 directamente debe frenar en el piso del barril (0.78) y no bajar a 0.05
+  {
+    const r = makeMulti('pop_dr_wp0', ['RINT', 'RINT'], [0.78, 0.72, 0.64], 0.6);
+    r.wps[0].position.set(0, 0.22 + 0.05, 0);
+    evaluateSceneConstraints(r.scene, { selected: r.wps[0], selectedList: [r.wps[0]], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    assert.ok(segs(r)[0] >= r.barrelMin - 0.01, `wp0 no debe hundirse dentro del barril (${segs(r)[0]} < ${r.barrelMin})`);
+    const bef = segs(r);
+    const bp = worldPos(r.b);
+    r.b.position.set(bp[0], bp[1] + 0.01, bp[2]);
+    evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    const aft = segs(r);
+    assert.ok(Math.abs(aft[0] - bef[0]) <= 0.02, `B +0.01 no debe disparar wp0 (${bef} -> ${aft})`);
+  }
+
+  // 4) Individual P / RINT / RINT2: bajar wp0 frena en el barril y si se abre con [0.05, 1.15] avanza gradual
+  for (const role of ['P', 'RINT', 'RINT2']) {
+    const scene = new Scene();
+    const a = node(scene, 0, 0.22, 0);
+    const wp = node(scene, 0, 1.37, 0);
+    wp.isHydraulicWaypoint = true;
+    const b = node(scene, 0, 2.52, 0);
+    const m0 = makeTube(scene, 0.79);
+    const m1 = makeTube(scene, 0.79);
+    const m2 = makeTube(scene, 0.79);
+    applyHydraulicAssembly(
+      {
+        rigId: `pop_single_${role}`,
+        name: `Single ${role}`,
+        anchorA: a,
+        anchorB: b,
+        intermediates: [m0, m1, m2],
+        waypoints: [{ role, node: wp, axisDir: [0, 0, 1], moveMode: 'freeze', telescoping: true, useMinDist: true, minDist: 0.05, minNextDist: 0.05, useMaxDist: true, maxDist: 1.48, maxNextDist: 1.48 }],
+        chainOrder: [
+          { kind: 'A', node: a },
+          { kind: 'M', node: m0 }, { kind: 'M', node: m1 }, { kind: 'M', node: m2 },
+          { kind: role, node: wp },
+          { kind: 'B', node: b },
+        ],
+        telescoping: true,
+        useMinDist: true,
+        minDist: 0.79,
+        useMaxDist: true,
+        maxDist: 2.96,
+      },
+      scene,
+      { preservePositions: false }
+    );
+    evaluateSceneConstraints(scene, { selected: null });
+    wp.position.set(0, 0.27, 0);
+    evaluateSceneConstraints(scene, { selected: wp, selectedList: [wp], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    const dBarrel = dist(a, wp);
+    assert.ok(dBarrel >= 0.73, `${role}: bajar wp0 debe frenar en el barril (${dBarrel})`);
+
+    const bp1 = worldPos(b);
+    const d0Before = dist(a, wp);
+    b.position.set(bp1[0], bp1[1] + 0.01, bp1[2]);
+    evaluateSceneConstraints(scene, { selected: b, selectedList: [b], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    const d0After = dist(a, wp);
+    assert.ok(Math.abs(d0After - d0Before) <= 0.025, `${role}: B +0.01 no debe disparar wp0 (${d0Before} -> ${d0After})`);
+  }
+
+  // 5) Estado legado/guardado donde wp0 está en 0.05 y B sobresale 1.15: mover B no debe lanzar wp0 a 1.16
+  for (const role of ['P', 'RINT', 'RINT2']) {
+    const scene = new Scene();
+    const a = node(scene, 0, 0.22, 0);
+    const wp = node(scene, 0, 0.27, 0);
+    wp.isHydraulicWaypoint = true;
+    const b = node(scene, 0, 1.42, 0);
+    const m0 = makeTube(scene, 0.79);
+    applyHydraulicAssembly(
+      {
+        rigId: `pop_saved_${role}`,
+        name: `Saved ${role}`,
+        anchorA: a,
+        anchorB: b,
+        intermediates: [m0],
+        waypoints: [{ role, node: wp, axisDir: [0, 0, 1], moveMode: 'freeze', telescoping: true, useMinDist: true, minDist: 0.05, minNextDist: 0.05, useMaxDist: true, maxDist: 1.48, maxNextDist: 1.48 }],
+        chainOrder: [
+          { kind: 'A', node: a },
+          { kind: 'M', node: m0 },
+          { kind: role, node: wp },
+          { kind: 'B', node: b },
+        ],
+        telescoping: true,
+        useMinDist: true,
+        minDist: 0.79,
+        useMaxDist: true,
+        maxDist: 2.96,
+      },
+      scene,
+      { preservePositions: true }
+    );
+    evaluateSceneConstraints(scene, { selected: null });
+    const d0Before = dist(a, wp);
+    const bp1 = worldPos(b);
+    b.position.set(bp1[0], bp1[1] + 0.01, bp1[2]);
+    evaluateSceneConstraints(scene, { selected: b, selectedList: [b], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    const d0After = dist(a, wp);
+    assert.ok(Math.abs(d0After - d0Before) <= 0.025, `${role} guardado: B +0.01 no debe disparar wp0 (${d0Before} -> ${d0After})`);
+    const bp2 = worldPos(b);
+    b.position.set(bp2[0], bp2[1] - 0.02, bp2[2]);
+    evaluateSceneConstraints(scene, { selected: b, selectedList: [b], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+    const d0AfterDown = dist(a, wp);
+    assert.ok(Math.abs(d0AfterDown - d0After) <= 0.025, `${role} guardado: B -0.02 no debe disparar wp0 (${d0After} -> ${d0AfterDown})`);
+  }
+});
+

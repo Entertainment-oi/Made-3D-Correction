@@ -59,6 +59,7 @@ const _wpPrevNodeLastPosMap = new WeakMap();
 const _wpLastDirMap = new WeakMap();
 const _wpNextDirMap = new WeakMap();
 const _wpBendLatchMap = new WeakMap();
+const _wpLastEndBMap = new WeakMap();
 const _chainLastEndBMap = new WeakMap();
 const _chainLastTargetBMap = new WeakMap();
 const _chainLastPoseMap = new WeakMap();
@@ -1398,8 +1399,15 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
     let changed = false;
     let effectiveWpMoved = wpMoved;
     if (c.telescoping && wpMoved.lengthSq() > 1e-7) {
-      const minSegSlide = c.useMinDist ? Math.max(0.05, Number(c.minDist) || 0.05) : 0.08;
-      const maxSegSlide = c.useMaxDist ? Math.max(minSegSlide, Number(c.maxDist) || 9999) : Infinity;
+      const baseMinSlide = c.useMinDist ? Math.max(0.05, Number(c.minDist) || 0.05) : 0.08;
+      const safeMinNextSlide = Number.isFinite(Number(c.minNextDist)) && Number(c.minNextDist) > 0
+        ? Math.max(0.05, Number(c.minNextDist))
+        : baseMinSlide;
+      const maxSegSlide = c.useMaxDist ? Math.max(baseMinSlide, Number(c.maxDist) || 9999) : Infinity;
+      const barrelMinSlide = barrelLen > 0
+        ? Math.min(Math.max(baseMinSlide, barrelLen - safeMinNextSlide), maxSegSlide)
+        : 0;
+      const minSegSlide = Math.max(baseMinSlide, barrelMinSlide);
       const refDirSlide = (
         _wpLastDirMap.get(c)
         || transformWorldDir(prevNode, new Vec3(...(c._restDirLocalOnA || [0, 1, 0])), new Vec3())
@@ -1515,6 +1523,7 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
     const finalPrevPos = getWorldPos(prevNode, new Vec3());
     const finalNextPos = getWorldPos(nextNode, new Vec3());
     _wpLastPosMap.set(c, finalWpPos);
+    _wpLastEndBMap.set(c, finalNextPos.clone());
     _wpLastQuatMap.set(c, getNodeWorldQuat(wpNode, new Quat()));
     _wpPrevNodeLastPosMap.set(c, finalPrevPos);
     const fPV = new Vec3().subVectors(finalWpPos, finalPrevPos);
@@ -1618,6 +1627,7 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
       if (enforceWaypointAxisLock(wpNode, c)) changed = true;
     }
     _wpLastPosMap.set(c, freshWpPos);
+    _wpLastEndBMap.set(c, freshNextPos.clone());
     _wpLastQuatMap.set(c, getNodeWorldQuat(wpNode, new Quat()));
     _wpPrevNodeLastPosMap.set(c, freshPrevPos);
     return changed;
@@ -1702,8 +1712,14 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
       shiftWpAlongLine(desiredWpDist);
       if (isStraightOvershootIn) _wpBendLatchMap.set(c, false);
     } else if (!preMaxState.isAtMax && Number.isFinite(maxSeg) && projTotal > curPD + safeMinNext + 1e-4) {
-      // Estirar: el punto (y sus vinculados) sale PRIMERO hasta su máximo (maxSeg)
-      const desiredWpDist = clamp(projTotal - safeMinNext, curPD, maxSeg);
+      // Estirar: el punto (y sus vinculados) sale PRIMERO hasta su máximo (maxSeg).
+      // Si el tramo superior ya tiene holgura (curND > safeMinNext), avanzar SOLO el delta real de salida
+      // para nunca disparar el punto hacia afuera con un movimiento mínimo de B.
+      const prevEndB = _wpLastEndBMap.get(c);
+      const prevTotalProj = prevEndB ? new Vec3().subVectors(prevEndB, prevPos).dot(refLineDirW) : null;
+      const desiredWpDist = prevTotalProj !== null && curND > safeMinNext + 0.02
+        ? clamp(curPD + Math.max(0, projTotal - prevTotalProj), curPD, maxSeg)
+        : clamp(projTotal - safeMinNext, curPD, maxSeg);
       shiftWpAlongLine(desiredWpDist);
     }
   }
@@ -1869,6 +1885,7 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   const finalNVec = new Vec3().subVectors(freshEndNextPos, freshEndWpPos);
   const finalNLen = finalNVec.length();
   _wpLastPosMap.set(c, freshEndWpPos);
+  _wpLastEndBMap.set(c, freshEndNextPos.clone());
   _wpLastQuatMap.set(c, getNodeWorldQuat(wpNode, new Quat()));
   _wpPrevNodeLastPosMap.set(c, getWorldPos(prevNode, new Vec3()));
   if (curPD > 0.04) {
@@ -2119,16 +2136,73 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
     }
     const clampedTotal = clamp(totalBudget, subMinTotal, subMaxTotal);
     const subDist = new Array(nSeg);
+    let curTotal = 0;
     for (let k = 0; k < nSeg; k++) {
-      subDist[k] = subMinCum[k] - (k === 0 ? 0 : subMinCum[k - 1]);
+      const s = startAnchorIdx + k;
+      let curD;
+      if (s === K) {
+        const prevTip = _wpNextDistMap.get(chain[K - 1].c);
+        curD = Number.isFinite(prevTip) ? prevTip : getWorldPos(anchors[s], new Vec3()).distanceTo(getWorldPos(anchors[s + 1], new Vec3()));
+      } else {
+        curD = getWorldPos(anchors[s], new Vec3()).distanceTo(getWorldPos(anchors[s + 1], new Vec3()));
+      }
+      subDist[k] = clamp(curD, minSeg[s], maxSeg[s]);
+      curTotal += subDist[k];
     }
-    let rem = Math.max(0, clampedTotal - subMinTotal);
-    for (let k = 0; k < nSeg && rem > 1e-6; k++) {
-      const ms = maxSeg[startAnchorIdx + k];
-      const cap = Number.isFinite(ms) ? Math.max(0, ms - subDist[k]) : Infinity;
-      const add = Math.min(rem, cap);
-      subDist[k] += add;
-      rem -= add;
+
+    // Garantizar el piso acumulado (ninguna etapa se hunde por debajo de A) moviendo solo el déficit necesario
+    let cumFix = 0;
+    for (let k = 0; k < nSeg; k++) {
+      cumFix += subDist[k];
+      if (cumFix < subMinCum[k] - 1e-6) {
+        let need = subMinCum[k] - cumFix;
+        subDist[k] += need;
+        curTotal += need;
+        cumFix += need;
+        // Absorber ese ajuste de los tramos superiores antes de alterar el largo total
+        for (let j = k + 1; j < nSeg && need > 1e-6; j++) {
+          const sj = startAnchorIdx + j;
+          const take = Math.min(need, Math.max(0, subDist[j] - minSeg[sj]));
+          if (take > 1e-6) {
+            subDist[j] -= take;
+            curTotal -= take;
+            need -= take;
+          }
+        }
+      }
+    }
+
+    const diff = clampedTotal - curTotal;
+    if (diff > 1e-6) {
+      // Estirar: repartir el avance de abajo hacia arriba respetando el tope máximo de cada tramo
+      let rem = diff;
+      for (let k = 0; k < nSeg && rem > 1e-6; k++) {
+        const ms = maxSeg[startAnchorIdx + k];
+        const cap = Number.isFinite(ms) ? Math.max(0, ms - subDist[k]) : Infinity;
+        const add = Math.min(rem, cap);
+        subDist[k] += add;
+        rem -= add;
+      }
+    } else if (diff < -1e-6) {
+      // Encoger: restar el retroceso de arriba hacia abajo sin violar minSeg ni el piso acumulado
+      let excess = -diff;
+      const cumAt = new Array(nSeg);
+      let cSum = 0;
+      for (let k = 0; k < nSeg; k++) {
+        cSum += subDist[k];
+        cumAt[k] = cSum;
+      }
+      let minSlack = Infinity;
+      for (let k = nSeg - 1; k >= 0 && excess > 1e-6; k--) {
+        const s = startAnchorIdx + k;
+        minSlack = Math.min(minSlack, Math.max(0, cumAt[k] - subMinCum[k]));
+        const canShrink = Math.max(0, Math.min(excess, subDist[k] - minSeg[s], minSlack));
+        if (canShrink > 1e-6) {
+          subDist[k] -= canShrink;
+          excess -= canShrink;
+          minSlack -= canShrink;
+        }
+      }
     }
     const originPos = getWorldPos(anchors[startAnchorIdx], new Vec3());
     let cum = 0;
@@ -2493,7 +2567,11 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
         if (isTele) {
           // En pistón telescópico multi-etapa, wp1 desliza suavemente a lo largo del eje de A y arrastra lo superior
           const refDir0 = (_wpLastDirMap.get(c) || st0.dir[0]).clone().normalize();
-          const proj0 = clamp(new Vec3().subVectors(st0.pos[1], st0.pos[0]).dot(refDir0), minSeg[0], maxSeg[0]);
+          const minSlide0 = Math.max(
+            minSeg[0],
+            Math.min(segLenMax[0] || 0, Number.isFinite(maxSeg[0]) ? maxSeg[0] : (segLenMax[0] || 0))
+          );
+          const proj0 = clamp(new Vec3().subVectors(st0.pos[1], st0.pos[0]).dot(refDir0), minSlide0, maxSeg[0]);
           const finalPos0 = st0.pos[0].clone().addScaledVector(refDir0, proj0);
           const effectiveDelta0 = new Vec3().subVectors(finalPos0, basePos);
           setNodeWorldPos(wpNode, finalPos0);
@@ -3741,6 +3819,7 @@ export function resetWaypointTracking(scene) {
             _wpNextDirMap.set(c, nv.multiplyScalar(1 / nLen));
           }
         }
+        _wpLastEndBMap.delete(c);
         _chainLastEndBMap.delete(c);
         _chainLastTargetBMap.delete(c);
         _chainLastPoseMap.delete(c);
