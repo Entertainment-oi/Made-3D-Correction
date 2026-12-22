@@ -4358,6 +4358,124 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   background: rgba(255, 255, 255, 0.1);
 }
 
+.m3d-pass-season-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.72);
+  align-self: flex-start;
+  flex-shrink: 0;
+}
+
+.m3d-pass-season-switch.is-floating {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  background: rgba(9, 15, 34, 0.68);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.m3d-pass-season-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.m3d-pass-season-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.m3d-pass-season-btn.is-active.is-xmas {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.45), rgba(22, 163, 74, 0.42));
+  border-color: rgba(253, 224, 71, 0.56);
+  color: #fef9c3;
+}
+
+.m3d-pass-season-btn.is-active.is-jan {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.5), rgba(14, 165, 233, 0.42));
+  border-color: rgba(125, 211, 252, 0.62);
+  color: #e0f2fe;
+}
+
+.m3d-pass-soon-dot {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(251, 191, 36, 0.2);
+  border: 1px solid rgba(253, 224, 71, 0.4);
+  color: #fde68a;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.m3d-pass-claimed-topbar.is-split {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.m3d-pass-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.m3d-pass-countdown-pill.is-jan-pill {
+  border-color: rgba(125, 211, 252, 0.52);
+  background: rgba(15, 23, 58, 0.78);
+  color: #bae6fd;
+}
+
+.m3d-pass-claimed-badge.is-jan-badge {
+  border-color: rgba(253, 224, 71, 0.5);
+  background: rgba(49, 46, 129, 0.72);
+  color: #fef08a;
+}
+
+.m3d-jan-fw-a {
+  animation: m3dFwPulse 3.6s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.m3d-jan-fw-b {
+  animation: m3dFwPulse 4.2s ease-in-out infinite alternate-reverse;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes m3dFwPulse {
+  0% {
+    opacity: 0.76;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3d-jan-fw-a,
+  .m3d-jan-fw-b {
+    animation: none;
+  }
+}
+
 .m3d-streak-modal.is-pass-claimed-view .m3d-streak-card {
   height: calc(var(--app-vh, 100vh) - 24px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
   max-height: 760px;

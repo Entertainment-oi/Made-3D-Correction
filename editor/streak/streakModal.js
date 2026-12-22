@@ -1447,6 +1447,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   let activeWardrobeCat = 'hat';
   let activeWardrobeAnimState = 'idle'; // 'idle' | 'drag' | 'pet' | 'streak_lost'
   let activePassCat = 'all'; // 'all' | 'hat' | 'glasses' | 'color' | 'effect'
+  let activePassSeason = 'christmas'; // 'christmas' | 'january'
   // Temporary preview-only overrides while inside the Shop tab (never persisted!)
   let shopPreviewEquipped = {};
   let shopPreviewAnimId = null;
@@ -1499,6 +1500,30 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       };
     }
     return getChristmasPassCountdown(now);
+  };
+
+  const getJanuaryPassCountdown = (now = Date.now()) => {
+    const startMs = new Date(2027, 0, 1, 0, 0, 0, 0).getTime();
+    const remainingMs = Math.max(0, startMs - now);
+    const totalSec = Math.floor(remainingMs / 1000);
+    return {
+      ready: remainingMs <= 0,
+      remainingMs,
+      days: Math.floor(totalSec / 86400),
+      hours: Math.floor((totalSec % 86400) / 3600),
+      minutes: Math.floor((totalSec % 3600) / 60),
+      seconds: totalSec % 60,
+    };
+  };
+
+  const formatJanuaryCountdown = (cd, en) => {
+    if (cd.ready) return en ? 'Coming soon!' : '¡Muy pronto!';
+    const parts = [];
+    if (cd.days > 0) parts.push(`${cd.days}d`);
+    parts.push(`${String(cd.hours).padStart(2, '0')}h`);
+    parts.push(`${String(cd.minutes).padStart(2, '0')}m`);
+    parts.push(`${String(cd.seconds).padStart(2, '0')}s`);
+    return en ? `Starts in ${parts.join(' ')}` : `Faltan ${parts.join(' ')}`;
   };
 
   const closePassDebugMenu = () => {
@@ -1965,9 +1990,12 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       bodyEl.classList.toggle('is-shop-tab', activeTab === 'shop' || activeTab === 'pet' || activeTab === 'pass');
       bodyEl.classList.toggle('is-pass-tab-active', activeTab === 'pass');
     }
-    const isPassClaimedView =
-      activeTab === 'pass' && (passDebugMode === 'claimed' || (passDebugMode === null && Boolean(state.christmasPassClaimed)));
-    modal.classList.toggle('is-pass-claimed-view', isPassClaimedView);
+    const isPassSceneView =
+      activeTab === 'pass' &&
+      (activePassSeason === 'january' ||
+        passDebugMode === 'claimed' ||
+        (passDebugMode === null && Boolean(state.christmasPassClaimed)));
+    modal.classList.toggle('is-pass-claimed-view', isPassSceneView);
   };
 
   const saveStateOnly = (nextState) => {
@@ -4127,12 +4155,236 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     </svg>
   `;
 
+  const renderJanuaryPassLandscapeSvg = () => `
+    <svg class="m3d-pass-scene-svg" viewBox="0 0 800 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="m3d-jan-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0a0826" />
+          <stop offset="48%" stop-color="#19164d" />
+          <stop offset="80%" stop-color="#282b6e" />
+          <stop offset="100%" stop-color="#1e4068" />
+        </linearGradient>
+        <radialGradient id="m3d-jan-fw-gold" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.7" />
+          <stop offset="45%" stop-color="#fbbf24" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="m3d-jan-fw-cyan" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#cffafe" stop-opacity="0.62" />
+          <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.2" />
+          <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="m3d-jan-fw-pink" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fce7f3" stop-opacity="0.58" />
+          <stop offset="48%" stop-color="#f472b6" stop-opacity="0.2" />
+          <stop offset="100%" stop-color="#ec4899" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient id="m3d-jan-mtn" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#2e3672" />
+          <stop offset="100%" stop-color="#161b3f" />
+        </linearGradient>
+        <linearGradient id="m3d-jan-snow" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#e0e7ff" />
+          <stop offset="100%" stop-color="#94a3b8" />
+        </linearGradient>
+      </defs>
+
+      <!-- Sky -->
+      <rect width="800" height="420" fill="url(#m3d-jan-sky)" />
+
+      <!-- Stars -->
+      <g class="m3d-xp-stars" fill="#fef3c7">
+        <circle cx="52" cy="52" r="1.4" opacity="0.8" />
+        <circle cx="112" cy="118" r="1.2" opacity="0.6" />
+        <circle cx="196" cy="40" r="1.8" opacity="0.85" />
+        <circle cx="288" cy="86" r="1.3" opacity="0.65" />
+        <circle cx="348" cy="42" r="1.5" opacity="0.8" />
+        <circle cx="468" cy="50" r="1.4" opacity="0.72" />
+        <circle cx="528" cy="118" r="1.2" opacity="0.65" />
+        <circle cx="688" cy="44" r="1.6" opacity="0.82" />
+        <circle cx="752" cy="108" r="1.3" opacity="0.65" />
+        <circle cx="94" cy="196" r="1.2" opacity="0.5" />
+        <circle cx="722" cy="186" r="1.4" opacity="0.55" />
+      </g>
+
+      <!-- Shining Three Kings Star (Estrella de Reyes) -->
+      <g transform="translate(402, 114)">
+        <circle cx="0" cy="0" r="46" fill="url(#m3d-jan-fw-gold)" opacity="0.7" />
+        <path d="M0 -34 L5 -6 L34 0 L5 6 L0 34 L-5 6 L-34 0 L-5 -6 Z" fill="#fef9c3" />
+        <path d="M-16 -16 L-3 -3 L0 -12 L3 -3 L16 -16 L6 -2 L16 16 L2 5 L0 14 L-2 5 L-16 16 L-6 -2 Z" fill="#fde047" opacity="0.7" />
+        <circle cx="0" cy="0" r="5" fill="#ffffff" />
+      </g>
+
+      <!-- Fireworks left (gold) -->
+      <g class="m3d-jan-fw-a" transform="translate(184, 128)">
+        <circle cx="0" cy="0" r="78" fill="url(#m3d-jan-fw-gold)" />
+        <g stroke="#fde047" stroke-width="2.4" stroke-linecap="round">
+          <line x1="0" y1="-16" x2="0" y2="-56" />
+          <line x1="0" y1="16" x2="0" y2="56" />
+          <line x1="-16" y1="0" x2="-56" y2="0" />
+          <line x1="16" y1="0" x2="56" y2="0" />
+          <line x1="12" y1="-12" x2="40" y2="-40" />
+          <line x1="-12" y1="-12" x2="-40" y2="-40" />
+          <line x1="12" y1="12" x2="40" y2="40" />
+          <line x1="-12" y1="12" x2="-40" y2="40" />
+        </g>
+        <g stroke="#fef9c3" stroke-width="1.6" stroke-linecap="round" opacity="0.88">
+          <line x1="6" y1="-18" x2="18" y2="-48" />
+          <line x1="-6" y1="-18" x2="-18" y2="-48" />
+          <line x1="18" y1="-6" x2="48" y2="-18" />
+          <line x1="-18" y1="-6" x2="-48" y2="-18" />
+          <line x1="18" y1="6" x2="48" y2="18" />
+          <line x1="-18" y1="6" x2="-48" y2="18" />
+          <line x1="6" y1="18" x2="18" y2="48" />
+          <line x1="-6" y1="18" x2="-18" y2="48" />
+        </g>
+        <circle cx="0" cy="-62" r="2.6" fill="#fef9c3" />
+        <circle cx="44" cy="-44" r="2.4" fill="#fde047" />
+        <circle cx="-44" cy="-44" r="2.4" fill="#fde047" />
+        <circle cx="62" cy="0" r="2.2" fill="#fef9c3" />
+        <circle cx="-62" cy="0" r="2.2" fill="#fef9c3" />
+      </g>
+
+      <!-- Fireworks right (cyan & violet) -->
+      <g class="m3d-jan-fw-b" transform="translate(612, 118)">
+        <circle cx="0" cy="0" r="72" fill="url(#m3d-jan-fw-cyan)" />
+        <g stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round">
+          <line x1="0" y1="-14" x2="0" y2="-50" />
+          <line x1="0" y1="14" x2="0" y2="50" />
+          <line x1="-14" y1="0" x2="-50" y2="0" />
+          <line x1="14" y1="0" x2="50" y2="0" />
+          <line x1="10" y1="-10" x2="36" y2="-36" />
+          <line x1="-10" y1="-10" x2="-36" y2="-36" />
+          <line x1="10" y1="10" x2="36" y2="36" />
+          <line x1="-10" y1="10" x2="-36" y2="36" />
+        </g>
+        <circle cx="0" cy="-56" r="2.4" fill="#e0f2fe" />
+        <circle cx="40" cy="-40" r="2.4" fill="#7dd3fc" />
+        <circle cx="-40" cy="-40" r="2.4" fill="#7dd3fc" />
+      </g>
+
+      <!-- Small pink burst -->
+      <g class="m3d-jan-fw-a" transform="translate(296, 190) scale(0.58)">
+        <circle cx="0" cy="0" r="68" fill="url(#m3d-jan-fw-pink)" />
+        <g stroke="#f472b6" stroke-width="2.6" stroke-linecap="round">
+          <line x1="0" y1="-14" x2="0" y2="-46" />
+          <line x1="0" y1="14" x2="0" y2="46" />
+          <line x1="-14" y1="0" x2="-46" y2="0" />
+          <line x1="14" y1="0" x2="46" y2="0" />
+          <line x1="10" y1="-10" x2="32" y2="-32" />
+          <line x1="-10" y1="-10" x2="-32" y2="-32" />
+          <line x1="10" y1="10" x2="32" y2="32" />
+          <line x1="-10" y1="10" x2="-32" y2="32" />
+        </g>
+      </g>
+
+      <!-- Distant snowy peaks -->
+      <path d="M0 306 L128 214 L268 292 L416 206 L562 282 L690 218 L800 280 L800 420 L0 420 Z" fill="url(#m3d-jan-mtn)" />
+      <path d="M128 214 L162 238 L142 234 L128 244 L112 234 L94 240 Z" fill="#e0e7ff" opacity="0.65" />
+      <path d="M416 206 L454 232 L434 228 L416 239 L398 228 L378 234 Z" fill="#fef9c3" opacity="0.6" />
+      <path d="M690 218 L724 238 L704 235 L690 244 L675 235 L658 240 Z" fill="#e0f2fe" opacity="0.65" />
+
+      <!-- Glowing hillside town silhouette -->
+      <path d="M0 330 Q200 294 420 326 T800 306 L800 420 L0 420 Z" fill="url(#m3d-jan-snow)" opacity="0.92" />
+      <g fill="#1e1b4b">
+        <rect x="118" y="290" width="24" height="28" rx="1" />
+        <rect x="148" y="280" width="18" height="38" rx="1" />
+        <rect x="616" y="284" width="22" height="34" rx="1" />
+        <rect x="644" y="292" width="28" height="26" rx="1" />
+      </g>
+      <g fill="#fde047">
+        <rect x="124" y="296" width="4" height="5" />
+        <rect x="132" y="296" width="4" height="5" />
+        <rect x="154" y="288" width="4" height="5" />
+        <rect x="154" y="298" width="4" height="5" />
+        <rect x="622" y="292" width="4" height="5" />
+        <rect x="630" y="292" width="4" height="5" />
+        <rect x="652" y="298" width="5" height="6" />
+      </g>
+
+      <!-- Gentle golden confetti/snow -->
+      <g class="m3d-xp-snowfall">
+        <circle cx="88" cy="148" r="2.2" fill="#fef08a" opacity="0.72" />
+        <circle cx="242" cy="76" r="2" fill="#ffffff" opacity="0.68" />
+        <circle cx="330" cy="128" r="2.1" fill="#7dd3fc" opacity="0.7" />
+        <circle cx="496" cy="96" r="2.4" fill="#fef08a" opacity="0.72" />
+        <circle cx="566" cy="176" r="2" fill="#f9a8d4" opacity="0.68" />
+        <circle cx="712" cy="148" r="2.2" fill="#ffffff" opacity="0.65" />
+        <circle cx="426" cy="236" r="2" fill="#fef9c3" opacity="0.6" />
+        <circle cx="152" cy="238" r="2.2" fill="#bae6fd" opacity="0.62" />
+      </g>
+    </svg>
+  `;
+
+  const renderPassSeasonSwitcherHtml = (en, { floating = false } = {}) => `
+    <div class="m3d-pass-season-switch ${floating ? 'is-floating' : ''}" role="tablist" aria-label="${en ? 'Pass season' : 'Temporada del pase'}">
+      <button
+        type="button"
+        class="m3d-pass-season-btn ${activePassSeason === 'christmas' ? 'is-active is-xmas' : ''}"
+        role="tab"
+        aria-selected="${activePassSeason === 'christmas' ? 'true' : 'false'}"
+        data-pass-season="christmas"
+      >
+        <span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>
+        <span>${en ? 'Christmas' : 'Navidad'}</span>
+      </button>
+      <button
+        type="button"
+        class="m3d-pass-season-btn ${activePassSeason === 'january' ? 'is-active is-jan' : ''}"
+        role="tab"
+        aria-selected="${activePassSeason === 'january' ? 'true' : 'false'}"
+        data-pass-season="january"
+      >
+        <span aria-hidden="true">✦</span>
+        <span>${en ? 'January' : 'Enero'}</span>
+        <span class="m3d-pass-soon-dot">${en ? 'Soon' : 'Pronto'}</span>
+      </button>
+    </div>
+  `;
+
   /**
-   * Pase tab (Christmas Event Pass, unlocks Dec 24, 2026):
-   * - Same split layout as Tienda in portrait & landscape before claiming.
-   * - Once claimed, hides all reward cards and shows a cozy Santa Claus & reindeer winter landscape.
+   * Pase tab (Christmas Event Pass + January Pass teaser):
+   * - Top selector toggles between "Navidad" and "Enero".
+   * - Once Christmas is claimed, hides reward cards and shows the full-bleed Santa Claus & reindeer winter landscape.
    */
   const renderPassTab = (en) => {
+    if (activePassSeason === 'january') {
+      const janCd = getJanuaryPassCountdown();
+      return `
+        <div class="m3d-pass-claimed-scene is-january-scene">
+          ${renderJanuaryPassLandscapeSvg()}
+          <div class="m3d-pass-claimed-topbar is-split">
+            ${renderPassSeasonSwitcherHtml(en, { floating: true })}
+            <span class="m3d-pass-countdown-pill is-jan-pill" id="m3d-jan-countdown">${escapeHtml(formatJanuaryCountdown(janCd, en))}</span>
+          </div>
+          <div class="m3d-pass-claimed-overlay">
+            <div class="m3d-pass-claimed-info">
+              <div class="m3d-pass-claimed-badge is-jan-badge">
+                <span aria-hidden="true">✦</span>
+                <span>${en ? 'January 2027 · Coming Soon' : 'Enero 2027 · Próximamente'}</span>
+              </div>
+              <h3 class="m3d-pass-claimed-title">${en ? 'New Year & January Pass' : 'Pase de Año Nuevo y Reyes'}</h3>
+              <p class="m3d-pass-claimed-sub">
+                ${
+                  en
+                    ? 'Fireworks, golden crowns, winter magic, and brand-new exclusive pets are on the way.'
+                    : 'Fuegos artificiales, coronas doradas, magia de invierno y nuevas mascotas exclusivas en camino.'
+                }
+              </p>
+              <div class="m3d-pass-claimed-stats">
+                <span>${en ? 'New Year' : 'Año Nuevo'}</span>
+                <span>${en ? 'Three Kings' : 'Día de Reyes'}</span>
+                <span>${en ? 'Winter Magic' : 'Invierno'}</span>
+              </div>
+            </div>
+            <button type="button" class="m3d-action-btn is-primary m3d-pass-claimed-cta" data-pass-season="christmas">
+              ${en ? 'View Christmas Pass' : 'Ver Navidad'}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
     const cd = getEffectivePassCd();
     const isPreview = passDebugMode !== null;
     const unlocked = cd.unlocked;
@@ -4185,9 +4437,12 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       return `
         <div class="m3d-pass-claimed-scene">
           ${renderPassClaimedLandscapeSvg()}
-          <div class="m3d-pass-claimed-topbar">
-            <span class="m3d-pass-countdown-pill ${!cd.expired ? 'is-active' : 'is-expired'}" id="m3d-pass-countdown">${escapeHtml(pillText)}</span>
-            ${debugMenuHtml}
+          <div class="m3d-pass-claimed-topbar is-split">
+            ${renderPassSeasonSwitcherHtml(en, { floating: true })}
+            <div class="m3d-pass-topbar-right">
+              <span class="m3d-pass-countdown-pill ${!cd.expired ? 'is-active' : 'is-expired'}" id="m3d-pass-countdown">${escapeHtml(pillText)}</span>
+              ${debugMenuHtml}
+            </div>
           </div>
           <div class="m3d-pass-claimed-overlay">
             <div class="m3d-pass-claimed-info">
@@ -4451,6 +4706,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         </div>
 
         <div class="m3d-shop-items-pane">
+          ${renderPassSeasonSwitcherHtml(en)}
           ${bannerHtml}
           <div class="m3d-shop-cat-strip m3d-pass-cat-strip" role="tablist">${catsHtml}</div>
           <div class="m3d-shop-scroll-area">
@@ -5227,6 +5483,17 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       renderActiveTab();
     });
 
+    for (const seasonBtn of bodyEl.querySelectorAll('[data-pass-season]')) {
+      seasonBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextSeason = seasonBtn.dataset.passSeason === 'january' ? 'january' : 'christmas';
+        if (nextSeason === activePassSeason) return;
+        closePassDebugMenu();
+        activePassSeason = nextSeason;
+        renderActiveTab();
+      });
+    }
+
     bodyEl.querySelector('#m3d-pass-debug-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
       passDebugMenuOpen = !passDebugMenuOpen;
@@ -5461,6 +5728,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         }
       }
       if (activeTab === 'pass') {
+        if (activePassSeason === 'january') {
+          const janEl = bodyEl.querySelector('#m3d-jan-countdown');
+          if (janEl) janEl.textContent = formatJanuaryCountdown(getJanuaryPassCountdown(now), isEn());
+          return;
+        }
         if (passDebugMode === 'active' || passDebugMode === 'claimed') {
           const el = bodyEl.querySelector('#m3d-pass-countdown');
           if (el) el.textContent = formatPassCountdown(getEffectivePassCd(now), isEn());
