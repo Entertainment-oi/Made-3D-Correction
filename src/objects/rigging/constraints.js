@@ -2154,7 +2154,10 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
     let curChainLen = 0;
     for (let s = 0; s < K; s++) curChainLen += st0.dist[s];
     const lastCPre = chain[K - 1].c;
-    const tipMinPre = isTele ? Math.max(minSeg[K], Math.min(segLenMax[K] || 0, Number.isFinite(maxSeg[K]) ? maxSeg[K] : (segLenMax[K] || 0))) : minSeg[K];
+    const tipCanBendPre = Boolean(canBendArr[K - 1]);
+    const tipMinPre = (isTele && tipCanBendPre)
+      ? Math.max(minSeg[K], Math.min(segLenMax[K] || 0, Number.isFinite(maxSeg[K]) ? maxSeg[K] : (segLenMax[K] || 0)))
+      : minSeg[K];
     curChainLen += clamp(_wpNextDistMap.get(lastCPre) || tipMinPre, tipMinPre, maxSeg[K]);
     for (let i = 0; i < K; i++) {
       if (canBendArr[i]) {
@@ -2188,7 +2191,7 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
 
       const isSubAlignedMove = subLen < 1e-4
         || subUnit.dot(subAxis) >= ALIGN_MAGNET_DOT
-        || (subProj < prevSubLen - 1e-3 && perpDist <= 0.12);
+        || (subProj < prevSubLen - 1e-3 && perpDist <= 0.06);
 
       if (isSubAlignedMove) {
         // Limpiar el latch de los tramos alineados de arriba y encogerlos/estirarlos hasta el punto doblado de abajo
@@ -2227,11 +2230,14 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
       _wpNextDistMap.set(chain[K - 1].c, Math.max(minSeg[K], stAfter.dist[K]));
       changed = true;
     } else {
-      // 1) Restaurar el extremo B a su largo previo válido (evita que CCD parta con error 0 o despegue la barra del pivote)
+      // 1) Restaurar el extremo B a su largo previo válido (evita que CCD parta con error 0 o expulse B si el último punto está metido)
       const lastC = chain[K - 1].c;
       const lastWpPos = getWorldPos(anchors[K], new Vec3());
-      const prevTipDir = (_wpNextDirMap.get(lastC) || st0.dir[K - 1]).clone().normalize();
-      const tipMinL = isTele ? Math.max(minSeg[K], Math.min(segLenMax[K] || 0, Number.isFinite(maxSeg[K]) ? maxSeg[K] : (segLenMax[K] || 0))) : minSeg[K];
+      const tipCanBend = Boolean(canBendArr[K - 1]);
+      const prevTipDir = (tipCanBend ? (_wpNextDirMap.get(lastC) || st0.dir[K - 1]) : st0.dir[K - 1]).clone().normalize();
+      const tipMinL = (isTele && tipCanBend)
+        ? Math.max(minSeg[K], Math.min(segLenMax[K] || 0, Number.isFinite(maxSeg[K]) ? maxSeg[K] : (segLenMax[K] || 0)))
+        : minSeg[K];
       const prevTipLen = clamp(_wpNextDistMap.get(lastC) || tipMinL, tipMinL, maxSeg[K]);
       const restoredB = lastWpPos.clone().addScaledVector(prevTipDir, prevTipLen);
       setNodeWorldPos(anchors[K + 1], restoredB);

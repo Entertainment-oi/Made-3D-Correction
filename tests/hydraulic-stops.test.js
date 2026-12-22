@@ -1197,6 +1197,13 @@ test('en cadena de 2 RINT, el tramo alineado cercano a B se mete hasta el doblad
   assert.ok(Math.abs(worldPos(wp1)[1] - 1.60) < 0.02, 'wp1 doblado NO debe meterse dentro de A todavía');
   assert.equal(c1._isAligned, false, 'wp1 debe conservar su doblez');
 
+  // 3b) Rotar/mover B de lado mientras wp2+B siguen metidos NO debe expulsar B hacia afuera
+  const bRet = worldPos(b);
+  b.position.set(bRet[0] - 0.2, bRet[1] - 0.1, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  const d2bAfterSwing = Math.hypot(worldPos(b)[0] - worldPos(wp2)[0], worldPos(b)[1] - worldPos(wp2)[1]);
+  assert.ok(d2bAfterSwing < 0.1, `wp2/B no deben salir disparados al rotar metidos (d2b=${d2bAfterSwing})`);
+
   // 4) Ahora alinear wp1 (el más cercano a A) y empujar B hacia abajo -> ahora SÍ se encoge TODO adentro de A
   wp1.rotation.set(0, 0, 0);
   evaluateSceneConstraints(scene, { selected: wp1 });
