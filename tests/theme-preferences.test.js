@@ -18,6 +18,7 @@ import {
   applyAppIconToDocument,
   applyThemeToDocument,
 } from '../editor/ui/themePreferences.js';
+import { readCssWithImports, readModuleBundle } from './helpers/readSource.js';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -160,7 +161,7 @@ test('inline <head> theme bootstrap in index.html, studio.html, and settings.htm
 test('boot loader styles use theme variables instead of hardcoded amber or dark background', () => {
   const files = ['pages/projects.css', 'pages/settings.css', 'styles/mobile-landscape.css'];
   for (const relPath of files) {
-    const css = fs.readFileSync(path.join(ROOT_DIR, relPath), 'utf8');
+    const css = readCssWithImports(path.join(ROOT_DIR, relPath));
     const blockMatch = css.match(/\.app-boot-loader\s*\{([^}]*)\}/);
     assert.ok(blockMatch, `Missing .app-boot-loader rule in ${relPath}`);
     const block = blockMatch[1];
@@ -329,7 +330,7 @@ test('switching from glassmorphism to another preset or custom theme clears hub 
     else globalThis.localStorage = prevLocalStorage;
   }
 
-  const projectsCss = fs.readFileSync(path.join(ROOT_DIR, 'pages/projects.css'), 'utf8');
+  const projectsCss = readCssWithImports(path.join(ROOT_DIR, 'pages/projects.css'));
   const hubShellMatch = projectsCss.match(/^\.hub-shell\s*\{([^}]*--hub-bg-gradient[^}]*)\}/m);
   assert.ok(hubShellMatch, 'Missing .hub-shell background rule in pages/projects.css');
   assert.match(hubShellMatch[1], /var\(--accent-soft\)/);

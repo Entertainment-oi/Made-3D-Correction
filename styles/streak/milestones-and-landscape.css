@@ -1,0 +1,1658 @@
+/* ── Milestone Cinematics Overlay (Day 5, Day 10 Hearts, Every 5 Days) ─── */
+.m3d-cin-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(12px + max(var(--safe-bar-top, 0px), env(safe-area-inset-top, 0px))) calc(16px + env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+  background: radial-gradient(circle at 50% 44%, #1e1b4b 0%, #0b0e1c 56%, #05060c 100%);
+  color: #f8fafc;
+  overflow: hidden;
+  animation: m3dCinFadeIn 0.34s ease both;
+}
+
+.m3d-cin-overlay.is-day5 {
+  background: radial-gradient(circle at 50% 40%, #3b1d0c 0%, #141226 54%, #06070d 100%);
+}
+
+.m3d-cin-overlay.is-every5 {
+  background: radial-gradient(circle at 50% 42%, #1d1b4b 0%, #111827 56%, #05070e 100%);
+}
+
+.m3d-cin-overlay.is-closing {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+
+@keyframes m3dCinFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.m3d-cin-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.m3d-cin-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 48%, transparent 34%, rgba(2, 4, 12, 0.72) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.m3d-cin-rays {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 150vmax;
+  height: 150vmax;
+  transform: translate(-50%, -50%);
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(251, 191, 36, 0.08) 0deg 10deg,
+    transparent 10deg 26deg
+  );
+  animation: m3dCinRaysSpin 34s linear infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes m3dCinRaysSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+.m3d-cin-speedlines {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 140vmax;
+  height: 140vmax;
+  transform: translate(-50%, -50%);
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(253, 224, 71, 0.16) 0deg 2.5deg,
+    transparent 2.5deg 16deg
+  );
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 0.35s ease;
+}
+
+.m3d-cin-overlay.phase-zoom .m3d-cin-speedlines {
+  opacity: 0.92;
+  animation: m3dCinSpeedPulse 0.65s ease-out both;
+}
+
+@keyframes m3dCinSpeedPulse {
+  0%   { transform: translate(-50%, -50%) scale(0.7) rotate(0deg); opacity: 0; }
+  35%  { opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1.15) rotate(24deg); opacity: 0; }
+}
+
+.m3d-cin-spotlight {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: min(560px, 86vw);
+  height: min(360px, 56vh);
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse at center, rgba(251, 113, 133, 0.22) 0%, rgba(251, 191, 36, 0.12) 44%, transparent 72%);
+  pointer-events: none;
+  z-index: 1;
+  transition: all 0.65s ease;
+}
+
+.m3d-cin-overlay.phase-show .m3d-cin-spotlight {
+  background: radial-gradient(ellipse at center, rgba(251, 113, 133, 0.36) 0%, rgba(253, 224, 71, 0.2) 48%, transparent 76%);
+  transform: translate(-50%, -54%) scale(1.18);
+}
+
+.m3d-cin-topbar {
+  position: relative;
+  z-index: 6;
+  width: 100%;
+  max-width: 780px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.m3d-cin-topbar .m3d-anim-skip-btn {
+  position: static;
+  margin-left: auto;
+}
+
+.m3d-cin-day-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-family: var(--font-display, 'Chakra Petch', sans-serif);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fef3c7;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(253, 224, 71, 0.45);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.24);
+}
+
+/* ── Day 10 Stage & Choreography ────────────────────────────────────────── */
+.m3d-cin-stage {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  width: 100%;
+  max-width: 680px;
+  min-height: 250px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.m3d-cin-floor-glow {
+  position: absolute;
+  bottom: 18%;
+  left: 50%;
+  width: min(440px, 84vw);
+  height: 46px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(251, 191, 36, 0.22) 0%, rgba(99, 102, 241, 0.14) 52%, transparent 78%);
+  pointer-events: none;
+}
+
+/* Made actor */
+.m3d-cin-made-actor {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+  z-index: 5;
+  will-change: transform, opacity;
+}
+
+.m3d-cin-made-bubble {
+  position: relative;
+  margin-bottom: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 251, 235, 0.96);
+  color: #1e1b4b;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transform: translateY(8px) scale(0.84);
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.m3d-cin-made-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  background: rgba(255, 251, 235, 0.96);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.m3d-cin-made-bubble.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Made face expression switching */
+.m3d-made-face-happy,
+.m3d-made-face-excited {
+  opacity: 0;
+}
+
+.m3d-made-arms-back {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.m3d-made-arms-front {
+  opacity: 1;
+  transition: opacity 0.25s ease;
+}
+
+.m3d-made-arm-front,
+.m3d-made-arm-back {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.m3d-made-hand-dot {
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.55));
+}
+
+/* Phase 1: Made rushes straight at the camera */
+.m3d-cin-overlay.phase-zoom .m3d-cin-made-actor {
+  animation: m3dMadeZoomIn 1.45s cubic-bezier(0.18, 0.92, 0.3, 1.18) both;
+}
+
+.m3d-cin-overlay.phase-zoom .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-overlay.phase-zoom .m3d-made-face-excited { opacity: 1; }
+.m3d-cin-overlay.phase-zoom .m3d-made-arm-front.is-left { animation: m3dPawWaveL 0.42s ease-in-out infinite alternate; }
+.m3d-cin-overlay.phase-zoom .m3d-made-arm-front.is-right { animation: m3dPawWaveR 0.42s ease-in-out infinite alternate; }
+
+@keyframes m3dMadeZoomIn {
+  0%   { transform: translate(-50%, -18%) scale(0.14) rotate(-14deg); opacity: 0; }
+  38%  { transform: translate(-50%, -50%) scale(1.42) rotate(5deg); opacity: 1; }
+  62%  { transform: translate(-50%, -48%) scale(1.14) rotate(-4deg); opacity: 1; }
+  80%  { transform: translate(-50%, -52%) scale(1.26) rotate(2deg); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1.18) rotate(0deg); opacity: 1; }
+}
+
+@keyframes m3dPawWaveL {
+  from { transform: translate(-2px, 3px); }
+  to   { transform: translate(-1px, -11px); }
+}
+
+@keyframes m3dPawWaveR {
+  from { transform: translate(2px, 3px); }
+  to   { transform: translate(1px, -11px); }
+}
+
+/* Phase 2: Made plays around excitedly in front of camera */
+.m3d-cin-overlay.phase-play .m3d-cin-made-actor {
+  animation: m3dMadePlayBounce 1.65s ease-in-out both;
+}
+.m3d-cin-overlay.phase-play .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-overlay.phase-play .m3d-made-face-happy { opacity: 1; }
+.m3d-cin-overlay.phase-play .m3d-made-arm-front.is-left { animation: m3dPawWaveL 0.34s ease-in-out infinite alternate; }
+.m3d-cin-overlay.phase-play .m3d-made-arm-front.is-right { animation: m3dPawWaveR 0.34s ease-in-out infinite alternate; }
+
+@keyframes m3dMadePlayBounce {
+  0%   { transform: translate(-50%, -50%) scale(1.28) rotate(0deg); }
+  22%  { transform: translate(-74%, -58%) scale(1.18) rotate(-11deg); }
+  48%  { transform: translate(-24%, -60%) scale(1.22) rotate(11deg); }
+  74%  { transform: translate(-56%, -46%) scale(1.12) rotate(-6deg); }
+  100% { transform: translate(-50%, -50%) scale(1.06) rotate(0deg); }
+}
+
+/* Phase 3: Made approaches the user's pet */
+.m3d-cin-overlay.phase-approach .m3d-cin-made-actor {
+  transform: translate(calc(-50% - 92px), -48%) scale(0.96);
+}
+.m3d-cin-overlay.phase-approach .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-overlay.phase-approach .m3d-made-face-happy { opacity: 1; }
+.m3d-cin-overlay.phase-approach .m3d-made-arm-front.is-right { animation: m3dPawWaveR 0.5s ease-in-out infinite alternate; }
+
+/* Phase 4: Made puts hands behind her back & rummages to pull out 3 hearts! */
+.m3d-cin-overlay.phase-reach .m3d-cin-made-actor {
+  transform: translate(calc(-50% - 88px), -48%) scale(0.98);
+  animation: m3dMadeRummage 0.6s ease-in-out infinite;
+}
+.m3d-cin-overlay.phase-reach .m3d-made-arms-front { opacity: 0; }
+.m3d-cin-overlay.phase-reach .m3d-made-arms-back { opacity: 1; }
+.m3d-cin-overlay.phase-reach .m3d-made-arm-back.is-left { animation: m3dBackRummageL 0.34s ease-in-out infinite alternate; }
+.m3d-cin-overlay.phase-reach .m3d-made-arm-back.is-right { animation: m3dBackRummageR 0.34s ease-in-out infinite alternate; }
+.m3d-cin-overlay.phase-reach .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-overlay.phase-reach .m3d-made-face-happy { opacity: 1; }
+
+@keyframes m3dMadeRummage {
+  0%, 100% { transform: translate(calc(-50% - 88px), -48%) scale(0.98) rotate(-4deg); }
+  50%      { transform: translate(calc(-50% - 86px), -53%) scale(1.01) rotate(5deg); }
+}
+
+@keyframes m3dBackRummageL {
+  from { transform: translate(3px, 2px); }
+  to   { transform: translate(-5px, -6px); }
+}
+
+@keyframes m3dBackRummageR {
+  from { transform: translate(-3px, 2px); }
+  to   { transform: translate(5px, -6px); }
+}
+
+/* Phase 5: Made extends gray dot hands forward giving the 3 hearts to your pet */
+.m3d-cin-overlay.phase-give .m3d-cin-made-actor {
+  transform: translate(calc(-50% - 62px), -50%) scale(1.02) rotate(5deg);
+}
+.m3d-cin-overlay.phase-give .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-overlay.phase-give .m3d-made-face-excited { opacity: 1; }
+.m3d-cin-overlay.phase-give .m3d-made-arm-front.is-right { transform: translate(10px, -6px); }
+
+/* Phase 6: Made waves goodbye & zooms away off-screen */
+.m3d-cin-overlay.phase-bye .m3d-cin-made-actor {
+  animation: m3dMadeByeExit 1.6s cubic-bezier(0.38, 0, 0.85, 0.45) both;
+}
+.m3d-cin-overlay.phase-bye .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-overlay.phase-bye .m3d-made-face-happy { opacity: 1; }
+.m3d-cin-overlay.phase-bye .m3d-made-arm-front.is-right { animation: m3dPawWaveR 0.24s ease-in-out infinite alternate; }
+
+@keyframes m3dMadeByeExit {
+  0%   { transform: translate(calc(-50% - 62px), -50%) scale(1.02) rotate(0deg); opacity: 1; }
+  36%  { transform: translate(calc(-50% - 110px), -56%) scale(0.96) rotate(-10deg); opacity: 1; }
+  100% { transform: translate(calc(-50% - 460px), -92%) scale(0.28) rotate(-26deg); opacity: 0; }
+}
+
+.m3d-cin-overlay.phase-admire .m3d-cin-made-actor,
+.m3d-cin-overlay.phase-show .m3d-cin-made-actor {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(calc(-50% - 480px), -92%) scale(0.2);
+}
+
+/* User's pet actor */
+.m3d-cin-pet-actor {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transform: translate(calc(-50% + 92px), -48%) scale(0.95);
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+  z-index: 4;
+}
+
+.m3d-cin-pet-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+
+.m3d-cin-overlay.phase-zoom .m3d-cin-pet-actor,
+.m3d-cin-overlay.phase-play .m3d-cin-pet-actor {
+  opacity: 0.36;
+  transform: translate(calc(-50% + 128px), -44%) scale(0.76);
+}
+
+.m3d-cin-overlay.phase-approach .m3d-cin-pet-actor,
+.m3d-cin-overlay.phase-reach .m3d-cin-pet-actor {
+  opacity: 1;
+  transform: translate(calc(-50% + 92px), -48%) scale(0.96);
+}
+
+.m3d-cin-overlay.phase-give .m3d-cin-pet-actor {
+  opacity: 1;
+  transform: translate(calc(-50% + 82px), -54%) scale(1.06);
+}
+
+.m3d-cin-overlay.phase-admire .m3d-cin-pet-actor {
+  opacity: 1;
+  transform: translate(-50%, -48%) scale(1.1);
+  animation: m3dPetAdmireTilt 1.5s ease-in-out infinite;
+}
+
+@keyframes m3dPetAdmireTilt {
+  0%, 100% { transform: translate(-50%, -48%) scale(1.1) rotate(-4deg); }
+  50%      { transform: translate(-50%, -52%) scale(1.14) rotate(5deg); }
+}
+
+.m3d-cin-overlay.phase-show .m3d-cin-pet-actor {
+  opacity: 1;
+  transform: translate(-50%, -62%) scale(1.18);
+  animation: m3dPetShowProud 1.8s ease-in-out infinite;
+}
+
+@keyframes m3dPetShowProud {
+  0%, 100% { transform: translate(-50%, -62%) scale(1.18) translateY(0); }
+  50%      { transform: translate(-50%, -62%) scale(1.22) translateY(-8px); }
+}
+
+/* 3 Magical Hearts Trio */
+.m3d-cin-hearts-trio {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  transform: translate(calc(-50% - 88px), -48%) scale(0.18);
+  transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.38s ease;
+}
+
+.m3d-cin-heart-item {
+  display: inline-flex;
+  filter: drop-shadow(0 0 12px rgba(251, 113, 133, 0.85));
+}
+
+.m3d-cin-overlay.phase-reach .m3d-cin-hearts-trio {
+  opacity: 1;
+  transform: translate(calc(-50% - 88px), -108%) scale(0.95);
+}
+
+.m3d-cin-overlay.phase-reach .m3d-cin-heart-item.is-h1 {
+  animation: m3dHeartPopFromBack 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+.m3d-cin-overlay.phase-reach .m3d-cin-heart-item.is-h2 {
+  animation: m3dHeartPopFromBack 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.5s both;
+}
+.m3d-cin-overlay.phase-reach .m3d-cin-heart-item.is-h3 {
+  animation: m3dHeartPopFromBack 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.82s both;
+}
+
+@keyframes m3dHeartPopFromBack {
+  0%   { opacity: 0; transform: translateY(36px) scale(0.15) rotate(-18deg); }
+  65%  { opacity: 1; transform: translateY(-10px) scale(1.24) rotate(8deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+.m3d-cin-overlay.phase-give .m3d-cin-hearts-trio {
+  opacity: 1;
+  transform: translate(calc(-50% + 78px), -94%) scale(1.06);
+}
+
+.m3d-cin-overlay.phase-bye .m3d-cin-hearts-trio {
+  opacity: 1;
+  transform: translate(calc(-50% + 84px), -98%) scale(1.08);
+}
+
+.m3d-cin-overlay.phase-admire .m3d-cin-hearts-trio {
+  opacity: 1;
+  transform: translate(-50%, -132%) scale(1.18);
+}
+
+.m3d-cin-overlay.phase-admire .m3d-cin-heart-item {
+  animation: m3dHeartFloatBob 1.3s ease-in-out infinite;
+}
+.m3d-cin-overlay.phase-admire .m3d-cin-heart-item.is-h2 { animation-delay: 0.18s; }
+.m3d-cin-overlay.phase-admire .m3d-cin-heart-item.is-h3 { animation-delay: 0.36s; }
+
+.m3d-cin-overlay.phase-show .m3d-cin-hearts-trio {
+  opacity: 1;
+  transform: translate(-50%, 10px) scale(1.36);
+  gap: 14px;
+}
+
+.m3d-cin-overlay.phase-show .m3d-cin-heart-item {
+  animation: m3dHeartFloatBob 1.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 18px rgba(244, 63, 94, 0.95));
+}
+.m3d-cin-overlay.phase-show .m3d-cin-heart-item.is-h2 {
+  transform: translateY(-6px);
+  animation-delay: 0.2s;
+}
+.m3d-cin-overlay.phase-show .m3d-cin-heart-item.is-h3 {
+  animation-delay: 0.4s;
+}
+
+@keyframes m3dHeartFloatBob {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50%      { transform: translateY(-8px) scale(1.08); }
+}
+
+/* Caption & Final Card */
+.m3d-cin-caption-bar {
+  position: relative;
+  z-index: 6;
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-height: 76px;
+}
+
+.m3d-cin-caption {
+  margin: 0;
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+}
+
+.m3d-cin-caption.is-swap {
+  animation: m3dCaptionPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes m3dCaptionPop {
+  from { opacity: 0; transform: translateY(10px) scale(0.95); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.m3d-cin-final-card,
+.m3d-cin-message-card {
+  width: 100%;
+  max-width: 520px;
+  padding: 16px 20px 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  background: rgba(15, 20, 38, 0.86);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  animation: m3dCaptionPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.m3d-cin-final-hearts,
+.m3d-cin-refill-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.m3d-cin-refill-row {
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(244, 63, 94, 0.16);
+  border: 1px solid rgba(251, 113, 133, 0.46);
+  color: #fecdd3;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.m3d-cin-final-title {
+  margin: 0;
+  font-family: var(--font-display, 'Chakra Petch', sans-serif);
+  font-size: clamp(20px, 4vw, 28px);
+  font-weight: 700;
+  color: #fffbeb;
+  line-height: 1.15;
+}
+
+.m3d-cin-final-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.48;
+  color: #e2e8f0;
+}
+
+.m3d-cin-cheer-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.m3d-cin-cta {
+  margin-top: 4px;
+  min-width: 210px;
+  height: 40px;
+  font-size: 13.5px;
+}
+
+/* ── Random Presenter Wrapper (used when user's active pet is Made) ───── */
+.m3d-presenter-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.m3d-presenter-wrap > .m3d-pet-svg {
+  position: relative;
+  z-index: 2;
+  width: 88%;
+  height: 88%;
+}
+.m3d-presenter-hands-svg,
+.m3d-cin-made-actor .m3d-presenter-hands-svg {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  pointer-events: none;
+  overflow: visible;
+}
+.m3d-presenter-hands-svg.is-back { z-index: 1; }
+.m3d-presenter-hands-svg.is-front { z-index: 3; }
+
+/* ── Day 5 & Every-5-Days Mascot Ring Celebration (60fps GPU-friendly) ──── */
+.m3d-cin-overlay.is-celebration .m3d-cin-rays {
+  animation: none;
+  opacity: 0.45;
+}
+.m3d-cin-overlay.is-celebration .m3d-cin-message-card {
+  backdrop-filter: none;
+  background: rgba(13, 18, 36, 0.94);
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.m3d-cin-overlay.is-celebration .m3d-cin-cta {
+  width: 100%;
+  min-width: 0;
+  max-width: 260px;
+  box-sizing: border-box;
+  padding-inline: 14px;
+}
+
+.m3d-cin-border-ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: visible;
+  --ring-pet-size: 56px;
+}
+
+.m3d-cin-wave {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.m3d-cin-wave.is-w0 { animation: m3dWaveBob 1.9s ease-in-out 0s infinite; }
+.m3d-cin-wave.is-w1 { animation: m3dWaveBob 1.9s ease-in-out -0.48s infinite; }
+.m3d-cin-wave.is-w2 { animation: m3dWaveBob 1.9s ease-in-out -0.95s infinite; }
+.m3d-cin-wave.is-w3 { animation: m3dWaveBob 1.9s ease-in-out -1.42s infinite; }
+
+@keyframes m3dWaveBob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(0, -6px, 0); }
+}
+
+.m3d-cin-border-pet {
+  position: absolute;
+  width: var(--ring-pet-size);
+  height: var(--ring-pet-size);
+  transform: translate3d(-50%, -50%, 0) rotate(var(--tilt, 0deg)) scale(var(--pet-scale, 1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  contain: layout style;
+  overflow: visible;
+  pointer-events: none;
+}
+.m3d-cin-border-pet.has-bubble {
+  z-index: 3;
+}
+.m3d-cin-border-pet svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.m3d-cin-border-pet svg,
+.m3d-cin-border-pet svg * {
+  filter: none !important;
+  animation: none !important;
+}
+
+.m3d-cin-edge-bubble {
+  position: absolute;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: #fffbeb;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1.5px solid rgba(253, 224, 71, 0.85);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.48);
+  z-index: 6;
+  pointer-events: none;
+  rotate: calc(var(--tilt, 0deg) * -1);
+  animation: m3dEdgeBubblePulse 4.8s ease-in-out infinite;
+}
+.m3d-cin-edge-bubble.bp-0 { animation-delay: 0s; }
+.m3d-cin-edge-bubble.bp-1 { animation-delay: -1.6s; }
+.m3d-cin-edge-bubble.bp-2 { animation-delay: -3.2s; }
+
+@keyframes m3dEdgeBubblePulse {
+  0%, 100% { opacity: 0.82; transform: scale(0.95); }
+  50%      { opacity: 1; transform: scale(1.06); }
+}
+
+.m3d-cin-border-pet.is-edge-top .m3d-cin-edge-bubble {
+  top: calc(100% - 2px);
+  left: 50%;
+  translate: -50% 0;
+}
+.m3d-cin-border-pet.is-edge-bottom .m3d-cin-edge-bubble {
+  bottom: calc(100% - 2px);
+  left: 50%;
+  translate: -50% 0;
+}
+.m3d-cin-border-pet.is-edge-left .m3d-cin-edge-bubble {
+  left: calc(100% - 2px);
+  top: 50%;
+  translate: 0 -50%;
+}
+.m3d-cin-border-pet.is-edge-right .m3d-cin-edge-bubble {
+  right: calc(100% - 2px);
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.m3d-cin-party-stage {
+  position: relative;
+  z-index: 5;
+  flex: 1;
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.m3d-cin-party-stage.is-ring-layout {
+  padding: 68px 54px 58px;
+  max-width: 680px;
+  box-sizing: border-box;
+  gap: 14px;
+}
+
+.m3d-cin-hero-row {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2.4vw, 22px);
+  width: 100%;
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 540px) {
+  .m3d-cin-party-stage.is-ring-layout {
+    padding: 86px 56px 58px;
+    gap: 16px;
+  }
+  .m3d-cin-hero-row {
+    gap: 8px;
+  }
+  .m3d-cin-hero-row .m3d-cin-squad-member.is-user-pet svg,
+  .m3d-cin-hero-row .m3d-cin-squad-member.is-made-center svg {
+    width: 66px;
+    height: 66px;
+  }
+  .m3d-cin-hero-row .m3d-presenter-wrap {
+    width: 66px !important;
+    height: 66px !important;
+  }
+  .m3d-cin-hero-row .m3d-cin-hero-num {
+    padding: 5px 12px;
+    gap: 5px;
+  }
+  .m3d-cin-hero-row .m3d-cin-hero-num-val {
+    font-size: 26px;
+  }
+  .m3d-cin-hero-row .m3d-cin-hero-num-lbl {
+    font-size: 11px;
+  }
+  .m3d-cin-hero-row .m3d-cin-mini-bubble {
+    font-size: 9px;
+    padding: 2px 7px;
+  }
+  .m3d-cin-overlay.is-celebration .m3d-cin-message-card {
+    padding: 14px 14px 16px;
+  }
+  /* Keep side-edge bubbles floating cleanly above their pet so they never slip behind the card */
+  .m3d-cin-border-pet.is-edge-left .m3d-cin-edge-bubble {
+    left: 2px;
+    right: auto;
+    top: auto;
+    bottom: calc(100% + 2px);
+    translate: 0 0;
+  }
+  .m3d-cin-border-pet.is-edge-right .m3d-cin-edge-bubble {
+    right: 2px;
+    left: auto;
+    top: auto;
+    bottom: calc(100% + 2px);
+    translate: 0 0;
+  }
+}
+
+.m3d-cin-hero-num {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 22px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.24), rgba(244, 63, 94, 0.2));
+  border: 1px solid rgba(253, 224, 71, 0.56);
+  box-shadow: 0 0 36px rgba(251, 191, 36, 0.3);
+  animation: m3dHeroNumPop 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.m3d-cin-hero-num-val {
+  font-family: var(--font-display, 'Chakra Petch', sans-serif);
+  font-size: clamp(32px, 6vw, 48px);
+  font-weight: 800;
+  line-height: 1;
+  color: #fef08a;
+}
+
+.m3d-cin-hero-num-lbl {
+  font-family: var(--font-display, 'Chakra Petch', sans-serif);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #fed7aa;
+}
+
+@keyframes m3dHeroNumPop {
+  0%   { opacity: 0; transform: scale(0.45) translateY(-16px); }
+  70%  { opacity: 1; transform: scale(1.1) translateY(0); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.m3d-cin-squad {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(6px, 2vw, 18px);
+  flex-wrap: wrap;
+  width: 100%;
+  max-width: 680px;
+  max-height: 46vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 18px 6px 4px;
+  scrollbar-width: none;
+}
+.m3d-cin-squad::-webkit-scrollbar {
+  display: none;
+}
+.m3d-cin-squad.crowd-sm {
+  flex-wrap: nowrap;
+  gap: clamp(8px, 2.4vw, 22px);
+}
+.m3d-cin-squad.crowd-md {
+  gap: clamp(6px, 1.6vw, 14px);
+}
+.m3d-cin-squad.crowd-lg {
+  gap: 8px 10px;
+}
+.m3d-cin-squad.crowd-xl {
+  gap: 5px 6px;
+  max-width: 720px;
+  max-height: 50vh;
+  align-items: center;
+  padding: 10px 4px 6px;
+}
+.m3d-cin-squad.crowd-xl .m3d-cin-pet-name {
+  font-size: 9.5px;
+  padding: 1px 6px;
+}
+.m3d-cin-squad.crowd-xl .m3d-cin-mini-bubble {
+  font-size: 9.5px;
+  padding: 2px 7px;
+}
+
+.m3d-cin-squad-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.m3d-cin-squad-member.is-left {
+  animation: m3dSquadEnterL 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both, m3dSquadHop 1.5s ease-in-out 0.72s infinite;
+}
+
+.m3d-cin-squad-member.is-made-center {
+  animation: m3dSquadEnterC 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both, m3dSquadHop 1.35s ease-in-out 0.62s infinite;
+}
+
+.m3d-cin-squad-member.is-made-center .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-squad-member.is-made-center .m3d-made-face-excited { opacity: 1; }
+.m3d-cin-squad-member.is-made-center .m3d-made-arm-front.is-left { animation: m3dPawWaveL 0.36s ease-in-out infinite alternate; }
+.m3d-cin-squad-member.is-made-center .m3d-made-arm-front.is-right { animation: m3dPawWaveR 0.36s ease-in-out infinite alternate; }
+
+.m3d-cin-squad-member.is-user-pet {
+  animation: m3dSquadEnterC 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both, m3dSquadHop 1.4s ease-in-out 0.78s infinite;
+}
+
+.m3d-cin-squad-member.is-crowd-pet {
+  animation: m3dSquadEnterC 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both, m3dSquadHop 1.5s ease-in-out 0.74s infinite;
+}
+
+.m3d-cin-squad-member.is-right {
+  animation: m3dSquadEnterR 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both, m3dSquadHop 1.6s ease-in-out 0.8s infinite;
+}
+
+.m3d-cin-mini-bubble {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #e2e8f0;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.m3d-cin-mini-bubble.is-gold {
+  color: #1e1b4b;
+  background: #fef3c7;
+  border-color: #fbbf24;
+}
+
+@keyframes m3dSquadEnterL {
+  from { opacity: 0; transform: translateX(-60px) scale(0.6); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes m3dSquadEnterR {
+  from { opacity: 0; transform: translateX(60px) scale(0.6); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes m3dSquadEnterC {
+  from { opacity: 0; transform: translateY(40px) scale(0.5); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes m3dSquadHop {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-9px); }
+}
+
+.m3d-cin-party-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+/* ── Day 20/30+ Refill Cinematic (Broken Hearts Toss & All-3-Intact) ────── */
+.m3d-cin-overlay.is-refill .m3d-cin-rays {
+  opacity: 0.28;
+  transition: opacity 0.5s ease;
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-rays {
+  opacity: 1;
+}
+
+.m3d-cin-refill-buddy {
+  position: absolute;
+  top: 52%;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity 0.48s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.m3d-cin-refill-buddy.is-left {
+  left: 50%;
+  transform: translate(calc(-50% - 210px), -44%) scale(0.5);
+}
+.m3d-cin-refill-buddy.is-right {
+  left: 50%;
+  transform: translate(calc(-50% + 210px), -44%) scale(0.5);
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-refill-buddy.is-left {
+  opacity: 1;
+  transform: translate(calc(-50% - 196px), -50%) scale(0.92);
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-refill-buddy.is-left svg {
+  animation: m3dSquadHop 1.5s ease-in-out 0.2s infinite;
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-refill-buddy.is-right {
+  opacity: 1;
+  transform: translate(calc(-50% + 196px), -50%) scale(0.92);
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-refill-buddy.is-right svg {
+  animation: m3dSquadHop 1.6s ease-in-out 0.3s infinite;
+}
+
+/* Old hearts row (shown during repair toss or intact check) */
+.m3d-cin-old-hearts {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  transform: translate(calc(-50% + 90px), -118%) scale(0.6);
+  transition: opacity 0.36s ease, transform 0.64s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.m3d-cin-old-heart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.m3d-cin-old-heart.is-intact {
+  filter: drop-shadow(0 0 12px rgba(251, 113, 133, 0.85));
+}
+.m3d-cin-old-heart.is-broken {
+  filter: drop-shadow(0 0 10px rgba(159, 18, 57, 0.72));
+}
+
+.m3d-brk-half {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.6s ease;
+}
+
+/* Repair mode: show old/broken hearts next to pet, then toss & crack apart! */
+.m3d-cin-overlay.is-repair.phase-approach .m3d-cin-old-hearts {
+  opacity: 1;
+  transform: translate(calc(-50% + 90px), -116%) scale(0.96);
+}
+.m3d-cin-overlay.is-repair.phase-approach .m3d-cin-old-heart.is-broken .m3d-brk-half.is-left {
+  transform: translate(-1.5px, 0.5px) rotate(-6deg);
+}
+.m3d-cin-overlay.is-repair.phase-approach .m3d-cin-old-heart.is-broken .m3d-brk-half.is-right {
+  transform: translate(1.5px, 0.5px) rotate(6deg);
+}
+
+.m3d-cin-overlay.is-repair.phase-toss .m3d-cin-made-actor {
+  transform: translate(calc(-50% - 92px), -48%) scale(0.96);
+}
+.m3d-cin-overlay.is-repair.phase-toss .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-overlay.is-repair.phase-toss .m3d-made-face-happy { opacity: 1; }
+.m3d-cin-overlay.is-repair.phase-toss .m3d-cin-pet-actor {
+  opacity: 1;
+  transform: translate(calc(-50% + 92px), -50%) scale(1.02) rotate(-8deg);
+  animation: m3dPetTossShake 0.55s ease-in-out 2;
+}
+.m3d-cin-overlay.is-repair.phase-toss .m3d-cin-old-hearts {
+  opacity: 1;
+  transform: translate(calc(-50% + 90px), -116%) scale(1);
+}
+.m3d-cin-overlay.is-repair.phase-toss .m3d-cin-old-heart.is-oh1 {
+  animation: m3dOldHeartToss 1.35s cubic-bezier(0.32, 0.04, 0.72, 0.9) 0.1s forwards;
+}
+.m3d-cin-overlay.is-repair.phase-toss .m3d-cin-old-heart.is-oh2 {
+  animation: m3dOldHeartToss 1.45s cubic-bezier(0.32, 0.04, 0.72, 0.9) 0.24s forwards;
+}
+.m3d-cin-overlay.is-repair.phase-toss .m3d-cin-old-heart.is-oh3 {
+  animation: m3dOldHeartToss 1.55s cubic-bezier(0.32, 0.04, 0.72, 0.9) 0.36s forwards;
+}
+.m3d-cin-overlay.is-repair.phase-toss .m3d-cin-old-heart.is-broken .m3d-brk-half.is-left {
+  animation: m3dSplitLeft 1.2s ease-out 0.18s forwards;
+}
+.m3d-cin-overlay.is-repair.phase-toss .m3d-cin-old-heart.is-broken .m3d-brk-half.is-right {
+  animation: m3dSplitRight 1.2s ease-out 0.18s forwards;
+}
+
+@keyframes m3dPetTossShake {
+  0%, 100% { transform: translate(calc(-50% + 92px), -50%) scale(1.02) rotate(-6deg); }
+  45%      { transform: translate(calc(-50% + 98px), -58%) scale(1.06) rotate(8deg); }
+}
+
+@keyframes m3dOldHeartToss {
+  0%   { opacity: 1; transform: translate(0, 0) scale(1) rotate(0deg); }
+  30%  { opacity: 1; transform: translate(18px, -28px) scale(1.1) rotate(14deg); }
+  100% { opacity: 0; transform: translate(62px, 118px) scale(0.45) rotate(68deg); }
+}
+
+@keyframes m3dSplitLeft {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  100% { transform: translate(-12px, 14px) rotate(-32deg); }
+}
+
+@keyframes m3dSplitRight {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  100% { transform: translate(12px, 14px) rotate(32deg); }
+}
+
+/* All-3-Intact mode: Made sees all 3 glowing hearts untouched & congratulates! */
+.m3d-cin-overlay.is-all-intact.phase-approach .m3d-cin-old-hearts,
+.m3d-cin-overlay.is-all-intact.phase-notice .m3d-cin-old-hearts,
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-old-hearts {
+  opacity: 1;
+  transform: translate(calc(-50% + 90px), -122%) scale(1.08);
+}
+.m3d-cin-overlay.is-all-intact.phase-notice .m3d-cin-old-heart,
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-old-heart {
+  animation: m3dHeartFloatBob 1.2s ease-in-out infinite;
+}
+.m3d-cin-overlay.is-all-intact.phase-notice .m3d-cin-old-heart.is-oh2,
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-old-heart.is-oh2 { animation-delay: 0.16s; }
+.m3d-cin-overlay.is-all-intact.phase-notice .m3d-cin-old-heart.is-oh3,
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-old-heart.is-oh3 { animation-delay: 0.32s; }
+
+.m3d-cin-overlay.is-all-intact.phase-notice .m3d-cin-made-actor {
+  transform: translate(calc(-50% - 88px), -54%) scale(1.08) rotate(-4deg);
+}
+.m3d-cin-overlay.is-all-intact.phase-notice .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-overlay.is-all-intact.phase-notice .m3d-made-face-excited { opacity: 1; }
+.m3d-cin-overlay.is-all-intact.phase-notice .m3d-made-arm-front.is-left { animation: m3dPawWaveL 0.32s ease-in-out infinite alternate; }
+.m3d-cin-overlay.is-all-intact.phase-notice .m3d-made-arm-front.is-right { animation: m3dPawWaveR 0.32s ease-in-out infinite alternate; }
+
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-made-actor {
+  transform: translate(calc(-50% - 88px), -52%) scale(1.04);
+}
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-made-actor .m3d-made-cin-svg {
+  animation: m3dSquadHop 0.72s ease-in-out infinite;
+}
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-made-face-excited { opacity: 1; }
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-made-arm-front.is-left { animation: m3dPawWaveL 0.28s ease-in-out infinite alternate; }
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-made-arm-front.is-right { animation: m3dPawWaveR 0.28s ease-in-out infinite alternate; }
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-pet-actor {
+  opacity: 1;
+  transform: translate(calc(-50% + 88px), -52%) scale(1.06);
+}
+.m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-pet-actor .m3d-cin-pet-slot {
+  animation: m3dSquadHop 0.78s ease-in-out 0.14s infinite;
+}
+
+/* Final Celebration phase (both repair & all-intact!) — keep actors clearly side-by-side! */
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-made-actor {
+  opacity: 1;
+  transform: translate(calc(-50% - 82px), -52%) scale(0.94);
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-made-actor .m3d-made-cin-svg {
+  animation: m3dSquadHop 1.3s ease-in-out infinite;
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-made-face-normal { opacity: 0; }
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-made-face-excited { opacity: 1; }
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-made-arms-front,
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-made-arms-back {
+  opacity: 0;
+  pointer-events: none;
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-pet-actor {
+  opacity: 1;
+  transform: translate(calc(-50% + 82px), -52%) scale(0.98);
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-pet-actor .m3d-cin-pet-slot {
+  animation: m3dSquadHop 1.38s ease-in-out 0.12s infinite;
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-old-hearts {
+  opacity: 0;
+  pointer-events: none;
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-hearts-trio {
+  opacity: 1;
+  transform: translate(-50%, -144%) scale(1.06);
+}
+.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-heart-item {
+  animation: m3dHeartFloatBob 1.3s ease-in-out infinite;
+}
+
+@media (max-width: 560px) {
+  .m3d-cin-squad-member.is-left svg,
+  .m3d-cin-squad-member.is-right svg {
+    width: 64px;
+    height: 64px;
+  }
+  .m3d-cin-squad-member.is-made-center svg {
+    width: 82px;
+    height: 82px;
+  }
+  .m3d-cin-squad-member.is-user-pet svg {
+    width: 84px;
+    height: 84px;
+  }
+  .m3d-cin-mini-bubble {
+    font-size: 9.5px;
+    padding: 3px 7px;
+  }
+  .m3d-cin-overlay.phase-approach .m3d-cin-made-actor,
+  .m3d-cin-overlay.phase-reach .m3d-cin-made-actor,
+  .m3d-cin-overlay.is-repair.phase-toss .m3d-cin-made-actor,
+  .m3d-cin-overlay.is-all-intact.phase-notice .m3d-cin-made-actor,
+  .m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-made-actor {
+    transform: translate(calc(-50% - 64px), -48%) scale(0.82);
+  }
+  .m3d-cin-overlay.phase-approach .m3d-cin-pet-actor,
+  .m3d-cin-overlay.phase-reach .m3d-cin-pet-actor,
+  .m3d-cin-overlay.is-repair.phase-toss .m3d-cin-pet-actor,
+  .m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-pet-actor {
+    transform: translate(calc(-50% + 64px), -48%) scale(0.82);
+  }
+  .m3d-cin-overlay.phase-give .m3d-cin-made-actor {
+    transform: translate(calc(-50% - 46px), -50%) scale(0.84) rotate(4deg);
+  }
+  .m3d-cin-overlay.phase-give .m3d-cin-pet-actor {
+    transform: translate(calc(-50% + 56px), -54%) scale(0.9);
+  }
+  .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-refill-buddy {
+    display: none;
+  }
+}
+
+/* ── Complete Horizontal / Landscape Fit (Zero Clipping!) ───────────────── */
+@media (orientation: landscape) and (max-height: 560px) {
+  .m3d-cin-overlay {
+    padding:
+      calc(8px + max(var(--safe-bar-top, 0px), env(safe-area-inset-top, 0px)))
+      calc(14px + env(safe-area-inset-right, 0px))
+      calc(10px + env(safe-area-inset-bottom, 0px))
+      calc(14px + env(safe-area-inset-left, 0px));
+    gap: 4px;
+  }
+  .m3d-cin-topbar {
+    max-width: 100%;
+  }
+  .m3d-cin-day-pill {
+    padding: 3px 10px;
+    font-size: 10px;
+  }
+  .m3d-cin-topbar .m3d-anim-skip-btn {
+    height: 28px;
+    padding: 0 11px;
+    font-size: 11px;
+  }
+  .m3d-cin-stage {
+    min-height: 0;
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 680px;
+  }
+  .m3d-cin-made-actor > svg,
+  .m3d-cin-made-actor > .m3d-presenter-wrap {
+    width: 112px !important;
+    height: 112px !important;
+  }
+  .m3d-cin-pet-slot svg {
+    width: 108px;
+    height: 108px;
+  }
+  .m3d-cin-refill-buddy svg {
+    width: 72px;
+    height: 72px;
+  }
+  .m3d-cin-made-bubble {
+    font-size: 10.5px;
+    padding: 3px 9px;
+    margin-bottom: 3px;
+  }
+  .m3d-cin-pet-name {
+    font-size: 10.5px;
+  }
+  .m3d-cin-hearts-trio svg,
+  .m3d-cin-old-hearts svg {
+    width: 28px;
+    height: 28px;
+  }
+  .m3d-cin-caption-bar {
+    min-height: 0;
+    max-width: 640px;
+  }
+  .m3d-cin-caption {
+    padding: 6px 14px;
+    font-size: 12px;
+  }
+  .m3d-cin-overlay.phase-reach .m3d-cin-hearts-trio {
+    transform: translate(calc(-50% - 78px), -94%) scale(0.92);
+  }
+  .m3d-cin-overlay.phase-give .m3d-cin-hearts-trio,
+  .m3d-cin-overlay.phase-bye .m3d-cin-hearts-trio {
+    transform: translate(calc(-50% + 76px), -90%) scale(0.94);
+  }
+  .m3d-cin-overlay.phase-admire .m3d-cin-hearts-trio {
+    transform: translate(-50%, -112%) scale(0.98);
+  }
+  .m3d-cin-overlay.is-repair.phase-approach .m3d-cin-old-hearts,
+  .m3d-cin-overlay.is-repair.phase-toss .m3d-cin-old-hearts,
+  .m3d-cin-overlay.is-all-intact.phase-approach .m3d-cin-old-hearts,
+  .m3d-cin-overlay.is-all-intact.phase-notice .m3d-cin-old-hearts,
+  .m3d-cin-overlay.is-all-intact.phase-congrats .m3d-cin-old-hearts {
+    transform: translate(calc(-50% + 80px), -98%) scale(0.9);
+  }
+
+  /* Final phase (Day 10 show / Day 20+ celebrate): horizontal 2-column split! */
+  .m3d-cin-overlay.is-day10-hearts.phase-show,
+  .m3d-cin-overlay.is-refill.phase-celebrate {
+    display: grid;
+    grid-template-columns: minmax(220px, 44%) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 16px;
+    row-gap: 6px;
+    align-items: center;
+  }
+  .m3d-cin-overlay.is-day10-hearts.phase-show .m3d-cin-topbar,
+  .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-topbar {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .m3d-cin-overlay.is-day10-hearts.phase-show .m3d-cin-stage,
+  .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-stage {
+    grid-column: 1;
+    grid-row: 2;
+    height: 100%;
+    min-height: 0;
+  }
+  .m3d-cin-overlay.is-day10-hearts.phase-show .m3d-cin-caption-bar,
+  .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-caption-bar {
+    grid-column: 2;
+    grid-row: 2;
+    max-width: 100%;
+    align-items: stretch;
+  }
+  .m3d-cin-overlay.is-day10-hearts.phase-show .m3d-cin-pet-actor {
+    transform: translate(-50%, -62%) scale(1.04);
+  }
+  .m3d-cin-overlay.is-day10-hearts.phase-show .m3d-cin-hearts-trio {
+    transform: translate(-50%, 16px) scale(1.1);
+  }
+  .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-made-actor {
+    transform: translate(calc(-50% - 62px), -44%) scale(0.84);
+  }
+  .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-pet-actor {
+    transform: translate(calc(-50% + 62px), -44%) scale(0.86);
+  }
+  .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-refill-buddy {
+    display: none;
+  }
+  .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-hearts-trio {
+    transform: translate(-50%, -120%) scale(0.92);
+  }
+
+  /* Day 5 / Day 15 Celebration: compact 2-column horizontal layout so the accept button is always visible */
+  .m3d-cin-party-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .m3d-cin-party-stage.is-ring-layout {
+    display: grid;
+    grid-template-columns: auto minmax(220px, 1fr);
+    align-items: center;
+    justify-content: center;
+    padding: 36px clamp(58px, 9vw, 84px) 36px;
+    max-width: 820px;
+    width: 100%;
+    gap: 14px;
+  }
+  .m3d-cin-hero-row {
+    gap: 8px;
+    width: auto;
+  }
+  .m3d-cin-hero-row .m3d-cin-squad-member.is-user-pet svg,
+  .m3d-cin-hero-row .m3d-cin-squad-member.is-made-center svg {
+    width: 60px;
+    height: 60px;
+  }
+  .m3d-cin-hero-row .m3d-presenter-wrap {
+    width: 60px !important;
+    height: 60px !important;
+  }
+  .m3d-cin-overlay.is-celebration .m3d-cin-message-card {
+    max-width: 400px;
+    padding: 10px 14px 12px;
+    gap: 5px;
+    overflow: visible;
+  }
+  .m3d-cin-overlay.is-celebration .m3d-cin-cta {
+    height: 32px;
+    max-width: 240px;
+    font-size: 12px;
+  }
+  .m3d-cin-edge-bubble {
+    font-size: 8.5px;
+    padding: 1.5px 6px;
+  }
+  .m3d-cin-hero-num {
+    padding: 4px 14px;
+    gap: 6px;
+  }
+  .m3d-cin-hero-num-val {
+    font-size: 28px;
+  }
+  .m3d-cin-hero-num-lbl {
+    font-size: 11px;
+  }
+  .m3d-cin-squad {
+    gap: 5px 6px;
+    padding-top: 8px;
+    max-height: 58vh;
+  }
+  .m3d-cin-squad.crowd-sm .m3d-cin-squad-member.is-made-center svg,
+  .m3d-cin-squad.crowd-sm .m3d-cin-squad-member.is-user-pet svg {
+    width: 72px;
+    height: 72px;
+  }
+  .m3d-cin-squad.crowd-md .m3d-cin-squad-member svg {
+    width: 54px;
+    height: 54px;
+  }
+  .m3d-cin-squad.crowd-lg .m3d-cin-squad-member svg {
+    width: 42px;
+    height: 42px;
+  }
+  .m3d-cin-squad.crowd-xl {
+    gap: 3px 4px;
+    max-height: 68vh;
+    padding: 6px 2px 4px;
+  }
+  .m3d-cin-squad.crowd-xl .m3d-cin-squad-member svg {
+    width: 31px;
+    height: 31px;
+  }
+  .m3d-cin-squad.crowd-xl .m3d-cin-squad-member.is-made-center svg {
+    width: 38px;
+    height: 38px;
+  }
+  .m3d-cin-squad.crowd-xl .m3d-cin-squad-member.is-user-pet svg {
+    width: 36px;
+    height: 36px;
+  }
+  .m3d-cin-mini-bubble {
+    font-size: 9px;
+    padding: 2px 6px;
+  }
+  .m3d-cin-final-card,
+  .m3d-cin-message-card {
+    padding: 12px 16px 14px;
+    gap: 5px;
+    max-width: 100%;
+  }
+  .m3d-cin-final-title {
+    font-size: 20px;
+  }
+  .m3d-cin-final-desc {
+    font-size: 11.8px;
+    line-height: 1.38;
+  }
+  .m3d-cin-cheer-note {
+    font-size: 11px;
+  }
+  .m3d-cin-cta {
+    height: 34px;
+    min-width: 168px;
+    font-size: 12.5px;
+  }
+}
+
+html.is-mobile-landscape-90 .m3d-cin-overlay {
+  padding: 8px 14px 10px;
+  gap: 4px;
+}
+html.is-mobile-landscape-90 .m3d-cin-stage {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+html.is-mobile-landscape-90 .m3d-cin-made-actor > svg,
+html.is-mobile-landscape-90 .m3d-cin-made-actor > .m3d-presenter-wrap {
+  width: 108px !important;
+  height: 108px !important;
+}
+html.is-mobile-landscape-90 .m3d-cin-pet-slot svg {
+  width: 104px;
+  height: 104px;
+}
+html.is-mobile-landscape-90 .m3d-cin-party-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 0;
+}
+html.is-mobile-landscape-90 .m3d-cin-party-stage.is-ring-layout {
+  display: grid;
+  grid-template-columns: auto minmax(210px, 1fr);
+  align-items: center;
+  justify-content: center;
+  padding: 34px 60px 34px;
+  max-width: 780px;
+  width: 100%;
+  gap: 12px;
+}
+html.is-mobile-landscape-90 .m3d-cin-hero-row {
+  gap: 8px;
+  width: auto;
+}
+html.is-mobile-landscape-90 .m3d-cin-hero-row .m3d-cin-squad-member.is-user-pet svg,
+html.is-mobile-landscape-90 .m3d-cin-hero-row .m3d-cin-squad-member.is-made-center svg {
+  width: 56px;
+  height: 56px;
+}
+html.is-mobile-landscape-90 .m3d-cin-hero-row .m3d-presenter-wrap {
+  width: 56px !important;
+  height: 56px !important;
+}
+html.is-mobile-landscape-90 .m3d-cin-overlay.is-celebration .m3d-cin-message-card {
+  max-width: 390px;
+  padding: 9px 13px 11px;
+  gap: 4px;
+  overflow: visible;
+}
+html.is-mobile-landscape-90 .m3d-cin-overlay.is-celebration .m3d-cin-cta {
+  height: 32px;
+  max-width: 220px;
+  font-size: 12px;
+}
+html.is-mobile-landscape-90 .m3d-cin-squad {
+  gap: 3px 4px;
+  max-height: 68vh;
+  padding: 6px 2px 4px;
+}
+html.is-mobile-landscape-90 .m3d-cin-squad-member.is-left svg,
+html.is-mobile-landscape-90 .m3d-cin-squad-member.is-right svg {
+  width: 58px;
+  height: 58px;
+}
+html.is-mobile-landscape-90 .m3d-cin-squad-member.is-made-center svg {
+  width: 74px;
+  height: 74px;
+}
+html.is-mobile-landscape-90 .m3d-cin-squad-member.is-user-pet svg {
+  width: 76px;
+  height: 76px;
+}
+html.is-mobile-landscape-90 .m3d-cin-squad.crowd-xl .m3d-cin-squad-member svg {
+  width: 30px;
+  height: 30px;
+}
+html.is-mobile-landscape-90 .m3d-cin-squad.crowd-xl .m3d-cin-squad-member.is-made-center svg {
+  width: 38px;
+  height: 38px;
+}
+html.is-mobile-landscape-90 .m3d-cin-squad.crowd-xl .m3d-cin-squad-member.is-user-pet svg {
+  width: 36px;
+  height: 36px;
+}
+html.is-mobile-landscape-90 .m3d-cin-overlay.is-day10-hearts.phase-show,
+html.is-mobile-landscape-90 .m3d-cin-overlay.is-refill.phase-celebrate {
+  display: grid;
+  grid-template-columns: minmax(210px, 44%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 14px;
+  row-gap: 4px;
+  align-items: center;
+}
+html.is-mobile-landscape-90 .m3d-cin-overlay.is-day10-hearts.phase-show .m3d-cin-topbar,
+html.is-mobile-landscape-90 .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-topbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+html.is-mobile-landscape-90 .m3d-cin-overlay.is-day10-hearts.phase-show .m3d-cin-stage,
+html.is-mobile-landscape-90 .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-stage {
+  grid-column: 1;
+  grid-row: 2;
+  height: 100%;
+  min-height: 0;
+}
+html.is-mobile-landscape-90 .m3d-cin-overlay.is-day10-hearts.phase-show .m3d-cin-caption-bar,
+html.is-mobile-landscape-90 .m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-caption-bar {
+  grid-column: 2;
+  grid-row: 2;
+  max-width: 100%;
+}
+html.is-mobile-landscape-90 .m3d-cin-final-card,
+html.is-mobile-landscape-90 .m3d-cin-message-card {
+  padding: 10px 14px 12px;
+  gap: 5px;
+  max-width: 100%;
+}
+html.is-mobile-landscape-90 .m3d-cin-final-title {
+  font-size: 19px;
+}
+html.is-mobile-landscape-90 .m3d-cin-final-desc {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+html.is-mobile-landscape-90 .m3d-cin-cta {
+  height: 34px;
+  min-width: 164px;
+  font-size: 12.2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3d-cin-rays,
+  .m3d-cin-speedlines,
+  .m3d-cin-wave,
+  .m3d-cin-edge-bubble,
+  .m3d-cin-squad-member,
+  .m3d-cin-heart-item,
+  .m3d-cin-old-heart,
+  .m3d-brk-half,
+  .m3d-cin-made-actor,
+  .m3d-cin-pet-actor,
+  .m3d-cin-refill-buddy,
+  .m3d-made-arm-front,
+  .m3d-made-arm-back,
+  .m3d-streak-hearts-row.is-just-revealed,
+  .m3d-streak-hearts-row.is-just-revealed .m3d-streak-heart.is-full {
+    animation: none !important;
+  }
+}

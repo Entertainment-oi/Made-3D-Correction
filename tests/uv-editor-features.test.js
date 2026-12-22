@@ -12,6 +12,7 @@ import {
   Texture,
   HistoryManager,
 } from '../made3d.module.js';
+import { readCssWithImports, readModuleBundle } from './helpers/readSource.js';
 import {
   resolveTextureSpaceOwner,
   getOrCreatePaintSpaceId,
@@ -183,7 +184,7 @@ test('HTML/CSS mantienen menú de texturas libre de barra inferior, modal de cre
   ]
     .map((p) => fs.readFileSync(path.resolve(p), 'utf8'))
     .join('\n');
-  const barsCss = fs.readFileSync(path.resolve('styles/tools-bars.css'), 'utf8');
+  const barsCss = readCssWithImports('styles/tools-bars.css');
   const uvCss = fs.readFileSync(path.resolve('styles/uv-editor.css'), 'utf8');
 
   assert.equal(html.includes('paint-tex-group'), false);

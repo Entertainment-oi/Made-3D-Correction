@@ -13,6 +13,7 @@ import {
   StandardMaterial,
   Vec3,
 } from '../made3d.module.js';
+import { readCssWithImports, readModuleBundle } from './helpers/readSource.js';
 import { EditableMesh, MeshEditor } from '../src/modules/modeling.js';
 import { GizmoBase } from '../src/modules/gizmo.js';
 import { SKY_FRAG } from '../src/shaders/GLSL/builtin.js';
@@ -90,8 +91,8 @@ function parseZIndex(css, selectorPattern) {
 }
 
 test('Capas verticales: todos los paneles y flyouts quedan por encima de la barra inferior del Gizmo', () => {
-  const dockCss = fs.readFileSync(path.join(rootDir, 'styles/dock-and-popovers.css'), 'utf8');
-  const toolsCss = fs.readFileSync(path.join(rootDir, 'styles/tools-bars.css'), 'utf8');
+  const dockCss = readCssWithImports(path.join(rootDir, 'styles/dock-and-popovers.css'));
+  const toolsCss = readCssWithImports(path.join(rootDir, 'styles/tools-bars.css'));
   const animCss = fs.readFileSync(path.join(rootDir, 'styles/animation-and-modals.css'), 'utf8');
 
   const bottomDockZ = parseZIndex(dockCss, '\\.bottom-dock\\s*\\{');

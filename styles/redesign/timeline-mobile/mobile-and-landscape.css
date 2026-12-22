@@ -1,0 +1,961 @@
+/* ============================================================
+   COMPACT MOBILE-FRIENDLY MENUS & COMPLEX PANELS (OBJETO / AJUSTES / MODOS)
+   ============================================================ */
+html:not(.is-layout-editor) {
+  --topbar-h: 36px;
+}
+
+@media (max-height: 540px) and (pointer: coarse) and (orientation: landscape) {
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) {
+    --topbar-h: 32px;
+  }
+}
+
+html:not(.is-layout-editor) .top-menu-btn,
+html:not(.is-layout-editor) .top-icon-btn {
+  height: 26px;
+  font-size: 11.5px;
+  border-radius: 7px;
+}
+
+html:not(.is-layout-editor) .top-menu-btn {
+  padding: 0 7px;
+}
+
+html:not(.is-layout-editor) .top-icon-btn {
+  width: 28px;
+}
+
+html:not(.is-layout-editor) .top-popover:not(.bm-popover) {
+  top: calc(var(--topbar-h) + var(--safe-bar-top) + 5px);
+  width: min(278px, calc(var(--app-vw) - 18px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 14px);
+  border-radius: 12px;
+}
+
+html:not(.is-layout-editor) .top-popover.popover-wide:not(.bm-popover) {
+  width: min(296px, calc(var(--app-vw) - 18px - var(--safe-left) - var(--safe-right)));
+}
+
+html:not(.is-layout-editor) .top-popover.popover-mode {
+  width: min(176px, calc(var(--app-vw) - 18px - var(--safe-left) - var(--safe-right)));
+  padding: 5px;
+}
+
+html:not(.is-layout-editor) .top-popover.popover-mode .menu-stack {
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 24px);
+  gap: 4px;
+}
+
+html:not(.is-layout-editor) .top-popover .menu-item-btn,
+html:not(.is-layout-editor) .popover-body .menu-item-btn {
+  min-height: 30px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+
+html:not(.is-layout-editor) .chip-tab {
+  padding: 3.5px 8px;
+  font-size: 10.5px;
+  min-height: 23px;
+  border-radius: 6px;
+}
+
+html:not(.is-layout-editor) .top-popover .popover-subtabs {
+  padding: 5px 8px;
+  gap: 3px;
+}
+
+html:not(.is-layout-editor) .top-popover .popover-body,
+html:not(.is-layout-editor) .top-popover .popover-scroll {
+  padding: 7px 9px;
+  gap: 6px;
+}
+
+html:not(.is-layout-editor) .top-popover .settings-foot {
+  padding: 6px 8px;
+  gap: 5px;
+}
+
+html:not(.is-layout-editor) .obj-subpanel,
+html:not(.is-layout-editor) .set-subpanel {
+  gap: 6px;
+}
+
+html:not(.is-layout-editor) .field-row {
+  gap: 3px;
+}
+
+html:not(.is-layout-editor) .field-label {
+  font-size: 10.5px;
+}
+
+html:not(.is-layout-editor) .val-num {
+  font-size: 10.5px;
+}
+
+html:not(.is-layout-editor) .input-select,
+html:not(.is-layout-editor) .input-textarea {
+  padding: 3px 7px;
+  font-size: 11px;
+  border-radius: 7px;
+}
+
+html:not(.is-layout-editor) .input-select {
+  height: 26px;
+}
+
+html:not(.is-layout-editor) .input-color {
+  width: 38px;
+  height: 24px;
+}
+
+html:not(.is-layout-editor) .action-btn {
+  min-height: 27px;
+  padding: 4px 7px;
+  font-size: 11px;
+  border-radius: 7px;
+}
+
+html:not(.is-layout-editor) .mini-btn,
+html:not(.is-layout-editor) .mini-accent-btn {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  border-radius: 6px;
+}
+
+html:not(.is-layout-editor) .check-row,
+html:not(.is-layout-editor) .check-row-compact {
+  font-size: 11px;
+  gap: 6px;
+  min-height: 22px;
+}
+
+html:not(.is-layout-editor) .check-row input,
+html:not(.is-layout-editor) .check-row-compact input {
+  width: 14px;
+  height: 14px;
+}
+
+html:not(.is-layout-editor) input[type="range"]:not(.v-range) {
+  height: 18px;
+}
+
+html:not(.is-layout-editor) .mat-texture-block,
+html:not(.is-layout-editor) .mat-pbr-block,
+html:not(.is-layout-editor) .cam-section,
+html:not(.is-layout-editor) .mat-section-body {
+  padding: 6px;
+  gap: 5px;
+  border-radius: 8px;
+}
+
+html:not(.is-layout-editor) .mat-section-header {
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+html:not(.is-layout-editor) .mat-circle-btn,
+html:not(.is-layout-editor) .mat-add-circle-btn {
+  width: 28px;
+  height: 28px;
+}
+
+html:not(.is-layout-editor) .mat-maps-grid {
+  gap: 4px;
+}
+
+html:not(.is-layout-editor) .mat-map-chip {
+  padding: 4px 5px;
+  font-size: 10px;
+}
+
+html:not(.is-layout-editor) .stepper-btn {
+  width: 26px;
+  height: 24px;
+  font-size: 13px;
+}
+
+html:not(.is-layout-editor) .num-field {
+  padding: 2px 6px;
+  font-size: 10.5px;
+}
+
+html:not(.is-layout-editor) .num-field input {
+  width: 48px;
+  font-size: 11px;
+}
+
+html:not(.is-layout-editor) .m3d-select-option {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+@media (pointer: coarse) {
+  .obj-action-icon-btn {
+    width: 25px;
+    height: 25px;
+  }
+}
+
+/* ============================================================
+   PHONE LANDSCAPE: USABLE SPLIT RIGHT DOCK (Jerarquía + Objeto)
+   Covers both native landscape and legacy CSS 90° rotation.
+   ============================================================ */
+@media (max-height: 540px) and (orientation: landscape) {
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) .studio-right-dock.is-overlay {
+    padding-left: 38px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) .studio-right-dock.is-overlay #dock-rail {
+    left: 7px;
+    width: 31px;
+    padding-top: 3px;
+    gap: 2px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) .studio-right-dock.is-overlay #dock-rail button {
+    width: 25px;
+    height: 25px;
+    padding: 4px;
+    border-radius: 6px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-head {
+    padding: 2px 5px;
+    min-height: 0;
+    gap: 4px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock .right-dock-view-switch {
+    padding: 1px;
+    border-radius: 7px;
+    gap: 1px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock .right-dock-view-btn {
+    height: 22px;
+    padding: 0 7px;
+    font-size: 10.5px;
+    border-radius: 5px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] {
+    --right-dock-splitter-half: 5px;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .right-dock-splitter {
+    flex: 0 0 10px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .right-dock-top {
+    min-height: 44px;
+    max-height: calc(100% - 54px);
+    overflow: hidden;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .right-dock-bottom {
+    min-height: 44px;
+    overflow: hidden;
+    container-type: inline-size;
+  }
+
+  /* Jerarquía (pane superior) */
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .outliner-head {
+    padding: 2px 6px;
+    min-height: 23px;
+    gap: 4px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .outliner-head .group-title {
+    font-size: 10.5px;
+    line-height: 1.1;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .outliner-head-actions {
+    gap: 3px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .outliner-head-actions .mini-btn,
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .outliner-head-actions .link-btn {
+    height: 19px;
+    min-height: 19px;
+    padding: 0 5px;
+    font-size: 9.5px;
+    border-radius: 5px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .object-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 2px 4px 6px;
+    gap: 1px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .object-item {
+    min-height: 23px;
+    padding: 2px 5px 2px calc(5px + var(--tree-depth, 0) * 10px);
+    border-radius: 5px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .object-item-name {
+    font-size: 10.5px;
+    line-height: 1.2;
+  }
+
+  /* Objeto (pane inferior): fusiona nombre + padre/acciones en una sola fila compacta */
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-empty {
+    padding: 6px 8px;
+    gap: 2px;
+    overflow-y: auto;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-empty .empty-title {
+    font-size: 11px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-empty .empty-sub {
+    font-size: 9.5px;
+    line-height: 1.25;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-editor:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "head actions"
+      "tabs tabs"
+      "body body";
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-editor:not(:has(#obj-parent-row:not([hidden]))) .obj-popover-head {
+    grid-column: 1 / -1;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-popover-head {
+    grid-area: head;
+    padding: 2px 3px 2px 6px;
+    min-height: 24px;
+    gap: 3px;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-head-identity {
+    gap: 4px;
+    align-items: baseline;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #selected-name {
+    font-size: 10.5px;
+    line-height: 1.15;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #selected-type {
+    font-size: 8.5px;
+    line-height: 1;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #obj-parent-row:not([hidden]) {
+    grid-area: actions;
+    padding: 2px 5px 2px 2px;
+    min-height: 24px;
+    gap: 3px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-parent-label {
+    display: none;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-parent-select {
+    min-width: 40px;
+    max-width: 72px;
+    height: 20px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    border-radius: 5px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-quick-btns {
+    gap: 2px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-action-icon-btn {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-action-icon-btn svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  /* Pestañas en una sola fila con desplazamiento horizontal */
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #object-subtabs {
+    grid-area: tabs;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 2px 5px;
+    gap: 2px;
+    min-height: 0;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #object-subtabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #object-subtabs .chip-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    height: 19px;
+    min-height: 19px;
+    padding: 0 6px;
+    font-size: 9.5px;
+    line-height: 1;
+    border-radius: 5px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-editor > .popover-scroll,
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-editor > #shape-key-detail {
+    grid-area: body;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 4px 6px 10px;
+    gap: 4px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .obj-subpanel {
+    gap: 4px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-section-header {
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-section-body,
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-texture-block,
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-pbr-block,
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .cam-section {
+    padding: 4px 5px;
+    gap: 4px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-circle-btn,
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-add-circle-btn {
+    width: 24px;
+    height: 24px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .field-row {
+    gap: 2px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .action-btn {
+    min-height: 24px;
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+
+  /* Ajustes rápidos (Visualización / Sol / Mundo / Cámara / Rendimiento) dentro del panel inferior dividido */
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings {
+    padding: 5px 6px 8px;
+    gap: 4px;
+    font-size: 10.5px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-head {
+    padding: 1px 1px 4px;
+    gap: 5px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-head-icon {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings h3 {
+    font-size: 10.5px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-row {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 28px;
+    padding: 4px 6px;
+    border-radius: 7px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-label {
+    font-size: 10px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch {
+    flex: 0 0 28px;
+    width: 28px;
+    min-width: 28px;
+    height: 16px;
+    min-height: 16px;
+    max-height: 16px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch-thumb {
+    width: 10px;
+    height: 10px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-row.is-check.is-on .dock-switch .dock-switch-thumb,
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch:has(input:checked) .dock-switch-thumb {
+    transform: translateX(12px);
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings label.dock-set-row.is-range {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 40px;
+    padding: 5px 6px 6px;
+    gap: 4px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-select {
+    height: 21px;
+    font-size: 9.5px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-hex-chip {
+    display: none;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-color {
+    width: 26px;
+    height: 18px;
+  }
+
+  html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-reset {
+    height: 26px;
+    margin-top: 4px;
+    font-size: 10px;
+    border-radius: 7px;
+  }
+
+  @container (max-width: 215px) {
+    html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-editor:not([hidden]) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto auto minmax(0, 1fr);
+      grid-template-areas:
+        "head"
+        "actions"
+        "tabs"
+        "body";
+    }
+
+    html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-popover-head {
+      min-height: 19px;
+      padding: 2px 6px;
+      border-bottom: none;
+    }
+
+    html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #obj-parent-row:not([hidden]) {
+      min-height: 22px;
+      padding: 1px 5px 2px 6px;
+    }
+
+    html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-parent-select {
+      max-width: none;
+    }
+  }
+}
+
+/* Mismas mejoras en modo horizontal rotado por CSS (html.is-mobile-landscape-90) */
+html.is-mobile-landscape-90:not(.is-layout-editor) .studio-right-dock.is-overlay {
+  padding-left: 38px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) .studio-right-dock.is-overlay #dock-rail {
+  left: 7px;
+  width: 31px;
+  padding-top: 3px;
+  gap: 2px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) .studio-right-dock.is-overlay #dock-rail button {
+  width: 25px;
+  height: 25px;
+  padding: 4px;
+  border-radius: 6px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-head {
+  padding: 2px 5px;
+  min-height: 0;
+  gap: 4px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock .right-dock-view-switch {
+  padding: 1px;
+  border-radius: 7px;
+  gap: 1px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock .right-dock-view-btn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  border-radius: 5px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] {
+  --right-dock-splitter-half: 5px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .right-dock-splitter {
+  flex: 0 0 10px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .right-dock-top {
+  min-height: 44px;
+  max-height: calc(100% - 54px);
+  overflow: hidden;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .right-dock-bottom {
+  min-height: 44px;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .outliner-head {
+  padding: 2px 6px;
+  min-height: 23px;
+  gap: 4px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .outliner-head .group-title {
+  font-size: 10.5px;
+  line-height: 1.1;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .outliner-head-actions {
+  gap: 3px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .outliner-head-actions .mini-btn,
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .outliner-head-actions .link-btn {
+  height: 19px;
+  min-height: 19px;
+  padding: 0 5px;
+  font-size: 9.5px;
+  border-radius: 5px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .object-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 2px 4px 6px;
+  gap: 1px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .object-item {
+  min-height: 23px;
+  padding: 2px 5px 2px calc(5px + var(--tree-depth, 0) * 10px);
+  border-radius: 5px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .object-item-name {
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-empty {
+  padding: 6px 8px;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-editor:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "head actions"
+    "tabs tabs"
+    "body body";
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-editor:not(:has(#obj-parent-row:not([hidden]))) .obj-popover-head {
+  grid-column: 1 / -1;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-popover-head {
+  grid-area: head;
+  padding: 2px 3px 2px 6px;
+  min-height: 24px;
+  gap: 3px;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-head-identity {
+  gap: 4px;
+  align-items: baseline;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #selected-name {
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #selected-type {
+  font-size: 8.5px;
+  line-height: 1;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #obj-parent-row:not([hidden]) {
+  grid-area: actions;
+  padding: 2px 5px 2px 2px;
+  min-height: 24px;
+  gap: 3px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-parent-label {
+  display: none;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-parent-select {
+  min-width: 40px;
+  max-width: 72px;
+  height: 20px;
+  padding: 0 3px;
+  font-size: 9.5px;
+  border-radius: 5px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-quick-btns {
+  gap: 2px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-action-icon-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-action-icon-btn svg {
+  width: 11px;
+  height: 11px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #object-subtabs {
+  grid-area: tabs;
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 5px;
+  gap: 2px;
+  min-height: 0;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #object-subtabs::-webkit-scrollbar {
+  display: none;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #object-subtabs .chip-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  height: 19px;
+  min-height: 19px;
+  padding: 0 6px;
+  font-size: 9.5px;
+  line-height: 1;
+  border-radius: 5px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-editor > .popover-scroll,
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-editor > #shape-key-detail {
+  grid-area: body;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 4px 6px 10px;
+  gap: 4px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .obj-subpanel {
+  gap: 4px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-section-header {
+  padding: 4px 6px;
+  font-size: 10px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-section-body,
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-texture-block,
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-pbr-block,
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .cam-section {
+  padding: 4px 5px;
+  gap: 4px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-circle-btn,
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .mat-add-circle-btn {
+  width: 24px;
+  height: 24px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .popover-scroll .action-btn {
+  min-height: 24px;
+  padding: 3px 6px;
+  font-size: 10px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings {
+  padding: 5px 6px 8px;
+  gap: 4px;
+  font-size: 10.5px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-head {
+  padding: 1px 1px 4px;
+  gap: 5px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-head-icon {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings h3 {
+  font-size: 10.5px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-row {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 28px;
+  padding: 4px 6px;
+  border-radius: 7px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-label {
+  font-size: 10px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch {
+  flex: 0 0 28px;
+  width: 28px;
+  min-width: 28px;
+  height: 16px;
+  min-height: 16px;
+  max-height: 16px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch-thumb {
+  width: 10px;
+  height: 10px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-row.is-check.is-on .dock-switch .dock-switch-thumb,
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-switch:has(input:checked) .dock-switch-thumb {
+  transform: translateX(12px);
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings label.dock-set-row.is-range {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 40px;
+  padding: 5px 6px 6px;
+  gap: 4px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-select {
+  height: 21px;
+  font-size: 9.5px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-hex-chip {
+  display: none;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-color {
+  width: 26px;
+  height: 18px;
+}
+
+html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-reset {
+  height: 26px;
+  margin-top: 4px;
+  font-size: 10px;
+  border-radius: 7px;
+}
+
+@container (max-width: 215px) {
+  html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #object-editor:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "actions"
+      "tabs"
+      "body";
+  }
+
+  html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-popover-head {
+    min-height: 19px;
+    padding: 2px 6px;
+    border-bottom: none;
+  }
+
+  html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object #obj-parent-row:not([hidden]) {
+    min-height: 22px;
+    padding: 1px 5px 2px 6px;
+  }
+
+  html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-parent-select {
+    max-width: none;
+  }
+}

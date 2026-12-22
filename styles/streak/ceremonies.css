@@ -1,0 +1,1338 @@
+/* ============================================================
+   FIRST-PET WELCOME CEREMONY & UPGRADED STREAK-LOST EFFECTS
+   ============================================================ */
+.m3d-anim-skip-btn {
+  position: fixed;
+  top: calc(max(var(--safe-bar-top, 0px), var(--safe-top, 0px)) + 16px);
+  left: calc(var(--safe-left, 0px) + 16px);
+  z-index: 1010;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 20, 34, 0.88);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.m3d-anim-skip-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.m3d-first-pet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 995;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 42%, rgba(92, 42, 12, 0.95) 0%, rgba(12, 14, 24, 0.98) 72%);
+  overflow-x: hidden;
+  overflow-y: auto;
+  transition: opacity 240ms ease, transform 240ms ease;
+}
+
+.m3d-first-pet-overlay.is-closing {
+  opacity: 0;
+  transform: scale(1.03);
+}
+
+.m3d-first-pet-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.m3d-first-pet-rays {
+  position: absolute;
+  width: min(680px, 140vw);
+  height: min(680px, 140vw);
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(251, 191, 36, 0.14) 0deg 10deg,
+    transparent 10deg 30deg
+  );
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.85) 0%, transparent 68%);
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.85) 0%, transparent 68%);
+  pointer-events: none;
+  animation: m3dSlowSpin 28s linear infinite;
+}
+
+.m3d-first-pet-card {
+  position: relative;
+  z-index: 2;
+  width: min(390px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 26px 22px 24px;
+  border-radius: 20px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background: linear-gradient(180deg, rgba(28, 22, 34, 0.88) 0%, rgba(12, 15, 28, 0.92) 100%);
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.65), 0 0 60px rgba(255, 138, 34, 0.24);
+  animation: m3dRevealPop 460ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.m3d-first-pet-eyebrow {
+  font-family: var(--mono, monospace);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #fde68a;
+  padding: 4px 10px;
+  border-radius: 99px;
+  border: 1px solid rgba(253, 224, 71, 0.38);
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.m3d-first-pet-stage {
+  position: relative;
+  width: 210px;
+  height: 196px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.m3d-first-pet-ring {
+  position: absolute;
+  width: 158px;
+  height: 158px;
+  border-radius: 50%;
+  border: 2px solid rgba(251, 191, 36, 0.52);
+  box-shadow: 0 0 36px rgba(255, 138, 34, 0.45);
+  animation: m3dAuraPulse 2.8s ease-in-out infinite;
+}
+
+.m3d-first-pet-ring.is-outer {
+  width: 192px;
+  height: 192px;
+  border-style: dashed;
+  border-color: rgba(253, 224, 71, 0.36);
+  animation: m3dSlowSpin 18s linear infinite;
+}
+
+.m3d-first-pet-figure {
+  position: relative;
+  z-index: 2;
+  animation: m3dFirstPetDrop 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.m3d-first-pet-title {
+  margin: 0;
+  font-family: var(--font-display, 'Chakra Petch', sans-serif);
+  font-size: 24px;
+  font-weight: 700;
+  color: #fff7ed;
+}
+
+.m3d-first-pet-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.48;
+  color: #e2e8f0;
+  max-width: 320px;
+}
+
+.m3d-first-pet-cta {
+  height: 38px;
+  padding: 0 22px;
+  font-size: 13.5px;
+  margin-top: 4px;
+}
+
+/* Upgraded Streak-Lost smoke & crack flash */
+.m3d-lost-pet-wrap {
+  position: relative;
+}
+
+.m3d-lost-smoke {
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.m3d-smoke-wisp {
+  opacity: 0;
+  animation: m3dSmokeRise 2.4s ease-out 0.7s infinite;
+}
+
+.m3d-smoke-wisp.is-2 {
+  animation-delay: 1.35s;
+}
+
+.m3d-lost-crack-svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 10px rgba(254, 215, 170, 0.9));
+  animation: m3dCrackFlash 750ms ease-out 0.55s forwards;
+}
+
+.m3d-lost-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.m3d-lost-unit {
+  font-size: 22px;
+}
+
+@keyframes m3dFirstPetDrop {
+  0% { opacity: 0; transform: translateY(-38px) scale(0.55); }
+  62% { opacity: 1; transform: translateY(6px) scale(1.08); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes m3dSmokeRise {
+  0% { opacity: 0; transform: translateY(8px) scaleY(0.75); }
+  30% { opacity: 0.75; }
+  100% { opacity: 0; transform: translateY(-24px) scaleY(1.18); }
+}
+
+@keyframes m3dCrackFlash {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  68% { opacity: 0.85; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.12); }
+}
+
+.m3d-pet-toggles-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m3d-first-pet-stage {
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.m3d-first-pet-stage.is-petted .m3d-first-pet-figure {
+  animation: m3dPetBounce 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.m3d-first-pet-stage.is-shuffling .m3d-first-pet-figure {
+  animation: m3dShufflePop 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.m3d-first-pet-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: m3dFadeUp 260ms ease;
+}
+
+.m3d-first-pet-step[hidden] {
+  display: none !important;
+}
+
+.m3d-first-pet-tip {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fde68a;
+  opacity: 0.9;
+}
+
+/* Compact portrait safety net so neither overlay clips on shorter phones */
+@media (max-height: 640px) and (orientation: portrait) {
+  .m3d-first-pet-overlay {
+    padding: 14px;
+  }
+  .m3d-first-pet-card {
+    gap: 8px;
+    padding: 16px 18px 18px;
+  }
+  .m3d-first-pet-stage {
+    width: 158px;
+    height: 150px;
+  }
+  .m3d-first-pet-ring {
+    width: 124px;
+    height: 124px;
+  }
+  .m3d-first-pet-ring.is-outer {
+    width: 148px;
+    height: 148px;
+  }
+  .m3d-first-pet-figure svg {
+    width: 132px;
+    height: 132px;
+  }
+  .m3d-first-pet-title {
+    font-size: 21px;
+  }
+  .m3d-first-pet-desc {
+    font-size: 12.2px;
+    line-height: 1.4;
+  }
+  .m3d-streak-lost-overlay {
+    gap: 10px;
+    padding: 16px;
+  }
+  .m3d-lost-pet-wrap > svg:not(.m3d-lost-smoke) {
+    width: 118px;
+    height: 118px;
+  }
+  .m3d-lost-counter-wrap {
+    min-height: 58px;
+  }
+  .m3d-lost-counter {
+    font-size: 42px;
+  }
+}
+
+/* Landscape & rotated-mobile side-by-side layouts so both animations always fit cleanly */
+@media (orientation: landscape) and (max-height: 560px) {
+  .m3d-first-pet-overlay {
+    padding:
+      calc(max(var(--safe-bar-top, 0px), var(--safe-top, 0px)) + 10px)
+      calc(var(--safe-right, 0px) + 16px)
+      calc(var(--safe-bottom, 0px) + 10px)
+      calc(var(--safe-left, 0px) + 16px);
+  }
+  .m3d-first-pet-rays {
+    width: min(520px, 90vw);
+    height: min(520px, 90vw);
+  }
+  .m3d-first-pet-card {
+    width: min(650px, 100%);
+    max-height: 100%;
+    display: grid;
+    grid-template-columns: 176px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    text-align: left;
+    column-gap: 22px;
+    row-gap: 8px;
+    padding: 16px 22px;
+    overflow-y: auto;
+  }
+  .m3d-first-pet-eyebrow {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start;
+    align-self: end;
+    font-size: 10px;
+    padding: 3px 9px;
+  }
+  .m3d-first-pet-stage {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 170px;
+    height: 170px;
+    margin: 0 auto;
+  }
+  .m3d-first-pet-ring {
+    width: 132px;
+    height: 132px;
+  }
+  .m3d-first-pet-ring.is-outer {
+    width: 162px;
+    height: 162px;
+  }
+  .m3d-first-pet-figure svg {
+    width: 142px;
+    height: 142px;
+  }
+  .m3d-first-pet-step {
+    grid-column: 2;
+    grid-row: 2;
+    align-items: flex-start;
+    align-self: start;
+    gap: 7px;
+  }
+  .m3d-first-pet-title {
+    font-size: 20px;
+    line-height: 1.15;
+  }
+  .m3d-first-pet-desc {
+    font-size: 12.2px;
+    line-height: 1.38;
+    max-width: 100%;
+  }
+  .m3d-first-pet-tip {
+    font-size: 11px;
+  }
+  .m3d-first-pet-cta {
+    height: 35px;
+    padding: 0 20px;
+    font-size: 13px;
+    margin-top: 2px;
+  }
+
+  .m3d-streak-lost-overlay {
+    display: grid;
+    grid-template-columns: 166px minmax(0, 390px);
+    grid-template-rows: auto auto auto auto auto;
+    align-content: center;
+    justify-content: center;
+    align-items: center;
+    column-gap: 24px;
+    row-gap: 6px;
+    padding:
+      calc(max(var(--safe-bar-top, 0px), var(--safe-top, 0px)) + 12px)
+      calc(var(--safe-right, 0px) + 20px)
+      calc(var(--safe-bottom, 0px) + 12px)
+      calc(var(--safe-left, 0px) + 20px);
+    text-align: left;
+  }
+  .m3d-lost-pet-wrap {
+    grid-column: 1;
+    grid-row: 1 / span 5;
+    justify-self: center;
+    align-self: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .m3d-lost-smoke {
+    top: -28px;
+    width: 68px;
+    height: 50px;
+  }
+  .m3d-lost-pet-wrap > svg:not(.m3d-lost-smoke) {
+    width: 132px;
+    height: 132px;
+  }
+  .m3d-lost-counter-wrap {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 48px;
+    justify-self: start;
+    justify-content: flex-start;
+  }
+  .m3d-lost-counter {
+    font-size: 40px;
+  }
+  .m3d-lost-unit {
+    font-size: 18px;
+  }
+  .m3d-lost-shard {
+    font-size: 30px;
+  }
+  .m3d-lost-title {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    font-size: 19px;
+    line-height: 1.18;
+  }
+  .m3d-lost-desc {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: start;
+    max-width: 100%;
+    font-size: 12.2px;
+    line-height: 1.38;
+  }
+  .m3d-lost-day1 {
+    grid-column: 2;
+    grid-row: 4;
+    justify-self: start;
+    font-size: 12px;
+  }
+  .m3d-lost-btn {
+    grid-column: 2;
+    grid-row: 5;
+    justify-self: start;
+    height: 35px;
+    padding: 0 20px;
+    font-size: 13px;
+    margin-top: 2px;
+  }
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-overlay {
+  padding: 10px 16px;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-card {
+  width: min(650px, 100%);
+  max-height: 100%;
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  text-align: left;
+  column-gap: 22px;
+  row-gap: 8px;
+  padding: 16px 22px;
+  overflow-y: auto;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-eyebrow {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: start;
+  align-self: end;
+  font-size: 10px;
+  padding: 3px 9px;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-stage {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 170px;
+  height: 170px;
+  margin: 0 auto;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-ring {
+  width: 132px;
+  height: 132px;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-ring.is-outer {
+  width: 162px;
+  height: 162px;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-figure svg {
+  width: 142px;
+  height: 142px;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-step {
+  grid-column: 2;
+  grid-row: 2;
+  align-items: flex-start;
+  align-self: start;
+  gap: 7px;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-title {
+  font-size: 20px;
+  line-height: 1.15;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-desc {
+  font-size: 12.2px;
+  line-height: 1.38;
+  max-width: 100%;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-tip {
+  font-size: 11px;
+}
+
+html.is-mobile-landscape-90 .m3d-first-pet-cta {
+  height: 35px;
+  padding: 0 20px;
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+html.is-mobile-landscape-90 .m3d-streak-lost-overlay {
+  display: grid;
+  grid-template-columns: 166px minmax(0, 390px);
+  grid-template-rows: auto auto auto auto auto;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  column-gap: 24px;
+  row-gap: 6px;
+  padding: 12px 20px;
+  text-align: left;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-pet-wrap {
+  grid-column: 1;
+  grid-row: 1 / span 5;
+  justify-self: center;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-smoke {
+  top: -28px;
+  width: 68px;
+  height: 50px;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-pet-wrap > svg:not(.m3d-lost-smoke) {
+  width: 132px;
+  height: 132px;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-counter-wrap {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 48px;
+  justify-self: start;
+  justify-content: flex-start;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-counter {
+  font-size: 40px;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-unit {
+  font-size: 18px;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-shard {
+  font-size: 30px;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-title {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+  font-size: 19px;
+  line-height: 1.18;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-desc {
+  grid-column: 2;
+  grid-row: 3;
+  justify-self: start;
+  max-width: 100%;
+  font-size: 12.2px;
+  line-height: 1.38;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-day1 {
+  grid-column: 2;
+  grid-row: 4;
+  justify-self: start;
+  font-size: 12px;
+}
+
+html.is-mobile-landscape-90 .m3d-lost-btn {
+  grid-column: 2;
+  grid-row: 5;
+  justify-self: start;
+  height: 35px;
+  padding: 0 20px;
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+/* ============================================================
+   Secret Streak Chests & Opening Ceremony
+   ============================================================ */
+.m3d-day-node.is-chest-node.is-chest_normal {
+  border-color: rgba(217, 119, 6, 0.48);
+  background: linear-gradient(180deg, rgba(180, 83, 9, 0.16) 0%, rgba(120, 53, 15, 0.06) 100%);
+}
+
+.m3d-day-node.is-chest-node.is-chest_rare {
+  border-color: rgba(56, 189, 248, 0.58);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.18) 0%, rgba(29, 78, 216, 0.08) 100%);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.16);
+}
+
+.m3d-day-node.is-chest-node.is-chest_legendary {
+  border-color: rgba(245, 158, 11, 0.78);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.22) 0%, rgba(168, 85, 247, 0.14) 100%);
+  box-shadow: 0 0 24px rgba(245, 158, 11, 0.24), inset 0 1px 0 rgba(254, 240, 138, 0.28);
+}
+
+.m3d-pending-chests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.m3d-pending-chest-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--rar-border, rgba(245, 158, 11, 0.55));
+  background:
+    radial-gradient(240px 90px at 14% 50%, var(--rar-glow, rgba(245, 158, 11, 0.22)), transparent 74%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.m3d-pending-chest-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.m3d-pending-chest-meta strong {
+  font-size: 13.5px;
+  color: #f8fafc;
+}
+
+.m3d-pending-chest-meta span {
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+
+.m3d-chest-svg {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.m3d-chest-svg.is-idle .chest-actor {
+  transform-origin: 60px 104px;
+  animation: m3dChestIdle 2.9s ease-in-out infinite;
+}
+
+.m3d-chest-svg.is-chest-legendary .chest-aura-pulse,
+.m3d-chest-svg.is-chest-rare .chest-aura-pulse {
+  transform-origin: 60px 60px;
+  animation: m3dAuraPulse 2.6s ease-in-out infinite;
+}
+
+.m3d-chest-svg.is-chest-legendary .chest-orbit-ring {
+  transform-origin: 60px 64px;
+  animation: m3dOrbitFlow 9s linear infinite;
+}
+
+.m3d-chest-svg .chest-sparkles {
+  animation: m3dTwinkle 2.1s ease-in-out infinite;
+}
+
+.m3d-chest-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 985;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 7, 14, 0.92);
+}
+
+.m3d-chest-card {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: calc(var(--app-vh, 100vh) - 28px);
+  overflow-y: auto;
+  padding: 20px 18px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--rar-border, rgba(245, 158, 11, 0.58));
+  background:
+    radial-gradient(420px 220px at 50% 8%, var(--rar-glow, rgba(245, 158, 11, 0.28)), transparent 74%),
+    linear-gradient(180deg, #171d31 0%, #0b0f1b 100%);
+  box-shadow: 0 0 60px var(--rar-glow, rgba(245, 158, 11, 0.26)), 0 24px 60px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  animation: m3dRevealPop 340ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.m3d-chest-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 146px;
+  width: 100%;
+}
+
+.m3d-chest-burst-ring {
+  position: absolute;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  border: 2px solid var(--rar-color, #fbbf24);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.m3d-chest-card.is-opened .m3d-chest-burst-ring {
+  animation: m3dChestBurst 700ms ease-out forwards;
+}
+
+.m3d-chest-visual {
+  position: relative;
+  z-index: 2;
+  cursor: pointer;
+}
+
+.m3d-chest-visual.is-shaking .m3d-chest-svg .chest-actor {
+  transform-origin: 60px 104px;
+  animation: m3dChestShake 140ms linear infinite;
+}
+
+.m3d-chest-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.m3d-chest-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  max-width: 420px;
+}
+
+.m3d-chest-odds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.m3d-chest-odd {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.m3d-chest-rewards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.m3d-chest-rewards-grid[hidden] {
+  display: none !important;
+}
+
+.m3d-chest-gift-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--rar-border, rgba(255, 255, 255, 0.16));
+  background:
+    radial-gradient(120px 80px at 50% 24%, var(--rar-glow, rgba(255, 255, 255, 0.12)), transparent 76%),
+    rgba(9, 13, 25, 0.8);
+  opacity: 0;
+  animation: m3dChestGiftPop 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation-delay: var(--stagger, 0ms);
+}
+
+.m3d-chest-gift-thumb {
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.m3d-chest-coin-icon {
+  font-size: 36px;
+  color: #fbbf24;
+  text-shadow: 0 0 16px rgba(245, 158, 11, 0.55);
+}
+
+.m3d-chest-gift-name {
+  font-size: 12px;
+  line-height: 1.2;
+  color: #f1f5f9;
+}
+
+.m3d-chest-gift-meta {
+  font-size: 10px;
+  font-weight: 600;
+  color: #94a3b8;
+  line-height: 1.1;
+}
+
+.m3d-chest-gift-card.is-kind-animation {
+  border-color: rgba(167, 139, 250, 0.45);
+}
+
+.m3d-chest-gift-card.is-kind-coins {
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
+.m3d-chest-gift-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #6ee7b7;
+}
+
+.m3d-chest-gift-badge.is-dup {
+  color: #fde68a;
+}
+
+.m3d-chest-equip-btn {
+  margin-top: 2px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 138, 34, 0.55);
+  background: rgba(255, 138, 34, 0.18);
+  color: #ffedd5;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.m3d-chest-equip-btn.is-anim {
+  border-color: rgba(167, 139, 250, 0.6);
+  background: rgba(139, 92, 246, 0.22);
+  color: #ede9fe;
+}
+
+.m3d-chest-equip-btn.is-full {
+  border-color: rgba(148, 163, 184, 0.4);
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.m3d-chest-equip-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.m3d-chest-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+@keyframes m3dChestIdle {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3px) scale(1.02); }
+}
+
+@keyframes m3dChestShake {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-4px, -2px) rotate(-4deg); }
+  40% { transform: translate(4px, 0) rotate(4deg); }
+  60% { transform: translate(-3px, -3px) rotate(-3deg); }
+  80% { transform: translate(3px, 1px) rotate(3deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes m3dChestBurst {
+  0% { transform: scale(0.55); opacity: 0.9; }
+  100% { transform: scale(2.3); opacity: 0; }
+}
+
+@keyframes m3dChestGiftPop {
+  0% { opacity: 0; transform: translateY(14px) scale(0.86); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ============================================================
+   Shop Accessory Try-On Preview Mode
+   ============================================================ */
+.m3d-shop-stage.is-previewing {
+  border-style: dashed;
+  border-color: rgba(192, 132, 252, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.25), 0 0 26px rgba(192, 132, 252, 0.16);
+}
+
+.m3d-shop-preview-bar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 3px 2px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(192, 132, 252, 0.58);
+  background: rgba(30, 16, 48, 0.88);
+}
+
+.m3d-shop-preview-bar[hidden] {
+  display: none !important;
+}
+
+.m3d-preview-pill {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #e9d5ff;
+  white-space: nowrap;
+}
+
+.m3d-preview-clear-btn {
+  width: 19px;
+  height: 19px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.m3d-preview-clear-btn:hover {
+  background: rgba(239, 68, 68, 0.45);
+}
+
+.m3d-shop-card.is-acc-card.is-previewing {
+  border-style: dashed;
+  border-color: rgba(192, 132, 252, 0.78);
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.14) 0%, rgba(168, 85, 247, 0.04) 100%);
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.18);
+}
+
+.m3d-acc-preview-tap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.m3d-acc-card-action.has-try {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.m3d-acc-card-action.has-try .m3d-action-btn {
+  padding: 0 9px;
+  font-size: 11px;
+  height: 29px;
+  flex: 1 1 auto;
+}
+
+.m3d-try-btn.is-trying {
+  border-color: rgba(192, 132, 252, 0.75);
+  background: rgba(168, 85, 247, 0.28);
+  color: #f3e8ff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3d-chest-svg .chest-actor,
+  .m3d-chest-svg .chest-aura-pulse,
+  .m3d-chest-svg .chest-orbit-ring,
+  .m3d-chest-svg .chest-sparkles,
+  .m3d-chest-visual.is-shaking .m3d-chest-svg .chest-actor,
+  .m3d-chest-card.is-opened .m3d-chest-burst-ring,
+  .m3d-gift-chest-slot,
+  .m3d-gift-chest-slot.is-shaking .m3d-chest-svg .chest-actor,
+  .m3d-gift-chest-slot.is-opened .m3d-gift-chest-burst,
+  .m3d-gift-chest-sparkle {
+    animation: none !important;
+  }
+  .m3d-chest-gift-card,
+  .m3d-gift-chest-slot {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+}
+
+/* ============================================================
+   Gift Code 3 Legendary Chests Picker Overlay
+   ============================================================ */
+.m3d-gift-chest-card {
+  width: min(640px, 100%);
+  gap: 11px;
+}
+
+.m3d-gift-chest-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 6px 0 2px;
+}
+
+.m3d-gift-chest-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 14px 8px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  background:
+    radial-gradient(140px 96px at 50% 42%, rgba(251, 191, 36, 0.22), transparent 74%),
+    linear-gradient(180deg, rgba(28, 25, 48, 0.9) 0%, rgba(11, 15, 29, 0.94) 100%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(254, 240, 138, 0.16);
+  color: #f8fafc;
+  cursor: pointer;
+  overflow: visible;
+  opacity: 0;
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    opacity 320ms ease,
+    filter 320ms ease;
+  animation: m3dChestGiftPop 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation-delay: var(--slot-delay, 0ms);
+}
+
+.m3d-gift-chest-slot:not(:disabled):hover,
+.m3d-gift-chest-slot:not(:disabled):focus-visible {
+  transform: translateY(-6px) scale(1.03);
+  border-color: rgba(253, 224, 71, 0.85);
+  box-shadow:
+    0 0 28px rgba(245, 158, 11, 0.42),
+    0 16px 32px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(254, 249, 195, 0.35);
+  outline: none;
+}
+
+.m3d-gift-chest-slot:not(:disabled):active {
+  transform: translateY(-2px) scale(0.99);
+}
+
+.m3d-gift-chest-pedestal {
+  position: absolute;
+  bottom: 42px;
+  width: 82px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(251, 191, 36, 0.38) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.m3d-gift-chest-burst {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: 84px;
+  height: 84px;
+  margin-left: -42px;
+  margin-top: -42px;
+  border-radius: 50%;
+  border: 2.5px solid #fde047;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.m3d-gift-chest-visual {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 108px;
+}
+
+.m3d-gift-chest-slot-label {
+  position: relative;
+  z-index: 2;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #fef3c7;
+}
+
+.m3d-gift-chest-slot-cta {
+  position: relative;
+  z-index: 2;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.48);
+  color: #fde68a;
+}
+
+.m3d-gift-chest-slot.is-chosen {
+  animation: none;
+  opacity: 1;
+  cursor: default;
+  z-index: 3;
+  transform: scale(1.06);
+  border-color: rgba(253, 224, 71, 0.95);
+  box-shadow:
+    0 0 40px rgba(245, 158, 11, 0.55),
+    0 18px 36px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(254, 249, 195, 0.4);
+}
+
+.m3d-gift-chest-slot.is-shaking .m3d-chest-svg .chest-actor {
+  transform-origin: 60px 104px;
+  animation: m3dChestShake 135ms linear infinite;
+}
+
+.m3d-gift-chest-slot.is-opened .m3d-gift-chest-burst {
+  animation: m3dChestBurst 720ms ease-out forwards;
+}
+
+.m3d-gift-chest-slot.is-opened .m3d-gift-chest-slot-cta {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #a7f3d0;
+}
+
+.m3d-gift-chest-slot.is-unpicked {
+  animation: none;
+  cursor: default;
+  opacity: 0.36;
+  filter: grayscale(0.75) brightness(0.72);
+  transform: scale(0.92);
+  border-color: rgba(148, 163, 184, 0.2);
+  box-shadow: none;
+}
+
+.m3d-gift-chest-slot.is-unpicked .m3d-gift-chest-slot-cta {
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #cbd5e1;
+}
+
+.m3d-gift-chest-sparkle {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: var(--spark-size, 7px);
+  height: var(--spark-size, 7px);
+  border-radius: 50%;
+  background: var(--spark-color, #fde047);
+  box-shadow: 0 0 10px var(--spark-color, #fde047);
+  pointer-events: none;
+  z-index: 4;
+  animation: m3dGiftChestSpark 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes m3dGiftChestSpark {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--tx, 0px)), calc(-50% + var(--ty, -40px))) scale(0.15);
+  }
+}
+
+@media (max-width: 520px) {
+  .m3d-gift-chest-grid {
+    gap: 8px;
+  }
+  .m3d-gift-chest-slot {
+    padding: 10px 4px 10px;
+  }
+  .m3d-gift-chest-visual {
+    min-height: 82px;
+  }
+  .m3d-gift-chest-visual .m3d-chest-svg {
+    width: 82px !important;
+    height: 82px !important;
+  }
+  .m3d-gift-chest-slot-label {
+    font-size: 11px;
+  }
+  .m3d-gift-chest-slot-cta {
+    font-size: 9.5px;
+    padding: 2px 7px;
+  }
+}
+
+/* ============================================================
+   Flying Coin & Item Reward Animations + Chip/Tab Pulses
+   ============================================================ */
+.m3d-fly-token {
+  position: fixed;
+  z-index: 1200;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.m3d-fly-coin {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #fef9c3, #f59e0b 65%, #b45309);
+  border: 1.5px solid #fde047;
+  color: #451a03;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.85), 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.m3d-fly-item {
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1.5px solid var(--fly-color, #fde047);
+  box-shadow: 0 0 18px var(--fly-color, rgba(251, 191, 36, 0.65)), 0 6px 16px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  padding: 3px;
+}
+
+.m3d-fly-item > svg,
+.m3d-fly-item > .acc-color-swatch,
+.m3d-fly-item > .acc-color-swatch > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.m3d-stat-chip.is-coins.is-bumped {
+  animation: m3dCoinChipBump 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-color: #fde047;
+  background: rgba(251, 191, 36, 0.28);
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.5);
+}
+
+.m3d-stat-chip.is-coins.is-spent {
+  animation: m3dCoinChipSpent 340ms ease;
+}
+
+.m3d-streak-tab.is-tab-received {
+  animation: m3dTabReceivePop 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-color: rgba(253, 224, 71, 0.72) !important;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.42);
+}
+
+@keyframes m3dCoinChipBump {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+@keyframes m3dCoinChipSpent {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.92); border-color: rgba(248, 113, 113, 0.65); }
+  100% { transform: scale(1); }
+}
+
+@keyframes m3dTabReceivePop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.12); background: rgba(251, 191, 36, 0.24); color: #fef08a; }
+  100% { transform: scale(1); }
+}

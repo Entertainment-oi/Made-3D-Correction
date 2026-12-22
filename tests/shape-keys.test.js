@@ -16,6 +16,7 @@ import {
   setShapeKeyWeight,
   isModeAllowedDuringShapeEdit,
 } from '../editor/ui/inspector/shapeKeys.js';
+import { readCssWithImports, readModuleBundle } from './helpers/readSource.js';
 
 test('Shape Keys: crear, renombrar, editar, guardar delta, cancelar, duplicar, espejar X, resetear y eliminar', () => {
   const geo = new BoxGeometry(2, 2, 2);
@@ -129,7 +130,7 @@ test('studio.html incluye pestaña Formas, vista completa con flecha de retorno 
   assert.ok(subsurfCode.includes('isSubsurfTabActive'));
 
   // Barra desplazadora en la vista de edición de formas
-  const css = fs.readFileSync('styles/dock-and-popovers.css', 'utf8');
+  const css = readCssWithImports('styles/dock-and-popovers.css');
   assert.match(css, /\.shape-detail-body\s*\{[\s\S]*?overflow-y:\s*auto/);
   assert.match(css, /\.shape-detail-body::-webkit-scrollbar-thumb/);
 });

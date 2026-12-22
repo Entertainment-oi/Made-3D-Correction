@@ -24,6 +24,7 @@ import {
   getPetAnimationDef,
   getPetAnimationsByRarity,
 } from '../editor/streak/catalog.js';
+import { readCssWithImports, readModuleBundle } from './helpers/readSource.js';
 import {
   STREAK_STORAGE_KEY,
   MAX_INCUBATOR_SLOTS,
@@ -432,7 +433,7 @@ test('randomizeOwnedLook only uses owned accessories and shell transitions clean
   assert.ok(transitionJs.includes('__made3dFloatingPetInstance'));
   assert.ok(transitionJs.includes('.m3d-floating-pet'));
 
-  const modalJs = fs.readFileSync(path.resolve('editor/streak/streakModal.js'), 'utf8');
+  const modalJs = readModuleBundle('editor/streak/streakModal.js', 'editor/streak/modal');
   assert.ok(modalJs.includes('m3d-pet-prev-btn'));
   assert.ok(modalJs.includes('m3d-pet-next-btn'));
   assert.ok(modalJs.includes('m3d-open-my-pets-btn'));
@@ -582,7 +583,7 @@ test('secret streak chests grant 3/4/4 mixed rewards with correct odds and clean
   }
 
   // Modal wires chest opening overlay, animation equip action, and non-persisted shop try-on preview
-  const modalJs = fs.readFileSync(path.resolve('editor/streak/streakModal.js'), 'utf8');
+  const modalJs = readModuleBundle('editor/streak/streakModal.js', 'editor/streak/modal');
   assert.ok(modalJs.includes('showChestOpeningOverlay'));
   assert.ok(modalJs.includes('renderChestRewardCardsHtml'));
   assert.ok(modalJs.includes('onEquipAnimation'));
@@ -975,7 +976,7 @@ test('gift code COFRE3 unlocks a 3 legendary chests picker once and openBonusChe
   const settingsJs = fs.readFileSync(path.resolve('pages/settings.js'), 'utf8');
   assert.ok(settingsJs.includes('showGiftChestPickerOverlay'));
   assert.ok(settingsJs.includes('openBonusChest'));
-  const modalJs = fs.readFileSync(path.resolve('editor/streak/streakModal.js'), 'utf8');
+  const modalJs = readModuleBundle('editor/streak/streakModal.js', 'editor/streak/modal');
   assert.ok(modalJs.includes('export function showGiftChestPickerOverlay'));
   assert.ok(modalJs.includes('m3d-gift-chest-grid'));
 });
@@ -1159,7 +1160,7 @@ test('milestone cinematics trigger at Day 5, Day 10 (hearts reveal), and every 5
   assert.ok(cinJs.includes('phase-notice'));
 
   // Refill celebration bounces inner SVG/slot so outer horizontal separation never collapses
-  const streakCss = fs.readFileSync(path.resolve('styles/streak-pets.css'), 'utf8');
+  const streakCss = readCssWithImports('styles/streak-pets.css');
   assert.ok(streakCss.includes('.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-made-actor .m3d-made-cin-svg'));
   assert.ok(streakCss.includes('.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-pet-actor .m3d-cin-pet-slot'));
   assert.ok(streakCss.includes('.m3d-cin-border-ring'));
@@ -1180,7 +1181,7 @@ test('milestone cinematics trigger at Day 5, Day 10 (hearts reveal), and every 5
   // Service worker & modal wiring check
   const swJs = fs.readFileSync(path.resolve('sw.js'), 'utf8');
   assert.ok(swJs.includes('./editor/streak/streakCinematics.js'));
-  const modalJs = fs.readFileSync(path.resolve('editor/streak/streakModal.js'), 'utf8');
+  const modalJs = readModuleBundle('editor/streak/streakModal.js', 'editor/streak/modal');
   assert.ok(modalJs.includes('state.heartsRevealed'));
   assert.ok(modalJs.includes('m3d-streak-footnote'));
   assert.ok(modalJs.includes('maybeShowPendingMilestone'));

@@ -7,6 +7,7 @@ import {
   DEFAULT_STUDIO_PREFERENCES,
   normalizeStudioPreferences,
 } from '../editor/ui/studioPreferences.js';
+import { readCssWithImports, readModuleBundle } from './helpers/readSource.js';
 import {
   MADE3D_WATERMARK_TEXT,
   getWatermarkLayout,
@@ -162,7 +163,7 @@ test('studio.html places Marca de agua toggle active by default directly below r
 });
 
 test('Renderer, VideoRecorder, cameraFilters, dofBlur, and cameraView wire watermark into image and video export', () => {
-  const renderer = fs.readFileSync(path.join(ROOT_DIR, 'src/render/Renderer.js'), 'utf8');
+  const renderer = readModuleBundle(path.join(ROOT_DIR, 'src/render/Renderer.js')) + '\n' + readModuleBundle(path.join(ROOT_DIR, 'src/render/rendererCapture.js'));
   const recorder = fs.readFileSync(path.join(ROOT_DIR, 'src/render/VideoRecorder.js'), 'utf8');
   const cameraFilters = fs.readFileSync(path.join(ROOT_DIR, 'editor/media/cameraFilters.js'), 'utf8');
   const dofBlur = fs.readFileSync(path.join(ROOT_DIR, 'src/render/dofBlur.js'), 'utf8');

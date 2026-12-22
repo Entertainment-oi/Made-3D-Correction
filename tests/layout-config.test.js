@@ -55,6 +55,7 @@ import {
   countModeCustomizations,
   isBarCollapsible,
 } from '../editor/ui/layoutConfig.js';
+import { readCssWithImports, readModuleBundle } from './helpers/readSource.js';
 import {
   readEditorLayoutMode,
   writeEditorLayoutMode,
@@ -431,7 +432,7 @@ test('applyLayoutConfigToDom handles horizontal mode when all gizmo buttons are 
 });
 
 test('CSS defines global inline .bottom-dock .undo-redo-bar layout and preserves standalone mobile-landscape-90 placement', () => {
-  const dockCss = fs.readFileSync(path.join(ROOT_DIR, 'styles/dock-and-popovers.css'), 'utf8');
+  const dockCss = readCssWithImports(path.join(ROOT_DIR, 'styles/dock-and-popovers.css'));
   assert.match(dockCss, /\.bottom-dock\s+\.undo-redo-bar[\s\S]*position:\s*static/);
 
   const mobileCss = fs.readFileSync(path.join(ROOT_DIR, 'styles/mobile-landscape.css'), 'utf8');
@@ -1010,7 +1011,7 @@ test('applyLayoutConfigToDom injects collapse toggle button, honors initial coll
 });
 
 test('layout editor removes floating quick-nav banner and disables topbar mode dropdown trigger', () => {
-  const editorSrc = fs.readFileSync(path.join(ROOT_DIR, 'editor/ui/layoutEditor.js'), 'utf8');
+  const editorSrc = readModuleBundle(path.join(ROOT_DIR, 'editor/ui/layoutEditor.js'), path.join(ROOT_DIR, 'editor/ui/layoutEditor'));
   assert.doesNotMatch(editorSrc, /le-mode-banner/);
   const sandboxBlock = editorSrc.match(/const ALLOWED_IN_SANDBOX_CLICK = \[([\s\S]*?)\]\.join/);
   assert.ok(sandboxBlock, 'ALLOWED_IN_SANDBOX_CLICK must exist');

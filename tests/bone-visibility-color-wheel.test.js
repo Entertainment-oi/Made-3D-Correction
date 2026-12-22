@@ -8,6 +8,7 @@ import {
   StandardMaterial,
   PerspectiveCamera,
 } from '../made3d.module.js';
+import { readCssWithImports, readModuleBundle } from './helpers/readSource.js';
 import { Bone, Skeleton, SkeletonHelper, collectRigFromTarget } from '../src/modules/rigging.js';
 import { getScreenEndpoints, pickBoneSegment2D } from '../src/objects/rigging/rigOverlay.js';
 import { dom } from '../editor/dom.js';
@@ -237,7 +238,7 @@ test('computeColorPanelLayout y computePaintColorFlyoutLayout se adaptan a verti
 
 test('CSS de círculos cromáticos evita overflow-y permanente y soporta modo horizontal/vertical', () => {
   const webCss = readFileSync(new URL('../styles/web-controls.css', import.meta.url), 'utf8');
-  const toolsCss = readFileSync(new URL('../styles/tools-bars.css', import.meta.url), 'utf8');
+  const toolsCss = readCssWithImports(new URL('../styles/tools-bars.css', import.meta.url).pathname);
 
   assert.match(webCss, /\.m3d-color-panel\.is-horizontal/);
   assert.match(webCss, /--m3d-wheel-size/);

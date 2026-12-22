@@ -5,6 +5,7 @@ import {
   computeScrollOffsetFromPointer,
   computePanScrollOffset,
 } from '../editor/ui/scrollbars.js';
+import { readCssWithImports, readModuleBundle } from './helpers/readSource.js';
 
 test('computeScrollbarMetrics hides rail when content does not overflow', () => {
   const res = computeScrollbarMetrics({
@@ -297,7 +298,7 @@ test('bindScrollbar supports independent x and y axes on the same container and 
 
   const settingsJs = fs.readFileSync('pages/settings.js', 'utf8');
   assert.match(settingsJs, /bindScrollbars\(\['\.settings-sidebar'\],\s*\{\s*axis:\s*'x'/);
-  const settingsCss = fs.readFileSync('pages/settings.css', 'utf8');
+  const settingsCss = readCssWithImports('pages/settings.css');
   assert.match(settingsCss, /settings-sidebar\.m3d-has-scrollbar\s*\{\s*touch-action:\s*pan-x;/);
   assert.match(settingsCss, /settings-nav\s*\{[\s\S]*?width:\s*max-content;/);
 });

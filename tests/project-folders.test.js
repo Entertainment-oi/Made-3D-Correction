@@ -27,6 +27,7 @@ import {
   applyCustomItemOrder,
   reorderKeys,
 } from '../editor/hub/folders.js';
+import { readCssWithImports, readModuleBundle } from './helpers/readSource.js';
 import {
   buildProjectStorageFilename,
   ensureProjectSubfolder,
@@ -324,7 +325,7 @@ test('index.html and pages/projects.css expose all required Gestor de Proyectos 
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
 
-  const css = fs.readFileSync(path.resolve('pages/projects.css'), 'utf8');
+  const css = readCssWithImports('pages/projects.css');
   for (const selector of [
     '.hub-add-tile',
     '.hub-add-submenu',
@@ -476,7 +477,7 @@ test('computeFolderStats sums project count, sizeBytes, objectCount, and clipCou
 });
 
 test('folder breadcrumb scrolls horizontally with clickable ancestor navigation', () => {
-  const css = fs.readFileSync(path.resolve('pages/projects.css'), 'utf8');
+  const css = readCssWithImports('pages/projects.css');
   const crumbBlockMatch = css.match(/\.hub-folder-breadcrumb\s*\{[^}]*\}/);
   assert.ok(crumbBlockMatch, 'Missing .hub-folder-breadcrumb rule');
   assert.ok(crumbBlockMatch[0].includes('flex-wrap: nowrap'));
