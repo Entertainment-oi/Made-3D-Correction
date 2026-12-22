@@ -3532,6 +3532,265 @@ export function solveCranks(root, options = {}) {
   return moved;
 }
 
+const _scLastPistonPosMap = new WeakMap();
+const _scSpinSignMap = new WeakMap();
+const _scLastPinDirMap = new WeakMap();
+
+function _findCrankAncestor(anchor, scene) {
+  let cur = anchor?.parent || null;
+  while (cur && cur !== scene && !cur.isFolder) {
+    const hinge = findActiveHingeOnNode(cur);
+    if (hinge) return { node: cur, hinge };
+    cur = cur.parent;
+  }
+  return null;
+}
+
+/**
+ * Resuelve de forma puramente geométrica mecanismos reales biela-manivela creados con hidráulicos:
+ * - Biela: restricción hidráulica `piston` rígida (`minDist ≈ maxDist`) con anclaje A montado en un eje con R
+ *   y anclaje B en un pistón deslizable.
+ * - Guía lineal: restricción `limitDist` o `piston` sin R/R2 entre la base fija y el pistón.
+ * Funciona bidireccionalmente: girar el cigüeñal mueve pistones y bielas; arrastrar un pistón gira el cigüeñal y todo el conjunto.
+ */
+function solveHydraulicSliderCranks(entries, scene, options = {}) {
+  if (!Array.isArray(entries) || !entries.length) return false;
+  // 1) Indexar guías lineales (Nada + Nada) por su nodo móvil (pistón)
+  const slidersByNode = new Map();
+  for (let i = 0; i < entries.length; i++) {
+    const { node, list } = entries[i];
+    for (let j = 0; j < list.length; j++) {
+      const c = list[j];
+      if (!c || c.enabled === false) continue;
+      if (c.type !== 'limitDist' && !(c.type === 'piston' && c.enforceStroke)) continue;
+      const base = c.target;
+      const mover = c.type === 'piston' ? c.anchorB : node;
+      if (!base || !mover || base === mover || !isNodeAliveInScene(base, scene) || !isNodeAliveInScene(mover, scene)) continue;
+      if (findActiveHingeOnNode(base) || findActiveBallOnNode(base)) continue;
+      if (findActiveHingeOnNode(mover) || findActiveBallOnNode(mover)) continue;
+      const minD = c.useMinDist ? Number(c.minDist) : 0;
+      const maxD = c.useMaxDist ? Number(c.maxDist) : 9999;
+      if (maxD - minD <= 0.06) continue; // Es una biela rígida, no una guía deslizante
+      ensureRestSlideDirs(c, base, mover);
+      slidersByNode.set(mover, { c, base, mover });
+    }
+  }
+  if (slidersByNode.size === 0) return false;
+
+  // 2) Detectar bielas rígidas hidráulicas conectadas a un eje R y a una guía lineal
+  const links = [];
+  const seenPairs = new Set();
+  for (let i = 0; i < entries.length; i++) {
+    const { list } = entries[i];
+    for (let j = 0; j < list.length; j++) {
+      const c = list[j];
+      if (!c || c.enabled === false || c.type !== 'piston' || !c.enforceStroke) continue;
+      if (c.rigRole === 'segment_intermediate') continue;
+      if (!c.useMinDist || !c.useMaxDist) continue;
+      const minD = Number(c.minDist);
+      const maxD = Number(c.maxDist);
+      if (!(minD > 0.05) || !(maxD >= minD) || (maxD - minD) > 0.06) continue;
+      const A = c.target;
+      const B = c.anchorB;
+      if (!A || !B || A === B || !isNodeAliveInScene(A, scene) || !isNodeAliveInScene(B, scene)) continue;
+      const key = `${c.rigId || ''}`;
+      if (key && seenPairs.has(key)) continue;
+      const crankInfo = _findCrankAncestor(A, scene);
+      if (!crankInfo) continue;
+      const slider = slidersByNode.get(B) || (B.parent ? slidersByNode.get(B.parent) : null);
+      if (!slider || isSameOrDescendant(slider.base, crankInfo.node)) continue;
+      if (key) seenPairs.add(key);
+
+      const dirLocal = slider.c._restDirLocalOnA || axisToArr(slider.c.axis || '+y');
+      const sliderDirW = transformWorldDir(slider.base, new Vec3(...dirLocal), new Vec3());
+      if (sliderDirW.lengthSq() < 1e-8) sliderDirW.set(0, 1, 0);
+      sliderDirW.normalize();
+
+      links.push({
+        rodC: c,
+        A,
+        B,
+        rodLen: (minD + maxD) * 0.5,
+        crank: crankInfo.node,
+        hinge: crankInfo.hinge,
+        slider,
+        sliderDirW,
+      });
+    }
+  }
+  if (!links.length) return false;
+
+  let changed = false;
+  const selRaw = Array.isArray(options?.selectedList) && options.selectedList.length
+    ? options.selectedList
+    : (options?.selected ? [options.selected] : []);
+  const selSet = new Set(selRaw.filter(Boolean));
+
+  // Rastrear sentido de giro de cada cigüeñal para pasar suavemente por PMS/PMI
+  const cranksSet = new Set(links.map((lk) => lk.crank));
+  for (const lk of links) {
+    const cPos = getWorldPos(lk.crank, new Vec3());
+    const aPos = getWorldPos(lk.A, new Vec3());
+    const axisW = transformWorldDir(lk.crank, new Vec3(...normalizeArr3(lk.hinge.axisDir, [1, 0, 0])), new Vec3()).normalize();
+    const curDir = aPos.sub(cPos).addScaledVector(axisW, -aPos.dot(axisW));
+    if (curDir.lengthSq() > 1e-8) {
+      curDir.normalize();
+      const prevDir = _scLastPinDirMap.get(lk.A);
+      if (prevDir) {
+        const sinD = new Vec3().crossVectors(prevDir, curDir).dot(axisW);
+        if (Math.abs(sinD) > 1e-4) _scSpinSignMap.set(lk.crank, sinD >= 0 ? 1 : -1);
+      }
+      _scLastPinDirMap.set(lk.A, curDir);
+    }
+  }
+
+  // 3) Paso inverso: si el usuario movió un pistón (y NO el cigüeñal), girar el cigüeñal con intersección círculo-esfera
+  const reversedCranks = new Set();
+  if (selSet.size > 0) {
+    for (const lk of links) {
+      if (reversedCranks.has(lk.crank) || selSet.has(lk.crank)) continue;
+      const isPistonSel = selSet.has(lk.slider.mover) || selSet.has(lk.B);
+      if (!isPistonSel) continue;
+      const curMoverPos = getWorldPos(lk.slider.mover, new Vec3());
+      const lastMoverPos = _scLastPistonPosMap.get(lk.slider.mover);
+      if (!lastMoverPos || curMoverPos.distanceToSquared(lastMoverPos) < 1e-8) continue;
+
+      const crankPosW = getWorldPos(lk.crank, new Vec3());
+      const aPosW = getWorldPos(lk.A, new Vec3());
+      const bPosW = getWorldPos(lk.B, new Vec3());
+      const pinOffW = bPosW.clone().sub(curMoverPos);
+      const basePosW = getWorldPos(lk.slider.base, new Vec3());
+      const axisW = transformWorldDir(lk.crank, new Vec3(...normalizeArr3(lk.hinge.axisDir, [1, 0, 0])), new Vec3()).normalize();
+
+      const aVec = aPosW.clone().sub(crankPosW);
+      const aProj = aVec.clone().addScaledVector(axisW, -aVec.dot(axisW));
+      const r = aProj.length();
+      if (r < 1e-4) continue;
+      const aUnit = aProj.clone().multiplyScalar(1 / r);
+
+      // Proyectar el movimiento pedido del pistón a lo largo de su guía lineal
+      const rawT = curMoverPos.clone().sub(basePosW).dot(lk.sliderDirW);
+      const L = lk.rodLen;
+      // Rango alcanzable aproximado sobre la línea de guía para el brazo r y biela L
+      const lineStartW = basePosW.clone().add(pinOffW);
+      const oc = lineStartW.clone().sub(crankPosW);
+      const ocPerp = oc.clone().addScaledVector(axisW, -oc.dot(axisW));
+      const dirPerp = lk.sliderDirW.clone().addScaledVector(axisW, -lk.sliderDirW.dot(axisW));
+      const dpLen = dirPerp.length();
+      if (dpLen < 1e-4) continue;
+      const uLine = dirPerp.clone().multiplyScalar(1 / dpLen);
+      const axialOff = lineStartW.clone().sub(aPosW).dot(axisW);
+      const effLenSq = L * L - axialOff * axialOff;
+      if (effLenSq <= 1e-6) continue;
+      const effLen = Math.sqrt(effLenSq);
+
+      // Encontrar rango válido de t donde |ocPerp + t * dirPerp| esté en [|effLen - r|, effLen + r]
+      const closestS = -ocPerp.dot(uLine);
+      const closestVec = ocPerp.clone().addScaledVector(uLine, closestS);
+      const lateralSq = closestVec.lengthSq();
+      const maxD = effLen + r;
+      const maxT = maxD * maxD > lateralSq ? (closestS + Math.sqrt(maxD * maxD - lateralSq)) / dpLen : closestS / dpLen;
+      const minD = Math.abs(effLen - r);
+      const minT = minD * minD > lateralSq ? (closestS + Math.sqrt(minD * minD - lateralSq)) / dpLen : closestS / dpLen;
+      const clampedT = clamp(rawT, Math.min(minT, maxT), Math.max(minT, maxT));
+      const clampedPinW = lineStartW.clone().addScaledVector(lk.sliderDirW, clampedT);
+      const bVec = clampedPinW.sub(crankPosW);
+      const bProj = bVec.addScaledVector(axisW, -bVec.dot(axisW));
+      const d = bProj.length();
+      if (d < 1e-4) continue;
+      const bUnit = bProj.multiplyScalar(1 / d);
+
+      // Ley de cosenos: ángulo entre brazo r y vector hacia el bulón
+      const cosPhi = clamp((d * d + r * r - effLenSq) / (2 * r * d), -1, 1);
+      const phi = Math.acos(cosPhi);
+      const curSin = new Vec3().crossVectors(bUnit, aUnit).dot(axisW);
+      const curCos = clamp(bUnit.dot(aUnit), -1, 1);
+      const curAngFromB = Math.atan2(curSin, curCos);
+      const spinSign = _scSpinSignMap.get(lk.crank) || 1;
+      const dPos = Math.abs(_unwrapAngleDelta(curAngFromB, phi));
+      const dNeg = Math.abs(_unwrapAngleDelta(curAngFromB, -phi));
+      const targetAngFromB = Math.abs(dPos - dNeg) < 0.04 ? (spinSign >= 0 ? phi : -phi) : (dPos < dNeg ? phi : -phi);
+      const deltaAng = _unwrapAngleDelta(curAngFromB, targetAngFromB);
+
+      if (Math.abs(deltaAng) > 1e-5) {
+        const qStep = new Quat().setFromAxisAngle(axisW, deltaAng);
+        const qCur = getNodeWorldQuat(lk.crank, new Quat());
+        setNodeWorldQuat(lk.crank, qStep.multiply(qCur).normalize(), 1);
+        scene.updateMatrixWorld(true, true);
+        _scSpinSignMap.set(lk.crank, deltaAng >= 0 ? 1 : -1);
+        reversedCranks.add(lk.crank);
+        changed = true;
+      }
+    }
+  }
+
+  // 4) Paso directo: resolver cada pistón exactamente sobre su guía lineal (intersección recta-esfera)
+  for (const lk of links) {
+    const aPosW = getWorldPos(lk.A, new Vec3());
+    const curMoverPos = getWorldPos(lk.slider.mover, new Vec3());
+    const bPosW = getWorldPos(lk.B, new Vec3());
+    const pinOffW = bPosW.clone().sub(curMoverPos);
+    const basePosW = getWorldPos(lk.slider.base, new Vec3());
+    const lineStartW = basePosW.clone().add(pinOffW);
+    const oc = lineStartW.clone().sub(aPosW);
+    const b = oc.dot(lk.sliderDirW);
+    const cTerm = oc.lengthSq() - lk.rodLen * lk.rodLen;
+    const disc = b * b - cTerm;
+    const sqrtD = disc > 0 ? Math.sqrt(disc) : 0;
+    const curT = curMoverPos.clone().sub(basePosW).dot(lk.sliderDirW);
+    const t1 = -b + sqrtD;
+    const t2 = -b - sqrtD;
+    const t = curT >= 0 ? Math.max(t1, t2) : (Math.abs(t1 - curT) <= Math.abs(t2 - curT) ? t1 : t2);
+    const targetMoverPos = basePosW.clone().addScaledVector(lk.sliderDirW, t);
+    if (targetMoverPos.distanceToSquared(curMoverPos) > 1e-8) {
+      setNodeWorldPos(lk.slider.mover, targetMoverPos);
+      changed = true;
+    }
+    _scLastPistonPosMap.set(lk.slider.mover, targetMoverPos);
+    // Sincronizar la dirección de referencia de la biela rígida tras el giro del cigüeñal
+    // para que enforceStrokeLimit / enforceSharedStops no confundan un giro grande (>90°) con un volteo.
+    scene.updateMatrixWorld(true, true);
+    const curA = getWorldPos(lk.A, new Vec3());
+    const curB = getWorldPos(lk.B, new Vec3());
+    const ab = curB.sub(curA);
+    if (ab.lengthSq() > 1e-8) {
+      const qaInv = getNodeWorldQuat(lk.A, new Quat()).invert();
+      const qbInv = getNodeWorldQuat(lk.B, new Quat()).invert();
+      const relA = ab.clone().applyQuaternion(qaInv);
+      const relB = ab.multiplyScalar(-1).applyQuaternion(qbInv);
+      lk.rodC._lastRelA = [relA.x, relA.y, relA.z];
+      lk.rodC._lastRelB = [relB.x, relB.y, relB.z];
+    }
+  }
+
+  // Sincronizar _scLastPinDirMap con la orientación final de cada cigüeñal
+  for (const crank of cranksSet) {
+    if (!reversedCranks.has(crank)) continue;
+    for (const lk of links) {
+      if (lk.crank !== crank) continue;
+      const cPos = getWorldPos(crank, new Vec3());
+      const aPos = getWorldPos(lk.A, new Vec3());
+      const axisW = transformWorldDir(crank, new Vec3(...normalizeArr3(lk.hinge.axisDir, [1, 0, 0])), new Vec3()).normalize();
+      const d = aPos.sub(cPos).addScaledVector(axisW, -aPos.dot(axisW));
+      if (d.lengthSq() > 1e-8) _scLastPinDirMap.set(lk.A, d.normalize());
+    }
+  }
+
+  return changed;
+}
+
+function axisToArr(axisId = '+y') {
+  switch (axisId) {
+    case '-y': return [0, -1, 0];
+    case '+x': return [1, 0, 0];
+    case '-x': return [-1, 0, 0];
+    case '+z': return [0, 0, 1];
+    case '-z': return [0, 0, -1];
+    case '+y':
+    default: return [0, 1, 0];
+  }
+}
+
 /**
  * Evalúa todas las restricciones mecánicas activas en la escena.
  * Orden estricto para estabilidad:
@@ -3543,7 +3802,12 @@ export function solveCranks(root, options = {}) {
  */
 export function evaluateSceneConstraints(scene, options = {}) {
   if (!scene || typeof scene.traverse !== 'function') return 0;
-  let updated = solveSceneConstraints(scene, options) + solveCranks(scene, options);
+  let updated = solveSceneConstraints(scene, options);
+  const cranksMoved = solveCranks(scene, options);
+  updated += cranksMoved;
+  if (cranksMoved > 0 && options?.selected && !options.selected.userData?.constraints?.some((c) => c?.type === 'piston' || c?.type === 'limitDist')) {
+    updated += solveSceneConstraints(scene, options);
+  }
   if (enforceSharedStops(scene, options)) updated += 1 + solveSceneConstraints(scene, options);
   commitStrokeState(scene);
   return updated;
@@ -3789,6 +4053,10 @@ function solveSceneConstraints(scene, options = {}) {
       }
     }
   }
+
+  // Paso 1.75: resolver mecanismos biela-manivela armados con hidráulicos reales
+  // (biela de largo fijo R+R acoplada a un eje con R y a un pistón con guía lineal Nada+Nada)
+  if (solveHydraulicSliderCranks(entries, scene, options)) updated++;
 
   // Paso 2: topes reales de carrera (limitDist y pistones con enforceStroke)
   for (let i = 0; i < entries.length; i++) {

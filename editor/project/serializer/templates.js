@@ -33,7 +33,7 @@ import { MatcapMaterial, HologramMaterial, ToonMaterial } from '../../../src/mod
 import { NodeShaderMaterial } from '../../../src/materials/NodeShaderMaterial.js';
 import { createDefaultShaderGraph } from '../../../src/shaders/ShaderNodeRegistry.js';
 import { AnimationClip, NumberKeyframeTrack } from '../../../src/modules/animation.js';
-import { addNodeConstraint, solveCranks, Rigger, applyHydraulicAssembly } from '../../../src/modules/rigging.js';
+import { addNodeConstraint, solveCranks, evaluateSceneConstraints, Rigger, applyHydraulicAssembly } from '../../../src/modules/rigging.js';
 import { createProceduralEnvironment } from '../../../src/modules/environment.js';
 import { PROJECT_FORMAT_VERSION } from './buffers.js';
 import { canvasToDataUrlAsync, prewarmSceneTextureCache } from './textures.js';
@@ -749,12 +749,16 @@ export function createBlankProjectSceneData(template = 'empty') {
     const crankPulley = makeTube('Polea Cigüeñal', 0.16, 0.075, 0x1e293b, true, 0.6, 0.38);
     alongX(crankPulley, -1.52);
 
-    // Bielas (con cabeza y pie de biela) y pistones (con anillos y bulón)
+    // Bielas (hidráulicos R+R de largo fijo) y pistones (guías hidráulicas Nada+Nada)
     const rods = [];
     const pistons = [];
+    const cylBaseY = CRANK_Y + ROD - RADIUS - 0.16; // 0.84 (bajo el PMI 1.00)
     PHASES.forEach((phase, i) => {
       const py = RADIUS * Math.cos(phase);
       const pz = RADIUS * Math.sin(phase);
+      const pinRise = Math.sqrt(ROD * ROD - pz * pz);
+      const pistonY0 = CRANK_Y + py + pinRise;
+
       alongX(makeTube(`Muñequilla ${i + 1}`, 0.046, 0.22, 0xe2e8f0, true, 0.9, 0.18), cylX(i), py, pz);
       for (const side of [-0.13, 0.13]) {
         const web = new Mesh(new BoxGeometry(0.052, RADIUS + 0.16, 0.14), makeMat(0x64748b, 0.72, 0.34));
@@ -765,7 +769,40 @@ export function createBlankProjectSceneData(template = 'empty') {
         crank.add(web);
       }
 
-      // Biela detallada (cuerpo + cabeza inferior + pie superior)
+      // Anclaje A real (Muñequilla en el cigüeñal, con articulación R)
+      const crankPin = makeAnchor(`Anclaje A Cil ${i + 1} (R)`, 0xf97316, 0.052);
+      crankPin.position.set(cylX(i), py, pz);
+      crankPin.pickTarget = crank;
+      crank.add(crankPin);
+
+      // Base fija de la guía hidráulica del cilindro
+      const cylBase = makeAnchor(`Base Guía Cil ${i + 1}`, 0x64748b, 0.048);
+      cylBase.position.set(cylX(i), cylBaseY, 0);
+      motorGroup.add(cylBase);
+
+      // Pistón detallado (cabeza + 3 anillos + bulón + Anclaje B real con R)
+      const piston = new Object3D();
+      piston.name = `Pistón ${i + 1}`;
+      piston.position.set(cylX(i), pistonY0, 0);
+      const pBody = makeTube(`Cuerpo Pistón ${i + 1}`, 0.19, PISTON_H, 0x38bdf8, true, 0.78, 0.25);
+      pBody.pickTarget = piston;
+      piston.add(pBody);
+      for (const [ri, ry] of [[1, 0.085], [2, 0.05], [3, 0.015]]) {
+        const ring = makeTube(`Anillo ${ri} P${i + 1}`, 0.198, 0.014, 0x1e293b, true, 0.85, 0.25);
+        ring.position.set(0, ry, 0);
+        ring.pickTarget = piston;
+        piston.add(ring);
+      }
+      const pin = makeTube(`Bulón ${i + 1}`, 0.036, 0.36, 0xe2e8f0, true, 0.92, 0.16);
+      pin.rotation.z = Math.PI / 2;
+      pin.pickTarget = piston;
+      piston.add(pin);
+      const pistonPin = makeAnchor(`Anclaje B Cil ${i + 1} (R)`, 0x38bdf8, 0.052);
+      pistonPin.position.set(0, 0, 0);
+      pistonPin.pickTarget = piston;
+      piston.add(pistonPin);
+
+      // Biela detallada (cuerpo + cabeza inferior + pie superior) — movida por hidráulico R+R real
       const rod = new Object3D();
       rod.name = `Biela ${i + 1}`;
       const rodShaft = new Mesh(new BoxGeometry(0.068, ROD * 0.92, 0.052), makeMat(0xf59e0b, 0.62, 0.32));
@@ -781,24 +818,6 @@ export function createBlankProjectSceneData(template = 'empty') {
       smallEnd.pickTarget = rod;
       rod.add(rodShaft, bigEnd, smallEnd);
 
-      // Pistón detallado (cabeza + 3 anillos + bulón)
-      const piston = new Object3D();
-      piston.name = `Pistón ${i + 1}`;
-      const pBody = makeTube(`Cuerpo Pistón ${i + 1}`, 0.19, PISTON_H, 0x38bdf8, true, 0.78, 0.25);
-      pBody.pickTarget = piston;
-      piston.add(pBody);
-      for (const [ri, ry] of [[1, 0.085], [2, 0.05], [3, 0.015]]) {
-        const ring = makeTube(`Anillo ${ri} P${i + 1}`, 0.198, 0.014, 0x1e293b, true, 0.85, 0.25);
-        ring.position.set(0, ry, 0);
-        ring.pickTarget = piston;
-        piston.add(ring);
-      }
-      const pin = makeTube(`Bulón ${i + 1}`, 0.036, 0.36, 0xe2e8f0, true, 0.92, 0.16);
-      pin.rotation.z = Math.PI / 2;
-      pin.position.set(0, -0.02, 0);
-      pin.pickTarget = piston;
-      piston.add(pin);
-
       const liner = new Mesh(
         new CylinderGeometry(0.216, 0.216, 0.78, 22, 1, true),
         new StandardMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.18, metalness: 0.45, roughness: 0.26 })
@@ -806,7 +825,7 @@ export function createBlankProjectSceneData(template = 'empty') {
       liner.name = `Camisa ${i + 1}`;
       liner.position.set(cylX(i), CRANK_Y + ROD, 0);
       motorGroup.add(rod, piston, liner);
-      rods.push(rod);
+      rods.push({ rod, crankPin, pistonPin, cylBase, piston });
       pistons.push(piston);
     });
     motorGroup.add(crank);
@@ -910,12 +929,63 @@ export function createBlankProjectSceneData(template = 'empty') {
     altPulley.children.forEach((ch) => { ch.pickTarget = altPulley; });
     motorGroup.add(altPulley);
 
-    // Restricciones mecánicas bidireccionales acopladas al cigüeñal
-    PHASES.forEach((phase, i) => {
-      const link = { target: crank, crankRadius: RADIUS, rodLength: ROD, phase, localOffset: [cylX(i), 0, 0] };
-      addNodeConstraint(rods[i], 'crank', { ...link, rigRole: 'rod' });
-      addNodeConstraint(pistons[i], 'crank', { ...link, rigRole: 'piston' });
+    // Conectar los 4 cilindros y las 4 bielas usando EL SISTEMA HIDRÁULICO REAL (A, B, R, Nada+Nada)
+    motorGroup.updateMatrixWorld(true, true);
+    rods.forEach(({ rod, crankPin, pistonPin, cylBase, piston }, i) => {
+      // Guía hidráulica lineal del cilindro (Nada + Nada): mantiene el pistón recto en su camisa
+      applyHydraulicAssembly(
+        {
+          rigId: `tpl_hyd_motor_cyl_${i + 1}`,
+          name: `Motor · Cilindro ${i + 1} (Guía)`,
+          anchorA: cylBase,
+          intermediates: [],
+          anchorB: piston,
+          joints: [],
+          useMinDist: true,
+          minDist: +(CRANK_Y + ROD - RADIUS - cylBaseY).toFixed(3),
+          useMaxDist: true,
+          maxDist: +(CRANK_Y + ROD + RADIUS - cylBaseY).toFixed(3),
+          enforceStroke: true,
+          axis: '+y',
+        },
+        scene,
+        { isPreview: false, preservePositions: true }
+      );
+      // Biela hidráulica rígida (R + R): une la muñequilla A del cigüeñal con el bulón B del pistón
+      applyHydraulicAssembly(
+        {
+          rigId: `tpl_hyd_motor_rod_${i + 1}`,
+          name: `Motor · Biela ${i + 1} (R+R)`,
+          anchorA: crankPin,
+          intermediates: [rod],
+          anchorB: pistonPin,
+          joints: [
+            { id: `tpl_j_mot_ra_${i + 1}`, type: 'R', node: crankPin, localOffset: [0, 0, 0], axisDir: [1, 0, 0], snapMode: 'center', markerRadius: 0.12, lockAxes: true },
+            { id: `tpl_j_mot_rb_${i + 1}`, type: 'R', node: pistonPin, localOffset: [0, 0, 0], axisDir: [1, 0, 0], snapMode: 'center', markerRadius: 0.12, lockAxes: true },
+          ],
+          useMinDist: true,
+          minDist: ROD,
+          useMaxDist: true,
+          maxDist: ROD,
+          enforceStroke: true,
+          axis: '+y',
+        },
+        scene,
+        { isPreview: false, preservePositions: true }
+      );
+      // Asegurar largo fijo exacto de biela (minDist === maxDist === ROD)
+      for (const c of rod.userData?.constraints || []) {
+        if (c && c.type === 'piston') {
+          c.minDist = ROD;
+          c.maxDist = ROD;
+          c.useMinDist = true;
+          c.useMaxDist = true;
+          c.slide = 0.5;
+        }
+      }
     });
+
+    // Engranajes de distribución, árbol de levas, válvulas, resortes, ventilador y alternador
     addNodeConstraint(idlerGear, 'crank', { target: crank, rigRole: 'gear', gearRatio: -CRANK_TEETH / IDLER_TEETH, phase: Math.PI / IDLER_TEETH, axisDir: [1, 0, 0] });
     addNodeConstraint(camshaft, 'crank', { target: crank, rigRole: 'gear', gearRatio: CRANK_TEETH / CAM_TEETH, phase: 0, axisDir: [1, 0, 0] });
     addNodeConstraint(fanGroup, 'crank', { target: crank, rigRole: 'gear', gearRatio: 2.0, phase: 0, axisDir: [1, 0, 0] });
@@ -945,6 +1015,7 @@ export function createBlankProjectSceneData(template = 'empty') {
     }
     for (const track of motorClip.tracks) track.interpolation = 'linear';
     crank.rotation.set(0, 0, 0);
+    evaluateSceneConstraints(motorGroup);
     solveCranks(motorGroup);
 
     // =========================================================================

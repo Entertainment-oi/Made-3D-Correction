@@ -446,6 +446,9 @@ function _collectVisibleRigIds(scene, selected, selectedSet, draft) {
       if (c.rigId && (selectedSet.has(c.target) || selectedSet.has(c.anchorB))) {
         visibleRigIds.add(c.rigId);
       }
+      if (c.rigId && ((c.target?.parent && !c.target.parent.isFolder && selectedSet.has(c.target.parent)) || (c.anchorB?.parent && !c.anchorB.parent.isFolder && selectedSet.has(c.anchorB.parent)))) {
+        visibleRigIds.add(c.rigId);
+      }
       if (c.rigId && Array.isArray(c.linkedTargets) && c.linkedTargets.some((t) => selectedSet.has(t))) {
         visibleRigIds.add(c.rigId);
       }

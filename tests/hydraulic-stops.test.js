@@ -20,6 +20,7 @@ import {
 } from '../src/modules/rigging.js';
 import { PerspectiveCamera } from '../made3d.module.js';
 import { createBlankProjectSceneData } from '../editor/project/serializer/templates.js';
+import { restoreProjectSceneData } from '../editor/project/serializer/sceneGraph.js';
 
 const node = (parent, x = 0, y = 0, z = 0) => {
   const n = new Object3D();
@@ -2509,7 +2510,7 @@ test('RINT se dibuja al seleccionar y mientras no ha salido la parte rotatable d
   assert.ok(Math.abs(worldPos(b3)[2]) < 1e-3, `R en cadena multi-punto debe mantener B en el plano XY: b.z=${worldPos(b3)[2]}`);
 });
 
-test('motor interactivo bidireccional: mover pistón o árbol de levas mueve cigüeñal, engranajes, válvulas y resortes', () => {
+test('motor interactivo bidireccional: mover pistón o árbol de levas mueve cigüeñal, engranajes, válvulas y resortes', async () => {
   const scene = new Scene();
   const motor = node(scene, 0, 0, 0);
   const crank = node(motor, 0, 0.5, 0);
@@ -2557,25 +2558,95 @@ test('motor interactivo bidireccional: mover pistón o árbol de levas mueve cig
   assert.ok(vIn.position.y > 1.68, `válvula cerrada fuera de lóbulo: ${vIn.position.y}`);
   assert.ok(Math.abs(spIn.scale.y - 1.0) < 1e-3, `resorte extendido con válvula cerrada: ${spIn.scale.y}`);
 
-  // 3) Verificar que la plantilla trae el motor completo (engranajes, levas, válvulas, resortes, ventilador, alternador)
+  // 3) Verificar que la plantilla trae el motor completo usando hidráulicos REALES para pistones y bielas
   const data = createBlankProjectSceneData('hydraulic');
   const motorNode = data.nodes.find((n) => n.name.includes('Motor 4 Cilindros'));
   assert.ok(motorNode, 'falta estación 52 del motor');
   const roleCounts = new Map();
+  const cylRigs = new Set();
+  const rodRigs = new Map();
+  const rodHingeCount = new Map();
   const walk = (arr) => {
     for (const n of arr || []) {
       for (const c of n.constraints || []) {
         if (c.type === 'crank') roleCounts.set(c.rigRole, (roleCounts.get(c.rigRole) || 0) + 1);
+        if (c.rigId?.startsWith('tpl_hyd_motor_cyl_')) cylRigs.add(c.rigId);
+        if (c.rigId?.startsWith('tpl_hyd_motor_rod_')) {
+          if (c.type === 'piston') rodRigs.set(c.rigId, c);
+          if (c.type === 'hinge') rodHingeCount.set(c.rigId, (rodHingeCount.get(c.rigId) || 0) + 1);
+        }
       }
       walk(n.children);
     }
   };
   walk([motorNode]);
-  assert.equal(roleCounts.get('piston'), 4, '4 pistones');
-  assert.equal(roleCounts.get('rod'), 4, '4 bielas');
+  assert.equal(cylRigs.size, 4, '4 guías hidráulicas lineales de cilindro');
+  assert.equal(rodRigs.size, 4, '4 bielas hidráulicas rígidas');
+  for (const [rigId, c] of rodRigs.entries()) {
+    assert.ok(Math.abs(Number(c.minDist) - 0.72) < 1e-4 && Math.abs(Number(c.maxDist) - 0.72) < 1e-4, `${rigId} debe tener largo fijo 0.72`);
+    assert.equal(rodHingeCount.get(rigId), 2, `${rigId} debe tener articulaciones R + R`);
+  }
   assert.equal(roleCounts.get('gear'), 4, '4 ejes engranados (intermedio, levas, ventilador, alternador)');
   assert.equal(roleCounts.get('valve'), 8, '8 válvulas');
   assert.equal(roleCounts.get('spring'), 8, '8 resortes');
+
+  // 4) Restaurar la escena real y validar movimiento bidireccional + marcadores R en el motor hidráulico
+  const liveScene = new Scene();
+  await restoreProjectSceneData(data, { viewport: { scene: liveScene }, sceneStore: { userObjects: [] }, lighting: {} });
+  liveScene.updateMatrixWorld(true, true);
+  const findByName = (r, name) => (r?.name === name ? r : (r?.children || []).map((ch) => findByName(ch, name)).find(Boolean));
+  const liveMotor = liveScene.children.find((n) => (n.name || '').includes('Motor 4 Cilindros'));
+  const liveCrank = findByName(liveMotor, 'Cigüeñal');
+  const liveCam = findByName(liveMotor, 'Árbol de Levas');
+  const livePistons = [1, 2, 3, 4].map((i) => findByName(liveMotor, `Pistón ${i}`));
+  const liveCrankPins = [1, 2, 3, 4].map((i) => findByName(liveMotor, `Anclaje A Cil ${i} (R)`));
+  const livePistonPins = [1, 2, 3, 4].map((i) => findByName(liveMotor, `Anclaje B Cil ${i} (R)`));
+  const wp = (o) => [o.matrixWorld.elements[12], o.matrixWorld.elements[13], o.matrixWorld.elements[14]];
+  const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const angleX = (o) => 2 * Math.atan2(o.quaternion.x, o.quaternion.w);
+
+  evaluateSceneConstraints(liveScene);
+  for (let s = 0; s <= 16; s++) {
+    const a = (s / 16) * Math.PI * 4;
+    liveCrank.quaternion.set(Math.sin(a / 2), 0, 0, Math.cos(a / 2));
+    evaluateSceneConstraints(liveScene, { selected: liveCrank, selectedList: [liveCrank] });
+    liveScene.updateMatrixWorld(true, true);
+    for (let i = 0; i < 4; i++) {
+      assert.ok(Math.abs(dist3(wp(liveCrankPins[i]), wp(livePistonPins[i])) - 0.72) < 1e-3, `biela ${i + 1} debe conservar largo 0.72`);
+    }
+  }
+
+  // Arrastrar Pistón 1 de golpe hacia abajo -> gira cigüeñal, sube Pistón 2 y conserva largos de biela
+  liveCrank.quaternion.set(0, 0, 0, 1);
+  evaluateSceneConstraints(liveScene, { selected: liveCrank, selectedList: [liveCrank] });
+  livePistons[0].position.y = 1.05;
+  evaluateSceneConstraints(liveScene, { selected: livePistons[0], selectedList: [livePistons[0]] });
+  assert.ok(Math.abs(angleX(liveCrank)) > 1.8, `arrastrar Pistón 1 debe girar cigüeñal: ${angleX(liveCrank)}`);
+  assert.ok(livePistons[1].position.y > 1.30, `Pistón 2 debe subir: ${livePistons[1].position.y}`);
+
+  // Arrastrar Pistón 1 fuera de carrera (pasado PMI y PMS) y lateralmente -> queda dentro de su camisa
+  livePistons[0].position.y = 0.7;
+  evaluateSceneConstraints(liveScene, { selected: livePistons[0], selectedList: [livePistons[0]] });
+  assert.ok(Math.abs(livePistons[0].position.y - 1.0) < 1e-3, `Pistón 1 frenado en PMI: ${livePistons[0].position.y}`);
+  livePistons[0].position.y = 1.9;
+  livePistons[0].position.x += 0.5;
+  evaluateSceneConstraints(liveScene, { selected: livePistons[0], selectedList: [livePistons[0]] });
+  assert.ok(Math.abs(livePistons[0].position.y - 1.44) < 1e-3, `Pistón 1 frenado en PMS: ${livePistons[0].position.y}`);
+  assert.ok(Math.abs(livePistons[0].position.x - (-0.9)) < 1e-3, `Pistón 1 bloqueado en su eje X: ${livePistons[0].position.x}`);
+
+  // Girar Árbol de Levas -> mueve cigüeñal y actualiza los 4 pistones hidráulicos en el mismo cuadro
+  const nextLiveCam = angleX(liveCam) + 0.8;
+  liveCam.quaternion.set(Math.sin(nextLiveCam / 2), 0, 0, Math.cos(nextLiveCam / 2));
+  evaluateSceneConstraints(liveScene, { selected: liveCam, selectedList: [liveCam] });
+  assert.ok(livePistons[0].position.y < 1.35 && livePistons[1].position.y > 1.10, 'girar levas debe mover pistones hidráulicos');
+
+  // Marcadores R reales visibles al seleccionar Pistón 1 o Cigüeñal
+  const vCam = new PerspectiveCamera(50, 1.6, 0.1, 100);
+  vCam.position.set(0.6, 1.2, -9.5);
+  vCam.lookAt(0.6, 1.0, -13.4);
+  vCam.updateMatrixWorld(true, true);
+  assert.equal(getPickableConstraintMarkers(vCam, liveScene, 800, 500, { selected: livePistons[0] }).filter((m) => m.role === 'R').length, 2, 'Pistón 1 muestra marcadores R de su biela');
+  assert.equal(getPickableConstraintMarkers(vCam, liveScene, 800, 500, { selected: liveCrank }).filter((m) => m.role === 'R').length, 9, 'Cigüeñal muestra su R y los 8 R de las 4 bielas');
 });
 
 
