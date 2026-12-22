@@ -4165,6 +4165,52 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   font-weight: 700;
 }
 
+.m3d-pass-stage-topright {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: calc(100% - 92px);
+  pointer-events: none;
+}
+
+.m3d-pass-stage-schedule {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.m3d-pass-stage-topright .m3d-pass-countdown-pill {
+  font-size: 9.5px;
+  padding: 2px 7px;
+  line-height: 1.25;
+}
+
+.m3d-pass-stage-dates {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(9, 15, 30, 0.62);
+  color: #fef3c7;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+.m3d-pass-stage-topright .m3d-pass-preview-bar {
+  position: static;
+  pointer-events: auto;
+}
+
 .m3d-pass-banner {
   display: flex;
   align-items: center;
@@ -4625,6 +4671,62 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   border-radius: 9px;
   flex-shrink: 0;
   box-shadow: 0 8px 22px rgba(245, 158, 11, 0.28);
+}
+
+@media (orientation: portrait) {
+  .m3d-streak-modal.is-pass-claimed-view .m3d-streak-card {
+    height: auto;
+    max-height: calc(var(--app-vh, 100vh) - 24px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+  }
+  .m3d-pass-claimed-scene {
+    height: auto;
+    justify-content: flex-start;
+    background:
+      radial-gradient(circle at 18% 8%, rgba(254, 249, 195, 0.65) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 46% 6%, rgba(254, 249, 195, 0.5) 0 1px, transparent 1.5px),
+      radial-gradient(circle at 74% 9%, rgba(224, 242, 254, 0.55) 0 1.2px, transparent 1.8px),
+      linear-gradient(180deg, #050d24 0%, #071430 48%, #061026 100%);
+  }
+  .m3d-pass-claimed-scene.is-january-scene {
+    background:
+      radial-gradient(circle at 22% 7%, rgba(254, 243, 199, 0.65) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 52% 9%, rgba(254, 249, 195, 0.55) 0 1px, transparent 1.5px),
+      radial-gradient(circle at 80% 6%, rgba(186, 230, 253, 0.5) 0 1.2px, transparent 1.8px),
+      linear-gradient(180deg, #06051c 0%, #0d1233 50%, #060a1e 100%);
+  }
+  .m3d-pass-claimed-topbar {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+  }
+  .m3d-pass-scene-svg {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: auto;
+    flex-shrink: 0;
+    margin-top: 42px;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 9%, #000 84%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 9%, #000 84%, transparent 100%);
+  }
+  .m3d-pass-claimed-overlay {
+    margin-top: -18px;
+    padding: 20px 18px calc(22px + var(--safe-bottom, 0px));
+    background: linear-gradient(
+      to top,
+      #061026 62%,
+      rgba(6, 16, 38, 0.86) 86%,
+      rgba(6, 16, 38, 0) 100%
+    );
+  }
+  .m3d-pass-claimed-scene.is-january-scene .m3d-pass-claimed-overlay {
+    background: linear-gradient(
+      to top,
+      #060a1e 62%,
+      rgba(6, 10, 30, 0.86) 86%,
+      rgba(6, 10, 30, 0) 100%
+    );
+  }
 }
 
 @media (orientation: landscape) and (max-height: 540px) {

@@ -2585,6 +2585,42 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   };
 
   // Renders adaptive stage content for the Christmas Pass (Made mannequin OR Profile/Slot/Coins preview)
+  const renderPassStageTopRightHtml = (en, previewingAny) => {
+    const cd = getEffectivePassCd();
+    const claimed = Boolean(state.christmasPassClaimed);
+    const unlocked = passDebugMode === 'active' || (passDebugMode === null && isChristmasPassUnlocked());
+    const pillClass = unlocked ? 'is-active' : cd.expired ? 'is-expired' : '';
+    const pillText = cd.expired
+      ? en
+        ? 'Ended'
+        : 'Finalizado'
+      : formatPassCountdown(cd, en);
+    const datesText = cd.expired
+      ? claimed
+        ? en
+          ? 'Rewards saved'
+          : 'Premios guardados'
+        : en
+          ? 'Jan Pass: Jan 6'
+          : 'Próximo: 6 de enero'
+      : en
+        ? 'From Dec 24 to 31'
+        : 'Desde el 24 hasta el 31';
+
+    return `
+      <div class="m3d-pass-stage-topright">
+        <div class="m3d-pass-stage-schedule">
+          <span class="m3d-pass-countdown-pill ${pillClass}" id="m3d-pass-countdown">${escapeHtml(pillText)}</span>
+          <span class="m3d-pass-stage-dates">${escapeHtml(datesText)}</span>
+        </div>
+        <div class="m3d-shop-preview-bar m3d-pass-preview-bar" id="m3d-pass-preview-bar" ${previewingAny ? '' : 'hidden'}>
+          <span class="m3d-preview-pill">${en ? 'Preview' : 'Probando'}</span>
+          <button type="button" class="m3d-preview-clear-btn" id="m3d-pass-clear-preview-btn" title="${en ? 'Clear try-on' : 'Quitar vista previa'}">&times;</button>
+        </div>
+      </div>
+    `;
+  };
+
   const renderPassStageInnerHtml = (en) => {
     const previewingAny = hasPassPreview();
     const customMode = isPassCustomPreview();
@@ -2593,12 +2629,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
       </div>
     `;
-    const previewBarHtml = `
-      <div class="m3d-shop-preview-bar m3d-pass-preview-bar" id="m3d-pass-preview-bar" ${previewingAny ? '' : 'hidden'}>
-        <span class="m3d-preview-pill">${en ? 'Preview' : 'Probando'}</span>
-        <button type="button" class="m3d-preview-clear-btn" id="m3d-pass-clear-preview-btn" title="${en ? 'Clear try-on' : 'Quitar vista previa'}">&times;</button>
-      </div>
-    `;
+    const previewBarHtml = renderPassStageTopRightHtml(en, previewingAny);
 
     if (customMode) {
       const reg = loadProfilesRegistry();
@@ -4876,9 +4907,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         <div class="m3d-pass-banner is-unlocked">
           <div class="m3d-pass-banner-copy">
             <strong><span class="m3d-inline-ico">${SVG_GIFT}</span>${en ? 'Free Pass!' : '¡Pase gratis!'}</strong>
-            <span>${en ? 'From Dec 24 to 31' : 'Desde el 24 hasta el 31'}</span>
+            <span>${en ? 'All rewards ready to claim' : 'Todos los regalos listos'}</span>
           </div>
-          <span class="m3d-pass-countdown-pill is-active" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>
           <button type="button" class="m3d-action-btn is-primary is-xmas-claim" id="m3d-claim-pass-btn">${en ? 'Claim' : 'Reclamar'}</button>
           ${debugMenuHtml}
         </div>
@@ -4888,19 +4918,17 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           <div class="m3d-pass-banner is-locked is-expired">
             <div class="m3d-pass-banner-copy">
               <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Ended' : 'Finalizado'}</strong>
-              <span>${en ? 'Christmas Pass closed · January Pass coming soon' : 'Pase de Navidad cerrado · Pronto Pase de enero'}</span>
+              <span>${en ? 'Christmas Pass closed' : 'Pase de Navidad cerrado'}</span>
             </div>
-            <span class="m3d-pass-countdown-pill is-expired" id="m3d-pass-countdown">${escapeHtml(en ? 'Jan Pass soon' : 'Enero pronto')}</span>
             ${debugMenuHtml}
           </div>
         `
         : `
           <div class="m3d-pass-banner is-locked">
             <div class="m3d-pass-banner-copy">
-              <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Dec 24–31' : '24–31 dic'}</strong>
-              <span>${en ? 'From Dec 24 to 31' : 'Desde el 24 hasta el 31'}</span>
+              <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Christmas Pass' : 'Pase de Navidad'}</strong>
+              <span>${en ? 'Free holiday rewards' : 'Regalos gratis de temporada'}</span>
             </div>
-            <span class="m3d-pass-countdown-pill" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>
             ${debugMenuHtml}
           </div>
         `;
