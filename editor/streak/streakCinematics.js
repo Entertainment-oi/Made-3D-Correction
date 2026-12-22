@@ -1080,21 +1080,15 @@ export function showMilestoneCelebrationCinematic({
   const edgeCommentsEn = ['Woohoo!', 'Let’s go!', 'Awesome!', 'Bravo!', '♥', 'Yay!', 'Keep going!', '✨'];
   const edgeComments = en ? edgeCommentsEn : edgeCommentsEs;
 
-  // Deterministic comment slots (~8 evenly spaced mascots around the border)
-  const commentStep = Math.max(4, Math.floor(otherSpecies.length / 8));
   const waveBuckets = [[], [], [], []];
 
   otherSpecies.forEach((sp, idx) => {
     const mood = moodCycle[idx % moodCycle.length];
-    const hasBubble = idx % commentStep === 1;
-    const bubbleText = hasBubble ? edgeComments[Math.floor(idx / commentStep) % edgeComments.length] : '';
-    const bubblePhase = `bp-${Math.floor(idx / commentStep) % 3}`;
-    const tilt = (hash01(idx * 3 + 17) * 2 - 1) * 15; // playful -15° .. +15°
-    const petScale = 0.86 + hash01(idx * 5 + 31) * 0.3; // organic depth 0.86 .. 1.16
+    const tilt = (hash01(idx * 3 + 17) * 2 - 1) * 14; // playful -14° .. +14°
+    const petScale = 0.86 + hash01(idx * 5 + 31) * 0.26; // organic depth 0.86 .. 1.12
     const waveIdx = idx % 4;
     waveBuckets[waveIdx].push(
-      `<div class="m3d-cin-border-pet ${hasBubble ? 'has-bubble' : ''}" data-species="${escapeHtml(sp.id)}" data-idx="${idx}" style="--tilt:${tilt.toFixed(1)}deg;--pet-scale:${petScale.toFixed(2)}">
-         ${hasBubble ? `<span class="m3d-cin-edge-bubble ${bubblePhase}">${escapeHtml(bubbleText)}</span>` : ''}
+      `<div class="m3d-cin-border-pet" data-species="${escapeHtml(sp.id)}" data-idx="${idx}" style="--tilt:${tilt.toFixed(1)}deg;--pet-scale:${petScale.toFixed(2)}">
          ${renderPetSvg(sp.id, {
            size: 56,
            mood,
@@ -1183,9 +1177,9 @@ export function showMilestoneCelebrationCinematic({
     const isLandscape = vw >= vh;
 
     // Distribute counts along the 4 edges proportional to usable span
-    const padX = Math.max(26, Math.min(48, vw * 0.06));
-    const topY = Math.max(46, Math.min(68, vh * (isLandscape ? 0.125 : 0.095)));
-    const botY = vh - Math.max(34, Math.min(50, vh * (isLandscape ? 0.085 : 0.055)));
+    const padX = Math.max(24, Math.min(44, vw * 0.055));
+    const topY = Math.max(42, Math.min(58, vh * (isLandscape ? 0.11 : 0.088)));
+    const botY = vh - Math.max(28, Math.min(40, vh * (isLandscape ? 0.068 : 0.048)));
     const usableW = Math.max(160, vw - padX * 2);
     const usableH = Math.max(120, botY - topY);
 
@@ -1215,56 +1209,90 @@ export function showMilestoneCelebrationCinematic({
 
     const horizStep = usableW / Math.max(1, Math.max(nTop, nBot));
     const vertStep = (usableH * 0.84) / Math.max(1, Math.max(nLeft, nRight));
-    const petSize = Math.round(Math.max(44, Math.min(72, Math.min(horizStep, vertStep) * 0.96)));
-    const sideTop = topY + Math.max(44, petSize * 0.95);
-    const sideBot = botY - Math.max(42, petSize * 0.92);
+    const petSize = Math.round(Math.max(42, Math.min(68, Math.min(horizStep, vertStep) * 0.92)));
+    const sideTop = topY + Math.max(42, petSize * 0.95);
+    const sideBot = botY - Math.max(40, petSize * 0.92);
 
     const coords = [];
     const jitterIn = (idx, amp) => (hash01(idx * 7 + 101) * 2 - 1) * amp;
     const jitterTan = (idx, amp) => (hash01(idx * 11 + 211) * 2 - 1) * amp;
-    const edgeAmpX = Math.max(8, Math.min(18, horizStep * 0.24));
-    const edgeAmpY = Math.max(8, Math.min(16, vertStep * 0.24));
-    const depthAmp = isLandscape ? 14 : 18;
+    const edgeAmpX = Math.max(6, Math.min(16, horizStep * 0.22));
+    const edgeAmpY = Math.max(6, Math.min(15, vertStep * 0.22));
+    const sideDepthAmp = isLandscape ? 12 : 16;
+    const horizDepthAmp = isLandscape ? 6 : 12; // tight on top/bottom so hero bubbles & yellow CTA never overlap
     let cursor = 0;
+
+    // Pick balanced bubble slots on EVERY edge (including left & right!) away from center CTA & hero row
+    const pickTwo = (n, lo = 0.2, hi = 0.8) => {
+      if (n <= 0) return [];
+      if (n <= 2) return [0];
+      const a = Math.max(0, Math.min(n - 1, Math.floor((n - 1) * lo)));
+      const b = Math.max(0, Math.min(n - 1, Math.round((n - 1) * hi)));
+      return a === b ? [a] : [a, b];
+    };
+    const topBubbleSet = new Set(pickTwo(nTop, 0.12, 0.88));
+    const rightBubbleSet = new Set(pickTwo(nRight, 0.22, 0.76));
+    const botBubbleSet = new Set(pickTwo(nBot, 0.12, 0.88));
+    const leftBubbleSet = new Set(pickTwo(nLeft, 0.22, 0.76));
 
     // Top edge (left -> right) with playful scatter
     for (let i = 0; i < nTop; i++, cursor++) {
       const t = nTop === 1 ? 0.5 : (i + 0.5) / nTop;
       const x = Math.max(padX, Math.min(vw - padX, padX + usableW * t + jitterTan(cursor, edgeAmpX)));
-      const y = Math.max(topY - 6, Math.min(topY + depthAmp, topY + jitterIn(cursor, depthAmp)));
-      coords.push({ x, y, edge: 'top' });
+      const y = Math.max(topY - 6, Math.min(topY + horizDepthAmp, topY + jitterIn(cursor, horizDepthAmp)));
+      coords.push({ x, y, edge: 'top', hasBubble: topBubbleSet.has(i) });
     }
     // Right edge (top -> bottom) with playful scatter
     for (let i = 0; i < nRight; i++, cursor++) {
       const t = nRight === 1 ? 0.5 : (i + 0.5) / nRight;
-      const x = Math.max(vw - padX - depthAmp, Math.min(vw - padX + 8, vw - padX + jitterIn(cursor, depthAmp)));
-      const y = Math.max(sideTop - 10, Math.min(sideBot + 10, sideTop + (sideBot - sideTop) * t + jitterTan(cursor, edgeAmpY)));
-      coords.push({ x, y, edge: 'right' });
+      const x = Math.max(vw - padX - sideDepthAmp, Math.min(vw - padX + 8, vw - padX + jitterIn(cursor, sideDepthAmp)));
+      const y = Math.max(sideTop - 8, Math.min(sideBot + 8, sideTop + (sideBot - sideTop) * t + jitterTan(cursor, edgeAmpY)));
+      coords.push({ x, y, edge: 'right', hasBubble: rightBubbleSet.has(i) });
     }
     // Bottom edge (right -> left) with playful scatter
     for (let i = 0; i < nBot; i++, cursor++) {
       const t = nBot === 1 ? 0.5 : (i + 0.5) / nBot;
       const x = Math.max(padX, Math.min(vw - padX, vw - padX - usableW * t + jitterTan(cursor, edgeAmpX)));
-      const y = Math.max(botY - depthAmp, Math.min(botY + 6, botY + jitterIn(cursor, depthAmp)));
-      coords.push({ x, y, edge: 'bottom' });
+      const y = Math.max(botY - horizDepthAmp, Math.min(botY + 6, botY + jitterIn(cursor, horizDepthAmp)));
+      coords.push({ x, y, edge: 'bottom', hasBubble: botBubbleSet.has(i) });
     }
     // Left edge (bottom -> top) with playful scatter
     for (let i = 0; i < nLeft; i++, cursor++) {
       const t = nLeft === 1 ? 0.5 : (i + 0.5) / nLeft;
-      const x = Math.max(padX - 8, Math.min(padX + depthAmp, padX + jitterIn(cursor, depthAmp)));
-      const y = Math.max(sideTop - 10, Math.min(sideBot + 10, sideBot - (sideBot - sideTop) * t + jitterTan(cursor, edgeAmpY)));
-      coords.push({ x, y, edge: 'left' });
+      const x = Math.max(padX - 8, Math.min(padX + sideDepthAmp, padX + jitterIn(cursor, sideDepthAmp)));
+      const y = Math.max(sideTop - 8, Math.min(sideBot + 8, sideBot - (sideBot - sideTop) * t + jitterTan(cursor, edgeAmpY)));
+      coords.push({ x, y, edge: 'left', hasBubble: leftBubbleSet.has(i) });
     }
 
     ringEl.style.setProperty('--ring-pet-size', `${petSize}px`);
+    let bubbleCounter = 0;
     for (let i = 0; i < totalRing; i++) {
       const el = borderPetEls[i];
       const pos = coords[i];
       if (!el || !pos) continue;
       el.style.left = `${pos.x.toFixed(1)}px`;
       el.style.top = `${pos.y.toFixed(1)}px`;
-      el.classList.remove('is-edge-top', 'is-edge-right', 'is-edge-bottom', 'is-edge-left');
+      el.classList.remove('is-edge-top', 'is-edge-right', 'is-edge-bottom', 'is-edge-left', 'has-bubble');
       el.classList.add(`is-edge-${pos.edge}`);
+
+      const oldBubble = el.querySelector('.m3d-cin-edge-bubble');
+      if (pos.hasBubble) {
+        const text = edgeComments[bubbleCounter % edgeComments.length];
+        const bp = `bp-${bubbleCounter % 3}`;
+        bubbleCounter++;
+        el.classList.add('has-bubble');
+        if (oldBubble) {
+          oldBubble.textContent = text;
+          oldBubble.className = `m3d-cin-edge-bubble ${bp}`;
+        } else {
+          const span = document.createElement('span');
+          span.className = `m3d-cin-edge-bubble ${bp}`;
+          span.textContent = text;
+          el.insertBefore(span, el.firstChild);
+        }
+      } else if (oldBubble) {
+        oldBubble.remove();
+      }
     }
   };
 

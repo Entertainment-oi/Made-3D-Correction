@@ -7520,7 +7520,7 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 5;
+  z-index: 3;
   overflow: visible;
   --ring-pet-size: 56px;
 }
@@ -7616,7 +7616,7 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 
 .m3d-cin-party-stage {
   position: relative;
-  z-index: 4;
+  z-index: 5;
   flex: 1;
   width: 100%;
   max-width: 720px;
@@ -7629,13 +7629,15 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 }
 
 .m3d-cin-party-stage.is-ring-layout {
-  padding: 54px clamp(64px, 12vw, 96px) 54px;
+  padding: 58px clamp(72px, 13vw, 108px) 58px;
   max-width: 680px;
   box-sizing: border-box;
-  gap: 12px;
+  gap: 10px;
 }
 
 .m3d-cin-hero-row {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -8195,20 +8197,22 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
     min-height: 0;
   }
   .m3d-cin-party-stage.is-ring-layout {
-    padding: 46px clamp(62px, 11vw, 92px) 44px;
-    max-width: 620px;
+    padding: 46px clamp(72px, 13vw, 112px) 48px;
+    max-width: 640px;
+    gap: 6px;
   }
   .m3d-cin-hero-row {
     gap: 14px;
   }
   .m3d-cin-hero-row .m3d-cin-squad-member.is-user-pet svg,
   .m3d-cin-hero-row .m3d-cin-squad-member.is-made-center svg {
-    width: 64px;
-    height: 64px;
+    width: 60px;
+    height: 60px;
   }
   .m3d-cin-overlay.is-celebration .m3d-cin-message-card {
-    max-width: 460px;
-    padding: 10px 16px 12px;
+    max-width: 440px;
+    padding: 9px 14px 11px;
+    gap: 4px;
   }
   .m3d-cin-edge-bubble {
     font-size: 8.5px;
