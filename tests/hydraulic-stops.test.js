@@ -2057,3 +2057,221 @@ test('doble RINT2 de ejemplo: arrastrar B nunca lo hace saltar', () => {
   }
 });
 }
+
+test('Punto separador (P) es seleccionable, mueve vinculado + superiores + B + R/R2, deja fijos los de abajo y amplía el estiramiento', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const m1 = node(scene, 0, 0.5, 0); // abajo (cerca de A)
+  const m2 = node(scene, 0, 1.0, 0); // vinculado a P
+  const m3 = node(scene, 0, 1.5, 0); // encima de M2
+  const p = node(scene, 0, 1.0, 0);
+  p.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 2.0, 0);
+
+  const wp = { role: 'P', node: p, moveMode: 'stretch', telescoping: false, linkedTargets: [m2], axisDir: [0, 0, 1], lockAxes: false };
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_sep_user_case',
+      name: 'Separador P usuario',
+      anchorA: a,
+      anchorB: b,
+      intermediates: [m1, m2, m3],
+      waypoints: [wp],
+      chainOrder: [
+        { kind: 'A', node: a },
+        { kind: 'M', node: m1 },
+        { kind: 'M', node: m2 },
+        { kind: 'M', node: m3 },
+        { kind: 'P', node: p, wp },
+        { kind: 'B', node: b },
+      ],
+      joints: [joint('R', m2), joint('R2', b)],
+      telescoping: false,
+      useMinDist: false,
+      useMaxDist: false,
+    },
+    scene,
+    { preservePositions: true }
+  );
+
+  // P separador debe ser seleccionable en el visor incluso sin selección previa
+  const cam = new PerspectiveCamera(50, 1, 0.1, 100);
+  cam.position.set(0, 1.5, 8);
+  cam.lookAt(0, 1.5, 0);
+  cam.updateMatrixWorld(true);
+  cam.updateViewMatrix();
+  const markersNoSel = getPickableConstraintMarkers(cam, scene, 800, 600, { selected: null });
+  assert.ok(markersNoSel.some((m) => m.kind === 'waypoint' && m.node === p), 'P separador debe ser seleccionable sin seleccionar otro objeto');
+
+  evaluateSceneConstraints(scene);
+
+  // Mover P hacia arriba +1.0 (de 1.0 a 2.0)
+  p.position.set(0, 2.0, 0);
+  evaluateSceneConstraints(scene, { selected: p });
+
+  const cWp = p.userData.constraints.find((c) => c.type === 'waypoint');
+  assert.ok(Math.abs(cWp.maxDist - 2.0) < 1e-3, `maxDist debe ampliarse a 2.0, obtenido ${cWp.maxDist}`);
+  assert.ok(Math.abs(worldPos(m1)[1] - 0.5) < 1e-3, `M1 abajo no debe moverse (esperado 0.5, obtenido ${worldPos(m1)[1]})`);
+  assert.ok(Math.abs(worldPos(m2)[1] - 2.0) < 1e-3, `M2 vinculado debe subir a 2.0, obtenido ${worldPos(m2)[1]}`);
+  assert.ok(Math.abs(worldPos(m3)[1] - 2.5) < 1e-3, `M3 encima de M2 debe subir a 2.5, obtenido ${worldPos(m3)[1]}`);
+  assert.ok(Math.abs(worldPos(b)[1] - 3.0) < 1e-3, `B debe subir a 3.0, obtenido ${worldPos(b)[1]}`);
+
+  // Las articulaciones R/R2 siguen pegadas a sus dueños movidos (M2 y B)
+  const markersSelP = getPickableConstraintMarkers(cam, scene, 800, 600, { selected: p });
+  const rM2 = markersSelP.find((m) => m.kind === 'joint' && m.owner === m2);
+  const r2B = markersSelP.find((m) => m.kind === 'joint' && m.owner === b);
+  assert.ok(rM2 && Math.abs(rM2.worldPos.y - 2.0) < 1e-3, 'R en M2 debe moverse con M2');
+  assert.ok(r2B && Math.abs(r2B.worldPos.y - 3.0) < 1e-3, 'R2 en B debe moverse con B');
+
+  // Empujar B de regreso a su reposo (2.0): P regresa exactamente a 1.0 (NO se superpone con B) y M1 sigue en 0.5
+  b.position.set(0, 2.0, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(Math.abs(worldPos(p)[1] - 1.0) < 1e-3, `P debe volver a su lugar abajo (1.0), obtenido ${worldPos(p)[1]}`);
+  assert.ok(Math.abs(worldPos(m2)[1] - 1.0) < 1e-3, `M2 debe volver a 1.0, obtenido ${worldPos(m2)[1]}`);
+  assert.ok(Math.abs(worldPos(m3)[1] - 1.5) < 1e-3, `M3 debe volver a 1.5, obtenido ${worldPos(m3)[1]}`);
+  assert.ok(Math.abs(worldPos(m1)[1] - 0.5) < 1e-3, `M1 debe seguir en 0.5, obtenido ${worldPos(m1)[1]}`);
+  assert.ok(Math.abs(worldPos(b)[1] - worldPos(p)[1] - 1.0) < 1e-3, 'P y B nunca deben superponerse');
+
+  // Empujar B por debajo del reposo (1.5) -> P y M1 bajan juntos como pistón normal manteniendo P debajo de B
+  b.position.set(0, 1.5, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  const pMid = worldPos(p)[1];
+  const m1Mid = worldPos(m1)[1];
+  assert.ok(Math.abs(pMid - 0.5) < 1e-3, `P debe bajar con B a 0.5, obtenido ${pMid}`);
+  assert.ok(Math.abs(m1Mid - 0.25) < 1e-3, `M1 debe bajar normalmente con P a 0.25, obtenido ${m1Mid}`);
+  assert.ok(Math.abs(worldPos(b)[1] - pMid - 1.0) < 1e-3, 'P y B deben conservar su separación al comprimir');
+
+  // Meter totalmente (B=0.2): P llega al fondo (0.08), M1 baja con él (0.04) y B no se superpone con P
+  b.position.set(0, 0.2, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  const pBot = worldPos(p)[1];
+  const m1Bot = worldPos(m1)[1];
+  assert.ok(Math.abs(pBot - 0.08) < 1e-3, `P debe llegar al fondo (0.08), obtenido ${pBot}`);
+  assert.ok(Math.abs(m1Bot - 0.04) < 1e-3, `M1 debe bajar hasta el fondo con P (0.04), obtenido ${m1Bot}`);
+  assert.ok(Math.abs(worldPos(b)[1] - pBot - 1.0) < 1e-3, `B debe frenar sin superponerse con P, B=${worldPos(b)[1]}, P=${pBot}`);
+
+  // Volver a jalar B hasta donde P dejó el conjunto (3.0): M1 sube normal hasta 0.5 y ahí topa
+  b.position.set(0, 3.0, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(Math.abs(worldPos(m1)[1] - 0.5) < 1e-3, `M1 debe volver a 0.5 y topar ahí al estirar B, obtenido ${worldPos(m1)[1]}`);
+  assert.ok(Math.abs(worldPos(p)[1] - 2.0) < 0.02, `P debe volver a 2.0, obtenido ${worldPos(p)[1]}`);
+  assert.ok(Math.abs(worldPos(m2)[1] - 2.0) < 0.02, `M2 debe volver a 2.0, obtenido ${worldPos(m2)[1]}`);
+  assert.ok(Math.abs(worldPos(m3)[1] - 2.5) < 0.02, `M3 debe volver a 2.5, obtenido ${worldPos(m3)[1]}`);
+  assert.ok(Math.abs(worldPos(b)[1] - 3.0) < 0.02, `B debe alcanzar 3.0, obtenido ${worldPos(b)[1]}`);
+
+  // Verificar serialización de rideWithSeparator, stayPutBelowSeparator y restSegDist
+  const nodeToUid = new Map([[a, 'a'], [m1, 'm1'], [m2, 'm2'], [m3, 'm3'], [p, 'p'], [b, 'b']]);
+  const getUid = (n) => nodeToUid.get(n) || null;
+  const rawM1 = serializeConstraintsData(m1.userData.constraints, getUid);
+  const rawM3 = serializeConstraintsData(m3.userData.constraints, getUid);
+  assert.equal(rawM1[0].stayPutBelowSeparator, true);
+  assert.equal(rawM1[0].rideWithSeparator, false);
+  assert.ok(Math.abs(rawM1[0].restSegDist - 1.0) < 1e-3, `restSegDist debe guardarse en 1.0, obtenido ${rawM1[0].restSegDist}`);
+  assert.equal(rawM3[0].stayPutBelowSeparator, true);
+  assert.equal(rawM3[0].rideWithSeparator, true);
+  assert.equal(rawM3[0].restSegDist, null);
+});
+
+test('Punto P guardado previamente como telescópico (o en Estación 14) sí permite subir más allá de maxDist', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0.22, 0);
+  const mLow1 = node(scene, 0, 0.52, 0);
+  const mLow2 = node(scene, 0, 0.92, 0);
+  const p = node(scene, 0, 1.37, 0);
+  p.isHydraulicWaypoint = true;
+  const collar = node(scene, 0, 1.37, 0);
+  const b = node(scene, 0, 2.52, 0);
+
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_old_saved_p',
+      name: 'P antiguo telescópico',
+      anchorA: a,
+      anchorB: b,
+      intermediates: [mLow1, mLow2],
+      waypoints: [
+        {
+          role: 'P',
+          node: p,
+          moveMode: 'freeze',
+          telescoping: true,
+          linkedTargets: [collar],
+          useMinDist: true,
+          minDist: 0.05,
+          minNextDist: 0.05,
+          useMaxDist: true,
+          maxDist: 1.48,
+          maxNextDist: 1.48,
+        },
+      ],
+      chainOrder: [
+        { kind: 'A', node: a },
+        { kind: 'M', node: mLow1 },
+        { kind: 'M', node: mLow2 },
+        { kind: 'P', node: p },
+        { kind: 'B', node: b },
+      ],
+      telescoping: true,
+      useMinDist: true,
+      minDist: 0.84,
+      useMaxDist: true,
+      maxDist: 2.96,
+    },
+    scene,
+    { preservePositions: true }
+  );
+
+  // Visible y seleccionable aunque no haya nada seleccionado
+  const cam = new PerspectiveCamera(50, 1, 0.1, 100);
+  cam.position.set(0, 1.5, 8);
+  cam.lookAt(0, 1.5, 0);
+  cam.updateMatrixWorld(true);
+  cam.updateViewMatrix();
+  assert.ok(
+    getPickableConstraintMarkers(cam, scene, 800, 600, { selected: null }).some((m) => m.kind === 'waypoint' && m.node === p),
+    'P telescópico guardado debe ser seleccionable sin selección previa'
+  );
+
+  evaluateSceneConstraints(scene);
+  const mLow1Before = worldPos(mLow1)[1];
+  const mLow2Before = worldPos(mLow2)[1];
+
+  // Subir P muy por encima de 0.22 + 1.48 = 1.70
+  p.position.set(0, 2.42, 0);
+  evaluateSceneConstraints(scene, { selected: p, selectedList: [p], gizmoDragging: true, gizmoDragAxis: [0, 1, 0] });
+
+  const cWp = p.userData.constraints.find((c) => c.type === 'waypoint');
+  assert.ok(Math.abs(worldPos(p)[1] - 2.42) < 1e-2, `P debe subir a 2.42, obtenido ${worldPos(p)[1]}`);
+  assert.ok(Math.abs(cWp.maxDist - 2.2) < 1e-2, `maxDist debe ampliarse a 2.2, obtenido ${cWp.maxDist}`);
+  assert.ok(Math.abs(worldPos(collar)[1] - 2.42) < 1e-2, 'collar vinculado debe subir con P');
+  assert.ok(Math.abs(worldPos(b)[1] - 3.57) < 1e-2, 'B debe subir con P');
+  assert.ok(Math.abs(worldPos(mLow1)[1] - mLow1Before) < 1e-3, `mLow1 abajo no debe separarse (${mLow1Before} -> ${worldPos(mLow1)[1]})`);
+  assert.ok(Math.abs(worldPos(mLow2)[1] - mLow2Before) < 1e-3, `mLow2 abajo no debe separarse (${mLow2Before} -> ${worldPos(mLow2)[1]})`);
+
+  // Regresar B a su reposo (2.52): P vuelve a 1.37 sin superponerse con B
+  b.position.set(0, 2.52, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(Math.abs(worldPos(p)[1] - 1.37) < 1e-2, `P debe regresar a 1.37, obtenido ${worldPos(p)[1]}`);
+  assert.ok(Math.abs(worldPos(collar)[1] - 1.37) < 1e-2, 'collar debe regresar a 1.37');
+  assert.ok(Math.abs(worldPos(mLow1)[1] - mLow1Before) < 1e-3, 'mLow1 sigue en su reposo exacto');
+
+  // Bajar B hasta el fondo (0.62 -> P baja a 0.27, B frena sin superponerse en 1.42): los de abajo bajan normal
+  b.position.set(0, 0.62, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(worldPos(mLow1)[1] < mLow1Before - 0.1, `mLow1 debe bajar con P y B (${mLow1Before} -> ${worldPos(mLow1)[1]})`);
+  assert.ok(worldPos(mLow2)[1] < mLow2Before - 0.2, `mLow2 debe bajar con P y B (${mLow2Before} -> ${worldPos(mLow2)[1]})`);
+  assert.ok(Math.abs(worldPos(b)[1] - worldPos(p)[1] - 1.15) < 1e-2, 'P y B nunca deben superponerse');
+
+  // Volver a subir B al máximo ampliado: los de abajo topan en su reposo exacto
+  b.position.set(0, 3.57, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(Math.abs(worldPos(mLow1)[1] - mLow1Before) < 1e-3, `mLow1 debe topar en reposo (${mLow1Before} -> ${worldPos(mLow1)[1]})`);
+  assert.ok(Math.abs(worldPos(mLow2)[1] - mLow2Before) < 1e-3, `mLow2 debe topar en reposo (${mLow2Before} -> ${worldPos(mLow2)[1]})`);
+
+  // Con ignoreRigId (asistente abierto), P se mueve libre incluso sin afectar B
+  p.position.set(0, 4.0, 0);
+  evaluateSceneConstraints(scene, { selected: p, ignoreRigId: 'rig_old_saved_p' });
+  assert.ok(Math.abs(worldPos(p)[1] - 4.0) < 1e-3, 'ignoreRigId debe pausar el rig mientras se edita en el asistente');
+});
+
+

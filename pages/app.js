@@ -1,4 +1,4 @@
-import { SkeletonHelper, evaluateSceneConstraints } from '../src/modules/rigging.js';
+import { SkeletonHelper, evaluateSceneConstraints, getConstraintPreviewDraft } from '../src/modules/rigging.js';
 import { dom, setStatus } from '../editor/dom.js';
 import {
   clock,
@@ -460,6 +460,7 @@ scheduler.register('constraints', () => {
       selectedList: sceneStore.selectedList,
       gizmoDragging: Boolean(gDrag),
       gizmoDragAxis,
+      ignoreRigId: getConstraintPreviewDraft()?.rigId || null,
     });
   }
 });

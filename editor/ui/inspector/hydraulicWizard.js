@@ -422,7 +422,7 @@ function buildAssemblyDraftFromWizard(draft) {
           localOffset: Array.isArray(it.localOffset) ? [...it.localOffset] : [0, 0, 0],
           markerRadius: it.markerRadius || 0.2,
           lockAxes: wpRole === 'RINT',
-          telescoping: true,
+          telescoping: wpRole !== 'P',
           useMinDist: true,
           minDist: 0.05,
           minNextDist: 0.05,
@@ -481,7 +481,7 @@ function buildAssemblyDraftFromWizard(draft) {
     useMaxDist: Boolean(maxLim),
     maxDist: maxLim ? Number(maxLim.value) : 3.5,
     enforceStroke: draft.enforceStroke !== false,
-    telescoping: waypoints.length > 0,
+    telescoping: waypoints.some((w) => w.telescoping),
     axis: draft.axis || '+y',
   };
 }
@@ -1043,7 +1043,7 @@ function render() {
     addOption('Punto (separador)', '#f59e0b', () => {
       const count = _draft.items.filter((it) => it.kind === 'P').length + 1;
       const handle = spawnWaypointHandle('P', `Punto ${count}`);
-      const item = createChainItem('P', { handleNode: handle, panelOpen: true, moveMode: 'freeze' });
+      const item = createChainItem('P', { handleNode: handle, panelOpen: true, moveMode: 'stretch' });
       const bIdx = _draft.items.findIndex((it) => it.kind === 'B');
       if (bIdx >= 0) _draft.items.splice(bIdx, 0, item);
       else _draft.items.push(item);
@@ -1286,7 +1286,7 @@ function render() {
           ? 'Punto libre en el espacio (sin malla 3D). Se encoge adentro del pistón y rota libremente cuando su tramo vinculado sale al máximo.'
           : wpRole === 'RINT'
           ? 'Punto bisagra de 1 eje (sin malla 3D). Se encoge adentro del pistón y rota en su eje cuando su tramo vinculado sale al máximo.'
-          : 'Punto separador (sin malla 3D). Solo mueve lo que tú vincules explícitamente aquí y amplía el límite máximo.';
+          : 'Punto separador (sin malla 3D). Al moverlo arrastra lo vinculado, lo de arriba y B, dejando fijos los de abajo.';
       sub.appendChild(hint);
 
       if (item.handleNode) {

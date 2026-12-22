@@ -544,7 +544,8 @@ export function getPickableConstraintMarkers(camera, scene, W, H, options = {}) 
     for (const c of list) {
       if (!c || c.enabled === false || c.isPreview) continue;
       if (draft?.rigId && c.rigId === draft.rigId) continue;
-      const isVisible = isNodeSel || Boolean(c.rigId && visibleRigIds.has(c.rigId));
+      const isSeparatorP = c.type === 'waypoint' && normalizeWaypointRole(c.rigRole) === 'P';
+      const isVisible = isNodeSel || isSeparatorP || Boolean(c.rigId && visibleRigIds.has(c.rigId));
       if (!isVisible) continue;
       if (c.type === 'waypoint' && !seenWaypoints.has(node)) {
         const centerW = _getWorldPointFromLocalOffset(node, [0, 0, 0]);
@@ -623,13 +624,15 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
       if (draft?.rigId && c.rigId === draft.rigId) continue;
 
       if (c.type === 'waypoint') {
-        const showWp = isNodeSel || Boolean(c.rigId && visibleRigIds.has(c.rigId));
-        if (!showWp) continue;
         const wpRole = normalizeWaypointRole(c.rigRole);
+        const isRigVisible = isNodeSel || Boolean(c.rigId && visibleRigIds.has(c.rigId));
+        const isSeparatorP = wpRole === 'P';
+        const showWp = isRigVisible || isSeparatorP;
+        if (!showWp) continue;
         const centerW = _getWorldPointFromLocalOffset(node, [0, 0, 0]);
         const axisW = _getWorldDirFromLocal(node, c.axisDir);
         const isAligned = c._isAligned !== false;
-        const showLines = true;
+        const showLines = isRigVisible;
         if (showLines && c.target && c.anchorB) {
           const pts = [c.target, node, c.anchorB].map((p) => {
             p.updateWorldMatrix(true, false);

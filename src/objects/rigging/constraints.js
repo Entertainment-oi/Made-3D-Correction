@@ -54,6 +54,7 @@ const _wpLastPosMap = new WeakMap();
 const _wpLastQuatMap = new WeakMap();
 const _wpPrevDistMap = new WeakMap();
 const _wpNextDistMap = new WeakMap();
+const _sepLowerRestDistMap = new WeakMap();
 const _wpExtendedMap = new WeakMap();
 const _wpPrevNodeLastPosMap = new WeakMap();
 const _wpLastDirMap = new WeakMap();
@@ -310,6 +311,11 @@ export function createConstraintRecord(type = 'aim', opts = {}) {
       : null,
     clampToSegment: Boolean(opts.clampToSegment),
     clampToTip: Boolean(opts.clampToTip),
+    rideWithSeparator: Boolean(opts.rideWithSeparator),
+    stayPutBelowSeparator: Boolean(opts.stayPutBelowSeparator),
+    restSegDist: Number.isFinite(Number(opts.restSegDist)) && Number(opts.restSegDist) > 0
+      ? Number(opts.restSegDist)
+      : null,
     telescoping: Boolean(opts.telescoping),
     influence: Number.isFinite(Number(opts.influence)) ? clamp(Number(opts.influence), 0, 1) : 1,
     // Metadatos para conjuntos hidráulicos rápidos y articulaciones R / R2
@@ -1274,8 +1280,15 @@ function shiftLinkedTargets(targets, delta, wpNode, movedSet) {
   let moved = false;
   for (const t of targets) {
     if (!t || t === wpNode || movedSet.has(t)) continue;
-    // Si ya es hijo de wpNode, se mueve automáticamente con su padre: evitar doble movimiento.
-    if (isSameOrDescendant(t, wpNode)) {
+    // Si ya es hijo de wpNode o de otro nodo ya movido, evitar doble movimiento.
+    let ancestorMoved = false;
+    for (const m of movedSet) {
+      if (isSameOrDescendant(t, m)) {
+        ancestorMoved = true;
+        break;
+      }
+    }
+    if (ancestorMoved) {
       movedSet.add(t);
       continue;
     }
@@ -1286,6 +1299,43 @@ function shiftLinkedTargets(targets, delta, wpNode, movedSet) {
     moved = true;
   }
   return moved;
+}
+
+function isSeparatorPNode(node) {
+  if (!node) return false;
+  const list = node?.userData?.constraints;
+  if (!Array.isArray(list)) return false;
+  for (let i = 0; i < list.length; i++) {
+    const nc = list[i];
+    if (nc && nc.enabled !== false && nc.type === 'waypoint' && normalizeWaypointRole(nc.rigRole) === 'P') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getSeparatorUpperIntermediates(wpNode, c, scene, allEntries) {
+  if (!c?.rigId || normalizeWaypointRole(c.rigRole) !== 'P') return [];
+  const entries = Array.isArray(allEntries) ? allEntries : [];
+  const out = [];
+  const seen = new Set([wpNode]);
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const n = entry?.node;
+    const list = entry?.list;
+    if (!n || seen.has(n) || !Array.isArray(list)) continue;
+    if (n === c.target || n === c.anchorB || !isNodeAliveInScene(n, scene)) continue;
+    for (let j = 0; j < list.length; j++) {
+      const nc = list[j];
+      if (!nc || nc.enabled === false || nc.rigId !== c.rigId || nc.type !== 'piston') continue;
+      if (nc.rigRole === 'segment_intermediate' && nc.rideWithSeparator && nc.anchorB === wpNode) {
+        seen.add(n);
+        out.push(n);
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 function rotateLinkedTargetsAroundPivot(targets, pivotPos, qDelta, wpNode, movedSet) {
@@ -1334,6 +1384,7 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   const linkedTargets = Array.isArray(c.linkedTargets)
     ? c.linkedTargets.filter((n) => n && n !== wpNode && isNodeAliveInScene(n, scene))
     : [];
+  const upperIntermediates = getSeparatorUpperIntermediates(wpNode, c, scene, allEntries);
 
   const wpPos = getWorldPos(wpNode, new Vec3());
   const prevPos = getWorldPos(prevNode, new Vec3());
@@ -1416,7 +1467,8 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
       if (refDirSlide.lengthSq() < 1e-8) refDirSlide.set(0, 1, 0);
       refDirSlide.normalize();
       const basePosSlide = lastWpPos || wpPos;
-      const projSlide = clamp(new Vec3().subVectors(wpPos, prevPos).dot(refDirSlide), minSegSlide, maxSegSlide);
+      const maxSlideLimit = role === 'P' ? Infinity : maxSegSlide;
+      const projSlide = clamp(new Vec3().subVectors(wpPos, prevPos).dot(refDirSlide), minSegSlide, maxSlideLimit);
       const clampedWpPos = new Vec3().copy(prevPos).addScaledVector(refDirSlide, projSlide);
       effectiveWpMoved = new Vec3().subVectors(clampedWpPos, basePosSlide);
       if (clampedWpPos.distanceToSquared(wpPos) > 1e-7) {
@@ -1429,8 +1481,8 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
         changed = true;
       }
     }
-    // Al separarlo manualmente, el nuevo límite máximo se expande hasta la nueva distancia
-    if (!c.telescoping && curPrevDist > 1e-4) {
+    // Al separarlo manualmente (incluso si el rig se guardó antes como telescópico), el nuevo límite máximo se expande hasta la nueva distancia
+    if ((!c.telescoping || role === 'P') && curPrevDist > 1e-4) {
       const prevMax = Number.isFinite(Number(c.maxDist)) && c.useMaxDist ? Number(c.maxDist) : 0;
       if (curPrevDist > prevMax) {
         c.maxDist = Number(curPrevDist.toFixed(4));
@@ -1441,11 +1493,16 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
 
     const movedSet = new Set([wpNode]);
     if (effectiveWpMoved.lengthSq() > 1e-7) {
-      // 1) Mover SOLO los objetos que el usuario vinculó explícitamente a este punto (sin auto-vincular otros)
+      // 1) Mover los objetos que el usuario vinculó explícitamente a este punto (sin auto-vincular otros)
       if (shiftLinkedTargets(linkedTargets, effectiveWpMoved, wpNode, movedSet)) {
         changed = true;
       }
-      // 2) En telescópico o si el usuario activó "Estirar resto", arrastrar el resto de la cadena aguas abajo
+      // 2) En telescópico o si el usuario activó "Estirar resto", arrastrar también los intermedios encima y la cadena aguas abajo
+      if ((c.telescoping || moveMode === 'stretch') && upperIntermediates.length > 0) {
+        if (shiftLinkedTargets(upperIntermediates, effectiveWpMoved, wpNode, movedSet)) {
+          changed = true;
+        }
+      }
       if ((c.telescoping || moveMode === 'stretch') && !movedSet.has(nextNode) && !isSameOrDescendant(nextNode, wpNode)) {
         shiftChainDownstream(nextNode, effectiveWpMoved, scene, movedSet);
         changed = true;
@@ -1672,6 +1729,9 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
     setNodeWorldPos(wpNode, newWpPos);
     const movedSet = new Set([wpNode, nextNode]);
     shiftLinkedTargets(linkedTargets, wpDelta, wpNode, movedSet);
+    if (upperIntermediates.length > 0) {
+      shiftLinkedTargets(upperIntermediates, wpDelta, wpNode, movedSet);
+    }
     curWpPos = newWpPos;
     curP.subVectors(curWpPos, prevPos);
     curPD = curP.length();
@@ -1689,6 +1749,13 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   const linkedBack = barrelLen > 0 ? getLinkedModelBackExtent(curWpPos, linkedTargets, refLineDirW) : 0;
   let isStraightOvershootIn = false;
 
+  // Para un Punto separador P (que arrastra B consigo), conservar la separación de reposo P->B
+  // para que al bajar B, el punto P regrese abajo a su lugar original sin superponerse con B.
+  const useSepFollowDist = role === 'P' && (moveMode === 'stretch' || c.telescoping);
+  const sepFollowDist = useSepFollowDist && nextRestMax > safeMinNext
+    ? Math.max(safeMinNext, Math.min(nextRestMax, safeMaxNext))
+    : safeMinNext;
+
   // Al mover B en línea recta (o antes de desbloquear el doblez), arrastrar el punto telescópico
   // como UN solo pistón: hacia adentro se mete todo hasta el cilindro base, y hacia afuera sale
   // primero el punto (con su vinculado) hasta su máximo y luego el modelo completo antes de permitir rotar.
@@ -1698,8 +1765,8 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
     const prevNextDirW = _wpNextDirMap.get(c);
     const wasPreviouslyStraight = !prevNextDirW || prevNextDirW.dot(refLineDirW) >= ALIGN_STRAIGHT_DOT;
     const perpNextDist = curN.clone().addScaledVector(refLineDirW, -projNext).length();
-    isStraightOvershootIn = projNext < safeMinNext - 1e-4 && wasPreviouslyStraight && perpNextDist <= 0.12;
-    const isPushingStraightIn = projNext < safeMinNext - 1e-4
+    isStraightOvershootIn = projNext < sepFollowDist - 1e-4 && wasPreviouslyStraight && perpNextDist <= 0.12;
+    const isPushingStraightIn = projNext < sepFollowDist - 1e-4
       && (!((wasLatched || wasUnlocked) && isBent) || isStraightOvershootIn);
     const preMaxState = computeWaypointAtMaxState(
       c, curPD, minSeg, maxSeg, prevRestMax, wasLatched, barrelLen > 0 ? barrelLen + linkedBack : 0
@@ -1707,20 +1774,20 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
 
     if (isPushingStraightIn) {
       // Encoger todo: B empuja al punto (y sus vinculados) adentro del cilindro base
-      const minTotal = c.telescoping ? Math.max(minSeg + safeMinNext, barrelLen) : minSeg + safeMinNext;
+      const minTotal = c.telescoping ? Math.max(minSeg + sepFollowDist, barrelLen) : minSeg + sepFollowDist;
       const clampedTotal = Math.max(minTotal, projTotal);
-      const desiredWpDist = clamp(clampedTotal - safeMinNext, minSeg, Number.isFinite(maxSeg) ? maxSeg : Math.max(curPD, minSeg));
+      const desiredWpDist = clamp(clampedTotal - sepFollowDist, minSeg, Number.isFinite(maxSeg) ? maxSeg : Math.max(curPD, minSeg));
       shiftWpAlongLine(desiredWpDist);
       if (isStraightOvershootIn) _wpBendLatchMap.set(c, false);
-    } else if (!preMaxState.isAtMax && Number.isFinite(maxSeg) && projTotal > curPD + safeMinNext + 1e-4) {
+    } else if (!preMaxState.isAtMax && Number.isFinite(maxSeg) && projTotal > curPD + sepFollowDist + 1e-4) {
       // Estirar: el punto (y sus vinculados) sale PRIMERO hasta su máximo (maxSeg).
-      // Si el tramo superior ya tiene holgura (curND > safeMinNext), avanzar SOLO el delta real de salida
+      // Si el tramo superior ya tiene holgura (curND > sepFollowDist), avanzar SOLO el delta real de salida
       // para nunca disparar el punto hacia afuera con un movimiento mínimo de B.
       const prevEndB = _wpLastEndBMap.get(c);
       const prevTotalProj = prevEndB ? new Vec3().subVectors(prevEndB, prevPos).dot(refLineDirW) : null;
-      const desiredWpDist = prevTotalProj !== null && curND > safeMinNext + 0.02
+      const desiredWpDist = prevTotalProj !== null && curND > sepFollowDist + 0.02
         ? clamp(curPD + Math.max(0, projTotal - prevTotalProj), curPD, maxSeg)
-        : clamp(projTotal - safeMinNext, curPD, maxSeg);
+        : clamp(projTotal - sepFollowDist, curPD, maxSeg);
       shiftWpAlongLine(desiredWpDist);
     }
   }
@@ -1762,11 +1829,11 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   let finalIsAligned = !isBentAfter;
 
   if (nextSel && !wpSel) {
-    const minTotal = c.telescoping ? Math.max(minSeg + safeMinNext, barrelLen) : minSeg + safeMinNext;
+    const minTotal = c.telescoping ? Math.max(minSeg + sepFollowDist, barrelLen) : minSeg + sepFollowDist;
 
     if (role === 'P') {
-      // Punto separador P: mantiene el límite recto sobre A -> P -> B
-      const minProjFromWp = Math.max(safeMinNext, minTotal - curPD);
+      // Punto separador P: mantiene el límite recto sobre A -> P -> B y nunca se superpone con B
+      const minProjFromWp = Math.max(sepFollowDist, minTotal - curPD);
       const proj = curN.dot(refLineDirW);
       const clampedProj = clamp(proj, minProjFromWp, safeMaxNext);
       const targetNextW = new Vec3().copy(curWpPos).addScaledVector(refLineDirW, clampedProj);
@@ -2657,7 +2724,17 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
             minSeg[0],
             Math.min(segLenMax[0] || 0, Number.isFinite(maxSeg[0]) ? maxSeg[0] : (segLenMax[0] || 0))
           );
-          const proj0 = clamp(new Vec3().subVectors(st0.pos[1], st0.pos[0]).dot(refDir0), minSlide0, maxSeg[0]);
+          const maxSlide0 = role === 'P' ? Infinity : maxSeg[0];
+          const proj0 = clamp(new Vec3().subVectors(st0.pos[1], st0.pos[0]).dot(refDir0), minSlide0, maxSlide0);
+          if (role === 'P' && proj0 > 1e-4) {
+            const prevMax0 = Number.isFinite(Number(c.maxDist)) && c.useMaxDist ? Number(c.maxDist) : 0;
+            if (proj0 > prevMax0) {
+              c.maxDist = Number(proj0.toFixed(4));
+              c.useMaxDist = true;
+              maxSeg[0] = proj0;
+            }
+            _wpPrevDistMap.set(c, Math.max(_wpPrevDistMap.get(c) || 0, proj0));
+          }
           const finalPos0 = st0.pos[0].clone().addScaledVector(refDir0, proj0);
           const effectiveDelta0 = new Vec3().subVectors(finalPos0, basePos);
           setNodeWorldPos(wpNode, finalPos0);
@@ -2678,7 +2755,11 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
           }
           const movedSet = new Set([wpNode]);
           shiftLinkedTargets(getAliveLinked(0), wpMoved, wpNode, movedSet);
-          if (c.moveMode === 'stretch') shiftDownstreamFrom(1, wpMoved, movedSet);
+          if (c.moveMode === 'stretch') {
+            const upper0 = getSeparatorUpperIntermediates(wpNode, c, scene, allEntries);
+            if (upper0.length > 0) shiftLinkedTargets(upper0, wpMoved, wpNode, movedSet);
+            shiftDownstreamFrom(1, wpMoved, movedSet);
+          }
         }
       } else {
         const parentIdx = selWpIdx - 1;
@@ -2694,7 +2775,7 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
           st0.pos[selWpIdx + 1],
           st0.dir[parentIdx],
           minSeg[selWpIdx],
-          maxSeg[selWpIdx],
+          role === 'P' ? Infinity : maxSeg[selWpIdx],
           clearL,
           parentUnlocked
         );
@@ -2703,6 +2784,15 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
         const newVec = new Vec3().subVectors(finalPos, parentPos);
         const oldLen = oldVec.length();
         const newLen = newVec.length();
+        if (role === 'P' && newLen > 1e-4) {
+          const prevMaxS = Number.isFinite(Number(c.maxDist)) && c.useMaxDist ? Number(c.maxDist) : 0;
+          if (newLen > prevMaxS) {
+            c.maxDist = Number(newLen.toFixed(4));
+            c.useMaxDist = true;
+            maxSeg[selWpIdx] = newLen;
+          }
+          _wpPrevDistMap.set(c, Math.max(_wpPrevDistMap.get(c) || 0, newLen));
+        }
 
         if (parentUnlocked && oldLen > 1e-5 && newLen > 1e-5) {
           const oldDir = oldVec.clone().multiplyScalar(1 / oldLen);
@@ -2896,6 +2986,11 @@ function applySingleConstraint(node, c, scene, options = {}) {
   }
 
   if (c.type === 'piston') {
+    if (c.rideWithSeparator) return false;
+    const isBelowSep = Boolean(
+      c.stayPutBelowSeparator
+      || (c.rigRole === 'segment_intermediate' && isSeparatorPNode(c.anchorB) && !isSeparatorPNode(c.target))
+    );
     const a = c.target;
     const b = c.anchorB;
     if (!a || !b || a === node || b === node || a === b) return false;
@@ -2931,7 +3026,21 @@ function applySingleConstraint(node, c, scene, options = {}) {
     if (rawDist < 1e-6) return false;
     _dir.multiplyScalar(1 / rawDist);
 
-    const clampedDist = clamp(rawDist, minD, maxD);
+    // Debajo de un Punto separador (P): si P se separa por encima de su distancia de reposo,
+    // los intermedios inferiores se quedan quietos en su tope normal; si B/P bajan por debajo
+    // de esa distancia, actúan como pistón normal y bajan/suben juntos hasta el fondo.
+    let segRawDist = rawDist;
+    if (isBelowSep) {
+      let restDist = Number.isFinite(Number(c.restSegDist)) && Number(c.restSegDist) > 0
+        ? Number(c.restSegDist)
+        : _sepLowerRestDistMap.get(c);
+      if (!(restDist > 0)) {
+        restDist = rawDist;
+        _sepLowerRestDistMap.set(c, restDist);
+      }
+      segRawDist = Math.min(rawDist, Math.max(minD, restDist));
+    }
+    const clampedDist = clamp(segRawDist, minD, maxD);
 
     // Si el usuario creó una jerarquía donde esta etapa es PADRE de A o B,
     // preservamos la posición/rotación mundial de A/B para que la jerarquía nunca se rompa.
@@ -2942,7 +3051,7 @@ function applySingleConstraint(node, c, scene, options = {}) {
     const savedBPos = keepB ? getWorldPos(b, new Vec3()) : null;
     const savedBQuat = keepB ? getNodeWorldQuat(b, new Quat()) : null;
 
-    if (c.followPosition !== false) {
+    if (c.followPosition !== false || isBelowSep) {
       const t = clamp(Number.isFinite(Number(c.slide)) ? Number(c.slide) : 0, 0, 1);
       let d = clampedDist * t;
       if (c.clampToSegment) {
@@ -2973,20 +3082,20 @@ function applySingleConstraint(node, c, scene, options = {}) {
         if (c.clampToTip) {
           // Segmento superior (wp -> B): al encoger, las puntas quedan al ras de B y se meten hacia atrás dentro del cilindro base
           if (c.flip) {
-            d = rawDist >= totalLen ? clamp(d, totalLen, rawDist) : rawDist;
+            d = segRawDist >= totalLen ? clamp(d, totalLen, segRawDist) : segRawDist;
           } else if (isCentered) {
-            d = rawDist >= totalLen ? clamp(d, half, rawDist - half) : rawDist - half;
+            d = segRawDist >= totalLen ? clamp(d, half, segRawDist - half) : segRawDist - half;
           } else {
-            d = rawDist >= totalLen ? clamp(d, 0, rawDist - totalLen) : rawDist - totalLen;
+            d = segRawDist >= totalLen ? clamp(d, 0, segRawDist - totalLen) : segRawDist - totalLen;
           }
         } else {
           // Segmento base (A -> wp): nunca se hunde por debajo de A (no traspasa el piso)
           if (c.flip) {
-            d = rawDist >= totalLen ? clamp(d, totalLen, rawDist) : totalLen;
+            d = segRawDist >= totalLen ? clamp(d, totalLen, segRawDist) : totalLen;
           } else if (isCentered) {
-            d = rawDist >= totalLen ? clamp(d, half, rawDist - half) : half;
+            d = segRawDist >= totalLen ? clamp(d, half, segRawDist - half) : half;
           } else {
-            d = rawDist >= totalLen ? clamp(d, 0, rawDist - totalLen) : 0;
+            d = segRawDist >= totalLen ? clamp(d, 0, segRawDist - totalLen) : 0;
           }
         }
       }
@@ -3128,7 +3237,8 @@ function enforceSharedStops(scene, options) {
     ? options.selectedList
     : options.selected ? [options.selected] : [];
   if (!list.length) return false;
-  const strokes = collectStrokes(scene).filter((s) => s.c.enforceStroke);
+  const ignoreRigId = options?.ignoreRigId || null;
+  const strokes = collectStrokes(scene).filter((s) => s.c.enforceStroke && (!ignoreRigId || s.c.rigId !== ignoreRigId));
   if (!strokes.length) return false;
   let changed = false;
 
@@ -3232,9 +3342,12 @@ function solveSceneConstraints(scene, options = {}) {
   const entries = [];
   const anchorRestMap = new Map();
   const anchorPairs = [];
+  const ignoreRigId = options?.ignoreRigId || null;
   scene.traverse((node) => {
-    const list = node?.userData?.constraints;
-    if (Array.isArray(list) && list.length > 0) {
+    const rawList = node?.userData?.constraints;
+    if (Array.isArray(rawList) && rawList.length > 0) {
+      const list = ignoreRigId ? rawList.filter((c) => !c || c.rigId !== ignoreRigId) : rawList;
+      if (!list.length) return;
       entries.push({ node, list });
       for (const c of list) {
         if (!c || c.enabled === false) continue;
@@ -3638,10 +3751,11 @@ export function applyHydraulicAssembly(
       const sStagesForMin = segStageLists[wIdx] || [];
       const ratio = totalChainLen > 1e-4 ? segL / totalChainLen : 1 / segLengths.length;
       const wpRole = normalizeWaypointRole(wp.role);
-      const autoStageMin = sStagesForMin.length > 0
+      const isTelescoping = Boolean(wp.telescoping);
+      const isSeparatorP = wpRole === 'P' && !isTelescoping;
+      const autoStageMin = !isSeparatorP && sStagesForMin.length > 0
         ? Math.max(0.08, Math.min(segL * 0.94, Math.max(...sStagesForMin.map((n) => estimateMeshLengthAlongAxis(n))) * 0.9))
         : 0.08;
-      const isTelescoping = Boolean(wp.telescoping);
       let segMin = wp.useMinDist && Number.isFinite(Number(wp.minDist))
         ? Math.max(0.05, Number(wp.minDist))
         : (useMinDist ? Math.max(0.05, Math.min(segL * 0.96, minDist * ratio)) : autoStageMin);
@@ -3672,7 +3786,7 @@ export function applyHydraulicAssembly(
         anchorB: nextN,
         axis,
         upAxis: '+z',
-        useMinDist: useMinDist || Boolean(wp.useMinDist) || sStagesForMin.length > 0,
+        useMinDist: useMinDist || Boolean(wp.useMinDist) || (!isSeparatorP && sStagesForMin.length > 0),
         minDist: Number(segMin.toFixed(3)),
         useMaxDist: useMaxDist || Boolean(wp.useMaxDist),
         maxDist: Number(segMax.toFixed(3)),
@@ -3699,6 +3813,21 @@ export function applyHydraulicAssembly(
       });
     });
 
+    // Para cada Punto separador P (no telescópico), detectar el menor orden de sus objetos vinculados
+    // para dejar fijos los intermedios de abajo y mover junto con P los que estén encima.
+    const sepMinLinkedOrder = new Map();
+    orderedWaypoints.forEach((wp) => {
+      if (normalizeWaypointRole(wp.role) !== 'P' || wp.telescoping) return;
+      let minOrd = Infinity;
+      if (Array.isArray(wp.linkedTargets)) {
+        for (const t of wp.linkedTargets) {
+          const ord = stageOrderMap.get(t);
+          if (Number.isFinite(ord) && ord < minOrd) minOrd = ord;
+        }
+      }
+      sepMinLinkedOrder.set(wp.node, minOrd);
+    });
+
     // Asignar cada etapa intermedia M no vinculada a un punto al segmento correspondiente
     for (let s = 0; s < segStageLists.length; s++) {
       const sStages = segStageLists[s];
@@ -3710,6 +3839,8 @@ export function applyHydraulicAssembly(
       const sDiff = new Vec3().subVectors(spB, spA);
       const sLen = sDiff.length();
       const sDir = sLen > 1e-5 ? sDiff.clone().multiplyScalar(1 / sLen) : null;
+      const isBelowSeparatorP = sepMinLinkedOrder.has(segB);
+      const minLinkedOrd = isBelowSeparatorP ? sepMinLinkedOrder.get(segB) : Infinity;
 
       sStages.forEach((stageNode, idx) => {
         let slide = 0.5;
@@ -3727,7 +3858,10 @@ export function applyHydraulicAssembly(
           flip = idx === sStages.length - 1;
         }
 
-        const useClamp = Boolean(draft.telescoping || orderedWaypoints.some((w) => w.telescoping));
+        const stageOrd = stageOrderMap.get(stageNode);
+        const rideWithSeparator = isBelowSeparatorP && Number.isFinite(minLinkedOrd) && Number.isFinite(stageOrd) && stageOrd > minLinkedOrd;
+        const stayPutBelowSeparator = isBelowSeparatorP;
+        const useClamp = !isBelowSeparatorP && Boolean(draft.telescoping || orderedWaypoints.some((w) => w.telescoping));
         const rec = addNodeConstraint(stageNode, 'piston', {
           name: `${rigName} · Etapa ${s + 1}.${idx + 1}`,
           target: segA,
@@ -3736,7 +3870,10 @@ export function applyHydraulicAssembly(
           upAxis: '+z',
           slide,
           flip,
-          followPosition: true,
+          followPosition: !rideWithSeparator,
+          rideWithSeparator,
+          stayPutBelowSeparator,
+          restSegDist: isBelowSeparatorP && !rideWithSeparator && sLen > 0.04 ? Number(sLen.toFixed(4)) : null,
           useMinDist: false,
           minDist: 0.08,
           useMaxDist: false,
@@ -4036,6 +4173,9 @@ export function serializeConstraintsData(constraints, getUid) {
       maxNextDist: Number.isFinite(Number(c.maxNextDist)) && Number(c.maxNextDist) > 0 ? Number(c.maxNextDist) : null,
       clampToSegment: Boolean(c.clampToSegment),
       clampToTip: Boolean(c.clampToTip),
+      rideWithSeparator: Boolean(c.rideWithSeparator),
+      stayPutBelowSeparator: Boolean(c.stayPutBelowSeparator),
+      restSegDist: Number.isFinite(Number(c.restSegDist)) && Number(c.restSegDist) > 0 ? Number(c.restSegDist) : null,
       telescoping: Boolean(c.telescoping),
       influence: Number.isFinite(Number(c.influence)) ? Number(c.influence) : 1,
       rigId: c.rigId || null,
@@ -4091,6 +4231,9 @@ export function deserializeConstraintsData(raw, byUid) {
         maxNextDist: item.maxNextDist,
         clampToSegment: Boolean(item.clampToSegment),
         clampToTip: Boolean(item.clampToTip),
+        rideWithSeparator: Boolean(item.rideWithSeparator),
+        stayPutBelowSeparator: Boolean(item.stayPutBelowSeparator),
+        restSegDist: Number.isFinite(Number(item.restSegDist)) && Number(item.restSegDist) > 0 ? Number(item.restSegDist) : null,
         telescoping: Boolean(item.telescoping),
         influence: item.influence,
         rigId: item.rigId || undefined,
