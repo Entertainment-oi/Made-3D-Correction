@@ -178,13 +178,25 @@
 /* Tabs */
 .m3d-streak-tabs {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   padding: 8px 16px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(12, 16, 28, 0.55);
   overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-behavior: smooth;
   flex-shrink: 0;
+}
+
+.m3d-streak-tabs::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .m3d-streak-tab {
@@ -201,6 +213,7 @@
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
@@ -2199,24 +2212,29 @@
   100% { transform: scale(1.45); opacity: 0; }
 }
 
-/* Narrow portrait screens: fit both top modal tabs & shop category tabs cleanly with zero scrollbar */
+/* Narrow portrait screens: horizontal hidden-scrollbar tab strip so Pass sub-tabs never clip */
 @media (max-width: 520px) {
   .m3d-streak-tabs {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 3px;
-    padding: 7px 8px;
-    overflow: hidden;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 7px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
+    -ms-overflow-style: none;
   }
   .m3d-streak-tabs::-webkit-scrollbar {
     display: none;
+    width: 0;
+    height: 0;
   }
   .m3d-streak-tab {
     justify-content: center;
-    padding: 0 3px;
-    font-size: 10.5px;
-    min-width: 0;
+    padding: 0 10px;
+    font-size: 11.5px;
+    flex-shrink: 0;
   }
   .m3d-shop-cat-strip .m3d-cat-btn {
     padding: 0 10px;

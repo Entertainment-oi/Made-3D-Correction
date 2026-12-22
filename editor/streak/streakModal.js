@@ -1725,9 +1725,24 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   const coinsChipEl = modal.querySelector('#m3d-chip-coins');
   const closeBtnEl = modal.querySelector('#m3d-streak-close-btn');
   const bodyEl = modal.querySelector('#m3d-streak-body');
+  const tabsBarEl = modal.querySelector('.m3d-streak-tabs');
   const tabBtns = Array.from(modal.querySelectorAll('[data-tab]'));
   const passSubtabsWrapEl = modal.querySelector('#m3d-pass-inline-subtabs');
   const passSubtabBtns = Array.from(modal.querySelectorAll('[data-pass-season-top]'));
+
+  if (tabsBarEl) {
+    tabsBarEl.addEventListener(
+      'wheel',
+      (e) => {
+        if (tabsBarEl.scrollWidth <= tabsBarEl.clientWidth) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          tabsBarEl.scrollLeft += e.deltaY;
+        }
+      },
+      { passive: false }
+    );
+  }
 
   const canClaimNow = () => evaluateDailyStatus(state).status !== 'claimed';
   const canClaimPassNow = () => isChristmasPassUnlocked() && !state.christmasPassClaimed;
@@ -1913,6 +1928,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         passSubtabsWrapEl.classList.remove('is-unfolding');
         void passSubtabsWrapEl.offsetWidth;
         passSubtabsWrapEl.classList.add('is-unfolding');
+        if (tabsBarEl) {
+          requestAnimationFrame(() => {
+            if (tabsBarEl.scrollWidth > tabsBarEl.clientWidth) {
+              tabsBarEl.scrollTo({ left: tabsBarEl.scrollWidth, behavior: 'smooth' });
+            }
+          });
+        }
       }
       for (const sbtn of passSubtabBtns) {
         const s = sbtn.dataset.passSeasonTop;
