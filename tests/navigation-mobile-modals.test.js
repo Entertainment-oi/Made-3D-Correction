@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { readCssWithImports } from './helpers/readSource.js';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function readRoot(relPath) {
-  return fs.readFileSync(path.join(ROOT_DIR, relPath), 'utf8');
+  const full = path.join(ROOT_DIR, relPath); return relPath.endsWith('.css') ? readCssWithImports(full) : fs.readFileSync(full, 'utf8');
 }
 
 function createEventTarget() {

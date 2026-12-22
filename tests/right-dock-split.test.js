@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCssWithImports } from './helpers/readSource.js';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function readRoot(relPath) {
-  return fs.readFileSync(path.join(ROOT_DIR, relPath), 'utf8');
+  const full = path.join(ROOT_DIR, relPath); return relPath.endsWith('.css') ? readCssWithImports(full) : fs.readFileSync(full, 'utf8');
 }
 
 test('computeSnappedSplitRatio snaps cleanly to exact 0.50 and allows wide up/down travel', async () => {
@@ -203,7 +204,7 @@ test('upgraded dock settings CSS, motion.css, and settings.html motion selector 
   assert.match(motionCss, /\.is-mode-entering/);
   assert.match(motionCss, /\.is-tab-entering/);
 
-  const studioRedesignCss = readRoot('styles/studio-redesign.css');
+  const studioRedesignCss = fs.readFileSync(path.join(ROOT_DIR, 'styles/studio-redesign.css'), 'utf8');
   assert.match(studioRedesignCss, /motion\.css/);
 
   const mobileCss = readRoot('styles/redesign/timeline-and-mobile.css');

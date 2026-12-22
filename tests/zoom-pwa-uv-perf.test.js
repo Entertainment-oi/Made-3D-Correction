@@ -19,6 +19,7 @@ import {
   beginUvTransformSnapshot,
   applyUvTransformFromSnapshot,
 } from '../src/paint/uvEditorOps.js';
+import { readCssWithImports } from './helpers/readSource.js';
 
 function createMockEventTarget() {
   const listeners = new Map();
@@ -317,7 +318,7 @@ test('zoomGuard and stylesheets prevent browser image callout menu and native dr
     'pages/projects.css',
     'pages/settings.css',
   ]) {
-    const css = fs.readFileSync(cssPath, 'utf8');
+    const css = readCssWithImports(cssPath);
     assert.match(css, /pointer-events:\s*none/);
     assert.match(css, /-webkit-touch-callout:\s*none/);
     assert.match(css, /-webkit-user-drag:\s*none/);

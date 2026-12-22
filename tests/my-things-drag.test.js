@@ -55,11 +55,12 @@ import { syncParentSelectorUI } from '../editor/ui/inspector/parentSelector.js';
 import { serializeStudioScene } from '../editor/projectSerializer.js';
 import { restoreProjectSceneData } from '../editor/project/serializer/sceneGraph.js';
 import { SkeletonHelper, cloneObject } from '../src/modules/rigging.js';
+import { readCssWithImports } from './helpers/readSource.js';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function readRoot(relPath) {
-  return fs.readFileSync(path.join(ROOT_DIR, relPath), 'utf8');
+  const full = path.join(ROOT_DIR, relPath); return relPath.endsWith('.css') ? readCssWithImports(full) : fs.readFileSync(full, 'utf8');
 }
 
 function createMemoryStorage() {
