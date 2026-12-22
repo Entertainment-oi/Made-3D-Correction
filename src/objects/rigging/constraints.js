@@ -336,6 +336,9 @@ export function createConstraintRecord(type = 'aim', opts = {}) {
     crankRadius: Number(opts.crankRadius) || 0,
     rodLength: Number(opts.rodLength) || 0,
     phase: Number(opts.phase) || 0,
+    gearRatio: Number.isFinite(Number(opts.gearRatio)) && Number(opts.gearRatio) !== 0
+      ? Number(opts.gearRatio)
+      : 1,
   };
   return rec;
 }
@@ -3270,38 +3273,262 @@ function applySingleConstraint(node, c, scene, options = {}) {
   return false;
 }
 
+const _crankContAngleMap = new WeakMap(); // crank -> continuous unwrapped angle (rad)
+const _crankLastRawMap = new WeakMap();   // crank -> last raw quat angle (rad)
+const _crankSpinSignMap = new WeakMap();  // crank -> +1 | -1 continuous direction through TDC/BDC
+const _crankDrivenPosMap = new WeakMap(); // node -> last solved local Y (piston/rod)
+const _crankGearAngleMap = new WeakMap(); // node -> last solved local angle (gear)
+
+function _unwrapAngleDelta(prev, cur) {
+  let d = cur - prev;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function _getNodeAngleAroundAxis(node, axisArr) {
+  if (!node?.quaternion) return 0;
+  const ax = normalizeArr3(axisArr, [1, 0, 0]);
+  const q = node.quaternion;
+  const qLen = Math.hypot(q.x, q.y, q.z, q.w) || 1;
+  const qx = q.x / qLen, qy = q.y / qLen, qz = q.z / qLen, qw = q.w / qLen;
+  const dot = qx * ax[0] + qy * ax[1] + qz * ax[2];
+  return 2 * Math.atan2(dot, qw);
+}
+
+function _setNodeAngleAroundAxis(node, axisArr, angle) {
+  const ax = normalizeArr3(axisArr, [1, 0, 0]);
+  const half = angle * 0.5;
+  const s = Math.sin(half);
+  node.quaternion.set(ax[0] * s, ax[1] * s, ax[2] * s, Math.cos(half));
+  node.updateMatrixWorld(true, true);
+}
+
+function _getCrankContinuousAngle(crank) {
+  const raw = _getNodeAngleAroundAxis(crank, [1, 0, 0]);
+  const prevRaw = _crankLastRawMap.get(crank);
+  let cont = _crankContAngleMap.get(crank);
+  if (cont === undefined || prevRaw === undefined) {
+    cont = raw;
+  } else {
+    const d = _unwrapAngleDelta(prevRaw, raw);
+    if (Math.abs(d) > 1e-6) {
+      cont += d;
+      _crankSpinSignMap.set(crank, d >= 0 ? 1 : -1);
+    }
+  }
+  _crankLastRawMap.set(crank, raw);
+  _crankContAngleMap.set(crank, cont);
+  return cont;
+}
+
+function _setCrankContinuousAngle(crank, contAngle) {
+  const prev = _crankContAngleMap.get(crank);
+  if (prev !== undefined) {
+    const d = contAngle - prev;
+    if (Math.abs(d) > 1e-6) _crankSpinSignMap.set(crank, d >= 0 ? 1 : -1);
+  }
+  _crankContAngleMap.set(crank, contAngle);
+  _setNodeAngleAroundAxis(crank, [1, 0, 0], contAngle);
+  _crankLastRawMap.set(crank, _getNodeAngleAroundAxis(crank, [1, 0, 0]));
+}
+
+function _solveCrankAngleFromPistonDy(dy, r, len, curAngle, phase, spinSign) {
+  const minDy = len - r;
+  const maxDy = len + r;
+  const clampedDy = clamp(dy, minDy, maxDy);
+  const cosA = clamp((clampedDy * clampedDy + r * r - len * len) / (2 * r * clampedDy), -1, 1);
+  const mag = Math.acos(cosA);
+  const curA = curAngle + phase;
+  const normCur = Math.atan2(Math.sin(curA), Math.cos(curA));
+  let sgn = Math.abs(Math.sin(normCur)) > 0.06 ? (Math.sin(normCur) >= 0 ? 1 : -1) : (spinSign || 1);
+  // Si el usuario cruzó el punto muerto superior o inferior, elegir la rama más cercana al ángulo actual
+  const candPos = mag;
+  const candNeg = -mag;
+  const dPos = Math.abs(_unwrapAngleDelta(normCur, candPos));
+  const dNeg = Math.abs(_unwrapAngleDelta(normCur, candNeg));
+  const chosenA = Math.abs(dPos - dNeg) < 0.04 ? (sgn >= 0 ? candPos : candNeg) : (dPos < dNeg ? candPos : candNeg);
+  return curAngle + _unwrapAngleDelta(curA, chosenA);
+}
+
+function _solveCrankAngleFromRodDy(dy, r, len, curAngle, phase, spinSign) {
+  const rodMidY = (a) => {
+    const s = r * Math.sin(a);
+    return r * Math.cos(a) + Math.sqrt(Math.max(0, len * len - s * s)) * 0.5;
+  };
+  const minY = rodMidY(Math.PI);
+  const maxY = rodMidY(0);
+  const target = clamp(dy, minY, maxY);
+  let lo = 0;
+  let hi = Math.PI;
+  for (let i = 0; i < 16; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (rodMidY(mid) > target) lo = mid;
+    else hi = mid;
+  }
+  const mag = (lo + hi) * 0.5;
+  const curA = curAngle + phase;
+  const normCur = Math.atan2(Math.sin(curA), Math.cos(curA));
+  const sgn = Math.abs(Math.sin(normCur)) > 0.06 ? (Math.sin(normCur) >= 0 ? 1 : -1) : (spinSign || 1);
+  const dPos = Math.abs(_unwrapAngleDelta(normCur, mag));
+  const dNeg = Math.abs(_unwrapAngleDelta(normCur, -mag));
+  const chosenA = Math.abs(dPos - dNeg) < 0.04 ? (sgn >= 0 ? mag : -mag) : (dPos < dNeg ? mag : -mag);
+  return curAngle + _unwrapAngleDelta(curA, chosenA);
+}
+
 /**
- * Motor mecánico: cada biela y pistón (hermanos del cigüeñal) se colocan según el giro en X del cigüeñal.
- * El cigüeñal es `target`; rigRole 'rod' o 'piston'; localOffset[0] = posición a lo largo del eje.
+ * Motor mecánico bidireccional:
+ * - Girar el cigüeñal (`target`) mueve bielas, pistones, engranajes, árbol de levas, válvulas y resortes.
+ * - Mover un pistón/biela o girar cualquier engranaje/árbol de levas/ventilador gira el cigüeñal y todo el conjunto.
  */
-export function solveCranks(root) {
+export function solveCranks(root, options = {}) {
   if (!root || typeof root.traverse !== 'function') return 0;
-  let moved = 0;
+  const items = [];
   root.traverse((node) => {
     for (const c of getNodeConstraints(node)) {
       if (!c || c.type !== 'crank' || c.enabled === false) continue;
       const crank = c.target;
-      const r = c.crankRadius;
-      const len = c.rodLength;
-      if (!crank || crank.parent !== node.parent || !(r > 0) || !(len > r)) continue;
-      const angle = 2 * Math.atan2(crank.quaternion.x, crank.quaternion.w) + c.phase;
-      const z = r * Math.sin(angle);
-      const rise = Math.sqrt(len * len - z * z);
-      const x = crank.position.x + c.localOffset[0];
-      const isRod = c.rigRole === 'rod';
-      const y = crank.position.y + r * Math.cos(angle) + (isRod ? rise / 2 : rise);
-      const nz = crank.position.z + (isRod ? z / 2 : 0);
-      const tilt = isRod ? Math.atan2(-z, rise) : null;
-      const same =
-        Math.abs(node.position.x - x) + Math.abs(node.position.y - y) + Math.abs(node.position.z - nz) < 1e-5 &&
-        (tilt === null || Math.abs(node.quaternion.x - Math.sin(tilt / 2)) < 1e-5);
-      if (same) continue;
+      if (!crank || crank.parent !== node.parent) continue;
+      items.push({ node, c, crank });
+    }
+  });
+  if (!items.length) return 0;
+
+  let moved = 0;
+  const selected = options?.selected || null;
+  const selList = Array.isArray(options?.selectedList) && options.selectedList.length
+    ? options.selectedList
+    : (selected ? [selected] : []);
+  const selSet = new Set(selList.filter(Boolean));
+
+  // Actualizar ángulos continuos iniciales de cada cigüeñal
+  const cranks = new Set();
+  for (let i = 0; i < items.length; i++) cranks.add(items[i].crank);
+  for (const crank of cranks) _getCrankContinuousAngle(crank);
+
+  // Paso inverso: si el usuario arrastró un pistón, biela o engranaje (y NO el cigüeñal),
+  // resolver el ángulo del cigüeñal a partir de esa pieza para mover TODO el motor.
+  const reversedCranks = new Set();
+  if (selSet.size > 0) {
+    for (let i = 0; i < items.length; i++) {
+      const { node, c, crank } = items[i];
+      if (!selSet.has(node) || selSet.has(crank) || reversedCranks.has(crank)) continue;
+      const role = c.rigRole || 'piston';
+      const curAngle = _crankContAngleMap.get(crank) || 0;
+      const spinSign = _crankSpinSignMap.get(crank) || 1;
+      if (role === 'piston' && c.crankRadius > 0 && c.rodLength > c.crankRadius) {
+        const lastY = _crankDrivenPosMap.get(node);
+        if (lastY !== undefined && Math.abs(node.position.y - lastY) > 1e-4) {
+          const dy = node.position.y - crank.position.y;
+          const nextA = _solveCrankAngleFromPistonDy(dy, c.crankRadius, c.rodLength, curAngle, c.phase || 0, spinSign);
+          if (Math.abs(nextA - curAngle) > 1e-5) {
+            _setCrankContinuousAngle(crank, nextA);
+            reversedCranks.add(crank);
+            moved++;
+          }
+        }
+      } else if (role === 'rod' && c.crankRadius > 0 && c.rodLength > c.crankRadius) {
+        const lastY = _crankDrivenPosMap.get(node);
+        if (lastY !== undefined && Math.abs(node.position.y - lastY) > 1e-4) {
+          const dy = node.position.y - crank.position.y;
+          const nextA = _solveCrankAngleFromRodDy(dy, c.crankRadius, c.rodLength, curAngle, c.phase || 0, spinSign);
+          if (Math.abs(nextA - curAngle) > 1e-5) {
+            _setCrankContinuousAngle(crank, nextA);
+            reversedCranks.add(crank);
+            moved++;
+          }
+        }
+      } else if (role === 'gear') {
+        const ratio = Number.isFinite(Number(c.gearRatio)) && Number(c.gearRatio) !== 0 ? Number(c.gearRatio) : 1;
+        const axis = normalizeArr3(c.axisDir, [1, 0, 0]);
+        const curGearA = _getNodeAngleAroundAxis(node, axis);
+        const lastGearA = _crankGearAngleMap.get(node);
+        if (lastGearA !== undefined) {
+          const dGear = _unwrapAngleDelta(lastGearA, curGearA);
+          if (Math.abs(dGear) > 1e-4) {
+            _setCrankContinuousAngle(crank, curAngle + dGear / ratio);
+            reversedCranks.add(crank);
+            moved++;
+          }
+        }
+      }
+    }
+  }
+
+  // Paso directo: actualizar todas las piezas acopladas a cada cigüeñal
+  for (let i = 0; i < items.length; i++) {
+    const { node, c, crank } = items[i];
+    const role = c.rigRole || 'piston';
+    const contAngle = _crankContAngleMap.get(crank) || 0;
+    const ratio = Number.isFinite(Number(c.gearRatio)) && Number(c.gearRatio) !== 0 ? Number(c.gearRatio) : 1;
+
+    if (role === 'gear') {
+      const axis = normalizeArr3(c.axisDir, [1, 0, 0]);
+      const targetA = contAngle * ratio + (c.phase || 0);
+      const prevA = _getNodeAngleAroundAxis(node, axis);
+      if (Math.abs(_unwrapAngleDelta(prevA, targetA)) >= 1e-5) {
+        _setNodeAngleAroundAxis(node, axis, targetA);
+        moved++;
+      }
+      _crankGearAngleMap.set(node, _getNodeAngleAroundAxis(node, axis));
+      continue;
+    }
+
+    if (role === 'valve' || role === 'spring') {
+      const liftMax = Math.max(0, Number(c.crankRadius) || 0.08);
+      const springLen = Math.max(0.05, Number(c.rodLength) || 0.2);
+      const camA = contAngle * ratio + (c.phase || 0);
+      const w = Math.cos(camA);
+      // Leva empuja hacia abajo (-Y) solo en la ventana activa (~135°)
+      const lift = w > 0.35 ? liftMax * Math.pow((w - 0.35) / 0.65, 1.5) : 0;
+      const x = crank.position.x + (c.localOffset?.[0] || 0);
+      const restY = crank.position.y + (c.localOffset?.[1] || 0);
+      const z = crank.position.z + (c.localOffset?.[2] || 0);
+      if (role === 'valve') {
+        const y = restY - lift;
+        if (Math.abs(node.position.x - x) + Math.abs(node.position.y - y) + Math.abs(node.position.z - z) >= 1e-5) {
+          node.position.set(x, y, z);
+          node.updateMatrixWorld(true, true);
+          moved++;
+        }
+      } else {
+        const sy = Math.max(0.35, 1 - lift / springLen);
+        const y = restY - lift * 0.5;
+        const posDiff = Math.abs(node.position.x - x) + Math.abs(node.position.y - y) + Math.abs(node.position.z - z);
+        const scaleDiff = Math.abs((node.scale?.y ?? 1) - sy);
+        if (posDiff >= 1e-5 || scaleDiff >= 1e-4) {
+          node.position.set(x, y, z);
+          if (node.scale) node.scale.y = sy;
+          node.updateMatrixWorld(true, true);
+          moved++;
+        }
+      }
+      continue;
+    }
+
+    const r = c.crankRadius;
+    const len = c.rodLength;
+    if (!(r > 0) || !(len > r)) continue;
+    const angle = contAngle + (c.phase || 0);
+    const z = r * Math.sin(angle);
+    const rise = Math.sqrt(len * len - z * z);
+    const x = crank.position.x + c.localOffset[0];
+    const isRod = role === 'rod';
+    const y = crank.position.y + r * Math.cos(angle) + (isRod ? rise / 2 : rise);
+    const nz = crank.position.z + (isRod ? z / 2 : 0);
+    const tilt = isRod ? Math.atan2(-z, rise) : null;
+    const same =
+      Math.abs(node.position.x - x) + Math.abs(node.position.y - y) + Math.abs(node.position.z - nz) < 1e-5 &&
+      (tilt === null || Math.abs(node.quaternion.x - Math.sin(tilt / 2)) < 1e-5);
+    if (!same) {
       node.position.set(x, y, nz);
       if (tilt !== null) node.rotation.set(tilt, 0, 0);
       node.updateMatrixWorld(true, true);
       moved++;
     }
-  });
+    _crankDrivenPosMap.set(node, y);
+  }
+
   return moved;
 }
 
@@ -3316,7 +3543,7 @@ export function solveCranks(root) {
  */
 export function evaluateSceneConstraints(scene, options = {}) {
   if (!scene || typeof scene.traverse !== 'function') return 0;
-  let updated = solveSceneConstraints(scene, options) + solveCranks(scene);
+  let updated = solveSceneConstraints(scene, options) + solveCranks(scene, options);
   if (enforceSharedStops(scene, options)) updated += 1 + solveSceneConstraints(scene, options);
   commitStrokeState(scene);
   return updated;
@@ -4313,6 +4540,7 @@ export function serializeConstraintsData(constraints, getUid) {
       crankRadius: Number(c.crankRadius) || 0,
       rodLength: Number(c.rodLength) || 0,
       phase: Number(c.phase) || 0,
+      gearRatio: Number.isFinite(Number(c.gearRatio)) && Number(c.gearRatio) !== 0 ? Number(c.gearRatio) : 1,
       markerRadius: Number.isFinite(Number(c.markerRadius)) ? Number(c.markerRadius) : 0.22,
       moveMode: c.moveMode === 'stretch' ? 'stretch' : 'freeze',
       linkedTargetUids:
@@ -4372,6 +4600,7 @@ export function deserializeConstraintsData(raw, byUid) {
         crankRadius: item.crankRadius,
         rodLength: item.rodLength,
         phase: item.phase,
+        gearRatio: item.gearRatio,
         moveMode: item.moveMode === 'stretch' ? 'stretch' : 'freeze',
         linkedTargets: Array.isArray(item.linkedTargetUids)
           ? item.linkedTargetUids.map((u) => resolveNode(u)).filter(Boolean)

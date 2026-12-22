@@ -2509,5 +2509,75 @@ test('RINT se dibuja al seleccionar y mientras no ha salido la parte rotatable d
   assert.ok(Math.abs(worldPos(b3)[2]) < 1e-3, `R en cadena multi-punto debe mantener B en el plano XY: b.z=${worldPos(b3)[2]}`);
 });
 
+test('motor interactivo bidireccional: mover pistón o árbol de levas mueve cigüeñal, engranajes, válvulas y resortes', () => {
+  const scene = new Scene();
+  const motor = node(scene, 0, 0, 0);
+  const crank = node(motor, 0, 0.5, 0);
+  const p1 = node(motor, -0.9, 0, 0);
+  const p2 = node(motor, -0.3, 0, 0);
+  const r1 = node(motor, -0.9, 0, 0);
+  const cam = node(motor, 0, 1.87, 0);
+  const fan = node(motor, -1.5, 1.0, 0.5);
+  const vIn = node(motor, -0.9, 1.69, -0.11);
+  const spIn = node(motor, -0.9, 1.69, -0.11);
+
+  addNodeConstraint(p1, 'crank', { target: crank, crankRadius: 0.22, rodLength: 0.72, phase: 0, localOffset: [-0.9, 0, 0], rigRole: 'piston' });
+  addNodeConstraint(p2, 'crank', { target: crank, crankRadius: 0.22, rodLength: 0.72, phase: Math.PI, localOffset: [-0.3, 0, 0], rigRole: 'piston' });
+  addNodeConstraint(r1, 'crank', { target: crank, crankRadius: 0.22, rodLength: 0.72, phase: 0, localOffset: [-0.9, 0, 0], rigRole: 'rod' });
+  addNodeConstraint(cam, 'crank', { target: crank, rigRole: 'gear', gearRatio: 0.5, phase: 0, axisDir: [1, 0, 0] });
+  addNodeConstraint(fan, 'crank', { target: crank, rigRole: 'gear', gearRatio: 2.0, phase: 0, axisDir: [1, 0, 0] });
+  addNodeConstraint(vIn, 'crank', { target: crank, rigRole: 'valve', gearRatio: 0.5, crankRadius: 0.088, rodLength: 0.2, phase: 0, localOffset: [-0.9, 1.19, -0.11] });
+  addNodeConstraint(spIn, 'crank', { target: crank, rigRole: 'spring', gearRatio: 0.5, crankRadius: 0.088, rodLength: 0.2, phase: 0, localOffset: [-0.9, 1.19, -0.11] });
+
+  // Estado inicial (crank = 0°): P1 arriba (1.44), P2 abajo (1.00), válvula abierta (1.602) y resorte comprimido
+  evaluateSceneConstraints(scene);
+  assert.ok(Math.abs(p1.position.y - 1.44) < 1e-4, `P1 en TDC: ${p1.position.y}`);
+  assert.ok(Math.abs(p2.position.y - 1.00) < 1e-4, `P2 en BDC: ${p2.position.y}`);
+  assert.ok(Math.abs(vIn.position.y - (1.69 - 0.088)) < 1e-4, `válvula abierta en phase 0: ${vIn.position.y}`);
+  assert.ok(spIn.scale.y < 0.6, `resorte comprimido al abrir válvula: ${spIn.scale.y}`);
+
+  // 1) Arrastrar P1 hacia abajo -> gira el cigüeñal, sube P2, gira árbol de levas y ventilador
+  p1.position.y = 1.05;
+  evaluateSceneConstraints(scene, { selected: p1, selectedList: [p1] });
+  const crankA1 = 2 * Math.atan2(crank.quaternion.x, crank.quaternion.w);
+  assert.ok(Math.abs(crankA1) > 1.8, `mover P1 debe girar el cigüeñal: ${crankA1}`);
+  assert.ok(p2.position.y > 1.35, `P2 debe subir al bajar P1: ${p2.position.y}`);
+  const camA1 = 2 * Math.atan2(cam.quaternion.x, cam.quaternion.w);
+  const fanA1 = 2 * Math.atan2(fan.quaternion.x, fan.quaternion.w);
+  assert.ok(Math.abs(camA1 - crankA1 * 0.5) < 1e-3, `levas a 0.5x: cam=${camA1}, expected=${crankA1 * 0.5}`);
+  assert.ok(Math.abs(Math.sin(fanA1) - Math.sin(crankA1 * 2.0)) < 1e-3, `ventilador a 2x`);
+
+  // 2) Girar el árbol de levas -> mueve el cigüeñal a 2x y cierra/abre la válvula
+  const prevCamA = camA1;
+  const nextCamA = prevCamA + 0.8;
+  cam.quaternion.set(Math.sin(nextCamA / 2), 0, 0, Math.cos(nextCamA / 2));
+  evaluateSceneConstraints(scene, { selected: cam, selectedList: [cam] });
+  const crankA2 = 2 * Math.atan2(crank.quaternion.x, crank.quaternion.w);
+  assert.ok(Math.abs(Math.sin(crankA2 - crankA1) - Math.sin(1.6)) < 1e-2, `girar levas 0.8 rad debe girar cigüeñal ~1.6 rad`);
+  assert.ok(vIn.position.y > 1.68, `válvula cerrada fuera de lóbulo: ${vIn.position.y}`);
+  assert.ok(Math.abs(spIn.scale.y - 1.0) < 1e-3, `resorte extendido con válvula cerrada: ${spIn.scale.y}`);
+
+  // 3) Verificar que la plantilla trae el motor completo (engranajes, levas, válvulas, resortes, ventilador, alternador)
+  const data = createBlankProjectSceneData('hydraulic');
+  const motorNode = data.nodes.find((n) => n.name.includes('Motor 4 Cilindros'));
+  assert.ok(motorNode, 'falta estación 52 del motor');
+  const roleCounts = new Map();
+  const walk = (arr) => {
+    for (const n of arr || []) {
+      for (const c of n.constraints || []) {
+        if (c.type === 'crank') roleCounts.set(c.rigRole, (roleCounts.get(c.rigRole) || 0) + 1);
+      }
+      walk(n.children);
+    }
+  };
+  walk([motorNode]);
+  assert.equal(roleCounts.get('piston'), 4, '4 pistones');
+  assert.equal(roleCounts.get('rod'), 4, '4 bielas');
+  assert.equal(roleCounts.get('gear'), 4, '4 ejes engranados (intermedio, levas, ventilador, alternador)');
+  assert.equal(roleCounts.get('valve'), 8, '8 válvulas');
+  assert.equal(roleCounts.get('spring'), 8, '8 resortes');
+});
+
+
 
 

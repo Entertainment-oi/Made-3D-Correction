@@ -613,50 +613,195 @@ export function createBlankProjectSceneData(template = 'empty') {
       { isPreview: false }
     );
 
-    // Estación 52 — Motor de 4 cilindros en línea (animado: pulsa Play)
-    motorGroup = makeStation('52. Motor 4 Cilindros (Play)', 0.6, -13.4, 3.6, 2.2);
-    const CRANK_Y = 0.5;
+    // Estación 52 — Motor 4 Cilindros DOHC/OHC Interactivo (mueve cualquier pistón, biela, volante, árbol de levas, engranaje o ventilador — o pulsa Play)
+    motorGroup = makeStation('52. Motor 4 Cilindros (Interactivo + Play)', 0.6, -13.4, 4.0, 2.5);
+    const CRANK_Y = 0.50;
     const RADIUS = 0.22;
     const ROD = 0.72;
-    const PHASES = [0, Math.PI, Math.PI, 0];
+    const PISTON_H = 0.24;
+    const PHASES = [0, Math.PI, Math.PI, 0]; // Orden de encendido real: 1 - 3 - 4 - 2
+    const STROKE_OFFSETS = [0, Math.PI * 3, Math.PI, Math.PI * 2]; // Desfase 4 tiempos en radianes de cigüeñal
     const cylX = (i) => -0.9 + i * 0.6;
 
+    // Tren de engranajes tangentes exactos (módulo m = 0.036):
+    // Cigüeñal (12d, r=0.216) -> Intermedio (20d, r=0.360, -0.6x) -> Levas (24d, r=0.432, +0.5x exacto 2:1)
+    const GEAR_X = -1.36;
+    const CRANK_TEETH = 12;
+    const IDLER_TEETH = 20;
+    const CAM_TEETH = 24;
+    const GEAR_MOD = 0.036;
+    const CRANK_GR = (CRANK_TEETH * GEAR_MOD) / 2; // 0.216
+    const IDLER_GR = (IDLER_TEETH * GEAR_MOD) / 2; // 0.360
+    const CAM_GR = (CAM_TEETH * GEAR_MOD) / 2;     // 0.432
+    const IDLER_Y = CRANK_Y + CRANK_GR + IDLER_GR; // 1.076
+    const CAM_Y = IDLER_Y + IDLER_GR + CAM_GR;     // 1.868
+
+    const makeGearMesh = (label, teeth, pitchR, thick, color, hubColor = 0x475569, owner = null) => {
+      const g = new Object3D();
+      g.name = label;
+      const body = makeTube(`${label} · Cuerpo`, pitchR * 0.91, thick, color, true, 0.76, 0.28);
+      body.rotation.z = Math.PI / 2;
+      if (owner) body.pickTarget = owner;
+      g.add(body);
+      const hub = makeTube(`${label} · Cubo`, pitchR * 0.34, thick * 1.35, hubColor, true, 0.85, 0.22);
+      hub.rotation.z = Math.PI / 2;
+      if (owner) hub.pickTarget = owner;
+      g.add(hub);
+      // Rayos / aligeramientos y marca naranja para ver claramente la rotación
+      const spokeCount = teeth >= 20 ? 4 : 3;
+      for (let s = 0; s < spokeCount; s++) {
+        const ang = (s / spokeCount) * Math.PI * 2;
+        const bar = new Mesh(
+          new BoxGeometry(thick * 1.12, pitchR * 0.65, 0.022),
+          makeMat(s === 0 ? 0xf97316 : hubColor, s === 0 ? 0.35 : 0.7, 0.32)
+        );
+        bar.name = `${label} · Radio ${s + 1}`;
+        bar.position.set(0, Math.cos(ang) * pitchR * 0.48, Math.sin(ang) * pitchR * 0.48);
+        bar.rotation.x = -ang;
+        if (owner) bar.pickTarget = owner;
+        g.add(bar);
+      }
+      const toothMat = makeMat(color, 0.78, 0.28);
+      for (let t = 0; t < teeth; t++) {
+        const ang = (t / teeth) * Math.PI * 2;
+        const tooth = new Mesh(
+          new BoxGeometry(thick * 0.94, GEAR_MOD * 1.35, GEAR_MOD * 1.25),
+          toothMat
+        );
+        tooth.name = `${label} · Diente ${t + 1}`;
+        tooth.position.set(0, Math.cos(ang) * pitchR, Math.sin(ang) * pitchR);
+        tooth.rotation.x = -ang;
+        if (owner) tooth.pickTarget = owner;
+        g.add(tooth);
+      }
+      return g;
+    };
+
+    // Bloque / cárter / bancadas fijas (corte semi-transparente para apreciar todo el mecanismo)
+    const blockMat = makeMat(0x1e293b, 0.62, 0.42);
+    const alloyMat = makeMat(0x475569, 0.72, 0.34);
+    const sump = new Mesh(new BoxGeometry(2.72, 0.16, 0.92), blockMat);
+    sump.name = 'Cárter (Base Motor)';
+    sump.position.set(0, 0.08, 0);
+    sump.castShadow = true;
+    sump.receiveShadow = true;
+    motorGroup.add(sump);
+
+    for (let bIdx = 0; bIdx < 5; bIdx++) {
+      const bx = -1.2 + bIdx * 0.6;
+      const saddle = new Mesh(new BoxGeometry(0.11, 0.36, 0.68), alloyMat);
+      saddle.name = `Bancada Cigüeñal ${bIdx + 1}`;
+      saddle.position.set(bx, 0.30, 0);
+      saddle.castShadow = true;
+      motorGroup.add(saddle);
+    }
+
+    // Placa de culata con corte translúcido + apoyos del árbol de levas
+    const headDeck = new Mesh(
+      new BoxGeometry(2.58, 0.07, 0.66),
+      new StandardMaterial({ color: 0x64748b, transparent: true, opacity: 0.32, metalness: 0.55, roughness: 0.28 })
+    );
+    headDeck.name = 'Culata (Corte)';
+    headDeck.position.set(0, 1.59, 0);
+    motorGroup.add(headDeck);
+
+    for (const bx of [-1.2, 0.0, 1.2]) {
+      const tower = new Mesh(new BoxGeometry(0.1, 0.32, 0.54), alloyMat);
+      tower.name = 'Apoyo Árbol de Levas';
+      tower.position.set(bx, 1.78, 0);
+      motorGroup.add(tower);
+    }
+
+    // Rieles abiertos de tapa de punterías (enmarcan válvulas y árbol de levas sin taparlos)
+    for (const sideZ of [-0.30, 0.30]) {
+      const rail = new Mesh(new BoxGeometry(2.58, 0.055, 0.055), makeMat(0x0ea5e9, 0.45, 0.32));
+      rail.name = 'Marco Tapa Válvulas';
+      rail.position.set(0, 1.62, sideZ);
+      motorGroup.add(rail);
+    }
+
+    // 1) Cigüeñal (gira en X; arrastrable desde cualquier pieza del eje, contrapeso o volante)
     const crank = new Object3D();
     crank.name = 'Cigüeñal';
     crank.position.set(0, CRANK_Y, 0);
-    const alongX = (mesh, x, y = 0, z = 0) => {
+    const alongX = (mesh, x, y = 0, z = 0, owner = crank) => {
       mesh.position.set(x, y, z);
       mesh.rotation.z = Math.PI / 2;
+      if (owner) mesh.pickTarget = owner;
       crank.add(mesh);
       return mesh;
     };
-    alongX(makeTube('Eje principal', 0.05, 2.75, 0x94a3b8, true), 0.1);
-    alongX(makeTube('Volante', 0.34, 0.12, 0x334155, true, 0.6, 0.4), 1.4);
-    const mark = new Mesh(new BoxGeometry(0.04, 0.2, 0.08), makeMat(0xf97316, 0.3, 0.4));
+    alongX(makeTube('Eje principal', 0.052, 3.05, 0x94a3b8, true, 0.85, 0.22), -0.05);
+
+    // Volante de inercia con corona dentada y marca naranja
+    alongX(makeTube('Volante', 0.36, 0.13, 0x334155, true, 0.65, 0.36), 1.44);
+    alongX(makeTube('Corona Volante', 0.38, 0.05, 0x64748b, true, 0.78, 0.28), 1.40);
+    const mark = new Mesh(new BoxGeometry(0.05, 0.22, 0.09), makeMat(0xf97316, 0.3, 0.4));
     mark.name = 'Marca del volante';
-    mark.position.set(1.48, 0.2, 0);
+    mark.position.set(1.51, 0.21, 0);
+    mark.pickTarget = crank;
     crank.add(mark);
 
+    // Engranaje delantero del cigüeñal (12 dientes) + polea de accesorios
+    const crankGear = makeGearMesh('Engranaje Cigüeñal', CRANK_TEETH, CRANK_GR, 0.11, 0xf59e0b, 0x334155, crank);
+    crankGear.position.set(GEAR_X, 0, 0);
+    crank.add(crankGear);
+    const crankPulley = makeTube('Polea Cigüeñal', 0.16, 0.075, 0x1e293b, true, 0.6, 0.38);
+    alongX(crankPulley, -1.52);
+
+    // Bielas (con cabeza y pie de biela) y pistones (con anillos y bulón)
     const rods = [];
     const pistons = [];
     PHASES.forEach((phase, i) => {
       const py = RADIUS * Math.cos(phase);
       const pz = RADIUS * Math.sin(phase);
-      alongX(makeTube(`Muñequilla ${i + 1}`, 0.045, 0.22, 0xe2e8f0, true), cylX(i), py, pz);
+      alongX(makeTube(`Muñequilla ${i + 1}`, 0.046, 0.22, 0xe2e8f0, true, 0.9, 0.18), cylX(i), py, pz);
       for (const side of [-0.13, 0.13]) {
-        const web = new Mesh(new BoxGeometry(0.05, RADIUS + 0.14, 0.12), makeMat(0x64748b, 0.7, 0.35));
-        web.name = `Brazo cigüeñal ${i + 1}`;
-        web.position.set(cylX(i) + side, py * 0.5, pz * 0.5);
+        const web = new Mesh(new BoxGeometry(0.052, RADIUS + 0.16, 0.14), makeMat(0x64748b, 0.72, 0.34));
+        web.name = `Contrapeso cigüeñal ${i + 1}`;
+        web.position.set(cylX(i) + side, py * 0.46, pz * 0.46);
         web.rotation.x = phase;
+        web.pickTarget = crank;
         crank.add(web);
       }
 
-      const rod = new Mesh(new BoxGeometry(0.07, ROD, 0.07), makeMat(0xf59e0b, 0.55, 0.35));
+      // Biela detallada (cuerpo + cabeza inferior + pie superior)
+      const rod = new Object3D();
       rod.name = `Biela ${i + 1}`;
-      const piston = makeTube(`Pistón ${i + 1}`, 0.19, 0.24, 0x38bdf8, true, 0.75, 0.28);
+      const rodShaft = new Mesh(new BoxGeometry(0.068, ROD * 0.92, 0.052), makeMat(0xf59e0b, 0.62, 0.32));
+      rodShaft.name = `Vástago Biela ${i + 1}`;
+      rodShaft.pickTarget = rod;
+      const bigEnd = makeTube(`Cabeza Biela ${i + 1}`, 0.088, 0.11, 0xd97706, true, 0.72, 0.3);
+      bigEnd.rotation.z = Math.PI / 2;
+      bigEnd.position.set(0, -ROD * 0.5, 0);
+      bigEnd.pickTarget = rod;
+      const smallEnd = makeTube(`Pie Biela ${i + 1}`, 0.06, 0.095, 0xe2e8f0, true, 0.85, 0.2);
+      smallEnd.rotation.z = Math.PI / 2;
+      smallEnd.position.set(0, ROD * 0.5, 0);
+      smallEnd.pickTarget = rod;
+      rod.add(rodShaft, bigEnd, smallEnd);
+
+      // Pistón detallado (cabeza + 3 anillos + bulón)
+      const piston = new Object3D();
+      piston.name = `Pistón ${i + 1}`;
+      const pBody = makeTube(`Cuerpo Pistón ${i + 1}`, 0.19, PISTON_H, 0x38bdf8, true, 0.78, 0.25);
+      pBody.pickTarget = piston;
+      piston.add(pBody);
+      for (const [ri, ry] of [[1, 0.085], [2, 0.05], [3, 0.015]]) {
+        const ring = makeTube(`Anillo ${ri} P${i + 1}`, 0.198, 0.014, 0x1e293b, true, 0.85, 0.25);
+        ring.position.set(0, ry, 0);
+        ring.pickTarget = piston;
+        piston.add(ring);
+      }
+      const pin = makeTube(`Bulón ${i + 1}`, 0.036, 0.36, 0xe2e8f0, true, 0.92, 0.16);
+      pin.rotation.z = Math.PI / 2;
+      pin.position.set(0, -0.02, 0);
+      pin.pickTarget = piston;
+      piston.add(pin);
+
       const liner = new Mesh(
-        new CylinderGeometry(0.215, 0.215, 0.72, 20, 1, true),
-        new StandardMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.2, metalness: 0.4, roughness: 0.3 })
+        new CylinderGeometry(0.216, 0.216, 0.78, 22, 1, true),
+        new StandardMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.18, metalness: 0.45, roughness: 0.26 })
       );
       liner.name = `Camisa ${i + 1}`;
       liner.position.set(cylX(i), CRANK_Y + ROD, 0);
@@ -666,18 +811,136 @@ export function createBlankProjectSceneData(template = 'empty') {
     });
     motorGroup.add(crank);
 
-    // Motor mecánico: el cigüeñal gira (solo en X) y mueve solas las bielas y pistones
+    // 2) Engranaje Intermedio (20 dientes, gira a -0.6× opuesto al cigüeñal)
+    const idlerGear = makeGearMesh('Engranaje Intermedio', IDLER_TEETH, IDLER_GR, 0.10, 0x2dd4bf, 0x0f766e);
+    idlerGear.position.set(GEAR_X, IDLER_Y, 0);
+    idlerGear.children.forEach((ch) => { ch.pickTarget = idlerGear; });
+    motorGroup.add(idlerGear);
+
+    // 3) Árbol de Levas Superior (OHC, 24 dientes, relación exacta 2:1 = +0.5×)
+    const camshaft = new Object3D();
+    camshaft.name = 'Árbol de Levas';
+    camshaft.position.set(0, CAM_Y, 0);
+    const camBar = makeTube('Eje Levas', 0.038, 2.75, 0x94a3b8, true, 0.86, 0.2);
+    camBar.rotation.z = Math.PI / 2;
+    camBar.pickTarget = camshaft;
+    camshaft.add(camBar);
+
+    const camGear = makeGearMesh('Engranaje Levas (2:1)', CAM_TEETH, CAM_GR, 0.10, 0xa855f7, 0x581c87, camshaft);
+    camGear.position.set(GEAR_X, 0, 0);
+    camGear.rotation.x = Math.PI / CAM_TEETH;
+    camshaft.add(camGear);
+
+    // 8 levas excéntricas (4 admisión + 4 escape) + 8 válvulas + 8 resortes
+    const VALVE_REST_Y = 1.69; // Centro del vástago en reposo
+    const VALVE_LIFT = 0.088;
+    const SPRING_H = 0.20;
+    const valveSpecs = [];
+
+    STROKE_OFFSETS.forEach((strokeOff, i) => {
+      const exhaustPhase = -(strokeOff * 0.5 + Math.PI * 0.75);
+      const intakePhase = -(strokeOff * 0.5 + Math.PI * 1.25);
+      const specs = [
+        { kind: 'Admisión', z: -0.11, phase: intakePhase, color: 0x38bdf8 },
+        { kind: 'Escape', z: 0.11, phase: exhaustPhase, color: 0xf97316 },
+      ];
+      specs.forEach((sp) => {
+        // Lóbulo excéntrico de leva (punta orientada exactamente hacia -Y cuando camA === 0)
+        const lobeBase = makeTube(`Leva ${sp.kind} ${i + 1}`, 0.064, 0.065, sp.color, true, 0.78, 0.26);
+        lobeBase.rotation.z = Math.PI / 2;
+        lobeBase.position.set(cylX(i), 0, sp.z);
+        lobeBase.pickTarget = camshaft;
+        const lobeNose = makeTube(`Punta Leva ${sp.kind} ${i + 1}`, 0.044, 0.062, sp.color, true, 0.85, 0.22);
+        lobeNose.rotation.z = Math.PI / 2;
+        lobeNose.position.set(cylX(i), -0.072 * Math.cos(sp.phase), -0.072 * Math.sin(sp.phase) + sp.z);
+        lobeNose.pickTarget = camshaft;
+        camshaft.add(lobeBase, lobeNose);
+
+        // Válvula (plato inferior + vástago + platillo retenedor superior)
+        const valve = new Object3D();
+        valve.name = `Válvula ${sp.kind} ${i + 1}`;
+        const vStem = makeTube(`Vástago Válv ${sp.kind} ${i + 1}`, 0.015, 0.24, 0xe2e8f0, true, 0.9, 0.18);
+        const vHead = makeTube(`Plato Válv ${sp.kind} ${i + 1}`, 0.056, 0.018, sp.color, true, 0.78, 0.26);
+        vHead.position.set(0, -0.11, 0);
+        const vRet = makeTube(`Retenedor Válv ${sp.kind} ${i + 1}`, 0.042, 0.02, 0x334155, true, 0.72, 0.3);
+        vRet.position.set(0, 0.10, 0);
+        vStem.pickTarget = valve;
+        vHead.pickTarget = valve;
+        vRet.pickTarget = valve;
+        valve.add(vStem, vHead, vRet);
+        motorGroup.add(valve);
+
+        // Resorte de válvula (se comprime dinámicamente al abrir la válvula)
+        const spring = makeTube(`Resorte ${sp.kind} ${i + 1}`, 0.036, SPRING_H, 0x94a3b8, true, 0.82, 0.24);
+        motorGroup.add(spring);
+
+        valveSpecs.push({ valve, spring, x: cylX(i), z: sp.z, phase: sp.phase });
+      });
+    });
+    motorGroup.add(camshaft);
+
+    // 4) Ventilador de enfriamiento (gira 2× más rápido) + Alternador (gira -2.5×)
+    const fanGroup = new Object3D();
+    fanGroup.name = 'Ventilador';
+    fanGroup.position.set(-1.58, 0.98, 0.56);
+    const fanHub = makeTube('Cubo Ventilador', 0.085, 0.08, 0x334155, true, 0.72, 0.32);
+    fanHub.rotation.z = Math.PI / 2;
+    fanHub.pickTarget = fanGroup;
+    fanGroup.add(fanHub);
+    for (let f = 0; f < 6; f++) {
+      const ang = (f / 6) * Math.PI * 2;
+      const blade = new Mesh(
+        new BoxGeometry(0.02, 0.24, 0.068),
+        makeMat(f === 0 ? 0x38bdf8 : 0x0ea5e9, 0.42, 0.34)
+      );
+      blade.name = `Aspa ${f + 1}`;
+      blade.position.set(-0.02, Math.cos(ang) * 0.17, Math.sin(ang) * 0.17);
+      blade.rotation.set(-ang, 0.36, 0);
+      blade.pickTarget = fanGroup;
+      fanGroup.add(blade);
+    }
+    motorGroup.add(fanGroup);
+
+    const altBody = makeTube('Carcasa Alternador', 0.14, 0.18, 0x475569, true, 0.68, 0.36);
+    altBody.rotation.z = Math.PI / 2;
+    altBody.position.set(-1.35, 0.86, -0.52);
+    motorGroup.add(altBody);
+    const altPulley = makeGearMesh('Polea Alternador', 8, 0.095, 0.06, 0xec4899, 0x1e293b);
+    altPulley.position.set(-1.52, 0.86, -0.52);
+    altPulley.children.forEach((ch) => { ch.pickTarget = altPulley; });
+    motorGroup.add(altPulley);
+
+    // Restricciones mecánicas bidireccionales acopladas al cigüeñal
     PHASES.forEach((phase, i) => {
       const link = { target: crank, crankRadius: RADIUS, rodLength: ROD, phase, localOffset: [cylX(i), 0, 0] };
       addNodeConstraint(rods[i], 'crank', { ...link, rigRole: 'rod' });
       addNodeConstraint(pistons[i], 'crank', { ...link, rigRole: 'piston' });
     });
-    addNodeConstraint(crank, 'hinge', { name: 'Cigüeñal · R', axisDir: [1, 0, 0], restQuat: [0, 0, 0, 1], markerRadius: 0.2 });
-    const STEPS = 24;
-    const DURATION = 1.6;
+    addNodeConstraint(idlerGear, 'crank', { target: crank, rigRole: 'gear', gearRatio: -CRANK_TEETH / IDLER_TEETH, phase: Math.PI / IDLER_TEETH, axisDir: [1, 0, 0] });
+    addNodeConstraint(camshaft, 'crank', { target: crank, rigRole: 'gear', gearRatio: CRANK_TEETH / CAM_TEETH, phase: 0, axisDir: [1, 0, 0] });
+    addNodeConstraint(fanGroup, 'crank', { target: crank, rigRole: 'gear', gearRatio: 2.0, phase: 0, axisDir: [1, 0, 0] });
+    addNodeConstraint(altPulley, 'crank', { target: crank, rigRole: 'gear', gearRatio: -2.5, phase: 0, axisDir: [1, 0, 0] });
+    valveSpecs.forEach(({ valve, spring, x, z, phase }) => {
+      addNodeConstraint(valve, 'crank', {
+        target: crank, rigRole: 'valve', gearRatio: 0.5, crankRadius: VALVE_LIFT, rodLength: SPRING_H, phase, localOffset: [x, VALVE_REST_Y - CRANK_Y, z],
+      });
+      addNodeConstraint(spring, 'crank', {
+        target: crank, rigRole: 'spring', gearRatio: 0.5, crankRadius: VALVE_LIFT, rodLength: SPRING_H, phase, localOffset: [x, VALVE_REST_Y - CRANK_Y, z],
+      });
+    });
+
+    addNodeConstraint(crank, 'hinge', { name: 'Cigüeñal · R', axisDir: [1, 0, 0], restQuat: [0, 0, 0, 1], markerRadius: 0.22 });
+    addNodeConstraint(idlerGear, 'hinge', { name: 'Engranaje Intermedio · R', axisDir: [1, 0, 0], restQuat: [0, 0, 0, 1], markerRadius: 0.16 });
+    addNodeConstraint(camshaft, 'hinge', { name: 'Árbol de Levas · R', axisDir: [1, 0, 0], restQuat: [0, 0, 0, 1], markerRadius: 0.18 });
+    addNodeConstraint(fanGroup, 'hinge', { name: 'Ventilador · R', axisDir: [1, 0, 0], restQuat: [0, 0, 0, 1], markerRadius: 0.14 });
+    addNodeConstraint(altPulley, 'hinge', { name: 'Alternador · R', axisDir: [1, 0, 0], restQuat: [0, 0, 0, 1], markerRadius: 0.14 });
+
+    // Ciclo completo de 4 tiempos (720° cigüeñal = 360° árbol de levas) en 1 sola pista
+    const STEPS = 48;
+    const DURATION = 3.2;
     motorClip = new AnimationClip('Motor en marcha', DURATION);
     for (let k = 0; k <= STEPS; k++) {
-      crank.rotation.set((k / STEPS) * Math.PI * 2, 0, 0);
+      crank.rotation.set((k / STEPS) * Math.PI * 4, 0, 0);
       motorClip.setObjectKeyframe(crank, (k / STEPS) * DURATION, ['quaternion']);
     }
     for (const track of motorClip.tracks) track.interpolation = 'linear';
