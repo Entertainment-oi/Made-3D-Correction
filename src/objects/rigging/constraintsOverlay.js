@@ -306,13 +306,15 @@ function _drawSmallGreenJoint(ctx, vMat, pMat, W, H, centerW, axisW, type, radiu
   ctx.restore();
 }
 
-function _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, radius, label, isHighlighted, isExtended, isAligned = true) {
+function _drawWaypointMarker(ctx, vMat, pMat, W, H, centerW, axisW, role, radius, label, isHighlighted, isExtended, isAligned = true, isSubtle = false) {
   const normRole = normalizeWaypointRole(role);
-  const r = Math.min(Math.max(Number(radius) || 0.2, 0.14), 0.34);
+  const baseR = Math.min(Math.max(Number(radius) || 0.2, 0.14), 0.34);
+  const r = isSubtle ? baseR * 0.85 : baseR;
   const center2d = _projectWorld(centerW.x, centerW.y, centerW.z, vMat, pMat, W, H);
   if (!center2d) return;
 
   ctx.save();
+  if (isSubtle) ctx.globalAlpha = 0.62;
   if (normRole === 'RINT2') {
     const mainCol = !isAligned ? '#fb923c' : isExtended ? '#f0abfc' : isHighlighted ? '#d8b4fe' : '#a855f7';
     const dimCol = !isAligned ? 'rgba(251, 146, 60, 0.85)' : isExtended ? 'rgba(240, 171, 252, 0.85)' : 'rgba(168, 85, 247, 0.65)';
@@ -560,7 +562,9 @@ export function getPickableConstraintMarkers(camera, scene, W, H, options = {}) 
             isDraft: false,
           });
         }
-      } else if (c.type === 'hinge' || c.type === 'ball') {
+        continue;
+      }
+      if (c.type === 'hinge' || c.type === 'ball') {
         const centerW = _getWorldPointFromLocalOffset(node, c.localOffset);
         const pt = _projectWorld(centerW.x, centerW.y, centerW.z, vMat, pMat, W, H);
         if (pt) {
@@ -624,9 +628,8 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
         const wpRole = normalizeWaypointRole(c.rigRole);
         const centerW = _getWorldPointFromLocalOffset(node, [0, 0, 0]);
         const axisW = _getWorldDirFromLocal(node, c.axisDir);
-        const showLines = true;
-
         const isAligned = c._isAligned !== false;
+        const showLines = true;
         if (showLines && c.target && c.anchorB) {
           const pts = [c.target, node, c.anchorB].map((p) => {
             p.updateWorldMatrix(true, false);
@@ -688,7 +691,8 @@ export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
           wpRole,
           isNodeSel,
           Boolean(c._isExtended),
-          isAligned
+          isAligned,
+          false
         );
         continue;
       }

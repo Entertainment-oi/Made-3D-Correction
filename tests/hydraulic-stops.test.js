@@ -735,8 +735,11 @@ test('pistón telescópico con RINT/RINT2 se encoge todo (incluido el punto) y s
       assert.ok(worldPos(b)[2] > 0.2, 'RINT2 debe doblarse también en Z');
     }
 
-    // 5) Mini-imán: acercar B a ~4.5° de la línea recta debe encajarlo perfectamente recto y poner _isAligned=true
+    // 5) Mini-imán más corto: ~4.4° NO debe atraparse, pero ~2.0° sí encaja perfectamente recto y pone _isAligned=true
     b.position.set(0.06, 2.42, role === 'RINT2' ? 0.02 : 0);
+    evaluateSceneConstraints(scene, { selected: b });
+    assert.ok(Math.abs(worldPos(b)[0]) > 0.03, `${role}: con el imán corto, ~4.4° debe seguir libre`);
+    b.position.set(0.025, 2.42, role === 'RINT2' ? 0.01 : 0);
     evaluateSceneConstraints(scene, { selected: b });
     assert.ok(Math.abs(worldPos(b)[0]) < 1e-3, `${role}: mini-imán debe alinear X a 0`);
     assert.ok(Math.abs(worldPos(b)[2]) < 1e-3, `${role}: mini-imán debe alinear Z a 0`);
@@ -848,18 +851,27 @@ test('1 sola restricción soporta 2 o 3 RINT/RINT2 encadenados (encoger todo, sa
   assert.equal(c2._isExtended, true, 'wp2 debe desbloquear rotación cuando todo salió');
   assert.equal(c2._isAligned, true);
 
-  // 4) Doblar B en 3D alrededor de wp2: solo wp2 queda desalineado (naranja), wp1 sigue alineado (verde)
-  b.position.set(0.65, 3.35, 0.35);
+  // 4) Doblar B en 3D: AMBOS puntos (wp1 RINT y wp2 RINT2) se doblan aplicando sus propias reglas (IK CCD)
+  const r1BeforeBend = Math.hypot(worldPos(wp2)[0] - worldPos(wp1)[0], worldPos(wp2)[1] - worldPos(wp1)[1], worldPos(wp2)[2] - worldPos(wp1)[2]);
+  const r2BeforeBend = Math.hypot(worldPos(b)[0] - worldPos(wp2)[0], worldPos(b)[1] - worldPos(wp2)[1], worldPos(b)[2] - worldPos(wp2)[2]);
+  b.position.set(1.45, 2.75, 0.35);
   evaluateSceneConstraints(scene, { selected: b });
-  assert.ok(worldPos(b)[0] > 0.5 && worldPos(b)[2] > 0.2, 'B debe doblarse en 3D alrededor de wp2');
-  assert.equal(c1._isAligned, true, 'wp1 debe seguir recto (verde)');
+  assert.ok(worldPos(b)[0] > 0.8 && worldPos(b)[2] > 0.15, `B debe doblarse en 3D (pos=${worldPos(b)})`);
+  assert.ok(Math.abs(worldPos(wp2)[0]) > 0.15, `wp1 (RINT) también debe doblarse al mover B (wp2.x=${worldPos(wp2)[0]})`);
+  assert.ok(Math.abs(worldPos(wp2)[2]) < 1e-3, `wp1 (RINT) debe respetar su eje Z y no salirse en Z (wp2.z=${worldPos(wp2)[2]})`);
+  assert.equal(c1._isAligned, false, 'wp1 debe marcarse doblado (naranja)');
   assert.equal(c2._isAligned, false, 'wp2 debe marcarse doblado (naranja)');
+  const r1AfterBend = Math.hypot(worldPos(wp2)[0] - worldPos(wp1)[0], worldPos(wp2)[1] - worldPos(wp1)[1], worldPos(wp2)[2] - worldPos(wp1)[2]);
+  const r2AfterBend = Math.hypot(worldPos(b)[0] - worldPos(wp2)[0], worldPos(b)[1] - worldPos(wp2)[1], worldPos(b)[2] - worldPos(wp2)[2]);
+  assert.ok(Math.abs(r1AfterBend - r1BeforeBend) < 1e-2, 'wp1->wp2 debe conservar su largo exacto en el pivote');
+  assert.ok(Math.abs(r2AfterBend - r2BeforeBend) < 1e-2, 'wp2->B debe conservar su largo exacto en el pivote');
 
-  // 5) Mini-imán en wp2: acercar B a la recta lo deja alineado en X y Z
+  // 5) Mini-imán: acercar B a la recta alinea toda la cadena en X y Z (verde)
   b.position.set(0.05, 3.66, 0.02);
   evaluateSceneConstraints(scene, { selected: b });
   assert.ok(Math.abs(worldPos(b)[0]) < 1e-3, 'mini-imán multi debe alinear X');
   assert.ok(Math.abs(worldPos(b)[2]) < 1e-3, 'mini-imán multi debe alinear Z');
+  assert.equal(c1._isAligned, true);
   assert.equal(c2._isAligned, true);
 
   // 6) Rotar wp1 directamente pivota wp2, collar2 y B alrededor de wp1
@@ -873,4 +885,109 @@ test('1 sola restricción soporta 2 o 3 RINT/RINT2 encadenados (encoger todo, sa
   assert.ok(Math.abs(rAfter - rBefore) < 1e-2, 'wp2 debe conservar su radio al pivotar en wp1');
   assert.ok(Math.abs(wp2After[0] - wp2Before[0]) > 0.3, 'wp2 debe girar alrededor de wp1');
   assert.ok(Math.abs(worldPos(b)[0]) > 0.5, 'B debe girar junto con toda la cadena alrededor de wp1');
+
+  // 7) Los puntos guardados RINT/RINT2 solo se muestran/seleccionan cuando el modelo (o una pieza del rig) está seleccionado
+  const cam = new PerspectiveCamera(50, 1, 0.1, 100);
+  cam.position.set(0, 2, 10);
+  cam.lookAt(0, 2, 0);
+  cam.updateMatrixWorld(true);
+  cam.updateViewMatrix();
+  const unselectedMarkers = getPickableConstraintMarkers(cam, scene, 800, 600, { selected: null });
+  assert.equal(unselectedMarkers.some((m) => m.kind === 'waypoint' && (m.node === wp1 || m.node === wp2)), false, 'RINT/RINT2 deben permanecer ocultos si el modelo no está seleccionado');
+  const modelSelectedMarkers = getPickableConstraintMarkers(cam, scene, 800, 600, { selected: stages[0] });
+  assert.ok(modelSelectedMarkers.some((m) => m.kind === 'waypoint' && m.node === wp1), 'wp1 (RINT) debe mostrarse/seleccionarse al elegir el modelo');
+  assert.ok(modelSelectedMarkers.some((m) => m.kind === 'waypoint' && m.node === wp2), 'wp2 (RINT2) debe mostrarse/seleccionarse al elegir el modelo');
+
+  // 8) Mover wp2 solo cuando wp1 está libre gira wp1 (y su collar) como pivote exacto
+  const collar1Before = worldPos(collar1);
+  const wp2Cur = worldPos(wp2);
+  wp2.position.set(wp2Cur[0] + 0.35, wp2Cur[1] - 0.15, wp2Cur[2]);
+  evaluateSceneConstraints(scene, { selected: wp2 });
+  assert.ok(Math.abs(worldPos(wp2)[0] - wp2Cur[0]) > 0.1, 'wp2 debe poder moverse solo');
+  const collar1After = worldPos(collar1);
+  assert.ok(
+    Math.hypot(collar1After[0] - collar1Before[0], collar1After[1] - collar1Before[1]) < 1e-2,
+    'el pivote wp1/collar1 debe mantenerse centrado en wp1'
+  );
+  assert.ok(Math.abs(wp1.rotation.z - 0.5) > 0.05, 'mover wp2 solo debe rotar wp1 (el pivote padre) de forma coherente');
+  // 9) Mover wp1 solo (deslizar en eje de A) arrastra collar1, wp2 y B sin soltarlos
+  const wp1YBefore = worldPos(wp1)[1];
+  const wp2YBefore = worldPos(wp2)[1];
+  wp1.position.set(wp1C[0], wp1YBefore - 0.4, wp1C[2]);
+  evaluateSceneConstraints(scene, { selected: wp1 });
+  assert.ok(Math.abs(worldPos(wp1)[1] - (wp1YBefore - 0.4)) < 1e-2, 'wp1 debe deslizar solo por el eje de A');
+  assert.ok(worldPos(wp2)[1] < wp2YBefore - 0.25, 'al bajar wp1 solo debe bajar wp2 junto con él');
+});
+
+test('arrastrar B cruzando cerca del eje vertical no aplana bruscamente un brazo doblado', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0.22, 0);
+  const wp1 = node(scene, 0, 1.27, 0);
+  wp1.isHydraulicWaypoint = true;
+  const wp2 = node(scene, 0, 2.27, 0);
+  wp2.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 3.22, 0);
+
+  const makeTube = (len, centered = false) => {
+    const geo = new CylinderGeometry(0.1, 0.1, len, 8);
+    if (!centered) {
+      const pos = geo.attributes.position.array;
+      for (let i = 1; i < pos.length; i += 3) pos[i] += len * 0.5;
+    }
+    geo.computeBoundingBox();
+    const m = new Mesh(geo, new StandardMaterial({}));
+    scene.add(m);
+    return m;
+  };
+  const stages = [
+    makeTube(0.78, false), makeTube(0.78, true), makeTube(0.78, false),
+    makeTube(0.74, false), makeTube(0.74, true), makeTube(0.74, false),
+    makeTube(0.7, false), makeTube(0.7, true), makeTube(0.7, false),
+  ];
+
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_multi_smooth',
+      name: 'Multi Smooth',
+      anchorA: a,
+      anchorB: b,
+      intermediates: stages,
+      waypoints: [
+        { role: 'RINT', node: wp1, axisDir: [0, 0, 1], moveMode: 'freeze', telescoping: true, useMinDist: true, minDist: 0.05, minNextDist: 0.05, useMaxDist: true, maxDist: 1.38, maxNextDist: 1.32 },
+        { role: 'RINT2', node: wp2, moveMode: 'freeze', telescoping: true, useMinDist: true, minDist: 0.05, minNextDist: 0.05, useMaxDist: true, maxDist: 1.32, maxNextDist: 1.24 },
+      ],
+      chainOrder: [
+        { kind: 'A', node: a },
+        { kind: 'M', node: stages[0] }, { kind: 'M', node: stages[1] }, { kind: 'M', node: stages[2] },
+        { kind: 'RINT', node: wp1 },
+        { kind: 'M', node: stages[3] }, { kind: 'M', node: stages[4] }, { kind: 'M', node: stages[5] },
+        { kind: 'RINT2', node: wp2 },
+        { kind: 'M', node: stages[6] }, { kind: 'M', node: stages[7] }, { kind: 'M', node: stages[8] },
+        { kind: 'B', node: b },
+      ],
+      telescoping: true,
+      useMinDist: true,
+      minDist: 0.78,
+      useMaxDist: true,
+      maxDist: 3.94,
+    },
+    scene,
+    { preservePositions: false }
+  );
+
+  const c1 = wp1.userData.constraints.find((c) => c.type === 'waypoint');
+  const c2 = wp2.userData.constraints.find((c) => c.type === 'waypoint');
+
+  // Extender completamente y doblar bastante
+  b.position.set(0, 3.66, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  b.position.set(1.2, 2.5, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.equal(c1._isAligned, false);
+  assert.equal(c2._isAligned, false);
+
+  // Acercar B sobre el eje vertical pero todavía doblado (altura 2.4 < alcance ~3.4) -> NO debe aplastarse de golpe a recto
+  b.position.set(0.05, 2.4, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(Math.abs(worldPos(wp2)[0]) > 0.2, `no debe enderezar bruscamente al cruzar cerca de X=0 estando doblado (wp2.x=${worldPos(wp2)[0]})`);
 });

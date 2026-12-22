@@ -352,7 +352,7 @@ export class Picker {
   _pickHydraulicMarker(ndcX, ndcY, camera, roots) {
     const W = this.width, H = this.height;
     const px = (ndcX * 0.5 + 0.5) * W, py = (1 - (ndcY * 0.5 + 0.5)) * H;
-    const tol = this.rigMarkerTolerance || 22;
+    const tol = this.rigMarkerTolerance || 26;
     const rootScene = roots[0];
     if (!rootScene) return null;
     const selInfo = typeof this.getSelection === 'function' ? this.getSelection() : {};
