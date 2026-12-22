@@ -528,7 +528,21 @@ test('la plantilla hidráulica actualizada incluye estaciones P, RINT y RINT2 fu
   assert.equal(wpCountByRig.get('tpl_hyd_multi_dbl_rint'), 2, 'Estación 17 debe tener 2 RINT en 1 sola restricción');
   assert.equal(wpCountByRig.get('tpl_hyd_multi_triple'), 3, 'Estación 18 debe tener 3 puntos en 1 sola restricción');
   assert.equal(wpCountByRig.get('tpl_hyd_multi_dbl_rint2'), 2, 'Estación 19 debe tener 2 RINT2 en 1 sola restricción');
+  assert.equal(wpCountByRig.get('tpl_hyd_sep_combo'), 1, 'Estación 20 debe tener 1 separador P');
+  assert.equal(wpCountByRig.get('tpl_hyd_p_rint'), 2, 'Estación 21 debe tener P + RINT');
+  assert.equal(wpCountByRig.get('tpl_hyd_p_rint2'), 2, 'Estación 22 debe tener P + RINT2');
+  assert.equal(wpCountByRig.get('tpl_hyd_rint_p'), 2, 'Estación 23 debe tener RINT + P');
+  assert.equal(wpCountByRig.get('tpl_hyd_rint_rint2'), 2, 'Estación 24 debe tener RINT + RINT2');
+  assert.equal(wpCountByRig.get('tpl_hyd_rint2_rint'), 2, 'Estación 25 debe tener RINT2 + RINT');
+  assert.equal(wpCountByRig.get('tpl_hyd_rint_cross'), 2, 'Estación 26 debe tener RINT Z + X');
+  assert.equal(wpCountByRig.get('tpl_hyd_multi_quad'), 4, 'Estación 27 debe tener 4 puntos en 1 sola restricción');
   for (const [rigId, list] of wpPistons.entries()) {
+    if (rigId === 'tpl_hyd_sep_combo') {
+      assert.equal(list.length, 2, 'Estación 20 debe tener M1 inferior y M3 superior');
+      assert.ok(list.some((c) => c.stayPutBelowSeparator && !c.rideWithSeparator), 'M1 debe quedar sujeto al tope inferior');
+      assert.ok(list.some((c) => c.rideWithSeparator), 'M3 debe subir/bajar con el separador P');
+      continue;
+    }
     const wpCount = wpCountByRig.get(rigId) || 1;
     const expectedStages = 3 * (wpCount + 1);
     assert.equal(list.length, expectedStages, `${rigId} debe tener ${expectedStages} etapas telescópicas continuas (3 por segmento)`);
@@ -2094,14 +2108,16 @@ test('Punto separador (P) es seleccionable, mueve vinculado + superiores + B + R
     { preservePositions: true }
   );
 
-  // P separador debe ser seleccionable en el visor incluso sin selección previa
+  // P separador solo debe ser visible/seleccionable al seleccionar una pieza del modelo (o el propio P)
   const cam = new PerspectiveCamera(50, 1, 0.1, 100);
   cam.position.set(0, 1.5, 8);
   cam.lookAt(0, 1.5, 0);
   cam.updateMatrixWorld(true);
   cam.updateViewMatrix();
   const markersNoSel = getPickableConstraintMarkers(cam, scene, 800, 600, { selected: null });
-  assert.ok(markersNoSel.some((m) => m.kind === 'waypoint' && m.node === p), 'P separador debe ser seleccionable sin seleccionar otro objeto');
+  assert.ok(!markersNoSel.some((m) => m.kind === 'waypoint' && m.node === p), 'P separador debe estar oculto sin seleccionar el modelo');
+  const markersModelSel = getPickableConstraintMarkers(cam, scene, 800, 600, { selected: m2 });
+  assert.ok(markersModelSel.some((m) => m.kind === 'waypoint' && m.node === p), 'P separador debe ser seleccionable al seleccionar el modelo');
 
   evaluateSceneConstraints(scene);
 
@@ -2221,15 +2237,19 @@ test('Punto P guardado previamente como telescópico (o en Estación 14) sí per
     { preservePositions: true }
   );
 
-  // Visible y seleccionable aunque no haya nada seleccionado
+  // Oculto sin selección; visible y seleccionable al seleccionar cualquier pieza del modelo
   const cam = new PerspectiveCamera(50, 1, 0.1, 100);
   cam.position.set(0, 1.5, 8);
   cam.lookAt(0, 1.5, 0);
   cam.updateMatrixWorld(true);
   cam.updateViewMatrix();
   assert.ok(
-    getPickableConstraintMarkers(cam, scene, 800, 600, { selected: null }).some((m) => m.kind === 'waypoint' && m.node === p),
-    'P telescópico guardado debe ser seleccionable sin selección previa'
+    !getPickableConstraintMarkers(cam, scene, 800, 600, { selected: null }).some((m) => m.kind === 'waypoint' && m.node === p),
+    'P telescópico guardado debe estar oculto sin selección'
+  );
+  assert.ok(
+    getPickableConstraintMarkers(cam, scene, 800, 600, { selected: b }).some((m) => m.kind === 'waypoint' && m.node === p),
+    'P telescópico guardado debe ser seleccionable al seleccionar el modelo'
   );
 
   evaluateSceneConstraints(scene);

@@ -49,19 +49,42 @@ function createFolderIconElement(folder) {
   return createSvgIcon(paths);
 }
 
-export function closeAddMenu() {
+let _addMenuCloseTimer = null;
+
+export function closeAddMenu(opts = {}) {
+  const immediate = Boolean(opts?.immediate);
   state.addMenuOpen = false;
   const menu = document.getElementById('hub-add-submenu');
   const tile = document.getElementById('hub-add-tile');
-  if (menu) menu.hidden = true;
-  if (tile) {
-    tile.classList.remove('is-menu-open');
-    tile.setAttribute('aria-expanded', 'false');
+  if (_addMenuCloseTimer) {
+    clearTimeout(_addMenuCloseTimer);
+    _addMenuCloseTimer = null;
   }
   if (_addMenuCloseListener) {
     document.removeEventListener('pointerdown', _addMenuCloseListener, true);
     _addMenuCloseListener = null;
   }
+  if (tile) {
+    tile.classList.remove('is-menu-open');
+    tile.setAttribute('aria-expanded', 'false');
+  }
+  if (!menu) return;
+  if (immediate || menu.hidden) {
+    menu.classList.remove('is-open', 'is-closing');
+    menu.hidden = true;
+    return;
+  }
+  menu.classList.remove('is-open');
+  menu.classList.add('is-closing');
+  _addMenuCloseTimer = setTimeout(() => {
+    _addMenuCloseTimer = null;
+    if (state.addMenuOpen) return;
+    const curMenu = document.getElementById('hub-add-submenu');
+    if (curMenu) {
+      curMenu.classList.remove('is-closing');
+      curMenu.hidden = true;
+    }
+  }, 310);
 }
 
 export function toggleAddMenu() {
@@ -72,8 +95,16 @@ export function toggleAddMenu() {
     closeAddMenu();
     return;
   }
+  if (_addMenuCloseTimer) {
+    clearTimeout(_addMenuCloseTimer);
+    _addMenuCloseTimer = null;
+  }
   state.addMenuOpen = true;
+  menu.classList.remove('is-closing');
   menu.hidden = false;
+  // Reiniciar el reflow para que la animación siempre salga desde el botón de enmedio
+  void menu.offsetWidth;
+  menu.classList.add('is-open');
   tile.classList.add('is-menu-open');
   tile.setAttribute('aria-expanded', 'true');
   setTimeout(() => {
@@ -329,7 +360,7 @@ export function createAddTile() {
 
   const menu = document.createElement('div');
   menu.id = 'hub-add-submenu';
-  menu.className = 'hub-add-submenu';
+  menu.className = `hub-add-submenu${state.addMenuOpen ? ' is-open' : ''}`;
   menu.setAttribute('role', 'menu');
   menu.hidden = !state.addMenuOpen;
 

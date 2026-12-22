@@ -369,7 +369,7 @@ export function createBlankProjectSceneData(template = 'empty') {
     base.viewportCamera.position = [4.5, 2.8, 6.2];
     base.viewportCamera.target = [0, 1.2, 0];
   } else if (template === 'hydraulic') {
-    // [TEMPORAL] Patio de pruebas hidráulicas (12 estaciones en cuadrícula 4×3 con plataformas)
+    // [TEMPORAL] Patio de pruebas hidráulicas (27 estaciones: básicos, R/R2, separador P, RINT/RINT2 y combinaciones múltiples)
     const shiftGeoY = (geo, dy) => {
       const pos = geo?.attributes?.position;
       if (!pos?.array) return geo;
@@ -1420,8 +1420,204 @@ export function createBlankProjectSceneData(template = 'empty') {
       ],
     });
 
-    base.viewportCamera.position = [0.2, 12.2, 27.5];
-    base.viewportCamera.target = [0.0, 1.4, 1.8];
+    // =========================================================================
+    // FILA 6 (z = 14.0) — Combinaciones con Punto Separador P
+    // =========================================================================
+
+    // Estación 20 — Separador P no telescópico (M1 abajo topa normal + M2 vinculado + M3 encima + R y R2)
+    const sepComboGroup = makeStation('20. Separador P (M1 + M2/M3 + R/R2)', -5.6, 14.0, 3.2, 2.5);
+    {
+      const sA = makeAnchor('Anclaje A (SEP)', 0xf97316, 0.105);
+      sA.position.set(0, 0.22, 0);
+      const sM1 = makeTube('Etapa Inferior M1 (SEP)', 0.135, 0.72, 0x334155, false, 0.7, 0.34);
+      sM1.position.set(0, 0.22, 0);
+      const sP = makeWaypointAnchor('P Separador (SEP)', 'P');
+      sP.position.set(0, 1.32, 0);
+      const sM2 = makeTube('Collarín Vinculado M2 (SEP)', 0.132, 0.18, 0xf59e0b, true, 0.48, 0.32);
+      sM2.position.set(0, 1.32, 0);
+      const sM3 = makeTube('Etapa Superior M3 (SEP)', 0.088, 0.85, 0x94a3b8, false, 0.84, 0.22);
+      sM3.position.set(0, 1.42, 0);
+      const sB = makeAnchor('Anclaje B (SEP)', 0x38bdf8, 0.105);
+      sB.position.set(0, 2.42, 0);
+      const sHead = new Mesh(new BoxGeometry(0.28, 0.2, 0.24), makeMat(0xf59e0b, 0.4, 0.34));
+      sHead.name = 'Cabezal (SEP)';
+      sHead.position.set(0, 0.1, 0);
+      sHead.castShadow = true;
+      sHead.receiveShadow = true;
+      sHead.pickTarget = sB;
+      sB.add(sHead);
+      sepComboGroup.add(sA, sM1, sM2, sM3, sP, sB);
+      const sepWp = {
+        id: 'tpl_hyd_sep_combo_wp',
+        role: 'P',
+        node: sP,
+        moveMode: 'stretch',
+        telescoping: false,
+        linkedTargets: [sM2],
+        axisDir: [0, 0, 1],
+        lockAxes: false,
+        useMinDist: true,
+        minDist: 0.05,
+        minNextDist: 0.05,
+      };
+      applyHydraulicAssembly(
+        {
+          rigId: 'tpl_hyd_sep_combo',
+          name: 'Separador P Completo',
+          anchorA: sA,
+          anchorB: sB,
+          intermediates: [sM1, sM2, sM3],
+          waypoints: [sepWp],
+          chainOrder: [
+            { kind: 'A', node: sA },
+            { kind: 'M', node: sM1 },
+            { kind: 'M', node: sM2 },
+            { kind: 'M', node: sM3 },
+            { kind: 'P', node: sP, wp: sepWp },
+            { kind: 'B', node: sB },
+          ],
+          joints: [
+            { id: 'tpl_j_sep_m2_r', type: 'R', node: sM2, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+            { id: 'tpl_j_sep_b_r2', type: 'R2', node: sB, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
+          ],
+          telescoping: false,
+          useMinDist: false,
+          useMaxDist: false,
+          enforceStroke: true,
+          axis: '+y',
+        },
+        scene,
+        { isPreview: false, preservePositions: true }
+      );
+    }
+
+    // Estación 21 — P + RINT (Separador arriba/abajo + bisagra 1 eje)
+    const pRintGroup = makeStation('21. P + RINT (Separador + 1 Eje)', -1.9, 14.0, 3.2, 2.5);
+    buildMultiWaypointRig({
+      group: pRintGroup,
+      rigId: 'tpl_hyd_p_rint',
+      name: 'P + RINT',
+      tag: 'PR',
+      baseY: 0.22,
+      tipBoxColor: 0x14b8a6,
+      tipScaleR: 0.9,
+      segments: [
+        { span: 1.0, tubeLen: 0.76, maxSeg: 1.36, role: 'P', collarColor: 0xf59e0b, scaleR: 1.08, colors: [0x334155, 0x475569, 0x64748b] },
+        { span: 1.0, tubeLen: 0.74, maxSeg: 1.34, role: 'RINT', collarColor: 0x2dd4bf, scaleR: 1.0, axisDir: [0, 0, 1], colors: [0x115e59, 0x0f766e, 0x14b8a6] },
+        { span: 0.95, tubeLen: 0.68, maxSeg: 1.24, scaleR: 0.9, colors: [0x5eead4, 0x99f6e4, 0xccfbf1] },
+      ],
+    });
+
+    // Estación 22 — P + RINT2 (Separador + Articulación libre 3D)
+    const pRint2Group = makeStation('22. P + RINT2 (Separador + Libre 3D)', 1.9, 14.0, 3.2, 2.5);
+    buildMultiWaypointRig({
+      group: pRint2Group,
+      rigId: 'tpl_hyd_p_rint2',
+      name: 'P + RINT2',
+      tag: 'PR2',
+      baseY: 0.22,
+      tipBoxColor: 0xa855f7,
+      tipScaleR: 0.9,
+      segments: [
+        { span: 1.0, tubeLen: 0.76, maxSeg: 1.36, role: 'P', collarColor: 0xf59e0b, scaleR: 1.08, colors: [0x334155, 0x475569, 0x64748b] },
+        { span: 1.0, tubeLen: 0.74, maxSeg: 1.34, role: 'RINT2', collarColor: 0xc084fc, scaleR: 1.0, colors: [0x581c87, 0x6b21a8, 0x7e22ce] },
+        { span: 0.95, tubeLen: 0.68, maxSeg: 1.24, scaleR: 0.9, colors: [0xa855f7, 0xd8b4fe, 0xf3e8ff] },
+      ],
+    });
+
+    // Estación 23 — RINT + P (Bisagra abajo + Separador arriba)
+    const rintPGroup = makeStation('23. RINT + P (1 Eje + Separador)', 5.6, 14.0, 3.2, 2.5);
+    buildMultiWaypointRig({
+      group: rintPGroup,
+      rigId: 'tpl_hyd_rint_p',
+      name: 'RINT + P',
+      tag: 'RP',
+      baseY: 0.22,
+      tipBoxColor: 0xf59e0b,
+      tipScaleR: 0.9,
+      segments: [
+        { span: 1.0, tubeLen: 0.76, maxSeg: 1.36, role: 'RINT', collarColor: 0x2dd4bf, scaleR: 1.08, axisDir: [0, 0, 1], colors: [0x115e59, 0x0f766e, 0x14b8a6] },
+        { span: 1.0, tubeLen: 0.74, maxSeg: 1.34, role: 'P', collarColor: 0xf59e0b, scaleR: 1.0, colors: [0x78350f, 0x92400e, 0xb45309] },
+        { span: 0.95, tubeLen: 0.68, maxSeg: 1.24, scaleR: 0.9, colors: [0xf59e0b, 0xfcd34d, 0xfef3c7] },
+      ],
+    });
+
+    // =========================================================================
+    // FILA 7 (z = 18.4) — Combinaciones Avanzadas Multi-Articulación
+    // =========================================================================
+
+    // Estación 24 — RINT + RINT2 (1 Eje -> Libre 3D)
+    const rintRint2Group = makeStation('24. RINT + RINT2 (1 Eje -> 3D)', -5.6, 18.4, 3.4, 2.6);
+    buildMultiWaypointRig({
+      group: rintRint2Group,
+      rigId: 'tpl_hyd_rint_rint2',
+      name: 'RINT + RINT2',
+      tag: 'R12',
+      baseY: 0.22,
+      tipBoxColor: 0xec4899,
+      tipScaleR: 0.9,
+      segments: [
+        { span: 1.05, tubeLen: 0.78, maxSeg: 1.38, role: 'RINT', collarColor: 0x14b8a6, scaleR: 1.08, axisDir: [0, 0, 1], colors: [0x115e59, 0x0f766e, 0x0d9488] },
+        { span: 1.0, tubeLen: 0.74, maxSeg: 1.32, role: 'RINT2', collarColor: 0xf472b6, scaleR: 1.0, colors: [0x831843, 0x9d174d, 0xbe185d] },
+        { span: 0.95, tubeLen: 0.7, maxSeg: 1.24, scaleR: 0.9, colors: [0xec4899, 0xf9a8d4, 0xfce7f3] },
+      ],
+    });
+
+    // Estación 25 — RINT2 + RINT (Libre 3D -> 1 Eje)
+    const rint2RintGroup = makeStation('25. RINT2 + RINT (3D -> 1 Eje)', -1.9, 18.4, 3.4, 2.6);
+    buildMultiWaypointRig({
+      group: rint2RintGroup,
+      rigId: 'tpl_hyd_rint2_rint',
+      name: 'RINT2 + RINT',
+      tag: 'R21',
+      baseY: 0.22,
+      tipBoxColor: 0x38bdf8,
+      tipScaleR: 0.9,
+      segments: [
+        { span: 1.05, tubeLen: 0.78, maxSeg: 1.38, role: 'RINT2', collarColor: 0xa855f7, scaleR: 1.08, colors: [0x581c87, 0x6b21a8, 0x7e22ce] },
+        { span: 1.0, tubeLen: 0.74, maxSeg: 1.32, role: 'RINT', collarColor: 0x38bdf8, scaleR: 1.0, axisDir: [0, 0, 1], colors: [0x0c4a6e, 0x0369a1, 0x0284c7] },
+        { span: 0.95, tubeLen: 0.7, maxSeg: 1.24, scaleR: 0.9, colors: [0x38bdf8, 0x7dd3fc, 0xe0f2fe] },
+      ],
+    });
+
+    // Estación 26 — RINT Z + RINT X (Ejes cruzados 90° tipo cardán)
+    const crossRintGroup = makeStation('26. RINT Z + X (Ejes Cruzados 90°)', 1.9, 18.4, 3.4, 2.6);
+    buildMultiWaypointRig({
+      group: crossRintGroup,
+      rigId: 'tpl_hyd_rint_cross',
+      name: 'RINT Ejes Cruzados',
+      tag: 'RZX',
+      baseY: 0.22,
+      tipBoxColor: 0x22c55e,
+      tipScaleR: 0.9,
+      segments: [
+        { span: 1.05, tubeLen: 0.78, maxSeg: 1.38, role: 'RINT', collarColor: 0x22c55e, scaleR: 1.08, axisDir: [0, 0, 1], colors: [0x14532d, 0x166534, 0x15803d] },
+        { span: 1.0, tubeLen: 0.74, maxSeg: 1.32, role: 'RINT', collarColor: 0xfacc15, scaleR: 1.0, axisDir: [1, 0, 0], colors: [0x713f12, 0x854d0e, 0xa16207] },
+        { span: 0.95, tubeLen: 0.7, maxSeg: 1.24, scaleR: 0.9, colors: [0x4ade80, 0x86efac, 0xdcfce7] },
+      ],
+    });
+
+    // Estación 27 — Súper Brazo 4 Puntos (P + RINT Z + RINT2 + RINT X)
+    const quadGroup = makeStation('27. Súper Brazo 4 Puntos (P+RINT+RINT2)', 5.6, 18.4, 3.8, 2.8);
+    buildMultiWaypointRig({
+      group: quadGroup,
+      rigId: 'tpl_hyd_multi_quad',
+      name: 'Súper Brazo 4 Puntos',
+      tag: 'QUAD',
+      baseY: 0.22,
+      tipBoxColor: 0xef4444,
+      tipScaleR: 0.85,
+      segments: [
+        { span: 0.92, tubeLen: 0.7, maxSeg: 1.24, role: 'P', collarColor: 0xf59e0b, scaleR: 1.16, colors: [0x334155, 0x475569, 0x64748b] },
+        { span: 0.86, tubeLen: 0.66, maxSeg: 1.16, role: 'RINT', collarColor: 0x2dd4bf, scaleR: 1.08, axisDir: [0, 0, 1], colors: [0x115e59, 0x0f766e, 0x14b8a6] },
+        { span: 0.82, tubeLen: 0.62, maxSeg: 1.1, role: 'RINT2', collarColor: 0xc084fc, scaleR: 0.98, colors: [0x581c87, 0x6b21a8, 0x7e22ce] },
+        { span: 0.78, tubeLen: 0.58, maxSeg: 1.04, role: 'RINT', collarColor: 0xef4444, scaleR: 0.9, axisDir: [1, 0, 0], colors: [0x7f1d1d, 0x991b1b, 0xb91c1c] },
+        { span: 0.74, tubeLen: 0.54, maxSeg: 0.98, scaleR: 0.82, colors: [0xf87171, 0xfca5a5, 0xfee2e2] },
+      ],
+    });
+
+    base.viewportCamera.position = [0.4, 15.8, 35.5];
+    base.viewportCamera.target = [0.0, 1.5, 5.5];
   }
 
   const isShowcase = template === 'showcase';
