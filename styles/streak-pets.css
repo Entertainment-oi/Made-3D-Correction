@@ -4741,10 +4741,63 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 
 @keyframes m3dSleighGlide {
   0%, 100% {
-    transform: translate(275px, 108px) rotate(-4deg);
+    transform: translate(230px, 108px) rotate(-4deg);
   }
   50% {
-    transform: translate(284px, 99px) rotate(-2.5deg);
+    transform: translate(239px, 99px) rotate(-2.4deg);
+  }
+}
+
+.m3d-xp-smoke {
+  animation: m3dSmokeDrift 4.8s ease-in-out infinite alternate;
+}
+
+.m3d-xp-lamp {
+  animation: m3dLampPulse 2.8s ease-in-out infinite alternate;
+}
+
+.m3d-jan-star {
+  animation: m3dStarShimmer 3.2s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes m3dSmokeDrift {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate(5px, -6px);
+    opacity: 1;
+  }
+}
+
+@keyframes m3dLampPulse {
+  0% {
+    opacity: 0.76;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes m3dStarShimmer {
+  0% {
+    opacity: 0.88;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3d-xp-smoke,
+  .m3d-xp-lamp,
+  .m3d-jan-star {
+    animation: none;
   }
 }
 
