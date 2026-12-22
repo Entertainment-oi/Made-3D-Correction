@@ -1132,13 +1132,37 @@ test('milestone cinematics trigger at Day 5, Day 10 (hearts reveal), and every 5
   assert.ok(madeSvg.includes('m3d-made-cube'));
   assert.ok(!madeSvg.includes('M16 54 Q4 52'));
 
+  // Made hands are omitted when showHands: false (used in non-delivery cinematics)
+  const madeNoHands = renderMadeMascotSvg({ prefix: 'testmade_nh', size: 120, showHands: false });
+  assert.ok(!madeNoHands.includes('m3d-made-arms-back'));
+  assert.ok(!madeNoHands.includes('m3d-made-arms-front'));
+  assert.ok(!madeNoHands.includes('m3d-made-hand-dot'));
+
   // No duplicate made3d_icon in celebration squad; Day 20 refill cinematic supports repair & intact
   const cinJs = fs.readFileSync(path.resolve('editor/streak/streakCinematics.js'), 'utf8');
-  assert.ok(!cinJs.includes("'made3d_icon'"));
+  assert.ok(!cinJs.includes("'made3d_icon'") || cinJs.includes("species.id === 'made3d_icon'"));
+  assert.ok(cinJs.includes("import { PET_SPECIES } from './catalog.js';"));
+  assert.ok(cinJs.includes('const rawOtherSpecies = PET_SPECIES.filter'));
+  assert.ok(cinJs.includes('showHands: false'));
+  assert.ok(cinJs.includes('showHands: !allIntact'));
+  assert.ok(cinJs.includes('m3d-cin-border-ring'));
+  assert.ok(cinJs.includes('m3d-cin-border-pet'));
+  assert.ok(cinJs.includes('m3d-cin-edge-bubble'));
+  assert.ok(cinJs.includes('m3d-cin-hero-row'));
+  assert.ok(cinJs.includes('static: true'));
+  assert.ok(cinJs.includes('lightweight: true'));
   assert.ok(cinJs.includes('export function showHeartsRefillCinematic'));
   assert.ok(cinJs.includes('buildBrokenHeartSvg'));
   assert.ok(cinJs.includes('phase-toss'));
   assert.ok(cinJs.includes('phase-notice'));
+
+  // Refill celebration bounces inner SVG/slot so outer horizontal separation never collapses
+  const streakCss = fs.readFileSync(path.resolve('styles/streak-pets.css'), 'utf8');
+  assert.ok(streakCss.includes('.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-made-actor .m3d-made-cin-svg'));
+  assert.ok(streakCss.includes('.m3d-cin-overlay.is-refill.phase-celebrate .m3d-cin-pet-actor .m3d-cin-pet-slot'));
+  assert.ok(streakCss.includes('.m3d-cin-border-ring'));
+  assert.ok(streakCss.includes('contain: layout style;'));
+  assert.ok(streakCss.includes('.m3d-cin-wave.is-w0'));
 
   // Service worker & modal wiring check
   const swJs = fs.readFileSync(path.resolve('sw.js'), 'utf8');

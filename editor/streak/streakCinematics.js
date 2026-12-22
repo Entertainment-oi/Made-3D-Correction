@@ -1,3 +1,4 @@
+import { PET_SPECIES } from './catalog.js';
 import { renderPetSvg } from './petRenderer.js';
 import { getActivePet, MAX_STREAK_HEARTS } from './streakState.js';
 import { readLanguagePreference } from '../ui/languagePreferences.js';
@@ -77,7 +78,7 @@ function buildBrokenHeartSvg(className = '', size = 34) {
  * with 2 cute floating gray dot hands so she can wave, play, reach behind her back,
  * and hand out 3 glowing hearts cleanly without arm stems.
  */
-export function renderMadeMascotSvg({ prefix = 'm3dcin', size = 148 } = {}) {
+export function renderMadeMascotSvg({ prefix = 'm3dcin', size = 148, showHands = true } = {}) {
   const auraId = `${prefix}_aura`;
   const shellId = `${prefix}_shell`;
   const rimId = `${prefix}_rim`;
@@ -87,6 +88,32 @@ export function renderMadeMascotSvg({ prefix = 'm3dcin', size = 148 } = {}) {
   const visorId = `${prefix}_visor`;
   const pawId = `${prefix}_paw`;
   const pawBackId = `${prefix}_paw_back`;
+
+  const backHandsHtml = showHands
+    ? `<!-- Cute gray floating dot hands (back layer when reaching behind back) -->
+    <g class="m3d-made-arms-back" aria-hidden="true">
+      <g class="m3d-made-arm-back is-left">
+        <circle class="m3d-made-hand-dot" cx="12" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="#1e293b" stroke-width="1.3"/>
+      </g>
+      <g class="m3d-made-arm-back is-right">
+        <circle class="m3d-made-hand-dot" cx="76" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="#1e293b" stroke-width="1.3"/>
+      </g>
+    </g>`
+    : '';
+
+  const frontHandsHtml = showHands
+    ? `<!-- Cute gray floating dot hands (front layer for waving, giving & celebrating) -->
+    <g class="m3d-made-arms-front" aria-hidden="true">
+      <g class="m3d-made-arm-front is-left">
+        <circle class="m3d-made-hand-dot" cx="3" cy="49" r="7.2" fill="url(#${pawId})" stroke="#334155" stroke-width="1.4"/>
+        <circle cx="0.6" cy="46.6" r="2.1" fill="#fff" opacity="0.58"/>
+      </g>
+      <g class="m3d-made-arm-front is-right">
+        <circle class="m3d-made-hand-dot" cx="85" cy="49" r="7.2" fill="url(#${pawId})" stroke="#334155" stroke-width="1.4"/>
+        <circle cx="82.6" cy="46.6" r="2.1" fill="#fff" opacity="0.58"/>
+      </g>
+    </g>`
+    : '';
 
   return `<svg class="m3d-made-cin-svg" viewBox="-14 -6 116 102" width="${size}" height="${size}" aria-hidden="true">
     <defs>
@@ -136,15 +163,7 @@ export function renderMadeMascotSvg({ prefix = 'm3dcin', size = 148 } = {}) {
 
     <circle class="m3d-made-halo" cx="44" cy="46" r="40" fill="url(#${auraId})"/>
 
-    <!-- Cute gray floating dot hands (back layer when reaching behind back) -->
-    <g class="m3d-made-arms-back" aria-hidden="true">
-      <g class="m3d-made-arm-back is-left">
-        <circle class="m3d-made-hand-dot" cx="12" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="#1e293b" stroke-width="1.3"/>
-      </g>
-      <g class="m3d-made-arm-back is-right">
-        <circle class="m3d-made-hand-dot" cx="76" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="#1e293b" stroke-width="1.3"/>
-      </g>
-    </g>
+    ${backHandsHtml}
 
     <g class="m3d-made-body">
       <path d="M40.5 14.5 Q44 12.5 47.5 14.5 L71 28 Q74.5 30 74.5 34 L74.5 60 Q74.5 64 71 66 L47.5 79.5 Q44 81.5 40.5 79.5 L17 66 Q13.5 64 13.5 60 L13.5 34 Q13.5 30 17 28 Z" fill="url(#${shellId})" stroke="url(#${rimId})" stroke-width="3.6" stroke-linejoin="round"/>
@@ -188,37 +207,34 @@ export function renderMadeMascotSvg({ prefix = 'm3dcin', size = 148 } = {}) {
       </g>
     </g>
 
-    <!-- Cute gray floating dot hands (front layer for waving, giving & celebrating) -->
-    <g class="m3d-made-arms-front" aria-hidden="true">
-      <g class="m3d-made-arm-front is-left">
-        <circle class="m3d-made-hand-dot" cx="3" cy="49" r="7.2" fill="url(#${pawId})" stroke="#334155" stroke-width="1.4"/>
-        <circle cx="0.6" cy="46.6" r="2.1" fill="#fff" opacity="0.58"/>
-      </g>
-      <g class="m3d-made-arm-front is-right">
-        <circle class="m3d-made-hand-dot" cx="85" cy="49" r="7.2" fill="url(#${pawId})" stroke="#334155" stroke-width="1.4"/>
-        <circle cx="82.6" cy="46.6" r="2.1" fill="#fff" opacity="0.58"/>
-      </g>
-    </g>
+    ${frontHandsHtml}
   </svg>`;
 }
 
-function startCelebrationCanvas(canvas, { palette = ['#fbbf24', '#fb7185', '#38bdf8', '#c084fc', '#34d399'], hearts = false } = {}) {
+function startCelebrationCanvas(
+  canvas,
+  { palette = ['#fbbf24', '#fb7185', '#38bdf8', '#c084fc', '#34d399'], hearts = false, lightweight = false } = {}
+) {
   let rafId = 0;
   let burstTimer = 0;
   try {
     const ctx = canvas?.getContext?.('2d');
     if (!ctx) return () => {};
     const resize = () => {
-      canvas.width = window.innerWidth || 800;
-      canvas.height = window.innerHeight || 600;
+      const scale = lightweight ? 0.75 : 1;
+      canvas.width = Math.max(320, Math.round((window.innerWidth || 800) * scale));
+      canvas.height = Math.max(240, Math.round((window.innerHeight || 600) * scale));
     };
     resize();
     window.addEventListener('resize', resize);
 
+    const maxParticles = lightweight ? 48 : 110;
     const particles = [];
     const spawnBurst = (cx, cy, count = 26, force = 260) => {
-      for (let i = 0; i < count; i++) {
-        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const allowed = Math.min(count, maxParticles - particles.length);
+      if (allowed <= 0) return;
+      for (let i = 0; i < allowed; i++) {
+        const ang = (Math.PI * 2 * i) / allowed + (Math.random() - 0.5) * 0.4;
         const spd = force * (0.4 + Math.random() * 0.85);
         particles.push({
           x: cx,
@@ -250,7 +266,8 @@ function startCelebrationCanvas(canvas, { palette = ['#fbbf24', '#fb7185', '#38b
     };
 
     // Ambient floating sparkles
-    const motes = Array.from({ length: 42 }, () => ({
+    const moteCount = lightweight ? 18 : 42;
+    const motes = Array.from({ length: moteCount }, () => ({
       x: Math.random() * canvas.width,
       y: Math.random() * canvas.height,
       vy: -(16 + Math.random() * 34),
@@ -264,6 +281,11 @@ function startCelebrationCanvas(canvas, { palette = ['#fbbf24', '#fb7185', '#38b
     let last = startAt;
     const step = (now) => {
       if (!canvas.isConnected) return;
+      if (document.hidden) {
+        last = now;
+        rafId = requestAnimationFrame(step);
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.004, (now - last) / 1000));
       const elapsed = (now - startAt) / 1000;
       last = now;
@@ -323,19 +345,20 @@ function startCelebrationCanvas(canvas, { palette = ['#fbbf24', '#fb7185', '#38b
     };
 
     if (!isReducedMotion()) {
-      spawnBurst(canvas.width * 0.5, canvas.height * 0.42, 32, 270);
+      spawnBurst(canvas.width * 0.5, canvas.height * 0.42, lightweight ? 16 : 32, lightweight ? 210 : 270);
       burstTimer = setInterval(() => {
         if (!canvas.isConnected) {
           clearInterval(burstTimer);
           return;
         }
+        if (document.hidden) return;
         spawnBurst(
-          canvas.width * (0.2 + Math.random() * 0.6),
-          canvas.height * (0.22 + Math.random() * 0.36),
-          18,
-          190
+          canvas.width * (0.22 + Math.random() * 0.56),
+          canvas.height * (0.24 + Math.random() * 0.34),
+          lightweight ? 10 : 18,
+          lightweight ? 160 : 190
         );
-      }, 1700);
+      }, lightweight ? 2200 : 1700);
     }
 
     rafId = requestAnimationFrame(step);
@@ -752,7 +775,7 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
       <!-- Made mascot actor -->
       <div class="m3d-cin-made-actor" id="m3d-cin-made-actor">
         <div class="m3d-cin-made-bubble" id="m3d-cin-made-bubble">${en ? `Day ${safeDay}!` : `¡Día ${safeDay}!`}</div>
-        ${renderMadeMascotSvg({ prefix: `m3drefill${safeDay}`, size: 148 })}
+        ${renderMadeMascotSvg({ prefix: `m3drefill${safeDay}`, size: 148, showHands: !allIntact })}
       </div>
 
       <!-- Old hearts (intact + broken/cracked) tossed away by pet in repair mode, or admired intact -->
@@ -985,8 +1008,8 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
 
 /**
  * Motivating celebration cinematic for Day 5 and every 5 days (15, 25, 35, ...).
- * Brings out Made (only once — never duplicating the old made3d_icon!) plus distinct
- * buddies and your active pet cheering and celebrating your milestone day.
+ * Brings out Made (only once, without hands), your active pet, and ALL pet species
+ * in the catalog cheering and celebrating your milestone day together!
  */
 export function showMilestoneCelebrationCinematic({
   state,
@@ -1006,8 +1029,6 @@ export function showMilestoneCelebrationCinematic({
   const petName = pet?.nickname || 'Llamita';
   const equipped = state?.equippedAccessories || {};
 
-  // Distinct supporting buddies — never duplicate Made or the user's active pet!
-  const { leftSpeciesId, rightSpeciesId } = pickSquadBuddies(species.id);
   const copy = getMotivatingCopy(safeDay, { kind, heartsRefilled, en });
 
   const palettes = [
@@ -1034,44 +1055,105 @@ export function showMilestoneCelebrationCinematic({
        </div>`
     : '';
 
+  // Place active pet prominently right beside the hero day badge;
+  // distribute ALL remaining pet species playfully scattered around the 4 outer edges.
+  const activeSpeciesIsMade = species.id === 'made3d_icon';
+  const showSeparateMade = !activeSpeciesIsMade;
+  const rawOtherSpecies = PET_SPECIES.filter(
+    (sp) => sp && sp.id !== species.id && sp.id !== 'made3d_icon'
+  );
+
+  // Deterministic pseudo-random helper so layout is lively & disordered yet stable on resize
+  const hash01 = (seed) => {
+    const x = Math.sin(seed * 12.9898 + safeDay * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  };
+
+  // Shuffle order playfully by day seed so the crowd feels mixed & natural
+  const otherSpecies = [...rawOtherSpecies]
+    .map((sp, i) => ({ sp, r: hash01(i + 1) }))
+    .sort((a, b) => a.r - b.r)
+    .map((entry) => entry.sp);
+
+  const moodCycle = ['excited', 'happy', 'excited', 'normal', 'happy', 'excited', 'sleepy', 'happy'];
+  const edgeCommentsEs = ['¡Wuju!', '¡Vamos!', '¡Genial!', '¡Bravo!', '♥', '¡Yay!', '¡Sigue así!', '✨'];
+  const edgeCommentsEn = ['Woohoo!', 'Let’s go!', 'Awesome!', 'Bravo!', '♥', 'Yay!', 'Keep going!', '✨'];
+  const edgeComments = en ? edgeCommentsEn : edgeCommentsEs;
+
+  // Deterministic comment slots (~8 evenly spaced mascots around the border)
+  const commentStep = Math.max(4, Math.floor(otherSpecies.length / 8));
+  const waveBuckets = [[], [], [], []];
+
+  otherSpecies.forEach((sp, idx) => {
+    const mood = moodCycle[idx % moodCycle.length];
+    const hasBubble = idx % commentStep === 1;
+    const bubbleText = hasBubble ? edgeComments[Math.floor(idx / commentStep) % edgeComments.length] : '';
+    const bubblePhase = `bp-${Math.floor(idx / commentStep) % 3}`;
+    const tilt = (hash01(idx * 3 + 17) * 2 - 1) * 15; // playful -15° .. +15°
+    const petScale = 0.86 + hash01(idx * 5 + 31) * 0.3; // organic depth 0.86 .. 1.16
+    const waveIdx = idx % 4;
+    waveBuckets[waveIdx].push(
+      `<div class="m3d-cin-border-pet ${hasBubble ? 'has-bubble' : ''}" data-species="${escapeHtml(sp.id)}" data-idx="${idx}" style="--tilt:${tilt.toFixed(1)}deg;--pet-scale:${petScale.toFixed(2)}">
+         ${hasBubble ? `<span class="m3d-cin-edge-bubble ${bubblePhase}">${escapeHtml(bubbleText)}</span>` : ''}
+         ${renderPetSvg(sp.id, {
+           size: 56,
+           mood,
+           equipped: {},
+           hideAura: true,
+           static: true,
+         })}
+       </div>`
+    );
+  });
+
+  const borderWavesHtml = waveBuckets
+    .map(
+      (items, wIdx) =>
+        `<div class="m3d-cin-wave is-w${wIdx}" aria-hidden="true">${items.join('')}</div>`
+    )
+    .join('');
+
   overlay.innerHTML = `
     <canvas class="m3d-cin-canvas" aria-hidden="true"></canvas>
     <div class="m3d-cin-vignette" aria-hidden="true"></div>
     <div class="m3d-cin-rays" aria-hidden="true"></div>
+
+    <!-- All remaining catalog pets arranged cleanly around the full screen perimeter -->
+    <div class="m3d-cin-border-ring" id="m3d-cin-border-ring" aria-hidden="true">
+      ${borderWavesHtml}
+    </div>
 
     <div class="m3d-cin-topbar">
       <span class="m3d-cin-day-pill">🎉 ${escapeHtml(copy.eyebrow)}</span>
       <button type="button" class="m3d-anim-skip-btn" id="m3d-cin-skip-btn">${en ? 'Skip' : 'Saltar'}</button>
     </div>
 
-    <div class="m3d-cin-party-stage">
-      <div class="m3d-cin-party-visual">
+    <div class="m3d-cin-party-stage is-ring-layout">
+      <div class="m3d-cin-hero-row">
+        <div class="m3d-cin-squad-member is-user-pet">
+          <span class="m3d-cin-mini-bubble">${escapeHtml(copy.leftLine)}</span>
+          ${renderPetSvg(species.id, {
+            size: 92,
+            mood: 'excited',
+            equipped,
+            hideAura: false,
+          })}
+          <span class="m3d-cin-pet-name">${escapeHtml(petName)}</span>
+        </div>
+
         <div class="m3d-cin-hero-num" aria-hidden="true">
           <span class="m3d-cin-hero-num-val">${safeDay}</span>
           <span class="m3d-cin-hero-num-lbl">${en ? 'DAYS' : 'DÍAS'}</span>
         </div>
 
-        <div class="m3d-cin-squad">
-          <div class="m3d-cin-squad-member is-left">
-            <span class="m3d-cin-mini-bubble">${escapeHtml(copy.leftLine)}</span>
-            ${renderPetSvg(leftSpeciesId, { size: 92, mood: 'excited', hideAura: true })}
-          </div>
-
-          <div class="m3d-cin-squad-member is-made-center">
-            <span class="m3d-cin-mini-bubble is-gold">${escapeHtml(copy.madeLine)}</span>
-            ${renderMadeMascotSvg({ prefix: `m3dmade${safeDay}`, size: 112 })}
-          </div>
-
-          <div class="m3d-cin-squad-member is-user-pet">
-            ${renderPetSvg(species.id, { size: 116, mood: 'excited', equipped })}
-            <span class="m3d-cin-pet-name">${escapeHtml(petName)}</span>
-          </div>
-
-          <div class="m3d-cin-squad-member is-right">
-            <span class="m3d-cin-mini-bubble">${escapeHtml(copy.rightLine)}</span>
-            ${renderPetSvg(rightSpeciesId, { size: 92, mood: 'excited', hideAura: true })}
-          </div>
-        </div>
+        ${
+          showSeparateMade
+            ? `<div class="m3d-cin-squad-member is-made-center">
+                 <span class="m3d-cin-mini-bubble is-gold">${escapeHtml(copy.madeLine)}</span>
+                 ${renderMadeMascotSvg({ prefix: `m3dmade${safeDay}`, size: 90, showHands: false })}
+               </div>`
+            : ''
+        }
       </div>
 
       <div class="m3d-cin-message-card">
@@ -1088,15 +1170,126 @@ export function showMilestoneCelebrationCinematic({
 
   document.body.appendChild(overlay);
 
+  // Position all border pets proportionally around all 4 viewport edges
+  const ringEl = overlay.querySelector('#m3d-cin-border-ring');
+  const borderPetEls = Array.from(overlay.querySelectorAll('.m3d-cin-border-pet'));
+  const totalRing = borderPetEls.length;
+  let layoutRaf = 0;
+
+  const layoutBorderPets = () => {
+    if (!ringEl || totalRing === 0) return;
+    const vw = overlay.clientWidth || window.innerWidth || 800;
+    const vh = overlay.clientHeight || window.innerHeight || 600;
+    const isLandscape = vw >= vh;
+
+    // Distribute counts along the 4 edges proportional to usable span
+    const padX = Math.max(26, Math.min(48, vw * 0.06));
+    const topY = Math.max(46, Math.min(68, vh * (isLandscape ? 0.125 : 0.095)));
+    const botY = vh - Math.max(34, Math.min(50, vh * (isLandscape ? 0.085 : 0.055)));
+    const usableW = Math.max(160, vw - padX * 2);
+    const usableH = Math.max(120, botY - topY);
+
+    const perim = usableW * 2 + usableH * 2;
+    let nTop = Math.max(4, Math.round((usableW / perim) * totalRing));
+    let nBot = Math.max(4, Math.round((usableW / perim) * totalRing));
+    const sideTotal = Math.max(4, totalRing - nTop - nBot);
+    let nLeft = Math.ceil(sideTotal / 2);
+    let nRight = sideTotal - nLeft;
+
+    // Rebalance if rounding drifted
+    while (nTop + nBot + nLeft + nRight > totalRing) {
+      if (nTop >= nBot && nTop > 4) nTop--;
+      else if (nBot > 4) nBot--;
+      else if (nLeft >= nRight && nLeft > 2) nLeft--;
+      else nRight--;
+    }
+    while (nTop + nBot + nLeft + nRight < totalRing) {
+      if (isLandscape) {
+        if (nTop <= nBot) nTop++;
+        else nBot++;
+      } else {
+        if (nLeft <= nRight) nLeft++;
+        else nRight++;
+      }
+    }
+
+    const horizStep = usableW / Math.max(1, Math.max(nTop, nBot));
+    const vertStep = (usableH * 0.84) / Math.max(1, Math.max(nLeft, nRight));
+    const petSize = Math.round(Math.max(44, Math.min(72, Math.min(horizStep, vertStep) * 0.96)));
+    const sideTop = topY + Math.max(44, petSize * 0.95);
+    const sideBot = botY - Math.max(42, petSize * 0.92);
+
+    const coords = [];
+    const jitterIn = (idx, amp) => (hash01(idx * 7 + 101) * 2 - 1) * amp;
+    const jitterTan = (idx, amp) => (hash01(idx * 11 + 211) * 2 - 1) * amp;
+    const edgeAmpX = Math.max(8, Math.min(18, horizStep * 0.24));
+    const edgeAmpY = Math.max(8, Math.min(16, vertStep * 0.24));
+    const depthAmp = isLandscape ? 14 : 18;
+    let cursor = 0;
+
+    // Top edge (left -> right) with playful scatter
+    for (let i = 0; i < nTop; i++, cursor++) {
+      const t = nTop === 1 ? 0.5 : (i + 0.5) / nTop;
+      const x = Math.max(padX, Math.min(vw - padX, padX + usableW * t + jitterTan(cursor, edgeAmpX)));
+      const y = Math.max(topY - 6, Math.min(topY + depthAmp, topY + jitterIn(cursor, depthAmp)));
+      coords.push({ x, y, edge: 'top' });
+    }
+    // Right edge (top -> bottom) with playful scatter
+    for (let i = 0; i < nRight; i++, cursor++) {
+      const t = nRight === 1 ? 0.5 : (i + 0.5) / nRight;
+      const x = Math.max(vw - padX - depthAmp, Math.min(vw - padX + 8, vw - padX + jitterIn(cursor, depthAmp)));
+      const y = Math.max(sideTop - 10, Math.min(sideBot + 10, sideTop + (sideBot - sideTop) * t + jitterTan(cursor, edgeAmpY)));
+      coords.push({ x, y, edge: 'right' });
+    }
+    // Bottom edge (right -> left) with playful scatter
+    for (let i = 0; i < nBot; i++, cursor++) {
+      const t = nBot === 1 ? 0.5 : (i + 0.5) / nBot;
+      const x = Math.max(padX, Math.min(vw - padX, vw - padX - usableW * t + jitterTan(cursor, edgeAmpX)));
+      const y = Math.max(botY - depthAmp, Math.min(botY + 6, botY + jitterIn(cursor, depthAmp)));
+      coords.push({ x, y, edge: 'bottom' });
+    }
+    // Left edge (bottom -> top) with playful scatter
+    for (let i = 0; i < nLeft; i++, cursor++) {
+      const t = nLeft === 1 ? 0.5 : (i + 0.5) / nLeft;
+      const x = Math.max(padX - 8, Math.min(padX + depthAmp, padX + jitterIn(cursor, depthAmp)));
+      const y = Math.max(sideTop - 10, Math.min(sideBot + 10, sideBot - (sideBot - sideTop) * t + jitterTan(cursor, edgeAmpY)));
+      coords.push({ x, y, edge: 'left' });
+    }
+
+    ringEl.style.setProperty('--ring-pet-size', `${petSize}px`);
+    for (let i = 0; i < totalRing; i++) {
+      const el = borderPetEls[i];
+      const pos = coords[i];
+      if (!el || !pos) continue;
+      el.style.left = `${pos.x.toFixed(1)}px`;
+      el.style.top = `${pos.y.toFixed(1)}px`;
+      el.classList.remove('is-edge-top', 'is-edge-right', 'is-edge-bottom', 'is-edge-left');
+      el.classList.add(`is-edge-${pos.edge}`);
+    }
+  };
+
+  layoutBorderPets();
+  const onResize = () => {
+    if (layoutRaf) return;
+    layoutRaf = requestAnimationFrame(() => {
+      layoutRaf = 0;
+      if (overlay.isConnected) layoutBorderPets();
+    });
+  };
+  window.addEventListener('resize', onResize);
+
   const stopCanvas = startCelebrationCanvas(overlay.querySelector('.m3d-cin-canvas'), {
     palette,
     hearts: heartsRefilled,
+    lightweight: true,
   });
 
   let finished = false;
   const finish = () => {
     if (finished) return;
     finished = true;
+    if (layoutRaf) cancelAnimationFrame(layoutRaf);
+    window.removeEventListener('resize', onResize);
     stopCanvas();
     overlay.classList.add('is-closing');
     setTimeout(() => {
