@@ -1965,6 +1965,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       bodyEl.classList.toggle('is-shop-tab', activeTab === 'shop' || activeTab === 'pet' || activeTab === 'pass');
       bodyEl.classList.toggle('is-pass-tab-active', activeTab === 'pass');
     }
+    const isPassClaimedView =
+      activeTab === 'pass' && (passDebugMode === 'claimed' || (passDebugMode === null && Boolean(state.christmasPassClaimed)));
+    modal.classList.toggle('is-pass-claimed-view', isPassClaimedView);
   };
 
   const saveStateOnly = (nextState) => {
@@ -3845,7 +3848,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   };
 
   const renderPassClaimedLandscapeSvg = () => `
-    <svg class="m3d-pass-scene-svg" viewBox="0 0 800 420" preserveAspectRatio="xMidYMin slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <svg class="m3d-pass-scene-svg" viewBox="0 0 800 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="m3d-xp-sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#07122b" />
@@ -4187,23 +4190,25 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             ${debugMenuHtml}
           </div>
           <div class="m3d-pass-claimed-overlay">
-            <div class="m3d-pass-claimed-badge">
-              <span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>
-              <span>${en ? 'Christmas 2026' : 'Navidad 2026'}</span>
-            </div>
-            <h3 class="m3d-pass-claimed-title">${en ? 'Pass Claimed!' : '¡Pase Reclamado!'}</h3>
-            <p class="m3d-pass-claimed-sub">
-              ${
-                en
-                  ? 'All your holiday gifts are saved forever in your collection.'
-                  : 'Todos tus regalos navideños ya están guardados en tu colección para siempre.'
-              }
-            </p>
-            <div class="m3d-pass-claimed-stats">
-              <span>${CHRISTMAS_PASS_PETS.length} ${en ? 'Pets' : 'Mascotas'}</span>
-              <span>${CHRISTMAS_PASS_ANIMATIONS.length} ${en ? 'Animations' : 'Animaciones'}</span>
-              <span>${CHRISTMAS_PASS_ITEMS.length + totalProfileGifts} ${en ? 'Gifts' : 'Regalos'}</span>
-              <span class="is-coins">+${CHRISTMAS_PASS_BONUS_COINS} ✦</span>
+            <div class="m3d-pass-claimed-info">
+              <div class="m3d-pass-claimed-badge">
+                <span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>
+                <span>${en ? 'Christmas 2026' : 'Navidad 2026'}</span>
+              </div>
+              <h3 class="m3d-pass-claimed-title">${en ? 'Pass Claimed!' : '¡Pase Reclamado!'}</h3>
+              <p class="m3d-pass-claimed-sub">
+                ${
+                  en
+                    ? 'All your holiday gifts are saved forever in your collection.'
+                    : 'Todos tus regalos navideños ya están guardados en tu colección para siempre.'
+                }
+              </p>
+              <div class="m3d-pass-claimed-stats">
+                <span>${CHRISTMAS_PASS_PETS.length} ${en ? 'Pets' : 'Mascotas'}</span>
+                <span>${CHRISTMAS_PASS_ANIMATIONS.length} ${en ? 'Animations' : 'Animaciones'}</span>
+                <span>${CHRISTMAS_PASS_ITEMS.length + totalProfileGifts} ${en ? 'Gifts' : 'Regalos'}</span>
+                <span class="is-coins">+${CHRISTMAS_PASS_BONUS_COINS} ✦</span>
+              </div>
             </div>
             <button type="button" class="m3d-action-btn is-primary m3d-pass-claimed-cta" id="m3d-pass-go-outfit-btn">
               ${en ? 'Go to Outfit' : 'Ir a Atuendo'}

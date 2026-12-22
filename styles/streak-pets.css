@@ -4358,18 +4358,28 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   background: rgba(255, 255, 255, 0.1);
 }
 
+.m3d-streak-modal.is-pass-claimed-view .m3d-streak-card {
+  height: calc(var(--app-vh, 100vh) - 24px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+  max-height: 760px;
+}
+
+.m3d-streak-modal.is-pass-claimed-view .m3d-streak-body {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
 .m3d-pass-claimed-scene {
   position: relative;
   flex: 1 1 auto;
   width: 100%;
   height: 100%;
-  min-height: 220px;
+  min-height: 0;
   max-height: 100%;
-  border-radius: 14px;
+  border-radius: 0;
   overflow: hidden;
-  border: 1px solid rgba(253, 224, 71, 0.36);
+  border: 0;
   background: #07122b;
-  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.38);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -4400,18 +4410,26 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 .m3d-pass-claimed-overlay {
   position: relative;
   z-index: 3;
-  padding: 56px 22px 22px;
+  padding: 64px 22px 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  background: linear-gradient(
+    to top,
+    rgba(6, 16, 38, 0.94) 0%,
+    rgba(6, 16, 38, 0.72) 52%,
+    rgba(6, 16, 38, 0) 100%
+  );
+}
+
+.m3d-pass-claimed-info {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   gap: 8px;
-  background: linear-gradient(
-    to top,
-    rgba(6, 16, 38, 0.92) 0%,
-    rgba(6, 16, 38, 0.68) 54%,
-    rgba(6, 16, 38, 0) 100%
-  );
 }
 
 .m3d-pass-claimed-badge {
@@ -4431,7 +4449,7 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 
 .m3d-pass-claimed-title {
   margin: 0;
-  font-size: clamp(22px, 4.2vw, 32px);
+  font-size: clamp(24px, 4.5vw, 34px);
   font-weight: 800;
   line-height: 1.08;
   letter-spacing: -0.02em;
@@ -4452,7 +4470,7 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px 10px;
+  gap: 6px 8px;
   margin-top: 2px;
   font-size: 11px;
   font-weight: 700;
@@ -4473,34 +4491,58 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 }
 
 .m3d-pass-claimed-cta {
-  margin-top: 6px;
-  height: 34px;
-  padding: 0 20px;
-  font-size: 12.5px;
+  margin-top: 4px;
+  height: 36px;
+  padding: 0 22px;
+  font-size: 13px;
   border-radius: 9px;
+  flex-shrink: 0;
   box-shadow: 0 8px 22px rgba(245, 158, 11, 0.28);
 }
 
 @media (orientation: landscape) and (max-height: 540px) {
-  .m3d-pass-claimed-scene {
-    min-height: 0;
-    border-radius: 12px;
+  .m3d-streak-modal.is-pass-claimed-view {
+    align-items: flex-end;
+    padding: calc(6px + var(--safe-top, 0px)) calc(8px + var(--safe-right, 0px)) 0 calc(8px + var(--safe-left, 0px));
+  }
+  .m3d-streak-modal.is-pass-claimed-view .m3d-streak-card {
+    width: min(980px, 100%);
+    height: calc(var(--app-vh, 100vh) - 6px - var(--safe-top, 0px));
+    max-height: none;
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .m3d-streak-modal.is-pass-claimed-view .m3d-streak-head {
+    padding: 7px 14px;
+  }
+  .m3d-streak-modal.is-pass-claimed-view .m3d-streak-tabs {
+    padding: 5px 14px;
   }
   .m3d-pass-claimed-topbar {
     top: 8px;
-    left: 8px;
-    right: 8px;
+    left: 10px;
+    right: 10px;
     gap: 6px;
   }
   .m3d-pass-claimed-overlay {
-    padding: 20px 14px 10px;
-    gap: 4px;
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    text-align: left;
+    padding: 36px 18px calc(12px + var(--safe-bottom, 0px));
+    gap: 14px;
     background: linear-gradient(
       to top,
-      rgba(6, 16, 38, 0.9) 0%,
-      rgba(6, 16, 38, 0.62) 60%,
-      rgba(6, 16, 38, 0) 100%
+      rgba(5, 13, 32, 0.92) 0%,
+      rgba(5, 13, 32, 0.68) 62%,
+      rgba(5, 13, 32, 0) 100%
     );
+  }
+  .m3d-pass-claimed-info {
+    align-items: flex-start;
+    text-align: left;
+    gap: 4px;
+    min-width: 0;
   }
   .m3d-pass-claimed-badge {
     padding: 2px 8px;
@@ -4508,15 +4550,14 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
     gap: 4px;
   }
   .m3d-pass-claimed-title {
-    font-size: 19px;
+    font-size: 20px;
     line-height: 1.05;
   }
   .m3d-pass-claimed-sub {
-    max-width: 520px;
-    font-size: 10.5px;
-    line-height: 1.2;
+    display: none;
   }
   .m3d-pass-claimed-stats {
+    justify-content: flex-start;
     gap: 4px 6px;
     margin-top: 1px;
     font-size: 10px;
@@ -4526,11 +4567,11 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
     border-radius: 6px;
   }
   .m3d-pass-claimed-cta {
-    margin-top: 3px;
-    height: 27px;
-    padding: 0 15px;
-    font-size: 11px;
-    border-radius: 7px;
+    margin-top: 0;
+    height: 32px;
+    padding: 0 18px;
+    font-size: 12px;
+    border-radius: 8px;
   }
   .m3d-pass-debug-menu {
     padding: 4px;
@@ -4540,24 +4581,6 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   }
   .m3d-pass-debug-item {
     padding: 5px 8px;
-    font-size: 10.5px;
-  }
-}
-
-@media (orientation: landscape) and (max-height: 400px) {
-  .m3d-pass-claimed-overlay {
-    padding: 14px 12px 8px;
-    gap: 3px;
-  }
-  .m3d-pass-claimed-sub {
-    display: none;
-  }
-  .m3d-pass-claimed-title {
-    font-size: 17px;
-  }
-  .m3d-pass-claimed-cta {
-    height: 25px;
-    padding: 0 13px;
     font-size: 10.5px;
   }
 }
