@@ -992,7 +992,7 @@ test('arrastrar B cruzando cerca del eje vertical no aplana bruscamente un brazo
   assert.ok(Math.abs(worldPos(wp2)[0]) > 0.2, `no debe enderezar bruscamente al cruzar cerca de X=0 estando doblado (wp2.x=${worldPos(wp2)[0]})`);
 });
 
-test('el gizmo Mover mantiene ejes del mundo en RINT y B inclinados para no invertir izquierda/derecha', async () => {
+test('el gizmo Mover en hidráulicos alinea Y al eje del pistón (incluso a 45°) y estabiliza X/Z sin voltear derecha/izquierda', async () => {
   const { GizmoRenderer2D } = await import('../src/gizmo/GizmoRenderer2D.js');
   const scene = new Scene();
   const a = node(scene, 0, 0, 0);
@@ -1001,8 +1001,8 @@ test('el gizmo Mover mantiene ejes del mundo en RINT y B inclinados para no inve
   const b = node(scene, 0, 2, 0);
   applyHydraulicAssembly(
     {
-      rigId: 'rig_gizmo_world',
-      name: 'Gizmo world',
+      rigId: 'rig_gizmo_smart',
+      name: 'Gizmo smart',
       anchorA: a,
       anchorB: b,
       intermediates: [],
@@ -1013,11 +1013,6 @@ test('el gizmo Mover mantiene ejes del mundo en RINT y B inclinados para no inve
     scene,
     { preservePositions: true }
   );
-  // Inclinar B y RINT ~155° (antes invertía el eje X local: +X apuntaba a la izquierda)
-  b.rotation.z = (155 * Math.PI) / 180;
-  wp.rotation.z = (155 * Math.PI) / 180;
-  const normalCube = node(scene, 2, 1, 0);
-  normalCube.rotation.z = (155 * Math.PI) / 180;
 
   const cam = new PerspectiveCamera(50, 1, 0.1, 100);
   cam.position.set(0, 1, 6);
@@ -1026,9 +1021,9 @@ test('el gizmo Mover mantiene ejes del mundo en RINT y B inclinados para no inve
   cam.updateViewMatrix();
 
   const renderer2d = new GizmoRenderer2D();
-  const makeGizmo = (obj, mode) => ({
+  const makeGizmo = (obj, mode, space = 'local') => ({
     objects: [obj],
-    _space: 'local',
+    _space: space,
     _mode: mode,
     editPivot: false,
     camera: cam,
@@ -1039,18 +1034,36 @@ test('el gizmo Mover mantiene ejes del mundo en RINT y B inclinados para no inve
     _sceneRoot: () => scene,
   });
 
-  // En modo Mover sobre B o RINT inclinados: ejes alineados al mundo (+X sigue siendo derecha)
-  const fB = renderer2d.computeFrame(makeGizmo(b, 'translate'));
-  assert.ok(fB.ax.x.x > 0.999 && Math.abs(fB.ax.x.y) < 1e-4, 'Mover B inclinado debe mantener +X hacia la derecha');
-  const fWp = renderer2d.computeFrame(makeGizmo(wp, 'translate'));
-  assert.ok(fWp.ax.x.x > 0.999 && Math.abs(fWp.ax.x.y) < 1e-4, 'Mover RINT inclinado debe mantener +X hacia la derecha');
+  // 1) Torre inclinada a 45°: Y debe apuntar exacto a lo largo del pistón (para poder meterlo con -Y) y +X sigue a la derecha
+  wp.position.set(Math.SQRT1_2, Math.SQRT1_2, 0);
+  b.position.set(Math.SQRT2, Math.SQRT2, 0);
+  wp.rotation.z = -Math.PI / 4;
+  b.rotation.z = -Math.PI / 4;
+  const f45B = renderer2d.computeFrame(makeGizmo(b, 'translate', 'local'));
+  assert.ok(Math.abs(f45B.ax.y.x - Math.SQRT1_2) < 1e-3 && Math.abs(f45B.ax.y.y - Math.SQRT1_2) < 1e-3, 'Y en B a 45° debe seguir el eje del pistón');
+  assert.ok(f45B.ax.x.x > 0.5, '+X en B a 45° debe seguir apuntando hacia la derecha');
+  const f45Wp = renderer2d.computeFrame(makeGizmo(wp, 'translate', 'local'));
+  assert.ok(Math.abs(f45Wp.ax.y.x - Math.SQRT1_2) < 1e-3 && Math.abs(f45Wp.ax.y.y - Math.SQRT1_2) < 1e-3, 'Y en RINT a 45° debe seguir el eje del pistón');
 
-  // En modo Rotar sobre RINT: conserva ejes locales
-  const fWpRot = renderer2d.computeFrame(makeGizmo(wp, 'rotate'));
+  // 2) Brazo doblado ~155° (antes X+ se invertía hacia la izquierda): Y sigue el tramo real y +X se mantiene hacia la derecha
+  const ang155 = (155 * Math.PI) / 180;
+  b.position.set(wp.position.x - Math.sin(ang155), wp.position.y + Math.cos(ang155), 0);
+  b.rotation.z = ang155;
+  wp.rotation.z = ang155;
+  const f155B = renderer2d.computeFrame(makeGizmo(b, 'translate', 'local'));
+  assert.ok(f155B.ax.y.y < -0.8, 'Y en B doblado a 155° debe seguir la dirección real de la barra');
+  assert.ok(f155B.ax.x.x > 0.5, '+X en B doblado a 155° NO debe invertirse hacia la izquierda');
+
+  // 3) Si el usuario elige explícitamente modo Mundo: respeta ejes puros del mundo
+  const fWorld = renderer2d.computeFrame(makeGizmo(b, 'translate', 'world'));
+  assert.ok(fWorld.ax.x.x > 0.999 && Math.abs(fWorld.ax.y.y - 1) < 1e-4, 'modo Mundo debe respetar ejes globales');
+
+  // 4) En modo Rotar sobre RINT y en objetos normales: conserva espacio local puro
+  const fWpRot = renderer2d.computeFrame(makeGizmo(wp, 'rotate', 'local'));
   assert.ok(fWpRot.ax.x.x < -0.8, 'Rotar RINT debe conservar sus ejes locales');
-
-  // En objetos normales sin restricción hidráulica: conserva modo local
-  const fNormal = renderer2d.computeFrame(makeGizmo(normalCube, 'translate'));
+  const normalCube = node(scene, 2, 1, 0);
+  normalCube.rotation.z = ang155;
+  const fNormal = renderer2d.computeFrame(makeGizmo(normalCube, 'translate', 'local'));
   assert.ok(fNormal.ax.x.x < -0.8, 'un objeto normal debe conservar el espacio local');
 });
 

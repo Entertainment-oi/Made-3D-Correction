@@ -20,47 +20,125 @@ const _tmpScale = new Vector3();
 const _tmpVec = new Vector3();
 const _tmpQuat2 = new Quaternion();
 
-function _isHydraulicTranslateTarget(o, gizmo) {
-  if (!o) return false;
-  if (o.isHydraulicWaypoint || o.userData?.isHydraulicWaypoint) return true;
+function _getWorldPosVec(node, out) {
+  node.updateWorldMatrix?.(true, false);
+  if (node.getPivotWorldPosition) return node.getPivotWorldPosition(out);
+  return out.setFromMatrixPosition(node.matrixWorld);
+}
+
+/**
+ * Calcula una base ortogonal estabilizada para mover nodos hidráulicos en espacio local:
+ * - Y apunta siempre a lo largo del tramo real del pistón (empujar -Y mete el pistón incluso a 45°).
+ * - X y Z son perpendiculares y mantienen signo consistente respecto al mundo para que izquierda/derecha no se inviertan al doblar >90°.
+ */
+function _computeHydraulicTranslateAxes(o, gizmo) {
+  if (!o) return null;
+  let isHydraulic = Boolean(o.isHydraulicWaypoint || o.userData?.isHydraulicWaypoint);
+  let rodFrom = null;
+  let rodTo = null;
+
   const list = o.userData?.constraints;
   if (Array.isArray(list)) {
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       if (!c || c.enabled === false) continue;
-      if (
-        c.type === 'waypoint' ||
-        c.rigRole === 'anchorB' ||
-        c.rigRole === 'intermediate' ||
-        c.rigRole === 'segment_intermediate'
-      ) {
-        return true;
+      if (c.type === 'waypoint') {
+        isHydraulic = true;
+        if (c.target) {
+          rodFrom = c.target;
+          rodTo = o;
+        }
+      } else if (c.rigRole === 'anchorB' && c.target) {
+        isHydraulic = true;
+        rodFrom = c.target;
+        rodTo = o;
+      } else if (c.type === 'piston' && c.target) {
+        isHydraulic = true;
+        rodFrom = c.target;
+        rodTo = c.anchorB || o;
       }
     }
   }
+
+  // Si es el punto B (o A) referenciado por waypoints en la escena, tomar el segmento más cercano a o
   const root = gizmo?.selectionRoot || (typeof gizmo?._sceneRoot === 'function' ? gizmo._sceneRoot() : null);
   if (root && typeof root.traverse === 'function') {
-    let found = false;
+    const oPos = _getWorldPosVec(o, new Vector3());
+    let bestWpDistSq = Infinity;
+    let bestWpFrom = null;
+    let bestWpTo = null;
+    let foundRef = false;
+    let foundWaypointFromSelf = null;
     root.traverse((n) => {
-      if (found) return;
       const nList = n?.userData?.constraints;
       if (!Array.isArray(nList)) return;
       for (let i = 0; i < nList.length; i++) {
         const c = nList[i];
-        if (!c || c.enabled === false) continue;
-        if (c.type === 'waypoint' && (c.anchorB === o || c.target === o)) {
-          found = true;
-          return;
-        }
-        if (Array.isArray(c.linkedTargets) && c.linkedTargets.includes(o) && c.type === 'waypoint') {
-          found = true;
-          return;
+        if (!c || c.enabled === false || c.type !== 'waypoint') continue;
+        if (c.anchorB === o) {
+          foundRef = true;
+          const wpPos = _getWorldPosVec(n, new Vector3());
+          const dSq = wpPos.distanceToSquared(oPos);
+          if (dSq > 1e-6 && dSq < bestWpDistSq) {
+            bestWpDistSq = dSq;
+            bestWpFrom = n;
+            bestWpTo = o;
+          }
+        } else if (c.target === o && !foundWaypointFromSelf) {
+          foundRef = true;
+          foundWaypointFromSelf = n;
+        } else if (Array.isArray(c.linkedTargets) && c.linkedTargets.includes(o)) {
+          foundRef = true;
         }
       }
     });
-    if (found) return true;
+    if (foundRef) isHydraulic = true;
+    if (bestWpFrom && bestWpTo) {
+      rodFrom = bestWpFrom;
+      rodTo = bestWpTo;
+    } else if (!rodFrom && foundWaypointFromSelf) {
+      rodFrom = o;
+      rodTo = foundWaypointFromSelf;
+    }
   }
-  return false;
+
+  if (!isHydraulic) return null;
+
+  const y = new Vector3(0, 1, 0);
+  if (rodFrom && rodTo && rodFrom !== rodTo) {
+    const pFrom = _getWorldPosVec(rodFrom, new Vector3());
+    const pTo = _getWorldPosVec(rodTo, new Vector3());
+    const dir = pTo.sub(pFrom);
+    if (dir.lengthSq() > 1e-6) {
+      y.copy(dir.normalize());
+    }
+  } else {
+    o.updateWorldMatrix?.(true, false);
+    o.matrixWorld.decompose(_tmpPos, _tmpQuat, _tmpScale);
+    y.set(0, 1, 0).applyQuaternion(_tmpQuat).normalize();
+  }
+
+  // Construir X perpendicular a Y usando Z mundial como referencia principal (y X mundial si Y ≈ Z)
+  const refZ = Math.abs(y.z) < 0.92 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
+  const x = new Vector3().crossVectors(y, refZ);
+  if (x.lengthSq() < 1e-6) x.set(1, 0, 0);
+  x.normalize();
+
+  // Estabilizar signo de X para que nunca se voltee derecha↔izquierda cuando el brazo se inclina >90°
+  if (Math.abs(x.x) > 0.15) {
+    if (x.x < 0) x.multiplyScalar(-1);
+  } else if (Math.abs(x.y) > 0.15 && x.y < 0) {
+    x.multiplyScalar(-1);
+  }
+
+  const z = new Vector3().crossVectors(x, y);
+  if (z.lengthSq() < 1e-6) z.set(0, 0, 1);
+  z.normalize();
+  if (Math.abs(z.z) > 0.15 && z.z < 0) {
+    z.multiplyScalar(-1);
+  }
+
+  return { x, y, z };
 }
 
 /**
@@ -94,22 +172,17 @@ export class GizmoRenderer2D {
     }
     P.multiplyScalar(1 / os.length);
 
-    const keepWorldMove =
-      !gizmo.editPivot &&
-      gizmo._mode === 'translate' &&
-      os.length === 1 &&
-      _isHydraulicTranslateTarget(os[0], gizmo);
-
-    if (
-      !keepWorldMove &&
-      os.length === 1 &&
-      (gizmo._space === 'local' || (!gizmo.editPivot && gizmo._mode === 'scale'))
-    ) {
-      os[0].matrixWorld.decompose(_tmpPos, bq, _tmpScale);
+    let ax = null;
+    if (!gizmo.editPivot && gizmo._mode === 'translate' && gizmo._space === 'local' && os.length === 1) {
+      ax = _computeHydraulicTranslateAxes(os[0], gizmo);
     }
-
-    const ax = {};
-    for (const k in AXV) ax[k] = V(...AXV[k]).applyQuaternion(bq);
+    if (!ax) {
+      if (os.length === 1 && (gizmo._space === 'local' || (!gizmo.editPivot && gizmo._mode === 'scale'))) {
+        os[0].matrixWorld.decompose(_tmpPos, bq, _tmpScale);
+      }
+      ax = {};
+      for (const k in AXV) ax[k] = V(...AXV[k]).applyQuaternion(bq);
+    }
 
     const cam = gizmo.camera;
     cam.updateWorldMatrix(true, false);
