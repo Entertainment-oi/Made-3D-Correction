@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v90';
+const CACHE_NAME = 'made3d-studio-static-v91';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -33,6 +33,7 @@ const CORE_PRECACHE_ASSETS = [
   './styles/redesign/media-and-snap.css',
   './styles/mode-docks.css',
   './styles/streak-pets.css',
+  './styles/made-guide.css',
   './editor/ui/floatingUI.js',
   './editor/ui/blenderMenus.js',
   './src/render/dofBlur.js',
@@ -55,6 +56,7 @@ const CORE_PRECACHE_ASSETS = [
   './editor/edit/mergeTargets.js',
   './editor/edit/subsurfDensity.js',
   './editor/editController.js',
+  './editor/guide/madeGuide.js',
   './editor/history.js',
   './editor/hub/cards.js',
   './editor/hub/importExport.js',
@@ -111,6 +113,7 @@ const CORE_PRECACHE_ASSETS = [
   './editor/ui/camera2dPreferences.js',
   './editor/ui/dragVisual.js',
   './editor/ui/gizmoPanel.js',
+  './editor/ui/inspector/hydraulicWizard.js',
   './editor/ui/inspector/lightCamera.js',
   './editor/ui/inspector/material.js',
   './editor/ui/inspector/parentSelector.js',

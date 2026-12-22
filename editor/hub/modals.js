@@ -81,7 +81,7 @@ function setNewProjectBtnBusy(busy) {
   }
 }
 
-const TEMPLATE_PREVIEW_CACHE_KEY = 'made3d_template_previews_v1';
+const TEMPLATE_PREVIEW_CACHE_KEY = 'made3d_template_previews_v2';
 const _templatePreviewCache = new Map();
 let _templatePreviewStorageLoaded = false;
 let _templatePreviewsPromise = null;

@@ -201,9 +201,9 @@ function initGiftCodeSection() {
         },
         onEquipAccessory: (category, accId) => {
           const latest = loadStreakState();
-          const eqRes = equipAccessory(latest, category, accId);
-          if (eqRes.ok) {
-            saveStreakState(eqRes.state);
+          const nextState = equipAccessory(latest, category, accId);
+          if (nextState !== latest) {
+            saveStreakState(nextState);
           }
         },
         onEquipAnimation: (animId) => {

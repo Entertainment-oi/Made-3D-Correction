@@ -335,25 +335,48 @@ export function normalizeStreakState(raw, now = Date.now()) {
 
   const cycleIndex = Math.max(1, Math.floor(Number(raw.cycleIndex) || 1));
   const cycleStartStreak = Math.max(1, Math.floor(Number(raw.cycleStartStreak) || 1));
-  const cycleRewards =
-    Array.isArray(raw.cycleRewards) && raw.cycleRewards.length === 7
-      ? raw.cycleRewards.map((r, i) => ({
-          slot: Number(r.slot) || i + 1,
-          streakDay: Number(r.streakDay) || cycleStartStreak + i,
-          special: Boolean(r.special),
-          kind: typeof r.kind === 'string' ? r.kind : 'coins',
-          coins: Math.max(0, Math.floor(Number(r.coins) || 20)),
-          eggId: r.eggId && getEggDef(r.eggId) ? r.eggId : null,
-          chestId: r.chestId && getChestDef(r.chestId) ? r.chestId : null,
-          accessoryId: r.accessoryId && getAccessoryDef(r.accessoryId) ? r.accessoryId : null,
-          label: typeof r.label === 'string' ? r.label : `${Math.max(0, Math.floor(Number(r.coins) || 20))} monedas`,
-          labelEn: typeof r.labelEn === 'string' ? r.labelEn : `${Math.max(0, Math.floor(Number(r.coins) || 20))} coins`,
-        }))
-      : generateCycleRewards(cycleIndex, cycleStartStreak);
-
   const cycleClaimedSlots = Array.isArray(raw.cycleClaimedSlots)
     ? Array.from(new Set(raw.cycleClaimedSlots.map((n) => Math.floor(Number(n))).filter((n) => n >= 1 && n <= 7)))
     : [];
+  const claimedSlotSet = new Set(cycleClaimedSlots);
+
+  let fallbackGeneratedCycle = null;
+  const cycleRewards =
+    Array.isArray(raw.cycleRewards) && raw.cycleRewards.length === 7
+      ? raw.cycleRewards.map((r, i) => {
+          const slot = Number(r.slot) || i + 1;
+          const streakDay = Number(r.streakDay) || cycleStartStreak + i;
+          const validChestId = r.chestId && getChestDef(r.chestId) ? r.chestId : null;
+          if (!claimedSlotSet.has(slot) && streakDay % 3 === 0 && !validChestId) {
+            if (!fallbackGeneratedCycle) {
+              fallbackGeneratedCycle = generateCycleRewards(cycleIndex, cycleStartStreak);
+            }
+            const upgraded = fallbackGeneratedCycle[i] || fallbackGeneratedCycle.find((g) => g.slot === slot);
+            if (upgraded && upgraded.chestId) {
+              return {
+                ...upgraded,
+                slot,
+                streakDay,
+                eggId: upgraded.eggId || null,
+                chestId: upgraded.chestId,
+                accessoryId: upgraded.accessoryId || null,
+              };
+            }
+          }
+          return {
+            slot,
+            streakDay,
+            special: Boolean(r.special),
+            kind: typeof r.kind === 'string' ? r.kind : 'coins',
+            coins: Math.max(0, Math.floor(Number(r.coins) || 20)),
+            eggId: r.eggId && getEggDef(r.eggId) ? r.eggId : null,
+            chestId: validChestId,
+            accessoryId: r.accessoryId && getAccessoryDef(r.accessoryId) ? r.accessoryId : null,
+            label: typeof r.label === 'string' ? r.label : `${Math.max(0, Math.floor(Number(r.coins) || 20))} monedas`,
+            labelEn: typeof r.labelEn === 'string' ? r.labelEn : `${Math.max(0, Math.floor(Number(r.coins) || 20))} coins`,
+          };
+        })
+      : generateCycleRewards(cycleIndex, cycleStartStreak);
 
   const fp = raw.floatingPos && typeof raw.floatingPos === 'object' ? raw.floatingPos : {};
   const xPct = Number.isFinite(Number(fp.xPct)) ? Math.min(0.96, Math.max(0.04, Number(fp.xPct))) : 0.88;

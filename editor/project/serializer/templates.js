@@ -370,6 +370,34 @@ export function createBlankProjectSceneData(template = 'empty') {
     base.viewportCamera.target = [0, 1.2, 0];
   } else if (template === 'hydraulic') {
     // Patio de pruebas hidráulicas completo: matriz 6×8 (las 48 combinaciones exactas) + 10 estaciones especiales
+    base.stage.bgMode = 'sky';
+    base.stage.bgColor = '#0d1117';
+    base.stage.fogEnabled = true;
+    base.stage.fogFar = 80;
+    base.stage.neutralMode = false;
+    base.stage.shadowsEnabled = false;
+    base.stage.ambientIntensity = 0.35;
+    base.environment = { preset: 'studio', intensity: 0.9 };
+    base.stage.dirLight = {
+      visible: true,
+      intensity: 1.2,
+      color: 0xfff3df,
+      castShadow: false,
+      mapSize: 1024,
+      autoQuality: true,
+      radius: 1.25,
+      position: [14, 24, 18],
+    };
+    base.stage.pointLight = {
+      visible: true,
+      intensity: 6.0,
+      color: 0x38bdf8,
+      castShadow: false,
+      mapSize: 1024,
+      autoQuality: true,
+      radius: 1.25,
+      position: [-10, 8, 10],
+    };
     const shiftGeoY = (geo, dy) => {
       const pos = geo?.attributes?.position;
       if (!pos?.array) return geo;
