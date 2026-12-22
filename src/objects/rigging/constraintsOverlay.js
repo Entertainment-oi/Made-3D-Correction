@@ -598,6 +598,7 @@ export function getPickableConstraintMarkers(camera, scene, W, H, options = {}) 
 export function drawConstraintsOverlay(ctx, camera, scene, W, H, options = {}) {
   if (!ctx || !camera || !scene) return;
   const selected = options.selected || null;
+  const showLines = options.showLines !== false;
   const selectedSet = options.selectedSet instanceof Set
     ? options.selectedSet
     : new Set(selected ? [selected] : []);

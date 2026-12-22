@@ -13,6 +13,7 @@ import {
   serializeConstraintsData,
   deserializeConstraintsData,
   getPickableConstraintMarkers,
+  drawConstraintsOverlay,
   getOrCreateJointHandle,
   syncConstraintFromJointHandle,
   clearJointHandles,
@@ -503,6 +504,8 @@ test('la plantilla hidráulica actualizada incluye estaciones P, RINT y RINT2 fu
   const data = createBlankProjectSceneData('hydraulic');
   const roles = new Set();
   const wpPistons = new Map();
+  const plainPistons = new Map();
+  const jointsByRig = new Map();
   const wpCountByRig = new Map();
   const walk = (nodes) => {
     for (const n of nodes || []) {
@@ -517,6 +520,16 @@ test('la plantilla hidráulica actualizada incluye estaciones P, RINT y RINT2 fu
           arr.push(c);
           wpPistons.set(c.rigId, arr);
         }
+        if (c.type === 'piston' && c.rigRole === 'intermediate') {
+          const arr = plainPistons.get(c.rigId) || [];
+          arr.push(c);
+          plainPistons.set(c.rigId, arr);
+        }
+        if (c.rigRole === 'joint' && c.rigId) {
+          const arr = jointsByRig.get(c.rigId) || [];
+          arr.push(c.type === 'hinge' ? 'R' : c.type === 'ball' ? 'R2' : c.type);
+          jointsByRig.set(c.rigId, arr);
+        }
       }
       walk(n.children);
     }
@@ -525,25 +538,47 @@ test('la plantilla hidráulica actualizada incluye estaciones P, RINT y RINT2 fu
   assert.ok(roles.has('P'), 'falta estación P');
   assert.ok(roles.has('RINT'), 'falta estación RINT');
   assert.ok(roles.has('RINT2'), 'falta estación RINT2');
-  assert.equal(wpCountByRig.get('tpl_hyd_multi_dbl_rint'), 2, 'Estación 17 debe tener 2 RINT en 1 sola restricción');
-  assert.equal(wpCountByRig.get('tpl_hyd_multi_triple'), 3, 'Estación 18 debe tener 3 puntos en 1 sola restricción');
-  assert.equal(wpCountByRig.get('tpl_hyd_multi_dbl_rint2'), 2, 'Estación 19 debe tener 2 RINT2 en 1 sola restricción');
-  assert.equal(wpCountByRig.get('tpl_hyd_sep_combo'), 1, 'Estación 20 debe tener 1 separador P');
-  assert.equal(wpCountByRig.get('tpl_hyd_p_rint'), 2, 'Estación 21 debe tener P + RINT');
-  assert.equal(wpCountByRig.get('tpl_hyd_p_rint2'), 2, 'Estación 22 debe tener P + RINT2');
-  assert.equal(wpCountByRig.get('tpl_hyd_rint_p'), 2, 'Estación 23 debe tener RINT + P');
-  assert.equal(wpCountByRig.get('tpl_hyd_rint_rint2'), 2, 'Estación 24 debe tener RINT + RINT2');
-  assert.equal(wpCountByRig.get('tpl_hyd_rint2_rint'), 2, 'Estación 25 debe tener RINT2 + RINT');
-  assert.equal(wpCountByRig.get('tpl_hyd_rint_cross'), 2, 'Estación 26 debe tener RINT Z + X');
-  assert.equal(wpCountByRig.get('tpl_hyd_multi_quad'), 4, 'Estación 27 debe tener 4 puntos en 1 sola restricción');
+  const endPairs = [
+    { id: 'none', count: 0 },
+    { id: 'r', count: 1 },
+    { id: 'r2', count: 1 },
+    { id: 'rr', count: 2 },
+    { id: 'r2r2', count: 2 },
+    { id: 'rr2', count: 2 },
+  ];
+  const wpCombos = [
+    { id: '0', count: 0 },
+    { id: 'p', count: 1 },
+    { id: 'rint', count: 1 },
+    { id: 'rint2', count: 1 },
+    { id: 'print', count: 2 },
+    { id: 'print2', count: 2 },
+    { id: 'rr12', count: 2 },
+    { id: 'all', count: 3 },
+  ];
+  for (const ep of endPairs) {
+    for (const wc of wpCombos) {
+      const rigId = `tpl_hyd_mx_${ep.id}_${wc.id}`;
+      assert.equal(wpCountByRig.get(rigId) || 0, wc.count, `${rigId} debe tener ${wc.count} puntos intermedios`);
+      const stages = wc.count === 0 ? plainPistons.get(rigId) || [] : wpPistons.get(rigId) || [];
+      assert.equal(stages.length, 3 * (wc.count + 1), `${rigId} debe tener ${3 * (wc.count + 1)} etapas`);
+      assert.equal((jointsByRig.get(rigId) || []).length, ep.count, `${rigId} debe tener ${ep.count} articulaciones R/R2`);
+    }
+  }
+  assert.equal(wpCountByRig.get('tpl_hyd_multi_dbl_rint'), 2, 'Estación 53 debe tener 2 RINT en 1 sola restricción');
+  assert.equal(wpCountByRig.get('tpl_hyd_multi_dbl_rint2'), 2, 'Estación 54 debe tener 2 RINT2 en 1 sola restricción');
+  assert.equal(wpCountByRig.get('tpl_hyd_multi_triple'), 3, 'Estación 55 debe tener 3 puntos en 1 sola restricción');
+  assert.equal(wpCountByRig.get('tpl_hyd_sep_combo'), 1, 'Estación 56 debe tener 1 separador P');
+  assert.equal(wpCountByRig.get('tpl_hyd_rint_cross'), 2, 'Estación 57 debe tener RINT Z + X');
+  assert.equal(wpCountByRig.get('tpl_hyd_multi_quad'), 4, 'Estación 58 debe tener 4 puntos en 1 sola restricción');
   for (const [rigId, list] of wpPistons.entries()) {
     if (rigId === 'tpl_hyd_sep_combo') {
-      assert.equal(list.length, 2, 'Estación 20 debe tener M1 inferior y M3 superior');
+      assert.equal(list.length, 2, 'Estación 56 debe tener M1 inferior y M3 superior');
       assert.ok(list.some((c) => c.stayPutBelowSeparator && !c.rideWithSeparator), 'M1 debe quedar sujeto al tope inferior');
       assert.ok(list.some((c) => c.rideWithSeparator), 'M3 debe subir/bajar con el separador P');
       continue;
     }
-    const wpCount = wpCountByRig.get(rigId) || 1;
+    const wpCount = wpCountByRig.get(rigId) || 0;
     const expectedStages = 3 * (wpCount + 1);
     assert.equal(list.length, expectedStages, `${rigId} debe tener ${expectedStages} etapas telescópicas continuas (3 por segmento)`);
     assert.ok(list.some((c) => c.slide === 0 && !c.flip), `${rigId} debe tener base en slide 0`);
@@ -2293,5 +2328,186 @@ test('Punto P guardado previamente como telescópico (o en Estación 14) sí per
   evaluateSceneConstraints(scene, { selected: p, ignoreRigId: 'rig_old_saved_p' });
   assert.ok(Math.abs(worldPos(p)[1] - 4.0) < 1e-3, 'ignoreRigId debe pausar el rig mientras se edita en el asistente');
 });
+
+test('RINT se dibuja al seleccionar y mientras no ha salido la parte rotatable de RINT, R/R2 en la base puede rotar', () => {
+  const makeMockCtx = () => {
+    const texts = [];
+    const noop = () => {};
+    return {
+      texts,
+      save: noop, restore: noop, beginPath: noop, moveTo: noop, lineTo: noop,
+      arc: noop, stroke: noop, fill: noop, setLineDash: noop, closePath: noop,
+      ellipse: noop, translate: noop, rotate: noop, scale: noop,
+      strokeText(t) { texts.push(String(t)); },
+      fillText(t) { texts.push(String(t)); },
+      set strokeStyle(_) {}, set fillStyle(_) {}, set lineWidth(_) {},
+      set font(_) {}, set textAlign(_) {}, set textBaseline(_) {},
+      set globalAlpha(_) {}, set lineCap(_) {}, set lineJoin(_) {},
+    };
+  };
+
+  // 1) R + RINT (1 eje Z)
+  const scene = new Scene();
+  const a = node(scene, 0, 0.22, 0);
+  const wp = node(scene, 0, 1.0, 0);
+  wp.isHydraulicWaypoint = true;
+  wp.userData = { isHydraulicWaypoint: true, waypointRole: 'RINT' };
+  const collar = node(scene, 0, 1.0, 0);
+  const b = node(scene, 0, 1.7, 0);
+  const m1 = new Mesh(new CylinderGeometry(0.1, 0.1, 0.7), new StandardMaterial());
+  const m2 = new Mesh(new CylinderGeometry(0.08, 0.08, 0.7), new StandardMaterial());
+  scene.add(m1, m2);
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_r_rint',
+      name: 'R + RINT',
+      anchorA: a,
+      anchorB: b,
+      intermediates: [m1, m2],
+      waypoints: [{
+        role: 'RINT',
+        node: wp,
+        linkedTargets: [collar],
+        axisDir: [0, 0, 1],
+        moveMode: 'freeze',
+        telescoping: true,
+        useMinDist: true,
+        minDist: 0.4,
+        minNextDist: 0.4,
+        useMaxDist: true,
+        maxDist: 1.4,
+        maxNextDist: 1.2,
+      }],
+      chainOrder: [
+        { kind: 'A', node: a },
+        { kind: 'M', node: m1 },
+        { kind: 'RINT', node: wp },
+        { kind: 'M', node: m2 },
+        { kind: 'B', node: b },
+      ],
+      joints: [{ id: 'ja_r', type: 'R', node: a, localOffset: [0, 0, 0], axisDir: [0, 0, 1], lockAxes: true }],
+      telescoping: true,
+      useMinDist: true,
+      minDist: 0.8,
+      useMaxDist: true,
+      maxDist: 2.6,
+    },
+    scene,
+    { preservePositions: true }
+  );
+
+  // Verificar que drawConstraintsOverlay no lanza ReferenceError y sí dibuja RINT y R
+  const cam = new PerspectiveCamera(50, 1, 0.1, 100);
+  cam.position.set(0, 1.5, 6);
+  cam.lookAt(0, 1.2, 0);
+  cam.updateMatrixWorld(true);
+  cam.updateViewMatrix();
+  const ctx = makeMockCtx();
+  drawConstraintsOverlay(ctx, cam, scene, 800, 600, { selected: b });
+  assert.ok(ctx.texts.includes('RINT'), `drawConstraintsOverlay debe dibujar RINT, textos: ${ctx.texts.join(', ')}`);
+  assert.ok(ctx.texts.includes('R'), `drawConstraintsOverlay debe dibujar R, textos: ${ctx.texts.join(', ')}`);
+
+  evaluateSceneConstraints(scene, { selected: b });
+  const cWp = wp.userData.constraints.find((c) => c.type === 'waypoint');
+  assert.equal(cWp._isExtended, false, 'RINT empieza retraído');
+
+  // Arrastrar B en X y Z mientras RINT NO ha salido: R debe rotar en XY y bloquear Z
+  b.position.set(0.9, 1.35, 0.5);
+  evaluateSceneConstraints(scene, { selected: b, selectedList: [b], gizmoDragging: true, gizmoDragAxis: [1, 0, 0] });
+  const wpPos1 = worldPos(wp);
+  const bPos1 = worldPos(b);
+  assert.ok(wpPos1[0] > 0.35, `R debe inclinar wp en X cuando RINT no ha salido, wp.x=${wpPos1[0]}`);
+  assert.ok(bPos1[0] > 0.7, `B debe poder moverse en X con la rotación de R, b.x=${bPos1[0]}`);
+  assert.ok(Math.abs(bPos1[2]) < 1e-3, `R (eje Z) debe mantener a B en el plano XY, b.z=${bPos1[2]}`);
+  assert.ok(Math.abs(worldPos(collar)[0] - wpPos1[0]) < 1e-3, 'collar vinculado debe rotar junto con RINT');
+  assert.equal(cWp._isExtended, false, 'RINT sigue bloqueado porque no ha salido');
+
+  // Verificar que A -> wp -> B sigue completamente alineado (recto)
+  const v1 = [wpPos1[0] - worldPos(a)[0], wpPos1[1] - worldPos(a)[1]];
+  const v2 = [bPos1[0] - wpPos1[0], bPos1[1] - wpPos1[1]];
+  const l1 = Math.hypot(v1[0], v1[1]);
+  const l2 = Math.hypot(v2[0], v2[1]);
+  const dot = (v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2);
+  assert.ok(dot > 0.999, `el pistón retraído debe seguir recto al rotar R, dot=${dot}`);
+
+  // 2) R2 + RINT (libre 3D)
+  const s2 = new Scene();
+  const a2 = node(s2, 0, 0.22, 0);
+  const wp2 = node(s2, 0, 1.0, 0);
+  wp2.isHydraulicWaypoint = true;
+  const b2 = node(s2, 0, 1.7, 0);
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_r2_rint',
+      name: 'R2 + RINT',
+      anchorA: a2,
+      anchorB: b2,
+      intermediates: [],
+      waypoints: [{
+        role: 'RINT',
+        node: wp2,
+        axisDir: [0, 0, 1],
+        moveMode: 'freeze',
+        telescoping: true,
+        useMinDist: true,
+        minDist: 0.4,
+        minNextDist: 0.4,
+        useMaxDist: true,
+        maxDist: 1.4,
+        maxNextDist: 1.2,
+      }],
+      chainOrder: [{ kind: 'A', node: a2 }, { kind: 'RINT', node: wp2 }, { kind: 'B', node: b2 }],
+      joints: [{ id: 'ja_r2', type: 'R2', node: a2, localOffset: [0, 0, 0], axisDir: [0, 0, 1], lockAxes: true }],
+      telescoping: true,
+      useMinDist: true,
+      minDist: 0.8,
+      useMaxDist: true,
+      maxDist: 2.6,
+    },
+    s2,
+    { preservePositions: true }
+  );
+  evaluateSceneConstraints(s2, { selected: b2 });
+  b2.position.set(0.6, 1.3, 0.6);
+  evaluateSceneConstraints(s2, { selected: b2, selectedList: [b2], gizmoDragging: true, gizmoDragAxis: [1, 0, 1] });
+  assert.ok(worldPos(wp2)[0] > 0.2 && worldPos(wp2)[2] > 0.2, `R2 debe rotar en 3D (X y Z) mientras RINT no ha salido: ${worldPos(wp2)}`);
+
+  // 3) Cadena multi-punto R + P + RINT: mientras ninguno ha salido, R en la base rota toda la cadena recta
+  const s3 = new Scene();
+  const a3 = node(s3, 0, 0.22, 0);
+  const p3 = node(s3, 0, 0.9, 0);
+  p3.isHydraulicWaypoint = true;
+  const r3 = node(s3, 0, 1.6, 0);
+  r3.isHydraulicWaypoint = true;
+  const b3 = node(s3, 0, 2.3, 0);
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_chain_r_p_rint',
+      name: 'R + P + RINT',
+      anchorA: a3,
+      anchorB: b3,
+      intermediates: [],
+      waypoints: [
+        { role: 'P', node: p3, moveMode: 'stretch', telescoping: true, useMinDist: true, minDist: 0.3, minNextDist: 0.3, useMaxDist: true, maxDist: 1.2, maxNextDist: 1.2 },
+        { role: 'RINT', node: r3, axisDir: [0, 0, 1], moveMode: 'freeze', telescoping: true, useMinDist: true, minDist: 0.3, minNextDist: 0.3, useMaxDist: true, maxDist: 1.2, maxNextDist: 1.2 },
+      ],
+      chainOrder: [{ kind: 'A', node: a3 }, { kind: 'P', node: p3 }, { kind: 'RINT', node: r3 }, { kind: 'B', node: b3 }],
+      joints: [{ id: 'ja_ch_r', type: 'R', node: a3, localOffset: [0, 0, 0], axisDir: [0, 0, 1], lockAxes: true }],
+      telescoping: true,
+      useMinDist: true,
+      minDist: 0.9,
+      useMaxDist: true,
+      maxDist: 3.6,
+    },
+    s3,
+    { preservePositions: true }
+  );
+  evaluateSceneConstraints(s3, { selected: b3 });
+  b3.position.set(1.0, 1.9, 0.4);
+  evaluateSceneConstraints(s3, { selected: b3, selectedList: [b3], gizmoDragging: true, gizmoDragAxis: [1, 0, 0] });
+  assert.ok(worldPos(p3)[0] > 0.25 && worldPos(r3)[0] > 0.5, `R en cadena multi-punto debe inclinar P y RINT: P=${worldPos(p3)[0]}, RINT=${worldPos(r3)[0]}`);
+  assert.ok(Math.abs(worldPos(b3)[2]) < 1e-3, `R en cadena multi-punto debe mantener B en el plano XY: b.z=${worldPos(b3)[2]}`);
+});
+
 
 

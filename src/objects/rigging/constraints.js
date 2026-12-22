@@ -1364,6 +1364,84 @@ function rotateLinkedTargetsAroundPivot(targets, pivotPos, qDelta, wpNode, moved
 }
 
 /**
+ * Si el anclaje base (A) tiene una articulación R (bisagra 1 eje) o R2 (rótula 3D)
+ * y el/los puntos RINT/RINT2 aún no han salido para poder rotar, calcula el giro
+ * necesario para que la base R/R2 oriente el pistón recto hacia el destino B.
+ */
+function rotateBaseJointTowardTarget(anchorA, refDirW, targetPosW, minTotalDist = 0.05) {
+  if (!anchorA || !refDirW || !targetPosW) return null;
+  const ballA = findActiveBallOnNode(anchorA);
+  const hingeA = !ballA ? findActiveHingeOnNode(anchorA) : null;
+  if (!ballA && !hingeA) return null;
+
+  const anchorPos = getWorldPos(anchorA, new Vec3());
+  const toTarget = new Vec3().subVectors(targetPosW, anchorPos);
+  const totalLen = toTarget.length();
+  if (totalLen < 1e-5) return null;
+
+  let desiredDir = toTarget.clone().multiplyScalar(1 / totalLen);
+  let qStep = null;
+
+  if (hingeA) {
+    const axisLocal = normalizeArr3(hingeA.axisDir, [0, 0, 1]);
+    const hingeAxisW = transformWorldDir(anchorA, new Vec3(...axisLocal), new Vec3());
+    if (hingeAxisW.lengthSq() < 1e-8) return null;
+    hingeAxisW.normalize();
+    const refProj = refDirW.clone().addScaledVector(hingeAxisW, -refDirW.dot(hingeAxisW));
+    const tgtProj = toTarget.clone().addScaledVector(hingeAxisW, -toTarget.dot(hingeAxisW));
+    if (refProj.lengthSq() < 1e-6 || tgtProj.lengthSq() < 1e-6) return null;
+    refProj.normalize();
+    tgtProj.normalize();
+    if (tgtProj.dot(refProj) < 0 && totalLen < Math.max(0.08, minTotalDist)) return null;
+    const sinA = new Vec3().crossVectors(refProj, tgtProj).dot(hingeAxisW);
+    const cosA = clamp(refProj.dot(tgtProj), -1, 1);
+    const ang = Math.atan2(sinA, cosA);
+    if (Math.abs(ang) < 1e-5) return null;
+    qStep = new Quat().setFromAxisAngle(hingeAxisW, ang);
+    desiredDir = refDirW.clone().applyQuaternion(qStep).normalize();
+  } else {
+    const d = clamp(refDirW.dot(desiredDir), -1, 1);
+    if (d < 0 && totalLen < Math.max(0.08, minTotalDist)) return null;
+    if (d > 0.999999) return null;
+    const axis = new Vec3().crossVectors(refDirW, desiredDir);
+    const axLen = axis.length();
+    if (axLen < 1e-6) return null;
+    axis.multiplyScalar(1 / axLen);
+    qStep = new Quat().setFromAxisAngle(axis, Math.acos(d));
+  }
+
+  return { qStep, desiredDir, anchorPos };
+}
+
+function applyBaseJointRotationToChain(anchorA, rotInfo, wpEntries) {
+  if (!anchorA || !rotInfo?.qStep) return false;
+  const { qStep, anchorPos } = rotInfo;
+  if (Math.abs(qStep.w) >= 0.999999) return false;
+
+  if (anchorA.quaternion) {
+    const qCurA = getNodeWorldQuat(anchorA, new Quat());
+    setNodeWorldQuat(anchorA, qStep.clone().multiply(qCurA).normalize(), 1);
+  }
+  const movedSet = new Set([anchorA]);
+  for (let i = 0; i < wpEntries.length; i++) {
+    const { wpNode, c, linkedTargets, upperIntermediates } = wpEntries[i];
+    if (!wpNode) continue;
+    rotateLinkedTargetsAroundPivot([wpNode], anchorPos, qStep, anchorA, movedSet);
+    if (wpNode.quaternion && c) {
+      c.restQuat = [wpNode.quaternion.x, wpNode.quaternion.y, wpNode.quaternion.z, wpNode.quaternion.w];
+      _restQuatParentMap.set(c, wpNode.parent);
+    }
+    if (Array.isArray(linkedTargets) && linkedTargets.length > 0) {
+      rotateLinkedTargetsAroundPivot(linkedTargets, anchorPos, qStep, wpNode, movedSet);
+    }
+    if (Array.isArray(upperIntermediates) && upperIntermediates.length > 0) {
+      rotateLinkedTargetsAroundPivot(upperIntermediates, anchorPos, qStep, wpNode, movedSet);
+    }
+  }
+  return true;
+}
+
+/**
  * Resuelve un punto intermedio separador (`P`) o articulación intermedia doblable (`RINT` 1 eje / `RINT2` libre)
  * como UN solo pistón telescópico continuo:
  * - Al empujar `B` hacia `A`, primero se encoge `B` hacia el punto y luego empuja el punto (y sus vinculados)
@@ -1755,6 +1833,24 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   const sepFollowDist = useSepFollowDist && nextRestMax > safeMinNext
     ? Math.max(safeMinNext, Math.min(nextRestMax, safeMaxNext))
     : safeMinNext;
+
+  // Si el punto intermedio (RINT/RINT2/P) aún NO ha salido para rotar y la base A tiene R o R2,
+  // dejar que R/R2 en A gire todo el pistón recto hacia B.
+  if (nextSel && !wpSel && !(wasLatched || wasUnlocked)) {
+    const minTotalPre = c.telescoping ? Math.max(minSeg + sepFollowDist, barrelLen) : minSeg + sepFollowDist;
+    const baseRot = rotateBaseJointTowardTarget(prevNode, refLineDirW, nextPos, minTotalPre);
+    if (baseRot && applyBaseJointRotationToChain(prevNode, baseRot, [{ wpNode, c, linkedTargets, upperIntermediates }])) {
+      refLineDirW = baseRot.desiredDir.clone();
+      curWpPos = getWorldPos(wpNode, new Vec3());
+      curP.subVectors(curWpPos, prevPos);
+      curPD = curP.length();
+      curN.subVectors(nextPos, curWpPos);
+      curND = curN.length();
+      _wpLastDirMap.set(c, refLineDirW.clone());
+      _wpNextDirMap.set(c, refLineDirW.clone());
+      changed = true;
+    }
+  }
 
   // Al mover B en línea recta (o antes de desbloquear el doblez), arrastrar el punto telescópico
   // como UN solo pistón: hacia adentro se mete todo hasta el cilindro base, y hacia afuera sale
@@ -2238,7 +2334,7 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
     }
   }
 
-  const st0 = readState();
+  let st0 = readState();
 
   const applyTelescopeRange = (startAnchorIdx, axisDir, totalBudget) => {
     // Sub-cadena desde anchors[startAnchorIdx] hasta anchors[K+1] (B)
@@ -2376,7 +2472,32 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
       return Boolean(_wpExtendedMap.get(it.c) || _wpBendLatchMap.get(it.c));
     });
     const anyBendable = canBendArr.some(Boolean);
-    const isTargetNearStraight = totalDir.dot(refDir) >= ALIGN_MAGNET_DOT;
+    let baseJointRotated = false;
+    if (!anyBendable) {
+      const baseRot = rotateBaseJointTowardTarget(anchors[0], refDir, targetB, minCum[K]);
+      if (baseRot) {
+        const wpEntriesForRot = chain.map((it, idx) => ({
+          wpNode: it.node,
+          c: it.c,
+          linkedTargets: getAliveLinked(idx),
+          upperIntermediates: getSeparatorUpperIntermediates(it.node, it.c, scene, allEntries),
+        }));
+        if (applyBaseJointRotationToChain(anchors[0], baseRot, wpEntriesForRot)) {
+          st0 = readState();
+          refDir.copy(baseRot.desiredDir);
+          for (let i = 0; i < K; i++) {
+            _wpLastDirMap.set(chain[i].c, baseRot.desiredDir.clone());
+            _wpNextDirMap.set(chain[i].c, baseRot.desiredDir.clone());
+          }
+          baseJointRotated = true;
+          changed = true;
+        }
+      }
+    }
+    const totalVecAfterRot = baseJointRotated ? new Vec3().subVectors(targetB, st0.pos[0]) : totalVec;
+    const totalLenAfterRot = totalVecAfterRot.length();
+    const totalDirAfterRot = totalLenAfterRot > 1e-5 ? totalVecAfterRot.clone().multiplyScalar(1 / totalLenAfterRot) : refDir;
+    const isTargetNearStraight = totalDirAfterRot.dot(refDir) >= ALIGN_MAGNET_DOT;
 
     // Encontrar el punto doblado MÁS CERCANO a B (lastBentIdx) para permitir meter primero los tramos alineados de arriba
     let anyAlreadyBent = false;
@@ -2543,7 +2664,8 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
     } else if (!anyBendable || (!anyAlreadyBent && isTargetNearStraight && isMovingAlongBase)) {
       // Encoger/estirar recto como un solo pistón telescópico continuo
       for (let i = 0; i < K; i++) _wpBendLatchMap.set(chain[i].c, false);
-      applyTelescopeRange(0, refDir, computeSafeBaseTotal(!anyBendable && !prevEndB));
+      const freshProjBase = new Vec3().subVectors(targetB, st0.pos[0]).dot(refDir);
+      applyTelescopeRange(0, refDir, baseJointRotated ? freshProjBase : computeSafeBaseTotal(!anyBendable && !prevEndB));
       const stAfter = readState();
       _wpNextDistMap.set(chain[K - 1].c, Math.max(minSeg[K], stAfter.dist[K]));
     } else if (shouldSnapChainStraight) {

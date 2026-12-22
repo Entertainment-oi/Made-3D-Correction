@@ -369,7 +369,7 @@ export function createBlankProjectSceneData(template = 'empty') {
     base.viewportCamera.position = [4.5, 2.8, 6.2];
     base.viewportCamera.target = [0, 1.2, 0];
   } else if (template === 'hydraulic') {
-    // [TEMPORAL] Patio de pruebas hidráulicas (27 estaciones: básicos, R/R2, separador P, RINT/RINT2 y combinaciones múltiples)
+    // Patio de pruebas hidráulicas completo: matriz 6×8 (las 48 combinaciones exactas) + 10 estaciones especiales
     const shiftGeoY = (geo, dy) => {
       const pos = geo?.attributes?.position;
       if (!pos?.array) return geo;
@@ -429,8 +429,8 @@ export function createBlankProjectSceneData(template = 'empty') {
     // FILA 1 (Frente, z = 2.8) — Mecanismos completos y articulados
     // =========================================================================
 
-    // Estación 1 — Brazo Grúa Simple (Gira la viga amarilla en su bisagra R)
-    const craneGroup = makeStation('1. Brazo Grúa (Rota la viga amarilla)', -4.9, 2.8, 2.9, 2.1);
+    // Estación 49 — Brazo Grúa Simple (Gira la viga amarilla en su bisagra R)
+    const craneGroup = makeStation('49. Brazo Grúa (Rota la viga amarilla)', -10.8, -13.4, 2.9, 2.1);
 
     const craneBase = new Mesh(new BoxGeometry(1.15, 0.36, 0.85), makeMat(0x334155, 0.5, 0.48));
     craneBase.name = 'Base Grúa';
@@ -478,8 +478,8 @@ export function createBlankProjectSceneData(template = 'empty') {
       { isPreview: false }
     );
 
-    // Estación 2 — Excavadora Articulada (2 brazos + 2 pistones en serie)
-    const exGroup = makeStation('2. Excavadora (2 Brazos + 2 Pistones)', -1.5, 2.8, 3.1, 2.2);
+    // Estación 50 — Excavadora Articulada (2 brazos + 2 pistones en serie)
+    const exGroup = makeStation('50. Excavadora (2 Brazos + 2 Pistones)', -6.8, -13.4, 3.1, 2.2);
 
     const exBase = new Mesh(new BoxGeometry(1.1, 0.34, 0.9), makeMat(0x1f2937, 0.5, 0.45));
     exBase.name = 'Chasis Excavadora';
@@ -564,8 +564,8 @@ export function createBlankProjectSceneData(template = 'empty') {
       { isPreview: false }
     );
 
-    // Estación 3 — Compuerta / Escotilla Abatible
-    const hatchGroup = makeStation('3. Compuerta Abatible (Bisagra R)', 1.8, 2.8, 2.5, 2.1);
+    // Estación 51 — Compuerta / Escotilla Abatible
+    const hatchGroup = makeStation('51. Compuerta Abatible (Bisagra R)', -3.0, -13.4, 2.5, 2.1);
 
     const hatchFrame = new Mesh(new BoxGeometry(1.4, 0.95, 0.22), makeMat(0x334155, 0.45, 0.52));
     hatchFrame.name = 'Marco Compuerta';
@@ -613,394 +613,8 @@ export function createBlankProjectSceneData(template = 'empty') {
       { isPreview: false }
     );
 
-    // Estación 4 — Elevador Vertical (Plataforma con pistón central y topes rígidos)
-    const liftGroup = makeStation('4. Elevador Vertical (Sin rotación)', 4.9, 2.8, 2.4, 2.1);
-
-    const liftBase = new Mesh(new BoxGeometry(1.5, 0.22, 1.25), makeMat(0x334155, 0.45, 0.5));
-    liftBase.name = 'Base Elevador';
-    liftBase.position.set(0, 0.11, 0);
-    liftBase.castShadow = true;
-    liftBase.receiveShadow = true;
-    const liftA = makeAnchor('Anclaje A (Base Elevador)', 0xf97316, 0.088);
-    liftA.position.set(0, 0.12, 0);
-    liftBase.add(liftA);
-
-    const liftTop = new Mesh(new BoxGeometry(1.42, 0.18, 1.15), makeMat(0x38bdf8, 0.4, 0.36));
-    liftTop.name = 'Plataforma Elevador (Sube/Baja)';
-    liftTop.position.set(0, 1.45, 0);
-    liftTop.castShadow = true;
-    liftTop.receiveShadow = true;
-    const liftB = makeAnchor('Anclaje B (Tope Elevador)', 0x0ea5e9, 0.088);
-    liftB.position.set(0, -0.09, 0);
-    liftTop.add(liftB);
-
-    const liftBar = makeTube('Cilindro Elevador', 0.14, 0.78, 0x475569, false, 0.74, 0.3);
-    const liftMid = makeTube('Camisa Elevador', 0.105, 0.72, 0x94a3b8, true, 0.8, 0.24);
-    const liftRod = makeTube('Vástago Elevador', 0.068, 0.78, 0xe2e8f0, false, 0.92, 0.15);
-    liftGroup.add(liftBase, liftTop, liftBar, liftMid, liftRod);
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_lift',
-        name: 'Elevador Vertical',
-        anchorA: liftA,
-        intermediates: [liftBar, liftMid, liftRod],
-        anchorB: liftB,
-        joints: [],
-        useMinDist: true,
-        minDist: 0.85,
-        useMaxDist: true,
-        maxDist: 2.1,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    // =========================================================================
-    // FILA 2 (Centro, z = -0.7) — Combinaciones de Articulaciones y Etapas
-    // =========================================================================
-
-    // Estación 5 — Pistón R + R2 (Pivote opuesto)
-    const p2Group = makeStation('5. Pistón R + R2 (Asimétrico)', -4.9, -0.7, 2.2, 2.0);
-    const p2A = makeAnchor('Anclaje A (R · Z)', 0xf97316, 0.105);
-    p2A.position.set(0, 0.25, 0);
-    const p2B = makeAnchor('Anclaje B (R2)', 0x38bdf8, 0.105);
-    p2B.position.set(0.35, 1.95, 0);
-    const p2Barrel = makeTube('Cilindro (R+R2)', 0.12, 0.85, 0x64748b, false, 0.72, 0.34);
-    const p2Sleeve = makeTube('Tubo medio (R+R2)', 0.088, 0.8, 0x94a3b8, true, 0.78, 0.26);
-    const p2Rod = makeTube('Vástago (R+R2)', 0.058, 0.85, 0xe2e8f0, false, 0.92, 0.16);
-    p2Group.add(p2A, p2B, p2Barrel, p2Sleeve, p2Rod);
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_r_r2',
-        name: 'Pistón R + R2',
-        anchorA: p2A,
-        intermediates: [p2Barrel, p2Sleeve, p2Rod],
-        anchorB: p2B,
-        joints: [
-          { id: 'tpl_j_p2_r', type: 'R', node: p2A, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-          { id: 'tpl_j_p2_r2', type: 'R2', node: p2B, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-        ],
-        useMinDist: true,
-        minDist: 0.88,
-        useMaxDist: true,
-        maxDist: 2.25,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    // Estación 6 — Pistón R2 + R2 (Libre Total 3D)
-    const p3Group = makeStation('6. Pistón R2 + R2 (Libre Total)', -1.7, -0.7, 2.2, 2.0);
-    const p3A = makeAnchor('Anclaje A (R2 Libre)', 0x10b981, 0.105);
-    p3A.position.set(0, 0.25, 0);
-    const p3B = makeAnchor('Anclaje B (R2 Libre)', 0x38bdf8, 0.105);
-    p3B.position.set(-0.25, 1.95, 0.2);
-    const p3Barrel = makeTube('Cilindro (R2+R2)', 0.115, 1.0, 0x0ea5e9, false, 0.65, 0.3);
-    const p3Rod = makeTube('Vástago (R2+R2)', 0.06, 1.0, 0xe2e8f0, false, 0.92, 0.16);
-    p3Group.add(p3A, p3B, p3Barrel, p3Rod);
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_r2_r2',
-        name: 'Pistón R2 + R2',
-        anchorA: p3A,
-        intermediates: [p3Barrel, p3Rod],
-        anchorB: p3B,
-        joints: [
-          { id: 'tpl_j_p3_r2a', type: 'R2', node: p3A, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-          { id: 'tpl_j_p3_r2b', type: 'R2', node: p3B, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-        ],
-        useMinDist: true,
-        minDist: 0.88,
-        useMaxDist: true,
-        maxDist: 2.2,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    // Estación 7 — Pistón R + R (Pivote Opuesto sin bloquearse)
-    const p4Group = makeStation('7. Pistón R + R (Pivote Opuesto)', 1.5, -0.7, 2.2, 2.0);
-    const p4A = makeAnchor('Anclaje A (R · Z)', 0xf59e0b, 0.105);
-    p4A.position.set(0, 0.25, 0);
-    const p4B = makeAnchor('Anclaje B (R · X)', 0xef4444, 0.105);
-    p4B.position.set(0, 1.95, 0);
-    const p4Barrel = makeTube('Cilindro (R+R)', 0.115, 1.0, 0xf97316, false, 0.62, 0.34);
-    const p4Rod = makeTube('Vástago (R+R)', 0.06, 1.0, 0xe2e8f0, false, 0.92, 0.16);
-    p4Group.add(p4A, p4B, p4Barrel, p4Rod);
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_r_r',
-        name: 'Pistón R + R',
-        anchorA: p4A,
-        intermediates: [p4Barrel, p4Rod],
-        anchorB: p4B,
-        joints: [
-          { id: 'tpl_j_p4_ra', type: 'R', node: p4A, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-          { id: 'tpl_j_p4_rb', type: 'R', node: p4B, localOffset: [0, 0, 0], axisDir: [1, 0, 0], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-        ],
-        useMinDist: true,
-        minDist: 0.88,
-        useMaxDist: true,
-        maxDist: 2.2,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    // Estación 8 — Telescópico 4 Etapas (Largo — prueba de tope máx y no voltearse)
-    const teleGroup = makeStation('8. Telescópico 4 Etapas (Largo)', 4.9, -0.7, 2.3, 2.0);
-    const teleA = makeAnchor('Anclaje A (Tele)', 0xf97316, 0.105);
-    teleA.position.set(0, 0.22, 0);
-    const teleB = makeAnchor('Anclaje B (Tele)', 0xa855f7, 0.105);
-    teleB.position.set(0, 2.35, 0);
-    const tele1 = makeTube('Etapa 1 (Gruesa)', 0.15, 0.82, 0x334155, false, 0.72, 0.34);
-    const tele2 = makeTube('Etapa 2', 0.118, 0.78, 0x64748b, true, 0.76, 0.28);
-    const tele3 = makeTube('Etapa 3', 0.088, 0.78, 0x94a3b8, true, 0.82, 0.22);
-    const tele4 = makeTube('Etapa 4 (Vástago)', 0.056, 0.82, 0xe2e8f0, false, 0.94, 0.14);
-    teleGroup.add(teleA, teleB, tele1, tele2, tele3, tele4);
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_tele4',
-        name: 'Telescópico 4 Etapas',
-        anchorA: teleA,
-        intermediates: [tele1, tele2, tele3, tele4],
-        anchorB: teleB,
-        joints: [
-          { id: 'tpl_j_tele_r2', type: 'R2', node: teleA, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-          { id: 'tpl_j_tele_r', type: 'R', node: teleB, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-        ],
-        useMinDist: true,
-        minDist: 0.95,
-        useMaxDist: true,
-        maxDist: 2.85,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    // =========================================================================
-    // FILA 3 (Atrás, z = -4.3) — Cubos Padre, Sin Jerarquía y Actuador Dual
-    // =========================================================================
-
-    // Estación 9 — Nada + Nada (Solo Deslizar — ideal para probar encoger fuerte sin voltearse)
-    const p5NoneGroup = makeStation('9. Nada + Nada (Solo Deslizar)', -4.9, -4.3, 2.2, 2.0);
-    const p5NoneA = makeAnchor('Anclaje A (Sin R)', 0x64748b, 0.105);
-    p5NoneA.position.set(0, 0.25, 0);
-    const p5NoneB = makeAnchor('Anclaje B (Sin R)', 0x94a3b8, 0.105);
-    p5NoneB.position.set(0, 1.95, 0);
-    const p5NoneBarrel = makeTube('Cilindro (Sin R)', 0.115, 1.0, 0x475569, false, 0.68, 0.36);
-    const p5NoneRod = makeTube('Vástago (Sin R)', 0.06, 1.0, 0xe2e8f0, false, 0.92, 0.16);
-    p5NoneGroup.add(p5NoneA, p5NoneB, p5NoneBarrel, p5NoneRod);
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_none_none',
-        name: 'Pistón Rígido (Sin R/R2)',
-        anchorA: p5NoneA,
-        intermediates: [p5NoneBarrel, p5NoneRod],
-        anchorB: p5NoneB,
-        joints: [],
-        useMinDist: true,
-        minDist: 0.88,
-        useMaxDist: true,
-        maxDist: 2.2,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    // Estación 10 — R2 + Nada con Cubos Padre
-    const p6Group = makeStation('10. R2 + Nada (Cubos Padre)', -2.1, -4.3, 2.2, 2.0);
-    const p6CubeA = new Mesh(new BoxGeometry(0.46, 0.34, 0.46), makeMat(0x10b981, 0.42, 0.38));
-    p6CubeA.name = 'Cubo A (Padre de R2)';
-    p6CubeA.position.set(0, 0.25, 0);
-    p6CubeA.castShadow = true;
-    p6CubeA.receiveShadow = true;
-    const p6A = makeAnchor('Anclaje A (R2)', 0x10b981, 0.085);
-    p6A.position.set(0, 0.17, 0);
-    p6CubeA.add(p6A);
-
-    const p6CubeB = new Mesh(new BoxGeometry(0.46, 0.34, 0.46), makeMat(0x6366f1, 0.42, 0.38));
-    p6CubeB.name = 'Cubo B (Padre sin R)';
-    p6CubeB.position.set(0, 2.02, 0);
-    p6CubeB.castShadow = true;
-    p6CubeB.receiveShadow = true;
-    const p6B = makeAnchor('Anclaje B (Sin R)', 0xc7d2fe, 0.085);
-    p6B.position.set(0, -0.17, 0);
-    p6CubeB.add(p6B);
-
-    const p6Barrel = makeTube('Cilindro (R2+Nada)', 0.11, 0.78, 0x64748b, false, 0.72, 0.34);
-    const p6Rod = makeTube('Vástago (R2+Nada)', 0.056, 0.78, 0xe2e8f0, false, 0.92, 0.16);
-    p6Group.add(p6CubeA, p6CubeB, p6Barrel, p6Rod);
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_r2_none',
-        name: 'Cubos R2 + Nada',
-        anchorA: p6A,
-        intermediates: [p6Barrel, p6Rod],
-        anchorB: p6B,
-        joints: [
-          { id: 'tpl_j_p6_r2', type: 'R2', node: p6A, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-        ],
-        useMinDist: true,
-        minDist: 0.82,
-        useMaxDist: true,
-        maxDist: 2.05,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    // Estación 11 — R + Nada con Cubos Padre
-    const p7Group = makeStation('11. R + Nada (Cubos Padre)', 0.7, -4.3, 2.2, 2.0);
-    const p7CubeA = new Mesh(new BoxGeometry(0.46, 0.34, 0.46), makeMat(0xf59e0b, 0.42, 0.38));
-    p7CubeA.name = 'Cubo A (Padre de R)';
-    p7CubeA.position.set(0, 0.25, 0);
-    p7CubeA.castShadow = true;
-    p7CubeA.receiveShadow = true;
-    const p7A = makeAnchor('Anclaje A (R · Z)', 0xf97316, 0.085);
-    p7A.position.set(0, 0.17, 0);
-    p7CubeA.add(p7A);
-
-    const p7CubeB = new Mesh(new BoxGeometry(0.46, 0.34, 0.46), makeMat(0xec4899, 0.42, 0.38));
-    p7CubeB.name = 'Cubo B (Padre sin R)';
-    p7CubeB.position.set(0, 2.02, 0);
-    p7CubeB.castShadow = true;
-    p7CubeB.receiveShadow = true;
-    const p7B = makeAnchor('Anclaje B (Sin R)', 0xfbcfe8, 0.085);
-    p7B.position.set(0, -0.17, 0);
-    p7CubeB.add(p7B);
-
-    const p7Barrel = makeTube('Cilindro (R+Nada)', 0.11, 0.78, 0x64748b, false, 0.72, 0.34);
-    const p7Rod = makeTube('Vástago (R+Nada)', 0.056, 0.78, 0xe2e8f0, false, 0.92, 0.16);
-    p7Group.add(p7CubeA, p7CubeB, p7Barrel, p7Rod);
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_r_none',
-        name: 'Cubos R + Nada',
-        anchorA: p7A,
-        intermediates: [p7Barrel, p7Rod],
-        anchorB: p7B,
-        joints: [
-          { id: 'tpl_j_p7_r', type: 'R', node: p7A, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.22, lockAxes: true },
-        ],
-        useMinDist: true,
-        minDist: 0.82,
-        useMaxDist: true,
-        maxDist: 2.05,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    // Estación 12 — Actuador Conectado (Plataforma central + 2 Pistones acoplados)
-    const p8Group = makeStation('12. Actuador Conectado (2 Pistones)', 4.5, -4.3, 4.4, 2.0);
-
-    const towerL = new Mesh(new BoxGeometry(0.32, 1.45, 0.32), makeMat(0x334155, 0.55, 0.45));
-    towerL.name = 'Torre Izq (R)';
-    towerL.position.set(-1.85, 0.725, 0);
-    towerL.castShadow = true;
-    towerL.receiveShadow = true;
-    const p5AncL = makeAnchor('Anclaje Torre Izq (R)', 0xf97316, 0.088);
-    p5AncL.position.set(0.2, 0.55, 0);
-    towerL.add(p5AncL);
-
-    const towerR = new Mesh(new BoxGeometry(0.32, 1.45, 0.32), makeMat(0x334155, 0.55, 0.45));
-    towerR.name = 'Torre Der (R2)';
-    towerR.position.set(1.85, 0.725, 0);
-    towerR.castShadow = true;
-    towerR.receiveShadow = true;
-    const p5AncR = makeAnchor('Anclaje Torre Der (R2)', 0x10b981, 0.088);
-    p5AncR.position.set(-0.2, 0.55, 0);
-    towerR.add(p5AncR);
-
-    const p5Platform = new Mesh(new BoxGeometry(0.92, 0.24, 0.68), makeMat(0x8b5cf6, 0.45, 0.35));
-    p5Platform.name = 'Plataforma Central';
-    p5Platform.position.set(0, 1.275, 0);
-    p5Platform.castShadow = true;
-    p5Platform.receiveShadow = true;
-    const p5PlatL = makeAnchor('Anclaje Plat Izq (R2)', 0x38bdf8, 0.082);
-    p5PlatL.position.set(-0.48, 0, 0);
-    const p5PlatR = makeAnchor('Anclaje Plat Der (R2)', 0x38bdf8, 0.082);
-    p5PlatR.position.set(0.48, 0, 0);
-    p5Platform.add(p5PlatL, p5PlatR);
-
-    const p5BarrelL = makeTube('Cilindro Izq (Plat)', 0.085, 0.68, 0x64748b, false, 0.74, 0.32);
-    const p5RodL = makeTube('Vástago Izq (Plat)', 0.048, 0.68, 0xe2e8f0, false, 0.92, 0.16);
-    const p5BarrelR = makeTube('Cilindro Der (Plat)', 0.085, 0.68, 0x64748b, false, 0.74, 0.32);
-    const p5RodR = makeTube('Vástago Der (Plat)', 0.048, 0.68, 0xe2e8f0, false, 0.92, 0.16);
-
-    p8Group.add(towerL, towerR, p5Platform, p5BarrelL, p5RodL, p5BarrelR, p5RodR);
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_plat_l',
-        name: 'Plataforma · Pistón Izq (R+R2)',
-        anchorA: p5AncL,
-        intermediates: [p5BarrelL, p5RodL],
-        anchorB: p5PlatL,
-        joints: [
-          { id: 'tpl_j_p5_l_r', type: 'R', node: p5AncL, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.2, lockAxes: true },
-          { id: 'tpl_j_p5_l_r2', type: 'R2', node: p5PlatL, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.18, lockAxes: true },
-        ],
-        useMinDist: true,
-        minDist: 0.78,
-        useMaxDist: true,
-        maxDist: 1.85,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    applyHydraulicAssembly(
-      {
-        rigId: 'tpl_hyd_plat_r',
-        name: 'Plataforma · Pistón Der (R2+R2)',
-        anchorA: p5AncR,
-        intermediates: [p5BarrelR, p5RodR],
-        anchorB: p5PlatR,
-        joints: [
-          { id: 'tpl_j_p5_r_r2a', type: 'R2', node: p5AncR, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.2, lockAxes: true },
-          { id: 'tpl_j_p5_r_r2b', type: 'R2', node: p5PlatR, localOffset: [0, 0, 0], axisDir: [0, 0, 1], snapMode: 'center', markerRadius: 0.18, lockAxes: true },
-        ],
-        useMinDist: true,
-        minDist: 0.78,
-        useMaxDist: true,
-        maxDist: 1.85,
-        enforceStroke: true,
-        axis: '+y',
-      },
-      scene,
-      { isPreview: false }
-    );
-
-    // Estación 13 — Motor de 4 cilindros en línea (animado: pulsa Play)
-    motorGroup = makeStation('13. Motor 4 Cilindros (Play)', 0, -7.4, 3.6, 2.0);
+    // Estación 52 — Motor de 4 cilindros en línea (animado: pulsa Play)
+    motorGroup = makeStation('52. Motor 4 Cilindros (Play)', 0.6, -13.4, 3.6, 2.2);
     const CRANK_Y = 0.5;
     const RADIUS = 0.22;
     const ROD = 0.72;
@@ -1071,8 +685,9 @@ export function createBlankProjectSceneData(template = 'empty') {
     solveCranks(motorGroup);
 
     // =========================================================================
-    // FILA 0 (z = 5.8) — Estaciones individuales P, RINT (1 eje) y RINT2 (libre)
-    // FILA -1 (Frente amplio, z = 9.8) — Cadenas experimentales 2x y 3x telescopio
+    // MATRIZ COMPLETA 6×8 = TODAS LAS 48 COMBINACIONES
+    //   Filas (extremos A / B): Nada, R, R2, R+R, R2+R2, R+R2
+    //   Columnas (puntos):      ∅, P, RINT, RINT2, P+RINT, P+RINT2, RINT+RINT2, P+RINT+RINT2
     // =========================================================================
     const makeWaypointAnchor = (name, role) => {
       const wp = new Object3D();
@@ -1085,179 +700,54 @@ export function createBlankProjectSceneData(template = 'empty') {
       return wp;
     };
 
-    const buildTelescopingUnit = ({
-      group,
-      parentAnchorA = null,
-      rigId,
-      name,
-      role,
-      tag,
-      baseY = 0.22,
-      spanHalf = 1.1,
-      tubeLen = 0.78,
-      maxSeg = 1.38,
-      colors,
-      collarColor = null,
-      moveMode = 'freeze',
-      scaleR = 1.0,
-      axisDir = [0, 0, 1],
-      tipBoxColor = null,
-    }) => {
-      const anchorA = parentAnchorA || makeAnchor(`Anclaje A (${tag})`, 0xf97316, 0.1 * scaleR);
-      if (!parentAnchorA) {
-        anchorA.position.set(0, baseY, 0);
-        group.add(anchorA);
-      }
-      const wp = makeWaypointAnchor(`${role} (${tag})`, role);
-      const wpLocalY = baseY + spanHalf;
-      wp.position.set(0, wpLocalY, 0);
+    const END_PAIRS = [
+      { id: 'none', label: 'Nada', a: null, b: null, padColor: 0x334155, tipColor: 0x64748b },
+      { id: 'r', label: 'R', a: 'R', b: null, padColor: 0x065f46, tipColor: 0x10b981 },
+      { id: 'r2', label: 'R2', a: 'R2', b: null, padColor: 0x581c87, tipColor: 0xa855f7 },
+      { id: 'rr', label: 'R+R', a: 'R', b: 'R', padColor: 0x0f766e, tipColor: 0x2dd4bf },
+      { id: 'r2r2', label: 'R2+R2', a: 'R2', b: 'R2', padColor: 0x701a75, tipColor: 0xe879f9 },
+      { id: 'rr2', label: 'R+R2', a: 'R', b: 'R2', padColor: 0x1d4ed8, tipColor: 0x38bdf8 },
+    ];
 
-      const anchorB = makeAnchor(`Anclaje B (${tag})`, 0x38bdf8, 0.1 * scaleR);
-      anchorB.position.set(0, baseY + spanHalf * 2, 0);
+    const WP_COMBOS = [
+      { id: '0', label: 'Pistón', roles: [], colors: [0x334155, 0x64748b, 0xe2e8f0], collar: 0x94a3b8 },
+      { id: 'p', label: 'P', roles: ['P'], colors: [0x78350f, 0xb45309, 0xfcd34d], collar: 0xf59e0b },
+      { id: 'rint', label: 'RINT', roles: ['RINT'], colors: [0x115e59, 0x0d9488, 0x5eead4], collar: 0x2dd4bf },
+      { id: 'rint2', label: 'RINT2', roles: ['RINT2'], colors: [0x581c87, 0x7e22ce, 0xd8b4fe], collar: 0xc084fc },
+      { id: 'print', label: 'P+RINT', roles: ['P', 'RINT'], colors: [0x164e63, 0x0891b2, 0x67e8f9], collar: 0x06b6d4 },
+      { id: 'print2', label: 'P+RINT2', roles: ['P', 'RINT2'], colors: [0x831843, 0xbe185d, 0xf9a8d4], collar: 0xec4899 },
+      { id: 'rr12', label: 'RINT+RINT2', roles: ['RINT', 'RINT2'], colors: [0x0c4a6e, 0x0284c7, 0x7dd3fc], collar: 0x38bdf8 },
+      { id: 'all', label: 'P+RINT+RINT2', roles: ['P', 'RINT', 'RINT2'], colors: [0x7c2d12, 0xc2410c, 0xfdba74], collar: 0xf97316 },
+    ];
 
-      const linkedTargets = [];
-      let collar = null;
-      if (collarColor !== null) {
-        collar = makeTube(`Collarín (${tag})`, 0.12 * scaleR, 0.13 * scaleR, collarColor, true, 0.45, 0.35);
-        collar.position.set(0, wpLocalY, 0);
-        group.add(collar);
-        linkedTargets.push(collar);
-      }
-
-      if (tipBoxColor !== null) {
-        const head = new Mesh(new BoxGeometry(0.32 * scaleR, 0.22 * scaleR, 0.26 * scaleR), makeMat(tipBoxColor, 0.38, 0.35));
-        head.name = `Cabezal (${tag})`;
-        head.position.set(0, 0.11 * scaleR, 0);
-        head.castShadow = true;
-        head.receiveShadow = true;
-        head.pickTarget = anchorB;
-        anchorB.add(head);
-      }
-
-      const radii = [0.138, 0.118, 0.098, 0.082, 0.066, 0.048].map((r) => +(r * scaleR).toFixed(3));
-      const centered = [false, true, false, false, true, false];
-      const metals = [0.68, 0.72, 0.76, 0.82, 0.88, 0.94];
-      const roughs = [0.34, 0.3, 0.26, 0.22, 0.18, 0.14];
-      const stages = radii.map((r, i) =>
-        makeTube(i === 5 ? `Vástago (${tag})` : `Etapa ${i + 1} (${tag})`, r, tubeLen, colors[i], centered[i], metals[i], roughs[i])
-      );
-
-      group.add(stages[0], stages[1], stages[2], wp, stages[3], stages[4], stages[5], anchorB);
-
-      applyHydraulicAssembly(
-        {
-          rigId,
-          name,
-          anchorA,
-          anchorB,
-          intermediates: stages,
-          waypoints: [
-            {
-              id: `${rigId}_wp`,
-              role,
-              node: wp,
-              ...(role === 'RINT' ? { axisDir } : {}),
-              ...(linkedTargets.length ? { linkedTargets } : {}),
-              moveMode,
-              telescoping: true,
-              useMinDist: true,
-              minDist: 0.05,
-              minNextDist: 0.05,
-              useMaxDist: true,
-              maxDist: maxSeg,
-              maxNextDist: maxSeg,
-            },
-          ],
-          chainOrder: [
-            { kind: 'A', node: anchorA },
-            { kind: 'M', node: stages[0] },
-            { kind: 'M', node: stages[1] },
-            { kind: 'M', node: stages[2] },
-            { kind: role, node: wp },
-            { kind: 'M', node: stages[3] },
-            { kind: 'M', node: stages[4] },
-            { kind: 'M', node: stages[5] },
-            { kind: 'B', node: anchorB },
-          ],
-          telescoping: true,
-          useMinDist: true,
-          minDist: tubeLen,
-          useMaxDist: true,
-          maxDist: +(maxSeg * 2).toFixed(3),
-          enforceStroke: true,
-          axis: '+y',
-        },
-        scene,
-        { isPreview: false }
-      );
-
-      return { anchorA, wp, anchorB, collar, stages };
+    const ROLE_PALETTE = {
+      P: { seg: [0x78350f, 0xb45309, 0xf59e0b], collar: 0xf59e0b },
+      RINT: { seg: [0x115e59, 0x0f766e, 0x14b8a6], collar: 0x2dd4bf },
+      RINT2: { seg: [0x581c87, 0x6b21a8, 0x7e22ce], collar: 0xc084fc },
     };
 
-    // Estación 14 — Punto separador P (más grande, con collarín vinculado)
-    const wpPGroup = makeStation('14. Separador P (Selecciona para ver P)', -4.6, 5.8, 3.2, 2.4);
-    buildTelescopingUnit({
-      group: wpPGroup,
-      rigId: 'tpl_hyd_wp_p',
-      name: 'Separador P',
-      role: 'P',
-      tag: 'P',
-      baseY: 0.22,
-      spanHalf: 1.15,
-      tubeLen: 0.84,
-      maxSeg: 1.48,
-      colors: [0x334155, 0x475569, 0x64748b, 0x94a3b8, 0xcbd5e1, 0xf1f5f9],
-      collarColor: 0xf59e0b,
-      scaleR: 1.08,
-    });
-
-    // Estación 15 — Articulación intermedia RINT (1 eje, más grande, con collarín vinculado)
-    const wpRintGroup = makeStation('15. RINT 1 Eje (Encoge todo · Pivota al salir)', 0.0, 5.8, 3.2, 2.4);
-    buildTelescopingUnit({
-      group: wpRintGroup,
-      rigId: 'tpl_hyd_wp_rint',
-      name: 'Articulación RINT',
-      role: 'RINT',
-      tag: 'RINT',
-      baseY: 0.22,
-      spanHalf: 1.15,
-      tubeLen: 0.84,
-      maxSeg: 1.48,
-      colors: [0x115e59, 0x0f766e, 0x14b8a6, 0x5eead4, 0x99f6e4, 0xccfbf1],
-      collarColor: 0x2dd4bf,
-      scaleR: 1.08,
-      axisDir: [0, 0, 1],
-    });
-
-    // Estación 16 — Articulación intermedia RINT2 (Libre 3D, más grande, con collarín vinculado)
-    const wpRint2Group = makeStation('16. RINT2 Libre (Encoge todo · Pivota 3D)', 4.6, 5.8, 3.2, 2.4);
-    buildTelescopingUnit({
-      group: wpRint2Group,
-      rigId: 'tpl_hyd_wp_rint2',
-      name: 'Articulación RINT2',
-      role: 'RINT2',
-      tag: 'RINT2',
-      baseY: 0.22,
-      spanHalf: 1.15,
-      tubeLen: 0.84,
-      maxSeg: 1.48,
-      colors: [0x581c87, 0x6b21a8, 0x7e22ce, 0xa855f7, 0xd8b4fe, 0xf3e8ff],
-      collarColor: 0xc084fc,
-      scaleR: 1.08,
-    });
-
-    // Helper para construir UNA SOLA restricción hidráulica con 2, 3 o más RINT/RINT2 encadenados
     const buildMultiWaypointRig = ({
       group,
       rigId,
       name,
       tag,
       baseY = 0.22,
-      segments, // [{ span, tubeLen, maxSeg, role?, collarColor?, scaleR?, axisDir?, colors: [c0,c1,c2] }]
+      segments,
+      endJoints = null, // { a?: 'R'|'R2'|null, b?: 'R'|'R2'|null }
       tipBoxColor = null,
       tipScaleR = 0.9,
+      padColor = null,
+      wpMoveMode = 'freeze',
     }) => {
-      const anchorA = makeAnchor(`Anclaje A (${tag})`, 0xf97316, 0.1 * (segments[0].scaleR || 1));
+      if (padColor !== null) {
+        const pad = new Mesh(new BoxGeometry(0.46, 0.14, 0.42), makeMat(padColor, 0.45, 0.46));
+        pad.name = `Pedestal (${tag})`;
+        pad.position.set(0, baseY - 0.11, 0);
+        pad.castShadow = true;
+        pad.receiveShadow = true;
+        group.add(pad);
+      }
+      const anchorA = makeAnchor(`Anclaje A (${tag})`, 0xf97316, 0.095 * (segments[0].scaleR || 1));
       anchorA.position.set(0, baseY, 0);
       group.add(anchorA);
 
@@ -1271,9 +761,9 @@ export function createBlankProjectSceneData(template = 'empty') {
         const seg = segments[s];
         const sr = seg.scaleR || 1;
         const radii = [
-          +(0.138 * sr * (1 - s * 0.08)).toFixed(3),
-          +(0.118 * sr * (1 - s * 0.08)).toFixed(3),
-          +(0.098 * sr * (1 - s * 0.08)).toFixed(3),
+          +(0.132 * sr * (1 - s * 0.08)).toFixed(3),
+          +(0.112 * sr * (1 - s * 0.08)).toFixed(3),
+          +(0.092 * sr * (1 - s * 0.08)).toFixed(3),
         ];
         const centered = [false, true, false];
         const metals = [0.68 + s * 0.04, 0.74 + s * 0.04, 0.8 + s * 0.04];
@@ -1283,7 +773,7 @@ export function createBlankProjectSceneData(template = 'empty') {
           const isLastTip = s === segments.length - 1 && k === 2;
           const m = makeTube(
             isLastTip ? `Vástago (${tag})` : `Etapa ${s + 1}.${k + 1} (${tag})`,
-            Math.max(0.038, radii[k]),
+            Math.max(0.036, radii[k]),
             seg.tubeLen,
             seg.colors[k],
             centered[k],
@@ -1306,7 +796,7 @@ export function createBlankProjectSceneData(template = 'empty') {
 
           const linkedTargets = [];
           if (seg.collarColor !== null && seg.collarColor !== undefined) {
-            const collar = makeTube(`Collarín ${s + 1} (${tag})`, Math.max(0.08, 0.122 * sr), 0.13 * sr, seg.collarColor, true, 0.45, 0.35);
+            const collar = makeTube(`Collarín ${s + 1} (${tag})`, Math.max(0.075, 0.116 * sr), 0.12 * sr, seg.collarColor, true, 0.45, 0.35);
             collar.position.set(0, y, 0);
             group.add(collar);
             linkedTargets.push(collar);
@@ -1319,7 +809,7 @@ export function createBlankProjectSceneData(template = 'empty') {
             node: wp,
             ...(wpRole === 'RINT' ? { axisDir: seg.axisDir || [0, 0, 1] } : {}),
             ...(linkedTargets.length ? { linkedTargets } : {}),
-            moveMode: 'freeze',
+            moveMode: seg.moveMode || wpMoveMode,
             telescoping: true,
             useMinDist: true,
             minDist: 0.05,
@@ -1332,12 +822,12 @@ export function createBlankProjectSceneData(template = 'empty') {
         }
       }
 
-      const anchorB = makeAnchor(`Anclaje B (${tag})`, 0x38bdf8, 0.1 * tipScaleR);
+      const anchorB = makeAnchor(`Anclaje B (${tag})`, 0x38bdf8, 0.095 * tipScaleR);
       anchorB.position.set(0, y, 0);
       if (tipBoxColor !== null) {
-        const head = new Mesh(new BoxGeometry(0.32 * tipScaleR, 0.22 * tipScaleR, 0.26 * tipScaleR), makeMat(tipBoxColor, 0.38, 0.35));
+        const head = new Mesh(new BoxGeometry(0.28 * tipScaleR, 0.2 * tipScaleR, 0.24 * tipScaleR), makeMat(tipBoxColor, 0.38, 0.35));
         head.name = `Cabezal (${tag})`;
-        head.position.set(0, 0.11 * tipScaleR, 0);
+        head.position.set(0, 0.1 * tipScaleR, 0);
         head.castShadow = true;
         head.receiveShadow = true;
         head.pickTarget = anchorB;
@@ -1345,6 +835,32 @@ export function createBlankProjectSceneData(template = 'empty') {
       }
       group.add(anchorB);
       chainOrder.push({ kind: 'B', node: anchorB });
+
+      const joints = [];
+      if (endJoints?.a) {
+        joints.push({
+          id: `${rigId}_ja`,
+          type: endJoints.a,
+          node: anchorA,
+          localOffset: [0, 0, 0],
+          axisDir: [0, 0, 1],
+          snapMode: 'center',
+          markerRadius: 0.19,
+          lockAxes: true,
+        });
+      }
+      if (endJoints?.b) {
+        joints.push({
+          id: `${rigId}_jb`,
+          type: endJoints.b,
+          node: anchorB,
+          localOffset: [0, 0, 0],
+          axisDir: [0, 0, 1],
+          snapMode: 'center',
+          markerRadius: 0.19,
+          lockAxes: true,
+        });
+      }
 
       applyHydraulicAssembly(
         {
@@ -1355,7 +871,8 @@ export function createBlankProjectSceneData(template = 'empty') {
           intermediates,
           waypoints,
           chainOrder,
-          telescoping: true,
+          joints,
+          telescoping: waypoints.length > 0,
           useMinDist: true,
           minDist: segments[0].tubeLen,
           useMaxDist: true,
@@ -1368,8 +885,69 @@ export function createBlankProjectSceneData(template = 'empty') {
       );
     };
 
-    // Estación 17 — 1 SOLA restricción con 2 RINT (1 eje)
-    const dblRintGroup = makeStation('17. Doble RINT (1 Restricción · 2 RINT)', -5.2, 9.8, 3.6, 2.6);
+    // Generar las 48 combinaciones en una cuadrícula limpia 6×8 (Estaciones 1–48)
+    let stationNum = 1;
+    const COL_X0 = -12.6;
+    const COL_DX = 3.6;
+    const ROW_Z0 = 9.0;
+    const ROW_DZ = -3.6;
+
+    END_PAIRS.forEach((endPair, rIdx) => {
+      const z = +(ROW_Z0 + rIdx * ROW_DZ).toFixed(2);
+      WP_COMBOS.forEach((wpCombo, cIdx) => {
+        const x = +(COL_X0 + cIdx * COL_DX).toFixed(2);
+        const comboLabel = wpCombo.roles.length
+          ? (endPair.id === 'none' ? wpCombo.label : `${endPair.label} + ${wpCombo.label}`)
+          : endPair.label;
+        const stName = `${stationNum}. ${comboLabel}`;
+        const rigId = `tpl_hyd_mx_${endPair.id}_${wpCombo.id}`;
+        const tag = `C${stationNum}`;
+        const stGroup = makeStation(stName, x, z, 2.9, 2.6);
+
+        const segCount = wpCombo.roles.length + 1;
+        const segments = [];
+        for (let s = 0; s < segCount; s++) {
+          const isLast = s === segCount - 1;
+          const role = isLast ? null : wpCombo.roles[s];
+          const pal = role ? ROLE_PALETTE[role] : null;
+          const sr = +(1.02 - s * 0.04).toFixed(2);
+          const span = segCount === 1 ? 1.45 : Math.max(0.84, +(1.04 - s * 0.06).toFixed(2));
+          const tubeLen = segCount === 1 ? 0.88 : Math.max(0.6, +(span * 0.75).toFixed(2));
+          const maxSeg = segCount === 1 ? 1.92 : +(span * 1.32).toFixed(2);
+          segments.push({
+            span,
+            tubeLen,
+            maxSeg,
+            scaleR: sr,
+            ...(role ? { role, collarColor: pal.collar, moveMode: role === 'P' ? 'stretch' : 'freeze' } : {}),
+            ...(role === 'RINT' ? { axisDir: [0, 0, 1] } : {}),
+            colors: pal ? pal.seg : wpCombo.colors,
+          });
+        }
+
+        buildMultiWaypointRig({
+          group: stGroup,
+          rigId,
+          name: comboLabel,
+          tag,
+          baseY: 0.22,
+          segments,
+          endJoints: { a: endPair.a, b: endPair.b },
+          tipBoxColor: endPair.tipColor,
+          padColor: endPair.padColor,
+          tipScaleR: 0.86,
+        });
+
+        stationNum++;
+      });
+    });
+
+    // =========================================================================
+    // FILA TRASERA ESPECIAL (z = -13.4) — Estaciones 53–55 (cadenas 2x y 3x)
+    // =========================================================================
+
+    // Estación 53 — 1 SOLA restricción con 2 RINT (1 eje)
+    const dblRintGroup = makeStation('53. Doble RINT (1 Restricción · 2 RINT)', 4.6, -13.4, 3.2, 2.5);
     buildMultiWaypointRig({
       group: dblRintGroup,
       rigId: 'tpl_hyd_multi_dbl_rint',
@@ -1385,8 +963,25 @@ export function createBlankProjectSceneData(template = 'empty') {
       ],
     });
 
-    // Estación 18 — 1 SOLA restricción con 3 articulaciones (RINT + RINT2 + RINT)
-    const triGroup = makeStation('18. Brazo Triple (1 Restricción · 3 Puntos)', 0.0, 9.8, 4.0, 2.8);
+    // Estación 54 — 1 SOLA restricción con 2 RINT2 (Libre 3D + cabezal)
+    const dblRint2Group = makeStation('54. Doble RINT2 (1 Restricción · 2x 3D)', 8.4, -13.4, 3.2, 2.5);
+    buildMultiWaypointRig({
+      group: dblRint2Group,
+      rigId: 'tpl_hyd_multi_dbl_rint2',
+      name: 'Doble RINT2 (1 Restricción)',
+      tag: 'DR2',
+      baseY: 0.22,
+      tipBoxColor: 0xf97316,
+      tipScaleR: 0.9,
+      segments: [
+        { span: 1.05, tubeLen: 0.78, maxSeg: 1.38, role: 'RINT2', collarColor: 0xa855f7, scaleR: 1.08, colors: [0x581c87, 0x6b21a8, 0x7e22ce] },
+        { span: 1.0, tubeLen: 0.74, maxSeg: 1.32, role: 'RINT2', collarColor: 0xf472b6, scaleR: 1.0, colors: [0x831843, 0x9d174d, 0xbe185d] },
+        { span: 0.95, tubeLen: 0.7, maxSeg: 1.24, scaleR: 0.9, colors: [0xec4899, 0xf472b6, 0xfce7f3] },
+      ],
+    });
+
+    // Estación 55 — 1 SOLA restricción con 3 articulaciones (RINT + RINT2 + RINT)
+    const triGroup = makeStation('55. Brazo Triple (RINT + RINT2 + RINT)', 12.2, -13.4, 3.4, 2.6);
     buildMultiWaypointRig({
       group: triGroup,
       rigId: 'tpl_hyd_multi_triple',
@@ -1403,29 +998,12 @@ export function createBlankProjectSceneData(template = 'empty') {
       ],
     });
 
-    // Estación 19 — 1 SOLA restricción con 2 RINT2 (Libre 3D + cabezal)
-    const dblRint2Group = makeStation('19. Doble RINT2 (1 Restricción · 2x 3D)', 5.2, 9.8, 3.6, 2.6);
-    buildMultiWaypointRig({
-      group: dblRint2Group,
-      rigId: 'tpl_hyd_multi_dbl_rint2',
-      name: 'Doble RINT2 (1 Restricción)',
-      tag: 'DR2',
-      baseY: 0.22,
-      tipBoxColor: 0xf97316,
-      tipScaleR: 0.9,
-      segments: [
-        { span: 1.05, tubeLen: 0.78, maxSeg: 1.38, role: 'RINT2', collarColor: 0xa855f7, scaleR: 1.08, colors: [0x581c87, 0x6b21a8, 0x7e22ce] },
-        { span: 1.0, tubeLen: 0.74, maxSeg: 1.32, role: 'RINT2', collarColor: 0xf472b6, scaleR: 1.0, colors: [0x831843, 0x9d174d, 0xbe185d] },
-        { span: 0.95, tubeLen: 0.7, maxSeg: 1.24, scaleR: 0.9, colors: [0xec4899, 0xf472b6, 0xfce7f3] },
-      ],
-    });
-
     // =========================================================================
-    // FILA 6 (z = 14.0) — Combinaciones con Punto Separador P
+    // FILA FRONTAL ESPECIAL (z = 13.0) — Estaciones 56–58
     // =========================================================================
 
-    // Estación 20 — Separador P no telescópico (M1 abajo topa normal + M2 vinculado + M3 encima + R y R2)
-    const sepComboGroup = makeStation('20. Separador P (M1 + M2/M3 + R/R2)', -5.6, 14.0, 3.2, 2.5);
+    // Estación 56 — Separador P no telescópico (M1 abajo topa normal + M2 vinculado + M3 encima + R y R2)
+    const sepComboGroup = makeStation('56. Separador P (M1 + M2/M3 + R/R2)', -5.4, 13.0, 3.4, 2.6);
     {
       const sA = makeAnchor('Anclaje A (SEP)', 0xf97316, 0.105);
       sA.position.set(0, 0.22, 0);
@@ -1491,97 +1069,8 @@ export function createBlankProjectSceneData(template = 'empty') {
       );
     }
 
-    // Estación 21 — P + RINT (Separador arriba/abajo + bisagra 1 eje)
-    const pRintGroup = makeStation('21. P + RINT (Separador + 1 Eje)', -1.9, 14.0, 3.2, 2.5);
-    buildMultiWaypointRig({
-      group: pRintGroup,
-      rigId: 'tpl_hyd_p_rint',
-      name: 'P + RINT',
-      tag: 'PR',
-      baseY: 0.22,
-      tipBoxColor: 0x14b8a6,
-      tipScaleR: 0.9,
-      segments: [
-        { span: 1.0, tubeLen: 0.76, maxSeg: 1.36, role: 'P', collarColor: 0xf59e0b, scaleR: 1.08, colors: [0x334155, 0x475569, 0x64748b] },
-        { span: 1.0, tubeLen: 0.74, maxSeg: 1.34, role: 'RINT', collarColor: 0x2dd4bf, scaleR: 1.0, axisDir: [0, 0, 1], colors: [0x115e59, 0x0f766e, 0x14b8a6] },
-        { span: 0.95, tubeLen: 0.68, maxSeg: 1.24, scaleR: 0.9, colors: [0x5eead4, 0x99f6e4, 0xccfbf1] },
-      ],
-    });
-
-    // Estación 22 — P + RINT2 (Separador + Articulación libre 3D)
-    const pRint2Group = makeStation('22. P + RINT2 (Separador + Libre 3D)', 1.9, 14.0, 3.2, 2.5);
-    buildMultiWaypointRig({
-      group: pRint2Group,
-      rigId: 'tpl_hyd_p_rint2',
-      name: 'P + RINT2',
-      tag: 'PR2',
-      baseY: 0.22,
-      tipBoxColor: 0xa855f7,
-      tipScaleR: 0.9,
-      segments: [
-        { span: 1.0, tubeLen: 0.76, maxSeg: 1.36, role: 'P', collarColor: 0xf59e0b, scaleR: 1.08, colors: [0x334155, 0x475569, 0x64748b] },
-        { span: 1.0, tubeLen: 0.74, maxSeg: 1.34, role: 'RINT2', collarColor: 0xc084fc, scaleR: 1.0, colors: [0x581c87, 0x6b21a8, 0x7e22ce] },
-        { span: 0.95, tubeLen: 0.68, maxSeg: 1.24, scaleR: 0.9, colors: [0xa855f7, 0xd8b4fe, 0xf3e8ff] },
-      ],
-    });
-
-    // Estación 23 — RINT + P (Bisagra abajo + Separador arriba)
-    const rintPGroup = makeStation('23. RINT + P (1 Eje + Separador)', 5.6, 14.0, 3.2, 2.5);
-    buildMultiWaypointRig({
-      group: rintPGroup,
-      rigId: 'tpl_hyd_rint_p',
-      name: 'RINT + P',
-      tag: 'RP',
-      baseY: 0.22,
-      tipBoxColor: 0xf59e0b,
-      tipScaleR: 0.9,
-      segments: [
-        { span: 1.0, tubeLen: 0.76, maxSeg: 1.36, role: 'RINT', collarColor: 0x2dd4bf, scaleR: 1.08, axisDir: [0, 0, 1], colors: [0x115e59, 0x0f766e, 0x14b8a6] },
-        { span: 1.0, tubeLen: 0.74, maxSeg: 1.34, role: 'P', collarColor: 0xf59e0b, scaleR: 1.0, colors: [0x78350f, 0x92400e, 0xb45309] },
-        { span: 0.95, tubeLen: 0.68, maxSeg: 1.24, scaleR: 0.9, colors: [0xf59e0b, 0xfcd34d, 0xfef3c7] },
-      ],
-    });
-
-    // =========================================================================
-    // FILA 7 (z = 18.4) — Combinaciones Avanzadas Multi-Articulación
-    // =========================================================================
-
-    // Estación 24 — RINT + RINT2 (1 Eje -> Libre 3D)
-    const rintRint2Group = makeStation('24. RINT + RINT2 (1 Eje -> 3D)', -5.6, 18.4, 3.4, 2.6);
-    buildMultiWaypointRig({
-      group: rintRint2Group,
-      rigId: 'tpl_hyd_rint_rint2',
-      name: 'RINT + RINT2',
-      tag: 'R12',
-      baseY: 0.22,
-      tipBoxColor: 0xec4899,
-      tipScaleR: 0.9,
-      segments: [
-        { span: 1.05, tubeLen: 0.78, maxSeg: 1.38, role: 'RINT', collarColor: 0x14b8a6, scaleR: 1.08, axisDir: [0, 0, 1], colors: [0x115e59, 0x0f766e, 0x0d9488] },
-        { span: 1.0, tubeLen: 0.74, maxSeg: 1.32, role: 'RINT2', collarColor: 0xf472b6, scaleR: 1.0, colors: [0x831843, 0x9d174d, 0xbe185d] },
-        { span: 0.95, tubeLen: 0.7, maxSeg: 1.24, scaleR: 0.9, colors: [0xec4899, 0xf9a8d4, 0xfce7f3] },
-      ],
-    });
-
-    // Estación 25 — RINT2 + RINT (Libre 3D -> 1 Eje)
-    const rint2RintGroup = makeStation('25. RINT2 + RINT (3D -> 1 Eje)', -1.9, 18.4, 3.4, 2.6);
-    buildMultiWaypointRig({
-      group: rint2RintGroup,
-      rigId: 'tpl_hyd_rint2_rint',
-      name: 'RINT2 + RINT',
-      tag: 'R21',
-      baseY: 0.22,
-      tipBoxColor: 0x38bdf8,
-      tipScaleR: 0.9,
-      segments: [
-        { span: 1.05, tubeLen: 0.78, maxSeg: 1.38, role: 'RINT2', collarColor: 0xa855f7, scaleR: 1.08, colors: [0x581c87, 0x6b21a8, 0x7e22ce] },
-        { span: 1.0, tubeLen: 0.74, maxSeg: 1.32, role: 'RINT', collarColor: 0x38bdf8, scaleR: 1.0, axisDir: [0, 0, 1], colors: [0x0c4a6e, 0x0369a1, 0x0284c7] },
-        { span: 0.95, tubeLen: 0.7, maxSeg: 1.24, scaleR: 0.9, colors: [0x38bdf8, 0x7dd3fc, 0xe0f2fe] },
-      ],
-    });
-
-    // Estación 26 — RINT Z + RINT X (Ejes cruzados 90° tipo cardán)
-    const crossRintGroup = makeStation('26. RINT Z + X (Ejes Cruzados 90°)', 1.9, 18.4, 3.4, 2.6);
+    // Estación 57 — RINT Z + RINT X (Ejes cruzados 90° tipo cardán)
+    const crossRintGroup = makeStation('57. RINT Z + X (Ejes Cruzados 90°)', 0.0, 13.0, 3.4, 2.6);
     buildMultiWaypointRig({
       group: crossRintGroup,
       rigId: 'tpl_hyd_rint_cross',
@@ -1597,8 +1086,8 @@ export function createBlankProjectSceneData(template = 'empty') {
       ],
     });
 
-    // Estación 27 — Súper Brazo 4 Puntos (P + RINT Z + RINT2 + RINT X)
-    const quadGroup = makeStation('27. Súper Brazo 4 Puntos (P+RINT+RINT2)', 5.6, 18.4, 3.8, 2.8);
+    // Estación 58 — Súper Brazo 4 Puntos (P + RINT Z + RINT2 + RINT X)
+    const quadGroup = makeStation('58. Súper Brazo 4 Puntos (P+RINT+RINT2)', 5.4, 13.0, 3.8, 2.8);
     buildMultiWaypointRig({
       group: quadGroup,
       rigId: 'tpl_hyd_multi_quad',
@@ -1616,8 +1105,8 @@ export function createBlankProjectSceneData(template = 'empty') {
       ],
     });
 
-    base.viewportCamera.position = [0.4, 15.8, 35.5];
-    base.viewportCamera.target = [0.0, 1.5, 5.5];
+    base.viewportCamera.position = [0.5, 21.5, 38.0];
+    base.viewportCamera.target = [0.0, 1.4, -0.5];
   }
 
   const isShowcase = template === 'showcase';
