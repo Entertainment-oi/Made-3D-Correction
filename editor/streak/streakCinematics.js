@@ -245,7 +245,7 @@ export function renderPresenterMascotSvg({
   const handMid = species.secondary || species.primary || '#94a3b8';
   const handBase = species.primary || '#475569';
   const backHands = showHands
-    ? `<svg class="m3d-presenter-hands-svg is-back" viewBox="-14 -6 116 102" width="${size}" height="${size}" aria-hidden="true">
+    ? `<svg class="m3d-presenter-hands-svg is-back" viewBox="0 0 120 120" aria-hidden="true">
          <defs>
            <radialGradient id="${pawBackId}" cx="40%" cy="34%" r="68%">
              <stop offset="0%" stop-color="${handMid}"/>
@@ -255,16 +255,16 @@ export function renderPresenterMascotSvg({
          </defs>
          <g class="m3d-made-arms-back">
            <g class="m3d-made-arm-back is-left">
-             <circle class="m3d-made-hand-dot" cx="12" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="${handBase}" stroke-width="1.2"/>
+             <circle class="m3d-made-hand-dot" cx="24" cy="76" r="7.2" fill="url(#${pawBackId})" stroke="${handBase}" stroke-width="1.3"/>
            </g>
            <g class="m3d-made-arm-back is-right">
-             <circle class="m3d-made-hand-dot" cx="76" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="${handBase}" stroke-width="1.2"/>
+             <circle class="m3d-made-hand-dot" cx="96" cy="76" r="7.2" fill="url(#${pawBackId})" stroke="${handBase}" stroke-width="1.3"/>
            </g>
          </g>
        </svg>`
     : '';
   const frontHands = showHands
-    ? `<svg class="m3d-presenter-hands-svg is-front" viewBox="-14 -6 116 102" width="${size}" height="${size}" aria-hidden="true">
+    ? `<svg class="m3d-presenter-hands-svg is-front" viewBox="0 0 120 120" aria-hidden="true">
          <defs>
            <radialGradient id="${pawId}" cx="36%" cy="30%" r="68%">
              <stop offset="0%" stop-color="${handHighlight}"/>
@@ -274,12 +274,12 @@ export function renderPresenterMascotSvg({
          </defs>
          <g class="m3d-made-arms-front">
            <g class="m3d-made-arm-front is-left">
-             <circle class="m3d-made-hand-dot" cx="3" cy="49" r="7.2" fill="url(#${pawId})" stroke="${handBase}" stroke-width="1.4"/>
-             <circle cx="0.6" cy="46.6" r="2.1" fill="#fff" opacity="0.62"/>
+             <circle class="m3d-made-hand-dot" cx="12" cy="64" r="8.2" fill="url(#${pawId})" stroke="${handBase}" stroke-width="1.5"/>
+             <circle cx="9.2" cy="61.2" r="2.3" fill="#fff" opacity="0.62"/>
            </g>
            <g class="m3d-made-arm-front is-right">
-             <circle class="m3d-made-hand-dot" cx="85" cy="49" r="7.2" fill="url(#${pawId})" stroke="${handBase}" stroke-width="1.4"/>
-             <circle cx="82.6" cy="46.6" r="2.1" fill="#fff" opacity="0.62"/>
+             <circle class="m3d-made-hand-dot" cx="108" cy="64" r="8.2" fill="url(#${pawId})" stroke="${handBase}" stroke-width="1.5"/>
+             <circle cx="105.2" cy="61.2" r="2.3" fill="#fff" opacity="0.62"/>
            </g>
          </g>
        </svg>`
