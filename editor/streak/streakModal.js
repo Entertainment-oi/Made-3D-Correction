@@ -551,7 +551,7 @@ export function showFirstPetWelcomeAnimation({ state, onDone, storage } = {}) {
  * Canvas 2D ash & ember particles drift outward, then resets to Day 1.
  * `lostDays` defaults to 14 only as a replaceable example when previewing.
  */
-export function showStreakLostAnimation({ state, lostDays = 14, previewAnim = undefined, onDone } = {}) {
+export function showStreakLostAnimation({ state, lostDays = 14, onDone } = {}) {
   const existing = document.getElementById('m3d-streak-lost-overlay');
   if (existing) existing.remove();
 
@@ -570,12 +570,7 @@ export function showStreakLostAnimation({ state, lostDays = 14, previewAnim = un
   const rightPart = daysStr.slice(mid) || (en ? 'd' : 'd');
 
   const lostAnims = state ? getEquippedAnimationsByTrigger(state, 'streak_lost') : [];
-  const chosenLostAnim =
-    previewAnim !== undefined
-      ? previewAnim
-      : lostAnims.length
-        ? lostAnims[Math.floor(Math.random() * lostAnims.length)]
-        : null;
+  const chosenLostAnim = lostAnims.length ? lostAnims[Math.floor(Math.random() * lostAnims.length)] : null;
   const lostAnimClass = chosenLostAnim?.cssClass ? ` ${chosenLostAnim.cssClass}` : '';
 
   overlay.innerHTML = `
@@ -1470,18 +1465,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   let displayedCoinsValue = null;
   let coinFlightInProgress = false;
   let lastPassPhase = getChristmasPassCountdown().phase;
-  let lostPreviewMenuOpen = false;
-
-  const closeLostPreviewMenu = () => {
-    lostPreviewMenuOpen = false;
-    const menuEl = bodyEl.querySelector('#m3d-lost-preview-menu');
-    const toggleBtn = bodyEl.querySelector('#m3d-lost-preview-btn');
-    if (menuEl) menuEl.hidden = true;
-    if (toggleBtn) {
-      toggleBtn.classList.remove('is-open');
-      toggleBtn.setAttribute('aria-expanded', 'false');
-    }
-  };
 
   const ALL_PET_ANIM_CLASSES = PET_ANIMATIONS.map((a) => a.cssClass).filter(Boolean);
   const getAnimTriggerLabel = (trigger, en) => {
@@ -3444,41 +3427,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             ${en ? `Cycle #${state.cycleIndex} (rolling 7 days) · Best: ${state.bestStreak}d` : `Ciclo #${state.cycleIndex} (ruta móvil de 7 días) · Récord: ${state.bestStreak}d`}
           </div>
         </div>
-        <div class="m3d-streak-banner-actions">
-          <button type="button" class="m3d-action-btn is-primary" id="m3d-claim-daily-btn" ${claimable ? '' : 'disabled'}>
-            ${claimable ? (en ? 'Claim today’s reward' : 'Reclamar recompensa de hoy') : (en ? 'Claimed today' : 'Ya reclamaste hoy')}
-          </button>
-          <div class="m3d-lost-preview-wrap">
-            <button
-              type="button"
-              class="m3d-lost-preview-btn ${lostPreviewMenuOpen ? 'is-open' : ''}"
-              id="m3d-lost-preview-btn"
-              aria-expanded="${lostPreviewMenuOpen ? 'true' : 'false'}"
-              aria-label="${en ? 'Preview streak lost animations' : 'Probar animaciones de perder racha'}"
-              title="${en ? 'Preview streak lost animations' : 'Probar animaciones de perder racha'}"
-            >
-              ${en ? 'Test lost' : 'Ver pérdida'}
-            </button>
-            <div class="m3d-lost-preview-menu" id="m3d-lost-preview-menu" role="menu" ${lostPreviewMenuOpen ? '' : 'hidden'}>
-              <button type="button" class="m3d-lost-preview-item" role="menuitem" data-lost-preview="none">
-                <span class="m3d-lost-preview-dot" style="background:#94a3b8;"></span>
-                <span>${en ? 'Default (no pack)' : 'Normal (sin pack)'}</span>
-              </button>
-              <div class="m3d-lost-preview-sep" aria-hidden="true"></div>
-              ${PET_ANIMATIONS.filter((a) => a.trigger === 'streak_lost')
-                .map((anim) => {
-                  const rar = getRarityMeta(anim.rarity);
-                  return `
-                    <button type="button" class="m3d-lost-preview-item" role="menuitem" data-lost-preview="${escapeHtml(anim.id)}">
-                      <span class="m3d-lost-preview-dot" style="background:${rar.color};"></span>
-                      <span>${escapeHtml(en ? anim.nameEn : anim.name)}</span>
-                    </button>
-                  `;
-                })
-                .join('')}
-            </div>
-          </div>
-        </div>
+        <button type="button" class="m3d-action-btn is-primary" id="m3d-claim-daily-btn" ${claimable ? '' : 'disabled'}>
+          ${claimable ? (en ? 'Claim today’s reward' : 'Reclamar recompensa de hoy') : (en ? 'Claimed today' : 'Ya reclamaste hoy')}
+        </button>
       </div>
       ${pendingChestsHtml}
       <h4 class="m3d-section-title">
@@ -5332,30 +5283,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       });
     };
 
-    bodyEl.querySelector('#m3d-lost-preview-btn')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      lostPreviewMenuOpen = !lostPreviewMenuOpen;
-      const menuEl = bodyEl.querySelector('#m3d-lost-preview-menu');
-      const toggleBtn = e.currentTarget;
-      if (menuEl) menuEl.hidden = !lostPreviewMenuOpen;
-      toggleBtn.classList.toggle('is-open', lostPreviewMenuOpen);
-      toggleBtn.setAttribute('aria-expanded', lostPreviewMenuOpen ? 'true' : 'false');
-    });
-
-    for (const prevBtn of bodyEl.querySelectorAll('[data-lost-preview]')) {
-      prevBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const animId = prevBtn.dataset.lostPreview;
-        closeLostPreviewMenu();
-        const animObj = animId === 'none' ? null : getPetAnimationDef(animId);
-        showStreakLostAnimation({
-          state,
-          lostDays: state.totalStreak > 0 ? state.totalStreak : 14,
-          previewAnim: animObj,
-        });
-      });
-    }
-
     bodyEl.querySelector('#m3d-claim-daily-btn')?.addEventListener('click', (e) => {
       const btn = e.currentTarget;
       const prevCoins = state.coins;
@@ -5833,9 +5760,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       if (activeTab === 'pass') {
         clearPassPreview();
       }
-      if (activeTab === 'streak') {
-        closeLostPreviewMenu();
-      }
       activeTab = nextTab;
       renderActiveTab();
       if (nextTab === 'pass' && passSubtabsWrapEl && typeof passSubtabsWrapEl.scrollIntoView === 'function') {
@@ -5849,7 +5773,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     sbtn.addEventListener('click', () => {
       const nextSeason = sbtn.dataset.passSeasonTop === 'january' ? 'january' : 'christmas';
       if (activeTab === 'pass' && nextSeason === activePassSeason) return;
-      closeLostPreviewMenu();
       activePassSeason = nextSeason;
       activeTab = 'pass';
       renderActiveTab();
@@ -6316,7 +6239,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     clearShopPreview();
     clearShopProfilePreview();
     clearPassPreview();
-    closeLostPreviewMenu();
     modal.hidden = true;
     stopCountdownTick();
     document.getElementById('m3d-profiles-overlay')?.remove();
@@ -6325,18 +6247,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   };
 
   modal.addEventListener('click', (e) => {
-    if (lostPreviewMenuOpen && !e.target.closest('.m3d-lost-preview-wrap')) {
-      closeLostPreviewMenu();
-    }
     if (e.target === modal) close();
   });
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (lostPreviewMenuOpen) {
-        closeLostPreviewMenu();
-        return;
-      }
       const pf = document.getElementById('m3d-profiles-overlay');
       if (pf) {
         pf.remove();
