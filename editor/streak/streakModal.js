@@ -20,6 +20,7 @@ import {
   PROFILE_AVATAR_ITEMS,
   getProfileBannerDef,
   isChristmasPassUnlocked,
+  isChristmasPassExpired,
   getChristmasPassCountdown,
   MOOD_META,
   getPetSpecies,
@@ -353,12 +354,17 @@ function launchFlyingTokens(sourceEl, targetEl, { count = 1, className = 'm3d-fl
 }
 
 function formatPassCountdown(cd, en) {
-  if (cd.unlocked) return en ? 'Available now!' : '¡Disponible ya!';
   const parts = [];
   if (cd.days > 0) parts.push(`${cd.days}d`);
   parts.push(`${String(cd.hours).padStart(2, '0')}h`);
   parts.push(`${String(cd.minutes).padStart(2, '0')}m`);
   parts.push(`${String(cd.seconds).padStart(2, '0')}s`);
+  if (cd.expired) {
+    return en ? 'Ended' : 'Finalizado';
+  }
+  if (cd.unlocked) {
+    return en ? `Ends in ${parts.join(' ')}` : `Termina en ${parts.join(' ')}`;
+  }
   return en ? `Opens in ${parts.join(' ')}` : `Faltan ${parts.join(' ')}`;
 }
 
@@ -1296,6 +1302,11 @@ function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
   };
 
   const renderOverlay = () => {
+    const passExpired = isChristmasPassExpired();
+    const visiblePassSpecies = passExpired
+      ? passSpecies.filter((sp) => ownedBySpecies.has(sp.id))
+      : passSpecies;
+
     const filterDefs = [
       { id: 'all', label: en ? 'All' : 'Todas', color: '#fde68a' },
       ...RARITY_ORDER.map((r) => {
@@ -1303,7 +1314,7 @@ function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
         return { id: r, label: en ? meta.labelEn : meta.label, color: meta.color };
       }),
     ];
-    if (mode === 'all' && passSpecies.length > 0) {
+    if (mode === 'all' && visiblePassSpecies.length > 0) {
       filterDefs.push({ id: 'pass', label: en ? 'Pass' : 'Pase', color: '#7dd3fc', isPass: true });
     }
 
@@ -1324,7 +1335,7 @@ function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
 
     const showRegularGrid = mode === 'owned' || rarityFilter !== 'pass';
     const showPassBox =
-      mode === 'all' && passSpecies.length > 0 && (rarityFilter === 'all' || rarityFilter === 'pass');
+      mode === 'all' && visiblePassSpecies.length > 0 && (rarityFilter === 'all' || rarityFilter === 'pass');
 
     const list = !showRegularGrid
       ? []
@@ -1357,10 +1368,10 @@ function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
                 <small>${en ? 'Pass exclusives · Not from eggs' : 'Exclusivas del pase · No salen en huevos'}</small>
               </div>
             </div>
-            <span class="m3d-catalog-pass-count">${ownedPassCount} / ${passSpecies.length}</span>
+            <span class="m3d-catalog-pass-count">${ownedPassCount} / ${visiblePassSpecies.length}</span>
           </div>
           <div class="m3d-pets-grid m3d-catalog-pass-grid">
-            ${passSpecies
+            ${visiblePassSpecies
               .map((sp) => renderCatalogCard({ sp, owned: ownedBySpecies.get(sp.id) || null, inPassBox: true }))
               .join('')}
           </div>
@@ -1384,7 +1395,7 @@ function openPetCatalogOverlay({ state, mode = 'owned', onSelectPet }) {
                 mode === 'owned'
                   ? `${state.pets.length} ${en ? 'unlocked' : 'desbloqueadas'}`
                   : `${ownedRegularCount} / ${regularSpecies.length} ${en ? 'unlocked' : 'desbloqueadas'}${
-                      passSpecies.length > 0 ? ` · ${ownedPassCount}/${passSpecies.length} ${en ? 'pass' : 'pase'}` : ''
+                      visiblePassSpecies.length > 0 ? ` · ${ownedPassCount}/${visiblePassSpecies.length} ${en ? 'pass' : 'pase'}` : ''
                     }`
               }
             </span>
@@ -1451,7 +1462,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   let coinAnimRaf = 0;
   let displayedCoinsValue = null;
   let coinFlightInProgress = false;
-  let lastPassUnlocked = isChristmasPassUnlocked();
+  let lastPassPhase = getChristmasPassCountdown().phase;
 
   const ALL_PET_ANIM_CLASSES = PET_ANIMATIONS.map((a) => a.cssClass).filter(Boolean);
   const getAnimTriggerLabel = (trigger, en) => {
@@ -1842,6 +1853,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       } else if (t === 'shop') {
         btn.textContent = en ? 'Shop' : 'Tienda';
       } else if (t === 'pass') {
+        btn.hidden = false;
         btn.innerHTML = `${en ? 'Pass' : 'Pase'}${passClaimable ? '<span class="m3d-tab-dot is-xmas-dot" aria-hidden="true"></span>' : ''}`;
       }
     }
@@ -2456,7 +2468,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           </div>
           <div class="m3d-shop-stage-caption">
             <strong>${en ? 'Extra profile space' : 'Más perfiles'}</strong>
-            <span class="m3d-shop-color-label m3d-pass-preview-item-label">${en ? 'Dec 24 gift' : 'Regalo del 24 dic'}</span>
+            <span class="m3d-shop-color-label m3d-pass-preview-item-label">${en ? 'Dec 24–31 gift' : 'Desde el 24 hasta el 31'}</span>
           </div>
         `;
       }
@@ -3519,7 +3531,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         <div class="m3d-shop-grid is-profile-banners">${bannersHtml}</div>
         <div class="m3d-pf-section-label">${en ? 'Avatars' : 'Avatares'}</div>
         <div class="m3d-shop-grid is-profile-avatars">${avatarsHtml}</div>
-        <div class="m3d-pf-pass-hint">${SVG_SNOWFLAKE}<span>${en ? 'More banners, avatars & +1 slot in the Dec 24 Pass!' : '¡Más banners, avatares y +1 espacio en el Pase del 24 dic!'}</span></div>
+        <div class="m3d-pf-pass-hint">${SVG_SNOWFLAKE}<span>${isChristmasPassExpired() ? (en ? 'January Pass coming soon with more banners, avatars & rewards!' : '¡Próximamente Pase de enero con más banners, avatares y recompensas!') : (en ? 'More banners, avatars & +1 slot in the Dec 24–31 Pass!' : '¡Más banners, avatares y +1 espacio en el Pase (desde el 24 hasta el 31)!')}</span></div>
       </div>
     `;
   };
@@ -3700,7 +3712,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       </button>
       ${
         !unlocked
-          ? `<span class="m3d-pass-lock-chip" aria-label="${en ? 'Locked until Dec 24' : 'Bloqueado hasta el 24 dic'}">${SVG_LOCK}<span>24 dic</span></span>`
+          ? `<span class="m3d-pass-lock-chip" aria-label="${en ? 'Available from Dec 24 to 31' : 'Disponible desde el 24 hasta el 31'}">${SVG_LOCK}<span>24–31 dic</span></span>`
           : `<span class="m3d-pass-ready-chip">${SVG_GIFT}<span>${en ? 'Ready' : 'Listo'}</span></span>`
       }
     `;
@@ -3723,7 +3735,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       </button>
       ${
         !unlocked
-          ? `<span class="m3d-pass-lock-chip" aria-label="${en ? 'Locked until Dec 24' : 'Bloqueado hasta el 24 dic'}">${SVG_LOCK}<span>24 dic</span></span>`
+          ? `<span class="m3d-pass-lock-chip" aria-label="${en ? 'Available from Dec 24 to 31' : 'Disponible desde el 24 hasta el 31'}">${SVG_LOCK}<span>24–31 dic</span></span>`
           : `<span class="m3d-pass-ready-chip">${SVG_GIFT}<span>${en ? 'Ready' : 'Listo'}</span></span>`
       }
     `;
@@ -3786,7 +3798,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     const passChip = claimed
       ? `<span class="m3d-pass-ready-chip is-claimed">${SVG_CHECK}<span>${en ? 'Claimed' : 'Recibido'}</span></span>`
       : !unlocked
-        ? `<span class="m3d-pass-lock-chip">${SVG_LOCK}<span>24 dic</span></span>`
+        ? `<span class="m3d-pass-lock-chip">${SVG_LOCK}<span>${cd.expired ? (en ? 'Ended' : 'Terminado') : '24–31 dic'}</span></span>`
         : `<span class="m3d-pass-ready-chip">${SVG_GIFT}<span>${en ? 'Included' : 'Incluido'}</span></span>`;
 
     const renderGiftTryBtn = (giftKey) => {
@@ -3938,8 +3950,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         <div class="m3d-pass-banner is-claimed">
           <div class="m3d-pass-banner-copy">
             <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Claimed!' : '¡Reclamado!'}</strong>
-            <span>${en ? 'In Outfit' : 'Ya en Atuendo'}</span>
+            <span>${en ? 'From Dec 24 to 31' : 'Desde el 24 hasta el 31'}</span>
           </div>
+          ${!cd.expired ? `<span class="m3d-pass-countdown-pill is-active" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>` : ''}
           <button type="button" class="m3d-action-btn is-primary" id="m3d-pass-go-outfit-btn">${en ? 'Outfit' : 'Atuendo'}</button>
         </div>
       `
@@ -3948,20 +3961,31 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           <div class="m3d-pass-banner is-unlocked">
             <div class="m3d-pass-banner-copy">
               <strong><span class="m3d-inline-ico">${SVG_GIFT}</span>${en ? 'Free Pass!' : '¡Pase gratis!'}</strong>
-              <span>${CHRISTMAS_PASS_PETS.length} ${en ? 'pets' : 'mascotas'} + ${CHRISTMAS_PASS_ANIMATIONS.length} ${en ? 'anims' : 'anim.'} + ${CHRISTMAS_PASS_ITEMS.length} + ${CHRISTMAS_PASS_BONUS_COINS}✦</span>
+              <span>${en ? 'From Dec 24 to 31' : 'Desde el 24 hasta el 31'}</span>
             </div>
+            <span class="m3d-pass-countdown-pill is-active" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>
             <button type="button" class="m3d-action-btn is-primary is-xmas-claim" id="m3d-claim-pass-btn">${en ? 'Claim' : 'Reclamar'}</button>
           </div>
         `
-        : `
-          <div class="m3d-pass-banner is-locked">
-            <div class="m3d-pass-banner-copy">
-              <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Dec 24' : '24 dic'}</strong>
-              <span>${en ? 'Free for all' : 'Gratis para todos'}</span>
+        : cd.expired
+          ? `
+            <div class="m3d-pass-banner is-locked is-expired">
+              <div class="m3d-pass-banner-copy">
+                <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Ended' : 'Finalizado'}</strong>
+                <span>${en ? 'Christmas Pass closed · January Pass coming soon' : 'Pase de Navidad cerrado · Pronto Pase de enero'}</span>
+              </div>
+              <span class="m3d-pass-countdown-pill is-expired" id="m3d-pass-countdown">${escapeHtml(en ? 'Jan Pass soon' : 'Enero pronto')}</span>
             </div>
-            <span class="m3d-pass-countdown-pill" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>
-          </div>
-        `;
+          `
+          : `
+            <div class="m3d-pass-banner is-locked">
+              <div class="m3d-pass-banner-copy">
+                <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Dec 24–31' : '24–31 dic'}</strong>
+                <span>${en ? 'From Dec 24 to 31' : 'Desde el 24 hasta el 31'}</span>
+              </div>
+              <span class="m3d-pass-countdown-pill" id="m3d-pass-countdown">${escapeHtml(formatPassCountdown(cd, en))}</span>
+            </div>
+          `;
 
     return `
       <div class="m3d-shop-layout m3d-pass-layout">
@@ -4754,7 +4778,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       const res = claimChristmasPass(state);
       if (!res.ok) {
         if (res.reason === 'locked') {
-          toast(en ? 'Opens on December 24!' : '¡Se abre el 24 de diciembre!', true);
+          toast(en ? 'Available from December 24 to 31!' : '¡Disponible desde el 24 hasta el 31 de diciembre!', true);
+        } else if (res.reason === 'expired') {
+          toast(en ? 'The pass ended on December 31.' : 'El pase estuvo disponible del 24 al 31 de diciembre.', true);
         }
         return;
       }
@@ -4905,18 +4931,18 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     timerId = setInterval(() => {
       if (modal.hidden) return;
       const now = Date.now();
-      const nowPassUnlocked = isChristmasPassUnlocked(now);
-      if (nowPassUnlocked !== lastPassUnlocked) {
-        lastPassUnlocked = nowPassUnlocked;
+      const passCd = getChristmasPassCountdown(now);
+      if (passCd.phase !== lastPassPhase) {
+        lastPassPhase = passCd.phase;
         syncModalChrome();
         if (activeTab === 'pass') {
           renderActiveTab();
           return;
         }
       }
-      if (activeTab === 'pass' && !nowPassUnlocked) {
+      if (activeTab === 'pass' && !passCd.expired) {
         const el = bodyEl.querySelector('#m3d-pass-countdown');
-        if (el) el.textContent = formatPassCountdown(getChristmasPassCountdown(now), isEn());
+        if (el) el.textContent = formatPassCountdown(passCd, isEn());
         return;
       }
       if (activeTab !== 'eggs') return;

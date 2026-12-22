@@ -1404,30 +1404,69 @@ export function getProfileAvatarDef(idOrEmoji) {
   );
 }
 
+const CHRISTMAS_PASS_START_MS = () => new Date(2026, 11, 24, 0, 0, 0, 0).getTime();
+const CHRISTMAS_PASS_END_MS = () => new Date(2027, 0, 1, 0, 0, 0, 0).getTime();
+
 /**
- * Unlocks automatically for everyone once local date reaches Dec 24, 2026 or later.
+ * Returns true once local date has passed Dec 31, 2026 (i.e. Jan 1, 2027 or later).
+ */
+export function isChristmasPassExpired(now = Date.now()) {
+  return Number(now) >= CHRISTMAS_PASS_END_MS();
+}
+
+/**
+ * Unlocks automatically for everyone during Dec 24–31, 2026 (local time).
  */
 export function isChristmasPassUnlocked(now = Date.now()) {
-  const d = new Date(now);
-  const year = d.getFullYear();
-  if (year > 2026) return true;
-  if (year === 2026 && d.getMonth() === 11 && d.getDate() >= 24) return true;
-  return false;
+  const ts = Number(now);
+  return ts >= CHRISTMAS_PASS_START_MS() && ts < CHRISTMAS_PASS_END_MS();
 }
 
 export function getChristmasPassCountdown(now = Date.now()) {
-  const unlocked = isChristmasPassUnlocked(now);
-  if (unlocked) {
-    return { unlocked: true, remainingMs: 0, days: 0, hours: 0, minutes: 0, seconds: 0 };
+  const ts = Number(now);
+  const startMs = CHRISTMAS_PASS_START_MS();
+  const endMs = CHRISTMAS_PASS_END_MS();
+
+  if (ts < startMs) {
+    const remainingMs = Math.max(0, startMs - ts);
+    const totalSec = Math.ceil(remainingMs / 1000);
+    return {
+      phase: 'upcoming',
+      unlocked: false,
+      expired: false,
+      remainingMs,
+      days: Math.floor(totalSec / 86400),
+      hours: Math.floor((totalSec % 86400) / 3600),
+      minutes: Math.floor((totalSec % 3600) / 60),
+      seconds: totalSec % 60,
+    };
   }
-  const targetMs = new Date(2026, 11, 24, 0, 0, 0, 0).getTime();
-  const remainingMs = Math.max(0, targetMs - now);
-  const totalSec = Math.ceil(remainingMs / 1000);
-  const days = Math.floor(totalSec / 86400);
-  const hours = Math.floor((totalSec % 86400) / 3600);
-  const minutes = Math.floor((totalSec % 3600) / 60);
-  const seconds = totalSec % 60;
-  return { unlocked: false, remainingMs, days, hours, minutes, seconds };
+
+  if (ts < endMs) {
+    const remainingMs = Math.max(0, endMs - ts);
+    const totalSec = Math.ceil(remainingMs / 1000);
+    return {
+      phase: 'active',
+      unlocked: true,
+      expired: false,
+      remainingMs,
+      days: Math.floor(totalSec / 86400),
+      hours: Math.floor((totalSec % 86400) / 3600),
+      minutes: Math.floor((totalSec % 3600) / 60),
+      seconds: totalSec % 60,
+    };
+  }
+
+  return {
+    phase: 'expired',
+    unlocked: false,
+    expired: true,
+    remainingMs: 0,
+    days: 0,
+    hours: 0,
+    minutes: 0,
+    seconds: 0,
+  };
 }
 
 export const MOOD_META = Object.freeze({

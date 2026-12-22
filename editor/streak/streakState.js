@@ -23,6 +23,7 @@ import {
   getPetAnimationDef,
   getPetAnimationsByRarity,
   isChristmasPassUnlocked,
+  isChristmasPassExpired,
 } from './catalog.js';
 
 export const STREAK_STORAGE_KEY = 'made3d_streak_state_v1';
@@ -1628,6 +1629,9 @@ export function redeemGiftCode(state, rawCode, now = Date.now()) {
 }
 
 export function claimChristmasPass(state, now = Date.now()) {
+  if (isChristmasPassExpired(now)) {
+    return { ok: false, reason: 'expired', state, items: [], pets: [], animations: [], coinsAwarded: 0 };
+  }
   if (!isChristmasPassUnlocked(now)) {
     return { ok: false, reason: 'locked', state, items: [], pets: [], animations: [], coinsAwarded: 0 };
   }

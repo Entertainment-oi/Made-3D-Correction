@@ -14,6 +14,7 @@ import {
   CHRISTMAS_PASS_AVATARS,
   getProfileBannerDef,
   getProfileAvatarDef,
+  isChristmasPassExpired,
 } from './catalog.js';
 
 export const VAULT_FOLDER_NAME = 'Made3D No borrar';
@@ -983,6 +984,9 @@ export async function grantChristmasPassProfileRewards({
   const account = normalizeAccount(reg.account, reg.profiles.length);
 
   const curState = loadStreakState({ storage, now });
+  if (isChristmasPassExpired(now) && !curState.christmasPassClaimed) {
+    return { ok: false, reason: 'expired', bonusSlot: 0, account, profiles: reg.profiles };
+  }
   const curMeta = buildProfileMeta(
     reg.profiles.find((p) => p.id === reg.activeProfileId) || { id: reg.activeProfileId },
     curState,

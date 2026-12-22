@@ -4228,6 +4228,18 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   flex-shrink: 0;
 }
 
+.m3d-pass-countdown-pill.is-active {
+  border-color: rgba(110, 231, 183, 0.58);
+  background: rgba(6, 78, 59, 0.72);
+  color: #a7f3d0;
+}
+
+.m3d-pass-countdown-pill.is-expired {
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(30, 41, 59, 0.72);
+  color: #cbd5e1;
+}
+
 .m3d-action-btn.is-xmas-claim {
   border-color: #fde047;
   background: linear-gradient(135deg, #ef4444, #f59e0b);

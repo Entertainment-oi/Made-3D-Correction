@@ -787,6 +787,11 @@ test('Christmas Pass includes 4 exclusive holiday pets rendered cleanly and excl
   const second = claimChristmasPass(claimed.state, dec24 + 5000);
   assert.equal(second.ok, false);
   assert.equal(second.reason, 'already_claimed');
+
+  const jan1 = new Date(2027, 0, 1, 0, 0, 0).getTime();
+  const expired = claimChristmasPass(base, jan1);
+  assert.equal(expired.ok, false);
+  assert.equal(expired.reason, 'expired');
 });
 
 test('pet animation packs cover 4 states with up to 3 slots per state, migrate legacy saves, and grant pass exclusives', () => {
