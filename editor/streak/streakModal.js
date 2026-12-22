@@ -33,11 +33,14 @@ import {
 } from './catalog.js';
 import {
   MAX_INCUBATOR_SLOTS,
+  MAX_STREAK_HEARTS,
+  STREAK_HEARTS_RESET_EVERY_DAYS,
   loadStreakState,
   saveStreakState,
   syncStreakAcrossTabs,
   evaluateDailyStatus,
   acknowledgeStreakLoss,
+  acknowledgeHeartSaved,
   claimDailyReward,
   openChest,
   computePetMood,
@@ -1678,7 +1681,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   void initStreakVaultSync();
   let state = loadStreakState();
   const initialEval = evaluateDailyStatus(state);
-  state = saveStreakState(initialEval.state, { skipBackup: initialEval.status !== 'streak_lost' });
+  state = saveStreakState(initialEval.state, {
+    skipBackup: initialEval.status !== 'streak_lost' && initialEval.status !== 'heart_saved',
+  });
   displayedCoinsValue = state.coins;
 
   // Build persistent modal shell ONCE so switching pets/tabs/items never replays m3dModalEnter or flickers!
@@ -3419,12 +3424,35 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       })
       .join('');
 
+    const heartsCount = Math.min(MAX_STREAK_HEARTS, Math.max(0, Math.floor(Number(state.streakHearts) || 0)));
+    const nextHeartsResetDay = (Math.floor(state.totalStreak / STREAK_HEARTS_RESET_EVERY_DAYS) + 1) * STREAK_HEARTS_RESET_EVERY_DAYS;
+    const heartsIconsHtml = Array.from({ length: MAX_STREAK_HEARTS }, (_, i) => {
+      const filled = i < heartsCount;
+      return `
+        <svg class="m3d-streak-heart ${filled ? 'is-full' : 'is-empty'}" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+          <path d="M10 17.2s-6.8-4.2-8.2-8.1C.8 6.2 2.7 3.5 5.6 3.5c1.7 0 3.3.9 4.4 2.4 1.1-1.5 2.7-2.4 4.4-2.4 2.9 0 4.8 2.7 3.8 5.6-1.4 3.9-8.2 8.1-8.2 8.1z" />
+        </svg>
+      `;
+    }).join('');
+    const heartsText =
+      heartsCount === 0 && state.totalStreak < STREAK_HEARTS_RESET_EVERY_DAYS
+        ? en
+          ? `${heartsCount}/${MAX_STREAK_HEARTS} · Unlock at Day ${STREAK_HEARTS_RESET_EVERY_DAYS}`
+          : `${heartsCount}/${MAX_STREAK_HEARTS} · Se activan en Día ${STREAK_HEARTS_RESET_EVERY_DAYS}`
+        : en
+          ? `${heartsCount}/${MAX_STREAK_HEARTS} · Refill: Day ${nextHeartsResetDay}`
+          : `${heartsCount}/${MAX_STREAK_HEARTS} · Se restablecen: Día ${nextHeartsResetDay}`;
+
     return `
       <div class="m3d-streak-banner">
         <div>
           <div class="m3d-streak-big">🔥 ${state.totalStreak} ${en ? (state.totalStreak === 1 ? 'day' : 'days') : (state.totalStreak === 1 ? 'día' : 'días')}</div>
           <div class="m3d-streak-meta">
             ${en ? `Cycle #${state.cycleIndex} (rolling 7 days) · Best: ${state.bestStreak}d` : `Ciclo #${state.cycleIndex} (ruta móvil de 7 días) · Récord: ${state.bestStreak}d`}
+          </div>
+          <div class="m3d-streak-hearts-row" title="${en ? 'Save your streak up to 3 times. Refills every 10 days.' : 'Protege tu racha hasta 3 veces. Se restablecen cada 10 días.'}">
+            <span class="m3d-streak-hearts-icons">${heartsIconsHtml}</span>
+            <span class="m3d-streak-hearts-label">${escapeHtml(heartsText)}</span>
           </div>
         </div>
         <button type="button" class="m3d-action-btn is-primary" id="m3d-claim-daily-btn" ${claimable ? '' : 'disabled'}>
@@ -5309,7 +5337,16 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           delayMs: gainedCoins > 0 ? 150 : 0,
         });
       }
-      toast(en ? `Day ${state.totalStreak} claimed: ${r.labelEn}` : `¡Día ${state.totalStreak} reclamado! ${r.label}`);
+      const baseMsg = en ? `Day ${state.totalStreak} claimed: ${r.labelEn}` : `¡Día ${state.totalStreak} reclamado! ${r.label}`;
+      if (res.heartsRestored) {
+        toast(
+          en
+            ? `${baseMsg} · ${res.heartsUnlocked ? '3 streak hearts unlocked!' : '3 streak hearts refilled!'}`
+            : `${baseMsg} · ${res.heartsUnlocked ? '¡3 corazones de racha desbloqueados!' : '¡Tus 3 corazones se restablecieron!'}`
+        );
+      } else {
+        toast(baseMsg);
+      }
       if (r.grantedChest) {
         openChestByEntry(r.grantedChest, btn);
       }
@@ -5830,7 +5867,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   const open = (tab = null) => {
     if (tab) activeTab = tab;
     const ev = evaluateDailyStatus(state);
-    if (ev.status === 'streak_lost') {
+    if (ev.status === 'streak_lost' || ev.status === 'heart_saved') {
       saveStateOnly(ev.state);
     } else {
       state = ev.state;
@@ -5838,7 +5875,16 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     modal.hidden = false;
     renderActiveTab();
     startCountdownTick();
-    if (state.streakLostPending) {
+    if (state.streakHeartSavedPending) {
+      const saved = state.streakHeartSavedPending;
+      saveStateOnly(acknowledgeHeartSaved(state));
+      const en = isEn();
+      toast(
+        en
+          ? `A heart saved your ${saved.streakKept}-day streak! ${saved.remainingHearts}/${MAX_STREAK_HEARTS} hearts left.`
+          : `¡Un corazón salvó tu racha de ${saved.streakKept} ${saved.streakKept === 1 ? 'día' : 'días'}! Te quedan ${saved.remainingHearts}/${MAX_STREAK_HEARTS} corazones.`
+      );
+    } else if (state.streakLostPending) {
       maybeShowPendingLoss();
     }
   };

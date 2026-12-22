@@ -30,8 +30,17 @@ export const STREAK_STORAGE_KEY = 'made3d_streak_state_v1';
 export const MAX_INCUBATOR_SLOTS = 3;
 export const DAILY_PET_BONUS_CAP = 5;
 export const DAILY_PET_COIN_REWARD = 3;
+export const MAX_STREAK_HEARTS = 3;
+export const STREAK_HEARTS_RESET_EVERY_DAYS = 10;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+function getYesterdayDayKey(now = Date.now()) {
+  const d = new Date(now);
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() - 1);
+  return getLocalDayKey(d.getTime());
+}
 
 function getDefaultStorage() {
   try {
@@ -144,6 +153,8 @@ export function createDefaultStreakState(now = Date.now()) {
     coins: 60,
     totalStreak: 0,
     bestStreak: 0,
+    streakHearts: 0,
+    streakHeartSavedPending: null,
     cycleIndex: 1,
     cycleStartStreak: 1,
     cycleClaimedSlots: [],
@@ -385,6 +396,24 @@ export function normalizeStreakState(raw, now = Date.now()) {
 
   const totalStreak = Math.max(0, Math.floor(Number(raw.totalStreak) || 0));
   const bestStreak = Math.max(totalStreak, Math.floor(Number(raw.bestStreak) || 0));
+  const streakHearts = Math.min(
+    MAX_STREAK_HEARTS,
+    Math.max(0, Math.floor(Number(raw.streakHearts) || 0))
+  );
+  const heartSavedPending =
+    raw.streakHeartSavedPending &&
+    typeof raw.streakHeartSavedPending === 'object' &&
+    Number(raw.streakHeartSavedPending.streakKept) > 0
+      ? {
+          streakKept: Math.max(1, Math.floor(Number(raw.streakHeartSavedPending.streakKept))),
+          remainingHearts: Math.min(
+            MAX_STREAK_HEARTS,
+            Math.max(0, Math.floor(Number(raw.streakHeartSavedPending.remainingHearts) || 0))
+          ),
+          missedDays: Math.max(1, Math.floor(Number(raw.streakHeartSavedPending.missedDays) || 1)),
+          at: Number.isFinite(Number(raw.streakHeartSavedPending.at)) ? Number(raw.streakHeartSavedPending.at) : now,
+        }
+      : null;
   const lostPending =
     raw.streakLostPending &&
     typeof raw.streakLostPending === 'object' &&
@@ -401,6 +430,8 @@ export function normalizeStreakState(raw, now = Date.now()) {
     coins: Math.max(0, Math.floor(Number(raw.coins) || 0)),
     totalStreak,
     bestStreak,
+    streakHearts,
+    streakHeartSavedPending: heartSavedPending,
     cycleIndex,
     cycleStartStreak,
     cycleClaimedSlots,
@@ -542,12 +573,41 @@ export function evaluateDailyStatus(state, now = Date.now()) {
     return { status: 'can_claim', state: next, missedDays: 0, lostDays: 0, todayKey };
   }
 
-  // Missed at least 1 full day (gap >= 2) -> streak breaks!
+  // Missed at least 1 full day (gap >= 2): spend 1 streak heart if available to save the streak!
+  const currentHearts = Math.min(MAX_STREAK_HEARTS, Math.max(0, Math.floor(Number(next.streakHearts) || 0)));
+  if (currentHearts > 0 && next.totalStreak > 0) {
+    const remainingHearts = currentHearts - 1;
+    const savedState = {
+      ...next,
+      streakHearts: remainingHearts,
+      lastClaimDay: getYesterdayDayKey(now),
+      happiness: Math.max(38, next.happiness - 10),
+      streakLostPending: null,
+      streakHeartSavedPending: {
+        streakKept: next.totalStreak,
+        remainingHearts,
+        missedDays: gap - 1,
+        at: now,
+      },
+    };
+    return {
+      status: 'heart_saved',
+      state: savedState,
+      missedDays: gap - 1,
+      lostDays: 0,
+      heartsLeft: remainingHearts,
+      todayKey,
+    };
+  }
+
+  // No hearts left -> streak breaks!
   const lostDays = Math.max(1, next.totalStreak);
   const newCycleIndex = next.cycleIndex + 1;
   const resetState = {
     ...next,
     totalStreak: 0,
+    streakHearts: 0,
+    streakHeartSavedPending: null,
     cycleIndex: newCycleIndex,
     cycleStartStreak: 1,
     cycleClaimedSlots: [],
@@ -561,6 +621,7 @@ export function evaluateDailyStatus(state, now = Date.now()) {
     state: resetState,
     missedDays: gap - 1,
     lostDays,
+    heartsLeft: 0,
     todayKey,
   };
 }
@@ -570,6 +631,13 @@ export function acknowledgeStreakLoss(state) {
     ...state,
     streakLostPending: null,
     happiness: Math.max(state.happiness, 48),
+  };
+}
+
+export function acknowledgeHeartSaved(state) {
+  return {
+    ...state,
+    streakHeartSavedPending: null,
   };
 }
 
@@ -654,11 +722,17 @@ export function claimDailyReward(state, now = Date.now()) {
 
   const claimedSlots = Array.from(new Set([...(cur.cycleClaimedSlots || []), slot])).sort((a, b) => a - b);
 
+  const prevHearts = Math.min(MAX_STREAK_HEARTS, Math.max(0, Math.floor(Number(cur.streakHearts) || 0)));
+  const hitHeartsMilestone = newStreak > 0 && newStreak % STREAK_HEARTS_RESET_EVERY_DAYS === 0;
+  const nextHearts = hitHeartsMilestone ? MAX_STREAK_HEARTS : prevHearts;
+
   const nextState = {
     ...cur,
     coins,
     totalStreak: newStreak,
     bestStreak: newBest,
+    streakHearts: nextHearts,
+    streakHeartSavedPending: null,
     lastClaimDay: todayKey,
     cycleClaimedSlots: claimedSlots,
     eggInventory,
@@ -679,6 +753,9 @@ export function claimDailyReward(state, now = Date.now()) {
       grantedAccessoryId,
       duplicateRefund,
     },
+    heartsRestored: hitHeartsMilestone,
+    heartsUnlocked: hitHeartsMilestone && newStreak === STREAK_HEARTS_RESET_EVERY_DAYS,
+    heartSavedBeforeClaim: evaluated.status === 'heart_saved',
     streakLostBeforeClaim: evaluated.status === 'streak_lost',
   };
 }

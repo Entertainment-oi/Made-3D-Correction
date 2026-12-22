@@ -27,6 +27,7 @@ import {
 import {
   STREAK_STORAGE_KEY,
   MAX_INCUBATOR_SLOTS,
+  MAX_STREAK_HEARTS,
   createDefaultStreakState,
   loadStreakState,
   saveStreakState,
@@ -37,6 +38,7 @@ import {
   openChest,
   openBonusChest,
   acknowledgeStreakLoss,
+  acknowledgeHeartSaved,
   computePetMood,
   petCompanion,
   buyEgg,
@@ -975,4 +977,77 @@ test('gift code COFRE3 unlocks a 3 legendary chests picker once and openBonusChe
   assert.ok(modalJs.includes('m3d-gift-chest-grid'));
 });
 
+test('streak hearts unlock at Day 10, save up to 3 misses, refill every 10 days, and break at 0 hearts', () => {
+  const dayMs = (n) => new Date(2026, 4, 1 + n, 12, 0, 0).getTime();
+  let state = createDefaultStreakState(dayMs(0));
+  assert.equal(state.streakHearts, 0);
 
+  // Days 1..9 keep hearts locked at 0
+  for (let i = 0; i < 9; i++) {
+    const res = claimDailyReward(state, dayMs(i));
+    assert.equal(res.ok, true);
+    state = res.state;
+    assert.equal(state.totalStreak, i + 1);
+    assert.equal(state.streakHearts, 0);
+    assert.equal(res.heartsRestored, false);
+  }
+
+  // Day 10 unlocks all 3 hearts!
+  const day10 = claimDailyReward(state, dayMs(9));
+  assert.equal(day10.ok, true);
+  assert.equal(day10.state.totalStreak, 10);
+  assert.equal(day10.state.streakHearts, MAX_STREAK_HEARTS);
+  assert.equal(day10.heartsRestored, true);
+  assert.equal(day10.heartsUnlocked, true);
+  state = day10.state;
+
+  // Miss a day -> 1st heart saves the streak (3 -> 2)
+  const save1 = evaluateDailyStatus(state, dayMs(12));
+  assert.equal(save1.status, 'heart_saved');
+  assert.equal(save1.state.totalStreak, 10);
+  assert.equal(save1.state.streakHearts, 2);
+  assert.equal(save1.state.streakLostPending, null);
+  assert.ok(save1.state.streakHeartSavedPending);
+  state = acknowledgeHeartSaved(save1.state);
+  assert.equal(state.streakHeartSavedPending, null);
+
+  // Claim day 11 right after save
+  const claim11 = claimDailyReward(state, dayMs(12));
+  assert.equal(claim11.ok, true);
+  assert.equal(claim11.state.totalStreak, 11);
+  assert.equal(claim11.state.streakHearts, 2);
+  state = claim11.state;
+
+  // Miss again -> 2nd heart saves (2 -> 1), claim day 12
+  const save2 = evaluateDailyStatus(state, dayMs(15));
+  assert.equal(save2.status, 'heart_saved');
+  assert.equal(save2.state.streakHearts, 1);
+  state = claimDailyReward(save2.state, dayMs(15)).state;
+  assert.equal(state.totalStreak, 12);
+
+  // Miss again -> 3rd heart saves (1 -> 0), claim day 13
+  const save3 = evaluateDailyStatus(state, dayMs(18));
+  assert.equal(save3.status, 'heart_saved');
+  assert.equal(save3.state.streakHearts, 0);
+  state = claimDailyReward(save3.state, dayMs(18)).state;
+  assert.equal(state.totalStreak, 13);
+
+  // Reach Day 20 -> all 3 hearts refill!
+  let cursor = 19;
+  while (state.totalStreak < 19) {
+    state = claimDailyReward(state, dayMs(cursor++)).state;
+  }
+  const day20 = claimDailyReward(state, dayMs(cursor));
+  assert.equal(day20.ok, true);
+  assert.equal(day20.state.totalStreak, 20);
+  assert.equal(day20.state.streakHearts, MAX_STREAK_HEARTS);
+  assert.equal(day20.heartsRestored, true);
+  assert.equal(day20.heartsUnlocked, false);
+
+  // With 0 hearts and a missed day, streak genuinely breaks back to Day 1
+  const emptyState = { ...day20.state, streakHearts: 0 };
+  const broken = evaluateDailyStatus(emptyState, dayMs(cursor + 3));
+  assert.equal(broken.status, 'streak_lost');
+  assert.equal(broken.state.totalStreak, 0);
+  assert.equal(broken.state.streakHearts, 0);
+});
