@@ -4066,10 +4066,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           <ellipse cx="33" cy="6.6" rx="1.7" ry="2.5" transform="rotate(-24 33 6.6)" fill="#b91c1c" />
           <circle cx="37" cy="4.4" r="0.9" fill="#fca5a5" opacity="0.45" />
 
-          <!-- Streaming Velvet Hat Tail (behind head, clear above gift sack) -->
-          <path d="M9.5 7.4 C4.2 -1 -3.2 -2.6 -7.2 4.8 C-5.4 6.2 -3.4 5.8 -2.2 5 C0.8 1.6 5.2 2.4 9.2 8.2 Z" fill="#b91c1c" stroke="#7f1d1d" stroke-width="0.6" />
-          <circle cx="-6.8" cy="5.8" r="4" fill="#e2e8f0" />
-          <circle cx="-7.1" cy="5.1" r="3.4" fill="#ffffff" />
+          <!-- (Hat is drawn as one continuous curved cone above the brim below) -->
 
           <!-- Rounded Velvet Coat Torso -->
           <path d="M0 43 C-0.5 29 5 22.5 14.5 22.5 C23.5 22.5 28.5 28.5 29 43 Z" fill="url(#m3d-xp-santa-coat)" stroke="#7f1d1d" stroke-width="0.75" />
@@ -4125,11 +4122,17 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           <path d="M15.4 9.6 Q17.9 8.2 20.2 9.4" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" />
           <path d="M21.4 9.3 Q23.2 8.2 24.8 9.2" fill="none" stroke="#ffffff" stroke-width="1.65" stroke-linecap="round" />
 
-          <!-- Velvet Hat Crown & Fluffy Scalloped Brim -->
-          <path d="M6.8 7.8 C7.5 -2.2 18.2 -5.8 24.6 3.2 L23.4 7.8 Z" fill="url(#m3d-xp-santa-coat)" stroke="#7f1d1d" stroke-width="0.65" />
-          <path d="M10.5 2.5 Q16.5 -2 21.8 2.8" fill="none" stroke="#fca5a5" stroke-width="1.1" stroke-linecap="round" opacity="0.45" />
-          <path d="M5.4 7.8 C5.2 5.4 7.8 4.4 9.8 5.2 C11.8 4 15.2 4 17.6 5.2 C20 4.2 23.4 4.8 24.6 7 C25 8.8 23.4 9.8 21.2 9.5 C17.2 8.8 11.4 9 7.6 9.6 C6 9.8 5.4 9 5.4 7.8 Z" fill="#ffffff" />
-          <path d="M7.2 9.1 Q15 8.2 22.8 9" fill="none" stroke="#cbd5e1" stroke-width="0.7" opacity="0.85" />
+          <!-- Continuous Floppy Conical Santa Hat & Fluffy Scalloped Brim -->
+          <path d="M23.8 6.8 C23.2 -0.6 15.6 -4.6 7.4 -1.6 C1.4 0.5 -3.4 2.8 -6.6 5.2 L-5.8 6.6 C-1.8 4.4 2.6 4.2 6.8 6.8 Z" fill="url(#m3d-xp-santa-coat)" stroke="#7f1d1d" stroke-width="0.6" stroke-linejoin="round" />
+          <!-- Soft velvet highlight along the top curve & gentle fold crease -->
+          <path d="M20.8 2.4 C16.6 -1.6 10.6 -2.2 5.4 -0.1 C1.2 1.5 -2.2 3.1 -4.6 4.6" fill="none" stroke="#fca5a5" stroke-width="1.15" stroke-linecap="round" opacity="0.48" />
+          <path d="M10.4 4.8 Q7.2 2.6 4 3.4" fill="none" stroke="#7f1d1d" stroke-width="0.85" stroke-linecap="round" opacity="0.42" />
+          <!-- Fluffy Pom-Pom at Hat Tip -->
+          <circle cx="-7.2" cy="6.4" r="3.45" fill="#cbd5e1" />
+          <circle cx="-7.5" cy="5.8" r="3.2" fill="#ffffff" />
+          <!-- Fluffy Scalloped Fur Brim -->
+          <path d="M5.6 7.6 C5.4 5.2 8 4.2 10 5 C12 3.8 15.4 3.8 17.8 5 C20.2 4 23.4 4.6 24.4 6.8 C24.8 8.6 23.2 9.6 21 9.3 C17 8.6 11.4 8.8 7.6 9.4 C6.1 9.6 5.6 8.8 5.6 7.6 Z" fill="#ffffff" />
+          <path d="M7.4 8.9 Q15 8 22.6 8.8" fill="none" stroke="#cbd5e1" stroke-width="0.7" opacity="0.85" />
         </g>
 
         <!-- Crimson & Gold Ornate Sleigh + Glowing Prow Lantern -->
