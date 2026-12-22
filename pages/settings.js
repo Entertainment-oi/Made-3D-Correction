@@ -41,20 +41,6 @@ import { initEditorSection } from '../editor/settings/editorControls.js';
 import { initCamera2dSection } from '../editor/settings/camera2d.js';
 import { initEditorResetSection } from '../editor/settings/resetEditor.js';
 import { initInfoSection } from '../editor/settings/info.js';
-import {
-  loadStreakState,
-  saveStreakState,
-  syncStreakAcrossTabs,
-  redeemGiftCode,
-  openBonusChest,
-  equipAccessory,
-  toggleEquipPetAnimation,
-  getActivePet,
-  registerStreakBackupScheduler,
-} from '../editor/streak/streakState.js';
-import { showGiftChestPickerOverlay } from '../editor/streak/streakModal.js';
-import { initFloatingPet } from '../editor/streak/floatingPet.js';
-import { scheduleStreakSyncToDeviceFolder } from '../editor/deviceStorage.js';
 
 const { setActiveSection, setActivePrefTab } = createSettingsNavigation();
 createSettingsAccordions();
@@ -100,138 +86,8 @@ if (!_preload) {
     onInstalled: () => showToast('Made3D Studio Beta instalada correctamente.'),
   });
   initNativeLandscapeGuard();
-  registerStreakBackupScheduler(scheduleStreakSyncToDeviceFolder);
-  initFloatingPet();
 }
 
-function initGiftCodeSection() {
-  const form = document.getElementById('form-gift-code');
-  const input = document.getElementById('gift-code-input');
-  const coinsBadge = document.getElementById('pref-gift-coins-badge');
-  const feedback = document.getElementById('gift-code-feedback');
-  const redeemedWrap = document.getElementById('gift-code-redeemed-wrap');
-  const redeemedList = document.getElementById('gift-code-redeemed-list');
-  if (!form || !input) return;
-
-  const renderState = (st) => {
-    if (coinsBadge) coinsBadge.textContent = `✦ ${st.coins}`;
-    const codes = Array.isArray(st.redeemedCodes) ? st.redeemedCodes : [];
-    if (redeemedWrap && redeemedList) {
-      redeemedWrap.hidden = codes.length === 0;
-      redeemedList.innerHTML = codes
-        .map((c) => `<span class="gift-code-chip">✓ ${String(c).replace(/[<>&"]/g, '')}</span>`)
-        .join('');
-    }
-  };
-
-  const showFeedback = (msg, isOk) => {
-    if (!feedback) return;
-    feedback.hidden = false;
-    feedback.textContent = msg;
-    feedback.classList.toggle('is-ok', Boolean(isOk));
-    feedback.classList.toggle('is-err', !isOk);
-  };
-
-  renderState(loadStreakState());
-  syncStreakAcrossTabs((next) => renderState(next));
-
-  input.addEventListener('input', () => {
-    input.value = String(input.value || '')
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-      .slice(0, 6);
-  });
-
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const raw = input.value || '';
-    const current = loadStreakState();
-    const res = redeemGiftCode(current, raw);
-    if (!res.ok) {
-      if (res.reason === 'empty_code') {
-        showFeedback('Escribe un código de 6 caracteres.', false);
-      } else if (res.reason === 'already_redeemed') {
-        showFeedback('Este código ya fue canjeado anteriormente.', false);
-      } else {
-        showFeedback('Código no válido. Verifica los 6 caracteres.', false);
-      }
-      return;
-    }
-    const saved = saveStreakState(res.state);
-    input.value = '';
-    renderState(saved);
-
-    if (res.kind === 'chest_pick') {
-      const chestId = res.reward.chestId || 'chest_legendary';
-      const chestCount = res.reward.chestCount || 3;
-      const pickMsg = `¡Código canjeado! Elige 1 de los ${chestCount} cofres legendarios.`;
-      showFeedback(pickMsg, true);
-      showToast(pickMsg);
-
-      const activePet = getActivePet(saved);
-      showGiftChestPickerOverlay({
-        chestId,
-        chestCount,
-        activeSpeciesId: activePet?.speciesId || 'llamita',
-        activeEquipped: saved.equippedAccessories || {},
-        onPickChest: () => {
-          const latest = loadStreakState();
-          const openRes = openBonusChest(latest, chestId);
-          if (!openRes.ok) return openRes;
-          const updated = saveStreakState(openRes.state);
-          renderState(updated);
-          return { ...openRes, state: updated };
-        },
-        onDeferChest: () => {
-          const latest = loadStreakState();
-          const existingChests = Array.isArray(latest.chests) ? latest.chests : [];
-          const deferredChest = {
-            uid: `chest_gift_${Date.now()}_${chestId}`,
-            chestId,
-            obtainedAt: Date.now(),
-          };
-          const updated = saveStreakState({
-            ...latest,
-            chests: [...existingChests, deferredChest],
-          });
-          renderState(updated);
-          const deferMsg = 'Guardamos 1 cofre legendario en tu panel de racha para después.';
-          showFeedback(deferMsg, true);
-          showToast(deferMsg);
-        },
-        onEquipAccessory: (category, accId) => {
-          const latest = loadStreakState();
-          const nextState = equipAccessory(latest, category, accId);
-          if (nextState !== latest) {
-            saveStreakState(nextState);
-          }
-        },
-        onEquipAnimation: (animId) => {
-          const latest = loadStreakState();
-          const eqRes = toggleEquipPetAnimation(latest, animId);
-          if (eqRes.ok) {
-            saveStreakState(eqRes.state);
-          }
-          return eqRes;
-        },
-        onClose: ({ opened } = {}) => {
-          renderState(loadStreakState());
-          if (opened) {
-            showToast('¡Recompensas legendarias añadidas a tu colección!');
-          }
-        },
-      });
-      return;
-    }
-
-    const msg = res.repeatable
-      ? `¡Código de prueba canjeado! Recibiste +${res.reward.coins} monedas (puedes volver a usarlo).`
-      : `¡Código canjeado! Recibiste +${res.reward.coins} monedas.`;
-    showFeedback(msg, true);
-    showToast(msg);
-  });
-}
-initGiftCodeSection();
 initStorageSection();
 initThemeSection();
 initEditorSection();

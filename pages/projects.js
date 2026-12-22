@@ -39,10 +39,6 @@ import { ensureInitialStoragePrompt } from '../editor/ui/storagePrompt.js';
 import { initProjectsTutorials } from '../editor/ui/tutorial.js';
 import { VERSION } from '../made3d.module.js';
 import { shouldShowVersionSplash, playVersionSplash } from '../editor/ui/versionSplash.js';
-import { registerStreakBackupScheduler } from '../editor/streak/streakState.js';
-import { initStreakHub } from '../editor/streak/streakModal.js';
-import { initFloatingPet } from '../editor/streak/floatingPet.js';
-import { scheduleStreakSyncToDeviceFolder } from '../editor/deviceStorage.js';
 import {
   ui,
   state,
@@ -486,20 +482,10 @@ function bindEvents() {
   bindRangeControls();
   bindWebControls();
   _scrollbarHandles = bindScrollbars(['.hub-scroll', '.hub-modal-card'], { axis: 'y' });
-  registerStreakBackupScheduler(scheduleStreakSyncToDeviceFolder);
-  const streakHub = !isPreloadMode()
-    ? initStreakHub({
-        triggerBtn: document.getElementById('btn-hub-streak'),
-        onToast: (msg, isError) => showToast(msg, { error: Boolean(isError) }),
-      })
-    : null;
-  if (!isPreloadMode()) {
-    initFloatingPet();
-  }
-  return { syncInitialPrompts, streakHub };
+  return { syncInitialPrompts };
 }
 
-const { syncInitialPrompts, streakHub } = bindEvents();
+const { syncInitialPrompts } = bindEvents();
 const _preload = isPreloadMode();
 if (!_preload) {
   try {
@@ -553,16 +539,6 @@ if (_preload) {
         syncInitialPrompts();
       } catch (_) {}
     };
-    try {
-      const shownLoss = streakHub?.maybeShowPendingLoss?.();
-      if (shownLoss) {
-        continuePrompts();
-        return;
-      }
-      if (streakHub?.maybeShowFirstPetWelcome?.(continuePrompts)) {
-        return;
-      }
-    } catch (_) {}
     continuePrompts();
   };
   const runInitialFlow = () => {

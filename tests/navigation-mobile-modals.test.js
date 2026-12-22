@@ -1431,8 +1431,8 @@ test('offline PWA configuration caches full runtime assets, handles subpath fall
   assert.match(viteCode, /made3d-vite-manifest-dedupe[\s\S]*?apply:\s*'build'/);
   assert.match(viteCode, /navigateFallback:\s*'index\.html'/);
   assert.match(viteCode, /navigateFallbackDenylist:/);
-  assert.match(viteCode, /cacheName:\s*'made3d-pages-cache'/);
-  assert.match(viteCode, /cacheName:\s*'made3d-assets-cache'/);
+  assert.match(viteCode, /pagesCacheName = `made3d-pages-cache-/);
+  assert.match(viteCode, /assetsCacheName = `made3d-assets-cache-/);
   assert.match(viteCode, /globIgnores:\s*\[[^\]]*'public\/pwa-\*\.png'/);
 
   const pwaCode = readRoot('editor/ui/pwa.js');

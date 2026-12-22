@@ -297,13 +297,10 @@ function canUsePersistentShell() {
 function removeOriginalHostViews() {
   if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
   try {
-    if (typeof window !== 'undefined' && window.__made3dFloatingPetInstance?.destroy) {
-      window.__made3dFloatingPetInstance.destroy();
-    }
   } catch (_) {}
   try {
     const staleNodes = document.querySelectorAll(
-      '.hub-shell, .app-shell, .settings-shell, .hub-modal, .studio-modal, .m3d-corners-modal, .m3d-storage-modal, .drop-overlay, .m3d-floating-pet, .m3d-streak-modal, .m3d-hatch-reveal, .m3d-streak-lost-overlay, .m3d-pet-catalog-overlay, .m3d-floating-pet-toast'
+      '.hub-shell, .app-shell, .settings-shell, .hub-modal, .studio-modal, .m3d-corners-modal, .m3d-storage-modal, .drop-overlay'
     );
     for (const node of staleNodes) {
       node?.remove?.();

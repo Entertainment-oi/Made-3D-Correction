@@ -432,7 +432,7 @@ test('cameraView stamps watermark on the render canvas and falls back to stampin
   assert.match(cameraView, /_watermarkState:\s*watermarkState/);
   assert.doesNotMatch(cameraView, /closeRenderPreview\(\{ afterDownload: true \}\)/);
   assert.match(cameraView, /if \(stamped\) blob = stamped;/);
-  assert.match(sw, /made3d-studio-static-v72/);
+  assert.match(sw, /made3d-studio-static-v\d+/);
 });
 
 

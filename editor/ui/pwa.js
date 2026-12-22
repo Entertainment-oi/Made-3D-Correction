@@ -1061,7 +1061,8 @@ export function initPWA({ onInstalled } = {}) {
 
   const canActivateWaitingWorker = () => {
     return Boolean(
-      !isFileImportOrPickerActive() &&
+      !_hasUserInteracted &&
+        !isFileImportOrPickerActive() &&
         !isStudioRuntimePage() &&
         !isShellChildWindow(window) &&
         !window.__made3dNavigating

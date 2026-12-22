@@ -368,7 +368,6 @@
       })();
     </script>
     <link rel="stylesheet" href="./pages/settings.css" />
-    <link rel="stylesheet" href="./styles/streak-pets.css" />
   </head>
   <body>
     <div id="app-boot-loader" class="app-boot-loader" role="status" aria-live="polite" aria-label="Cargando configuración">
@@ -701,23 +700,6 @@
                 <span>Animaciones</span>
               </button>
 
-              <button
-                type="button"
-                id="btn-pref-sub-codigo"
-                class="pref-subnav-btn"
-                role="tab"
-                aria-selected="false"
-                aria-controls="pref-pane-codigo"
-                data-pref-tab="codigo"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="8" width="18" height="4" rx="1" />
-                  <path d="M12 8v13" />
-                  <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
-                  <path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5" />
-                </svg>
-                <span>Código de regalo</span>
-              </button>
             </div>
 
             <!-- Subsección: Orientación -->
@@ -1148,49 +1130,6 @@
               </article>
             </div>
 
-            <!-- Subsección: Código de regalo -->
-            <div
-              id="pref-pane-codigo"
-              class="pref-subpane"
-              role="tabpanel"
-              aria-labelledby="btn-pref-sub-codigo"
-              data-pref-pane="codigo"
-              hidden
-            >
-              <article class="settings-card">
-                <div class="settings-card-head">
-                  <div>
-                    <h2 class="settings-card-title">Código de regalo</h2>
-                    <p class="settings-card-subtitle">Canjea un código de 6 caracteres para recibir monedas o recompensas en Modo Racha y Mascotas (un solo uso por código).</p>
-                  </div>
-                  <span id="pref-gift-coins-badge" class="settings-badge">✦ 0</span>
-                </div>
-
-                <form id="form-gift-code" class="gift-code-form" autocomplete="off">
-                  <input
-                    type="text"
-                    id="gift-code-input"
-                    class="gift-code-input"
-                    maxlength="6"
-                    placeholder="XXXXXX"
-                    aria-label="Código de regalo de 6 caracteres"
-                    autocomplete="off"
-                    autocorrect="off"
-                    autocapitalize="characters"
-                    spellcheck="false"
-                    writingsuggestions="false"
-                  />
-                  <button type="submit" id="btn-redeem-gift-code" class="gift-code-submit-btn">Canjear</button>
-                </form>
-
-                <p id="gift-code-feedback" class="gift-code-feedback" role="status" aria-live="polite" hidden></p>
-
-                <div id="gift-code-redeemed-wrap" hidden>
-                  <p class="settings-hint" style="margin:0 0 6px;">Códigos ya canjeados:</p>
-                  <div id="gift-code-redeemed-list" class="gift-code-redeemed-list"></div>
-                </div>
-              </article>
-            </div>
           </section>
 
           <!-- Sección 2: Tema -->
