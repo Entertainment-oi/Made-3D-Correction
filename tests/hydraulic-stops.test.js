@@ -1214,3 +1214,373 @@ test('en cadena de 2 RINT, el tramo alineado cercano a B se mete hasta el doblad
   assert.ok(worldPos(wp1)[1] <= 1.01, `con wp1 alineado, ahora sí debe meterse adentro de A (wp1.y=${worldPos(wp1)[1]})`);
   assert.ok(worldPos(b)[1] <= 1.15, `B debe terminar de encogerse hasta A (b.y=${worldPos(b)[1]})`);
 });
+
+test('arrastrar B lateralmente en cadena triple o doble no invierte dirección y arrastrar metido no se sale poco a poco', () => {
+  const makeTube = (scene, len, centered = false) => {
+    const geo = new CylinderGeometry(0.1, 0.1, len, 8);
+    if (!centered) {
+      const pos = geo.attributes.position.array;
+      for (let i = 1; i < pos.length; i += 3) pos[i] += len * 0.5;
+    }
+    geo.computeBoundingBox();
+    const m = new Mesh(geo, new StandardMaterial({}));
+    scene.add(m);
+    return m;
+  };
+  const makeChain = (rigId, roles, lens, extra = 0.6) => {
+    const scene = new Scene();
+    const a = node(scene, 0, 0.22, 0);
+    const wps = [];
+    const stages = [];
+    const chainOrder = [{ kind: 'A', node: a }];
+    const waypoints = [];
+    let y = 0.22;
+    for (let i = 0; i < roles.length; i++) {
+      const s0 = makeTube(scene, lens[i], false);
+      const s1 = makeTube(scene, lens[i], true);
+      const s2 = makeTube(scene, lens[i], false);
+      stages.push(s0, s1, s2);
+      chainOrder.push({ kind: 'M', node: s0 }, { kind: 'M', node: s1 }, { kind: 'M', node: s2 });
+      y += lens[i] + 0.2;
+      const w = node(scene, 0, y, 0);
+      w.isHydraulicWaypoint = true;
+      wps.push(w);
+      chainOrder.push({ kind: roles[i], node: w });
+      waypoints.push({
+        role: roles[i],
+        node: w,
+        axisDir: [0, 0, 1],
+        moveMode: 'freeze',
+        telescoping: true,
+        useMinDist: true,
+        minDist: 0.05,
+        minNextDist: 0.05,
+        useMaxDist: true,
+        maxDist: lens[i] + extra,
+        maxNextDist: lens[i + 1] + extra,
+      });
+    }
+    const lastL = lens[lens.length - 1];
+    const l0 = makeTube(scene, lastL, false);
+    const l1 = makeTube(scene, lastL, true);
+    const l2 = makeTube(scene, lastL, false);
+    stages.push(l0, l1, l2);
+    chainOrder.push({ kind: 'M', node: l0 }, { kind: 'M', node: l1 }, { kind: 'M', node: l2 });
+    y += lastL + 0.2;
+    const b = node(scene, 0, y, 0);
+    chainOrder.push({ kind: 'B', node: b });
+    const maxDist = waypoints.reduce((s, w) => s + w.maxDist, 0) + waypoints[waypoints.length - 1].maxNextDist;
+    applyHydraulicAssembly(
+      { rigId, name: rigId, anchorA: a, anchorB: b, intermediates: stages, waypoints, chainOrder, telescoping: true, useMinDist: true, minDist: lens[0], useMaxDist: true, maxDist },
+      scene,
+      { preservePositions: false }
+    );
+    return { scene, a, wps, b, cs: wps.map((w) => w.userData.constraints.find((c) => c.type === 'waypoint')) };
+  };
+
+  // 1) Triple estirado arrastrado en +X y -X no debe retroceder en ningún paso
+  for (const dir of [1, -1]) {
+    const r = makeChain(`reg_tri_${dir}`, ['RINT', 'RINT2', 'RINT'], [0.76, 0.70, 0.64, 0.58], 0.56);
+    r.b.position.set(0, 10, 0);
+    evaluateSceneConstraints(r.scene, { selected: r.b });
+    const p0 = worldPos(r.b);
+    let prevProj = p0[0] * dir;
+    for (let s = 1; s <= 40; s++) {
+      r.b.position.set(p0[0] + dir * (s / 40) * 2.2, p0[1], p0[2]);
+      evaluateSceneConstraints(r.scene, { selected: r.b });
+      const proj = worldPos(r.b)[0] * dir;
+      assert.ok(proj >= prevProj - 0.005, `Triple no debe invertir dirección en ${dir > 0 ? '+X' : '-X'} (step=${s}, delta=${proj - prevProj})`);
+      prevProj = proj;
+    }
+  }
+
+  // 2) Doble RINT doblado 15° con tramo superior metido: arrastrar +X no debe ir sacando el tramo poco a poco ni colapsarlo al cruzar X=0
+  {
+    const r = makeChain('reg_dbl_creep', ['RINT', 'RINT'], [0.78, 0.74, 0.70], 0.60);
+    r.b.position.set(0, 10, 0);
+    evaluateSceneConstraints(r.scene, { selected: r.b });
+    r.wps[0].rotation.set(0, 0, (15 * Math.PI) / 180);
+    evaluateSceneConstraints(r.scene, { selected: r.wps[0] });
+    const p0 = worldPos(r.wps[0]);
+    const p1 = worldPos(r.wps[1]);
+    const axL = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    r.b.position.set(p0[0] + ((p1[0] - p0[0]) / axL) * 0.4, p0[1] + ((p1[1] - p0[1]) / axL) * 0.4, 0);
+    evaluateSceneConstraints(r.scene, { selected: r.b });
+    const b0 = worldPos(r.b);
+    const dInit = Math.hypot(b0[0] - p0[0], b0[1] - p0[1], b0[2] - p0[2]);
+    let prevX = b0[0];
+    for (let s = 1; s <= 25; s++) {
+      r.b.position.set(b0[0] + (s / 50) * 1.5, b0[1], b0[2]);
+      evaluateSceneConstraints(r.scene, { selected: r.b });
+      const bn = worldPos(r.b);
+      const dCur = Math.hypot(bn[0] - worldPos(r.wps[0])[0], bn[1] - worldPos(r.wps[0])[1], bn[2] - worldPos(r.wps[0])[2]);
+      assert.ok(Math.abs(dCur - dInit) < 0.015, `no debe salirse ni encogerse al arrastrar +X metido (step=${s}, d=${dCur}, init=${dInit})`);
+      assert.ok(bn[0] >= prevX - 0.005, `no debe retroceder al cruzar X=0 (step=${s})`);
+      prevX = bn[0];
+    }
+  }
+
+  // 3) Single RINT/RINT2: empuje rápido recto hacia abajo encoge sin quedarse trabado abajo y wp0 metido no se sale de su eje
+  for (const role of ['RINT', 'RINT2']) {
+    const r = makeChain(`reg_single_${role}`, [role], [0.84, 0.84], 0.64);
+    r.b.position.set(0, 10, 0);
+    evaluateSceneConstraints(r.scene, { selected: r.b });
+    r.b.position.set(0, 0.5, 0);
+    evaluateSceneConstraints(r.scene, { selected: r.b });
+    assert.equal(r.cs[0]._isExtended, false, `${role}: empuje rápido recto abajo debe bloquear extensión`);
+    assert.ok(worldPos(r.b)[1] >= worldPos(r.wps[0])[1] - 1e-3, `${role}: B no debe quedar atrapado debajo de wp0`);
+
+    const d0 = Math.hypot(worldPos(r.wps[0])[0] - worldPos(r.a)[0], worldPos(r.wps[0])[1] - worldPos(r.a)[1]);
+    r.wps[0].position.set(0.8, worldPos(r.wps[0])[1], 0);
+    evaluateSceneConstraints(r.scene, { selected: r.wps[0] });
+    const d1 = Math.hypot(worldPos(r.wps[0])[0] - worldPos(r.a)[0], worldPos(r.wps[0])[1] - worldPos(r.a)[1]);
+    assert.ok(Math.abs(d1 - d0) < 0.01 && Math.abs(worldPos(r.wps[0])[0]) < 1e-3, `${role}: wp0 telescópico debe permanecer sobre su eje al arrastrar de lado`);
+  }
+});
+
+test('el gizmo Mover hidráulico es continuo al doblar en YZ (sin salto de 90° entre X y Z)', async () => {
+  const { GizmoRenderer2D } = await import('../src/gizmo/GizmoRenderer2D.js');
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const wp = node(scene, 0, 1, 0);
+  wp.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 2, 0);
+  applyHydraulicAssembly(
+    {
+      rigId: 'reg_gizmo_yz',
+      name: 'Gizmo YZ',
+      anchorA: a,
+      anchorB: b,
+      intermediates: [],
+      waypoints: [{ role: 'RINT2', node: wp, moveMode: 'freeze' }],
+      chainOrder: [{ kind: 'A', node: a }, { kind: 'RINT2', node: wp }, { kind: 'B', node: b }],
+      joints: [],
+    },
+    scene,
+    { preservePositions: true }
+  );
+
+  const cam = new PerspectiveCamera(50, 1, 0.1, 100);
+  cam.position.set(4, 2, 6);
+  cam.lookAt(0, 2, 0);
+  cam.updateMatrixWorld(true);
+  cam.updateViewMatrix();
+  const renderer2d = new GizmoRenderer2D();
+
+  let prevX = null;
+  let prevZ = null;
+  for (let deg = 0; deg <= 170; deg += 5) {
+    const rad = (deg * Math.PI) / 180;
+    b.position.set(0, 1 + Math.cos(rad), Math.sin(rad));
+    wp.rotation.set(rad, 0, 0);
+    const f = renderer2d.computeFrame({
+      objects: [b],
+      _space: 'local',
+      _mode: 'translate',
+      editPivot: false,
+      camera: cam,
+      W: 800,
+      H: 600,
+      size: 120,
+      selectionRoot: scene,
+      _sceneRoot: () => scene,
+    });
+    if (prevX) {
+      assert.ok(prevX.dot(f.ax.x) > 0.9, `X del gizmo no debe saltar al doblar en YZ (deg=${deg})`);
+      assert.ok(prevZ.dot(f.ax.z) > 0.9, `Z del gizmo no debe saltar ni invertirse al doblar en YZ (deg=${deg})`);
+    }
+    prevX = f.ax.x.clone();
+    prevZ = f.ax.z.clone();
+  }
+});
+
+test('RINT/RINT2 con frames rAF intermedios: sin inversión, sin salirse al arrastrar de lado y sin saltar con el imán', () => {
+  const makeTube = (scene, len, centered = false) => {
+    const geo = new CylinderGeometry(0.1, 0.1, len, 8);
+    if (!centered) {
+      const pos = geo.attributes.position.array;
+      for (let i = 1; i < pos.length; i += 3) pos[i] += len / 2;
+    }
+    const m = new Mesh(geo, new StandardMaterial({}));
+    scene.add(m);
+    return m;
+  };
+  const makeChain = (rigId, roles, lens, extra = 0.58) => {
+    const scene = new Scene();
+    const a = node(scene, 0, 0.22, 0);
+    const stages = [];
+    const waypoints = [];
+    const chainOrder = [{ kind: 'A', node: a }];
+    const wps = [];
+    let y = 0.22;
+    for (let i = 0; i < roles.length; i++) {
+      const L = lens[i];
+      const t0 = makeTube(scene, L, false);
+      const t1 = makeTube(scene, L, true);
+      const t2 = makeTube(scene, L, false);
+      stages.push(t0, t1, t2);
+      chainOrder.push({ kind: 'M', node: t0 }, { kind: 'M', node: t1 }, { kind: 'M', node: t2 });
+      y += L + 0.2;
+      const wp = node(scene, 0, y, 0);
+      wp.isHydraulicWaypoint = true;
+      wps.push(wp);
+      chainOrder.push({ kind: roles[i], node: wp });
+      waypoints.push({
+        id: `${rigId}_wp_${i + 1}`,
+        role: roles[i],
+        node: wp,
+        ...(roles[i] === 'RINT' ? { axisDir: [0, 0, 1] } : {}),
+        moveMode: 'freeze',
+        telescoping: true,
+        useMinDist: true,
+        minDist: 0.05,
+        minNextDist: 0.05,
+        useMaxDist: true,
+        maxDist: L + extra,
+        maxNextDist: lens[i + 1] + extra,
+      });
+    }
+    const lastL = lens[lens.length - 1];
+    const l0 = makeTube(scene, lastL, false);
+    const l1 = makeTube(scene, lastL, true);
+    const l2 = makeTube(scene, lastL, false);
+    stages.push(l0, l1, l2);
+    chainOrder.push({ kind: 'M', node: l0 }, { kind: 'M', node: l1 }, { kind: 'M', node: l2 });
+    y += lastL + 0.2;
+    const b = node(scene, 0, y, 0);
+    chainOrder.push({ kind: 'B', node: b });
+    const maxDist = waypoints.reduce((s, w) => s + w.maxDist, 0) + waypoints[waypoints.length - 1].maxNextDist;
+    applyHydraulicAssembly(
+      { rigId, name: rigId, anchorA: a, anchorB: b, intermediates: stages, waypoints, chainOrder, telescoping: true, useMinDist: true, minDist: lens[0], useMaxDist: true, maxDist },
+      scene,
+      { preservePositions: true }
+    );
+    scene.updateMatrixWorld(true, true);
+    evaluateSceneConstraints(scene, { selected: b, selectedList: [b], gizmoDragging: false });
+    return { scene, a, wps, b, maxDist, baseY: 0.22 };
+  };
+  const segLenSum = (r) => {
+    let s = dist(r.a, r.wps[0]);
+    for (let i = 1; i < r.wps.length; i++) s += dist(r.wps[i - 1], r.wps[i]);
+    s += dist(r.wps[r.wps.length - 1], r.b);
+    return s;
+  };
+
+  const configs = [
+    ['raf_dbl_rint', ['RINT', 'RINT'], [0.78, 0.74, 0.70], 0.58],
+    ['raf_dbl_rint2', ['RINT2', 'RINT2'], [0.78, 0.74, 0.70], 0.58],
+    ['raf_triple', ['RINT', 'RINT2', 'RINT'], [0.76, 0.70, 0.64, 0.58], 0.56],
+  ];
+
+  // 1) Estirado +X/-X con 2 frames rAF ociosos por cada pointermove: cero retrocesos
+  for (const [id, roles, lens, extra] of configs) {
+    for (const dir of [1, -1]) {
+      const r = makeChain(`${id}_${dir}`, roles, lens, extra);
+      r.b.position.set(0, r.baseY + r.maxDist, 0);
+      evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: false });
+      const p0 = worldPos(r.b);
+      let prev = p0[0] * dir;
+      for (let s = 1; s <= 25; s++) {
+        r.b.position.set(p0[0] + dir * s * 0.06, p0[1], p0[2]);
+        for (let f = 0; f < 3; f++) {
+          evaluateSceneConstraints(r.scene, {
+            selected: r.b,
+            selectedList: [r.b],
+            gizmoDragging: true,
+            gizmoDragAxis: [dir, 0, 0],
+          });
+          const cur = worldPos(r.b)[0] * dir;
+          assert.ok(cur >= prev - 0.005, `${id} dir=${dir} s=${s} f=${f}: no debe retroceder (${cur - prev})`);
+          prev = cur;
+        }
+      }
+    }
+  }
+
+  // 2) Metido recto a mitad y doblado 20°: arrastrar +X/-X/+Z/-Z con rAF ociosos no debe ir sacando los tramos
+  for (const [id, roles, lens, extra] of configs) {
+    for (const [axLabel, ax] of [['+X', [1, 0, 0]], ['-X', [-1, 0, 0]], ['+Z', [0, 0, 1]], ['-Z', [0, 0, -1]]]) {
+      const r = makeChain(`${id}_bent_${axLabel}`, roles, lens, extra);
+      r.b.position.set(0, r.baseY + r.maxDist, 0);
+      evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: false });
+      r.wps[0].rotation.set(0, 0, (-20 * Math.PI) / 180);
+      evaluateSceneConstraints(r.scene, { selected: r.wps[0], selectedList: [r.wps[0]], gizmoDragging: true });
+      evaluateSceneConstraints(r.scene, { selected: r.wps[0], selectedList: [r.wps[0]], gizmoDragging: false });
+      const p0 = worldPos(r.wps[0]);
+      const bStart = worldPos(r.b);
+      const vLen = Math.hypot(bStart[0] - p0[0], bStart[1] - p0[1], bStart[2] - p0[2]);
+      const dUnit = [(bStart[0] - p0[0]) / vLen, (bStart[1] - p0[1]) / vLen, (bStart[2] - p0[2]) / vLen];
+      for (let s = 1; s <= 20; s++) {
+        r.b.position.set(bStart[0] - dUnit[0] * s * 0.1, bStart[1] - dUnit[1] * s * 0.1, bStart[2] - dUnit[2] * s * 0.1);
+        evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: true });
+      }
+      evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: false });
+      const sP = worldPos(r.b);
+      const sumInit = segLenSum(r);
+      for (let s = 1; s <= 20; s++) {
+        const k = s * 0.05;
+        r.b.position.set(sP[0] + ax[0] * k, sP[1], sP[2] + ax[2] * k);
+        for (let f = 0; f < 3; f++) {
+          evaluateSceneConstraints(r.scene, {
+            selected: r.b,
+            selectedList: [r.b],
+            gizmoDragging: true,
+            gizmoDragAxis: ax,
+          });
+          const sumCur = segLenSum(r);
+          assert.ok(sumCur <= sumInit + 0.015, `${id} ${axLabel} s=${s} f=${f}: no debe salirse (${sumCur} vs ${sumInit})`);
+        }
+      }
+    }
+  }
+
+  // 3) Imán al alinear una cadena doblada y retraída: no debe disparar la longitud hacia afuera
+  for (const [id, roles, lens, extra] of configs) {
+    const r = makeChain(`${id}_mag`, roles, lens, extra);
+    r.b.position.set(0, r.baseY + r.maxDist, 0);
+    evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: false });
+    r.wps[0].rotation.set(0, 0, (-3 * Math.PI) / 180);
+    evaluateSceneConstraints(r.scene, { selected: r.wps[0], selectedList: [r.wps[0]], gizmoDragging: true });
+    const p0 = worldPos(r.wps[0]);
+    const bStart = worldPos(r.b);
+    const vLen = Math.hypot(bStart[0] - p0[0], bStart[1] - p0[1], bStart[2] - p0[2]);
+    const dUnit = [(bStart[0] - p0[0]) / vLen, (bStart[1] - p0[1]) / vLen, (bStart[2] - p0[2]) / vLen];
+    for (let s = 1; s <= 20; s++) {
+      r.b.position.set(bStart[0] - dUnit[0] * s * 0.1, bStart[1] - dUnit[1] * s * 0.1, bStart[2] - dUnit[2] * s * 0.1);
+      evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: true });
+    }
+    evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: false });
+    const lenBefore = dist(r.a, r.b);
+    r.b.position.set(0, worldPos(r.b)[1] + 0.5, 0);
+    evaluateSceneConstraints(r.scene, {
+      selected: r.b,
+      selectedList: [r.b],
+      gizmoDragging: true,
+      gizmoDragAxis: [-1, 0, 0],
+    });
+    const lenAfter = dist(r.a, r.b);
+    assert.ok(lenAfter <= lenBefore + 0.02, `${id}: el imán horizontal no debe estirar la cadena (${lenBefore} -> ${lenAfter})`);
+  }
+
+  // 4) Soltar y volver a agarrar + empuje rápido recto abajo en cadena múltiple
+  {
+    const r = makeChain('raf_fast_down', ['RINT', 'RINT'], [0.78, 0.74, 0.70], 0.58);
+    r.b.position.set(0, r.baseY + r.maxDist, 0);
+    evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: false });
+    for (let s = 1; s <= 12; s++) {
+      r.b.position.set(s * 0.06, r.baseY + r.maxDist - s * 0.01, 0);
+      evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: true });
+    }
+    r.b.position.set(0, 0.5, 0);
+    evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: true });
+    assert.ok(worldPos(r.b)[1] >= worldPos(r.wps[r.wps.length - 1])[1] - 1e-3, 'B no debe quedar atrapado debajo de wp');
+    for (let f = 0; f < 3; f++) evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: false });
+    const s2 = worldPos(r.b);
+    const sum2 = segLenSum(r);
+    for (let s = 1; s <= 8; s++) {
+      r.b.position.set(s2[0], s2[1], s2[2] + s * 0.05);
+      evaluateSceneConstraints(r.scene, { selected: r.b, selectedList: [r.b], gizmoDragging: true, gizmoDragAxis: [0, 0, 1] });
+    }
+    assert.ok(segLenSum(r) <= sum2 + 0.015, 'tras soltar y agarrar en +Z no debe dispararse');
+  }
+});

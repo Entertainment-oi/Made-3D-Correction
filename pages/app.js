@@ -450,9 +450,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
 scheduler.register('constraints', () => {
   if (viewport.scene) {
+    const gDrag = viewport.gizmo?.drag || null;
+    const gizmoDragAxis =
+      gDrag && gDrag.type === 'translate' && gDrag.A
+        ? [gDrag.A.x, gDrag.A.y, gDrag.A.z]
+        : null;
     evaluateSceneConstraints(viewport.scene, {
       selected: sceneStore.selected,
       selectedList: sceneStore.selectedList,
+      gizmoDragging: Boolean(gDrag),
+      gizmoDragAxis,
     });
   }
 });

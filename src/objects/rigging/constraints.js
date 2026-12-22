@@ -59,6 +59,9 @@ const _wpPrevNodeLastPosMap = new WeakMap();
 const _wpLastDirMap = new WeakMap();
 const _wpNextDirMap = new WeakMap();
 const _wpBendLatchMap = new WeakMap();
+const _chainLastEndBMap = new WeakMap();
+const _chainLastTargetBMap = new WeakMap();
+const _chainLastPoseMap = new WeakMap();
 
 const ALIGN_STRAIGHT_DOT = Math.cos((1.8 * Math.PI) / 180); // ~1.8° -> línea recta/alineada (permite meter el pistón)
 const ALIGN_MAGNET_DOT = Math.cos((2.8 * Math.PI) / 180); // ~2.8° -> mini imán corto y preciso
@@ -1335,9 +1338,9 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   const nextPos = getWorldPos(nextNode, new Vec3());
 
   const curPrevVec = new Vec3().subVectors(wpPos, prevPos);
-  const curPrevDist = curPrevVec.length();
+  let curPrevDist = curPrevVec.length();
   const curNextVec = new Vec3().subVectors(nextPos, wpPos);
-  const curNextDist = curNextVec.length();
+  let curNextDist = curNextVec.length();
 
   const lastWpPos = _wpLastPosMap.get(c);
   const wpMoved = lastWpPos ? new Vec3().subVectors(wpPos, lastWpPos) : new Vec3();
@@ -1393,8 +1396,32 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   // Caso 1: El usuario está moviendo/rotando el propio punto intermedio (P / RINT / RINT2)
   if (wpSel && !nextSel && !prevSel) {
     let changed = false;
+    let effectiveWpMoved = wpMoved;
+    if (c.telescoping && wpMoved.lengthSq() > 1e-7) {
+      const minSegSlide = c.useMinDist ? Math.max(0.05, Number(c.minDist) || 0.05) : 0.08;
+      const maxSegSlide = c.useMaxDist ? Math.max(minSegSlide, Number(c.maxDist) || 9999) : Infinity;
+      const refDirSlide = (
+        _wpLastDirMap.get(c)
+        || transformWorldDir(prevNode, new Vec3(...(c._restDirLocalOnA || [0, 1, 0])), new Vec3())
+      ).clone();
+      if (refDirSlide.lengthSq() < 1e-8) refDirSlide.set(0, 1, 0);
+      refDirSlide.normalize();
+      const basePosSlide = lastWpPos || wpPos;
+      const projSlide = clamp(new Vec3().subVectors(wpPos, prevPos).dot(refDirSlide), minSegSlide, maxSegSlide);
+      const clampedWpPos = new Vec3().copy(prevPos).addScaledVector(refDirSlide, projSlide);
+      effectiveWpMoved = new Vec3().subVectors(clampedWpPos, basePosSlide);
+      if (clampedWpPos.distanceToSquared(wpPos) > 1e-7) {
+        setNodeWorldPos(wpNode, clampedWpPos);
+        wpPos.copy(clampedWpPos);
+        curPrevVec.subVectors(wpPos, prevPos);
+        curPrevDist = curPrevVec.length();
+        curNextVec.subVectors(nextPos, wpPos);
+        curNextDist = curNextVec.length();
+        changed = true;
+      }
+    }
     // Al separarlo manualmente, el nuevo límite máximo se expande hasta la nueva distancia
-    if (curPrevDist > 1e-4) {
+    if (!c.telescoping && curPrevDist > 1e-4) {
       const prevMax = Number.isFinite(Number(c.maxDist)) && c.useMaxDist ? Number(c.maxDist) : 0;
       if (curPrevDist > prevMax) {
         c.maxDist = Number(curPrevDist.toFixed(4));
@@ -1404,14 +1431,14 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
     }
 
     const movedSet = new Set([wpNode]);
-    if (wpMoved.lengthSq() > 1e-7) {
+    if (effectiveWpMoved.lengthSq() > 1e-7) {
       // 1) Mover SOLO los objetos que el usuario vinculó explícitamente a este punto (sin auto-vincular otros)
-      if (shiftLinkedTargets(linkedTargets, wpMoved, wpNode, movedSet)) {
+      if (shiftLinkedTargets(linkedTargets, effectiveWpMoved, wpNode, movedSet)) {
         changed = true;
       }
-      // 2) Solo si el usuario activó "Estirar resto", arrastrar el resto de la cadena aguas abajo
-      if (moveMode === 'stretch' && !movedSet.has(nextNode) && !isSameOrDescendant(nextNode, wpNode)) {
-        shiftChainDownstream(nextNode, wpMoved, scene, movedSet);
+      // 2) En telescópico o si el usuario activó "Estirar resto", arrastrar el resto de la cadena aguas abajo
+      if ((c.telescoping || moveMode === 'stretch') && !movedSet.has(nextNode) && !isSameOrDescendant(nextNode, wpNode)) {
+        shiftChainDownstream(nextNode, effectiveWpMoved, scene, movedSet);
         changed = true;
       }
       // Si está en 'freeze', los nodos no vinculados (incluidos intermedios abajo) se quedan libres donde están
@@ -1649,6 +1676,7 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   const wasLatched = Boolean(_wpBendLatchMap.get(c));
   const wasUnlocked = Boolean(_wpExtendedMap.get(c));
   const linkedBack = barrelLen > 0 ? getLinkedModelBackExtent(curWpPos, linkedTargets, refLineDirW) : 0;
+  let isStraightOvershootIn = false;
 
   // Al mover B en línea recta (o antes de desbloquear el doblez), arrastrar el punto telescópico
   // como UN solo pistón: hacia adentro se mete todo hasta el cilindro base, y hacia afuera sale
@@ -1656,7 +1684,12 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   if (nextSel && !wpSel) {
     const projTotal = new Vec3().subVectors(nextPos, prevPos).dot(refLineDirW);
     const projNext = curN.dot(refLineDirW);
-    const isPushingStraightIn = projNext < safeMinNext - 1e-4 && !((wasLatched || wasUnlocked) && isBent);
+    const prevNextDirW = _wpNextDirMap.get(c);
+    const wasPreviouslyStraight = !prevNextDirW || prevNextDirW.dot(refLineDirW) >= ALIGN_STRAIGHT_DOT;
+    const perpNextDist = curN.clone().addScaledVector(refLineDirW, -projNext).length();
+    isStraightOvershootIn = projNext < safeMinNext - 1e-4 && wasPreviouslyStraight && perpNextDist <= 0.12;
+    const isPushingStraightIn = projNext < safeMinNext - 1e-4
+      && (!((wasLatched || wasUnlocked) && isBent) || isStraightOvershootIn);
     const preMaxState = computeWaypointAtMaxState(
       c, curPD, minSeg, maxSeg, prevRestMax, wasLatched, barrelLen > 0 ? barrelLen + linkedBack : 0
     );
@@ -1667,6 +1700,7 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
       const clampedTotal = Math.max(minTotal, projTotal);
       const desiredWpDist = clamp(clampedTotal - safeMinNext, minSeg, Number.isFinite(maxSeg) ? maxSeg : Math.max(curPD, minSeg));
       shiftWpAlongLine(desiredWpDist);
+      if (isStraightOvershootIn) _wpBendLatchMap.set(c, false);
     } else if (!preMaxState.isAtMax && Number.isFinite(maxSeg) && projTotal > curPD + safeMinNext + 1e-4) {
       // Estirar: el punto (y sus vinculados) sale PRIMERO hasta su máximo (maxSeg)
       const desiredWpDist = clamp(projTotal - safeMinNext, curPD, maxSeg);
@@ -1677,16 +1711,16 @@ function solveWaypointConstraint(wpNode, c, scene, options = {}, allEntries = nu
   // Verificar si TODO el modelo de RINT/RINT2 (punto + vinculados + tramo superior) ya salió por completo
   const curNextUnitAfter = curND > 1e-5 ? curN.clone().multiplyScalar(1 / curND) : null;
   const alignDotAfter = curNextUnitAfter ? curNextUnitAfter.dot(refLineDirW) : 1;
-  const isBentAfter = alignDotAfter < ALIGN_STRAIGHT_DOT;
+  const isBentAfter = !isStraightOvershootIn && alignDotAfter < ALIGN_STRAIGHT_DOT;
   const projNextAfter = curN.dot(refLineDirW);
   const linkedBackAfter = barrelLen > 0 ? getLinkedModelBackExtent(curWpPos, linkedTargets, refLineDirW) : 0;
   const { isAtMax, targetMax } = computeWaypointAtMaxState(
-    c, curPD, minSeg, maxSeg, prevRestMax, wasLatched, barrelLen > 0 ? barrelLen + linkedBackAfter : 0
+    c, curPD, minSeg, maxSeg, prevRestMax, wasLatched && !isStraightOvershootIn, barrelLen > 0 ? barrelLen + linkedBackAfter : 0
   );
-  const seg2Margin = (wasLatched || wasUnlocked) ? 0.06 : 0.03;
+  const seg2Margin = (wasLatched || wasUnlocked) && !isStraightOvershootIn ? 0.06 : 0.03;
   // Si aún NO estaba desbloqueado ni doblado, exigir extensión RECTA (projNextAfter) para no trampear jalando de lado dentro del barril.
   // Si ya estaba desbloqueado afuera y el usuario lo dobla, medir la distancia euclidiana (curND) para girar libremente (incl. >90°).
-  const useEuclidForSeg2 = (wasLatched || wasUnlocked) && isBentAfter;
+  const useEuclidForSeg2 = !isStraightOvershootIn && (wasLatched || wasUnlocked) && isBentAfter;
   const isSeg2Cleared = seg2ClearDist <= 0
     || (useEuclidForSeg2 ? curND : projNextAfter) >= seg2ClearDist - seg2Margin;
 
@@ -2171,8 +2205,87 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
         if (jDot < ALIGN_MAGNET_DOT) allJointsNearStraight = false;
       }
     }
-    const isNearFullReachStraight = totalLen >= curChainLen - 0.25;
-    const shouldSnapChainStraight = isTargetNearStraight && (!anyAlreadyBent || allJointsNearStraight || isNearFullReachStraight);
+    const prevEndB = _chainLastEndBMap.get(chain[0].c);
+    const prevTargetB = _chainLastTargetBMap.get(chain[0].c);
+    const prevPose = _chainLastPoseMap.get(chain[0].c);
+    const curBaseQuat = getNodeWorldQuat(anchors[0], new Quat());
+    const curWpQuats = chain.map((it) => getNodeWorldQuat(it.node, new Quat()));
+    const isQuatSame = (qA, qB) => Boolean(qA && qB && Math.abs(qA.x * qB.x + qA.y * qB.y + qA.z * qB.z + qA.w * qB.w) > 0.9999999);
+    const isChainUnchanged = Boolean(
+      prevEndB
+      && prevPose
+      && targetB.distanceToSquared(prevEndB) < 1e-8
+      && st0.pos[0].distanceToSquared(prevPose.basePos) < 1e-8
+      && isQuatSame(curBaseQuat, prevPose.baseQuat)
+      && prevPose.wpPos.length === K
+      && st0.pos.slice(1, K + 1).every((p, idx) => p.distanceToSquared(prevPose.wpPos[idx]) < 1e-8)
+      && curWpQuats.every((q, idx) => isQuatSame(q, prevPose.wpQuat[idx]))
+    );
+    if (isChainUnchanged && !options.force) {
+      if (options.gizmoDragging === false) {
+        _chainLastTargetBMap.set(chain[0].c, prevEndB.clone());
+      }
+      return false;
+    }
+
+    const activeDragEnded = options.gizmoDragging === false;
+    const dragRefB = activeDragEnded
+      ? prevEndB
+      : (prevTargetB && targetB.distanceToSquared(prevTargetB) > 1e-10 ? prevTargetB : prevEndB);
+    const rawDragVec = dragRefB ? new Vec3().subVectors(targetB, dragRefB) : null;
+    const rawDragLen = rawDragVec ? rawDragVec.length() : 0;
+    let dragUnit = rawDragLen > 1e-5 ? rawDragVec.clone().multiplyScalar(1 / rawDragLen) : null;
+    let effectiveDragVec = rawDragVec;
+    if (Array.isArray(options.gizmoDragAxis) && options.gizmoDragAxis.length >= 3 && rawDragLen > 1e-5) {
+      const gx = Number(options.gizmoDragAxis[0]) || 0;
+      const gy = Number(options.gizmoDragAxis[1]) || 0;
+      const gz = Number(options.gizmoDragAxis[2]) || 0;
+      const gLen = Math.hypot(gx, gy, gz);
+      if (gLen > 1e-5) {
+        const gAxis = new Vec3(gx / gLen, gy / gLen, gz / gLen);
+        const gProj = rawDragVec.dot(gAxis);
+        effectiveDragVec = gAxis.clone().multiplyScalar(gProj);
+        if (Math.abs(gProj) > 1e-5) {
+          dragUnit = gAxis.multiplyScalar(gProj >= 0 ? 1 : -1);
+        }
+      }
+    }
+    _chainLastTargetBMap.set(chain[0].c, activeDragEnded && prevEndB ? prevEndB.clone() : targetB.clone());
+
+    let anyUpperRetracted = false;
+    if (lastBentIdx >= 0 && isTele) {
+      for (let s = lastBentIdx + 1; s <= K; s++) {
+        if (Number.isFinite(maxSeg[s]) && st0.dist[s] < maxSeg[s] - 0.08) {
+          anyUpperRetracted = true;
+          break;
+        }
+      }
+    }
+    const totalProjBase = totalVec.dot(refDir);
+    const totalPerpDist = totalVec.clone().addScaledVector(refDir, -totalProjBase).length();
+    const prevEndProj = prevEndB ? new Vec3().subVectors(prevEndB, st0.pos[0]).dot(refDir) : null;
+    const isFastStraightDownRetract = isTele
+      && totalPerpDist <= 0.12
+      && totalProjBase < st0.dist[0] - 0.05
+      && (allJointsNearStraight || (prevEndProj !== null && totalProjBase < prevEndProj - 0.35 && totalProjBase <= minCum[K] + 0.35));
+
+    const isNearFullReachStraight = !anyUpperRetracted && totalLen >= curChainLen - 0.25;
+    const isMovingAlongBase = !dragUnit || Math.abs(dragUnit.dot(refDir)) >= 0.45;
+    const isPushingDownAlongBase = !dragUnit || dragUnit.dot(refDir) <= -0.25;
+    const shouldSnapChainStraight = isFastStraightDownRetract || (isTargetNearStraight && isMovingAlongBase && (
+      !anyAlreadyBent
+      || isNearFullReachStraight
+      || (allJointsNearStraight && (!anyUpperRetracted || isPushingDownAlongBase))
+    ));
+
+    // Calcular largo seguro para no saltar ni "salirse todo" cuando el imán alinea una cadena retraída/doblada
+    const computeSafeBaseTotal = (allowUnclamped = false) => {
+      if (allowUnclamped || !prevEndB || !effectiveDragVec || totalProjBase <= curChainLen) {
+        return totalProjBase;
+      }
+      const maxStepOut = Math.max(0, effectiveDragVec.dot(refDir));
+      return Math.min(totalProjBase, curChainLen + maxStepOut);
+    };
 
     // Sub-cadena alineada por encima del último punto doblado (de wp_{lastBentIdx} hasta B)
     let partialRetractHandled = false;
@@ -2186,19 +2299,40 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
       const subUnit = subLen > 1e-5 ? subVec.clone().multiplyScalar(1 / subLen) : subAxis;
       const perpDist = subVec.clone().addScaledVector(subAxis, -subProj).length();
       let prevSubLen = 0;
-      for (let s = subStart; s < K; s++) prevSubLen += st0.dist[s];
+      let subMaxTotal = 0;
+      let subMaxFinite = true;
+      for (let s = subStart; s < K; s++) {
+        prevSubLen += st0.dist[s];
+        if (Number.isFinite(maxSeg[s])) subMaxTotal += maxSeg[s];
+        else subMaxFinite = false;
+      }
       prevSubLen += clamp(_wpNextDistMap.get(lastCPre) || tipMinPre, tipMinPre, maxSeg[K]);
+      if (Number.isFinite(maxSeg[K])) subMaxTotal += maxSeg[K];
+      else subMaxFinite = false;
 
-      const isSubAlignedMove = subLen < 1e-4
-        || subUnit.dot(subAxis) >= ALIGN_MAGNET_DOT
-        || (subProj < prevSubLen - 1e-3 && perpDist <= 0.06);
+      const fromEndVec = prevEndB ? new Vec3().subVectors(targetB, prevEndB) : null;
+      const fromEndLen = fromEndVec ? fromEndVec.length() : 0;
+      const fromEndUnit = fromEndLen > 1e-5 ? fromEndVec.clone().multiplyScalar(1 / fromEndLen) : null;
+      const isSubAtMax = subMaxFinite && prevSubLen >= subMaxTotal - 1e-3;
+      const isPushingInAlongSub = subProj < prevSubLen - 1e-3
+        && perpDist <= 0.06
+        && (!dragUnit || dragUnit.dot(subAxis) <= -0.45);
+      const isPullingOutAlongSub = !isSubAtMax
+        && subProj > prevSubLen + 1e-3
+        && subUnit.dot(subAxis) >= ALIGN_MAGNET_DOT
+        && (!dragUnit || dragUnit.dot(subAxis) >= 0.90)
+        && (!fromEndUnit || fromEndUnit.dot(subAxis) >= 0.90);
+      const isSubAlignedMove = subLen < 1e-4 || isPushingInAlongSub || isPullingOutAlongSub;
 
       if (isSubAlignedMove) {
         // Limpiar el latch de los tramos alineados de arriba y encogerlos/estirarlos hasta el punto doblado de abajo
         for (let i = subStart; i < K; i++) {
           _wpBendLatchMap.set(chain[i].c, false);
         }
-        applyTelescopeRange(subStart, subAxis, subProj);
+        const safeSubProj = isPullingOutAlongSub && effectiveDragVec
+          ? Math.min(subProj, prevSubLen + Math.max(0, effectiveDragVec.dot(subAxis)))
+          : subProj;
+        applyTelescopeRange(subStart, subAxis, safeSubProj);
         const stAfterSub = readState();
         _wpNextDistMap.set(lastCPre, Math.max(minSeg[K], stAfterSub.dist[K]));
         _wpNextDirMap.set(chain[lastBentIdx].c, subAxis.clone());
@@ -2208,14 +2342,14 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
 
     if (partialRetractHandled) {
       // Ya se encogió/estiró la sub-cadena superior alineada respetando el doblez inferior
-    } else if (!anyBendable || (!anyAlreadyBent && isTargetNearStraight)) {
+    } else if (!anyBendable || (!anyAlreadyBent && isTargetNearStraight && isMovingAlongBase)) {
       // Encoger/estirar recto como un solo pistón telescópico continuo
       for (let i = 0; i < K; i++) _wpBendLatchMap.set(chain[i].c, false);
-      applyTelescopeRange(0, refDir, totalVec.dot(refDir));
+      applyTelescopeRange(0, refDir, computeSafeBaseTotal(!anyBendable && !prevEndB));
       const stAfter = readState();
       _wpNextDistMap.set(chain[K - 1].c, Math.max(minSeg[K], stAfter.dist[K]));
     } else if (shouldSnapChainStraight) {
-      // Estaba doblado y el usuario acercó B a la recta extendida -> mini-imán alinea toda la cadena para poder meterla
+      // Estaba doblado y el usuario acercó B a la recta extendida -> mini-imán alinea toda la cadena sin disparar su longitud
       for (let i = 0; i < K; i++) {
         _wpBendLatchMap.set(chain[i].c, false);
         const wpN = chain[i].node;
@@ -2225,7 +2359,7 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
           wpN.updateMatrixWorld(true, true);
         }
       }
-      applyTelescopeRange(0, refDir, totalVec.dot(refDir));
+      applyTelescopeRange(0, refDir, computeSafeBaseTotal(false));
       const stAfter = readState();
       _wpNextDistMap.set(chain[K - 1].c, Math.max(minSeg[K], stAfter.dist[K]));
       changed = true;
@@ -2308,23 +2442,33 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
         if (getWorldPos(anchors[K + 1], new Vec3()).distanceToSquared(targetB) < 1e-6) break;
       }
 
-      // 3) Mini-imán fino por articulación (~2°): no aplana curvas suaves multi-junta
+      // 3) Mini-imán fino por articulación (~1.2°): no aplana curvas suaves multi-junta ni invierte dirección de arrastre
       for (let i = 0; i < K; i++) {
         if (!canBendArr[i]) continue;
         const stM = readState();
         const dot = stM.dir[i].dot(stM.dir[i + 1]);
         if (dot >= JOINT_STRAIGHT_SNAP_DOT) {
+          let snapped = false;
           if (dot < 0.999999) {
             const qSnap = quatFromUnitVectors(stM.dir[i + 1], stM.dir[i]);
             const pivotPos = stM.pos[i + 1];
-            const wpNode = chain[i].node;
-            if (wpNode.quaternion) {
-              const qCurW = getNodeWorldQuat(wpNode, new Quat());
-              setNodeWorldQuat(wpNode, qSnap.clone().multiply(qCurW).normalize(), 1);
+            const bBeforeSnap = stM.pos[K + 1];
+            const bAfterSnap = bBeforeSnap.clone().sub(pivotPos).applyQuaternion(qSnap).add(pivotPos);
+            const snapDelta = bAfterSnap.sub(bBeforeSnap);
+            const reversesDrag = dragUnit && dragUnit.dot(snapDelta) < -1e-3;
+            if (!reversesDrag) {
+              const wpNode = chain[i].node;
+              if (wpNode.quaternion) {
+                const qCurW = getNodeWorldQuat(wpNode, new Quat());
+                setNodeWorldQuat(wpNode, qSnap.clone().multiply(qCurW).normalize(), 1);
+              }
+              rotateDownstreamAroundPivot(i, pivotPos, qSnap, wpNode);
+              snapped = true;
             }
-            rotateDownstreamAroundPivot(i, pivotPos, qSnap, wpNode);
+          } else {
+            snapped = true;
           }
-          _wpBendLatchMap.set(chain[i].c, false);
+          _wpBendLatchMap.set(chain[i].c, !snapped);
         } else {
           _wpBendLatchMap.set(chain[i].c, true);
         }
@@ -2547,6 +2691,16 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
     if (stF.dist[i + 1] > 0.04) _wpNextDirMap.set(c, stF.dir[i + 1].clone());
   }
 
+  _chainLastEndBMap.set(chain[0].c, stF.pos[K + 1].clone());
+  _chainLastPoseMap.set(chain[0].c, {
+    basePos: stF.pos[0].clone(),
+    baseQuat: getNodeWorldQuat(anchors[0], new Quat()),
+    wpPos: stF.pos.slice(1, K + 1).map((p) => p.clone()),
+    wpQuat: chain.map((it) => getNodeWorldQuat(it.node, new Quat())),
+  });
+  if (!(selB && selWpIdx < 0 && !selA) || options.gizmoDragging === false) {
+    _chainLastTargetBMap.set(chain[0].c, stF.pos[K + 1].clone());
+  }
   return changed;
 }
 
@@ -3587,6 +3741,9 @@ export function resetWaypointTracking(scene) {
             _wpNextDirMap.set(c, nv.multiplyScalar(1 / nLen));
           }
         }
+        _chainLastEndBMap.delete(c);
+        _chainLastTargetBMap.delete(c);
+        _chainLastPoseMap.delete(c);
         count++;
       } else if (c.type === 'piston' || c.type === 'limitDist') {
         const a = c.target;

@@ -118,25 +118,17 @@ function _computeHydraulicTranslateAxes(o, gizmo) {
     y.set(0, 1, 0).applyQuaternion(_tmpQuat).normalize();
   }
 
-  // Construir X perpendicular a Y usando Z mundial como referencia principal (y X mundial si Y ≈ Z)
-  const refZ = Math.abs(y.z) < 0.92 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
-  const x = new Vector3().crossVectors(y, refZ);
-  if (x.lengthSq() < 1e-6) x.set(1, 0, 0);
-  x.normalize();
-
-  // Estabilizar signo de X para que nunca se voltee derecha↔izquierda cuando el brazo se inclina >90°
-  if (Math.abs(x.x) > 0.15) {
-    if (x.x < 0) x.multiplyScalar(-1);
-  } else if (Math.abs(x.y) > 0.15 && x.y < 0) {
-    x.multiplyScalar(-1);
+  // Proyectar +X mundial sobre el plano perpendicular a Y (evita saltos de 90° en |y.z|≈0.92 y mantiene +X a la derecha)
+  const x = new Vector3(1, 0, 0).addScaledVector(y, -y.x);
+  if (x.lengthSq() < 1e-4) {
+    // Solo cuando Y apunta casi paralelo a ±X mundial, proyectar +Y mundial
+    x.set(0, 1, 0).addScaledVector(y, -y.y);
   }
+  x.normalize();
 
   const z = new Vector3().crossVectors(x, y);
   if (z.lengthSq() < 1e-6) z.set(0, 0, 1);
   z.normalize();
-  if (Math.abs(z.z) > 0.15 && z.z < 0) {
-    z.multiplyScalar(-1);
-  }
 
   return { x, y, z };
 }
