@@ -85,6 +85,29 @@ const TEMPLATE_PREVIEW_CACHE_KEY = 'made3d_template_previews_v2';
 const _templatePreviewCache = new Map();
 let _templatePreviewStorageLoaded = false;
 let _templatePreviewsPromise = null;
+let _templatePreviewStartTimer = 0;
+let _newProjectFocusTimer = 0;
+
+function isNewProjectModalOpen() {
+  return Boolean(ui.modalNew && !ui.modalNew.hidden && ui.templateGrid);
+}
+
+function isTypingComposerOpen() {
+  if (typeof document === 'undefined') return false;
+  const el = document.getElementById('m3d-kb-composer');
+  return Boolean(el && !el.hidden);
+}
+
+function waitMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function waitForNextFrame() {
+  if (typeof requestAnimationFrame === 'function') {
+    return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  return waitMs(16);
+}
 
 function hydrateTemplatePreviewCache() {
   if (_templatePreviewStorageLoaded) return;
@@ -160,6 +183,7 @@ async function ensureTemplatePreviews() {
   if (!missing.length || _templatePreviewsPromise) return;
 
   _templatePreviewsPromise = (async () => {
+    let addedAny = false;
     try {
       const {
         createBlankProjectSceneData,
@@ -167,7 +191,13 @@ async function ensureTemplatePreviews() {
       } = await loadProjectSerializer();
 
       for (const key of missing) {
-        if (!ui.templateGrid) break;
+        if (!isNewProjectModalOpen()) break;
+        while (isTypingComposerOpen()) {
+          if (!isNewProjectModalOpen()) return;
+          await waitMs(180);
+        }
+        if (!isNewProjectModalOpen()) break;
+        await waitForNextFrame();
         try {
           const sceneData = createBlankProjectSceneData(key);
           const thumb = await Promise.resolve(
@@ -179,23 +209,50 @@ async function ensureTemplatePreviews() {
           ).catch(() => null);
           if (thumb && /^data:image\//i.test(thumb)) {
             _templatePreviewCache.set(key, thumb);
-            applyTemplatePreview(key, thumb);
-            persistTemplatePreviewCache();
+            addedAny = true;
+            if (isNewProjectModalOpen()) {
+              applyTemplatePreview(key, thumb);
+            }
           }
         } catch (_) {
           /* keep SVG fallback preview */
         }
-        await new Promise((resolve) => setTimeout(resolve, 16));
+        await waitMs(140);
       }
     } catch (_) {
       /* keep SVG fallback previews */
     } finally {
+      if (addedAny) persistTemplatePreviewCache();
       _templatePreviewsPromise = null;
     }
   })();
 }
 
+function scheduleTemplatePreviews(delayMs = 260) {
+  if (_templatePreviewStartTimer) {
+    clearTimeout(_templatePreviewStartTimer);
+    _templatePreviewStartTimer = 0;
+  }
+  hydrateTemplatePreviewCache();
+  if (ui.templateGrid) {
+    for (const btn of ui.templateGrid.querySelectorAll('.template-option')) {
+      const key = btn.dataset.template;
+      const cached = key ? _templatePreviewCache.get(key) : null;
+      if (cached) applyTemplatePreview(key, cached);
+    }
+  }
+  _templatePreviewStartTimer = setTimeout(() => {
+    _templatePreviewStartTimer = 0;
+    if (!isNewProjectModalOpen()) return;
+    void ensureTemplatePreviews();
+  }, delayMs);
+}
+
 export function openNewProjectModal() {
+  if (_newProjectFocusTimer) {
+    clearTimeout(_newProjectFocusTimer);
+    _newProjectFocusTimer = 0;
+  }
   if (ui.newName) {
     ui.newName.value = '';
     ui.newName.placeholder = 'Ej. Personaje sci-fi';
@@ -225,8 +282,16 @@ export function openNewProjectModal() {
   setNewProjectBtnBusy(false);
   void loadProjectSerializer().catch(() => null);
   openModal(ui.modalNew);
-  void ensureTemplatePreviews();
-  setTimeout(() => ui.newName?.focus(), 30);
+  scheduleTemplatePreviews(260);
+  _newProjectFocusTimer = setTimeout(() => {
+    _newProjectFocusTimer = 0;
+    if (!isNewProjectModalOpen() || document.hidden) return;
+    try {
+      ui.newName?.focus({ preventScroll: true });
+    } catch (_) {
+      ui.newName?.focus?.();
+    }
+  }, 60);
 }
 
 export async function handleCreateNewProject(e) {

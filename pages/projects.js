@@ -34,6 +34,7 @@ import {
   isFileImportOrPickerActive,
 } from '../editor/ui/pwa.js';
 import { initZoomGuard } from '../editor/ui/zoomGuard.js';
+import { wasTypingPreviewJustDismissed } from '../editor/ui/typingPreview.js';
 import { ensureInitialStoragePrompt } from '../editor/ui/storagePrompt.js';
 import { initProjectsTutorials } from '../editor/ui/tutorial.js';
 import { VERSION } from '../made3d.module.js';
@@ -324,8 +325,22 @@ function bindEvents() {
   }
 
   for (const modalEl of [ui.modalNew, ui.modalRename, ui.modalFolder, ui.modalExport, ui.modalMove, ui.modalDelete]) {
-    modalEl?.addEventListener('click', (e) => {
-      if (e.target === modalEl) closeAllModals();
+    if (!modalEl) continue;
+    let lastDownTarget = null;
+    let lastDownAt = 0;
+    const recordDown = (e) => {
+      lastDownTarget = e.target;
+      lastDownAt = Date.now();
+    };
+    modalEl.addEventListener('pointerdown', recordDown);
+    modalEl.addEventListener('mousedown', recordDown);
+    modalEl.addEventListener('click', (e) => {
+      if (e.target !== modalEl) return;
+      if (wasTypingPreviewJustDismissed(600)) return;
+      if (lastDownAt > 0 && Date.now() - lastDownAt < 1200 && lastDownTarget !== modalEl) return;
+      lastDownTarget = null;
+      lastDownAt = 0;
+      closeAllModals();
     });
   }
 

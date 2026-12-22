@@ -32,9 +32,14 @@ const SKIP_INPUT_TYPES = new Set([
 ]);
 
 const _protectedBlurTargets = new WeakSet();
+let _lastBackdropDismissAt = 0;
 
 export function isTypingPreviewProtectingBlur(el) {
   return Boolean(el && _protectedBlurTargets.has(el));
+}
+
+export function wasTypingPreviewJustDismissed(windowMs = 500) {
+  return _lastBackdropDismissAt > 0 && Date.now() - _lastBackdropDismissAt < windowMs;
 }
 
 function resolveElement(target) {
@@ -622,6 +627,8 @@ export function initTypingPreview(
   let editorCleanupFns = [];
   let settleTimers = [];
   let rafId = 0;
+  let suppressGhostActive = false;
+  let suppressGhostUntil = 0;
 
   let backdropEl = null;
   let composerEl = null;
@@ -802,16 +809,22 @@ export function initTypingPreview(
     const backdrop = doc.createElement('div');
     backdrop.id = BACKDROP_ID;
     backdrop.hidden = true;
-    backdrop.addEventListener?.('pointerdown', (e) => {
+    const armGhostClickGuard = () => {
+      const now = Date.now();
+      suppressGhostActive = true;
+      suppressGhostUntil = now + 500;
+      _lastBackdropDismissAt = now;
+    };
+    const onBackdropDismiss = (e) => {
+      if (!composerEl || composerEl.hidden) return;
       e?.preventDefault?.();
       e?.stopPropagation?.();
+      armGhostClickGuard();
       closeComposer({ finalize: true, blurEditor: true });
-    });
-    backdrop.addEventListener?.('mousedown', (e) => {
-      e?.preventDefault?.();
-      e?.stopPropagation?.();
-      closeComposer({ finalize: true, blurEditor: true });
-    });
+    };
+    backdrop.addEventListener?.('touchstart', onBackdropDismiss, { passive: false });
+    backdrop.addEventListener?.('pointerdown', onBackdropDismiss);
+    backdrop.addEventListener?.('mousedown', onBackdropDismiss);
 
     const bar = doc.createElement('div');
     bar.id = COMPOSER_ID;
@@ -1119,9 +1132,35 @@ export function initTypingPreview(
     }
   };
 
+  const onGhostPointerSuppress = (e) => {
+    if (!suppressGhostActive) return;
+    const now = Date.now();
+    if (now >= suppressGhostUntil) {
+      suppressGhostActive = false;
+      return;
+    }
+    if ((e?.type === 'pointerdown' || e?.type === 'touchstart') && now - _lastBackdropDismissAt > 120) {
+      suppressGhostActive = false;
+      return;
+    }
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    e?.stopImmediatePropagation?.();
+    if (e?.type === 'click') {
+      suppressGhostActive = false;
+    }
+  };
+
   const ancestorWindows = getSameOriginWindowChain(win);
   doc.addEventListener('focusin', onFocusIn, { capture: true });
   doc.addEventListener('focusout', onFocusOut, { capture: true });
+  doc.addEventListener('touchstart', onGhostPointerSuppress, { capture: true, passive: false });
+  doc.addEventListener('pointerdown', onGhostPointerSuppress, { capture: true });
+  doc.addEventListener('touchend', onGhostPointerSuppress, { capture: true, passive: false });
+  doc.addEventListener('pointerup', onGhostPointerSuppress, { capture: true });
+  doc.addEventListener('mouseup', onGhostPointerSuppress, { capture: true });
+  doc.addEventListener('mousedown', onGhostPointerSuppress, { capture: true });
+  doc.addEventListener('click', onGhostPointerSuppress, { capture: true });
   for (const w of ancestorWindows) {
     try {
       w.addEventListener?.('resize', onViewportChange);
@@ -1134,6 +1173,8 @@ export function initTypingPreview(
 
   const cleanup = () => {
     closeComposer({ finalize: false, blurEditor: false });
+    suppressGhostActive = false;
+    suppressGhostUntil = 0;
     backdropEl?.remove?.();
     composerEl?.remove?.();
     backdropEl = null;
@@ -1145,6 +1186,13 @@ export function initTypingPreview(
     doneBtnEl = null;
     doc.removeEventListener('focusin', onFocusIn, { capture: true });
     doc.removeEventListener('focusout', onFocusOut, { capture: true });
+    doc.removeEventListener('touchstart', onGhostPointerSuppress, { capture: true });
+    doc.removeEventListener('pointerdown', onGhostPointerSuppress, { capture: true });
+    doc.removeEventListener('touchend', onGhostPointerSuppress, { capture: true });
+    doc.removeEventListener('pointerup', onGhostPointerSuppress, { capture: true });
+    doc.removeEventListener('mouseup', onGhostPointerSuppress, { capture: true });
+    doc.removeEventListener('mousedown', onGhostPointerSuppress, { capture: true });
+    doc.removeEventListener('click', onGhostPointerSuppress, { capture: true });
     for (const w of ancestorWindows) {
       try {
         w.removeEventListener?.('resize', onViewportChange);
