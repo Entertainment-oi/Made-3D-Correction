@@ -189,14 +189,77 @@ function bindEvents() {
     }
   });
 
-  ui.templateGrid?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.template-option');
-    if (!btn) return;
-    state.selectedTemplate = btn.dataset.template || 'cube';
-    for (const item of ui.templateGrid.querySelectorAll('.template-option')) {
-      item.classList.toggle('is-active', item === btn);
-    }
-  });
+  if (ui.templateGrid) {
+    let tplDragActive = false;
+    let tplDragMoved = false;
+    let tplDragStartX = 0;
+    let tplDragStartScroll = 0;
+    let tplSuppressClick = false;
+
+    ui.templateGrid.addEventListener('click', (e) => {
+      if (tplSuppressClick) {
+        tplSuppressClick = false;
+        e.preventDefault();
+        return;
+      }
+      const btn = e.target.closest('.template-option');
+      if (!btn) return;
+      state.selectedTemplate = btn.dataset.template || 'cube';
+      for (const item of ui.templateGrid.querySelectorAll('.template-option')) {
+        const active = item === btn;
+        item.classList.toggle('is-active', active);
+        item.setAttribute('aria-checked', active ? 'true' : 'false');
+      }
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    });
+
+    ui.templateGrid.addEventListener(
+      'wheel',
+      (e) => {
+        if (ui.templateGrid.scrollWidth <= ui.templateGrid.clientWidth + 1) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+          e.preventDefault();
+          ui.templateGrid.scrollLeft += e.deltaY;
+        }
+      },
+      { passive: false }
+    );
+
+    ui.templateGrid.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      tplDragActive = true;
+      tplDragMoved = false;
+      tplDragStartX = e.clientX;
+      tplDragStartScroll = ui.templateGrid.scrollLeft;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!tplDragActive || !ui.templateGrid) return;
+      const dx = e.clientX - tplDragStartX;
+      if (!tplDragMoved && Math.abs(dx) > 6) {
+        tplDragMoved = true;
+        ui.templateGrid.classList.add('is-dragging');
+      }
+      if (tplDragMoved) {
+        ui.templateGrid.scrollLeft = tplDragStartScroll - dx;
+      }
+    });
+
+    const endTplDrag = () => {
+      if (!tplDragActive) return;
+      tplDragActive = false;
+      if (tplDragMoved) {
+        tplSuppressClick = true;
+        setTimeout(() => {
+          tplSuppressClick = false;
+        }, 0);
+      }
+      tplDragMoved = false;
+      ui.templateGrid?.classList.remove('is-dragging');
+    };
+    window.addEventListener('pointerup', endTplDrag);
+    window.addEventListener('pointercancel', endTplDrag);
+  }
 
   ui.newName?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {

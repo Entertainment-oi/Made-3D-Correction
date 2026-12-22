@@ -81,6 +81,120 @@ function setNewProjectBtnBusy(busy) {
   }
 }
 
+const TEMPLATE_PREVIEW_CACHE_KEY = 'made3d_template_previews_v1';
+const _templatePreviewCache = new Map();
+let _templatePreviewStorageLoaded = false;
+let _templatePreviewsPromise = null;
+
+function hydrateTemplatePreviewCache() {
+  if (_templatePreviewStorageLoaded) return;
+  _templatePreviewStorageLoaded = true;
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    const raw = sessionStorage.getItem(TEMPLATE_PREVIEW_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return;
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'string' && /^data:image\//i.test(v)) {
+        _templatePreviewCache.set(k, v);
+      }
+    }
+  } catch (_) {}
+}
+
+function persistTemplatePreviewCache() {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    const obj = {};
+    for (const [k, v] of _templatePreviewCache.entries()) {
+      obj[k] = v;
+    }
+    sessionStorage.setItem(TEMPLATE_PREVIEW_CACHE_KEY, JSON.stringify(obj));
+  } catch (_) {}
+}
+
+function applyTemplatePreview(templateKey, dataUrl) {
+  if (!ui.templateGrid || !templateKey || !dataUrl) return;
+  const card = ui.templateGrid.querySelector(`.template-option[data-template="${templateKey}"]`);
+  const preview = card?.querySelector('.template-preview');
+  if (!preview) return;
+  let img = preview.querySelector('.template-preview-img');
+  if (!img) {
+    img = document.createElement('img');
+    img.className = 'template-preview-img';
+    img.alt = '';
+    img.decoding = 'async';
+    img.draggable = false;
+    preview.appendChild(img);
+  }
+  if (img.src === dataUrl) {
+    preview.classList.add('has-preview');
+    return;
+  }
+  img.onload = () => preview.classList.add('has-preview');
+  img.onerror = () => {
+    preview.classList.remove('has-preview');
+    img.remove();
+  };
+  img.src = dataUrl;
+  if (img.complete && img.naturalWidth > 0) {
+    preview.classList.add('has-preview');
+  }
+}
+
+async function ensureTemplatePreviews() {
+  if (!ui.templateGrid || typeof document === 'undefined') return;
+  hydrateTemplatePreviewCache();
+
+  const keys = Array.from(ui.templateGrid.querySelectorAll('.template-option'))
+    .map((btn) => btn.dataset.template)
+    .filter(Boolean);
+
+  for (const key of keys) {
+    const cached = _templatePreviewCache.get(key);
+    if (cached) applyTemplatePreview(key, cached);
+  }
+
+  const missing = keys.filter((key) => !_templatePreviewCache.has(key));
+  if (!missing.length || _templatePreviewsPromise) return;
+
+  _templatePreviewsPromise = (async () => {
+    try {
+      const {
+        createBlankProjectSceneData,
+        renderThumbnailFromSceneData,
+      } = await loadProjectSerializer();
+
+      for (const key of missing) {
+        if (!ui.templateGrid) break;
+        try {
+          const sceneData = createBlankProjectSceneData(key);
+          const thumb = await Promise.resolve(
+            renderThumbnailFromSceneData(sceneData, {
+              width: 320,
+              height: 180,
+              timeoutMs: 8000,
+            })
+          ).catch(() => null);
+          if (thumb && /^data:image\//i.test(thumb)) {
+            _templatePreviewCache.set(key, thumb);
+            applyTemplatePreview(key, thumb);
+            persistTemplatePreviewCache();
+          }
+        } catch (_) {
+          /* keep SVG fallback preview */
+        }
+        await new Promise((resolve) => setTimeout(resolve, 16));
+      }
+    } catch (_) {
+      /* keep SVG fallback previews */
+    } finally {
+      _templatePreviewsPromise = null;
+    }
+  })();
+}
+
 export function openNewProjectModal() {
   if (ui.newName) {
     ui.newName.value = '';
@@ -101,13 +215,17 @@ export function openNewProjectModal() {
 
   if (ui.templateGrid) {
     ui.templateGrid.hidden = false;
+    ui.templateGrid.scrollLeft = 0;
     for (const btn of ui.templateGrid.querySelectorAll('.template-option')) {
-      btn.classList.toggle('is-active', btn.dataset.template === 'cube');
+      const active = btn.dataset.template === 'cube';
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
     }
   }
   setNewProjectBtnBusy(false);
   void loadProjectSerializer().catch(() => null);
   openModal(ui.modalNew);
+  void ensureTemplatePreviews();
   setTimeout(() => ui.newName?.focus(), 30);
 }
 

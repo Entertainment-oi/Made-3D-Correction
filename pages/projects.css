@@ -903,37 +903,228 @@ html[data-hub-gradient='on'] .project-card:hover {
   font-size: 13.5px;
 }
 
+.hub-modal-card--templates {
+  max-width: min(680px, calc(var(--app-vw) - 32px - var(--safe-left) - var(--safe-right)));
+}
+
 .template-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior-x: contain;
+  padding: 3px 2px 6px;
+  margin: 0 -2px;
+  cursor: grab;
+}
+
+.template-grid::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.template-grid.is-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+  user-select: none;
 }
 
 .template-option {
-  padding: 10px 11px;
-  border-radius: var(--radius-sm);
+  flex: 0 0 184px;
+  min-width: 0;
+  padding: 0;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--bg);
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  transition: border-color 140ms ease, background 140ms ease;
+  overflow: hidden;
+  scroll-snap-align: start;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.template-option:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.36);
+}
+
+.template-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.template-preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    #101218;
+  background-size: 20px 20px;
+}
+
+.template-option[data-template='cube'] .template-preview {
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(148, 163, 184, 0.2), transparent 68%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+}
+
+.template-option[data-template='empty'] .template-preview {
+  background-image:
+    radial-gradient(circle at 50% 30%, rgba(250, 204, 21, 0.14), transparent 62%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+}
+
+.template-option[data-template='sculpt'] .template-preview {
+  background-image:
+    radial-gradient(circle at 50% 48%, rgba(217, 119, 87, 0.24), transparent 68%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+}
+
+.template-option[data-template='rig'] .template-preview {
+  background-image:
+    radial-gradient(circle at 50% 45%, rgba(59, 130, 246, 0.22), transparent 68%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+}
+
+.template-option[data-template='showcase'] .template-preview {
+  background-image:
+    radial-gradient(circle at 50% 45%, rgba(139, 92, 246, 0.28), transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+}
+
+.template-option[data-template='hydraulic'] .template-preview {
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.2), transparent 68%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+}
+
+.template-preview-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transition: transform 220ms ease, opacity 200ms ease;
+}
+
+.template-preview-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.template-preview.has-preview .template-preview-img {
+  opacity: 1;
+}
+
+.template-preview.has-preview .template-preview-svg {
+  opacity: 0;
+}
+
+.template-option:hover .template-preview-img,
+.template-option:hover .template-preview-svg {
+  transform: scale(1.04);
+}
+
+.template-check {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(10, 12, 18, 0.62);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.template-check svg {
+  width: 11px;
+  height: 11px;
+}
+
+.template-option.is-active .template-check {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  transform: scale(1.05);
+}
+
+.template-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px 10px;
+  min-width: 0;
+  flex: 1;
 }
 
 .template-option strong {
   font-size: 12.5px;
   font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .template-option small {
   font-size: 11px;
+  line-height: 1.32;
   color: var(--text-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .template-option.is-active {
   border-color: var(--accent);
   background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent), 0 8px 20px rgba(0, 0, 0, 0.32);
+}
+
+.template-option.is-active .template-preview {
+  border-bottom-color: var(--accent-border);
+}
+
+@media (max-width: 640px) {
+  .template-option {
+    flex-basis: 162px;
+  }
 }
 
 .export-choice-list {
@@ -1266,12 +1457,22 @@ html.is-mobile-landscape-90 .modal-input {
   font-size: 13px;
 }
 
+html.is-mobile-landscape-90 .hub-modal-card--templates {
+  max-width: min(640px, calc(var(--app-vw) - 32px - var(--safe-left) - var(--safe-right)));
+}
+
 html.is-mobile-landscape-90 .template-grid {
-  gap: 6px;
+  gap: 8px;
 }
 
 html.is-mobile-landscape-90 .template-option {
-  padding: 7px 9px;
+  flex-basis: 158px;
+  padding: 0;
+}
+
+html.is-mobile-landscape-90 .template-body {
+  padding: 7px 8px 8px;
+  gap: 2px;
 }
 
 html.is-mobile-landscape-90 .export-choice-btn {

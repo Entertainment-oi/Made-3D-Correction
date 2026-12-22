@@ -231,9 +231,50 @@ function mountGuide() {
 
   const bubbleBody = el('div', 'mg-bubble-body');
   const bodyText = el('p');
+  const searchWrap = el('div', 'mg-search-wrap');
+  searchWrap.hidden = true;
+  const searchInputBox = el('div', 'mg-search-input-box');
+  const searchInput = el('input', 'mg-search-input');
+  searchInput.type = 'search';
+  searchInput.placeholder = 'Buscar: R + RINT2, P + RINT, Doble…';
+  searchInput.setAttribute('aria-label', 'Buscar combinación hidráulica');
+  searchInput.setAttribute('autocomplete', 'off');
+  searchInput.setAttribute('autocorrect', 'off');
+  searchInput.setAttribute('autocapitalize', 'off');
+  searchInput.spellcheck = false;
+  const searchClear = el('button', 'mg-search-clear');
+  searchClear.type = 'button';
+  searchClear.textContent = '×';
+  searchClear.title = 'Limpiar búsqueda';
+  searchClear.setAttribute('aria-label', 'Limpiar búsqueda');
+  searchClear.hidden = true;
+  searchInputBox.append(searchInput, searchClear);
+  const searchMeta = el('span', 'mg-search-meta');
+  searchWrap.append(searchInputBox, searchMeta);
+
   const optionsBox = el('div', 'mg-options');
-  bubbleBody.append(bodyText, optionsBox);
+  bubbleBody.append(bodyText, searchWrap, optionsBox);
   bubble.append(head, bubbleBody);
+
+  let activeSearchHandler = null;
+  let lastSearchQuery = '';
+  const stopKeyLeak = (e) => e.stopPropagation();
+  searchInput.addEventListener('keydown', stopKeyLeak);
+  searchInput.addEventListener('keyup', stopKeyLeak);
+  searchInput.addEventListener('keypress', stopKeyLeak);
+  searchInput.addEventListener('input', () => {
+    lastSearchQuery = searchInput.value;
+    searchClear.hidden = !lastSearchQuery.trim();
+    if (activeSearchHandler) activeSearchHandler(lastSearchQuery);
+  });
+  searchClear.addEventListener('click', (e) => {
+    e.stopPropagation();
+    searchInput.value = '';
+    lastSearchQuery = '';
+    searchClear.hidden = true;
+    if (activeSearchHandler) activeSearchHandler('');
+    searchInput.focus();
+  });
 
   portraitBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -456,8 +497,29 @@ function mountGuide() {
     hide();
   }
 
-  function say(text, options = [], badgeLabel = 'Guía') {
-    const key = `${badgeLabel}|${text}|${options.map((o) => o[0]).join('|')}`;
+  function renderOptions(options = []) {
+    optionsBox.innerHTML = '';
+    for (const opt of options) {
+      const [label, fn, meta = ''] = opt;
+      const b = el('button', meta ? 'mg-option has-meta' : 'mg-option');
+      b.type = 'button';
+      if (meta) {
+        const titleSpan = el('span', 'mg-option-label');
+        titleSpan.textContent = label;
+        const metaSpan = el('span', 'mg-option-meta');
+        metaSpan.textContent = meta;
+        b.append(titleSpan, metaSpan);
+      } else {
+        b.textContent = label;
+      }
+      b.addEventListener('click', fn);
+      optionsBox.appendChild(b);
+    }
+  }
+
+  function say(text, options = [], badgeLabel = 'Guía', extra = null) {
+    const searchCfg = extra?.search || null;
+    const key = `${badgeLabel}|${text}|${searchCfg ? 'search:' + (searchCfg.id || 'default') : options.map((o) => o[0]).join('|')}`;
     if (key !== lastHtml) {
       lastHtml = key;
       badgeEl.textContent = badgeLabel;
@@ -465,13 +527,28 @@ function mountGuide() {
       minBtn.title = minTitle;
       minBtn.setAttribute('aria-label', minTitle);
       bodyText.textContent = text;
-      optionsBox.innerHTML = '';
-      for (const [label, fn] of options) {
-        const b = el('button', 'mg-option');
-        b.type = 'button';
-        b.textContent = label;
-        b.addEventListener('click', fn);
-        optionsBox.appendChild(b);
+      if (searchCfg) {
+        activeSearchHandler = (q) => {
+          const { items, metaText, emptyText } = searchCfg.render(q);
+          searchMeta.textContent = metaText || '';
+          renderOptions(items);
+          if (emptyText && items.length === 0) {
+            const emptyEl = el('div', 'mg-search-empty');
+            emptyEl.textContent = emptyText;
+            optionsBox.prepend(emptyEl);
+          }
+        };
+        searchWrap.hidden = false;
+        searchInput.placeholder = searchCfg.placeholder || 'Buscar: R + RINT2, P + RINT…';
+        searchInput.value = searchCfg.keepQuery ? lastSearchQuery : '';
+        lastSearchQuery = searchInput.value;
+        searchClear.hidden = !lastSearchQuery.trim();
+        activeSearchHandler(lastSearchQuery);
+      } else {
+        activeSearchHandler = null;
+        searchWrap.hidden = true;
+        searchMeta.textContent = '';
+        renderOptions(options);
       }
       bubbleBody.scrollTop = 0;
       bubble.classList.remove('is-pop');
@@ -521,7 +598,7 @@ function mountGuide() {
     [
       'Trucos rápidos',
       'Ayuda · Trucos',
-      '¿Tubos regados? Usa "Acomodar" dentro de Piezas. ¿Quieres elegir qué tipo armar (R+R, R+R2, R2+R2, R+Nada, R2+Nada o Sin R/R2)? Entra a "Crear uno paso a paso" aquí mismo en Made. ¿Te perdiste o necesitas mover la cámara? Minimiza a Made con "–" y al volver seguirás exactamente en el mismo paso.',
+      '¿Tubos regados? Usa "Acomodar" dentro de Piezas. En "Crear uno paso a paso" tienes las 54 combinaciones (R, R2, P, RINT, RINT2 y especiales) con barra de búsqueda: escribe por ejemplo "R + RINT2". ¿Te perdiste o necesitas mover la cámara? Minimiza a Made con "–" y al volver seguirás exactamente en el mismo paso.',
     ],
   ];
 
@@ -605,19 +682,38 @@ function mountGuide() {
     ], `Botón ${i + 1}/${TOUR.length}`);
   }
 
-  /* ---------- Lección: elegir variante en el menú de Made ---------- */
+  /* ---------- Lección: elegir cualquiera de las 54 combinaciones con buscador ---------- */
   function startLesson(presetId = null) {
     const id = typeof presetId === 'string' ? presetId : null;
     if (!id) {
       stop();
       const choices = HYDRAULIC_PRESETS.filter((p) => p.id !== 'empty');
       return say(
-        'Elige qué tipo de hidráulico quieres armar paso a paso. Cada opción te guía con sus juntas y topes Mín/Máx en una zona despejada:',
-        [
-          ...choices.map((p) => [p.label, () => startLesson(p.id)]),
-          back,
-        ],
-        'Elegir tipo'
+        `Elige cualquiera de las ${choices.length} combinaciones o escribe en el buscador (ej. R + RINT2, P + RINT, Doble):`,
+        [],
+        'Elegir tipo',
+        {
+          search: {
+            id: 'hyd-presets',
+            placeholder: 'Buscar: R + RINT2, P + RINT, 53…',
+            keepQuery: true,
+            render: (query) => {
+              const matched = filterHydraulicPresets(choices, query);
+              const q = String(query || '').trim();
+              const items = matched.map((p) => [
+                p.label,
+                () => startLesson(p.id),
+                p.stationNum ? `Est. ${p.stationNum}` : p.badge || '',
+              ]);
+              items.push([back[0], back[1], '']);
+              return {
+                items,
+                metaText: q ? `${matched.length} de ${choices.length}` : `${choices.length} combinaciones`,
+                emptyText: q && matched.length === 0 ? `Sin combinaciones para "${q}". Prueba con R, R2, P, RINT o RINT2.` : '',
+              };
+            },
+          },
+        }
       );
     }
     const preset = HYDRAULIC_PRESETS.find((p) => p.id === id) || HYDRAULIC_PRESETS.find((p) => p.id === 'r_r2');
@@ -743,7 +839,68 @@ function mountGuide() {
     }
     setBeaconPart(null);
 
-    // 3 y 4. Juntas según la variante elegida en el menú de Made (R+R, R+R2, R2+R2, R+Nada, R2+Nada, Sin R/R2)
+    // 2.5 Puntos internos (P, RINT, RINT2) según la combinación elegida
+    const requiredWaypoints = Array.isArray(preset?.waypoints) ? preset.waypoints : [];
+    if (requiredWaypoints.length > 0) {
+      const wpBadgeClass = (role) => (role === 'P' ? 'is-p' : role === 'RINT2' ? 'is-rint2' : 'is-rint');
+      const wpMenuLabel = (role) =>
+        role === 'P' ? 'Punto (separador)' : role === 'RINT2' ? 'RINT2 (libre)' : 'RINT (1 eje)';
+      const wpDesc = (role) =>
+        role === 'P'
+          ? 'un Punto separador (P) para dividir o arrastrar tramos'
+          : role === 'RINT2'
+          ? 'una rótula interna libre (RINT2) que gira en 3D'
+          : 'una bisagra interna de 1 eje (RINT)';
+
+      const usedWpRows = new Set();
+      for (let wi = 0; wi < requiredWaypoints.length; wi++) {
+        const req = requiredWaypoints[wi];
+        const role = req.role;
+        const cls = wpBadgeClass(role);
+        const candidates = rowsOf(cls).filter((r) => !usedWpRows.has(r));
+        let match = null;
+        if (role === 'RINT' && req.axisPreset) {
+          match =
+            candidates.find((r) => r.querySelector('.hyd-axis-select')?.value === req.axisPreset) ||
+            candidates[0] ||
+            null;
+        } else {
+          match = candidates[0] || null;
+        }
+        if (!match) {
+          const ddTxt = wpMenuLabel(role);
+          return addFromPlus(
+            ddTxt,
+            `Ahora añadimos ${wpDesc(role)} (${wi + 1}/${requiredWaypoints.length}).`,
+            ddTxt,
+            `Punto ${wi + 1}/${requiredWaypoints.length}`
+          );
+        }
+        usedWpRows.add(match);
+        if (role === 'RINT' && req.axisPreset) {
+          const axisSel = match.querySelector('.hyd-axis-select');
+          if (!axisSel) {
+            const expBtn = match.querySelector('.hyd-expand-btn') || match;
+            setTarget(expBtn);
+            return say(
+              `Abre las opciones (▾) de esta fila RINT para fijar el eje ${req.axisPreset.toUpperCase()}.`,
+              [hideBtn, quit],
+              `Eje ${req.axisPreset.toUpperCase()}`
+            );
+          }
+          if (axisSel.value !== req.axisPreset) {
+            setTarget(axisSel);
+            return say(
+              `Cambia el eje de este RINT a ${req.axisPreset.toUpperCase()} para armar "${variantLabel}".`,
+              [hideBtn, quit],
+              `Eje ${req.axisPreset.toUpperCase()}`
+            );
+          }
+        }
+      }
+    }
+
+    // 3 y 4. Juntas según la variante elegida en el menú de Made
     const requiredJoints = Array.isArray(preset?.joints)
       ? preset.joints
       : [
@@ -937,8 +1094,12 @@ function mountGuide() {
       setTarget(firstVisible('[data-mode="translate"]'));
     };
     setTarget(firstVisible('[data-mode="translate"]'));
+    const hasWp = Array.isArray(preset?.waypoints) && preset.waypoints.length > 0;
+    const summaryText = hasWp
+      ? `¡Lo lograste! Ya tienes tu hidráulico "${label}" con sus puntos internos, 3 tubos y topes Mín/Máx. Selecciona la bola azul (B), toca Mover y pruébalo.`
+      : `¡Lo lograste! Ya tienes tu hidráulico (${label}) de 3 tubos telescópicos con topes Mín y Máx. Selecciona la bola azul (B), toca Mover y pruébalo.`;
     say(
-      `¡Lo lograste! Ya tienes tu hidráulico (${label}) de 3 tubos telescópicos con topes Mín y Máx. Selecciona la bola azul (B), toca Mover y pruébalo.`,
+      summaryText,
       [
         ['Mover la bola azul (B)', moveTip],
         ['Armar otro tipo', () => startLesson()],
@@ -1154,7 +1315,75 @@ function scrollInside(node) {
   }
 }
 
-/* Alinea los 3 tubos telescópicos entre A y B respetando la variante y los topes Mín/Máx elegidos. */
+/* Normaliza texto para el buscador de combinaciones de Made. */
+function normalizeSearchText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[+/·,;|()\-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const CANONICAL_PART_TOKENS = new Set(['r', 'r2', 'p', 'rint', 'rint2', 'nada', 'z', 'x']);
+
+export function filterHydraulicPresets(presets, query) {
+  const list = Array.isArray(presets) ? presets : [];
+  const norm = normalizeSearchText(query);
+  if (!norm) return list;
+
+  const qTokens = norm.split(' ').filter(Boolean);
+  const qCounts = new Map();
+  for (const t of qTokens) {
+    if (CANONICAL_PART_TOKENS.has(t)) {
+      qCounts.set(t, (qCounts.get(t) || 0) + 1);
+    }
+  }
+
+  const scored = [];
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    const pTokens = Array.isArray(p.tokens) ? p.tokens.map((t) => String(t).toLowerCase()) : [];
+    const pCounts = new Map();
+    for (const t of pTokens) {
+      pCounts.set(t, (pCounts.get(t) || 0) + 1);
+    }
+    const haystack = normalizeSearchText(
+      `${p.label || ''} ${p.badge || ''} ${p.desc || ''} ${p.stationNum ? `estacion ${p.stationNum} est ${p.stationNum}` : ''}`
+    );
+
+    let allMatch = true;
+    for (const qt of qTokens) {
+      if (CANONICAL_PART_TOKENS.has(qt)) {
+        const needed = qCounts.get(qt) || 1;
+        if ((pCounts.get(qt) || 0) < needed) {
+          allMatch = false;
+          break;
+        }
+      } else if (!haystack.includes(qt)) {
+        allMatch = false;
+        break;
+      }
+    }
+    if (!allMatch) continue;
+
+    // Ranking: coincidencia exacta de piezas > menos piezas extra > orden original
+    const pCore = pTokens.filter((t) => ['r', 'r2', 'p', 'rint', 'rint2', 'nada'].includes(t));
+    const qCore = qTokens.filter((t) => ['r', 'r2', 'p', 'rint', 'rint2', 'nada'].includes(t));
+    const extraCount = Math.max(0, pCore.length - qCore.length);
+    const labelExact = normalizeSearchText(p.label) === norm ? 0 : 1;
+    const coreExact = qCore.length > 0 && extraCount === 0 ? 0 : 1;
+    const axisPenalty = qTokens.some((t) => t === 'z' || t === 'x') && extraCount > 0 ? 1 : 0;
+    const score = labelExact * 1000 + coreExact * 500 + axisPenalty * 100 + extraCount * 10 + i * 0.001;
+    scored.push({ p, score });
+  }
+
+  scored.sort((a, b) => a.score - b.score);
+  return scored.map((entry) => entry.p);
+}
+
+/* Alinea los 3 tubos telescópicos entre A y B respetando la variante, puntos internos y topes Mín/Máx. */
 function finishTubularPiston(parts, preset = null) {
   const rig = collectHydraulicAssemblies(viewport.scene).find((r) => r.anchorA === parts.a && r.anchorB === parts.b);
   if (!rig) return;
@@ -1176,6 +1405,7 @@ function finishTubularPiston(parts, preset = null) {
         markerRadius: 0.22,
         lockAxes: true,
       }));
+  const hasWaypoints = Array.isArray(rig.waypoints) && rig.waypoints.length > 0;
   const hasMin = Boolean(rig.useMinDist && Number.isFinite(Number(rig.minDist)));
   const hasMax = Boolean(rig.useMaxDist && Number.isFinite(Number(rig.maxDist)));
   let minDist = hasMin ? Math.max(0.2, Number(rig.minDist)) : 0.88;
@@ -1188,7 +1418,10 @@ function finishTubularPiston(parts, preset = null) {
       rigId: rig.rigId,
       name: rig.name || `Pistón Práctica (${preset?.label || 'R + R2'})`,
       anchorA: parts.a,
-      intermediates: [parts.barrel, parts.sleeve, parts.rod],
+      intermediates: hasWaypoints && rig.intermediates?.length ? rig.intermediates : [parts.barrel, parts.sleeve, parts.rod],
+      waypoints: hasWaypoints ? rig.waypoints : [],
+      chainOrder: hasWaypoints && Array.isArray(rig.chainOrder) ? rig.chainOrder : [],
+      telescoping: hasWaypoints ? rig.waypoints.some((w) => w.role !== 'P') : false,
       anchorB: parts.b,
       joints,
       useMinDist: true,
@@ -1199,7 +1432,7 @@ function finishTubularPiston(parts, preset = null) {
       axis: '+y',
     },
     viewport.scene,
-    { isPreview: false, preservePositions: false }
+    { isPreview: false, preservePositions: hasWaypoints }
   );
   markProjectDirty();
   markViewportDirty(6);
