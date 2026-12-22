@@ -991,3 +991,107 @@ test('arrastrar B cruzando cerca del eje vertical no aplana bruscamente un brazo
   evaluateSceneConstraints(scene, { selected: b });
   assert.ok(Math.abs(worldPos(wp2)[0]) > 0.2, `no debe enderezar bruscamente al cruzar cerca de X=0 estando doblado (wp2.x=${worldPos(wp2)[0]})`);
 });
+
+test('el gizmo Mover mantiene ejes del mundo en RINT y B inclinados para no invertir izquierda/derecha', async () => {
+  const { GizmoRenderer2D } = await import('../src/gizmo/GizmoRenderer2D.js');
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const wp = node(scene, 0, 1, 0);
+  wp.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 2, 0);
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_gizmo_world',
+      name: 'Gizmo world',
+      anchorA: a,
+      anchorB: b,
+      intermediates: [],
+      waypoints: [{ role: 'RINT', node: wp, axisDir: [0, 0, 1], moveMode: 'freeze' }],
+      chainOrder: [{ kind: 'A', node: a }, { kind: 'RINT', node: wp }, { kind: 'B', node: b }],
+      joints: [],
+    },
+    scene,
+    { preservePositions: true }
+  );
+  // Inclinar B y RINT ~155° (antes invertía el eje X local: +X apuntaba a la izquierda)
+  b.rotation.z = (155 * Math.PI) / 180;
+  wp.rotation.z = (155 * Math.PI) / 180;
+  const normalCube = node(scene, 2, 1, 0);
+  normalCube.rotation.z = (155 * Math.PI) / 180;
+
+  const cam = new PerspectiveCamera(50, 1, 0.1, 100);
+  cam.position.set(0, 1, 6);
+  cam.lookAt(0, 1, 0);
+  cam.updateMatrixWorld(true);
+  cam.updateViewMatrix();
+
+  const renderer2d = new GizmoRenderer2D();
+  const makeGizmo = (obj, mode) => ({
+    objects: [obj],
+    _space: 'local',
+    _mode: mode,
+    editPivot: false,
+    camera: cam,
+    W: 800,
+    H: 600,
+    size: 120,
+    selectionRoot: scene,
+    _sceneRoot: () => scene,
+  });
+
+  // En modo Mover sobre B o RINT inclinados: ejes alineados al mundo (+X sigue siendo derecha)
+  const fB = renderer2d.computeFrame(makeGizmo(b, 'translate'));
+  assert.ok(fB.ax.x.x > 0.999 && Math.abs(fB.ax.x.y) < 1e-4, 'Mover B inclinado debe mantener +X hacia la derecha');
+  const fWp = renderer2d.computeFrame(makeGizmo(wp, 'translate'));
+  assert.ok(fWp.ax.x.x > 0.999 && Math.abs(fWp.ax.x.y) < 1e-4, 'Mover RINT inclinado debe mantener +X hacia la derecha');
+
+  // En modo Rotar sobre RINT: conserva ejes locales
+  const fWpRot = renderer2d.computeFrame(makeGizmo(wp, 'rotate'));
+  assert.ok(fWpRot.ax.x.x < -0.8, 'Rotar RINT debe conservar sus ejes locales');
+
+  // En objetos normales sin restricción hidráulica: conserva modo local
+  const fNormal = renderer2d.computeFrame(makeGizmo(normalCube, 'translate'));
+  assert.ok(fNormal.ax.x.x < -0.8, 'un objeto normal debe conservar el espacio local');
+});
+
+test('tocar el cubo superior (Cabezal) de una torre hidráulica selecciona el punto B incluso sin pickTarget serializado', async () => {
+  const { Picker } = await import('../src/picking/Picker.js');
+  const { BoxGeometry } = await import('../made3d.module.js');
+  const scene = new Scene();
+  const a = node(scene, 0, 0, 0);
+  const wp = node(scene, 0, 1, 0);
+  wp.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 2, 0);
+  const head = new Mesh(new BoxGeometry(0.4, 0.3, 0.4), new StandardMaterial({}));
+  head.name = 'Cabezal (RINT)';
+  head.position.set(0, 0.15, 0);
+  // Sin pickTarget (simula proyecto recargado desde JSON)
+  b.add(head);
+
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_head_pick',
+      name: 'Head pick',
+      anchorA: a,
+      anchorB: b,
+      intermediates: [],
+      waypoints: [{ role: 'RINT', node: wp, axisDir: [0, 0, 1], moveMode: 'freeze' }],
+      chainOrder: [{ kind: 'A', node: a }, { kind: 'RINT', node: wp }, { kind: 'B', node: b }],
+      joints: [],
+    },
+    scene,
+    { preservePositions: true }
+  );
+
+  const cam = new PerspectiveCamera(50, 1, 0.1, 100);
+  cam.position.set(0, 2.15, 5);
+  cam.lookAt(0, 2.15, 0);
+  cam.updateMatrixWorld(true);
+  cam.updateViewMatrix();
+
+  const picker = new Picker();
+  picker.setSize(800, 600);
+  const hit = picker.pickAt(400, 300, cam, scene);
+  assert.ok(hit, 'debe detectar el cubo superior');
+  assert.equal(hit.object, b, 'tocar el cubo superior (Cabezal) debe seleccionar el anclaje B padre');
+});

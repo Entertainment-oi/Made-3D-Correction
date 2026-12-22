@@ -20,6 +20,49 @@ const _tmpScale = new Vector3();
 const _tmpVec = new Vector3();
 const _tmpQuat2 = new Quaternion();
 
+function _isHydraulicTranslateTarget(o, gizmo) {
+  if (!o) return false;
+  if (o.isHydraulicWaypoint || o.userData?.isHydraulicWaypoint) return true;
+  const list = o.userData?.constraints;
+  if (Array.isArray(list)) {
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c || c.enabled === false) continue;
+      if (
+        c.type === 'waypoint' ||
+        c.rigRole === 'anchorB' ||
+        c.rigRole === 'intermediate' ||
+        c.rigRole === 'segment_intermediate'
+      ) {
+        return true;
+      }
+    }
+  }
+  const root = gizmo?.selectionRoot || (typeof gizmo?._sceneRoot === 'function' ? gizmo._sceneRoot() : null);
+  if (root && typeof root.traverse === 'function') {
+    let found = false;
+    root.traverse((n) => {
+      if (found) return;
+      const nList = n?.userData?.constraints;
+      if (!Array.isArray(nList)) return;
+      for (let i = 0; i < nList.length; i++) {
+        const c = nList[i];
+        if (!c || c.enabled === false) continue;
+        if (c.type === 'waypoint' && (c.anchorB === o || c.target === o)) {
+          found = true;
+          return;
+        }
+        if (Array.isArray(c.linkedTargets) && c.linkedTargets.includes(o) && c.type === 'waypoint') {
+          found = true;
+          return;
+        }
+      }
+    });
+    if (found) return true;
+  }
+  return false;
+}
+
 /**
  * Motor de proyección, picking 2D y renderizado sobre Canvas 2D para GizmoBase.
  */
@@ -51,7 +94,17 @@ export class GizmoRenderer2D {
     }
     P.multiplyScalar(1 / os.length);
 
-    if (os.length === 1 && (gizmo._space === 'local' || (!gizmo.editPivot && gizmo._mode === 'scale'))) {
+    const keepWorldMove =
+      !gizmo.editPivot &&
+      gizmo._mode === 'translate' &&
+      os.length === 1 &&
+      _isHydraulicTranslateTarget(os[0], gizmo);
+
+    if (
+      !keepWorldMove &&
+      os.length === 1 &&
+      (gizmo._space === 'local' || (!gizmo.editPivot && gizmo._mode === 'scale'))
+    ) {
       os[0].matrixWorld.decompose(_tmpPos, bq, _tmpScale);
     }
 

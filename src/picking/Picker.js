@@ -106,9 +106,45 @@ export class Picker {
     if (!hit) { this._lastBonePick = null; return null; }
     if (hit.type !== 'bone') this._lastBonePick = null;
 
-    const pickedObject = (hit.type !== 'bone' && hit.type !== 'light' && hit.type !== 'camera' && hit.type !== 'particle' && hit.type !== 'waypoint' && hit.type !== 'joint')
+    let pickedObject = (hit.type !== 'bone' && hit.type !== 'light' && hit.type !== 'camera' && hit.type !== 'particle' && hit.type !== 'waypoint' && hit.type !== 'joint')
       ? (hit.object.getPickTarget ? hit.object.getPickTarget() : (hit.object.userData?.pickTarget || hit.object))
       : hit.object;
+
+    // Si se toca un cabezal/cubo hijo de un anclaje B hidráulico (sin restricciones propias), seleccionar el punto B padre para mover la torre
+    if (
+      hit.type !== 'bone' &&
+      hit.type !== 'light' &&
+      hit.type !== 'camera' &&
+      hit.type !== 'particle' &&
+      hit.type !== 'waypoint' &&
+      hit.type !== 'joint' &&
+      pickedObject &&
+      pickedObject.parent &&
+      !(Array.isArray(pickedObject.userData?.constraints) && pickedObject.userData.constraints.some((c) => c && c.enabled !== false))
+    ) {
+      const parent = pickedObject.parent;
+      const pList = parent.userData?.constraints;
+      let isAnchorB = Array.isArray(pList) && pList.some((c) => c && c.enabled !== false && c.rigRole === 'anchorB');
+      if (!isAnchorB) {
+        for (let ri = 0; ri < roots.length && !isAnchorB; ri++) {
+          const root = roots[ri];
+          if (!root || typeof root.traverse !== 'function') continue;
+          root.traverse((n) => {
+            if (isAnchorB) return;
+            const nList = n?.userData?.constraints;
+            if (!Array.isArray(nList)) return;
+            for (let i = 0; i < nList.length; i++) {
+              const c = nList[i];
+              if (c && c.enabled !== false && c.type === 'waypoint' && c.anchorB === parent) {
+                isAnchorB = true;
+                return;
+              }
+            }
+          });
+        }
+      }
+      if (isAnchorB) pickedObject = parent;
+    }
 
     const res = hit.type === 'bone' ? {
       type: 'bone',

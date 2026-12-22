@@ -1130,6 +1130,7 @@ export function createBlankProjectSceneData(template = 'empty') {
         head.position.set(0, 0.11 * scaleR, 0);
         head.castShadow = true;
         head.receiveShadow = true;
+        head.pickTarget = anchorB;
         anchorB.add(head);
       }
 
@@ -1339,6 +1340,7 @@ export function createBlankProjectSceneData(template = 'empty') {
         head.position.set(0, 0.11 * tipScaleR, 0);
         head.castShadow = true;
         head.receiveShadow = true;
+        head.pickTarget = anchorB;
         anchorB.add(head);
       }
       group.add(anchorB);
