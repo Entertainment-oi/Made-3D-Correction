@@ -1108,3 +1108,102 @@ test('tocar el cubo superior (Cabezal) de una torre hidráulica selecciona el pu
   assert.ok(hit, 'debe detectar el cubo superior');
   assert.equal(hit.object, b, 'tocar el cubo superior (Cabezal) debe seleccionar el anclaje B padre');
 });
+
+test('en cadena de 2 RINT, el tramo alineado cercano a B se mete hasta el doblado de abajo y solo termina de encoger al alinear el último', () => {
+  const scene = new Scene();
+  const a = node(scene, 0, 0.22, 0);
+  const wp1 = node(scene, 0, 1.27, 0);
+  wp1.isHydraulicWaypoint = true;
+  const wp2 = node(scene, 0, 2.27, 0);
+  wp2.isHydraulicWaypoint = true;
+  const b = node(scene, 0, 3.22, 0);
+
+  const makeTube = (len, centered = false) => {
+    const geo = new CylinderGeometry(0.1, 0.1, len, 8);
+    if (!centered) {
+      const pos = geo.attributes.position.array;
+      for (let i = 1; i < pos.length; i += 3) pos[i] += len * 0.5;
+    }
+    geo.computeBoundingBox();
+    const m = new Mesh(geo, new StandardMaterial({}));
+    scene.add(m);
+    return m;
+  };
+  const stages = [
+    makeTube(0.78, false), makeTube(0.78, true), makeTube(0.78, false),
+    makeTube(0.74, false), makeTube(0.74, true), makeTube(0.74, false),
+    makeTube(0.7, false), makeTube(0.7, true), makeTube(0.7, false),
+  ];
+
+  applyHydraulicAssembly(
+    {
+      rigId: 'rig_prog_retract',
+      name: 'Progressive Retract',
+      anchorA: a,
+      anchorB: b,
+      intermediates: stages,
+      waypoints: [
+        { role: 'RINT', node: wp1, axisDir: [0, 0, 1], moveMode: 'freeze', telescoping: true, useMinDist: true, minDist: 0.05, minNextDist: 0.05, useMaxDist: true, maxDist: 1.38, maxNextDist: 1.32 },
+        { role: 'RINT', node: wp2, axisDir: [0, 0, 1], moveMode: 'freeze', telescoping: true, useMinDist: true, minDist: 0.05, minNextDist: 0.05, useMaxDist: true, maxDist: 1.32, maxNextDist: 1.24 },
+      ],
+      chainOrder: [
+        { kind: 'A', node: a },
+        { kind: 'M', node: stages[0] }, { kind: 'M', node: stages[1] }, { kind: 'M', node: stages[2] },
+        { kind: 'RINT', node: wp1 },
+        { kind: 'M', node: stages[3] }, { kind: 'M', node: stages[4] }, { kind: 'M', node: stages[5] },
+        { kind: 'RINT', node: wp2 },
+        { kind: 'M', node: stages[6] }, { kind: 'M', node: stages[7] }, { kind: 'M', node: stages[8] },
+        { kind: 'B', node: b },
+      ],
+      telescoping: true,
+      useMinDist: true,
+      minDist: 0.78,
+      useMaxDist: true,
+      maxDist: 3.94,
+    },
+    scene,
+    { preservePositions: false }
+  );
+
+  // 1) Extender todo
+  b.position.set(0, 3.66, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(Math.abs(worldPos(wp1)[1] - 1.60) < 0.02);
+  assert.ok(Math.abs(worldPos(wp2)[1] - 2.92) < 0.02);
+
+  // 2) Doblar wp1 (el de abajo, más cerca de A) ~45° mientras wp2 (el de arriba) sigue alineado
+  wp1.rotation.set(0, 0, Math.PI / 4);
+  evaluateSceneConstraints(scene, { selected: wp1 });
+  const c1 = wp1.userData.constraints.find((c) => c.type === 'waypoint');
+  const c2 = wp2.userData.constraints.find((c) => c.type === 'waypoint');
+  assert.equal(c1._isAligned, false, 'wp1 debe estar doblado');
+  assert.equal(c2._isAligned, true, 'wp2 debe seguir alineado');
+
+  // 3) Empujar B hacia wp1 por el eje inclinado (debe meterse wp2 y B hasta el tope de wp1, SIN bloquearse ni meter wp1 en A)
+  const pWp1 = worldPos(wp1);
+  const pWp2 = worldPos(wp2);
+  const axX = pWp2[0] - pWp1[0];
+  const axY = pWp2[1] - pWp1[1];
+  const axL = Math.hypot(axX, axY);
+  const uX = axX / axL;
+  const uY = axY / axL;
+  const beforeSubDist = Math.hypot(worldPos(b)[0] - pWp1[0], worldPos(b)[1] - pWp1[1]);
+
+  b.position.set(pWp1[0] + uX * 0.4, pWp1[1] + uY * 0.4, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  const afterSubDist = Math.hypot(worldPos(b)[0] - worldPos(wp1)[0], worldPos(b)[1] - worldPos(wp1)[1]);
+  assert.ok(afterSubDist < beforeSubDist - 0.8, `wp2/B deben meterse hasta wp1 aunque wp1 siga doblado (antes=${beforeSubDist}, después=${afterSubDist})`);
+  assert.ok(Math.abs(afterSubDist - 0.79) < 0.05, `B debe frenar justo al ras de wp1 (dist=${afterSubDist})`);
+  assert.ok(Math.abs(worldPos(wp1)[1] - 1.60) < 0.02, 'wp1 doblado NO debe meterse dentro de A todavía');
+  assert.equal(c1._isAligned, false, 'wp1 debe conservar su doblez');
+
+  // 4) Ahora alinear wp1 (el más cercano a A) y empujar B hacia abajo -> ahora SÍ se encoge TODO adentro de A
+  wp1.rotation.set(0, 0, 0);
+  evaluateSceneConstraints(scene, { selected: wp1 });
+  assert.equal(c1._isAligned, true, 'wp1 ya está alineado');
+
+  b.position.set(0, 0.5, 0);
+  evaluateSceneConstraints(scene, { selected: b });
+  assert.ok(worldPos(wp1)[1] <= 1.01, `con wp1 alineado, ahora sí debe meterse adentro de A (wp1.y=${worldPos(wp1)[1]})`);
+  assert.ok(worldPos(b)[1] <= 1.15, `B debe terminar de encogerse hasta A (b.y=${worldPos(b)[1]})`);
+});

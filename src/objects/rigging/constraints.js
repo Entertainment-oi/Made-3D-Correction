@@ -2147,9 +2147,10 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
     const anyBendable = canBendArr.some(Boolean);
     const isTargetNearStraight = totalDir.dot(refDir) >= ALIGN_MAGNET_DOT;
 
-    // Verificar si algún punto ya estaba doblado afuera y calcular el alcance actual de la cadena
+    // Encontrar el punto doblado MÁS CERCANO a B (lastBentIdx) para permitir meter primero los tramos alineados de arriba
     let anyAlreadyBent = false;
     let allJointsNearStraight = true;
+    let lastBentIdx = -1;
     let curChainLen = 0;
     for (let s = 0; s < K; s++) curChainLen += st0.dist[s];
     const lastCPre = chain[K - 1].c;
@@ -2160,14 +2161,51 @@ function solveMultiWaypointChain(chain, scene, options = {}, allEntries = null) 
         const lastPrevD = _wpLastDirMap.get(chain[i].c) || st0.dir[i];
         const lastNextD = _wpNextDirMap.get(chain[i].c) || st0.dir[i + 1];
         const jDot = lastPrevD.dot(lastNextD);
-        if (jDot < ALIGN_STRAIGHT_DOT) anyAlreadyBent = true;
+        if (jDot < ALIGN_STRAIGHT_DOT) {
+          anyAlreadyBent = true;
+          lastBentIdx = i;
+        }
         if (jDot < ALIGN_MAGNET_DOT) allJointsNearStraight = false;
       }
     }
     const isNearFullReachStraight = totalLen >= curChainLen - 0.25;
     const shouldSnapChainStraight = isTargetNearStraight && (!anyAlreadyBent || allJointsNearStraight || isNearFullReachStraight);
 
-    if (!anyBendable || (!anyAlreadyBent && isTargetNearStraight)) {
+    // Sub-cadena alineada por encima del último punto doblado (de wp_{lastBentIdx} hasta B)
+    let partialRetractHandled = false;
+    if (lastBentIdx >= 0 && lastBentIdx < K - 1 && !shouldSnapChainStraight) {
+      const subStart = lastBentIdx + 1;
+      const subOrigin = st0.pos[subStart];
+      const subAxis = st0.dir[subStart].clone();
+      const subVec = new Vec3().subVectors(targetB, subOrigin);
+      const subLen = subVec.length();
+      const subProj = subVec.dot(subAxis);
+      const subUnit = subLen > 1e-5 ? subVec.clone().multiplyScalar(1 / subLen) : subAxis;
+      const perpDist = subVec.clone().addScaledVector(subAxis, -subProj).length();
+      let prevSubLen = 0;
+      for (let s = subStart; s < K; s++) prevSubLen += st0.dist[s];
+      prevSubLen += clamp(_wpNextDistMap.get(lastCPre) || tipMinPre, tipMinPre, maxSeg[K]);
+
+      const isSubAlignedMove = subLen < 1e-4
+        || subUnit.dot(subAxis) >= ALIGN_MAGNET_DOT
+        || (subProj < prevSubLen - 1e-3 && perpDist <= 0.12);
+
+      if (isSubAlignedMove) {
+        // Limpiar el latch de los tramos alineados de arriba y encogerlos/estirarlos hasta el punto doblado de abajo
+        for (let i = subStart; i < K; i++) {
+          _wpBendLatchMap.set(chain[i].c, false);
+        }
+        applyTelescopeRange(subStart, subAxis, subProj);
+        const stAfterSub = readState();
+        _wpNextDistMap.set(lastCPre, Math.max(minSeg[K], stAfterSub.dist[K]));
+        _wpNextDirMap.set(chain[lastBentIdx].c, subAxis.clone());
+        partialRetractHandled = true;
+      }
+    }
+
+    if (partialRetractHandled) {
+      // Ya se encogió/estiró la sub-cadena superior alineada respetando el doblez inferior
+    } else if (!anyBendable || (!anyAlreadyBent && isTargetNearStraight)) {
       // Encoger/estirar recto como un solo pistón telescópico continuo
       for (let i = 0; i < K; i++) _wpBendLatchMap.set(chain[i].c, false);
       applyTelescopeRange(0, refDir, totalVec.dot(refDir));
