@@ -3970,6 +3970,21 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         <filter id="m3d-xp-soft-glow" x="-40%" y="-40%" width="180%" height="180%">
           <feGaussianBlur stdDeviation="8" />
         </filter>
+        <linearGradient id="m3d-xp-santa-coat" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f87171" />
+          <stop offset="32%" stop-color="#dc2626" />
+          <stop offset="100%" stop-color="#991b1b" />
+        </linearGradient>
+        <radialGradient id="m3d-xp-santa-skin" cx="62%" cy="38%" r="65%">
+          <stop offset="0%" stop-color="#ffedd5" />
+          <stop offset="65%" stop-color="#fed7aa" />
+          <stop offset="100%" stop-color="#fdba74" />
+        </radialGradient>
+        <linearGradient id="m3d-xp-sleigh-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ef4444" />
+          <stop offset="48%" stop-color="#dc2626" />
+          <stop offset="100%" stop-color="#7f1d1d" />
+        </linearGradient>
       </defs>
 
       <!-- Polar Night Sky -->
@@ -4021,48 +4036,116 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         <circle cx="-30" cy="48" r="1.8" fill="#fef9c3" opacity="0.92" />
         <path d="M-76 47 L-74.8 51.2 L-70.5 52.5 L-74.8 53.8 L-76 58 L-77.2 53.8 L-81.5 52.5 L-77.2 51.2 Z" fill="#fef9c3" opacity="0.85" />
 
-        <!-- Reins -->
-        <path d="M76 34 Q122 44 164 31 Q208 26 254 22" fill="none" stroke="#fde68a" stroke-width="1.4" opacity="0.92" />
-        <path d="M76 38 Q128 50 174 37 Q216 32 260 27" fill="none" stroke="#f59e0b" stroke-width="1.1" opacity="0.82" />
+        <!-- Reins attached directly to Santa's gloved hand -->
+        <path d="M76 21 Q120 43 157 37 Q192 33 216 32 Q252 29 282 24" fill="none" stroke="#fde68a" stroke-width="1.45" stroke-linecap="round" opacity="0.95" />
+        <path d="M75 23 Q122 46 161 39 Q195 36 220 34 Q256 32 284 26.5" fill="none" stroke="#f59e0b" stroke-width="1.15" stroke-linecap="round" opacity="0.82" />
 
-        <!-- Gift Sack + Candy Cane + Wrapped Gifts -->
-        <path d="M16 32 Q2 8 24 2 Q44 -3 50 14 L54 34 Z" fill="#92400e" stroke="#78350f" stroke-width="1.2" />
-        <path d="M21 5 L21 -4 Q21 -10 27 -10 Q32 -10 32 -5" fill="none" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round" />
-        <path d="M21 3 L21 -3 Q21 -9 27 -9" fill="none" stroke="#ef4444" stroke-width="1.7" stroke-dasharray="2.6 2.8" stroke-linecap="round" />
-        <rect x="17" y="11" width="13" height="13" rx="2" fill="#10b981" transform="rotate(-14 23 17)" />
-        <rect x="22.3" y="11" width="2.6" height="13" fill="#fde047" transform="rotate(-14 23 17)" />
-        <rect x="29" y="13" width="12" height="12" rx="2" fill="#38bdf8" transform="rotate(10 35 19)" />
-        <rect x="33.8" y="13" width="2.4" height="12" fill="#f8fafc" transform="rotate(10 35 19)" />
+        <!-- Gift Sack + Candy Cane + Wrapped Gifts (tucked neatly behind Santa) -->
+        <path d="M12 33 Q-1 9 19 3 Q38 -2 46 15 L50 35 Z" fill="#92400e" stroke="#78350f" stroke-width="1.2" />
+        <path d="M14 14 Q26 17 38 13" fill="none" stroke="#fde68a" stroke-width="1.4" stroke-linecap="round" opacity="0.72" />
+        <path d="M17 6 L17 -4 Q17 -10 23 -10 Q28 -10 28 -5" fill="none" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round" />
+        <path d="M17 4 L17 -3 Q17 -9 23 -9" fill="none" stroke="#ef4444" stroke-width="1.7" stroke-dasharray="2.6 2.8" stroke-linecap="round" />
+        <rect x="14" y="12" width="13" height="13" rx="2" fill="#10b981" transform="rotate(-14 20 18)" />
+        <rect x="19.3" y="12" width="2.6" height="13" fill="#fde047" transform="rotate(-14 20 18)" />
+        <path d="M17 11.5 Q20 8.5 23 11.5" fill="none" stroke="#fde047" stroke-width="1.4" stroke-linecap="round" transform="rotate(-14 20 18)" />
+        <rect x="26" y="13" width="12" height="12" rx="2" fill="#38bdf8" transform="rotate(10 32 19)" />
+        <rect x="30.8" y="13" width="2.4" height="12" fill="#f8fafc" transform="rotate(10 32 19)" />
+        <path d="M29 12.5 Q32 9.5 35 12.5" fill="none" stroke="#f8fafc" stroke-width="1.3" stroke-linecap="round" transform="rotate(10 32 19)" />
 
-        <!-- Jolly Santa Claus -->
-        <g transform="translate(46, -1)">
-          <path d="M14 23 Q27 14 29 3" fill="none" stroke="#dc2626" stroke-width="6.8" stroke-linecap="round" />
-          <circle cx="29.5" cy="3" r="3.6" fill="#f8fafc" />
-          <circle cx="30.5" cy="-0.5" r="2.8" fill="#fef2f2" />
-          <path d="M-2 36 C-2 20 6 15 14 15 C22 15 26 23 26 36 Z" fill="#dc2626" />
-          <path d="M-2 33 H26" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
-          <rect x="-1" y="27.5" width="26" height="4.2" rx="1.5" fill="#111827" />
-          <rect x="9" y="27" width="6" height="5.4" rx="1" fill="#fde047" />
-          <circle cx="12" cy="10.5" r="7.8" fill="#fed7aa" />
-          <circle cx="14.8" cy="9" r="1.2" fill="#1e293b" />
-          <circle cx="16.5" cy="11.4" r="1.9" fill="#fca5a5" opacity="0.88" />
-          <path d="M4.5 12.5 C3.5 24 14 28 19.5 20.5 C21.5 16.5 20.5 12.5 17 11.5 Z" fill="#ffffff" />
-          <path d="M10.8 11.8 Q14.8 14.5 18.6 12" fill="none" stroke="#cbd5e1" stroke-width="1.2" stroke-linecap="round" />
-          <path d="M4 6.5 C6 -4 16 -7 21.5 1.8 L20.5 6 Z" fill="#dc2626" />
-          <path d="M4 6.5 C-1 4.5 -4 8 -5 11.5" fill="none" stroke="#dc2626" stroke-width="4.4" stroke-linecap="round" />
-          <circle cx="-5.5" cy="12" r="3" fill="#ffffff" />
-          <rect x="3.5" y="4.2" width="17" height="4" rx="2" fill="#ffffff" />
+        <!-- Plush Sleigh Seat Backrest -->
+        <path d="M40 34 Q38 19 46 17 Q50 17 50 24 L50 34 Z" fill="#991b1b" stroke="#fbbf24" stroke-width="1.1" />
+
+        <!-- Jolly Santa Claus (detailed 3/4 profile, waving high & holding reins) -->
+        <g transform="translate(44, -9)">
+          <!-- Far/Back Arm waving joyfully high in the night sky -->
+          <path d="M23 26 Q32 20 35 9" fill="none" stroke="#b91c1c" stroke-width="6.8" stroke-linecap="round" />
+          <path d="M23 25 Q31.5 19.5 34.5 9.5" fill="none" stroke="#ef4444" stroke-width="2.2" stroke-linecap="round" opacity="0.65" />
+          <!-- Waving Cuff & Cozy Mitten with Thumb -->
+          <ellipse cx="35" cy="10.2" rx="4.2" ry="2.6" transform="rotate(16 35 10.2)" fill="#f8fafc" />
+          <ellipse cx="36.2" cy="5.6" rx="3.5" ry="4" transform="rotate(14 36.2 5.6)" fill="#991b1b" stroke="#7f1d1d" stroke-width="0.7" />
+          <ellipse cx="33" cy="6.6" rx="1.7" ry="2.5" transform="rotate(-24 33 6.6)" fill="#b91c1c" />
+          <circle cx="37" cy="4.4" r="0.9" fill="#fca5a5" opacity="0.45" />
+
+          <!-- Streaming Velvet Hat Tail (behind head, clear above gift sack) -->
+          <path d="M9.5 7.4 C4.2 -1 -3.2 -2.6 -7.2 4.8 C-5.4 6.2 -3.4 5.8 -2.2 5 C0.8 1.6 5.2 2.4 9.2 8.2 Z" fill="#b91c1c" stroke="#7f1d1d" stroke-width="0.6" />
+          <circle cx="-6.8" cy="5.8" r="4" fill="#e2e8f0" />
+          <circle cx="-7.1" cy="5.1" r="3.4" fill="#ffffff" />
+
+          <!-- Rounded Velvet Coat Torso -->
+          <path d="M0 43 C-0.5 29 5 22.5 14.5 22.5 C23.5 22.5 28.5 28.5 29 43 Z" fill="url(#m3d-xp-santa-coat)" stroke="#7f1d1d" stroke-width="0.75" />
+          <!-- Center Fur Placket & Hem Trim -->
+          <path d="M16 24 L17.6 42.5" stroke="#f8fafc" stroke-width="3.6" stroke-linecap="round" />
+          <path d="M0 41.2 H29" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" />
+          <!-- Broad Leather Belt & Gleaming Gold Buckle -->
+          <path d="M0.3 34.8 Q14.5 37 28.3 34.6 L28.5 38.6 Q14.5 41 0.2 38.8 Z" fill="#1e293b" />
+          <rect x="12.4" y="34.1" width="8.6" height="6.6" rx="1.6" fill="#fde047" stroke="#b45309" stroke-width="0.9" />
+          <rect x="14.5" y="35.7" width="4.4" height="3.3" rx="0.6" fill="#1e293b" />
+          <path d="M13.6 35.2 H16" stroke="#fef9c3" stroke-width="0.9" stroke-linecap="round" />
+
+          <!-- Fluffy Fur Shoulder Capelet -->
+          <path d="M2.5 25 Q7 20.5 14.5 21 Q22 20.5 25.5 24.5 Q22 27.6 17.5 26.2 Q13.5 28.2 9.5 26.4 Q5.5 27.4 2.5 25 Z" fill="#ffffff" />
+          <path d="M4.5 25.6 Q9 27.6 14 26.2 Q19 27.4 24 25" fill="none" stroke="#cbd5e1" stroke-width="0.9" stroke-linecap="round" opacity="0.8" />
+
+          <!-- Near/Foreground Arm holding the golden reins (drawn behind beard tip) -->
+          <path d="M6.5 26.6 Q16.5 31.8 28.8 30.4" fill="none" stroke="url(#m3d-xp-santa-coat)" stroke-width="6.4" stroke-linecap="round" />
+          <ellipse cx="28.8" cy="30.2" rx="2.8" ry="4.1" transform="rotate(-12 28.8 30.2)" fill="#ffffff" />
+          <ellipse cx="32.4" cy="30.2" rx="3.4" ry="3.2" fill="#78350f" stroke="#451a03" stroke-width="0.7" />
+          <ellipse cx="31.2" cy="27.8" rx="1.6" ry="1.8" fill="#92400e" />
+          <circle cx="33.2" cy="29.4" r="0.8" fill="#fcd34d" opacity="0.45" />
+
+          <!-- Ear & Warm Peachy Head -->
+          <circle cx="8" cy="14.8" r="2.6" fill="#fdba74" />
+          <circle cx="8.1" cy="14.9" r="1.2" fill="#f9a8d4" opacity="0.55" />
+          <ellipse cx="16.4" cy="14" rx="8.4" ry="7.8" fill="url(#m3d-xp-santa-skin)" />
+          <!-- Hair Puff behind ear -->
+          <circle cx="7.4" cy="11.6" r="2.4" fill="#f8fafc" />
+
+          <!-- Lush Layered Beard with Soft Shading -->
+          <path d="M8.2 15.2 C7.2 22.8 13.4 28.6 19.6 27.4 C24.8 26.2 27.4 21.4 25.4 16.2 C24 14.8 21.6 15.4 18.8 15.8 C15 16.2 10.6 14 8.2 15.2 Z" fill="#e2e8f0" />
+          <path d="M8.7 15 C7.8 21.6 13.6 27 19.4 25.8 C24.4 24.8 26.6 20.6 24.8 15.8 C23.2 14.4 20.6 15.2 18 15.6 C14.6 16 10.8 13.8 8.7 15 Z" fill="#ffffff" />
+
+          <!-- Rosy Cheeks, Cheerful Smile & Round Nose -->
+          <circle cx="15.4" cy="15.6" r="2" fill="#fda4af" opacity="0.72" />
+          <circle cx="24" cy="15.2" r="1.6" fill="#fda4af" opacity="0.62" />
+          <path d="M18 18.4 Q20.4 20.4 22.6 18.2" fill="none" stroke="#b91c1c" stroke-width="1.25" stroke-linecap="round" />
+
+          <!-- Curled Classic Mustache -->
+          <path d="M20.4 16.4 C17.6 15.2 14.2 16 12.6 18.2 C14.8 18.8 17.8 18.4 20.4 17.2 C22.4 18.2 24.8 18.2 26.6 17 C25.2 15.4 22.6 15.2 20.4 16.4 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.65" stroke-linejoin="round" />
+          <!-- Round Jolly Nose -->
+          <ellipse cx="21.4" cy="14.4" rx="2.5" ry="1.95" fill="#fb7185" />
+          <circle cx="20.8" cy="13.7" r="0.7" fill="#ffe4e6" opacity="0.9" />
+
+          <!-- Twinkling Eyes, Gold Spectacles & Bushy Brows -->
+          <circle cx="18.2" cy="12" r="1.15" fill="#0f172a" />
+          <circle cx="18.6" cy="11.6" r="0.4" fill="#ffffff" />
+          <circle cx="22.8" cy="11.8" r="0.95" fill="#0f172a" />
+          <circle cx="23.1" cy="11.45" r="0.32" fill="#ffffff" />
+          <circle cx="18.2" cy="12" r="2.2" fill="#e0f2fe" fill-opacity="0.18" stroke="#fde047" stroke-width="0.75" />
+          <path d="M16 12 L9.4 13.4" stroke="#fde047" stroke-width="0.65" />
+          <path d="M15.4 9.6 Q17.9 8.2 20.2 9.4" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" />
+          <path d="M21.4 9.3 Q23.2 8.2 24.8 9.2" fill="none" stroke="#ffffff" stroke-width="1.65" stroke-linecap="round" />
+
+          <!-- Velvet Hat Crown & Fluffy Scalloped Brim -->
+          <path d="M6.8 7.8 C7.5 -2.2 18.2 -5.8 24.6 3.2 L23.4 7.8 Z" fill="url(#m3d-xp-santa-coat)" stroke="#7f1d1d" stroke-width="0.65" />
+          <path d="M10.5 2.5 Q16.5 -2 21.8 2.8" fill="none" stroke="#fca5a5" stroke-width="1.1" stroke-linecap="round" opacity="0.45" />
+          <path d="M5.4 7.8 C5.2 5.4 7.8 4.4 9.8 5.2 C11.8 4 15.2 4 17.6 5.2 C20 4.2 23.4 4.8 24.6 7 C25 8.8 23.4 9.8 21.2 9.5 C17.2 8.8 11.4 9 7.6 9.6 C6 9.8 5.4 9 5.4 7.8 Z" fill="#ffffff" />
+          <path d="M7.2 9.1 Q15 8.2 22.8 9" fill="none" stroke="#cbd5e1" stroke-width="0.7" opacity="0.85" />
         </g>
 
         <!-- Crimson & Gold Ornate Sleigh + Glowing Prow Lantern -->
-        <path d="M7 27 Q5 42 22 44 L78 44 Q91 44 93 29 Q94 21 84 21 Q78 21 78 27 Q78 33 70 33 L24 33 Q14 33 13 23 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5" />
-        <path d="M14 35.5 L76 35.5" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" />
-        <path d="M22 40 Q34 37 46 40 Q58 37 70 40" fill="none" stroke="#fde68a" stroke-width="1.1" opacity="0.82" />
-        <path d="M3 51.5 L84 51.5 Q97 51.5 101 40.5 Q103 34 96 32" fill="none" stroke="#fbbf24" stroke-width="3.4" stroke-linecap="round" />
+        <path d="M7 27 Q5 42 22 44 L78 44 Q91 44 93 29 Q94 21 84 21 Q78 21 78 27 Q78 33 70 33 L24 33 Q14 33 13 23 Z" fill="url(#m3d-xp-sleigh-body)" stroke="#7f1d1d" stroke-width="1.4" />
+        <!-- Gold Top Rail Trim & Curved Side Filigree -->
+        <path d="M13 23 Q14 33 24 33 L70 33 Q78 33 78 27 Q78 21 84 21 Q94 21 93 29" fill="none" stroke="#fde047" stroke-width="1.8" stroke-linecap="round" opacity="0.92" />
+        <path d="M14 36.2 L76 36.2" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" />
+        <path d="M20 40.5 Q29 37.5 38 40.5 Q47 37.5 56 40.5 Q65 37.5 74 40.5" fill="none" stroke="#fde68a" stroke-width="1.15" opacity="0.88" />
+        <path d="M81 36 Q87 35 88 29" fill="none" stroke="#fde68a" stroke-width="1.2" stroke-linecap="round" opacity="0.72" />
+        <path d="M3 51.5 L84 51.5 Q97 51.5 101 40.5 Q103 34 96 32" fill="none" stroke="#fbbf24" stroke-width="3.5" stroke-linecap="round" />
+        <path d="M6 50.6 L84 50.6 Q95.5 50.6 99.6 40" fill="none" stroke="#fef9c3" stroke-width="0.9" stroke-linecap="round" opacity="0.75" />
         <path d="M24 44 L22 51.5 M63 44 L65 51.5" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" />
         <!-- Prow Lantern -->
         <circle cx="94" cy="24" r="14" fill="url(#m3d-xp-lantern-glow)" />
-        <rect x="91.5" y="21" width="5" height="6" rx="1" fill="#fef08a" stroke="#b45309" stroke-width="0.9" />
+        <path d="M91.5 21 H96.5 L95.8 27 H92.2 Z" fill="#fef08a" stroke="#b45309" stroke-width="0.9" stroke-linejoin="round" />
+        <path d="M91 21 L94 18.8 L97 21 Z" fill="#b45309" />
 
         <!-- Reindeer 1 (Back) -->
         <g transform="translate(128, 19) scale(0.92)">
