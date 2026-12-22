@@ -1791,6 +1791,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         <button type="button" class="m3d-streak-tab" data-tab="eggs"></button>
         <button type="button" class="m3d-streak-tab" data-tab="shop"></button>
         <button type="button" class="m3d-streak-tab is-pass-tab" data-tab="pass"></button>
+        <div class="m3d-pass-inline-subtabs" id="m3d-pass-inline-subtabs" role="tablist" hidden>
+          <span class="m3d-pass-subtabs-sep" aria-hidden="true"></span>
+          <button type="button" class="m3d-streak-tab is-pass-subtab is-xmas" role="tab" data-pass-season-top="christmas"></button>
+          <button type="button" class="m3d-streak-tab is-pass-subtab is-jan" role="tab" data-pass-season-top="january"></button>
+        </div>
       </nav>
       <div class="m3d-streak-body" id="m3d-streak-body"></div>
     </div>
@@ -1804,6 +1809,8 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   const closeBtnEl = modal.querySelector('#m3d-streak-close-btn');
   const bodyEl = modal.querySelector('#m3d-streak-body');
   const tabBtns = Array.from(modal.querySelectorAll('[data-tab]'));
+  const passSubtabsWrapEl = modal.querySelector('#m3d-pass-inline-subtabs');
+  const passSubtabBtns = Array.from(modal.querySelectorAll('[data-pass-season-top]'));
 
   const canClaimNow = () => evaluateDailyStatus(state).status !== 'claimed';
   const canClaimPassNow = () => isChristmasPassUnlocked() && !state.christmasPassClaimed;
@@ -1983,6 +1990,29 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       } else if (t === 'pass') {
         btn.hidden = false;
         btn.innerHTML = `${en ? 'Pass' : 'Pase'}${passClaimable ? '<span class="m3d-tab-dot is-xmas-dot" aria-hidden="true"></span>' : ''}`;
+      }
+    }
+
+    if (passSubtabsWrapEl) {
+      const showSubtabs = activeTab === 'pass';
+      const wasHidden = passSubtabsWrapEl.hidden;
+      passSubtabsWrapEl.hidden = !showSubtabs;
+      passSubtabsWrapEl.setAttribute('aria-label', en ? 'Pass seasons' : 'Temporadas del pase');
+      if (showSubtabs && wasHidden) {
+        passSubtabsWrapEl.classList.remove('is-unfolding');
+        void passSubtabsWrapEl.offsetWidth;
+        passSubtabsWrapEl.classList.add('is-unfolding');
+      }
+      for (const sbtn of passSubtabBtns) {
+        const s = sbtn.dataset.passSeasonTop;
+        const isAct = activePassSeason === s;
+        sbtn.classList.toggle('is-active', isAct);
+        sbtn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+        if (s === 'christmas') {
+          sbtn.innerHTML = `<span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span><span>${en ? 'Christmas' : 'Navidad'}</span>`;
+        } else {
+          sbtn.innerHTML = `<span aria-hidden="true">✦</span><span>${en ? 'January' : 'Enero'}</span><span class="m3d-pass-soon-dot">${en ? 'Soon' : 'Pronto'}</span>`;
+        }
       }
     }
 
@@ -4316,35 +4346,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     </svg>
   `;
 
-  const renderPassSeasonSwitcherHtml = (en, { floating = false } = {}) => `
-    <div class="m3d-pass-season-switch ${floating ? 'is-floating' : ''}" role="tablist" aria-label="${en ? 'Pass season' : 'Temporada del pase'}">
-      <button
-        type="button"
-        class="m3d-pass-season-btn ${activePassSeason === 'christmas' ? 'is-active is-xmas' : ''}"
-        role="tab"
-        aria-selected="${activePassSeason === 'christmas' ? 'true' : 'false'}"
-        data-pass-season="christmas"
-      >
-        <span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>
-        <span>${en ? 'Christmas' : 'Navidad'}</span>
-      </button>
-      <button
-        type="button"
-        class="m3d-pass-season-btn ${activePassSeason === 'january' ? 'is-active is-jan' : ''}"
-        role="tab"
-        aria-selected="${activePassSeason === 'january' ? 'true' : 'false'}"
-        data-pass-season="january"
-      >
-        <span aria-hidden="true">✦</span>
-        <span>${en ? 'January' : 'Enero'}</span>
-        <span class="m3d-pass-soon-dot">${en ? 'Soon' : 'Pronto'}</span>
-      </button>
-    </div>
-  `;
-
   /**
    * Pase tab (Christmas Event Pass + January Pass teaser):
-   * - Top selector toggles between "Navidad" and "Enero".
+   * - Season selector ("Navidad" / "Enero") unfolds in the top tab bar to the right of "Pase".
    * - Once Christmas is claimed, hides reward cards and shows the full-bleed Santa Claus & reindeer winter landscape.
    */
   const renderPassTab = (en) => {
@@ -4353,8 +4357,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       return `
         <div class="m3d-pass-claimed-scene is-january-scene">
           ${renderJanuaryPassLandscapeSvg()}
-          <div class="m3d-pass-claimed-topbar is-split">
-            ${renderPassSeasonSwitcherHtml(en, { floating: true })}
+          <div class="m3d-pass-claimed-topbar">
             <span class="m3d-pass-countdown-pill is-jan-pill" id="m3d-jan-countdown">${escapeHtml(formatJanuaryCountdown(janCd, en))}</span>
           </div>
           <div class="m3d-pass-claimed-overlay">
@@ -4437,12 +4440,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       return `
         <div class="m3d-pass-claimed-scene">
           ${renderPassClaimedLandscapeSvg()}
-          <div class="m3d-pass-claimed-topbar is-split">
-            ${renderPassSeasonSwitcherHtml(en, { floating: true })}
-            <div class="m3d-pass-topbar-right">
-              <span class="m3d-pass-countdown-pill ${!cd.expired ? 'is-active' : 'is-expired'}" id="m3d-pass-countdown">${escapeHtml(pillText)}</span>
-              ${debugMenuHtml}
-            </div>
+          <div class="m3d-pass-claimed-topbar">
+            <span class="m3d-pass-countdown-pill ${!cd.expired ? 'is-active' : 'is-expired'}" id="m3d-pass-countdown">${escapeHtml(pillText)}</span>
+            ${debugMenuHtml}
           </div>
           <div class="m3d-pass-claimed-overlay">
             <div class="m3d-pass-claimed-info">
@@ -4706,7 +4706,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         </div>
 
         <div class="m3d-shop-items-pane">
-          ${renderPassSeasonSwitcherHtml(en)}
           ${bannerHtml}
           <div class="m3d-shop-cat-strip m3d-pass-cat-strip" role="tablist">${catsHtml}</div>
           <div class="m3d-shop-scroll-area">
@@ -5709,6 +5708,21 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         closePassDebugMenu();
       }
       activeTab = nextTab;
+      renderActiveTab();
+      if (nextTab === 'pass' && passSubtabsWrapEl && typeof passSubtabsWrapEl.scrollIntoView === 'function') {
+        requestAnimationFrame(() => {
+          passSubtabsWrapEl.scrollIntoView({ behavior: 'smooth', inline: 'end', block: 'nearest' });
+        });
+      }
+    });
+  }
+  for (const sbtn of passSubtabBtns) {
+    sbtn.addEventListener('click', () => {
+      const nextSeason = sbtn.dataset.passSeasonTop === 'january' ? 'january' : 'christmas';
+      if (activeTab === 'pass' && nextSeason === activePassSeason) return;
+      closePassDebugMenu();
+      activePassSeason = nextSeason;
+      activeTab = 'pass';
       renderActiveTab();
     });
   }
