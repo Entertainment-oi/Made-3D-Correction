@@ -211,6 +211,83 @@ export function renderMadeMascotSvg({ prefix = 'm3dcin', size = 148, showHands =
   </svg>`;
 }
 
+/**
+ * Picks a random mascot species from the catalog (excluding given IDs),
+ * used whenever the user's active pet is already `made3d_icon` so Made is never duplicated.
+ */
+export function pickRandomPresenterSpecies(excludeIds = ['made3d_icon'], rng = Math.random) {
+  const excluded = new Set(excludeIds.filter(Boolean));
+  const pool = PET_SPECIES.filter((sp) => sp && !excluded.has(sp.id));
+  if (pool.length === 0) {
+    return PET_SPECIES.find((sp) => sp.id === 'saturno_vivo') || PET_SPECIES[0];
+  }
+  const idx = Math.floor(Math.max(0, Math.min(0.99999, rng())) * pool.length);
+  return pool[idx] || pool[0];
+}
+
+/**
+ * Renders either Made (default) or a random substitute mascot wrapped with the
+ * same cute floating gray dot hands layers so every delivery choreography works seamlessly.
+ */
+export function renderPresenterMascotSvg({
+  species = null,
+  prefix = 'm3dcin',
+  size = 148,
+  showHands = true,
+  mood = 'happy',
+} = {}) {
+  if (!species || species.id === 'made3d_icon') {
+    return renderMadeMascotSvg({ prefix, size, showHands });
+  }
+  const pawId = `${prefix}_paw`;
+  const pawBackId = `${prefix}_paw_back`;
+  const backHands = showHands
+    ? `<svg class="m3d-presenter-hands-svg is-back" viewBox="-14 -6 116 102" width="${size}" height="${size}" aria-hidden="true">
+         <defs>
+           <radialGradient id="${pawBackId}" cx="40%" cy="34%" r="68%">
+             <stop offset="0%" stop-color="#cbd5e1"/>
+             <stop offset="55%" stop-color="#64748b"/>
+             <stop offset="100%" stop-color="#334155"/>
+           </radialGradient>
+         </defs>
+         <g class="m3d-made-arms-back">
+           <g class="m3d-made-arm-back is-left">
+             <circle class="m3d-made-hand-dot" cx="12" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="#1e293b" stroke-width="1.3"/>
+           </g>
+           <g class="m3d-made-arm-back is-right">
+             <circle class="m3d-made-hand-dot" cx="76" cy="64" r="6.4" fill="url(#${pawBackId})" stroke="#1e293b" stroke-width="1.3"/>
+           </g>
+         </g>
+       </svg>`
+    : '';
+  const frontHands = showHands
+    ? `<svg class="m3d-presenter-hands-svg is-front" viewBox="-14 -6 116 102" width="${size}" height="${size}" aria-hidden="true">
+         <defs>
+           <radialGradient id="${pawId}" cx="36%" cy="30%" r="68%">
+             <stop offset="0%" stop-color="#f1f5f9"/>
+             <stop offset="48%" stop-color="#94a3b8"/>
+             <stop offset="100%" stop-color="#475569"/>
+           </radialGradient>
+         </defs>
+         <g class="m3d-made-arms-front">
+           <g class="m3d-made-arm-front is-left">
+             <circle class="m3d-made-hand-dot" cx="3" cy="49" r="7.2" fill="url(#${pawId})" stroke="#334155" stroke-width="1.4"/>
+             <circle cx="0.6" cy="46.6" r="2.1" fill="#fff" opacity="0.58"/>
+           </g>
+           <g class="m3d-made-arm-front is-right">
+             <circle class="m3d-made-hand-dot" cx="85" cy="49" r="7.2" fill="url(#${pawId})" stroke="#334155" stroke-width="1.4"/>
+             <circle cx="82.6" cy="46.6" r="2.1" fill="#fff" opacity="0.58"/>
+           </g>
+         </g>
+       </svg>`
+    : '';
+  return `<div class="m3d-made-cin-svg m3d-presenter-wrap" style="width:${size}px;height:${size}px">
+    ${backHands}
+    ${renderPetSvg(species.id, { size: Math.round(size * 0.88), mood, hideAura: false })}
+    ${frontHands}
+  </div>`;
+}
+
 function startCelebrationCanvas(
   canvas,
   { palette = ['#fbbf24', '#fb7185', '#38bdf8', '#c084fc', '#34d399'], hearts = false, lightweight = false } = {}
@@ -393,13 +470,16 @@ export function showDay10HeartsCinematic({ state, onDone } = {}) {
     : { pet: { nickname: 'Llamita' }, species: { id: 'llamita' } };
   const petName = pet?.nickname || 'Llamita';
   const equipped = state?.equippedAccessories || {};
+  const isMadeActive = species.id === 'made3d_icon';
+  const presenterSpecies = isMadeActive ? pickRandomPresenterSpecies(['made3d_icon']) : null;
+  const giverName = presenterSpecies ? (en ? presenterSpecies.nameEn || presenterSpecies.name : presenterSpecies.name) : 'Made';
 
   const overlay = document.createElement('div');
   overlay.id = 'm3d-milestone-cinematic';
   overlay.className = 'm3d-cin-overlay is-day10-hearts phase-zoom';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', en ? 'Day 10 — Gift from Made' : 'Día 10 — Regalo de Made');
+  overlay.setAttribute('aria-label', en ? `Day 10 — Gift from ${giverName}` : `Día 10 — Regalo de ${giverName}`);
 
   overlay.innerHTML = `
     <canvas class="m3d-cin-canvas" aria-hidden="true"></canvas>
@@ -415,10 +495,10 @@ export function showDay10HeartsCinematic({ state, onDone } = {}) {
     <div class="m3d-cin-stage" id="m3d-cin-stage">
       <div class="m3d-cin-floor-glow" aria-hidden="true"></div>
 
-      <!-- Made mascot actor -->
+      <!-- Presenter actor (Made, or a random mascot when Made is active) -->
       <div class="m3d-cin-made-actor" id="m3d-cin-made-actor">
         <div class="m3d-cin-made-bubble" id="m3d-cin-made-bubble">${en ? 'Hey! Wait!' : '¡Ey! ¡Espera!'}</div>
-        ${renderMadeMascotSvg({ prefix: 'm3dmade10', size: 158 })}
+        ${renderPresenterMascotSvg({ species: presenterSpecies, prefix: 'm3dmade10', size: 158, showHands: true, mood: 'excited' })}
       </div>
 
       <!-- 3 magical hearts pulled from behind Made's back -->
@@ -537,60 +617,60 @@ export function showDay10HeartsCinematic({ state, onDone } = {}) {
     if (captionEl) captionEl.hidden = true;
     if (finalCardEl) finalCardEl.hidden = false;
   } else {
-    // Beat 1: Made bursts right up to the camera!
-    setCaption(en ? 'Whoa! Made zooms straight to the camera!' : '¡Ey! ¡Made llega de un solo a la cámara!');
+    // Beat 1: Presenter bursts right up to the camera!
+    setCaption(en ? `Whoa! ${giverName} zooms straight to the camera!` : `¡Ey! ¡${giverName} llega de un solo a la cámara!`);
     setBubble(en ? 'Hey!! Day 10!' : '¡Ey!! ¡Día 10!', true);
 
-    // Beat 2: Made plays around excitedly
+    // Beat 2: Presenter plays around excitedly
     schedule(1650, () => {
       setPhase('phase-play');
       setBubble(en ? 'I got something!' : '¡Traigo una sorpresa!', true);
-      setCaption(en ? 'Made bounces around super excited…' : 'Made se mueve emocionada frente a ti…');
+      setCaption(en ? `${giverName} bounces around super excited…` : `${giverName} se mueve frente a ti con emoción…`);
     });
 
-    // Beat 3: Made glides closer to your pet
+    // Beat 3: Presenter glides closer to your pet
     schedule(3350, () => {
       setPhase('phase-approach');
       setBubble(en ? `Hi, ${petName}!` : `¡Hola, ${petName}!`, true);
       setPetMood('happy');
       setCaption(
         en
-          ? `She floats right over to ${petName}…`
+          ? `${giverName} floats right over to ${petName}…`
           : `Se acerca despacito a ${petName}…`
       );
     });
 
-    // Beat 4: Made reaches behind her back & pulls out 3 hearts!
+    // Beat 4: Presenter reaches behind back & pulls out 3 hearts!
     schedule(5050, () => {
       setPhase('phase-reach');
       setBubble(en ? 'Wait… ta-da!' : '¡A ver… tachán!', true);
       setCaption(
         en
-          ? 'With her little paws behind her back, she pulls out 3 glowing hearts!'
+          ? 'With little paws behind the back, 3 glowing hearts appear!'
           : '¡Con sus manitas de atrás saca 3 corazones brillantes!'
       );
     });
 
-    // Beat 5: Made hands the 3 hearts to your pet
+    // Beat 5: Presenter hands the 3 hearts to your pet
     schedule(7150, () => {
       setPhase('phase-give');
       setBubble(en ? 'For you two! ♥' : '¡Para ustedes! ♥', true);
       setPetMood('excited');
       setCaption(
         en
-          ? `Made gives the 3 hearts to ${petName}!`
-          : `¡Made le entrega los 3 corazones a ${petName}!`
+          ? `${giverName} gives the 3 hearts to ${petName}!`
+          : `¡${giverName} le entrega los 3 corazones a ${petName}!`
       );
     });
 
-    // Beat 6: Made waves goodbye and leaves
+    // Beat 6: Presenter waves goodbye and leaves
     schedule(8950, () => {
       setPhase('phase-bye');
       setBubble(en ? 'Bye-bye! Keep going!' : '¡Adiós! ¡Sigan así!', true);
       setCaption(
         en
-          ? 'Made waves goodbye and zooms away!'
-          : '¡Made se despide feliz y se va!'
+          ? `${giverName} waves goodbye and zooms away!`
+          : `¡${giverName} se despide feliz y se va!`
       );
     });
 
@@ -671,12 +751,14 @@ function getMotivatingCopy(day, { kind, heartsRefilled, en }) {
   };
 }
 
-function pickSquadBuddies(activeSpeciesId) {
-  // Never duplicate the user's active pet or Made (no old made3d_icon duplicate!)
-  const leftPool = ['llamita', 'fenix_beta', 'zorrito'];
-  const rightPool = ['cubito', 'esferin', 'gatito_box'];
-  const left = leftPool.find((id) => id !== activeSpeciesId) || 'fenix_beta';
-  const right = rightPool.find((id) => id !== activeSpeciesId && id !== left) || 'esferin';
+function pickSquadBuddies(activeSpeciesId, extraExclude = []) {
+  // Never duplicate the user's active pet, Made, or a random substitute presenter
+  const blocked = new Set([activeSpeciesId, 'made3d_icon', ...extraExclude].filter(Boolean));
+  const leftPool = ['llamita', 'fenix_beta', 'zorrito', 'saturno_vivo'];
+  const rightPool = ['cubito', 'esferin', 'gatito_box', 'octa'];
+  const left = leftPool.find((id) => !blocked.has(id)) || 'fenix_beta';
+  blocked.add(left);
+  const right = rightPool.find((id) => !blocked.has(id)) || 'esferin';
   return { leftSpeciesId: left, rightSpeciesId: right };
 }
 
@@ -704,7 +786,10 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
     : { pet: { nickname: 'Llamita' }, species: { id: 'llamita' } };
   const petName = pet?.nickname || 'Llamita';
   const equipped = state?.equippedAccessories || {};
-  const { leftSpeciesId, rightSpeciesId } = pickSquadBuddies(species.id);
+  const isMadeActive = species.id === 'made3d_icon';
+  const presenterSpecies = isMadeActive ? pickRandomPresenterSpecies(['made3d_icon']) : null;
+  const giverName = presenterSpecies ? (en ? presenterSpecies.nameEn || presenterSpecies.name : presenterSpecies.name) : 'Made';
+  const { leftSpeciesId, rightSpeciesId } = pickSquadBuddies(species.id, presenterSpecies ? [presenterSpecies.id] : []);
 
   // Old hearts row (mix of intact + cracked/broken hearts)
   const oldHeartsHtml = Array.from({ length: MAX_STREAK_HEARTS }, (_, idx) => {
@@ -726,8 +811,8 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
         ? `Day ${safeDay} — All 3 hearts intact`
         : `Día ${safeDay} — Los 3 corazones intactos`
       : en
-        ? `Day ${safeDay} — Made repairs your hearts`
-        : `Día ${safeDay} — Made repara tus corazones`
+        ? `Day ${safeDay} — ${giverName} repairs your hearts`
+        : `Día ${safeDay} — ${giverName} repara tus corazones`
   );
 
   const titleTxt = allIntact
@@ -739,11 +824,11 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
       : `¡Día ${safeDay} · Corazones nuevos!`;
   const descTxt = allIntact
     ? en
-      ? `Made came ready to prepare new hearts, saw all 3 were untouched, and is cheering your unstoppable ${safeDay}-day streak!`
-      : `Made venía lista para prepararte corazones nuevos, vio que conservaste los 3 intactos… ¡y celebra contigo tus ${safeDay} días!`
+      ? `${giverName} came ready to prepare new hearts, saw all 3 were untouched, and is cheering your unstoppable ${safeDay}-day streak!`
+      : `${giverName} vino con ganas de preparar corazones nuevos, vio que conservaste los 3 intactos… ¡y celebra contigo tus ${safeDay} días!`
     : en
-      ? `${escapeHtml(petName)} tossed the old hearts and Made crafted 3 sparkling new ones. Your ${safeDay}-day streak keeps shining!`
-      : `${escapeHtml(petName)} tiró los corazones viejos y Made preparó 3 nuevos brillantes. ¡Tu racha de ${safeDay} días sigue imparable!`;
+      ? `${escapeHtml(petName)} tossed the old hearts and ${giverName} crafted 3 sparkling new ones. Your ${safeDay}-day streak keeps shining!`
+      : `${escapeHtml(petName)} tiró los corazones viejos y ${giverName} preparó 3 nuevos brillantes. ¡Tu racha de ${safeDay} días sigue imparable!`;
   const cheerTxt = en
     ? `See you at the next celebration on Day ${safeDay + 5}!`
     : `¡Nos vemos en la fiesta del Día ${safeDay + 5}!`;
@@ -772,10 +857,10 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
         ${renderPetSvg(rightSpeciesId, { size: 92, mood: 'excited', hideAura: true })}
       </div>
 
-      <!-- Made mascot actor -->
+      <!-- Presenter actor (Made, or random mascot when Made is active) -->
       <div class="m3d-cin-made-actor" id="m3d-cin-made-actor">
         <div class="m3d-cin-made-bubble" id="m3d-cin-made-bubble">${en ? `Day ${safeDay}!` : `¡Día ${safeDay}!`}</div>
-        ${renderMadeMascotSvg({ prefix: `m3drefill${safeDay}`, size: 148, showHands: !allIntact })}
+        ${renderPresenterMascotSvg({ species: presenterSpecies, prefix: `m3drefill${safeDay}`, size: 148, showHands: !allIntact, mood: 'excited' })}
       </div>
 
       <!-- Old hearts (intact + broken/cracked) tossed away by pet in repair mode, or admired intact -->
@@ -894,7 +979,7 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
     if (finalCardEl) finalCardEl.hidden = false;
   } else if (allIntact) {
     // Case B: All 3 hearts still intact!
-    setCaption(en ? `Made zips in ready to prepare new hearts!` : `¡Made llega lista para preparar corazones!`);
+    setCaption(en ? `${giverName} zips in ready to prepare new hearts!` : `¡${giverName} llega con ganas de preparar corazones!`);
     setBubble(en ? `Day ${safeDay}! Check-in!` : `¡Día ${safeDay}! ¡A revisar!`, true);
 
     schedule(1600, () => {
@@ -913,8 +998,8 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
       setPetMood('excited');
       setCaption(
         en
-          ? `Made realizes you didn’t lose a single heart!`
-          : `¡Made se da cuenta de que no perdiste ni uno!`
+          ? `${giverName} realizes you didn’t lose a single heart!`
+          : `¡${giverName} se da cuenta de que no perdiste ni uno!`
       );
     });
 
@@ -923,8 +1008,8 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
       setBubble(en ? `So proud of you!!` : `¡Qué crack! ¡Felicidades!`, true);
       setCaption(
         en
-          ? `Made cheers and congratulates you both!`
-          : `¡Made te felicita por tu increíble constancia!`
+          ? `${giverName} cheers and congratulates you both!`
+          : `¡${giverName} te felicita por tu increíble constancia!`
       );
     });
 
@@ -937,7 +1022,7 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
     });
   } else {
     // Case A: Repairing hearts (show broken/cracked hearts tossed away!)
-    setCaption(en ? `Made arrives for your Day ${safeDay} heart check!` : `¡Made llega para reparar tus corazones!`);
+    setCaption(en ? `${giverName} arrives for your Day ${safeDay} heart check!` : `¡${giverName} llega para reparar tus corazones!`);
     setBubble(en ? `Hi!! I'll prep new ones!` : `¡Hola! ¡Te preparo nuevos!`, true);
 
     schedule(1650, () => {
@@ -954,8 +1039,8 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
       );
       setCaption(
         en
-          ? `Made sees you used ${brokenCount} heart${brokenCount === 1 ? '' : 's'} and gets ready!`
-          : `Made ve tus corazones gastados y se prepara para renovarlos…`
+          ? `${giverName} sees you used ${brokenCount} heart${brokenCount === 1 ? '' : 's'} and gets ready!`
+          : `${giverName} ve tus corazones gastados y se prepara para renovarlos…`
       );
     });
 
@@ -976,8 +1061,8 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
       setPetMood('happy');
       setCaption(
         en
-          ? `Made pulls 3 brand-new glowing hearts from behind her back!`
-          : `¡Made saca 3 corazones nuevos y brillantes!`
+          ? `${giverName} pulls 3 brand-new glowing hearts from behind the back!`
+          : `¡${giverName} saca 3 corazones nuevos y brillantes!`
       );
     });
 
@@ -987,8 +1072,8 @@ export function showHeartsRefillCinematic({ state, day = 20, heartsBefore = 1, o
       setPetMood('excited');
       setCaption(
         en
-          ? `Made gives the 3 new hearts to ${petName}!`
-          : `¡Made le entrega los 3 nuevos corazones a ${petName}!`
+          ? `${giverName} gives the 3 new hearts to ${petName}!`
+          : `¡${giverName} le entrega los 3 nuevos corazones a ${petName}!`
       );
     });
 
@@ -1056,11 +1141,11 @@ export function showMilestoneCelebrationCinematic({
     : '';
 
   // Place active pet prominently right beside the hero day badge;
-  // distribute ALL remaining pet species playfully scattered around the 4 outer edges.
+  // when Made is active, invite a random co-host mascot so Made is never duplicated.
   const activeSpeciesIsMade = species.id === 'made3d_icon';
-  const showSeparateMade = !activeSpeciesIsMade;
+  const coHostSpecies = activeSpeciesIsMade ? pickRandomPresenterSpecies(['made3d_icon']) : null;
   const rawOtherSpecies = PET_SPECIES.filter(
-    (sp) => sp && sp.id !== species.id && sp.id !== 'made3d_icon'
+    (sp) => sp && sp.id !== species.id && sp.id !== 'made3d_icon' && sp.id !== coHostSpecies?.id
   );
 
   // Deterministic pseudo-random helper so layout is lively & disordered yet stable on resize
@@ -1140,14 +1225,16 @@ export function showMilestoneCelebrationCinematic({
           <span class="m3d-cin-hero-num-lbl">${en ? 'DAYS' : 'DÍAS'}</span>
         </div>
 
-        ${
-          showSeparateMade
-            ? `<div class="m3d-cin-squad-member is-made-center">
-                 <span class="m3d-cin-mini-bubble is-gold">${escapeHtml(copy.madeLine)}</span>
-                 ${renderMadeMascotSvg({ prefix: `m3dmade${safeDay}`, size: 90, showHands: false })}
-               </div>`
-            : ''
-        }
+        <div class="m3d-cin-squad-member is-made-center">
+          <span class="m3d-cin-mini-bubble is-gold">${escapeHtml(copy.madeLine)}</span>
+          ${renderPresenterMascotSvg({
+            species: coHostSpecies,
+            prefix: `m3dmade${safeDay}`,
+            size: 90,
+            showHands: false,
+            mood: 'excited',
+          })}
+        </div>
       </div>
 
       <div class="m3d-cin-message-card">
@@ -1166,6 +1253,7 @@ export function showMilestoneCelebrationCinematic({
 
   // Position all border pets proportionally around all 4 viewport edges
   const ringEl = overlay.querySelector('#m3d-cin-border-ring');
+  const topbarEl = overlay.querySelector('.m3d-cin-topbar');
   const borderPetEls = Array.from(overlay.querySelectorAll('.m3d-cin-border-pet'));
   const totalRing = borderPetEls.length;
   let layoutRaf = 0;
@@ -1175,10 +1263,14 @@ export function showMilestoneCelebrationCinematic({
     const vw = overlay.clientWidth || window.innerWidth || 800;
     const vh = overlay.clientHeight || window.innerHeight || 600;
     const isLandscape = vw >= vh;
+    const overlayRect = overlay.getBoundingClientRect?.() || { top: 0 };
+    const topbarBottom = topbarEl
+      ? Math.max(52, (topbarEl.getBoundingClientRect?.().bottom || 56) - overlayRect.top)
+      : 58;
 
     // Distribute counts along the 4 edges proportional to usable span
-    const padX = Math.max(24, Math.min(44, vw * 0.055));
-    const topY = Math.max(42, Math.min(58, vh * (isLandscape ? 0.11 : 0.088)));
+    const padX = Math.max(22, Math.min(44, vw * 0.055));
+    const topY = Math.round(topbarBottom + (isLandscape ? 26 : 36));
     const botY = vh - Math.max(28, Math.min(40, vh * (isLandscape ? 0.068 : 0.048)));
     const usableW = Math.max(160, vw - padX * 2);
     const usableH = Math.max(120, botY - topY);
@@ -1209,9 +1301,9 @@ export function showMilestoneCelebrationCinematic({
 
     const horizStep = usableW / Math.max(1, Math.max(nTop, nBot));
     const vertStep = (usableH * 0.84) / Math.max(1, Math.max(nLeft, nRight));
-    const petSize = Math.round(Math.max(42, Math.min(68, Math.min(horizStep, vertStep) * 0.92)));
-    const sideTop = topY + Math.max(42, petSize * 0.95);
-    const sideBot = botY - Math.max(40, petSize * 0.92);
+    const petSize = Math.round(Math.max(40, Math.min(64, Math.min(horizStep, vertStep) * 0.88)));
+    const sideTop = topY + Math.max(42, petSize * 1.02);
+    const sideBot = botY - Math.max(38, petSize * 0.94);
 
     const coords = [];
     const jitterIn = (idx, amp) => (hash01(idx * 7 + 101) * 2 - 1) * amp;

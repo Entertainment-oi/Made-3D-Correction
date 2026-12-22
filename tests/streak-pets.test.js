@@ -1143,6 +1143,8 @@ test('milestone cinematics trigger at Day 5, Day 10 (hearts reveal), and every 5
   assert.ok(!cinJs.includes("'made3d_icon'") || cinJs.includes("species.id === 'made3d_icon'"));
   assert.ok(cinJs.includes("import { PET_SPECIES } from './catalog.js';"));
   assert.ok(cinJs.includes('const rawOtherSpecies = PET_SPECIES.filter'));
+  assert.ok(cinJs.includes('export function pickRandomPresenterSpecies'));
+  assert.ok(cinJs.includes('export function renderPresenterMascotSvg'));
   assert.ok(cinJs.includes('showHands: false'));
   assert.ok(cinJs.includes('showHands: !allIntact'));
   assert.ok(cinJs.includes('m3d-cin-border-ring'));
@@ -1163,6 +1165,7 @@ test('milestone cinematics trigger at Day 5, Day 10 (hearts reveal), and every 5
   assert.ok(streakCss.includes('.m3d-cin-border-ring'));
   assert.ok(streakCss.includes('contain: layout style;'));
   assert.ok(streakCss.includes('.m3d-cin-wave.is-w0'));
+  assert.ok(streakCss.includes('.m3d-presenter-wrap'));
 
   // Service worker & modal wiring check
   const swJs = fs.readFileSync(path.resolve('sw.js'), 'utf8');

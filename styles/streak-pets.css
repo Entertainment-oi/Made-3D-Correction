@@ -7505,6 +7505,28 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   font-size: 13.5px;
 }
 
+/* ── Random Presenter Wrapper (used when user's active pet is Made) ───── */
+.m3d-presenter-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.m3d-presenter-wrap > .m3d-pet-svg {
+  position: relative;
+  z-index: 2;
+}
+.m3d-presenter-hands-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.m3d-presenter-hands-svg.is-back { z-index: 1; }
+.m3d-presenter-hands-svg.is-front { z-index: 3; }
+
 /* ── Day 5 & Every-5-Days Mascot Ring Celebration (60fps GPU-friendly) ──── */
 .m3d-cin-overlay.is-celebration .m3d-cin-rays {
   animation: none;
@@ -7512,8 +7534,18 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 }
 .m3d-cin-overlay.is-celebration .m3d-cin-message-card {
   backdrop-filter: none;
-  background: rgba(13, 18, 36, 0.92);
-  max-width: 440px;
+  background: rgba(13, 18, 36, 0.94);
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.m3d-cin-overlay.is-celebration .m3d-cin-cta {
+  width: 100%;
+  min-width: 0;
+  max-width: 260px;
+  box-sizing: border-box;
+  padding-inline: 14px;
 }
 
 .m3d-cin-border-ring {
@@ -7629,10 +7661,10 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
 }
 
 .m3d-cin-party-stage.is-ring-layout {
-  padding: 58px clamp(72px, 13vw, 108px) 58px;
+  padding: 68px 54px 58px;
   max-width: 680px;
   box-sizing: border-box;
-  gap: 10px;
+  gap: 14px;
 }
 
 .m3d-cin-hero-row {
@@ -7641,8 +7673,60 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(10px, 2.8vw, 24px);
+  gap: clamp(8px, 2.4vw, 22px);
+  width: 100%;
   flex-wrap: nowrap;
+}
+
+@media (max-width: 540px) {
+  .m3d-cin-party-stage.is-ring-layout {
+    padding: 86px 56px 58px;
+    gap: 16px;
+  }
+  .m3d-cin-hero-row {
+    gap: 8px;
+  }
+  .m3d-cin-hero-row .m3d-cin-squad-member.is-user-pet svg,
+  .m3d-cin-hero-row .m3d-cin-squad-member.is-made-center svg {
+    width: 66px;
+    height: 66px;
+  }
+  .m3d-cin-hero-row .m3d-presenter-wrap {
+    width: 66px !important;
+    height: 66px !important;
+  }
+  .m3d-cin-hero-row .m3d-cin-hero-num {
+    padding: 5px 12px;
+    gap: 5px;
+  }
+  .m3d-cin-hero-row .m3d-cin-hero-num-val {
+    font-size: 26px;
+  }
+  .m3d-cin-hero-row .m3d-cin-hero-num-lbl {
+    font-size: 11px;
+  }
+  .m3d-cin-hero-row .m3d-cin-mini-bubble {
+    font-size: 9px;
+    padding: 2px 7px;
+  }
+  .m3d-cin-overlay.is-celebration .m3d-cin-message-card {
+    padding: 14px 14px 16px;
+  }
+  /* Keep side-edge bubbles floating cleanly above their pet so they never slip behind the card */
+  .m3d-cin-border-pet.is-edge-left .m3d-cin-edge-bubble {
+    left: 2px;
+    right: auto;
+    top: auto;
+    bottom: calc(100% + 2px);
+    translate: 0 0;
+  }
+  .m3d-cin-border-pet.is-edge-right .m3d-cin-edge-bubble {
+    right: 2px;
+    left: auto;
+    top: auto;
+    bottom: calc(100% + 2px);
+    translate: 0 0;
+  }
 }
 
 .m3d-cin-hero-num {
