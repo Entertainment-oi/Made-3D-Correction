@@ -1465,71 +1465,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   let displayedCoinsValue = null;
   let coinFlightInProgress = false;
   let lastPassPhase = getChristmasPassCountdown().phase;
-  let passDebugMode = null; // null | 'active' | 'claimed' | 'expired'
-  let passDebugMenuOpen = false;
-  let passDebugAnchorMs = 0;
-  let passDebugRestoreTimer = 0;
-
-  const getEffectivePassCd = (now = Date.now()) => {
-    if (passDebugMode === 'active' || passDebugMode === 'claimed') {
-      const sampleTotalMs = (7 * 24 + 12) * 3600000;
-      const elapsedMs = Math.max(0, now - passDebugAnchorMs);
-      const remainingMs = Math.max(1000, sampleTotalMs - elapsedMs);
-      const totalSec = Math.floor(remainingMs / 1000);
-      return {
-        phase: 'active',
-        unlocked: true,
-        expired: false,
-        remainingMs,
-        days: Math.floor(totalSec / 86400),
-        hours: Math.floor((totalSec % 86400) / 3600),
-        minutes: Math.floor((totalSec % 3600) / 60),
-        seconds: totalSec % 60,
-      };
-    }
-    if (passDebugMode === 'expired') {
-      return {
-        phase: 'expired',
-        unlocked: false,
-        expired: true,
-        remainingMs: 0,
-        days: 0,
-        hours: 0,
-        minutes: 0,
-        seconds: 0,
-      };
-    }
-    return getChristmasPassCountdown(now);
-  };
-
-  const isChristmasPassHidden = () => {
-    if (passDebugMode === 'active' || passDebugMode === 'claimed') return false;
-    if (passDebugMode === 'expired') return true;
-    return isChristmasPassExpired();
-  };
-
-  const closePassDebugMenu = () => {
-    passDebugMenuOpen = false;
-    const menuEl = bodyEl.querySelector('#m3d-pass-debug-menu');
-    const toggleBtn = bodyEl.querySelector('#m3d-pass-debug-btn');
-    if (menuEl) menuEl.hidden = true;
-    if (toggleBtn) {
-      toggleBtn.classList.remove('is-open');
-      toggleBtn.setAttribute('aria-expanded', 'false');
-    }
-  };
-
-  const clearPassDebugRestore = (restoreImmediate = false) => {
-    if (passDebugRestoreTimer) {
-      clearTimeout(passDebugRestoreTimer);
-      passDebugRestoreTimer = 0;
-    }
-    if (restoreImmediate && coinFlightInProgress) {
-      coinFlightInProgress = false;
-      displayedCoinsValue = state.coins;
-      if (coinsChipEl) coinsChipEl.textContent = `✦ ${state.coins}`;
-    }
-  };
 
   const ALL_PET_ANIM_CLASSES = PET_ANIMATIONS.map((a) => a.cssClass).filter(Boolean);
   const getAnimTriggerLabel = (trigger, en) => {
@@ -1877,12 +1812,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   const playPassClaimAnimation = (
     sourceEl,
-    { pets = [], items = [], animations = [], coinsAwarded = 0, fromCoins = state.coins, toCoins = state.coins, restoreCoins = null } = {}
+    { pets = [], items = [], animations = [], coinsAwarded = 0, fromCoins = state.coins, toCoins = state.coins } = {}
   ) => {
     if (!sourceEl) return;
-    if (restoreCoins !== null) {
-      clearPassDebugRestore(false);
-    }
     if (coinsAwarded > 0) {
       flyCoinsToCounter(sourceEl, coinsAwarded, fromCoins, toCoins);
     }
@@ -1908,14 +1840,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         delayMs: 420 + idx * 110,
       });
     });
-    if (restoreCoins !== null) {
-      passDebugRestoreTimer = setTimeout(() => {
-        passDebugRestoreTimer = 0;
-        coinFlightInProgress = false;
-        displayedCoinsValue = restoreCoins;
-        if (coinsChipEl) coinsChipEl.textContent = `✦ ${restoreCoins}`;
-      }, 1700);
-    }
   };
 
   const syncTriggerButton = () => {
@@ -1975,7 +1899,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       }
     }
 
-    const xmasHidden = isChristmasPassHidden();
+    const xmasHidden = isChristmasPassExpired();
     if (xmasHidden && activePassSeason === 'christmas') {
       activePassSeason = 'january';
     }
@@ -2011,9 +1935,7 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
     }
     const isPassSceneView =
       activeTab === 'pass' &&
-      (activePassSeason === 'january' ||
-        passDebugMode === 'claimed' ||
-        (passDebugMode === null && Boolean(state.christmasPassClaimed)));
+      (activePassSeason === 'january' || Boolean(state.christmasPassClaimed));
     modal.classList.toggle('is-pass-claimed-view', isPassSceneView);
   };
 
@@ -2586,9 +2508,9 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
 
   // Renders adaptive stage content for the Christmas Pass (Made mannequin OR Profile/Slot/Coins preview)
   const renderPassStageTopRightHtml = (en, previewingAny) => {
-    const cd = getEffectivePassCd();
+    const cd = getChristmasPassCountdown();
     const claimed = Boolean(state.christmasPassClaimed);
-    const unlocked = passDebugMode === 'active' || (passDebugMode === null && isChristmasPassUnlocked());
+    const unlocked = isChristmasPassUnlocked();
     const pillClass = unlocked ? 'is-active' : cd.expired ? 'is-expired' : '';
     const pillText = cd.expired
       ? en
@@ -4584,47 +4506,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
    * - Once Christmas is claimed, hides reward cards and shows the full-bleed Santa Claus & reindeer winter landscape.
    */
   const renderPassTab = (en) => {
-    const xmasHidden = isChristmasPassHidden();
+    const xmasHidden = isChristmasPassExpired();
     if (xmasHidden && activePassSeason === 'christmas') {
       activePassSeason = 'january';
     }
-
-    const debugMenuHtml = `
-      <div class="m3d-pass-debug-wrap">
-        <button
-          type="button"
-          class="m3d-pass-debug-btn ${passDebugMenuOpen ? 'is-open' : ''} ${passDebugMode ? 'has-override' : ''}"
-          id="m3d-pass-debug-btn"
-          aria-label="${en ? 'Preview options' : 'Opciones de vista previa'}"
-          aria-expanded="${passDebugMenuOpen ? 'true' : 'false'}"
-          title="${en ? 'Preview options' : 'Vista previa del pase'}"
-        >
-          <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <line x1="3" y1="4.5" x2="15" y2="4.5"></line>
-            <line x1="3" y1="9" x2="15" y2="9"></line>
-            <line x1="3" y1="13.5" x2="15" y2="13.5"></line>
-          </svg>
-        </button>
-        <div class="m3d-pass-debug-menu" id="m3d-pass-debug-menu" role="menu" ${passDebugMenuOpen ? '' : 'hidden'}>
-          <button type="button" class="m3d-pass-debug-item ${passDebugMode === null ? 'is-active' : ''}" role="menuitem" data-pass-debug="real">
-            <span>${en ? 'Real (current date)' : 'Real (fecha actual)'}</span>
-          </button>
-          <button type="button" class="m3d-pass-debug-item ${passDebugMode === 'active' ? 'is-active' : ''}" role="menuitem" data-pass-debug="active">
-            <span>${en ? 'Preview Claim (Dec 24–31)' : 'Ver Reclamar (24–31 dic)'}</span>
-          </button>
-          <button type="button" class="m3d-pass-debug-item ${passDebugMode === 'claimed' ? 'is-active' : ''}" role="menuitem" data-pass-debug="claimed">
-            <span>${en ? 'Preview Pass Claimed' : 'Ver Pase Reclamado'}</span>
-          </button>
-          <button type="button" class="m3d-pass-debug-item ${passDebugMode === 'expired' ? 'is-active' : ''}" role="menuitem" data-pass-debug="expired">
-            <span>${en ? 'Preview Jan 1+ (hide Xmas)' : 'Ver 1 ene+ (sin Navidad)'}</span>
-          </button>
-          <div class="m3d-pass-debug-sep" aria-hidden="true"></div>
-          <button type="button" class="m3d-pass-debug-item is-accent" role="menuitem" data-pass-debug="animate">
-            <span>${en ? 'Test claim animation' : 'Probar animación'}</span>
-          </button>
-        </div>
-      </div>
-    `;
 
     if (activePassSeason === 'january') {
       return `
@@ -4632,7 +4517,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           ${renderJanuaryPassLandscapeSvg()}
           <div class="m3d-pass-claimed-topbar">
             <span class="m3d-pass-countdown-pill is-jan-pill">${escapeHtml(en ? 'January 6' : '6 de enero')}</span>
-            ${debugMenuHtml}
           </div>
           <div class="m3d-pass-claimed-overlay">
             <div class="m3d-pass-claimed-info">
@@ -4664,11 +4548,10 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       `;
     }
 
-    const cd = getEffectivePassCd();
-    const isPreview = passDebugMode !== null;
+    const cd = getChristmasPassCountdown();
     const unlocked = cd.unlocked;
     const expired = cd.expired;
-    const claimed = passDebugMode === 'claimed' ? true : isPreview ? false : Boolean(state.christmasPassClaimed);
+    const claimed = Boolean(state.christmasPassClaimed);
     const previewingAny = hasPassPreview();
     const customMode = isPassCustomPreview();
     const activeGiftKey = getPassGiftKey(passPreviewItem);
@@ -4681,7 +4564,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
           ${renderPassClaimedLandscapeSvg()}
           <div class="m3d-pass-claimed-topbar">
             <span class="m3d-pass-countdown-pill ${!cd.expired ? 'is-active' : 'is-jan-pill'}" id="m3d-pass-countdown">${escapeHtml(pillText)}</span>
-            ${debugMenuHtml}
           </div>
           <div class="m3d-pass-claimed-overlay">
             <div class="m3d-pass-claimed-info">
@@ -4910,7 +4792,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
             <span>${en ? 'All rewards ready to claim' : 'Todos los regalos listos'}</span>
           </div>
           <button type="button" class="m3d-action-btn is-primary is-xmas-claim" id="m3d-claim-pass-btn">${en ? 'Claim' : 'Reclamar'}</button>
-          ${debugMenuHtml}
         </div>
       `
       : cd.expired
@@ -4920,7 +4801,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
               <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Ended' : 'Finalizado'}</strong>
               <span>${en ? 'Christmas Pass closed' : 'Pase de Navidad cerrado'}</span>
             </div>
-            ${debugMenuHtml}
           </div>
         `
         : `
@@ -4929,7 +4809,6 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
               <strong><span class="m3d-inline-ico">${SVG_SNOWFLAKE}</span>${en ? 'Christmas Pass' : 'Pase de Navidad'}</strong>
               <span>${en ? 'Free holiday rewards' : 'Regalos gratis de temporada'}</span>
             </div>
-            ${debugMenuHtml}
           </div>
         `;
 
@@ -5723,101 +5602,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
         e.stopPropagation();
         const nextSeason = seasonBtn.dataset.passSeason === 'january' ? 'january' : 'christmas';
         if (nextSeason === activePassSeason) return;
-        closePassDebugMenu();
         activePassSeason = nextSeason;
         renderActiveTab();
       });
     }
 
-    bodyEl.querySelector('#m3d-pass-debug-btn')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      passDebugMenuOpen = !passDebugMenuOpen;
-      const menuEl = bodyEl.querySelector('#m3d-pass-debug-menu');
-      const toggleBtn = e.currentTarget;
-      if (menuEl) menuEl.hidden = !passDebugMenuOpen;
-      toggleBtn.classList.toggle('is-open', passDebugMenuOpen);
-      toggleBtn.setAttribute('aria-expanded', passDebugMenuOpen ? 'true' : 'false');
-    });
-
-    const triggerPreviewClaimAnim = (sourceBtn) => {
-      const baseCoins = state.coins;
-      playPassClaimAnimation(sourceBtn, {
-        pets: CHRISTMAS_PASS_PETS,
-        items: CHRISTMAS_PASS_ITEMS,
-        animations: CHRISTMAS_PASS_ANIMATIONS,
-        coinsAwarded: CHRISTMAS_PASS_BONUS_COINS,
-        fromCoins: baseCoins,
-        toCoins: baseCoins + CHRISTMAS_PASS_BONUS_COINS,
-        restoreCoins: baseCoins,
-      });
-      toast(
-        en
-          ? `Preview only: +${CHRISTMAS_PASS_PETS.length} pets, +${CHRISTMAS_PASS_ANIMATIONS.length} animations, +${CHRISTMAS_PASS_ITEMS.length} gifts & +${CHRISTMAS_PASS_BONUS_COINS} coins (nothing saved).`
-          : `Vista previa: +${CHRISTMAS_PASS_PETS.length} mascotas, +${CHRISTMAS_PASS_ANIMATIONS.length} animaciones, +${CHRISTMAS_PASS_ITEMS.length} regalos y +${CHRISTMAS_PASS_BONUS_COINS} monedas (no se guardó nada).`
-      );
-    };
-
-    for (const dbgBtn of bodyEl.querySelectorAll('[data-pass-debug]')) {
-      dbgBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const mode = dbgBtn.dataset.passDebug;
-        passDebugMenuOpen = false;
-        if (mode === 'real') {
-          passDebugMode = null;
-          activePassSeason = isChristmasPassExpired() ? 'january' : 'christmas';
-          clearPassDebugRestore(true);
-          renderActiveTab();
-          return;
-        }
-        if (mode === 'active') {
-          passDebugMode = 'active';
-          activePassSeason = 'christmas';
-          passDebugAnchorMs = Date.now();
-          renderActiveTab();
-          return;
-        }
-        if (mode === 'claimed') {
-          passDebugMode = 'claimed';
-          activePassSeason = 'christmas';
-          if (!passDebugAnchorMs) passDebugAnchorMs = Date.now();
-          clearPassDebugRestore(true);
-          renderActiveTab();
-          return;
-        }
-        if (mode === 'expired') {
-          passDebugMode = 'expired';
-          activePassSeason = 'january';
-          clearPassDebugRestore(true);
-          renderActiveTab();
-          return;
-        }
-        if (mode === 'animate') {
-          activePassSeason = 'christmas';
-          if (passDebugMode !== 'active') {
-            passDebugMode = 'active';
-            passDebugAnchorMs = Date.now();
-            renderActiveTab();
-          }
-          const sourceBtn =
-            bodyEl.querySelector('#m3d-claim-pass-btn') ||
-            bodyEl.querySelector('#m3d-pass-debug-btn') ||
-            bodyEl.querySelector('.m3d-pass-banner');
-          triggerPreviewClaimAnim(sourceBtn);
-          passDebugMode = 'claimed';
-          renderActiveTab();
-        }
-      });
-    }
-
     bodyEl.querySelector('#m3d-claim-pass-btn')?.addEventListener('click', (e) => {
       const btn = e.currentTarget;
-      if (passDebugMode === 'active') {
-        closePassDebugMenu();
-        triggerPreviewClaimAnim(btn);
-        passDebugMode = 'claimed';
-        renderActiveTab();
-        return;
-      }
       const prevCoins = state.coins;
       const res = claimChristmasPass(state);
       if (!res.ok) {
@@ -5977,19 +5768,13 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
       if (realPassCd.phase !== lastPassPhase) {
         lastPassPhase = realPassCd.phase;
         syncModalChrome();
-        if (activeTab === 'pass' && passDebugMode === null) {
+        if (activeTab === 'pass') {
           renderActiveTab();
           return;
         }
       }
       if (activeTab === 'pass') {
         if (activePassSeason === 'january') return;
-        if (passDebugMode === 'active' || passDebugMode === 'claimed') {
-          const el = bodyEl.querySelector('#m3d-pass-countdown');
-          if (el) el.textContent = formatPassCountdown(getEffectivePassCd(now), isEn());
-          return;
-        }
-        if (passDebugMode === 'expired') return;
         if (!realPassCd.expired) {
           const el = bodyEl.querySelector('#m3d-pass-countdown');
           if (el) el.textContent = formatPassCountdown(realPassCd, isEn());
@@ -6444,18 +6229,11 @@ export function initStreakHub({ triggerBtn, onToast } = {}) {
   };
 
   modal.addEventListener('click', (e) => {
-    if (passDebugMenuOpen && !e.target.closest('.m3d-pass-debug-wrap')) {
-      closePassDebugMenu();
-    }
     if (e.target === modal) close();
   });
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (passDebugMenuOpen) {
-        closePassDebugMenu();
-        return;
-      }
       const pf = document.getElementById('m3d-profiles-overlay');
       if (pf) {
         pf.remove();

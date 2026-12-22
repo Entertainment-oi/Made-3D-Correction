@@ -4302,108 +4302,6 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
   box-shadow: 0 0 14px rgba(245, 158, 11, 0.42);
 }
 
-.m3d-pass-debug-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.m3d-pass-debug-btn {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(15, 23, 42, 0.62);
-  color: #e2e8f0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.m3d-pass-debug-btn:hover,
-.m3d-pass-debug-btn.is-open {
-  background: rgba(30, 41, 59, 0.92);
-  border-color: rgba(253, 224, 71, 0.58);
-  color: #fef08a;
-}
-
-.m3d-pass-debug-btn.has-override {
-  border-color: rgba(253, 224, 71, 0.7);
-  background: rgba(120, 53, 15, 0.52);
-  color: #fde68a;
-}
-
-.m3d-pass-debug-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 40;
-  min-width: 204px;
-  padding: 5px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(15, 23, 42, 0.96);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.m3d-pass-debug-menu[hidden] {
-  display: none;
-}
-
-.m3d-pass-debug-item {
-  width: 100%;
-  text-align: left;
-  padding: 7px 9px;
-  border-radius: 7px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #e2e8f0;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.25;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-}
-
-.m3d-pass-debug-item:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-}
-
-.m3d-pass-debug-item.is-active {
-  background: rgba(52, 211, 153, 0.16);
-  border-color: rgba(52, 211, 153, 0.42);
-  color: #a7f3d0;
-}
-
-.m3d-pass-debug-item.is-accent {
-  background: rgba(245, 158, 11, 0.14);
-  border-color: rgba(253, 224, 71, 0.34);
-  color: #fde68a;
-}
-
-.m3d-pass-debug-item.is-accent:hover {
-  background: rgba(245, 158, 11, 0.24);
-  border-color: rgba(253, 224, 71, 0.58);
-  color: #fef9c3;
-}
-
-.m3d-pass-debug-sep {
-  height: 1px;
-  margin: 2px 4px;
-  background: rgba(255, 255, 255, 0.1);
-}
-
 .m3d-pass-inline-subtabs {
   display: inline-flex;
   align-items: center;
@@ -4801,16 +4699,6 @@ html.is-mobile-landscape-90 .m3d-lost-btn {
     padding: 0 18px;
     font-size: 12px;
     border-radius: 8px;
-  }
-  .m3d-pass-debug-menu {
-    padding: 4px;
-    gap: 1px;
-    max-height: calc(var(--app-vh, 100vh) - 132px);
-    overflow-y: auto;
-  }
-  .m3d-pass-debug-item {
-    padding: 5px 8px;
-    font-size: 10.5px;
   }
 }
 
