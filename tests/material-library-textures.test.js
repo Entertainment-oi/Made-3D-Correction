@@ -127,6 +127,7 @@ test('studio.html expone secciones desplegables, barra horizontal de círculos, 
   assert.ok(html.includes('id="mat-section-shader" class="mat-section"'), 'Debe existir sección Shader');
   assert.ok(html.includes('id="mat-library-circles"'), 'Debe existir barra horizontal de círculos de materiales');
   assert.ok(html.includes('id="btn-mat-add-circle"'), 'Debe existir botón + para crear material');
+  assert.ok(html.includes('id="btn-mat-dup-circle"'), 'Debe existir botón para duplicar material');
   assert.ok(!html.includes('id="mat-texture-preset"'), 'Se deben quitar las texturas predeterminadas del selector');
   assert.ok(html.includes('id="btn-mat-open-tex-menu"'), 'Debe existir botón Textura');
   assert.ok(html.includes('id="mat-tex-picker-menu"'), 'Debe existir mini menú de texturas importadas');
@@ -149,6 +150,7 @@ test('Material Por defecto compartido no es editable: editar crea un nuevo mater
     ['mat-library-bar', 'div'],
     ['mat-library-circles', 'div'],
     ['btn-mat-add-circle', 'button'],
+    ['btn-mat-dup-circle', 'button'],
     ['mat-shader-type', 'select'],
     ['mat-color', 'input'],
     ['btn-mat-open-tex-menu', 'button'],
@@ -263,6 +265,23 @@ test('Material Por defecto compartido no es editable: editar crea un nuevo mater
     assert.notEqual(sphere.material, cube.material);
     assert.equal(isDefaultMaterial(sphere.material), false);
     assert.equal(dom.matLibraryCircles.children.length, 3);
+
+    // Botón duplicar crea una copia independiente del material actual y la asigna al objeto seleccionado
+    const beforeDupMat = sphere.material;
+    beforeDupMat.color.set('#3366ff');
+    beforeDupMat.name = 'Metal';
+    dom.btnMatDupCircle.click();
+    assert.equal(sceneStore.materials.length, 4);
+    assert.notEqual(sphere.material, beforeDupMat);
+    assert.equal(sphere.material.color.getHexString(), '3366ff');
+    assert.equal(sphere.material.name, 'Metal copia');
+    sphere.material.color.set('#ffaa00');
+    assert.equal(beforeDupMat.color.getHexString(), '3366ff', 'editar el duplicado no debe afectar el original');
+
+    // Duplicar de nuevo genera nombre incremental limpio
+    dom.btnMatDupCircle.click();
+    assert.equal(sceneStore.materials.length, 5);
+    assert.equal(sphere.material.name, 'Metal copia 2');
 
     // Mini menú de textura: listar importadas, cancelar en esquina superior izquierda y confirmar con ✓
     const texA = new Texture(null, { width: 8, height: 8, name: 'madera_custom.png' });

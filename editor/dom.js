@@ -537,6 +537,7 @@ const DOM_IDS = {
   matLibraryBar: 'mat-library-bar',
   matLibraryCircles: 'mat-library-circles',
   btnMatAddCircle: 'btn-mat-add-circle',
+  btnMatDupCircle: 'btn-mat-dup-circle',
   matNodeStatusBar: 'mat-node-status-bar',
   matNodeStatusText: 'mat-node-status-text',
   btnMatRemoveShader: 'btn-mat-remove-shader',

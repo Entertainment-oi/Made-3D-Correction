@@ -31,6 +31,7 @@ import {
   registerSharedMaterial,
   syncMaterialLibraryFromScene,
   createNewSharedMaterial,
+  createEditableMaterialClone,
   assignMaterialToObject,
   ensureEditableMaterialForTarget,
   isMaterialUsedElsewhere,
@@ -797,6 +798,51 @@ export function bindMaterialInspectorControls({ onSyncSelectedUI } = {}) {
       _activeMaterialTargetId = null;
       renderMaterialLibraryBar(null, created);
       setStatus(`Nuevo material "${created.name}" creado.`);
+    }
+  });
+
+  const buildDuplicateMaterialName = (sourceMat) => {
+    const raw = String(sourceMat?.name || '').trim();
+    if (!raw || isDefaultMaterial(sourceMat)) return '';
+    const base = raw.replace(/\s+copia(?:\s+\d+)?$/i, '').trim() || raw;
+    const existingNames = new Set(
+      (Array.isArray(sceneStore.materials) ? sceneStore.materials : [])
+        .map((m) => String(m?.name || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const first = `${base} copia`;
+    if (!existingNames.has(first.toLowerCase())) return first;
+    let n = 2;
+    while (existingNames.has(`${base} copia ${n}`.toLowerCase())) n++;
+    return `${base} copia ${n}`;
+  };
+
+  dom.btnMatDupCircle?.addEventListener('click', () => {
+    const target = sceneStore.selected;
+    const sourceMat = target
+      ? getActiveInspectorMaterial(target)
+      : (_activeMaterial || getOrCreateDefaultMaterial());
+    const baseMat = sourceMat || getOrCreateDefaultMaterial();
+    const copyName = buildDuplicateMaterialName(baseMat);
+    const cloned = createEditableMaterialClone(baseMat, copyName ? { name: copyName } : {});
+    if (target) {
+      const targetMats = target.collectMaterials?.({ deduplicate: true }) || [];
+      assignMaterialToObject(target, cloned, {
+        onlyReplaceMaterial: targetMats.length > 1 ? sourceMat : null,
+      });
+      _activeMaterial = cloned;
+      _activeMaterialTargetId = target.id ?? null;
+      _onSyncSelectedUI?.();
+      if (!dom.menuObject || dom.menuObject.hidden) {
+        syncMaterialInspectorControls(cloned);
+      }
+      recordAutoKeyframeIfNeeded([target], { properties: ['material.color', 'material.map'] });
+      setStatus(`Material "${cloned.name}" duplicado y asignado.`);
+    } else {
+      _activeMaterial = cloned;
+      _activeMaterialTargetId = null;
+      renderMaterialLibraryBar(null, cloned);
+      setStatus(`Material "${cloned.name}" duplicado.`);
     }
   });
 
