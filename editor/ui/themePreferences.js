@@ -122,8 +122,8 @@ export const HUB_GRADIENT_PRESETS = [
 export const THEME_PRESETS = [
   {
     id: 'blender',
-    name: 'Blender Dark',
-    description: 'Gris mate técnico, azul Blender y selección naranja',
+    name: 'Clásico',
+    description: 'Gris mate técnico, azul sobrio y selección cálida',
     accent: '#4772b3',
     accentStrong: '#365e9c',
     accentInk: '#ffffff',

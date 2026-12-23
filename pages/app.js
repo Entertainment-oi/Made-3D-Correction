@@ -124,6 +124,7 @@ import {
 import { initNativeLandscapeGuard } from '../editor/ui/mobileLandscape.js';
 import { initZoomGuard } from '../editor/ui/zoomGuard.js';
 import { ensureInitialStoragePrompt } from '../editor/ui/storagePrompt.js';
+import { ensureInitialInterfaceModePrompt } from '../editor/ui/interfaceModePrompt.js';
 import { initStudioTutorials } from '../editor/ui/tutorial.js';
 import { closeAllPopovers, syncAppModeUI, syncStudioOrientationClass } from '../editor/ui/popovers.js';
 import { bindMyThingsUI, renderMyThingsList } from '../editor/ui/myThingsUI.js';
@@ -723,6 +724,10 @@ const studioTutorials =
 
 const syncStudioInitialPrompts = () => {
   if (_preload || _layoutEditorMode) return;
+  const ifModeModal = ensureInitialInterfaceModePrompt({
+    onSelect: () => syncStudioInitialPrompts(),
+  });
+  if (ifModeModal) return;
   const cornersModal = ensureScreenCornersPrompt({
     onChange: handleCornerPromptChange,
     onSelect: () => syncStudioInitialPrompts(),

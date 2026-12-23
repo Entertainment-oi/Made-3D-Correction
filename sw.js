@@ -144,6 +144,7 @@ const CORE_PRECACHE_ASSETS = [
   './editor/ui/themePreferences.js',
   './editor/ui/tutorial.js',
   './editor/ui/cinematicAudio.js',
+  './editor/ui/interfaceModePrompt.js',
   './editor/ui/versionSplash.js',
   './editor/ui/viewportMenu.js',
   './editor/ui/webControls.js',

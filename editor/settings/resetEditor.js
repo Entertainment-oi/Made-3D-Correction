@@ -14,6 +14,7 @@ import {
 } from '../ui/themePreferences.js';
 import {
   INTERFACE_MODE_STORAGE_KEY,
+  INTERFACE_MODE_CHOSEN_KEY,
   DEFAULT_INTERFACE_MODE,
   applyInterfaceModeToDocument,
 } from '../ui/interfaceModePreferences.js';
@@ -119,6 +120,7 @@ export async function performEditorReset(
     removeKey(storage, HUB_GRADIENT_STORAGE_KEY);
     removeKey(storage, APP_ICON_STORAGE_KEY);
     removeKey(storage, INTERFACE_MODE_STORAGE_KEY);
+    removeKey(storage, INTERFACE_MODE_CHOSEN_KEY);
     if (doc) {
       applyThemeToDocument(DEFAULT_THEME_CONFIG, doc);
       applyInterfaceModeToDocument(DEFAULT_INTERFACE_MODE, doc);

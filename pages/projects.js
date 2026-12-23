@@ -40,6 +40,7 @@ import {
 import { initZoomGuard } from '../editor/ui/zoomGuard.js';
 import { wasTypingPreviewJustDismissed } from '../editor/ui/typingPreview.js';
 import { ensureInitialStoragePrompt } from '../editor/ui/storagePrompt.js';
+import { ensureInitialInterfaceModePrompt } from '../editor/ui/interfaceModePrompt.js';
 import { initProjectsTutorials } from '../editor/ui/tutorial.js';
 import { VERSION } from '../made3d.module.js';
 import { shouldShowVersionSplash, playVersionSplash } from '../editor/ui/versionSplash.js';
@@ -550,6 +551,12 @@ if (_preload) {
         syncInitialPrompts();
       } catch (_) {}
     };
+    try {
+      const modeModal = ensureInitialInterfaceModePrompt({
+        onSelect: () => continuePrompts(),
+      });
+      if (modeModal) return;
+    } catch (_) {}
     continuePrompts();
   };
   const runInitialFlow = () => {

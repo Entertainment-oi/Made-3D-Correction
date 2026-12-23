@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   INTERFACE_MODE_STORAGE_KEY,
+  INTERFACE_MODE_CHOSEN_KEY,
   VALID_INTERFACE_MODES,
   DEFAULT_INTERFACE_MODE,
   INTERFACE_MODES,
@@ -11,8 +12,11 @@ import {
   getInterfaceModeShortLabel,
   readInterfaceModePreference,
   writeInterfaceModePreference,
+  hasChosenInterfaceMode,
+  markInterfaceModeChosen,
   applyInterfaceModeToDocument,
 } from '../editor/ui/interfaceModePreferences.js';
+import { DEFAULT_THEME_CONFIG, THEME_PRESETS } from '../editor/ui/themePreferences.js';
 
 function createMemoryStorage() {
   const map = new Map();
@@ -38,16 +42,29 @@ test('interfaceModePreferences normaliza los 3 modos, persiste y aplica data-int
   assert.equal(normalizeInterfaceMode('sci-fi'), 'futuristic');
   assert.equal(normalizeInterfaceMode('desconocido'), 'classic');
 
-  assert.equal(getInterfaceModeLabel('classic'), 'Clásico (Blender)');
+  assert.equal(getInterfaceModeLabel('classic'), 'Clásico');
+  assert.doesNotMatch(INTERFACE_MODES[0].label, /blender/i);
+  assert.doesNotMatch(INTERFACE_MODES[0].description, /blender/i);
   assert.equal(getInterfaceModeShortLabel('intermediate'), 'Intermedio');
   assert.equal(getInterfaceModeShortLabel('futuristic'), 'Futurista');
 
+  assert.equal(DEFAULT_THEME_CONFIG.presetId, 'blender');
+  const defaultPreset = THEME_PRESETS.find((p) => p.id === 'blender');
+  assert.equal(defaultPreset.name, 'Clásico');
+  assert.doesNotMatch(defaultPreset.description, /blender/i);
+
   const storage = createMemoryStorage();
   assert.equal(readInterfaceModePreference(storage), 'classic');
+  assert.equal(hasChosenInterfaceMode(storage), false);
 
-  assert.equal(writeInterfaceModePreference('futurista', storage), 'futuristic');
+  assert.equal(markInterfaceModeChosen('futurista', storage), 'futuristic');
   assert.equal(storage.getItem(INTERFACE_MODE_STORAGE_KEY), 'futuristic');
+  assert.equal(storage.getItem(INTERFACE_MODE_CHOSEN_KEY), '1');
+  assert.equal(hasChosenInterfaceMode(storage), true);
   assert.equal(readInterfaceModePreference(storage), 'futuristic');
+
+  assert.equal(writeInterfaceModePreference('intermedio', storage), 'intermediate');
+  assert.equal(readInterfaceModePreference(storage), 'intermediate');
 
   const mockDoc = { documentElement: { dataset: {} } };
   assert.equal(applyInterfaceModeToDocument('intermedio', mockDoc), 'intermediate');
@@ -122,4 +139,24 @@ test('Studio incluye selector rápido de 3 modos y cobertura completa sobre blen
     assert.ok(modesCss.includes(selector), `Falta cobertura CSS para ${selector}`);
   }
 });
+
+test('selector de bienvenida pide tema la primera vez sin mencionar Blender', () => {
+  const promptSrc = fs.readFileSync('editor/ui/interfaceModePrompt.js', 'utf8');
+  const projectsSrc = fs.readFileSync('pages/projects.js', 'utf8');
+  const appSrc = fs.readFileSync('pages/app.js', 'utf8');
+  const resetSrc = fs.readFileSync('editor/settings/resetEditor.js', 'utf8');
+  const settingsHtml = fs.readFileSync('settings.html', 'utf8');
+  const swSrc = fs.readFileSync('sw.js', 'utf8');
+
+  assert.match(promptSrc, /ensureInitialInterfaceModePrompt/);
+  assert.match(promptSrc, /markInterfaceModeChosen/);
+  assert.doesNotMatch(promptSrc, /blender/i);
+  assert.doesNotMatch(settingsHtml, /Clásico \(Blender\)/i);
+
+  assert.match(projectsSrc, /ensureInitialInterfaceModePrompt/);
+  assert.match(appSrc, /ensureInitialInterfaceModePrompt/);
+  assert.match(resetSrc, /INTERFACE_MODE_CHOSEN_KEY/);
+  assert.match(swSrc, /\.\/editor\/ui\/interfaceModePrompt\.js/);
+});
+
 
