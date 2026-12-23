@@ -1,0 +1,989 @@
+/* ============================================================
+   Made3D Studio — 3 Interface Modes
+   1. classic      → Clásico (Blender): mate técnico, compacto, 3–4px
+   2. intermediate → Intermedio: vidrio suave equilibrado, 9–12px
+   3. futuristic   → Futurista: cabina espacial translúcida, Chakra Petch
+   Harmonizes with any color theme preset (--accent / --accent-strong).
+   ============================================================ */
+
+/* Shared transition polish (respects motion preference & reduced motion) */
+html[data-interface-mode='intermediate'] :is(
+  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .mode-dock-toggle-btn,
+  .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .dock-btn, .cube-mode-btn,
+  .brush-btn, .tool-cube-btn, .hub-btn, .project-card, .settings-card,
+  .settings-nav-item, .settings-mode-btn, .ifmode-card
+),
+html[data-interface-mode='futuristic'] :is(
+  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .mode-dock-toggle-btn,
+  .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .dock-btn, .cube-mode-btn,
+  .brush-btn, .tool-cube-btn, .hub-btn, .project-card, .settings-card,
+  .settings-nav-item, .settings-mode-btn, .ifmode-card
+) {
+  transition:
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ============================================================
+   SETTINGS — 3-MODE VISUAL SELECTOR CARDS
+   ============================================================ */
+.ifmode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 780px) {
+  html:not(.is-mobile-landscape-90) .ifmode-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+html.is-mobile-landscape-90 .ifmode-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ifmode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 140ms ease;
+}
+
+.ifmode-card:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.ifmode-card:focus-visible {
+  outline: 2px solid var(--accent, #4772b3);
+  outline-offset: 2px;
+}
+
+.ifmode-card.is-active {
+  background: var(--accent-soft, rgba(71, 114, 179, 0.16));
+  border-color: var(--accent-border, rgba(94, 141, 209, 0.65));
+  box-shadow: 0 0 0 1px var(--accent-border, rgba(94, 141, 209, 0.4));
+}
+
+.ifmode-preview {
+  display: grid;
+  grid-template-rows: 10px 1fr;
+  gap: 5px;
+  height: 62px;
+  padding: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ifmode-prev-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px;
+}
+
+.ifmode-prev-bar i {
+  display: block;
+  width: 14px;
+  height: 4px;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+.ifmode-prev-bar i.is-accent {
+  width: 10px;
+  margin-left: auto;
+  opacity: 1;
+  background: var(--accent, #4772b3);
+}
+
+.ifmode-prev-body {
+  display: grid;
+  grid-template-columns: 1fr 22px;
+  gap: 5px;
+}
+
+.ifmode-prev-stage,
+.ifmode-prev-side {
+  display: block;
+}
+
+.ifmode-prev-stage {
+  position: relative;
+  overflow: hidden;
+}
+
+.ifmode-prev-stage::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  width: 24px;
+  height: 6px;
+  background: var(--accent, #4772b3);
+  opacity: 0.9;
+}
+
+/* Preview — Clásico (Blender) */
+.ifmode-preview.is-classic {
+  background: #1f1f1f;
+  border-color: #101010;
+  border-radius: 3px;
+}
+.ifmode-preview.is-classic .ifmode-prev-bar {
+  background: #303030;
+  border: 1px solid #121212;
+  border-radius: 2px;
+}
+.ifmode-preview.is-classic .ifmode-prev-stage {
+  background: #282828;
+  border: 1px solid #141414;
+  border-radius: 2px;
+}
+.ifmode-preview.is-classic .ifmode-prev-side {
+  background: #333333;
+  border: 1px solid #121212;
+  border-radius: 2px;
+}
+.ifmode-preview.is-classic .ifmode-prev-stage::after {
+  border-radius: 2px;
+}
+
+/* Preview — Intermedio */
+.ifmode-preview.is-intermediate {
+  background: linear-gradient(135deg, #121722 0%, #192131 100%);
+  border-color: rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+.ifmode-preview.is-intermediate .ifmode-prev-bar {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+}
+.ifmode-preview.is-intermediate .ifmode-prev-stage {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+}
+.ifmode-preview.is-intermediate .ifmode-prev-side {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+}
+.ifmode-preview.is-intermediate .ifmode-prev-stage::after {
+  border-radius: 4px;
+}
+
+/* Preview — Futurista */
+.ifmode-preview.is-futuristic {
+  background:
+    radial-gradient(circle at 80% 18%, rgba(56, 189, 248, 0.24), transparent 55%),
+    linear-gradient(145deg, #060b16 0%, #0d1629 100%);
+  border-color: rgba(125, 211, 252, 0.34);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.16);
+}
+.ifmode-preview.is-futuristic .ifmode-prev-bar {
+  background: rgba(14, 24, 44, 0.85);
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  border-radius: 6px;
+}
+.ifmode-preview.is-futuristic .ifmode-prev-stage {
+  background-color: rgba(8, 14, 28, 0.85);
+  background-image:
+    linear-gradient(to right, rgba(125, 211, 252, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(125, 211, 252, 0.09) 1px, transparent 1px);
+  background-size: 9px 9px;
+  border: 1px solid rgba(125, 211, 252, 0.18);
+  border-radius: 7px;
+}
+.ifmode-preview.is-futuristic .ifmode-prev-side {
+  background: rgba(18, 30, 54, 0.78);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  border-radius: 7px;
+  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.18);
+}
+.ifmode-preview.is-futuristic .ifmode-prev-stage::after {
+  border-radius: 999px;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+}
+
+.ifmode-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ifmode-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ifmode-title-row strong {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ifmode-copy small {
+  font-size: 11.5px;
+  line-height: 1.38;
+  opacity: 0.74;
+}
+
+.ifmode-card[data-interface-mode-option='futuristic'] .ifmode-title-row strong {
+  font-family: 'Chakra Petch', 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.ifmode-check {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--accent, #4772b3);
+  color: var(--accent-contrast, #f8fafc);
+  opacity: 0;
+  transform: scale(0.75);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.ifmode-check svg {
+  width: 10px;
+  height: 10px;
+}
+
+.ifmode-card.is-active .ifmode-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* ============================================================
+   MODE 1: CLÁSICO (BLENDER) — Extra consistency on non-blender themes
+   ============================================================ */
+html[data-interface-mode='classic']:not([data-theme-preset='blender']) {
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+}
+
+html[data-interface-mode='classic']:not([data-theme-preset='blender']) :is(
+  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
+  .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
+  .anim-tl-collapsed-bar, .modal-card, .hub-header, .project-card,
+  .settings-header, .settings-sidebar, .settings-card
+) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 4px;
+}
+
+html[data-interface-mode='classic'] body {
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-interface-mode='classic'] :is(
+  .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .dock-btn, .cube-mode-btn,
+  .brush-btn, .tool-cube-btn, .hub-btn, .settings-nav-item, .settings-mode-btn,
+  .settings-badge, .ifmode-card
+) {
+  border-radius: 3px;
+}
+
+/* ============================================================
+   MODE 2: INTERMEDIO — Balanced Modern Frosted Studio
+   ============================================================ */
+html[data-interface-mode='intermediate'] {
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --im-surface: rgba(24, 29, 39, 0.84);
+  --im-surface-solid: #1b202b;
+  --im-surface-raised: rgba(34, 41, 55, 0.86);
+  --im-header: rgba(18, 22, 31, 0.82);
+  --im-well: rgba(12, 16, 24, 0.62);
+  --im-border: rgba(255, 255, 255, 0.09);
+  --im-border-strong: rgba(255, 255, 255, 0.16);
+  --im-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+  --im-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+html[data-interface-mode='intermediate'] body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Frosted surfaces overriding Blender's blur:none cleanly */
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
+  .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
+  .anim-tl-collapsed-bar, .anim-manager-popover, .float-bar, .edit-sel-bar,
+  .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout, .vslider-group,
+  .modal-card, .shader-topbar, .shader-subbar, .shader-manager-popover,
+  .uv-topbar, .uv-subbar, .hub-header, .project-card, .settings-header,
+  .settings-sidebar, .settings-card, .drop-card, .status-toast, .render-progress
+),
+html[data-interface-mode='intermediate'] :is(
+  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
+  .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
+  .anim-tl-collapsed-bar, .anim-manager-popover, .float-bar, .edit-sel-bar,
+  .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout, .vslider-group,
+  .modal-card, .shader-topbar, .shader-subbar, .shader-manager-popover,
+  .uv-topbar, .uv-subbar, .hub-header, .project-card, .settings-header,
+  .settings-sidebar, .settings-card, .drop-card, .status-toast, .render-progress
+) {
+  backdrop-filter: blur(11px) saturate(1.18) !important;
+  -webkit-backdrop-filter: blur(11px) saturate(1.18) !important;
+}
+
+html[data-interface-mode='intermediate'] :is(.topbar, .hub-header, .settings-header, .shader-topbar, .uv-topbar, .anim-tl-header) {
+  background: var(--im-header);
+  border-bottom: 1px solid var(--im-border);
+  box-shadow: var(--im-highlight), 0 6px 20px rgba(0, 0, 0, 0.22);
+}
+
+html[data-interface-mode='intermediate'] .studio-subbar {
+  background: rgba(21, 26, 36, 0.78);
+  border-bottom: 1px solid var(--im-border);
+  box-shadow: var(--im-highlight);
+}
+
+html[data-interface-mode='intermediate'] .studio-right-dock {
+  background: var(--im-surface);
+  border-left: 1px solid var(--im-border);
+  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.28);
+}
+
+html[data-interface-mode='intermediate'] :is(.studio-right-dock .object-list, .object-list) {
+  background: rgba(15, 19, 27, 0.56);
+}
+
+html[data-interface-mode='intermediate'] #dock-rail {
+  background: rgba(15, 19, 27, 0.74);
+  border-right: 1px solid var(--im-border);
+}
+
+html[data-interface-mode='intermediate'] .object-item {
+  border-radius: 7px;
+  border-color: transparent;
+}
+
+html[data-interface-mode='intermediate'] .object-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+html[data-interface-mode='intermediate'] .object-item.is-selected,
+html[data-interface-mode='intermediate'] .object-item.selected,
+html[data-interface-mode='intermediate'] .object-item[aria-selected='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  box-shadow: none;
+  color: #f8fafc;
+}
+
+html[data-interface-mode='intermediate'] .object-item.is-selected .object-item-name,
+html[data-interface-mode='intermediate'] .object-item.selected .object-item-name {
+  color: var(--accent-ink);
+}
+
+html[data-interface-mode='intermediate'] :is(
+  .bottom-dock, .undo-redo-bar, .edit-sel-bar, .float-bar, .cut-subbar,
+  .vslider-group, .gizmo-xyz-panel, .gizmo-readout,
+  #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar
+) {
+  background: rgba(22, 27, 37, 0.82);
+  border: 1px solid var(--im-border-strong);
+  border-radius: 12px;
+  box-shadow: var(--im-highlight), var(--im-shadow);
+}
+
+html[data-interface-mode='intermediate'] :is(
+  .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
+  .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
+  .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn, .mode-dock-toggle-btn,
+  .tl-icon-btn, #tl-tabs button, #btn-tl-expand, #btn-tl-collapse,
+  .shader-btn, .vf-btn, .obj-action-icon-btn, .dock-reset, .card-icon-btn
+) {
+  border-radius: 8px;
+  border-color: var(--im-border);
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: var(--im-highlight);
+}
+
+html[data-interface-mode='intermediate'] :is(.top-menu-btn, .top-icon-btn):not(.is-active):not([aria-expanded='true']):not([aria-pressed='true']) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-interface-mode='intermediate'] :is(
+  .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
+  .shading-chevron-btn, .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn,
+  .hub-btn, .shader-btn, .settings-mode-btn
+):hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: var(--im-border-strong);
+}
+
+html[data-interface-mode='intermediate'] :is(
+  .top-menu-btn.is-active, .mode-dropdown-btn.is-active, .shading-circle-btn.is-active,
+  .dock-btn.is-active, .dock-btn.active, .cube-mode-btn.is-active,
+  .brush-btn.is-active, .tool-cube-btn.is-active, .right-dock-view-btn.is-active,
+  .dock-prop-tabs button.is-active, .settings-nav-item.is-active,
+  .settings-mode-btn.is-active, .tl-icon-btn.is-active, #tl-tabs button.is-active,
+  .hub-btn.primary, .card-open-btn
+) {
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0, 0, 0, 0.24) !important;
+}
+
+html[data-interface-mode='intermediate'] :is(
+  .top-popover, .bm-popover, .shading-popover, .annotate-popover,
+  .anim-manager-popover, .shader-manager-popover, .modal-card, .status-toast, .render-progress
+) {
+  background: rgba(22, 27, 37, 0.9);
+  border: 1px solid var(--im-border-strong);
+  border-radius: 12px;
+  box-shadow: var(--im-highlight), 0 18px 42px rgba(0, 0, 0, 0.45);
+}
+
+html[data-interface-mode='intermediate'] :is(.mat-section, .constraint-card, .outliner-folder-group) {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--im-border);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+html[data-interface-mode='intermediate'] .mat-section-header {
+  background: rgba(255, 255, 255, 0.035);
+  border-radius: 9px 9px 0 0;
+}
+
+html[data-interface-mode='intermediate'] :is(
+  .num-field, .input-select, .input-textarea, .dock-set-select, .xyz-field,
+  .hub-search-input, .hub-select, input[type='text'], input[type='number'],
+  input[type='search'], select, textarea
+) {
+  background: var(--im-well);
+  border: 1px solid var(--im-border);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+html[data-interface-mode='intermediate'] .right-dock-view-switch {
+  border-radius: 8px;
+  background: var(--im-well);
+  border-color: var(--im-border);
+}
+
+html[data-interface-mode='intermediate'] .right-dock-view-btn {
+  border-radius: 6px;
+}
+
+html[data-interface-mode='intermediate'] .dock-switch {
+  border-radius: 999px;
+}
+
+/* Hub & Settings shells */
+html[data-interface-mode='intermediate'] :is(.hub-shell, .settings-shell) {
+  background-color: #10141e;
+  background-image:
+    radial-gradient(900px 420px at 8% -6%, rgba(99, 134, 214, 0.14), transparent 64%),
+    radial-gradient(760px 420px at 96% 12%, rgba(124, 96, 186, 0.1), transparent 62%);
+}
+
+html[data-interface-mode='intermediate'] .settings-sidebar {
+  background: rgba(16, 20, 29, 0.76);
+  border-right: 1px solid var(--im-border);
+}
+
+html[data-interface-mode='intermediate'] :is(.project-card, .settings-card, .hub-empty, .drop-card) {
+  background: rgba(24, 29, 40, 0.76);
+  border: 1px solid var(--im-border);
+  border-radius: 14px;
+  box-shadow: var(--im-highlight), 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+html[data-interface-mode='intermediate'] .project-card:hover {
+  background: rgba(31, 38, 52, 0.84);
+  border-color: var(--im-border-strong);
+  transform: translateY(-2px);
+}
+
+html[data-interface-mode='intermediate'] :is(.hub-btn, .settings-nav-item, .settings-mode-btn) {
+  border-radius: 9px;
+}
+
+html[data-interface-mode='intermediate'] .settings-badge {
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--im-border);
+}
+
+html[data-interface-mode='intermediate'] .anim-timeline {
+  background: rgba(20, 24, 34, 0.88);
+  border-top: 1px solid var(--im-border);
+}
+
+html[data-interface-mode='intermediate'] .anim-tl-collapsed-bar {
+  background: rgba(20, 24, 34, 0.86);
+  border: 1px solid var(--im-border-strong);
+  border-radius: 12px;
+}
+
+html[data-interface-mode='intermediate'] .sn-node {
+  border-radius: 10px;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+
+html[data-interface-mode='intermediate'] .sn-node-head {
+  border-radius: 9px 9px 0 0;
+}
+
+html[data-interface-mode='intermediate'] *::-webkit-scrollbar-track {
+  background: rgba(15, 19, 27, 0.5);
+}
+
+html[data-interface-mode='intermediate'] *::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+html[data-interface-mode='intermediate'] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* ============================================================
+   MODE 3: FUTURISTA — Sleek Spatial Sci-Fi Cockpit
+   Deep obsidian glass, crisp luminous ice-cyan edges,
+   Chakra Petch display typography + JetBrains Mono readouts.
+   ============================================================ */
+html[data-interface-mode='futuristic'] {
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --ft-bg: #050912;
+  --ft-glass: rgba(8, 14, 27, 0.76);
+  --ft-glass-strong: rgba(7, 12, 24, 0.88);
+  --ft-header: rgba(6, 11, 22, 0.8);
+  --ft-well: rgba(4, 8, 18, 0.72);
+  --ft-edge: rgba(125, 211, 252, 0.18);
+  --ft-edge-bright: rgba(125, 211, 252, 0.42);
+  --ft-sheen: inset 0 1px 0 rgba(186, 230, 253, 0.12);
+  --ft-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  --ft-display: 'Chakra Petch', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ft-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html[data-interface-mode='futuristic'] body {
+  background: var(--ft-bg);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.008em;
+}
+
+/* Geometric display typography on headings, tabs, buttons & navigation */
+html[data-interface-mode='futuristic'] :is(
+  .hub-title, .settings-title, .settings-panel-title, .settings-card-title,
+  .settings-nav-item, .project-name, .modal-title, .boot-loader-title,
+  .top-menu-btn, .mode-dropdown-btn, .right-dock-view-btn, .dock-prop-tabs button,
+  .mat-section-header, .hub-btn, .card-open-btn, .shader-btn, .pref-subnav-btn,
+  .settings-mode-copy strong, .theme-preset-meta strong
+) {
+  font-family: var(--ft-display);
+  letter-spacing: 0.02em;
+}
+
+/* Crisp tabular mono readouts on numeric inputs & technical badges */
+html[data-interface-mode='futuristic'] :is(
+  .gizmo-readout, .num-field, .xyz-field, .dock-val-chip, .settings-badge,
+  .theme-hex-chip, .theme-mono-num, .shader-status-pill, input[type='number']
+) {
+  font-family: var(--ft-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Spatial frosted glass across panels (lighter blur on coarse mobile below) */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
+  .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
+  .anim-tl-collapsed-bar, .anim-manager-popover, .float-bar, .edit-sel-bar,
+  .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout, .vslider-group,
+  .modal-card, .shader-topbar, .shader-subbar, .shader-manager-popover,
+  .uv-topbar, .uv-subbar, .hub-header, .project-card, .settings-header,
+  .settings-sidebar, .settings-card, .drop-card, .status-toast, .render-progress
+),
+html[data-interface-mode='futuristic'] :is(
+  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
+  .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
+  .anim-tl-collapsed-bar, .anim-manager-popover, .float-bar, .edit-sel-bar,
+  .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout, .vslider-group,
+  .modal-card, .shader-topbar, .shader-subbar, .shader-manager-popover,
+  .uv-topbar, .uv-subbar, .hub-header, .project-card, .settings-header,
+  .settings-sidebar, .settings-card, .drop-card, .status-toast, .render-progress
+) {
+  backdrop-filter: blur(16px) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.3) !important;
+}
+
+@media (pointer: coarse) {
+  html[data-interface-mode='futuristic'][data-theme-preset] :is(
+    .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
+    .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
+    .anim-tl-collapsed-bar, .modal-card, .hub-header, .project-card,
+    .settings-header, .settings-sidebar, .settings-card
+  ),
+  html[data-interface-mode='futuristic'] :is(
+    .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
+    .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
+    .anim-tl-collapsed-bar, .modal-card, .hub-header, .project-card,
+    .settings-header, .settings-sidebar, .settings-card
+  ) {
+    backdrop-filter: blur(9px) saturate(1.18) !important;
+    -webkit-backdrop-filter: blur(9px) saturate(1.18) !important;
+  }
+}
+
+/* Deep spatial ambient + micro-grid on hub & settings */
+html[data-interface-mode='futuristic'] :is(.hub-shell, .settings-shell) {
+  background-color: var(--ft-bg);
+  background-image:
+    radial-gradient(960px 480px at 10% -6%, rgba(56, 189, 248, 0.16), transparent 60%),
+    radial-gradient(840px 520px at 94% 12%, rgba(99, 102, 241, 0.14), transparent 62%),
+    linear-gradient(to right, rgba(125, 211, 252, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(125, 211, 252, 0.032) 1px, transparent 1px);
+  background-size: auto, auto, 36px 36px, 36px 36px;
+}
+
+html[data-interface-mode='futuristic'] .app-boot-loader {
+  background:
+    radial-gradient(640px 360px at 50% 44%, rgba(56, 189, 248, 0.14), transparent 70%),
+    var(--ft-bg);
+}
+
+/* Topbars & Headers with subtle crisp hairline glow */
+html[data-interface-mode='futuristic'] :is(.topbar, .hub-header, .settings-header, .shader-topbar, .uv-topbar, .anim-tl-header) {
+  background: var(--ft-header);
+  border-bottom: 1px solid var(--ft-edge);
+  box-shadow: var(--ft-sheen), 0 8px 26px rgba(0, 0, 0, 0.38);
+}
+
+html[data-interface-mode='futuristic'] .studio-subbar {
+  background: rgba(8, 13, 25, 0.72);
+  border-bottom: 1px solid rgba(125, 211, 252, 0.14);
+  box-shadow: var(--ft-sheen);
+}
+
+html[data-interface-mode='futuristic'] .studio-right-dock {
+  background: var(--ft-glass);
+  border-left: 1px solid var(--ft-edge);
+  box-shadow: -10px 0 34px rgba(0, 0, 0, 0.48), inset 1px 0 0 rgba(186, 230, 253, 0.08);
+}
+
+html[data-interface-mode='futuristic'] :is(.right-dock-head, .studio-right-dock .outliner-head) {
+  background: rgba(6, 11, 22, 0.65);
+  border-bottom: 1px solid var(--ft-edge);
+}
+
+html[data-interface-mode='futuristic'] .right-dock-edge-btn {
+  background: rgba(9, 16, 30, 0.85);
+  border: 1px solid var(--ft-edge-bright);
+  border-right: none;
+  border-radius: 12px 0 0 12px;
+  box-shadow: -6px 0 20px rgba(0, 0, 0, 0.45);
+}
+
+html[data-interface-mode='futuristic'] :is(.studio-right-dock .object-list, .object-list) {
+  background: rgba(4, 8, 18, 0.45);
+}
+
+html[data-interface-mode='futuristic'] #dock-rail {
+  background: rgba(4, 8, 18, 0.78);
+  border-right: 1px solid rgba(125, 211, 252, 0.14);
+}
+
+html[data-interface-mode='futuristic'] .object-item {
+  border-radius: 9px;
+  border: 1px solid transparent;
+}
+
+html[data-interface-mode='futuristic'] .object-item:hover {
+  background: rgba(125, 211, 252, 0.07);
+  border-color: rgba(125, 211, 252, 0.16);
+}
+
+html[data-interface-mode='futuristic'] .object-item.is-selected,
+html[data-interface-mode='futuristic'] .object-item.selected,
+html[data-interface-mode='futuristic'] .object-item[aria-selected='true'] {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.18), var(--accent-soft));
+  border-color: var(--ft-edge-bright);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(186, 230, 253, 0.22);
+  color: #f0f9ff;
+}
+
+html[data-interface-mode='futuristic'] .object-item.is-selected .object-item-name,
+html[data-interface-mode='futuristic'] .object-item.selected .object-item-name {
+  color: #bae6fd;
+}
+
+/* Floating toolbars & docks */
+html[data-interface-mode='futuristic'] :is(
+  .bottom-dock, .undo-redo-bar, .edit-sel-bar, .float-bar, .cut-subbar,
+  .vslider-group, .gizmo-xyz-panel, .gizmo-readout,
+  #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar
+) {
+  background: var(--ft-glass);
+  border: 1px solid var(--ft-edge);
+  border-radius: 14px;
+  box-shadow: var(--ft-sheen), var(--ft-shadow);
+}
+
+html[data-interface-mode='futuristic'] .gizmo-readout {
+  color: #e0f2fe;
+  border-color: var(--ft-edge-bright);
+}
+
+/* Controls & interactive buttons */
+html[data-interface-mode='futuristic'] :is(
+  .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
+  .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
+  .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn, .mode-dock-toggle-btn,
+  .tl-icon-btn, #tl-tabs button, #btn-tl-expand, #btn-tl-collapse,
+  .shader-btn, .vf-btn, .obj-action-icon-btn, .dock-reset, .card-icon-btn,
+  .hub-btn, .settings-mode-btn, .settings-nav-item
+) {
+  border-radius: 10px;
+  border: 1px solid var(--ft-edge);
+  background: rgba(16, 26, 46, 0.56);
+  box-shadow: var(--ft-sheen);
+}
+
+html[data-interface-mode='futuristic'] :is(.top-menu-btn, .top-icon-btn):not(.is-active):not([aria-expanded='true']):not([aria-pressed='true']) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-interface-mode='futuristic'] :is(
+  .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
+  .shading-chevron-btn, .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn,
+  .hub-btn, .shader-btn, .settings-mode-btn, .settings-nav-item, .card-icon-btn
+):hover {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: var(--ft-edge-bright);
+  color: #f0f9ff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(186, 230, 253, 0.2);
+}
+
+html[data-interface-mode='futuristic'] :is(
+  .top-menu-btn.is-active, .top-menu-btn[aria-expanded='true'],
+  .top-icon-btn.is-active, .mode-dropdown-btn.is-active,
+  .shading-circle-btn.is-active, .shading-chevron-btn.is-active,
+  .dock-btn.is-active, .dock-btn.active, .cube-mode-btn.is-active,
+  .brush-btn.is-active, .tool-cube-btn.is-active, .mode-dock-toggle-btn.is-active,
+  .right-dock-view-btn.is-active, .dock-prop-tabs button.is-active,
+  .settings-nav-item.is-active, .settings-mode-btn.is-active,
+  .tl-icon-btn.is-active, #tl-tabs button.is-active,
+  .shader-btn.is-active, .shader-btn.primary,
+  .hub-btn.primary, .hub-btn.is-primary, .card-open-btn
+) {
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong)) !important;
+  border-color: rgba(186, 230, 253, 0.55) !important;
+  color: var(--accent-contrast, #f8fafc) !important;
+  box-shadow: 0 0 18px var(--accent-soft), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+/* Cards, modals, popovers & inspector boxes */
+html[data-interface-mode='futuristic'] :is(
+  .top-popover, .bm-popover, .shading-popover, .annotate-popover,
+  .anim-manager-popover, .shader-manager-popover, .modal-card, .status-toast, .render-progress
+) {
+  background: var(--ft-glass-strong);
+  border: 1px solid var(--ft-edge-bright);
+  border-radius: 15px;
+  box-shadow: var(--ft-sheen), 0 22px 54px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(56, 189, 248, 0.08);
+}
+
+html[data-interface-mode='futuristic'] :is(.project-card, .settings-card, .hub-empty, .drop-card) {
+  background: var(--ft-glass);
+  border: 1px solid var(--ft-edge);
+  border-radius: 16px;
+  box-shadow: var(--ft-sheen), 0 12px 30px rgba(0, 0, 0, 0.42);
+}
+
+html[data-interface-mode='futuristic'] .project-card:hover {
+  background: rgba(13, 22, 42, 0.84);
+  border-color: var(--ft-edge-bright);
+  box-shadow: var(--ft-sheen), 0 16px 38px rgba(0, 0, 0, 0.5), 0 0 22px rgba(56, 189, 248, 0.14);
+  transform: translateY(-2px);
+}
+
+html[data-interface-mode='futuristic'] :is(.mat-section, .constraint-card, .outliner-folder-group) {
+  background: rgba(12, 20, 38, 0.62);
+  border: 1px solid var(--ft-edge);
+  border-radius: 12px;
+  box-shadow: var(--ft-sheen);
+}
+
+html[data-interface-mode='futuristic'] .mat-section-header {
+  background: rgba(56, 189, 248, 0.055);
+  border-bottom: 1px solid rgba(125, 211, 252, 0.12);
+  border-radius: 11px 11px 0 0;
+}
+
+html[data-interface-mode='futuristic'] .settings-sidebar {
+  background: rgba(6, 11, 22, 0.78);
+  border-right: 1px solid var(--ft-edge);
+}
+
+html[data-interface-mode='futuristic'] .settings-badge {
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.09);
+  border: 1px solid var(--ft-edge-bright);
+  color: #bae6fd;
+}
+
+/* Inset futuristic inputs */
+html[data-interface-mode='futuristic'] :is(
+  .num-field, .input-select, .input-textarea, .dock-set-select, .xyz-field,
+  .hub-search-input, .hub-select, input[type='text'], input[type='number'],
+  input[type='search'], select, textarea
+) {
+  background: var(--ft-well);
+  border: 1px solid var(--ft-edge);
+  border-radius: 9px;
+  color: #e6f4ff;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+html[data-interface-mode='futuristic'] :is(
+  .num-field, .input-select, .input-textarea, .dock-set-select, .xyz-field,
+  .hub-search-input, .hub-select, input[type='text'], input[type='number'],
+  input[type='search'], select, textarea
+):focus,
+html[data-interface-mode='futuristic'] :is(
+  .num-field, .input-select, .input-textarea, .dock-set-select, .xyz-field,
+  .hub-search-input, .hub-select, input[type='text'], input[type='number'],
+  input[type='search'], select, textarea
+):focus-within {
+  border-color: #7dd3fc;
+  box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.55), 0 0 16px rgba(56, 189, 248, 0.16);
+}
+
+html[data-interface-mode='futuristic'] .right-dock-view-switch {
+  background: var(--ft-well);
+  border: 1px solid var(--ft-edge);
+  border-radius: 10px;
+}
+
+html[data-interface-mode='futuristic'] .right-dock-view-btn {
+  border-radius: 8px;
+}
+
+html[data-interface-mode='futuristic'] .dock-switch {
+  border-radius: 999px;
+  border-color: var(--ft-edge);
+}
+
+/* Timeline, Shader Editor & UV Editor technical cockpit grid */
+html[data-interface-mode='futuristic'] .anim-timeline {
+  background: var(--ft-glass-strong);
+  border-top: 1px solid var(--ft-edge);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.48);
+}
+
+html[data-interface-mode='futuristic'] .anim-tl-collapsed-bar {
+  background: var(--ft-glass);
+  border: 1px solid var(--ft-edge-bright);
+  border-radius: 14px;
+  box-shadow: var(--ft-sheen), var(--ft-shadow);
+}
+
+html[data-interface-mode='futuristic'] :is(.sn-stage, .uv-stage-wrap) {
+  background-color: #050a14;
+  background-image:
+    linear-gradient(to right, rgba(125, 211, 252, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(125, 211, 252, 0.05) 1px, transparent 1px),
+    linear-gradient(to right, rgba(125, 211, 252, 0.11) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(125, 211, 252, 0.11) 1px, transparent 1px);
+  background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+}
+
+html[data-interface-mode='futuristic'] .sn-node {
+  background: rgba(10, 18, 34, 0.88);
+  border: 1px solid var(--ft-edge);
+  border-radius: 12px;
+  box-shadow: var(--ft-sheen), 0 12px 30px rgba(0, 0, 0, 0.56);
+}
+
+html[data-interface-mode='futuristic'] .sn-node.is-selected {
+  border-color: #7dd3fc;
+  box-shadow: 0 0 0 1px #7dd3fc, 0 0 24px rgba(56, 189, 248, 0.24), 0 14px 34px rgba(0, 0, 0, 0.65);
+}
+
+html[data-interface-mode='futuristic'] .sn-node-head {
+  border-radius: 11px 11px 0 0;
+  border-bottom: 1px solid rgba(125, 211, 252, 0.16);
+}
+
+html[data-interface-mode='futuristic'] .ifmode-card {
+  border-radius: 13px;
+}
+
+/* Futuristic thin scrollbars */
+html[data-interface-mode='futuristic'] *::-webkit-scrollbar-track {
+  background: rgba(4, 8, 18, 0.65);
+}
+
+html[data-interface-mode='futuristic'] *::-webkit-scrollbar-thumb {
+  background: rgba(125, 211, 252, 0.24);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+html[data-interface-mode='futuristic'] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(125, 211, 252, 0.44);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-interface-mode] *,
+  html[data-interface-mode] *::before,
+  html[data-interface-mode] *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

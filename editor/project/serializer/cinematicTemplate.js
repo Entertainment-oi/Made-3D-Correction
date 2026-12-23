@@ -10,6 +10,7 @@ import {
   SphereGeometry,
   PlaneGeometry,
   Vec3,
+  createChunkedMeshGroup,
 } from '../../../made3d.module.js';
 import { TextGeometry } from '../../../src/modules/text.js';
 import {
@@ -899,15 +900,21 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   scene.add(textsFolder);
   userObjects.push(textsFolder);
 
-  // 3) Carved labyrinth terrain, mirror lake & valley mist
+  // 3) Carved labyrinth terrain (spatially chunked for frustum culling), mirror lake & valley mist
   const terrainFolder = makeFolder('Terreno y Lago');
-  const terrainMesh = new Mesh(
-    buildCinematicTerrainGeometry(),
-    new StandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.08, shininess: 18 })
+  const rawTerrainGeo = buildCinematicTerrainGeometry();
+  const terrainChunked = createChunkedMeshGroup(
+    rawTerrainGeo,
+    new StandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.08, shininess: 18 }),
+    {
+      name: 'Montañas (Terreno)',
+      chunkSize: 100,
+      isFolder: true,
+      castShadow: false,
+      receiveShadow: true,
+    }
   );
-  terrainMesh.name = 'Montañas (Terreno)';
-  terrainMesh.receiveShadow = true;
-  terrainMesh.castShadow = false;
+  rawTerrainGeo.dispose?.();
 
   const waterMesh = new Mesh(
     buildCinematicWaterGeometry(),
@@ -925,14 +932,30 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   waterMesh.castShadow = false;
 
   const mist = buildCinematicMistRibbons();
-  terrainFolder.add(terrainMesh, waterMesh, ...mist.meshes);
+  terrainFolder.add(terrainChunked.group, waterMesh, ...mist.meshes);
   scene.add(terrainFolder);
   userObjects.push(terrainFolder);
 
-  // 4) Dense alpine pine forest kept strictly off the carved corridor & open basins
+  // 4) Dense alpine pine forest split into spatial frustum-culled chunks
   const forestFolder = makeFolder('Bosque de pinos');
-  const { foliageMesh, trunkMesh } = buildCinematicForestMeshes(anchors);
-  forestFolder.add(foliageMesh, trunkMesh);
+  const { foliageMesh, trunkMesh, foliageGeo, trunkGeo } = buildCinematicForestMeshes(anchors);
+  const foliageChunked = createChunkedMeshGroup(foliageGeo, foliageMesh.material, {
+    name: 'Follaje Pinos',
+    chunkSize: 90,
+    isFolder: true,
+    castShadow: true,
+    receiveShadow: true,
+  });
+  const trunkChunked = createChunkedMeshGroup(trunkGeo, trunkMesh.material, {
+    name: 'Troncos Pinos',
+    chunkSize: 90,
+    isFolder: true,
+    castShadow: true,
+    receiveShadow: true,
+  });
+  foliageGeo?.dispose?.();
+  trunkGeo?.dispose?.();
+  forestFolder.add(foliageChunked.group, trunkChunked.group);
   scene.add(forestFolder);
   userObjects.push(forestFolder);
 

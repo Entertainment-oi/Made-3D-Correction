@@ -17,6 +17,7 @@ import {
   Color,
   Vec3,
   Mat4,
+  createChunkedMeshGroup,
 } from '../../made3d.module.js';
 import { TextGeometry } from '../../src/modules/text.js';
 import { MirrorMaterial } from '../../src/materials/StylizedMaterials.js';
@@ -1181,16 +1182,26 @@ function createExpandedCinematicRenderer(canvas, win, version) {
 
   let renderer = null;
   let gl = null;
+  const nav = win?.navigator || (typeof navigator !== 'undefined' ? navigator : null);
+  const ua = String(nav?.userAgent || '');
+  const isCoarseMobile =
+    /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
+    (typeof win?.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches);
+  const deviceMemGb = Number(nav?.deviceMemory) || 0;
+  const rawDpr = Number(win?.devicePixelRatio) || 1;
+  const initPixelRatio = isCoarseMobile
+    ? Math.min(rawDpr, deviceMemGb > 0 && deviceMemGb <= 4 ? 1.0 : 1.25)
+    : Math.min(2, rawDpr);
   try {
     renderer = new Renderer({
       canvas,
       backend: 'webgl2',
       quality: 'auto',
-      antialias: true,
+      antialias: !isCoarseMobile,
       alpha: false,
       colorSpace: 'srgb',
       targetFps: 60,
-      pixelRatio: Math.min(2, Number(win?.devicePixelRatio) || 1),
+      pixelRatio: initPixelRatio,
     });
     gl = renderer.gl;
     if (!gl || renderer.isContextLost()) {
@@ -1199,6 +1210,13 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     }
   } catch (_) {
     return null;
+  }
+
+  const isMobileDevice = Boolean(isCoarseMobile || renderer.isMobile || renderer.deviceTier === 'low' || renderer.deviceTier === 'ultra-low');
+  const isLowMemDevice = Boolean((deviceMemGb > 0 && deviceMemGb <= 4) || renderer.deviceTier === 'ultra-low');
+  if (isLowMemDevice && renderer.pixelRatio > 1.0) {
+    renderer.pixelRatio = 1.0;
+    renderer.maxPixelRatio = 1.0;
   }
 
   renderer.neutralLighting = false;
@@ -1277,25 +1295,27 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   coronaMesh.frustumCulled = false;
   scene.add(coronaMesh);
 
-  // Detailed 640×700 alpine labyrinth terrain with procedural PBR normal, roughness & micro-detail maps
-  const terrainGeo = buildCinematicTerrainGeometry();
-  const terrainMesh = new Mesh(
-    terrainGeo,
-    new StandardMaterial({
-      vertexColors: true,
-      map: pbr?.terrainDetailTex || null,
-      normalMap: pbr?.terrainNormalTex || null,
-      normalScale: 1.3,
-      roughnessMap: pbr?.terrainRoughnessTex || null,
-      roughness: 0.92,
-      metalness: 0.06,
-      shininess: 28,
-      specular: 0.35,
-    })
-  );
-  terrainMesh.receiveShadow = true;
-  terrainMesh.castShadow = true;
-  scene.add(terrainMesh);
+  // Detailed 640×700 alpine labyrinth terrain split into spatial frustum-culled chunks
+  const rawTerrainGeo = buildCinematicTerrainGeometry();
+  const terrainMat = new StandardMaterial({
+    vertexColors: true,
+    map: pbr?.terrainDetailTex || null,
+    normalMap: pbr?.terrainNormalTex || null,
+    normalScale: 1.3,
+    roughnessMap: pbr?.terrainRoughnessTex || null,
+    roughness: 0.92,
+    metalness: 0.06,
+    shininess: 28,
+    specular: 0.35,
+  });
+  const terrainChunked = createChunkedMeshGroup(rawTerrainGeo, terrainMat, {
+    name: 'Montañas (Terreno)',
+    chunkSize: 96,
+    castShadow: false,
+    receiveShadow: true,
+  });
+  scene.add(terrainChunked.group);
+  rawTerrainGeo.dispose?.();
 
   // Real-time planar mirror lake reflecting mountains, pines, cratered moon, stars & 3D titles
   const waterGeo = new PlaneGeometry(460, 580);
@@ -1306,7 +1326,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     fresnel: 0.62,
     distortion: 0.14,
     reflectionMode: 'planar',
-    resolution: 768,
+    resolution: isLowMemDevice ? 256 : (isMobileDevice ? 384 : 768),
     clipBias: 0.015,
     shininess: 220,
     specular: 1.0,
@@ -1318,10 +1338,24 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   waterMesh.castShadow = false;
   scene.add(waterMesh);
 
-  // Dense 540-tree sub-alpine spruce forest with 4 snow-dusted tiers
+  // Dense 540-tree sub-alpine spruce forest split into spatial frustum-culled chunks
   const forest = buildCinematicForestMeshes(anchors);
-  scene.add(forest.foliageMesh);
-  scene.add(forest.trunkMesh);
+  const foliageChunked = createChunkedMeshGroup(forest.foliageGeo, forest.foliageMesh.material, {
+    name: 'Follaje Pinos',
+    chunkSize: 80,
+    castShadow: true,
+    receiveShadow: true,
+  });
+  const trunkChunked = createChunkedMeshGroup(forest.trunkGeo, forest.trunkMesh.material, {
+    name: 'Troncos Pinos',
+    chunkSize: 80,
+    castShadow: !isLowMemDevice,
+    receiveShadow: true,
+  });
+  scene.add(foliageChunked.group);
+  scene.add(trunkChunked.group);
+  forest.foliageGeo?.dispose?.();
+  forest.trunkGeo?.dispose?.();
 
   // Feathered volumetric valley mist banks
   const mist = buildCinematicMistRibbons(pbr?.mistTex || null);
@@ -1374,24 +1408,24 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     for (const tm of [txtAudacity, txtPride, txtBrand, txtVersion]) {
       tm.material.normalMap = pbr.metalNormalTex;
       tm.material.normalScale.set(0.32, 0.32);
-      tm.castShadow = true;
+      tm.castShadow = false;
     }
   }
   scene.add(txtAudacity, txtPride, txtBrand, txtVersion);
 
-  // Dramatic moonlight with real-time 2048px PCF shadow map + cold atmospheric fill & sanctuary glow
+  // Dramatic fixed moonlight with crisp baked static PCF shadow map (zero flicker/swimming) + cold atmospheric fill & sanctuary glow
   const ambient = new AmbientLight(0x7fa6df, 0.56);
   const moonLight = new DirectionalLight(0xd2e6ff, 1.85);
-  moonLight.position.set(anchors.moonPos.x + 18, 86, -240);
+  moonLight.position.set(anchors.moonPos.x + 18, 118, -280);
   moonLight.target.set(anchors.passX, 0, -40);
   moonLight.castShadow = true;
   moonLight.shadow = {
-    mapSize: 2048,
-    autoQuality: true,
-    camera: { left: -145, right: 145, top: 145, bottom: -145, near: 20, far: 520 },
-    bias: 0.0018,
-    radius: 2.0,
-    strength: 0.85,
+    mapSize: isMobileDevice ? 1024 : 2048,
+    autoQuality: false,
+    camera: { left: -175, right: 175, top: 155, bottom: -155, near: 20, far: 640 },
+    bias: 0.0022,
+    radius: isMobileDevice ? 1.5 : 2.0,
+    strength: 0.8,
   };
 
   const rimLight = new DirectionalLight(0x5288d0, 0.92);
@@ -1404,7 +1438,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   const textLight = new PointLight(0xdceeff, 0, 68, 1.2);
   scene.add(ambient, moonLight, rimLight, passGlow, textLight);
 
-  // Real-time WebGL2 compositor post-processing: bloom, depth mist, subtle DOF, chromatic aberration, vignette & film grain
+  // Real-time WebGL2 compositor post-processing: bloom, depth mist, subtle DOF (desktop), chromatic aberration, vignette & film grain
   renderer.compositorParams = {
     enabled: true,
     exposure: 1.08,
@@ -1415,27 +1449,28 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     saturation: 1.06,
     value: 1.0,
     warmth: -0.06,
-    bloomStrength: 0.34,
+    bloomStrength: isLowMemDevice ? 0.28 : 0.34,
     bloomThreshold: 0.72,
-    bloomRadius: 1.25,
+    bloomRadius: isMobileDevice ? 1.0 : 1.25,
     bloomTint: [0.76, 0.88, 1.0],
     dofFocus: 0.24,
-    dofAperture: 0.12,
+    dofAperture: isMobileDevice ? 0.0 : 0.12,
     dofRange: 0.28,
     mistStart: 0.14,
     mistFalloff: 0.58,
     mistStrength: 0.36,
     mistColor: [0.055, 0.105, 0.21],
-    chromatic: 0.14,
+    chromatic: isLowMemDevice ? 0.0 : 0.14,
     vignetteAmount: 0.38,
     vignetteSoftness: 0.58,
     vignetteColor: [0.01, 0.018, 0.038],
-    grain: 0.18,
+    grain: isLowMemDevice ? 0.0 : 0.18,
     letterboxRatio: 0.0,
   };
 
   let lastW = 0;
   let lastH = 0;
+  let shadowBaked = false;
   let disposed = false;
 
   const evalTitleAlpha = (elapsedMs, spec) => {
@@ -1481,10 +1516,6 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       starsMat.opacity = lerp(0.32, 0.92, darken);
       ambient.intensity = lerp(0.68, 0.36, darken);
       moonLight.intensity = lerp(1.5, 2.05, darken);
-      const mTx = pose.target[0] * 0.35;
-      const mTz = Math.max(-210, Math.min(80, pose.target[2]));
-      moonLight.target.set(mTx, 0, mTz);
-      moonLight.position.set(mTx + 18, 86, mTz - 165);
       haloMat.opacity = 0.19 + 0.04 * Math.sin(tSec * 0.9);
       coronaMat.opacity = 0.08 + 0.025 * Math.sin(tSec * 0.7 + 0.6);
 
@@ -1557,18 +1588,18 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         orientTextToward(txtVersion, camera.position);
       }
 
-      // Tracking accent light illuminates whichever 3D title is active
-      if (aBrd > 0.05) {
+      // Tracking accent light illuminates whichever 3D title is active (smooth ramp from 0)
+      if (aBrd > 0.001) {
         textLight.intensity = aBrd * 54;
         textLight.position.set(
           anchors.brand.x + Math.sin(tSec * 0.85) * 6,
           anchors.brand.y + 4.5,
           anchors.brand.z + 12
         );
-      } else if (aPri > 0.05) {
+      } else if (aPri > 0.001) {
         textLight.intensity = aPri * 44;
         textLight.position.set(txtPride.position.x, txtPride.position.y + 3.2, txtPride.position.z + 10);
-      } else if (aAud > 0.05) {
+      } else if (aAud > 0.001) {
         textLight.intensity = aAud * 44;
         textLight.position.set(txtAudacity.position.x, txtAudacity.position.y + 3.2, txtAudacity.position.z + 10);
       } else {
@@ -1576,7 +1607,14 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       }
 
       try {
-        renderer.render(scene, camera, { skipAdapt: true, time: tSec });
+        const reuseShadow = shadowBaked && Boolean(renderer._lastShadowInfo);
+        renderer.render(scene, camera, {
+          skipAdapt: true,
+          time: tSec,
+          reflectionShadows: false,
+          reuseShadowMap: reuseShadow,
+        });
+        if (renderer._lastShadowInfo) shadowBaked = true;
       } catch (err) {
         console.warn('[Made3D] Error en cinematográfica 3D:', err);
         return null;
@@ -1607,10 +1645,10 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         moonGeo?.dispose?.();
         haloGeo?.dispose?.();
         coronaGeo?.dispose?.();
-        terrainGeo?.dispose?.();
+        terrainChunked?.dispose?.();
         waterGeo?.dispose?.();
-        forest.foliageGeo?.dispose?.();
-        forest.trunkGeo?.dispose?.();
+        foliageChunked?.dispose?.();
+        trunkChunked?.dispose?.();
         mist.mistGeo?.dispose?.();
         txtAudacity.geometry?.dispose?.();
         txtPride.geometry?.dispose?.();

@@ -71,6 +71,12 @@ export { Light, AmbientLight, DirectionalLight, PointLight, SpotLight, SHADOW_RE
 // render base (WebGL2 síncrono + WebGPU bajo demanda vía Renderer.create)
 export { Renderer, Renderer as WebGLRenderer, WebGPURenderer } from './src/render/Renderer.js';
 export { Frustum } from './src/render/Frustum.js';
+export {
+  isTransformedBoxInFrustum,
+  splitGeometryIntoChunks,
+  createChunkedMeshGroup,
+  chunkMesh,
+} from './src/render/spatialChunks.js';
 export { RenderTarget, RenderTargetTexture } from './src/render/RenderTarget.js';
 
 // controles y picking

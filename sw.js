@@ -272,6 +272,7 @@ const CORE_PRECACHE_ASSETS = [
   './src/paint/uvPreview.js',
   './src/picking/Picker.js',
   './src/render/Frustum.js',
+  './src/render/spatialChunks.js',
   './src/render/RenderTarget.js',
   './src/render/Renderer.js',
   './src/render/interactionLod.js',

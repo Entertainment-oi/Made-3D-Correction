@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  INTERFACE_MODE_STORAGE_KEY,
+  VALID_INTERFACE_MODES,
+  DEFAULT_INTERFACE_MODE,
+  INTERFACE_MODES,
+  normalizeInterfaceMode,
+  getInterfaceModeLabel,
+  getInterfaceModeShortLabel,
+  readInterfaceModePreference,
+  writeInterfaceModePreference,
+  applyInterfaceModeToDocument,
+} from '../editor/ui/interfaceModePreferences.js';
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    _map: map,
+  };
+}
+
+test('interfaceModePreferences normaliza los 3 modos, persiste y aplica data-interface-mode', () => {
+  assert.deepEqual(VALID_INTERFACE_MODES, ['classic', 'intermediate', 'futuristic']);
+  assert.equal(DEFAULT_INTERFACE_MODE, 'classic');
+  assert.equal(INTERFACE_MODES.length, 3);
+
+  assert.equal(normalizeInterfaceMode(null), 'classic');
+  assert.equal(normalizeInterfaceMode('blender'), 'classic');
+  assert.equal(normalizeInterfaceMode('Clásico'), 'classic');
+  assert.equal(normalizeInterfaceMode('intermedio'), 'intermediate');
+  assert.equal(normalizeInterfaceMode('moderno'), 'intermediate');
+  assert.equal(normalizeInterfaceMode('futurista'), 'futuristic');
+  assert.equal(normalizeInterfaceMode('sci-fi'), 'futuristic');
+  assert.equal(normalizeInterfaceMode('desconocido'), 'classic');
+
+  assert.equal(getInterfaceModeLabel('classic'), 'Clásico (Blender)');
+  assert.equal(getInterfaceModeShortLabel('intermediate'), 'Intermedio');
+  assert.equal(getInterfaceModeShortLabel('futuristic'), 'Futurista');
+
+  const storage = createMemoryStorage();
+  assert.equal(readInterfaceModePreference(storage), 'classic');
+
+  assert.equal(writeInterfaceModePreference('futurista', storage), 'futuristic');
+  assert.equal(storage.getItem(INTERFACE_MODE_STORAGE_KEY), 'futuristic');
+  assert.equal(readInterfaceModePreference(storage), 'futuristic');
+
+  const mockDoc = { documentElement: { dataset: {} } };
+  assert.equal(applyInterfaceModeToDocument('intermedio', mockDoc), 'intermediate');
+  assert.equal(mockDoc.documentElement.dataset.interfaceMode, 'intermediate');
+});
+
+test('los 3 modos están importados en Studio, Proyectos y Configuración con selector en Settings', () => {
+  const styleCss = fs.readFileSync('pages/style.css', 'utf8');
+  const projectsCss = fs.readFileSync('pages/projects.css', 'utf8');
+  const settingsCss = fs.readFileSync('pages/settings.css', 'utf8');
+  const modesCss = fs.readFileSync('styles/interface-modes.css', 'utf8');
+  const settingsHtml = fs.readFileSync('settings.html', 'utf8');
+
+  assert.match(styleCss, /interface-modes\.css/);
+  assert.match(projectsCss, /interface-modes\.css/);
+  assert.match(settingsCss, /interface-modes\.css/);
+
+  assert.match(modesCss, /html\[data-interface-mode='classic'\]/);
+  assert.match(modesCss, /html\[data-interface-mode='intermediate'\]/);
+  assert.match(modesCss, /html\[data-interface-mode='futuristic'\]/);
+
+  assert.match(settingsHtml, /data-interface-mode-option="classic"/);
+  assert.match(settingsHtml, /data-interface-mode-option="intermediate"/);
+  assert.match(settingsHtml, /data-interface-mode-option="futuristic"/);
+});

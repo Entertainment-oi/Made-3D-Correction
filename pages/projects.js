@@ -29,6 +29,10 @@ import {
   syncMotionAcrossTabs,
 } from '../editor/ui/motionPreferences.js';
 import {
+  applyInterfaceModeToDocument,
+  syncInterfaceModeAcrossTabs,
+} from '../editor/ui/interfaceModePreferences.js';
+import {
   initPWA,
   markFilePickerOpen,
   isFileImportOrPickerActive,
@@ -78,6 +82,8 @@ applyLanguageToDocument();
 syncLanguageAcrossTabs();
 applyMotionToDocument();
 syncMotionAcrossTabs();
+applyInterfaceModeToDocument();
+syncInterfaceModeAcrossTabs();
 
 function bindEvents() {
   ui.search?.addEventListener('input', () => {

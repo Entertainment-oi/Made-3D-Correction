@@ -7,6 +7,7 @@ import { buildSource } from '../../shaders/GLSL/prelude.js';
 import { SHADOW_VERT, SHADOW_FRAG, SKY_VERT, SKY_FRAG } from '../../shaders/GLSL/builtin.js';
 import { resolveEffectiveSide } from '../rendererHelpers.js';
 import { Frustum } from '../Frustum.js';
+import { isTransformedBoxInFrustum } from '../spatialChunks.js';
 
 const PROG_SLOT_COUNT = 8192;
 const s2l = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
@@ -286,17 +287,25 @@ export class GL2Backend {
               continue;
             }
           } else {
-            const bs = mesh.boundingSphere || (mesh.geometry && typeof mesh.geometry.getBoundingSphere === 'function' ? mesh.geometry.getBoundingSphere() : null);
             const me = mesh.matrixWorld && mesh.matrixWorld.elements;
-            if (bs && me) {
-              const c = bs.center;
-              const wx = me[0] * c.x + me[4] * c.y + me[8] * c.z + me[12];
-              const wy = me[1] * c.x + me[5] * c.y + me[9] * c.z + me[13];
-              const wz = me[2] * c.x + me[6] * c.y + me[10] * c.z + me[14];
-              const maxS = typeof mesh.matrixWorld.getMaxScale === 'function' ? mesh.matrixWorld.getMaxScale() : 1;
+            const useAabb = Boolean(mesh.userData && mesh.userData.useAabbCulling && mesh.geometry && mesh.geometry.boundingBox);
+            if (useAabb && me) {
               const pad = morph ? 1.5 : 1;
-              if (!shadowFrustum.intersectsSphere(wx, wy, wz, bs.radius * maxS * pad)) {
+              if (!isTransformedBoxInFrustum(shadowFrustum, mesh.geometry.boundingBox, me, pad)) {
                 continue;
+              }
+            } else {
+              const bs = mesh.boundingSphere || (mesh.geometry && typeof mesh.geometry.getBoundingSphere === 'function' ? mesh.geometry.getBoundingSphere() : null);
+              if (bs && me) {
+                const c = bs.center;
+                const wx = me[0] * c.x + me[4] * c.y + me[8] * c.z + me[12];
+                const wy = me[1] * c.x + me[5] * c.y + me[9] * c.z + me[13];
+                const wz = me[2] * c.x + me[6] * c.y + me[10] * c.z + me[14];
+                const maxS = typeof mesh.matrixWorld.getMaxScale === 'function' ? mesh.matrixWorld.getMaxScale() : 1;
+                const pad = morph ? 1.5 : 1;
+                if (!shadowFrustum.intersectsSphere(wx, wy, wz, bs.radius * maxS * pad)) {
+                  continue;
+                }
               }
             }
           }

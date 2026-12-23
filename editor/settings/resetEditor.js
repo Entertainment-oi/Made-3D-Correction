@@ -13,6 +13,11 @@ import {
   applyThemeToDocument,
 } from '../ui/themePreferences.js';
 import {
+  INTERFACE_MODE_STORAGE_KEY,
+  DEFAULT_INTERFACE_MODE,
+  applyInterfaceModeToDocument,
+} from '../ui/interfaceModePreferences.js';
+import {
   SAFE_AREA_STORAGE_KEY,
   SCREEN_CORNERS_STORAGE_KEY,
 } from '../ui/safeArea.js';
@@ -113,8 +118,10 @@ export async function performEditorReset(
     removeKey(storage, THEME_STORAGE_KEY);
     removeKey(storage, HUB_GRADIENT_STORAGE_KEY);
     removeKey(storage, APP_ICON_STORAGE_KEY);
+    removeKey(storage, INTERFACE_MODE_STORAGE_KEY);
     if (doc) {
       applyThemeToDocument(DEFAULT_THEME_CONFIG, doc);
+      applyInterfaceModeToDocument(DEFAULT_INTERFACE_MODE, doc);
     }
     resetCategories.push('theme');
   }

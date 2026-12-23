@@ -389,6 +389,8 @@
               if (themeMeta) themeMeta.setAttribute('content', vars['--bg']);
             }
           }
+          var savedIfMode = String(localStorage.getItem('made3d_interface_mode_v1') || 'classic').trim().toLowerCase();
+          doc.dataset.interfaceMode = (savedIfMode === 'intermediate' || savedIfMode === 'futuristic') ? savedIfMode : 'classic';
         } catch (_) {}
       })();
     </script>

@@ -106,6 +106,10 @@ import {
   replayModeEnterAnimation,
 } from '../editor/ui/motionPreferences.js';
 import {
+  applyInterfaceModeToDocument,
+  syncInterfaceModeAcrossTabs,
+} from '../editor/ui/interfaceModePreferences.js';
+import {
   STUDIO_PREFERENCES_STORAGE_KEY,
   readStudioPreferences,
 } from '../editor/ui/studioPreferences.js';
@@ -159,6 +163,8 @@ applyLanguageToDocument();
 syncLanguageAcrossTabs();
 applyMotionToDocument();
 syncMotionAcrossTabs();
+applyInterfaceModeToDocument();
+syncInterfaceModeAcrossTabs();
 bindModeEnterAnimations();
 if (typeof requestAnimationFrame === 'function') {
   requestAnimationFrame(() => replayModeEnterAnimation());

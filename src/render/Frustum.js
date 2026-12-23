@@ -22,4 +22,18 @@ export class Frustum {
     }
     return true;
   }
+  // Prueba AABB usando el vértice positivo de cada plano (cero asignaciones).
+  intersectsBox(minX, minY, minZ, maxX, maxY, maxZ) {
+    const p = this.p;
+    for (let i = 0; i < 24; i += 4) {
+      const a = p[i];
+      const b = p[i + 1];
+      const c = p[i + 2];
+      const px = a >= 0 ? maxX : minX;
+      const py = b >= 0 ? maxY : minY;
+      const pz = c >= 0 ? maxZ : minZ;
+      if (a * px + b * py + c * pz + p[i + 3] < 0) return false;
+    }
+    return true;
+  }
 }

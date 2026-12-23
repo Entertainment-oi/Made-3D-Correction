@@ -1,6 +1,7 @@
 import { Mat4 } from '../math/Mat4.js';
 import { Vec3 } from '../math/Vec3.js';
 import { Frustum } from './Frustum.js';
+import { isTransformedBoxInFrustum } from './spatialChunks.js';
 import { Texture } from '../textures/Texture.js';
 import { createProceduralEnvironment } from '../textures/EnvironmentLoader.js';
 import { PerspectiveCamera } from '../cameras/Camera.js';
@@ -758,7 +759,7 @@ export class Renderer {
     const activePassIdx = passMap[activePassStr] ?? 0;
     const activeBgMode = (sOpt && (isWireframeShading || isSolidShading)) ? String(sOpt.background || 'world') : 'world';
     const allowRealLights = (isRenderedShading && rdUseSceneLights) || (isMaterialPreview && mpUseSceneLights) || (!isWireframeShading && !isSolidShading && !isMaterialPreview && !isRenderedShading && !this.neutralLighting);
-    const allowShadows = useSolidShadow || (allowRealLights && !isWireframeShading && (!isSolidShading || useSolidShadow));
+    const allowShadows = !opts.disableShadows && (useSolidShadow || (allowRealLights && !isWireframeShading && (!isSolidShading || useSolidShadow)));
     this._activeShade = {
       hasOpts: Boolean(sOpt),
       solidLighting: solidLightingIdx,
@@ -983,8 +984,10 @@ export class Renderer {
 
     this._shadowOn = false;
     info.shadowMapSize = 0;
-    const runShadowPass = (useSolidShadow && this._shadowLightIndex >= 0 && this._shadowLight)
-      || (useDetailMaps && allowRealLights && !(isMaterialPreview && !mpUseSceneLights) && this._shadowLightIndex >= 0 && this._shadowLight);
+    const runShadowPass = allowShadows && (
+      (useSolidShadow && this._shadowLightIndex >= 0 && this._shadowLight)
+      || (useDetailMaps && allowRealLights && !(isMaterialPreview && !mpUseSceneLights) && this._shadowLightIndex >= 0 && this._shadowLight)
+    );
     if (runShadowPass) {
       let sm = null;
       const isPointShadow = this._shadowLight.type === 'point' || this._shadowLight.isPointLight;
@@ -1079,7 +1082,7 @@ export class Renderer {
         g.uShadowLight = this._shadowLightIndex;
       }
     } else {
-      this._lastShadowInfo = null;
+      if (!opts.disableShadows) this._lastShadowInfo = null;
       g.uShadowMap = null;
       g.uShadowLight = -1;
     }
@@ -1301,13 +1304,17 @@ export class Renderer {
       y = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13];
       z = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14];
       const morphPad = this._hasMorph(mesh) ? 1.5 : 1;
-      if (
-        mesh.frustumCulled &&
-        mat.frustumCulled !== false &&
-        !this._frustum.intersectsSphere(x, y, z, bs.radius * mesh.matrixWorld.getMaxScale() * morphPad)
-      ) {
-        this.info.culled++;
-        return;
+      if (mesh.frustumCulled && mat.frustumCulled !== false) {
+        const useAabb = Boolean(mesh.userData && mesh.userData.useAabbCulling && geo.boundingBox);
+        if (useAabb) {
+          if (!isTransformedBoxInFrustum(this._frustum, geo.boundingBox, e, morphPad)) {
+            this.info.culled++;
+            return;
+          }
+        } else if (!this._frustum.intersectsSphere(x, y, z, bs.radius * mesh.matrixWorld.getMaxScale() * morphPad)) {
+          this.info.culled++;
+          return;
+        }
       }
     }
     const v = this._ve;

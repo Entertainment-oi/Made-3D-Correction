@@ -24,6 +24,15 @@ import {
   applyAppIconToDocument,
   syncThemeAcrossTabs,
 } from '../ui/themePreferences.js';
+import {
+  DEFAULT_INTERFACE_MODE,
+  getInterfaceModeLabel,
+  getInterfaceModeShortLabel,
+  readInterfaceModePreference,
+  writeInterfaceModePreference,
+  applyInterfaceModeToDocument,
+  syncInterfaceModeAcrossTabs,
+} from '../ui/interfaceModePreferences.js';
 import { tSettings } from '../ui/languagePreferences.js';
 import { showToast, settingsRuntime } from './state.js';
 
@@ -47,10 +56,13 @@ export function initThemeSection() {
   const iconPreviewLg = document.getElementById('theme-icon-preview-lg');
   const iconPreviewSm = document.getElementById('theme-icon-preview-sm');
   const iconPreviewState = document.getElementById('theme-icon-preview-state');
+  const ifModeGrid = document.getElementById('theme-interface-mode-grid');
+  const ifModeBadge = document.getElementById('theme-interface-mode-badge');
 
   let currentConfig = readThemeConfig();
   let currentIconConfig = readAppIconConfig();
   const appliedInit = applyThemeToDocument(currentConfig);
+  const initialIfMode = applyInterfaceModeToDocument(readInterfaceModePreference());
   const wheelHsv = { ...hexToHsv(appliedInit.accentHex) };
   if (wheelHsv.v < 0.25) wheelHsv.v = 0.96;
 
@@ -345,8 +357,37 @@ export function initThemeSection() {
     syncThemeUI(applied, { syncHsv });
   }
 
+  function syncInterfaceModeUI(modeOverride = null) {
+    const mode = modeOverride
+      ? applyInterfaceModeToDocument(modeOverride)
+      : applyInterfaceModeToDocument(readInterfaceModePreference());
+    if (ifModeBadge) {
+      ifModeBadge.textContent = getInterfaceModeShortLabel(mode);
+    }
+    ifModeGrid?.querySelectorAll('[data-interface-mode-option]').forEach((el) => {
+      const active = el.dataset.interfaceModeOption === mode;
+      el.classList.toggle('is-active', active);
+      el.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  ifModeGrid?.querySelectorAll('[data-interface-mode-option]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = writeInterfaceModePreference(btn.dataset.interfaceModeOption);
+      syncInterfaceModeUI(next);
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('made3d:interfacemodechange', { detail: { mode: next } }));
+      }
+      showToast(`Modo de interfaz: ${getInterfaceModeLabel(next)}`);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => settingsRuntime.syncScrollbars?.());
+      }
+    });
+  });
+
   renderPresetCards();
   renderPaletteSwatches();
+  syncInterfaceModeUI(initialIfMode);
   syncThemeUI(appliedInit, { syncHsv: true });
 
   if (wheelWrap) {
@@ -409,17 +450,24 @@ export function initThemeSection() {
 
   btnReset?.addEventListener('click', () => {
     writeAppIconConfig({ ...DEFAULT_APP_ICON_CONFIG });
+    writeInterfaceModePreference(DEFAULT_INTERFACE_MODE);
+    syncInterfaceModeUI(DEFAULT_INTERFACE_MODE);
     applyAndSaveTheme({ ...DEFAULT_THEME_CONFIG }, { syncHsv: true });
-    showToast('Tema e icono restablecidos al valor predeterminado.');
+    showToast('Tema, modo e icono restablecidos al valor predeterminado.');
   });
 
   settingsRuntime.syncThemeUI = () => {
     const applied = applyThemeToDocument();
+    syncInterfaceModeUI();
     syncThemeUI(applied, { syncHsv: true });
   };
+  settingsRuntime.syncInterfaceMode = () => syncInterfaceModeUI();
 
   syncThemeAcrossTabs((applied) => {
     syncThemeUI(applied, { syncHsv: true });
+  });
+  syncInterfaceModeAcrossTabs((nextMode) => {
+    syncInterfaceModeUI(nextMode);
   });
 
   if (typeof window !== 'undefined') {

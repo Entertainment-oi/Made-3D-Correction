@@ -386,6 +386,8 @@
               if (themeMeta) themeMeta.setAttribute('content', vars['--bg']);
             }
           }
+          var savedIfMode = String(localStorage.getItem('made3d_interface_mode_v1') || 'classic').trim().toLowerCase();
+          doc.dataset.interfaceMode = (savedIfMode === 'intermediate' || savedIfMode === 'futuristic') ? savedIfMode : 'classic';
         } catch (_) {}
       })();
     </script>
@@ -1172,6 +1174,60 @@
             </div>
 
             <div class="settings-accordion-list">
+              <article class="settings-card" id="theme-interface-mode-card">
+                <div class="settings-card-head">
+                  <div>
+                    <h2 class="settings-card-title">Modo de interfaz</h2>
+                    <p class="settings-card-subtitle">Cambia el estilo visual completo de Made3D al instante.</p>
+                  </div>
+                  <span id="theme-interface-mode-badge" class="settings-badge">Clásico</span>
+                </div>
+
+                <div id="theme-interface-mode-grid" class="ifmode-grid" role="radiogroup" aria-label="Modo de interfaz">
+                  <button type="button" class="ifmode-card is-active" role="radio" aria-checked="true" data-interface-mode-option="classic">
+                    <span class="ifmode-preview is-classic" aria-hidden="true">
+                      <span class="ifmode-prev-bar"><i></i><i></i><i class="is-accent"></i></span>
+                      <span class="ifmode-prev-body"><span class="ifmode-prev-stage"></span><span class="ifmode-prev-side"></span></span>
+                    </span>
+                    <span class="ifmode-copy">
+                      <span class="ifmode-title-row">
+                        <strong>Clásico (Blender)</strong>
+                        <span class="ifmode-check" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="3 8.5 6.5 12 13 4.5" /></svg></span>
+                      </span>
+                      <small>Paneles mate compactos, bordes definidos y estética técnica.</small>
+                    </span>
+                  </button>
+
+                  <button type="button" class="ifmode-card" role="radio" aria-checked="false" data-interface-mode-option="intermediate">
+                    <span class="ifmode-preview is-intermediate" aria-hidden="true">
+                      <span class="ifmode-prev-bar"><i></i><i></i><i class="is-accent"></i></span>
+                      <span class="ifmode-prev-body"><span class="ifmode-prev-stage"></span><span class="ifmode-prev-side"></span></span>
+                    </span>
+                    <span class="ifmode-copy">
+                      <span class="ifmode-title-row">
+                        <strong>Intermedio</strong>
+                        <span class="ifmode-check" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="3 8.5 6.5 12 13 4.5" /></svg></span>
+                      </span>
+                      <small>Superficies esmeriladas suaves y equilibrio moderno.</small>
+                    </span>
+                  </button>
+
+                  <button type="button" class="ifmode-card" role="radio" aria-checked="false" data-interface-mode-option="futuristic">
+                    <span class="ifmode-preview is-futuristic" aria-hidden="true">
+                      <span class="ifmode-prev-bar"><i></i><i></i><i class="is-accent"></i></span>
+                      <span class="ifmode-prev-body"><span class="ifmode-prev-stage"></span><span class="ifmode-prev-side"></span></span>
+                    </span>
+                    <span class="ifmode-copy">
+                      <span class="ifmode-title-row">
+                        <strong>Futurista</strong>
+                        <span class="ifmode-check" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="3 8.5 6.5 12 13 4.5" /></svg></span>
+                      </span>
+                      <small>Cabina translúcida, tipografía geométrica y micro-retícula.</small>
+                    </span>
+                  </button>
+                </div>
+              </article>
+
               <article class="settings-card settings-accordion" data-accordion-group="tema" data-accordion-item="presets">
                 <button
                   type="button"

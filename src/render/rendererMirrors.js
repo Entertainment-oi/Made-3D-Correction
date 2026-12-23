@@ -84,19 +84,40 @@ export const mirrorMethods = {
     const prevInvert = this._invertFaceCulling;
     const prevExclude = this._reflectionExcludeMesh;
     const prevShadowInfo = this._lastShadowInfo;
+    const disableReflShadows = opts.reflectionShadows === false || this.isMobile || this.deviceTier === 'ultra-low' || this._quality === 'low';
+    const reuseReflShadow = !disableReflShadows && Boolean(prevShadowInfo && prevShadowInfo.scene === scene && prevShadowInfo.frame > 0);
     let renderedAnyShadow = false;
+
+    // Precompute main camera frustum so off-screen mirrors skip reflection passes completely.
+    const mainVP = this._mirrorReflWorld;
+    mainVP.multiplyMatrices(camera.projectionMatrix, camera.viewMatrix);
+    this._frustum.setFromMatrix(mainVP);
 
     this._renderingReflection = true;
     try {
       for (let i = 0; i < pairs.length; i++) {
         const { mesh, mat } = pairs[i];
         const geo = mesh.geometry;
+        if (mesh.frustumCulled && mat.frustumCulled !== false) {
+          const bs = mesh.boundingSphere || (typeof geo.getBoundingSphere === 'function' ? geo.getBoundingSphere() : null);
+          const me = mesh.matrixWorld?.elements;
+          if (bs && me) {
+            const c = bs.center;
+            const wx = me[0] * c.x + me[4] * c.y + me[8] * c.z + me[12];
+            const wy = me[1] * c.x + me[5] * c.y + me[9] * c.z + me[13];
+            const wz = me[2] * c.x + me[6] * c.y + me[10] * c.z + me[14];
+            const maxS = typeof mesh.matrixWorld.getMaxScale === 'function' ? mesh.matrixWorld.getMaxScale() : 1;
+            if (!this._frustum.intersectsSphere(wx, wy, wz, bs.radius * maxS)) {
+              continue;
+            }
+          }
+        }
         const planeInfo = detectMirrorPlane(geo);
         const worldPlane = detectWorldMirrorPlane(mesh, mat, camPos, planeInfo);
         const reqMode = mat.reflectionMode || 'auto';
         const usePlanar = reqMode === 'planar' || (reqMode === 'auto' && worldPlane.isPlanar);
         const rawRes = Math.max(128, Math.min(2048, Math.round(Number(mat.resolution) || 512)));
-        const tierCap = (this.deviceTier === 'ultra-low' || this._quality === 'low') ? 256 : (this.isMobile ? 512 : rawRes);
+        const tierCap = (this.deviceTier === 'ultra-low' || this._quality === 'low') ? 256 : (this.isMobile ? 384 : rawRes);
         const res = Math.min(rawRes, tierCap);
         const targetKey = `${mesh.id}:${mat.id}:${usePlanar ? 'p' : 'c'}`;
 
@@ -133,15 +154,17 @@ export const mirrorMethods = {
           this._rt = rt;
           this._invertFaceCulling = true;
           this._reflectionExcludeMesh = mesh;
-          this._lastShadowInfo = null;
+          this._lastShadowInfo = reuseReflShadow ? prevShadowInfo : (disableReflShadows ? prevShadowInfo : null);
           this.render(scene, reflCam, {
             skipAdapt: true,
             preserveCameraMatrices: true,
             time: timeVal,
             detailMapsEnabled: opts.detailMapsEnabled,
+            disableShadows: disableReflShadows,
+            reuseShadowMap: reuseReflShadow,
             _reflectionPass: true,
           });
-          if (this._shadowOn) renderedAnyShadow = true;
+          if (!disableReflShadows && !reuseReflShadow && this._shadowOn) renderedAnyShadow = true;
           mat.reflectionMap = rt.texture;
         } else {
           const tile = Math.max(64, Math.min(512, Math.round(res * 0.5)));
@@ -197,12 +220,14 @@ export const mirrorMethods = {
             const y0 = Math.floor((row * atlasH) / 2);
             const y1 = Math.floor(((row + 1) * atlasH) / 2);
 
-            this._lastShadowInfo = null;
+            this._lastShadowInfo = reuseReflShadow ? prevShadowInfo : (disableReflShadows ? prevShadowInfo : null);
             this.render(scene, reflCam, {
               skipAdapt: true,
               preserveCameraMatrices: true,
               time: timeVal,
               detailMapsEnabled: false,
+              disableShadows: disableReflShadows,
+              reuseShadowMap: reuseReflShadow,
               targetRect: {
                 x: x0,
                 y: y0,
