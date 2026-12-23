@@ -48,6 +48,7 @@ import {
 import { PROJECT_FORMAT_VERSION } from './buffers.js';
 import { canvasToDataUrlAsync, prewarmSceneTextureCache } from './textures.js';
 import { serializeStudioScene, restoreProjectSceneData } from './sceneGraph.js';
+import { buildCinematic026Template } from './cinematicTemplate.js';
 
 function getHubImportMaxTextureDim() {
   try {
@@ -176,8 +177,11 @@ export function createBlankProjectSceneData(template = 'empty') {
   let emblem = null;
   let motorClip = null;
   let motorGroup = null;
+  let cinematicResult = null;
 
-  if (template === 'cube') {
+  if (template === 'cinematic_026') {
+    cinematicResult = buildCinematic026Template({ scene, base, userObjects });
+  } else if (template === 'cube') {
     const mesh = new Mesh(
       new BoxGeometry(1.4, 1.4, 1.4),
       new StandardMaterial({ color: 0xf59e0b, shininess: 40 })
@@ -1492,8 +1496,8 @@ export function createBlankProjectSceneData(template = 'empty') {
   }
 
   const isShowcase = template === 'showcase';
-  const templateClip = showcaseClip || motorClip;
-  const templateClipOwner = showcaseClip ? emblem : motorGroup;
+  const templateClip = cinematicResult?.clip || showcaseClip || motorClip;
+  const templateClipOwner = cinematicResult?.owner || (showcaseClip ? emblem : motorGroup);
   const serialized = serializeStudioScene({
     viewport: {
       scene,
@@ -1505,19 +1509,26 @@ export function createBlankProjectSceneData(template = 'empty') {
     sceneStore: {
       userObjects,
       spinObjects,
-      objectCounter: userObjects.length,
-      folderCounter: 0,
-      cameraCounter: 0,
-      lightCounter: 0,
-      grid: { visible: true },
-      floor: { visible: true },
+      objectCounter: cinematicResult?.counts?.objectCounter ?? userObjects.length,
+      folderCounter: cinematicResult?.counts?.folderCounter ?? 0,
+      cameraCounter: cinematicResult?.counts?.cameraCounter ?? 0,
+      lightCounter: cinematicResult?.counts?.lightCounter ?? 0,
+      grid: { visible: base.stage.gridVisible !== false },
+      floor: { visible: base.stage.floorVisible !== false },
       animations: templateClip ? [templateClip] : [],
     },
-    lighting: isShowcase
+    lighting: cinematicResult?.lighting || (isShowcase
       ? { fogColorHex: '#0d1117', fogEnabled: true, fogFar: 45, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.2 }, dirLight: null, pointLight: null }
-      : { fogColorHex: '#000000', fogEnabled: true, fogFar: 55, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.35 }, dirLight: null, pointLight: null },
-    cameraView: null,
+      : { fogColorHex: '#000000', fogEnabled: true, fogFar: 55, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.35 }, dirLight: null, pointLight: null }),
+    cameraView: cinematicResult?.camera ? { activeSceneCam: cinematicResult.camera } : null,
     timeline: templateClip ? {
+      defaultDuration: cinematicResult ? 30.0 : 3.0,
+      loopMode: 'repeat',
+      speed: 1,
+      autoKeyframe: Boolean(cinematicResult),
+      snap: true,
+      currentTime: 0,
+      currentClip: templateClip,
       getAllClips: () => [templateClip],
       getClipOwner: () => templateClipOwner,
     } : null,
@@ -1526,7 +1537,10 @@ export function createBlankProjectSceneData(template = 'empty') {
   });
   serialized.stage = base.stage;
   serialized.environment = base.environment;
-  serialized.viewportCamera = base.viewportCamera;
+  serialized.viewportCamera = {
+    ...base.viewportCamera,
+    activeSceneCameraUid: serialized.viewportCamera?.activeSceneCameraUid || null,
+  };
   return serialized;
 }
 

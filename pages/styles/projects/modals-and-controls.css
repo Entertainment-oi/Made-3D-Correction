@@ -165,6 +165,13 @@
     linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
 }
 
+.template-option[data-template='cinematic_026'] .template-preview {
+  background-image:
+    radial-gradient(circle at 50% 26%, rgba(125, 179, 255, 0.3), transparent 64%),
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+}
+
 .template-option[data-template='empty'] .template-preview {
   background-image:
     radial-gradient(circle at 50% 30%, rgba(250, 204, 21, 0.14), transparent 62%),
