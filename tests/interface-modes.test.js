@@ -107,6 +107,17 @@ test('Studio incluye selector rápido de 3 modos y cobertura completa sobre blen
     '.hub-select-banner',
     '.sn-node',
     '.studio-ifmode-switch',
+    '.is-studio-horizontal',
+    '.is-mobile-landscape-90',
+    "#bottom-dock[data-dock-pos='left']",
+    '.sub-edit-btn',
+    '.subbar-sep',
+    '.dock-sep',
+    '.mode-dock-skeleton',
+    '.mode-subbar-popover',
+    '.snap-popover',
+    '.vp-context-menu',
+    '.vf-res-panel',
   ]) {
     assert.ok(modesCss.includes(selector), `Falta cobertura CSS para ${selector}`);
   }
