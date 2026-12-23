@@ -32,6 +32,7 @@ import {
   lookupArchiveResource,
   pickBestModelFile,
   extractZipFilesRecursive,
+  isZipFileLike,
 } from './zipModelIndex.js';
 
 const GLB_MAGIC = 0x46546c67, CHUNK_JSON = 0x4e4f534a, CHUNK_BIN = 0x004e4942;
@@ -61,6 +62,45 @@ function normalizePath(p) {
 
 function buildResourceIndex(files, mainFile = null) {
   return buildSmartResourceIndex(files, mainFile);
+}
+
+function detectImageMime(bytes, fallback = 'image/png') {
+  if (bytes && bytes.length >= 4) {
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return 'image/gif';
+    if (bytes[0] === 0x42 && bytes[1] === 0x4d) return 'image/bmp';
+    if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57 && bytes[9] === 0x45) return 'image/webp';
+  }
+  return fallback;
+}
+
+function decodeDataUriToArrayBuffer(uri) {
+  const commaIdx = uri.indexOf(',');
+  if (commaIdx < 0) throw new Error('GLTFLoader: data URI inválido.');
+  const meta = uri.slice(5, commaIdx);
+  const body = uri.slice(commaIdx + 1);
+  if (/;base64/i.test(meta)) {
+    const clean = body.replace(/\s+/g, '');
+    if (typeof atob === 'function') {
+      const bin = atob(clean);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out.buffer;
+    }
+    if (typeof Buffer !== 'undefined') {
+      const buf = Buffer.from(clean, 'base64');
+      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    }
+  }
+  const decoded = decodeURIComponent(body);
+  const out = new Uint8Array(decoded.length);
+  for (let i = 0; i < decoded.length; i++) out[i] = decoded.charCodeAt(i) & 0xff;
+  return out.buffer;
+}
+
+function parseJsonClean(rawText) {
+  return JSON.parse(String(rawText || '').replace(/^\uFEFF/, '').replace(/[\0\s]+$/g, '').trim());
 }
 
 /**
@@ -143,7 +183,7 @@ export class GLTFLoader {
 
   // File/Blob (selector de archivos). Para .gltf con archivos externos pasa los demás en `extraFiles`.
   async loadFile(file, extraFiles = [], opts = {}) {
-    if (/\.zip$/i.test(file.name)) {
+    if (await isZipFileLike(file)) {
       return this.loadZip(file, opts);
     }
     const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
@@ -156,7 +196,13 @@ export class GLTFLoader {
     // Zero-full-load streaming path for large GLB files: reads only the tiny JSON header
     // and slices individual bufferView/accessor byte ranges on demand from the File/Blob.
     if (shouldTryStream && typeof file?.slice === 'function') {
-      const glbReader = await openGlbRangeReader(file);
+      let glbReader = null;
+      try {
+        glbReader = await openGlbRangeReader(file);
+      } catch (err) {
+        console.warn('GLTFLoader: fallback desde MegaStream a lectura completa:', err?.message || err);
+        glbReader = null;
+      }
       if (glbReader) {
         onProgress?.(0.06, `Modo MegaStream activo para ${file.name}…`, 0, total);
         const parseOpts = onProgress
@@ -225,21 +271,22 @@ export class GLTFLoader {
           : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
       const dv = new DataView(view.buffer, view.byteOffset, view.byteLength);
       if (view.byteLength >= 12 && dv.getUint32(0, true) === GLB_MAGIC) {
-        const total = Math.min(dv.getUint32(8, true), view.byteLength);
+        const declared = dv.getUint32(8, true);
+        const total = Math.min(declared > 0 ? declared : view.byteLength, view.byteLength);
         let off = 12;
         while (off + 8 <= total) {
           const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true); off += 8;
           const safeLen = Math.min(len, Math.max(0, total - off));
-          if (type === CHUNK_JSON) json = JSON.parse(new TextDecoder().decode(view.subarray(off, off + safeLen)));
+          if (type === CHUNK_JSON && !json) json = parseJsonClean(new TextDecoder().decode(view.subarray(off, off + safeLen)));
           // Zero-copy view sobre el buffer original: evita duplicar 60MB+ en memoria.
           else if (type === CHUNK_BIN && !glbBin) glbBin = view.subarray(off, off + safeLen);
           off += len + ((4 - (len % 4)) % 4);
         }
         if (!json) throw new Error('GLTFLoader: el GLB no contiene JSON.');
-      } else json = JSON.parse(new TextDecoder().decode(view));
-    } else json = typeof data === 'string' ? JSON.parse(data) : data;
+      } else json = parseJsonClean(new TextDecoder().decode(view));
+    } else json = typeof data === 'string' ? parseJsonClean(data) : data;
 
-    if (!json.asset || String(json.asset.version).split('.')[0] !== '2') throw new Error('GLTFLoader: solo se admite glTF 2.0.');
+    if (!json || typeof json !== 'object' || !json.asset || String(json.asset.version).split('.')[0] !== '2') throw new Error('GLTFLoader: solo se admite glTF 2.0.');
     for (const e of json.extensionsRequired || []) if (!SUPPORTED.includes(e)) console.warn(`GLTFLoader: extensión requerida no soportada (${e}); el modelo puede verse mal o incompleto.`);
     onProgress?.(0.08, 'Analizando estructura del modelo…');
     const result = await new GLTFParser(
@@ -324,7 +371,9 @@ class GLTFParser {
     if (!this.ktx2Loader) {
       const { KTX2Loader } = await import('./KTX2Loader.js');
       const loader = new KTX2Loader();
-      if (this.renderer) loader.detectSupport(this.renderer);
+      if (this.renderer) {
+        try { loader.detectSupport(this.renderer); } catch (_) { /* keep default caps */ }
+      }
       this.ktx2Loader = loader;
     }
     return this.ktx2Loader;
@@ -342,7 +391,7 @@ class GLTFParser {
 
   // ---------- recursos ----------
   async fetchUri(uri, opts = {}) {
-    if (/^data:/.test(uri)) return (await fetch(uri)).arrayBuffer();
+    if (/^data:/i.test(uri)) return decodeDataUriToArrayBuffer(uri);
     if (this.resources) {
       const f = lookupArchiveResource(this.resources, uri, {
         allowStemFallback: Boolean(opts.preferTexture),
@@ -374,26 +423,32 @@ class GLTFParser {
 
   bufferViewBytes(i) {
     const load = async () => {
-      const bv = this.json.bufferViews[i];
+      const bv = this.json.bufferViews?.[i];
+      if (!bv) throw new Error(`GLTFLoader: bufferView ${i} no existe.`);
       const mc = bv.extensions && bv.extensions.EXT_meshopt_compression;
       if (mc) {
         const { decodeMeshopt } = await import('../libs/made-optimize/made_optimize.js');
+        const mcOff = mc.byteOffset || 0;
+        const mcLen = mc.byteLength || 0;
         let src;
         if (this._isStreamedGlbBuffer(mc.buffer)) {
-          src = await this.glbReader.readRange(mc.byteOffset || 0, mc.byteLength || 0);
+          src = await this.glbReader.readRange(mcOff, mcLen);
         } else {
           const bufU8 = this._asU8(await this.buffer(mc.buffer));
-          src = bufU8.subarray(mc.byteOffset || 0, (mc.byteOffset || 0) + mc.byteLength);
+          src = bufU8.subarray(mcOff, mcLen > 0 ? mcOff + mcLen : bufU8.byteLength);
         }
         const decoded = await decodeMeshopt(src, mc.count, mc.byteStride, mc.mode, mc.filter || 'NONE');
         return decoded instanceof Uint8Array ? decoded : new Uint8Array(decoded);
       }
       if (this._isStreamedGlbBuffer(bv.buffer)) {
-        return this.glbReader.readRange(bv.byteOffset || 0, bv.byteLength || 0);
+        const off = bv.byteOffset || 0;
+        const len = bv.byteLength !== undefined ? bv.byteLength : Math.max(0, this.glbReader.binLength - off);
+        return this.glbReader.readRange(off, len);
       }
       const bufU8 = this._asU8(await this.buffer(bv.buffer));
       const off = bv.byteOffset || 0;
-      return bufU8.subarray(off, off + bv.byteLength);
+      const len = bv.byteLength !== undefined ? bv.byteLength : Math.max(0, bufU8.byteLength - off);
+      return bufU8.subarray(off, off + len);
     };
     // Avoid pinning huge single-use slices inside cache during streaming mode
     if (this._bvRefs && this._bvRefs[i] <= 1) {
@@ -404,10 +459,14 @@ class GLTFParser {
 
   // Lee un accessor a un TypedArray propio (resuelve stride/offset y Meshopt).
   async accessor(i) {
-    const a = this.json.accessors[i], T = COMPONENT[a.componentType], n = NUM[a.type];
+    const a = this.json.accessors?.[i];
+    const T = a && COMPONENT[a.componentType];
+    const n = a && NUM[a.type];
+    if (!a || !T || !n) throw new Error(`GLTFLoader: accessor ${i} inválido o incompleto.`);
     let out = null;
     if (a.bufferView !== undefined) {
-      const bv = this.json.bufferViews[a.bufferView];
+      const bv = this.json.bufferViews?.[a.bufferView];
+      if (!bv) throw new Error(`GLTFLoader: bufferView ${a.bufferView} del accessor ${i} no existe.`);
       const mc = bv.extensions && bv.extensions.EXT_meshopt_compression;
       const elem = n * T.BYTES_PER_ELEMENT;
       if (mc) {
@@ -427,11 +486,11 @@ class GLTFParser {
         const stride = bv.byteStride || elem;
         if (stride === elem) {
           const raw = await this.glbReader.readRange(offset, a.count * elem);
-          if (raw.byteOffset % T.BYTES_PER_ELEMENT === 0) {
+          if (raw.byteLength >= a.count * elem && raw.byteOffset % T.BYTES_PER_ELEMENT === 0) {
             out = new T(raw.buffer, raw.byteOffset, a.count * n);
           } else {
             out = new T(a.count * n);
-            new Uint8Array(out.buffer).set(raw);
+            new Uint8Array(out.buffer).set(raw.subarray(0, Math.min(raw.byteLength, a.count * elem)));
           }
         } else {
           const spanLen = a.count > 0 ? (a.count - 1) * stride + elem : 0;
@@ -471,38 +530,66 @@ class GLTFParser {
   // ---------- texturas ----------
   async image(i) {
     const load = async () => {
-      const d = this.json.images[i];
+      const d = this.json.images?.[i];
+      if (!d) return null;
       let blob;
       if (d.uri !== undefined) {
         try {
-          blob = new Blob([await this.fetchUri(d.uri, { preferTexture: true })], { type: d.mimeType || mimeFromName(d.uri) });
+          const raw = await this.fetchUri(d.uri, { preferTexture: true });
+          const bytes = new Uint8Array(raw);
+          const mime = detectImageMime(bytes, d.mimeType || mimeFromName(d.uri));
+          blob = new Blob([bytes], { type: mime });
         } catch (err) {
           this.warn(`no se pudo cargar la textura "${d.uri}": ${err?.message || err}`);
           return null;
         }
-      } else if (this.glbReader && this._isStreamedGlbBuffer(this.json.bufferViews?.[d.bufferView]?.buffer)) {
+      } else if (d.bufferView !== undefined && this.json.bufferViews?.[d.bufferView]) {
         const bv = this.json.bufferViews[d.bufferView];
-        blob = this.glbReader.sliceBlob(bv.byteOffset || 0, bv.byteLength || 0, d.mimeType || 'image/png');
-        this._releaseBufferView(d.bufferView);
+        if (this.glbReader && this._isStreamedGlbBuffer(bv.buffer)) {
+          blob = this.glbReader.sliceBlob(bv.byteOffset || 0, bv.byteLength || 0, d.mimeType || 'image/png');
+          this._releaseBufferView(d.bufferView);
+        } else {
+          try {
+            const rawBytes = await this.bufferViewBytes(d.bufferView);
+            const mime = detectImageMime(rawBytes, d.mimeType || 'image/png');
+            blob = new Blob([rawBytes], { type: mime });
+          } catch (err) {
+            this.warn(`no se pudo leer la textura embebida ${i}: ${err?.message || err}`);
+            return null;
+          }
+          this._releaseBufferView(d.bufferView);
+        }
       } else {
-        blob = new Blob([await this.bufferViewBytes(d.bufferView)], { type: d.mimeType || 'image/png' });
-        this._releaseBufferView(d.bufferView);
+        this.warn(`imagen ${i} sin uri ni bufferView válido.`);
+        return null;
       }
       if (typeof createImageBitmap === 'function') {
-        if (this.streaming && this.maxTextureDim > 0) {
-          const capped = await createImageBitmapCapped(blob, this.maxTextureDim);
-          if (capped) return capped;
+        try {
+          if (this.streaming && this.maxTextureDim > 0) {
+            const capped = await createImageBitmapCapped(blob, this.maxTextureDim);
+            if (capped) return capped;
+          }
+          try { return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
+          catch (_) { return await createImageBitmap(blob); }
+        } catch (err) {
+          // Algunos WebViews/formatos fallan en createImageBitmap pero cargan con <img>.
+          this.warn(`createImageBitmap falló para textura ${i}, intentando fallback Image: ${err?.message || err}`);
         }
-        try { return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
-        catch (_) { return createImageBitmap(blob); }
       }
-      const url = URL.createObjectURL(blob), img = new Image();
-      try {
-        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-      } finally {
-        URL.revokeObjectURL(url);
+      if (typeof Image === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        const url = URL.createObjectURL(blob), img = new Image();
+        try {
+          await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+          return img;
+        } catch (err) {
+          this.warn(`no se pudo decodificar la textura ${i}: ${err?.message || err}`);
+          return null;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
       }
-      return img;
+      this.warn(`no hay decodificador de imagen disponible para textura ${i}.`);
+      return null;
     };
     if (this._imgRefs && this._imgRefs[i] <= 1) {
       return load();
@@ -536,11 +623,12 @@ class GLTFParser {
   baseTexture(index, colorSpace) {
     const key = index + ':' + colorSpace;
     return (this.cache.textures[key] ||= (async () => {
-      const t = this.json.textures[index];
+      const t = this.json.textures?.[index];
+      if (!t) return null;
       const ext = t.extensions || {};
       const basisu = ext.KHR_texture_basisu;
       const src = t.source ?? (ext.EXT_texture_webp && ext.EXT_texture_webp.source);
-      const s = t.sampler !== undefined ? this.json.samplers[t.sampler] : {};
+      const s = (t.sampler !== undefined && this.json.samplers?.[t.sampler]) || {};
       const mipmapMin = s.minFilter === undefined || ![9728, 9729].includes(s.minFilter);
       const wrapS = WRAP[s.wrapS] || 'repeat';
       const wrapT = WRAP[s.wrapT] || 'repeat';
@@ -548,24 +636,27 @@ class GLTFParser {
       const minFilter = s.minFilter === 9728 ? 'nearest' : s.minFilter === 9729 ? 'linear' : mipmapMin ? 'linear-mipmap' : 'linear';
 
       if (src === undefined && basisu && basisu.source !== undefined) {
-        const d = this.json.images[basisu.source];
+        const d = this.json.images?.[basisu.source];
+        if (!d) { this.warn(`imagen KTX2 ${basisu.source} no existe.`); return null; }
         let bytes;
         try {
           bytes = d.uri !== undefined ? await this.fetchUri(d.uri, { preferTexture: true }) : await this.bufferViewBytes(d.bufferView);
+          const ktx2 = await this.getKTX2Loader();
+          const tex = await ktx2.parse(bytes, {
+            colorSpace,
+            wrapS,
+            wrapT,
+            magFilter,
+            minFilter,
+          });
+          if (tex) {
+            tex.name = t.name || d.name || '';
+            return tex;
+          }
         } catch (err) {
-          this.warn(`no se pudo cargar la textura KTX2 "${d.uri}": ${err?.message || err}`);
+          this.warn(`no se pudo cargar la textura KTX2 "${d.uri || basisu.source}": ${err?.message || err}`);
           return null;
         }
-        const ktx2 = await this.getKTX2Loader();
-        const tex = await ktx2.parse(bytes, {
-          colorSpace,
-          wrapS,
-          wrapT,
-          magFilter,
-          minFilter,
-        });
-        tex.name = t.name || d.name || '';
-        return tex;
       }
 
       if (src === undefined) { this.warn('textura sin imagen soportada.'); return null; }
@@ -584,7 +675,7 @@ class GLTFParser {
 
   // ---------- materiales ----------
   async material(i) {
-    if (i === undefined) {
+    if (i === undefined || !this.json.materials?.[i]) {
       if (!this.cache.defaultMat) {
         this.cache.defaultMat = new StandardMaterial({ color: 0xcccccc });
         this.cache.defaultMat.userData = { isLoaderDefault: true };
@@ -613,10 +704,10 @@ class GLTFParser {
             metalness: hasPbr ? (p.metallicFactor ?? 1) : 0,
           });
       m.name = d.name || '';
-      const bc = p.baseColorFactor || [1, 1, 1, 1];
-      m.color.set(srgb(bc[0]), srgb(bc[1]), srgb(bc[2]));
+      const bc = Array.isArray(p.baseColorFactor) ? p.baseColorFactor : [1, 1, 1, 1];
+      m.color.set(srgb(bc[0] ?? 1), srgb(bc[1] ?? 1), srgb(bc[2] ?? 1));
       const mode = d.alphaMode || 'OPAQUE';
-      m.opacity = mode === 'OPAQUE' ? 1 : bc[3];
+      m.opacity = mode === 'OPAQUE' ? 1 : (bc[3] ?? 1);
       m.map = await this.texture(p.baseColorTexture, 'srgb');
       if (d.extras?.made3dSoftCutout) {
         m.softCutout = true;
@@ -632,8 +723,8 @@ class GLTFParser {
           m.shininess = Math.round((1 - rough) * (1 - rough) * 90) + 4;
           m.specular = 0.6;
         }
-        const e = d.emissiveFactor || [0, 0, 0], k = ext.KHR_materials_emissive_strength ? ext.KHR_materials_emissive_strength.emissiveStrength ?? 1 : 1;
-        m.emissive.set(srgb(e[0] * k), srgb(e[1] * k), srgb(e[2] * k));
+        const e = Array.isArray(d.emissiveFactor) ? d.emissiveFactor : [0, 0, 0], k = ext.KHR_materials_emissive_strength ? ext.KHR_materials_emissive_strength.emissiveStrength ?? 1 : 1;
+        m.emissive.set(srgb((e[0] ?? 0) * k), srgb((e[1] ?? 0) * k), srgb((e[2] ?? 0) * k));
 
         if (d.normalTexture) {
           m.normalMap = await this.texture(d.normalTexture, 'linear');
@@ -662,30 +753,43 @@ class GLTFParser {
   async primitive(meshIdx, primIdx) {
     const key = meshIdx + ':' + primIdx;
     return (this.cache.geometries[key] ||= (async () => {
-      const prim = this.json.meshes[meshIdx].primitives[primIdx], at = prim.attributes;
+      const prim = this.json.meshes?.[meshIdx]?.primitives?.[primIdx];
+      if (!prim) return null;
+      const at = prim.attributes || {};
       const dracoExt = prim.extensions && prim.extensions.KHR_draco_mesh_compression;
       const mode = prim.mode ?? 4;
       if (![4, 5, 6].includes(mode)) { this.warn('solo se admiten triángulos (modo ' + mode + ' ignorado).'); return null; }
 
-      let g;
+      let g = null;
       if (dracoExt) {
         const accessorsInfo = {};
         for (const attrName of Object.keys(dracoExt.attributes || {})) {
-          if (at[attrName] !== undefined) accessorsInfo[attrName] = this.json.accessors[at[attrName]];
-        }
-        const rawDraco = await this.bufferViewBytes(dracoExt.bufferView);
-        const draco = await this.getDRACOLoader();
-        g = await draco.decodeGeometry(rawDraco, dracoExt.attributes, accessorsInfo);
-        this._releaseBufferView(dracoExt.bufferView);
-        if (g.attributes.color) {
-          const c = g.attributes.color;
-          const f = c.array;
-          for (let k = 0; k < f.length; k += c.itemSize) {
-            f[k] = srgb(f[k]); f[k + 1] = srgb(f[k + 1]); f[k + 2] = srgb(f[k + 2]);
+          if (at[attrName] !== undefined && this.json.accessors?.[at[attrName]]) {
+            accessorsInfo[attrName] = this.json.accessors[at[attrName]];
           }
-          c.needsUpdate = true;
         }
-      } else {
+        try {
+          const rawDraco = await this.bufferViewBytes(dracoExt.bufferView);
+          const draco = await this.getDRACOLoader();
+          g = await draco.decodeGeometry(rawDraco, dracoExt.attributes, accessorsInfo);
+          this._releaseBufferView(dracoExt.bufferView);
+          if (g && g.attributes.color) {
+            const c = g.attributes.color;
+            const f = c.array;
+            for (let k = 0; k < f.length; k += c.itemSize) {
+              f[k] = srgb(f[k]); f[k + 1] = srgb(f[k + 1]); f[k + 2] = srgb(f[k + 2]);
+            }
+            c.needsUpdate = true;
+          }
+        } catch (err) {
+          // Si el GLB incluye accessors sin comprimir como respaldo, intentar leerlos antes de fallar.
+          const hasFallbackPos = at.POSITION !== undefined && this.json.accessors?.[at.POSITION]?.bufferView !== undefined;
+          if (!hasFallbackPos) throw err;
+          this.warn(`falló Draco en malla ${meshIdx}:${primIdx}, usando atributos sin comprimir: ${err?.message || err}`);
+          g = null;
+        }
+      }
+      if (!g) {
         if (at.POSITION === undefined) return null;
         g = new Geometry();
         const pos = await this.accessor(at.POSITION);
@@ -701,20 +805,22 @@ class GLTFParser {
         if (at.JOINTS_0 !== undefined && at.WEIGHTS_0 !== undefined) {
           const j = await this.accessor(at.JOINTS_0), w = this.toFloat(await this.accessor(at.WEIGHTS_0)).slice();
           const jArr = j.array;
-          const ji = new Float32Array(jArr.length);
-          for (let k = 0; k < jArr.length; k++) {
+          const pairLen = Math.min(jArr.length, w.length);
+          const ji = new Float32Array(pairLen);
+          for (let k = 0; k < pairLen; k++) {
             const val = jArr[k];
             ji[k] = Number.isFinite(val) && val >= 0 ? Math.round(val) : 0;
           }
-          for (let k = 0; k < w.length; k += 4) {   // los pesos deben sumar 1
+          const ww = w.length === pairLen ? w : w.subarray(0, pairLen);
+          for (let k = 0; k + 3 < ww.length; k += 4) {   // los pesos deben sumar 1
             for (let c = 0; c < 4; c++) {
-              const v = w[k + c];
-              w[k + c] = Number.isFinite(v) && v > 0 ? v : 0;
+              const v = ww[k + c];
+              ww[k + c] = Number.isFinite(v) && v > 0 ? v : 0;
             }
-            const sum = w[k] + w[k + 1] + w[k + 2] + w[k + 3];
-            if (sum > 0 && Math.abs(sum - 1) > 1e-4) { w[k] /= sum; w[k + 1] /= sum; w[k + 2] /= sum; w[k + 3] /= sum; }
+            const sum = ww[k] + ww[k + 1] + ww[k + 2] + ww[k + 3];
+            if (sum > 0 && Math.abs(sum - 1) > 1e-4) { ww[k] /= sum; ww[k + 1] /= sum; ww[k + 2] /= sum; ww[k + 3] /= sum; }
           }
-          g.setAttribute('skinIndex', ji, 4); g.setAttribute('skinWeight', w, 4);
+          g.setAttribute('skinIndex', ji, 4); g.setAttribute('skinWeight', ww, 4);
           if (at.JOINTS_1 !== undefined) this.warn('solo se usan 4 influencias de hueso por vértice.');
         }
         let idx = prim.indices !== undefined ? (await this.accessor(prim.indices)).array : null;
@@ -722,10 +828,12 @@ class GLTFParser {
           const src = idx || Uint32Array.from({ length: pos.count }, (_, k) => k), t = [];
           if (mode === 5) for (let k = 0; k + 2 < src.length; k++) t.push(...(k % 2 ? [src[k + 1], src[k], src[k + 2]] : [src[k], src[k + 1], src[k + 2]]));
           else for (let k = 1; k + 1 < src.length; k++) t.push(src[0], src[k], src[k + 1]);
-          idx = t;
+          idx = t.length >= 3 ? t : null;
         }
-        if (idx) g.setIndex(idx);                    // sin índices se dibuja tal cual (3 vértices = 1 triángulo)
+        if (idx && idx.length > 0) g.setIndex(idx);  // sin índices se dibuja tal cual (3 vértices = 1 triángulo)
       }
+
+      if (!g || !g.attributes?.position || g.attributes.position.count === 0) return null;
 
       if (Array.isArray(prim.targets) && prim.targets.length > 0) {
         for (const t of prim.targets) {
@@ -750,7 +858,7 @@ class GLTFParser {
   makeNodes() {
     const nodesDef = this.json.nodes || [], joints = new Set(), used = new Set();
     const punctualLights = this.json.extensions?.KHR_lights_punctual?.lights || [];
-    for (const sk of this.json.skins || []) for (const n of sk.joints) joints.add(n);
+    for (const sk of this.json.skins || []) for (const n of sk?.joints || []) joints.add(n);
     const nodes = nodesDef.map((d, i) => {
       const lightExt = d.extensions && d.extensions.KHR_lights_punctual;
       const lightDef = lightExt && lightExt.light !== undefined ? punctualLights[lightExt.light] : null;
@@ -790,7 +898,7 @@ class GLTFParser {
       }
       return obj;
     });
-    nodesDef.forEach((d, i) => { for (const c of d.children || []) nodes[i].add(nodes[c]); });
+    nodesDef.forEach((d, i) => { for (const c of d.children || []) if (nodes[c]) nodes[i].add(nodes[c]); });
     return nodes;
   }
 
@@ -842,7 +950,7 @@ class GLTFParser {
     const j = this.json, nodes = this.makeNodes();
     const scenes = (j.scenes || []).map((sd) => {
       const root = new Object3D(); root.name = sd.name || 'scene';
-      for (const n of sd.nodes || []) root.add(nodes[n]);
+      for (const n of sd.nodes || []) if (nodes[n]) root.add(nodes[n]);
       root.updateMatrixWorld();
       return root;
     });
@@ -905,7 +1013,8 @@ class GLTFParser {
     for (const [i, d] of (j.nodes || []).entries()) {
       if (d.mesh === undefined) continue;
       doneMeshNodes++;
-      const md = j.meshes[d.mesh];
+      const md = j.meshes?.[d.mesh];
+      if (!md || !Array.isArray(md.primitives)) continue;
       if (this.onProgress && totalMeshNodes > 0) {
         const t = nowMesh();
         if (doneMeshNodes === 1 || doneMeshNodes === totalMeshNodes || t - lastMeshYield >= 40) {
@@ -1030,7 +1139,7 @@ class GLTFParser {
         nodes[i].add(mesh);
       }
     }
-    const scene = scenes[j.scene ?? 0] || new Object3D();
+    const scene = scenes[j.scene ?? 0] || scenes[0] || new Object3D();
     scene.updateMatrixWorld();
     for (let i = 0; i < nodes.length; i++) {
       const obj = nodes[i];

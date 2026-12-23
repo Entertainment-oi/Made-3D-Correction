@@ -1099,7 +1099,7 @@ async function handleModelFilesInternal(files, opts = {}) {
       });
       const gltf = await loader.loadFile(mainModel, extras, {
         onProgress: mapLoad,
-        maxTextureDim,
+        maxTextureDim: maxTexDim,
       });
       if (loader.ktx2Loader && !viewport.ktx2Loader) viewport.ktx2Loader = loader.ktx2Loader;
       if (loader.dracoLoader && !viewport.dracoLoader) viewport.dracoLoader = loader.dracoLoader;

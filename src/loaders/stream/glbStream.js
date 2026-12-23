@@ -58,7 +58,7 @@ export async function openGlbRangeReader(file) {
 
     if (type === GLB_CHUNK_JSON && !json) {
       const jsonBytes = await file.slice(off, off + safeLen).arrayBuffer();
-      const text = new TextDecoder().decode(new Uint8Array(jsonBytes));
+      const text = new TextDecoder().decode(new Uint8Array(jsonBytes)).replace(/^\uFEFF/, '').replace(/[\0\s]+$/g, '').trim();
       json = JSON.parse(text);
     } else if (type === GLB_CHUNK_BIN && binLength === 0) {
       binOffset = off;
@@ -305,16 +305,16 @@ export async function createImageBitmapCapped(blob, maxDim = 0) {
       try {
         return await createImageBitmap(blob, baseOpts);
       } catch (_) {
-        return createImageBitmap(blob);
+        try { return await createImageBitmap(blob); } catch (_) { return null; }
       }
     }
   }
 
-  let bmp;
+  let bmp = null;
   try {
     bmp = await createImageBitmap(blob, baseOpts);
   } catch (_) {
-    bmp = await createImageBitmap(blob);
+    try { bmp = await createImageBitmap(blob); } catch (_) { return null; }
   }
 
   if (!bmp || cap <= 0) return bmp;
