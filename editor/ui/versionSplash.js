@@ -19,9 +19,20 @@ import {
   Mat4,
 } from '../../made3d.module.js';
 import { TextGeometry } from '../../src/modules/text.js';
-import { AnimationTimeline } from '../../src/animation/AnimationTimeline.js';
-import { restoreProjectSceneData } from '../project/serializer/sceneGraph.js';
 import { readMotionPreference } from './motionPreferences.js';
+import {
+  buildCinematicAnchors,
+  buildCinematicShotSpecs,
+  evaluateCinematicCameraPose,
+  buildCinematicTerrainGeometry,
+  buildCinematicWaterGeometry,
+  buildCinematicForestMeshes,
+  buildCinematicSkyDomeGeometry,
+  buildCinematicStarfieldGeometry,
+  buildCinematicMistRibbons,
+  createCinematicTextMesh,
+  orientTextToward,
+} from '../project/serializer/cinematicTemplate.js';
 
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
 export const CINEMATIC_PROJECT_URL = './public/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
@@ -60,12 +71,11 @@ export function shouldShowVersionSplash(version = VERSION, storage = getDefaultS
 }
 
 /**
- * Theatrical timeline (~31.5s) for the Beta 0.2.6 real-3D alpine cinematic.
- *  - Act I   (0.0s – 6.2s):  Slow distant approach toward dark jagged mountain peaks.
- *  - Act II  (6.2s – 12.6s): Banking left turn through pine valley -> 3D "Audacity presenta".
- *  - Act III (12.6s – 19.6s): Banking right turn over mirror lake -> 3D "Con total orgullo".
- *  - Act IV  (19.6s – 26.8s): Ascent into twin-peak moonlit pass -> 3D "Made3dStudio BETA 0.2.6".
- *  - Act V   (26.8s – 31.5s): Complete stop (1.6s) -> rapid exponential zoom-in -> blackout -> finish.
+ * Theatrical timeline (~31.5s) for the Beta 0.2.6 S-curve alpine labyrinth cinematic.
+ *  - Turn I   (0.0s – 9.5s):  Skirts "Pico del Umbral" -> opens Basin 1 -> 3D "Audacity presenta".
+ *  - Turn II  (9.5s – 16.2s): Skirts "Muralla Central" -> opens Basin 2 -> 3D "Con total orgullo".
+ *  - Turn III (16.2s – 25.0s): Skirts "Aguja del Santuario" -> reveals "Made3dStudio BETA 0.2.6".
+ *  - Finale   (25.0s – 31.5s): Rock-solid hold (2.4s) -> zoom-in (FOV 48 -> 23) -> blackout -> finish.
  */
 export function buildSplashTimeline(version = VERSION, { reducedMotion = false } = {}) {
   const text = String(version || VERSION || '0.2.6').replace(/^v/i, '').trim() || '0.2.6';
@@ -73,28 +83,28 @@ export function buildSplashTimeline(version = VERSION, { reducedMotion = false }
     {
       id: 'audacity',
       text: 'Audacity presenta',
-      startMs: 6800,
-      peakInMs: 8100,
-      fadeOutStartMs: 10900,
-      endMs: 12300,
+      startMs: 5000,
+      peakInMs: 6200,
+      fadeOutStartMs: 8200,
+      endMs: 9500,
     },
     {
       id: 'pride',
       text: 'Con total orgullo',
-      startMs: 13600,
-      peakInMs: 14900,
-      fadeOutStartMs: 17700,
-      endMs: 19100,
+      startMs: 12000,
+      peakInMs: 13200,
+      fadeOutStartMs: 14900,
+      endMs: 16200,
     },
     {
       id: 'brand',
       text: `Made3dStudio BETA ${text}`,
       brandLine: 'Made3dStudio',
       versionLine: `BETA ${text}`,
-      startMs: 21000,
-      peakInMs: 22450,
-      fadeOutStartMs: 29850,
-      endMs: 30150,
+      startMs: 19600,
+      peakInMs: 21400,
+      fadeOutStartMs: 29800,
+      endMs: 30200,
     },
   ];
 
@@ -121,10 +131,10 @@ export function buildSplashTimeline(version = VERSION, { reducedMotion = false }
     reducedMotion: false,
     titles,
     fadeInEndMs: 1400,
-    holdStartMs: 26800,
-    zoomStartMs: 28800,
-    blackoutStartMs: 30100,
-    closeStartMs: 30900,
+    holdStartMs: 25000,
+    zoomStartMs: 27400,
+    blackoutStartMs: 30000,
+    closeStartMs: 30800,
     totalMs: 31500,
   };
 }
@@ -1162,11 +1172,11 @@ function createMade3DCinematicRenderer(canvas, win, keyframes, anchors, versionT
 }
 
 // ============================================================
-// USER-AUTHORED .MADE3D PROJECT CINEMATIC LOADER
+// EXPANDED REAL-TIME 3D ALPINE CINEMATIC (560×640, ZERO CLIPPING)
 // ============================================================
 
-function createProjectCinematicRenderer(canvas, win, url = CINEMATIC_PROJECT_URL) {
-  if (!canvas || typeof canvas.getContext !== 'function' || typeof fetch !== 'function') return null;
+function createExpandedCinematicRenderer(canvas, win, version) {
+  if (!canvas || typeof canvas.getContext !== 'function') return null;
 
   let renderer = null;
   let gl = null;
@@ -1192,189 +1202,329 @@ function createProjectCinematicRenderer(canvas, win, url = CINEMATIC_PROJECT_URL
 
   renderer.neutralLighting = false;
   renderer.shadowsEnabled = false;
-  renderer.clearColor = [0, 0, 0];
 
+  const anchors = buildCinematicAnchors();
+  const shotSpecs = buildCinematicShotSpecs(anchors);
   const scene = new Scene();
-  scene.background = new Color('#000000');
-  const ambient = new AmbientLight(0xffffff, 0.58);
-  const dir = new DirectionalLight(0xffffff, 0);
-  const pt = new PointLight(0xffffff, 0, 12, 2);
-  scene.add(ambient);
-  scene.add(dir);
-  scene.add(pt);
+  scene.background = new Color('#091324');
+  scene.fog = new FogExp2('#071020', 0.0029);
 
-  const animTimeline = new AnimationTimeline();
-  animTimeline.playAll = true;
-  animTimeline.loopMode = 'once';
+  const camera = new PerspectiveCamera(shotSpecs[0].fov, 16 / 9, 0.5, 780);
 
-  const fakeStore = {
-    grid: null,
-    floor: null,
-    userObjects: [],
-    spinObjects: new Set(),
-    selected: null,
-    selectedList: [],
-    animations: [],
-    objectCounter: 0,
-    folderCounter: 0,
-    cameraCounter: 0,
-    lightCounter: 0,
-  };
-  const fakeLighting = {
-    ambientLight: ambient,
-    dirLight: dir,
-    pointLight: pt,
-    fogColorHex: '#070c17',
-    bgMode: 'solid',
-    fogEnabled: true,
-    fogFar: 225,
-    neutralMode: false,
-    orbitLight: false,
-  };
+  // Sky, stars, giant moon & soft halo
+  const skyGeo = buildCinematicSkyDomeGeometry();
+  const skyMesh = new Mesh(skyGeo, new BasicMaterial({ vertexColors: true, side: 'back', fog: false, depthWrite: false }));
+  skyMesh.frustumCulled = false;
+  scene.add(skyMesh);
 
-  const w0 = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
-  const h0 = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
-  const fallbackCam = new PerspectiveCamera(50, w0 / h0, 0.1, 420);
-  const fakeViewport = {
-    scene,
-    renderer,
-    perspCam: fallbackCam,
-    orthoCam: new OrthographicCamera(-5, 5, 5, -5, 0.1, 420),
-    camera: fallbackCam,
-    controls: null,
-    gizmo: null,
-    picker: null,
-    orthoHalfH: 5.5,
-  };
+  const starsGeo = buildCinematicStarfieldGeometry();
+  const starsMat = new BasicMaterial({
+    vertexColors: true,
+    side: 'double',
+    fog: false,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+  });
+  const starsMesh = new Mesh(starsGeo, starsMat);
+  starsMesh.frustumCulled = false;
+  scene.add(starsMesh);
 
-  let activeCam = fallbackCam;
-  let ready = false;
-  let failed = false;
-  let disposed = false;
-  let animDurationSec = 30;
+  const moonGeo = new SphereGeometry(24, 24, 18);
+  const moonMesh = new Mesh(moonGeo, new BasicMaterial({ color: 0xeaf4ff, fog: false }));
+  moonMesh.position.copy(anchors.moonPos);
+  moonMesh.frustumCulled = false;
+  scene.add(moonMesh);
+
+  const haloGeo = new SphereGeometry(48, 22, 16);
+  const haloMat = new BasicMaterial({
+    color: 0x6ea6f8,
+    transparent: true,
+    opacity: 0.24,
+    blending: 'additive',
+    depthWrite: false,
+    fog: false,
+  });
+  const haloMesh = new Mesh(haloGeo, haloMat);
+  haloMesh.position.copy(anchors.moonPos);
+  haloMesh.frustumCulled = false;
+  scene.add(haloMesh);
+
+  // Expanded 640×700 labyrinth terrain & animated lake
+  const terrainGeo = buildCinematicTerrainGeometry();
+  const terrainMesh = new Mesh(
+    terrainGeo,
+    new StandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.08, shininess: 20 })
+  );
+  scene.add(terrainMesh);
+
+  const waterGeo = buildCinematicWaterGeometry();
+  const waterPosAttr = waterGeo.attributes.position;
+  const waterBasePos = new Float32Array(waterPosAttr.array);
+  const waterMat = new StandardMaterial({
+    color: 0x0d213a,
+    emissive: 0x061124,
+    roughness: 0.14,
+    metalness: 0.72,
+    shininess: 165,
+    specular: 0.98,
+  });
+  const waterMesh = new Mesh(waterGeo, waterMat);
+  scene.add(waterMesh);
+
+  // Dense 420+ alpine pine forest
+  const forest = buildCinematicForestMeshes(anchors);
+  scene.add(forest.foliageMesh);
+  scene.add(forest.trunkMesh);
+
+  // Low drifting valley mist ribbons
+  const mist = buildCinematicMistRibbons();
+  for (const m of mist.meshes) scene.add(m);
+
+  // Real extruded 3D texts with smooth gliding animations
+  const versionText = `BETA ${String(version || VERSION || '0.2.6').replace(/^v/i, '').trim() || '0.2.6'}`;
+  const txtAudacity = createCinematicTextMesh('Audacity presenta', {
+    size: 3.1,
+    depth: 0.82,
+    color: 0xe6f2ff,
+    emissive: 0x4574bc,
+    metalness: 0.42,
+    roughness: 0.24,
+    pos: anchors.audacityBase,
+    transparent: true,
+    opacity: 0,
+  });
+  const txtPride = createCinematicTextMesh('Con total orgullo', {
+    size: 3.1,
+    depth: 0.82,
+    color: 0xebf5ff,
+    emissive: 0x4574bc,
+    metalness: 0.42,
+    roughness: 0.24,
+    pos: anchors.prideBase,
+    transparent: true,
+    opacity: 0,
+  });
+  const txtBrand = createCinematicTextMesh('Made3dStudio', {
+    size: 4.2,
+    depth: 1.05,
+    color: 0xf4faff,
+    emissive: 0x5886cf,
+    metalness: 0.52,
+    roughness: 0.2,
+    pos: anchors.brand,
+    transparent: true,
+    opacity: 0,
+  });
+  const txtVersion = createCinematicTextMesh(versionText, {
+    size: 1.9,
+    depth: 0.62,
+    color: 0xa4d6ff,
+    emissive: 0x2e76cb,
+    metalness: 0.36,
+    roughness: 0.26,
+    pos: anchors.version,
+    transparent: true,
+    opacity: 0,
+  });
+  scene.add(txtAudacity, txtPride, txtBrand, txtVersion);
+
+  // Dramatic moonlight & tracking title accent light
+  const ambient = new AmbientLight(0x8bb0e8, 0.66);
+  const moonLight = new DirectionalLight(0xc8deff, 1.55);
+  moonLight.position.set(anchors.moonPos.x, 78, -225);
+  moonLight.target.set(anchors.passX, 0, -40);
+
+  const rimLight = new DirectionalLight(0x4b7ec2, 0.82);
+  rimLight.position.set(-85, 36, 70);
+  rimLight.target.set(0, 10, -70);
+
+  const passGlow = new PointLight(0x82b2ff, 72, 190, 1.25);
+  passGlow.position.set(anchors.passX, 26, -206);
+
+  const textLight = new PointLight(0xd4e8ff, 0, 62, 1.2);
+  scene.add(ambient, moonLight, rimLight, passGlow, textLight);
+
   let lastW = 0;
   let lastH = 0;
+  let disposed = false;
 
-  const ensureSize = () => {
-    const w = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
-    const h = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
-    if (w !== lastW || h !== lastH) {
-      lastW = w;
-      lastH = h;
-      renderer.setSize(w, h, false);
+  const evalTitleAlpha = (elapsedMs, spec) => {
+    if (elapsedMs < spec.startMs || elapsedMs > spec.endMs) return 0;
+    if (elapsedMs < spec.peakInMs) return smoothstep(spec.startMs, spec.peakInMs, elapsedMs);
+    if (elapsedMs > spec.fadeOutStartMs) return 1 - smoothstep(spec.fadeOutStartMs, spec.endMs, elapsedMs);
+    return 1;
+  };
+
+  const applyWave = (tSec) => {
+    const arr = waterPosAttr.array;
+    for (let i = 0; i < arr.length; i += 3) {
+      const bx = waterBasePos[i];
+      const bz = waterBasePos[i + 2];
+      arr[i + 1] =
+        Math.sin(bx * 0.14 + tSec * 1.15) * 0.12 +
+        Math.cos(bz * 0.11 - tSec * 0.85) * 0.09;
     }
-    return { w, h };
+    waterPosAttr.needsUpdate = true;
   };
-
-  const hideEditorHelpers = () => {
-    scene.traverse?.((obj) => {
-      if (!obj) return;
-      if (obj.isCameraHelper || obj.isGridHelper || obj.isSkeletonHelper || obj.isGizmo || obj.isTransformGizmo) {
-        obj.visible = false;
-      }
-    });
-  };
-
-  const loadPromise = fetch(url, { cache: 'no-cache' })
-    .then((res) => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const ct = String(res.headers?.get?.('content-type') || '').toLowerCase();
-      if (ct.includes('text/html')) {
-        throw new Error(`Se recibió HTML en lugar de JSON para ${url}`);
-      }
-      return res.json();
-    })
-    .then(async (doc) => {
-      if (disposed) return;
-      const sceneData = doc?.project?.sceneData || doc?.sceneData;
-      if (!sceneData) throw new Error('Archivo .made3d sin sceneData.');
-
-      await restoreProjectSceneData(sceneData, {
-        viewport: fakeViewport,
-        sceneStore: fakeStore,
-        lighting: fakeLighting,
-        cameraView: {},
-        timeline: animTimeline,
-      });
-      if (disposed) return;
-
-      renderer.neutralLighting = false;
-      renderer.shadowsEnabled = false;
-      hideEditorHelpers();
-
-      let sceneCam = null;
-      scene.traverse?.((obj) => {
-        if (!sceneCam && obj?.isCamera) sceneCam = obj;
-      });
-      activeCam = sceneCam || fallbackCam;
-
-      const clips = animTimeline.collectEvaluableClips(fakeStore.userObjects, fakeStore.animations);
-      const maxDur = clips.reduce((m, c) => Math.max(m, Number(c?.duration) || 0), 0);
-      animDurationSec = maxDur > 0 ? maxDur : 30;
-      animTimeline.playAll = true;
-      animTimeline.setCurrentTime(0, fakeStore.userObjects, null);
-      ready = true;
-    })
-    .catch((err) => {
-      console.warn('[Made3D] No se pudo cargar la escena cinematográfica:', err);
-      failed = true;
-    });
 
   return {
-    mode: 'made3d-project',
-    ready: loadPromise,
-    isReady: () => ready,
-    hasFailed: () => failed,
-    getDurationMs: () => animDurationSec * 1000,
+    mode: 'made3d-expanded',
     render(elapsedMs, splashTimeline) {
       if (disposed) return null;
-      const { w, h } = ensureSize();
-
-      if (!ready) {
-        renderer.clearColor = [0, 0, 0];
-        scene.background = new Color('#000000');
-        renderer.render(scene, fallbackCam);
-        return { flightProgress: 0, roll: 0, fov: 50, zoomT: 0 };
+      const w = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
+      const h = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
+      if (w !== lastW || h !== lastH) {
+        lastW = w;
+        lastH = h;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjection();
       }
 
-      const durMs = Math.max(1000, animDurationSec * 1000);
-      const tSec = Math.max(0, Math.min(animDurationSec, elapsedMs / 1000));
-      animTimeline.setCurrentTime(tSec, fakeStore.userObjects, null);
+      const durMs = 30000;
+      const tSec = Math.max(0, Math.min(30, elapsedMs / 1000));
+      const pose = evaluateCinematicCameraPose(shotSpecs, tSec);
 
-      activeCam.aspect = w / h;
-      if (typeof activeCam.updateProjection === 'function') {
-        activeCam.updateProjection();
+      camera.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
+      camera.lookAt(pose.target[0], pose.target[1], pose.target[2]);
+      if (Math.abs(camera.fov - pose.fov) > 0.01) {
+        camera.fov = pose.fov;
+        camera.updateProjection();
       }
+
+      // Gradually deepen dusk -> dramatic moonlit alpine night
+      const darken = smoothstep(0.05, 0.88, clamp01(elapsedMs / durMs));
+      const bgR = lerp(0.045, 0.016, darken);
+      const bgG = lerp(0.085, 0.032, darken);
+      const bgB = lerp(0.165, 0.072, darken);
+      scene.background.set(bgR, bgG, bgB);
+      scene.fog.color.set(bgR, bgG, bgB);
+      scene.fog.density = lerp(0.0029, 0.0040, darken);
+      starsMat.opacity = lerp(0.28, 0.86, darken);
+      ambient.intensity = lerp(0.76, 0.44, darken);
+      moonLight.intensity = lerp(1.32, 1.85, darken);
+      haloMat.opacity = 0.21 + 0.05 * Math.sin(tSec * 0.9);
+
+      // Smoothly animate lake ripples & drifting valley mist
+      applyWave(tSec);
+      for (const m of mist.meshes) {
+        m.position.x = m.userData.baseX + Math.sin(tSec * m.userData.speed + m.userData.phase) * 8.5;
+      }
+
+      // 3D Title 1: "Audacity presenta" — strictly centered inside carved Basin 1 (zero mesh clipping)
+      const tAud = splashTimeline.titles[0];
+      const aAud = evalTitleAlpha(elapsedMs, tAud);
+      txtAudacity.visible = aAud > 0.01;
+      if (txtAudacity.visible) {
+        const rise = (1 - aAud) * 2.0;
+        const bob = Math.sin(tSec * 1.1) * 0.3;
+        txtAudacity.position.set(
+          anchors.audacityBase.x,
+          anchors.audacityBase.y - rise + bob,
+          anchors.audacityBase.z
+        );
+        const s = 0.9 + 0.1 * aAud;
+        txtAudacity.scale.set(s, s, s);
+        txtAudacity.material.opacity = aAud;
+        orientTextToward(txtAudacity, camera.position);
+      }
+
+      // 3D Title 2: "Con total orgullo" — strictly centered inside carved Basin 2 (zero mesh clipping)
+      const tPri = splashTimeline.titles[1];
+      const aPri = evalTitleAlpha(elapsedMs, tPri);
+      txtPride.visible = aPri > 0.01;
+      if (txtPride.visible) {
+        const rise = (1 - aPri) * 2.0;
+        const bob = Math.sin(tSec * 1.05 + 1.2) * 0.3;
+        txtPride.position.set(
+          anchors.prideBase.x,
+          anchors.prideBase.y - rise + bob,
+          anchors.prideBase.z
+        );
+        const s = 0.9 + 0.1 * aPri;
+        txtPride.scale.set(s, s, s);
+        txtPride.material.opacity = aPri;
+        orientTextToward(txtPride, camera.position);
+      }
+
+      // 3D Title 3: "Made3dStudio BETA 0.2.6" — monumental moonlit sanctuary revealed behind Monolith C
+      const tBrd = splashTimeline.titles[2];
+      const aBrd = evalTitleAlpha(elapsedMs, tBrd);
+      txtBrand.visible = aBrd > 0.01;
+      txtVersion.visible = aBrd > 0.01;
+      if (aBrd > 0.01) {
+        const rise = (1 - aBrd) * 2.2;
+        txtBrand.position.set(anchors.brand.x, anchors.brand.y - rise, anchors.brand.z);
+        txtVersion.position.set(anchors.version.x, anchors.version.y - rise * 1.12, anchors.version.z);
+        const s = 0.92 + 0.08 * aBrd;
+        txtBrand.scale.set(s, s, s);
+        txtVersion.scale.set(s, s, s);
+        txtBrand.material.opacity = aBrd;
+        txtVersion.material.opacity = aBrd;
+        orientTextToward(txtBrand, camera.position);
+        orientTextToward(txtVersion, camera.position);
+      }
+
+      // Tracking accent light illuminates whichever 3D title is active
+      if (aBrd > 0.05) {
+        textLight.intensity = aBrd * 54;
+        textLight.position.set(
+          anchors.brand.x + Math.sin(tSec * 0.85) * 6,
+          anchors.brand.y + 4.5,
+          anchors.brand.z + 12
+        );
+      } else if (aPri > 0.05) {
+        textLight.intensity = aPri * 44;
+        textLight.position.set(txtPride.position.x, txtPride.position.y + 3.2, txtPride.position.z + 10);
+      } else if (aAud > 0.05) {
+        textLight.intensity = aAud * 44;
+        textLight.position.set(txtAudacity.position.x, txtAudacity.position.y + 3.2, txtAudacity.position.z + 10);
+      } else {
+        textLight.intensity = 0;
+      }
+
       try {
-        renderer.render(scene, activeCam, { skipAdapt: true });
+        renderer.render(scene, camera, { skipAdapt: true });
       } catch (err) {
-        console.warn('[Made3D] Error al renderizar la escena cinematográfica:', err);
-        failed = true;
-        return { flightProgress: 0, roll: 0, fov: 50, zoomT: 0 };
+        console.warn('[Made3D] Error en cinematográfica 3D:', err);
+        return null;
       }
 
       const fp = clamp01(elapsedMs / durMs);
-      const zoomStart = Number(splashTimeline?.zoomStartMs) || durMs - 1400;
-      const blackoutStart = Number(splashTimeline?.blackoutStartMs) || durMs;
       const zoomT =
-        elapsedMs >= zoomStart
-          ? clamp01((elapsedMs - zoomStart) / Math.max(1, blackoutStart - zoomStart))
+        elapsedMs >= splashTimeline.zoomStartMs
+          ? clamp01(
+              (elapsedMs - splashTimeline.zoomStartMs) /
+                Math.max(1, splashTimeline.blackoutStartMs - splashTimeline.zoomStartMs)
+            )
           : 0;
       return {
         flightProgress: fp,
         roll: 0,
-        fov: Number(activeCam.fov) || 50,
+        fov: camera.fov,
         zoomT,
       };
     },
-    dispose({ loseContext = true } = {}) {
+    dispose() {
       disposed = true;
       try {
         renderer?.disposeObject?.(scene);
+        skyGeo?.dispose?.();
+        starsGeo?.dispose?.();
+        moonGeo?.dispose?.();
+        haloGeo?.dispose?.();
+        terrainGeo?.dispose?.();
+        waterGeo?.dispose?.();
+        forest.foliageGeo?.dispose?.();
+        forest.trunkGeo?.dispose?.();
+        mist.mistGeo?.dispose?.();
+        txtAudacity.geometry?.dispose?.();
+        txtPride.geometry?.dispose?.();
+        txtBrand.geometry?.dispose?.();
+        txtVersion.geometry?.dispose?.();
         renderer?.dispose?.();
-        if (loseContext) {
-          gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
-        }
+        gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
       } catch (_) {}
     },
   };
@@ -1731,19 +1881,11 @@ export function playVersionSplash({
   overlay.append(sceneCanvas, fxCanvas, barTop, barBottom, blackoutEl);
   doc.body.appendChild(overlay);
 
-  const keyframes = buildCameraKeyframes();
-  const anchors = buildTitleAnchors();
   let sceneRenderer = null;
-  let usingProjectScene = false;
   if (!reducedMotion) {
-    sceneRenderer = createProjectCinematicRenderer(sceneCanvas, win, CINEMATIC_PROJECT_URL);
-    if (sceneRenderer) {
-      usingProjectScene = true;
-    } else {
-      sceneRenderer = createMade3DCinematicRenderer(sceneCanvas, win, keyframes, anchors, timeline.version);
-      if (!sceneRenderer) {
-        sceneRenderer = createFallback2DRenderer(sceneCanvas, win);
-      }
+    sceneRenderer = createExpandedCinematicRenderer(sceneCanvas, win, timeline.version);
+    if (!sceneRenderer) {
+      sceneRenderer = createFallback2DRenderer(sceneCanvas, win);
     }
   } else {
     sceneRenderer = createFallback2DRenderer(sceneCanvas, win);
@@ -1822,33 +1964,10 @@ export function playVersionSplash({
 
   if (typeof win.requestAnimationFrame === 'function') {
     const getNow = () => (typeof win.performance?.now === 'function' ? win.performance.now() : Date.now());
-    let startTs = getNow();
-    let projectClockSynced = !usingProjectScene;
+    const startTs = getNow();
 
     const tick = () => {
       if (closed || closing) return;
-      if (usingProjectScene && sceneRenderer) {
-        if (sceneRenderer.hasFailed?.()) {
-          try { sceneRenderer.dispose?.({ loseContext: false }); } catch (_) {}
-          usingProjectScene = false;
-          sceneRenderer =
-            createMade3DCinematicRenderer(sceneCanvas, win, keyframes, anchors, timeline.version) ||
-            createFallback2DRenderer(sceneCanvas, win);
-          startTs = getNow();
-          projectClockSynced = true;
-        } else if (!projectClockSynced) {
-          if (sceneRenderer.isReady?.()) {
-            startTs = getNow();
-            projectClockSynced = true;
-          } else {
-            sceneRenderer.render(0, timeline);
-            if (blackoutEl?.style) blackoutEl.style.opacity = '1';
-            rafId = win.requestAnimationFrame(tick);
-            return;
-          }
-        }
-      }
-
       const elapsed = Math.max(0, getNow() - startTs);
       if (sceneRenderer) {
         const state = sceneRenderer.render(elapsed, timeline);
