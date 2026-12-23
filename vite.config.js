@@ -14,6 +14,7 @@ const PUBLIC_ICON_FILES = [
 ];
 
 const PUBLIC_WELL_KNOWN_FILES = ['.well-known/assetlinks.json'];
+const PUBLIC_EXTRA_FILES = ['assets/aistudio/Proyecto_2.made3d_05aeed93.json'];
 
 function getIconMimeType(filename) {
   if (filename.endsWith('.svg')) return 'image/svg+xml; charset=utf-8';
@@ -141,7 +142,8 @@ self.addEventListener('notificationclick', (event) => {
               : cleanPath;
             if (
               !PUBLIC_ICON_FILES.includes(relName) &&
-              !PUBLIC_WELL_KNOWN_FILES.includes(relName)
+              !PUBLIC_WELL_KNOWN_FILES.includes(relName) &&
+              !PUBLIC_EXTRA_FILES.includes(relName)
             ) {
               next();
               return;
@@ -183,6 +185,21 @@ self.addEventListener('notificationclick', (event) => {
             this.emitFile({
               type: 'asset',
               fileName: `public/${wkName}`,
+              source,
+            });
+          }
+          for (const extraName of PUBLIC_EXTRA_FILES) {
+            const filePath = path.resolve(__dirname, 'public', extraName);
+            if (!fs.existsSync(filePath)) continue;
+            const source = fs.readFileSync(filePath);
+            this.emitFile({
+              type: 'asset',
+              fileName: extraName,
+              source,
+            });
+            this.emitFile({
+              type: 'asset',
+              fileName: `public/${extraName}`,
               source,
             });
           }

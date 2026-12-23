@@ -24,7 +24,7 @@ import { restoreProjectSceneData } from '../project/serializer/sceneGraph.js';
 import { readMotionPreference } from './motionPreferences.js';
 
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
-export const CINEMATIC_PROJECT_URL = '/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
+export const CINEMATIC_PROJECT_URL = './public/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
 const SPLASH_OVERLAY_ID = 'm3d-version-splash';
 const SPLASH_STYLE_ID = 'm3d-version-splash-styles';
 
@@ -1278,6 +1278,10 @@ function createProjectCinematicRenderer(canvas, win, url = CINEMATIC_PROJECT_URL
   const loadPromise = fetch(url, { cache: 'no-cache' })
     .then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const ct = String(res.headers?.get?.('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) {
+        throw new Error(`Se recibió HTML en lugar de JSON para ${url}`);
+      }
       return res.json();
     })
     .then(async (doc) => {
@@ -1341,7 +1345,13 @@ function createProjectCinematicRenderer(canvas, win, url = CINEMATIC_PROJECT_URL
       if (typeof activeCam.updateProjection === 'function') {
         activeCam.updateProjection();
       }
-      renderer.render(scene, activeCam, { skipAdapt: true });
+      try {
+        renderer.render(scene, activeCam, { skipAdapt: true });
+      } catch (err) {
+        console.warn('[Made3D] Error al renderizar la escena cinematográfica:', err);
+        failed = true;
+        return { flightProgress: 0, roll: 0, fov: 50, zoomT: 0 };
+      }
 
       const fp = clamp01(elapsedMs / durMs);
       const zoomStart = Number(splashTimeline?.zoomStartMs) || durMs - 1400;
@@ -1357,12 +1367,14 @@ function createProjectCinematicRenderer(canvas, win, url = CINEMATIC_PROJECT_URL
         zoomT,
       };
     },
-    dispose() {
+    dispose({ loseContext = true } = {}) {
       disposed = true;
       try {
         renderer?.disposeObject?.(scene);
         renderer?.dispose?.();
-        gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+        if (loseContext) {
+          gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+        }
       } catch (_) {}
     },
   };
@@ -1817,7 +1829,7 @@ export function playVersionSplash({
       if (closed || closing) return;
       if (usingProjectScene && sceneRenderer) {
         if (sceneRenderer.hasFailed?.()) {
-          try { sceneRenderer.dispose?.(); } catch (_) {}
+          try { sceneRenderer.dispose?.({ loseContext: false }); } catch (_) {}
           usingProjectScene = false;
           sceneRenderer =
             createMade3DCinematicRenderer(sceneCanvas, win, keyframes, anchors, timeline.version) ||
