@@ -1,23 +1,21 @@
 /* ============================================================
-   Made3D Studio — 3 Interface Modes
-   1. classic      → Clásico (Blender): mate técnico, compacto, 3–4px
-   2. intermediate → Intermedio: vidrio suave equilibrado, 9–12px
-   3. futuristic   → Futurista: cabina espacial translúcida, Chakra Petch
-   Harmonizes with any color theme preset (--accent / --accent-strong).
+   Made3D Studio — Complete 3-Mode Interface Theme System
+   1. classic      → Clásico (Blender): mate técnico, 3–4px, #181818 seams
+   2. intermediate → Intermedio: vidrio suave equilibrado, 10–14px
+   3. futuristic   → Futurista: cabina espacial translúcida, Chakra Petch + Mono
+
+   Uses doubled root specificity (html[data-interface-mode=...][data-theme-preset],
+   html[data-interface-mode=...]) so it cleanly overrides styles/blender-theme.css
+   on every control, modal, dock, tab, input, popover, Hub card, and Settings panel.
    ============================================================ */
 
-/* Shared transition polish (respects motion preference & reduced motion) */
-html[data-interface-mode='intermediate'] :is(
+/* Shared smooth settling transitions (respects motion preference & reduced motion) */
+:is(html[data-interface-mode='intermediate'], html[data-interface-mode='futuristic']) :is(
   .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .mode-dock-toggle-btn,
   .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .dock-btn, .cube-mode-btn,
-  .brush-btn, .tool-cube-btn, .hub-btn, .project-card, .settings-card,
-  .settings-nav-item, .settings-mode-btn, .ifmode-card
-),
-html[data-interface-mode='futuristic'] :is(
-  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .mode-dock-toggle-btn,
-  .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .dock-btn, .cube-mode-btn,
-  .brush-btn, .tool-cube-btn, .hub-btn, .project-card, .settings-card,
-  .settings-nav-item, .settings-mode-btn, .ifmode-card
+  .brush-btn, .tool-cube-btn, .action-btn, .mini-btn, .chip-tab, .hub-btn,
+  .project-card, .settings-card, .settings-nav-item, .settings-mode-btn,
+  .pref-subnav-btn, .theme-preset-card, .theme-icon-card, .ifmode-card
 ) {
   transition:
     background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -28,7 +26,7 @@ html[data-interface-mode='futuristic'] :is(
 }
 
 /* ============================================================
-   SETTINGS — 3-MODE VISUAL SELECTOR CARDS
+   SETTINGS — 3-MODE VISUAL SELECTOR CARDS + STUDIO QUICK ROW
    ============================================================ */
 .ifmode-grid {
   display: grid;
@@ -54,23 +52,18 @@ html.is-mobile-landscape-90 .ifmode-grid {
   align-items: stretch;
   gap: 10px;
   padding: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
   color: inherit;
   text-align: left;
   cursor: pointer;
   font: inherit;
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 140ms ease;
 }
 
 .ifmode-card:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 .ifmode-card:focus-visible {
@@ -79,7 +72,7 @@ html.is-mobile-landscape-90 .ifmode-grid {
 }
 
 .ifmode-card.is-active {
-  background: var(--accent-soft, rgba(71, 114, 179, 0.16));
+  background: var(--accent-soft, rgba(71, 114, 179, 0.18));
   border-color: var(--accent-border, rgba(94, 141, 209, 0.65));
   box-shadow: 0 0 0 1px var(--accent-border, rgba(94, 141, 209, 0.4));
 }
@@ -88,7 +81,7 @@ html.is-mobile-landscape-90 .ifmode-grid {
   display: grid;
   grid-template-rows: 10px 1fr;
   gap: 5px;
-  height: 62px;
+  height: 64px;
   padding: 6px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -140,10 +133,9 @@ html.is-mobile-landscape-90 .ifmode-grid {
   width: 24px;
   height: 6px;
   background: var(--accent, #4772b3);
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
-/* Preview — Clásico (Blender) */
 .ifmode-preview.is-classic {
   background: #1f1f1f;
   border-color: #101010;
@@ -168,62 +160,60 @@ html.is-mobile-landscape-90 .ifmode-grid {
   border-radius: 2px;
 }
 
-/* Preview — Intermedio */
 .ifmode-preview.is-intermediate {
-  background: linear-gradient(135deg, #121722 0%, #192131 100%);
-  border-color: rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
+  background: linear-gradient(135deg, #131926 0%, #1d2638 100%);
+  border-color: rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
 }
 .ifmode-preview.is-intermediate .ifmode-prev-bar {
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.085);
+  border-radius: 6px;
 }
 .ifmode-preview.is-intermediate .ifmode-prev-stage {
   background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 7px;
 }
 .ifmode-preview.is-intermediate .ifmode-prev-side {
-  background: rgba(255, 255, 255, 0.09);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.095);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
 }
 .ifmode-preview.is-intermediate .ifmode-prev-stage::after {
   border-radius: 4px;
 }
 
-/* Preview — Futurista */
 .ifmode-preview.is-futuristic {
   background:
-    radial-gradient(circle at 80% 18%, rgba(56, 189, 248, 0.24), transparent 55%),
-    linear-gradient(145deg, #060b16 0%, #0d1629 100%);
-  border-color: rgba(125, 211, 252, 0.34);
-  border-radius: 10px;
-  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.16);
+    radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.28), transparent 55%),
+    linear-gradient(145deg, #050a14 0%, #0d182d 100%);
+  border-color: rgba(125, 211, 252, 0.36);
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.18);
 }
 .ifmode-preview.is-futuristic .ifmode-prev-bar {
-  background: rgba(14, 24, 44, 0.85);
-  border: 1px solid rgba(125, 211, 252, 0.22);
+  background: rgba(12, 22, 42, 0.86);
+  border: 1px solid rgba(125, 211, 252, 0.24);
   border-radius: 6px;
 }
 .ifmode-preview.is-futuristic .ifmode-prev-stage {
-  background-color: rgba(8, 14, 28, 0.85);
+  background-color: rgba(6, 12, 26, 0.88);
   background-image:
-    linear-gradient(to right, rgba(125, 211, 252, 0.09) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(125, 211, 252, 0.09) 1px, transparent 1px);
+    linear-gradient(to right, rgba(125, 211, 252, 0.1) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(125, 211, 252, 0.1) 1px, transparent 1px);
   background-size: 9px 9px;
-  border: 1px solid rgba(125, 211, 252, 0.18);
+  border: 1px solid rgba(125, 211, 252, 0.2);
   border-radius: 7px;
 }
 .ifmode-preview.is-futuristic .ifmode-prev-side {
-  background: rgba(18, 30, 54, 0.78);
-  border: 1px solid rgba(125, 211, 252, 0.28);
+  background: rgba(14, 26, 48, 0.82);
+  border: 1px solid rgba(125, 211, 252, 0.3);
   border-radius: 7px;
-  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.18);
+  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.2);
 }
 .ifmode-preview.is-futuristic .ifmode-prev-stage::after {
   border-radius: 999px;
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
 }
 
 .ifmode-copy {
@@ -251,7 +241,7 @@ html.is-mobile-landscape-90 .ifmode-grid {
 .ifmode-copy small {
   font-size: 11.5px;
   line-height: 1.38;
-  opacity: 0.74;
+  opacity: 0.78;
 }
 
 .ifmode-card[data-interface-mode-option='futuristic'] .ifmode-title-row strong {
@@ -284,374 +274,668 @@ html.is-mobile-landscape-90 .ifmode-grid {
   transform: scale(1);
 }
 
+/* Studio quick segmented switch inside Visor / Gizmo */
+.studio-ifmode-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.studio-ifmode-switch .action-btn {
+  padding-left: 6px;
+  padding-right: 6px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  justify-content: center;
+}
+
 /* ============================================================
-   MODE 1: CLÁSICO (BLENDER) — Extra consistency on non-blender themes
+   MODE 1: CLÁSICO (BLENDER) — Complete crisp matte workstation
    ============================================================ */
-html[data-interface-mode='classic']:not([data-theme-preset='blender']) {
+html[data-interface-mode='classic'][data-theme-preset],
+html[data-interface-mode='classic'] {
   --radius-sm: 3px;
   --radius-md: 4px;
   --radius-lg: 4px;
+  --bl-seam: #181818;
+  --bl-seam-strong: #111111;
+  --bl-header: #282828;
+  --bl-region: #303030;
+  --bl-box: #3a3a3a;
+  --bl-well: #1d1d1d;
+  --bl-btn: #4d4d4d;
+  --bl-btn-hover: #5e5e5e;
+  --bl-inner-top: rgba(255, 255, 255, 0.06);
+}
+
+html[data-interface-mode='classic'][data-theme-preset] body,
+html[data-interface-mode='classic'] body {
+  font-variant-numeric: tabular-nums;
 }
 
 html[data-interface-mode='classic']:not([data-theme-preset='blender']) :is(
   .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
   .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
-  .anim-tl-collapsed-bar, .modal-card, .hub-header, .project-card,
-  .settings-header, .settings-sidebar, .settings-card
+  .anim-tl-collapsed-bar, .anim-manager-popover, .studio-modal-card, .modal-card,
+  .hub-header, .project-card, .hub-empty, .drop-card, .hub-modal-card,
+  .settings-header, .settings-sidebar, .settings-card, .settings-toast,
+  .hub-toast, .status-toast, .render-progress, .paint-color-flyout,
+  .paint-manager-popover, .made-guide-card
 ) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-radius: 4px;
 }
 
-html[data-interface-mode='classic'] body {
-  font-variant-numeric: tabular-nums;
-}
-
 html[data-interface-mode='classic'] :is(
   .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .dock-btn, .cube-mode-btn,
-  .brush-btn, .tool-cube-btn, .hub-btn, .settings-nav-item, .settings-mode-btn,
-  .settings-badge, .ifmode-card
+  .brush-btn, .tool-cube-btn, .action-btn, .mini-btn, .chip-tab, .bm-preset-btn,
+  .tl-icon-btn, .tl-play-btn, .tl-kf-btn, .tl-pop-option, .hub-btn, .card-open-btn,
+  .card-icon-btn, .hub-icon-tool-btn, .hub-crumb-btn, .hub-folder-back-btn,
+  .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .settings-badge,
+  .theme-preset-card, .theme-icon-card, .theme-preview-box, .theme-preview-pill,
+  .theme-preview-tag, .theme-hex-chip, .theme-icon-preview-box, .ifmode-card,
+  .editor-profile-card, .info-hero-card, .info-meta-item, .info-creator-banner,
+  .editor-reset-option, .pref-subfolder-row, .pref-sub-pill, .settings-lang-code,
+  .studio-modal-card, .hub-modal-card, .export-options-card, .media-editor-card,
+  .rig-choice-card, .rig-choice-btn, .paint-uv-card, .paint-tex-setup-card,
+  .media-preset-btn, .ann-swatch-btn, .ann-place-btn, .ann-danger-btn,
+  .constraint-card, .constraints-mode-tabs button, .hub-folder-bar,
+  .hub-organize-banner, .hub-select-banner, .hub-add-tile, .hub-add-submenu,
+  .hub-add-menu-item, .delete-mode-option, .delete-code-display, .folder-count-pill,
+  .folder-thumb-icon-box, .brand-beta-badge, .made-guide-card, .boot-loader-card
 ) {
   border-radius: 3px;
 }
 
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
+  .studio-modal-card, .hub-modal-card, .paint-color-flyout, .paint-manager-popover,
+  .anim-kf-menu, .made-guide-card, .boot-loader-card, .hub-add-submenu,
+  .hub-folder-bar, .hub-organize-banner, .hub-select-banner, .info-hero-card,
+  .info-creator-banner, .theme-preview-box, .theme-icon-preview-box
+) {
+  background: #2b2b2b;
+  border: 1px solid var(--bl-seam-strong);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.56), inset 0 1px 0 var(--bl-inner-top);
+}
+
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
+  .action-btn, .mini-btn, .bm-preset-btn, .rig-choice-btn, .media-preset-btn,
+  .tl-play-btn, .tl-kf-btn, .pref-subnav-btn, .theme-preset-card, .theme-icon-card,
+  .hub-add-tile, .editor-profile-card, .editor-reset-option, .pref-subfolder-row,
+  .delete-mode-option, .ann-place-btn, .hub-crumb-btn, .hub-folder-back-btn,
+  .hub-icon-tool-btn, .info-meta-item
+) {
+  background: #3d3d3d;
+  border: 1px solid var(--bl-seam);
+  color: #e2e2e2;
+  box-shadow: inset 0 1px 0 var(--bl-inner-top);
+}
+
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
+  .action-btn, .mini-btn, .bm-preset-btn, .rig-choice-btn, .media-preset-btn,
+  .pref-subnav-btn, .theme-preset-card, .theme-icon-card, .hub-add-tile
+):hover {
+  background: #4e4e4e;
+  color: #ffffff;
+}
+
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
+  .action-btn.is-active, .action-btn.is-accent, .btn-primary, .mini-btn.is-active,
+  .chip-tab.is-active, .pref-subnav-btn.is-active, .theme-preset-card.is-active,
+  .theme-icon-card.is-active, .rig-choice-btn.is-active, .media-preset-btn.is-active,
+  .tl-play-btn.is-playing, .tl-kf-btn.is-active
+) {
+  background: var(--accent);
+  border-color: var(--bl-seam-strong);
+  color: #ffffff;
+}
+
+html[data-interface-mode='classic'][data-theme-preset='blender'] .chip-tab {
+  background: #363636;
+  border: 1px solid var(--bl-seam);
+  color: #cccccc;
+}
+
+html[data-interface-mode='classic'][data-theme-preset='blender'] .theme-preview-pill {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+html[data-interface-mode='classic'][data-theme-preset='blender'] .theme-preview-tag {
+  background: rgba(232, 125, 13, 0.18);
+  border: 1px solid rgba(232, 125, 13, 0.72);
+  color: #ffa028;
+}
+
+html[data-interface-mode='classic'][data-theme-preset='blender'] .hub-toast {
+  background: #222222;
+  border: 1px solid var(--bl-seam-strong);
+  color: #e6e6e6;
+}
+
 /* ============================================================
-   MODE 2: INTERMEDIO — Balanced Modern Frosted Studio
+   MODE 2: INTERMEDIO — Polished Modern Frosted Studio
+   Clean slate charcoal, gentle glass blur, soft 10–14px corners,
+   harmonizes cleanly with ANY accent theme preset.
    ============================================================ */
+html[data-interface-mode='intermediate'][data-theme-preset],
 html[data-interface-mode='intermediate'] {
+  --bg: #111520;
+  --bg-elev: #171d2b;
+  --panel: rgba(24, 30, 42, 0.84);
+  --panel-solid: #1b2231;
+  --panel-hover: #252e42;
+  --panel-elev: #283349;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text: #edf2f9;
+  --text-dim: #aeb9cc;
+  --text-muted: #7c89a1;
   --radius-sm: 7px;
   --radius-md: 10px;
   --radius-lg: 14px;
-  --im-surface: rgba(24, 29, 39, 0.84);
-  --im-surface-solid: #1b202b;
-  --im-surface-raised: rgba(34, 41, 55, 0.86);
-  --im-header: rgba(18, 22, 31, 0.82);
-  --im-well: rgba(12, 16, 24, 0.62);
-  --im-border: rgba(255, 255, 255, 0.09);
-  --im-border-strong: rgba(255, 255, 255, 0.16);
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+
+  /* Override Blender surface tokens so zero #303030 gray or #e87d0d orange leaks through */
+  --bl-seam: rgba(255, 255, 255, 0.09);
+  --bl-seam-strong: rgba(255, 255, 255, 0.14);
+  --bl-header: rgba(18, 23, 34, 0.84);
+  --bl-region: rgba(23, 29, 42, 0.82);
+  --bl-box: rgba(255, 255, 255, 0.045);
+  --bl-box-head: rgba(255, 255, 255, 0.035);
+  --bl-well: rgba(11, 15, 24, 0.64);
+  --bl-input: rgba(15, 20, 31, 0.72);
+  --bl-input-hover: rgba(25, 32, 47, 0.84);
+  --bl-btn: rgba(255, 255, 255, 0.065);
+  --bl-btn-hover: rgba(255, 255, 255, 0.12);
+  --bl-btn-press: rgba(255, 255, 255, 0.04);
+  --bl-inner-top: rgba(255, 255, 255, 0.075);
+  --bl-orange: var(--accent, #5b78bd);
+  --bl-orange-bright: var(--accent-ink, #dbeafe);
+  --bl-orange-soft: var(--accent-soft, rgba(91, 120, 189, 0.2));
+  --bl-orange-border: var(--accent-border, rgba(91, 120, 189, 0.55));
+
+  --im-surface: rgba(22, 28, 40, 0.84);
+  --im-surface-raised: rgba(31, 39, 55, 0.86);
+  --im-header: rgba(17, 22, 33, 0.82);
+  --im-well: rgba(11, 15, 24, 0.62);
+  --im-border: rgba(255, 255, 255, 0.095);
+  --im-border-strong: rgba(255, 255, 255, 0.18);
   --im-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
-  --im-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --im-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+html[data-interface-mode='intermediate'][data-theme-preset] body,
 html[data-interface-mode='intermediate'] body {
+  background: var(--bg);
+  color: var(--text);
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-/* Frosted surfaces overriding Blender's blur:none cleanly */
+/* Frosted glass across ALL panels, docks, modals, popovers, cards & bars */
 html[data-interface-mode='intermediate'][data-theme-preset] :is(
   .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
-  .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
-  .anim-tl-collapsed-bar, .anim-manager-popover, .float-bar, .edit-sel-bar,
-  .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout, .vslider-group,
-  .modal-card, .shader-topbar, .shader-subbar, .shader-manager-popover,
-  .uv-topbar, .uv-subbar, .hub-header, .project-card, .settings-header,
-  .settings-sidebar, .settings-card, .drop-card, .status-toast, .render-progress
-),
-html[data-interface-mode='intermediate'] :is(
-  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
-  .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
-  .anim-tl-collapsed-bar, .anim-manager-popover, .float-bar, .edit-sel-bar,
-  .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout, .vslider-group,
-  .modal-card, .shader-topbar, .shader-subbar, .shader-manager-popover,
-  .uv-topbar, .uv-subbar, .hub-header, .project-card, .settings-header,
-  .settings-sidebar, .settings-card, .drop-card, .status-toast, .render-progress
+  .bm-popover, .bm-submenu, .shading-popover, .annotate-popover, .anim-timeline,
+  .anim-tl-collapsed-bar, .anim-manager-popover, .anim-kf-menu, .float-bar,
+  .edit-sel-bar, .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout,
+  .vslider-group, .modal-card, .studio-modal-card, .hub-modal-card, .shader-topbar,
+  .shader-subbar, .shader-manager-popover, .uv-topbar, .uv-subbar, .uv-status-bar,
+  .paint-color-flyout, .paint-manager-popover, .made-guide-card, .hub-header,
+  .project-card, .hub-empty, .drop-card, .hub-folder-bar, .hub-add-submenu,
+  .settings-header, .settings-sidebar, .settings-card, .settings-toast,
+  .hub-toast, .status-toast, .render-progress, .boot-loader-card
 ) {
-  backdrop-filter: blur(11px) saturate(1.18) !important;
-  -webkit-backdrop-filter: blur(11px) saturate(1.18) !important;
+  backdrop-filter: blur(12px) saturate(1.18) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.18) !important;
 }
 
-html[data-interface-mode='intermediate'] :is(.topbar, .hub-header, .settings-header, .shader-topbar, .uv-topbar, .anim-tl-header) {
+/* Headers & Shells */
+html[data-interface-mode='intermediate'][data-theme-preset] :is(.hub-shell, .settings-shell) {
+  background-color: #10141f;
+  background-image:
+    radial-gradient(920px 440px at 8% -6%, rgba(99, 134, 214, 0.14), transparent 64%),
+    radial-gradient(760px 440px at 95% 10%, rgba(124, 96, 186, 0.1), transparent 62%);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .app-boot-loader {
+  background: #10141f;
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .topbar, .hub-header, .settings-header, .shader-topbar, .uv-topbar, .anim-tl-header
+) {
   background: var(--im-header);
   border-bottom: 1px solid var(--im-border);
-  box-shadow: var(--im-highlight), 0 6px 20px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--im-highlight), 0 6px 20px rgba(0, 0, 0, 0.24);
 }
 
-html[data-interface-mode='intermediate'] .studio-subbar {
-  background: rgba(21, 26, 36, 0.78);
-  border-bottom: 1px solid var(--im-border);
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .studio-subbar, .shader-subbar, .uv-subbar, .uv-status-bar
+) {
+  background: rgba(20, 26, 38, 0.8);
+  border-color: var(--im-border);
   box-shadow: var(--im-highlight);
 }
 
-html[data-interface-mode='intermediate'] .studio-right-dock {
+html[data-interface-mode='intermediate'][data-theme-preset] .studio-right-dock {
   background: var(--im-surface);
   border-left: 1px solid var(--im-border);
-  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.28);
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.3);
 }
 
-html[data-interface-mode='intermediate'] :is(.studio-right-dock .object-list, .object-list) {
-  background: rgba(15, 19, 27, 0.56);
+html[data-interface-mode='intermediate'][data-theme-preset] :is(.right-dock-head, .studio-right-dock .outliner-head) {
+  background: rgba(17, 22, 33, 0.72);
+  border-bottom: 1px solid var(--im-border);
 }
 
-html[data-interface-mode='intermediate'] #dock-rail {
-  background: rgba(15, 19, 27, 0.74);
+html[data-interface-mode='intermediate'][data-theme-preset] .right-dock-edge-btn {
+  background: var(--im-surface);
+  border: 1px solid var(--im-border-strong);
+  border-right: none;
+  border-radius: 10px 0 0 10px;
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(.studio-right-dock .object-list, .object-list) {
+  background: rgba(14, 18, 28, 0.56);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] #dock-rail {
+  background: rgba(14, 18, 28, 0.74);
   border-right: 1px solid var(--im-border);
 }
 
-html[data-interface-mode='intermediate'] .object-item {
-  border-radius: 7px;
-  border-color: transparent;
+html[data-interface-mode='intermediate'][data-theme-preset] .object-item {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  color: #dce4f2;
 }
 
-html[data-interface-mode='intermediate'] .object-item:hover {
-  background: rgba(255, 255, 255, 0.06);
+html[data-interface-mode='intermediate'][data-theme-preset] .object-item:hover {
+  background: rgba(255, 255, 255, 0.065);
 }
 
-html[data-interface-mode='intermediate'] .object-item.is-selected,
-html[data-interface-mode='intermediate'] .object-item.selected,
-html[data-interface-mode='intermediate'] .object-item[aria-selected='true'] {
+html[data-interface-mode='intermediate'][data-theme-preset] .object-item.is-selected,
+html[data-interface-mode='intermediate'][data-theme-preset] .object-item.selected,
+html[data-interface-mode='intermediate'][data-theme-preset] .object-item[aria-selected='true'] {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   box-shadow: none;
-  color: #f8fafc;
+  color: #ffffff;
 }
 
-html[data-interface-mode='intermediate'] .object-item.is-selected .object-item-name,
-html[data-interface-mode='intermediate'] .object-item.selected .object-item-name {
+html[data-interface-mode='intermediate'][data-theme-preset] .object-item.is-selected .object-item-name,
+html[data-interface-mode='intermediate'][data-theme-preset] .object-item.selected .object-item-name {
   color: var(--accent-ink);
 }
 
-html[data-interface-mode='intermediate'] :is(
+/* Floating Studio docks & gizmos */
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
   .bottom-dock, .undo-redo-bar, .edit-sel-bar, .float-bar, .cut-subbar,
   .vslider-group, .gizmo-xyz-panel, .gizmo-readout,
-  #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar
+  #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar,
+  .anim-tl-collapsed-bar
 ) {
-  background: rgba(22, 27, 37, 0.82);
+  background: rgba(21, 27, 39, 0.84);
   border: 1px solid var(--im-border-strong);
   border-radius: 12px;
   box-shadow: var(--im-highlight), var(--im-shadow);
 }
 
-html[data-interface-mode='intermediate'] :is(
+html[data-interface-mode='intermediate'][data-theme-preset] .anim-timeline {
+  background: rgba(19, 24, 35, 0.88);
+  border-top: 1px solid var(--im-border);
+}
+
+/* All buttons, tabs, chips & segmented controls */
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
   .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
   .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
   .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn, .mode-dock-toggle-btn,
-  .tl-icon-btn, #tl-tabs button, #btn-tl-expand, #btn-tl-collapse,
-  .shader-btn, .vf-btn, .obj-action-icon-btn, .dock-reset, .card-icon-btn
+  .tl-icon-btn, .tl-play-btn, .tl-kf-btn, #tl-tabs button, #btn-tl-expand, #btn-tl-collapse,
+  .shader-btn, .vf-btn, .obj-action-icon-btn, .dock-reset, .action-btn, .mini-btn,
+  .chip-tab, .bm-preset-btn, .rig-choice-btn, .media-preset-btn, .ann-place-btn,
+  .hub-btn, .card-icon-btn, .hub-icon-tool-btn, .hub-crumb-btn, .hub-folder-back-btn,
+  .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .constraints-mode-tabs button,
+  .right-dock-view-btn, .dock-prop-tabs button, .studio-right-dock #menu-object .popover-subtabs button
 ) {
   border-radius: 8px;
   border-color: var(--im-border);
   background: rgba(255, 255, 255, 0.055);
+  color: #e2e8f4;
   box-shadow: var(--im-highlight);
 }
 
-html[data-interface-mode='intermediate'] :is(.top-menu-btn, .top-icon-btn):not(.is-active):not([aria-expanded='true']):not([aria-pressed='true']) {
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .top-menu-btn, .top-icon-btn, .settings-nav-item
+):not(.is-active):not(.active):not([aria-expanded='true']):not([aria-pressed='true']) {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
 }
 
-html[data-interface-mode='intermediate'] :is(
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
   .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
-  .shading-chevron-btn, .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn,
-  .hub-btn, .shader-btn, .settings-mode-btn
+  .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
+  .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn, .mode-dock-toggle-btn,
+  .tl-icon-btn, .tl-play-btn, .tl-kf-btn, #tl-tabs button, .shader-btn,
+  .action-btn, .mini-btn, .chip-tab, .bm-preset-btn, .rig-choice-btn,
+  .media-preset-btn, .hub-btn, .card-icon-btn, .hub-icon-tool-btn,
+  .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .right-dock-view-btn,
+  .dock-prop-tabs button
 ):hover {
-  background: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.115);
   border-color: var(--im-border-strong);
+  color: #ffffff;
 }
 
-html[data-interface-mode='intermediate'] :is(
-  .top-menu-btn.is-active, .mode-dropdown-btn.is-active, .shading-circle-btn.is-active,
-  .dock-btn.is-active, .dock-btn.active, .cube-mode-btn.is-active,
-  .brush-btn.is-active, .tool-cube-btn.is-active, .right-dock-view-btn.is-active,
-  .dock-prop-tabs button.is-active, .settings-nav-item.is-active,
-  .settings-mode-btn.is-active, .tl-icon-btn.is-active, #tl-tabs button.is-active,
-  .hub-btn.primary, .card-open-btn
+/* Active states — cleanly beat blender-theme.css !important rules */
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .top-menu-btn.is-active, .top-menu-btn[aria-expanded='true'],
+  .top-icon-btn.is-active, .top-icon-btn[aria-pressed='true'],
+  .mode-dropdown-btn.is-active, .mode-dropdown-btn[aria-expanded='true'],
+  .shading-circle-btn.is-active, .shading-chevron-btn.is-active,
+  .annotate-btn.is-active, .annotate-tool-btn.is-active, .snap-circle-btn.is-active,
+  .dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true'],
+  .cube-mode-btn.is-active, .cube-mode-btn.active,
+  .brush-btn.is-active, .brush-btn.active,
+  .tool-cube-btn.is-active, .tool-cube-btn.active,
+  .mode-dock-toggle-btn.is-active, .right-dock-view-btn.is-active,
+  .dock-prop-tabs button.is-active, #dock-rail button.is-active,
+  #dock-rail button.active, #dock-rail button[aria-selected='true'],
+  .studio-right-dock #menu-object .popover-subtabs button.is-active,
+  .action-btn.is-active, .action-btn.is-accent, .btn-primary,
+  .mini-btn.is-active, .chip-tab.is-active, .constraints-mode-tabs button.is-active,
+  .tl-icon-btn.is-active, #tl-tabs button.is-active, #tl-tabs button.active,
+  .tl-play-btn.is-playing, .tl-kf-btn.is-active,
+  .shader-btn.is-active, .shader-btn.primary,
+  .rig-choice-btn.is-active, .media-preset-btn.is-active,
+  .settings-nav-item.is-active, .settings-nav-item.active,
+  .settings-mode-btn.is-active, .settings-mode-btn.active,
+  .pref-subnav-btn.is-active, .hub-btn.primary, .hub-btn.is-primary, .card-open-btn
 ) {
-  border-radius: 8px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0, 0, 0, 0.24) !important;
+  background: var(--accent) !important;
+  border-color: var(--accent-border) !important;
+  color: var(--accent-contrast, #f8fafc) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 12px rgba(0, 0, 0, 0.26) !important;
 }
 
-html[data-interface-mode='intermediate'] :is(
-  .top-popover, .bm-popover, .shading-popover, .annotate-popover,
-  .anim-manager-popover, .shader-manager-popover, .modal-card, .status-toast, .render-progress
+/* Modals, Popovers, Menus & Toasts */
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .top-popover, .bm-popover, .bm-submenu, .shading-popover, .annotate-popover,
+  .anim-manager-popover, .anim-kf-menu, .shader-manager-popover, .paint-color-flyout,
+  .paint-manager-popover, .modal-card, .studio-modal-card, .hub-modal-card,
+  .hub-add-submenu, .made-guide-card, .boot-loader-card, .status-toast,
+  .render-progress, .hub-toast
 ) {
-  background: rgba(22, 27, 37, 0.9);
+  background: rgba(21, 27, 39, 0.91);
   border: 1px solid var(--im-border-strong);
-  border-radius: 12px;
-  box-shadow: var(--im-highlight), 0 18px 42px rgba(0, 0, 0, 0.45);
+  border-radius: 13px;
+  box-shadow: var(--im-highlight), 0 20px 46px rgba(0, 0, 0, 0.46);
+  color: var(--text);
 }
 
-html[data-interface-mode='intermediate'] :is(.mat-section, .constraint-card, .outliner-folder-group) {
+html[data-interface-mode='intermediate'][data-theme-preset] :is(.menu-item-btn, .hub-add-menu-item, .tl-pop-option) {
+  border-radius: 8px;
+}
+
+/* Cards & Sections across Studio, Hub & Settings */
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .project-card, .settings-card, .hub-empty, .drop-card, .hub-folder-bar,
+  .hub-organize-banner, .hub-select-banner, .info-hero-card, .info-creator-banner,
+  .export-options-card, .media-editor-card, .rig-choice-card, .paint-uv-card,
+  .paint-tex-setup-card, .theme-preview-box, .theme-icon-preview-box
+) {
+  background: rgba(23, 29, 42, 0.78);
+  border: 1px solid var(--im-border);
+  border-radius: 14px;
+  box-shadow: var(--im-highlight), 0 8px 26px rgba(0, 0, 0, 0.24);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .mat-section, .constraint-card, .outliner-folder-group, .editor-profile-card,
+  .editor-reset-option, .pref-subfolder-row, .delete-mode-option, .info-meta-item,
+  .theme-preset-card, .theme-icon-card, .hub-add-tile
+) {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--im-border);
-  border-radius: 10px;
+  border-radius: 11px;
   box-shadow: none;
 }
 
-html[data-interface-mode='intermediate'] .mat-section-header {
-  background: rgba(255, 255, 255, 0.035);
-  border-radius: 9px 9px 0 0;
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .theme-preset-card, .theme-icon-card, .hub-add-tile
+):hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--im-border-strong);
 }
 
-html[data-interface-mode='intermediate'] :is(
-  .num-field, .input-select, .input-textarea, .dock-set-select, .xyz-field,
-  .hub-search-input, .hub-select, input[type='text'], input[type='number'],
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .theme-preset-card.is-active, .theme-icon-card.is-active
+) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .project-card:hover {
+  background: rgba(30, 38, 54, 0.86);
+  border-color: var(--im-border-strong);
+  transform: translateY(-2px);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .mat-section-header {
+  background: rgba(255, 255, 255, 0.035);
+  border-bottom: 1px solid var(--im-border);
+  border-radius: 10px 10px 0 0;
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .settings-sidebar {
+  background: rgba(16, 20, 30, 0.78);
+  border-right: 1px solid var(--im-border);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .project-thumb-placeholder {
+  background-color: #121826;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .settings-badge, .pref-sub-pill, .folder-count-pill, .brand-beta-badge,
+  .theme-hex-chip, .theme-preview-tag, .project-active-tag, .shader-status-pill
+) {
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--im-border);
+  color: #dce4f2;
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .theme-preview-pill {
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--accent-contrast, #f8fafc);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .settings-lang-code {
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--im-border);
+}
+
+/* Inset Inputs & Selects */
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .num-field, .input-select, .input-textarea, .dock-set-select, .dock-val-chip,
+  .xyz-field, .hub-search-input, .hub-select, .sn-select, .sn-num-input,
+  .sn-vec-cell input, .delete-code-input, input[type='text'], input[type='number'],
   input[type='search'], select, textarea
 ) {
   background: var(--im-well);
   border: 1px solid var(--im-border);
   border-radius: 8px;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
-html[data-interface-mode='intermediate'] .right-dock-view-switch {
-  border-radius: 8px;
+html[data-interface-mode='intermediate'][data-theme-preset] .right-dock-view-switch {
   background: var(--im-well);
-  border-color: var(--im-border);
-}
-
-html[data-interface-mode='intermediate'] .right-dock-view-btn {
-  border-radius: 6px;
-}
-
-html[data-interface-mode='intermediate'] .dock-switch {
-  border-radius: 999px;
-}
-
-/* Hub & Settings shells */
-html[data-interface-mode='intermediate'] :is(.hub-shell, .settings-shell) {
-  background-color: #10141e;
-  background-image:
-    radial-gradient(900px 420px at 8% -6%, rgba(99, 134, 214, 0.14), transparent 64%),
-    radial-gradient(760px 420px at 96% 12%, rgba(124, 96, 186, 0.1), transparent 62%);
-}
-
-html[data-interface-mode='intermediate'] .settings-sidebar {
-  background: rgba(16, 20, 29, 0.76);
-  border-right: 1px solid var(--im-border);
-}
-
-html[data-interface-mode='intermediate'] :is(.project-card, .settings-card, .hub-empty, .drop-card) {
-  background: rgba(24, 29, 40, 0.76);
   border: 1px solid var(--im-border);
-  border-radius: 14px;
-  box-shadow: var(--im-highlight), 0 8px 24px rgba(0, 0, 0, 0.22);
-}
-
-html[data-interface-mode='intermediate'] .project-card:hover {
-  background: rgba(31, 38, 52, 0.84);
-  border-color: var(--im-border-strong);
-  transform: translateY(-2px);
-}
-
-html[data-interface-mode='intermediate'] :is(.hub-btn, .settings-nav-item, .settings-mode-btn) {
   border-radius: 9px;
 }
 
-html[data-interface-mode='intermediate'] .settings-badge {
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  border-color: var(--im-border);
+html[data-interface-mode='intermediate'][data-theme-preset] .right-dock-view-btn {
+  border-radius: 7px;
 }
 
-html[data-interface-mode='intermediate'] .anim-timeline {
-  background: rgba(20, 24, 34, 0.88);
-  border-top: 1px solid var(--im-border);
+html[data-interface-mode='intermediate'][data-theme-preset] .dock-switch {
+  border-radius: 999px;
 }
 
-html[data-interface-mode='intermediate'] .anim-tl-collapsed-bar {
-  background: rgba(20, 24, 34, 0.86);
-  border: 1px solid var(--im-border-strong);
-  border-radius: 12px;
+/* Shader & UV Node Graph */
+html[data-interface-mode='intermediate'][data-theme-preset] :is(.sn-stage, .uv-stage-wrap) {
+  background-color: #101521;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
 }
 
-html[data-interface-mode='intermediate'] .sn-node {
-  border-radius: 10px;
-  border-color: rgba(255, 255, 255, 0.14);
+html[data-interface-mode='intermediate'][data-theme-preset] .sn-node {
+  background: rgba(24, 30, 42, 0.92);
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
 }
 
-html[data-interface-mode='intermediate'] .sn-node-head {
-  border-radius: 9px 9px 0 0;
+html[data-interface-mode='intermediate'][data-theme-preset] .sn-node-head {
+  border-radius: 10px 10px 0 0;
 }
 
-html[data-interface-mode='intermediate'] *::-webkit-scrollbar-track {
+html[data-interface-mode='intermediate'][data-theme-preset] *::-webkit-scrollbar-track {
   background: rgba(15, 19, 27, 0.5);
 }
 
-html[data-interface-mode='intermediate'] *::-webkit-scrollbar-thumb {
+html[data-interface-mode='intermediate'][data-theme-preset] *::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.18);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
-html[data-interface-mode='intermediate'] *::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
+html[data-interface-mode='intermediate'][data-theme-preset] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.32);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 /* ============================================================
    MODE 3: FUTURISTA — Sleek Spatial Sci-Fi Cockpit
-   Deep obsidian glass, crisp luminous ice-cyan edges,
-   Chakra Petch display typography + JetBrains Mono readouts.
+   Deep obsidian space glass, luminous ice-cyan hairline edges,
+   Chakra Petch display typography + JetBrains Mono readouts,
+   micro-reticle technical grids. Zero gray Blender leaks.
    ============================================================ */
+html[data-interface-mode='futuristic'][data-theme-preset],
 html[data-interface-mode='futuristic'] {
+  --bg: #040812;
+  --bg-elev: #081020;
+  --panel: rgba(8, 15, 30, 0.78);
+  --panel-solid: #0a1428;
+  --panel-hover: #11203d;
+  --panel-elev: #152647;
+  --border: rgba(125, 211, 252, 0.18);
+  --border-strong: rgba(125, 211, 252, 0.4);
+  --text: #e8f4ff;
+  --text-dim: #9ec0dc;
+  --text-muted: #6586a4;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
-  --ft-bg: #050912;
-  --ft-glass: rgba(8, 14, 27, 0.76);
-  --ft-glass-strong: rgba(7, 12, 24, 0.88);
-  --ft-header: rgba(6, 11, 22, 0.8);
-  --ft-well: rgba(4, 8, 18, 0.72);
-  --ft-edge: rgba(125, 211, 252, 0.18);
-  --ft-edge-bright: rgba(125, 211, 252, 0.42);
-  --ft-sheen: inset 0 1px 0 rgba(186, 230, 253, 0.12);
-  --ft-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  --shadow: 0 16px 42px rgba(0, 0, 0, 0.62);
+
+  /* Override Blender surface tokens so zero #303030 gray or #e87d0d orange leaks through */
+  --bl-seam: rgba(125, 211, 252, 0.16);
+  --bl-seam-strong: rgba(125, 211, 252, 0.28);
+  --bl-header: rgba(6, 11, 22, 0.84);
+  --bl-region: rgba(8, 15, 30, 0.78);
+  --bl-box: rgba(12, 22, 42, 0.66);
+  --bl-box-head: rgba(56, 189, 248, 0.06);
+  --bl-well: rgba(4, 8, 18, 0.76);
+  --bl-input: rgba(6, 12, 26, 0.82);
+  --bl-input-hover: rgba(12, 22, 44, 0.88);
+  --bl-btn: rgba(14, 26, 48, 0.64);
+  --bl-btn-hover: rgba(56, 189, 248, 0.16);
+  --bl-btn-press: rgba(56, 189, 248, 0.08);
+  --bl-inner-top: rgba(186, 230, 253, 0.14);
+  --bl-orange: #38bdf8;
+  --bl-orange-bright: #bae6fd;
+  --bl-orange-soft: rgba(56, 189, 248, 0.18);
+  --bl-orange-border: rgba(125, 211, 252, 0.56);
+
+  --ft-bg: #040812;
+  --ft-glass: rgba(8, 15, 30, 0.78);
+  --ft-glass-strong: rgba(6, 12, 26, 0.92);
+  --ft-header: rgba(5, 10, 21, 0.84);
+  --ft-well: rgba(3, 7, 16, 0.78);
+  --ft-edge: rgba(125, 211, 252, 0.2);
+  --ft-edge-bright: rgba(125, 211, 252, 0.46);
+  --ft-sheen: inset 0 1px 0 rgba(186, 230, 253, 0.14);
+  --ft-shadow: 0 16px 40px rgba(0, 0, 0, 0.58);
   --ft-display: 'Chakra Petch', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --ft-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+html[data-interface-mode='futuristic'][data-theme-preset] body,
 html[data-interface-mode='futuristic'] body {
   background: var(--ft-bg);
+  color: var(--text);
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.008em;
 }
 
-/* Geometric display typography on headings, tabs, buttons & navigation */
-html[data-interface-mode='futuristic'] :is(
+/* Geometric display typography across headings, buttons, tabs & nav */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .hub-title, .settings-title, .settings-panel-title, .settings-card-title,
   .settings-nav-item, .project-name, .modal-title, .boot-loader-title,
   .top-menu-btn, .mode-dropdown-btn, .right-dock-view-btn, .dock-prop-tabs button,
   .mat-section-header, .hub-btn, .card-open-btn, .shader-btn, .pref-subnav-btn,
-  .settings-mode-copy strong, .theme-preset-meta strong
+  .settings-mode-copy strong, .theme-preset-meta strong, .action-btn, .chip-tab,
+  .studio-modal-head, .rig-choice-card strong, .hub-folder-current-name
 ) {
   font-family: var(--ft-display);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.025em;
 }
 
-/* Crisp tabular mono readouts on numeric inputs & technical badges */
-html[data-interface-mode='futuristic'] :is(
+/* Tabular mono typography for numbers, readouts, badges & technical chips */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .gizmo-readout, .num-field, .xyz-field, .dock-val-chip, .settings-badge,
-  .theme-hex-chip, .theme-mono-num, .shader-status-pill, input[type='number']
+  .theme-hex-chip, .theme-mono-num, .shader-status-pill, .pref-sub-pill,
+  .folder-count-pill, .brand-beta-badge, .settings-lang-code, .delete-code-display,
+  input[type='number']
 ) {
   font-family: var(--ft-mono);
   font-variant-numeric: tabular-nums;
 }
 
-/* Spatial frosted glass across panels (lighter blur on coarse mobile below) */
+/* Spatial glass blur (lighter on coarse mobile for smooth frame rates) */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
-  .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
-  .anim-tl-collapsed-bar, .anim-manager-popover, .float-bar, .edit-sel-bar,
-  .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout, .vslider-group,
-  .modal-card, .shader-topbar, .shader-subbar, .shader-manager-popover,
-  .uv-topbar, .uv-subbar, .hub-header, .project-card, .settings-header,
-  .settings-sidebar, .settings-card, .drop-card, .status-toast, .render-progress
-),
-html[data-interface-mode='futuristic'] :is(
-  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
-  .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
-  .anim-tl-collapsed-bar, .anim-manager-popover, .float-bar, .edit-sel-bar,
-  .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout, .vslider-group,
-  .modal-card, .shader-topbar, .shader-subbar, .shader-manager-popover,
-  .uv-topbar, .uv-subbar, .hub-header, .project-card, .settings-header,
-  .settings-sidebar, .settings-card, .drop-card, .status-toast, .render-progress
+  .bm-popover, .bm-submenu, .shading-popover, .annotate-popover, .anim-timeline,
+  .anim-tl-collapsed-bar, .anim-manager-popover, .anim-kf-menu, .float-bar,
+  .edit-sel-bar, .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout,
+  .vslider-group, .modal-card, .studio-modal-card, .hub-modal-card, .shader-topbar,
+  .shader-subbar, .shader-manager-popover, .uv-topbar, .uv-subbar, .uv-status-bar,
+  .paint-color-flyout, .paint-manager-popover, .made-guide-card, .hub-header,
+  .project-card, .hub-empty, .drop-card, .hub-folder-bar, .hub-add-submenu,
+  .settings-header, .settings-sidebar, .settings-card, .settings-toast,
+  .hub-toast, .status-toast, .render-progress, .boot-loader-card
 ) {
   backdrop-filter: blur(16px) saturate(1.3) !important;
   -webkit-backdrop-filter: blur(16px) saturate(1.3) !important;
@@ -661,107 +945,108 @@ html[data-interface-mode='futuristic'] :is(
   html[data-interface-mode='futuristic'][data-theme-preset] :is(
     .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
     .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
-    .anim-tl-collapsed-bar, .modal-card, .hub-header, .project-card,
-    .settings-header, .settings-sidebar, .settings-card
-  ),
-  html[data-interface-mode='futuristic'] :is(
-    .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
-    .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
-    .anim-tl-collapsed-bar, .modal-card, .hub-header, .project-card,
-    .settings-header, .settings-sidebar, .settings-card
+    .anim-tl-collapsed-bar, .modal-card, .studio-modal-card, .hub-modal-card,
+    .hub-header, .project-card, .settings-header, .settings-sidebar, .settings-card
   ) {
     backdrop-filter: blur(9px) saturate(1.18) !important;
     -webkit-backdrop-filter: blur(9px) saturate(1.18) !important;
   }
 }
 
-/* Deep spatial ambient + micro-grid on hub & settings */
-html[data-interface-mode='futuristic'] :is(.hub-shell, .settings-shell) {
+/* Deep spatial backdrop + micro-reticle grid on Hub & Settings */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell) {
   background-color: var(--ft-bg);
   background-image:
-    radial-gradient(960px 480px at 10% -6%, rgba(56, 189, 248, 0.16), transparent 60%),
-    radial-gradient(840px 520px at 94% 12%, rgba(99, 102, 241, 0.14), transparent 62%),
-    linear-gradient(to right, rgba(125, 211, 252, 0.032) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(125, 211, 252, 0.032) 1px, transparent 1px);
+    radial-gradient(980px 480px at 10% -6%, rgba(56, 189, 248, 0.17), transparent 60%),
+    radial-gradient(860px 520px at 94% 12%, rgba(99, 102, 241, 0.14), transparent 62%),
+    linear-gradient(to right, rgba(125, 211, 252, 0.036) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(125, 211, 252, 0.036) 1px, transparent 1px);
   background-size: auto, auto, 36px 36px, 36px 36px;
 }
 
-html[data-interface-mode='futuristic'] .app-boot-loader {
+html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader {
   background:
-    radial-gradient(640px 360px at 50% 44%, rgba(56, 189, 248, 0.14), transparent 70%),
+    radial-gradient(640px 360px at 50% 44%, rgba(56, 189, 248, 0.16), transparent 70%),
     var(--ft-bg);
 }
 
-/* Topbars & Headers with subtle crisp hairline glow */
-html[data-interface-mode='futuristic'] :is(.topbar, .hub-header, .settings-header, .shader-topbar, .uv-topbar, .anim-tl-header) {
+/* Headers, Subbars & Right Dock */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .topbar, .hub-header, .settings-header, .shader-topbar, .uv-topbar, .anim-tl-header
+) {
   background: var(--ft-header);
   border-bottom: 1px solid var(--ft-edge);
-  box-shadow: var(--ft-sheen), 0 8px 26px rgba(0, 0, 0, 0.38);
+  box-shadow: var(--ft-sheen), 0 8px 28px rgba(0, 0, 0, 0.42);
 }
 
-html[data-interface-mode='futuristic'] .studio-subbar {
-  background: rgba(8, 13, 25, 0.72);
-  border-bottom: 1px solid rgba(125, 211, 252, 0.14);
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .studio-subbar, .shader-subbar, .uv-subbar, .uv-status-bar
+) {
+  background: rgba(7, 13, 26, 0.76);
+  border-color: rgba(125, 211, 252, 0.16);
   box-shadow: var(--ft-sheen);
 }
 
-html[data-interface-mode='futuristic'] .studio-right-dock {
+html[data-interface-mode='futuristic'][data-theme-preset] .studio-right-dock {
   background: var(--ft-glass);
   border-left: 1px solid var(--ft-edge);
-  box-shadow: -10px 0 34px rgba(0, 0, 0, 0.48), inset 1px 0 0 rgba(186, 230, 253, 0.08);
+  box-shadow: -10px 0 36px rgba(0, 0, 0, 0.5), inset 1px 0 0 rgba(186, 230, 253, 0.09);
 }
 
-html[data-interface-mode='futuristic'] :is(.right-dock-head, .studio-right-dock .outliner-head) {
-  background: rgba(6, 11, 22, 0.65);
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.right-dock-head, .studio-right-dock .outliner-head) {
+  background: rgba(5, 10, 22, 0.72);
   border-bottom: 1px solid var(--ft-edge);
 }
 
-html[data-interface-mode='futuristic'] .right-dock-edge-btn {
-  background: rgba(9, 16, 30, 0.85);
+html[data-interface-mode='futuristic'][data-theme-preset] .right-dock-edge-btn {
+  background: rgba(8, 16, 32, 0.88);
   border: 1px solid var(--ft-edge-bright);
   border-right: none;
   border-radius: 12px 0 0 12px;
-  box-shadow: -6px 0 20px rgba(0, 0, 0, 0.45);
+  color: #e0f2fe;
+  box-shadow: -6px 0 22px rgba(0, 0, 0, 0.48), 0 0 14px rgba(56, 189, 248, 0.14);
 }
 
-html[data-interface-mode='futuristic'] :is(.studio-right-dock .object-list, .object-list) {
-  background: rgba(4, 8, 18, 0.45);
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.studio-right-dock .object-list, .object-list) {
+  background: rgba(4, 8, 18, 0.5);
 }
 
-html[data-interface-mode='futuristic'] #dock-rail {
-  background: rgba(4, 8, 18, 0.78);
-  border-right: 1px solid rgba(125, 211, 252, 0.14);
+html[data-interface-mode='futuristic'][data-theme-preset] #dock-rail {
+  background: rgba(4, 8, 18, 0.82);
+  border-right: 1px solid rgba(125, 211, 252, 0.16);
 }
 
-html[data-interface-mode='futuristic'] .object-item {
+html[data-interface-mode='futuristic'][data-theme-preset] .object-item {
   border-radius: 9px;
   border: 1px solid transparent;
+  color: #d6e9fb;
 }
 
-html[data-interface-mode='futuristic'] .object-item:hover {
-  background: rgba(125, 211, 252, 0.07);
-  border-color: rgba(125, 211, 252, 0.16);
+html[data-interface-mode='futuristic'][data-theme-preset] .object-item:hover {
+  background: rgba(125, 211, 252, 0.08);
+  border-color: rgba(125, 211, 252, 0.2);
 }
 
-html[data-interface-mode='futuristic'] .object-item.is-selected,
-html[data-interface-mode='futuristic'] .object-item.selected,
-html[data-interface-mode='futuristic'] .object-item[aria-selected='true'] {
-  background: linear-gradient(90deg, rgba(56, 189, 248, 0.18), var(--accent-soft));
+html[data-interface-mode='futuristic'][data-theme-preset] .object-item.is-selected,
+html[data-interface-mode='futuristic'][data-theme-preset] .object-item.selected,
+html[data-interface-mode='futuristic'][data-theme-preset] .object-item[aria-selected='true'] {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.2), var(--accent-soft));
   border-color: var(--ft-edge-bright);
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(186, 230, 253, 0.22);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.16), inset 0 1px 0 rgba(186, 230, 253, 0.22);
   color: #f0f9ff;
 }
 
-html[data-interface-mode='futuristic'] .object-item.is-selected .object-item-name,
-html[data-interface-mode='futuristic'] .object-item.selected .object-item-name {
+html[data-interface-mode='futuristic'][data-theme-preset] .object-item.is-selected .object-item-name,
+html[data-interface-mode='futuristic'][data-theme-preset] .object-item.selected .object-item-name {
   color: #bae6fd;
 }
 
-/* Floating toolbars & docks */
-html[data-interface-mode='futuristic'] :is(
+/* Floating Studio docks & gizmos */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .bottom-dock, .undo-redo-bar, .edit-sel-bar, .float-bar, .cut-subbar,
   .vslider-group, .gizmo-xyz-panel, .gizmo-readout,
-  #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar
+  #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar,
+  .anim-tl-collapsed-bar
 ) {
   background: var(--ft-glass);
   border: 1px solid var(--ft-edge);
@@ -769,115 +1054,205 @@ html[data-interface-mode='futuristic'] :is(
   box-shadow: var(--ft-sheen), var(--ft-shadow);
 }
 
-html[data-interface-mode='futuristic'] .gizmo-readout {
+html[data-interface-mode='futuristic'][data-theme-preset] .gizmo-readout {
   color: #e0f2fe;
   border-color: var(--ft-edge-bright);
 }
 
-/* Controls & interactive buttons */
-html[data-interface-mode='futuristic'] :is(
+html[data-interface-mode='futuristic'][data-theme-preset] .anim-timeline {
+  background: var(--ft-glass-strong);
+  border-top: 1px solid var(--ft-edge);
+  box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.52);
+}
+
+/* ALL buttons, tabs, chips & segmented controls */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
   .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
   .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn, .mode-dock-toggle-btn,
-  .tl-icon-btn, #tl-tabs button, #btn-tl-expand, #btn-tl-collapse,
-  .shader-btn, .vf-btn, .obj-action-icon-btn, .dock-reset, .card-icon-btn,
-  .hub-btn, .settings-mode-btn, .settings-nav-item
+  .tl-icon-btn, .tl-play-btn, .tl-kf-btn, #tl-tabs button, #btn-tl-expand, #btn-tl-collapse,
+  .shader-btn, .vf-btn, .obj-action-icon-btn, .dock-reset, .action-btn, .mini-btn,
+  .chip-tab, .bm-preset-btn, .rig-choice-btn, .media-preset-btn, .ann-place-btn,
+  .hub-btn, .card-icon-btn, .hub-icon-tool-btn, .hub-crumb-btn, .hub-folder-back-btn,
+  .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .constraints-mode-tabs button,
+  .right-dock-view-btn, .dock-prop-tabs button, .studio-right-dock #menu-object .popover-subtabs button
 ) {
   border-radius: 10px;
   border: 1px solid var(--ft-edge);
-  background: rgba(16, 26, 46, 0.56);
+  background: rgba(13, 24, 46, 0.62);
+  color: #dff0ff;
   box-shadow: var(--ft-sheen);
 }
 
-html[data-interface-mode='futuristic'] :is(.top-menu-btn, .top-icon-btn):not(.is-active):not([aria-expanded='true']):not([aria-pressed='true']) {
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .top-menu-btn, .top-icon-btn, .settings-nav-item
+):not(.is-active):not(.active):not([aria-expanded='true']):not([aria-pressed='true']) {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
 }
 
-html[data-interface-mode='futuristic'] :is(
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
-  .shading-chevron-btn, .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn,
-  .hub-btn, .shader-btn, .settings-mode-btn, .settings-nav-item, .card-icon-btn
+  .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
+  .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn, .mode-dock-toggle-btn,
+  .tl-icon-btn, .tl-play-btn, .tl-kf-btn, #tl-tabs button, .shader-btn,
+  .action-btn, .mini-btn, .chip-tab, .bm-preset-btn, .rig-choice-btn,
+  .media-preset-btn, .hub-btn, .card-icon-btn, .hub-icon-tool-btn,
+  .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .right-dock-view-btn,
+  .dock-prop-tabs button
 ):hover {
-  background: rgba(56, 189, 248, 0.14);
+  background: rgba(56, 189, 248, 0.16);
   border-color: var(--ft-edge-bright);
   color: #f0f9ff;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(186, 230, 253, 0.2);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.16), inset 0 1px 0 rgba(186, 230, 253, 0.22);
 }
 
-html[data-interface-mode='futuristic'] :is(
+/* Active states — luminous halo cleanly beating blender-theme.css !important */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .top-menu-btn.is-active, .top-menu-btn[aria-expanded='true'],
-  .top-icon-btn.is-active, .mode-dropdown-btn.is-active,
+  .top-icon-btn.is-active, .top-icon-btn[aria-pressed='true'],
+  .mode-dropdown-btn.is-active, .mode-dropdown-btn[aria-expanded='true'],
   .shading-circle-btn.is-active, .shading-chevron-btn.is-active,
-  .dock-btn.is-active, .dock-btn.active, .cube-mode-btn.is-active,
-  .brush-btn.is-active, .tool-cube-btn.is-active, .mode-dock-toggle-btn.is-active,
-  .right-dock-view-btn.is-active, .dock-prop-tabs button.is-active,
-  .settings-nav-item.is-active, .settings-mode-btn.is-active,
-  .tl-icon-btn.is-active, #tl-tabs button.is-active,
+  .annotate-btn.is-active, .annotate-tool-btn.is-active, .snap-circle-btn.is-active,
+  .dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true'],
+  .cube-mode-btn.is-active, .cube-mode-btn.active,
+  .brush-btn.is-active, .brush-btn.active,
+  .tool-cube-btn.is-active, .tool-cube-btn.active,
+  .mode-dock-toggle-btn.is-active, .right-dock-view-btn.is-active,
+  .dock-prop-tabs button.is-active, #dock-rail button.is-active,
+  #dock-rail button.active, #dock-rail button[aria-selected='true'],
+  .studio-right-dock #menu-object .popover-subtabs button.is-active,
+  .action-btn.is-active, .action-btn.is-accent, .btn-primary,
+  .mini-btn.is-active, .chip-tab.is-active, .constraints-mode-tabs button.is-active,
+  .tl-icon-btn.is-active, #tl-tabs button.is-active, #tl-tabs button.active,
+  .tl-play-btn.is-playing, .tl-kf-btn.is-active,
   .shader-btn.is-active, .shader-btn.primary,
-  .hub-btn.primary, .hub-btn.is-primary, .card-open-btn
+  .rig-choice-btn.is-active, .media-preset-btn.is-active,
+  .settings-nav-item.is-active, .settings-nav-item.active,
+  .settings-mode-btn.is-active, .settings-mode-btn.active,
+  .pref-subnav-btn.is-active, .hub-btn.primary, .hub-btn.is-primary, .card-open-btn
 ) {
   background: linear-gradient(135deg, var(--accent), var(--accent-strong)) !important;
-  border-color: rgba(186, 230, 253, 0.55) !important;
+  border-color: rgba(186, 230, 253, 0.58) !important;
   color: var(--accent-contrast, #f8fafc) !important;
   box-shadow: 0 0 18px var(--accent-soft), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
 }
 
-/* Cards, modals, popovers & inspector boxes */
-html[data-interface-mode='futuristic'] :is(
-  .top-popover, .bm-popover, .shading-popover, .annotate-popover,
-  .anim-manager-popover, .shader-manager-popover, .modal-card, .status-toast, .render-progress
+/* Modals, Popovers, Menus & Toasts */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .top-popover, .bm-popover, .bm-submenu, .shading-popover, .annotate-popover,
+  .anim-manager-popover, .anim-kf-menu, .shader-manager-popover, .paint-color-flyout,
+  .paint-manager-popover, .modal-card, .studio-modal-card, .hub-modal-card,
+  .hub-add-submenu, .made-guide-card, .boot-loader-card, .status-toast,
+  .render-progress, .hub-toast
 ) {
   background: var(--ft-glass-strong);
   border: 1px solid var(--ft-edge-bright);
   border-radius: 15px;
-  box-shadow: var(--ft-sheen), 0 22px 54px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(56, 189, 248, 0.08);
+  box-shadow: var(--ft-sheen), 0 24px 56px rgba(0, 0, 0, 0.64), 0 0 0 1px rgba(56, 189, 248, 0.08);
+  color: var(--text);
 }
 
-html[data-interface-mode='futuristic'] :is(.project-card, .settings-card, .hub-empty, .drop-card) {
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.menu-item-btn, .hub-add-menu-item, .tl-pop-option) {
+  border-radius: 9px;
+}
+
+/* Cards & Sections across Studio, Hub & Settings */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .project-card, .settings-card, .hub-empty, .drop-card, .hub-folder-bar,
+  .hub-organize-banner, .hub-select-banner, .info-hero-card, .info-creator-banner,
+  .export-options-card, .media-editor-card, .rig-choice-card, .paint-uv-card,
+  .paint-tex-setup-card, .theme-preview-box, .theme-icon-preview-box
+) {
   background: var(--ft-glass);
   border: 1px solid var(--ft-edge);
   border-radius: 16px;
-  box-shadow: var(--ft-sheen), 0 12px 30px rgba(0, 0, 0, 0.42);
+  box-shadow: var(--ft-sheen), 0 14px 34px rgba(0, 0, 0, 0.44);
 }
 
-html[data-interface-mode='futuristic'] .project-card:hover {
-  background: rgba(13, 22, 42, 0.84);
-  border-color: var(--ft-edge-bright);
-  box-shadow: var(--ft-sheen), 0 16px 38px rgba(0, 0, 0, 0.5), 0 0 22px rgba(56, 189, 248, 0.14);
-  transform: translateY(-2px);
-}
-
-html[data-interface-mode='futuristic'] :is(.mat-section, .constraint-card, .outliner-folder-group) {
-  background: rgba(12, 20, 38, 0.62);
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .mat-section, .constraint-card, .outliner-folder-group, .editor-profile-card,
+  .editor-reset-option, .pref-subfolder-row, .delete-mode-option, .info-meta-item,
+  .theme-preset-card, .theme-icon-card, .hub-add-tile
+) {
+  background: rgba(11, 20, 38, 0.64);
   border: 1px solid var(--ft-edge);
   border-radius: 12px;
   box-shadow: var(--ft-sheen);
 }
 
-html[data-interface-mode='futuristic'] .mat-section-header {
-  background: rgba(56, 189, 248, 0.055);
-  border-bottom: 1px solid rgba(125, 211, 252, 0.12);
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .theme-preset-card, .theme-icon-card, .hub-add-tile
+):hover {
+  background: rgba(18, 32, 58, 0.8);
+  border-color: var(--ft-edge-bright);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.14), var(--ft-sheen);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .theme-preset-card.is-active, .theme-icon-card.is-active
+) {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), var(--accent-soft));
+  border-color: var(--ft-edge-bright);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.18), var(--ft-sheen);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .project-card:hover {
+  background: rgba(13, 23, 44, 0.86);
+  border-color: var(--ft-edge-bright);
+  box-shadow: var(--ft-sheen), 0 18px 40px rgba(0, 0, 0, 0.54), 0 0 22px rgba(56, 189, 248, 0.16);
+  transform: translateY(-2px);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .mat-section-header {
+  background: rgba(56, 189, 248, 0.065);
+  border-bottom: 1px solid rgba(125, 211, 252, 0.16);
   border-radius: 11px 11px 0 0;
 }
 
-html[data-interface-mode='futuristic'] .settings-sidebar {
-  background: rgba(6, 11, 22, 0.78);
+html[data-interface-mode='futuristic'][data-theme-preset] .settings-sidebar {
+  background: rgba(5, 10, 22, 0.8);
   border-right: 1px solid var(--ft-edge);
 }
 
-html[data-interface-mode='futuristic'] .settings-badge {
+html[data-interface-mode='futuristic'][data-theme-preset] .project-thumb-placeholder {
+  background-color: #060d1c;
+  background-image:
+    linear-gradient(to right, rgba(125, 211, 252, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(125, 211, 252, 0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .settings-badge, .pref-sub-pill, .folder-count-pill, .brand-beta-badge,
+  .theme-hex-chip, .theme-preview-tag, .project-active-tag, .shader-status-pill
+) {
   border-radius: 8px;
-  background: rgba(56, 189, 248, 0.09);
+  background: rgba(56, 189, 248, 0.1);
   border: 1px solid var(--ft-edge-bright);
   color: #bae6fd;
 }
 
-/* Inset futuristic inputs */
-html[data-interface-mode='futuristic'] :is(
-  .num-field, .input-select, .input-textarea, .dock-set-select, .xyz-field,
-  .hub-search-input, .hub-select, input[type='text'], input[type='number'],
+html[data-interface-mode='futuristic'][data-theme-preset] .theme-preview-pill {
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  box-shadow: 0 0 14px var(--accent-soft);
+  color: var(--accent-contrast, #f8fafc);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .settings-lang-code {
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid var(--ft-edge-bright);
+  color: #e0f2fe;
+}
+
+/* Inset luminous inputs & selects */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .num-field, .input-select, .input-textarea, .dock-set-select, .dock-val-chip,
+  .xyz-field, .hub-search-input, .hub-select, .sn-select, .sn-num-input,
+  .sn-vec-cell input, .delete-code-input, input[type='text'], input[type='number'],
   input[type='search'], select, textarea
 ) {
   background: var(--ft-well);
@@ -887,93 +1262,79 @@ html[data-interface-mode='futuristic'] :is(
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
 }
 
-html[data-interface-mode='futuristic'] :is(
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .num-field, .input-select, .input-textarea, .dock-set-select, .xyz-field,
   .hub-search-input, .hub-select, input[type='text'], input[type='number'],
   input[type='search'], select, textarea
 ):focus,
-html[data-interface-mode='futuristic'] :is(
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .num-field, .input-select, .input-textarea, .dock-set-select, .xyz-field,
   .hub-search-input, .hub-select, input[type='text'], input[type='number'],
   input[type='search'], select, textarea
 ):focus-within {
   border-color: #7dd3fc;
-  box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.55), 0 0 16px rgba(56, 189, 248, 0.16);
+  box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.55), 0 0 16px rgba(56, 189, 248, 0.18);
 }
 
-html[data-interface-mode='futuristic'] .right-dock-view-switch {
+html[data-interface-mode='futuristic'][data-theme-preset] .right-dock-view-switch {
   background: var(--ft-well);
   border: 1px solid var(--ft-edge);
   border-radius: 10px;
 }
 
-html[data-interface-mode='futuristic'] .right-dock-view-btn {
+html[data-interface-mode='futuristic'][data-theme-preset] .right-dock-view-btn {
   border-radius: 8px;
 }
 
-html[data-interface-mode='futuristic'] .dock-switch {
+html[data-interface-mode='futuristic'][data-theme-preset] .dock-switch {
   border-radius: 999px;
   border-color: var(--ft-edge);
 }
 
-/* Timeline, Shader Editor & UV Editor technical cockpit grid */
-html[data-interface-mode='futuristic'] .anim-timeline {
-  background: var(--ft-glass-strong);
-  border-top: 1px solid var(--ft-edge);
-  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.48);
-}
-
-html[data-interface-mode='futuristic'] .anim-tl-collapsed-bar {
-  background: var(--ft-glass);
-  border: 1px solid var(--ft-edge-bright);
-  border-radius: 14px;
-  box-shadow: var(--ft-sheen), var(--ft-shadow);
-}
-
-html[data-interface-mode='futuristic'] :is(.sn-stage, .uv-stage-wrap) {
-  background-color: #050a14;
+/* Shader & UV Node Graph */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.sn-stage, .uv-stage-wrap) {
+  background-color: #040914;
   background-image:
     linear-gradient(to right, rgba(125, 211, 252, 0.05) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(125, 211, 252, 0.05) 1px, transparent 1px),
-    linear-gradient(to right, rgba(125, 211, 252, 0.11) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(125, 211, 252, 0.11) 1px, transparent 1px);
+    linear-gradient(to right, rgba(125, 211, 252, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(125, 211, 252, 0.12) 1px, transparent 1px);
   background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
 }
 
-html[data-interface-mode='futuristic'] .sn-node {
-  background: rgba(10, 18, 34, 0.88);
+html[data-interface-mode='futuristic'][data-theme-preset] .sn-node {
+  background: rgba(9, 17, 34, 0.9);
   border: 1px solid var(--ft-edge);
   border-radius: 12px;
-  box-shadow: var(--ft-sheen), 0 12px 30px rgba(0, 0, 0, 0.56);
+  box-shadow: var(--ft-sheen), 0 12px 32px rgba(0, 0, 0, 0.58);
 }
 
-html[data-interface-mode='futuristic'] .sn-node.is-selected {
+html[data-interface-mode='futuristic'][data-theme-preset] .sn-node.is-selected {
   border-color: #7dd3fc;
   box-shadow: 0 0 0 1px #7dd3fc, 0 0 24px rgba(56, 189, 248, 0.24), 0 14px 34px rgba(0, 0, 0, 0.65);
 }
 
-html[data-interface-mode='futuristic'] .sn-node-head {
+html[data-interface-mode='futuristic'][data-theme-preset] .sn-node-head {
   border-radius: 11px 11px 0 0;
   border-bottom: 1px solid rgba(125, 211, 252, 0.16);
 }
 
-html[data-interface-mode='futuristic'] .ifmode-card {
+html[data-interface-mode='futuristic'][data-theme-preset] .ifmode-card {
   border-radius: 13px;
 }
 
-/* Futuristic thin scrollbars */
-html[data-interface-mode='futuristic'] *::-webkit-scrollbar-track {
+html[data-interface-mode='futuristic'][data-theme-preset] *::-webkit-scrollbar-track {
   background: rgba(4, 8, 18, 0.65);
 }
 
-html[data-interface-mode='futuristic'] *::-webkit-scrollbar-thumb {
+html[data-interface-mode='futuristic'][data-theme-preset] *::-webkit-scrollbar-thumb {
   background: rgba(125, 211, 252, 0.24);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
-html[data-interface-mode='futuristic'] *::-webkit-scrollbar-thumb:hover {
+html[data-interface-mode='futuristic'][data-theme-preset] *::-webkit-scrollbar-thumb:hover {
   background: rgba(125, 211, 252, 0.44);
   border: 2px solid transparent;
   background-clip: padding-box;

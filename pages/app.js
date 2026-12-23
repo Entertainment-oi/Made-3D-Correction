@@ -107,7 +107,9 @@ import {
 } from '../editor/ui/motionPreferences.js';
 import {
   applyInterfaceModeToDocument,
+  getInterfaceModeLabel,
   syncInterfaceModeAcrossTabs,
+  writeInterfaceModePreference,
 } from '../editor/ui/interfaceModePreferences.js';
 import {
   STUDIO_PREFERENCES_STORAGE_KEY,
@@ -163,8 +165,36 @@ applyLanguageToDocument();
 syncLanguageAcrossTabs();
 applyMotionToDocument();
 syncMotionAcrossTabs();
-applyInterfaceModeToDocument();
-syncInterfaceModeAcrossTabs();
+const syncStudioInterfaceModeUI = (mode) => {
+  const buttons = document.querySelectorAll('[data-studio-ifmode]');
+  buttons.forEach((btn) => {
+    const active = btn.dataset.studioIfmode === mode;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+};
+
+const initialInterfaceMode = applyInterfaceModeToDocument();
+syncStudioInterfaceModeUI(initialInterfaceMode);
+syncInterfaceModeAcrossTabs((nextMode) => syncStudioInterfaceModeUI(nextMode));
+
+const studioIfModeSwitch = document.getElementById('studio-ifmode-switch');
+if (studioIfModeSwitch) {
+  studioIfModeSwitch.addEventListener('click', (ev) => {
+    const btn = ev.target?.closest?.('[data-studio-ifmode]');
+    if (!btn) return;
+    const next = writeInterfaceModePreference(btn.dataset.studioIfmode);
+    applyInterfaceModeToDocument(next);
+    syncStudioInterfaceModeUI(next);
+    try {
+      window.dispatchEvent(new CustomEvent('made3d:interfacemodechange', { detail: { mode: next } }));
+    } catch (_) {
+      /* ignore */
+    }
+    setStatus(`Modo de interfaz: ${getInterfaceModeLabel(next)}`);
+  });
+}
+
 bindModeEnterAnimations();
 if (typeof requestAnimationFrame === 'function') {
   requestAnimationFrame(() => replayModeEnterAnimation());

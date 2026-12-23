@@ -73,3 +73,42 @@ test('los 3 modos están importados en Studio, Proyectos y Configuración con se
   assert.match(settingsHtml, /data-interface-mode-option="intermediate"/);
   assert.match(settingsHtml, /data-interface-mode-option="futuristic"/);
 });
+
+test('Studio incluye selector rápido de 3 modos y cobertura completa sobre blender-theme.css', () => {
+  const studioHtml = fs.readFileSync('studio.html', 'utf8');
+  const appJs = fs.readFileSync('pages/app.js', 'utf8');
+  const modesCss = fs.readFileSync('styles/interface-modes.css', 'utf8');
+
+  assert.match(studioHtml, /id="studio-ifmode-switch"/);
+  assert.match(studioHtml, /data-studio-ifmode="classic"/);
+  assert.match(studioHtml, /data-studio-ifmode="intermediate"/);
+  assert.match(studioHtml, /data-studio-ifmode="futuristic"/);
+
+  assert.match(appJs, /syncStudioInterfaceModeUI/);
+  assert.match(appJs, /writeInterfaceModePreference/);
+  assert.match(appJs, /studio-ifmode-switch/);
+
+  assert.match(modesCss, /html\[data-interface-mode='classic'\]\[data-theme-preset\]/);
+  assert.match(modesCss, /html\[data-interface-mode='intermediate'\]\[data-theme-preset\]/);
+  assert.match(modesCss, /html\[data-interface-mode='futuristic'\]\[data-theme-preset\]/);
+
+  for (const selector of [
+    '.studio-modal-card',
+    '.hub-modal-card',
+    '.action-btn',
+    '.chip-tab',
+    '.pref-subnav-btn',
+    '.theme-preset-card',
+    '.theme-icon-card',
+    '.theme-preview-box',
+    '.hub-folder-bar',
+    '.hub-add-tile',
+    '.hub-organize-banner',
+    '.hub-select-banner',
+    '.sn-node',
+    '.studio-ifmode-switch',
+  ]) {
+    assert.ok(modesCss.includes(selector), `Falta cobertura CSS para ${selector}`);
+  }
+});
+
