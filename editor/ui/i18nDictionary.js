@@ -320,6 +320,8 @@ export const ES_TO_EN = Object.freeze({
   'Snap: Off': 'Snap: Off',
   'Snap: On': 'Snap: On',
   'Opciones del visor': 'Viewport options',
+  'Importar mapa': 'Import map',
+  'Adapta escena o mundo completo': 'Adapts full scene or world',
   'Mostrar rejilla': 'Show grid',
   'Rejilla': 'Grid',
   'Piso': 'Floor',

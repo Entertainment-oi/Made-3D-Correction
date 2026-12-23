@@ -1,4 +1,11 @@
 import { Object3D } from '../core/Object3D.js';
+import {
+  normalizeArchivePath,
+  buildSmartResourceIndex,
+  lookupArchiveResource,
+  pickBestModelFile,
+  extractZipFilesRecursive,
+} from './zipModelIndex.js';
 import { Mesh } from '../objects/Mesh.js';
 import { Geometry } from '../geometry/Geometry.js';
 import { StandardMaterial } from '../materials/BuiltinMaterials.js';
@@ -29,29 +36,11 @@ function decodeBytes(u8) {
 }
 
 function normalizePath(p) {
-  const parts = String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').split('/');
-  const out = [];
-  for (const part of parts) {
-    if (!part || part === '.') continue;
-    if (part === '..') { if (out.length) out.pop(); }
-    else out.push(part);
-  }
-  return out.join('/');
+  return normalizeArchivePath(p);
 }
 
 function buildResourceIndex(files, mainFile = null) {
-  const byPath = {};
-  const byName = {};
-  for (const f of files) {
-    if (!f) continue;
-    const rp = normalizePath(f.relativePath || f.webkitRelativePath || '');
-    if (rp) byPath[rp] = f;
-    if (f.name && !byName[f.name.toLowerCase()]) byName[f.name.toLowerCase()] = f;
-  }
-  const mainRel = mainFile ? normalizePath(mainFile.relativePath || mainFile.webkitRelativePath || '') : '';
-  const slash = mainRel.lastIndexOf('/');
-  const baseDir = slash >= 0 ? mainRel.slice(0, slash + 1) : '';
-  return { byPath, byName, baseDir };
+  return buildSmartResourceIndex(files, mainFile);
 }
 
 function uint8ToBase64(bytes) {
@@ -722,10 +711,7 @@ class FBXSceneBuilder {
     const basename = norm.split('/').pop()?.toLowerCase() || '';
 
     if (this.resources) {
-      const file =
-        this.resources.byPath[norm] ||
-        this.resources.byPath[normalizePath(this.resources.baseDir + norm)] ||
-        (basename ? this.resources.byName[basename] : null);
+      const file = lookupArchiveResource(this.resources, filename, { preferTexture: true });
       if (file) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const mime = file.type || detectMimeFromBytes(bytes, file.name);
@@ -1657,10 +1643,10 @@ export class FBXLoader {
     const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     if (/\.zip$/i.test(file.name)) {
       const { ZipLoader } = await import('./ZipLoader.js');
-      const files = await new ZipLoader().loadFile(file, {
+      const files = await extractZipFilesRecursive([file], ZipLoader, {
         onProgress: onProgress ? (r, msg, d, t) => onProgress(r * 0.4, msg, d, t) : null,
       });
-      const main = files.find((f) => /\.fbx$/i.test(f.name));
+      const main = pickBestModelFile(files, ['fbx']);
       if (!main) throw new Error('FBXLoader: el ZIP no contiene ningún archivo .fbx.');
       return this.loadFile(main, files.filter((f) => f !== main), {
         ...opts,

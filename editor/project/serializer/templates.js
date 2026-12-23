@@ -29,6 +29,11 @@ import {
   loadZipLoader,
   loadGLTFExporter,
 } from '../../../made3d.module.js';
+import {
+  extractZipFilesRecursive,
+  inspectArchiveFiles,
+  isZipFileLike,
+} from '../../../src/loaders/zipModelIndex.js';
 import { MatcapMaterial, HologramMaterial, ToonMaterial } from '../../../src/modules/stylized.js';
 import { NodeShaderMaterial } from '../../../src/materials/NodeShaderMaterial.js';
 import { createDefaultShaderGraph } from '../../../src/shaders/ShaderNodeRegistry.js';
@@ -1814,35 +1819,24 @@ export async function buildProjectFromModelFiles(fileList, { onProgress = null }
     }
   };
 
-  const zipFiles = files.filter((f) => /\.zip$/i.test(f.name));
+  const zipFiles = [];
+  for (const f of files) {
+    if (await isZipFileLike(f)) zipFiles.push(f);
+  }
   if (zipFiles.length) {
-    report(0.03, `Descomprimiendo ${zipFiles[0].name}…`);
+    report(0.03, `Revisando ${zipFiles[0].name}…`);
     const { ZipLoader } = await loadZipLoader();
-    const zipLoader = new ZipLoader();
-    const nonZip = files.filter((f) => !/\.zip$/i.test(f.name));
-    for (let zi = 0; zi < zipFiles.length; zi++) {
-      const zf = zipFiles[zi];
-      const extracted = await zipLoader.loadFile(zf, {
-        onProgress: (r, msg, d, t) => {
-          const base = zi / zipFiles.length;
-          const step = 1 / zipFiles.length;
-          report(0.03 + (base + r * step) * 0.22, msg || `Descomprimiendo ${zf.name}…`, d, t);
-        },
-      });
-      nonZip.push(...extracted);
-    }
-    files = nonZip;
+    files = await extractZipFilesRecursive(files, ZipLoader, {
+      maxDepth: 2,
+      onProgress: (r, msg, d, t) => {
+        report(0.03 + Math.max(0, Math.min(1, r)) * 0.22, msg || `Descomprimiendo ${zipFiles[0].name}…`, d, t);
+      },
+    });
   }
 
-  const mainModel =
-    files.find((f) => /\.(glb|gltf)$/i.test(f.name)) ||
-    files.find((f) => /\.fbx$/i.test(f.name)) ||
-    files.find((f) => /\.(prisma|prisma3d)$/i.test(f.name)) ||
-    files.find((f) => /(^|\/)project\.proj$/i.test(f.relativePath || f.name)) ||
-    files.find((f) => /\.proj$/i.test(f.name)) ||
-    files.find((f) => /\.drc$/i.test(f.name)) ||
-    files.find((f) => /\.obj$/i.test(f.name)) ||
-    null;
+  const archiveInfo = inspectArchiveFiles(files);
+  files = archiveInfo.files;
+  const mainModel = archiveInfo.mainModel;
   if (!mainModel) {
     throw new Error('Selecciona un archivo .glb, .gltf, .fbx, .prisma, .drc, .obj o .zip con un modelo 3D.');
   }
@@ -1851,7 +1845,7 @@ export async function buildProjectFromModelFiles(fileList, { onProgress = null }
   const modelSpan = 0.42;
   const mapModel = (r, msg, d, t) => report(modelBase + Math.max(0, Math.min(1, r)) * modelSpan, msg, d, t);
 
-  const extras = files.filter((f) => f !== mainModel);
+  const extras = archiveInfo.extras;
   let root = null;
   let clips = [];
   let explicitProjectName = null;

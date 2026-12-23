@@ -3,6 +3,7 @@ import {
   StandardMaterial,
   Texture,
   autoScaleObject,
+  computeBounds,
   loadGLTFLoader,
   loadOBJLoader,
   loadFBXLoader,
@@ -14,6 +15,11 @@ import {
   loadOBJExporter,
   loadAnimation,
 } from '../made3d.module.js';
+import {
+  extractZipFilesRecursive,
+  inspectArchiveFiles,
+  isZipFileLike,
+} from '../src/loaders/zipModelIndex.js';
 import { dom, setStatus, downloadBlob } from './dom.js';
 import { viewport, sceneStore, lighting, timeline } from './store.js';
 import { history } from './history.js';
@@ -607,44 +613,113 @@ export async function exportSceneFormat(kind) {
   }
 }
 
-export async function handleModelFiles(fileList) {
+const MAP_MIN_WORLD_SIZE = 12;
+const MAP_MAX_WORLD_SIZE = 180;
+const MAP_TARGET_WORLD_SIZE = 40;
+
+function adaptImportedMap(root) {
+  root.updateWorldMatrix(true, true);
+  let bounds = computeBounds(root);
+  const rawMaxDim = bounds.empty ? 0 : bounds.maxDim;
+
+  if (!bounds.empty && rawMaxDim > 1e-5) {
+    const needsScale = rawMaxDim < MAP_MIN_WORLD_SIZE || rawMaxDim > MAP_MAX_WORLD_SIZE;
+    if (needsScale) {
+      autoScaleObject(root, {
+        targetSize: MAP_TARGET_WORLD_SIZE,
+        centerXZ: true,
+        alignBottom: true,
+        groundY: 0,
+      });
+    } else {
+      // Mantener la escala real del mapa, centrando X/Z en el origen y apoyando su base en Y = 0.
+      const dx = -bounds.center.x;
+      const dy = -bounds.min.y;
+      const dz = -bounds.center.z;
+      root.position.set(root.position.x + dx, root.position.y + dy, root.position.z + dz);
+      root.updateWorldMatrix(true, true);
+    }
+    bounds = computeBounds(root);
+  }
+
+  root.userData = {
+    ...(root.userData || {}),
+    isMap: true,
+    importedAsMap: true,
+  };
+
+  // Ocultar el piso genérico del estudio para evitar z-fighting con el suelo del mapa.
+  if (sceneStore.floor && sceneStore.floor.visible) {
+    sceneStore.floor.visible = false;
+    if (dom.floorVisible) dom.floorVisible.checked = false;
+  }
+
+  // Adaptar cámara, controles y volumen de sombras al tamaño del mapa importado.
+  const mapRadius = Math.max(8, bounds.empty ? 20 : bounds.radius);
+  if (viewport.controls) {
+    viewport.controls.maxDistance = Math.max(viewport.controls.maxDistance || 400, mapRadius * 8);
+  }
+  if (viewport.perspCam) {
+    const nextFar = Math.max(viewport.perspCam.far || 800, mapRadius * 16);
+    if (nextFar > viewport.perspCam.far) {
+      viewport.perspCam.far = nextFar;
+      viewport.perspCam.updateProjectionMatrix?.();
+    }
+  }
+  if (lighting.dirLight?.shadow?.camera) {
+    const halfSpan = Math.min(80, Math.max(12, mapRadius * 1.15));
+    const cam = lighting.dirLight.shadow.camera;
+    if (halfSpan > Math.abs(cam.right || 9)) {
+      cam.left = -halfSpan;
+      cam.right = halfSpan;
+      cam.top = halfSpan;
+      cam.bottom = -halfSpan;
+      cam.near = 0.5;
+      cam.far = Math.max(60, halfSpan * 4);
+      lighting.dirLight.shadow.needsUpdate = true;
+    }
+  }
+
+  return bounds;
+}
+
+export async function handleModelFiles(fileList, opts = {}) {
   let files = Array.from(fileList || []);
   if (!files.length) return;
   setFileImportBusy(true);
   try {
-    return await handleModelFilesInternal(files);
+    return await handleModelFilesInternal(files, opts);
   } finally {
     setFileImportBusy(false);
   }
 }
 
-async function handleModelFilesInternal(files) {
+async function handleModelFilesInternal(files, opts = {}) {
+  const asMap = Boolean(opts?.asMap);
+  const zipCandidates = [];
+  for (const f of files) {
+    if (await isZipFileLike(f)) zipCandidates.push(f);
+  }
 
-  const zipFiles = files.filter((f) => /\.zip$/i.test(f.name));
   let importProgress = null;
-  if (zipFiles.length) {
+  let archiveWarnings = [];
+  let hadZip = zipCandidates.length > 0;
+  if (hadZip) {
     importProgress = openTransferProgress({
-      title: 'Importando paquete .zip',
-      label: `Descomprimiendo ${zipFiles[0].name}…`,
+      title: asMap ? 'Importando mapa (.zip)' : 'Importando paquete .zip',
+      label: `Revisando ${zipCandidates[0].name}…`,
       initialPct: 1,
     });
-    setStatus(`Descomprimiendo ${zipFiles[0].name}...`);
+    setStatus(`Revisando ${zipCandidates[0].name}...`);
     try {
       const { ZipLoader } = await loadZipLoader();
-      const zipLoader = new ZipLoader();
-      const nonZip = files.filter((f) => !/\.zip$/i.test(f.name));
-      for (let zi = 0; zi < zipFiles.length; zi++) {
-        const zf = zipFiles[zi];
-        const extracted = await zipLoader.loadFile(zf, {
-          onProgress: (r, msg, d, t) => {
-            const base = (zi / zipFiles.length) * 32;
-            const span = 32 / zipFiles.length;
-            importProgress?.update({ pct: 1 + base + r * span, label: msg, doneBytes: d, totalBytes: t });
-          },
-        });
-        nonZip.push(...extracted);
-      }
-      files = nonZip;
+      files = await extractZipFilesRecursive(files, ZipLoader, {
+        maxDepth: 2,
+        warnings: archiveWarnings,
+        onProgress: (r, msg, d, t) => {
+          importProgress?.update({ pct: 1 + Math.max(0, Math.min(1, r)) * 31, label: msg, doneBytes: d, totalBytes: t });
+        },
+      });
     } catch (err) {
       importProgress?.fail(`Error al descomprimir ZIP: ${err.message}`);
       importProgress?.closeLater(1200);
@@ -653,15 +728,16 @@ async function handleModelFilesInternal(files) {
     }
   }
 
-  const mainModel =
-    files.find((f) => /\.(glb|gltf)$/i.test(f.name)) ||
-    files.find((f) => /\.fbx$/i.test(f.name)) ||
-    files.find((f) => /\.(prisma|prisma3d)$/i.test(f.name)) ||
-    files.find((f) => /(^|\/)project\.proj$/i.test(f.relativePath || f.name)) ||
-    files.find((f) => /\.proj$/i.test(f.name)) ||
-    files.find((f) => /\.drc$/i.test(f.name)) ||
-    files.find((f) => /\.obj$/i.test(f.name)) ||
-    null;
+  const archiveInfo = inspectArchiveFiles(files);
+  files = archiveInfo.files;
+  const mainModel = archiveInfo.mainModel;
+  const zipSummarySuffix = hadZip && archiveInfo.summary ? ` · ZIP: ${archiveInfo.summary}` : '';
+  if (hadZip && mainModel && importProgress) {
+    importProgress.update({
+      pct: 33,
+      label: `Encontrado ${mainModel.name}${archiveInfo.textures.length ? ` · ${archiveInfo.textures.length} texturas` : ''}`,
+    });
+  }
   const ktx2File = !mainModel ? files.find((f) => /\.ktx2$/i.test(f.name)) : null;
 
   const imgFile = !mainModel && !ktx2File ? files.find((f) => /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name)) : null;
@@ -932,13 +1008,20 @@ async function handleModelFilesInternal(files) {
 
   if (!mainModel) {
     importProgress?.close();
-    setStatus('Selecciona un archivo .glb, .gltf, .fbx, .prisma, .drc, .obj, .zip, .ktx2, imagen (.png, .jpg, .webp), video (.mp4, .webm) o audio (.mp3, .wav, .ogg).', true);
+    setStatus(
+      asMap
+        ? 'No se encontró un mapa 3D (.glb, .gltf, .fbx, .prisma, .drc, .obj o .zip con un modelo) dentro de la selección.'
+        : hadZip
+          ? 'El archivo .zip no contiene ningún modelo 3D compatible (.glb, .gltf, .fbx, .prisma, .drc o .obj).'
+          : 'Selecciona un archivo .glb, .gltf, .fbx, .prisma, .drc, .obj, .zip, .ktx2, imagen (.png, .jpg, .webp), video (.mp4, .webm) o audio (.mp3, .wav, .ogg).',
+      true
+    );
     return;
   }
 
-  const extras = files.filter((f) => f !== mainModel);
+  const extras = archiveInfo.extras;
   const progress = importProgress || openTransferProgress({
-    title: 'Importando modelo 3D',
+    title: asMap ? 'Importando mapa 3D' : 'Importando modelo 3D',
     label: `Cargando ${mainModel.name}…`,
     initialPct: 1,
   });
@@ -1026,8 +1109,14 @@ async function handleModelFilesInternal(files) {
 
     if (!root) throw new Error('El archivo no contiene geometría.');
 
-    progress.update({ pct: 88, label: 'Ajustando escala y sombras…' });
-    autoScaleObject(root, { targetSize: 2.8, centerXZ: true, alignBottom: true });
+    progress.update({
+      pct: 88,
+      label: asMap ? 'Adaptando mapa, escala y sombras…' : 'Ajustando escala y sombras…',
+    });
+    const mapBounds = asMap ? adaptImportedMap(root) : null;
+    if (!asMap) {
+      autoScaleObject(root, { targetSize: 2.8, centerXZ: true, alignBottom: true });
+    }
     let importedHasLights = false;
     root.traverse((node) => {
       if (node.isMesh) {
@@ -1090,13 +1179,21 @@ async function handleModelFilesInternal(files) {
       root.userData = { ...(root.userData || {}), megaModelStats: sceneStats };
     }
 
-    progress.complete(`Modelo cargado: ${mainModel.name}`);
+    const mapDimsLabel =
+      asMap && mapBounds && !mapBounds.empty
+        ? ` (${mapBounds.size.x.toFixed(1)}×${mapBounds.size.y.toFixed(1)}×${mapBounds.size.z.toFixed(1)} u)`
+        : '';
+    const doneTitle = asMap ? `Mapa cargado: ${mainModel.name}` : `Modelo cargado: ${mainModel.name}`;
+    progress.complete(doneTitle);
     progress.closeLater(420);
     const sizeMB = ((Number(mainModel?.size) || 0) / (1024 * 1024)).toFixed(1);
     const megaLabel = megaActive
       ? ` · MegaStream activo (${sceneStats.totalTriangles.toLocaleString('es-ES')} tris, ${sizeMB} MB)`
       : '';
-    setStatus(`Modelo cargado: ${mainModel.name}${clips.length ? ` (${clips.length} animaciones)` : ''}${megaLabel}`);
+    const warnSuffix = archiveWarnings.length ? ` · ${archiveWarnings.length} aviso(s) en ZIP` : '';
+    setStatus(
+      `${doneTitle}${mapDimsLabel}${clips.length ? ` (${clips.length} animaciones)` : ''}${zipSummarySuffix}${megaLabel}${warnSuffix}`
+    );
   } catch (err) {
     progress.fail(`Error al cargar: ${err.message}`);
     progress.closeLater(1400);

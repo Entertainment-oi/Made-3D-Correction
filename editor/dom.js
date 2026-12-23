@@ -350,6 +350,7 @@ const DOM_IDS = {
   btnResetCam: 'btn-reset-camera',
   btnImportModel: 'btn-import-model',
   fileInput: 'model-file-input',
+  mapFileInput: 'map-file-input',
   dropOverlay: 'drop-overlay',
   webglFallback: 'webgl-fallback',
   webglFallbackMsg: 'webgl-fallback-msg',
@@ -992,6 +993,7 @@ const DOM_IDS = {
   ctxFloorBadge: 'ctx-floor-badge',
   btnCtxGrid: 'btn-ctx-grid',
   ctxGridBadge: 'ctx-grid-badge',
+  btnCtxImportMap: 'btn-ctx-import-map',
   btnCtxResetCam: 'btn-ctx-reset-cam',
 
   // Barras especializadas por modo en la subbarra superior

@@ -17,6 +17,8 @@ import {
   getViewportShadingOptions,
   updateShadingOptions,
 } from './shadingBar.js';
+import { handleModelFiles } from '../ioActions.js';
+import { markFilePickerOpen, setFileImportBusy } from './pwa.js';
 
 const LONG_PRESS_MS = 2500;
 
@@ -382,6 +384,28 @@ export function bindViewportContextMenu() {
     if (dom.gridVisible) dom.gridVisible.checked = Boolean(sceneStore.grid.visible);
     syncViewportContextMenu();
     history._hooks.onProjectDirty?.();
+  });
+
+  dom.btnCtxImportMap?.addEventListener('click', () => {
+    closeViewportContextMenu();
+    markFilePickerOpen();
+    dom.mapFileInput?.click();
+  });
+
+  dom.mapFileInput?.addEventListener('change', async (e) => {
+    const input = e.target;
+    const files = input?.files ? Array.from(input.files) : [];
+    if (!files.length) {
+      if (input) input.value = '';
+      return;
+    }
+    setFileImportBusy(true);
+    try {
+      await handleModelFiles(files, { asMap: true });
+    } finally {
+      setFileImportBusy(false);
+      if (input) input.value = '';
+    }
   });
 
   dom.btnCtxResetCam?.addEventListener('click', () => {

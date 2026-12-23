@@ -26,6 +26,13 @@ import {
   buildGltfRefCounts,
   createImageBitmapCapped,
 } from './stream/glbStream.js';
+import {
+  normalizeArchivePath,
+  buildSmartResourceIndex,
+  lookupArchiveResource,
+  pickBestModelFile,
+  extractZipFilesRecursive,
+} from './zipModelIndex.js';
 
 const GLB_MAGIC = 0x46546c67, CHUNK_JSON = 0x4e4f534a, CHUNK_BIN = 0x004e4942;
 const COMPONENT = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
@@ -49,28 +56,11 @@ const PROP = { translation: 'position', rotation: 'quaternion', scale: 'scale' }
 const srgb = (c) => { c = Math.min(1, Math.max(0, c)); return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; };
 
 function normalizePath(p) {
-  const parts = String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').split('/');
-  const out = [];
-  for (const part of parts) {
-    if (!part || part === '.') continue;
-    if (part === '..') { if (out.length) out.pop(); }
-    else out.push(part);
-  }
-  return out.join('/');
+  return normalizeArchivePath(p);
 }
 
 function buildResourceIndex(files, mainFile = null) {
-  const byPath = {};
-  const byName = {};
-  for (const f of files) {
-    const rp = normalizePath(f.relativePath || f.webkitRelativePath || '');
-    if (rp) byPath[rp] = f;
-    if (f.name && !byName[f.name]) byName[f.name] = f;
-  }
-  const mainRel = mainFile ? normalizePath(mainFile.relativePath || mainFile.webkitRelativePath || '') : '';
-  const slash = mainRel.lastIndexOf('/');
-  const baseDir = slash >= 0 ? mainRel.slice(0, slash + 1) : '';
-  return { byPath, byName, baseDir };
+  return buildSmartResourceIndex(files, mainFile);
 }
 
 /**
@@ -112,8 +102,8 @@ export class GLTFLoader {
     const onProgress = typeof onProgressOrOpts === 'function' ? onProgressOrOpts : opts.onProgress;
     if (/\.zip(\?|#|$)/i.test(url)) {
       const { ZipLoader } = await import('./ZipLoader.js');
-      const files = await new ZipLoader().load(url);
-      const main = files.find((f) => /\.(glb|gltf)$/i.test(f.name));
+      const files = await new ZipLoader().load(url, { tolerateBadEntries: true });
+      const main = pickBestModelFile(files, ['glb', 'gltf']);
       if (!main) throw new Error('GLTFLoader: el ZIP no contiene ningún archivo .glb o .gltf.');
       return this.loadFile(main, files.filter((f) => f !== main), opts);
     }
@@ -135,14 +125,15 @@ export class GLTFLoader {
     const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     const { ZipLoader } = await import('./ZipLoader.js');
     const zl = new ZipLoader();
-    const zipOpts = onProgress
-      ? { onProgress: (r, msg, d, t) => onProgress(r * 0.4, msg, d, t) }
-      : undefined;
+    const zipOpts = {
+      tolerateBadEntries: true,
+      ...(onProgress ? { onProgress: (r, msg, d, t) => onProgress(r * 0.4, msg, d, t) } : {}),
+    };
     const files =
       fileOrBuffer instanceof ArrayBuffer || ArrayBuffer.isView(fileOrBuffer)
         ? await zl.parse(fileOrBuffer, zipOpts)
-        : await zl.loadFile(fileOrBuffer, zipOpts);
-    const main = files.find((f) => /\.(glb|gltf)$/i.test(f.name));
+        : await extractZipFilesRecursive([fileOrBuffer], ZipLoader, zipOpts);
+    const main = pickBestModelFile(files, ['glb', 'gltf']);
     if (!main) throw new Error('GLTFLoader: el ZIP no contiene ningún archivo .glb o .gltf.');
     const nextOpts = onProgress
       ? { ...opts, onProgress: (r, msg, d, t) => onProgress(0.4 + r * 0.6, msg, d, t) }
@@ -350,15 +341,17 @@ class GLTFParser {
   warn(msg) { if (!this.warned.has(msg)) { this.warned.add(msg); console.warn('GLTFLoader: ' + msg); } }
 
   // ---------- recursos ----------
-  async fetchUri(uri) {
+  async fetchUri(uri, opts = {}) {
     if (/^data:/.test(uri)) return (await fetch(uri)).arrayBuffer();
-    const decoded = decodeURIComponent(uri);
     if (this.resources) {
-      const { byPath, byName, baseDir } = this.resources;
-      const norm = normalizePath(decoded);
-      const joined = baseDir ? normalizePath(baseDir + decoded) : norm;
-      const f = byPath[joined] || byPath[norm] || byName[norm] || byName[norm.split('/').pop()];
+      const f = lookupArchiveResource(this.resources, uri, {
+        allowStemFallback: Boolean(opts.preferTexture),
+        preferTexture: Boolean(opts.preferTexture),
+      });
       if (f) return f.arrayBuffer();
+      if (!/^(https?:|blob:)/i.test(uri)) {
+        throw new Error(`GLTFLoader: falta el archivo "${uri}" dentro del paquete. Verifica que el .zip incluya sus .bin y texturas.`);
+      }
     }
     const res = await fetch(/^(https?:|blob:)/.test(uri) ? uri : this.base + uri);
     if (!res.ok) throw new Error(`GLTFLoader: falta el archivo "${uri}" (${res.status}). Si cargas un .gltf desde el selector, elige también sus .bin e imágenes (o comprímelo en .zip).`);
@@ -481,7 +474,12 @@ class GLTFParser {
       const d = this.json.images[i];
       let blob;
       if (d.uri !== undefined) {
-        blob = new Blob([await this.fetchUri(d.uri)], { type: d.mimeType || mimeFromName(d.uri) });
+        try {
+          blob = new Blob([await this.fetchUri(d.uri, { preferTexture: true })], { type: d.mimeType || mimeFromName(d.uri) });
+        } catch (err) {
+          this.warn(`no se pudo cargar la textura "${d.uri}": ${err?.message || err}`);
+          return null;
+        }
       } else if (this.glbReader && this._isStreamedGlbBuffer(this.json.bufferViews?.[d.bufferView]?.buffer)) {
         const bv = this.json.bufferViews[d.bufferView];
         blob = this.glbReader.sliceBlob(bv.byteOffset || 0, bv.byteLength || 0, d.mimeType || 'image/png');
@@ -551,7 +549,13 @@ class GLTFParser {
 
       if (src === undefined && basisu && basisu.source !== undefined) {
         const d = this.json.images[basisu.source];
-        const bytes = d.uri !== undefined ? await this.fetchUri(d.uri) : await this.bufferViewBytes(d.bufferView);
+        let bytes;
+        try {
+          bytes = d.uri !== undefined ? await this.fetchUri(d.uri, { preferTexture: true }) : await this.bufferViewBytes(d.bufferView);
+        } catch (err) {
+          this.warn(`no se pudo cargar la textura KTX2 "${d.uri}": ${err?.message || err}`);
+          return null;
+        }
         const ktx2 = await this.getKTX2Loader();
         const tex = await ktx2.parse(bytes, {
           colorSpace,
@@ -567,6 +571,7 @@ class GLTFParser {
       if (src === undefined) { this.warn('textura sin imagen soportada.'); return null; }
       const img = await this.image(src);
       this._releaseImage(src);
+      if (!img) return null;
       const tex = new Texture(img, {
         flipY: false,                       // glTF: el origen de la imagen es arriba-izquierda
         colorSpace,

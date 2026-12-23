@@ -521,9 +521,13 @@ function looseGroupKey(stem) {
  * según su nombre: Cuerpo_BaseColor.png -> mapa de color de "Cuerpo", Cuerpo_Normal.png -> Mapa Normal.
  */
 async function autoAssignLooseTextures(materials, imageFiles, { flipY = true, unifyTexture = (t) => t } = {}) {
-  const candidates = materials.filter(
+  let candidates = materials.filter(
     (m) => m && m.type === 'standard' && !m.userData?.isLoaderDefault && !m.userData?.isDefaultMaterial
   );
+  const usingFallbackDefault = !candidates.length;
+  if (usingFallbackDefault) {
+    candidates = materials.filter((m) => m && m.type === 'standard' && m.userData?.isLoaderDefault);
+  }
   if (!candidates.length || !imageFiles.length) return 0;
 
   const classified = [];
@@ -546,18 +550,22 @@ async function autoAssignLooseTextures(materials, imageFiles, { flipY = true, un
   let assigned = 0;
   for (const mat of candidates) {
     const matKey = normalizeKey(mat.name);
-    let entries = matKey.length >= 2
+    let entries = !usingFallbackDefault && matKey.length >= 2
       ? classified.filter((e) => e.group && (e.group.includes(matKey) || matKey.includes(e.group)))
       : [];
     if (!entries.length && candidates.length === 1) {
       const groups = new Set(classified.map((e) => e.group));
-      if (groups.size <= 1) entries = classified;
+      if (groups.size <= 1 || usingFallbackDefault) entries = classified;
     }
     for (const entry of entries) {
       if (mat[entry.slot]) continue;
       const tex = await getTexture(entry);
       if (!tex) continue;
       mat[entry.slot] = tex;
+      if (usingFallbackDefault && entry.slot === 'map' && mat.userData?.isLoaderDefault) {
+        delete mat.userData.isLoaderDefault;
+        if (mat.color && mat.color.getHex() !== 0xffffff) mat.color.setHex(0xffffff);
+      }
       registerImportedTexture(tex, { name: entry.file.name });
       assigned++;
     }

@@ -1,4 +1,8 @@
 import { Object3D } from '../core/Object3D.js';
+import {
+  buildSmartResourceIndex,
+  lookupArchiveResource,
+} from './zipModelIndex.js';
 import { Mesh } from '../objects/Mesh.js';
 import { Geometry } from '../geometry/Geometry.js';
 import { StandardMaterial } from '../materials/BuiltinMaterials.js';
@@ -183,49 +187,16 @@ export class OBJLoader {
 
   // File (selector de archivos / ZIP / carpeta). Pasa en `extraFiles` el .mtl y las imágenes.
   async loadFile(file, extraFiles = [], opts = {}) {
-    const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
-    const safeDecode = (p) => { try { return decodeURIComponent(p || ''); } catch (_) { return String(p || ''); } };
     const allFiles = [file, ...extraFiles];
-    const filesByPath = {};
-    const filesByName = {};
-    const filesByPathLc = {};
-    const filesByNameLc = {};
-    for (const f of allFiles) {
-      const rp = norm(f.relativePath || f.webkitRelativePath || '');
-      if (rp) { filesByPath[rp] = f; filesByPathLc[rp.toLowerCase()] = f; }
-      if (f.name) {
-        if (!filesByName[f.name]) filesByName[f.name] = f;
-        const lc = f.name.toLowerCase();
-        if (!filesByNameLc[lc]) filesByNameLc[lc] = f;
-      }
-    }
-    const baseDir = (() => {
-      const rp = norm(file.relativePath || file.webkitRelativePath || '');
-      const idx = rp.lastIndexOf('/');
-      return idx >= 0 ? rp.slice(0, idx + 1) : '';
-    })();
-    const findFile = (rawPath) => {
-      const clean = norm(safeDecode(rawPath));
-      const joined = baseDir && !clean.startsWith(baseDir) ? norm(baseDir + clean) : clean;
-      const base = clean.split('/').pop();
-      return (
-        filesByPath[joined] ||
-        filesByPath[clean] ||
-        filesByName[clean] ||
-        filesByName[base] ||
-        filesByPathLc[joined.toLowerCase()] ||
-        filesByPathLc[clean.toLowerCase()] ||
-        filesByNameLc[clean.toLowerCase()] ||
-        filesByNameLc[String(base || '').toLowerCase()] ||
-        null
-      );
-    };
+    const resourceIndex = buildSmartResourceIndex(allFiles, file);
+    const mtlFiles = allFiles.filter((f) => f && /\.mtl$/i.test(f.name || ''));
+    const findFile = (rawPath, findOpts = {}) => lookupArchiveResource(resourceIndex, rawPath, findOpts);
 
     const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     const total = Number(file?.size) || 0;
     const texCache = new Map();
     const textureLoader = (path, texOpts = {}) => {
-      const f = findFile(path);
+      const f = findFile(path, { preferTexture: true });
       if (!f) { console.warn(`OBJLoader: falta la imagen ${path}`); return null; }
       const colorSpace = texOpts.colorSpace || 'srgb';
       const cacheKey = f.name + '|' + (f.size ?? '') + '|' + colorSpace + '|' + (f.relativePath || f.webkitRelativePath || '');
@@ -260,10 +231,24 @@ export class OBJLoader {
     const text = await file.text();
     onProgress?.(0.55, `Analizando materiales de ${file?.name || 'modelo .obj'}…`, total, total);
     let mtl = '';
+    const loadedMtls = new Set();
     for (const lib of findMtllibs(text)) {
-      const f = findFile(lib);
-      if (f) mtl += '\n' + (await f.text());
-      else console.warn(`OBJLoader: falta el archivo de materiales ${lib}`);
+      const f = findFile(lib, { allowStemFallback: false });
+      if (f && !loadedMtls.has(f)) {
+        loadedMtls.add(f);
+        mtl += '\n' + (await f.text());
+      } else if (!f) {
+        console.warn(`OBJLoader: falta el archivo de materiales ${lib}`);
+      }
+    }
+    // Si el .obj no referenció o no encontró su .mtl pero el paquete trae exactamente 1 .mtl (o uno con el mismo nombre), usarlo.
+    if (!loadedMtls.size && mtlFiles.length > 0) {
+      const objStem = String(file?.name || '').replace(/\.obj$/i, '').toLowerCase();
+      const matchByStem = mtlFiles.find((f) => String(f.name || '').replace(/\.mtl$/i, '').toLowerCase() === objStem);
+      const fallbackMtl = matchByStem || (mtlFiles.length === 1 ? mtlFiles[0] : null);
+      if (fallbackMtl) {
+        mtl += '\n' + (await fallbackMtl.text());
+      }
     }
     onProgress?.(0.75, 'Construyendo geometría OBJ…', total, total);
     const parsed = this.parse(text, { ...opts, mtl, textureLoader });

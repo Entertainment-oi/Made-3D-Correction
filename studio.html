@@ -708,6 +708,13 @@
           multiple
           accept=".glb,.gltf,.fbx,.prisma,.prisma3d,.proj,.pclip,.pobject,.meta,.drc,.obj,.mtl,.ktx2,.bin,.png,.jpg,.jpeg,.webp,.gif,.bmp,.mp4,.webm,.mov,.m4v,.ogv,.mp3,.wav,.ogg,.m4a,.aac,.flac,.weba,.opus,.zip"
         />
+        <input
+          type="file"
+          id="map-file-input"
+          class="sr-only"
+          multiple
+          accept=".glb,.gltf,.fbx,.prisma,.prisma3d,.proj,.drc,.obj,.mtl,.ktx2,.bin,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tga,.tif,.tiff,.hdr,.zip"
+        />
       </header>
 
       <div id="studio-subbar" class="studio-subbar" role="region" aria-label="Barra de visualización">
@@ -1293,6 +1300,12 @@
               <span id="ctx-grid-badge" class="vp-ctx-badge">On</span>
             </button>
             <div class="vp-ctx-divider"></div>
+            <button type="button" id="btn-ctx-import-map" class="vp-ctx-btn" role="menuitem">
+              <span class="vp-ctx-main">
+                <span class="vp-ctx-label">Importar mapa</span>
+                <small class="vp-ctx-sub">Adapta escena o mundo completo</small>
+              </span>
+            </button>
             <button type="button" id="btn-ctx-reset-cam" class="vp-ctx-btn" role="menuitem">
               <span class="vp-ctx-label">Centrar cámara</span>
             </button>

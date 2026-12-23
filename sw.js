@@ -193,6 +193,7 @@ const CORE_PRECACHE_ASSETS = [
   './src/loaders/OBJLoader.js',
   './src/loaders/PrismaLoader.js',
   './src/loaders/ZipLoader.js',
+  './src/loaders/zipModelIndex.js',
   './src/materials/BuiltinMaterials.js',
   './src/materials/Material.js',
   './src/materials/NodeShaderMaterial.js',
