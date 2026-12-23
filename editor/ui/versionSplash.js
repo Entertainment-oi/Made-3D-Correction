@@ -22,6 +22,7 @@ import {
 import { TextGeometry } from '../../src/modules/text.js';
 import { MirrorMaterial } from '../../src/materials/StylizedMaterials.js';
 import { readMotionPreference } from './motionPreferences.js';
+import { createCinematicAudioEngine } from './cinematicAudio.js';
 import { createCinematicPbrTextures } from '../project/serializer/cinematicTextures.js';
 import {
   buildCinematicAnchors,
@@ -1935,9 +1936,71 @@ function injectSplashStyles(doc) {
       will-change: opacity;
     }
 
+    #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn {
+      position: fixed;
+      right: clamp(12px, 2.4vw, 24px);
+      bottom: clamp(4px, 1.4vh, 14px);
+      z-index: 6;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 9px;
+      border: 1px solid rgba(226, 232, 240, 0.22);
+      border-radius: 999px;
+      background: rgba(8, 13, 23, 0.62);
+      color: rgba(241, 245, 249, 0.88);
+      font: 500 11px/1 "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: opacity 180ms ease, background 180ms ease, border-color 180ms ease, transform 140ms ease;
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn:hover {
+      background: rgba(20, 30, 50, 0.82);
+      border-color: rgba(186, 230, 253, 0.45);
+      color: #ffffff;
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn:active {
+      transform: scale(0.95);
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn svg {
+      width: 14px;
+      height: 14px;
+      flex: 0 0 auto;
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn.is-muted {
+      opacity: 0.68;
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn.is-blocked {
+      border-color: rgba(147, 197, 253, 0.48);
+      background: rgba(15, 26, 48, 0.8);
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn[hidden] {
+      display: none;
+    }
+
+    #${SPLASH_OVERLAY_ID}.is-closing .m3d-cine-audio-btn {
+      opacity: 0;
+      pointer-events: none;
+    }
+
     @media (max-height: 460px) {
       #${SPLASH_OVERLAY_ID} .m3d-cine-bar {
         height: 14px;
+      }
+      #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn {
+        bottom: 6px;
+        height: 24px;
+        padding: 0 8px;
+        font-size: 10px;
       }
     }
   `;
@@ -2008,9 +2071,54 @@ export function playVersionSplash({
   blackoutEl.className = 'm3d-cine-blackout';
   blackoutEl.setAttribute('aria-hidden', 'true');
 
+  const audioBtn = doc.createElement('button');
+  audioBtn.type = 'button';
+  audioBtn.className = 'm3d-cine-audio-btn';
+  audioBtn.setAttribute('aria-label', 'Silenciar sonido');
+  audioBtn.setAttribute('aria-pressed', 'false');
+  audioBtn.hidden = true;
+
+  const updateAudioBtnUI = (state) => {
+    if (!audioBtn) return;
+    if (state === 'unavailable' || state === 'idle') {
+      audioBtn.hidden = true;
+      return;
+    }
+    audioBtn.hidden = false;
+    const isMuted = state === 'muted';
+    const isBlocked = state === 'blocked';
+    audioBtn.classList.toggle('is-muted', isMuted);
+    audioBtn.classList.toggle('is-blocked', isBlocked);
+    audioBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+    audioBtn.setAttribute(
+      'aria-label',
+      isBlocked ? 'Activar sonido' : isMuted ? 'Activar sonido' : 'Silenciar sonido'
+    );
+    const speakerIcon = isMuted
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+    audioBtn.innerHTML = isBlocked
+      ? `${speakerIcon}<span>Activar sonido</span>`
+      : speakerIcon;
+  };
+
   // Deliberately NO skip button — this cinematic plays uninterrupted once per version
-  overlay.append(sceneCanvas, fxCanvas, barTop, barBottom, blackoutEl);
+  overlay.append(sceneCanvas, fxCanvas, barTop, barBottom, blackoutEl, audioBtn);
   doc.body.appendChild(overlay);
+
+  let currentElapsedMs = 0;
+  const audioEngine = createCinematicAudioEngine({
+    win,
+    timeline,
+    storage,
+    onStateChange: (state) => updateAudioBtnUI(state),
+  });
+  audioBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation?.();
+    audioEngine.toggleMute(currentElapsedMs);
+  });
+  audioEngine.start(() => currentElapsedMs);
+  updateAudioBtnUI(audioEngine.getState());
 
   let sceneRenderer = null;
   if (!reducedMotion) {
@@ -2054,6 +2162,9 @@ export function playVersionSplash({
     if (closing && !immediate) return;
     closing = true;
     cancelPending();
+    try {
+      audioEngine?.dispose?.();
+    } catch (_) {}
     if (!force) {
       markVersionSplashSeen(timeline.version, storage);
     }
@@ -2100,6 +2211,8 @@ export function playVersionSplash({
     const tick = () => {
       if (closed || closing) return;
       const elapsed = Math.max(0, getNow() - startTs);
+      currentElapsedMs = elapsed;
+      audioEngine?.update?.(elapsed);
       if (sceneRenderer) {
         const state = sceneRenderer.render(elapsed, timeline);
         if (fxOverlay && state) fxOverlay.render(elapsed, state);
@@ -2125,6 +2238,7 @@ export function playVersionSplash({
     skipped: false,
     version: timeline.version,
     timeline,
+    audio: audioEngine,
     skip: () => closeSplash({ immediate: false }),
     finished,
   };
