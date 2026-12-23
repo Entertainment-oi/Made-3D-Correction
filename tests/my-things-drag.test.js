@@ -1066,7 +1066,8 @@ test('duplicar hueso padre con hijos (objetos, luces, cámaras, sub-huesos) y co
     assert.equal(clonedMeshes.length, 2, 'la copia del hueso debe incluir los 2 objetos hijos');
     assert.notEqual(clonedMeshes[0], obj1);
     assert.notEqual(clonedMeshes[1], obj2);
-    assert.notEqual(clonedMeshes[0].material, obj1.material, 'materiales deben clonarse');
+    assert.equal(clonedMeshes[0].material, obj1.material, 'materiales deben compartirse con el objeto original');
+    assert.equal(clonedMeshes[1].material, obj2.material, 'materiales deben compartirse con el objeto original');
     assert.equal(clonedMeshes[0].name, 'MallaUno');
     assert.equal(clonedMeshes[1].name, 'MallaDos');
     assert.ok(copyBone.children.some((c) => c.isBone && c !== childBone && c.name === 'HuesoAntebrazo'));

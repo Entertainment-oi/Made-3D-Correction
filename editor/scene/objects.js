@@ -229,7 +229,7 @@ export function duplicateSelected() {
   if (!o || o.isInstancedMesh) return;
   const prevSelected = o;
   const copy = cloneObject(o, {
-    cloneMaterial: true,
+    cloneMaterial: false,
     scene: viewport.scene,
     ignoreBonesInPlainClone: !o.isBone,
   });
