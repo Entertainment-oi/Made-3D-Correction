@@ -121,6 +121,24 @@ export const HUB_GRADIENT_PRESETS = [
 
 export const THEME_PRESETS = [
   {
+    id: 'blender',
+    name: 'Blender Dark',
+    description: 'Gris mate técnico, azul Blender y selección naranja',
+    accent: '#4772b3',
+    accentStrong: '#365e9c',
+    accentInk: '#ffffff',
+    bg: '#242424',
+    bgElev: '#2a2a2a',
+    panel: 'rgba(48, 48, 48, 0.98)',
+    panelSolid: '#303030',
+    panelHover: '#3d3d3d',
+    panelElev: '#444444',
+    swatchGradient: 'linear-gradient(135deg, #4772b3 0%, #303030 58%, #e87d0d 100%)',
+    font: DEFAULT_FONT_UI,
+    fontDisplay: DEFAULT_FONT_DISPLAY,
+    mono: DEFAULT_FONT_MONO,
+  },
+  {
     id: 'glassmorphism',
     name: 'Glassmorphism',
     description: 'Vidrio esmerilado elegante de azul a morado suave',
@@ -279,8 +297,8 @@ export const THEME_PRESETS = [
 ];
 
 export const DEFAULT_THEME_CONFIG = {
-  presetId: 'glassmorphism',
-  customHex: '#5b78bd',
+  presetId: 'blender',
+  customHex: '#4772b3',
 };
 
 export const DEFAULT_APP_ICON_CONFIG = {

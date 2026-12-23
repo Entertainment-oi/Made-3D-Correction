@@ -1,6 +1,24 @@
-import { VERSION } from '../../made3d.module.js';
+import {
+  VERSION,
+  Scene,
+  PerspectiveCamera,
+  Renderer,
+  FogExp2,
+  AmbientLight,
+  DirectionalLight,
+  PointLight,
+  StandardMaterial,
+  BasicMaterial,
+  Mesh,
+  Geometry,
+  SphereGeometry,
+  PlaneGeometry,
+  Color,
+  Vec3,
+  Mat4,
+} from '../../made3d.module.js';
+import { TextGeometry } from '../../src/modules/text.js';
 import { readMotionPreference } from './motionPreferences.js';
-import { readLanguagePreference } from './languagePreferences.js';
 
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
 const SPLASH_OVERLAY_ID = 'm3d-version-splash';
@@ -38,75 +56,73 @@ export function shouldShowVersionSplash(version = VERSION, storage = getDefaultS
 }
 
 /**
- * Pure timeline calculation for the version splash animation.
- * Keeps character reveal timing consistent across UI and unit tests.
+ * Theatrical timeline (~31.5s) for the Beta 0.2.6 real-3D alpine cinematic.
+ *  - Act I   (0.0s – 6.2s):  Slow distant approach toward dark jagged mountain peaks.
+ *  - Act II  (6.2s – 12.6s): Banking left turn through pine valley -> 3D "Audacity presenta".
+ *  - Act III (12.6s – 19.6s): Banking right turn over mirror lake -> 3D "Con total orgullo".
+ *  - Act IV  (19.6s – 26.8s): Ascent into twin-peak moonlit pass -> 3D "Made3dStudio BETA 0.2.6".
+ *  - Act V   (26.8s – 31.5s): Complete stop (1.6s) -> rapid exponential zoom-in -> blackout -> finish.
  */
 export function buildSplashTimeline(version = VERSION, { reducedMotion = false } = {}) {
-  const text = String(version || VERSION || '0.2.5').replace(/^v/i, '').trim() || '0.2.5';
-  const chars = Array.from(text);
+  const text = String(version || VERSION || '0.2.6').replace(/^v/i, '').trim() || '0.2.6';
+  const titles = [
+    {
+      id: 'audacity',
+      text: 'Audacity presenta',
+      startMs: 6800,
+      peakInMs: 8100,
+      fadeOutStartMs: 10900,
+      endMs: 12300,
+    },
+    {
+      id: 'pride',
+      text: 'Con total orgullo',
+      startMs: 13600,
+      peakInMs: 14900,
+      fadeOutStartMs: 17700,
+      endMs: 19100,
+    },
+    {
+      id: 'brand',
+      text: `Made3dStudio BETA ${text}`,
+      brandLine: 'Made3dStudio',
+      versionLine: `BETA ${text}`,
+      startMs: 21000,
+      peakInMs: 22450,
+      fadeOutStartMs: 29850,
+      endMs: 30150,
+    },
+  ];
 
   if (reducedMotion) {
     return {
       version: text,
-      chars,
       reducedMotion: true,
-      betaInMs: 0,
-      cascadeStartMs: 0,
-      cascadeEndMs: 0,
-      typeStartMs: 0,
-      charLockTimesMs: chars.map(() => 0),
-      typeEndMs: 0,
-      flameStartMs: 0,
-      closeStartMs: 950,
-      totalMs: 1350,
+      titles: [
+        { ...titles[0], startMs: 0, peakInMs: 350, fadeOutStartMs: 1700, endMs: 2050 },
+        { ...titles[1], startMs: 2050, peakInMs: 2400, fadeOutStartMs: 3750, endMs: 4100 },
+        { ...titles[2], startMs: 4100, peakInMs: 4500, fadeOutStartMs: 6600, endMs: 6950 },
+      ],
+      fadeInEndMs: 400,
+      holdStartMs: 5600,
+      zoomStartMs: 6350,
+      blackoutStartMs: 6900,
+      closeStartMs: 7300,
+      totalMs: 7900,
     };
   }
 
-  const betaInMs = 120;
-  const cascadeStartMs = 520;
-  const cascadeEndMs = 1950;
-  const typeStartMs = cascadeEndMs;
-
-  let cursor = typeStartMs;
-  const charLockTimesMs = chars.map((ch, idx) => {
-    const isLast = idx === chars.length - 1;
-    const isDot = ch === '.';
-    const step = isDot ? 190 : isLast ? 540 : 340;
-    cursor += step;
-    return cursor;
-  });
-
-  const typeEndMs = cursor;
-  const flameStartMs = typeEndMs + 160;
-  const closeStartMs = flameStartMs + 3450;
-  const totalMs = closeStartMs + 680;
-
   return {
     version: text,
-    chars,
     reducedMotion: false,
-    betaInMs,
-    cascadeStartMs,
-    cascadeEndMs,
-    typeStartMs,
-    charLockTimesMs,
-    typeEndMs,
-    flameStartMs,
-    closeStartMs,
-    totalMs,
+    titles,
+    fadeInEndMs: 1800,
+    holdStartMs: 26800,
+    zoomStartMs: 28400,
+    blackoutStartMs: 29900,
+    closeStartMs: 30800,
+    totalMs: 31500,
   };
-}
-
-function getSkipLabel(doc) {
-  try {
-    const lang =
-      doc?.documentElement?.lang ||
-      readLanguagePreference() ||
-      'es';
-    return String(lang).toLowerCase().startsWith('en') ? 'Skip' : 'Saltar';
-  } catch (_) {
-    return 'Saltar';
-  }
 }
 
 function detectReducedMotion(doc, win) {
@@ -120,10 +136,1233 @@ function detectReducedMotion(doc, win) {
   return false;
 }
 
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = clamp01((x - edge0) / Math.max(1e-6, edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function easeInExpo(t) {
+  return t <= 0 ? 0 : t >= 1 ? 1 : Math.pow(2, 10 * t - 10);
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function mulberry32(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ============================================================
+// DETERMINISTIC ALPINE VALLEY TERRAIN & SAFE CAMERA SPLINE
+// ============================================================
+
+function riverCenterX(z) {
+  return Math.sin(z * 0.024 + 0.35) * 19 - Math.cos(z * 0.012) * 7.5;
+}
+
+function sampleLakeHalfWidth(z) {
+  const midLake = Math.exp(-Math.pow((z + 52) / 56, 2)) * 12.5;
+  const endBasin = Math.exp(-Math.pow((z + 122) / 38, 2)) * 12;
+  return 13.0 + midLake + endBasin;
+}
+
+function sampleTerrainHeight(x, z) {
+  const cx = riverCenterX(z);
+  const dx = x - cx;
+  const dist = Math.abs(dx);
+  const halfW = sampleLakeHalfWidth(z);
+
+  const n1 = Math.sin(x * 0.052 + z * 0.038) * Math.cos(x * 0.031 - z * 0.044);
+  const n2 = 1 - Math.abs(Math.sin(x * 0.088 - z * 0.064 + 1.1));
+  const n3 = 1 - Math.abs(Math.sin(x * 0.165 + z * 0.135 - 0.6));
+  const n4 = Math.sin(x * 0.27 - z * 0.23) * 0.5 + 0.5;
+  const ridge = Math.pow(Math.max(0, n2 * 0.66 + n3 * 0.34), 1.35);
+
+  const wallT = smoothstep(halfW * 0.78, halfW + 30, dist);
+  const farPeakBoost = smoothstep(halfW + 20, halfW + 78, dist) * 16;
+
+  // Dramatic mountain ring behind the final vista (behind z = -140)
+  const backRange = smoothstep(-116, -172, z);
+  const passGap = 1 - Math.exp(-Math.pow((x - riverCenterX(-152)) / 26, 2)) * 0.8;
+  const backMountains = backRange * (26 + ridge * 24) * passGap;
+
+  // Flanking twin peaks framing the moon & 3D Made3dStudio monument
+  const passCenter = riverCenterX(-150);
+  const peakL = Math.exp(-(Math.pow((x - (passCenter - 40)) / 22, 2) + Math.pow((z + 150) / 22, 2))) * 41;
+  const peakR = Math.exp(-(Math.pow((x - (passCenter + 42)) / 24, 2) + Math.pow((z + 154) / 23, 2))) * 44;
+
+  // Side crags placed outside the camera corridor so they frame turns without blocking
+  const sideCrag1 = Math.exp(-(Math.pow((x - (riverCenterX(24) - 42)) / 18, 2) + Math.pow((z - 24) / 20, 2))) * 26;
+  const sideCrag2 = Math.exp(-(Math.pow((x - (riverCenterX(-18) + 42)) / 17, 2) + Math.pow((z + 18) / 22, 2))) * 29;
+  const sideCrag3 = Math.exp(-(Math.pow((x - (riverCenterX(-76) - 40)) / 16, 2) + Math.pow((z + 76) / 18, 2))) * 27;
+
+  // Rocky headland on outer bank for Turn 2 parallax
+  const headland = Math.exp(-(Math.pow((x - (riverCenterX(-64) + 23)) / 10, 2) + Math.pow((z + 64) / 11, 2))) * 11.5;
+
+  const baseValley = -2.4 + wallT * (14.5 + ridge * 23 + n1 * 4.5 + n4 * 1.4) + farPeakBoost;
+  return baseValley + backMountains + peakL + peakR + sideCrag1 + sideCrag2 + sideCrag3 + headland;
+}
+
+// 9-point footprint check so neither the camera center nor near-plane corners pierce terrain
+function sampleMaxTerrainFootprint(x, z, radius = 3.6) {
+  let maxY = Math.max(0, sampleTerrainHeight(x, z));
+  const diag = radius * 0.7071;
+  const offsets = [
+    [radius, 0], [-radius, 0], [0, radius], [0, -radius],
+    [diag, diag], [-diag, diag], [diag, -diag], [-diag, -diag],
+  ];
+  for (let i = 0; i < offsets.length; i++) {
+    const h = sampleTerrainHeight(x + offsets[i][0], z + offsets[i][1]);
+    if (h > maxY) maxY = h;
+  }
+  return maxY;
+}
+
+function catmullRom3(p0, p1, p2, p3, t, out) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const c0 = -0.5 * t3 + t2 - 0.5 * t;
+  const c1 = 1.5 * t3 - 2.5 * t2 + 1.0;
+  const c2 = -1.5 * t3 + 2.0 * t2 + 0.5 * t;
+  const c3 = 0.5 * t3 - 0.5 * t2;
+  out.x = p0.x * c0 + p1.x * c1 + p2.x * c2 + p3.x * c3;
+  out.y = p0.y * c0 + p1.y * c1 + p2.y * c2 + p3.y * c3;
+  out.z = p0.z * c0 + p1.z * c1 + p2.z * c2 + p3.z * c3;
+  return out;
+}
+
+function sampleSpline(points, u, out) {
+  const n = points.length;
+  const clamped = clamp01(u);
+  const segCount = n - 1;
+  const scaled = clamped * segCount;
+  const i = Math.min(segCount - 1, Math.floor(scaled));
+  const localT = scaled - i;
+  const p0 = points[Math.max(0, i - 1)];
+  const p1 = points[i];
+  const p2 = points[Math.min(n - 1, i + 1)];
+  const p3 = points[Math.min(n - 1, i + 2)];
+  return catmullRom3(p0, p1, p2, p3, localT, out);
+}
+
+function buildCameraKeyframes() {
+  // All waypoints stay strictly centered over the open lake/valley channel
+  const pts = [
+    { z: 88, dx: -1.0, y: 22.5 },  // Act I: High distant approach to the mountain silhouettes
+    { z: 54, dx: 1.5, y: 16.5 },   // Slow descend into the canyon
+    { z: 22, dx: -5.5, y: 10.6 },  // Entering Turn 1 (left bank)
+    { z: -12, dx: -6.5, y: 8.6 },  // Gliding over lake beside 3D "Audacity presenta"
+    { z: -46, dx: 4.5, y: 8.0 },   // Sweeping right bank across mirror water
+    { z: -78, dx: 3.5, y: 8.8 },   // Gliding beside 3D "Con total orgullo"
+    { z: -98, dx: 0.0, y: 11.4 },  // Rising symmetrically toward twin peaks
+    { z: -102, dx: 0.0, y: 12.6 }, // Final rest position facing 3D "Made3dStudio BETA 0.2.6" at z=-130
+  ];
+  return pts.map((p) => {
+    const x = riverCenterX(p.z) + p.dx;
+    const minSafeY = sampleMaxTerrainFootprint(x, p.z, 3.6) + 5.6;
+    return new Vec3(x, Math.max(p.y, minSafeY), p.z);
+  });
+}
+
+/**
+ * Pure helper computing world positions of all three 3D extruded text monuments.
+ * Exported implicitly via scene construction and reused for tree exclusion.
+ */
+function buildTitleAnchors() {
+  const passX = riverCenterX(-152);
+  return {
+    audacity: {
+      pos: new Vec3(riverCenterX(-12) - 2.2, 9.6, -34),
+      lookFrom: new Vec3(riverCenterX(-12) - 6.5, 8.6, -12),
+    },
+    pride: {
+      pos: new Vec3(riverCenterX(-78) + 1.8, 9.8, -100),
+      lookFrom: new Vec3(riverCenterX(-78) + 3.5, 8.8, -78),
+    },
+    brand: {
+      pos: new Vec3(passX, 13.0, -130),
+      lookFrom: new Vec3(passX, 12.6, -102),
+    },
+  };
+}
+
+function enforceCameraCollision(pos, target, treeColliders) {
+  // 1) Keep strictly above terrain & lake footprint
+  const terrainFloor = sampleMaxTerrainFootprint(pos.x, pos.z, 3.6) + 5.2;
+  if (pos.y < terrainFloor) pos.y = terrainFloor;
+
+  // Also lift gently if near forward ray hits rising rock
+  const fx = target.x - pos.x;
+  const fz = target.z - pos.z;
+  const fLen = Math.hypot(fx, fz) || 1;
+  const aheadY = sampleTerrainHeight(pos.x + (fx / fLen) * 4.5, pos.z + (fz / fLen) * 4.5) + 4.4;
+  if (pos.y < aheadY) pos.y = lerp(pos.y, aheadY, 0.55);
+
+  // 2) Keep clear of every placed pine tree crown/trunk
+  if (treeColliders && treeColliders.length) {
+    const safeR = 4.8;
+    const safeR2 = safeR * safeR;
+    for (let i = 0; i < treeColliders.length; i++) {
+      const tr = treeColliders[i];
+      const dx = pos.x - tr.x;
+      const dz = pos.z - tr.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < safeR2 && pos.y < tr.topY + 3.0) {
+        pos.y = tr.topY + 3.0;
+      }
+    }
+  }
+}
+
+function evaluateCameraState(elapsedMs, timeline, keyframes, anchors, treeColliders, outPos, outTarget) {
+  const flightProgress = clamp01(elapsedMs / Math.max(1, timeline.holdStartMs));
+  const u = smoothstep(0, 0.14, flightProgress) * 0.08 + easeInOutCubic(flightProgress) * 0.92;
+  const clampedU = Math.min(1, u);
+
+  sampleSpline(keyframes, clampedU, outPos);
+
+  const lookAheadU = Math.min(1, clampedU + 0.07);
+  sampleSpline(keyframes, lookAheadU, outTarget);
+
+  const passX = anchors.brand.pos.x;
+
+  // Gently aim camera toward each 3D text monument as it comes into view
+  const audW = smoothstep(5600, 7400, elapsedMs) * (1 - smoothstep(11500, 13200, elapsedMs));
+  const priW = smoothstep(12600, 14400, elapsedMs) * (1 - smoothstep(18200, 20000, elapsedMs));
+  const brdW = smoothstep(19200, 22400, elapsedMs);
+  const startGaze = 1 - smoothstep(0, 0.24, flightProgress);
+
+  outTarget.x = lerp(outTarget.x, passX, startGaze * 0.5);
+  outTarget.y = lerp(outTarget.y - 0.6, 13.0, startGaze * 0.5);
+  outTarget.z = lerp(outTarget.z - 6, -148, startGaze * 0.5);
+
+  if (audW > 0.001) {
+    outTarget.x = lerp(outTarget.x, anchors.audacity.pos.x, audW * 0.85);
+    outTarget.y = lerp(outTarget.y, anchors.audacity.pos.y, audW * 0.85);
+    outTarget.z = lerp(outTarget.z, anchors.audacity.pos.z, audW * 0.85);
+  }
+  if (priW > 0.001) {
+    outTarget.x = lerp(outTarget.x, anchors.pride.pos.x, priW * 0.85);
+    outTarget.y = lerp(outTarget.y, anchors.pride.pos.y, priW * 0.85);
+    outTarget.z = lerp(outTarget.z, anchors.pride.pos.z, priW * 0.85);
+  }
+  if (brdW > 0.001) {
+    outTarget.x = lerp(outTarget.x, anchors.brand.pos.x, brdW);
+    outTarget.y = lerp(outTarget.y, anchors.brand.pos.y, brdW);
+    outTarget.z = lerp(outTarget.z, anchors.brand.pos.z, brdW);
+  }
+
+  // Natural banking roll into turns, completely level when stopped on final 3D title
+  const prevPos = new Vec3();
+  const nextPos = new Vec3();
+  sampleSpline(keyframes, Math.max(0, clampedU - 0.02), prevPos);
+  sampleSpline(keyframes, Math.min(1, clampedU + 0.02), nextPos);
+  const lateralDelta = nextPos.x - prevPos.x;
+  const roll = -Math.max(-0.19, Math.min(0.19, lateralDelta * 0.055)) * (1 - brdW);
+
+  // Final stop -> sudden exponential zoom-in stopping safely BEFORE piercing the 3D text!
+  let fov = lerp(50, 56, smoothstep(0.18, 0.65, flightProgress));
+  fov = lerp(fov, 48, smoothstep(0.76, 1.0, flightProgress));
+  let zoomT = 0;
+  if (elapsedMs >= timeline.zoomStartMs) {
+    zoomT = clamp01(
+      (elapsedMs - timeline.zoomStartMs) / Math.max(1, timeline.blackoutStartMs - timeline.zoomStartMs)
+    );
+    const zEase = easeInExpo(zoomT);
+    const dirX = anchors.brand.pos.x - outPos.x;
+    const dirY = anchors.brand.pos.y - outPos.y;
+    const dirZ = anchors.brand.pos.z - outPos.z;
+    const dist = Math.hypot(dirX, dirY, dirZ) || 1;
+    // Stop strictly 9.5 units in front of the 3D extruded letters so nothing ever clips!
+    const maxAdvance = Math.max(0, dist - 9.5);
+    const step = Math.min(maxAdvance, zEase * 17.5);
+    outPos.x += (dirX / dist) * step;
+    outPos.y += (dirY / dist) * step;
+    outPos.z += (dirZ / dist) * step;
+    fov = lerp(fov, 14, zEase);
+  }
+
+  enforceCameraCollision(outPos, outTarget, treeColliders);
+  return { flightProgress, roll, fov, zoomT };
+}
+
+// ============================================================
+// PROCEDURAL MADE3D 3D GEOMETRY BUILDERS
+// ============================================================
+
+function buildTerrainGeometry() {
+  const segX = 112;
+  const segZ = 128;
+  const width = 260;
+  const depth = 290;
+  const minX = -width * 0.5;
+  const minZ = -182;
+
+  const vertCount = (segX + 1) * (segZ + 1);
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const colors = new Float32Array(vertCount * 3);
+  const indices = new Uint32Array(segX * segZ * 6);
+
+  const eps = 1.4;
+  let vi = 0;
+  for (let iz = 0; iz <= segZ; iz++) {
+    const z = minZ + (iz / segZ) * depth;
+    for (let ix = 0; ix <= segX; ix++) {
+      const x = minX + (ix / segX) * width;
+      const y = sampleTerrainHeight(x, z);
+
+      const hL = sampleTerrainHeight(x - eps, z);
+      const hR = sampleTerrainHeight(x + eps, z);
+      const hD = sampleTerrainHeight(x, z - eps);
+      const hU = sampleTerrainHeight(x, z + eps);
+
+      let nx = hL - hR;
+      let ny = 2 * eps;
+      let nz = hD - hU;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      nx /= nLen;
+      ny /= nLen;
+      nz /= nLen;
+
+      const o = vi * 3;
+      positions[o] = x;
+      positions[o + 1] = y;
+      positions[o + 2] = z;
+      normals[o] = nx;
+      normals[o + 1] = ny;
+      normals[o + 2] = nz;
+
+      const slope = 1 - Math.max(0, Math.min(1, ny));
+      let r = 0.04; let g = 0.07; let b = 0.11;
+
+      if (y < 0.05) {
+        r = 0.025; g = 0.05; b = 0.085;
+      } else if (y < 2.2) {
+        const t = smoothstep(0.05, 2.2, y);
+        r = lerp(0.06, 0.09, t);
+        g = lerp(0.08, 0.12, t);
+        b = lerp(0.11, 0.15, t);
+      } else if (y < 14.5) {
+        const rockMix = smoothstep(0.28, 0.56, slope);
+        r = lerp(0.065, 0.13, rockMix);
+        g = lerp(0.115, 0.16, rockMix);
+        b = lerp(0.11, 0.21, rockMix);
+      } else if (y < 22.5) {
+        const t = smoothstep(14.5, 22.5, y);
+        const rockVar = 0.92 + Math.sin(x * 0.21 + z * 0.19) * 0.08;
+        r = lerp(0.14, 0.26, t) * rockVar;
+        g = lerp(0.17, 0.30, t) * rockVar;
+        b = lerp(0.23, 0.39, t) * rockVar;
+      } else {
+        const snowMix = smoothstep(22.0, 29.0, y) * (1 - smoothstep(0.45, 0.72, slope));
+        r = lerp(0.21, 0.56, snowMix);
+        g = lerp(0.25, 0.64, snowMix);
+        b = lerp(0.34, 0.78, snowMix);
+      }
+
+      colors[o] = r;
+      colors[o + 1] = g;
+      colors[o + 2] = b;
+      vi++;
+    }
+  }
+
+  let ii = 0;
+  const row = segX + 1;
+  for (let iz = 0; iz < segZ; iz++) {
+    for (let ix = 0; ix < segX; ix++) {
+      const a = iz * row + ix;
+      const b = a + 1;
+      const c = a + row;
+      const d = c + 1;
+      indices[ii++] = a;
+      indices[ii++] = c;
+      indices[ii++] = b;
+      indices[ii++] = b;
+      indices[ii++] = c;
+      indices[ii++] = d;
+    }
+  }
+
+  const geo = new Geometry();
+  geo.setAttribute('position', positions, 3);
+  geo.setAttribute('normal', normals, 3);
+  geo.setAttribute('color', colors, 3);
+  geo.setIndex(indices);
+  return geo;
+}
+
+function buildWaterGeometry() {
+  const segX = 44;
+  const segZ = 56;
+  const width = 128;
+  const depth = 270;
+  const minX = -width * 0.5;
+  const minZ = -170;
+
+  const vertCount = (segX + 1) * (segZ + 1);
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const indices = new Uint16Array(segX * segZ * 6);
+
+  let vi = 0;
+  for (let iz = 0; iz <= segZ; iz++) {
+    const z = minZ + (iz / segZ) * depth;
+    for (let ix = 0; ix <= segX; ix++) {
+      const x = minX + (ix / segX) * width;
+      const o = vi * 3;
+      positions[o] = x;
+      positions[o + 1] = 0;
+      positions[o + 2] = z;
+      normals[o] = 0;
+      normals[o + 1] = 1;
+      normals[o + 2] = 0;
+      vi++;
+    }
+  }
+
+  let ii = 0;
+  const row = segX + 1;
+  for (let iz = 0; iz < segZ; iz++) {
+    for (let ix = 0; ix < segX; ix++) {
+      const a = iz * row + ix;
+      const b = a + 1;
+      const c = a + row;
+      const d = c + 1;
+      indices[ii++] = a;
+      indices[ii++] = c;
+      indices[ii++] = b;
+      indices[ii++] = b;
+      indices[ii++] = c;
+      indices[ii++] = d;
+    }
+  }
+
+  const geo = new Geometry();
+  geo.setAttribute('position', positions, 3);
+  geo.setAttribute('normal', normals, 3);
+  geo.setIndex(indices);
+  return { geo, positions, normals, segX, segZ };
+}
+
+function updateWaterWaves(water, tSec) {
+  const { geo, positions, normals, segX, segZ } = water;
+  const count = (segX + 1) * (segZ + 1);
+  for (let i = 0; i < count; i++) {
+    const o = i * 3;
+    const x = positions[o];
+    const z = positions[o + 2];
+    const w1 = Math.sin(x * 0.24 + z * 0.17 + tSec * 1.25) * 0.12;
+    const w2 = Math.cos(x * 0.19 - z * 0.29 - tSec * 0.95) * 0.09;
+    positions[o + 1] = w1 + w2;
+
+    const dx = Math.cos(x * 0.24 + z * 0.17 + tSec * 1.25) * 0.06 - Math.sin(x * 0.19 - z * 0.29 - tSec * 0.95) * 0.05;
+    const dz = Math.cos(x * 0.24 + z * 0.17 + tSec * 1.25) * 0.045 + Math.sin(x * 0.19 - z * 0.29 - tSec * 0.95) * 0.06;
+    const nLen = Math.hypot(-dx, 1, -dz) || 1;
+    normals[o] = -dx / nLen;
+    normals[o + 1] = 1 / nLen;
+    normals[o + 2] = -dz / nLen;
+  }
+  geo.attributes.position.needsUpdate = true;
+  geo.attributes.normal.needsUpdate = true;
+}
+
+function pushConeTier(posOut, normOut, colOut, cx, baseY, cz, radius, height, sides, yaw, cr, cg, cb) {
+  for (let s = 0; s < sides; s++) {
+    const a0 = yaw + (s / sides) * Math.PI * 2;
+    const a1 = yaw + ((s + 1) / sides) * Math.PI * 2;
+    const x0 = cx + Math.cos(a0) * radius;
+    const z0 = cz + Math.sin(a0) * radius;
+    const x1 = cx + Math.cos(a1) * radius;
+    const z1 = cz + Math.sin(a1) * radius;
+
+    const mx = (x0 + x1) * 0.5 - cx;
+    const mz = (z0 + z1) * 0.5 - cz;
+    const mLen = Math.hypot(mx, mz) || 1;
+    const nx = (mx / mLen) * 0.85;
+    const ny = 0.52;
+    const nz = (mz / mLen) * 0.85;
+
+    posOut.push(cx, baseY + height, cz, x1, baseY, z1, x0, baseY, z0);
+    normOut.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    colOut.push(
+      Math.min(1, cr * 1.38), Math.min(1, cg * 1.36), Math.min(1, cb * 1.48),
+      cr * 0.82, cg * 0.84, cb * 0.88,
+      cr * 0.78, cg * 0.8, cb * 0.84
+    );
+  }
+}
+
+function buildPineForestGeometries(keyframes, anchors) {
+  const rng = mulberry32(2026026);
+  const fPos = [];
+  const fNorm = [];
+  const fCol = [];
+  const tPos = [];
+  const tNorm = [];
+  const tCol = [];
+  const colliders = [];
+
+  // Dense 140-point spline sampling guarantees wide zero-clipping corridor
+  const camSamples = [];
+  const tmp = new Vec3();
+  for (let i = 0; i <= 140; i++) {
+    sampleSpline(keyframes, i / 140, tmp);
+    camSamples.push([tmp.x, tmp.z]);
+  }
+  const anchorPts = [anchors.audacity.pos, anchors.pride.pos, anchors.brand.pos];
+
+  const targetCount = 340;
+  let placed = 0;
+  let attempts = 0;
+  const eps = 1.2;
+
+  while (placed < targetCount && attempts < 6500) {
+    attempts++;
+    const z = -142 + rng() * 234;
+    const cx = riverCenterX(z);
+    const side = rng() < 0.5 ? -1 : 1;
+    const halfW = sampleLakeHalfWidth(z);
+    const x = cx + side * (halfW - 0.5 + rng() * 44);
+    if (x < -118 || x > 118) continue;
+
+    const y = sampleTerrainHeight(x, z);
+    if (y < 0.9 || y > 15.2) continue;
+
+    const gx = sampleTerrainHeight(x + eps, z) - sampleTerrainHeight(x - eps, z);
+    const gz = sampleTerrainHeight(x, z + eps) - sampleTerrainHeight(x, z - eps);
+    if (Math.hypot(gx, gz) / (2 * eps) > 0.54) continue;
+
+    // Keep wide clear corridor around camera flight spline (radius 11.5)
+    let tooClose = false;
+    for (let k = 0; k < camSamples.length; k++) {
+      const dx = x - camSamples[k][0];
+      const dz = z - camSamples[k][1];
+      if (dx * dx + dz * dz < 132) {
+        tooClose = true;
+        break;
+      }
+    }
+    if (tooClose) continue;
+
+    // Also keep trees clear of the three 3D text monuments
+    for (let k = 0; k < anchorPts.length; k++) {
+      const dx = x - anchorPts[k].x;
+      const dz = z - anchorPts[k].z;
+      if (dx * dx + dz * dz < 121) {
+        tooClose = true;
+        break;
+      }
+    }
+    if (tooClose) continue;
+
+    const scale = 0.78 + rng() * 0.95;
+    const yaw = rng() * Math.PI * 2;
+    const tint = 0.8 + rng() * 0.45;
+    const cr = 0.055 * tint;
+    const cg = 0.115 * tint;
+    const cb = 0.125 * tint;
+
+    const trunkH = 2.0 * scale;
+    const trunkR = 0.28 * scale;
+    pushConeTier(tPos, tNorm, tCol, x, y - 0.3, z, trunkR, trunkH + 0.6, 4, yaw, 0.09, 0.065, 0.055);
+    pushConeTier(fPos, fNorm, fCol, x, y + 1.0 * scale, z, 2.2 * scale, 3.6 * scale, 6, yaw, cr, cg, cb);
+    pushConeTier(fPos, fNorm, fCol, x, y + 2.8 * scale, z, 1.72 * scale, 3.1 * scale, 6, yaw + 0.5, cr * 1.08, cg * 1.12, cb * 1.16);
+    pushConeTier(fPos, fNorm, fCol, x, y + 4.4 * scale, z, 1.2 * scale, 2.6 * scale, 5, yaw + 1.1, cr * 1.22, cg * 1.26, cb * 1.32);
+
+    colliders.push({ x, z, topY: y + 7.0 * scale });
+    placed++;
+  }
+
+  const foliageGeo = new Geometry();
+  foliageGeo.setAttribute('position', new Float32Array(fPos), 3);
+  foliageGeo.setAttribute('normal', new Float32Array(fNorm), 3);
+  foliageGeo.setAttribute('color', new Float32Array(fCol), 3);
+
+  const trunkGeo = new Geometry();
+  trunkGeo.setAttribute('position', new Float32Array(tPos), 3);
+  trunkGeo.setAttribute('normal', new Float32Array(tNorm), 3);
+  trunkGeo.setAttribute('color', new Float32Array(tCol), 3);
+
+  return { foliageGeo, trunkGeo, colliders, count: placed };
+}
+
+function buildSkyDomeGeometry() {
+  const geo = new SphereGeometry(280, 28, 18);
+  const pos = geo.attributes.position.array;
+  const count = geo.attributes.position.count;
+  const colors = new Float32Array(count * 3);
+
+  for (let i = 0; i < count; i++) {
+    const o = i * 3;
+    const ny = clamp01((pos[o + 1] / 280 + 0.12) / 1.12);
+    const r = lerp(0.14, 0.025, Math.pow(ny, 0.65));
+    const g = lerp(0.20, 0.04, Math.pow(ny, 0.65));
+    const b = lerp(0.32, 0.085, Math.pow(ny, 0.58));
+    colors[o] = r;
+    colors[o + 1] = g;
+    colors[o + 2] = b;
+  }
+  geo.setAttribute('color', colors, 3);
+  return geo;
+}
+
+function buildStarfieldGeometry() {
+  const rng = mulberry32(92026);
+  const starCount = 240;
+  const positions = new Float32Array(starCount * 9);
+  const colors = new Float32Array(starCount * 9);
+
+  for (let i = 0; i < starCount; i++) {
+    const theta = rng() * Math.PI * 2;
+    const phi = 0.08 + rng() * 1.12;
+    const rad = 252;
+    const sx = Math.cos(theta) * Math.cos(phi) * rad;
+    const sy = Math.sin(phi) * rad + 6;
+    const sz = Math.sin(theta) * Math.cos(phi) * rad - 30;
+
+    const size = 0.42 + rng() * 0.72;
+    const bright = 0.45 + rng() * 0.55;
+    const tintB = 0.88 + rng() * 0.12;
+
+    const base = i * 9;
+    positions[base] = sx;
+    positions[base + 1] = sy + size;
+    positions[base + 2] = sz;
+    positions[base + 3] = sx - size * 0.85;
+    positions[base + 4] = sy - size * 0.6;
+    positions[base + 5] = sz + size * 0.35;
+    positions[base + 6] = sx + size * 0.85;
+    positions[base + 7] = sy - size * 0.6;
+    positions[base + 8] = sz - size * 0.35;
+
+    for (let v = 0; v < 3; v++) {
+      colors[base + v * 3] = bright * 0.86;
+      colors[base + v * 3 + 1] = bright * 0.92;
+      colors[base + v * 3 + 2] = bright * tintB;
+    }
+  }
+
+  const geo = new Geometry();
+  geo.setAttribute('position', positions, 3);
+  geo.setAttribute('color', colors, 3);
+  return geo;
+}
+
+function createExtrudedTextMesh(text, { size, depth, fontFamily, color, emissive, metalness, roughness }) {
+  const geo = new TextGeometry(text, {
+    size,
+    depth,
+    fontFamily,
+    fontWeight: '700',
+    align: 'center',
+    letterSpacing: 0.08,
+    curveResolution: 34,
+    simplifyTolerance: 0.62,
+  });
+  const mat = new StandardMaterial({
+    color,
+    emissive,
+    metalness,
+    roughness,
+    shininess: 92,
+    specular: 0.95,
+    transparent: true,
+    opacity: 0,
+    fog: false,
+    side: 'double',
+  });
+  const mesh = new Mesh(geo, mat);
+  mesh.visible = false;
+  return { mesh, geo, mat };
+}
+
+// ============================================================
+// MADE3D WEBGL2 SCENE RENDERER (WITH TRUE 3D EXTRUDED TEXT)
+// ============================================================
+
+function createMade3DCinematicRenderer(canvas, win, keyframes, anchors, versionText) {
+  let renderer = null;
+  let gl = null;
+  try {
+    if (!canvas || typeof canvas.getContext !== 'function') return null;
+    renderer = new Renderer({
+      canvas,
+      backend: 'webgl2',
+      antialias: true,
+      alpha: false,
+      pixelRatio: Math.min(2, Math.max(1, Number(win?.devicePixelRatio) || 1)),
+    });
+    gl = renderer?.backend?.gl || null;
+  } catch (_) {
+    try { renderer?.dispose?.(); } catch (__) {}
+    return null;
+  }
+
+  const scene = new Scene();
+  scene.background = new Color('#080d17');
+  scene.fog = new FogExp2('#1d2c44', 0.0085);
+
+  const camera = new PerspectiveCamera(52, 16 / 9, 0.5, 420);
+
+  const ambient = new AmbientLight('#4a628a', 0.6);
+  const moonLight = new DirectionalLight('#bfd6ff', 1.4);
+  moonLight.position.set(anchors.brand.pos.x + 8, 56, -150);
+  moonLight.target.set(riverCenterX(-40), 0, -25);
+
+  const rimLight = new DirectionalLight('#4a79b8', 0.68);
+  rimLight.position.set(-48, 22, 40);
+  rimLight.target.set(0, 6, -40);
+
+  const passGlow = new PointLight('#7da8f0', 48, 120, 1.3);
+  passGlow.position.set(anchors.brand.pos.x, 22, -138);
+
+  // Dedicated traveling light illuminating the extruded 3D text bevels
+  const textLight = new PointLight('#dbeafe', 0, 48, 1.1);
+  scene.add(ambient, moonLight, rimLight, passGlow, textLight);
+
+  // Sky dome, stars & moon
+  const skyGeo = buildSkyDomeGeometry();
+  const skyMat = new BasicMaterial({ vertexColors: true, side: 'back', fog: false, depthWrite: false });
+  const skyMesh = new Mesh(skyGeo, skyMat);
+  skyMesh.frustumCulled = false;
+  scene.add(skyMesh);
+
+  const starsGeo = buildStarfieldGeometry();
+  const starsMat = new BasicMaterial({
+    vertexColors: true,
+    side: 'double',
+    fog: false,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const starsMesh = new Mesh(starsGeo, starsMat);
+  starsMesh.frustumCulled = false;
+  scene.add(starsMesh);
+
+  const passX = anchors.brand.pos.x;
+  const moonGeo = new SphereGeometry(8.5, 22, 16);
+  const moonMat = new BasicMaterial({ color: '#e8f1ff', fog: false });
+  const moonMesh = new Mesh(moonGeo, moonMat);
+  moonMesh.position.set(passX + 2, 44, -205);
+  scene.add(moonMesh);
+
+  const haloGeo = new SphereGeometry(26, 18, 12);
+  const haloMat = new BasicMaterial({
+    color: '#6b94d9',
+    transparent: true,
+    opacity: 0.16,
+    blending: 'additive',
+    fog: false,
+    depthWrite: false,
+  });
+  const haloMesh = new Mesh(haloGeo, haloMat);
+  haloMesh.position.copy(moonMesh.position);
+  scene.add(haloMesh);
+
+  // Sculpted alpine terrain
+  const terrainGeo = buildTerrainGeometry();
+  const terrainMat = new StandardMaterial({
+    color: '#d4dfee',
+    vertexColors: true,
+    roughness: 0.88,
+    metalness: 0.04,
+    shininess: 8,
+    specular: 0.14,
+  });
+  scene.add(new Mesh(terrainGeo, terrainMat));
+
+  // Animated alpine lake
+  const water = buildWaterGeometry();
+  const waterMat = new StandardMaterial({
+    color: '#0b1e33',
+    roughness: 0.15,
+    metalness: 0.62,
+    shininess: 112,
+    specular: 0.95,
+  });
+  scene.add(new Mesh(water.geo, waterMat));
+
+  // Pine forest with wide collision corridor
+  const forest = buildPineForestGeometries(keyframes, anchors);
+  const foliageMat = new StandardMaterial({
+    color: '#d6e5e0',
+    vertexColors: true,
+    roughness: 0.94,
+    metalness: 0.0,
+    shininess: 0,
+    side: 'double',
+  });
+  const trunkMat = new StandardMaterial({
+    color: '#c8bfb8',
+    vertexColors: true,
+    roughness: 0.96,
+    metalness: 0.0,
+    shininess: 0,
+  });
+  scene.add(new Mesh(forest.foliageGeo, foliageMat), new Mesh(forest.trunkGeo, trunkMat));
+
+  // Soft low drifting mist ribbons
+  const mistGeo = new PlaneGeometry(58, 28, 1, 1);
+  const mistMat = new BasicMaterial({
+    color: '#6b86b0',
+    transparent: true,
+    opacity: 0.075,
+    depthWrite: false,
+    side: 'double',
+    fog: true,
+  });
+  const mistMeshes = [];
+  const rng = mulberry32(42026);
+  for (let i = 0; i < 12; i++) {
+    const mz = 48 - i * 16.5;
+    const mx = riverCenterX(mz) + (rng() - 0.5) * 14;
+    const mesh = new Mesh(mistGeo, mistMat);
+    mesh.position.set(mx, 1.4 + rng() * 3.8, mz);
+    mesh.rotation.x = -Math.PI * 0.5;
+    mesh.rotation.z = (rng() - 0.5) * 0.6;
+    const s = 0.75 + rng() * 0.75;
+    mesh.scale.set(s, s * 0.85, 1);
+    mesh.userData = { baseX: mx, speed: 0.32 + rng() * 0.4, phase: rng() * Math.PI * 2 };
+    scene.add(mesh);
+    mistMeshes.push(mesh);
+  }
+
+  // Helper: Made3D's lookAt points -Z at target, while TextGeometry front faces point +Z.
+  // Pointing -Z directly away from eyePos guarantees readable, non-mirrored 3D lettering.
+  const orientTextToward = (mesh, eyePos) => {
+    const p = mesh.position;
+    mesh.lookAt(p.x * 2 - eyePos.x, p.y * 2 - eyePos.y, p.z * 2 - eyePos.z);
+  };
+
+  // Real extruded 3D text monuments built with Made3D TextGeometry
+  const text3DAudacity = createExtrudedTextMesh('Audacity presenta', {
+    size: 1.75,
+    depth: 0.42,
+    fontFamily: 'Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif',
+    color: '#eef4ff',
+    emissive: '#3e629c',
+    metalness: 0.62,
+    roughness: 0.28,
+  });
+  text3DAudacity.mesh.position.copy(anchors.audacity.pos);
+  orientTextToward(text3DAudacity.mesh, anchors.audacity.lookFrom);
+  scene.add(text3DAudacity.mesh);
+
+  const text3DPride = createExtrudedTextMesh('Con total orgullo', {
+    size: 1.75,
+    depth: 0.42,
+    fontFamily: 'Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif',
+    color: '#eef4ff',
+    emissive: '#3e629c',
+    metalness: 0.62,
+    roughness: 0.28,
+  });
+  text3DPride.mesh.position.copy(anchors.pride.pos);
+  orientTextToward(text3DPride.mesh, anchors.pride.lookFrom);
+  scene.add(text3DPride.mesh);
+
+  const text3DBrand = createExtrudedTextMesh('Made3dStudio', {
+    size: 2.95,
+    depth: 0.66,
+    fontFamily: 'Chakra Petch, Plus Jakarta Sans, sans-serif',
+    color: '#f5f8ff',
+    emissive: '#4772b3',
+    metalness: 0.72,
+    roughness: 0.22,
+  });
+  text3DBrand.mesh.position.set(anchors.brand.pos.x, anchors.brand.pos.y + 1.55, anchors.brand.pos.z);
+  orientTextToward(text3DBrand.mesh, anchors.brand.lookFrom);
+  scene.add(text3DBrand.mesh);
+
+  const text3DVersion = createExtrudedTextMesh(`BETA ${versionText}`, {
+    size: 1.38,
+    depth: 0.44,
+    fontFamily: 'JetBrains Mono, Plus Jakarta Sans, monospace',
+    color: '#dce9ff',
+    emissive: '#4772b3',
+    metalness: 0.68,
+    roughness: 0.26,
+  });
+  text3DVersion.mesh.position.set(anchors.brand.pos.x, anchors.brand.pos.y - 1.45, anchors.brand.pos.z);
+  orientTextToward(text3DVersion.mesh, anchors.brand.lookFrom);
+  scene.add(text3DVersion.mesh);
+
+  const camPos = new Vec3();
+  const camTarget = new Vec3();
+  const upVec = new Vec3(0, 1, 0);
+  const lookMat = new Mat4();
+  const fogStartCol = new Color('#1f2f4a');
+  const fogDarkCol = new Color('#050912');
+  const bgStartCol = new Color('#10192b');
+  const bgDarkCol = new Color('#020408');
+
+  let lastW = 0;
+  let lastH = 0;
+  const syncSize = () => {
+    const w = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
+    const h = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
+    if (w === lastW && h === lastH) return;
+    lastW = w;
+    lastH = h;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjection();
+  };
+
+  const computeTitleAlpha = (elapsedMs, spec) => {
+    if (elapsedMs < spec.startMs || elapsedMs > spec.endMs) return 0;
+    if (elapsedMs < spec.peakInMs) return smoothstep(spec.startMs, spec.peakInMs, elapsedMs);
+    if (elapsedMs > spec.fadeOutStartMs) return 1 - smoothstep(spec.fadeOutStartMs, spec.endMs, elapsedMs);
+    return 1;
+  };
+
+  return {
+    mode: 'webgl2',
+    render(elapsedMs, timeline) {
+      syncSize();
+      const tSec = elapsedMs * 0.001;
+      const state = evaluateCameraState(elapsedMs, timeline, keyframes, anchors, forest.colliders, camPos, camTarget);
+
+      camera.position.copy(camPos);
+      upVec.set(Math.sin(state.roll), Math.cos(state.roll), 0);
+      lookMat.lookAt(camPos, camTarget, upVec);
+      camera.quaternion.setFromRotationMatrix(lookMat);
+      camera.fov = state.fov;
+      camera.updateProjection();
+
+      skyMesh.position.set(camPos.x, 0, camPos.z);
+      starsMesh.position.set(camPos.x, 0, camPos.z);
+
+      // Progressive atmospheric darkening
+      const darken = smoothstep(0.08, 0.88, state.flightProgress);
+      const deepDark = smoothstep(0.75, 1.0, state.flightProgress);
+      scene.fog.color.set(
+        lerp(fogStartCol.r, fogDarkCol.r, darken),
+        lerp(fogStartCol.g, fogDarkCol.g, darken),
+        lerp(fogStartCol.b, fogDarkCol.b, darken)
+      );
+      scene.fog.density = lerp(0.0078, 0.0138, darken) + state.zoomT * 0.012;
+
+      scene.background.set(
+        lerp(bgStartCol.r, bgDarkCol.r, darken),
+        lerp(bgStartCol.g, bgDarkCol.g, darken),
+        lerp(bgStartCol.b, bgDarkCol.b, darken)
+      );
+
+      ambient.intensity = lerp(0.62, 0.16, darken);
+      moonLight.intensity = lerp(1.42, 0.74, darken);
+      rimLight.intensity = lerp(0.72, 0.36, darken);
+      passGlow.intensity = lerp(52, 28, deepDark);
+      starsMat.opacity = lerp(0.28, 0.88, darken);
+      haloMat.opacity = lerp(0.2, 0.12, deepDark);
+      mistMat.opacity = lerp(0.09, 0.055, darken);
+
+      // Animate 3D extruded text visibility, subtle hover & metallic rim light
+      const aAud = computeTitleAlpha(elapsedMs, timeline.titles[0]);
+      text3DAudacity.mesh.visible = aAud > 0.01;
+      text3DAudacity.mat.setOpacity(aAud);
+      text3DAudacity.mesh.position.y = anchors.audacity.pos.y + Math.sin(tSec * 1.1) * 0.14;
+      orientTextToward(text3DAudacity.mesh, camPos);
+
+      const aPri = computeTitleAlpha(elapsedMs, timeline.titles[1]);
+      text3DPride.mesh.visible = aPri > 0.01;
+      text3DPride.mat.setOpacity(aPri);
+      text3DPride.mesh.position.y = anchors.pride.pos.y + Math.sin(tSec * 1.1 + 1.4) * 0.14;
+      orientTextToward(text3DPride.mesh, camPos);
+
+      const aBrd = computeTitleAlpha(elapsedMs, timeline.titles[2]);
+      text3DBrand.mesh.visible = aBrd > 0.01;
+      text3DVersion.mesh.visible = aBrd > 0.01;
+      text3DBrand.mat.setOpacity(aBrd);
+      text3DVersion.mat.setOpacity(aBrd);
+      // Slight gentle drift until camera halts, then rock solid for dramatic zoom-in
+      const floatAmt = 1 - smoothstep(timeline.holdStartMs - 1400, timeline.holdStartMs, elapsedMs);
+      const bob = Math.sin(tSec * 1.0) * 0.16 * floatAmt;
+      text3DBrand.mesh.position.y = anchors.brand.pos.y + 1.55 + bob;
+      text3DVersion.mesh.position.y = anchors.brand.pos.y - 1.45 + bob;
+
+      // Place traveling key light softly in front of whichever 3D text is active
+      if (aBrd >= aAud && aBrd >= aPri && aBrd > 0.01) {
+        textLight.intensity = 38 * aBrd;
+        textLight.position.set(
+          anchors.brand.pos.x + Math.sin(tSec * 0.85) * 4.5,
+          anchors.brand.pos.y + 2.5,
+          anchors.brand.pos.z + 9.0
+        );
+      } else if (aPri >= aAud && aPri > 0.01) {
+        textLight.intensity = 30 * aPri;
+        textLight.position.set(
+          anchors.pride.pos.x + Math.sin(tSec * 0.9) * 3.5,
+          anchors.pride.pos.y + 2.2,
+          anchors.pride.pos.z + 7.5
+        );
+      } else if (aAud > 0.01) {
+        textLight.intensity = 30 * aAud;
+        textLight.position.set(
+          anchors.audacity.pos.x + Math.sin(tSec * 0.9) * 3.5,
+          anchors.audacity.pos.y + 2.2,
+          anchors.audacity.pos.z + 7.5
+        );
+      } else {
+        textLight.intensity = 0;
+      }
+
+      for (let i = 0; i < mistMeshes.length; i++) {
+        const m = mistMeshes[i];
+        m.position.x = m.userData.baseX + Math.sin(tSec * m.userData.speed + m.userData.phase) * 5.2;
+      }
+      updateWaterWaves(water, tSec);
+
+      renderer.render(scene, camera);
+      return state;
+    },
+    dispose() {
+      try {
+        renderer?.disposeObject?.(scene);
+        skyGeo?.dispose?.();
+        starsGeo?.dispose?.();
+        moonGeo?.dispose?.();
+        haloGeo?.dispose?.();
+        terrainGeo?.dispose?.();
+        water.geo?.dispose?.();
+        forest.foliageGeo?.dispose?.();
+        forest.trunkGeo?.dispose?.();
+        mistGeo?.dispose?.();
+        text3DAudacity.geo?.dispose?.();
+        text3DPride.geo?.dispose?.();
+        text3DBrand.geo?.dispose?.();
+        text3DVersion.geo?.dispose?.();
+        renderer?.dispose?.();
+        gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+      } catch (_) {}
+    },
+  };
+}
+
+// ============================================================
+// CANVAS2D FALLBACK (No-WebGL environments only)
+// ============================================================
+
+function createFallback2DRenderer(canvas, win) {
+  let ctx = null;
+  try {
+    ctx = typeof canvas?.getContext === 'function' ? canvas.getContext('2d') : null;
+  } catch (_) {
+    ctx = null;
+  }
+  if (!ctx) return null;
+
+  const stars = Array.from({ length: 120 }, (_, i) => ({
+    x: ((i * 9301 + 49297) % 233280) / 233280,
+    y: (((i * 4219 + 17389) % 233280) / 233280) * 0.56,
+    r: 0.7 + (i % 3) * 0.55,
+    p: i * 0.8,
+  }));
+
+  const drawExtruded2DText = (text, cx, cy, font, alpha, scale) => {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let d = 7; d >= 1; d--) {
+      ctx.fillStyle = `rgba(26, 46, 82, ${(0.48 - d * 0.04).toFixed(3)})`;
+      ctx.fillText(text, d * 0.9, d * 0.9);
+    }
+    ctx.fillStyle = '#f2f7ff';
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  };
+
+  return {
+    mode: '2d',
+    render(elapsedMs, timeline) {
+      const w = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
+      const h = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const fp = clamp01(elapsedMs / Math.max(1, timeline.holdStartMs));
+      const zoomT =
+        elapsedMs >= timeline.zoomStartMs
+          ? clamp01((elapsedMs - timeline.zoomStartMs) / Math.max(1, timeline.blackoutStartMs - timeline.zoomStartMs))
+          : 0;
+      const zScale = 1 + easeInExpo(zoomT) * 2.1;
+      const darken = smoothstep(0.08, 0.9, fp);
+
+      ctx.save();
+      ctx.fillStyle = '#03050a';
+      ctx.fillRect(0, 0, w, h);
+
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.65);
+      sky.addColorStop(0, `rgb(${Math.round(lerp(18, 4, darken))},${Math.round(lerp(28, 7, darken))},${Math.round(lerp(52, 16, darken))})`);
+      sky.addColorStop(1, `rgb(${Math.round(lerp(42, 10, darken))},${Math.round(lerp(58, 16, darken))},${Math.round(lerp(90, 28, darken))})`);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h * 0.68);
+
+      ctx.fillStyle = 'rgba(220, 232, 255, 0.8)';
+      for (const s of stars) {
+        const tw = 0.6 + 0.4 * Math.sin(elapsedMs * 0.002 + s.p);
+        ctx.globalAlpha = tw * (0.35 + darken * 0.6);
+        ctx.beginPath();
+        ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.translate(w * 0.5, h * 0.54);
+      ctx.scale(zScale, zScale);
+      ctx.translate(-w * 0.5, -h * 0.54);
+
+      const driftX = Math.sin(fp * Math.PI * 2.1) * 44;
+      const moonX = w * 0.5 + driftX * 0.15;
+      const moonY = h * 0.34;
+      const moonGlow = ctx.createRadialGradient(moonX, moonY, 6, moonX, moonY, 130);
+      moonGlow.addColorStop(0, 'rgba(218, 234, 255, 0.85)');
+      moonGlow.addColorStop(0.25, 'rgba(130, 168, 224, 0.25)');
+      moonGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = moonGlow;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 130, 0, Math.PI * 2);
+      ctx.fill();
+
+      const drawRidge = (baseY, amp, freq, shift, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(-40, h);
+        for (let x = -40; x <= w + 40; x += 28) {
+          const nx = (x + shift) * freq;
+          const ridge = 1 - Math.abs(Math.sin(nx));
+          ctx.lineTo(x, baseY - (ridge * amp + Math.sin(nx * 2.3) * amp * 0.25));
+        }
+        ctx.lineTo(w + 40, h);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      const adv = fp * 240;
+      drawRidge(h * 0.58, 125, 0.0046, adv * 0.25 + driftX * 0.2, '#162033');
+      drawRidge(h * 0.61, 95, 0.0068, adv * 0.55 + driftX * 0.45, '#0d1524');
+
+      const lake = ctx.createLinearGradient(0, h * 0.6, 0, h);
+      lake.addColorStop(0, '#0a1628');
+      lake.addColorStop(1, '#02050c');
+      ctx.fillStyle = lake;
+      ctx.fillRect(0, h * 0.6, w, h * 0.4);
+
+      const alphaOf = (spec) => {
+        if (elapsedMs < spec.startMs || elapsedMs > spec.endMs) return 0;
+        if (elapsedMs < spec.peakInMs) return smoothstep(spec.startMs, spec.peakInMs, elapsedMs);
+        if (elapsedMs > spec.fadeOutStartMs) return 1 - smoothstep(spec.fadeOutStartMs, spec.endMs, elapsedMs);
+        return 1;
+      };
+      drawExtruded2DText(timeline.titles[0].text, w * 0.5, h * 0.48, `700 ${Math.round(Math.min(w * 0.055, 56))}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[0]), 1);
+      drawExtruded2DText(timeline.titles[1].text, w * 0.5, h * 0.48, `700 ${Math.round(Math.min(w * 0.055, 56))}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[1]), 1);
+      const aBrd = alphaOf(timeline.titles[2]);
+      drawExtruded2DText(timeline.titles[2].brandLine, w * 0.5, h * 0.44, `700 ${Math.round(Math.min(w * 0.085, 86))}px "Chakra Petch", sans-serif`, aBrd, 1);
+      drawExtruded2DText(timeline.titles[2].versionLine, w * 0.5, h * 0.54, `700 ${Math.round(Math.min(w * 0.036, 36))}px "JetBrains Mono", monospace`, aBrd, 1);
+      ctx.restore();
+
+      return { flightProgress: fp, roll: 0, fov: 52, zoomT };
+    },
+    dispose() {},
+  };
+}
+
+// ============================================================
+// ATMOSPHERIC POST-FX OVERLAY (Motes & Vignette)
+// ============================================================
+
+function createAtmosphereOverlay(canvas, win) {
+  let ctx = null;
+  try {
+    ctx = typeof canvas?.getContext === 'function' ? canvas.getContext('2d') : null;
+  } catch (_) {
+    ctx = null;
+  }
+  if (!ctx) return null;
+
+  const rng = mulberry32(202609);
+  const motes = Array.from({ length: 48 }, () => ({
+    x: rng(),
+    y: rng(),
+    vx: (rng() - 0.5) * 0.015,
+    vy: -0.005 - rng() * 0.01,
+    r: 0.9 + rng() * 1.9,
+    phase: rng() * Math.PI * 2,
+  }));
+
+  let lastT = 0;
+  return {
+    render(elapsedMs, state) {
+      const w = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
+      const h = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const dt = lastT === 0 ? 0.016 : Math.min(0.05, Math.max(0.004, (elapsedMs - lastT) * 0.001));
+      lastT = elapsedMs;
+
+      ctx.clearRect(0, 0, w, h);
+
+      const zFade = 1 - clamp01(state.zoomT * 1.25);
+      if (zFade > 0.01) {
+        for (const m of motes) {
+          m.x = (m.x + m.vx * dt + 1) % 1;
+          m.y = (m.y + m.vy * dt + 1) % 1;
+          const pulse = 0.45 + 0.55 * Math.sin(elapsedMs * 0.002 + m.phase);
+          ctx.fillStyle = `rgba(195, 220, 255, ${(pulse * 0.32 * zFade).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const vigStrength = 0.46 + smoothstep(0.15, 0.95, state.flightProgress) * 0.24 + state.zoomT * 0.3;
+      const innerR = Math.max(w, h) * lerp(0.34, 0.08, easeInExpo(state.zoomT));
+      const outerR = Math.max(w, h) * 0.72;
+      const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, innerR, w * 0.5, h * 0.5, outerR);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, `rgba(0, 0, 0, ${Math.min(0.96, vigStrength).toFixed(3)})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+    },
+  };
+}
+
+// ============================================================
+// STYLES
+// ============================================================
+
 function injectSplashStyles(doc) {
   const existingStyle = doc?.getElementById?.(SPLASH_STYLE_ID);
   if (existingStyle) existingStyle.remove?.();
   if (!doc?.head) return;
+
   const style = doc.createElement('style');
   style.id = SPLASH_STYLE_ID;
   style.textContent = `
@@ -131,1019 +1370,79 @@ function injectSplashStyles(doc) {
       position: fixed;
       inset: 0;
       z-index: 2147482000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
       overflow: hidden;
-      background:
-        radial-gradient(75% 65% at 50% 54%, rgba(22, 30, 56, 0.5) 0%, rgba(5, 7, 14, 0.98) 64%, #020308 100%);
-      color: #f4f6fb;
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #000000;
+      color: #f2f5fb;
       opacity: 1;
-      transform: scale(1);
-      transition: opacity 600ms cubic-bezier(0.22, 1, 0.36, 1), transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 620ms cubic-bezier(0.22, 1, 0.36, 1);
       user-select: none;
       -webkit-user-select: none;
-      touch-action: manipulation;
+      touch-action: none;
     }
 
     #${SPLASH_OVERLAY_ID}.is-closing {
       opacity: 0;
-      transform: scale(1.04);
       pointer-events: none;
     }
 
-    #${SPLASH_OVERLAY_ID} .m3d-vs-ember-bg {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      opacity: 0;
-      transform: scale(0.66);
-      background:
-        radial-gradient(46% 42% at 50% 42%, rgba(255, 138, 34, 0.34) 0%, rgba(226, 62, 10, 0.18) 34%, rgba(110, 20, 6, 0.08) 54%, rgba(4, 5, 12, 0) 76%),
-        radial-gradient(70% 50% at 50% 72%, rgba(255, 92, 16, 0.12) 0%, rgba(4, 5, 12, 0) 68%);
-      transition: opacity 820ms cubic-bezier(0.16, 1, 0.3, 1), transform 1050ms cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-ember-bg {
-      opacity: 1;
-      transform: scale(1.1);
-      animation: m3dEmberBreath 1.8s ease-in-out infinite alternate;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-burst-canvas {
+    #${SPLASH_OVERLAY_ID} .m3d-cine-canvas,
+    #${SPLASH_OVERLAY_ID} .m3d-cine-fx {
       position: fixed;
       inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-canvas {
       z-index: 1;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
     }
 
-    #${SPLASH_OVERLAY_ID} .m3d-vs-shockwave {
-      position: absolute;
-      top: 50%;
-      left: 50%;
+    #${SPLASH_OVERLAY_ID} .m3d-cine-fx {
       z-index: 2;
-      width: 140px;
-      height: 140px;
-      margin-left: -70px;
-      margin-top: -70px;
-      border-radius: 50%;
-      border: 1.5px solid rgba(255, 178, 72, 0.72);
-      box-shadow: 0 0 28px rgba(255, 110, 20, 0.42), inset 0 0 24px rgba(255, 148, 36, 0.25);
-      opacity: 0;
-      transform: scale(0.25);
-      pointer-events: none;
     }
 
-    #${SPLASH_OVERLAY_ID} .m3d-vs-shockwave.is-secondary {
-      border-color: rgba(255, 224, 146, 0.48);
-      border-width: 1px;
-      box-shadow: none;
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-shockwave {
-      animation: m3dShockwave 980ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-shockwave.is-secondary {
-      animation: m3dShockwaveWide 1320ms cubic-bezier(0.16, 1, 0.3, 1) 180ms forwards;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-skip {
+    #${SPLASH_OVERLAY_ID} .m3d-cine-bar {
       position: fixed;
-      top: calc(max(var(--safe-bar-top, 0px), var(--safe-top, 0px)) + 16px);
-      left: calc(var(--safe-left, 0px) + 16px);
-      z-index: 6;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 40px;
-      min-width: 74px;
-      padding: 0 16px;
-      border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(12, 16, 30, 0.68);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      color: rgba(244, 246, 251, 0.92);
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: 0.01em;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-skip:hover {
-      background: rgba(26, 34, 58, 0.9);
-      border-color: rgba(255, 198, 120, 0.42);
-      color: #ffffff;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-skip:active {
-      transform: scale(0.96);
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-skip:focus-visible {
-      outline: 2px solid #ffb347;
-      outline-offset: 2px;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-stage {
-      position: relative;
+      left: 0;
+      right: 0;
+      height: clamp(18px, 6.2vh, 56px);
+      background: #000000;
       z-index: 3;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 20px 24px;
-      text-align: center;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-flame-wrap {
-      position: relative;
-      width: 240px;
-      height: 210px;
-      margin-bottom: -26px;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      opacity: 0;
-      transform: translateY(34px) scale(0.5);
-      transform-origin: 50% 88%;
       pointer-events: none;
-      transition:
-        opacity 520ms cubic-bezier(0.16, 1, 0.3, 1),
-        transform 720ms cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-flame-wrap {
-      opacity: 1;
-      transform: translateY(0) scale(1);
+    #${SPLASH_OVERLAY_ID} .m3d-cine-bar.is-top {
+      top: 0;
     }
 
-    #${SPLASH_OVERLAY_ID}.is-closing .m3d-vs-flame-wrap {
-      transform: translateY(-22px) scale(1.12);
-      transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1), opacity 520ms ease;
+    #${SPLASH_OVERLAY_ID} .m3d-cine-bar.is-bottom {
+      bottom: 0;
     }
 
-    #${SPLASH_OVERLAY_ID} .m3d-vs-flame-canvas {
-      position: absolute;
+    #${SPLASH_OVERLAY_ID} .m3d-cine-blackout {
+      position: fixed;
       inset: 0;
-      width: 100%;
-      height: 100%;
+      z-index: 5;
+      background: #000000;
+      opacity: 1;
       pointer-events: none;
+      will-change: opacity;
     }
 
-    #${SPLASH_OVERLAY_ID} .m3d-vs-flame-svg {
-      width: 112px;
-      height: 132px;
-      margin-bottom: 18px;
-      overflow: visible;
-      filter: drop-shadow(0 0 26px rgba(255, 110, 20, 0.65));
-    }
-
-    #${SPLASH_OVERLAY_ID}.has-canvas-fire .m3d-vs-flame-svg {
-      opacity: 0;
-      position: absolute;
-      pointer-events: none;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-flame-outer {
-      transform-origin: 50% 92%;
-      animation: m3dFlameOuter 0.62s ease-in-out infinite alternate;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-flame-mid {
-      transform-origin: 50% 90%;
-      animation: m3dFlameMid 0.46s ease-in-out infinite alternate;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-flame-core {
-      transform-origin: 50% 88%;
-      animation: m3dFlameCore 0.34s ease-in-out infinite alternate;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-base-glow {
-      position: absolute;
-      bottom: 10px;
-      left: 50%;
-      width: 168px;
-      height: 22px;
-      margin-left: -84px;
-      border-radius: 50%;
-      background: radial-gradient(ellipse at center, rgba(255, 180, 74, 0.72) 0%, rgba(255, 86, 12, 0.34) 48%, rgba(255, 60, 0, 0) 76%);
-      opacity: 0;
-      transform: scaleX(0.4);
-      transition: opacity 500ms ease, transform 620ms cubic-bezier(0.16, 1, 0.3, 1);
-      pointer-events: none;
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-base-glow {
-      opacity: 1;
-      transform: scaleX(1.08);
-      animation: m3dBaseGlow 0.9s ease-in-out infinite alternate;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-lockup {
-      position: relative;
-      z-index: 2;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      transform: translateY(-44px);
-      transition: transform 760ms cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-lockup {
-      transform: translateY(0);
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-beta {
-      margin: 0;
-      font-family: 'Chakra Petch', 'Plus Jakarta Sans', sans-serif;
-      font-size: clamp(3.1rem, 11.5vw, 6.8rem);
-      font-weight: 700;
-      line-height: 0.94;
-      letter-spacing: 0.48em;
-      padding-left: 0.48em;
-      background: linear-gradient(180deg, #ffffff 0%, #c8d5f5 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      filter: drop-shadow(0 12px 30px rgba(72, 102, 184, 0.25));
-      opacity: 0;
-      transform: translateY(18px) scale(0.94);
-      transition:
-        opacity 520ms cubic-bezier(0.16, 1, 0.3, 1),
-        transform 680ms cubic-bezier(0.16, 1, 0.3, 1),
-        letter-spacing 720ms cubic-bezier(0.16, 1, 0.3, 1),
-        padding-left 720ms cubic-bezier(0.16, 1, 0.3, 1),
-        filter 560ms ease;
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-beta-in .m3d-vs-beta {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-      letter-spacing: 0.22em;
-      padding-left: 0.22em;
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-beta {
-      background: linear-gradient(180deg, #fffdf2 0%, #ffd58a 62%, #ff9338 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      filter: drop-shadow(0 0 26px rgba(255, 128, 32, 0.52));
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-divider {
-      width: 140px;
-      height: 1.5px;
-      margin: 8px 0 6px;
-      border-radius: 99px;
-      background: linear-gradient(90deg, rgba(130, 158, 224, 0) 0%, rgba(164, 190, 255, 0.72) 50%, rgba(130, 158, 224, 0) 100%);
-      opacity: 0;
-      transform: scaleX(0);
-      transition: opacity 380ms ease, transform 560ms cubic-bezier(0.16, 1, 0.3, 1), background 480ms ease;
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-beta-in .m3d-vs-divider {
-      opacity: 1;
-      transform: scaleX(1);
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-divider {
-      width: 210px;
-      background: linear-gradient(90deg, rgba(255, 120, 20, 0) 0%, rgba(255, 204, 96, 0.92) 50%, rgba(255, 120, 20, 0) 100%);
-      box-shadow: 0 0 18px rgba(255, 134, 28, 0.55);
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-version-row {
-      display: inline-flex;
-      align-items: baseline;
-      justify-content: center;
-      min-height: 1.15em;
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: clamp(2.5rem, 9.5vw, 5.4rem);
-      font-weight: 700;
-      line-height: 1.05;
-      letter-spacing: 0.05em;
-      font-variant-numeric: tabular-nums;
-      opacity: 0;
-      transform: translateY(10px);
-      transition: opacity 260ms ease, transform 380ms cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-rolling .m3d-vs-version-row,
-    #${SPLASH_OVERLAY_ID}.is-typing .m3d-vs-version-row,
-    #${SPLASH_OVERLAY_ID}.is-locked .m3d-vs-version-row,
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-version-row {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-char {
-      position: relative;
-      display: inline-block;
-      min-width: 0.62em;
-      text-align: center;
-      color: rgba(176, 196, 245, 0.78);
-      transform: translateY(0) scale(1);
-      transition: color 220ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease, text-shadow 340ms ease;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-char.is-dot {
-      min-width: 0.34em;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-char.is-pending {
-      opacity: 0;
-      transform: translateY(10px) scale(0.8);
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-char.is-spinning {
-      opacity: 0.92;
-      color: #c2d4ff;
-      text-shadow: 0 0 16px rgba(108, 146, 255, 0.48), 0 -4px 10px rgba(140, 174, 255, 0.25), 0 4px 10px rgba(140, 174, 255, 0.25);
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-char.is-locked-char {
-      opacity: 1;
-      color: #ffffff;
-      text-shadow: 0 0 20px rgba(255, 196, 108, 0.45);
-      animation: m3dCharPop 320ms cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-char.is-locked-char {
-      color: #fff5d6;
-      text-shadow: 0 0 22px rgba(255, 138, 28, 0.75), 0 0 44px rgba(255, 76, 8, 0.38);
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-cursor {
-      display: inline-block;
-      width: 3px;
-      height: 0.78em;
-      margin-left: 7px;
-      border-radius: 2px;
-      background: linear-gradient(180deg, #ffe08a 0%, #ff7a18 100%);
-      box-shadow: 0 0 12px rgba(255, 142, 34, 0.85);
-      opacity: 0;
-      vertical-align: -0.06em;
-      transition: opacity 220ms ease;
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-typing .m3d-vs-cursor {
-      opacity: 1;
-      animation: m3dCursorBlink 0.46s steps(2, start) infinite;
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-locked .m3d-vs-cursor,
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-cursor {
-      opacity: 0;
-    }
-
-    #${SPLASH_OVERLAY_ID} .m3d-vs-sub {
-      margin: 12px 0 0;
-      font-size: 12.5px;
-      font-weight: 500;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: rgba(186, 198, 226, 0.65);
-      opacity: 0;
-      transform: translateY(8px);
-      transition: opacity 460ms ease, transform 460ms ease, color 460ms ease;
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-locked .m3d-vs-sub,
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-sub {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-flame .m3d-vs-sub {
-      color: rgba(255, 222, 174, 0.86);
-    }
-
-    #${SPLASH_OVERLAY_ID}.is-reduced .m3d-vs-flame-outer,
-    #${SPLASH_OVERLAY_ID}.is-reduced .m3d-vs-flame-mid,
-    #${SPLASH_OVERLAY_ID}.is-reduced .m3d-vs-flame-core,
-    #${SPLASH_OVERLAY_ID}.is-reduced .m3d-vs-ember-bg,
-    #${SPLASH_OVERLAY_ID}.is-reduced .m3d-vs-base-glow,
-    #${SPLASH_OVERLAY_ID}.is-reduced .m3d-vs-shockwave,
-    #${SPLASH_OVERLAY_ID}.is-reduced .m3d-vs-cursor,
-    #${SPLASH_OVERLAY_ID}.is-reduced .m3d-vs-char.is-locked-char {
-      animation: none !important;
-    }
-
-    @keyframes m3dFlameOuter {
-      0% { transform: scaleX(0.94) scaleY(0.96) skewX(-2.5deg) rotate(-1.2deg); }
-      50% { transform: scaleX(1.05) scaleY(1.07) skewX(2.4deg) rotate(1.6deg); }
-      100% { transform: scaleX(0.97) scaleY(1.03) skewX(-1.8deg) rotate(-0.9deg); }
-    }
-
-    @keyframes m3dFlameMid {
-      0% { transform: scaleX(1.04) scaleY(0.94) skewX(2.2deg); }
-      100% { transform: scaleX(0.93) scaleY(1.11) skewX(-2.6deg); }
-    }
-
-    @keyframes m3dFlameCore {
-      0% { transform: scaleX(0.92) scaleY(0.92); opacity: 0.92; }
-      100% { transform: scaleX(1.06) scaleY(1.09); opacity: 1; }
-    }
-
-    @keyframes m3dEmberBreath {
-      0% { opacity: 0.86; transform: scale(1.05); }
-      100% { opacity: 1; transform: scale(1.18); }
-    }
-
-    @keyframes m3dBaseGlow {
-      0% { opacity: 0.72; transform: scaleX(0.96); }
-      100% { opacity: 1; transform: scaleX(1.14); }
-    }
-
-    @keyframes m3dShockwave {
-      0% { opacity: 0.9; transform: scale(0.24); }
-      100% { opacity: 0; transform: scale(4.8); }
-    }
-
-    @keyframes m3dShockwaveWide {
-      0% { opacity: 0.68; transform: scale(0.2); }
-      100% { opacity: 0; transform: scale(6.4); }
-    }
-
-    @keyframes m3dCharPop {
-      0% { transform: scale(1.26) translateY(-2px); color: #ffe4a3; }
-      100% { transform: scale(1) translateY(0); }
-    }
-
-    @keyframes m3dCursorBlink {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.12; }
-    }
-
-    @media (max-height: 480px) {
-      #${SPLASH_OVERLAY_ID} .m3d-vs-flame-wrap {
-        width: 170px;
-        height: 140px;
-        margin-bottom: -18px;
-      }
-      #${SPLASH_OVERLAY_ID} .m3d-vs-flame-svg {
-        width: 82px;
-        height: 92px;
-        margin-bottom: 10px;
-      }
-      #${SPLASH_OVERLAY_ID} .m3d-vs-base-glow {
-        width: 120px;
-        margin-left: -60px;
-        bottom: 6px;
-      }
-      #${SPLASH_OVERLAY_ID} .m3d-vs-lockup {
-        transform: translateY(-26px);
-      }
-      #${SPLASH_OVERLAY_ID} .m3d-vs-beta {
-        font-size: clamp(2.15rem, 8.6vw, 3.6rem);
-      }
-      #${SPLASH_OVERLAY_ID} .m3d-vs-version-row {
-        font-size: clamp(1.95rem, 7.6vw, 3.1rem);
-      }
-      #${SPLASH_OVERLAY_ID} .m3d-vs-sub {
-        margin-top: 6px;
-        font-size: 11px;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      #${SPLASH_OVERLAY_ID} .m3d-vs-flame-outer,
-      #${SPLASH_OVERLAY_ID} .m3d-vs-flame-mid,
-      #${SPLASH_OVERLAY_ID} .m3d-vs-flame-core,
-      #${SPLASH_OVERLAY_ID} .m3d-vs-ember-bg,
-      #${SPLASH_OVERLAY_ID} .m3d-vs-base-glow,
-      #${SPLASH_OVERLAY_ID} .m3d-vs-shockwave,
-      #${SPLASH_OVERLAY_ID} .m3d-vs-cursor,
-      #${SPLASH_OVERLAY_ID} .m3d-vs-char.is-locked-char {
-        animation: none !important;
+    @media (max-height: 460px) {
+      #${SPLASH_OVERLAY_ID} .m3d-cine-bar {
+        height: 14px;
       }
     }
   `;
   doc.head.appendChild(style);
 }
 
-function createFlameMarkup(doc) {
-  const wrap = doc.createElement('div');
-  wrap.className = 'm3d-vs-flame-wrap';
-  wrap.setAttribute('aria-hidden', 'true');
-  wrap.innerHTML = `
-    <div class="m3d-vs-base-glow"></div>
-    <svg class="m3d-vs-flame-svg" viewBox="0 0 120 140" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="m3dFlameGradOuter" x1="60" y1="132" x2="60" y2="10" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#c92a00" />
-          <stop offset="42%" stop-color="#ff5a0e" />
-          <stop offset="100%" stop-color="#ff9b1f" />
-        </linearGradient>
-        <linearGradient id="m3dFlameGradMid" x1="60" y1="128" x2="60" y2="34" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#ff7400" />
-          <stop offset="55%" stop-color="#ffb11e" />
-          <stop offset="100%" stop-color="#ffe566" />
-        </linearGradient>
-        <linearGradient id="m3dFlameGradCore" x1="60" y1="122" x2="60" y2="68" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#ffd96b" />
-          <stop offset="100%" stop-color="#fffef2" />
-        </linearGradient>
-      </defs>
-      <path class="m3d-vs-flame-outer" fill="url(#m3dFlameGradOuter)" d="M60 12C65 28 84 42 92 64C100 86 92 122 60 130C28 122 20 88 28 66C32 54 38 46 43 38C43 49 48 54 50 56C47 39 51 24 60 12Z" />
-      <path class="m3d-vs-flame-mid" fill="url(#m3dFlameGradMid)" d="M61 42C66 56 80 68 82 86C84 106 74 124 60 127C44 124 36 106 39 87C41 72 52 60 61 42Z" />
-      <path class="m3d-vs-flame-core" fill="url(#m3dFlameGradCore)" d="M60 76C65 86 72 95 72 106C72 117 67 123 60 124C53 123 48 117 48 106C48 95 55 86 60 76Z" />
-    </svg>
-  `;
-
-  const canvas = doc.createElement('canvas');
-  canvas.className = 'm3d-vs-flame-canvas';
-  canvas.setAttribute('aria-hidden', 'true');
-  wrap.appendChild(canvas);
-
-  return { wrap, canvas };
-}
-
-/**
- * Lightweight 60fps procedural Canvas2D fire simulation:
- * layered curling flame tongues, detaching wisps, glowing incandescent core,
- * and drifting spark embers with velocity trails.
- */
-function createCanvasFireRenderer(canvas, win) {
-  let ctx = null;
-  try {
-    ctx = typeof canvas?.getContext === 'function' ? canvas.getContext('2d') : null;
-  } catch (_) {
-    ctx = null;
-  }
-  if (!ctx) return null;
-
-  let width = 240;
-  let height = 210;
-  let lastResizeKey = '';
-  const wisps = [];
-  const embers = [];
-
-  const syncSize = () => {
-    const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
-    const cssW = Math.max(120, Math.round(rect?.width || 240));
-    const cssH = Math.max(110, Math.round(rect?.height || 210));
-    const dpr = Math.min(2, Math.max(1, Number(win?.devicePixelRatio) || 1));
-    const key = `${cssW}x${cssH}@${dpr}`;
-    if (key === lastResizeKey) return;
-    lastResizeKey = key;
-    width = cssW;
-    height = cssH;
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  };
-
-  const spawnWisp = (cx, baseY, scale) => {
-    wisps.push({
-      x: cx + (Math.random() - 0.5) * 34 * scale,
-      y: baseY - (42 + Math.random() * 24) * scale,
-      vx: (Math.random() - 0.5) * 26 * scale,
-      vy: -(48 + Math.random() * 44) * scale,
-      r: (11 + Math.random() * 14) * scale,
-      life: 0,
-      maxLife: 0.45 + Math.random() * 0.42,
-      swayPhase: Math.random() * Math.PI * 2,
-      swayAmp: (8 + Math.random() * 12) * scale,
-    });
-  };
-
-  const spawnEmber = (cx, baseY, scale, burst = false) => {
-    const spread = burst ? 58 * scale : 42 * scale;
-    embers.push({
-      x: cx + (Math.random() - 0.5) * spread,
-      y: baseY - (burst ? (10 + Math.random() * 46) : (18 + Math.random() * 58)) * scale,
-      vx: (Math.random() - 0.5) * (burst ? 95 : 42) * scale,
-      vy: -(burst ? (90 + Math.random() * 110) : (62 + Math.random() * 88)) * scale,
-      size: (1.2 + Math.random() * 2.4) * scale,
-      life: 0,
-      maxLife: 0.75 + Math.random() * 0.95,
-      phase: Math.random() * Math.PI * 2,
-      freq: 4 + Math.random() * 5,
-      hue: Math.random() > 0.35 ? 255 : 210,
-    });
-  };
-
-  const drawFlameTongue = (t, cx, baseY, halfW, h, swaySpeed, swayAmp, phase, stops) => {
-    const sway1 = Math.sin(t * swaySpeed + phase) * swayAmp + Math.sin(t * swaySpeed * 1.9 + phase * 1.3) * (swayAmp * 0.42);
-    const sway2 = Math.cos(t * swaySpeed * 1.25 + phase * 0.7) * (swayAmp * 0.85);
-    const tipX = cx + sway1;
-    const tipY = baseY - h * (0.94 + Math.sin(t * swaySpeed * 2.1 + phase) * 0.08);
-
-    ctx.beginPath();
-    ctx.moveTo(cx, baseY + h * 0.06);
-    ctx.bezierCurveTo(
-      cx - halfW * 1.22,
-      baseY - h * 0.06,
-      cx - halfW * 1.15 + sway2 * 0.5,
-      baseY - h * 0.52,
-      tipX,
-      tipY
-    );
-    ctx.bezierCurveTo(
-      cx + halfW * 1.15 + sway2 * 0.6,
-      baseY - h * 0.5,
-      cx + halfW * 1.22,
-      baseY - h * 0.06,
-      cx,
-      baseY + h * 0.06
-    );
-    ctx.closePath();
-
-    const grad = ctx.createLinearGradient(cx, baseY + 6, tipX, tipY);
-    for (const [offset, color] of stops) {
-      grad.addColorStop(offset, color);
-    }
-    ctx.fillStyle = grad;
-    ctx.fill();
-  };
-
-  let lastT = 0;
-  let wispAccum = 0;
-  let emberAccum = 0;
-  let burstDone = false;
-
-  return {
-    reset() {
-      wisps.length = 0;
-      embers.length = 0;
-      burstDone = false;
-      wispAccum = 0;
-      emberAccum = 0;
-      lastT = 0;
-    },
-    render(secSinceFlame, intensity = 1) {
-      syncSize();
-      const dt = lastT === 0 ? 0.016 : Math.min(0.05, Math.max(0.004, secSinceFlame - lastT));
-      lastT = secSinceFlame;
-
-      const scale = Math.min(width / 220, height / 195);
-      const cx = width * 0.5;
-      const baseY = height * 0.89;
-      const clampedInt = Math.max(0, Math.min(1.25, intensity));
-
-      ctx.clearRect(0, 0, width, height);
-      if (clampedInt <= 0.01) return;
-
-      if (!burstDone && clampedInt > 0.3) {
-        burstDone = true;
-        for (let i = 0; i < 16; i++) spawnEmber(cx, baseY, scale, true);
-      }
-
-      // Soft warm ambient aura behind the flame
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const auraR = (68 + Math.sin(secSinceFlame * 7.5) * 8) * scale * (0.7 + clampedInt * 0.35);
-      const aura = ctx.createRadialGradient(cx, baseY - 46 * scale, 4 * scale, cx, baseY - 48 * scale, auraR);
-      aura.addColorStop(0, `rgba(255, 168, 52, ${(0.34 * clampedInt).toFixed(3)})`);
-      aura.addColorStop(0.45, `rgba(255, 78, 12, ${(0.18 * clampedInt).toFixed(3)})`);
-      aura.addColorStop(1, 'rgba(255, 50, 0, 0)');
-      ctx.fillStyle = aura;
-      ctx.beginPath();
-      ctx.arc(cx, baseY - 46 * scale, auraR, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Spawn curling wisps & rising embers
-      wispAccum += dt * (18 * clampedInt);
-      while (wispAccum >= 1) {
-        wispAccum -= 1;
-        spawnWisp(cx, baseY, scale);
-      }
-      emberAccum += dt * (22 * clampedInt);
-      while (emberAccum >= 1) {
-        emberAccum -= 1;
-        spawnEmber(cx, baseY, scale, false);
-      }
-
-      // Layer 1: Left & right secondary outer curling tongues
-      const hOuter = 132 * scale * (0.4 + 0.6 * clampedInt);
-      drawFlameTongue(secSinceFlame, cx - 14 * scale, baseY - 2 * scale, 30 * scale, hOuter * 0.72, 6.4, 15 * scale, 1.4, [
-        [0, 'rgba(165, 22, 0, 0.85)'],
-        [0.45, 'rgba(240, 68, 6, 0.72)'],
-        [0.85, 'rgba(255, 134, 24, 0.45)'],
-        [1, 'rgba(255, 168, 40, 0)'],
-      ]);
-      drawFlameTongue(secSinceFlame, cx + 15 * scale, baseY - 2 * scale, 29 * scale, hOuter * 0.76, 5.9, 16 * scale, 3.8, [
-        [0, 'rgba(165, 22, 0, 0.85)'],
-        [0.45, 'rgba(242, 74, 8, 0.74)'],
-        [0.85, 'rgba(255, 140, 28, 0.45)'],
-        [1, 'rgba(255, 174, 48, 0)'],
-      ]);
-
-      // Layer 2: Dominant central crimson-to-orange flame body
-      drawFlameTongue(secSinceFlame, cx, baseY, 44 * scale, hOuter, 5.1, 14 * scale, 0, [
-        [0, 'rgba(196, 28, 0, 0.94)'],
-        [0.32, 'rgba(255, 76, 8, 0.92)'],
-        [0.7, 'rgba(255, 146, 24, 0.82)'],
-        [1, 'rgba(255, 200, 74, 0)'],
-      ]);
-
-      // Layer 3: Faster golden mid tongue
-      drawFlameTongue(secSinceFlame, cx + Math.sin(secSinceFlame * 4.2) * 3 * scale, baseY - 2 * scale, 29 * scale, hOuter * 0.74, 7.6, 11 * scale, 2.2, [
-        [0, 'rgba(255, 108, 12, 0.96)'],
-        [0.45, 'rgba(255, 182, 34, 0.94)'],
-        [0.85, 'rgba(255, 232, 118, 0.75)'],
-        [1, 'rgba(255, 248, 186, 0)'],
-      ]);
-
-      // Layer 4: Detaching fiery wisps curling upward off the crest
-      for (let i = wisps.length - 1; i >= 0; i--) {
-        const w = wisps[i];
-        w.life += dt;
-        if (w.life >= w.maxLife) {
-          wisps.splice(i, 1);
-          continue;
-        }
-        const p = w.life / w.maxLife;
-        w.y += w.vy * dt;
-        w.x += (w.vx + Math.sin(secSinceFlame * 7.5 + w.swayPhase) * w.swayAmp) * dt;
-        const r = Math.max(0.5, w.r * (1 - p * 0.72));
-        const alpha = (1 - p) * (1 - p) * 0.56 * clampedInt;
-        const g = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, r);
-        g.addColorStop(0, `rgba(255, 214, 96, ${alpha.toFixed(3)})`);
-        g.addColorStop(0.55, `rgba(255, 104, 14, ${(alpha * 0.7).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(210, 42, 0, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(w.x, w.y, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Layer 5: Bright white-gold incandescent core
-      drawFlameTongue(secSinceFlame, cx, baseY - 3 * scale, 16 * scale, hOuter * 0.44, 9.5, 6 * scale, 0.9, [
-        [0, 'rgba(255, 214, 96, 0.96)'],
-        [0.48, 'rgba(255, 245, 190, 0.96)'],
-        [1, 'rgba(255, 255, 242, 0)'],
-      ]);
-
-      // Layer 6: Rising glowing sparks & embers with motion trails
-      for (let i = embers.length - 1; i >= 0; i--) {
-        const e = embers[i];
-        e.life += dt;
-        if (e.life >= e.maxLife) {
-          embers.splice(i, 1);
-          continue;
-        }
-        const p = e.life / e.maxLife;
-        const prevX = e.x;
-        const prevY = e.y;
-        e.vx += Math.sin(secSinceFlame * e.freq + e.phase) * 32 * scale * dt;
-        e.x += e.vx * dt;
-        e.y += e.vy * dt;
-        e.vy *= 0.985;
-
-        const flicker = 0.7 + 0.3 * Math.sin(secSinceFlame * 18 + e.phase);
-        const alpha = (1 - p) * flicker * clampedInt;
-
-        // Subtle hot tail
-        ctx.strokeStyle = `rgba(255, ${e.hue === 255 ? 196 : 142}, 68, ${(alpha * 0.55).toFixed(3)})`;
-        ctx.lineWidth = Math.max(0.8, e.size * 0.75 * (1 - p * 0.4));
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(prevX, prevY);
-        ctx.lineTo(e.x, e.y);
-        ctx.stroke();
-
-        // Bright ember head
-        ctx.fillStyle = `rgba(255, ${e.hue}, 178, ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, Math.max(0.6, e.size * (1 - p * 0.45)), 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.restore();
-    },
-  };
-}
-
-/**
- * Full-viewport radial geometric particle burst (triangles, squares, circles,
- * diamonds, hexagons, and 3D-inspired crosshair marks) erupting from screen center
- * when the flame ignites.
- */
-function createGeometricBurstRenderer(canvas, win) {
-  let ctx = null;
-  try {
-    ctx = typeof canvas?.getContext === 'function' ? canvas.getContext('2d') : null;
-  } catch (_) {
-    ctx = null;
-  }
-  if (!ctx) return null;
-
-  let width = Number(win?.innerWidth) || 800;
-  let height = Number(win?.innerHeight) || 600;
-  let lastKey = '';
-  const particles = [];
-  const palette = [
-    '#ffb347', // warm amber
-    '#ff7a18', // flame orange
-    '#ffd97d', // gold highlight
-    '#fff4d6', // incandescent ivory
-    '#ff5622', // deep ember coral
-    '#9bb8ff', // subtle Made3D studio indigo accent
-  ];
-  const shapes = ['triangle', 'square', 'circle', 'diamond', 'hex', 'cross'];
-
-  const syncSize = () => {
-    const cssW = Math.max(200, Math.round(Number(win?.innerWidth) || 800));
-    const cssH = Math.max(200, Math.round(Number(win?.innerHeight) || 600));
-    const dpr = Math.min(2, Math.max(1, Number(win?.devicePixelRatio) || 1));
-    const key = `${cssW}x${cssH}@${dpr}`;
-    if (key === lastKey) return;
-    lastKey = key;
-    width = cssW;
-    height = cssH;
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  };
-
-  const spawnWave = (count, speedMul = 1, filledBias = 0.5) => {
-    const cx = width * 0.5;
-    const cy = height * 0.5;
-    const diagScale = Math.max(0.75, Math.min(1.35, Math.min(width, height) / 560));
-
-    for (let i = 0; i < count; i++) {
-      const baseAngle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.42;
-      const speed = (165 + Math.random() * 340) * speedMul * diagScale;
-      const shape = shapes[Math.floor(Math.random() * shapes.length)];
-      const filled = shape === 'cross' ? false : Math.random() < filledBias;
-      const color = palette[Math.random() < 0.14 ? 5 : Math.floor(Math.random() * 5)];
-      particles.push({
-        x: cx + Math.cos(baseAngle) * (8 + Math.random() * 14),
-        y: cy + Math.sin(baseAngle) * (8 + Math.random() * 14),
-        vx: Math.cos(baseAngle) * speed,
-        vy: Math.sin(baseAngle) * speed,
-        size: (5 + Math.random() * 11) * diagScale,
-        shape,
-        filled,
-        color,
-        rot: Math.random() * Math.PI * 2,
-        rotSpeed: (Math.random() - 0.5) * 4.8,
-        drag: 1.55 + Math.random() * 0.9,
-        life: 0,
-        maxLife: (1.55 + Math.random() * 1.45) * (speedMul < 0.9 ? 1.1 : 1),
-        strokeWidth: 1.4 + Math.random() * 1.2,
-      });
-    }
-  };
-
-  const drawShape = (p) => {
-    const r = p.size;
-    ctx.beginPath();
-    switch (p.shape) {
-      case 'triangle': {
-        for (let k = 0; k < 3; k++) {
-          const a = -Math.PI / 2 + (k * Math.PI * 2) / 3;
-          const x = Math.cos(a) * r;
-          const y = Math.sin(a) * r;
-          if (k === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-        break;
-      }
-      case 'square': {
-        ctx.rect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
-        break;
-      }
-      case 'diamond': {
-        ctx.moveTo(0, -r);
-        ctx.lineTo(r * 0.68, 0);
-        ctx.lineTo(0, r);
-        ctx.lineTo(-r * 0.68, 0);
-        ctx.closePath();
-        break;
-      }
-      case 'hex': {
-        for (let k = 0; k < 6; k++) {
-          const a = (k * Math.PI * 2) / 6;
-          const x = Math.cos(a) * r * 0.88;
-          const y = Math.sin(a) * r * 0.88;
-          if (k === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-        break;
-      }
-      case 'cross': {
-        const arm = r * 0.78;
-        ctx.moveTo(-arm, 0);
-        ctx.lineTo(arm, 0);
-        ctx.moveTo(0, -arm);
-        ctx.lineTo(0, arm);
-        break;
-      }
-      case 'circle':
-      default: {
-        ctx.arc(0, 0, r * 0.76, 0, Math.PI * 2);
-        break;
-      }
-    }
-
-    if (p.filled) {
-      ctx.fillStyle = p.color;
-      ctx.fill();
-    } else {
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = p.strokeWidth;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-    }
-  };
-
-  let lastT = 0;
-  let wave1Done = false;
-  let wave2Done = false;
-  let wave3Done = false;
-  let trickleAccum = 0;
-
-  return {
-    reset() {
-      particles.length = 0;
-      lastT = 0;
-      wave1Done = false;
-      wave2Done = false;
-      wave3Done = false;
-      trickleAccum = 0;
-    },
-    render(secSinceFlame) {
-      syncSize();
-      const dt = lastT === 0 ? 0.016 : Math.min(0.05, Math.max(0.004, secSinceFlame - lastT));
-      lastT = secSinceFlame;
-
-      ctx.clearRect(0, 0, width, height);
-
-      if (!wave1Done) {
-        wave1Done = true;
-        spawnWave(40, 1.05, 0.54);
-      }
-      if (!wave2Done && secSinceFlame >= 0.42) {
-        wave2Done = true;
-        spawnWave(26, 0.78, 0.25);
-      }
-      if (!wave3Done && secSinceFlame >= 1.25) {
-        wave3Done = true;
-        spawnWave(18, 0.62, 0.35);
-      }
-
-      // Gentle ongoing geometric drift while flame burns
-      if (secSinceFlame < 2.8) {
-        trickleAccum += dt * 7;
-        while (trickleAccum >= 1) {
-          trickleAccum -= 1;
-          spawnWave(1, 0.48 + Math.random() * 0.25, 0.3);
-        }
-      }
-
-      ctx.save();
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.life += dt;
-        if (p.life >= p.maxLife) {
-          particles.splice(i, 1);
-          continue;
-        }
-        const t = p.life / p.maxLife;
-        const damping = Math.exp(-p.drag * dt);
-        p.vx *= damping;
-        p.vy *= damping;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.rot += p.rotSpeed * dt;
-
-        // Pop in crisply on birth, then gracefully shrink & fade out
-        const popIn = Math.min(1, t / 0.1);
-        const fadeOut = Math.pow(Math.max(0, 1 - t), 1.35);
-        const scale = (0.35 + 0.85 * popIn) * (1 - t * 0.38);
-
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.scale(scale, scale);
-        ctx.globalAlpha = popIn * fadeOut * 0.92;
-        if (p.filled || p.shape === 'circle') {
-          ctx.shadowColor = p.color;
-          ctx.shadowBlur = 10;
-        }
-        drawShape(p);
-        ctx.restore();
-      }
-      ctx.restore();
-    },
-  };
-}
+// ============================================================
+// PUBLIC ENTRY POINT
+// ============================================================
 
 export function playVersionSplash({
   version = VERSION,
@@ -1181,89 +1480,53 @@ export function playVersionSplash({
   overlay.id = SPLASH_OVERLAY_ID;
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', `Made3D Studio Beta ${timeline.version}`);
+  overlay.setAttribute('aria-label', `Made3dStudio BETA ${timeline.version}`);
+  overlay.setAttribute('data-cine-3d-text', 'true');
   if (reducedMotion) overlay.classList.add('is-reduced');
 
-  const emberBg = doc.createElement('div');
-  emberBg.className = 'm3d-vs-ember-bg';
-  emberBg.setAttribute('aria-hidden', 'true');
+  const sceneCanvas = doc.createElement('canvas');
+  sceneCanvas.className = 'm3d-cine-canvas';
+  sceneCanvas.setAttribute('aria-hidden', 'true');
 
-  const burstCanvas = doc.createElement('canvas');
-  burstCanvas.className = 'm3d-vs-burst-canvas';
-  burstCanvas.setAttribute('aria-hidden', 'true');
-  const burstRenderer = reducedMotion ? null : createGeometricBurstRenderer(burstCanvas, win);
+  const fxCanvas = doc.createElement('canvas');
+  fxCanvas.className = 'm3d-cine-fx';
+  fxCanvas.setAttribute('aria-hidden', 'true');
 
-  const shockwave = doc.createElement('div');
-  shockwave.className = 'm3d-vs-shockwave';
-  shockwave.setAttribute('aria-hidden', 'true');
+  const barTop = doc.createElement('div');
+  barTop.className = 'm3d-cine-bar is-top';
+  barTop.setAttribute('aria-hidden', 'true');
 
-  const shockwave2 = doc.createElement('div');
-  shockwave2.className = 'm3d-vs-shockwave is-secondary';
-  shockwave2.setAttribute('aria-hidden', 'true');
+  const barBottom = doc.createElement('div');
+  barBottom.className = 'm3d-cine-bar is-bottom';
+  barBottom.setAttribute('aria-hidden', 'true');
 
-  const skipBtn = doc.createElement('button');
-  skipBtn.type = 'button';
-  skipBtn.id = 'm3d-version-splash-skip';
-  skipBtn.className = 'm3d-vs-skip';
-  skipBtn.textContent = getSkipLabel(doc);
+  const blackoutEl = doc.createElement('div');
+  blackoutEl.className = 'm3d-cine-blackout';
+  blackoutEl.setAttribute('aria-hidden', 'true');
 
-  const stage = doc.createElement('div');
-  stage.className = 'm3d-vs-stage';
-
-  const { wrap: flameWrap, canvas: flameCanvas } = createFlameMarkup(doc);
-  const fireRenderer = reducedMotion ? null : createCanvasFireRenderer(flameCanvas, win);
-  if (fireRenderer) {
-    overlay.classList.add('has-canvas-fire');
-  }
-
-  const lockup = doc.createElement('div');
-  lockup.className = 'm3d-vs-lockup';
-
-  const betaEl = doc.createElement('h1');
-  betaEl.className = 'm3d-vs-beta';
-  betaEl.textContent = 'BETA';
-
-  const dividerEl = doc.createElement('div');
-  dividerEl.className = 'm3d-vs-divider';
-  dividerEl.setAttribute('aria-hidden', 'true');
-
-  const versionRow = doc.createElement('div');
-  versionRow.className = 'm3d-vs-version-row';
-  versionRow.setAttribute('aria-live', 'polite');
-
-  const charEls = timeline.chars.map((ch) => {
-    const span = doc.createElement('span');
-    span.className = 'm3d-vs-char' + (ch === '.' ? ' is-dot' : '');
-    span.textContent = reducedMotion ? ch : (ch === '.' ? '.' : '0');
-    if (reducedMotion) {
-      span.classList.add('is-locked-char');
-    } else {
-      span.classList.add('is-spinning');
-    }
-    versionRow.appendChild(span);
-    return span;
-  });
-
-  const cursorEl = doc.createElement('span');
-  cursorEl.className = 'm3d-vs-cursor';
-  cursorEl.setAttribute('aria-hidden', 'true');
-  versionRow.appendChild(cursorEl);
-
-  const subEl = doc.createElement('p');
-  subEl.className = 'm3d-vs-sub';
-  subEl.textContent = 'Made3D Studio';
-
-  lockup.append(betaEl, dividerEl, versionRow, subEl);
-  stage.append(flameWrap, lockup);
-  overlay.append(emberBg, burstCanvas, shockwave, shockwave2, skipBtn, stage);
+  // Deliberately NO skip button — this cinematic plays uninterrupted once per version
+  overlay.append(sceneCanvas, fxCanvas, barTop, barBottom, blackoutEl);
   doc.body.appendChild(overlay);
+
+  const keyframes = buildCameraKeyframes();
+  const anchors = buildTitleAnchors();
+  let sceneRenderer = null;
+  if (!reducedMotion) {
+    sceneRenderer = createMade3DCinematicRenderer(sceneCanvas, win, keyframes, anchors, timeline.version);
+    if (!sceneRenderer) {
+      sceneRenderer = createFallback2DRenderer(sceneCanvas, win);
+    }
+  } else {
+    sceneRenderer = createFallback2DRenderer(sceneCanvas, win);
+    sceneRenderer?.render(timeline.titles[2].peakInMs, timeline);
+  }
+  const fxOverlay = reducedMotion ? null : createAtmosphereOverlay(fxCanvas, win);
 
   let closed = false;
   let closing = false;
   let rafId = 0;
   let closeTimer = 0;
   let safetyTimer = 0;
-  const timers = [];
   let resolveFinished = null;
   const finished = new Promise((resolve) => {
     resolveFinished = resolve;
@@ -1273,9 +1536,6 @@ export function playVersionSplash({
     if (rafId && typeof win.cancelAnimationFrame === 'function') {
       win.cancelAnimationFrame(rafId);
       rafId = 0;
-    }
-    while (timers.length) {
-      clearTimeout(timers.pop());
     }
     if (closeTimer) {
       clearTimeout(closeTimer);
@@ -1287,13 +1547,6 @@ export function playVersionSplash({
     }
   };
 
-  const onKeyDown = (e) => {
-    if (e?.key === 'Escape') {
-      e.preventDefault?.();
-      closeSplash({ immediate: false });
-    }
-  };
-
   const closeSplash = ({ immediate = false } = {}) => {
     if (closed) return;
     if (closing && !immediate) return;
@@ -1302,11 +1555,14 @@ export function playVersionSplash({
     if (!force) {
       markVersionSplashSeen(timeline.version, storage);
     }
-    win.removeEventListener?.('keydown', onKeyDown, true);
 
     const finalize = () => {
       if (closed) return;
       closed = true;
+      try {
+        sceneRenderer?.dispose?.();
+      } catch (_) {}
+      sceneRenderer = null;
       overlay.remove?.();
       resolveFinished?.();
       finishNoop();
@@ -1318,165 +1574,55 @@ export function playVersionSplash({
     }
 
     overlay.classList.add('is-closing');
-    closeTimer = setTimeout(finalize, 580);
+    closeTimer = setTimeout(finalize, 600);
   };
 
-  skipBtn.addEventListener('click', () => closeSplash({ immediate: false }));
-  win.addEventListener?.('keydown', onKeyDown, true);
+  const applyBlackout = (elapsedMs) => {
+    let blackAlpha = 0;
+    if (elapsedMs < timeline.fadeInEndMs) {
+      blackAlpha = 1 - smoothstep(0, timeline.fadeInEndMs, elapsedMs);
+    } else if (elapsedMs >= timeline.zoomStartMs) {
+      const zt = clamp01(
+        (elapsedMs - timeline.zoomStartMs) / Math.max(1, timeline.blackoutStartMs - timeline.zoomStartMs)
+      );
+      blackAlpha = smoothstep(0.52, 0.98, zt);
+    }
+    if (elapsedMs >= timeline.blackoutStartMs) blackAlpha = 1;
+    if (blackoutEl?.style) blackoutEl.style.opacity = blackAlpha.toFixed(3);
+  };
 
-  if (reducedMotion) {
-    overlay.classList.add('is-beta-in', 'is-locked', 'is-flame');
-    const tClose = setTimeout(() => closeSplash({ immediate: false }), timeline.closeStartMs);
-    tClose?.unref?.();
-    timers.push(tClose);
-  } else {
+  if (typeof win.requestAnimationFrame === 'function') {
     const getNow = () => (typeof win.performance?.now === 'function' ? win.performance.now() : Date.now());
     const startTs = getNow();
-    const lockedFlags = timeline.chars.map(() => false);
-    let lastRollTick = -1;
-    let enteredBeta = false;
-    let enteredRolling = false;
-    let enteredTyping = false;
-    let enteredLocked = false;
-    let enteredFlame = false;
 
     const tick = () => {
       if (closed || closing) return;
       const elapsed = Math.max(0, getNow() - startTs);
-
-      if (!enteredBeta && elapsed >= timeline.betaInMs) {
-        enteredBeta = true;
-        overlay.classList.add('is-beta-in');
+      if (sceneRenderer) {
+        const state = sceneRenderer.render(elapsed, timeline);
+        if (fxOverlay && state) fxOverlay.render(elapsed, state);
       }
-
-      if (!enteredRolling && elapsed >= timeline.cascadeStartMs) {
-        enteredRolling = true;
-        overlay.classList.add('is-rolling');
-      }
-
-      // Phase A: energetic cascading numbers climbing rapidly toward 0.2.x
-      if (elapsed >= timeline.cascadeStartMs && elapsed < timeline.typeStartMs) {
-        const rollStep = Math.floor((elapsed - timeline.cascadeStartMs) / 34);
-        if (rollStep !== lastRollTick) {
-          lastRollTick = rollStep;
-          const progress = (elapsed - timeline.cascadeStartMs) / Math.max(1, timeline.typeStartMs - timeline.cascadeStartMs);
-          for (let i = 0; i < charEls.length; i++) {
-            const ch = timeline.chars[i];
-            if (ch === '.') {
-              charEls[i].textContent = '.';
-            } else {
-              const nextDigit =
-                progress > 0.72 && i === 0
-                  ? '0'
-                  : progress > 0.86 && i === 2
-                    ? '2'
-                    : String((rollStep * 3 + i * 7 + Math.floor(Math.random() * 10)) % 10);
-              charEls[i].textContent = nextDigit;
-            }
-          }
-        }
-      }
-
-      // Phase B: progressive left-to-right lock-in ("se escriba poco a poco 0.2.5")
-      if (elapsed >= timeline.typeStartMs) {
-        if (!enteredTyping) {
-          enteredTyping = true;
-          overlay.classList.remove('is-rolling');
-          overlay.classList.add('is-typing');
-          for (let i = 0; i < charEls.length; i++) {
-            charEls[i].classList.remove('is-spinning');
-            charEls[i].classList.add('is-pending');
-          }
-        }
-
-        const spinStep = Math.floor((elapsed - timeline.typeStartMs) / 30);
-        const shouldSpinNow = spinStep !== lastRollTick;
-        if (shouldSpinNow) lastRollTick = spinStep;
-
-        let activeSlot = -1;
-        for (let i = 0; i < timeline.chars.length; i++) {
-          if (!lockedFlags[i]) {
-            activeSlot = i;
-            break;
-          }
-        }
-
-        for (let i = 0; i < timeline.chars.length; i++) {
-          if (lockedFlags[i]) continue;
-          const lockAt = timeline.charLockTimesMs[i];
-          const ch = timeline.chars[i];
-          if (elapsed >= lockAt) {
-            lockedFlags[i] = true;
-            charEls[i].classList.remove('is-pending', 'is-spinning');
-            charEls[i].classList.add('is-locked-char');
-            charEls[i].textContent = ch;
-          } else if (i === activeSlot) {
-            charEls[i].classList.remove('is-pending');
-            charEls[i].classList.add('is-spinning');
-            if (ch === '.') {
-              charEls[i].textContent = '.';
-            } else if (shouldSpinNow) {
-              charEls[i].textContent = String((spinStep * 5 + i * 3 + Math.floor(Math.random() * 10)) % 10);
-            }
-          }
-        }
-      }
-
-      if (!enteredLocked && elapsed >= timeline.typeEndMs) {
-        enteredLocked = true;
-        overlay.classList.remove('is-typing');
-        overlay.classList.add('is-locked');
-        for (let i = 0; i < charEls.length; i++) {
-          charEls[i].classList.remove('is-pending', 'is-spinning');
-          charEls[i].classList.add('is-locked-char');
-          charEls[i].textContent = timeline.chars[i];
-        }
-      }
-
-      if (!enteredFlame && elapsed >= timeline.flameStartMs) {
-        enteredFlame = true;
-        overlay.classList.add('is-flame');
-        fireRenderer?.reset();
-        burstRenderer?.reset();
-      }
-
-      // Phase C: living procedural Canvas 2D fire + full-viewport geometric burst
-      if (enteredFlame) {
-        const secSinceFlame = Math.max(0, (elapsed - timeline.flameStartMs) / 1000);
-        if (fireRenderer) {
-          const fadeIn = Math.min(1, secSinceFlame / 0.36);
-          fireRenderer.render(secSinceFlame, fadeIn);
-        }
-        if (burstRenderer) {
-          burstRenderer.render(secSinceFlame);
-        }
-      }
+      applyBlackout(elapsed);
 
       if (elapsed >= timeline.closeStartMs) {
         closeSplash({ immediate: false });
         return;
       }
-
-      if (typeof win.requestAnimationFrame === 'function') {
-        rafId = win.requestAnimationFrame(tick);
-      }
+      rafId = win.requestAnimationFrame(tick);
     };
 
-    if (typeof win.requestAnimationFrame === 'function') {
-      rafId = win.requestAnimationFrame(tick);
-    } else {
-      overlay.classList.add('is-beta-in', 'is-locked', 'is-flame');
-      const tClose = setTimeout(() => closeSplash({ immediate: false }), timeline.closeStartMs);
-      tClose?.unref?.();
-      timers.push(tClose);
-    }
-
-    safetyTimer = setTimeout(() => closeSplash({ immediate: false }), timeline.totalMs + 2500);
-    safetyTimer?.unref?.();
+    tick();
+  } else {
+    applyBlackout(timeline.titles[0].peakInMs);
   }
+
+  safetyTimer = setTimeout(() => closeSplash({ immediate: false }), timeline.totalMs + 2500);
+  safetyTimer?.unref?.();
 
   return {
     skipped: false,
+    version: timeline.version,
+    timeline,
     skip: () => closeSplash({ immediate: false }),
     finished,
   };

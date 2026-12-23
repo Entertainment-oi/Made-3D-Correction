@@ -4,7 +4,7 @@ import { tSettings } from '../ui/languagePreferences.js';
 import { getShellHostWindow } from '../ui/pwa.js';
 
 export function initInfoSection() {
-  const versionText = `v${VERSION || '0.2.5'} Beta`;
+  const versionText = `v${VERSION || '0.2.6'} Beta`;
   const heroVersionEl = document.getElementById('info-app-version');
   const detailVersionEl = document.getElementById('info-detail-version');
   if (heroVersionEl) heroVersionEl.textContent = versionText;

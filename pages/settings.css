@@ -3,3 +3,4 @@
 @import "./styles/settings/preferences-and-theme.css";
 @import "./styles/settings/editor-and-info.css";
 @import "./styles/settings/web-controls-and-scrollbars.css";
+@import "../styles/blender-theme.css";

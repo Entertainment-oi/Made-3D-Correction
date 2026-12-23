@@ -275,7 +275,7 @@ test('christmas and gta6 presets configure custom UI and display fonts', () => {
 
 test('switching from glassmorphism to another preset or custom theme clears hub gradient overrides', () => {
   assert.equal(THEME_PRESETS.some((p) => p.id === 'sueno-cyber'), false);
-  assert.equal(normalizeThemeConfig({ presetId: 'sueno-cyber' }).presetId, 'glassmorphism');
+  assert.equal(normalizeThemeConfig({ presetId: 'sueno-cyber' }).presetId, 'blender');
 
   const props = new Map();
   const fakeDoc = {

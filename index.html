@@ -9,7 +9,7 @@
     <title>Made3D Studio Beta — Proyectos</title>
     <meta
       name="description"
-      content="Entorno interactivo con la librería 3D WebGL2 y WebGPU Made3D Beta (v0.2.5). Gestor de proyectos y estudio 3D."
+      content="Entorno interactivo con la librería 3D WebGL2 y WebGPU Made3D Beta (v0.2.6). Gestor de proyectos y estudio 3D."
     />
     <link rel="icon" type="image/svg+xml" href="./public/icon.svg" />
     <link rel="manifest" href="./manifest.json" />
@@ -239,6 +239,7 @@
           var defaultFontUi = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
           var defaultFontMono = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
           var presets = {
+            blender: { a: '#4772b3', st: '#365e9c', ink: '#ffffff', bg: '#242424', be: '#2a2a2a', pn: 'rgba(48, 48, 48, 0.98)', ps: '#303030', ph: '#3d3d3d', pe: '#444444' },
             glassmorphism: { a: '#5b78bd', st: '#745ca3', ink: '#c7d2f2', bg: '#090c14', be: '#0f1423', pn: 'rgba(18, 24, 44, 0.72)', ps: '#12182b', ph: '#1a223b', pe: '#202948' },
             amber: { a: '#f59e0b', st: '#d97706', ink: '#fde68a', bg: '#0d0e12', be: '#14161d', pn: 'rgba(20, 22, 28, 0.94)', ps: '#16181f', ph: '#1c1f29', pe: '#1e212b' },
             ocean: { a: '#38bdf8', st: '#0284c7', ink: '#bae6fd', bg: '#0a0f16', be: '#101723', pn: 'rgba(17, 24, 36, 0.94)', ps: '#131b29', ph: '#192335', pe: '#1c273b' },
@@ -350,11 +351,32 @@
             if (vars) {
               for (var k in vars) doc.style.setProperty(k, vars[k]);
             }
+          } else {
+            var dp = presets.blender;
+            vars = {
+              '--accent': dp.a,
+              '--accent-strong': dp.st,
+              '--accent-soft': 'rgba(71, 114, 179, 0.16)',
+              '--accent-border': 'rgba(71, 114, 179, 0.48)',
+              '--accent-ink': dp.ink,
+              '--accent-contrast': '#f8fafc',
+              '--bg': dp.bg,
+              '--bg-elev': dp.be,
+              '--panel': dp.pn,
+              '--panel-solid': dp.ps,
+              '--panel-hover': dp.ph,
+              '--panel-elev': dp.pe,
+              '--font': defaultFontUi,
+              '--font-display': defaultFontUi,
+              '--mono': defaultFontMono
+            };
+            doc.dataset.themePreset = 'blender';
+            for (var dk in vars) doc.style.setProperty(dk, vars[dk]);
           }
           if (typeof document.querySelectorAll === 'function') {
             var iconRaw = localStorage.getItem('made3d_app_icon_v1');
             var iconCfg = iconRaw ? JSON.parse(iconRaw) : null;
-            var themePal = vars ? { bg: vars['--bg'], ink: vars['--accent-ink'], a: vars['--accent'], st: vars['--accent-strong'] } : presets.glassmorphism;
+            var themePal = vars ? { bg: vars['--bg'], ink: vars['--accent-ink'], a: vars['--accent'], st: vars['--accent-strong'] } : presets.blender;
             var iconPreset = iconCfg && iconCfg.mode === 'preset' && presets[iconCfg.presetId] ? presets[iconCfg.presetId] : (iconCfg && iconCfg.mode === 'theme' ? null : presets.amber);
             var iconPal = iconPreset || themePal;
             var iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Made3D Studio Beta"><defs><linearGradient id="madeIconOuterGrad" x1="112" y1="92" x2="400" y2="420" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="' + themePal.ink + '"/><stop offset="55%" stop-color="' + themePal.a + '"/><stop offset="100%" stop-color="' + themePal.st + '"/></linearGradient><linearGradient id="madeIconGrad" x1="176" y1="168" x2="336" y2="344" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="' + iconPal.ink + '"/><stop offset="55%" stop-color="' + iconPal.a + '"/><stop offset="100%" stop-color="' + iconPal.st + '"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="' + themePal.bg + '"/><rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="4"/><g transform="translate(56 56) scale(6.25)" fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><polygon points="32,7 53.65,19.5 53.65,44.5 32,57 10.35,44.5 10.35,19.5" stroke="url(#madeIconOuterGrad)"/><polygon points="21.61,26 32,32 32,44 21.61,38" stroke="url(#madeIconGrad)"/><polygon points="32,32 42.39,26 42.39,38 32,44" stroke="url(#madeIconGrad)"/><polygon points="32,20 42.39,26 32,32 21.61,26" stroke="url(#madeIconGrad)"/></g></svg>';
@@ -561,6 +583,20 @@
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
             <span data-pwa-install-label>Instalar app</span>
+          </button>
+          <button
+            type="button"
+            id="btn-hub-cinematic"
+            class="hub-btn hub-gear-btn"
+            title="Ver cinematográfica"
+            aria-label="Ver cinematográfica"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="16" rx="2.5" />
+              <line x1="7" y1="4" x2="7" y2="20" />
+              <line x1="17" y1="4" x2="17" y2="20" />
+              <polygon points="10.5 9.2 15.2 12 10.5 14.8 10.5 9.2" fill="currentColor" stroke="none" />
+            </svg>
           </button>
           <button
             type="button"

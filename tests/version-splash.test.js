@@ -133,57 +133,60 @@ function createMockDom() {
   return { doc, win };
 }
 
-test('VERSION is bumped to 0.2.5 and settings.html displays v0.2.5 Beta without replay intro test button', () => {
-  assert.equal(VERSION, '0.2.5');
+test('VERSION is bumped to 0.2.6, settings.html shows v0.2.6 Beta, and projects hub exposes cinematic button', () => {
+  assert.equal(VERSION, '0.2.6');
 
   const settingsHtml = fs.readFileSync(path.resolve('settings.html'), 'utf8');
-  assert.ok(settingsHtml.includes('id="info-app-version" class="settings-badge">v0.2.5 Beta<'));
-  assert.ok(settingsHtml.includes('id="info-detail-version" class="info-meta-value is-mono">v0.2.5 Beta<'));
-  assert.ok(!settingsHtml.includes('id="btn-info-replay-splash"'));
+  assert.ok(settingsHtml.includes('id="info-app-version" class="settings-badge">v0.2.6 Beta<'));
+  assert.ok(settingsHtml.includes('id="info-detail-version" class="info-meta-value is-mono">v0.2.6 Beta<'));
 
   const indexHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
-  assert.ok(indexHtml.includes('v0.2.5'));
+  assert.ok(indexHtml.includes('v0.2.6'));
+  assert.ok(indexHtml.includes('id="btn-hub-cinematic"'));
+
+  const projectsJs = fs.readFileSync(path.resolve('pages/projects.js'), 'utf8');
+  assert.ok(projectsJs.includes("getElementById('btn-hub-cinematic')"));
 
   const swJs = fs.readFileSync(path.resolve('sw.js'), 'utf8');
   assert.ok(swJs.includes('./editor/ui/versionSplash.js'));
 });
 
-test('versionSplash storage persistence and progressive timeline for 0.2.5', () => {
+test('versionSplash persistence triggers automatically for 0.2.6 with extended ~31.5s theatrical timeline', () => {
   const storage = createMemoryStorage();
-  assert.equal(shouldShowVersionSplash('0.2.5', storage), true);
-  assert.equal(hasSeenVersionSplash('0.2.5', storage), false);
+  assert.equal(shouldShowVersionSplash('0.2.6', storage), true);
+  assert.equal(hasSeenVersionSplash('0.2.6', storage), false);
 
   markVersionSplashSeen('0.2.5', storage);
-  assert.equal(storage.getItem(VERSION_SPLASH_SEEN_KEY), '0.2.5');
-  assert.equal(shouldShowVersionSplash('0.2.5', storage), false);
-  // Future version triggers splash again automatically
   assert.equal(shouldShowVersionSplash('0.2.6', storage), true);
 
-  const tl = buildSplashTimeline('0.2.5');
-  assert.deepEqual(tl.chars, ['0', '.', '2', '.', '5']);
-  assert.equal(tl.charLockTimesMs.length, 5);
-  assert.ok(tl.betaInMs < tl.cascadeStartMs);
-  assert.ok(tl.cascadeStartMs < tl.typeStartMs);
-  for (let i = 1; i < tl.charLockTimesMs.length; i++) {
-    assert.ok(tl.charLockTimesMs[i] > tl.charLockTimesMs[i - 1]);
-  }
-  assert.ok(tl.typeEndMs < tl.flameStartMs);
-  assert.ok(tl.flameStartMs < tl.closeStartMs);
-  assert.ok(tl.closeStartMs - tl.flameStartMs >= 3000);
+  markVersionSplashSeen('0.2.6', storage);
+  assert.equal(storage.getItem(VERSION_SPLASH_SEEN_KEY), '0.2.6');
+  assert.equal(shouldShowVersionSplash('0.2.6', storage), false);
+
+  const tl = buildSplashTimeline('0.2.6');
+  assert.ok(tl.totalMs >= 30000);
+  assert.equal(tl.titles[0].text, 'Audacity presenta');
+  assert.equal(tl.titles[1].text, 'Con total orgullo');
+  assert.equal(tl.titles[2].text, 'Made3dStudio BETA 0.2.6');
+  assert.ok(tl.titles[0].endMs < tl.titles[1].startMs);
+  assert.ok(tl.titles[1].endMs < tl.titles[2].startMs);
+  assert.ok(tl.holdStartMs < tl.zoomStartMs);
+  assert.ok(tl.zoomStartMs < tl.blackoutStartMs);
+  assert.ok(tl.blackoutStartMs < tl.closeStartMs);
   assert.ok(tl.closeStartMs < tl.totalMs);
 
-  const reduced = buildSplashTimeline('0.2.5', { reducedMotion: true });
+  const reduced = buildSplashTimeline('0.2.6', { reducedMotion: true });
   assert.equal(reduced.reducedMotion, true);
   assert.ok(reduced.closeStartMs < tl.closeStartMs);
 });
 
-test('playVersionSplash renders BETA, 0.2.5 slots, animated flame, top-left skip button, and saves seen version', async () => {
+test('playVersionSplash uses real 3D text mode without skip button or 0.2.5 flame and persists seen version', async () => {
   const storage = createMemoryStorage();
   const { doc, win } = createMockDom();
   let doneCalls = 0;
 
   const handle = playVersionSplash({
-    version: '0.2.5',
+    version: '0.2.6',
     storage,
     doc,
     win,
@@ -194,34 +197,22 @@ test('playVersionSplash renders BETA, 0.2.5 slots, animated flame, top-left skip
 
   const style = doc.getElementById('m3d-version-splash-styles');
   assert.ok(style);
-  assert.ok(style.textContent.includes('top: calc(max(var(--safe-bar-top, 0px), var(--safe-top, 0px)) + 16px);'));
-  assert.ok(style.textContent.includes('left: calc(var(--safe-left, 0px) + 16px);'));
-  assert.ok(style.textContent.includes('@keyframes m3dFlameOuter'));
+  assert.ok(!style.textContent.includes('m3dFlameOuter'));
 
   const overlay = doc.getElementById('m3d-version-splash');
   assert.ok(overlay);
-  assert.ok(overlay.children.some((c) => c.className === 'm3d-vs-burst-canvas'));
-  assert.ok(overlay.children.some((c) => c.className === 'm3d-vs-shockwave is-secondary'));
+  assert.equal(overlay.getAttribute('data-cine-3d-text'), 'true');
+  assert.ok(overlay.children.some((c) => c.className === 'm3d-cine-canvas'));
+  assert.ok(overlay.children.some((c) => c.className === 'm3d-cine-fx'));
+  assert.ok(overlay.children.some((c) => c.className === 'm3d-cine-blackout'));
 
-  const skipBtn = doc.getElementById('m3d-version-splash-skip');
-  assert.ok(skipBtn);
-  assert.equal(skipBtn.textContent, 'Saltar');
+  // No skip button rendered anywhere in the cinematic DOM
+  assert.equal(doc.getElementById('m3d-version-splash-skip'), null);
 
-  const stage = overlay.children.find((c) => c.className === 'm3d-vs-stage');
-  assert.ok(stage);
-  const flame = stage.children.find((c) => c.className === 'm3d-vs-flame-wrap');
-  assert.ok(flame && flame.innerHTML.includes('m3d-vs-flame-svg'));
-  assert.ok(flame.children.some((c) => c.className === 'm3d-vs-flame-canvas'));
-
-  const lockup = stage.children.find((c) => c.className === 'm3d-vs-lockup');
-  assert.equal(lockup.children[0].textContent, 'BETA');
-  assert.equal(lockup.children[1].className, 'm3d-vs-divider');
-  assert.equal(lockup.children[2].children.length, 6); // 5 chars + cursor
-
-  // Clicking top-left Skip closes overlay, marks version seen, and calls onDone
-  skipBtn.dispatchEvent({ type: 'click' });
+  // Programmatic finish persists 0.2.6 seen flag
+  handle.skip();
   assert.equal(overlay.classList.contains('is-closing'), true);
-  assert.equal(hasSeenVersionSplash('0.2.5', storage), true);
+  assert.equal(hasSeenVersionSplash('0.2.6', storage), true);
 
   await handle.finished;
   assert.equal(doneCalls, 1);
@@ -229,7 +220,7 @@ test('playVersionSplash renders BETA, 0.2.5 slots, animated flame, top-left skip
 
   // Second launch skips automatically
   const second = playVersionSplash({
-    version: '0.2.5',
+    version: '0.2.6',
     storage,
     doc,
     win,
@@ -237,9 +228,9 @@ test('playVersionSplash renders BETA, 0.2.5 slots, animated flame, top-left skip
   assert.equal(second.skipped, true);
   assert.equal(doc.getElementById('m3d-version-splash'), null);
 
-  // Force replay still works from Settings
+  // Forced replay from Projects Hub button always works
   const forced = playVersionSplash({
-    version: '0.2.5',
+    version: '0.2.6',
     force: true,
     storage,
     doc,

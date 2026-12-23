@@ -387,6 +387,11 @@ function bindEvents() {
       })
     : null;
 
+  const btnHubCinematic = document.getElementById('btn-hub-cinematic');
+  btnHubCinematic?.addEventListener('click', () => {
+    playVersionSplash({ version: VERSION, force: true });
+  });
+
   const syncInitialPrompts = () => {
     if (isPreloadMode()) return;
     const cornersModal = ensureScreenCornersPrompt({
