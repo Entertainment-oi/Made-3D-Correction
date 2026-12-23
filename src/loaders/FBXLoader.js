@@ -5,6 +5,7 @@ import {
   lookupArchiveResource,
   pickBestModelFile,
   extractZipFilesRecursive,
+  isZipFileLike,
 } from './zipModelIndex.js';
 import { Mesh } from '../objects/Mesh.js';
 import { Geometry } from '../geometry/Geometry.js';
@@ -94,15 +95,37 @@ function cleanFbxName(raw) {
   return s;
 }
 
+function toFbxIdKey(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'bigint') return v.toString();
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
+  return String(v).trim();
+}
+
+function getFbxObjectNameAndType(obj) {
+  const props = obj?.props || [];
+  if (props.length >= 3) {
+    return { name: cleanFbxName(props[1]), type: String(props[2] || '') };
+  }
+  if (props.length === 2 && typeof props[0] === 'string' && props[0].includes('::')) {
+    return { name: cleanFbxName(props[0]), type: String(props[1] || '') };
+  }
+  return { name: cleanFbxName(props[1] || props[0]), type: String(props[2] || '') };
+}
+
 async function decompressZlib(compressedBytes) {
+  if (!compressedBytes || compressedBytes.byteLength === 0) {
+    return new Uint8Array(0);
+  }
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('FBXLoader: DecompressionStream no está disponible para descomprimir arrays FBX.');
   }
   const tryFormat = async (fmt, sliceBytes) => {
-    const ds = new DecompressionStream(fmt);
-    const writer = ds.writable.getWriter();
-    const writePromise = writer.write(sliceBytes).then(() => writer.close());
-    const reader = ds.readable.getReader();
+    // Copiar a un ArrayBuffer propio y pasar por Blob.stream() evita rechazos sin capturar y bloqueos de backpressure.
+    const copy = new Uint8Array(sliceBytes.byteLength);
+    copy.set(sliceBytes);
+    const stream = new Blob([copy]).stream().pipeThrough(new DecompressionStream(fmt));
+    const reader = stream.getReader();
     const chunks = [];
     let total = 0;
     for (;;) {
@@ -111,7 +134,6 @@ async function decompressZlib(compressedBytes) {
       chunks.push(value);
       total += value.byteLength;
     }
-    await writePromise;
     const out = new Uint8Array(total);
     let offset = 0;
     for (const c of chunks) {
@@ -124,8 +146,12 @@ async function decompressZlib(compressedBytes) {
   try {
     return await tryFormat('deflate', compressedBytes);
   } catch {
-    if (compressedBytes.length > 6) {
-      return await tryFormat('deflate-raw', compressedBytes.subarray(2, compressedBytes.length - 4));
+    if (compressedBytes.byteLength > 6) {
+      try {
+        return await tryFormat('deflate-raw', compressedBytes.subarray(2, compressedBytes.byteLength - 4));
+      } catch {
+        return await tryFormat('deflate-raw', compressedBytes);
+      }
     }
     throw new Error('FBXLoader: no se pudo descomprimir el bloque zlib.');
   }
@@ -154,9 +180,11 @@ class BinaryReader {
   getFloat32() { const v = this.dv.getFloat32(this.offset, true); this.offset += 4; return v; }
   getFloat64() { const v = this.dv.getFloat64(this.offset, true); this.offset += 8; return v; }
   getInt64() {
-    const v = Number(this.dv.getBigInt64(this.offset, true));
+    const big = this.dv.getBigInt64(this.offset, true);
     this.offset += 8;
-    return v;
+    // Preservar precisión exacta de IDs FBX de 64 bits (> Number.MAX_SAFE_INTEGER) sin filtrar BigInt a JSON.
+    if (big >= -9007199254740991n && big <= 9007199254740991n) return Number(big);
+    return big.toString();
   }
   getUint64() {
     const v = Number(this.dv.getBigUint64(this.offset, true));
@@ -164,13 +192,15 @@ class BinaryReader {
     return v;
   }
   getBytes(len) {
-    const slice = this.bytes.slice(this.offset, this.offset + len);
-    this.offset += len;
+    const safeLen = Math.max(0, Math.min(len, this.bytes.byteLength - this.offset));
+    const slice = this.bytes.slice(this.offset, this.offset + safeLen);
+    this.offset += safeLen;
     return slice;
   }
   getString(len) {
-    const slice = this.bytes.subarray(this.offset, this.offset + len);
-    this.offset += len;
+    const safeLen = Math.max(0, Math.min(len, this.bytes.byteLength - this.offset));
+    const slice = this.bytes.subarray(this.offset, this.offset + safeLen);
+    this.offset += safeLen;
     return decodeBytes(slice);
   }
 }
@@ -212,35 +242,39 @@ async function parseBinaryFbx(buffer) {
 
   const readNode = async () => {
     if (r.offset + sentinelSize > buffer.byteLength) return null;
-    const endOffset = is64 ? r.getUint64() : r.getUint32();
+    const rawEndOffset = is64 ? r.getUint64() : r.getUint32();
     const numProps = is64 ? r.getUint64() : r.getUint32();
     const propListLen = is64 ? r.getUint64() : r.getUint32();
     const nameLen = r.getUint8();
-    const name = nameLen > 0 ? r.getString(nameLen) : '';
 
-    if (endOffset === 0 && numProps === 0 && propListLen === 0 && nameLen === 0) {
+    if (rawEndOffset === 0 && numProps === 0 && propListLen === 0 && nameLen === 0) {
       return null;
     }
 
-    const propsEnd = r.offset + propListLen;
-    const props = new Array(numProps);
+    const name = nameLen > 0 ? r.getString(nameLen) : '';
+    const endOffset = Math.min(rawEndOffset, buffer.byteLength);
+    const propsEnd = Math.min(r.offset + propListLen, buffer.byteLength);
+    const props = [];
     for (let i = 0; i < numProps; i++) {
+      if (r.offset >= propsEnd || r.offset >= buffer.byteLength) break;
       const code = String.fromCharCode(r.getUint8());
       switch (code) {
-        case 'Y': props[i] = r.getInt16(); break;
-        case 'C': props[i] = r.getUint8() !== 0; break;
-        case 'I': props[i] = r.getInt32(); break;
-        case 'F': props[i] = r.getFloat32(); break;
-        case 'D': props[i] = r.getFloat64(); break;
-        case 'L': props[i] = r.getInt64(); break;
+        case 'Y': if (r.offset + 2 <= buffer.byteLength) props.push(r.getInt16()); break;
+        case 'C': if (r.offset + 1 <= buffer.byteLength) props.push(r.getUint8() !== 0); break;
+        case 'I': if (r.offset + 4 <= buffer.byteLength) props.push(r.getInt32()); break;
+        case 'F': if (r.offset + 4 <= buffer.byteLength) props.push(r.getFloat32()); break;
+        case 'D': if (r.offset + 8 <= buffer.byteLength) props.push(r.getFloat64()); break;
+        case 'L': if (r.offset + 8 <= buffer.byteLength) props.push(r.getInt64()); break;
         case 'S': {
+          if (r.offset + 4 > buffer.byteLength) { r.offset = propsEnd; break; }
           const slen = r.getUint32();
-          props[i] = r.getString(slen);
+          props.push(r.getString(slen));
           break;
         }
         case 'R': {
+          if (r.offset + 4 > buffer.byteLength) { r.offset = propsEnd; break; }
           const rlen = r.getUint32();
-          props[i] = r.getBytes(rlen);
+          props.push(r.getBytes(rlen));
           break;
         }
         case 'f':
@@ -249,27 +283,31 @@ async function parseBinaryFbx(buffer) {
         case 'i':
         case 'b':
         case 'c': {
+          if (r.offset + 12 > buffer.byteLength) { r.offset = propsEnd; break; }
           const arrLen = r.getUint32();
           const encoding = r.getUint32();
           const compLen = r.getUint32();
           const raw = r.getBytes(compLen);
-          const bytes = encoding === 1 ? await decompressZlib(raw) : raw;
-          props[i] = decodeTypedArrayFromBytes(code, bytes, arrLen);
+          const bytes = encoding === 1 && raw.byteLength > 0 ? await decompressZlib(raw) : raw;
+          props.push(decodeTypedArrayFromBytes(code, bytes, arrLen));
           break;
         }
         default:
-          throw new Error(`FBXLoader: tipo de propiedad binario desconocido "${code}"`);
+          // Tipo de propiedad desconocido o extensión del exportador: saltar al final de las propiedades sin abortar el FBX.
+          r.offset = propsEnd;
+          i = numProps;
+          break;
       }
     }
     if (r.offset < propsEnd) r.offset = propsEnd;
 
     const children = [];
-    while (r.offset < endOffset) {
+    while (r.offset + sentinelSize <= endOffset) {
       const child = await readNode();
       if (!child) break;
       children.push(child);
     }
-    r.offset = Math.max(r.offset, endOffset);
+    if (endOffset > r.offset) r.offset = endOffset;
     return { name, props, children };
   };
 
@@ -304,17 +342,12 @@ function tokenizeAsciiFbx(text) {
       i++;
       continue;
     }
-    // string "..."
+    // string "..." (en ASCII FBX las barras invertidas de rutas Windows son literales)
     if (ch === 34) {
       i++;
       let s = '';
       while (i < n) {
         const c = text[i];
-        if (c === '\\' && i + 1 < n) {
-          s += text[i + 1];
-          i += 2;
-          continue;
-        }
         if (c === '"') { i++; break; }
         s += c;
         i++;
@@ -340,7 +373,10 @@ function tokenizeAsciiFbx(text) {
       i++;
     }
     const word = text.slice(start, i);
-    if (/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(word)) {
+    if (/^[+-]?\d{16,}$/.test(word)) {
+      // Conservar enteros grandes (IDs FBX de 64 bits / KeyTime) sin pérdida de precisión en float64.
+      tokens.push({ t: 'num', v: word });
+    } else if (/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(word)) {
       tokens.push({ t: 'num', v: Number(word) });
     } else {
       tokens.push({ t: 'id', v: word });
@@ -376,13 +412,11 @@ function parseAsciiFbx(text) {
     if (tokens[pos]?.t === 'sym' && tokens[pos].v === ':') pos++;
 
     const props = [];
-    let isArrayBlock = false;
     while (pos < tokens.length) {
       const cur = tokens[pos];
       if (cur.t === 'sym' && (cur.v === '{' || cur.v === '}')) break;
       if (cur.t === 'id' && tokens[pos + 1]?.t === 'sym' && tokens[pos + 1].v === ':') break;
       if (cur.t === 'arr') {
-        isArrayBlock = true;
         pos++;
         continue;
       }
@@ -394,7 +428,7 @@ function parseAsciiFbx(text) {
     const children = [];
     if (tokens[pos]?.t === 'sym' && tokens[pos].v === '{') {
       pos++; // skip {
-      if (isArrayBlock && tokens[pos]?.t === 'id' && tokens[pos].v === 'a' && tokens[pos + 1]?.t === 'sym' && tokens[pos + 1].v === ':') {
+      if (tokens[pos]?.t === 'id' && tokens[pos].v === 'a' && tokens[pos + 1]?.t === 'sym' && tokens[pos + 1].v === ':') {
         pos += 2; // skip a:
         const arr = [];
         while (pos < tokens.length) {
@@ -604,14 +638,14 @@ class FBXSceneBuilder {
     const root = new Object3D();
     root.name = 'FBXScene';
 
-    // Conectar nodos raíz (cuyo padre es 0 o no está en sceneNodes)
+    // Conectar nodos raíz (cuyo padre es '0' o no está en sceneNodes)
     for (const [id, node] of this.models.entries()) {
       const obj = this.sceneNodes.get(id);
       if (!obj) continue;
       let hasParentModel = false;
       const out = this.connsOut.get(id) || [];
       for (const rel of out) {
-        if (rel.toId !== 0 && this.sceneNodes.has(rel.toId)) {
+        if (rel.toId !== '0' && this.sceneNodes.has(rel.toId)) {
           hasParentModel = true;
           break;
         }
@@ -643,6 +677,18 @@ class FBXSceneBuilder {
       }
     }
 
+    let meshCount = 0;
+    let lightCount = 0;
+    let boneCount = 0;
+    sceneRoot.traverse((o) => {
+      if (o.isMesh) meshCount++;
+      else if (o.isLight) lightCount++;
+      else if (o.isBone) boneCount++;
+    });
+    if (meshCount === 0 && lightCount === 0 && boneCount === 0) {
+      throw new Error('FBXLoader: el archivo FBX no contiene geometría compatible.');
+    }
+
     sceneRoot.updateWorldMatrix(true, true);
     this.bindAllSkinnedMeshes(sceneRoot);
 
@@ -665,8 +711,8 @@ class FBXSceneBuilder {
     const objectsNode = findChild(this.tree, 'Objects');
     if (objectsNode) {
       for (const obj of objectsNode.children) {
-        const id = Number(obj.props[0]);
-        if (!Number.isFinite(id)) continue;
+        const id = toFbxIdKey(obj.props[0]);
+        if (!id) continue;
         this.objectsById.set(id, obj);
       }
     }
@@ -677,10 +723,10 @@ class FBXSceneBuilder {
         if (c.name !== 'C' && c.name !== 'Connect') continue;
         // C: "OO", childId, parentId   |   C: "OP", childId, parentId, propName
         const relType = String(c.props[0] || '');
-        const fromId = Number(c.props[1]);
-        const toId = Number(c.props[2]);
+        const fromId = toFbxIdKey(c.props[1]);
+        const toId = toFbxIdKey(c.props[2]);
         const prop = c.props[3] !== undefined ? String(c.props[3]) : '';
-        if (!Number.isFinite(fromId) || !Number.isFinite(toId)) continue;
+        if (!fromId || !toId) continue;
 
         let outList = this.connsOut.get(fromId);
         if (!outList) { outList = []; this.connsOut.set(fromId, outList); }
@@ -739,7 +785,9 @@ class FBXSceneBuilder {
     for (const [id, obj] of this.objectsById.entries()) {
       if (obj.name !== 'Video') continue;
       const contentNode = findChild(obj, 'Content');
-      const relFile = getScalarProp(obj, 'RelativeFilename', '') || getScalarProp(obj, 'Filename', '');
+      const relFile = getScalarProp(obj, 'RelativeFilename', '')
+        || getScalarProp(obj, 'Filename', '')
+        || getScalarProp(obj, 'FileName', '');
       let dataUrl = null;
 
       if (contentNode && contentNode.props.length > 0) {
@@ -748,7 +796,8 @@ class FBXSceneBuilder {
           const mime = detectMimeFromBytes(raw, relFile);
           dataUrl = `data:${mime};base64,${uint8ToBase64(raw)}`;
         } else if (typeof raw === 'string' && raw.length > 0) {
-          const bytes = base64ToUint8(raw);
+          const joined = contentNode.props.filter((p) => typeof p === 'string').join('');
+          const bytes = base64ToUint8(joined);
           if (bytes.length > 0) {
             const mime = detectMimeFromBytes(bytes, relFile);
             dataUrl = `data:${mime};base64,${uint8ToBase64(bytes)}`;
@@ -769,7 +818,9 @@ class FBXSceneBuilder {
   async buildTextures() {
     for (const [id, obj] of this.objectsById.entries()) {
       if (obj.name !== 'Texture') continue;
-      const relFile = getScalarProp(obj, 'RelativeFilename', '') || getScalarProp(obj, 'FileName', '');
+      const relFile = getScalarProp(obj, 'RelativeFilename', '')
+        || getScalarProp(obj, 'FileName', '')
+        || getScalarProp(obj, 'Filename', '');
       let dataUrl = null;
 
       const ins = this.connsIn.get(id) || [];
@@ -782,9 +833,10 @@ class FBXSceneBuilder {
       }
 
       if (dataUrl) {
+        const { name } = getFbxObjectNameAndType(obj);
         this.textureSources.set(id, {
           dataUrl,
-          name: cleanFbxName(obj.props[1]) || 'Texture',
+          name: name || 'Texture',
           file: relFile || '',
           props: readProperties70(obj),
         });
@@ -822,7 +874,7 @@ class FBXSceneBuilder {
     for (const [id, obj] of this.objectsById.entries()) {
       if (obj.name !== 'Material') continue;
       const p = readProperties70(obj);
-      const name = cleanFbxName(obj.props[1]) || `Material_${id}`;
+      const name = getFbxObjectNameAndType(obj).name || `Material_${id}`;
 
       const diff = toVec3Array(p.DiffuseColor || p.Diffuse, [0.8, 0.8, 0.8]);
       const diffFactor = p.DiffuseFactor !== undefined ? Number(p.DiffuseFactor) : 1;
@@ -831,8 +883,21 @@ class FBXSceneBuilder {
       const shininess = p.Shininess !== undefined ? Number(p.Shininess) : (p.ShininessExponent !== undefined ? Number(p.ShininessExponent) : 32);
 
       let opacity = 1;
-      if (p.Opacity !== undefined) opacity = Number(p.Opacity);
-      else if (p.TransparencyFactor !== undefined) opacity = 1 - Number(p.TransparencyFactor);
+      if (p.Opacity !== undefined) {
+        opacity = Number(p.Opacity);
+      } else if (p.TransparencyFactor !== undefined) {
+        const tf = Number(p.TransparencyFactor);
+        if (Number.isFinite(tf) && tf > 0) {
+          if (p.TransparentColor !== undefined) {
+            const tc = toVec3Array(p.TransparentColor, [0, 0, 0]);
+            const tcAvg = (Math.max(0, tc[0]) + Math.max(0, tc[1]) + Math.max(0, tc[2])) / 3;
+            opacity = 1 - tf * tcAvg;
+          } else {
+            // Muchos exportadores (Blender/Maya/3ds Max) escriben TransparencyFactor=1 sin TransparentColor para materiales opacos.
+            opacity = tf >= 0.999 ? 1 : 1 - tf;
+          }
+        }
+      }
       if (!Number.isFinite(opacity)) opacity = 1;
       opacity = Math.max(0, Math.min(1, opacity));
 
@@ -902,6 +967,9 @@ class FBXSceneBuilder {
         opts.side = 'double';
         opts.transparent = false;
         opts.opacity = 1;
+      } else if (opacityId !== null && opts.opacity <= 0.001) {
+        // Si hay mapa de opacidad conectado, no dejar Opacity=0 invisible al material entero.
+        opts.opacity = 1;
       }
 
       // Mapa de normales / AO / rugosidad / metalicidad => el material usa la sección PBR.
@@ -935,12 +1003,11 @@ class FBXSceneBuilder {
     };
 
     for (const [id, obj] of this.objectsById.entries()) {
-      const kind = obj.name;
-      if (kind !== 'Model' && kind !== 'NodeAttribute') continue;
-      if (kind !== 'Model') continue;
+      if (obj.name !== 'Model') continue;
 
-      const rawName = cleanFbxName(obj.props[1]) || `Node_${id}`;
-      const modelType = String(obj.props[2] || 'Null');
+      const meta = getFbxObjectNameAndType(obj);
+      const rawName = meta.name || `Node_${id}`;
+      const modelType = meta.type || 'Null';
       const props = readProperties70(obj);
       this.modelProps.set(id, props);
 
@@ -949,7 +1016,7 @@ class FBXSceneBuilder {
       const ins = this.connsIn.get(id) || [];
       for (const rel of ins) {
         const attrNode = this.objectsById.get(rel.fromId);
-        if (attrNode && attrNode.name === 'NodeAttribute' && String(attrNode.props[2]) === 'Light') {
+        if (attrNode && attrNode.name === 'NodeAttribute' && getFbxObjectNameAndType(attrNode).type === 'Light') {
           const lp = readProperties70(attrNode);
           const col = toVec3Array(lp.Color, [1, 1, 1]);
           const intensity = (Number(lp.Intensity ?? 100) / 100);
@@ -1014,34 +1081,37 @@ class FBXSceneBuilder {
     }
   }
 
-  parseLayerAttribute(layerEl, itemSize, polyVertIdx, controlIdx, polyIdx) {
+  prepareLayerAttribute(layerEl, itemSize) {
     if (!layerEl) return null;
-    const mapping = String(getScalarProp(layerEl, 'MappingInformationType', 'ByPolygonVertex'));
-    const refType = String(getScalarProp(layerEl, 'ReferenceInformationType', 'Direct'));
-
     const dataArr =
       getArrayProp(layerEl, 'Normals') ||
       getArrayProp(layerEl, 'UV') ||
       getArrayProp(layerEl, 'Colors') ||
       getArrayProp(layerEl, 'Materials');
     if (!dataArr || !dataArr.length) return null;
+    return {
+      itemSize,
+      mapping: String(getScalarProp(layerEl, 'MappingInformationType', 'ByPolygonVertex')),
+      refType: String(getScalarProp(layerEl, 'ReferenceInformationType', 'Direct')),
+      dataArr,
+      indexArr:
+        getArrayProp(layerEl, 'NormalsIndex') ||
+        getArrayProp(layerEl, 'UVIndex') ||
+        getArrayProp(layerEl, 'ColorIndex') ||
+        getArrayProp(layerEl, 'MaterialsIndex'),
+    };
+  }
 
-    const indexArr =
-      getArrayProp(layerEl, 'NormalsIndex') ||
-      getArrayProp(layerEl, 'UVIndex') ||
-      getArrayProp(layerEl, 'ColorIndex') ||
-      getArrayProp(layerEl, 'MaterialsIndex');
-
-    let elemIdx = 0;
+  sampleLayerAttribute(layer, polyVertIdx, controlIdx, polyIdx) {
+    if (!layer) return null;
+    const { itemSize, mapping, refType, dataArr, indexArr } = layer;
+    let elemIdx = polyVertIdx;
     if (mapping === 'AllSame') {
       elemIdx = 0;
     } else if (mapping === 'ByPolygon') {
       elemIdx = polyIdx;
     } else if (mapping === 'ByVertice' || mapping === 'ByVertex') {
       elemIdx = controlIdx;
-    } else {
-      // ByPolygonVertex (and fallback)
-      elemIdx = polyVertIdx;
     }
 
     let directIdx = elemIdx;
@@ -1061,7 +1131,7 @@ class FBXSceneBuilder {
     let skinDeformerId = null;
     for (const rel of ins) {
       const def = this.deformers.get(rel.fromId);
-      if (def && String(def.props[2]) === 'Skin') {
+      if (def && getFbxObjectNameAndType(def).type === 'Skin') {
         skinDeformerId = rel.fromId;
         break;
       }
@@ -1076,7 +1146,7 @@ class FBXSceneBuilder {
     const subRels = this.connsIn.get(skinDeformerId) || [];
     for (const rel of subRels) {
       const cluster = this.deformers.get(rel.fromId);
-      if (!cluster || String(cluster.props[2]) !== 'Cluster') continue;
+      if (!cluster || getFbxObjectNameAndType(cluster).type !== 'Cluster') continue;
 
       // Encontrar hueso conectado al cluster
       const clusterIns = this.connsIn.get(rel.fromId) || [];
@@ -1146,27 +1216,32 @@ class FBXSceneBuilder {
       if (!node) continue;
 
       const ins = this.connsIn.get(modelId) || [];
-      const geoIds = [];
+      const geoEntries = [];
       const modelMats = [];
       for (const rel of ins) {
-        if (this.geometries.has(rel.fromId)) geoIds.push(rel.fromId);
+        if (this.geometries.has(rel.fromId)) geoEntries.push({ id: rel.fromId, node: this.geometries.get(rel.fromId) });
         else if (this.materials.has(rel.fromId)) modelMats.push(this.materials.get(rel.fromId));
       }
-      if (!geoIds.length) continue;
+      // Soporte FBX 6.x: la geometría (Vertices/PolygonVertexIndex) vive directamente dentro del nodo Model.
+      if (!geoEntries.length && getArrayProp(modelObj, 'Vertices') && getArrayProp(modelObj, 'PolygonVertexIndex')) {
+        geoEntries.push({ id: modelId, node: modelObj });
+      }
+      if (!geoEntries.length) continue;
+      const geoIds = geoEntries.map((g) => g.id);
 
-      for (let gi = 0; gi < geoIds.length; gi++) {
-        const geoId = geoIds[gi];
-        const geoNode = this.geometries.get(geoId);
+      for (let gi = 0; gi < geoEntries.length; gi++) {
+        const geoId = geoEntries[gi].id;
+        const geoNode = geoEntries[gi].node;
         const rawPositions = getArrayProp(geoNode, 'Vertices');
         const rawPolyIdx = getArrayProp(geoNode, 'PolygonVertexIndex');
         if (!rawPositions || !rawPolyIdx || !rawPositions.length || !rawPolyIdx.length) continue;
 
-        const normalLayer = findChild(geoNode, 'LayerElementNormal');
+        const normalLayer = this.prepareLayerAttribute(findChild(geoNode, 'LayerElementNormal'), 3);
         const uvLayers = findChildren(geoNode, 'LayerElementUV');
-        const uv0Layer = uvLayers[0] || null;
-        const uv1Layer = uvLayers[1] || null;
-        const colorLayer = findChild(geoNode, 'LayerElementColor');
-        const matLayer = findChild(geoNode, 'LayerElementMaterial');
+        const uv0Layer = this.prepareLayerAttribute(uvLayers[0] || null, 2);
+        const uv1Layer = this.prepareLayerAttribute(uvLayers[1] || null, 2);
+        const colorLayer = this.prepareLayerAttribute(findChild(geoNode, 'LayerElementColor'), 4);
+        const matLayer = this.prepareLayerAttribute(findChild(geoNode, 'LayerElementMaterial'), 1);
 
         const skinInfo = this.extractSkinControlWeights(geoId);
 
@@ -1196,13 +1271,14 @@ class FBXSceneBuilder {
           if (poly.length >= 3) {
             let matSlot = 0;
             if (matLayer) {
-              const mArr = this.parseLayerAttribute(matLayer, 1, polyVertStart, poly[0].cp, polyIdx);
+              const mArr = this.sampleLayerAttribute(matLayer, polyVertStart, poly[0].cp, polyIdx);
               if (mArr) matSlot = mArr[0] | 0;
             }
             const g = getGroup(matSlot);
 
             for (let t = 1; t < poly.length - 1; t++) {
               const tri = [poly[0], poly[t], poly[t + 1]];
+              if (tri.some((c) => c.cp < 0 || c.cp * 3 + 2 >= rawPositions.length)) continue;
               for (let k = 0; k < 3; k++) {
                 const corner = tri[k];
                 const cpOffset = corner.cp * 3;
@@ -1213,22 +1289,22 @@ class FBXSceneBuilder {
                 );
                 g.cpIdx.push(corner.cp);
 
-                const nor = this.parseLayerAttribute(normalLayer, 3, corner.pv, corner.cp, polyIdx);
+                const nor = this.sampleLayerAttribute(normalLayer, corner.pv, corner.cp, polyIdx);
                 if (nor) { g.hasNor = true; g.nor.push(nor[0], nor[1], nor[2]); }
                 else g.nor.push(0, 1, 0);
 
-                const uv0 = this.parseLayerAttribute(uv0Layer, 2, corner.pv, corner.cp, polyIdx);
+                const uv0 = this.sampleLayerAttribute(uv0Layer, corner.pv, corner.cp, polyIdx);
                 if (uv0) { g.hasUv = true; g.uv.push(uv0[0], uv0[1]); }
                 else g.uv.push(0, 0);
 
                 if (uv1Layer) {
-                  const uv1 = this.parseLayerAttribute(uv1Layer, 2, corner.pv, corner.cp, polyIdx);
+                  const uv1 = this.sampleLayerAttribute(uv1Layer, corner.pv, corner.cp, polyIdx);
                   if (uv1) { g.hasUv1 = true; g.uv1.push(uv1[0], uv1[1]); }
                   else g.uv1.push(0, 0);
                 }
 
                 if (colorLayer) {
-                  const c = this.parseLayerAttribute(colorLayer, 4, corner.pv, corner.cp, polyIdx);
+                  const c = this.sampleLayerAttribute(colorLayer, corner.pv, corner.cp, polyIdx);
                   if (c) { g.hasCol = true; g.col.push(c[0], c[1], c[2], c[3]); }
                   else g.col.push(1, 1, 1, 1);
                 }
@@ -1490,8 +1566,8 @@ class FBXSceneBuilder {
 
     for (let si = 0; si < stacks.length; si++) {
       const stack = stacks[si];
-      const stackId = Number(stack.props[0]);
-      const stackName = cleanFbxName(stack.props[1]) || `Animacion_${si + 1}`;
+      const stackId = toFbxIdKey(stack.props[0]);
+      const stackName = getFbxObjectNameAndType(stack).name || `Animacion_${si + 1}`;
       const layerIds = stack._fallbackLayers || (this.connsIn.get(stackId) || []).map((r) => r.fromId);
 
       // modelId -> { T: curveNodeId, R: curveNodeId, S: curveNodeId }
@@ -1641,7 +1717,7 @@ export class FBXLoader {
 
   async loadFile(file, extraFiles = [], opts = {}) {
     const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
-    if (/\.zip$/i.test(file.name)) {
+    if (await isZipFileLike(file)) {
       const { ZipLoader } = await import('./ZipLoader.js');
       const files = await extractZipFilesRecursive([file], ZipLoader, {
         onProgress: onProgress ? (r, msg, d, t) => onProgress(r * 0.4, msg, d, t) : null,
@@ -1701,11 +1777,11 @@ export class FBXLoader {
       if (isBinaryFbx(buf)) {
         tree = await parseBinaryFbx(buf);
       } else {
-        const text = decodeBytes(new Uint8Array(buf));
+        const text = decodeBytes(new Uint8Array(buf)).replace(/^\uFEFF/, '');
         tree = parseAsciiFbx(text);
       }
     } else if (typeof data === 'string') {
-      tree = parseAsciiFbx(data);
+      tree = parseAsciiFbx(data.replace(/^\uFEFF/, ''));
     } else {
       throw new Error('FBXLoader: formato de entrada no compatible.');
     }
