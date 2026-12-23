@@ -2,6 +2,7 @@ import {
   VERSION,
   Scene,
   PerspectiveCamera,
+  OrthographicCamera,
   Renderer,
   FogExp2,
   AmbientLight,
@@ -18,9 +19,12 @@ import {
   Mat4,
 } from '../../made3d.module.js';
 import { TextGeometry } from '../../src/modules/text.js';
+import { AnimationTimeline } from '../../src/animation/AnimationTimeline.js';
+import { restoreProjectSceneData } from '../project/serializer/sceneGraph.js';
 import { readMotionPreference } from './motionPreferences.js';
 
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
+export const CINEMATIC_PROJECT_URL = '/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
 const SPLASH_OVERLAY_ID = 'm3d-version-splash';
 const SPLASH_STYLE_ID = 'm3d-version-splash-styles';
 
@@ -116,11 +120,11 @@ export function buildSplashTimeline(version = VERSION, { reducedMotion = false }
     version: text,
     reducedMotion: false,
     titles,
-    fadeInEndMs: 1800,
+    fadeInEndMs: 1400,
     holdStartMs: 26800,
-    zoomStartMs: 28400,
-    blackoutStartMs: 29900,
-    closeStartMs: 30800,
+    zoomStartMs: 28800,
+    blackoutStartMs: 30100,
+    closeStartMs: 30900,
     totalMs: 31500,
   };
 }
@@ -1158,6 +1162,213 @@ function createMade3DCinematicRenderer(canvas, win, keyframes, anchors, versionT
 }
 
 // ============================================================
+// USER-AUTHORED .MADE3D PROJECT CINEMATIC LOADER
+// ============================================================
+
+function createProjectCinematicRenderer(canvas, win, url = CINEMATIC_PROJECT_URL) {
+  if (!canvas || typeof canvas.getContext !== 'function' || typeof fetch !== 'function') return null;
+
+  let renderer = null;
+  let gl = null;
+  try {
+    renderer = new Renderer({
+      canvas,
+      backend: 'webgl2',
+      quality: 'auto',
+      antialias: true,
+      alpha: false,
+      colorSpace: 'srgb',
+      targetFps: 60,
+      pixelRatio: Math.min(2, Number(win?.devicePixelRatio) || 1),
+    });
+    gl = renderer.gl;
+    if (!gl || renderer.isContextLost()) {
+      renderer.dispose?.();
+      return null;
+    }
+  } catch (_) {
+    return null;
+  }
+
+  renderer.neutralLighting = false;
+  renderer.shadowsEnabled = false;
+  renderer.clearColor = [0, 0, 0];
+
+  const scene = new Scene();
+  scene.background = new Color('#000000');
+  const ambient = new AmbientLight(0xffffff, 0.58);
+  const dir = new DirectionalLight(0xffffff, 0);
+  const pt = new PointLight(0xffffff, 0, 12, 2);
+  scene.add(ambient);
+  scene.add(dir);
+  scene.add(pt);
+
+  const animTimeline = new AnimationTimeline();
+  animTimeline.playAll = true;
+  animTimeline.loopMode = 'once';
+
+  const fakeStore = {
+    grid: null,
+    floor: null,
+    userObjects: [],
+    spinObjects: new Set(),
+    selected: null,
+    selectedList: [],
+    animations: [],
+    objectCounter: 0,
+    folderCounter: 0,
+    cameraCounter: 0,
+    lightCounter: 0,
+  };
+  const fakeLighting = {
+    ambientLight: ambient,
+    dirLight: dir,
+    pointLight: pt,
+    fogColorHex: '#070c17',
+    bgMode: 'solid',
+    fogEnabled: true,
+    fogFar: 225,
+    neutralMode: false,
+    orbitLight: false,
+  };
+
+  const w0 = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
+  const h0 = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
+  const fallbackCam = new PerspectiveCamera(50, w0 / h0, 0.1, 420);
+  const fakeViewport = {
+    scene,
+    renderer,
+    perspCam: fallbackCam,
+    orthoCam: new OrthographicCamera(-5, 5, 5, -5, 0.1, 420),
+    camera: fallbackCam,
+    controls: null,
+    gizmo: null,
+    picker: null,
+    orthoHalfH: 5.5,
+  };
+
+  let activeCam = fallbackCam;
+  let ready = false;
+  let failed = false;
+  let disposed = false;
+  let animDurationSec = 30;
+  let lastW = 0;
+  let lastH = 0;
+
+  const ensureSize = () => {
+    const w = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
+    const h = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
+    if (w !== lastW || h !== lastH) {
+      lastW = w;
+      lastH = h;
+      renderer.setSize(w, h, false);
+    }
+    return { w, h };
+  };
+
+  const hideEditorHelpers = () => {
+    scene.traverse?.((obj) => {
+      if (!obj) return;
+      if (obj.isCameraHelper || obj.isGridHelper || obj.isSkeletonHelper || obj.isGizmo || obj.isTransformGizmo) {
+        obj.visible = false;
+      }
+    });
+  };
+
+  const loadPromise = fetch(url, { cache: 'no-cache' })
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then(async (doc) => {
+      if (disposed) return;
+      const sceneData = doc?.project?.sceneData || doc?.sceneData;
+      if (!sceneData) throw new Error('Archivo .made3d sin sceneData.');
+
+      await restoreProjectSceneData(sceneData, {
+        viewport: fakeViewport,
+        sceneStore: fakeStore,
+        lighting: fakeLighting,
+        cameraView: {},
+        timeline: animTimeline,
+      });
+      if (disposed) return;
+
+      renderer.neutralLighting = false;
+      renderer.shadowsEnabled = false;
+      hideEditorHelpers();
+
+      let sceneCam = null;
+      scene.traverse?.((obj) => {
+        if (!sceneCam && obj?.isCamera) sceneCam = obj;
+      });
+      activeCam = sceneCam || fallbackCam;
+
+      const clips = animTimeline.collectEvaluableClips(fakeStore.userObjects, fakeStore.animations);
+      const maxDur = clips.reduce((m, c) => Math.max(m, Number(c?.duration) || 0), 0);
+      animDurationSec = maxDur > 0 ? maxDur : 30;
+      animTimeline.playAll = true;
+      animTimeline.setCurrentTime(0, fakeStore.userObjects, null);
+      ready = true;
+    })
+    .catch((err) => {
+      console.warn('[Made3D] No se pudo cargar la escena cinematográfica:', err);
+      failed = true;
+    });
+
+  return {
+    mode: 'made3d-project',
+    ready: loadPromise,
+    isReady: () => ready,
+    hasFailed: () => failed,
+    getDurationMs: () => animDurationSec * 1000,
+    render(elapsedMs, splashTimeline) {
+      if (disposed) return null;
+      const { w, h } = ensureSize();
+
+      if (!ready) {
+        renderer.clearColor = [0, 0, 0];
+        scene.background = new Color('#000000');
+        renderer.render(scene, fallbackCam);
+        return { flightProgress: 0, roll: 0, fov: 50, zoomT: 0 };
+      }
+
+      const durMs = Math.max(1000, animDurationSec * 1000);
+      const tSec = Math.max(0, Math.min(animDurationSec, elapsedMs / 1000));
+      animTimeline.setCurrentTime(tSec, fakeStore.userObjects, null);
+
+      activeCam.aspect = w / h;
+      if (typeof activeCam.updateProjection === 'function') {
+        activeCam.updateProjection();
+      }
+      renderer.render(scene, activeCam, { skipAdapt: true });
+
+      const fp = clamp01(elapsedMs / durMs);
+      const zoomStart = Number(splashTimeline?.zoomStartMs) || durMs - 1400;
+      const blackoutStart = Number(splashTimeline?.blackoutStartMs) || durMs;
+      const zoomT =
+        elapsedMs >= zoomStart
+          ? clamp01((elapsedMs - zoomStart) / Math.max(1, blackoutStart - zoomStart))
+          : 0;
+      return {
+        flightProgress: fp,
+        roll: 0,
+        fov: Number(activeCam.fov) || 50,
+        zoomT,
+      };
+    },
+    dispose() {
+      disposed = true;
+      try {
+        renderer?.disposeObject?.(scene);
+        renderer?.dispose?.();
+        gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+      } catch (_) {}
+    },
+  };
+}
+
+// ============================================================
 // CANVAS2D FALLBACK (No-WebGL environments only)
 // ============================================================
 
@@ -1511,10 +1722,16 @@ export function playVersionSplash({
   const keyframes = buildCameraKeyframes();
   const anchors = buildTitleAnchors();
   let sceneRenderer = null;
+  let usingProjectScene = false;
   if (!reducedMotion) {
-    sceneRenderer = createMade3DCinematicRenderer(sceneCanvas, win, keyframes, anchors, timeline.version);
-    if (!sceneRenderer) {
-      sceneRenderer = createFallback2DRenderer(sceneCanvas, win);
+    sceneRenderer = createProjectCinematicRenderer(sceneCanvas, win, CINEMATIC_PROJECT_URL);
+    if (sceneRenderer) {
+      usingProjectScene = true;
+    } else {
+      sceneRenderer = createMade3DCinematicRenderer(sceneCanvas, win, keyframes, anchors, timeline.version);
+      if (!sceneRenderer) {
+        sceneRenderer = createFallback2DRenderer(sceneCanvas, win);
+      }
     }
   } else {
     sceneRenderer = createFallback2DRenderer(sceneCanvas, win);
@@ -1585,7 +1802,7 @@ export function playVersionSplash({
       const zt = clamp01(
         (elapsedMs - timeline.zoomStartMs) / Math.max(1, timeline.blackoutStartMs - timeline.zoomStartMs)
       );
-      blackAlpha = smoothstep(0.52, 0.98, zt);
+      blackAlpha = smoothstep(0.4, 0.96, zt);
     }
     if (elapsedMs >= timeline.blackoutStartMs) blackAlpha = 1;
     if (blackoutEl?.style) blackoutEl.style.opacity = blackAlpha.toFixed(3);
@@ -1593,10 +1810,33 @@ export function playVersionSplash({
 
   if (typeof win.requestAnimationFrame === 'function') {
     const getNow = () => (typeof win.performance?.now === 'function' ? win.performance.now() : Date.now());
-    const startTs = getNow();
+    let startTs = getNow();
+    let projectClockSynced = !usingProjectScene;
 
     const tick = () => {
       if (closed || closing) return;
+      if (usingProjectScene && sceneRenderer) {
+        if (sceneRenderer.hasFailed?.()) {
+          try { sceneRenderer.dispose?.(); } catch (_) {}
+          usingProjectScene = false;
+          sceneRenderer =
+            createMade3DCinematicRenderer(sceneCanvas, win, keyframes, anchors, timeline.version) ||
+            createFallback2DRenderer(sceneCanvas, win);
+          startTs = getNow();
+          projectClockSynced = true;
+        } else if (!projectClockSynced) {
+          if (sceneRenderer.isReady?.()) {
+            startTs = getNow();
+            projectClockSynced = true;
+          } else {
+            sceneRenderer.render(0, timeline);
+            if (blackoutEl?.style) blackoutEl.style.opacity = '1';
+            rafId = win.requestAnimationFrame(tick);
+            return;
+          }
+        }
+      }
+
       const elapsed = Math.max(0, getNow() - startTs);
       if (sceneRenderer) {
         const state = sceneRenderer.render(elapsed, timeline);
@@ -1616,7 +1856,7 @@ export function playVersionSplash({
     applyBlackout(timeline.titles[0].peakInMs);
   }
 
-  safetyTimer = setTimeout(() => closeSplash({ immediate: false }), timeline.totalMs + 2500);
+  safetyTimer = setTimeout(() => closeSplash({ immediate: false }), timeline.totalMs + 6000);
   safetyTimer?.unref?.();
 
   return {

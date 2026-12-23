@@ -804,15 +804,17 @@ export const captureMethods = {
   },
 
   async createVideoRecorderAsync(scene, camera, width = 1920, height = 1080, opts = {}) {
-    if (!Renderer._VideoRecorderClass) {
+    const RendererCtor = this.constructor;
+    if (!RendererCtor._VideoRecorderClass) {
       const mod = await import('./VideoRecorder.js');
-      Renderer._VideoRecorderClass = mod.VideoRecorder;
+      RendererCtor._VideoRecorderClass = mod.VideoRecorder;
     }
-    return new Renderer._VideoRecorderClass(this, scene, camera, width, height, opts);
+    return new RendererCtor._VideoRecorderClass(this, scene, camera, width, height, opts);
   },
 
   createVideoRecorder(scene, camera, width = 1920, height = 1080, opts = {}) {
-    const RecorderCtor = opts.VideoRecorder || Renderer._VideoRecorderClass;
+    const RendererCtor = this.constructor;
+    const RecorderCtor = opts.VideoRecorder || RendererCtor._VideoRecorderClass;
     if (!RecorderCtor) {
       throw new Error('Made3D: VideoRecorder se carga bajo demanda. Usa `await renderer.createVideoRecorderAsync(...)` o `await loadVideoRecorder()`.');
     }
