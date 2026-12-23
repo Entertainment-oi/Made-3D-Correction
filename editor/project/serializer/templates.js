@@ -40,9 +40,24 @@ import { createDefaultShaderGraph } from '../../../src/shaders/ShaderNodeRegistr
 import { AnimationClip, NumberKeyframeTrack } from '../../../src/modules/animation.js';
 import { addNodeConstraint, solveCranks, evaluateSceneConstraints, Rigger, applyHydraulicAssembly } from '../../../src/modules/rigging.js';
 import { createProceduralEnvironment } from '../../../src/modules/environment.js';
+import {
+  detectDeviceTier,
+  detectMobile,
+  getMaxTextureDimForTier,
+} from '../../../src/render/rendererHelpers.js';
 import { PROJECT_FORMAT_VERSION } from './buffers.js';
 import { canvasToDataUrlAsync, prewarmSceneTextureCache } from './textures.js';
 import { serializeStudioScene, restoreProjectSceneData } from './sceneGraph.js';
+
+function getHubImportMaxTextureDim() {
+  try {
+    const isMobile = detectMobile();
+    const tier = detectDeviceTier(null);
+    return getMaxTextureDimForTier(tier, 'auto', isMobile, 4096);
+  } catch (_) {
+    return 2048;
+  }
+}
 
 export function captureViewportThumbnail(viewport, sceneStore, cameraView, { width = 360, height = 202 } = {}) {
   if (!viewport?.renderer || !viewport?.scene) return null;
@@ -1525,6 +1540,7 @@ export async function renderThumbnailFromScene(
     cameraTarget = [0, 1.1, 0],
     bgColor = '#0c0f16',
     neutralLighting = true,
+    antialias = true,
   } = {}
 ) {
   if (!sourceRoot || typeof document === 'undefined') return null;
@@ -1552,7 +1568,7 @@ export async function renderThumbnailFromScene(
       canvas: cv,
       backend: 'webgl2',
       quality: 'low',
-      antialias: true,
+      antialias: Boolean(antialias),
     });
     if (timedOut) {
       try { createdRenderer?.backend?.gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.(); } catch (_) {}
@@ -1850,6 +1866,8 @@ export async function buildProjectFromModelFiles(fileList, { onProgress = null }
   let clips = [];
   let explicitProjectName = null;
 
+  const maxTexDim = getHubImportMaxTextureDim();
+
   mapModel(0.02, `Cargando ${mainModel.name}…`, 0, Number(mainModel.size) || 0);
   if (/\.(prisma|prisma3d|proj)$/i.test(mainModel.name)) {
     const { PrismaLoader } = await loadPrismaLoader();
@@ -1882,11 +1900,19 @@ export async function buildProjectFromModelFiles(fileList, { onProgress = null }
   } else if (/\.obj$/i.test(mainModel.name)) {
     const { OBJLoader } = await loadOBJLoader();
     const loader = new OBJLoader();
-    root = await loader.loadFile(mainModel, extras, { onProgress: mapModel });
+    root = await loader.loadFile(mainModel, extras, {
+      onProgress: mapModel,
+      streaming: 'auto',
+      preserveSourceBlobs: true,
+    });
   } else {
     const { GLTFLoader } = await loadGLTFLoader();
     const loader = new GLTFLoader();
-    const gltf = await loader.loadFile(mainModel, extras, { onProgress: mapModel });
+    const gltf = await loader.loadFile(mainModel, extras, {
+      onProgress: mapModel,
+      maxTextureDim: maxTexDim,
+      preserveSourceBlobs: true,
+    });
     root = gltf.scene;
     clips = gltf.animations || [];
   }
@@ -1895,10 +1921,18 @@ export async function buildProjectFromModelFiles(fileList, { onProgress = null }
 
   report(0.68, 'Ajustando escala del modelo…');
   autoScaleObject(root, { targetSize: 2.8, centerXZ: true, alignBottom: true });
+  let totalTriangles = 0;
+  let meshCount = 0;
   root.traverse((node) => {
     if (node.isMesh) {
       node.castShadow = true;
       node.receiveShadow = true;
+      meshCount++;
+      const geo = node.geometry;
+      if (geo) {
+        const count = geo.index?.count || geo.attributes?.position?.count || 0;
+        totalTriangles += Math.floor(count / 3);
+      }
     }
   });
   root.name = explicitProjectName || mainModel.name.replace(/\.[^.]+$/, '') || 'Modelo importado';
@@ -1934,6 +1968,7 @@ export async function buildProjectFromModelFiles(fileList, { onProgress = null }
   await prewarmSceneTextureCache({
     sceneStore: tempStore,
     timeline: timelineProxy,
+    maxTextureDim: maxTexDim,
     onProgress: (r, msg) => report(0.7 + r * 0.16, msg),
   });
 
@@ -2004,20 +2039,19 @@ export async function buildProjectFromModelFiles(fileList, { onProgress = null }
     },
   };
 
-  // Renderizar la vista previa directamente desde el modelo ya cargado (sin volver a deserializar 60MB+).
+  // Renderizar la vista previa directamente desde el modelo ya cargado sin volver a deserializar la escena completa.
+  const isHeavyModel = totalTriangles >= 150000 || meshCount >= 200 || (Number(mainModel?.size) || 0) >= 24 * 1024 * 1024;
   report(0.92, 'Generando vista previa…');
-  let thumbnail = await renderThumbnailFromScene(root, {
+  const thumbnail = await renderThumbnailFromScene(root, {
     width: 360,
     height: 202,
-    timeoutMs: 12000,
+    timeoutMs: isHeavyModel ? 6000 : 10000,
     cameraPos: [4.5, 3.1, 5.5],
     cameraTarget: [0, 1.1, 0],
     bgColor: '#0c0f16',
     neutralLighting: true,
-  });
-  if (!thumbnail) {
-    thumbnail = await renderThumbnailFromSceneData(sceneData, { timeoutMs: 10000 }).catch(() => null);
-  }
+    antialias: !isHeavyModel,
+  }).catch(() => null);
   report(0.97, 'Guardando proyecto…');
   return {
     name: root.name,

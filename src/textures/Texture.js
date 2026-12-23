@@ -99,6 +99,8 @@ export class Texture extends EventEmitter {
       userData: this.userData ? { ...this.userData } : {},
     });
     t.name = this.name;
+    if (this._sourceBlob) t._sourceBlob = this._sourceBlob;
+    if (this._sourceBlobMaxDim) t._sourceBlobMaxDim = this._sourceBlobMaxDim;
     t.repeat.copy(this.repeat); t.offset.copy(this.offset); t.center.copy(this.center);
     return t;
   }

@@ -303,6 +303,7 @@ export class GLTFLoader {
         streaming: Boolean(opts.streaming || opts.glbReader),
         maxTextureDim: Number(opts.maxTextureDim) || (opts.renderer && typeof opts.renderer._getMaxTextureDim === 'function' ? opts.renderer._getMaxTextureDim() : 0),
         fileSizeBytes: Number(opts.fileSizeBytes) || 0,
+        preserveSourceBlobs: Boolean(opts.preserveSourceBlobs),
       }
     ).build();
     const scaleOpt = opts.autoScale !== undefined ? opts.autoScale : this.autoScale;
@@ -329,13 +330,14 @@ class GLTFParser {
     this.streaming = Boolean(streamOpts?.streaming || this.glbReader);
     this.maxTextureDim = Number(streamOpts?.maxTextureDim) || 0;
     this.fileSizeBytes = Number(streamOpts?.fileSizeBytes) || 0;
+    this.preserveSourceBlobs = Boolean(streamOpts?.preserveSourceBlobs);
     this.base = basePath;
     this.resources = resources;
     this.ktx2Loader = ktx2Loader;
     this.dracoLoader = dracoLoader;
     this.renderer = renderer;
     this.onProgress = typeof onProgress === 'function' ? onProgress : null;
-    this.cache = { buffers: {}, bufferViews: {}, images: {}, textures: {}, materials: {}, geometries: {} };
+    this.cache = { buffers: {}, bufferViews: {}, images: {}, sourceBlobs: {}, textures: {}, materials: {}, geometries: {} };
     this.warned = new Set();
     const refs = this.streaming ? buildGltfRefCounts(json) : null;
     this._bvRefs = refs ? refs.bvRefs : null;
@@ -356,8 +358,9 @@ class GLTFParser {
   _releaseImage(i) {
     if (!this._imgRefs || i === undefined || i < 0 || i >= this._imgRefs.length) return;
     this._imgRefs[i]--;
-    if (this._imgRefs[i] <= 0 && this.cache.images[i]) {
-      delete this.cache.images[i];
+    if (this._imgRefs[i] <= 0) {
+      if (this.cache.images[i]) delete this.cache.images[i];
+      if (this.cache.sourceBlobs[i]) delete this.cache.sourceBlobs[i];
     }
   }
 
@@ -563,9 +566,12 @@ class GLTFParser {
         this.warn(`imagen ${i} sin uri ni bufferView válido.`);
         return null;
       }
+      if (this.preserveSourceBlobs && blob) {
+        this.cache.sourceBlobs[i] = blob;
+      }
       if (typeof createImageBitmap === 'function') {
         try {
-          if (this.streaming && this.maxTextureDim > 0) {
+          if (this.maxTextureDim > 0 && (this.streaming || this.preserveSourceBlobs)) {
             const capped = await createImageBitmapCapped(blob, this.maxTextureDim);
             if (capped) return capped;
           }
@@ -661,6 +667,7 @@ class GLTFParser {
 
       if (src === undefined) { this.warn('textura sin imagen soportada.'); return null; }
       const img = await this.image(src);
+      const srcBlob = this.preserveSourceBlobs ? (this.cache.sourceBlobs[src] || null) : null;
       this._releaseImage(src);
       if (!img) return null;
       const tex = new Texture(img, {
@@ -668,6 +675,10 @@ class GLTFParser {
         colorSpace,
         wrapS, wrapT, magFilter, minFilter,
       });
+      if (srcBlob) {
+        tex._sourceBlob = srcBlob;
+        if (this.maxTextureDim > 0) tex._sourceBlobMaxDim = this.maxTextureDim;
+      }
       tex.name = t.name || '';
       return tex;
     })());

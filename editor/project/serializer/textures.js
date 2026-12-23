@@ -1,7 +1,59 @@
 import { Texture } from '../../../made3d.module.js';
-import { isInternalHelperNode } from './buffers.js';
+import { isInternalHelperNode, uint8ToBase64 } from './buffers.js';
 
 const _texDataUrlCache = new WeakMap();
+const LARGE_DOWNSCALED_BLOB_BYTES = 3 * 1024 * 1024;
+
+function normalizeDataUrlMime(dataUrl, fallbackMime = 'image/png') {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return null;
+  if (dataUrl.startsWith('data:image/')) return dataUrl;
+  const semi = dataUrl.indexOf(';');
+  if (semi < 0) return dataUrl;
+  const mime = fallbackMime && fallbackMime.startsWith('image/') ? fallbackMime : 'image/png';
+  return `data:${mime}${dataUrl.slice(semi)}`;
+}
+
+async function blobToDataUrlAsync(blob) {
+  if (!blob) return null;
+  const mime = typeof blob.type === 'string' && blob.type.startsWith('image/') ? blob.type : 'image/png';
+  if (typeof FileReader !== 'undefined') {
+    const res = await new Promise((resolve) => {
+      try {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+    if (res) return normalizeDataUrlMime(res, mime);
+  }
+  if (typeof blob.arrayBuffer === 'function') {
+    try {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (!bytes.byteLength) return null;
+      return `data:${mime};base64,${uint8ToBase64(bytes)}`;
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+
+function canUseSourceBlobDirectly(tex) {
+  const blob = tex?._sourceBlob;
+  if (!blob || !(blob.size > 0)) return false;
+  const maxDim = Number(tex._sourceBlobMaxDim) || 0;
+  const w = tex.image?.width || tex.width || 0;
+  const h = tex.image?.height || tex.height || 0;
+  // Si la imagen fue reducida a maxDim y el archivo original pesa > 3 MB,
+  // re-codificar el bitmap ya reducido ahorra espacio en IndexedDB.
+  if (maxDim > 0 && (w >= maxDim || h >= maxDim) && blob.size > LARGE_DOWNSCALED_BLOB_BYTES) {
+    return false;
+  }
+  return true;
+}
 
 export function canvasToDataUrlAsync(cv, mime = 'image/png', quality, timeoutMs = 1500) {
   return new Promise((resolve) => {
@@ -57,7 +109,7 @@ export function canvasToDataUrlAsync(cv, mime = 'image/png', quality, timeoutMs 
   });
 }
 
-export function textureToCanvas(tex) {
+export function textureToCanvas(tex, maxDim = 0) {
   if (!tex || typeof document === 'undefined') return null;
   try {
     if (tex.image) {
@@ -65,15 +117,20 @@ export function textureToCanvas(tex) {
       const w = img.naturalWidth || img.videoWidth || img.width || tex.width || 0;
       const h = img.naturalHeight || img.videoHeight || img.height || tex.height || 0;
       if (w > 0 && h > 0) {
-        if (typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement) {
+        const cap = Number(maxDim) || 0;
+        const needsScale = cap > 0 && (w > cap || h > cap);
+        if (!needsScale && typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement) {
           return img;
         }
+        const scale = needsScale ? Math.min(cap / w, cap / h) : 1;
+        const tw = needsScale ? Math.max(1, Math.round(w * scale)) : w;
+        const th = needsScale ? Math.max(1, Math.round(h * scale)) : h;
         const cv = document.createElement('canvas');
-        cv.width = w;
-        cv.height = h;
+        cv.width = tw;
+        cv.height = th;
         const ctx = cv.getContext('2d');
         if (ctx) {
-          ctx.drawImage(img, 0, 0, w, h);
+          ctx.drawImage(img, 0, 0, tw, th);
           return cv;
         }
       }
@@ -196,8 +253,15 @@ async function encodeTextureCanvasOptimal(cv, tex) {
   return canvasToDataUrlAsync(cv, 'image/png', undefined, 3000);
 }
 
-export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport, onProgress = null } = {}) {
-  const tasks = [];
+export async function prewarmSceneTextureCache({
+  sceneStore,
+  timeline,
+  viewport,
+  maxTextureDim = 0,
+  onProgress = null,
+} = {}) {
+  const directBlobTasks = [];
+  const canvasTasks = [];
   const seen = new Set();
 
   const queueTex = (tex) => {
@@ -209,9 +273,15 @@ export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport,
     const direct = getDirectImageDataUrl(tex);
     if (direct) {
       _texDataUrlCache.set(tex, { version: tex.version, dataUrl: direct });
+      delete tex._sourceBlob;
+      delete tex._sourceBlobMaxDim;
       return;
     }
-    tasks.push(tex);
+    if (canUseSourceBlobDirectly(tex)) {
+      directBlobTasks.push(tex);
+    } else {
+      canvasTasks.push(tex);
+    }
   };
 
   for (const root of sceneStore?.userObjects || []) {
@@ -248,7 +318,7 @@ export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport,
     queueTex(viewport.scene.environment);
   }
 
-  const total = tasks.length;
+  const total = directBlobTasks.length + canvasTasks.length;
   if (!total) return;
 
   const nowMs = () =>
@@ -256,13 +326,57 @@ export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport,
       ? performance.now()
       : Date.now();
   let lastYield = nowMs();
+  let completed = 0;
 
-  // Procesar secuencialmente evita crear decenas de canvas 4K simultáneos; cede solo cada ~36ms.
-  for (let i = 0; i < total; i++) {
-    const tex = tasks[i];
+  // Vía rápida: lee los bytes comprimidos originales (JPEG/WebP/PNG) en lotes sin pasar por canvas ni re-codificar.
+  if (directBlobTasks.length > 0) {
+    const blobDataUrlCache = new Map();
+    const BATCH = 4;
+    for (let i = 0; i < directBlobTasks.length; i += BATCH) {
+      const slice = directBlobTasks.slice(i, i + BATCH);
+      await Promise.all(slice.map(async (tex) => {
+        const blob = tex._sourceBlob;
+        const ver = tex.version;
+        let dataUrl = null;
+        try {
+          if (blobDataUrlCache.has(blob)) {
+            dataUrl = blobDataUrlCache.get(blob);
+          } else {
+            dataUrl = await blobToDataUrlAsync(blob);
+            if (dataUrl) blobDataUrlCache.set(blob, dataUrl);
+          }
+        } catch (_) {
+          dataUrl = null;
+        }
+        if (dataUrl) {
+          _texDataUrlCache.set(tex, { version: ver, dataUrl });
+        } else {
+          canvasTasks.push(tex);
+        }
+        delete tex._sourceBlob;
+        delete tex._sourceBlobMaxDim;
+        completed++;
+      }));
+      if (typeof onProgress === 'function') {
+        const lastTex = slice[slice.length - 1];
+        onProgress(completed / total, `Empaquetando textura ${completed}/${total}${lastTex?.name ? `: ${lastTex.name}` : ''}…`);
+      }
+      const t = nowMs();
+      if (t - lastYield >= 36 && typeof setTimeout === 'function' && completed < total) {
+        await new Promise((r) => setTimeout(r, 0));
+        lastYield = nowMs();
+      }
+    }
+  }
+
+  // Vía canvas secuencial solo para texturas pintadas, comprimidas o sin blob original.
+  for (let i = 0; i < canvasTasks.length; i++) {
+    const tex = canvasTasks[i];
     const ver = tex.version;
+    delete tex._sourceBlob;
+    delete tex._sourceBlobMaxDim;
     try {
-      const cv = textureToCanvas(tex);
+      const cv = textureToCanvas(tex, maxTextureDim);
       if (cv) {
         const dataUrl = await encodeTextureCanvasOptimal(cv, tex);
         if (dataUrl) _texDataUrlCache.set(tex, { version: ver, dataUrl });
@@ -283,11 +397,12 @@ export async function prewarmSceneTextureCache({ sceneStore, timeline, viewport,
     } catch (_) {
       /* ignore failed texture */
     }
+    completed++;
     const t = nowMs();
     if (typeof onProgress === 'function') {
-      onProgress((i + 1) / total, `Procesando textura ${i + 1}/${total}${tex.name ? `: ${tex.name}` : ''}…`);
+      onProgress(completed / total, `Procesando textura ${completed}/${total}${tex.name ? `: ${tex.name}` : ''}…`);
     }
-    if (t - lastYield >= 36 && typeof setTimeout === 'function' && i < total - 1) {
+    if (t - lastYield >= 36 && typeof setTimeout === 'function' && i < canvasTasks.length - 1) {
       await new Promise((r) => setTimeout(r, 0));
       lastYield = nowMs();
     }

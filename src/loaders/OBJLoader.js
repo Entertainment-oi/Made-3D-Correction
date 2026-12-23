@@ -203,6 +203,9 @@ export class OBJLoader {
       if (texCache.has(cacheKey)) return texCache.get(cacheKey);
       const u = URL.createObjectURL(f);
       const tex = Texture.load(u, { colorSpace });
+      if (opts.preserveSourceBlobs) {
+        tex._sourceBlob = f;
+      }
       tex.name = f.name || String(path || '').split('/').pop() || 'Textura';
       tex.userData = { ...(tex.userData || {}), customName: tex.name };
       const img = tex.image;
