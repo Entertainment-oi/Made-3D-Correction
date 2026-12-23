@@ -32,6 +32,7 @@ import {
   syncMaterialLibraryFromScene,
   createNewSharedMaterial,
   createEditableMaterialClone,
+  deleteSharedMaterial,
   assignMaterialToObject,
   ensureEditableMaterialForTarget,
   isMaterialUsedElsewhere,
@@ -158,7 +159,65 @@ export function renderMaterialLibraryBar(selectedObj = sceneStore.selected, focu
       btn.appendChild(lock);
     }
 
-    btn.addEventListener('click', () => {
+    let longPressTimer = null;
+    let longPressTriggered = false;
+    let pressStartX = 0;
+    let pressStartY = 0;
+
+    const clearLongPress = () => {
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
+
+    const showMenuForEntry = (clientX, clientY) => {
+      const rect = typeof btn.getBoundingClientRect === 'function' ? btn.getBoundingClientRect() : null;
+      const anchorX = Number.isFinite(clientX) ? clientX : ((rect?.left ?? 0) + (rect?.width ?? 0) / 2);
+      const anchorY = Number.isFinite(clientY) ? clientY : (rect?.bottom ?? 0);
+      openMaterialCircleMenu(entry, anchorX, anchorY);
+    };
+
+    btn.addEventListener('pointerdown', (ev) => {
+      if (ev.button === 2) return;
+      longPressTriggered = false;
+      pressStartX = Number(ev.clientX) || 0;
+      pressStartY = Number(ev.clientY) || 0;
+      clearLongPress();
+      longPressTimer = setTimeout(() => {
+        longPressTimer = null;
+        longPressTriggered = true;
+        showMenuForEntry(pressStartX, pressStartY);
+      }, 450);
+    });
+
+    btn.addEventListener('pointermove', (ev) => {
+      if (!longPressTimer) return;
+      const dx = Math.abs((Number(ev.clientX) || 0) - pressStartX);
+      const dy = Math.abs((Number(ev.clientY) || 0) - pressStartY);
+      if (dx > 8 || dy > 8) clearLongPress();
+    });
+
+    btn.addEventListener('pointerup', clearLongPress);
+    btn.addEventListener('pointercancel', clearLongPress);
+    btn.addEventListener('pointerleave', clearLongPress);
+
+    btn.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      clearLongPress();
+      longPressTriggered = true;
+      showMenuForEntry(Number(ev.clientX), Number(ev.clientY));
+    });
+
+    btn.addEventListener('click', (ev) => {
+      if (longPressTriggered) {
+        longPressTriggered = false;
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        return;
+      }
+      closeMaterialCircleMenu();
       const target = sceneStore.selected;
       if (!target) {
         _activeMaterial = entry;
@@ -197,6 +256,191 @@ export function renderMaterialLibraryBar(selectedObj = sceneStore.selected, focu
 
     dom.matLibraryCircles.appendChild(btn);
   });
+}
+
+let _matCircleMenuEl = null;
+let _matCircleMenuCleanup = null;
+
+function buildDuplicateMaterialName(sourceMat) {
+  const raw = String(sourceMat?.name || '').trim();
+  if (!raw || isDefaultMaterial(sourceMat)) return '';
+  const base = raw.replace(/\s+copia(?:\s+\d+)?$/i, '').trim() || raw;
+  const existingNames = new Set(
+    (Array.isArray(sceneStore.materials) ? sceneStore.materials : [])
+      .map((m) => String(m?.name || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const first = `${base} copia`;
+  if (!existingNames.has(first.toLowerCase())) return first;
+  let n = 2;
+  while (existingNames.has(`${base} copia ${n}`.toLowerCase())) n++;
+  return `${base} copia ${n}`;
+}
+
+export function duplicateSharedMaterialAction(sourceMat) {
+  const target = sceneStore.selected;
+  const baseMat = sourceMat || (target ? getActiveInspectorMaterial(target) : _activeMaterial) || getOrCreateDefaultMaterial();
+  const copyName = buildDuplicateMaterialName(baseMat);
+  const cloned = createEditableMaterialClone(baseMat, copyName ? { name: copyName } : {});
+  if (target) {
+    const targetMats = target.collectMaterials?.({ deduplicate: true }) || [];
+    assignMaterialToObject(target, cloned, {
+      onlyReplaceMaterial: targetMats.length > 1 && targetMats.includes(baseMat) ? baseMat : null,
+    });
+    _activeMaterial = cloned;
+    _activeMaterialTargetId = target.id ?? null;
+    _onSyncSelectedUI?.();
+    if (!dom.menuObject || dom.menuObject.hidden) {
+      syncMaterialInspectorControls(cloned);
+    }
+    recordAutoKeyframeIfNeeded([target], { properties: ['material.color', 'material.map'] });
+    setStatus(`Material "${cloned.name}" duplicado y asignado.`);
+  } else {
+    _activeMaterial = cloned;
+    _activeMaterialTargetId = null;
+    renderMaterialLibraryBar(null, cloned);
+    setStatus(`Material "${cloned.name}" duplicado.`);
+  }
+  return cloned;
+}
+
+export function deleteSharedMaterialAction(mat) {
+  if (!mat || isDefaultMaterial(mat)) {
+    setStatus('El material "Por defecto" no se puede borrar.');
+    return { deleted: false, replacedCount: 0 };
+  }
+  const matName = String(mat.name || 'Material').trim() || 'Material';
+  const res = deleteSharedMaterial(mat);
+  if (!res.deleted) return res;
+
+  const target = sceneStore.selected;
+  const nextActive = target
+    ? (target.getPrimaryMaterial?.() || res.fallbackMaterial)
+    : (_activeMaterial === mat ? res.fallbackMaterial : (_activeMaterial || res.fallbackMaterial));
+  _activeMaterial = nextActive;
+  _activeMaterialTargetId = target?.id ?? null;
+  _onSyncSelectedUI?.();
+  if (!dom.menuObject || dom.menuObject.hidden) {
+    syncMaterialInspectorControls(nextActive);
+  }
+  if (target) {
+    recordAutoKeyframeIfNeeded([target], { properties: ['material.color', 'material.map'] });
+  }
+  setStatus(
+    res.replacedCount > 0
+      ? `Material "${matName}" eliminado (${res.replacedCount} objeto(s) pasaron a "Por defecto").`
+      : `Material "${matName}" eliminado.`
+  );
+  return res;
+}
+
+export function closeMaterialCircleMenu() {
+  if (_matCircleMenuCleanup) {
+    _matCircleMenuCleanup();
+    _matCircleMenuCleanup = null;
+  }
+  if (_matCircleMenuEl) {
+    _matCircleMenuEl.remove?.();
+    _matCircleMenuEl = null;
+  }
+}
+
+function openMaterialCircleMenu(entry, anchorX, anchorY) {
+  closeMaterialCircleMenu();
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+
+  const menu = document.createElement('div');
+  menu.id = 'mat-circle-context-menu';
+  menu.className = 'mat-circle-menu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', entry?.name || 'Opciones del material');
+
+  const btnDup = document.createElement('button');
+  btnDup.type = 'button';
+  btnDup.className = 'mat-circle-menu-item';
+  btnDup.dataset.matAction = 'duplicate';
+  btnDup.setAttribute('role', 'menuitem');
+  btnDup.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="9" y="9" width="11" height="11" rx="2" />' +
+    '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg><span>Duplicar</span>';
+  btnDup.addEventListener('click', (ev) => {
+    ev?.stopPropagation?.();
+    closeMaterialCircleMenu();
+    duplicateSharedMaterialAction(entry);
+  });
+
+  const btnDel = document.createElement('button');
+  btnDel.type = 'button';
+  btnDel.className = 'mat-circle-menu-item is-danger';
+  btnDel.dataset.matAction = 'delete';
+  btnDel.setAttribute('role', 'menuitem');
+  const isDef = isDefaultMaterial(entry);
+  if (isDef) {
+    btnDel.disabled = true;
+    btnDel.title = 'El material Por defecto no se puede borrar';
+  }
+  btnDel.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /></svg><span>Borrar</span>';
+  btnDel.addEventListener('click', (ev) => {
+    ev?.stopPropagation?.();
+    if (isDef) return;
+    closeMaterialCircleMenu();
+    deleteSharedMaterialAction(entry);
+  });
+
+  menu.appendChild(btnDup);
+  menu.appendChild(btnDel);
+
+  const host = document.body || dom.matLibraryBar?.parentNode || null;
+  host?.appendChild?.(menu);
+  _matCircleMenuEl = menu;
+
+  if (menu.style) {
+    const winW = typeof window !== 'undefined' ? window.innerWidth : 800;
+    const winH = typeof window !== 'undefined' ? window.innerHeight : 600;
+    const rect = typeof menu.getBoundingClientRect === 'function'
+      ? menu.getBoundingClientRect()
+      : { width: 140, height: 78 };
+    const w = rect.width || 140;
+    const h = rect.height || 78;
+    const left = Math.max(8, Math.min(winW - w - 8, Math.round(anchorX - w / 2)));
+    const preferBelow = anchorY + 8 + h <= winH - 8;
+    const top = preferBelow
+      ? Math.max(8, Math.round(anchorY + 8))
+      : Math.max(8, Math.round(anchorY - h - 8));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  }
+
+  const onOutside = (ev) => {
+    if (menu.contains?.(ev?.target)) return;
+    closeMaterialCircleMenu();
+  };
+  const onKeyDown = (ev) => {
+    if (ev?.key === 'Escape') closeMaterialCircleMenu();
+  };
+  const onDismiss = () => closeMaterialCircleMenu();
+
+  const attachTimer = setTimeout(() => {
+    document.addEventListener?.('pointerdown', onOutside, true);
+  }, 0);
+  document.addEventListener?.('keydown', onKeyDown, true);
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', onDismiss);
+    window.addEventListener('scroll', onDismiss, true);
+  }
+  _matCircleMenuCleanup = () => {
+    clearTimeout(attachTimer);
+    document.removeEventListener?.('pointerdown', onOutside, true);
+    document.removeEventListener?.('keydown', onKeyDown, true);
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('resize', onDismiss);
+      window.removeEventListener('scroll', onDismiss, true);
+    }
+  };
+  return menu;
 }
 
 function closeTexturePicker() {
@@ -798,51 +1042,6 @@ export function bindMaterialInspectorControls({ onSyncSelectedUI } = {}) {
       _activeMaterialTargetId = null;
       renderMaterialLibraryBar(null, created);
       setStatus(`Nuevo material "${created.name}" creado.`);
-    }
-  });
-
-  const buildDuplicateMaterialName = (sourceMat) => {
-    const raw = String(sourceMat?.name || '').trim();
-    if (!raw || isDefaultMaterial(sourceMat)) return '';
-    const base = raw.replace(/\s+copia(?:\s+\d+)?$/i, '').trim() || raw;
-    const existingNames = new Set(
-      (Array.isArray(sceneStore.materials) ? sceneStore.materials : [])
-        .map((m) => String(m?.name || '').trim().toLowerCase())
-        .filter(Boolean)
-    );
-    const first = `${base} copia`;
-    if (!existingNames.has(first.toLowerCase())) return first;
-    let n = 2;
-    while (existingNames.has(`${base} copia ${n}`.toLowerCase())) n++;
-    return `${base} copia ${n}`;
-  };
-
-  dom.btnMatDupCircle?.addEventListener('click', () => {
-    const target = sceneStore.selected;
-    const sourceMat = target
-      ? getActiveInspectorMaterial(target)
-      : (_activeMaterial || getOrCreateDefaultMaterial());
-    const baseMat = sourceMat || getOrCreateDefaultMaterial();
-    const copyName = buildDuplicateMaterialName(baseMat);
-    const cloned = createEditableMaterialClone(baseMat, copyName ? { name: copyName } : {});
-    if (target) {
-      const targetMats = target.collectMaterials?.({ deduplicate: true }) || [];
-      assignMaterialToObject(target, cloned, {
-        onlyReplaceMaterial: targetMats.length > 1 ? sourceMat : null,
-      });
-      _activeMaterial = cloned;
-      _activeMaterialTargetId = target.id ?? null;
-      _onSyncSelectedUI?.();
-      if (!dom.menuObject || dom.menuObject.hidden) {
-        syncMaterialInspectorControls(cloned);
-      }
-      recordAutoKeyframeIfNeeded([target], { properties: ['material.color', 'material.map'] });
-      setStatus(`Material "${cloned.name}" duplicado y asignado.`);
-    } else {
-      _activeMaterial = cloned;
-      _activeMaterialTargetId = null;
-      renderMaterialLibraryBar(null, cloned);
-      setStatus(`Material "${cloned.name}" duplicado.`);
     }
   });
 

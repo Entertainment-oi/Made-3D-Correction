@@ -298,6 +298,25 @@ export function createNewSharedMaterial({ color = 0xffffff, name = '', side = 'd
   return mat;
 }
 
+export function deleteSharedMaterial(mat) {
+  if (!mat || !mat.isMaterial || isDefaultMaterial(mat)) {
+    return { deleted: false, fallbackMaterial: getOrCreateDefaultMaterial(), replacedCount: 0 };
+  }
+  const defMat = getOrCreateDefaultMaterial();
+  if (Array.isArray(sceneStore.materials)) {
+    const idx = sceneStore.materials.indexOf(mat);
+    if (idx >= 0) {
+      sceneStore.materials.splice(idx, 1);
+    }
+  }
+  let replacedCount = 0;
+  for (const root of Array.isArray(sceneStore.userObjects) ? sceneStore.userObjects : []) {
+    if (!root || isInternalHelperNode(root)) continue;
+    replacedCount += replaceMaterialInObjectSubtree(root, mat, defMat);
+  }
+  return { deleted: true, fallbackMaterial: defMat, replacedCount };
+}
+
 function replaceMaterialInObjectSubtree(root, oldMat, newMat) {
   if (!root || !oldMat || !newMat || oldMat === newMat) return 0;
   let replaced = 0;

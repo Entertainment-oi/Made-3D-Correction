@@ -74,7 +74,16 @@ function makeMockElement(tagName = 'div', id = '') {
     },
     setAttribute(k, v) { attrs.set(k, String(v)); },
     getAttribute(k) { return attrs.get(k) ?? null; },
-    appendChild(child) { children.push(child); return child; },
+    appendChild(child) { children.push(child); child.parentNode = el; return child; },
+    remove() {
+      const p = el.parentNode;
+      if (p?.children) {
+        const idx = p.children.indexOf(el);
+        if (idx >= 0) p.children.splice(idx, 1);
+      }
+      el.parentNode = null;
+    },
+    contains(target) { return target === el || children.includes(target); },
     set innerHTML(v) {
       if (v === '') children.length = 0;
     },
@@ -94,8 +103,14 @@ function makeMockElement(tagName = 'div', id = '') {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
     },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    },
     dispatch(type, extra = {}) {
-      const evt = { target: el, ...extra };
+      const evt = { target: el, preventDefault() {}, stopPropagation() {}, ...extra };
       for (const fn of listeners.get(type) || []) fn(evt);
     },
     click() {
@@ -127,7 +142,7 @@ test('studio.html expone secciones desplegables, barra horizontal de círculos, 
   assert.ok(html.includes('id="mat-section-shader" class="mat-section"'), 'Debe existir sección Shader');
   assert.ok(html.includes('id="mat-library-circles"'), 'Debe existir barra horizontal de círculos de materiales');
   assert.ok(html.includes('id="btn-mat-add-circle"'), 'Debe existir botón + para crear material');
-  assert.ok(html.includes('id="btn-mat-dup-circle"'), 'Debe existir botón para duplicar material');
+  assert.ok(!html.includes('id="btn-mat-dup-circle"'), 'Duplicar debe estar en el menú al mantener presionado el material');
   assert.ok(!html.includes('id="mat-texture-preset"'), 'Se deben quitar las texturas predeterminadas del selector');
   assert.ok(html.includes('id="btn-mat-open-tex-menu"'), 'Debe existir botón Textura');
   assert.ok(html.includes('id="mat-tex-picker-menu"'), 'Debe existir mini menú de texturas importadas');
@@ -150,7 +165,6 @@ test('Material Por defecto compartido no es editable: editar crea un nuevo mater
     ['mat-library-bar', 'div'],
     ['mat-library-circles', 'div'],
     ['btn-mat-add-circle', 'button'],
-    ['btn-mat-dup-circle', 'button'],
     ['mat-shader-type', 'select'],
     ['mat-color', 'input'],
     ['btn-mat-open-tex-menu', 'button'],
@@ -199,12 +213,16 @@ test('Material Por defecto compartido no es editable: editar crea un nuevo mater
   }
   elements.get('mat-tex-picker-menu').hidden = true;
 
+  const mockBody = makeMockElement('body', 'mock-body');
   globalThis.document = {
     activeElement: null,
+    body: mockBody,
     getElementById: (id) => elements.get(id) || null,
     querySelector: () => null,
     querySelectorAll: () => [],
     createElement: (tag) => makeMockElement(tag),
+    addEventListener() {},
+    removeEventListener() {},
   };
 
   resetMaterialStoreState();
@@ -266,11 +284,24 @@ test('Material Por defecto compartido no es editable: editar crea un nuevo mater
     assert.equal(isDefaultMaterial(sphere.material), false);
     assert.equal(dom.matLibraryCircles.children.length, 3);
 
-    // Botón duplicar crea una copia independiente del material actual y la asigna al objeto seleccionado
+    // Menú contextual / mantener presionado en material "Por defecto": Borrar está deshabilitado
+    dom.matLibraryCircles.children[0].dispatch('contextmenu', { clientX: 40, clientY: 60 });
+    const defMenu = mockBody.children.find((c) => c.id === 'mat-circle-context-menu');
+    assert.ok(defMenu, 'debe abrir menú contextual al mantener presionado o hacer clic derecho');
+    assert.equal(defMenu.children[0].dataset.matAction, 'duplicate');
+    assert.equal(defMenu.children[1].dataset.matAction, 'delete');
+    assert.equal(defMenu.children[1].disabled, true, 'Por defecto no se debe poder borrar');
+
+    // Duplicar material mediante el menú crea una copia independiente y la asigna
     const beforeDupMat = sphere.material;
     beforeDupMat.color.set('#3366ff');
     beforeDupMat.name = 'Metal';
-    dom.btnMatDupCircle.click();
+    dom.matLibraryCircles.children[2].dispatch('contextmenu', { clientX: 80, clientY: 60 });
+    const matMenu = mockBody.children.find((c) => c.id === 'mat-circle-context-menu');
+    assert.ok(matMenu, 'debe abrir menú para el material seleccionado');
+    assert.equal(matMenu.children[1].disabled, false, 'un material normal debe poder borrarse');
+    matMenu.children[0].click();
+
     assert.equal(sceneStore.materials.length, 4);
     assert.notEqual(sphere.material, beforeDupMat);
     assert.equal(sphere.material.color.getHexString(), '3366ff');
@@ -278,10 +309,21 @@ test('Material Por defecto compartido no es editable: editar crea un nuevo mater
     sphere.material.color.set('#ffaa00');
     assert.equal(beforeDupMat.color.getHexString(), '3366ff', 'editar el duplicado no debe afectar el original');
 
-    // Duplicar de nuevo genera nombre incremental limpio
-    dom.btnMatDupCircle.click();
+    // Duplicar de nuevo genera nombre incremental limpio y luego Borrar lo elimina y reasigna a Por defecto
+    dom.matLibraryCircles.children[3].dispatch('contextmenu', { clientX: 100, clientY: 60 });
+    mockBody.children.find((c) => c.id === 'mat-circle-context-menu').children[0].click();
     assert.equal(sceneStore.materials.length, 5);
     assert.equal(sphere.material.name, 'Metal copia 2');
+
+    const matToDelete = sphere.material;
+    dom.matLibraryCircles.children[4].dispatch('contextmenu', { clientX: 120, clientY: 60 });
+    mockBody.children.find((c) => c.id === 'mat-circle-context-menu').children[1].click();
+    assert.equal(sceneStore.materials.includes(matToDelete), false, 'el material borrado debe salir de la librería');
+    assert.equal(sphere.material, defMat, 'el objeto que usaba el material borrado debe pasar a Por defecto');
+    assert.equal(sceneStore.materials.length, 4);
+
+    // Borrar "Metal copia" y "Metal" también no afecta a "Por defecto"
+    assert.equal(mockBody.children.length, 0, 'el menú debe cerrarse tras ejecutar una acción');
 
     // Mini menú de textura: listar importadas, cancelar en esquina superior izquierda y confirmar con ✓
     const texA = new Texture(null, { width: 8, height: 8, name: 'madera_custom.png' });

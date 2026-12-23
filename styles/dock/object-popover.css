@@ -360,10 +360,59 @@ input[type="range"]:disabled {
   background: rgba(255, 255, 255, 0.08);
 }
 
-.mat-dup-circle-btn svg {
+.mat-circle-menu {
+  position: fixed;
+  z-index: 10040;
+  min-width: 138px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 10px;
+  background: var(--panel-solid, #151922);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.mat-circle-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text, #e2e8f0);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.mat-circle-menu-item svg {
   width: 14px;
   height: 14px;
-  display: block;
+  flex-shrink: 0;
+}
+
+.mat-circle-menu-item:hover:not(:disabled),
+.mat-circle-menu-item:focus-visible:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  outline: none;
+}
+
+.mat-circle-menu-item.is-danger:hover:not(:disabled),
+.mat-circle-menu-item.is-danger:focus-visible:not(:disabled) {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+.mat-circle-menu-item:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .mat-tex-trigger-row {
