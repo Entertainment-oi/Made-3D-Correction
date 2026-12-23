@@ -19,13 +19,14 @@ import {
   Mat4,
 } from '../../made3d.module.js';
 import { TextGeometry } from '../../src/modules/text.js';
+import { MirrorMaterial } from '../../src/materials/StylizedMaterials.js';
 import { readMotionPreference } from './motionPreferences.js';
+import { createCinematicPbrTextures } from '../project/serializer/cinematicTextures.js';
 import {
   buildCinematicAnchors,
   buildCinematicShotSpecs,
   evaluateCinematicCameraPose,
   buildCinematicTerrainGeometry,
-  buildCinematicWaterGeometry,
   buildCinematicForestMeshes,
   buildCinematicSkyDomeGeometry,
   buildCinematicStarfieldGeometry,
@@ -1201,17 +1202,20 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   }
 
   renderer.neutralLighting = false;
-  renderer.shadowsEnabled = false;
+  renderer.shadowsEnabled = true;
+
+  // Procedural seamless PBR textures (rock/snow normal, roughness, micro-detail, cratered moon, volumetric mist, brushed metal)
+  const pbr = createCinematicPbrTextures();
 
   const anchors = buildCinematicAnchors();
   const shotSpecs = buildCinematicShotSpecs(anchors);
   const scene = new Scene();
-  scene.background = new Color('#091324');
-  scene.fog = new FogExp2('#071020', 0.0029);
+  scene.background = new Color('#060d1a');
+  scene.fog = new FogExp2('#071020', 0.0024);
 
   const camera = new PerspectiveCamera(shotSpecs[0].fov, 16 / 9, 0.5, 780);
 
-  // Sky, stars, giant moon & soft halo
+  // Sky, multi-temperature stars, cratered moon & layered atmospheric glow halo
   const skyGeo = buildCinematicSkyDomeGeometry();
   const skyMesh = new Mesh(skyGeo, new BasicMaterial({ vertexColors: true, side: 'back', fog: false, depthWrite: false }));
   skyMesh.frustumCulled = false;
@@ -1223,24 +1227,32 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     side: 'double',
     fog: false,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.34,
     depthWrite: false,
   });
   const starsMesh = new Mesh(starsGeo, starsMat);
   starsMesh.frustumCulled = false;
   scene.add(starsMesh);
 
-  const moonGeo = new SphereGeometry(24, 24, 18);
-  const moonMesh = new Mesh(moonGeo, new BasicMaterial({ color: 0xeaf4ff, fog: false }));
+  const moonGeo = new SphereGeometry(24, 32, 24);
+  const moonMesh = new Mesh(
+    moonGeo,
+    new BasicMaterial({
+      color: pbr?.moonTex ? 0xf5f9ff : 0xeaf4ff,
+      map: pbr?.moonTex || null,
+      fog: false,
+    })
+  );
   moonMesh.position.copy(anchors.moonPos);
+  moonMesh.rotation.y = 0.65;
   moonMesh.frustumCulled = false;
   scene.add(moonMesh);
 
-  const haloGeo = new SphereGeometry(48, 22, 16);
+  const haloGeo = new SphereGeometry(48, 24, 18);
   const haloMat = new BasicMaterial({
     color: 0x6ea6f8,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.2,
     blending: 'additive',
     depthWrite: false,
     fog: false,
@@ -1250,100 +1262,177 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   haloMesh.frustumCulled = false;
   scene.add(haloMesh);
 
-  // Expanded 640×700 labyrinth terrain & animated lake
+  // Outer soft lunar corona for natural atmospheric scattering with compositor bloom
+  const coronaGeo = new SphereGeometry(84, 22, 16);
+  const coronaMat = new BasicMaterial({
+    color: 0x3b6cb8,
+    transparent: true,
+    opacity: 0.09,
+    blending: 'additive',
+    depthWrite: false,
+    fog: false,
+  });
+  const coronaMesh = new Mesh(coronaGeo, coronaMat);
+  coronaMesh.position.copy(anchors.moonPos);
+  coronaMesh.frustumCulled = false;
+  scene.add(coronaMesh);
+
+  // Detailed 640×700 alpine labyrinth terrain with procedural PBR normal, roughness & micro-detail maps
   const terrainGeo = buildCinematicTerrainGeometry();
   const terrainMesh = new Mesh(
     terrainGeo,
-    new StandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.08, shininess: 20 })
+    new StandardMaterial({
+      vertexColors: true,
+      map: pbr?.terrainDetailTex || null,
+      normalMap: pbr?.terrainNormalTex || null,
+      normalScale: 1.3,
+      roughnessMap: pbr?.terrainRoughnessTex || null,
+      roughness: 0.92,
+      metalness: 0.06,
+      shininess: 28,
+      specular: 0.35,
+    })
   );
+  terrainMesh.receiveShadow = true;
+  terrainMesh.castShadow = true;
   scene.add(terrainMesh);
 
-  const waterGeo = buildCinematicWaterGeometry();
-  const waterPosAttr = waterGeo.attributes.position;
-  const waterBasePos = new Float32Array(waterPosAttr.array);
-  const waterMat = new StandardMaterial({
-    color: 0x0d213a,
-    emissive: 0x061124,
-    roughness: 0.14,
-    metalness: 0.72,
-    shininess: 165,
-    specular: 0.98,
+  // Real-time planar mirror lake reflecting mountains, pines, cratered moon, stars & 3D titles
+  const waterGeo = new PlaneGeometry(460, 580);
+  const waterMat = new MirrorMaterial({
+    color: 0x0b1d34,
+    reflectivity: 0.78,
+    roughness: 0.055,
+    fresnel: 0.62,
+    distortion: 0.14,
+    reflectionMode: 'planar',
+    resolution: 768,
+    clipBias: 0.015,
+    shininess: 220,
+    specular: 1.0,
   });
   const waterMesh = new Mesh(waterGeo, waterMat);
+  waterMesh.rotation.x = -Math.PI / 2;
+  waterMesh.position.set(0, 0, -50);
+  waterMesh.receiveShadow = true;
+  waterMesh.castShadow = false;
   scene.add(waterMesh);
 
-  // Dense 420+ alpine pine forest
+  // Dense 540-tree sub-alpine spruce forest with 4 snow-dusted tiers
   const forest = buildCinematicForestMeshes(anchors);
   scene.add(forest.foliageMesh);
   scene.add(forest.trunkMesh);
 
-  // Low drifting valley mist ribbons
-  const mist = buildCinematicMistRibbons();
+  // Feathered volumetric valley mist banks
+  const mist = buildCinematicMistRibbons(pbr?.mistTex || null);
   for (const m of mist.meshes) scene.add(m);
 
-  // Real extruded 3D texts with smooth gliding animations
+  // Extruded metallic brushed-silver 3D titles catching moonlight & subtle bloom
   const versionText = `BETA ${String(version || VERSION || '0.2.6').replace(/^v/i, '').trim() || '0.2.6'}`;
-  const txtAudacity = createCinematicTextMesh('Audacity presenta', {
+  const makeTitleOpts = (opts) => ({
+    ...opts,
+    transparent: true,
+    opacity: 0,
+  });
+  const txtAudacity = createCinematicTextMesh('Audacity presenta', makeTitleOpts({
     size: 3.1,
-    depth: 0.82,
-    color: 0xe6f2ff,
-    emissive: 0x4574bc,
-    metalness: 0.42,
-    roughness: 0.24,
+    depth: 0.88,
+    color: 0xeef6ff,
+    emissive: 0x4f80cc,
+    metalness: 0.72,
+    roughness: 0.18,
     pos: anchors.audacityBase,
-    transparent: true,
-    opacity: 0,
-  });
-  const txtPride = createCinematicTextMesh('Con total orgullo', {
+  }));
+  const txtPride = createCinematicTextMesh('Con total orgullo', makeTitleOpts({
     size: 3.1,
-    depth: 0.82,
-    color: 0xebf5ff,
-    emissive: 0x4574bc,
-    metalness: 0.42,
-    roughness: 0.24,
+    depth: 0.88,
+    color: 0xf1f7ff,
+    emissive: 0x4f80cc,
+    metalness: 0.72,
+    roughness: 0.18,
     pos: anchors.prideBase,
-    transparent: true,
-    opacity: 0,
-  });
-  const txtBrand = createCinematicTextMesh('Made3dStudio', {
+  }));
+  const txtBrand = createCinematicTextMesh('Made3dStudio', makeTitleOpts({
     size: 4.2,
-    depth: 1.05,
-    color: 0xf4faff,
-    emissive: 0x5886cf,
-    metalness: 0.52,
-    roughness: 0.2,
+    depth: 1.12,
+    color: 0xf7fbff,
+    emissive: 0x6192dc,
+    metalness: 0.78,
+    roughness: 0.16,
     pos: anchors.brand,
-    transparent: true,
-    opacity: 0,
-  });
-  const txtVersion = createCinematicTextMesh(versionText, {
+  }));
+  const txtVersion = createCinematicTextMesh(versionText, makeTitleOpts({
     size: 1.9,
-    depth: 0.62,
-    color: 0xa4d6ff,
-    emissive: 0x2e76cb,
-    metalness: 0.36,
-    roughness: 0.26,
+    depth: 0.66,
+    color: 0xafd9ff,
+    emissive: 0x357fd8,
+    metalness: 0.64,
+    roughness: 0.2,
     pos: anchors.version,
-    transparent: true,
-    opacity: 0,
-  });
+  }));
+  if (pbr?.metalNormalTex) {
+    for (const tm of [txtAudacity, txtPride, txtBrand, txtVersion]) {
+      tm.material.normalMap = pbr.metalNormalTex;
+      tm.material.normalScale.set(0.32, 0.32);
+      tm.castShadow = true;
+    }
+  }
   scene.add(txtAudacity, txtPride, txtBrand, txtVersion);
 
-  // Dramatic moonlight & tracking title accent light
-  const ambient = new AmbientLight(0x8bb0e8, 0.66);
-  const moonLight = new DirectionalLight(0xc8deff, 1.55);
-  moonLight.position.set(anchors.moonPos.x, 78, -225);
+  // Dramatic moonlight with real-time 2048px PCF shadow map + cold atmospheric fill & sanctuary glow
+  const ambient = new AmbientLight(0x7fa6df, 0.56);
+  const moonLight = new DirectionalLight(0xd2e6ff, 1.85);
+  moonLight.position.set(anchors.moonPos.x + 18, 86, -240);
   moonLight.target.set(anchors.passX, 0, -40);
+  moonLight.castShadow = true;
+  moonLight.shadow = {
+    mapSize: 2048,
+    autoQuality: true,
+    camera: { left: -145, right: 145, top: 145, bottom: -145, near: 20, far: 520 },
+    bias: 0.0018,
+    radius: 2.0,
+    strength: 0.85,
+  };
 
-  const rimLight = new DirectionalLight(0x4b7ec2, 0.82);
-  rimLight.position.set(-85, 36, 70);
+  const rimLight = new DirectionalLight(0x5288d0, 0.92);
+  rimLight.position.set(-92, 42, 85);
   rimLight.target.set(0, 10, -70);
 
-  const passGlow = new PointLight(0x82b2ff, 72, 190, 1.25);
+  const passGlow = new PointLight(0x88baff, 78, 210, 1.25);
   passGlow.position.set(anchors.passX, 26, -206);
 
-  const textLight = new PointLight(0xd4e8ff, 0, 62, 1.2);
+  const textLight = new PointLight(0xdceeff, 0, 68, 1.2);
   scene.add(ambient, moonLight, rimLight, passGlow, textLight);
+
+  // Real-time WebGL2 compositor post-processing: bloom, depth mist, subtle DOF, chromatic aberration, vignette & film grain
+  renderer.compositorParams = {
+    enabled: true,
+    exposure: 1.08,
+    gamma: 1.0,
+    brightness: 1.0,
+    contrast: 1.12,
+    hueRad: 0.0,
+    saturation: 1.06,
+    value: 1.0,
+    warmth: -0.06,
+    bloomStrength: 0.34,
+    bloomThreshold: 0.72,
+    bloomRadius: 1.25,
+    bloomTint: [0.76, 0.88, 1.0],
+    dofFocus: 0.24,
+    dofAperture: 0.12,
+    dofRange: 0.28,
+    mistStart: 0.14,
+    mistFalloff: 0.58,
+    mistStrength: 0.36,
+    mistColor: [0.055, 0.105, 0.21],
+    chromatic: 0.14,
+    vignetteAmount: 0.38,
+    vignetteSoftness: 0.58,
+    vignetteColor: [0.01, 0.018, 0.038],
+    grain: 0.18,
+    letterboxRatio: 0.0,
+  };
 
   let lastW = 0;
   let lastH = 0;
@@ -1354,18 +1443,6 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     if (elapsedMs < spec.peakInMs) return smoothstep(spec.startMs, spec.peakInMs, elapsedMs);
     if (elapsedMs > spec.fadeOutStartMs) return 1 - smoothstep(spec.fadeOutStartMs, spec.endMs, elapsedMs);
     return 1;
-  };
-
-  const applyWave = (tSec) => {
-    const arr = waterPosAttr.array;
-    for (let i = 0; i < arr.length; i += 3) {
-      const bx = waterBasePos[i];
-      const bz = waterBasePos[i + 2];
-      arr[i + 1] =
-        Math.sin(bx * 0.14 + tSec * 1.15) * 0.12 +
-        Math.cos(bz * 0.11 - tSec * 0.85) * 0.09;
-    }
-    waterPosAttr.needsUpdate = true;
   };
 
   return {
@@ -1393,23 +1470,37 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         camera.updateProjection();
       }
 
-      // Gradually deepen dusk -> dramatic moonlit alpine night
+      // Gradually deepen dusk -> dramatic photoreal moonlit alpine night
       const darken = smoothstep(0.05, 0.88, clamp01(elapsedMs / durMs));
-      const bgR = lerp(0.045, 0.016, darken);
-      const bgG = lerp(0.085, 0.032, darken);
-      const bgB = lerp(0.165, 0.072, darken);
+      const bgR = lerp(0.036, 0.011, darken);
+      const bgG = lerp(0.072, 0.024, darken);
+      const bgB = lerp(0.145, 0.058, darken);
       scene.background.set(bgR, bgG, bgB);
       scene.fog.color.set(bgR, bgG, bgB);
-      scene.fog.density = lerp(0.0029, 0.0040, darken);
-      starsMat.opacity = lerp(0.28, 0.86, darken);
-      ambient.intensity = lerp(0.76, 0.44, darken);
-      moonLight.intensity = lerp(1.32, 1.85, darken);
-      haloMat.opacity = 0.21 + 0.05 * Math.sin(tSec * 0.9);
+      scene.fog.density = lerp(0.0022, 0.0033, darken);
+      starsMat.opacity = lerp(0.32, 0.92, darken);
+      ambient.intensity = lerp(0.68, 0.36, darken);
+      moonLight.intensity = lerp(1.5, 2.05, darken);
+      const mTx = pose.target[0] * 0.35;
+      const mTz = Math.max(-210, Math.min(80, pose.target[2]));
+      moonLight.target.set(mTx, 0, mTz);
+      moonLight.position.set(mTx + 18, 86, mTz - 165);
+      haloMat.opacity = 0.19 + 0.04 * Math.sin(tSec * 0.9);
+      coronaMat.opacity = 0.08 + 0.025 * Math.sin(tSec * 0.7 + 0.6);
 
-      // Smoothly animate lake ripples & drifting valley mist
-      applyWave(tSec);
+      // Update compositor grading & atmospheric depth mist smoothly over the flight
+      if (renderer.compositorParams) {
+        renderer.compositorParams.mistColor[0] = lerp(0.095, 0.038, darken);
+        renderer.compositorParams.mistColor[1] = lerp(0.155, 0.074, darken);
+        renderer.compositorParams.mistColor[2] = lerp(0.28, 0.165, darken);
+        renderer.compositorParams.mistStrength = lerp(0.30, 0.42, darken);
+        renderer.compositorParams.bloomStrength = lerp(0.28, 0.40, darken);
+        renderer.compositorParams.vignetteAmount = lerp(0.30, 0.46, darken);
+      }
+
+      // Smoothly drift volumetric valley mist banks
       for (const m of mist.meshes) {
-        m.position.x = m.userData.baseX + Math.sin(tSec * m.userData.speed + m.userData.phase) * 8.5;
+        m.position.x = m.userData.baseX + Math.sin(tSec * m.userData.speed + m.userData.phase) * 9.0;
       }
 
       // 3D Title 1: "Audacity presenta" — strictly centered inside carved Basin 1 (zero mesh clipping)
@@ -1485,7 +1576,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       }
 
       try {
-        renderer.render(scene, camera, { skipAdapt: true });
+        renderer.render(scene, camera, { skipAdapt: true, time: tSec });
       } catch (err) {
         console.warn('[Made3D] Error en cinematográfica 3D:', err);
         return null;
@@ -1510,10 +1601,12 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       disposed = true;
       try {
         renderer?.disposeObject?.(scene);
+        pbr?.dispose?.();
         skyGeo?.dispose?.();
         starsGeo?.dispose?.();
         moonGeo?.dispose?.();
         haloGeo?.dispose?.();
+        coronaGeo?.dispose?.();
         terrainGeo?.dispose?.();
         waterGeo?.dispose?.();
         forest.foliageGeo?.dispose?.();

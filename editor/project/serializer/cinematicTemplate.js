@@ -311,8 +311,8 @@ export function evaluateCinematicCameraPose(specs, tSec) {
 // ============================================================
 
 export function buildCinematicTerrainGeometry() {
-  const segX = 116;
-  const segZ = 128;
+  const segX = 148;
+  const segZ = 164;
   const width = 640;
   const depth = 700;
   const minX = -width * 0.5;
@@ -322,14 +322,17 @@ export function buildCinematicTerrainGeometry() {
   const positions = new Float32Array(vertCount * 3);
   const normals = new Float32Array(vertCount * 3);
   const colors = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
   const indices = new Uint32Array(segX * segZ * 6);
 
-  const eps = 2.2;
+  const eps = 1.9;
   let vi = 0;
   for (let iz = 0; iz <= segZ; iz++) {
-    const z = minZ + (iz / segZ) * depth;
+    const vz = iz / segZ;
+    const z = minZ + vz * depth;
     for (let ix = 0; ix <= segX; ix++) {
-      const x = minX + (ix / segX) * width;
+      const ux = ix / segX;
+      const x = minX + ux * width;
       const y = sampleCinematicTerrainHeight(x, z);
 
       const hL = sampleCinematicTerrainHeight(x - eps, z);
@@ -346,43 +349,62 @@ export function buildCinematicTerrainGeometry() {
       nz /= nLen;
 
       const o = vi * 3;
+      const uvO = vi * 2;
       positions[o] = x;
       positions[o + 1] = y;
       positions[o + 2] = z;
       normals[o] = nx;
       normals[o + 1] = ny;
       normals[o + 2] = nz;
+      uvs[uvO] = ux;
+      uvs[uvO + 1] = vz;
 
       const slope = 1 - Math.max(0, Math.min(1, ny));
+      const strata = 0.88 + Math.sin(y * 0.52 + x * 0.045 + z * 0.038) * 0.12;
+      const micro = 0.92 + Math.sin(x * 0.19 - z * 0.17) * 0.08;
       let r = 0.04;
-      let g = 0.07;
-      let b = 0.12;
+      let g = 0.068;
+      let b = 0.11;
 
-      if (y < 0.12) {
-        r = 0.02;
-        g = 0.044;
-        b = 0.085;
-      } else if (y < 3.2) {
-        const t = smoothstep(0.12, 3.2, y);
-        r = lerp(0.055, 0.088, t);
-        g = lerp(0.082, 0.12, t);
-        b = lerp(0.115, 0.165, t);
-      } else if (y < 18.0) {
-        const rockMix = smoothstep(0.28, 0.56, slope);
-        r = lerp(0.055, 0.145, rockMix);
-        g = lerp(0.112, 0.175, rockMix);
-        b = lerp(0.122, 0.238, rockMix);
-      } else if (y < 32.0) {
-        const t = smoothstep(18.0, 32.0, y);
-        const rockVar = 0.9 + Math.sin(x * 0.14 + z * 0.13) * 0.1;
-        r = lerp(0.14, 0.3, t) * rockVar;
-        g = lerp(0.175, 0.34, t) * rockVar;
-        b = lerp(0.24, 0.44, t) * rockVar;
+      if (y < 0.08) {
+        // Submerged glacial silt & dark slate lakebed
+        r = 0.015;
+        g = 0.034;
+        b = 0.062;
+      } else if (y < 3.6) {
+        // Wet dark shoreline pebbles transitioning to damp alpine bank
+        const t = smoothstep(0.08, 3.6, y);
+        r = lerp(0.052, 0.088, t) * micro;
+        g = lerp(0.068, 0.112, t) * micro;
+        b = lerp(0.088, 0.132, t) * micro;
+      } else if (y < 19.0) {
+        // Sub-alpine mossy pine floor vs exposed fractured granite cliff
+        const rockMix = smoothstep(0.24, 0.52, slope);
+        const mossR = 0.048 * micro;
+        const mossG = 0.098 * micro;
+        const mossB = 0.088 * micro;
+        const rockR = 0.165 * strata;
+        const rockG = 0.185 * strata;
+        const rockB = 0.228 * strata;
+        r = lerp(mossR, rockR, rockMix);
+        g = lerp(mossG, rockG, rockMix);
+        b = lerp(mossB, rockB, rockMix);
+      } else if (y < 34.0) {
+        // Towering striated alpine granite with light snow collecting on flat ledges
+        const t = smoothstep(19.0, 34.0, y);
+        const ledgeSnow = smoothstep(23.0, 34.0, y) * (1 - smoothstep(0.22, 0.44, slope)) * 0.55;
+        const baseR = lerp(0.16, 0.27, t) * strata;
+        const baseG = lerp(0.185, 0.30, t) * strata;
+        const baseB = lerp(0.23, 0.37, t) * strata;
+        r = lerp(baseR, 0.68, ledgeSnow);
+        g = lerp(baseG, 0.74, ledgeSnow);
+        b = lerp(baseB, 0.85, ledgeSnow);
       } else {
-        const snowMix = smoothstep(30.0, 44.0, y) * (1 - smoothstep(0.42, 0.72, slope));
-        r = lerp(0.22, 0.68, snowMix);
-        g = lerp(0.26, 0.76, snowMix);
-        b = lerp(0.36, 0.9, snowMix);
+        // High peaks: deep cliff granite swept clean vs crisp moonlit glacier snow
+        const snowMix = smoothstep(29.0, 42.0, y) * (1 - smoothstep(0.38, 0.68, slope));
+        r = lerp(0.21 * strata, 0.78 * micro, snowMix);
+        g = lerp(0.24 * strata, 0.83 * micro, snowMix);
+        b = lerp(0.31 * strata, 0.94 * micro, snowMix);
       }
 
       colors[o] = r;
@@ -413,6 +435,7 @@ export function buildCinematicTerrainGeometry() {
   geo.setAttribute('position', positions, 3);
   geo.setAttribute('normal', normals, 3);
   geo.setAttribute('color', colors, 3);
+  geo.setAttribute('uv', uvs, 2);
   geo.setIndex(indices);
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
@@ -430,20 +453,26 @@ export function buildCinematicWaterGeometry() {
   const vertCount = (segX + 1) * (segZ + 1);
   const positions = new Float32Array(vertCount * 3);
   const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
   const indices = new Uint32Array(segX * segZ * 6);
 
   let vi = 0;
   for (let iz = 0; iz <= segZ; iz++) {
-    const z = minZ + (iz / segZ) * depth;
+    const vz = iz / segZ;
+    const z = minZ + vz * depth;
     for (let ix = 0; ix <= segX; ix++) {
-      const x = minX + (ix / segX) * width;
+      const ux = ix / segX;
+      const x = minX + ux * width;
       const o = vi * 3;
+      const uvO = vi * 2;
       positions[o] = x;
       positions[o + 1] = Math.sin(x * 0.14 + z * 0.11) * 0.1;
       positions[o + 2] = z;
       normals[o] = 0;
       normals[o + 1] = 1;
       normals[o + 2] = 0;
+      uvs[uvO] = ux;
+      uvs[uvO + 1] = vz;
       vi++;
     }
   }
@@ -468,6 +497,7 @@ export function buildCinematicWaterGeometry() {
   const geo = new Geometry();
   geo.setAttribute('position', positions, 3);
   geo.setAttribute('normal', normals, 3);
+  geo.setAttribute('uv', uvs, 2);
   geo.setIndex(indices);
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
@@ -517,13 +547,13 @@ export function buildCinematicForestMeshes(anchors) {
 
   let placed = 0;
   let attempts = 0;
-  while (placed < 460 && attempts < 4500) {
+  while (placed < 540 && attempts < 5600) {
     attempts++;
-    const x = -175 + rng() * 350;
-    const z = -265 + rng() * 465;
+    const x = -180 + rng() * 360;
+    const z = -270 + rng() * 470;
     const y = sampleCinematicTerrainHeight(x, z);
 
-    if (y < 1.3 || y > 23.0) continue;
+    if (y < 1.25 || y > 24.5) continue;
     if (minDistToCorridor(x, z) < 22) continue;
 
     let tooCloseToText = false;
@@ -536,17 +566,22 @@ export function buildCinematicForestMeshes(anchors) {
     }
     if (tooCloseToText) continue;
 
-    const scale = 0.88 + rng() * 1.15;
+    const scale = 0.85 + rng() * 1.25;
     const yaw = rng() * Math.PI * 2;
-    const tint = 0.78 + rng() * 0.42;
-    const cr = 0.045 * tint;
-    const cg = 0.125 * tint;
-    const cb = 0.138 * tint;
+    const tint = 0.72 + rng() * 0.48;
+    const snowDust = smoothstep(10.0, 23.0, y) * (0.35 + rng() * 0.35);
+    const cr = 0.036 * tint;
+    const cg = 0.112 * tint;
+    const cb = 0.104 * tint;
+    const sr = lerp(cr * 1.25, 0.56, snowDust);
+    const sg = lerp(cg * 1.28, 0.62, snowDust);
+    const sb = lerp(cb * 1.36, 0.74, snowDust);
 
-    pushConeTier(tPos, tNorm, tCol, x, y - 0.3, z, 0.32 * scale, 2.8 * scale, 4, yaw, 0.09, 0.065, 0.055);
-    pushConeTier(fPos, fNorm, fCol, x, y + 1.1 * scale, z, 2.4 * scale, 3.9 * scale, 6, yaw, cr, cg, cb);
-    pushConeTier(fPos, fNorm, fCol, x, y + 3.0 * scale, z, 1.88 * scale, 3.4 * scale, 6, yaw + 0.5, cr * 1.08, cg * 1.12, cb * 1.18);
-    pushConeTier(fPos, fNorm, fCol, x, y + 4.8 * scale, z, 1.32 * scale, 2.8 * scale, 5, yaw + 1.1, cr * 1.26, cg * 1.3, cb * 1.38);
+    pushConeTier(tPos, tNorm, tCol, x, y - 0.35, z, 0.3 * scale, 2.9 * scale, 5, yaw, 0.085, 0.06, 0.048);
+    pushConeTier(fPos, fNorm, fCol, x, y + 1.0 * scale, z, 2.55 * scale, 3.6 * scale, 7, yaw, cr, cg, cb);
+    pushConeTier(fPos, fNorm, fCol, x, y + 2.6 * scale, z, 2.05 * scale, 3.2 * scale, 7, yaw + 0.48, cr * 1.08, cg * 1.12, cb * 1.15);
+    pushConeTier(fPos, fNorm, fCol, x, y + 4.1 * scale, z, 1.52 * scale, 2.75 * scale, 6, yaw + 0.96, cr * 1.18, cg * 1.22, cb * 1.26);
+    pushConeTier(fPos, fNorm, fCol, x, y + 5.45 * scale, z, 0.98 * scale, 2.25 * scale, 6, yaw + 1.55, sr, sg, sb);
     placed++;
   }
 
@@ -605,20 +640,24 @@ export function buildCinematicSkyDomeGeometry() {
 
 export function buildCinematicStarfieldGeometry() {
   const rng = mulberry32(920262);
-  const starCount = 380;
+  const starCount = 620;
   const positions = new Float32Array(starCount * 9);
   const colors = new Float32Array(starCount * 9);
 
   for (let i = 0; i < starCount; i++) {
     const theta = rng() * Math.PI * 2;
-    const phi = 0.08 + rng() * 1.16;
+    const phi = 0.06 + rng() * 1.2;
     const rad = 490;
     const sx = Math.cos(theta) * Math.cos(phi) * rad;
     const sy = Math.sin(phi) * rad + 12;
     const sz = Math.sin(theta) * Math.cos(phi) * rad - 45;
-    const size = 0.72 + rng() * 1.05;
-    const bright = 0.45 + rng() * 0.55;
-    const tintB = 0.88 + rng() * 0.12;
+    const size = 0.52 + Math.pow(rng(), 2.2) * 1.25;
+    const bright = 0.42 + Math.pow(rng(), 1.4) * 0.58;
+    // Realistic subtle stellar color temperatures (blue-white, crisp white, rare warm amber)
+    const temp = rng();
+    const tr = temp > 0.84 ? 1.0 : temp < 0.3 ? 0.78 : 0.92;
+    const tg = temp > 0.84 ? 0.9 : temp < 0.3 ? 0.88 : 0.95;
+    const tb = temp > 0.84 ? 0.76 : 1.0;
 
     const base = i * 9;
     positions[base] = sx;
@@ -632,9 +671,9 @@ export function buildCinematicStarfieldGeometry() {
     positions[base + 8] = sz - size * 0.35;
 
     for (let v = 0; v < 3; v++) {
-      colors[base + v * 3] = bright * 0.86;
-      colors[base + v * 3 + 1] = bright * 0.92;
-      colors[base + v * 3 + 2] = bright * tintB;
+      colors[base + v * 3] = bright * tr;
+      colors[base + v * 3 + 1] = bright * tg;
+      colors[base + v * 3 + 2] = bright * tb;
     }
   }
 
@@ -646,29 +685,34 @@ export function buildCinematicStarfieldGeometry() {
   return geo;
 }
 
-export function buildCinematicMistRibbons() {
-  const mistGeo = new PlaneGeometry(92, 13);
+export function buildCinematicMistRibbons(mistTex = null) {
+  const mistGeo = new PlaneGeometry(108, 22);
   const mistMat = new BasicMaterial({
-    color: 0x3b5c8c,
+    color: mistTex ? 0xffffff : 0x3b5c8c,
+    map: mistTex || null,
     transparent: true,
-    opacity: 0.085,
+    opacity: mistTex ? 0.24 : 0.085,
     side: 'double',
     depthWrite: false,
     fog: true,
   });
   const mistCoords = [
-    { x: 26, z: 92, y: 3.4, speed: 0.15, phase: 0.2, sx: 1.25 },
-    { x: 10, z: 36, y: 3.8, speed: 0.13, phase: 1.4, sx: 1.4 },
-    { x: -38, z: -20, y: 3.8, speed: 0.17, phase: 2.5, sx: 1.35 },
-    { x: -12, z: -68, y: 4.1, speed: 0.14, phase: 3.6, sx: 1.45 },
-    { x: 30, z: -130, y: 4.4, speed: 0.12, phase: 4.8, sx: 1.5 },
-    { x: 0, z: -208, y: 5.0, speed: 0.1, phase: 5.9, sx: 1.9 },
+    { x: 24, z: 112, y: 4.5, speed: 0.14, phase: 0.2, sx: 1.25 },
+    { x: 16, z: 66, y: 4.2, speed: 0.12, phase: 0.9, sx: 1.35 },
+    { x: 10, z: 34, y: 4.8, speed: 0.13, phase: 1.4, sx: 1.45 },
+    { x: -34, z: -4, y: 4.6, speed: 0.16, phase: 2.1, sx: 1.4 },
+    { x: -36, z: -34, y: 4.2, speed: 0.15, phase: 2.8, sx: 1.35 },
+    { x: -12, z: -68, y: 5.0, speed: 0.13, phase: 3.6, sx: 1.5 },
+    { x: 34, z: -112, y: 5.2, speed: 0.11, phase: 4.4, sx: 1.55 },
+    { x: 22, z: -148, y: 4.6, speed: 0.12, phase: 5.0, sx: 1.5 },
+    { x: -8, z: -194, y: 5.4, speed: 0.09, phase: 5.7, sx: 1.85 },
+    { x: 6, z: -222, y: 6.2, speed: 0.08, phase: 6.2, sx: 2.05 },
   ];
   const meshes = mistCoords.map((m, idx) => {
     const mesh = new Mesh(mistGeo, mistMat);
     mesh.name = `Neblina ${idx + 1}`;
     mesh.position.set(m.x, m.y, m.z);
-    mesh.rotation.x = -0.05;
+    mesh.rotation.x = -0.06;
     mesh.scale.set(m.sx, 1, 1);
     mesh.pickable = false;
     mesh.userData = { baseX: m.x, speed: m.speed, phase: m.phase };
