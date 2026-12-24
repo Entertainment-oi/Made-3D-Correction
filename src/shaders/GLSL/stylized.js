@@ -1212,12 +1212,34 @@ void main() {
   vec3 reflDir = normalize(reflect(-viewDir, n));
 
   float rough = clamp(uRoughness, 0.0, 0.5);
-  vec2 waveOff = vec2(
-    sin(vWorldPos.y * 14.0 + uTime * 2.1 + vWorldPos.x * 7.0),
-    cos(vWorldPos.x * 13.0 - uTime * 1.8 + vWorldPos.z * 9.0)
-  ) * (uDistortion * 0.03);
-  if (uDistortion > 0.0001) {
-    reflDir = normalize(reflDir + vec3(waveOff.x, waveOff.y, -waveOff.x) * 2.2);
+  float waterAmt = clamp(uDistortion, 0.0, 1.5);
+  vec2 waveOff = vec2(0.0);
+  float waveCrest = 0.0;
+  if (waterAmt > 0.0001) {
+    float camDist = length(uCameraPos - vWorldPos);
+    float nearFade = 1.0 - smoothstep(90.0, 420.0, camDist);
+    float w1 = sin(vWorldPos.x * 0.16 + vWorldPos.z * 0.11 + uTime * 1.15);
+    float w2 = sin(vWorldPos.x * -0.13 + vWorldPos.z * 0.21 - uTime * 1.45 + 1.7);
+    float w3 = cos(vWorldPos.x * 0.34 + vWorldPos.z * -0.29 + uTime * 2.05 + 0.6);
+    float w4 = sin(vWorldPos.x * 0.72 + vWorldPos.z * 0.64 - uTime * 2.75);
+    float dwx = (
+      cos(vWorldPos.x * 0.16 + vWorldPos.z * 0.11 + uTime * 1.15) * 0.16 +
+      cos(vWorldPos.x * -0.13 + vWorldPos.z * 0.21 - uTime * 1.45 + 1.7) * -0.11 +
+      -sin(vWorldPos.x * 0.34 + vWorldPos.z * -0.29 + uTime * 2.05 + 0.6) * 0.18 +
+      cos(vWorldPos.x * 0.72 + vWorldPos.z * 0.64 - uTime * 2.75) * 0.14 * nearFade
+    );
+    float dwz = (
+      cos(vWorldPos.x * 0.16 + vWorldPos.z * 0.11 + uTime * 1.15) * 0.11 +
+      cos(vWorldPos.x * -0.13 + vWorldPos.z * 0.21 - uTime * 1.45 + 1.7) * 0.19 +
+      -sin(vWorldPos.x * 0.34 + vWorldPos.z * -0.29 + uTime * 2.05 + 0.6) * -0.15 +
+      cos(vWorldPos.x * 0.72 + vWorldPos.z * 0.64 - uTime * 2.75) * 0.13 * nearFade
+    );
+    float waveHeight = (w1 * 0.35 + w2 * 0.30 + w3 * 0.22 + w4 * 0.13 * nearFade);
+    waveCrest = smoothstep(0.42, 0.96, waveHeight) * nearFade;
+    float slopeStr = waterAmt * (0.28 + 0.24 * nearFade);
+    n = normalize(n + vec3(-dwx * slopeStr, 0.0, -dwz * slopeStr));
+    reflDir = normalize(reflect(-viewDir, n));
+    waveOff = vec2(-dwx, dwz) * (waterAmt * 0.042 * (0.38 + 0.62 * nearFade));
   }
 
   vec3 reflCol;
@@ -1319,9 +1341,12 @@ void main() {
   float baseRefl = clamp(uReflectivity, 0.0, 1.0);
   float fresnelTerm = pow(1.0 - ndv, 4.0) * clamp(uFresnel, 0.0, 1.0);
   float reflMix = clamp(baseRefl + (1.0 - baseRefl) * fresnelTerm, 0.0, 1.0);
-  vec3 tintedRefl = reflCol * base.rgb;
-  vec3 diffuseCol = base.rgb * diffLight;
-  vec3 outc = mix(diffuseCol, tintedRefl, reflMix) + specLight * (1.0 - baseRefl * 0.45);
+  vec3 tintedRefl = waterAmt > 0.0001
+    ? mix(reflCol, reflCol * clamp(base.rgb * 1.9 + vec3(0.28), vec3(0.0), vec3(1.2)), 0.45)
+    : (reflCol * base.rgb);
+  vec3 crestTint = (uAmbient + vec3(0.18, 0.28, 0.42)) * (waveCrest * min(waterAmt, 0.6) * 0.22);
+  vec3 diffuseCol = base.rgb * diffLight + crestTint;
+  vec3 outc = mix(diffuseCol, tintedRefl, reflMix) + specLight * (1.0 - baseRefl * 0.35);
 
   #ifdef USE_NEUTRAL
   outc = mix(base.rgb, tintedRefl, reflMix);

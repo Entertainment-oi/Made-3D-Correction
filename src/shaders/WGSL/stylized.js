@@ -1008,12 +1008,36 @@ fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) 
   let distortion = uMat.params1.x;
   let t = uGlobals.cameraPos_time.w;
 
-  let waveOff = vec2<f32>(
-    sin(in.vWorldPos.y * 14.0 + t * 2.1 + in.vWorldPos.x * 7.0),
-    cos(in.vWorldPos.x * 13.0 - t * 1.8 + in.vWorldPos.z * 9.0)
-  ) * (distortion * 0.03);
-  if (distortion > 0.0001) {
-    reflDir = normalize(reflDir + vec3<f32>(waveOff.x, waveOff.y, -waveOff.x) * 2.2);
+  let waterAmt = clamp(distortion, 0.0, 1.5);
+  var waveOff = vec2<f32>(0.0, 0.0);
+  var waveCrest: f32 = 0.0;
+  if (waterAmt > 0.0001) {
+    let camDist = length(uGlobals.cameraPos_time.xyz - in.vWorldPos);
+    let nearFade = 1.0 - smoothstep(90.0, 420.0, camDist);
+    let wx = in.vWorldPos.x;
+    let wz = in.vWorldPos.z;
+    let w1 = sin(wx * 0.16 + wz * 0.11 + t * 1.15);
+    let w2 = sin(wx * -0.13 + wz * 0.21 - t * 1.45 + 1.7);
+    let w3 = cos(wx * 0.34 + wz * -0.29 + t * 2.05 + 0.6);
+    let w4 = sin(wx * 0.72 + wz * 0.64 - t * 2.75);
+    let dwx = (
+      cos(wx * 0.16 + wz * 0.11 + t * 1.15) * 0.16 +
+      cos(wx * -0.13 + wz * 0.21 - t * 1.45 + 1.7) * -0.11 +
+      -sin(wx * 0.34 + wz * -0.29 + t * 2.05 + 0.6) * 0.18 +
+      cos(wx * 0.72 + wz * 0.64 - t * 2.75) * 0.14 * nearFade
+    );
+    let dwz = (
+      cos(wx * 0.16 + wz * 0.11 + t * 1.15) * 0.11 +
+      cos(wx * -0.13 + wz * 0.21 - t * 1.45 + 1.7) * 0.19 +
+      -sin(wx * 0.34 + wz * -0.29 + t * 2.05 + 0.6) * -0.15 +
+      cos(wx * 0.72 + wz * 0.64 - t * 2.75) * 0.13 * nearFade
+    );
+    let waveHeight = w1 * 0.35 + w2 * 0.30 + w3 * 0.22 + w4 * 0.13 * nearFade;
+    waveCrest = smoothstep(0.42, 0.96, waveHeight) * nearFade;
+    let slopeStr = waterAmt * (0.28 + 0.24 * nearFade);
+    n = normalize(n + vec3<f32>(-dwx * slopeStr, 0.0, -dwz * slopeStr));
+    reflDir = normalize(reflect(-viewDir, n));
+    waveOff = vec2<f32>(-dwx, dwz) * (waterAmt * 0.042 * (0.38 + 0.62 * nearFade));
   }
 
   var reflCol: vec3<f32>;
@@ -1131,9 +1155,11 @@ fn fs_main(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) 
   let ndv = clamp(dot(n, viewDir), 0.0, 1.0);
   let fresnelTerm = pow(1.0 - ndv, 4.0) * fresnelAmt;
   let reflMix = clamp(baseRefl + (1.0 - baseRefl) * fresnelTerm, 0.0, 1.0);
-  let tintedRefl = reflCol * base.rgb;
-  let diffuseCol = base.rgb * diffLight;
-  var outc = mix(diffuseCol, tintedRefl, reflMix) + specLight * (1.0 - baseRefl * 0.45);
+  let waterTint = reflCol * clamp(base.rgb * 1.9 + vec3<f32>(0.28), vec3<f32>(0.0), vec3<f32>(1.2));
+  let tintedRefl = select(reflCol * base.rgb, mix(reflCol, waterTint, 0.45), waterAmt > 0.0001);
+  let crestTint = (uGlobals.ambient_dirCount.xyz + vec3<f32>(0.18, 0.28, 0.42)) * (waveCrest * min(waterAmt, 0.6) * 0.22);
+  let diffuseCol = base.rgb * diffLight + crestTint;
+  var outc = mix(diffuseCol, tintedRefl, reflMix) + specLight * (1.0 - baseRefl * 0.35);
 
 #ifdef USE_NEUTRAL
   outc = mix(base.rgb, tintedRefl, reflMix);

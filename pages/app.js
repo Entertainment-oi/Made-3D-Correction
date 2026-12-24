@@ -499,6 +499,25 @@ scheduler.register('constraints', () => {
   }
 });
 
+let _lastWaterAnimAt = 0;
+
+function sceneHasAnimatedWater(root) {
+  if (!root || root.visible === false) return false;
+  if (root.isMesh && root.material) {
+    const m = root.material;
+    if (m.visible !== false && (m.isMirrorMaterial || m.type === 'mirror') && Number(m.distortion) > 0.001) {
+      return true;
+    }
+  }
+  const ch = root.children;
+  if (ch) {
+    for (let i = 0; i < ch.length; i++) {
+      if (sceneHasAnimatedWater(ch[i])) return true;
+    }
+  }
+  return false;
+}
+
 scheduler.register('render', (_dt, ctx) => {
   if (ctx.skipRender) return;
   if (!ctx.alreadyRenderedViewport && viewport.renderer && viewport.scene && ctx.activeViewportCam) {
@@ -513,6 +532,11 @@ scheduler.register('render', (_dt, ctx) => {
       (sculpt.active && sculpt.sculptor?.isStroking) ||
       (paint.active && paint.painter?.isStroking)
     );
+    const now = performance.now();
+    const waterTick =
+      !isInteractiveStroke &&
+      now - _lastWaterAnimAt >= 42 &&
+      sceneHasAnimatedWater(viewport.scene);
     const hasLiveMotion = Boolean(
       camMoving ||
       settledNow ||
@@ -527,14 +551,15 @@ scheduler.register('render', (_dt, ctx) => {
       (edit.active && (edit.editor?.drag || edit.editor?.isTransforming)) ||
       (rig.active && rig.isDraggingBone) ||
       isInteractiveStroke ||
+      waterTick ||
       (viewport._dirtyFrames && viewport._dirtyFrames > 0)
     );
 
-    const now = performance.now();
     if (!hasLiveMotion && now - _lastMainRenderAt < IDLE_HEARTBEAT_MS) {
       ctx.idleSkipped = true;
       return;
     }
+    if (waterTick) _lastWaterAnimAt = now;
     ctx.idleSkipped = false;
     if (viewport._dirtyFrames > 0) viewport._dirtyFrames--;
     _lastMainRenderAt = now;

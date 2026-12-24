@@ -763,7 +763,7 @@ export async function initEngine(backendPref = null) {
 
   const { w: initW, h: initH } = getWrapSize();
   const aspect = Math.max(1, initW) / Math.max(1, initH);
-  viewport.perspCam = new PerspectiveCamera(prefs.viewportCameraFov, aspect, 0.05, 800);
+  viewport.perspCam = new PerspectiveCamera(prefs.viewportCameraFov, aspect, 0.05, 1200);
   viewport.perspCam.position.set(6.5, 4.8, 8.2);
 
   viewport.orthoCam = new OrthographicCamera(
@@ -772,7 +772,7 @@ export async function initEngine(backendPref = null) {
     viewport.orthoHalfH,
     -viewport.orthoHalfH,
     0.05,
-    800
+    1200
   );
   viewport.orthoCam.position.copy(viewport.perspCam.position);
 
@@ -781,7 +781,7 @@ export async function initEngine(backendPref = null) {
   const controls = new OrbitControls(viewport.camera, viewport.renderer.domElement);
   controls.target.set(0, 0, 0);
   controls.minDistance = 0.05;
-  controls.maxDistance = 400;
+  controls.maxDistance = 600;
   controls.zoomSpeed = 1.8;
   controls.rotateSpeed = 1.15;
   controls.panSpeed = 1.15;

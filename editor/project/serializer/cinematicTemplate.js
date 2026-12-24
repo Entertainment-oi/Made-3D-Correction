@@ -13,6 +13,8 @@ import {
   createChunkedMeshGroup,
 } from '../../../made3d.module.js';
 import { TextGeometry } from '../../../src/modules/text.js';
+import { MirrorMaterial } from '../../../src/modules/stylized.js';
+import { buildCinematicHiddenDetails } from './cinematicDetails.js';
 import {
   AnimationClip,
   VectorKeyframeTrack,
@@ -244,11 +246,15 @@ export function sampleCinematicTerrainHeight(x, z) {
     if (bm < openMask) openMask = bm;
   }
 
-  // Organic multi-octave alpine ridge noise
+  // Organic multi-octave alpine ridge noise with softly rounded summits (no sharp knife-edge peaks)
   const n1 = Math.sin(x * 0.028 + z * 0.021) * Math.cos(x * 0.019 - z * 0.026);
-  const n2 = 1 - Math.abs(Math.sin(x * 0.052 - z * 0.041 + 0.9));
-  const n3 = 1 - Math.abs(Math.sin(x * 0.11 + z * 0.092 - 0.4));
-  const ridge = Math.pow(Math.max(0, n2 * 0.66 + n3 * 0.34), 1.32);
+  const s2 = Math.sin(x * 0.052 - z * 0.041 + 0.9);
+  const s3 = Math.sin(x * 0.11 + z * 0.092 - 0.4);
+  const n2 = 1 - (Math.sqrt(s2 * s2 + 0.22) - Math.sqrt(0.22)) / (Math.sqrt(1.22) - Math.sqrt(0.22));
+  const n3 = 0.5 + 0.5 * Math.cos(s3 * 1.9);
+  const rawRidge = n2 * 0.72 + n3 * 0.28;
+  // Soft shoulder roll-off keeps peak crests smooth and natural
+  const ridge = Math.pow(clamp01(rawRidge), 1.05) * (1 - 0.16 * smoothstep(0.65, 1.0, rawRidge));
 
   // Outer perimeter mountain ranges closing off the entire 640×700 world
   const edgeX = smoothstep(105, 275, Math.abs(x));
@@ -259,25 +265,31 @@ export function sampleCinematicTerrainHeight(x, z) {
   // Carve the sky gap between the twin finale peaks behind Made3dStudio so the moon shines cleanly
   const moonGap = 1 - Math.exp(-Math.pow(x / 46, 2)) * 0.85 * smoothstep(-215, -280, z);
 
-  // Iconic twin snowy peaks framing the grand sanctuary
-  const twinL = Math.exp(-(Math.pow((x + 68) / 30, 2) + Math.pow((z + 240) / 32, 2))) * 74;
-  const twinR = Math.exp(-(Math.pow((x - 68) / 30, 2) + Math.pow((z + 242) / 32, 2))) * 76;
+  // Iconic twin snowy peaks framing the grand sanctuary (softly rounded tops)
+  const gTwinL = Math.exp(-(Math.pow((x + 68) / 31, 2) + Math.pow((z + 240) / 33, 2)));
+  const gTwinR = Math.exp(-(Math.pow((x - 68) / 31, 2) + Math.pow((z + 242) / 33, 2)));
+  const twinL = (gTwinL - 0.14 * gTwinL * gTwinL * gTwinL) * 76;
+  const twinR = (gTwinR - 0.14 * gTwinR * gTwinR * gTwinR) * 78;
 
-  // The 3 deliberate blocking monolith mountains inside the S-curve bends!
+  // The 3 deliberate blocking monolith mountains inside the S-curve bends (smooth rounded crowns!)
   let monolithH = 0;
   for (let i = 0; i < _ANCHORS_CACHE.monoliths.length; i++) {
     const m = _ANCHORS_CACHE.monoliths[i];
     const g = Math.exp(-(Math.pow((x - m.x) / m.rx, 2) + Math.pow((z - m.z) / m.rz, 2)));
-    const crag = g * m.h * (0.86 + ridge * 0.28);
+    const summitSmooth = 1 - smoothstep(0.45, 0.92, g);
+    const roundedG = g - 0.12 * g * g * g;
+    const crag = roundedG * m.h * (0.9 + ridge * 0.18 * summitSmooth);
     if (crag > monolithH) monolithH = crag;
   }
 
   // Softly mask monoliths near the carved camera corridor so the camera smoothly skirts their cliffs
   const monolithSafe = smoothstep(19, 34, dCorr);
-  const baseMountain =
-    openMask * (12 + ridge * 28 + n1 * 4.5 + perimeter * (38 + ridge * 34)) * moonGap;
+  const rawMountain = openMask * (12 + ridge * 26 + n1 * 4.2 + perimeter * (36 + ridge * 30)) * moonGap;
+  const totalAdd = rawMountain + monolithSafe * (monolithH + (twinL + twinR) * openMask);
+  // Gentle asymptotic rounding at the highest alpine summits
+  const softened = totalAdd > 52 ? 52 + 28 * Math.tanh((totalAdd - 52) / 28) : totalAdd;
 
-  return -2.8 + baseMountain + monolithSafe * (monolithH + (twinL + twinR) * openMask);
+  return -2.8 + softened;
 }
 
 export function sampleMaxTerrainInRadius(x, z, radius = 6.0) {
@@ -1050,7 +1062,7 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   base.environment = { preset: 'none', intensity: 0.45, customDataUrl: null };
 
   // 1) Editable PerspectiveCamera with kink-free spline around the 3 monoliths
-  const cineCam = new PerspectiveCamera(shotSpecs[0].fov, 16 / 9, 0.5, 760);
+  const cineCam = new PerspectiveCamera(shotSpecs[0].fov, 16 / 9, 0.5, 960);
   cineCam.name = 'Cámara Cinematográfica';
   cineCam.position.set(shotSpecs[0].pos[0], shotSpecs[0].pos[1], shotSpecs[0].pos[2]);
   cineCam.lookAt(shotSpecs[0].target[0], shotSpecs[0].target[1], shotSpecs[0].target[2]);
@@ -1228,18 +1240,26 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   );
   rawTerrainGeo.dispose?.();
 
+  // Real-time planar mirror lake reflecting mountains, pines, moon, stars, hidden lights & 3D titles
   const waterMesh = new Mesh(
-    buildCinematicWaterGeometry(),
-    new StandardMaterial({
-      color: 0x164e78,
-      emissive: 0x0b2c4a,
-      roughness: 0.16,
-      metalness: 0.72,
-      shininess: 140,
+    new PlaneGeometry(460, 580),
+    new MirrorMaterial({
+      color: 0x16446b,
+      reflectivity: 0.72,
+      roughness: 0.04,
+      fresnel: 0.78,
+      distortion: 0.28,
+      reflectionMode: 'planar',
+      resolution: 768,
+      clipBias: 0.015,
+      shininess: 260,
       specular: 1.0,
+      side: 'front',
     })
   );
   waterMesh.name = 'Lago Alpino';
+  waterMesh.rotation.x = -Math.PI / 2;
+  waterMesh.position.set(0, 0, -50);
   waterMesh.receiveShadow = true;
   waterMesh.castShadow = false;
 
@@ -1344,6 +1364,15 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   scene.add(lightsFolder);
   userObjects.push(lightsFolder);
 
+  // 7) Hidden alpine landmarks & shoreline details tucked outside the cinematic path
+  const hiddenDetailsFolder = buildCinematicHiddenDetails({
+    sampleHeight: sampleCinematicTerrainHeight,
+    minDistToCorridor,
+    clearZones: [anchors.audacityBase, anchors.prideBase, anchors.brand],
+  });
+  scene.add(hiddenDetailsFolder);
+  userObjects.push(hiddenDetailsFolder);
+
   base.viewportCamera.fov = shotSpecs[0].fov;
   base.viewportCamera.position = [posValues[0], posValues[1], posValues[2]];
   base.viewportCamera.target = [...shotSpecs[0].target];
@@ -1363,10 +1392,10 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
       pointLight: null,
     },
     counts: {
-      objectCounter: 14,
-      folderCounter: 5,
+      objectCounter: 18,
+      folderCounter: 6,
       cameraCounter: 1,
-      lightCounter: 3,
+      lightCounter: 7,
     },
   };
 }

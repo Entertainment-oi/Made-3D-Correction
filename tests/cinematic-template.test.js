@@ -131,4 +131,27 @@ test('createBlankProjectSceneData("cinematic_026") builds an editable alpine sce
       assert.ok(tr.times[tr.times.length - 1] <= clip.duration, `${tr.name} must stay within clip duration`);
     }
   }
+
+  // Planar animated mirror lake
+  const lake = byName.get('Lago Alpino');
+  assert.ok(lake, 'Lago Alpino should exist');
+  const lakeMat = data.materials?.[lake.material];
+  assert.equal(lakeMat?.type, 'mirror', 'Lago Alpino should use MirrorMaterial');
+  assert.equal(lakeMat?.reflectionMode, 'planar', 'Lago Alpino should use planar reflections');
+  assert.ok((lakeMat?.distortion || 0) > 0.1, 'Lago Alpino should have animated wave distortion');
+
+  // Hidden alpine exploration landmarks & lights
+  for (const hiddenName of [
+    'Detalles Ocultos',
+    'Estructuras y Rocas',
+    'Ventanas y Fogata',
+    'Cristal Lunar',
+    'Luz Cabaña',
+    'Luz Fogata',
+    'Luz Mirador',
+    'Brillo Ruina',
+  ]) {
+    assert.ok(byName.has(hiddenName), `Hidden landmark node "${hiddenName}" should exist`);
+  }
 });
+
