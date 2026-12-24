@@ -222,3 +222,56 @@ test('timeScale, rigidbody gravityScale/damping, cloth pinMode, force falloff, a
   assert.equal(sys1.hasFluidInScene(s1), true, 'scene with fluid domain should report true');
 });
 
+test('syncDomainPreview hides fill without mutating material opacity, shows 12 clean edges, and restores cleanly on meshes and groups', () => {
+  const sys = new PhysicsSystem();
+  const cube = makeMesh(new BoxGeometry(2, 3, 4), 0, 1.5, 0);
+  cube.castShadow = true;
+  cube.receiveShadow = true;
+  cube.material.opacity = 1;
+  cube.userData.physics = [{ type: 'fluid', enabled: true, role: 'domain', domainPreview: true }];
+  cube.userData.domainConfirmed = false;
+
+  assert.equal(sys.syncDomainPreview(cube), true);
+  assert.equal(cube.userData.domainHideFill, true, 'solid fill should be hidden for domain preview');
+  assert.equal(cube.castShadow, false, 'domain preview should not cast shadows');
+  assert.equal(cube.receiveShadow, false, 'domain preview should not receive shadows');
+  assert.equal(cube.material.opacity, 1, 'original material opacity must remain untouched for clean saving');
+  assert.equal(cube.pickable, true, 'editing domain should stay pickable');
+  const helper = cube.children.find((c) => c.userData?.isPhysicsDomainHelper);
+  assert.ok(helper, 'domain preview should attach a DomainBoundsHelper');
+  assert.equal(helper.drawMode, 'lines', 'domain helper must render as lines');
+  assert.equal(helper.geometry.attributes.position.count, 24, 'bounding box wireframe should have 12 edges (24 vertices)');
+  assert.equal(helper.isHelper(), true, 'domain helper must report isHelper() === true');
+
+  // Confirming locks picking so clicks pass through to objects inside
+  cube.userData.domainConfirmed = true;
+  sys.syncDomainPreview(cube);
+  assert.equal(cube.pickable, false, 'confirmed domain should not block picking');
+  assert.equal(cube.userData.pickable, false, 'confirmed domain userData.pickable should be false');
+
+  // Switching away from domain removes helper and restores original flags
+  cube.userData.physics[0].role = 'flow';
+  assert.equal(sys.syncDomainPreview(cube), false);
+  assert.equal(cube.children.find((c) => c.userData?.isPhysicsDomainHelper), undefined);
+  assert.equal(cube.userData.domainHideFill, undefined);
+  assert.equal(cube.castShadow, true);
+  assert.equal(cube.receiveShadow, true);
+  assert.equal(cube.pickable, true);
+
+  // Group with child mesh works identically
+  const group = new Object3D();
+  const child = makeMesh(new BoxGeometry(1, 1, 1), 0, 0, 0);
+  child.castShadow = true;
+  group.add(child);
+  group.userData.physics = [{ type: 'fluid', enabled: true, role: 'domain', domainPreview: true }];
+  assert.equal(sys.syncDomainPreview(group), true);
+  assert.equal(child.userData.domainHideFill, true);
+  assert.equal(child.castShadow, false);
+  assert.ok(child.children.find((c) => c.userData?.isPhysicsDomainHelper));
+
+  group.userData.physics = [];
+  assert.equal(sys.syncDomainPreview(group), false);
+  assert.equal(child.userData.domainHideFill, undefined);
+  assert.equal(child.castShadow, true);
+  assert.equal(child.children.find((c) => c.userData?.isPhysicsDomainHelper), undefined);
+});

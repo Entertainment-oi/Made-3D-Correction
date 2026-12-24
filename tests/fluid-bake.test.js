@@ -273,15 +273,21 @@ test('fluid Geometry/Outflow behaviors, domain wireframe preview, pickable bake,
   scene.add(domain);
 
   assert.equal(sys.syncDomainPreview(domain), true);
-  assert.equal(domainMat.wireframe, true, 'domain preview should enable wireframe');
-  assert.equal(domainMat.transparent, true, 'domain preview should enable transparency');
-  assert.ok(domainMat.opacity < 0.6, 'domain preview should lower opacity');
+  assert.equal(domain.userData.domainHideFill, true, 'domain preview should hide solid fill');
+  const helper1 = domain.children.find((c) => c.userData?.isPhysicsDomainHelper);
+  assert.ok(helper1, 'domain preview should attach 12-edge DomainBoundsHelper');
+  assert.equal(helper1.drawMode, 'lines', 'domain helper should draw crisp lines');
+  assert.equal(domainMat.wireframe, false, 'original material wireframe should stay untouched');
+  assert.equal(domainMat.transparent, false, 'original material transparency should stay untouched');
+  assert.equal(domainMat.opacity, 0.9, 'original material opacity should stay untouched');
 
   domain.userData.physics[0].domainPreview = false;
   assert.equal(sys.syncDomainPreview(domain), false);
-  assert.equal(domainMat.wireframe, false, 'disabling preview should restore wireframe');
-  assert.equal(domainMat.transparent, false, 'disabling preview should restore transparent');
-  assert.equal(domainMat.opacity, 0.9, 'disabling preview should restore opacity');
+  assert.equal(domain.userData.domainHideFill, undefined, 'disabling preview should restore solid fill');
+  assert.equal(domain.children.find((c) => c.userData?.isPhysicsDomainHelper), undefined, 'disabling preview should remove helper');
+  assert.equal(domainMat.wireframe, false, 'disabling preview should preserve wireframe');
+  assert.equal(domainMat.transparent, false, 'disabling preview should preserve transparent');
+  assert.equal(domainMat.opacity, 0.9, 'disabling preview should preserve opacity');
 
   // 2) Live Geometry one-shot seeding & Outflow draining
   const blob = new Mesh(new BoxGeometry(1.5, 1.5, 1.5), new StandardMaterial({ color: '#22c55e' }));
@@ -344,22 +350,26 @@ test('domain confirm/edit locks pickability and re-baking succeeds after source 
   scene.add(domain);
 
   assert.equal(sys.syncDomainPreview(domain), true);
-  assert.equal(domainMat.opacity, 0.52, 'editing domain preview should be clearly visible');
+  const helper2 = domain.children.find((c) => c.userData?.isPhysicsDomainHelper);
+  assert.ok(helper2, 'editing domain preview should attach edge helper');
+  assert.equal(helper2.material.opacity, 0.96, 'editing domain edges should be clearly visible');
+  assert.equal(domain.userData.domainHideFill, true, 'domain fill should be hidden');
   assert.equal(domain.pickable, true, 'editing domain preview should remain pickable');
 
   domain.userData.domainConfirmed = true;
   assert.equal(sys.syncDomainPreview(domain), true);
-  assert.equal(domainMat.opacity, 0.22, 'confirmed domain preview should turn subtle');
+  assert.equal(helper2.material.opacity, 0.45, 'confirmed domain edges should turn subtle');
   assert.equal(domain.pickable, false, 'confirmed domain preview should not block viewport clicks');
 
   domain.userData.domainConfirmed = false;
   assert.equal(sys.syncDomainPreview(domain), true);
-  assert.equal(domainMat.opacity, 0.52, 're-editing domain should restore edit opacity');
+  assert.equal(helper2.material.opacity, 0.96, 're-editing domain should restore edit edge opacity');
   assert.equal(domain.pickable, true, 're-editing domain should restore pickability');
 
   domain.userData.physics[0].domainPreview = false;
   assert.equal(sys.syncDomainPreview(domain), false);
-  assert.equal(domainMat.opacity, 1, 'turning off preview should restore original opacity');
+  assert.equal(domain.userData.domainHideFill, undefined, 'turning off preview should show solid fill again');
+  assert.equal(domainMat.opacity, 1, 'original opacity should remain intact');
   assert.equal(domain.pickable, true, 'turning off preview should restore original pickability');
 
   // 2) Re-baking succeeds even after the first bake hid the source flow mesh
@@ -398,3 +408,91 @@ test('domain confirm/edit locks pickability and re-baking succeeds after source 
   sys.clearAllBakedFluids(scene);
   assert.equal(blob.visible, true, 'clearing baked fluid should restore source mesh visibility');
 });
+
+test('gas/smoke/fire rise with buoyancy, guide effectors steer flow, cacheStart/End and meshEnabled work', async () => {
+  const scene = new Scene();
+  const sys = new PhysicsSystem();
+
+  // 1) Smoke flow rises upward under buoyancy
+  const smoker = new Mesh(new BoxGeometry(1, 0.5, 1), new StandardMaterial({ color: '#aaaaaa' }));
+  smoker.position.set(0, 1, 0);
+  smoker.userData.physics = [
+    { type: 'fluid', enabled: true, role: 'flow', flowType: 'smoke', flowBehavior: 'inflow', flowSpeed: 2.0 },
+  ];
+  scene.add(smoker);
+
+  // Add a domain with gas type
+  const gasDom = new Mesh(new BoxGeometry(8, 10, 8), new StandardMaterial({ color: '#ffffff' }));
+  gasDom.position.set(0, 5, 0);
+  gasDom.userData.physics = [
+    { type: 'fluid', enabled: true, role: 'domain', domainType: 'gas', diffusion: 0.3, buoyancy: 1.0, vorticity: 0.4, timeScale: 1.0 },
+  ];
+  scene.add(gasDom);
+
+  sys.start(scene);
+  for (let i = 0; i < 30; i++) sys.step(scene, 1 / 60);
+  const sState = sys._fluidStates.get(smoker);
+  assert.ok(sState && sState.count > 0, 'smoke flow should emit puffs');
+  let avgY = 0;
+  for (let i = 0; i < sState.count; i++) avgY += sState.py[i];
+  avgY /= sState.count;
+  assert.ok(avgY > smoker.position.y + 0.3, `smoke should rise above emitter (avgY=${avgY.toFixed(2)})`);
+  sys.reset(scene);
+
+  // 2) Guide effector steers droplets sideways along its rotated +Y axis (rotated -90° around Z => points +X)
+  scene.remove(gasDom);
+  smoker.userData.physics[0].flowType = 'liquid';
+  const guide = new Mesh(new BoxGeometry(6, 6, 6), new StandardMaterial({ color: '#22c55e' }));
+  guide.position.set(0, 1, 0);
+  guide.quaternion.set(0, 0, -Math.SQRT1_2, Math.SQRT1_2); // +Y becomes +X
+  guide.userData.physics = [
+    { type: 'fluid', enabled: true, role: 'effector', effectorType: 'guide', thickness: 0.5, guideStrength: 10 },
+  ];
+  scene.add(guide);
+
+  sys.start(scene);
+  for (let i = 0; i < 30; i++) sys.step(scene, 1 / 60);
+  const gState = sys._fluidStates.get(smoker);
+  let avgVx = 0;
+  for (let i = 0; i < gState.count; i++) avgVx += gState.vx[i];
+  avgVx /= Math.max(1, gState.count);
+  assert.ok(avgVx > 1.0, `guide effector should steer liquid along +X (avgVx=${avgVx.toFixed(2)})`);
+  sys.reset(scene);
+
+  // 3) Bake honors startFrame/endFrame and meshEnabled: false hides solid mesh
+  scene.remove(guide);
+  const liqDom = new Mesh(new BoxGeometry(6, 6, 6), new StandardMaterial({ color: '#38bdf8' }));
+  liqDom.position.set(0, 2, 0);
+  liqDom.userData.physics = [
+    {
+      type: 'fluid',
+      enabled: true,
+      role: 'domain',
+      domainType: 'liquid',
+      resolution: 22,
+      timeScale: 1.0,
+      diffusion: 0.1,
+      meshEnabled: false,
+      cacheStart: 5,
+      cacheEnd: 9,
+    },
+  ];
+  scene.add(liqDom);
+
+  const bakeData = await bakeFluidSimulation(scene, {
+    onlyDomain: liqDom,
+    startFrame: 5,
+    endFrame: 9,
+    preseed: false,
+    prewarmFrames: 4,
+    fps: 12,
+  });
+  assert.equal(bakeData.frameCount, 5, 'startFrame=5..endFrame=9 should bake exactly 5 frames');
+  assert.equal(bakeData.resolution, 22, 'bake should use domain resolution setting');
+  assert.equal(bakeData.meshEnabled, false, 'bake should carry meshEnabled=false');
+
+  const entry = sys.setBakedFluid(bakeData, scene);
+  assert.equal(entry.mesh.visible, false, 'baked solid mesh should stay hidden when Malla is unchecked');
+  sys.clearAllBakedFluids(scene);
+});
+

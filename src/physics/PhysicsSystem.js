@@ -1,4 +1,7 @@
 import { InstancedMesh } from '../objects/InstancedMesh.js';
+import { Mesh } from '../objects/Mesh.js';
+import { Geometry } from '../geometry/Geometry.js';
+import { BufferAttribute } from '../geometry/BufferAttribute.js';
 import { PlaneGeometry } from '../geometry/primitives.js';
 import { BasicMaterial } from '../materials/BuiltinMaterials.js';
 import { Texture } from '../textures/Texture.js';
@@ -100,6 +103,52 @@ function createWaterStreakTexture() {
       img.data[idx + 1] = Math.round(206 + core * 48);
       img.data[idx + 2] = Math.round(238 + core * 17);
       img.data[idx + 3] = Math.round(soft * (0.42 + core * 0.48) * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return new Texture(canvas, {
+    colorSpace: 'srgb',
+    wrapS: 'clamp',
+    wrapT: 'clamp',
+  });
+}
+
+function createSoftPuffTexture(mode = 'smoke') {
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  const w = 64;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const img = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    const dy = (y / (h - 1)) * 2 - 1;
+    for (let x = 0; x < w; x++) {
+      const dx = (x / (w - 1)) * 2 - 1;
+      const d = Math.hypot(dx, dy);
+      const t = Math.max(0, 1 - Math.min(1, d));
+      const soft = t * t * (3 - 2 * t);
+      const core = Math.pow(t, 1.8);
+      const idx = (y * w + x) * 4;
+      if (mode === 'fire') {
+        img.data[idx] = 255;
+        img.data[idx + 1] = Math.round(92 + core * 155);
+        img.data[idx + 2] = Math.round(14 + core * 115);
+        img.data[idx + 3] = Math.round(soft * (0.45 + core * 0.5) * 255);
+      } else if (mode === 'fire_smoke') {
+        img.data[idx] = Math.round(95 + core * 160);
+        img.data[idx + 1] = Math.round(88 + core * 105);
+        img.data[idx + 2] = Math.round(84 + core * 28);
+        img.data[idx + 3] = Math.round(soft * (0.38 + core * 0.45) * 255);
+      } else {
+        const g = Math.round(148 + core * 78);
+        img.data[idx] = g;
+        img.data[idx + 1] = g + 2;
+        img.data[idx + 2] = Math.min(255, g + 6);
+        img.data[idx + 3] = Math.round(soft * (0.34 + core * 0.36) * 255);
+      }
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -592,49 +641,192 @@ export class PhysicsSystem {
     this._sharedDropGeo = null;
     this._sharedStreakTex = null;
     this._sharedWaterMat = null;
+    this._sharedSmokeMat = null;
+    this._sharedFireMat = null;
+    this._sharedFireSmokeMat = null;
     this._listeners = new Set();
     this._snapshotNodes = new Set();
     this._domainMaterialBackups = new Map();
   }
 
+  _buildDomainBoxEdges(mesh) {
+    const bb = mesh?.geometry?.getBoundingBox?.();
+    const minX = bb ? bb.min.x : -0.5;
+    const minY = bb ? bb.min.y : -0.5;
+    const minZ = bb ? bb.min.z : -0.5;
+    const maxX = bb ? bb.max.x : 0.5;
+    const maxY = bb ? bb.max.y : 0.5;
+    const maxZ = bb ? bb.max.z : 0.5;
+    const sig = `${minX.toFixed(4)},${minY.toFixed(4)},${minZ.toFixed(4)},${maxX.toFixed(4)},${maxY.toFixed(4)},${maxZ.toFixed(4)}`;
+    const positions = new Float32Array([
+      // Bottom 4 edges
+      minX, minY, minZ, maxX, minY, minZ,
+      maxX, minY, minZ, maxX, minY, maxZ,
+      maxX, minY, maxZ, minX, minY, maxZ,
+      minX, minY, maxZ, minX, minY, minZ,
+      // Top 4 edges
+      minX, maxY, minZ, maxX, maxY, minZ,
+      maxX, maxY, minZ, maxX, maxY, maxZ,
+      maxX, maxY, maxZ, minX, maxY, maxZ,
+      minX, maxY, maxZ, minX, maxY, minZ,
+      // Vertical 4 edges
+      minX, minY, minZ, minX, maxY, minZ,
+      maxX, minY, minZ, maxX, maxY, minZ,
+      maxX, minY, maxZ, maxX, maxY, maxZ,
+      minX, minY, maxZ, minX, maxY, maxZ,
+    ]);
+    return { sig, positions };
+  }
+
+  _collectDomainMeshes(root) {
+    const out = [];
+    if (!root) return out;
+    const visit = (n) => {
+      if (!n) return;
+      if (n.userData?.isPhysicsDomainHelper || n.userData?.isPhysicsFluidMesh || n.userData?.isBakedFluidMesh) return;
+      if (typeof n.isHelper === 'function' && n.isHelper()) return;
+      if (n.isMesh && n.geometry) out.push(n);
+      const ch = n.children;
+      if (Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) visit(ch[i]);
+      }
+    };
+    visit(root);
+    return out;
+  }
+
+  _restoreDomainMesh(mesh, backup) {
+    if (!mesh || !backup) return;
+    mesh.castShadow = backup.castShadow;
+    mesh.receiveShadow = backup.receiveShadow;
+    mesh.pickable = backup.pickable;
+    if (mesh.userData) {
+      if (backup.hasUserPickable) mesh.userData.pickable = backup.userPickable;
+      else delete mesh.userData.pickable;
+      if (backup.hasHideFill) mesh.userData.domainHideFill = backup.domainHideFill;
+      else delete mesh.userData.domainHideFill;
+    }
+    if (backup.helper) {
+      if (backup.helper.parent) backup.helper.parent.remove(backup.helper);
+      backup.helper.geometry?.dispose?.();
+      backup.helper.material?.dispose?.();
+    }
+  }
+
   syncDomainPreview(node) {
-    if (!node || !node.material) return false;
+    if (!node) return false;
     const list = node.userData?.physics;
     const domainCfg = Array.isArray(list)
       ? list.find((e) => e && e.type === 'fluid' && e.enabled !== false && e.role === 'domain')
       : null;
     const shouldPreview = Boolean(domainCfg && domainCfg.domainPreview !== false);
-    const mat = node.material;
 
     if (shouldPreview) {
-      if (!this._domainMaterialBackups.has(node)) {
-        this._domainMaterialBackups.set(node, {
-          mat,
-          wireframe: Boolean(mat.wireframe),
-          transparent: Boolean(mat.transparent),
-          opacity: mat.opacity ?? 1,
-          depthWrite: mat.depthWrite !== false,
-          pickable: node.pickable !== false,
-        });
-      }
       const isConfirmed = Boolean(node.userData?.domainConfirmed);
-      mat.wireframe = true;
-      mat.transparent = true;
-      mat.opacity = isConfirmed ? 0.22 : 0.52;
-      mat.depthWrite = false;
-      mat.needsUpdate = true;
+      const meshes = this._collectDomainMeshes(node);
+      let entry = this._domainMaterialBackups.get(node);
+      if (!entry || !entry.meshes) {
+        entry = {
+          nodePickable: node.pickable !== false,
+          hasNodeUserPickable: Boolean(node.userData && Object.prototype.hasOwnProperty.call(node.userData, 'pickable')),
+          nodeUserPickable: node.userData?.pickable,
+          meshes: new Map(),
+        };
+        this._domainMaterialBackups.set(node, entry);
+      }
+
+      // Restore any mesh no longer under node
+      const activeSet = new Set(meshes);
+      for (const [mNode, mb] of entry.meshes.entries()) {
+        if (!activeSet.has(mNode)) {
+          this._restoreDomainMesh(mNode, mb);
+          entry.meshes.delete(mNode);
+        }
+      }
+
+      if (!node.userData) node.userData = {};
       node.pickable = !isConfirmed;
+      node.userData.pickable = !isConfirmed;
+
+      for (const mesh of meshes) {
+        let mb = entry.meshes.get(mesh);
+        if (!mb) {
+          mb = {
+            castShadow: mesh.castShadow !== false,
+            receiveShadow: mesh.receiveShadow !== false,
+            pickable: mesh.pickable !== false,
+            hasUserPickable: Boolean(mesh.userData && Object.prototype.hasOwnProperty.call(mesh.userData, 'pickable')),
+            userPickable: mesh.userData?.pickable,
+            hasHideFill: Boolean(mesh.userData && Object.prototype.hasOwnProperty.call(mesh.userData, 'domainHideFill')),
+            domainHideFill: mesh.userData?.domainHideFill,
+            helper: null,
+            sig: '',
+          };
+          entry.meshes.set(mesh, mb);
+        }
+
+        if (!mesh.userData) mesh.userData = {};
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.pickable = !isConfirmed;
+        mesh.userData.pickable = !isConfirmed;
+        mesh.userData.domainHideFill = true;
+
+        const { sig, positions } = this._buildDomainBoxEdges(mesh);
+        if (!mb.helper) {
+          const lineGeo = new Geometry();
+          lineGeo.setAttribute('position', new BufferAttribute(positions, 3));
+          const lineMat = new BasicMaterial({
+            color: '#38bdf8',
+            fog: false,
+            depthTest: true,
+            depthWrite: false,
+            transparent: true,
+            opacity: isConfirmed ? 0.45 : 0.96,
+          });
+          const helper = new Mesh(lineGeo, lineMat);
+          helper.name = 'DomainBoundsHelper';
+          helper.drawMode = 'lines';
+          helper.frustumCulled = false;
+          helper.castShadow = false;
+          helper.receiveShadow = false;
+          helper.renderOrder = 980;
+          helper.pickable = false;
+          helper.outline = false;
+          helper.exportable = false;
+          helper.isHelper = () => true;
+          helper.userData = { isPhysicsDomainHelper: true, pickable: false };
+          mesh.add(helper);
+          mb.helper = helper;
+          mb.sig = sig;
+        } else {
+          if (mb.sig !== sig) {
+            mb.helper.geometry.setAttribute('position', new BufferAttribute(positions, 3));
+            mb.sig = sig;
+          }
+          if (mb.helper.material) {
+            mb.helper.material.color.set(isConfirmed ? '#7dd3fc' : '#38bdf8');
+            mb.helper.material.opacity = isConfirmed ? 0.45 : 0.96;
+            mb.helper.material.needsUpdate = true;
+          }
+          if (mb.helper.parent !== mesh) {
+            mesh.add(mb.helper);
+          }
+        }
+      }
       return true;
     }
 
     const backup = this._domainMaterialBackups.get(node);
-    if (backup && backup.mat) {
-      backup.mat.wireframe = backup.wireframe;
-      backup.mat.transparent = backup.transparent;
-      backup.mat.opacity = backup.opacity;
-      backup.mat.depthWrite = backup.depthWrite;
-      backup.mat.needsUpdate = true;
-      node.pickable = backup.pickable;
+    if (backup && backup.meshes) {
+      for (const [mNode, mb] of backup.meshes.entries()) {
+        this._restoreDomainMesh(mNode, mb);
+      }
+      node.pickable = backup.nodePickable;
+      if (node.userData) {
+        if (backup.hasNodeUserPickable) node.userData.pickable = backup.nodeUserPickable;
+        else delete node.userData.pickable;
+      }
     }
     this._domainMaterialBackups.delete(node);
     return false;
@@ -674,9 +866,14 @@ export class PhysicsSystem {
       }
     }
     const meshes = entry.chunkMeshes || [entry.mesh];
-    for (const m of meshes) scene.add(m);
+    const showSolidMesh = bakeData.meshEnabled !== false;
+    for (const m of meshes) {
+      m.visible = showSolidMesh;
+      scene.add(m);
+    }
+    entry.meshEnabled = showSolidMesh;
     this._bakedFluid = entry;
-    this._applyBakedFluidFrame(0);
+    if (showSolidMesh) this._applyBakedFluidFrame(0);
     this._emitChange();
     return entry;
   }
@@ -700,6 +897,7 @@ export class PhysicsSystem {
       fps: this._bakedFluid.fps,
       avgTriangles: this._bakedFluid.avgTriangles,
       resolution: this._bakedFluid.resolution,
+      meshEnabled: this._bakedFluid.meshEnabled !== false,
     };
   }
 
@@ -715,7 +913,7 @@ export class PhysicsSystem {
 
   _applyBakedFluidFrame(timeSec) {
     const bf = this._bakedFluid;
-    if (!bf || !bf.frameCount) return;
+    if (!bf || !bf.frameCount || bf.meshEnabled === false) return;
     const idx = ((Math.floor(Math.max(0, timeSec) * bf.fps) % bf.frameCount) + bf.frameCount) % bf.frameCount;
     if (typeof bf.applyFrame === 'function') {
       bf.applyFrame(idx);
@@ -850,12 +1048,67 @@ export class PhysicsSystem {
     }
   }
 
-  _getFluidState(node, scene, capacity = MAX_FLUID_DROPLETS) {
-    let fState = this._fluidStates.get(node);
-    if (fState) return fState;
+  _getFluidMaterial(flowType = 'liquid') {
     this._ensureFluidAssets();
+    if (flowType === 'smoke') {
+      if (!this._sharedSmokeMat) {
+        const tex = createSoftPuffTexture('smoke');
+        this._sharedSmokeMat = new BasicMaterial({
+          color: '#d4d8e0',
+          map: tex,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+          side: 'double',
+          fog: true,
+        });
+      }
+      return this._sharedSmokeMat;
+    }
+    if (flowType === 'fire') {
+      if (!this._sharedFireMat) {
+        const tex = createSoftPuffTexture('fire');
+        this._sharedFireMat = new BasicMaterial({
+          color: '#ffaa38',
+          map: tex,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          side: 'double',
+          fog: false,
+        });
+      }
+      return this._sharedFireMat;
+    }
+    if (flowType === 'fire_smoke') {
+      if (!this._sharedFireSmokeMat) {
+        const tex = createSoftPuffTexture('fire_smoke');
+        this._sharedFireSmokeMat = new BasicMaterial({
+          color: '#ffbe70',
+          map: tex,
+          transparent: true,
+          opacity: 0.56,
+          depthWrite: false,
+          side: 'double',
+          fog: true,
+        });
+      }
+      return this._sharedFireSmokeMat;
+    }
+    return this._sharedWaterMat;
+  }
+
+  _getFluidState(node, scene, capacity = MAX_FLUID_DROPLETS, flowType = 'liquid') {
+    let fState = this._fluidStates.get(node);
+    const mat = this._getFluidMaterial(flowType);
+    if (fState) {
+      if (fState.mesh && fState.mesh.material !== mat) {
+        fState.mesh.material = mat;
+      }
+      return fState;
+    }
     const cap = Math.max(16, Math.min(360, Math.round(capacity) || MAX_FLUID_DROPLETS));
-    const mesh = new InstancedMesh(this._sharedDropGeo, this._sharedWaterMat, cap);
+    const mesh = new InstancedMesh(this._sharedDropGeo, mat, cap);
     mesh.count = 0;
     mesh.isParticleMesh = true;
     mesh.isHelper = () => true;
@@ -951,6 +1204,7 @@ export class PhysicsSystem {
     const colliders = [];
     const fluidFlows = [];
     const fluidOutflows = [];
+    const fluidGuides = [];
     const fluidDomains = [];
     const clothNodes = [];
     const softNodes = [];
@@ -959,7 +1213,7 @@ export class PhysicsSystem {
     const activeFluidOwners = new Set();
 
     scene.traverse((node) => {
-      if (!node || node.visible === false || node.userData?.isPhysicsFluidMesh || node.userData?.isBakedFluidMesh) return;
+      if (!node || node.visible === false || node.userData?.isPhysicsFluidMesh || node.userData?.isBakedFluidMesh || node.userData?.isPhysicsDomainHelper) return;
       if (node.isParticleEmitter) {
         particleEmitters.push(node);
       }
@@ -985,16 +1239,32 @@ export class PhysicsSystem {
         } else if (cfg.type === 'fluid') {
           if (cfg.role === 'domain') {
             fluidDomains.push({ node, cfg, box: computeWorldBox(node) });
-            if (cfg.domainPreview !== false) this.syncDomainPreview(node);
+            this.syncDomainPreview(node);
           } else if (cfg.role === 'effector') {
-            colliders.push({
-              node,
-              box: computeWorldBox(node),
-              friction: clamp(cfg.viscosity ?? 0.1, 0, 1),
-              damping: 0.45,
-              stickiness: clamp(cfg.stickiness ?? 0, 0, 1),
-              thickness: clamp(cfg.thickness ?? 0, 0, 1),
-            });
+            const box = computeWorldBox(node);
+            const thickness = clamp(cfg.thickness ?? 0, 0, 1);
+            if ((cfg.effectorType || 'collision') === 'guide') {
+              node.updateWorldMatrix(true, false);
+              transformDirection(node.matrixWorld.elements, 0, 1, 0, _tmpAxis);
+              fluidGuides.push({
+                node,
+                box,
+                thickness,
+                dirX: _tmpAxis.x,
+                dirY: _tmpAxis.y,
+                dirZ: _tmpAxis.z,
+                strength: clamp(cfg.guideStrength ?? 6, 0.2, 30),
+              });
+            } else {
+              colliders.push({
+                node,
+                box,
+                friction: clamp(cfg.viscosity ?? 0.1, 0, 1),
+                damping: 0.45,
+                stickiness: clamp(cfg.stickiness ?? 0, 0, 1),
+                thickness,
+              });
+            }
           } else if (cfg.flowBehavior === 'outflow') {
             fluidOutflows.push({ node, cfg, box: computeWorldBox(node) });
           } else {
@@ -1043,7 +1313,7 @@ export class PhysicsSystem {
     const isDragged = (node) => Boolean(draggingNodes && draggingNodes.has(node));
 
     this._stepRigidBodies(rigidNodes, colliders, fields, dt, isDragged);
-    this._stepFluids(fluidFlows, fluidDomains, fluidOutflows, colliders, fields, scene, dt, q);
+    this._stepFluids(fluidFlows, fluidDomains, fluidOutflows, fluidGuides, colliders, fields, scene, dt, q);
     this._stepCloth(clothNodes, colliders, fields, dt, isDragged, q);
     this._stepSoftBodies(softNodes, colliders, fields, dt, isDragged, q);
     this._applyToParticleEmitters(particleEmitters, colliders, fields, dt);
@@ -1222,26 +1492,36 @@ export class PhysicsSystem {
     }
   }
 
-  _stepFluids(fluidFlows, fluidDomains, fluidOutflows, colliders, fields, scene, dt, q) {
+  _stepFluids(fluidFlows, fluidDomains, fluidOutflows, fluidGuides, colliders, fields, scene, rawDt, q) {
+    const primaryDomainCfg = fluidDomains[0]?.cfg || null;
+    const domainScale = clamp(primaryDomainCfg?.timeScale ?? 1, 0.1, 3.0);
+    const dt = rawDt * domainScale;
+    const domainDiffusion = clamp(primaryDomainCfg?.diffusion ?? 0.05, 0, 1);
+    const domainBuoyancy = clamp(primaryDomainCfg?.buoyancy ?? 0.65, 0, 2);
+    const domainVorticity = clamp(primaryDomainCfg?.vorticity ?? 0.35, 0, 1);
+
     for (let f = 0; f < fluidFlows.length; f++) {
       const { node, cfg } = fluidFlows[f];
+      const flowType = cfg.flowType || (primaryDomainCfg?.domainType === 'gas' ? 'smoke' : 'liquid');
+      const isGas = flowType === 'smoke' || flowType === 'fire' || flowType === 'fire_smoke';
       const flowBehavior = cfg.flowBehavior || 'inflow';
       const baseCap = Math.round(cfg.maxDroplets ?? MAX_FLUID_DROPLETS);
       const poolCap = Math.max(16, Math.min(360, Math.round(baseCap * q.dropScale)));
-      const pool = this._getFluidState(node, scene, baseCap);
+      const pool = this._getFluidState(node, scene, baseCap, flowType);
       const box = computeWorldBox(node);
 
       const flowSpeed = Math.max(0.2, Number(cfg.flowSpeed ?? 2.5));
-      const viscosity = clamp(cfg.viscosity ?? 0.05, 0, 1);
-      const foamAmt = clamp(cfg.foam ?? 0.5, 0, 1);
+      const viscosity = clamp(cfg.viscosity ?? primaryDomainCfg?.viscosity ?? 0.05, 0, 1);
+      const foamAmt = clamp(cfg.foam ?? primaryDomainCfg?.foam ?? 0.5, 0, 1);
       const dropScale = Number.isFinite(Number(cfg.dropSize)) ? Math.max(0.1, Number(cfg.dropSize)) : 1.0;
       const customSplashY = Number.isFinite(Number(cfg.splashY)) ? Number(cfg.splashY) : null;
-      const hasCustomDir =
+      const hasLegacyInitDir =
         Number.isFinite(Number(cfg.initVx)) ||
         Number.isFinite(Number(cfg.initVy)) ||
         Number.isFinite(Number(cfg.initVz));
+      const useInitVel = cfg.useInitialVelocity === true || (cfg.useInitialVelocity !== false && hasLegacyInitDir);
       const initVx = Number(cfg.initVx ?? 0);
-      const initVy = Number(cfg.initVy ?? -flowSpeed * 0.6);
+      const initVy = Number(cfg.initVy ?? (isGas ? flowSpeed * 0.55 : -flowSpeed * 0.6));
       const initVz = Number(cfg.initVz ?? 0);
       const spawnHalfX = Number.isFinite(Number(cfg.spawnWidth))
         ? Math.max(0.05, Number(cfg.spawnWidth) * 0.5)
@@ -1250,7 +1530,7 @@ export class PhysicsSystem {
         ? Math.max(0.05, Number(cfg.spawnDepth) * 0.5)
         : Math.min(box.hz, 0.55);
       const spawnY = Number.isFinite(Number(cfg.spawnY)) ? Number(cfg.spawnY) : box.maxY;
-      const lifeBase = Number.isFinite(Number(cfg.maxLife)) ? Math.max(0.5, Number(cfg.maxLife)) : 2.2;
+      const lifeBase = Number.isFinite(Number(cfg.maxLife)) ? Math.max(0.5, Number(cfg.maxLife)) : (flowType === 'fire' ? 1.1 : isGas ? 2.4 : 2.2);
       const dropRadius = 0.09 * dropScale;
 
       const targetLimit = Math.min(pool.capacity, poolCap);
@@ -1267,14 +1547,14 @@ export class PhysicsSystem {
             const fy = Math.random() * 2 - 1;
             const fz = Math.random() * 2 - 1;
             if (isEllipsoid && (fx * fx + fy * fy + fz * fz) > 1) continue;
-            const gMaxLife = Math.max(20, lifeBase * 8);
+            const gMaxLife = isGas ? Math.max(2.5, lifeBase * 2.2) : Math.max(20, lifeBase * 8);
             pool.spawn(
               box.cx + fx * box.hx * 0.9,
               box.cy + fy * box.hy * 0.9,
               box.cz + fz * box.hz * 0.9,
-              hasCustomDir ? initVx : 0,
-              hasCustomDir ? initVy : 0,
-              hasCustomDir ? initVz : 0,
+              useInitVel ? initVx : 0,
+              useInitVel ? initVy : 0,
+              useInitVel ? initVz : 0,
               gMaxLife,
               (0.8 + Math.random() * 0.65) * dropScale
             );
@@ -1289,25 +1569,26 @@ export class PhysicsSystem {
           const spreadX = (Math.random() * 2 - 1) * spawnHalfX;
           const spreadZ = (Math.random() * 2 - 1) * spawnHalfZ;
           const jitter = 0.8 + Math.random() * 0.4;
+          const spreadAmt = (0.3 + (isGas ? domainDiffusion : foamAmt) * 0.65) * dropScale;
           pool.spawn(
             box.cx + spreadX,
             spawnY - Math.random() * 0.14 * dropScale,
             box.cz + spreadZ,
-            (hasCustomDir ? initVx * jitter : 0) + (Math.random() * 2 - 1) * (0.3 + foamAmt * 0.42) * dropScale,
-            hasCustomDir ? initVy * jitter : -flowSpeed * (0.45 + Math.random() * 0.35),
-            (hasCustomDir ? initVz * jitter : 0) + (Math.random() * 2 - 1) * (0.35 + foamAmt * 0.48) * dropScale,
-            lifeBase + Math.random() * 1.4,
+            (useInitVel ? initVx * jitter : 0) + (Math.random() * 2 - 1) * spreadAmt,
+            useInitVel ? initVy * jitter : (isGas ? (flowType === 'fire' ? 2.6 : 1.7) * (0.7 + domainBuoyancy * 0.5) : -flowSpeed * (0.45 + Math.random() * 0.35)),
+            (useInitVel ? initVz * jitter : 0) + (Math.random() * 2 - 1) * spreadAmt,
+            lifeBase + Math.random() * (flowType === 'fire' ? 0.5 : 1.4),
             (0.75 + Math.random() * 0.9) * dropScale
           );
         }
       }
 
       if (q.spreadPass) {
-        applyFastFluidSpread(pool, Math.max(0.45, dropScale * 1.4), 1.6 + foamAmt * 1.8, dt);
+        applyFastFluidSpread(pool, Math.max(0.45, dropScale * 1.4), 1.6 + (isGas ? domainDiffusion * 2.5 : foamAmt * 1.8), dt);
       }
 
-      const drag = Math.max(0.12, 1 - (viscosity * 2.2 + 0.08) * dt);
-      const activeFloorY = customSplashY !== null ? customSplashY : (this.floorEnabled ? this.floorY : null);
+      const drag = Math.max(0.12, 1 - (viscosity * 2.2 + (isGas ? 0.32 : 0.08)) * dt);
+      const activeFloorY = isGas ? null : (customSplashY !== null ? customSplashY : (this.floorEnabled ? this.floorY : null));
       const minWorldY = activeFloorY !== null ? activeFloorY - 12 : -60;
       const dropOffZ = cfg.dropOffZ ?? 289.2;
       const surfaceY = Number.isFinite(Number(cfg.surfaceY)) ? Number(cfg.surfaceY) : 0.08;
@@ -1322,17 +1603,51 @@ export class PhysicsSystem {
         pool.life[i] = life;
 
         const x0 = pool.px[i], z0 = pool.pz[i];
-        const useGravity = cfg.upperChannel && z0 < dropOffZ ? this.gravity * 0.06 : this.gravity * (1 - viscosity * 0.35);
+        let useGravity;
+        if (isGas) {
+          const heatLift = flowType === 'fire' ? 5.6 : flowType === 'fire_smoke' ? 4.2 : 2.8;
+          useGravity = heatLift * (0.35 + domainBuoyancy);
+        } else {
+          useGravity = cfg.upperChannel && z0 < dropOffZ ? this.gravity * 0.06 : this.gravity * (1 - viscosity * 0.35);
+        }
         getFieldAcceleration(fields, x0, y0, z0, this.elapsed, _tmpForce);
         let vx = (pool.vx[i] + _tmpForce.x * dt) * drag;
         let vy = (pool.vy[i] + (useGravity + _tmpForce.y) * dt) * drag;
         let vz = (pool.vz[i] + _tmpForce.z * dt) * drag;
 
+        if (isGas && domainVorticity > 0.01) {
+          const swirl = domainVorticity * 2.6;
+          vx += Math.sin(y0 * 1.9 + this.elapsed * 3.1) * swirl * dt;
+          vz += Math.cos(x0 * 1.7 - this.elapsed * 2.7) * swirl * dt;
+        }
+        if (isGas && domainDiffusion > 0.01) {
+          const drift = domainDiffusion * 1.8;
+          vx += (Math.random() * 2 - 1) * drift * dt;
+          vz += (Math.random() * 2 - 1) * drift * dt;
+        }
+
+        // Apply Guide effectors (smoothly steer particles along effector's up direction)
+        for (let g = 0; g < fluidGuides.length; g++) {
+          const gd = fluidGuides[g];
+          const gb = gd.box;
+          const padG = gd.thickness;
+          if (
+            x0 >= gb.minX - padG && x0 <= gb.maxX + padG &&
+            y0 >= gb.minY - padG && y0 <= gb.maxY + padG &&
+            z0 >= gb.minZ - padG && z0 <= gb.maxZ + padG
+          ) {
+            const blend = Math.min(1, dt * 4.5);
+            vx += (gd.dirX * gd.strength - vx) * blend;
+            vy += (gd.dirY * gd.strength - vy) * blend;
+            vz += (gd.dirZ * gd.strength - vz) * blend;
+          }
+        }
+
         let x = x0 + vx * dt;
         let y = y0 + vy * dt;
         let z = z0 + vz * dt;
 
-        if (cfg.upperChannel && z < dropOffZ && y < surfaceY) {
+        if (!isGas && cfg.upperChannel && z < dropOffZ && y < surfaceY) {
           y = surfaceY;
           if (vy < 0) vy = 0;
         }
@@ -1356,13 +1671,13 @@ export class PhysicsSystem {
           if (col.node === node) continue;
           const hit = resolvePointAgainstBox(
             x, y, z, vx, vy, vz,
-            col.box, dropRadius + (col.thickness || 0), col.friction * 0.5, 0.25 + foamAmt * 0.2, col.stickiness
+            col.box, dropRadius + (col.thickness || 0), col.friction * 0.5, isGas ? 0.12 : 0.25 + foamAmt * 0.2, col.stickiness
           );
           if (hit) {
             x = hit.x; y = hit.y; z = hit.z;
-            vx = hit.vx + (Math.random() * 2 - 1) * foamAmt * 0.45 * dropScale;
+            vx = hit.vx + (Math.random() * 2 - 1) * (isGas ? domainDiffusion : foamAmt) * 0.45 * dropScale;
             vy = hit.vy;
-            vz = hit.vz + (Math.random() * 2 - 1) * foamAmt * 0.45 * dropScale;
+            vz = hit.vz + (Math.random() * 2 - 1) * (isGas ? domainDiffusion : foamAmt) * 0.45 * dropScale;
             pool.splashed[i] = 1;
           }
         }
@@ -1395,7 +1710,7 @@ export class PhysicsSystem {
         pool.vx[i] = vx; pool.vy[i] = vy; pool.vz[i] = vz;
       }
 
-      // Upload velocity-stretched soft mist/streak quad transforms (1 single draw call!)
+      // Upload quad transforms (1 single draw call!)
       const mesh = pool.mesh;
       mesh.count = pool.count;
       for (let i = 0; i < pool.count; i++) {
@@ -1409,13 +1724,16 @@ export class PhysicsSystem {
         const baseS = pool.size[i] * alphaScale;
 
         _tmpVec.set(pool.px[i], pool.py[i], pool.pz[i]);
-        if (splashed) {
-          // Billowing soft white splash mist puff
+        if (isGas) {
+          const expand = 1.0 + lifeT * (1.2 + domainDiffusion * 1.4);
+          const puff = baseS * expand * (flowType === 'fire' ? 1.15 : 1.75);
+          _tmpQuat.set(0, 0, 0, 1);
+          _tmpScale.set(puff, puff * (flowType === 'fire' ? 1.35 : 1.0), puff);
+        } else if (splashed) {
           const puff = baseS * (1.8 + foamAmt * 1.4);
           _tmpQuat.set(0, 0, 0, 1);
           _tmpScale.set(puff * 1.25, puff * 0.9, puff);
         } else {
-          // Silky elongated water ribbon aligned to its falling/flowing velocity
           alignQuadToVelocity(vx, vy, vz, _tmpQuat);
           const stretch = Math.min(4.2, 1.0 + speed * 0.22);
           _tmpScale.set(baseS * 0.72, baseS * stretch, baseS);

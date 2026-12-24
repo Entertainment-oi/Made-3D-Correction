@@ -1261,6 +1261,7 @@ export class Renderer {
       if (
         allowCasters &&
         obj.castShadow &&
+        !obj.userData?.domainHideFill &&
         obj.geometry &&
         obj.geometry.attributes.position &&
         (!obj.material || (obj.material.visible !== false && !obj.material.isWeightHeatmap && !(obj.material.transparent && !(obj.material.alphaTest > 0)))) &&
@@ -1280,6 +1281,7 @@ export class Renderer {
 
   _addMesh(mesh) {
     if (mesh === this._reflectionExcludeMesh) return;
+    if (mesh.userData?.domainHideFill) return;
     if (this._shadingMode === 'wireframe' && mesh.isFloor) return;
     const geo = mesh.geometry, mat = mesh.material;
     if (!geo || !mat || mat.visible === false || !geo.attributes.position) return;

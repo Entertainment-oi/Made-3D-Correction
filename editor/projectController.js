@@ -22,6 +22,7 @@ import { setEditMode } from './editController.js';
 import { setSculptMode } from './sculptController.js';
 import { setPaintMode } from './paintController.js';
 import { registerShaderCallbacks, closeShaderCodeModal } from './shaderController.js';
+import { registerPhysicsHooks } from './ui/inspector/physics.js';
 import { history } from './history.js';
 import {
   selectObject,
@@ -362,6 +363,7 @@ function bindProjectUI() {
   _bound = true;
 
   registerShaderCallbacks({ onProjectDirty: markProjectDirty });
+  registerPhysicsHooks({ onProjectDirty: markProjectDirty });
   history.setHooks({
     onProjectDirty: markProjectDirty,
     saveCurrentProject: (opts) => saveCurrentProject(opts),

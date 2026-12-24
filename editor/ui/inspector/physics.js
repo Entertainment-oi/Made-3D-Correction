@@ -9,10 +9,44 @@ import { physicsSystem } from '../../../src/physics/PhysicsSystem.js';
 import { bakeFluidSimulation } from '../../../src/physics/FluidBaker.js';
 import { syncAllRanges, syncRangeVisual } from '../rangeControls.js';
 
+const WORLD_OPEN_KEY = 'made3d_physics_world_open_v1';
+
 let _bound = false;
 let _bakeAbort = null;
 let _lastFlowBeforeDomainEdit = null;
-const _openSections = new Map();
+let _onProjectDirty = null;
+let _bakeState = { ratio: 0, text: 'Sin hornear', active: false };
+const _openSectionsFallback = new Map();
+
+export function registerPhysicsHooks({ onProjectDirty } = {}) {
+  if (typeof onProjectDirty === 'function') _onProjectDirty = onProjectDirty;
+}
+
+function notifyPhysicsChanged({ dirty = true } = {}) {
+  if (dirty) _onProjectDirty?.();
+  markViewportDirty();
+}
+
+function getSectionOpen(node, key, defaultOpen) {
+  const ui = node?.userData?.physicsUiState;
+  if (ui && typeof ui === 'object' && typeof ui[key] === 'boolean') {
+    return ui[key];
+  }
+  return _openSectionsFallback.has(key) ? _openSectionsFallback.get(key) : defaultOpen;
+}
+
+function setSectionOpen(node, key, isOpen) {
+  const open = Boolean(isOpen);
+  _openSectionsFallback.set(key, open);
+  if (node) {
+    if (!node.userData) node.userData = {};
+    if (!node.userData.physicsUiState || typeof node.userData.physicsUiState !== 'object') {
+      node.userData.physicsUiState = {};
+    }
+    node.userData.physicsUiState[key] = open;
+    _onProjectDirty?.();
+  }
+}
 
 function findFluidDomain(scene) {
   let found = null;
@@ -103,27 +137,24 @@ function createFluidDomainBox(scene, focusNode = null) {
     roughness: 0.4,
     metalness: 0,
     transparent: true,
-    opacity: 0.52,
+    opacity: 0,
     depthWrite: false,
   });
-  mat.wireframe = true;
   const box = new Mesh(new BoxGeometry(w, h, d), mat);
   box.position.set(cx, cy, cz);
   box.castShadow = false;
   box.receiveShadow = false;
   box.userData.physics = [
     {
-      type: 'fluid',
-      enabled: true,
+      ...PHYSICS_TYPES.fluid.defaults(),
       role: 'domain',
       domainPreview: true,
-      viscosity: 0.05,
-      foam: 0.5,
     },
   ];
   box.userData.domainConfirmed = false;
   registerUserObject(box, 'Límite Fluido (Dominio)', true);
   physicsSystem.syncDomainPreview(box);
+  notifyPhysicsChanged();
   return box;
 }
 
@@ -159,22 +190,41 @@ export const PHYSICS_TYPES = {
     }),
   },
   fluid: {
-    label: 'Fluido / Agua',
+    label: 'Fluidos',
     badge: 'FLUIDO',
-    desc: 'Agua, cascada, flujo o dominio que contiene el líquido.',
+    desc: 'Simula líquido, humo o fuego dentro de un dominio con emisores y efectores.',
     defaults: () => ({
       type: 'fluid',
       enabled: true,
-      role: 'flow',
-      flowBehavior: 'inflow',
-      domainPreview: true,
+      role: 'flow', // 'domain' | 'flow' | 'effector'
+      // Dominio
+      domainType: 'liquid', // 'liquid' | 'gas'
+      resolution: 38,
+      timeScale: 1.0,
       viscosity: 0.05,
-      flowSpeed: 2.5,
+      diffusion: 0.05,
       foam: 0.5,
+      meshEnabled: true,
+      buoyancy: 0.65,
+      vorticity: 0.35,
+      cacheStart: 1,
+      cacheEnd: 96,
+      domainPreview: true,
+      // Flujo
+      flowType: 'liquid', // 'smoke' | 'fire' | 'fire_smoke' | 'liquid'
+      flowBehavior: 'inflow', // 'geometry' | 'inflow' | 'outflow'
+      useInitialVelocity: false,
+      initVx: 0,
+      initVy: 0,
+      initVz: 0,
+      flowSpeed: 2.5,
       dropSize: 1.0,
       scrollOnly: false,
+      // Efector
+      effectorType: 'collision', // 'collision' | 'guide'
+      thickness: 0.05,
+      guideStrength: 6,
       stickiness: 0,
-      thickness: 0,
     }),
   },
   cloth: {
@@ -240,10 +290,12 @@ export function addNodePhysics(node, type) {
   const existing = list.find((item) => item?.type === type);
   if (existing) {
     existing.enabled = true;
+    notifyPhysicsChanged();
     return existing;
   }
   const entry = def.defaults();
   list.push(entry);
+  notifyPhysicsChanged();
   return entry;
 }
 
@@ -256,6 +308,7 @@ export function removeNodePhysics(node, type) {
   } else {
     node.userData.physics = next;
   }
+  if (removed) notifyPhysicsChanged();
   return removed;
 }
 
@@ -274,7 +327,10 @@ function createSelectRow(labelText, options, value, onChange) {
     sel.append(opt);
   }
   sel.value = String(value);
-  sel.addEventListener('change', () => onChange(sel.value));
+  sel.addEventListener('change', () => {
+    onChange(sel.value);
+    notifyPhysicsChanged();
+  });
   row.append(label, sel);
   return row;
 }
@@ -306,6 +362,7 @@ function createRangeRow(labelText, { min, max, step, value, format }, onInput) {
     valEl.textContent = fmt(n);
     syncRangeVisual(input);
     onInput(n);
+    notifyPhysicsChanged();
   });
 
   wrap.append(input, valEl);
@@ -319,16 +376,41 @@ function createCheckRow(labelText, checked, onChange) {
   const input = document.createElement('input');
   input.type = 'checkbox';
   input.checked = Boolean(checked);
-  input.addEventListener('change', () => onChange(input.checked));
+  input.addEventListener('change', () => {
+    onChange(input.checked);
+    notifyPhysicsChanged();
+  });
   label.append(input, document.createTextNode(labelText));
   return label;
 }
 
-function createSubSection(key, title, children, defaultOpen = true) {
+function createNumberField(labelText, value, { min, max, step = 0.5 }, onInput) {
+  const label = document.createElement('label');
+  label.className = 'physics-num-field';
+  const span = document.createElement('span');
+  span.textContent = labelText;
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.className = 'constraint-lim-num';
+  if (min !== undefined) input.min = String(min);
+  if (max !== undefined) input.max = String(max);
+  input.step = String(step);
+  input.value = String(value);
+  input.addEventListener('input', () => {
+    const n = Number(input.value);
+    if (Number.isFinite(n)) {
+      onInput(n);
+      notifyPhysicsChanged();
+    }
+  });
+  label.append(span, input);
+  return label;
+}
+
+function createSubSection(node, key, title, children, defaultOpen = true) {
   const details = document.createElement('details');
   details.className = 'physics-subsection';
-  const isOpen = _openSections.has(key) ? _openSections.get(key) : defaultOpen;
-  details.open = Boolean(isOpen);
+  details.open = Boolean(getSectionOpen(node, key, defaultOpen));
 
   const summary = document.createElement('summary');
   summary.className = 'physics-subsection-summary';
@@ -341,11 +423,539 @@ function createSubSection(key, title, children, defaultOpen = true) {
   }
 
   details.addEventListener('toggle', () => {
-    _openSections.set(key, details.open);
+    setSectionOpen(node, key, details.open);
   });
 
   details.append(summary, content);
   return details;
+}
+
+function confirmDomainBox(dom) {
+  if (!dom) return;
+  dom.userData.domainConfirmed = true;
+  physicsSystem.syncDomainPreview(dom);
+  notifyPhysicsChanged();
+  const nextSel = (_lastFlowBeforeDomainEdit && _lastFlowBeforeDomainEdit !== dom && _lastFlowBeforeDomainEdit.parent)
+    ? _lastFlowBeforeDomainEdit
+    : null;
+  if (nextSel) {
+    selectObject(nextSel);
+    syncPhysicsInspectorUI(nextSel);
+  } else {
+    syncPhysicsInspectorUI(sceneStore.selected);
+  }
+  setStatus('Límite del fluido confirmado. Ya puedes hornear la simulación.');
+}
+
+function editDomainBox(dom) {
+  if (!dom) return;
+  if (sceneStore.selected && sceneStore.selected !== dom) {
+    _lastFlowBeforeDomainEdit = sceneStore.selected;
+  }
+  dom.userData.domainConfirmed = false;
+  physicsSystem.syncDomainPreview(dom);
+  notifyPhysicsChanged();
+  selectObject(dom);
+  setGizmoMode('scale');
+  setStatus('Editando caja límite: ajusta su tamaño o posición y pulsa Confirmar límite.');
+  syncPhysicsInspectorUI(dom);
+}
+
+async function runFluidBake({ domainNode = null, preset = null, durationSec = null, startFrame = null, endFrame = null } = {}) {
+  if (_bakeAbort) {
+    _bakeAbort.abort();
+    return;
+  }
+  const activeDomain = domainNode || findFluidDomain(viewport.scene);
+  const dCfg = activeDomain
+    ? getNodePhysics(activeDomain).find((e) => e?.type === 'fluid' && e.enabled !== false && e.role === 'domain')
+    : null;
+  const ctrl = new AbortController();
+  _bakeAbort = ctrl;
+  _bakeState = { ratio: 0, text: 'Preparando…', active: true };
+  syncBakeControls();
+  if (sceneStore.selected && getNodePhysics(sceneStore.selected).some((e) => e?.type === 'fluid' && e.role === 'domain')) {
+    syncPhysicsInspectorUI(sceneStore.selected);
+  }
+
+  const updateProgressUI = (ratio, text) => {
+    const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+    _bakeState = { ratio, text, active: true };
+    const barGlobal = document.getElementById('physics-bake-bar');
+    const statusGlobal = document.getElementById('physics-bake-status');
+    const barDom = document.getElementById('physics-domain-bake-bar');
+    const statusDom = document.getElementById('physics-domain-bake-status');
+    if (barGlobal) barGlobal.style.width = `${pct}%`;
+    if (statusGlobal) statusGlobal.textContent = text;
+    if (barDom) barDom.style.width = `${pct}%`;
+    if (statusDom) statusDom.textContent = text;
+  };
+
+  try {
+    let hasInflow = false;
+    let hasGeometry = false;
+    viewport.scene?.traverse?.((n) => {
+      if (n?.userData?.isPhysicsFluidMesh || n?.userData?.isBakedFluidMesh) return;
+      const list = n?.userData?.physics;
+      if (!Array.isArray(list)) return;
+      for (const item of list) {
+        if (item?.type === 'fluid' && item.enabled !== false && (item.role || 'flow') === 'flow') {
+          if (item.flowBehavior === 'geometry') hasGeometry = true;
+          else if (item.flowBehavior !== 'outflow' && !item.scrollOnly) hasInflow = true;
+        }
+      }
+    });
+    const geometryOnly = hasGeometry && !hasInflow;
+    const isGas = dCfg?.domainType === 'gas';
+
+    const opts = {
+      fps: 24,
+      preseed: !geometryOnly && !isGas,
+      prewarmFrames: geometryOnly ? 0 : (isGas ? 8 : 42),
+      inheritMaterial: !isGas,
+      onlyDomain: activeDomain || null,
+      includeHiddenNodes: physicsSystem.getBakedHiddenNodes(),
+      gravity: physicsSystem.gravity,
+      floorEnabled: physicsSystem.floorEnabled,
+      floorY: physicsSystem.floorY,
+      signal: ctrl.signal,
+      onProgress: ({ ratio, frame, totalFrames, phase }) => {
+        const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+        const text = phase === 'prewarm'
+          ? `Estabilizando… ${pct}%`
+          : `Horneando ${frame}/${totalFrames} (${pct}%)`;
+        updateProgressUI(ratio, text);
+      },
+    };
+
+    if (preset) opts.preset = preset;
+    if (Number.isFinite(Number(startFrame)) && Number.isFinite(Number(endFrame))) {
+      opts.startFrame = Math.max(1, Math.round(Number(startFrame)));
+      opts.endFrame = Math.max(opts.startFrame, Math.round(Number(endFrame)));
+    } else if (Number.isFinite(Number(dCfg?.cacheStart)) && Number.isFinite(Number(dCfg?.cacheEnd))) {
+      opts.startFrame = Math.max(1, Math.round(Number(dCfg.cacheStart)));
+      opts.endFrame = Math.max(opts.startFrame, Math.round(Number(dCfg.cacheEnd)));
+    } else if (Number.isFinite(Number(durationSec)) && Number(durationSec) > 0) {
+      opts.durationSec = Math.max(0.5, Number(durationSec));
+    } else {
+      opts.durationSec = 4;
+    }
+
+    const bakeData = await bakeFluidSimulation(viewport.scene, opts);
+    physicsSystem.setBakedFluid(bakeData, viewport.scene);
+    physicsSystem.start(viewport.scene);
+    const trisK = (bakeData.avgTriangles / 1000).toFixed(1);
+    const hiddenNote = bakeData.meshEnabled === false ? ' (casilla Malla desactivada)' : '';
+    setStatus(`Simulación horneada: ${bakeData.frameCount} cuadros (~${trisK}k tris)${hiddenNote}.`);
+    markViewportDirty();
+  } catch (err) {
+    setStatus(err?.message || 'Error al hornear fluido.');
+  } finally {
+    _bakeAbort = null;
+    _bakeState = { ratio: 0, text: 'Sin hornear', active: false };
+    syncBakeControls();
+    if (sceneStore.selected && getNodePhysics(sceneStore.selected).some((e) => e?.type === 'fluid' && e.role === 'domain')) {
+      syncPhysicsInspectorUI(sceneStore.selected);
+    }
+    markViewportDirty();
+  }
+}
+
+function buildFluidFields(body, entry, node) {
+  const role = entry.role || 'flow';
+  body.append(
+    createSelectRow(
+      'Tipo',
+      [
+        ['domain', 'Dominio'],
+        ['flow', 'Flujo'],
+        ['effector', 'Efector'],
+      ],
+      role,
+      (v) => {
+        entry.role = v;
+        if (v === 'domain') {
+          if (entry.domainType !== 'gas' && entry.domainType !== 'liquid') entry.domainType = 'liquid';
+          if (entry.domainPreview === undefined) entry.domainPreview = true;
+          if (!Number.isFinite(Number(entry.resolution))) entry.resolution = 38;
+          if (!Number.isFinite(Number(entry.timeScale))) entry.timeScale = 1.0;
+          if (!Number.isFinite(Number(entry.diffusion))) entry.diffusion = 0.05;
+          if (entry.meshEnabled === undefined) entry.meshEnabled = true;
+          if (!Number.isFinite(Number(entry.cacheStart))) entry.cacheStart = 1;
+          if (!Number.isFinite(Number(entry.cacheEnd))) entry.cacheEnd = 96;
+          if (node) {
+            if (!node.userData) node.userData = {};
+            if (node.userData.domainConfirmed === undefined) node.userData.domainConfirmed = false;
+          }
+        } else if (v === 'flow') {
+          if (!entry.flowType) entry.flowType = 'liquid';
+          if (!entry.flowBehavior) entry.flowBehavior = 'inflow';
+        } else if (v === 'effector') {
+          if (!entry.effectorType) entry.effectorType = 'collision';
+          if (!Number.isFinite(Number(entry.thickness))) entry.thickness = 0.05;
+        }
+        if (node) physicsSystem.syncDomainPreview(node);
+        syncPhysicsInspectorUI(node);
+      }
+    )
+  );
+
+  if (role === 'domain') {
+    const domainType = entry.domainType || 'liquid';
+    const isConfirmed = Boolean(node?.userData?.domainConfirmed);
+    const boxStatusRow = document.createElement('div');
+    boxStatusRow.className = 'physics-inline-status';
+    const boxLabel = document.createElement('span');
+    boxLabel.textContent = isConfirmed ? 'Caja límite: Confirmada' : 'Caja límite: Editando';
+    const boxBtn = document.createElement('button');
+    boxBtn.type = 'button';
+    boxBtn.className = `action-btn${isConfirmed ? '' : ' physics-btn-confirm'}`;
+    boxBtn.textContent = isConfirmed ? 'Editar caja' : 'Confirmar límite';
+    boxBtn.addEventListener('click', () => {
+      if (isConfirmed) editDomainBox(node);
+      else confirmDomainBox(node);
+    });
+    boxStatusRow.append(boxLabel, boxBtn);
+
+    const settingsRows = [
+      createSelectRow(
+        'Tipo de dominio',
+        [
+          ['liquid', 'Líquido'],
+          ['gas', 'Gas'],
+        ],
+        domainType,
+        (v) => {
+          entry.domainType = v;
+          syncPhysicsInspectorUI(node);
+        }
+      ),
+      createRangeRow(
+        'Resolución (divisiones)',
+        { min: 16, max: 72, step: 2, value: entry.resolution ?? 38, format: (v) => String(Math.round(v)) },
+        (v) => { entry.resolution = Math.round(v); }
+      ),
+      createRangeRow(
+        'Escala de tiempo',
+        { min: 0.1, max: 3.0, step: 0.1, value: entry.timeScale ?? 1.0, format: (v) => `${v.toFixed(1)}×` },
+        (v) => { entry.timeScale = v; }
+      ),
+      createCheckRow('Solo aristas (caja transparente)', entry.domainPreview !== false, (checked) => {
+        entry.domainPreview = checked;
+        if (node) physicsSystem.syncDomainPreview(node);
+      }),
+      boxStatusRow,
+    ];
+    body.append(createSubSection(node, 'fl:domain:settings', 'Ajustes', settingsRows, true));
+
+    if (domainType === 'gas') {
+      const gasRows = [
+        createRangeRow('Difusión', { min: 0, max: 1, step: 0.05, value: entry.diffusion ?? 0.2 }, (v) => {
+          entry.diffusion = v;
+        }),
+        createRangeRow('Flotabilidad (calor)', { min: 0, max: 2, step: 0.05, value: entry.buoyancy ?? 0.65 }, (v) => {
+          entry.buoyancy = v;
+        }),
+        createRangeRow('Turbulencia', { min: 0, max: 1, step: 0.05, value: entry.vorticity ?? 0.35 }, (v) => {
+          entry.vorticity = v;
+        }),
+      ];
+      body.append(createSubSection(node, 'fl:domain:gas', 'Gas', gasRows, true));
+    } else {
+      const meshEnabled = entry.meshEnabled !== false;
+      const meshNote = document.createElement('p');
+      meshNote.className = 'physics-note';
+      meshNote.textContent = meshEnabled
+        ? 'Genera la malla sólida visible del líquido al hornear.'
+        : 'Activa Malla para que el líquido sea visible como malla sólida al renderizar.';
+      const liqRows = [
+        createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.05 }, (v) => {
+          entry.viscosity = v;
+        }),
+        createRangeRow('Difusión', { min: 0, max: 1, step: 0.05, value: entry.diffusion ?? 0.05 }, (v) => {
+          entry.diffusion = v;
+        }),
+        createRangeRow('Espuma / Salpicadura', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.5 }, (v) => {
+          entry.foam = v;
+        }),
+        createCheckRow('Malla (sólida visible)', meshEnabled, (checked) => {
+          entry.meshEnabled = checked;
+          syncPhysicsInspectorUI(node);
+        }),
+        meshNote,
+      ];
+      body.append(createSubSection(node, 'fl:domain:liquid', 'Líquido', liqRows, true));
+    }
+
+    // Caché subsection
+    const summary = physicsSystem.getBakedFluidSummary();
+    const isBaking = Boolean(_bakeAbort);
+    const startF = Math.max(1, Math.round(Number(entry.cacheStart ?? 1)));
+    const endF = Math.max(startF, Math.round(Number(entry.cacheEnd ?? 96)));
+    const totalF = endF - startF + 1;
+
+    const frameHint = document.createElement('span');
+    frameHint.className = 'meta-text';
+    frameHint.textContent = `${totalF} cuadros · ${(totalF / 24).toFixed(1)} s (24 fps)`;
+
+    const rangeGrid = document.createElement('div');
+    rangeGrid.className = 'physics-pair-grid';
+    rangeGrid.append(
+      createNumberField('Inicio', startF, { min: 1, max: 2000, step: 1 }, (v) => {
+        entry.cacheStart = Math.max(1, Math.round(v));
+        if ((entry.cacheEnd ?? 96) < entry.cacheStart) entry.cacheEnd = entry.cacheStart;
+        const cnt = Math.max(1, Math.round(entry.cacheEnd) - Math.round(entry.cacheStart) + 1);
+        frameHint.textContent = `${cnt} cuadros · ${(cnt / 24).toFixed(1)} s (24 fps)`;
+      }),
+      createNumberField('Fin', endF, { min: 1, max: 2000, step: 1 }, (v) => {
+        entry.cacheEnd = Math.max(Math.max(1, Math.round(entry.cacheStart ?? 1)), Math.round(v));
+        const cnt = Math.max(1, Math.round(entry.cacheEnd) - Math.round(entry.cacheStart ?? 1) + 1);
+        frameHint.textContent = `${cnt} cuadros · ${(cnt / 24).toFixed(1)} s (24 fps)`;
+      })
+    );
+
+    const statusLine = document.createElement('div');
+    statusLine.className = 'physics-inline-status';
+    const statusLabel = document.createElement('span');
+    statusLabel.textContent = 'Estado';
+    const statusVal = document.createElement('span');
+    statusVal.id = 'physics-domain-bake-status';
+    statusVal.className = 'meta-text';
+    if (isBaking) {
+      statusVal.textContent = _bakeState.text;
+    } else if (summary) {
+      statusVal.textContent = `${summary.frameCount}f · ${(summary.avgTriangles / 1000).toFixed(1)}k tris`;
+    } else {
+      statusVal.textContent = 'Sin hornear';
+    }
+    statusLine.append(statusLabel, statusVal);
+
+    const progWrap = document.createElement('div');
+    progWrap.className = 'physics-bake-progress';
+    progWrap.hidden = !isBaking;
+    const progBar = document.createElement('div');
+    progBar.id = 'physics-domain-bake-bar';
+    progBar.className = 'physics-bake-bar';
+    progBar.style.width = `${Math.round((_bakeState.ratio || 0) * 100)}%`;
+    progWrap.append(progBar);
+
+    const btnBar = document.createElement('div');
+    btnBar.className = 'physics-sim-bar';
+    const bakeBtn = document.createElement('button');
+    bakeBtn.type = 'button';
+    bakeBtn.className = 'action-btn is-accent';
+    bakeBtn.textContent = isBaking ? 'Cancelar' : (summary ? 'Rehornear' : 'Hornear');
+    bakeBtn.addEventListener('click', () => {
+      runFluidBake({
+        domainNode: node,
+        startFrame: entry.cacheStart ?? 1,
+        endFrame: entry.cacheEnd ?? 96,
+      });
+    });
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'action-btn';
+    clearBtn.textContent = 'Borrar caché';
+    clearBtn.disabled = isBaking || !summary;
+    clearBtn.addEventListener('click', () => {
+      physicsSystem.clearAllBakedFluids(viewport.scene);
+      setStatus('Caché de fluido borrada.');
+      syncPhysicsInspectorUI(node);
+      markViewportDirty();
+    });
+    btnBar.append(bakeBtn, clearBtn);
+
+    body.append(
+      createSubSection(
+        node,
+        'fl:domain:cache',
+        'Caché',
+        [rangeGrid, frameHint, statusLine, progWrap, btnBar],
+        true
+      )
+    );
+    return;
+  }
+
+  if (role === 'effector') {
+    const effType = entry.effectorType || 'collision';
+    const effRows = [
+      createSelectRow(
+        'Tipo de efector',
+        [
+          ['collision', 'Colisión (chocar)'],
+          ['guide', 'Guía (dirigir fluido)'],
+        ],
+        effType,
+        (v) => {
+          entry.effectorType = v;
+          syncPhysicsInspectorUI(node);
+        }
+      ),
+      createRangeRow(
+        'Grosor de superficie',
+        { min: 0, max: 1, step: 0.01, value: entry.thickness ?? 0.05 },
+        (v) => { entry.thickness = v; }
+      ),
+    ];
+    if (effType === 'guide') {
+      effRows.push(
+        createRangeRow(
+          'Fuerza guía',
+          { min: 0.5, max: 20, step: 0.5, value: entry.guideStrength ?? 6, format: (v) => v.toFixed(1) },
+          (v) => { entry.guideStrength = v; }
+        )
+      );
+      const guideNote = document.createElement('p');
+      guideNote.className = 'physics-note';
+      guideNote.textContent = 'Rota este objeto para indicar hacia dónde guiar el líquido o el humo.';
+      effRows.push(guideNote);
+    } else {
+      const colNote = document.createElement('p');
+      colNote.className = 'physics-note';
+      colNote.textContent = 'Sube el grosor de superficie para evitar que el fluido traspase paredes delgadas.';
+      effRows.push(colNote);
+    }
+    body.append(createSubSection(node, 'fl:effector:settings', 'Efector', effRows, true));
+    return;
+  }
+
+  // Flujo (flow)
+  const flowType = entry.flowType || 'liquid';
+  const flowBehavior = entry.flowBehavior || 'inflow';
+  const isLiquid = flowType === 'liquid';
+  const scrollOnly = Boolean(entry.scrollOnly);
+
+  const flowTypeRows = [
+    createSelectRow(
+      'Tipo',
+      [
+        ['smoke', 'Humo'],
+        ['fire', 'Fuego'],
+        ['fire_smoke', 'Fuego + Humo'],
+        ['liquid', 'Líquido'],
+      ],
+      flowType,
+      (v) => {
+        entry.flowType = v;
+        syncPhysicsInspectorUI(node);
+      }
+    ),
+  ];
+  if (isLiquid && flowBehavior !== 'outflow') {
+    flowTypeRows.push(
+      createCheckRow('Solo desplazamiento UV (ligero)', scrollOnly, (checked) => {
+        entry.scrollOnly = checked;
+        syncPhysicsInspectorUI(node);
+      })
+    );
+    if (!scrollOnly) {
+      flowTypeRows.push(
+        createRangeRow('Tamaño gota', { min: 0.2, max: 2.5, step: 0.05, value: entry.dropSize ?? 1.0 }, (v) => {
+          entry.dropSize = v;
+        })
+      );
+    }
+  }
+  body.append(createSubSection(node, 'fl:flow:type', 'Tipo de flujo', flowTypeRows, true));
+
+  const behNote = document.createElement('p');
+  behNote.className = 'physics-note';
+  if (flowBehavior === 'geometry') {
+    behNote.textContent = 'Usa la forma del objeto como una masa única de fluido al iniciar.';
+  } else if (flowBehavior === 'outflow') {
+    behNote.textContent = 'Funciona como un desagüe que absorbe el fluido que lo toca.';
+  } else {
+    behNote.textContent = 'Emite fluido de forma continua mientras corre la simulación.';
+  }
+  body.append(
+    createSubSection(
+      node,
+      'fl:flow:behavior',
+      'Comportamiento del flujo',
+      [
+        createSelectRow(
+          'Comportamiento',
+          [
+            ['geometry', 'Geometría (masa única)'],
+            ['inflow', 'Entrada continua (Inflow)'],
+            ['outflow', 'Desagüe (Outflow)'],
+          ],
+          flowBehavior,
+          (v) => {
+            entry.flowBehavior = v;
+            syncPhysicsInspectorUI(node);
+          }
+        ),
+        behNote,
+      ],
+      true
+    )
+  );
+
+  if (flowBehavior !== 'outflow' && !scrollOnly) {
+    const useInit = Boolean(entry.useInitialVelocity);
+    const velRows = [
+      createCheckRow('Activar velocidad inicial', useInit, (checked) => {
+        entry.useInitialVelocity = checked;
+        syncPhysicsInspectorUI(node);
+      }),
+    ];
+    if (useInit) {
+      const xyzGrid = document.createElement('div');
+      xyzGrid.className = 'physics-xyz-grid';
+      xyzGrid.append(
+        createNumberField('X', entry.initVx ?? 0, { step: 0.5 }, (v) => { entry.initVx = v; }),
+        createNumberField('Y', entry.initVy ?? (isLiquid ? -2.5 : 2.5), { step: 0.5 }, (v) => { entry.initVy = v; }),
+        createNumberField('Z', entry.initVz ?? 0, { step: 0.5 }, (v) => { entry.initVz = v; })
+      );
+      const velHint = document.createElement('p');
+      velHint.className = 'physics-note';
+      velHint.textContent = 'Impulso y dirección inicial del chorro o del humo (X / Y / Z).';
+      velRows.push(xyzGrid, velHint);
+    } else if (flowBehavior === 'inflow') {
+      velRows.push(
+        createRangeRow('Velocidad emisión', { min: 0.2, max: 15, step: 0.1, value: entry.flowSpeed ?? 2.5, format: (v) => v.toFixed(1) }, (v) => {
+          entry.flowSpeed = v;
+        })
+      );
+    }
+    body.append(createSubSection(node, 'fl:flow:velocity', 'Velocidad inicial', velRows, useInit));
+  }
+
+  // Enlace rápido al Dominio (sin botón de hornear aquí: solo el Dominio hornea)
+  const existingDomain = findFluidDomain(viewport.scene);
+  const domRow = document.createElement('div');
+  domRow.className = 'physics-inline-status';
+  const domInfo = document.createElement('span');
+  domInfo.className = 'meta-text';
+  const domAction = document.createElement('button');
+  domAction.type = 'button';
+  domAction.className = 'action-btn';
+  if (existingDomain) {
+    domInfo.textContent = `Dominio: ${existingDomain.name || 'Límite'}`;
+    domAction.textContent = 'Ir al Dominio';
+    domAction.addEventListener('click', () => {
+      selectObject(existingDomain);
+      syncPhysicsInspectorUI(existingDomain);
+      markViewportDirty();
+    });
+  } else {
+    domInfo.textContent = 'Sin Dominio para hornear';
+    domAction.textContent = 'Crear Dominio';
+    domAction.addEventListener('click', () => {
+      _lastFlowBeforeDomainEdit = node || sceneStore.selected;
+      const dom = createFluidDomainBox(viewport.scene, node || sceneStore.selected);
+      selectObject(dom);
+      setGizmoMode('scale');
+      setStatus('Dominio creado en alambre: ajústalo y pulsa Confirmar límite.');
+      syncPhysicsInspectorUI(dom);
+      markViewportDirty();
+    });
+  }
+  domRow.append(domInfo, domAction);
+  body.append(domRow);
 }
 
 function buildTypeFields(entry, node) {
@@ -377,7 +987,6 @@ function buildTypeFields(entry, node) {
           (v) => {
             entry.mode = v;
             syncPhysicsInspectorUI(node);
-            markViewportDirty();
           }
         ),
       ];
@@ -414,13 +1023,14 @@ function buildTypeFields(entry, node) {
       ];
 
       body.append(
-        createSubSection('rb:settings', 'Ajustes', settingsRows, true),
-        createSubSection('rb:collisions', 'Colisiones', collisionRows, true)
+        createSubSection(node, 'rb:settings', 'Ajustes', settingsRows, true),
+        createSubSection(node, 'rb:collisions', 'Colisiones', collisionRows, true)
       );
 
       if (isDynamic) {
         body.append(
           createSubSection(
+            node,
             'rb:dynamics',
             'Dinámica',
             [
@@ -441,6 +1051,7 @@ function buildTypeFields(entry, node) {
     case 'collision':
       body.append(
         createSubSection(
+          node,
           'col:settings',
           'Ajustes',
           [
@@ -462,144 +1073,14 @@ function buildTypeFields(entry, node) {
       );
       break;
 
-    case 'fluid': {
-      const role = entry.role ?? 'flow';
-      body.append(
-        createSelectRow(
-          'Rol',
-          [
-            ['domain', 'Dominio (caja)'],
-            ['flow', 'Flujo / Cascada'],
-            ['effector', 'Efector / Obstáculo'],
-          ],
-          role,
-          (v) => {
-            entry.role = v;
-            if (node) physicsSystem.syncDomainPreview(node);
-            syncPhysicsInspectorUI(node);
-            markViewportDirty();
-          }
-        )
-      );
-
-      if (role === 'domain') {
-        const domainNote = document.createElement('p');
-        domainNote.className = 'physics-note';
-        domainNote.textContent = 'Usa el panel «Caché · Horneado 3D» abajo para generar la malla líquida dentro de esta caja.';
-        body.append(
-          createSubSection(
-            'fl:domain',
-            'Líquido',
-            [
-              createCheckRow('Vista previa caja (alambre)', entry.domainPreview !== false, (checked) => {
-                entry.domainPreview = checked;
-                if (node) physicsSystem.syncDomainPreview(node);
-                markViewportDirty();
-              }),
-              createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.05 }, (v) => {
-                entry.viscosity = v;
-              }),
-              createRangeRow('Espuma', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.5 }, (v) => {
-                entry.foam = v;
-              }),
-              domainNote,
-            ],
-            true
-          )
-        );
-      } else if (role === 'effector') {
-        body.append(
-          createSubSection(
-            'fl:effector',
-            'Colisión de fluido',
-            [
-              createRangeRow('Fricción sup.', { min: 0, max: 1, step: 0.05, value: entry.viscosity ?? 0.1 }, (v) => {
-                entry.viscosity = v;
-              }),
-              createRangeRow('Adherencia', { min: 0, max: 1, step: 0.05, value: entry.stickiness ?? 0 }, (v) => {
-                entry.stickiness = v;
-              }),
-              createRangeRow('Grosor', { min: 0, max: 0.5, step: 0.01, value: entry.thickness ?? 0 }, (v) => {
-                entry.thickness = v;
-              }),
-            ],
-            true
-          )
-        );
-      } else {
-        const flowBehavior = entry.flowBehavior || 'inflow';
-        const flowRows = [
-          createSelectRow(
-            'Comportamiento',
-            [
-              ['inflow', 'Entrada (Inflow)'],
-              ['geometry', 'Geometría (una vez)'],
-              ['outflow', 'Desagüe (Outflow)'],
-            ],
-            flowBehavior,
-            (v) => {
-              entry.flowBehavior = v;
-              syncPhysicsInspectorUI(node);
-              markViewportDirty();
-            }
-          ),
-        ];
-
-        if (flowBehavior === 'outflow') {
-          const drainNote = document.createElement('p');
-          drainNote.className = 'physics-note';
-          drainNote.textContent = 'Borra cualquier gota o líquido que entre dentro del volumen de este objeto.';
-          flowRows.push(drainNote);
-        } else if (flowBehavior === 'geometry') {
-          const geoNote = document.createElement('p');
-          geoNote.className = 'physics-note';
-          geoNote.textContent = 'Convierte este objeto en líquido al iniciar la simulación (suelta el volumen una sola vez).';
-          flowRows.push(
-            createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.05 }, (v) => {
-              entry.viscosity = v;
-            }),
-            createRangeRow('Espuma', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.5 }, (v) => {
-              entry.foam = v;
-            }),
-            createRangeRow('Tamaño gota', { min: 0.2, max: 2.5, step: 0.05, value: entry.dropSize ?? 1.0 }, (v) => {
-              entry.dropSize = v;
-            }),
-            geoNote
-          );
-        } else {
-          const scrollOnly = Boolean(entry.scrollOnly);
-          flowRows.push(
-            createRangeRow('Velocidad', { min: 0, max: 15, step: 0.1, value: entry.flowSpeed ?? 2.5, format: (v) => `${v.toFixed(1)}` }, (v) => {
-              entry.flowSpeed = v;
-            }),
-            createCheckRow('Solo desplazamiento UV (ligero)', scrollOnly, (checked) => {
-              entry.scrollOnly = checked;
-              syncPhysicsInspectorUI(node);
-              markViewportDirty();
-            })
-          );
-          if (!scrollOnly) {
-            flowRows.push(
-              createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.05 }, (v) => {
-                entry.viscosity = v;
-              }),
-              createRangeRow('Espuma', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.5 }, (v) => {
-                entry.foam = v;
-              }),
-              createRangeRow('Tamaño gota', { min: 0.2, max: 2.5, step: 0.05, value: entry.dropSize ?? 1.0 }, (v) => {
-                entry.dropSize = v;
-              })
-            );
-          }
-        }
-        body.append(createSubSection('fl:flow', 'Flujo', flowRows, true));
-      }
+    case 'fluid':
+      buildFluidFields(body, entry, node);
       break;
-    }
 
     case 'cloth':
       body.append(
         createSubSection(
+          node,
           'cl:physical',
           'Propiedades físicas',
           [
@@ -616,6 +1097,7 @@ function buildTypeFields(entry, node) {
           true
         ),
         createSubSection(
+          node,
           'cl:shape',
           'Forma (Fijación)',
           [
@@ -631,7 +1113,6 @@ function buildTypeFields(entry, node) {
               (v) => {
                 entry.pinMode = v;
                 if (node) physicsSystem.invalidateClothState(node);
-                markViewportDirty();
               }
             ),
           ],
@@ -643,6 +1124,7 @@ function buildTypeFields(entry, node) {
     case 'softbody':
       body.append(
         createSubSection(
+          node,
           'sb:sim',
           'Simulación',
           [
@@ -659,6 +1141,7 @@ function buildTypeFields(entry, node) {
           true
         ),
         createSubSection(
+          node,
           'sb:forces',
           'Fuerzas',
           [
@@ -674,6 +1157,7 @@ function buildTypeFields(entry, node) {
     case 'force':
       body.append(
         createSubSection(
+          node,
           'fc:settings',
           'Ajustes',
           [
@@ -808,24 +1292,17 @@ function syncBakeControls(node = sceneStore.selected) {
       : (isDomainConfirmed ? 'Confirmado' : 'Editando');
   }
 
-  const nodeFluid = getNodePhysics(node).find((e) => e?.type === 'fluid');
-  const showBake = isBaking || Boolean(summary) || Boolean(nodeFluid) || Boolean(domainNode) || physicsSystem.hasFluidInScene(viewport.scene);
-
+  // Only Dominio exposes Caché / Hornear controls (inside the Dominio card).
+  // Never show the legacy global bake card on Flujo, Efector, or other physics types.
   if (bakeCard) {
-    bakeCard.hidden = !showBake;
-    bakeCard.classList.toggle('is-domain-context', nodeFluid?.role === 'domain');
+    bakeCard.hidden = true;
+    bakeCard.classList.remove('is-domain-context');
   }
   if (bakeHint) {
-    if (nodeFluid?.role === 'domain') {
-      bakeHint.textContent = 'Dominio seleccionado: hornea la simulación líquida dentro de esta caja.';
-    } else if (nodeFluid?.role === 'flow') {
-      bakeHint.textContent = 'Flujo seleccionado: ajusta la caja límite y hornea el líquido en 3D.';
-    } else {
-      bakeHint.textContent = 'Caché global de los fluidos activos en la escena.';
-    }
+    bakeHint.textContent = 'El horneado se controla desde la pestaña Caché del objeto Dominio.';
   }
   if (bakeBtn) {
-    bakeBtn.textContent = isBaking ? 'Cancelar' : (summary ? 'Rehornear' : 'Hornear líquido');
+    bakeBtn.textContent = isBaking ? 'Cancelar' : (summary ? 'Rehornear' : 'Hornear');
   }
   if (clearBtn) {
     clearBtn.disabled = isBaking || !summary;
@@ -884,6 +1361,7 @@ export function syncPhysicsInspectorUI(node = sceneStore.selected) {
       entry.enabled = toggle.checked;
       if (entry.type === 'fluid' && node) physicsSystem.syncDomainPreview(node);
       card.classList.toggle('is-disabled', !toggle.checked);
+      notifyPhysicsChanged();
     });
 
     const title = document.createElement('span');
@@ -892,7 +1370,9 @@ export function syncPhysicsInspectorUI(node = sceneStore.selected) {
 
     const badge = document.createElement('span');
     badge.className = 'constraint-type-badge physics-type-badge';
-    badge.textContent = def.badge;
+    badge.textContent = entry.type === 'fluid'
+      ? (entry.role === 'domain' ? 'DOMINIO' : entry.role === 'effector' ? 'EFECTOR' : 'FLUJO')
+      : def.badge;
 
     const del = document.createElement('button');
     del.type = 'button';
@@ -927,6 +1407,20 @@ export function bindPhysicsInspectorControls() {
 
   const groupEl = document.getElementById('physics-group');
   if (!groupEl) return;
+
+  const worldDetails = document.getElementById('physics-world-details');
+  if (worldDetails) {
+    try {
+      const savedWorldOpen = localStorage.getItem(WORLD_OPEN_KEY);
+      if (savedWorldOpen === '1') worldDetails.open = true;
+      else if (savedWorldOpen === '0') worldDetails.open = false;
+    } catch (_) {}
+    worldDetails.addEventListener('toggle', () => {
+      try {
+        localStorage.setItem(WORLD_OPEN_KEY, worldDetails.open ? '1' : '0');
+      } catch (_) {}
+    });
+  }
 
   const toggleBtn = document.getElementById('btn-physics-toggle');
   const resetBtn = document.getElementById('btn-physics-reset');
@@ -1005,9 +1499,6 @@ export function bindPhysicsInspectorControls() {
   const bakePresetSel = document.getElementById('physics-bake-preset');
   const bakeSecondsInput = document.getElementById('physics-bake-seconds');
   const bakeFramesHint = document.getElementById('physics-bake-frames-hint');
-  const bakeStatusEl = document.getElementById('physics-bake-status');
-  const bakeProgWrap = document.getElementById('physics-bake-progress');
-  const bakeBarEl = document.getElementById('physics-bake-bar');
 
   const updateFramesHint = () => {
     if (!bakeFramesHint || !bakeSecondsInput) return;
@@ -1025,12 +1516,7 @@ export function bindPhysicsInspectorControls() {
   domCreateBtn?.addEventListener('click', () => {
     const existing = findFluidDomain(viewport.scene);
     if (existing) {
-      existing.userData.domainConfirmed = false;
-      physicsSystem.syncDomainPreview(existing);
-      selectObject(existing);
-      setGizmoMode('scale');
-      syncPhysicsInspectorUI(existing);
-      markViewportDirty();
+      editDomainBox(existing);
       return;
     }
     _lastFlowBeforeDomainEdit = sceneStore.selected;
@@ -1043,104 +1529,18 @@ export function bindPhysicsInspectorControls() {
   });
 
   domConfirmBtn?.addEventListener('click', () => {
-    const dom = findFluidDomain(viewport.scene);
-    if (!dom) return;
-    dom.userData.domainConfirmed = true;
-    physicsSystem.syncDomainPreview(dom);
-    const nextSel = (_lastFlowBeforeDomainEdit && _lastFlowBeforeDomainEdit !== dom && _lastFlowBeforeDomainEdit.parent)
-      ? _lastFlowBeforeDomainEdit
-      : null;
-    if (nextSel) {
-      selectObject(nextSel);
-      syncPhysicsInspectorUI(nextSel);
-    } else {
-      syncPhysicsInspectorUI(sceneStore.selected);
-    }
-    setStatus('Límite del fluido confirmado. Ya puedes pulsar Hornear líquido.');
-    markViewportDirty();
+    confirmDomainBox(findFluidDomain(viewport.scene));
   });
 
   domEditBtn?.addEventListener('click', () => {
-    const dom = findFluidDomain(viewport.scene);
-    if (!dom) return;
-    if (sceneStore.selected && sceneStore.selected !== dom) {
-      _lastFlowBeforeDomainEdit = sceneStore.selected;
-    }
-    dom.userData.domainConfirmed = false;
-    physicsSystem.syncDomainPreview(dom);
-    selectObject(dom);
-    setGizmoMode('scale');
-    setStatus('Editando caja límite: ajusta su tamaño/posición y pulsa Confirmar límite.');
-    syncPhysicsInspectorUI(dom);
-    markViewportDirty();
+    editDomainBox(findFluidDomain(viewport.scene));
   });
 
-  bakeBtn?.addEventListener('click', async () => {
-    if (_bakeAbort) {
-      _bakeAbort.abort();
-      return;
-    }
+  bakeBtn?.addEventListener('click', () => {
     const preset = bakePresetSel?.value || 'medium';
     const rawDur = Number(bakeSecondsInput?.value);
     const durationSec = Number.isFinite(rawDur) && rawDur > 0 ? Math.max(0.5, rawDur) : 4;
-    const ctrl = new AbortController();
-    _bakeAbort = ctrl;
-    if (bakeProgWrap) bakeProgWrap.hidden = false;
-    if (bakeBarEl) bakeBarEl.style.width = '0%';
-    if (bakeStatusEl) bakeStatusEl.textContent = 'Preparando…';
-    syncBakeControls();
-
-    try {
-      let hasInflow = false;
-      let hasGeometry = false;
-      viewport.scene?.traverse?.((n) => {
-        if (n?.userData?.isPhysicsFluidMesh || n?.userData?.isBakedFluidMesh) return;
-        const list = n?.userData?.physics;
-        if (!Array.isArray(list)) return;
-        for (const item of list) {
-          if (item?.type === 'fluid' && item.enabled !== false && (item.role || 'flow') === 'flow') {
-            if (item.flowBehavior === 'geometry') hasGeometry = true;
-            else if (item.flowBehavior !== 'outflow' && !item.scrollOnly) hasInflow = true;
-          }
-        }
-      });
-      const geometryOnly = hasGeometry && !hasInflow;
-      const domainNode = findFluidDomain(viewport.scene);
-      const bakeData = await bakeFluidSimulation(viewport.scene, {
-        preset,
-        durationSec,
-        fps: 24,
-        preseed: !geometryOnly,
-        prewarmFrames: geometryOnly ? 0 : 42,
-        inheritMaterial: true,
-        onlyDomain: domainNode || null,
-        includeHiddenNodes: physicsSystem.getBakedHiddenNodes(),
-        gravity: physicsSystem.gravity,
-        floorEnabled: physicsSystem.floorEnabled,
-        floorY: physicsSystem.floorY,
-        signal: ctrl.signal,
-        onProgress: ({ ratio, frame, totalFrames, phase }) => {
-          const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
-          if (bakeBarEl) bakeBarEl.style.width = `${pct}%`;
-          if (bakeStatusEl) {
-            bakeStatusEl.textContent = phase === 'prewarm'
-              ? `Estabilizando… ${pct}%`
-              : `Horneando ${frame}/${totalFrames} (${pct}%)`;
-          }
-        },
-      });
-      physicsSystem.setBakedFluid(bakeData, viewport.scene);
-      physicsSystem.start(viewport.scene);
-      setStatus(`Líquido 3D horneado: ${bakeData.frameCount} cuadros (~${(bakeData.avgTriangles / 1000).toFixed(1)}k tris).`);
-      markViewportDirty();
-    } catch (err) {
-      const msg = err?.message || 'Error al hornear líquido.';
-      setStatus(msg);
-    } finally {
-      _bakeAbort = null;
-      syncBakeControls();
-      markViewportDirty();
-    }
+    runFluidBake({ preset, durationSec });
   });
 
   clearBtn?.addEventListener('click', () => {

@@ -67,6 +67,15 @@ import {
   registerImportedTexture,
   syncMaterialLibraryFromScene,
 } from '../../ui/inspector/materialLibrary.js';
+import { physicsSystem } from '../../../src/physics/PhysicsSystem.js';
+
+function clonePhysicsEntry(item) {
+  try {
+    return JSON.parse(JSON.stringify(item));
+  } catch (_) {
+    return { ...item };
+  }
+}
 
 export function serializeStudioScene({
   viewport,
@@ -298,7 +307,13 @@ export function serializeStudioScene({
     if (node.userData && Array.isArray(node.userData.physics) && node.userData.physics.length) {
       out.physics = node.userData.physics
         .filter((item) => item && typeof item === 'object' && typeof item.type === 'string')
-        .map((item) => ({ ...item }));
+        .map(clonePhysicsEntry);
+    }
+    if (node.userData && typeof node.userData.domainConfirmed === 'boolean') {
+      out.domainConfirmed = node.userData.domainConfirmed;
+    }
+    if (node.userData && node.userData.physicsUiState && typeof node.userData.physicsUiState === 'object') {
+      out.physicsUiState = clonePhysicsEntry(node.userData.physicsUiState);
     }
     if (node.userData?.imageMedia) {
       const im = node.userData.imageMedia;
@@ -780,7 +795,15 @@ export async function restoreProjectSceneData(sceneData, {
       if (!obj.userData) obj.userData = {};
       obj.userData.physics = nd.physics
         .filter((item) => item && typeof item === 'object' && typeof item.type === 'string')
-        .map((item) => ({ ...item }));
+        .map(clonePhysicsEntry);
+    }
+    if (typeof nd.domainConfirmed === 'boolean') {
+      if (!obj.userData) obj.userData = {};
+      obj.userData.domainConfirmed = nd.domainConfirmed;
+    }
+    if (nd.physicsUiState && typeof nd.physicsUiState === 'object') {
+      if (!obj.userData) obj.userData = {};
+      obj.userData.physicsUiState = clonePhysicsEntry(nd.physicsUiState);
     }
     if (nd.imageMedia) {
       if (!obj.userData) obj.userData = {};
@@ -1300,6 +1323,13 @@ export async function restoreProjectSceneData(sceneData, {
       if (sceneCam?.isCamera) enterCameraView?.(sceneCam);
     }
   }
+
+  viewport.scene.traverse((n) => {
+    const list = n?.userData?.physics;
+    if (Array.isArray(list) && list.some((e) => e?.type === 'fluid' && e.role === 'domain')) {
+      physicsSystem.syncDomainPreview(n);
+    }
+  });
 
   selectObject?.(null);
   syncSelectedUI?.();

@@ -132,12 +132,13 @@ function mulberry32(seed) {
 export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenNodes = null } = {}) {
   const flows = [];
   const outflows = [];
+  const guides = [];
   const domains = [];
   const colliders = [];
   const fields = [];
   const sourceMeshes = [];
 
-  if (!scene) return { flows, outflows, domains, colliders, fields, domainBox: null, owner: null, sourceMeshes };
+  if (!scene) return { flows, outflows, guides, domains, colliders, fields, domainBox: null, domainCfg: null, owner: null, sourceMeshes };
 
   scene.traverse((node) => {
     if (!node || node.userData?.isPhysicsFluidMesh || node.userData?.isBakedFluidMesh) {
@@ -156,12 +157,29 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenN
         if (cfg.role === 'domain') {
           domains.push({ node, cfg, box: computeWorldBox(node) });
         } else if (cfg.role === 'effector') {
-          colliders.push({
-            node,
-            box: computeWorldBox(node),
-            friction: clamp(cfg.viscosity ?? 0.1, 0, 1),
-            bounce: 0.25,
-          });
+          const box = computeWorldBox(node);
+          const thickness = clamp(cfg.thickness ?? 0, 0, 1);
+          if ((cfg.effectorType || 'collision') === 'guide') {
+            node.updateWorldMatrix(true, false);
+            const dir = transformDirection(node.matrixWorld.elements, 0, 1, 0);
+            guides.push({
+              node,
+              box,
+              thickness,
+              dx: dir[0],
+              dy: dir[1],
+              dz: dir[2],
+              strength: clamp(cfg.guideStrength ?? 6, 0.2, 30),
+            });
+          } else {
+            colliders.push({
+              node,
+              box,
+              friction: clamp(cfg.viscosity ?? 0.1, 0, 1),
+              bounce: 0.25,
+              thickness,
+            });
+          }
         } else if (cfg.flowBehavior === 'outflow') {
           outflows.push({ node, cfg, box: computeWorldBox(node) });
         } else if (cfg.scrollOnly) {
@@ -177,6 +195,7 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenN
           box: computeWorldBox(node),
           friction: clamp(cfg.friction ?? 0.5, 0, 1),
           bounce: 0.22,
+          thickness: clamp(cfg.thickness ?? 0, 0, 1),
         });
       } else if (cfg.type === 'force') {
         node.updateWorldMatrix(true, false);
@@ -196,7 +215,7 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenN
   });
 
   if (!flows.length) {
-    return { flows, outflows, domains, colliders, fields, domainBox: null, owner: null, sourceMeshes };
+    return { flows, outflows, guides, domains, colliders, fields, domainBox: null, domainCfg: null, owner: null, sourceMeshes };
   }
 
   let chosenDomain = onlyDomain ? domains.find((d) => d.node === onlyDomain) : domains[0];
@@ -232,7 +251,8 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenN
 
   // Keep domain padding so Surface Nets closes cleanly on edges
   const owner = chosenDomain ? chosenDomain.node : flows[0].node;
-  return { flows, outflows, domains, colliders, fields, domainBox, owner, sourceMeshes };
+  const domainCfg = chosenDomain ? chosenDomain.cfg : null;
+  return { flows, outflows, guides, domains, colliders, fields, domainBox, domainCfg, owner, sourceMeshes };
 }
 
 /**
@@ -573,6 +593,20 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     throw new Error('No hay ningún objeto con física de Fluido en la escena.');
   }
   const coveredFlows = setup.flows.map((f) => f.node);
+  const dCfg = setup.domainCfg || null;
+  const domainType = opts.domainType || dCfg?.domainType || 'liquid';
+  const isGasDomain = domainType === 'gas';
+  const domainTimeScale = clamp(opts.timeScale ?? dCfg?.timeScale ?? 1, 0.1, 3.0);
+  const domainDiffusion = clamp(opts.diffusion ?? dCfg?.diffusion ?? 0.05, 0, 1);
+  const domainBuoyancy = clamp(opts.buoyancy ?? dCfg?.buoyancy ?? 0.65, 0, 2);
+  const meshEnabled = opts.meshEnabled !== undefined ? Boolean(opts.meshEnabled) : (dCfg?.meshEnabled !== false);
+  const effectiveRes = hasExplicitRes
+    ? resolution
+    : (Number.isFinite(Number(dCfg?.resolution)) ? (clamp(dCfg.resolution, 16, 72) | 0) : resolution);
+  const useExplicitRes = hasExplicitRes || Number.isFinite(Number(dCfg?.resolution));
+  const finalFrameCount = Number.isFinite(Number(opts.startFrame)) && Number.isFinite(Number(opts.endFrame))
+    ? Math.max(1, Math.round(Number(opts.endFrame) - Number(opts.startFrame) + 1))
+    : frameCount;
 
   const dom = setup.domainBox;
   const sizeX = Math.max(0.5, dom.maxX - dom.minX);
@@ -581,8 +615,8 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const maxDim = Math.max(sizeX, sizeY, sizeZ);
   const vol = sizeX * sizeY * sizeZ;
   // Volume-budgeted cellSize keeps long rectangular waterfall domains crisp & slender instead of blobby
-  let cellSize = hasExplicitRes
-    ? maxDim / resolution
+  let cellSize = useExplicitRes
+    ? maxDim / effectiveRes
     : clamp(Math.cbrt(vol / (preset.targetVoxels || 42000)), maxDim / 96, maxDim / 18);
   let nx = Math.max(8, Math.ceil(sizeX / cellSize) + 2);
   let ny = Math.max(8, Math.ceil(sizeY / cellSize) + 2);
@@ -777,13 +811,16 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       const flowSpeed = Math.max(0.2, Number(cfg.flowSpeed ?? 3.5));
       const visc = clamp(cfg.viscosity ?? 0.05, 0, 1);
       const foamCfg = clamp(cfg.foam ?? 0.5, 0, 1);
-      const hasCustomDir =
+      const hasLegacyInit =
         Number.isFinite(Number(cfg.initVx)) ||
         Number.isFinite(Number(cfg.initVy)) ||
         Number.isFinite(Number(cfg.initVz));
-      const initVx = Number(cfg.initVx ?? 0);
-      const initVy = Number(cfg.initVy ?? -flowSpeed * 0.55);
-      const initVz = Number(cfg.initVz ?? 0);
+      const useInitVel = cfg.useInitialVelocity === true || (cfg.useInitialVelocity !== false && hasLegacyInit);
+      const initVx = useInitVel ? Number(cfg.initVx ?? 0) : 0;
+      const initVy = useInitVel
+        ? Number(cfg.initVy ?? (isGasDomain ? flowSpeed * 0.5 : -flowSpeed * 0.55))
+        : (isGasDomain ? flowSpeed * 0.55 * (0.6 + domainBuoyancy * 0.5) : -flowSpeed * 0.55);
+      const initVz = useInitVel ? Number(cfg.initVz ?? 0) : 0;
       const halfX = Number.isFinite(Number(cfg.spawnWidth)) ? Math.max(0.08, Number(cfg.spawnWidth) * 0.5) : Math.min(box.hx, 2.5);
       const halfZ = Number.isFinite(Number(cfg.spawnDepth)) ? Math.max(0.08, Number(cfg.spawnDepth) * 0.5) : Math.min(box.hz, 1.5);
       const spawnY = Number.isFinite(Number(cfg.spawnY)) ? Number(cfg.spawnY) : box.maxY;
@@ -830,9 +867,9 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           box.cx + Math.cos(theta) * rad * halfX,
           spawnY - (isUpperChannel ? rng() * 0.22 : rng() * cellSize * 0.35),
           box.cz + Math.sin(theta) * rad * halfZ,
-          (hasCustomDir ? initVx * j : 0) + (rng() * 2 - 1) * (0.28 + foamCfg * 0.36),
-          hasCustomDir ? initVy * j : -flowSpeed * j,
-          (hasCustomDir ? initVz * j : 0) + (rng() * 2 - 1) * (0.28 + foamCfg * 0.36),
+          initVx * j + (rng() * 2 - 1) * (0.28 + (isGasDomain ? domainDiffusion : foamCfg) * 0.45),
+          initVy * j,
+          initVz * j + (rng() * 2 - 1) * (0.28 + (isGasDomain ? domainDiffusion : foamCfg) * 0.45),
           lifeBase + rng() * 1.0,
           visc,
           0,
@@ -967,11 +1004,30 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       }
 
       const inUpperNow = isChannel && z < dropOffZ;
-      const useGrav = inUpperNow ? gravity * 0.08 : gravity;
-      const drag = Math.max(0.5, 1 - (0.06 + visArr[i] * 1.1) * dt);
+      const useGrav = isGasDomain
+        ? Math.abs(gravity) * (0.22 + domainBuoyancy * 0.35)
+        : (inUpperNow ? gravity * 0.08 : gravity);
+      const drag = Math.max(0.5, 1 - (0.06 + visArr[i] * 1.1 + (isGasDomain ? 0.28 : 0)) * dt);
       let cvx = (vx[i] + fvx * dt) * drag;
       let cvy = (vy[i] + (useGrav + fvy) * dt) * drag;
       let cvz = (vz[i] + fvz * dt) * drag;
+
+      // Guide effectors (steer flow along effector's up direction)
+      for (let g = 0; g < setup.guides.length; g++) {
+        const gd = setup.guides[g];
+        const gb = gd.box;
+        const gPad = gd.thickness;
+        if (
+          x >= gb.minX - gPad && x <= gb.maxX + gPad &&
+          y >= gb.minY - gPad && y <= gb.maxY + gPad &&
+          z >= gb.minZ - gPad && z <= gb.maxZ + gPad
+        ) {
+          const blend = Math.min(1, dt * 4.5);
+          cvx += (gd.dx * gd.strength - cvx) * blend;
+          cvy += (gd.dy * gd.strength - cvy) * blend;
+          cvz += (gd.dz * gd.strength - cvz) * blend;
+        }
+      }
 
       // Steady river current guidance along upper gorge -> zero clumping, zero empty gaps at crest!
       if (inUpperNow) {
@@ -1023,10 +1079,10 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         }
       }
 
-      // Colliders
+      // Colliders (padded with Surface Thickness so thin walls never leak fluid!)
       for (let c = 0; c < setup.colliders.length; c++) {
         const col = setup.colliders[c];
-        const hit = resolvePointAgainstBox(x, y, z, cvx, cvy, cvz, col.box, pad * 0.65, col.friction, col.bounce);
+        const hit = resolvePointAgainstBox(x, y, z, cvx, cvy, cvz, col.box, pad * 0.65 + (col.thickness || 0), col.friction, col.bounce);
         if (hit) {
           x = hit.x; y = hit.y; z = hit.z;
           cvx = hit.vx; cvy = hit.vy; cvz = hit.vz;
@@ -1091,7 +1147,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
 
   const sY = nx;
   const sZ = nx * ny;
-  const frameDt = 1 / fps;
+  const frameDt = (1 / fps) * domainTimeScale;
   const subDt = frameDt / substeps;
   let simTime = 0;
 
@@ -1103,7 +1159,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       simTime += subDt;
     }
     if (onProgress && p % 4 === 0) {
-      onProgress({ phase: 'prewarm', ratio: (p + 1) / Math.max(1, prewarmFrames + frameCount), frame: 0, totalFrames: frameCount });
+      onProgress({ phase: 'prewarm', ratio: (p + 1) / Math.max(1, prewarmFrames + finalFrameCount), frame: 0, totalFrames: finalFrameCount });
     }
   }
 
@@ -1114,7 +1170,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const dropOffZ = Number.isFinite(Number(primaryFlow.dropOffZ)) ? Number(primaryFlow.dropOffZ) : null;
   const isChannel = Boolean(primaryFlow.upperChannel && dropOffZ !== null);
 
-  for (let f = 0; f < frameCount; f++) {
+  for (let f = 0; f < finalFrameCount; f++) {
     if (signal?.aborted) throw new Error('Horneado cancelado.');
 
     for (let s = 0; s < substeps; s++) {
@@ -1179,13 +1235,16 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     // Smooth both scalar density and foam fields together so foam ratio stays accurate on the mesh surface!
     smoothScalarField(field, fieldTmp, nx, ny, nz);
     smoothScalarField(foamField, fieldTmp, nx, ny, nz);
+    if (domainDiffusion > 0.25) {
+      smoothScalarField(field, fieldTmp, nx, ny, nz);
+    }
     zeroFieldBorder(field, nx, ny, nz);
 
     const meshData = extractSurfaceNetsMesh(
       field,
       foamField,
       nx, ny, nz,
-      isChannel ? 0.40 : 0.42, // cohesive, smooth curtain without mid-air pinches!
+      isChannel ? 0.40 : (isGasDomain ? 0.34 : 0.42),
       originX, originY, originZ,
       cellSize
     );
@@ -1195,12 +1254,12 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     if (onFrame) {
       onFrame({
         frame: f,
-        totalFrames: frameCount,
+        totalFrames: finalFrameCount,
         meshData,
         setup,
         coveredFlows,
         fps,
-        resolution,
+        resolution: effectiveRes,
       });
     }
 
@@ -1208,9 +1267,9 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       if (onProgress) {
         onProgress({
           phase: 'bake',
-          ratio: (prewarmFrames + f + 1) / Math.max(1, prewarmFrames + frameCount),
+          ratio: (prewarmFrames + f + 1) / Math.max(1, prewarmFrames + finalFrameCount),
           frame: f + 1,
-          totalFrames: frameCount,
+          totalFrames: finalFrameCount,
           triangles: meshData.triangleCount,
         });
       }
@@ -1241,11 +1300,13 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     sourceMeshes: setup.sourceMeshes,
     coveredFlows,
     keepSourceVisible: Boolean(opts.keepSourceVisible),
+    meshEnabled,
+    domainType,
     materialHint,
     fps,
     frameCount: frames.length,
     duration: frames.length / fps,
-    resolution,
+    resolution: effectiveRes,
     avgTriangles: Math.round(totalTris / Math.max(1, frames.length)),
     frames,
   };
