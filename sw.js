@@ -1,6 +1,15 @@
-const CACHE_NAME = 'made3d-studio-static-v95';
-const NETWORK_FETCH_TIMEOUT_MS = 4500;
-const PRECACHE_FETCH_TIMEOUT_MS = 8000;
+const CACHE_NAME = 'made3d-studio-static-v97';
+const NETWORK_FETCH_TIMEOUT_MS = 15000;
+const PRECACHE_FETCH_TIMEOUT_MS = 12000;
+
+function isCloudPreviewDevHost() {
+  try {
+    const host = String(self.location?.hostname || '').toLowerCase();
+    return /^ais-dev-/.test(host);
+  } catch {
+    return false;
+  }
+}
 
 const CORE_PRECACHE_ASSETS = [
   './',
@@ -528,9 +537,13 @@ self.addEventListener('notificationclick', (event) => {
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
+      if (isCloudPreviewDevHost()) {
+        await self.skipWaiting();
+        return;
+      }
       const cache = await caches.open(CACHE_NAME);
       let cachedCount = 0;
-      const concurrency = 8;
+      const concurrency = 2;
       let cursor = 0;
       const workers = Array.from({ length: concurrency }, async () => {
         while (cursor < CORE_PRECACHE_ASSETS.length) {
@@ -555,6 +568,23 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
+      if (isCloudPreviewDevHost()) {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(
+            keys
+              .filter(
+                (key) =>
+                  key.startsWith('made3d-studio-') ||
+                  key.startsWith('workbox-') ||
+                  key.startsWith('vite-pwa-')
+              )
+              .map((key) => caches.delete(key))
+          );
+        } catch {}
+        await self.clients.claim();
+        return;
+      }
       let hasPopulatedCurrentCache = true;
       try {
         const currentCache = await caches.open(CACHE_NAME);
@@ -633,6 +663,7 @@ async function resolveOfflineNavigation(cache, request, url) {
 }
 
 self.addEventListener('fetch', (event) => {
+  if (isCloudPreviewDevHost()) return;
   const { request } = event;
   if (request.method !== 'GET') return;
 

@@ -477,7 +477,85 @@
           }
         }
 
-        function showBootRecovery(reasonText) {
+        function clearStaleCachesAndSw() {
+          var tasks = [];
+          try {
+            if (window.caches && window.caches.keys) {
+              tasks.push(
+                window.caches.keys().then(function (keys) {
+                  return Promise.all(
+                    (keys || [])
+                      .filter(function (k) {
+                        return /^(made3d-|workbox-|vite-pwa-)/.test(String(k || ''));
+                      })
+                      .map(function (k) {
+                        return window.caches.delete(k).catch(function () {});
+                      })
+                  );
+                }).catch(function () {})
+              );
+            }
+          } catch (_) {}
+          try {
+            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+              tasks.push(
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(
+                    (regs || []).map(function (r) {
+                      return r.unregister ? r.unregister().catch(function () {}) : null;
+                    })
+                  );
+                }).catch(function () {})
+              );
+            }
+          } catch (_) {}
+          if (!tasks.length) return Promise.resolve();
+          var allDone = Promise.all(tasks);
+          if (typeof setTimeout === 'function') {
+            return Promise.race([
+              allDone,
+              new Promise(function (resolve) { setTimeout(resolve, 2500); }),
+            ]);
+          }
+          return allDone;
+        }
+
+        function formatBootErrorDetail(ev) {
+          try {
+            if (!ev) return '';
+            var msg = '';
+            if (typeof ev.message === 'string' && ev.message) {
+              msg = ev.message;
+            } else if (ev.reason) {
+              msg = (ev.reason && ev.reason.message) ? String(ev.reason.message) : String(ev.reason);
+            } else if (ev.payload && ev.payload.message) {
+              msg = String(ev.payload.message);
+            } else if (ev.target && ev.target.src) {
+              msg = 'No se pudo cargar: ' + String(ev.target.src).replace(window.location.origin, '');
+            } else if (ev.type) {
+              msg = String(ev.type);
+            }
+            if (ev.filename && msg.indexOf(ev.filename) === -1) {
+              var shortFile = String(ev.filename).replace(window.location.origin, '');
+              var loc = ev.lineno ? (':' + ev.lineno) : '';
+              msg += ' (' + shortFile + loc + ')';
+            }
+            msg = msg.replace(/\s+/g, ' ').trim();
+            return msg.length > 220 ? msg.slice(0, 217) + '...' : msg;
+          } catch (_) {
+            return '';
+          }
+        }
+
+        function isRecoverableModuleError(ev, detail) {
+          var target = ev && ev.target;
+          if (target && target.tagName === 'SCRIPT') return true;
+          if (ev && ev.type === 'vite:preloadError') return true;
+          var text = String(detail || '');
+          return /does not provide an export|failed to fetch dynamically imported module|error loading dynamically imported module|loading chunk|importing a module script failed|unexpected token\s*['"]?<|mime type/i.test(text);
+        }
+
+        function showBootRecovery(reasonText, detailText) {
           if (window.__made3dBootCompleted) return;
           if (!document.documentElement.classList.contains('is-booting')) return;
           var loader = document.getElementById('app-boot-loader');
@@ -485,6 +563,21 @@
           var textEl = document.getElementById('app-boot-loader-text');
           if (textEl) {
             textEl.textContent = reasonText || 'La carga está tardando más de lo normal.';
+          }
+          if (card) {
+            var detailEl = document.getElementById('app-boot-loader-detail');
+            if (detailText) {
+              if (!detailEl) {
+                detailEl = document.createElement('div');
+                detailEl.id = 'app-boot-loader-detail';
+                detailEl.style.cssText = 'margin-top:6px;max-width:340px;font-size:11px;line-height:1.35;color:var(--text-dim,rgba(238,240,244,0.68));word-break:break-word;opacity:0.9;';
+                var anchor = textEl && textEl.parentNode === card ? textEl.nextSibling : null;
+                card.insertBefore(detailEl, anchor);
+              }
+              if (!detailEl.textContent) {
+                detailEl.textContent = detailText;
+              }
+            }
           }
           if (!card || recoveryShown) return;
           recoveryShown = true;
@@ -495,15 +588,14 @@
           retryBtn.textContent = 'Reintentar';
           retryBtn.style.cssText = 'height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--accent,#f59e0b);background:var(--accent,#f59e0b);color:var(--accent-contrast,#111215);font-size:12px;font-weight:600;cursor:pointer;';
           retryBtn.addEventListener('click', function () {
+            retryBtn.disabled = true;
+            retryBtn.textContent = 'Limpiando...';
             try {
-              if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-                navigator.serviceWorker.getRegistrations().then(function (regs) {
-                  return Promise.all((regs || []).map(function (r) { return r.update ? r.update().catch(function () {}) : null; }));
-                }).finally(function () { window.location.reload(); });
-                return;
-              }
+              sessionStorage.removeItem('made3d_boot_recover_ts');
             } catch (_) {}
-            window.location.reload();
+            clearStaleCachesAndSw().finally(function () {
+              window.location.reload();
+            });
           });
           var continueBtn = document.createElement('button');
           continueBtn.type = 'button';
@@ -521,30 +613,44 @@
             var last = Number(sessionStorage.getItem('made3d_boot_recover_ts') || 0);
             if (Date.now() - last < 15000) return false;
             sessionStorage.setItem('made3d_boot_recover_ts', String(Date.now()));
-            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-              navigator.serviceWorker.getRegistrations().then(function (regs) {
-                return Promise.all((regs || []).map(function (r) { return r.update ? r.update().catch(function () {}) : null; }));
-              }).finally(function () { window.location.reload(); });
-            } else {
+            clearStaleCachesAndSw().finally(function () {
               window.location.reload();
-            }
+            });
             return true;
           } catch (_) {
             return false;
           }
         }
 
+        function isRateLimitError(detail) {
+          return /rate exceeded|too many requests|\b429\b/i.test(String(detail || ''));
+        }
+
         function onBootFailure(ev) {
           if (window.__made3dBootCompleted) return;
           if (!document.documentElement.classList.contains('is-booting')) return;
           var target = ev && ev.target;
+          var isResourceEl = target && target !== window && typeof target.tagName === 'string';
+          if (isResourceEl && target.tagName !== 'SCRIPT') {
+            return;
+          }
+          var detail = formatBootErrorDetail(ev);
+          if (isRateLimitError(detail)) {
+            showBootRecovery('El servidor alcanzó el límite temporal de peticiones. Espera unos segundos y pulsa Reintentar.', detail);
+            return;
+          }
+          var isCloudDev = /^ais-dev-/i.test(String((window.location && window.location.hostname) || ''));
           var isScriptErr = target && target.tagName === 'SCRIPT';
+          if (isCloudDev && isScriptErr) {
+            showBootRecovery('No se pudo cargar el gestor por un límite temporal del servidor. Espera unos segundos y pulsa Reintentar.', detail);
+            return;
+          }
           var isPreloadErr = ev && ev.type === 'vite:preloadError';
-          if ((isScriptErr || isPreloadErr) && tryAutoRecoverFromModuleFailure()) {
+          if (isRecoverableModuleError(ev, detail) && tryAutoRecoverFromModuleFailure()) {
             if (isPreloadErr && typeof ev.preventDefault === 'function') ev.preventDefault();
             return;
           }
-          showBootRecovery('No se pudieron cargar los proyectos correctamente.');
+          showBootRecovery('No se pudieron cargar los proyectos correctamente.', detail);
         }
 
         if (typeof window.addEventListener === 'function') {

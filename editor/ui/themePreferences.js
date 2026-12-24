@@ -4,7 +4,7 @@ import {
   hexToHsv,
   hsvToHex,
   hsvToRgb,
-} from '../../src/modules/paint.js';
+} from '../../src/paint/colorUtils.js';
 
 export const THEME_STORAGE_KEY = 'made3d_theme_config_v1';
 export const HUB_GRADIENT_STORAGE_KEY = 'made3d_hub_gradient_v1';

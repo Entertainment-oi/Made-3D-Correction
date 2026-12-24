@@ -42,8 +42,27 @@ import { wasTypingPreviewJustDismissed } from '../editor/ui/typingPreview.js';
 import { ensureInitialStoragePrompt } from '../editor/ui/storagePrompt.js';
 import { ensureInitialInterfaceModePrompt } from '../editor/ui/interfaceModePrompt.js';
 import { initProjectsTutorials } from '../editor/ui/tutorial.js';
-import { VERSION } from '../made3d.module.js';
-import { shouldShowVersionSplash, playVersionSplash } from '../editor/ui/versionSplash.js';
+const APP_VERSION = '0.2.6';
+const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
+
+function needsVersionSplash(version = APP_VERSION) {
+  try {
+    return window.localStorage?.getItem(VERSION_SPLASH_SEEN_KEY) !== String(version);
+  } catch (_) {
+    return false;
+  }
+}
+
+let _versionSplashModPromise = null;
+function loadVersionSplashModule() {
+  if (!_versionSplashModPromise) {
+    _versionSplashModPromise = import('../editor/ui/versionSplash.js').catch((err) => {
+      _versionSplashModPromise = null;
+      throw err;
+    });
+  }
+  return _versionSplashModPromise;
+}
 import {
   ui,
   state,
@@ -396,7 +415,13 @@ function bindEvents() {
 
   const btnHubCinematic = document.getElementById('btn-hub-cinematic');
   btnHubCinematic?.addEventListener('click', () => {
-    playVersionSplash({ version: VERSION, force: true });
+    void loadVersionSplashModule()
+      .then((mod) => {
+        mod.playVersionSplash({ version: APP_VERSION, force: true });
+      })
+      .catch(() => {
+        showToast('No se pudo cargar la cinematográfica en este momento. Intenta de nuevo.');
+      });
   });
 
   const syncInitialPrompts = () => {
@@ -562,16 +587,32 @@ if (_preload) {
   const runInitialFlow = () => {
     if (splashStarted) return;
     splashStarted = true;
-    try {
-      if (shouldShowVersionSplash(VERSION)) {
-        playVersionSplash({
-          version: VERSION,
-          onDone: runPostSplashFlow,
+    if (!needsVersionSplash(APP_VERSION)) {
+      runPostSplashFlow();
+      return;
+    }
+    const startSplash = () => {
+      void loadVersionSplashModule()
+        .then((mod) => {
+          if (mod.shouldShowVersionSplash(APP_VERSION)) {
+            mod.playVersionSplash({
+              version: APP_VERSION,
+              onDone: runPostSplashFlow,
+            });
+            return;
+          }
+          runPostSplashFlow();
+        })
+        .catch(() => {
+          runPostSplashFlow();
         });
-        return;
-      }
-    } catch (_) {}
-    runPostSplashFlow();
+    };
+    if (typeof setTimeout === 'function') {
+      const t = setTimeout(startSplash, 600);
+      t?.unref?.();
+    } else {
+      startSplash();
+    }
   };
   const completeBoot = () => {
     if (bootFinished) return;

@@ -1283,21 +1283,51 @@ export function initPWA({ onInstalled } = {}) {
       } catch (_) {}
     };
 
+    const isCloudPreviewDevHost = (() => {
+      try {
+        return /^ais-dev-/i.test(String(window.location?.hostname || ''));
+      } catch (_) {
+        return false;
+      }
+    })();
+
     const { scriptUrl, scope } = resolveServiceWorkerTarget();
 
-    cleanupConflictingRegistrations()
-      .catch(() => {})
-      .finally(() => {
-        if (typeof navigator === 'undefined' || !navigator.serviceWorker?.register) return;
+    if (isCloudPreviewDevHost) {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistrations) {
         navigator.serviceWorker
-          .register(scriptUrl, { scope, updateViaCache: 'none' })
-          .then((registration) => {
-            if (!registration) return;
-            activeRegistration = registration;
-            if (registration.waiting) {
-              activateWaitingWorker(registration);
-              showUpdateToast('', registration);
-            }
+          .getRegistrations()
+          .then((regs) =>
+            Promise.all((regs || []).map((r) => r.unregister?.().catch(() => {})))
+          )
+          .catch(() => {});
+      }
+      if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+        caches
+          .keys()
+          .then((keys) =>
+            Promise.all(
+              (keys || [])
+                .filter((k) => /^(made3d-studio-|workbox-|vite-pwa-)/.test(String(k || '')))
+                .map((k) => caches.delete(k).catch(() => {}))
+            )
+          )
+          .catch(() => {});
+      }
+    } else {
+      cleanupConflictingRegistrations()
+        .catch(() => {})
+        .finally(() => {
+          if (typeof navigator === 'undefined' || !navigator.serviceWorker?.register) return;
+          navigator.serviceWorker
+            .register(scriptUrl, { scope, updateViaCache: 'none' })
+            .then((registration) => {
+              if (!registration) return;
+              activeRegistration = registration;
+              if (registration.waiting) {
+                activateWaitingWorker(registration);
+                showUpdateToast('', registration);
+              }
             registration.addEventListener?.('updatefound', () => {
               const installing = registration.installing;
               if (!installing) return;
@@ -1343,6 +1373,7 @@ export function initPWA({ onInstalled } = {}) {
             fallbackTimer?.unref?.();
           });
       });
+    }
   }
 
   window.addEventListener('beforeinstallprompt', (e) => {
