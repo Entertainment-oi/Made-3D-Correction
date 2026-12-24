@@ -1,4 +1,5 @@
 import { SkeletonHelper, evaluateSceneConstraints, getConstraintPreviewDraft } from '../src/modules/rigging.js';
+import { physicsSystem } from '../src/physics/PhysicsSystem.js';
 import { dom, setStatus } from '../editor/dom.js';
 import {
   clock,
@@ -482,6 +483,21 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   window.addEventListener('drop', wakeViewport, { passive: true, capture: true });
 }
 
+scheduler.register('physics', (dt, ctx) => {
+  ctx.hasActivePhysics = false;
+  if (!viewport.scene || !physicsSystem.running) return;
+  const gDrag = viewport.gizmo?.drag || null;
+  const draggingNodes = gDrag && Array.isArray(gDrag.objects) ? new Set(gDrag.objects) : null;
+  if (physicsSystem.step(viewport.scene, dt, { draggingNodes })) {
+    ctx.hasActivePhysics = true;
+    if (sceneStore.selected && !draggingNodes?.has(sceneStore.selected)) {
+      const hasPhys = Array.isArray(sceneStore.selected.userData?.physics) &&
+        sceneStore.selected.userData.physics.some((p) => p?.enabled !== false && p.type === 'rigidbody');
+      if (hasPhys) syncTransformInputs();
+    }
+  }
+});
+
 scheduler.register('constraints', () => {
   if (viewport.scene) {
     const gDrag = viewport.gizmo?.drag || null;
@@ -546,6 +562,7 @@ scheduler.register('render', (_dt, ctx) => {
       sceneStore.animPlaying ||
       sceneStore.spinObjects.size > 0 ||
       ctx.hasActiveParticles ||
+      ctx.hasActivePhysics ||
       viewport.gizmo?.drag ||
       viewport.gizmo?.dragging ||
       (edit.active && (edit.editor?.drag || edit.editor?.isTransforming)) ||

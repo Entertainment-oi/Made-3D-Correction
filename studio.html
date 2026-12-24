@@ -2232,6 +2232,24 @@
                           <span class="field-label">Físicas</span>
                           <span id="physics-count-badge" class="meta-text constraints-count-badge">0</span>
                         </div>
+                        <span id="physics-sim-status" class="meta-text">Pausado</span>
+                      </div>
+                      <div class="physics-sim-bar">
+                        <button type="button" id="btn-physics-toggle" class="action-btn is-accent physics-sim-btn">Simular</button>
+                        <button type="button" id="btn-physics-reset" class="action-btn">Reiniciar</button>
+                      </div>
+                      <div class="physics-world-controls">
+                        <div class="field-row">
+                          <label class="field-label" for="physics-gravity">Gravedad</label>
+                          <div class="range-with-val">
+                            <input type="range" id="physics-gravity" class="range-control" min="-25" max="10" step="0.2" value="-9.8" />
+                            <span id="physics-gravity-val" class="value-chip">-9.8</span>
+                          </div>
+                        </div>
+                        <label class="check-row" for="physics-floor">
+                          <input type="checkbox" id="physics-floor" checked />
+                          Suelo de colisión (Y = 0)
+                        </label>
                       </div>
                       <div class="physics-add-grid">
                         <button type="button" id="btn-physics-add-rigidbody" class="action-btn" data-phys-add="rigidbody" title="Objeto sólido con masa, gravedad y rebote">+ Rígido</button>
@@ -2241,8 +2259,7 @@
                         <button type="button" id="btn-physics-add-softbody" class="action-btn" data-phys-add="softbody" title="Malla elástica deformable">+ Blando</button>
                         <button type="button" id="btn-physics-add-force" class="action-btn" data-phys-add="force" title="Viento, gravedad local o turbulencia">+ Fuerza</button>
                       </div>
-                      <p class="physics-note">Configuración por objeto guardada en la escena. El motor de simulación en tiempo real se conectará en una siguiente fase.</p>
-                      <p id="physics-empty" class="constraints-empty-msg">Sin físicas en este objeto. Elige un tipo arriba para empezar a configurarlo.</p>
+                      <p id="physics-empty" class="constraints-empty-msg">Sin físicas en este objeto. Elige un tipo arriba y pulsa <strong>Simular</strong> para verlo en tiempo real.</p>
                       <div id="physics-list" class="constraints-list"></div>
                     </div>
 

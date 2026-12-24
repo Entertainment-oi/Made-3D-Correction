@@ -1,5 +1,7 @@
 import { setStatus } from '../../dom.js';
-import { sceneStore } from '../../store.js';
+import { sceneStore, viewport } from '../../store.js';
+import { markViewportDirty } from '../../viewport.js';
+import { physicsSystem } from '../../../src/physics/PhysicsSystem.js';
 import { syncAllRanges, syncRangeVisual } from '../rangeControls.js';
 
 let _bound = false;
@@ -321,7 +323,35 @@ function buildTypeFields(entry) {
   return body;
 }
 
+function syncPhysicsSimControls() {
+  const toggleBtn = document.getElementById('btn-physics-toggle');
+  const statusEl = document.getElementById('physics-sim-status');
+  const gravInput = document.getElementById('physics-gravity');
+  const gravVal = document.getElementById('physics-gravity-val');
+  const floorCheck = document.getElementById('physics-floor');
+
+  if (toggleBtn) {
+    toggleBtn.textContent = physicsSystem.running ? 'Pausar' : 'Simular';
+    toggleBtn.classList.toggle('is-running', physicsSystem.running);
+  }
+  if (statusEl) {
+    statusEl.textContent = physicsSystem.running ? 'Simulando' : 'Pausado';
+    statusEl.classList.toggle('is-running', physicsSystem.running);
+  }
+  if (gravInput && document.activeElement !== gravInput) {
+    gravInput.value = String(physicsSystem.gravity);
+    syncRangeVisual(gravInput);
+  }
+  if (gravVal) {
+    gravVal.textContent = Number(physicsSystem.gravity).toFixed(1);
+  }
+  if (floorCheck) {
+    floorCheck.checked = Boolean(physicsSystem.floorEnabled);
+  }
+}
+
 export function syncPhysicsInspectorUI(node = sceneStore.selected) {
+  syncPhysicsSimControls();
   const listEl = document.getElementById('physics-list');
   const emptyEl = document.getElementById('physics-empty');
   const badgeEl = document.getElementById('physics-count-badge');
@@ -395,8 +425,44 @@ export function bindPhysicsInspectorControls() {
   if (_bound) return;
   _bound = true;
 
+  physicsSystem.onChange(() => {
+    syncPhysicsSimControls();
+    markViewportDirty();
+  });
+
   const groupEl = document.getElementById('physics-group');
   if (!groupEl) return;
+
+  const toggleBtn = document.getElementById('btn-physics-toggle');
+  const resetBtn = document.getElementById('btn-physics-reset');
+  const gravInput = document.getElementById('physics-gravity');
+  const gravVal = document.getElementById('physics-gravity-val');
+  const floorCheck = document.getElementById('physics-floor');
+
+  toggleBtn?.addEventListener('click', () => {
+    const running = physicsSystem.toggle(viewport.scene);
+    setStatus(running ? 'Simulación física iniciada.' : 'Simulación física en pausa.');
+    markViewportDirty();
+  });
+
+  resetBtn?.addEventListener('click', () => {
+    physicsSystem.reset(viewport.scene);
+    setStatus('Escena física reiniciada.');
+    markViewportDirty();
+  });
+
+  gravInput?.addEventListener('input', () => {
+    const v = Number(gravInput.value);
+    physicsSystem.gravity = Number.isFinite(v) ? v : -9.8;
+    if (gravVal) gravVal.textContent = physicsSystem.gravity.toFixed(1);
+    syncRangeVisual(gravInput);
+    markViewportDirty();
+  });
+
+  floorCheck?.addEventListener('change', () => {
+    physicsSystem.floorEnabled = Boolean(floorCheck.checked);
+    markViewportDirty();
+  });
 
   groupEl.querySelectorAll('[data-phys-add]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -412,6 +478,9 @@ export function bindPhysicsInspectorControls() {
       addNodePhysics(sel, type);
       setStatus(existed ? `${def.label} ya está en este objeto.` : `${def.label} agregado a ${sel.name || 'objeto'}.`);
       syncPhysicsInspectorUI(sel);
+      markViewportDirty();
     });
   });
+
+  syncPhysicsSimControls();
 }

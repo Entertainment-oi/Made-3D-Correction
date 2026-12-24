@@ -1,0 +1,1161 @@
+import { InstancedMesh } from '../objects/InstancedMesh.js';
+import { IcosahedronGeometry } from '../geometry/primitives.js';
+import { StandardMaterial } from '../materials/BuiltinMaterials.js';
+import { Vec3 } from '../math/Vec3.js';
+import { Quat } from '../math/Quat.js';
+
+const MAX_FLUID_DROPLETS = 180;
+const FIXED_DT = 1 / 60;
+const MAX_FRAME_DT = 0.05;
+const MAX_SUBSTEPS = 3;
+const MAX_DEFORM_VERTICES = 2000;
+
+const _tmpVec = new Vec3();
+const _tmpQuat = new Quat();
+const _tmpScale = new Vec3();
+const _tmpForce = new Vec3();
+const _tmpAxis = new Vec3();
+const _tmpDir = new Vec3();
+const _tmpDelta = new Vec3();
+
+function clamp(v, min, max) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return min;
+  return n < min ? min : n > max ? max : n;
+}
+
+function getPhysicsEntry(node, type) {
+  const list = node?.userData?.physics;
+  if (!Array.isArray(list)) return null;
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i];
+    if (entry && entry.type === type && entry.enabled !== false) return entry;
+  }
+  return null;
+}
+
+function hasAnyPhysics(node) {
+  const list = node?.userData?.physics;
+  if (!Array.isArray(list)) return false;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] && list[i].enabled !== false) return true;
+  }
+  return false;
+}
+
+function transformPoint(m, x, y, z, out) {
+  out.x = m[0] * x + m[4] * y + m[8] * z + m[12];
+  out.y = m[1] * x + m[5] * y + m[9] * z + m[13];
+  out.z = m[2] * x + m[6] * y + m[10] * z + m[14];
+  return out;
+}
+
+function transformDirection(m, x, y, z, out) {
+  out.x = m[0] * x + m[4] * y + m[8] * z;
+  out.y = m[1] * x + m[5] * y + m[9] * z;
+  out.z = m[2] * x + m[6] * y + m[10] * z;
+  const len = Math.hypot(out.x, out.y, out.z);
+  if (len > 1e-8) {
+    out.x /= len;
+    out.y /= len;
+    out.z /= len;
+  } else {
+    out.x = 0;
+    out.y = -1;
+    out.z = 0;
+  }
+  return out;
+}
+
+function computeWorldBox(node) {
+  node.updateWorldMatrix(true, false);
+  const m = node.matrixWorld.elements;
+  const bb = node.geometry?.getBoundingBox?.();
+  if (!bb) {
+    const cx = m[12], cy = m[13], cz = m[14];
+    const sx = Math.max(0.15, Math.hypot(m[0], m[1], m[2]) * 0.5);
+    const sy = Math.max(0.15, Math.hypot(m[4], m[5], m[6]) * 0.5);
+    const sz = Math.max(0.15, Math.hypot(m[8], m[9], m[10]) * 0.5);
+    return {
+      minX: cx - sx, minY: cy - sy, minZ: cz - sz,
+      maxX: cx + sx, maxY: cy + sy, maxZ: cz + sz,
+      cx, cy, cz, hx: sx, hy: sy, hz: sz,
+      radius: Math.max(sx, sy, sz),
+    };
+  }
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  const xs = [bb.min.x, bb.max.x];
+  const ys = [bb.min.y, bb.max.y];
+  const zs = [bb.min.z, bb.max.z];
+  for (let ix = 0; ix < 2; ix++) {
+    for (let iy = 0; iy < 2; iy++) {
+      for (let iz = 0; iz < 2; iz++) {
+        const x = xs[ix], y = ys[iy], z = zs[iz];
+        const wx = m[0] * x + m[4] * y + m[8] * z + m[12];
+        const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
+        const wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+        if (wx < minX) minX = wx; if (wx > maxX) maxX = wx;
+        if (wy < minY) minY = wy; if (wy > maxY) maxY = wy;
+        if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
+      }
+    }
+  }
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const cz = (minZ + maxZ) * 0.5;
+  const hx = Math.max(0.05, (maxX - minX) * 0.5);
+  const hy = Math.max(0.05, (maxY - minY) * 0.5);
+  const hz = Math.max(0.05, (maxZ - minZ) * 0.5);
+  return {
+    minX, minY, minZ, maxX, maxY, maxZ,
+    cx, cy, cz, hx, hy, hz,
+    radius: Math.max(hx, hy, hz),
+  };
+}
+
+function getFieldAcceleration(fields, px, py, pz, time, out) {
+  let fx = 0, fy = 0, fz = 0;
+  for (let i = 0; i < fields.length; i++) {
+    const f = fields[i];
+    const dx = px - f.cx;
+    const dy = py - f.cy;
+    const dz = pz - f.cz;
+    const distSq = dx * dx + dy * dy + dz * dz;
+    const r = Math.max(0.25, f.radius);
+    if (distSq > r * r) continue;
+    const dist = Math.sqrt(distSq);
+    const falloff = 1 - dist / r;
+    const str = f.strength * falloff;
+
+    if (f.kind === 'wind') {
+      fx += f.dirX * str;
+      fy += f.dirY * str;
+      fz += f.dirZ * str;
+    } else if (f.kind === 'gravity') {
+      if (dist > 0.05) {
+        const inv = -str / dist;
+        fx += dx * inv;
+        fy += dy * inv;
+        fz += dz * inv;
+      }
+    } else if (f.kind === 'turbulence') {
+      const s = str * 1.15;
+      fx += Math.sin(py * 2.1 + time * 3.1) * s;
+      fy += Math.cos(pz * 2.3 + time * 2.6) * s * 0.65;
+      fz += Math.sin(px * 1.9 - time * 2.8) * s;
+    } else if (f.kind === 'vortex') {
+      // Tangential swirl around field local +Y axis
+      const ax = f.upX, ay = f.upY, az = f.upZ;
+      const tx = ay * dz - az * dy;
+      const ty = az * dx - ax * dz;
+      const tz = ax * dy - ay * dx;
+      const tLen = Math.hypot(tx, ty, tz);
+      if (tLen > 1e-4) {
+        const inv = str / tLen;
+        fx += tx * inv;
+        fy += ty * inv;
+        fz += tz * inv;
+      }
+    }
+  }
+  out.x = fx;
+  out.y = fy;
+  out.z = fz;
+  return out;
+}
+
+function buildWeldedMeshState(node) {
+  const geo = node?.geometry;
+  const posAttr = geo?.attributes?.position;
+  if (!posAttr?.array || posAttr.count < 3 || posAttr.count > MAX_DEFORM_VERTICES) return null;
+
+  const origPos = new Float32Array(posAttr.array);
+  const vCount = posAttr.count;
+  const keyToUnique = new Map();
+  const vertexToUnique = new Int32Array(vCount);
+  const uniqueCoords = [];
+
+  for (let i = 0; i < vCount; i++) {
+    const o = i * 3;
+    const x = origPos[o], y = origPos[o + 1], z = origPos[o + 2];
+    const key = `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
+    let uid = keyToUnique.get(key);
+    if (uid === undefined) {
+      uid = uniqueCoords.length / 3;
+      keyToUnique.set(key, uid);
+      uniqueCoords.push(x, y, z);
+    }
+    vertexToUnique[i] = uid;
+  }
+
+  const uCount = uniqueCoords.length / 3;
+  const restLocal = new Float32Array(uniqueCoords);
+  const curWorld = new Float32Array(uCount * 3);
+  const prevWorld = new Float32Array(uCount * 3);
+  const velWorld = new Float32Array(uCount * 3);
+  const pinned = new Uint8Array(uCount);
+
+  node.updateWorldMatrix(true, false);
+  const mw = node.matrixWorld.elements;
+  let maxLocalY = -Infinity;
+  let minLocalY = Infinity;
+  for (let u = 0; u < uCount; u++) {
+    const o = u * 3;
+    const lx = restLocal[o], ly = restLocal[o + 1], lz = restLocal[o + 2];
+    if (ly > maxLocalY) maxLocalY = ly;
+    if (ly < minLocalY) minLocalY = ly;
+    transformPoint(mw, lx, ly, lz, _tmpVec);
+    curWorld[o] = prevWorld[o] = _tmpVec.x;
+    curWorld[o + 1] = prevWorld[o + 1] = _tmpVec.y;
+    curWorld[o + 2] = prevWorld[o + 2] = _tmpVec.z;
+  }
+
+  // Pin top band of vertices for hanging cloth
+  const heightSpan = Math.max(0.05, maxLocalY - minLocalY);
+  const pinThreshold = maxLocalY - heightSpan * 0.08;
+  let pinnedCount = 0;
+  for (let u = 0; u < uCount; u++) {
+    if (restLocal[u * 3 + 1] >= pinThreshold) {
+      pinned[u] = 1;
+      pinnedCount++;
+    }
+  }
+  if (pinnedCount === uCount && uCount > 0) {
+    // Flat horizontal plane: pin the +Z edge instead of pinning everything
+    let maxLocalZ = -Infinity;
+    let minLocalZ = Infinity;
+    for (let u = 0; u < uCount; u++) {
+      const lz = restLocal[u * 3 + 2];
+      if (lz > maxLocalZ) maxLocalZ = lz;
+      if (lz < minLocalZ) minLocalZ = lz;
+    }
+    const zThreshold = maxLocalZ - Math.max(0.05, maxLocalZ - minLocalZ) * 0.08;
+    for (let u = 0; u < uCount; u++) {
+      pinned[u] = restLocal[u * 3 + 2] >= zThreshold ? 1 : 0;
+    }
+  }
+
+  // Build unique structural edges from triangles
+  const edgeSet = new Set();
+  const edges = [];
+  const idx = geo.index?.array;
+  const triCount = idx ? (idx.length / 3) | 0 : (vCount / 3) | 0;
+  const pushEdge = (ua, ub) => {
+    if (ua === ub) return;
+    const a = ua < ub ? ua : ub;
+    const b = ua < ub ? ub : ua;
+    const k = a * 65536 + b;
+    if (edgeSet.has(k)) return;
+    edgeSet.add(k);
+    const ao = a * 3, bo = b * 3;
+    const dist = Math.hypot(
+      curWorld[bo] - curWorld[ao],
+      curWorld[bo + 1] - curWorld[ao + 1],
+      curWorld[bo + 2] - curWorld[ao + 2]
+    );
+    if (dist > 1e-5) {
+      edges.push(a, b, dist);
+    }
+  };
+  for (let t = 0; t < triCount; t++) {
+    const i0 = idx ? idx[t * 3] : t * 3;
+    const i1 = idx ? idx[t * 3 + 1] : t * 3 + 1;
+    const i2 = idx ? idx[t * 3 + 2] : t * 3 + 2;
+    const u0 = vertexToUnique[i0];
+    const u1 = vertexToUnique[i1];
+    const u2 = vertexToUnique[i2];
+    pushEdge(u0, u1);
+    pushEdge(u1, u2);
+    pushEdge(u2, u0);
+  }
+
+  return {
+    origPos,
+    vertexToUnique,
+    restLocal,
+    curWorld,
+    prevWorld,
+    velWorld,
+    pinned,
+    edges: new Float32Array(edges),
+    uCount,
+    vCount,
+  };
+}
+
+function writeWorldVerticesToMesh(node, state) {
+  const geo = node?.geometry;
+  const posAttr = geo?.attributes?.position;
+  if (!posAttr?.array) return;
+  node.updateWorldMatrix(true, false);
+  const inv = node.matrixWorld.clone().invert().elements;
+  const arr = posAttr.array;
+  const cw = state.curWorld;
+  const vToU = state.vertexToUnique;
+  for (let i = 0; i < state.vCount; i++) {
+    const u = vToU[i] * 3;
+    const wx = cw[u], wy = cw[u + 1], wz = cw[u + 2];
+    const o = i * 3;
+    arr[o] = inv[0] * wx + inv[4] * wy + inv[8] * wz + inv[12];
+    arr[o + 1] = inv[1] * wx + inv[5] * wy + inv[9] * wz + inv[13];
+    arr[o + 2] = inv[2] * wx + inv[6] * wy + inv[10] * wz + inv[14];
+  }
+  posAttr.needsUpdate = true;
+  if (typeof geo.computeNormals === 'function') {
+    geo.computeNormals();
+  }
+  if (typeof geo.computeBoundingBox === 'function') {
+    geo.computeBoundingBox();
+  }
+  if (typeof geo.computeBoundingSphere === 'function') {
+    geo.computeBoundingSphere();
+  }
+}
+
+function resolvePointAgainstBox(px, py, pz, vx, vy, vz, box, radius, friction, bounce, stickiness) {
+  const minX = box.minX - radius, maxX = box.maxX + radius;
+  const minY = box.minY - radius, maxY = box.maxY + radius;
+  const minZ = box.minZ - radius, maxZ = box.maxZ + radius;
+  if (px < minX || px > maxX || py < minY || py > maxY || pz < minZ || pz > maxZ) {
+    return null;
+  }
+  const dLeft = px - minX;
+  const dRight = maxX - px;
+  const dBottom = py - minY;
+  const dTop = maxY - py;
+  const dBack = pz - minZ;
+  const dFront = maxZ - pz;
+
+  let nx = 0, ny = 0, nz = 0, pen = dTop;
+  ny = 1;
+  if (dBottom < pen) { pen = dBottom; nx = 0; ny = -1; nz = 0; }
+  if (dLeft < pen) { pen = dLeft; nx = -1; ny = 0; nz = 0; }
+  if (dRight < pen) { pen = dRight; nx = 1; ny = 0; nz = 0; }
+  if (dBack < pen) { pen = dBack; nx = 0; ny = 0; nz = -1; }
+  if (dFront < pen) { pen = dFront; nx = 0; ny = 0; nz = 1; }
+
+  const outX = px + nx * pen;
+  const outY = py + ny * pen;
+  const outZ = pz + nz * pen;
+
+  const vn = vx * nx + vy * ny + vz * nz;
+  let rvx = vx, rvy = vy, rvz = vz;
+  if (vn < 0) {
+    const rest = Math.max(0, bounce * (1 - stickiness));
+    const jn = -(1 + rest) * vn;
+    rvx += jn * nx;
+    rvy += jn * ny;
+    rvz += jn * nz;
+    // Tangential friction
+    const tx = rvx - (rvx * nx + rvy * ny + rvz * nz) * nx;
+    const ty = rvy - (rvx * nx + rvy * ny + rvz * nz) * ny;
+    const tz = rvz - (rvx * nx + rvy * ny + rvz * nz) * nz;
+    const drag = Math.max(0, Math.min(1, friction * 0.65 + stickiness * 0.35));
+    rvx -= tx * drag;
+    rvy -= ty * drag;
+    rvz -= tz * drag;
+  }
+  return { x: outX, y: outY, z: outZ, vx: rvx, vy: rvy, vz: rvz, hit: true, nx, ny, nz };
+}
+
+export class PhysicsSystem {
+  constructor() {
+    this.running = false;
+    this.gravity = -9.8;
+    this.floorEnabled = true;
+    this.floorY = 0;
+    this.elapsed = 0;
+    this._acc = 0;
+
+    // Runtime state keyed by node object
+    this._snapshots = new WeakMap();
+    this._rigidStates = new WeakMap();
+    this._clothStates = new WeakMap();
+    this._softStates = new WeakMap();
+    this._fluidStates = new Map(); // node -> { droplets, mesh, spawnAcc }
+    this._sharedDropGeo = null;
+    this._sharedWaterMat = null;
+    this._sharedFoamMat = null;
+    this._listeners = new Set();
+    this._snapshotNodes = new Set();
+  }
+
+  onChange(fn) {
+    if (typeof fn === 'function') this._listeners.add(fn);
+    return () => this._listeners.delete(fn);
+  }
+
+  _emitChange() {
+    for (const fn of this._listeners) {
+      try { fn(this); } catch (_) {}
+    }
+  }
+
+  start(scene = null) {
+    if (scene) this._captureSnapshots(scene);
+    this.running = true;
+    this._emitChange();
+  }
+
+  pause() {
+    this.running = false;
+    this._emitChange();
+  }
+
+  toggle(scene = null) {
+    if (this.running) this.pause();
+    else this.start(scene);
+    return this.running;
+  }
+
+  _captureSnapshots(scene) {
+    if (!scene) return;
+    scene.traverse((node) => {
+      if (!node || node.userData?.isPhysicsFluidMesh) return;
+      if (!hasAnyPhysics(node)) return;
+      if (this._snapshots.has(node)) return;
+      const snap = {
+        px: node.position.x, py: node.position.y, pz: node.position.z,
+        qx: node.quaternion.x, qy: node.quaternion.y, qz: node.quaternion.z, qw: node.quaternion.w,
+        sx: node.scale.x, sy: node.scale.y, sz: node.scale.z,
+        origPos: node.geometry?.attributes?.position?.array
+          ? new Float32Array(node.geometry.attributes.position.array)
+          : null,
+      };
+      this._snapshots.set(node, snap);
+      this._snapshotNodes.add(node);
+    });
+  }
+
+  reset(scene = null) {
+    this.running = false;
+    this.elapsed = 0;
+    this._acc = 0;
+
+    for (const node of this._snapshotNodes) {
+      const snap = this._snapshots.get(node);
+      if (snap) {
+        node.position.set(snap.px, snap.py, snap.pz);
+        node.quaternion.set(snap.qx, snap.qy, snap.qz, snap.qw);
+        node.scale.set(snap.sx, snap.sy, snap.sz);
+        if (snap.origPos && node.geometry?.attributes?.position?.array) {
+          const arr = node.geometry.attributes.position.array;
+          if (arr.length === snap.origPos.length) {
+            arr.set(snap.origPos);
+            node.geometry.attributes.position.needsUpdate = true;
+            node.geometry.computeNormals?.();
+            node.geometry.computeBoundingBox?.();
+            node.geometry.computeBoundingSphere?.();
+          }
+        }
+        node.updateWorldMatrix?.(true, false);
+      }
+      this._rigidStates.delete(node);
+      this._clothStates.delete(node);
+      this._softStates.delete(node);
+    }
+
+    this._clearAllFluidHelpers(scene);
+    this._snapshots = new WeakMap();
+    this._snapshotNodes.clear();
+    this._emitChange();
+  }
+
+  _clearAllFluidHelpers(scene) {
+    for (const [node, fState] of this._fluidStates.entries()) {
+      if (fState.mesh) {
+        if (fState.mesh.parent) fState.mesh.parent.remove(fState.mesh);
+        else scene?.remove?.(fState.mesh);
+        fState.mesh.dispose?.();
+      }
+      fState.droplets.length = 0;
+      this._fluidStates.delete(node);
+    }
+  }
+
+  _ensureFluidAssets() {
+    if (!this._sharedDropGeo) {
+      this._sharedDropGeo = new IcosahedronGeometry(0.11, 1);
+    }
+    if (!this._sharedWaterMat) {
+      this._sharedWaterMat = new StandardMaterial({
+        color: '#5ec8ff',
+        roughness: 0.14,
+        metalness: 0.08,
+        transparent: true,
+        opacity: 0.84,
+      });
+    }
+  }
+
+  _getFluidState(node, scene) {
+    let fState = this._fluidStates.get(node);
+    if (fState) return fState;
+    this._ensureFluidAssets();
+    const mesh = new InstancedMesh(this._sharedDropGeo, this._sharedWaterMat, MAX_FLUID_DROPLETS);
+    mesh.count = 0;
+    mesh.isParticleMesh = true;
+    mesh.isHelper = () => true;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.userData = {
+      pickable: false,
+      isPhysicsFluidMesh: true,
+      physicsOwner: node,
+    };
+    scene?.add?.(mesh);
+    fState = { droplets: [], mesh, spawnAcc: 0 };
+    this._fluidStates.set(node, fState);
+    return fState;
+  }
+
+  hasActiveSimulation(scene) {
+    if (!this.running || !scene) return false;
+    let active = false;
+    scene.traverse((node) => {
+      if (active || node?.userData?.isPhysicsFluidMesh) return;
+      if (hasAnyPhysics(node)) active = true;
+    });
+    return active;
+  }
+
+  step(scene, rawDt, { draggingNodes = null } = {}) {
+    if (!this.running || !scene) return false;
+    const clampedDt = clamp(rawDt, 0, MAX_FRAME_DT);
+    if (clampedDt <= 0) return false;
+
+    this._captureSnapshots(scene);
+    this._acc += clampedDt;
+    let steps = 0;
+    let stepped = false;
+
+    while (this._acc >= FIXED_DT && steps < MAX_SUBSTEPS) {
+      this._stepFixed(scene, FIXED_DT, draggingNodes);
+      this._acc -= FIXED_DT;
+      this.elapsed += FIXED_DT;
+      steps++;
+      stepped = true;
+    }
+    if (steps === 0 && this._acc > 0) {
+      this._stepFixed(scene, this._acc, draggingNodes);
+      this.elapsed += this._acc;
+      this._acc = 0;
+      stepped = true;
+    }
+
+    return stepped;
+  }
+
+  _stepFixed(scene, dt, draggingNodes) {
+    const rigidNodes = [];
+    const colliders = [];
+    const fluidFlows = [];
+    const fluidDomains = [];
+    const clothNodes = [];
+    const softNodes = [];
+    const fields = [];
+    const particleEmitters = [];
+    const activeFluidOwners = new Set();
+
+    scene.traverse((node) => {
+      if (!node || node.visible === false || node.userData?.isPhysicsFluidMesh) return;
+      if (node.isParticleEmitter) {
+        particleEmitters.push(node);
+      }
+      const list = node.userData?.physics;
+      if (!Array.isArray(list) || !list.length) return;
+
+      for (let i = 0; i < list.length; i++) {
+        const cfg = list[i];
+        if (!cfg || cfg.enabled === false) continue;
+
+        if (cfg.type === 'collision') {
+          const box = computeWorldBox(node);
+          colliders.push({
+            node,
+            box,
+            friction: clamp(cfg.friction ?? 0.5, 0, 1),
+            damping: clamp(cfg.damping ?? 0.35, 0, 1),
+            stickiness: clamp(cfg.stickiness ?? 0, 0, 1),
+          });
+        } else if (cfg.type === 'rigidbody') {
+          rigidNodes.push({ node, cfg });
+        } else if (cfg.type === 'fluid') {
+          if (cfg.role === 'domain') {
+            fluidDomains.push({ node, cfg, box: computeWorldBox(node) });
+          } else if (cfg.role === 'effector') {
+            colliders.push({
+              node,
+              box: computeWorldBox(node),
+              friction: clamp(cfg.viscosity ?? 0.1, 0, 1),
+              damping: 0.45,
+              stickiness: 0,
+            });
+          } else {
+            fluidFlows.push({ node, cfg });
+            activeFluidOwners.add(node);
+          }
+        } else if (cfg.type === 'cloth' && node.isMesh) {
+          clothNodes.push({ node, cfg });
+        } else if (cfg.type === 'softbody' && node.isMesh) {
+          softNodes.push({ node, cfg });
+        } else if (cfg.type === 'force') {
+          node.updateWorldMatrix(true, false);
+          const m = node.matrixWorld.elements;
+          transformDirection(m, 1, 0, 0, _tmpDir);
+          transformDirection(m, 0, 1, 0, _tmpAxis);
+          fields.push({
+            kind: cfg.kind || 'wind',
+            strength: Number(cfg.strength ?? 5),
+            radius: Math.max(0.25, Number(cfg.radius ?? 4)),
+            cx: m[12], cy: m[13], cz: m[14],
+            dirX: _tmpDir.x, dirY: _tmpDir.y, dirZ: _tmpDir.z,
+            upX: _tmpAxis.x, upY: _tmpAxis.y, upZ: _tmpAxis.z,
+          });
+        }
+      }
+    });
+
+    // Clean up fluid helper meshes whose owner no longer has fluid flow
+    for (const [owner, fState] of this._fluidStates.entries()) {
+      if (!activeFluidOwners.has(owner)) {
+        if (fState.mesh?.parent) fState.mesh.parent.remove(fState.mesh);
+        fState.mesh?.dispose?.();
+        this._fluidStates.delete(owner);
+      }
+    }
+
+    const isDragged = (node) => Boolean(draggingNodes && draggingNodes.has(node));
+
+    // 1. Rigid Bodies
+    this._stepRigidBodies(rigidNodes, colliders, fields, dt, isDragged);
+
+    // 2. Fluid / Waterfall droplets
+    this._stepFluids(fluidFlows, fluidDomains, colliders, fields, scene, dt);
+
+    // 3. Cloth
+    this._stepCloth(clothNodes, colliders, fields, dt, isDragged);
+
+    // 4. Soft Body
+    this._stepSoftBodies(softNodes, colliders, fields, dt, isDragged);
+
+    // 5. Force fields + colliders applied to active ParticleEmitter droplets
+    this._applyToParticleEmitters(particleEmitters, colliders, fields, dt);
+  }
+
+  _stepRigidBodies(rigidNodes, colliders, fields, dt, isDragged) {
+    const activeBoxes = [];
+
+    for (let i = 0; i < rigidNodes.length; i++) {
+      const { node, cfg } = rigidNodes[i];
+      let st = this._rigidStates.get(node);
+      if (!st) {
+        st = { vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
+        this._rigidStates.set(node, st);
+      }
+
+      const mode = cfg.mode || 'dynamic';
+      const box = computeWorldBox(node);
+
+      if (mode !== 'dynamic' || isDragged(node)) {
+        st.vx = st.vy = st.vz = 0;
+        st.wx = st.wy = st.wz = 0;
+        activeBoxes.push({ node, cfg, st, box, mass: 1e6, isDynamic: false });
+        continue;
+      }
+
+      const mass = Math.max(0.1, Number(cfg.mass ?? 1));
+      const friction = clamp(cfg.friction ?? 0.5, 0, 1);
+      const bounce = clamp(cfg.restitution ?? 0.25, 0, 1);
+
+      getFieldAcceleration(fields, box.cx, box.cy, box.cz, this.elapsed, _tmpForce);
+      st.vx += (_tmpForce.x / mass) * dt;
+      st.vy += (this.gravity + _tmpForce.y / mass) * dt;
+      st.vz += (_tmpForce.z / mass) * dt;
+
+      // Air damping
+      const airDamp = Math.max(0, 1 - 0.12 * dt);
+      st.vx *= airDamp;
+      st.vy *= airDamp;
+      st.vz *= airDamp;
+
+      let nx = node.position.x + st.vx * dt;
+      let ny = node.position.y + st.vy * dt;
+      let nz = node.position.z + st.vz * dt;
+      let curMinY = box.minY + st.vy * dt;
+
+      // Floor collision
+      if (this.floorEnabled && curMinY < this.floorY) {
+        const push = this.floorY - curMinY;
+        ny += push;
+        if (st.vy < 0) {
+          st.vy = Math.abs(st.vy) > 0.25 ? -st.vy * bounce : 0;
+          const slide = Math.max(0, 1 - friction * 0.22);
+          st.vx *= slide;
+          st.vz *= slide;
+          st.wx *= slide;
+          st.wy *= slide;
+          st.wz *= slide;
+        }
+      }
+
+      // Apply position & recompute box for obstacle checks
+      node.position.set(nx, ny, nz);
+      node.updateWorldMatrix(true, false);
+      const updatedBox = computeWorldBox(node);
+
+      for (let c = 0; c < colliders.length; c++) {
+        const col = colliders[c];
+        if (col.node === node) continue;
+        const r = cfg.shape === 'sphere' ? updatedBox.radius : Math.min(updatedBox.hx, updatedBox.hy, updatedBox.hz);
+        const hit = resolvePointAgainstBox(
+          updatedBox.cx, updatedBox.cy, updatedBox.cz,
+          st.vx, st.vy, st.vz,
+          col.box, r,
+          Math.max(friction, col.friction),
+          bounce * (1 - col.damping * 0.5),
+          col.stickiness
+        );
+        if (hit) {
+          node.position.x += hit.x - updatedBox.cx;
+          node.position.y += hit.y - updatedBox.cy;
+          node.position.z += hit.z - updatedBox.cz;
+          st.vx = hit.vx;
+          st.vy = hit.vy;
+          st.vz = hit.vz;
+        }
+      }
+
+      // Gentle angular tumble when sliding fast
+      const speedSq = st.vx * st.vx + st.vz * st.vz;
+      if (speedSq > 0.05 && cfg.shape === 'sphere') {
+        const invR = 1 / Math.max(0.15, updatedBox.radius);
+        st.wx = st.vz * invR * 0.25;
+        st.wz = -st.vx * invR * 0.25;
+      }
+      if (Math.abs(st.wx) + Math.abs(st.wy) + Math.abs(st.wz) > 1e-4) {
+        const ang = Math.hypot(st.wx, st.wy, st.wz) * dt;
+        if (ang > 1e-6) {
+          const len = Math.hypot(st.wx, st.wy, st.wz);
+          _tmpAxis.set(st.wx / len, st.wy / len, st.wz / len);
+          _tmpQuat.setFromAxisAngle(_tmpAxis, ang);
+          node.quaternion.premultiply(_tmpQuat).normalize();
+        }
+      }
+
+      node.updateWorldMatrix(true, false);
+      activeBoxes.push({
+        node, cfg, st,
+        box: computeWorldBox(node),
+        mass,
+        isDynamic: true,
+      });
+    }
+
+    // Pairwise rigidbody vs rigidbody
+    for (let i = 0; i < activeBoxes.length; i++) {
+      const a = activeBoxes[i];
+      for (let j = i + 1; j < activeBoxes.length; j++) {
+        const b = activeBoxes[j];
+        if (!a.isDynamic && !b.isDynamic) continue;
+        const ox = Math.min(a.box.maxX, b.box.maxX) - Math.max(a.box.minX, b.box.minX);
+        const oy = Math.min(a.box.maxY, b.box.maxY) - Math.max(a.box.minY, b.box.minY);
+        const oz = Math.min(a.box.maxZ, b.box.maxZ) - Math.max(a.box.minZ, b.box.minZ);
+        if (ox <= 0 || oy <= 0 || oz <= 0) continue;
+
+        let nx = 0, ny = 0, nz = 0, pen = oy;
+        ny = a.box.cy >= b.box.cy ? 1 : -1;
+        if (ox < pen) { pen = ox; nx = a.box.cx >= b.box.cx ? 1 : -1; ny = 0; nz = 0; }
+        if (oz < pen) { pen = oz; nx = 0; ny = 0; nz = a.box.cz >= b.box.cz ? 1 : -1; }
+
+        const invA = a.isDynamic ? 1 / a.mass : 0;
+        const invB = b.isDynamic ? 1 / b.mass : 0;
+        const invSum = invA + invB;
+        if (invSum <= 0) continue;
+
+        const sepA = (invA / invSum) * pen;
+        const sepB = (invB / invSum) * pen;
+        if (a.isDynamic) {
+          a.node.position.x += nx * sepA;
+          a.node.position.y += ny * sepA;
+          a.node.position.z += nz * sepA;
+        }
+        if (b.isDynamic) {
+          b.node.position.x -= nx * sepB;
+          b.node.position.y -= ny * sepB;
+          b.node.position.z -= nz * sepB;
+        }
+
+        const rvx = a.st.vx - b.st.vx;
+        const rvy = a.st.vy - b.st.vy;
+        const rvz = a.st.vz - b.st.vz;
+        const vn = rvx * nx + rvy * ny + rvz * nz;
+        if (vn < 0) {
+          const rest = Math.min(
+            clamp(a.cfg.restitution ?? 0.25, 0, 1),
+            clamp(b.cfg.restitution ?? 0.25, 0, 1)
+          );
+          const jImp = (-(1 + rest) * vn) / invSum;
+          if (a.isDynamic) {
+            a.st.vx += jImp * invA * nx;
+            a.st.vy += jImp * invA * ny;
+            a.st.vz += jImp * invA * nz;
+          }
+          if (b.isDynamic) {
+            b.st.vx -= jImp * invB * nx;
+            b.st.vy -= jImp * invB * ny;
+            b.st.vz -= jImp * invB * nz;
+          }
+        }
+      }
+    }
+  }
+
+  _stepFluids(fluidFlows, fluidDomains, colliders, fields, scene, dt) {
+    for (let f = 0; f < fluidFlows.length; f++) {
+      const { node, cfg } = fluidFlows[f];
+      const fState = this._getFluidState(node, scene);
+      const box = computeWorldBox(node);
+      const flowSpeed = Math.max(0.2, Number(cfg.flowSpeed ?? 2.5));
+      const viscosity = clamp(cfg.viscosity ?? 0.05, 0, 1);
+      const foamAmt = clamp(cfg.foam ?? 0.5, 0, 1);
+
+      const spawnRate = Math.min(90, 22 + flowSpeed * 10);
+      fState.spawnAcc += spawnRate * dt;
+      while (fState.spawnAcc >= 1 && fState.droplets.length < MAX_FLUID_DROPLETS) {
+        fState.spawnAcc -= 1;
+        const spreadX = (Math.random() * 2 - 1) * Math.min(box.hx, 1.4);
+        const spreadZ = (Math.random() * 2 - 1) * Math.min(box.hz, 0.55);
+        fState.droplets.push({
+          x: box.cx + spreadX,
+          y: box.maxY - Math.random() * 0.12,
+          z: box.cz + spreadZ,
+          vx: (Math.random() * 2 - 1) * (0.28 + foamAmt * 0.35),
+          vy: -flowSpeed * (0.45 + Math.random() * 0.35),
+          vz: (Math.random() * 2 - 1) * (0.35 + foamAmt * 0.45),
+          life: 0,
+          maxLife: 2.2 + Math.random() * 1.6,
+          size: 0.72 + Math.random() * 0.75,
+          splashed: false,
+        });
+      }
+
+      const drag = Math.max(0.1, 1 - (viscosity * 2.4 + 0.08) * dt);
+      const droplets = fState.droplets;
+
+      for (let i = droplets.length - 1; i >= 0; i--) {
+        const d = droplets[i];
+        d.life += dt;
+        if (d.life >= d.maxLife || d.y < -15) {
+          droplets.splice(i, 1);
+          continue;
+        }
+
+        getFieldAcceleration(fields, d.x, d.y, d.z, this.elapsed, _tmpForce);
+        d.vx = (d.vx + _tmpForce.x * dt) * drag;
+        d.vy = (d.vy + (this.gravity * (1 - viscosity * 0.35) + _tmpForce.y) * dt) * drag;
+        d.vz = (d.vz + _tmpForce.z * dt) * drag;
+
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.z += d.vz * dt;
+
+        // Floor splash
+        if (this.floorEnabled && d.y < this.floorY + 0.08) {
+          d.y = this.floorY + 0.08;
+          if (d.vy < -0.5) {
+            d.splashed = true;
+            d.vy = -d.vy * (0.22 + foamAmt * 0.18);
+            d.vx += (Math.random() * 2 - 1) * (0.6 + foamAmt * 0.8);
+            d.vz += (Math.random() * 2 - 1) * (0.6 + foamAmt * 0.8);
+          } else {
+            d.vy = 0;
+            d.vx *= 0.92;
+            d.vz *= 0.92;
+          }
+        }
+
+        // Colliders (rocks, walls)
+        for (let c = 0; c < colliders.length; c++) {
+          const col = colliders[c];
+          if (col.node === node) continue;
+          const hit = resolvePointAgainstBox(
+            d.x, d.y, d.z, d.vx, d.vy, d.vz,
+            col.box, 0.09, col.friction * 0.5, 0.25 + foamAmt * 0.2, col.stickiness
+          );
+          if (hit) {
+            d.x = hit.x; d.y = hit.y; d.z = hit.z;
+            d.vx = hit.vx + (Math.random() * 2 - 1) * foamAmt * 0.45;
+            d.vy = hit.vy;
+            d.vz = hit.vz + (Math.random() * 2 - 1) * foamAmt * 0.45;
+            d.splashed = true;
+          }
+        }
+
+        // Fluid domains (containment box)
+        for (let m = 0; m < fluidDomains.length; m++) {
+          const dom = fluidDomains[m].box;
+          const pad = 0.09;
+          if (d.x < dom.minX + pad) { d.x = dom.minX + pad; d.vx = Math.abs(d.vx) * 0.35; }
+          if (d.x > dom.maxX - pad) { d.x = dom.maxX - pad; d.vx = -Math.abs(d.vx) * 0.35; }
+          if (d.z < dom.minZ + pad) { d.z = dom.minZ + pad; d.vz = Math.abs(d.vz) * 0.35; }
+          if (d.z > dom.maxZ - pad) { d.z = dom.maxZ - pad; d.vz = -Math.abs(d.vz) * 0.35; }
+          if (d.y < dom.minY + pad) { d.y = dom.minY + pad; d.vy = Math.abs(d.vy) * 0.22; d.splashed = true; }
+          if (d.y > dom.maxY - pad) { d.y = dom.maxY - pad; d.vy = -Math.abs(d.vy) * 0.2; }
+        }
+      }
+
+      // Upload instance transforms
+      const mesh = fState.mesh;
+      mesh.count = droplets.length;
+      _tmpQuat.set(0, 0, 0, 1);
+      for (let i = 0; i < droplets.length; i++) {
+        const d = droplets[i];
+        const lifeT = d.life / d.maxLife;
+        const fade = lifeT > 0.78 ? Math.max(0.05, 1 - (lifeT - 0.78) / 0.22) : 1;
+        const speedStretch = Math.min(2.2, 1 + Math.abs(d.vy) * 0.14);
+        const splashBoost = d.splashed ? 1 + foamAmt * 0.55 : 1;
+        const s = d.size * fade * splashBoost;
+        _tmpVec.set(d.x, d.y, d.z);
+        _tmpScale.set(s, d.splashed ? s * 0.75 : s * speedStretch, s);
+        mesh.setTransformAt(i, _tmpVec, _tmpQuat, _tmpScale);
+      }
+      mesh.commit();
+    }
+  }
+
+  _stepCloth(clothNodes, colliders, fields, dt, isDragged) {
+    for (let i = 0; i < clothNodes.length; i++) {
+      const { node, cfg } = clothNodes[i];
+      if (isDragged(node)) continue;
+
+      let state = this._clothStates.get(node);
+      if (!state) {
+        state = buildWeldedMeshState(node);
+        if (!state) continue;
+        this._clothStates.set(node, state);
+      }
+
+      node.updateWorldMatrix(true, false);
+      const mw = node.matrixWorld.elements;
+      const mass = Math.max(0.05, Number(cfg.mass ?? 0.3));
+      const stiffness = clamp(cfg.stiffness ?? 0.6, 0.05, 1);
+      const airDamp = clamp(cfg.airDamping ?? 0.2, 0, 0.95);
+      const damp = Math.max(0.84, 0.992 - airDamp * 0.1);
+      const dtSq = dt * dt;
+
+      const cw = state.curWorld;
+      const pw = state.prevWorld;
+      const pinned = state.pinned;
+      const rl = state.restLocal;
+
+      // Verlet integration
+      for (let u = 0; u < state.uCount; u++) {
+        const o = u * 3;
+        if (pinned[u]) {
+          transformPoint(mw, rl[o], rl[o + 1], rl[o + 2], _tmpVec);
+          cw[o] = pw[o] = _tmpVec.x;
+          cw[o + 1] = pw[o + 1] = _tmpVec.y;
+          cw[o + 2] = pw[o + 2] = _tmpVec.z;
+          continue;
+        }
+        const x = cw[o], y = cw[o + 1], z = cw[o + 2];
+        const vx = (x - pw[o]) * damp;
+        const vy = (y - pw[o + 1]) * damp;
+        const vz = (z - pw[o + 2]) * damp;
+
+        getFieldAcceleration(fields, x, y, z, this.elapsed, _tmpForce);
+        // Subtle ambient flutter so hanging cloth looks alive
+        const flutter = Math.sin(this.elapsed * 2.4 + y * 1.8 + x * 1.3) * 0.22;
+
+        const ax = (_tmpForce.x + flutter) / mass;
+        const ay = this.gravity * 0.55 + _tmpForce.y / mass;
+        const az = (_tmpForce.z + flutter * 0.7) / mass;
+
+        pw[o] = x; pw[o + 1] = y; pw[o + 2] = z;
+        cw[o] = x + vx + ax * dtSq;
+        cw[o + 1] = y + vy + ay * dtSq;
+        cw[o + 2] = z + vz + az * dtSq;
+      }
+
+      // Distance constraint relaxation
+      const edges = state.edges;
+      const iters = 2 + Math.round(stiffness * 3);
+      for (let it = 0; it < iters; it++) {
+        for (let e = 0; e < edges.length; e += 3) {
+          const a = edges[e] | 0;
+          const b = edges[e + 1] | 0;
+          const restLen = edges[e + 2];
+          const ao = a * 3, bo = b * 3;
+          const dx = cw[bo] - cw[ao];
+          const dy = cw[bo + 1] - cw[ao + 1];
+          const dz = cw[bo + 2] - cw[ao + 2];
+          const dist = Math.hypot(dx, dy, dz);
+          if (dist < 1e-6) continue;
+          const diff = ((dist - restLen) / dist) * (0.45 + stiffness * 0.45);
+          const pa = pinned[a], pb = pinned[b];
+          if (pa && pb) continue;
+          if (pa) {
+            cw[bo] -= dx * diff;
+            cw[bo + 1] -= dy * diff;
+            cw[bo + 2] -= dz * diff;
+          } else if (pb) {
+            cw[ao] += dx * diff;
+            cw[ao + 1] += dy * diff;
+            cw[ao + 2] += dz * diff;
+          } else {
+            const half = diff * 0.5;
+            cw[ao] += dx * half; cw[ao + 1] += dy * half; cw[ao + 2] += dz * half;
+            cw[bo] -= dx * half; cw[bo + 1] -= dy * half; cw[bo + 2] -= dz * half;
+          }
+        }
+      }
+
+      // Collisions against floor and colliders
+      for (let u = 0; u < state.uCount; u++) {
+        if (pinned[u]) continue;
+        const o = u * 3;
+        if (this.floorEnabled && cw[o + 1] < this.floorY + 0.03) {
+          cw[o + 1] = this.floorY + 0.03;
+        }
+        for (let c = 0; c < colliders.length; c++) {
+          const col = colliders[c];
+          if (col.node === node) continue;
+          const hit = resolvePointAgainstBox(
+            cw[o], cw[o + 1], cw[o + 2], 0, 0, 0,
+            col.box, 0.04, col.friction, 0.05, col.stickiness
+          );
+          if (hit) {
+            cw[o] = hit.x; cw[o + 1] = hit.y; cw[o + 2] = hit.z;
+          }
+        }
+      }
+
+      writeWorldVerticesToMesh(node, state);
+    }
+  }
+
+  _stepSoftBodies(softNodes, colliders, fields, dt, isDragged) {
+    for (let i = 0; i < softNodes.length; i++) {
+      const { node, cfg } = softNodes[i];
+      if (isDragged(node)) continue;
+
+      let state = this._softStates.get(node);
+      if (!state) {
+        state = buildWeldedMeshState(node);
+        if (!state) continue;
+        this._softStates.set(node, state);
+      }
+
+      node.updateWorldMatrix(true, false);
+      const mw = node.matrixWorld.elements;
+      const stiffness = clamp(cfg.stiffness ?? 0.5, 0.05, 1);
+      const damping = clamp(cfg.damping ?? 0.3, 0, 0.98);
+      const goal = clamp(cfg.goal ?? 0.7, 0.05, 1);
+      const kGoal = 18 + stiffness * 75 * goal;
+      const dampFactor = Math.max(0.75, 1 - (1.8 + damping * 8.5) * dt);
+
+      const cw = state.curWorld;
+      const vw = state.velWorld;
+      const rl = state.restLocal;
+
+      for (let u = 0; u < state.uCount; u++) {
+        const o = u * 3;
+        transformPoint(mw, rl[o], rl[o + 1], rl[o + 2], _tmpVec);
+        const gx = _tmpVec.x, gy = _tmpVec.y, gz = _tmpVec.z;
+
+        const x = cw[o], y = cw[o + 1], z = cw[o + 2];
+        getFieldAcceleration(fields, x, y, z, this.elapsed, _tmpForce);
+
+        const sag = (1 - goal) * this.gravity * 0.25;
+        const ax = (gx - x) * kGoal + _tmpForce.x;
+        const ay = (gy - y) * kGoal + sag + _tmpForce.y;
+        const az = (gz - z) * kGoal + _tmpForce.z;
+
+        vw[o] = (vw[o] + ax * dt) * dampFactor;
+        vw[o + 1] = (vw[o + 1] + ay * dt) * dampFactor;
+        vw[o + 2] = (vw[o + 2] + az * dt) * dampFactor;
+
+        let nx = x + vw[o] * dt;
+        let ny = y + vw[o + 1] * dt;
+        let nz = z + vw[o + 2] * dt;
+
+        // Floor elastic bounce
+        if (this.floorEnabled && ny < this.floorY + 0.02) {
+          ny = this.floorY + 0.02;
+          if (vw[o + 1] < 0) vw[o + 1] = -vw[o + 1] * (0.25 + stiffness * 0.35);
+          vw[o] *= 0.9;
+          vw[o + 2] *= 0.9;
+        }
+
+        // Colliders
+        for (let c = 0; c < colliders.length; c++) {
+          const col = colliders[c];
+          if (col.node === node) continue;
+          const hit = resolvePointAgainstBox(
+            nx, ny, nz, vw[o], vw[o + 1], vw[o + 2],
+            col.box, 0.03, col.friction, 0.25 + stiffness * 0.3, col.stickiness
+          );
+          if (hit) {
+            nx = hit.x; ny = hit.y; nz = hit.z;
+            vw[o] = hit.vx; vw[o + 1] = hit.vy; vw[o + 2] = hit.vz;
+          }
+        }
+
+        // Keep vertex deformation bounded so meshes never explode
+        _tmpDelta.set(nx - gx, ny - gy, nz - gz);
+        const maxDisp = 2.5;
+        if (_tmpDelta.lengthSq() > maxDisp * maxDisp) {
+          _tmpDelta.normalize().multiplyScalar(maxDisp);
+          nx = gx + _tmpDelta.x;
+          ny = gy + _tmpDelta.y;
+          nz = gz + _tmpDelta.z;
+        }
+
+        cw[o] = nx; cw[o + 1] = ny; cw[o + 2] = nz;
+      }
+
+      writeWorldVerticesToMesh(node, state);
+    }
+  }
+
+  _applyToParticleEmitters(emitters, colliders, fields, dt) {
+    if (!emitters.length || (!colliders.length && !fields.length)) return;
+    for (let i = 0; i < emitters.length; i++) {
+      const em = emitters[i];
+      if (!em.worldSpace || !em._particles || !em._particles.length) continue;
+      const list = em._particles;
+      for (let p = 0; p < list.length; p++) {
+        const pt = list[p];
+        if (fields.length) {
+          getFieldAcceleration(fields, pt.x, pt.y, pt.z, this.elapsed, _tmpForce);
+          pt.vx += _tmpForce.x * dt;
+          pt.vy += _tmpForce.y * dt;
+          pt.vz += _tmpForce.z * dt;
+        }
+        if (this.floorEnabled && pt.y < this.floorY + 0.04) {
+          pt.y = this.floorY + 0.04;
+          if (pt.vy < 0) {
+            pt.vy = -pt.vy * 0.28;
+            pt.vx *= 0.86;
+            pt.vz *= 0.86;
+          }
+        }
+        for (let c = 0; c < colliders.length; c++) {
+          const col = colliders[c];
+          const hit = resolvePointAgainstBox(
+            pt.x, pt.y, pt.z, pt.vx, pt.vy, pt.vz,
+            col.box, 0.05, col.friction, 0.3, col.stickiness
+          );
+          if (hit) {
+            pt.x = hit.x; pt.y = hit.y; pt.z = hit.z;
+            pt.vx = hit.vx; pt.vy = hit.vy; pt.vz = hit.vz;
+          }
+        }
+      }
+    }
+  }
+}
+
+export const physicsSystem = new PhysicsSystem();

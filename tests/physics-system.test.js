@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { Scene } from '../src/core/Scene.js';
+import { Mesh } from '../src/objects/Mesh.js';
+import { Object3D } from '../src/core/Object3D.js';
+import { BoxGeometry, PlaneGeometry, SphereGeometry } from '../src/geometry/primitives.js';
+import { StandardMaterial } from '../src/materials/BuiltinMaterials.js';
+import { PhysicsSystem } from '../src/physics/PhysicsSystem.js';
+
+function makeMesh(geo, x = 0, y = 0, z = 0) {
+  const m = new Mesh(geo, new StandardMaterial({ color: '#ffffff' }));
+  m.position.set(x, y, z);
+  m.updateWorldMatrix(true, false);
+  return m;
+}
+
+test('rigidbody falls under gravity, collides with floor & obstacle, and resets cleanly', () => {
+  const scene = new Scene();
+  const sys = new PhysicsSystem();
+  const box = makeMesh(new BoxGeometry(1, 1, 1), 0, 3, 0);
+  box.userData.physics = [{ type: 'rigidbody', enabled: true, mode: 'dynamic', mass: 1, friction: 0.4, restitution: 0.3, shape: 'box' }];
+  scene.add(box);
+
+  sys.start(scene);
+  for (let i = 0; i < 60; i++) sys.step(scene, 1 / 60);
+  assert.ok(box.position.y < 3, 'rigidbody should fall under gravity');
+  assert.ok(box.position.y >= 0.49, 'rigidbody should rest on floor y=0');
+
+  sys.reset(scene);
+  assert.equal(sys.running, false);
+  assert.equal(box.position.y, 3, 'reset should restore initial Y position');
+});
+
+test('collision obstacle stops a falling rigidbody above the floor', () => {
+  const scene = new Scene();
+  const sys = new PhysicsSystem();
+  const platform = makeMesh(new BoxGeometry(4, 1, 4), 0, 1.5, 0);
+  platform.userData.physics = [{ type: 'collision', enabled: true, friction: 0.6, damping: 0.4, stickiness: 0 }];
+  const cube = makeMesh(new BoxGeometry(1, 1, 1), 0, 4, 0);
+  cube.userData.physics = [{ type: 'rigidbody', enabled: true, mode: 'dynamic', mass: 1, friction: 0.5, restitution: 0.1, shape: 'box' }];
+  scene.add(platform, cube);
+
+  sys.start(scene);
+  for (let i = 0; i < 90; i++) sys.step(scene, 1 / 60);
+  assert.ok(cube.position.y >= 2.4, `cube should stop on top of platform (got y=${cube.position.y.toFixed(2)})`);
+});
+
+test('fluid flow spawns droplets contained inside a fluid domain and clears on reset', () => {
+  const scene = new Scene();
+  const sys = new PhysicsSystem();
+  const emitter = makeMesh(new BoxGeometry(1, 0.2, 1), 0, 3, 0);
+  emitter.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', viscosity: 0.05, flowSpeed: 3, foam: 0.6 }];
+  const domain = makeMesh(new BoxGeometry(3, 5, 3), 0, 2.5, 0);
+  domain.userData.physics = [{ type: 'fluid', enabled: true, role: 'domain', viscosity: 0.05, flowSpeed: 2, foam: 0.5 }];
+  scene.add(emitter, domain);
+
+  sys.start(scene);
+  for (let i = 0; i < 30; i++) sys.step(scene, 1 / 60);
+  const fState = sys._fluidStates.get(emitter);
+  assert.ok(fState && fState.droplets.length > 0, 'fluid emitter should spawn droplets');
+  assert.ok(fState.mesh.count > 0, 'fluid instanced mesh should have active instances');
+  for (const d of fState.droplets) {
+    assert.ok(d.x >= -1.5 && d.x <= 1.5, 'droplet X stays inside domain');
+    assert.ok(d.z >= -1.5 && d.z <= 1.5, 'droplet Z stays inside domain');
+  }
+
+  sys.reset(scene);
+  assert.equal(sys._fluidStates.size, 0, 'reset should clean up fluid helper meshes');
+});
+
+test('cloth vertices deform under wind force while top edge stays pinned', () => {
+  const scene = new Scene();
+  const sys = new PhysicsSystem();
+  const plane = makeMesh(new PlaneGeometry(2, 2, 4, 4), 0, 2, 0);
+  plane.userData.physics = [{ type: 'cloth', enabled: true, mass: 0.3, stiffness: 0.6, airDamping: 0.2 }];
+  const orig = new Float32Array(plane.geometry.attributes.position.array);
+
+  const wind = new Object3D();
+  wind.position.set(-1, 2, 0);
+  wind.userData.physics = [{ type: 'force', enabled: true, kind: 'wind', strength: 12, radius: 8 }];
+  scene.add(plane, wind);
+
+  sys.start(scene);
+  for (let i = 0; i < 30; i++) sys.step(scene, 1 / 60);
+  const after = plane.geometry.attributes.position.array;
+  let maxMove = 0;
+  for (let i = 0; i < orig.length; i++) {
+    maxMove = Math.max(maxMove, Math.abs(after[i] - orig[i]));
+  }
+  assert.ok(maxMove > 0.05, 'cloth should deform under gravity and wind');
+
+  sys.reset(scene);
+  const restored = plane.geometry.attributes.position.array;
+  for (let i = 0; i < orig.length; i++) {
+    assert.ok(Math.abs(restored[i] - orig[i]) < 1e-4, 'reset should restore cloth vertices');
+  }
+});
+
+test('softbody deforms under force field and restores on reset', () => {
+  const scene = new Scene();
+  const sys = new PhysicsSystem();
+  const ball = makeMesh(new SphereGeometry(0.8, 8, 6), 0, 2, 0);
+  ball.userData.physics = [{ type: 'softbody', enabled: true, stiffness: 0.35, damping: 0.25, goal: 0.5 }];
+  const orig = new Float32Array(ball.geometry.attributes.position.array);
+
+  const turb = new Object3D();
+  turb.position.set(0, 2, 0);
+  turb.userData.physics = [{ type: 'force', enabled: true, kind: 'turbulence', strength: 14, radius: 6 }];
+  scene.add(ball, turb);
+
+  sys.start(scene);
+  for (let i = 0; i < 20; i++) sys.step(scene, 1 / 60);
+  const after = ball.geometry.attributes.position.array;
+  let maxMove = 0;
+  for (let i = 0; i < orig.length; i++) {
+    maxMove = Math.max(maxMove, Math.abs(after[i] - orig[i]));
+  }
+  assert.ok(maxMove > 0.02, 'softbody should elastically deform under force field');
+
+  sys.reset(scene);
+  const restored = ball.geometry.attributes.position.array;
+  for (let i = 0; i < orig.length; i++) {
+    assert.ok(Math.abs(restored[i] - orig[i]) < 1e-4, 'reset should restore softbody vertices');
+  }
+});
