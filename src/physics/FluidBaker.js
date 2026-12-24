@@ -507,13 +507,18 @@ export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, origin
     normArr[o + 1] = nyv;
     normArr[o + 2] = nzv;
 
-    // Deep glossy glacial blue -> turquoise crest -> white aerated splash foam
-    const foam = clamp(foamVals[i], 0, 1);
-    const upHighlight = Math.max(0, nyv) * 0.22;
-    const fMix = clamp(foam * 1.15 + upHighlight * 0.35, 0, 1);
-    colArr[o] = 0.1 + fMix * 0.82;
-    colArr[o + 1] = 0.34 + fMix * 0.6;
-    colArr[o + 2] = 0.58 + fMix * 0.4;
+    // Deep moonlit sapphire-navy core matching Lago Alpino / Río del Bosque (#16446b),
+    // breaking into crisp icy-silver foam ONLY where water truly aerates/splashes
+    const rawFoam = clamp(foamVals[i], 0, 1);
+    const foamT = rawFoam <= 0.28 ? 0 : Math.min(1, (rawFoam - 0.28) / 0.56);
+    const foamSmooth = foamT * foamT * (3 - 2 * foamT);
+    const edgeGlow = Math.pow(Math.max(0, 1 - Math.abs(nyv)), 2.2) * 0.14;
+    const baseR = 0.055 + edgeGlow * 0.28;
+    const baseG = 0.175 + edgeGlow * 0.48;
+    const baseB = 0.315 + edgeGlow * 0.62;
+    colArr[o] = baseR + (0.86 - baseR) * foamSmooth;
+    colArr[o + 1] = baseG + (0.93 - baseG) * foamSmooth;
+    colArr[o + 2] = baseB + (0.99 - baseB) * foamSmooth;
   }
 
   const idxArr = vertCount > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
@@ -536,9 +541,12 @@ export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, origin
 export async function bakeFluidSimulation(scene, opts = {}) {
   const preset = FLUID_BAKE_PRESETS[opts.preset] || FLUID_BAKE_PRESETS.medium;
   const resolution = clamp(opts.resolution ?? preset.resolution, 14, 52) | 0;
-  const fps = clamp(opts.fps ?? 24, 12, 30) | 0;
-  const frameCount = clamp(opts.frameCount ?? 48, 8, 120) | 0;
-  const prewarmFrames = clamp(opts.prewarmFrames ?? 18, 0, 48) | 0;
+  const fps = clamp(opts.fps ?? 24, 10, 30) | 0;
+  const requestedFrames = Number.isFinite(Number(opts.durationSec))
+    ? Math.round(Number(opts.durationSec) * fps)
+    : Number(opts.frameCount ?? 48);
+  const frameCount = clamp(requestedFrames, 8, 720) | 0;
+  const prewarmFrames = clamp(opts.prewarmFrames ?? 18, 0, 96) | 0;
   const substeps = clamp(opts.substeps ?? preset.substeps, 1, 4) | 0;
   const gravity = Number.isFinite(Number(opts.gravity)) ? Number(opts.gravity) : -9.8;
   const floorEnabled = opts.floorEnabled !== false;
@@ -951,14 +959,14 @@ export function buildBakedFluidRenderObject(bakeData) {
   });
 
   const material = new StandardMaterial({
-    color: '#d8eeff',
+    color: '#9ec4ea',
     vertexColors: true,
-    roughness: 0.08,
-    metalness: 0.14,
-    shininess: 148,
+    roughness: 0.06,
+    metalness: 0.36,
+    shininess: 165,
     specular: 0.96,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.84,
     depthWrite: true,
     side: 'front',
     fog: true,

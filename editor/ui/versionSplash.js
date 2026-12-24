@@ -1449,15 +1449,14 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   for (let i = 0; i < 18; i++) splashPhysics.step(scene, 0.05);
   let lastPhysTSec = -1;
   const splashFoamPool = preludeFolder.getObjectByName?.('Espuma Cascada') || null;
-  const splashCrestFoam = preludeFolder.getObjectByName?.('Espuma Cresta') || null;
 
-  // Background async bake of real 3D volumetric liquid mesh (replaces flat waterfall planes once ready)
+  // Background async bake of real 3D volumetric liquid from the single upper river inflow
   const splashBakeAbort = new AbortController();
   bakeFluidSimulation(scene, {
     preset: isLowMemDevice ? 'draft' : (isMobileDevice ? 'draft' : 'medium'),
-    frameCount: isLowMemDevice ? 24 : 36,
-    prewarmFrames: 24,
-    fps: 18,
+    durationSec: isLowMemDevice ? 3 : 6,
+    prewarmFrames: 54,
+    fps: 16,
     gravity: splashPhysics.gravity,
     floorEnabled: false,
     signal: splashBakeAbort.signal,
@@ -1795,10 +1794,6 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       if (splashFoamPool) {
         const pulse = 1.0 + Math.sin(tSec * 2.1) * 0.035;
         splashFoamPool.scale.set(pulse, 1.0 + Math.cos(tSec * 1.6) * 0.04, 1);
-      }
-      if (splashCrestFoam) {
-        const cPulse = 1.0 + Math.sin(tSec * 3.4 + 0.8) * 0.045;
-        splashCrestFoam.scale.set(cPulse, 1.0 + Math.cos(tSec * 2.8) * 0.06, 1);
       }
 
       try {

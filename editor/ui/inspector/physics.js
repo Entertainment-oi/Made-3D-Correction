@@ -509,10 +509,19 @@ export function bindPhysicsInspectorControls() {
   const bakeBtn = document.getElementById('btn-physics-bake');
   const clearBtn = document.getElementById('btn-physics-bake-clear');
   const bakePresetSel = document.getElementById('physics-bake-preset');
-  const bakeFramesSel = document.getElementById('physics-bake-frames');
+  const bakeSecondsInput = document.getElementById('physics-bake-seconds');
+  const bakeFramesHint = document.getElementById('physics-bake-frames-hint');
   const bakeStatusEl = document.getElementById('physics-bake-status');
   const bakeProgWrap = document.getElementById('physics-bake-progress');
   const bakeBarEl = document.getElementById('physics-bake-bar');
+
+  const updateFramesHint = () => {
+    if (!bakeFramesHint || !bakeSecondsInput) return;
+    const sec = Math.max(0.5, Math.min(30, Number(bakeSecondsInput.value) || 4));
+    bakeFramesHint.textContent = `s (${Math.round(sec * 24)}f)`;
+  };
+  bakeSecondsInput?.addEventListener('input', updateFramesHint);
+  updateFramesHint();
 
   bakeBtn?.addEventListener('click', async () => {
     if (_bakeAbort) {
@@ -520,7 +529,7 @@ export function bindPhysicsInspectorControls() {
       return;
     }
     const preset = bakePresetSel?.value || 'medium';
-    const frameCount = Math.max(12, Math.min(96, Number(bakeFramesSel?.value) || 48));
+    const durationSec = Math.max(0.5, Math.min(30, Number(bakeSecondsInput?.value) || 4));
     const ctrl = new AbortController();
     _bakeAbort = ctrl;
     if (bakeProgWrap) bakeProgWrap.hidden = false;
@@ -531,8 +540,9 @@ export function bindPhysicsInspectorControls() {
     try {
       const bakeData = await bakeFluidSimulation(viewport.scene, {
         preset,
-        frameCount,
+        durationSec,
         fps: 24,
+        prewarmFrames: 36,
         gravity: physicsSystem.gravity,
         floorEnabled: physicsSystem.floorEnabled,
         floorY: physicsSystem.floorY,

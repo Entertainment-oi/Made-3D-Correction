@@ -455,6 +455,24 @@
   font-size: 10.5px;
 }
 
+.physics-bake-dur {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.physics-bake-dur input {
+  flex: 1 1 auto;
+  height: 26px;
+}
+
+.physics-bake-dur .meta-text {
+  flex: 0 0 auto;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 .physics-bake-progress {
   width: 100%;
   height: 5px;
