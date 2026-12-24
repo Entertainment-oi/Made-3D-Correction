@@ -551,18 +551,22 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
   ];
   folder.add(riverMesh);
 
-  // 3) Moody moonlit multi-layered waterfall aligned to the upper river lip (y = 0, z = 289.1)
+  // 3) Moody moonlit multi-layered parallax waterfall aligned to the upper river lip (y = 0, z = 289.1)
   const wfTex = pbr?.waterfallTex || null;
+  if (wfTex) {
+    wfTex.repeat.set(1, 1.35);
+    wfTex.offset.y = 0;
+  }
   const waterfallMain = new Mesh(
     buildWaterfallCurtainGeometry(15.5, 20.5, 0, 2.2, 0.04),
     new BasicMaterial({
       vertexColors: !wfTex,
-      color: wfTex ? 0xd2e4fb : 0xffffff,
+      color: wfTex ? 0xd8ebff : 0xffffff,
       map: wfTex,
       side: 'double',
       transparent: true,
-      opacity: wfTex ? 0.86 : 0.78,
-      depthWrite: !wfTex,
+      opacity: wfTex ? 0.8 : 0.72,
+      depthWrite: false,
       fog: true,
     })
   );
@@ -576,44 +580,62 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
       role: 'flow',
       viscosity: 0.03,
       flowSpeed: 10.5,
-      foam: 0.78,
-      dropSize: 0.6,
-      spawnWidth: 14.5,
-      spawnDepth: 2.4,
-      spawnY: 0.1,
+      scrollSpeed: 10.5,
+      foam: 0.82,
+      dropSize: 0.72,
+      spawnWidth: 14.2,
+      spawnDepth: 2.2,
+      spawnY: 0.08,
       initVx: 0,
-      initVy: -2.2,
-      initVz: 7.2,
+      initVy: -2.0,
+      initVz: 7.4,
       splashY: PRELUDE_RIVER_Y,
-      maxLife: 3.4,
-      maxDroplets: 220,
+      maxLife: 3.1,
+      maxDroplets: 160,
     },
   ];
 
+  // Second slower-scrolling veil layer for convincing Blender-style parallax depth
+  const wfVeilTex = wfTex ? wfTex.clone() : null;
+  if (wfVeilTex) {
+    wfVeilTex.repeat.set(1, 1.05);
+    wfVeilTex.offset.set(0.18, 0.35);
+  }
   const waterfallVeil = new Mesh(
-    buildWaterfallCurtainGeometry(17.2, 23.0, 1.35, 3.0, 0.22),
+    buildWaterfallCurtainGeometry(17.4, 23.2, 1.35, 3.1, 0.22),
     new BasicMaterial({
-      vertexColors: !wfTex,
-      color: wfTex ? 0x9ec0e8 : 0xffffff,
-      map: wfTex,
+      vertexColors: !wfVeilTex,
+      color: wfVeilTex ? 0xaecdf0 : 0xffffff,
+      map: wfVeilTex,
       side: 'double',
       transparent: true,
-      opacity: wfTex ? 0.44 : 0.34,
+      opacity: wfVeilTex ? 0.44 : 0.32,
       depthWrite: false,
       fog: true,
     })
   );
   waterfallVeil.name = 'Velo Cascada';
+  if (wfVeilTex) {
+    waterfallVeil.userData.physics = [
+      {
+        type: 'fluid',
+        enabled: true,
+        role: 'flow',
+        scrollOnly: true,
+        scrollSpeed: 6.2,
+      },
+    ];
+  }
 
   const fmTex = pbr?.foamTex || null;
   const foamPool = new Mesh(
     fmTex ? new PlaneGeometry(46, 34) : buildFoamPoolGeometry(),
     new BasicMaterial({
       vertexColors: !fmTex,
-      color: fmTex ? 0xcde2f8 : 0xffffff,
+      color: fmTex ? 0xd6e8fc : 0xffffff,
       map: fmTex,
       transparent: true,
-      opacity: fmTex ? 0.62 : 0.48,
+      opacity: fmTex ? 0.68 : 0.48,
       depthWrite: false,
       fog: true,
     })
@@ -622,6 +644,63 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
   if (fmTex) {
     foamPool.rotation.x = -Math.PI / 2;
     foamPool.position.set(0, PRELUDE_RIVER_Y + 0.14, 314.5);
+  }
+
+  // Boiling crest foam strip where the upper mirror river breaks over the granite lip
+  const crestFoam = fmTex
+    ? new Mesh(
+        new PlaneGeometry(22, 7.5),
+        new BasicMaterial({
+          color: 0xe6f3ff,
+          map: fmTex,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+          fog: true,
+        })
+      )
+    : null;
+  if (crestFoam) {
+    crestFoam.name = 'Espuma Cresta';
+    crestFoam.rotation.x = -Math.PI / 2;
+    crestFoam.position.set(0, 0.12, 289.2);
+    crestFoam.pickable = false;
+  }
+
+  // GPU-scrolling upper river current ribbon accelerating from z=191 straight into the cliff lip (z=289)
+  const rcTex = pbr?.riverCurrentTex || null;
+  if (rcTex) {
+    rcTex.repeat.set(1, 2.2);
+    rcTex.offset.y = 0;
+  }
+  const upperRiverRibbon = rcTex
+    ? new Mesh(
+        new PlaneGeometry(20, 98),
+        new BasicMaterial({
+          color: 0xcbe4ff,
+          map: rcTex,
+          transparent: true,
+          opacity: 0.56,
+          depthWrite: false,
+          fog: true,
+        })
+      )
+    : null;
+  if (upperRiverRibbon) {
+    upperRiverRibbon.name = 'Corriente Superior';
+    upperRiverRibbon.rotation.x = -Math.PI / 2;
+    upperRiverRibbon.position.set(0, 0.08, 240);
+    upperRiverRibbon.pickable = false;
+    upperRiverRibbon.userData.physics = [
+      {
+        type: 'fluid',
+        enabled: true,
+        role: 'flow',
+        scrollOnly: true,
+        // Negative scrollSpeed advances PlaneGeometry UV from upstream (-Z, v=1) toward crest (+Z, v=0)
+        scrollSpeed: -4.2,
+      },
+    ];
   }
 
   // Physics nodes connecting the upper river (z = 210..289) straight over the waterfall crest
@@ -635,11 +714,11 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
       role: 'flow',
       viscosity: 0.05,
       flowSpeed: 8.5,
-      foam: 0.5,
+      foam: 0.55,
       upperChannel: true,
       dropOffZ: 289.2,
       surfaceY: 0.08,
-      dropSize: 0.5,
+      dropSize: 0.62,
       spawnWidth: 11.5,
       spawnDepth: 34,
       spawnY: 0.16,
@@ -647,8 +726,8 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
       initVy: 0,
       initVz: 11.5,
       splashY: PRELUDE_RIVER_Y,
-      maxLife: 7.5,
-      maxDroplets: 180,
+      maxLife: 6.2,
+      maxDroplets: 120,
     },
   ];
 
@@ -670,6 +749,8 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
   ];
 
   folder.add(waterfallMain, waterfallVeil, foamPool, upperRiverFlow, riverWind, fluidDomain);
+  if (crestFoam) folder.add(crestFoam);
+  if (upperRiverRibbon) folder.add(upperRiverRibbon);
 
   // Soft feathered mist wisps at plunge pool & crest — ONLY rendered when mistTex exists (no solid squares!)
   if (pbr?.mistTex) {

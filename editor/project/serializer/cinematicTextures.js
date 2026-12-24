@@ -270,34 +270,33 @@ export function createCinematicPbrTextures() {
   });
   metalNormalTex.repeat.set(3, 1);
 
-  // 5) Feathered vertical waterfall curtain texture (streaky ice-water, zero hard borders)
+  // 5) Seamless vertically-tileable waterfall ribbon texture (GPU UV-scrolled, feathered side edges)
   const wfW = 256;
   const wfH = 256;
   const wfCanvas = makeCanvas(wfW, wfH);
   const wfCtx = wfCanvas.getContext('2d');
   const wfImg = wfCtx.createImageData(wfW, wfH);
   for (let y = 0; y < wfH; y++) {
-    const v = y / (wfH - 1); // 0 = top crest, 1 = splash base
-    const edgeY = Math.sin(v * Math.PI);
-    const topFade = Math.min(1, v / 0.14);
-    const botFade = Math.min(1, (1 - v) / 0.18);
-    const vMask = Math.pow(topFade * botFade, 0.75);
-    const baseFoam = Math.pow(Math.max(0, (v - 0.58) / 0.42), 1.6);
-    const crestFoam = Math.pow(Math.max(0, (0.28 - v) / 0.28), 1.5);
+    const v = y / wfH; // Exact [0, 1) period so wrapT='repeat' has zero seam
     for (let x = 0; x < wfW; x++) {
       const u = x / (wfW - 1);
-      const side = Math.pow(Math.sin(u * Math.PI), 1.65);
-      // Vertically elongated cascading streaks
-      const streakA = tileableFbm(u * 2.4, v * 0.65, 8, 4, 419);
-      const streakB = tileableFbm(u * 5.2, v * 1.1, 6, 3, 601);
-      const streaks = Math.max(0, Math.min(1, streakA * 0.68 + streakB * 0.44 - 0.16));
-      const foam = Math.max(0, Math.min(1, streaks * 0.68 + baseFoam * 0.52 + crestFoam * 0.36));
-      const alpha = Math.max(0, Math.min(1, side * vMask * (0.26 + streaks * 0.58 + baseFoam * 0.35 + edgeY * 0.08)));
+      // Soft feathered sides so waterfall blends organically into dark granite cliffs
+      const side = Math.pow(Math.sin(u * Math.PI), 1.4);
+      // Multi-scale elongated vertical ribbons (integer baseFreq in v = seamless repeat!)
+      const ribA = tileableFbm(u * 2.0, v, 8, 4, 419);
+      const ribB = tileableFbm(u * 4.0, v * 2.0, 6, 3, 601);
+      const micro = tileableFbm(u * 6.0, v * 3.0, 8, 2, 733);
+      const ribbons = Math.max(0, Math.min(1, ribA * 0.56 + ribB * 0.34 + micro * 0.24 - 0.14));
+      // Sharp white-silver aerated foam strands floating over translucent glacial blue gaps
+      const foam = Math.pow(Math.max(0, ribbons * 1.18 - 0.12), 1.45);
+      const strand = Math.pow(Math.max(0, Math.sin(u * 42 + ribA * 5.0) * 0.5 + 0.5), 3.0) * 0.28;
+      const foamFinal = Math.max(0, Math.min(1, foam + strand * ribB));
+      const alpha = Math.max(0, Math.min(1, side * (0.14 + ribbons * 0.62 + foamFinal * 0.36)));
       const idx = (y * wfW + x) * 4;
-      // Moody moonlit alpine palette: deep glacial blue -> soft silver foam
-      wfImg.data[idx] = clampByte(38 + foam * 145);
-      wfImg.data[idx + 1] = clampByte(78 + foam * 136);
-      wfImg.data[idx + 2] = clampByte(132 + foam * 112);
+      // Realistic moonlit alpine water: deep slate-teal troughs -> crisp icy foam crests
+      wfImg.data[idx] = clampByte(34 + foamFinal * 188);
+      wfImg.data[idx + 1] = clampByte(74 + foamFinal * 164);
+      wfImg.data[idx + 2] = clampByte(124 + foamFinal * 124);
       wfImg.data[idx + 3] = clampByte(alpha * 255);
     }
   }
@@ -305,7 +304,36 @@ export function createCinematicPbrTextures() {
   const waterfallTex = new Texture(wfCanvas, {
     colorSpace: 'srgb',
     wrapS: 'clamp',
-    wrapT: 'clamp',
+    wrapT: 'repeat',
+  });
+
+  // 5b) Seamless upper river current ribbon texture (flows toward the waterfall crest)
+  const rcW = 128;
+  const rcH = 256;
+  const rcCanvas = makeCanvas(rcW, rcH);
+  const rcCtx = rcCanvas.getContext('2d');
+  const rcImg = rcCtx.createImageData(rcW, rcH);
+  for (let y = 0; y < rcH; y++) {
+    const v = y / rcH; // Exact [0, 1) period for seamless repeat
+    for (let x = 0; x < rcW; x++) {
+      const u = x / (rcW - 1);
+      const side = Math.pow(Math.sin(u * Math.PI), 1.6);
+      const flowA = tileableFbm(u * 2.0, v, 6, 3, 947);
+      const flowB = tileableFbm(u * 4.0, v * 2.0, 6, 3, 1019);
+      const streak = Math.max(0, flowA * 0.6 + flowB * 0.55 - 0.38);
+      const alpha = Math.max(0, Math.min(1, side * streak * 1.45));
+      const idx = (y * rcW + x) * 4;
+      rcImg.data[idx] = clampByte(112 + streak * 135);
+      rcImg.data[idx + 1] = clampByte(158 + streak * 90);
+      rcImg.data[idx + 2] = clampByte(214 + streak * 40);
+      rcImg.data[idx + 3] = clampByte(alpha * 255);
+    }
+  }
+  rcCtx.putImageData(rcImg, 0, 0);
+  const riverCurrentTex = new Texture(rcCanvas, {
+    colorSpace: 'srgb',
+    wrapS: 'clamp',
+    wrapT: 'repeat',
   });
 
   // 6) Feathered radial plunge-pool foam texture (eliminates polygon disc edge)
@@ -373,6 +401,7 @@ export function createCinematicPbrTextures() {
     mistTex,
     metalNormalTex,
     waterfallTex,
+    riverCurrentTex,
     foamTex,
     textBackdropTex,
     dispose() {
@@ -383,6 +412,7 @@ export function createCinematicPbrTextures() {
       mistTex.dispose();
       metalNormalTex.dispose();
       waterfallTex.dispose();
+      riverCurrentTex.dispose();
       foamTex.dispose();
       textBackdropTex.dispose();
     },

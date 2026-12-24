@@ -348,6 +348,10 @@ function syncPhysicsSimControls() {
   if (floorCheck) {
     floorCheck.checked = Boolean(physicsSystem.floorEnabled);
   }
+  const qualitySel = document.getElementById('physics-quality');
+  if (qualitySel && document.activeElement !== qualitySel) {
+    qualitySel.value = physicsSystem.quality || 'medium';
+  }
 }
 
 export function syncPhysicsInspectorUI(node = sceneStore.selected) {
@@ -461,6 +465,14 @@ export function bindPhysicsInspectorControls() {
 
   floorCheck?.addEventListener('change', () => {
     physicsSystem.floorEnabled = Boolean(floorCheck.checked);
+    markViewportDirty();
+  });
+
+  const qualitySel = document.getElementById('physics-quality');
+  qualitySel?.addEventListener('change', () => {
+    const q = physicsSystem.setQuality(qualitySel.value);
+    const label = q === 'low' ? 'Papa (Baja)' : q === 'high' ? 'Alta' : 'Equilibrada';
+    setStatus(`Calidad de físicas: ${label}.`);
     markViewportDirty();
   });
 

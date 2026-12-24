@@ -2250,6 +2250,14 @@
                           <input type="checkbox" id="physics-floor" checked />
                           Suelo de colisión (Y = 0)
                         </label>
+                        <div class="field-row">
+                          <label class="field-label" for="physics-quality">Calidad</label>
+                          <select id="physics-quality" class="select-control constraint-select">
+                            <option value="low">Papa (Baja)</option>
+                            <option value="medium" selected>Equilibrada</option>
+                            <option value="high">Alta</option>
+                          </select>
+                        </div>
                       </div>
                       <div class="physics-add-grid">
                         <button type="button" id="btn-physics-add-rigidbody" class="action-btn" data-phys-add="rigidbody" title="Objeto sólido con masa, gravedad y rebote">+ Rígido</button>

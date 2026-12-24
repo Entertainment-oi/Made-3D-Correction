@@ -124,3 +124,38 @@ test('softbody deforms under force field and restores on reset', () => {
     assert.ok(Math.abs(restored[i] - orig[i]) < 1e-4, 'reset should restore softbody vertices');
   }
 });
+
+test('quality presets throttle droplet count and scrollOnly fluids scroll repeat UVs with zero pool allocation', () => {
+  const lowScene = new Scene();
+  const lowSys = new PhysicsSystem();
+  lowSys.setQuality('low');
+  const lowEmit = makeMesh(new BoxGeometry(1, 0.2, 1), 0, 3, 0);
+  lowEmit.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowSpeed: 10, maxDroplets: 200 }];
+  lowScene.add(lowEmit);
+  lowSys.start(lowScene);
+  for (let i = 0; i < 60; i++) lowSys.step(lowScene, 1 / 60);
+  const lowCount = lowSys._fluidStates.get(lowEmit).count;
+
+  const highScene = new Scene();
+  const highSys = new PhysicsSystem();
+  highSys.setQuality('high');
+  const highEmit = makeMesh(new BoxGeometry(1, 0.2, 1), 0, 3, 0);
+  highEmit.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowSpeed: 10, maxDroplets: 200 }];
+  highScene.add(highEmit);
+  highSys.start(highScene);
+  for (let i = 0; i < 60; i++) highSys.step(highScene, 1 / 60);
+  const highCount = highSys._fluidStates.get(highEmit).count;
+
+  assert.ok(lowCount < highCount, `low quality (${lowCount}) should spawn fewer droplets than high (${highCount})`);
+
+  const sheet = makeMesh(new PlaneGeometry(2, 4), 0, 1, 0);
+  sheet.material.map = { wrapT: 'repeat', offset: { x: 0, y: 0 } };
+  sheet.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', scrollOnly: true, scrollSpeed: 6 }];
+  const scrollScene = new Scene();
+  scrollScene.add(sheet);
+  const scrollSys = new PhysicsSystem();
+  scrollSys.start(scrollScene);
+  scrollSys.step(scrollScene, 1 / 60);
+  assert.ok(sheet.material.map.offset.y !== 0, 'scrollOnly fluid should advance UV offset.y on GPU');
+  assert.equal(scrollSys._fluidStates.size, 0, 'scrollOnly fluid must not allocate a particle pool');
+});

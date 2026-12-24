@@ -1443,9 +1443,12 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   // Live PhysicsSystem simulation for the flowing upper river & cascading waterfall
   const splashPhysics = new PhysicsSystem();
   splashPhysics.floorEnabled = false;
+  splashPhysics.setQuality(isLowMemDevice ? 'low' : (isMobileDevice ? 'medium' : 'high'));
   splashPhysics.start(scene);
   for (let i = 0; i < 18; i++) splashPhysics.step(scene, 0.05);
   let lastPhysTSec = -1;
+  const splashFoamPool = preludeFolder.getObjectByName?.('Espuma Cascada') || null;
+  const splashCrestFoam = preludeFolder.getObjectByName?.('Espuma Cresta') || null;
 
   // Hidden alpine exploration landmarks tucked outside the camera corridor
   const hiddenDetailsFolder = buildCinematicHiddenDetails({
@@ -1771,6 +1774,14 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         if (dtPhys > 0 && tSec <= PRELUDE_DURATION + 3.0) {
           splashPhysics.step(scene, dtPhys);
         }
+      }
+      if (splashFoamPool) {
+        const pulse = 1.0 + Math.sin(tSec * 2.1) * 0.035;
+        splashFoamPool.scale.set(pulse, 1.0 + Math.cos(tSec * 1.6) * 0.04, 1);
+      }
+      if (splashCrestFoam) {
+        const cPulse = 1.0 + Math.sin(tSec * 3.4 + 0.8) * 0.045;
+        splashCrestFoam.scale.set(cPulse, 1.0 + Math.cos(tSec * 2.8) * 0.06, 1);
       }
 
       try {
