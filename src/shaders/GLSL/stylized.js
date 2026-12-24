@@ -1213,33 +1213,36 @@ void main() {
 
   float rough = clamp(uRoughness, 0.0, 0.5);
   float waterAmt = clamp(uDistortion, 0.0, 1.5);
+  float ndvBase = clamp(dot(n, viewDir), 0.0, 1.0);
   vec2 waveOff = vec2(0.0);
   float waveCrest = 0.0;
+  float specWaveDamp = 1.0;
   if (waterAmt > 0.0001) {
     float camDist = length(uCameraPos - vWorldPos);
-    float nearFade = 1.0 - smoothstep(90.0, 420.0, camDist);
-    float w1 = sin(vWorldPos.x * 0.16 + vWorldPos.z * 0.11 + uTime * 1.15);
-    float w2 = sin(vWorldPos.x * -0.13 + vWorldPos.z * 0.21 - uTime * 1.45 + 1.7);
-    float w3 = cos(vWorldPos.x * 0.34 + vWorldPos.z * -0.29 + uTime * 2.05 + 0.6);
-    float w4 = sin(vWorldPos.x * 0.72 + vWorldPos.z * 0.64 - uTime * 2.75);
+    // Fade fine ripples smoothly at distance & low grazing angles to eliminate sub-pixel flickering
+    float nearFade = 1.0 - smoothstep(35.0, 180.0, camDist);
+    float grazingFade = smoothstep(0.05, 0.32, ndvBase);
+    float detailFade = nearFade * grazingFade;
+    float w1 = sin(vWorldPos.x * 0.085 + vWorldPos.z * 0.062 + uTime * 0.65);
+    float w2 = sin(vWorldPos.x * -0.074 + vWorldPos.z * 0.11 - uTime * 0.82 + 1.7);
+    float w3 = cos(vWorldPos.x * 0.17 + vWorldPos.z * -0.14 + uTime * 1.05 + 0.6);
     float dwx = (
-      cos(vWorldPos.x * 0.16 + vWorldPos.z * 0.11 + uTime * 1.15) * 0.16 +
-      cos(vWorldPos.x * -0.13 + vWorldPos.z * 0.21 - uTime * 1.45 + 1.7) * -0.11 +
-      -sin(vWorldPos.x * 0.34 + vWorldPos.z * -0.29 + uTime * 2.05 + 0.6) * 0.18 +
-      cos(vWorldPos.x * 0.72 + vWorldPos.z * 0.64 - uTime * 2.75) * 0.14 * nearFade
+      cos(vWorldPos.x * 0.085 + vWorldPos.z * 0.062 + uTime * 0.65) * 0.095 +
+      cos(vWorldPos.x * -0.074 + vWorldPos.z * 0.11 - uTime * 0.82 + 1.7) * -0.075 +
+      -sin(vWorldPos.x * 0.17 + vWorldPos.z * -0.14 + uTime * 1.05 + 0.6) * 0.07 * detailFade
     );
     float dwz = (
-      cos(vWorldPos.x * 0.16 + vWorldPos.z * 0.11 + uTime * 1.15) * 0.11 +
-      cos(vWorldPos.x * -0.13 + vWorldPos.z * 0.21 - uTime * 1.45 + 1.7) * 0.19 +
-      -sin(vWorldPos.x * 0.34 + vWorldPos.z * -0.29 + uTime * 2.05 + 0.6) * -0.15 +
-      cos(vWorldPos.x * 0.72 + vWorldPos.z * 0.64 - uTime * 2.75) * 0.13 * nearFade
+      cos(vWorldPos.x * 0.085 + vWorldPos.z * 0.062 + uTime * 0.65) * 0.07 +
+      cos(vWorldPos.x * -0.074 + vWorldPos.z * 0.11 - uTime * 0.82 + 1.7) * 0.11 +
+      -sin(vWorldPos.x * 0.17 + vWorldPos.z * -0.14 + uTime * 1.05 + 0.6) * -0.055 * detailFade
     );
-    float waveHeight = (w1 * 0.35 + w2 * 0.30 + w3 * 0.22 + w4 * 0.13 * nearFade);
-    waveCrest = smoothstep(0.42, 0.96, waveHeight) * nearFade;
-    float slopeStr = waterAmt * (0.28 + 0.24 * nearFade);
+    float waveHeight = (w1 * 0.44 + w2 * 0.36 + w3 * 0.20 * detailFade);
+    waveCrest = smoothstep(0.48, 0.98, waveHeight) * (0.35 + 0.65 * detailFade);
+    float slopeStr = waterAmt * (0.24 + 0.22 * detailFade);
     n = normalize(n + vec3(-dwx * slopeStr, 0.0, -dwz * slopeStr));
     reflDir = normalize(reflect(-viewDir, n));
-    waveOff = vec2(-dwx, dwz) * (waterAmt * 0.042 * (0.38 + 0.62 * nearFade));
+    waveOff = vec2(-dwx, dwz) * (waterAmt * 0.018 * (0.3 + 0.7 * detailFade));
+    specWaveDamp = 0.52;
   }
 
   vec3 reflCol;
@@ -1344,9 +1347,9 @@ void main() {
   vec3 tintedRefl = waterAmt > 0.0001
     ? mix(reflCol, reflCol * clamp(base.rgb * 1.9 + vec3(0.28), vec3(0.0), vec3(1.2)), 0.45)
     : (reflCol * base.rgb);
-  vec3 crestTint = (uAmbient + vec3(0.18, 0.28, 0.42)) * (waveCrest * min(waterAmt, 0.6) * 0.22);
+  vec3 crestTint = (uAmbient + vec3(0.14, 0.22, 0.34)) * (waveCrest * min(waterAmt, 0.5) * 0.12);
   vec3 diffuseCol = base.rgb * diffLight + crestTint;
-  vec3 outc = mix(diffuseCol, tintedRefl, reflMix) + specLight * (1.0 - baseRefl * 0.35);
+  vec3 outc = mix(diffuseCol, tintedRefl, reflMix) + specLight * ((1.0 - baseRefl * 0.35) * specWaveDamp);
 
   #ifdef USE_NEUTRAL
   outc = mix(base.rgb, tintedRefl, reflMix);

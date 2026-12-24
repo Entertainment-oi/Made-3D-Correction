@@ -59,8 +59,8 @@ export const mirrorMethods = {
     if (
       opts.interacting &&
       !this._rt &&
-      (this.deviceTier === 'ultra-low' || this._quality === 'low' || (this.isMobile && this._renderMsEma > 18)) &&
-      (this._frame % (this.deviceTier === 'ultra-low' ? 4 : 3) !== 0)
+      (this.deviceTier === 'ultra-low' || this._renderMsEma > 38) &&
+      (this._frame % 3 !== 0)
     ) {
       let allWarm = true;
       for (let i = 0; i < pairs.length; i++) {

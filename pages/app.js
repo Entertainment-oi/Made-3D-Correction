@@ -535,7 +535,7 @@ scheduler.register('render', (_dt, ctx) => {
     const now = performance.now();
     const waterTick =
       !isInteractiveStroke &&
-      now - _lastWaterAnimAt >= 42 &&
+      now - _lastWaterAnimAt >= 33 &&
       sceneHasAnimatedWater(viewport.scene);
     const hasLiveMotion = Boolean(
       camMoving ||

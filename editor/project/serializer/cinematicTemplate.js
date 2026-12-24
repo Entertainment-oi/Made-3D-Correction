@@ -16,6 +16,12 @@ import { TextGeometry } from '../../../src/modules/text.js';
 import { MirrorMaterial } from '../../../src/modules/stylized.js';
 import { buildCinematicHiddenDetails } from './cinematicDetails.js';
 import {
+  PRELUDE_DURATION,
+  buildCinematicPrelude,
+  buildCinematicPreludeShotSpecs,
+  buildCinematicPreludeTexts,
+} from './cinematicPrelude.js';
+import {
   AnimationClip,
   VectorKeyframeTrack,
   QuaternionKeyframeTrack,
@@ -1046,7 +1052,9 @@ function buildCinematicTextRevealTracks(
  */
 export function buildCinematic026Template({ scene, base, userObjects }) {
   const anchors = buildCinematicAnchors();
-  const shotSpecs = buildCinematicShotSpecs(anchors);
+  const act2Specs = buildCinematicShotSpecs(anchors).map((s) => ({ ...s, t: s.t + PRELUDE_DURATION }));
+  const shotSpecs = [...buildCinematicPreludeShotSpecs(), ...act2Specs];
+  const totalDuration = PRELUDE_DURATION + 30.0;
 
   base.stage.bgMode = 'solid';
   base.stage.bgColor = '#060c18';
@@ -1061,8 +1069,8 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   base.stage.pointLight = { ...base.stage.pointLight, visible: false, intensity: 0 };
   base.environment = { preset: 'none', intensity: 0.45, customDataUrl: null };
 
-  // 1) Editable PerspectiveCamera with kink-free spline around the 3 monoliths
-  const cineCam = new PerspectiveCamera(shotSpecs[0].fov, 16 / 9, 0.5, 960);
+  // 1) Editable PerspectiveCamera spanning the river prelude, waterfall climb & alpine monoliths
+  const cineCam = new PerspectiveCamera(shotSpecs[0].fov, 16 / 9, 0.5, 1300);
   cineCam.name = 'Cámara Cinematográfica';
   cineCam.position.set(shotSpecs[0].pos[0], shotSpecs[0].pos[1], shotSpecs[0].pos[2]);
   cineCam.lookAt(shotSpecs[0].target[0], shotSpecs[0].target[1], shotSpecs[0].target[2]);
@@ -1124,10 +1132,41 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   fovTrack.target = cineCam;
   fovTrack.property = 'fov';
 
-  const clip = new AnimationClip('Cinematográfica 0.2.6', 30.0, [posTrack, quatTrack, fovTrack]);
+  const clip = new AnimationClip('Cinematográfica 0.2.6', totalDuration, [posTrack, quatTrack, fovTrack]);
 
-  // 2) Crisp 3D extruded texts centered strictly inside their carved open basins (zero clipping!)
+  // 2) Crisp 3D extruded texts for Act I (river & waterfall) and Act II (alpine sanctuary)
   const textsFolder = makeFolder('Textos 3D');
+  const preludeTextDefs = buildCinematicPreludeTexts();
+  const preludeTextMeshes = [];
+  const textTracks = [];
+  for (const def of preludeTextDefs) {
+    const mesh = createCinematicTextMesh(def.text, {
+      size: def.size,
+      depth: def.depth,
+      color: def.color,
+      emissive: def.emissive,
+      metalness: 0.36,
+      roughness: 0.25,
+      pos: def.pos,
+      lookFrom: def.lookFrom,
+      transparent: true,
+      opacity: 0,
+    });
+    preludeTextMeshes.push(mesh);
+    textTracks.push(
+      ...buildCinematicTextRevealTracks(mesh, {
+        basePos: def.pos,
+        start: def.start,
+        peakIn: def.peakIn,
+        fadeOutStart: def.fadeOutStart,
+        end: def.end,
+        rise: def.rise,
+        minScale: def.minScale,
+        duration: totalDuration,
+      })
+    );
+  }
+
   const txtAudacity = createCinematicTextMesh('Audacity presenta', {
     size: 2.95,
     depth: 0.78,
@@ -1136,7 +1175,7 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     metalness: 0.38,
     roughness: 0.25,
     pos: anchors.audacityBase,
-    lookFrom: new Vec3(shotSpecs[3].pos[0], shotSpecs[3].pos[1], shotSpecs[3].pos[2]),
+    lookFrom: new Vec3(act2Specs[3].pos[0], act2Specs[3].pos[1], act2Specs[3].pos[2]),
     transparent: true,
     opacity: 0,
   });
@@ -1148,7 +1187,7 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     metalness: 0.38,
     roughness: 0.25,
     pos: anchors.prideBase,
-    lookFrom: new Vec3(shotSpecs[6].pos[0], shotSpecs[6].pos[1], shotSpecs[6].pos[2]),
+    lookFrom: new Vec3(act2Specs[6].pos[0], act2Specs[6].pos[1], act2Specs[6].pos[2]),
     transparent: true,
     opacity: 0,
   });
@@ -1176,51 +1215,51 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     transparent: true,
     opacity: 0,
   });
-  const textTracks = [
+  textTracks.push(
     ...buildCinematicTextRevealTracks(txtAudacity, {
       basePos: anchors.audacityBase,
-      start: 5.0,
-      peakIn: 6.2,
-      fadeOutStart: 8.2,
-      end: 9.5,
+      start: PRELUDE_DURATION + 5.0,
+      peakIn: PRELUDE_DURATION + 6.2,
+      fadeOutStart: PRELUDE_DURATION + 8.2,
+      end: PRELUDE_DURATION + 9.5,
       rise: 2.0,
       minScale: 0.9,
-      duration: 30.0,
+      duration: totalDuration,
     }),
     ...buildCinematicTextRevealTracks(txtPride, {
       basePos: anchors.prideBase,
-      start: 12.0,
-      peakIn: 13.2,
-      fadeOutStart: 14.9,
-      end: 16.2,
+      start: PRELUDE_DURATION + 12.0,
+      peakIn: PRELUDE_DURATION + 13.2,
+      fadeOutStart: PRELUDE_DURATION + 14.9,
+      end: PRELUDE_DURATION + 16.2,
       rise: 2.0,
       minScale: 0.9,
-      duration: 30.0,
+      duration: totalDuration,
     }),
     ...buildCinematicTextRevealTracks(txtBrand, {
       basePos: anchors.brand,
-      start: 19.6,
-      peakIn: 21.4,
-      fadeOutStart: 29.8,
-      end: 30.0,
+      start: PRELUDE_DURATION + 19.6,
+      peakIn: PRELUDE_DURATION + 21.4,
+      fadeOutStart: PRELUDE_DURATION + 29.8,
+      end: totalDuration,
       rise: 2.2,
       minScale: 0.92,
-      duration: 30.0,
+      duration: totalDuration,
     }),
     ...buildCinematicTextRevealTracks(txtVersion, {
       basePos: anchors.version,
-      start: 19.6,
-      peakIn: 21.4,
-      fadeOutStart: 29.8,
-      end: 30.0,
+      start: PRELUDE_DURATION + 19.6,
+      peakIn: PRELUDE_DURATION + 21.4,
+      fadeOutStart: PRELUDE_DURATION + 29.8,
+      end: totalDuration,
       rise: 2.2 * 1.12,
       minScale: 0.92,
-      duration: 30.0,
-    }),
-  ];
+      duration: totalDuration,
+    })
+  );
   for (const track of textTracks) clip.addTrack(track);
 
-  textsFolder.add(txtAudacity, txtPride, txtBrand, txtVersion);
+  textsFolder.add(...preludeTextMeshes, txtAudacity, txtPride, txtBrand, txtVersion);
   scene.add(textsFolder);
   userObjects.push(textsFolder);
 
@@ -1245,15 +1284,15 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     new PlaneGeometry(460, 580),
     new MirrorMaterial({
       color: 0x16446b,
-      reflectivity: 0.72,
-      roughness: 0.04,
-      fresnel: 0.78,
-      distortion: 0.28,
+      reflectivity: 0.68,
+      roughness: 0.08,
+      fresnel: 0.72,
+      distortion: 0.16,
       reflectionMode: 'planar',
       resolution: 768,
       clipBias: 0.015,
-      shininess: 260,
-      specular: 1.0,
+      shininess: 72,
+      specular: 0.55,
       side: 'front',
     })
   );
@@ -1298,6 +1337,8 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     new BasicMaterial({ vertexColors: true, side: 'back', fog: false, depthWrite: false })
   );
   skyMesh.name = 'Cielo Nocturno';
+  skyMesh.position.set(0, 0, 80);
+  skyMesh.scale.set(1.6, 1.6, 1.6);
   skyMesh.pickable = false;
   skyMesh.frustumCulled = false;
 
@@ -1313,6 +1354,8 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     })
   );
   starsMesh.name = 'Estrellas';
+  starsMesh.position.set(0, 0, 80);
+  starsMesh.scale.set(1.6, 1.6, 1.6);
   starsMesh.pickable = false;
   starsMesh.frustumCulled = false;
 
@@ -1373,6 +1416,11 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   scene.add(hiddenDetailsFolder);
   userObjects.push(hiddenDetailsFolder);
 
+  // 8) Act I forest river canyon & waterfall prelude stitched onto z = 290
+  const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight });
+  scene.add(preludeFolder);
+  userObjects.push(preludeFolder);
+
   base.viewportCamera.fov = shotSpecs[0].fov;
   base.viewportCamera.position = [posValues[0], posValues[1], posValues[2]];
   base.viewportCamera.target = [...shotSpecs[0].target];
@@ -1392,10 +1440,10 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
       pointLight: null,
     },
     counts: {
-      objectCounter: 18,
-      folderCounter: 6,
+      objectCounter: 28,
+      folderCounter: 7,
       cameraCounter: 1,
-      lightCounter: 7,
+      lightCounter: 9,
     },
   };
 }

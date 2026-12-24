@@ -35,6 +35,11 @@ test('createBlankProjectSceneData("cinematic_026") builds an editable alpine sce
 
   // Editable 3D text nodes preserved with kind: 'text'
   const expectedTexts = [
+    'Desde el nacimiento de Made',
+    'Audacity la mejoró',
+    'Hice cambios',
+    'Hice arreglos',
+    'Pero esto... Es otra cosa',
     'Audacity presenta',
     'Con total orgullo',
     'Made3dStudio',
@@ -67,6 +72,7 @@ test('createBlankProjectSceneData("cinematic_026") builds an editable alpine sce
   assert.equal(data.clips.length, 1);
   const clip = data.clips[0];
   assert.equal(clip.name, 'Cinematográfica 0.2.6');
+  assert.equal(clip.duration, 62.0);
   assert.equal(clip.ownerUid, cam.uid);
 
   const posTrack = clip.tracks.find((t) => t.property === 'position');
@@ -86,7 +92,12 @@ test('createBlankProjectSceneData("cinematic_026") builds an editable alpine sce
   }
   for (let i = 0; i < posTrack.times.length; i++) {
     const y = posTrack.values[i * 3 + 1];
-    assert.ok(Number.isFinite(y) && y > 9.5, `camera height at keyframe ${i} should stay well above lake`);
+    const z = posTrack.values[i * 3 + 2];
+    if (z >= 300) {
+      assert.ok(Number.isFinite(y) && y > -16, `camera height at keyframe ${i} (z=${z}) should stay well above forest river`);
+    } else {
+      assert.ok(Number.isFinite(y) && y > 9.5, `camera height at keyframe ${i} (z=${z}) should stay well above lake`);
+    }
   }
 
   // Verify quaternion hemisphere continuity (no sudden 360-degree flips)
@@ -152,6 +163,22 @@ test('createBlankProjectSceneData("cinematic_026") builds an editable alpine sce
     'Brillo Ruina',
   ]) {
     assert.ok(byName.has(hiddenName), `Hidden landmark node "${hiddenName}" should exist`);
+  }
+
+  // Act I forest river canyon & waterfall prelude
+  for (const preludeName of [
+    'Bosque del Río y Cascada',
+    'Bosque del Río',
+    'Río del Bosque',
+    'Cascada',
+    'Velo Cascada',
+    'Espuma Cascada',
+    'Pinos del Río',
+    'Rocas y Puente del Río',
+    'Brillo Cascada',
+    'Luz Río',
+  ]) {
+    assert.ok(byName.has(preludeName), `Prelude node "${preludeName}" should exist`);
   }
 });
 
