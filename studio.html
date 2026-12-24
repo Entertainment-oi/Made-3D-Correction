@@ -2257,6 +2257,16 @@
                           <span id="physics-bake-status" class="meta-text">Sin hornear</span>
                         </div>
                         <p id="physics-bake-hint" class="physics-note">Convierte los flujos de fluido en una malla 3D líquida precalculada.</p>
+                        <div id="physics-domain-controls" class="physics-domain-controls">
+                          <div class="group-header">
+                            <span class="physics-enable-label">Límite del fluido</span>
+                            <span id="physics-domain-state" class="meta-text">Automático</span>
+                          </div>
+                          <button type="button" id="btn-physics-domain-create" class="action-btn btn-full">Crear caja límite</button>
+                          <button type="button" id="btn-physics-domain-confirm" class="action-btn btn-full is-confirm" hidden>Confirmar límite</button>
+                          <button type="button" id="btn-physics-domain-edit" class="action-btn btn-full" hidden>Editar caja límite</button>
+                          <p id="physics-domain-hint" class="physics-note" hidden>Mueve o escala la caja en el visor y pulsa <strong>Confirmar límite</strong>.</p>
+                        </div>
                         <div class="physics-bake-options">
                           <select id="physics-bake-preset" class="select-control" aria-label="Resolución de horneado">
                             <option value="draft">Borrador (30)</option>

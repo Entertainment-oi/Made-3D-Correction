@@ -614,13 +614,16 @@ export class PhysicsSystem {
           transparent: Boolean(mat.transparent),
           opacity: mat.opacity ?? 1,
           depthWrite: mat.depthWrite !== false,
+          pickable: node.pickable !== false,
         });
       }
+      const isConfirmed = Boolean(node.userData?.domainConfirmed);
       mat.wireframe = true;
       mat.transparent = true;
-      mat.opacity = 0.42;
+      mat.opacity = isConfirmed ? 0.22 : 0.52;
       mat.depthWrite = false;
       mat.needsUpdate = true;
+      node.pickable = !isConfirmed;
       return true;
     }
 
@@ -631,9 +634,14 @@ export class PhysicsSystem {
       backup.mat.opacity = backup.opacity;
       backup.mat.depthWrite = backup.depthWrite;
       backup.mat.needsUpdate = true;
+      node.pickable = backup.pickable;
     }
     this._domainMaterialBackups.delete(node);
     return false;
+  }
+
+  getBakedHiddenNodes() {
+    return this._bakedHiddenNodes;
   }
 
   /**

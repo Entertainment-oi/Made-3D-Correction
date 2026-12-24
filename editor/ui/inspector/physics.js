@@ -1,13 +1,131 @@
 import { setStatus } from '../../dom.js';
 import { sceneStore, viewport } from '../../store.js';
-import { markViewportDirty } from '../../viewport.js';
+import { markViewportDirty, selectObject, setGizmoMode } from '../../viewport.js';
+import { registerUserObject } from '../../scene/objects.js';
+import { Mesh } from '../../../src/objects/Mesh.js';
+import { BoxGeometry } from '../../../src/geometry/primitives.js';
+import { StandardMaterial } from '../../../src/materials/BuiltinMaterials.js';
 import { physicsSystem } from '../../../src/physics/PhysicsSystem.js';
 import { bakeFluidSimulation } from '../../../src/physics/FluidBaker.js';
 import { syncAllRanges, syncRangeVisual } from '../rangeControls.js';
 
 let _bound = false;
 let _bakeAbort = null;
+let _lastFlowBeforeDomainEdit = null;
 const _openSections = new Map();
+
+function findFluidDomain(scene) {
+  let found = null;
+  scene?.traverse?.((n) => {
+    if (found || n?.userData?.isPhysicsFluidMesh || n?.userData?.isBakedFluidMesh) return;
+    const list = n?.userData?.physics;
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (item?.type === 'fluid' && item.enabled !== false && item.role === 'domain') {
+        found = n;
+        return;
+      }
+    }
+  });
+  return found;
+}
+
+function createFluidDomainBox(scene, focusNode = null) {
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  let foundFlow = false;
+
+  const includeNode = (n) => {
+    if (!n) return;
+    n.updateWorldMatrix?.(true, false);
+    const m = n.matrixWorld?.elements;
+    const bb = n.geometry?.getBoundingBox?.();
+    if (m && bb) {
+      const xs = [bb.min.x, bb.max.x];
+      const ys = [bb.min.y, bb.max.y];
+      const zs = [bb.min.z, bb.max.z];
+      for (let ix = 0; ix < 2; ix++) {
+        for (let iy = 0; iy < 2; iy++) {
+          for (let iz = 0; iz < 2; iz++) {
+            const x = xs[ix], y = ys[iy], z = zs[iz];
+            const wx = m[0] * x + m[4] * y + m[8] * z + m[12];
+            const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
+            const wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+            if (wx < minX) minX = wx; if (wx > maxX) maxX = wx;
+            if (wy < minY) minY = wy; if (wy > maxY) maxY = wy;
+            if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
+          }
+        }
+      }
+      foundFlow = true;
+    } else if (n.position) {
+      minX = Math.min(minX, n.position.x - 1);
+      maxX = Math.max(maxX, n.position.x + 1);
+      minY = Math.min(minY, n.position.y - 1);
+      maxY = Math.max(maxY, n.position.y + 1);
+      minZ = Math.min(minZ, n.position.z - 1);
+      maxZ = Math.max(maxZ, n.position.z + 1);
+      foundFlow = true;
+    }
+  };
+
+  scene?.traverse?.((n) => {
+    if (n?.userData?.isPhysicsFluidMesh || n?.userData?.isBakedFluidMesh) return;
+    const list = n?.userData?.physics;
+    if (!Array.isArray(list)) return;
+    if (list.some((item) => item?.type === 'fluid' && item.enabled !== false && (item.role || 'flow') === 'flow')) {
+      includeNode(n);
+    }
+  });
+  if (!foundFlow && focusNode) includeNode(focusNode);
+
+  let cx = 0, cy = 2.5, cz = 0, w = 6, h = 6, d = 6;
+  if (foundFlow && Number.isFinite(minX)) {
+    const floorY = physicsSystem.floorEnabled ? physicsSystem.floorY : Math.min(0, minY - 2);
+    const padX = Math.max(2.0, (maxX - minX) * 0.7);
+    const padZ = Math.max(2.0, (maxZ - minZ) * 0.7);
+    const bMinX = minX - padX;
+    const bMaxX = maxX + padX;
+    const bMinY = Math.min(floorY, minY - 2.0);
+    const bMaxY = maxY + 1.5;
+    const bMinZ = minZ - padZ;
+    const bMaxZ = maxZ + padZ;
+    cx = (bMinX + bMaxX) * 0.5;
+    cy = (bMinY + bMaxY) * 0.5;
+    cz = (bMinZ + bMaxZ) * 0.5;
+    w = Math.max(3, bMaxX - bMinX);
+    h = Math.max(3, bMaxY - bMinY);
+    d = Math.max(3, bMaxZ - bMinZ);
+  }
+
+  const mat = new StandardMaterial({
+    color: '#38bdf8',
+    roughness: 0.4,
+    metalness: 0,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+  });
+  mat.wireframe = true;
+  const box = new Mesh(new BoxGeometry(w, h, d), mat);
+  box.position.set(cx, cy, cz);
+  box.castShadow = false;
+  box.receiveShadow = false;
+  box.userData.physics = [
+    {
+      type: 'fluid',
+      enabled: true,
+      role: 'domain',
+      domainPreview: true,
+      viscosity: 0.05,
+      foam: 0.5,
+    },
+  ];
+  box.userData.domainConfirmed = false;
+  registerUserObject(box, 'Límite Fluido (Dominio)', true);
+  physicsSystem.syncDomainPreview(box);
+  return box;
+}
 
 export const PHYSICS_TYPES = {
   rigidbody: {
@@ -671,9 +789,27 @@ function syncBakeControls(node = sceneStore.selected) {
   const progressWrap = document.getElementById('physics-bake-progress');
   const isBaking = Boolean(_bakeAbort);
   const summary = physicsSystem.getBakedFluidSummary();
+  const domainNode = findFluidDomain(viewport.scene);
+
+  const domCreateBtn = document.getElementById('btn-physics-domain-create');
+  const domConfirmBtn = document.getElementById('btn-physics-domain-confirm');
+  const domEditBtn = document.getElementById('btn-physics-domain-edit');
+  const domStateEl = document.getElementById('physics-domain-state');
+  const domHintEl = document.getElementById('physics-domain-hint');
+
+  const isDomainConfirmed = Boolean(domainNode?.userData?.domainConfirmed);
+  if (domCreateBtn) domCreateBtn.hidden = Boolean(domainNode);
+  if (domConfirmBtn) domConfirmBtn.hidden = !domainNode || isDomainConfirmed;
+  if (domEditBtn) domEditBtn.hidden = !domainNode || !isDomainConfirmed;
+  if (domHintEl) domHintEl.hidden = !domainNode || isDomainConfirmed;
+  if (domStateEl) {
+    domStateEl.textContent = !domainNode
+      ? 'Automático'
+      : (isDomainConfirmed ? 'Confirmado' : 'Editando');
+  }
 
   const nodeFluid = getNodePhysics(node).find((e) => e?.type === 'fluid');
-  const showBake = isBaking || Boolean(summary) || Boolean(nodeFluid) || physicsSystem.hasFluidInScene(viewport.scene);
+  const showBake = isBaking || Boolean(summary) || Boolean(nodeFluid) || Boolean(domainNode) || physicsSystem.hasFluidInScene(viewport.scene);
 
   if (bakeCard) {
     bakeCard.hidden = !showBake;
@@ -683,7 +819,7 @@ function syncBakeControls(node = sceneStore.selected) {
     if (nodeFluid?.role === 'domain') {
       bakeHint.textContent = 'Dominio seleccionado: hornea la simulación líquida dentro de esta caja.';
     } else if (nodeFluid?.role === 'flow') {
-      bakeHint.textContent = 'Flujo seleccionado: puedes hornearlo en una malla 3D líquida precalculada.';
+      bakeHint.textContent = 'Flujo seleccionado: ajusta la caja límite y hornea el líquido en 3D.';
     } else {
       bakeHint.textContent = 'Caché global de los fluidos activos en la escena.';
     }
@@ -882,6 +1018,63 @@ export function bindPhysicsInspectorControls() {
   bakeSecondsInput?.addEventListener('input', updateFramesHint);
   updateFramesHint();
 
+  const domCreateBtn = document.getElementById('btn-physics-domain-create');
+  const domConfirmBtn = document.getElementById('btn-physics-domain-confirm');
+  const domEditBtn = document.getElementById('btn-physics-domain-edit');
+
+  domCreateBtn?.addEventListener('click', () => {
+    const existing = findFluidDomain(viewport.scene);
+    if (existing) {
+      existing.userData.domainConfirmed = false;
+      physicsSystem.syncDomainPreview(existing);
+      selectObject(existing);
+      setGizmoMode('scale');
+      syncPhysicsInspectorUI(existing);
+      markViewportDirty();
+      return;
+    }
+    _lastFlowBeforeDomainEdit = sceneStore.selected;
+    const dom = createFluidDomainBox(viewport.scene, sceneStore.selected);
+    selectObject(dom);
+    setGizmoMode('scale');
+    setStatus('Caja límite creada: muévela o escálala y pulsa Confirmar límite.');
+    syncPhysicsInspectorUI(dom);
+    markViewportDirty();
+  });
+
+  domConfirmBtn?.addEventListener('click', () => {
+    const dom = findFluidDomain(viewport.scene);
+    if (!dom) return;
+    dom.userData.domainConfirmed = true;
+    physicsSystem.syncDomainPreview(dom);
+    const nextSel = (_lastFlowBeforeDomainEdit && _lastFlowBeforeDomainEdit !== dom && _lastFlowBeforeDomainEdit.parent)
+      ? _lastFlowBeforeDomainEdit
+      : null;
+    if (nextSel) {
+      selectObject(nextSel);
+      syncPhysicsInspectorUI(nextSel);
+    } else {
+      syncPhysicsInspectorUI(sceneStore.selected);
+    }
+    setStatus('Límite del fluido confirmado. Ya puedes pulsar Hornear líquido.');
+    markViewportDirty();
+  });
+
+  domEditBtn?.addEventListener('click', () => {
+    const dom = findFluidDomain(viewport.scene);
+    if (!dom) return;
+    if (sceneStore.selected && sceneStore.selected !== dom) {
+      _lastFlowBeforeDomainEdit = sceneStore.selected;
+    }
+    dom.userData.domainConfirmed = false;
+    physicsSystem.syncDomainPreview(dom);
+    selectObject(dom);
+    setGizmoMode('scale');
+    setStatus('Editando caja límite: ajusta su tamaño/posición y pulsa Confirmar límite.');
+    syncPhysicsInspectorUI(dom);
+    markViewportDirty();
+  });
+
   bakeBtn?.addEventListener('click', async () => {
     if (_bakeAbort) {
       _bakeAbort.abort();
@@ -901,6 +1094,7 @@ export function bindPhysicsInspectorControls() {
       let hasInflow = false;
       let hasGeometry = false;
       viewport.scene?.traverse?.((n) => {
+        if (n?.userData?.isPhysicsFluidMesh || n?.userData?.isBakedFluidMesh) return;
         const list = n?.userData?.physics;
         if (!Array.isArray(list)) return;
         for (const item of list) {
@@ -911,6 +1105,7 @@ export function bindPhysicsInspectorControls() {
         }
       });
       const geometryOnly = hasGeometry && !hasInflow;
+      const domainNode = findFluidDomain(viewport.scene);
       const bakeData = await bakeFluidSimulation(viewport.scene, {
         preset,
         durationSec,
@@ -918,6 +1113,8 @@ export function bindPhysicsInspectorControls() {
         preseed: !geometryOnly,
         prewarmFrames: geometryOnly ? 0 : 42,
         inheritMaterial: true,
+        onlyDomain: domainNode || null,
+        includeHiddenNodes: physicsSystem.getBakedHiddenNodes(),
         gravity: physicsSystem.gravity,
         floorEnabled: physicsSystem.floorEnabled,
         floorY: physicsSystem.floorY,

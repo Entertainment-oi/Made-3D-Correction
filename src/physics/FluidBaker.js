@@ -129,7 +129,7 @@ function mulberry32(seed) {
 /**
  * Collects fluid flows, domain box, colliders, and force fields from a scene.
  */
-export function collectFluidBakeSetup(scene, { onlyDomain = null } = {}) {
+export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenNodes = null } = {}) {
   const flows = [];
   const outflows = [];
   const domains = [];
@@ -140,7 +140,10 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null } = {}) {
   if (!scene) return { flows, outflows, domains, colliders, fields, domainBox: null, owner: null, sourceMeshes };
 
   scene.traverse((node) => {
-    if (!node || node.visible === false || node.userData?.isPhysicsFluidMesh || node.userData?.isBakedFluidMesh) {
+    if (!node || node.userData?.isPhysicsFluidMesh || node.userData?.isBakedFluidMesh) {
+      return;
+    }
+    if (node.visible === false && !(includeHiddenNodes && includeHiddenNodes.has(node))) {
       return;
     }
     const list = node.userData?.physics;
@@ -562,7 +565,10 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const onFrame = typeof opts.onFrame === 'function' ? opts.onFrame : null;
   const signal = opts.signal || null;
 
-  const setup = collectFluidBakeSetup(scene, { onlyDomain: opts.onlyDomain || null });
+  const setup = collectFluidBakeSetup(scene, {
+    onlyDomain: opts.onlyDomain || null,
+    includeHiddenNodes: opts.includeHiddenNodes || null,
+  });
   if (!setup.flows.length || !setup.domainBox) {
     throw new Error('No hay ningún objeto con física de Fluido en la escena.');
   }

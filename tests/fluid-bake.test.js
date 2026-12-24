@@ -329,3 +329,72 @@ test('fluid Geometry/Outflow behaviors, domain wireframe preview, pickable bake,
   sys.clearAllBakedFluids(scene);
 });
 
+test('domain confirm/edit locks pickability and re-baking succeeds after source meshes are hidden', async () => {
+  const scene = new Scene();
+  const sys = new PhysicsSystem();
+
+  // 1) Domain preview respects domainConfirmed for opacity and pickability
+  const domainMat = new StandardMaterial({ color: '#38bdf8', opacity: 1, transparent: false });
+  domainMat.wireframe = false;
+  const domain = new Mesh(new BoxGeometry(6, 6, 6), domainMat);
+  domain.position.set(0, 2.5, 0);
+  domain.pickable = true;
+  domain.userData.physics = [{ type: 'fluid', enabled: true, role: 'domain', domainPreview: true }];
+  domain.userData.domainConfirmed = false;
+  scene.add(domain);
+
+  assert.equal(sys.syncDomainPreview(domain), true);
+  assert.equal(domainMat.opacity, 0.52, 'editing domain preview should be clearly visible');
+  assert.equal(domain.pickable, true, 'editing domain preview should remain pickable');
+
+  domain.userData.domainConfirmed = true;
+  assert.equal(sys.syncDomainPreview(domain), true);
+  assert.equal(domainMat.opacity, 0.22, 'confirmed domain preview should turn subtle');
+  assert.equal(domain.pickable, false, 'confirmed domain preview should not block viewport clicks');
+
+  domain.userData.domainConfirmed = false;
+  assert.equal(sys.syncDomainPreview(domain), true);
+  assert.equal(domainMat.opacity, 0.52, 're-editing domain should restore edit opacity');
+  assert.equal(domain.pickable, true, 're-editing domain should restore pickability');
+
+  domain.userData.physics[0].domainPreview = false;
+  assert.equal(sys.syncDomainPreview(domain), false);
+  assert.equal(domainMat.opacity, 1, 'turning off preview should restore original opacity');
+  assert.equal(domain.pickable, true, 'turning off preview should restore original pickability');
+
+  // 2) Re-baking succeeds even after the first bake hid the source flow mesh
+  const blob = new Mesh(new BoxGeometry(1.5, 1.5, 1.5), new StandardMaterial({ color: '#38bdf8' }));
+  blob.position.set(0, 3.2, 0);
+  blob.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowBehavior: 'geometry' }];
+  scene.add(blob);
+
+  const firstBake = await bakeFluidSimulation(scene, {
+    preset: 'draft',
+    frameCount: 4,
+    preseed: false,
+    prewarmFrames: 0,
+    fps: 12,
+    onlyDomain: domain,
+  });
+  sys.setBakedFluid(firstBake, scene);
+  assert.equal(blob.visible, false, 'first bake should hide source mesh by default');
+  assert.ok(sys.getBakedHiddenNodes().has(blob), 'getBakedHiddenNodes should track hidden source mesh');
+
+  const secondBake = await bakeFluidSimulation(scene, {
+    preset: 'draft',
+    frameCount: 4,
+    preseed: false,
+    prewarmFrames: 0,
+    fps: 12,
+    onlyDomain: domain,
+    includeHiddenNodes: sys.getBakedHiddenNodes(),
+  });
+  assert.ok(secondBake.avgTriangles > 20, 're-bake should produce valid 3D liquid frames');
+
+  const entry2 = sys.setBakedFluid(secondBake, scene);
+  assert.ok(entry2 && entry2.mesh.isMesh);
+  assert.equal(blob.visible, false, 'source mesh stays hidden while re-baked fluid is active');
+
+  sys.clearAllBakedFluids(scene);
+  assert.equal(blob.visible, true, 'clearing baked fluid should restore source mesh visibility');
+});

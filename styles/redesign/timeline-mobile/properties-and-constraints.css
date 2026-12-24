@@ -596,3 +596,21 @@ details[open] > .physics-subsection-summary::before {
   pointer-events: none;
 }
 
+.physics-domain-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px dashed rgba(56, 189, 248, 0.36);
+  background: rgba(14, 165, 233, 0.05);
+}
+
+.physics-domain-controls .action-btn.is-confirm {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: rgba(74, 222, 128, 0.62);
+  color: #bbf7d0;
+  font-weight: 600;
+}
+
+
