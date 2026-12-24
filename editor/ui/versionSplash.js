@@ -1355,10 +1355,10 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   const waterGeo = new PlaneGeometry(460, 630);
   const waterMat = new MirrorMaterial({
     color: 0x16446b,
-    reflectivity: 0.68,
-    roughness: 0.08,
+    reflectivity: 0.62,
+    roughness: 0.11,
     fresnel: 0.72,
-    distortion: 0.16,
+    distortion: 0.28,
     reflectionMode: 'planar',
     resolution: isLowMemDevice ? 256 : (isMobileDevice ? 384 : 768),
     clipBias: 0.015,

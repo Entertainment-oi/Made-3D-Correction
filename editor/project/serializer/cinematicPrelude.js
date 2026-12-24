@@ -54,8 +54,8 @@ export function samplePreludeTerrainHeight(x, z, sampleCoreHeight) {
   const riverX = samplePreludeRiverCenterX(zClamped);
   const dRiver = Math.abs(x - riverX);
 
-  // Smooth waterfall cliff drop from z = 290 down into lower river valley at z = 315
-  const cliffT = smoothstep(290, 315, zClamped);
+  // Steep granite waterfall cliff dropping naturally from z = 290 down into the deep plunge pool by z = 300
+  const cliffT = smoothstep(290, 300, zClamped);
 
   // Deep riverbed (-25.2) below water surface (-22.0), mossy banks, rounded canyon hills
   const bankMask = smoothstep(10.5, 28, dRiver);
@@ -74,8 +74,8 @@ export function samplePreludeTerrainHeight(x, z, sampleCoreHeight) {
     slopeMask * (24.0 + ridge * 26.0) +
     southRim * (18.0 + ridge * 16.0);
 
-  // Keep a wider splash plunge pool directly below the waterfall at z = 304..332
-  const poolDist = Math.hypot(x / 18, (zClamped - 318) / 16);
+  // Keep a wider splash plunge pool directly below the steep waterfall cliff at z = 298..324
+  const poolDist = Math.hypot(x / 18, (zClamped - 310) / 14);
   const poolMask = 1 - smoothstep(0.65, 1.35, poolDist);
   const carvedLower = lerp(lowerFloor, -25.4, poolMask * 0.9);
 
@@ -382,15 +382,15 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
     new PlaneGeometry(180, 260),
     new MirrorMaterial({
       color: 0x16446b,
-      reflectivity: 0.68,
-      roughness: 0.08,
+      reflectivity: 0.62,
+      roughness: 0.11,
       fresnel: 0.72,
-      distortion: 0.16,
+      distortion: 0.28,
       reflectionMode: 'planar',
       resolution: 512,
       clipBias: 0.015,
-      shininess: 72,
-      specular: 0.55,
+      shininess: 78,
+      specular: 0.58,
       side: 'front',
     })
   );
@@ -404,50 +404,50 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
   ];
   folder.add(riverMesh);
 
-  // 3) Single Blender-style Inflow point at the far upstream head of the river gorge — ZERO flat water/foam planes!
+  // 3) Single Blender-style Inflow flush at the waterfall crest — natural gravity parabola, ZERO floating slug on Lago Alpino!
   const riverInflow = new Object3D();
   riverInflow.name = 'Nacimiento Río (Inflow)';
-  riverInflow.position.set(0, 0.28, 232);
+  riverInflow.position.set(0, 0.06, 286.6);
   riverInflow.userData.physics = [
     {
       type: 'fluid',
       enabled: true,
       role: 'flow',
       viscosity: 0.04,
-      flowSpeed: 14.0,
-      foam: 0.6,
+      flowSpeed: 5.2,
+      foam: 0.65,
       upperChannel: true,
       dropOffZ: 289.2,
-      surfaceY: 0.04,
-      dropSize: 0.55,
-      spawnWidth: 9.2,
-      spawnDepth: 5.0,
-      spawnY: 0.28,
+      surfaceY: -0.06,
+      dropSize: 0.48,
+      spawnWidth: 11.4,
+      spawnDepth: 3.6,
+      spawnY: 0.04,
       initVx: 0,
-      initVy: 0,
-      initVz: 15.5,
+      initVy: -0.1,
+      initVz: 5.0,
       splashY: PRELUDE_RIVER_Y,
-      maxLife: 8.6,
-      maxDroplets: 220,
+      maxLife: 4.8,
+      maxDroplets: 260,
     },
   ];
 
   const riverWind = new Object3D();
   riverWind.name = 'Corriente Río';
-  riverWind.position.set(0, 0.5, 260);
-  // Rotate -90° on Y so local +X wind pushes water along +Z toward the waterfall crest
+  riverWind.position.set(0, 0.3, 289.5);
+  // Rotate -90° on Y so local +X pushes water gently over the crest lip along +Z
   riverWind.rotation.y = -Math.PI / 2;
   riverWind.userData.physics = [
-    { type: 'force', enabled: true, kind: 'wind', strength: 4.0, radius: 56 },
+    { type: 'force', enabled: true, kind: 'wind', strength: 1.4, radius: 14 },
   ];
 
   const fluidDomain = new Object3D();
   fluidDomain.name = 'Dominio Cascada';
-  fluidDomain.position.set(0, -10.5, 284);
-  // Wide & long domain (x: -20..20, y: -26..5, z: 224..344) so water tapers organically with zero square edge cutoff
-  fluidDomain.scale.set(40, 31, 120);
+  fluidDomain.position.set(0, -11.4, 299.5);
+  // Tight 30 x 27.2 x 35m domain around the steep cliff drop = 5.3x finer 3D voxels (silky, zero blocky stair-steps!)
+  fluidDomain.scale.set(30, 27.2, 35);
   fluidDomain.userData.physics = [
-    { type: 'fluid', enabled: true, role: 'domain', viscosity: 0.04, flowSpeed: 8, foam: 0.6 },
+    { type: 'fluid', enabled: true, role: 'domain', viscosity: 0.04, flowSpeed: 5.2, foam: 0.65 },
   ];
 
   folder.add(riverInflow, riverWind, fluidDomain);
@@ -496,13 +496,23 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
     treesPlaced++;
   }
 
-  // Framing waterfall rocks matching Act II slate-blue alpine granite
+  // Deeply grounded framing granite boulders flanking the waterfall crest & plunge pool (never floating!)
   for (const [bx, bz, s] of [
-    [-10.5, 291, 4.4], [10.8, 291, 4.8], [-13.5, 304, 5.2], [13.8, 304, 5.0],
-    [-14.2, 316, 4.5], [14.6, 317, 4.6], [-18.5, 322, 3.8], [18.8, 321, 3.9],
+    [-10.2, 290.5, 4.4], [10.4, 290.5, 4.8], [-13.8, 300.5, 5.0], [14.0, 300.5, 5.0],
+    [-13.5, 310.5, 4.6], [13.8, 310.5, 4.6], [-17.2, 317.0, 4.0], [17.5, 316.5, 4.0],
   ]) {
     const by = samplePreludeTerrainHeight(bx, bz, sampleCoreHeight);
-    pushOutBoulder(rPos, rNorm, rCol, bx, by + s * 0.2, bz, s * 1.1, s * 0.85, s, rng() * Math.PI * 2, rng, [0.14, 0.17, 0.21]);
+    pushOutBoulder(rPos, rNorm, rCol, bx, by - s * 0.35, bz, s * 1.15, s * 0.95, s * 1.05, rng() * Math.PI * 2, rng, [0.14, 0.17, 0.21]);
+  }
+  // Natural shoreline rocks breaking up the straight upper-gorge water edge (z = 210..288)
+  for (let i = 0; i < 24; i++) {
+    const gz = 210 + (i / 23) * 78;
+    const halfW = 8.4 + 2.4 * smoothstep(245, 290, gz);
+    const side = i % 2 === 0 ? -1 : 1;
+    const gx = side * (halfW + 0.6 + rng() * 1.8);
+    const gy = sampleCoreHeight(gx, gz);
+    const gs = 1.6 + rng() * 1.8;
+    pushOutBoulder(rPos, rNorm, rCol, gx, Math.min(gy, 0.3) - gs * 0.25, gz, gs * 1.15, gs * 0.72, gs, rng() * Math.PI * 2, rng, [0.13, 0.16, 0.20]);
   }
   for (let i = 0; i < 65; i++) {
     const z = 320 + rng() * 195;

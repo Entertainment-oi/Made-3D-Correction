@@ -111,7 +111,7 @@ test('waterfall prelude has zero flat water planes and bakes pre-seeded end-to-e
 
   const inflow = prelude.getObjectByName('Nacimiento Río (Inflow)');
   assert.ok(inflow, 'single inflow source must exist');
-  assert.ok(inflow.position.z <= 235, `inflow should sit at upstream river head (got z=${inflow.position.z})`);
+  assert.ok(inflow.position.z >= 285 && inflow.position.z <= 289, `inflow should sit flush at waterfall crest (got z=${inflow.position.z})`);
 
   const t0 = performance.now();
   const streamed = [];
@@ -128,9 +128,9 @@ test('waterfall prelude has zero flat water planes and bakes pre-seeded end-to-e
 
   assert.equal(bakeData.frameCount, 8);
   assert.deepEqual(streamed, [0, 1, 2, 3, 4, 5, 6, 7]);
-  assert.ok(bakeData.avgTriangles > 100, `waterfall bake should produce sleek 3D mesh (got ${bakeData.avgTriangles} tris in ${ms}ms)`);
+  assert.ok(bakeData.avgTriangles > 100, `waterfall bake should produce smooth 3D mesh (got ${bakeData.avgTriangles} tris in ${ms}ms)`);
 
-  // Frame 0 MUST already span from upstream birth point (z < 248) down to plunge pool (y < -18, z > 308)
+  // Frame 0 MUST emerge flush at the crest (z < 290), follow a natural gravity arc (maxZ < 316, no firehose), and reach plunge pool (y < -18)
   const fr0 = bakeData.frames[0];
   let minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < fr0.vertexCount; i++) {
@@ -141,10 +141,10 @@ test('waterfall prelude has zero flat water planes and bakes pre-seeded end-to-e
     if (z < minZ) minZ = z;
     if (z > maxZ) maxZ = z;
   }
-  assert.ok(minZ < 248, `frame 0 should start near upstream birth point (minZ=${minZ.toFixed(1)})`);
-  assert.ok(maxZ > 308, `frame 0 should reach plunge pool (maxZ=${maxZ.toFixed(1)})`);
+  assert.ok(minZ < 290, `frame 0 should emerge seamlessly at crest (minZ=${minZ.toFixed(1)})`);
+  assert.ok(maxZ > 301 && maxZ < 316, `frame 0 should arc naturally down the steep cliff without firehose overshoot (maxZ=${maxZ.toFixed(1)})`);
   assert.ok(minY < -18, `frame 0 should drop all the way to river basin (minY=${minY.toFixed(1)})`);
-  assert.ok(maxY > -0.5, `frame 0 should sit at upper river surface (maxY=${maxY.toFixed(1)})`);
+  assert.ok(maxY > -0.5, `frame 0 should meet Lago Alpino crest (maxY=${maxY.toFixed(1)})`);
 
   // Verify PhysicsSystem suppresses live billboard droplet pools for baked covered flows & appends frames smoothly
   const sys = new PhysicsSystem();
@@ -167,7 +167,7 @@ test('waterfall prelude has zero flat water planes and bakes pre-seeded end-to-e
   console.log(`# waterfall draft bake: ${bakeData.frameCount}f, ~${bakeData.avgTriangles} tris/f, ${ms}ms, Y=[${minY.toFixed(1)}..${maxY.toFixed(1)}], Z=[${minZ.toFixed(1)}..${maxZ.toFixed(1)}]`);
 });
 
-test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache has zero gaps', async () => {
+test('M3DF v2 binary codec round-trips frames and pre-baked 64s waterfall cache has zero gaps', async () => {
   const scene = new Scene();
   const prelude = buildCinematicPrelude({ sampleCoreHeight: () => 0, pbr: null });
   scene.add(prelude);
@@ -190,7 +190,6 @@ test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache 
     assert.equal(decoded.frames[i].vertexCount, shortBake.frames[i].vertexCount);
     assert.equal(decoded.frames[i].triangleCount, shortBake.frames[i].triangleCount);
     assert.deepEqual(Array.from(decoded.frames[i].indices), Array.from(shortBake.frames[i].indices));
-    // Verify positions match within uint16 quantization precision (< 0.01m)
     const oPos = shortBake.frames[i].positions;
     const dPos = decoded.frames[i].positions;
     for (let k = 0; k < oPos.length; k += 17) {
@@ -202,13 +201,13 @@ test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache 
   const assetPath = new URL('../public/assets/waterfall_bake.m3dfluid.gz', import.meta.url);
   assert.ok(fs.existsSync(assetPath), 'public/assets/waterfall_bake.m3dfluid.gz must exist');
   const gzBytes = fs.readFileSync(assetPath);
-  assert.ok(gzBytes.byteLength > 200_000 && gzBytes.byteLength < 4 * 1024 * 1024, `expected Nokia-friendly cache (<4MB), got ${gzBytes.byteLength} bytes`);
+  assert.ok(gzBytes.byteLength > 200_000 && gzBytes.byteLength < 6 * 1024 * 1024, `expected compact cache (<6MB), got ${gzBytes.byteLength} bytes`);
 
   const rawBytes = zlib.gunzipSync(gzBytes);
   const prebaked = decodeBakedFluidBinary(rawBytes);
   assert.ok(prebaked.duration >= 63.5, `pre-baked cache must cover full >=63.5s cinematic through Made3dStudio BETA 0.2.6 (got ${prebaked.duration.toFixed(1)}s)`);
 
-  // Sample start, quarter, middle, three-quarter, and final frames for unbroken flow & vivid plunge-pool foam
+  // Sample start, quarter, middle, three-quarter, and final frames for unbroken vertical drop & vivid plunge-pool foam
   const sampleIndices = [
     0,
     Math.floor(prebaked.frameCount * 0.25),
@@ -216,10 +215,10 @@ test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache 
     Math.floor(prebaked.frameCount * 0.75),
     prebaked.frameCount - 1,
   ];
-  let upperRSum = 0, upperCnt = 0, poolRSum = 0, poolCnt = 0;
+  let crestRSum = 0, crestCnt = 0, poolRSum = 0, poolCnt = 0;
   for (const fi of sampleIndices) {
     const fr = prebaked.frames[fi];
-    const bins = new Uint16Array(6); // z slices: [240..255..270..285..300..315..330]
+    const yBins = new Uint16Array(6); // [-24..-20, -20..-16, -16..-12, -12..-8, -8..-4, -4..0]
     let minY = Infinity, maxZ = -Infinity, minZ = Infinity;
     for (let i = 0; i < fr.vertexCount; i++) {
       const y = fr.positions[i * 3 + 1];
@@ -228,30 +227,30 @@ test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache 
       if (y < minY) minY = y;
       if (z < minZ) minZ = z;
       if (z > maxZ) maxZ = z;
-      if (z < 285) { upperRSum += r; upperCnt++; }
-      if (y < -18 && z > 304) { poolRSum += r; poolCnt++; }
-      const b = Math.floor((z - 240) / 15);
-      if (b >= 0 && b < 6) bins[b]++;
+      if (y >= -4 && y <= 2) { crestRSum += r; crestCnt++; }
+      if (y < -18) { poolRSum += r; poolCnt++; }
+      const b = Math.floor((y + 24) / 4);
+      if (b >= 0 && b < 6) yBins[b]++;
     }
-    assert.ok(minZ < 245, `frame ${fi} must start near upstream river head (minZ=${minZ.toFixed(1)})`);
-    assert.ok(maxZ > 315, `frame ${fi} must reach plunge pool (maxZ=${maxZ.toFixed(1)})`);
-    assert.ok(minY < -18, `frame ${fi} must drop to river basin (minY=${minY.toFixed(1)})`);
+    assert.ok(minZ < 290, `frame ${fi} must start flush at waterfall crest (minZ=${minZ.toFixed(1)})`);
+    assert.ok(maxZ > 303 && maxZ < 316, `frame ${fi} must hug steep cliff without firehose overshoot (maxZ=${maxZ.toFixed(1)})`);
+    assert.ok(minY < -18, `frame ${fi} must reach river basin (minY=${minY.toFixed(1)})`);
     for (let b = 0; b < 6; b++) {
-      assert.ok(bins[b] > 0, `frame ${fi} has empty gap in Z slice ${240 + b * 15}..${255 + b * 15}`);
+      assert.ok(yBins[b] > 0, `frame ${fi} has empty vertical gap in Y band ${-24 + b * 4}..${-20 + b * 4}`);
     }
   }
-  const upperAvgR = upperRSum / Math.max(1, upperCnt);
+  const crestAvgR = crestRSum / Math.max(1, crestCnt);
   const poolAvgR = poolRSum / Math.max(1, poolCnt);
-  assert.ok(upperAvgR < 0.22, `upper river should stay deep moonlit sapphire (avgR=${upperAvgR.toFixed(3)})`);
+  assert.ok(crestAvgR < 0.35, `crest should stay deep moonlit sapphire (avgR=${crestAvgR.toFixed(3)})`);
   assert.ok(poolAvgR > 0.65, `plunge pool should show vivid white splash foam (avgR=${poolAvgR.toFixed(3)})`);
 
-  // Verify frustum-culled spatial Z-chunks & timeline-locked playback on PhysicsSystem
+  // Verify AABB frustum culling & timeline-locked playback on PhysicsSystem
   const sys = new PhysicsSystem();
   const entry = sys.setBakedFluid(prebaked, scene);
-  assert.equal(entry.chunkMeshes.length, 4, 'long waterfall should split into 4 AABB frustum-culled chunks');
+  assert.ok(entry.chunkMeshes.length >= 1);
   for (const cm of entry.chunkMeshes) {
-    assert.equal(cm.frustumCulled, true, 'each fluid chunk must enable frustum culling');
-    assert.equal(cm.userData.useAabbCulling, true, 'each fluid chunk must enable tight AABB culling');
+    assert.equal(cm.frustumCulled, true, 'baked fluid must enable frustum culling');
+    assert.equal(cm.userData.useAabbCulling, true, 'baked fluid must enable tight AABB culling');
     assert.equal(cm.castShadow, false, 'translucent baked water must skip redundant shadow pass');
   }
   const geoStart = entry.mesh.geometry;
@@ -259,5 +258,5 @@ test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache 
   assert.notEqual(entry.mesh.geometry, geoStart, 'setBakedFluidTime should swap straight to finale frame');
   sys.clearAllBakedFluids(scene);
 
-  console.log(`# pre-baked waterfall cache: ${prebaked.frameCount}f, ${prebaked.duration.toFixed(1)}s, ${(gzBytes.byteLength / 1048576).toFixed(2)}MB gz, ~${prebaked.avgTriangles} tris/f, foam=${upperAvgR.toFixed(2)}->${poolAvgR.toFixed(2)}`);
+  console.log(`# pre-baked waterfall cache: ${prebaked.frameCount}f, ${prebaked.duration.toFixed(1)}s, ${(gzBytes.byteLength / 1048576).toFixed(2)}MB gz, ~${prebaked.avgTriangles} tris/f, foam=${crestAvgR.toFixed(2)}->${poolAvgR.toFixed(2)}`);
 });

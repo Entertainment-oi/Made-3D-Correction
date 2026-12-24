@@ -7,9 +7,9 @@ import { StandardMaterial } from '../materials/BuiltinMaterials.js';
  * Playback uses pre-baked Surface Nets 3D meshes -> 1 draw call per frame!
  */
 export const FLUID_BAKE_PRESETS = {
-  draft: { resolution: 30, targetVoxels: 18000, maxParticles: 340, substeps: 2, label: 'Borrador (30)' },
-  medium: { resolution: 38, targetVoxels: 42000, maxParticles: 640, substeps: 2, label: 'Media (38)' },
-  high: { resolution: 46, targetVoxels: 76000, maxParticles: 860, substeps: 3, label: 'Alta (46)' },
+  draft: { resolution: 32, targetVoxels: 24000, maxParticles: 380, substeps: 2, label: 'Borrador (32)' },
+  medium: { resolution: 42, targetVoxels: 54000, maxParticles: 640, substeps: 2, label: 'Media (42)' },
+  high: { resolution: 50, targetVoxels: 84000, maxParticles: 860, substeps: 3, label: 'Alta (50)' },
 };
 
 function clamp(v, min, max) {
@@ -610,11 +610,11 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   let pCount = 0;
 
   const rng = mulberry32(opts.seed ?? 20261223);
-  // Leaner splat radius + crisp iso threshold gives slender translucent mountain water (never thick soup!)
-  const splatR = cellSize * 1.44;
+  // Silky cohesive splat radius + crisp iso threshold gives smooth liquid sheets without Minecraft blocks
+  const splatR = cellSize * 1.56;
   const splatR2 = splatR * splatR;
   const splatCells = Math.ceil(splatR / cellSize);
-  const h = cellSize * 1.60;
+  const h = cellSize * 1.55;
   const h2 = h * h;
   const invH = 1 / Math.max(1e-5, h);
   const hashGrid = new Map();
@@ -680,27 +680,28 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         } else if (t <= channelTime + fallTime) {
           const ft = t - channelTime;
           const fn = ft / Math.max(1e-4, fallTime);
-          sz = dropOffZ + initVz * 0.72 * ft;
-          sx = box.cx + latSoft * halfX * (0.95 + fn * 0.28) + Math.sin(ft * 4.5 + s) * 0.35;
-          sy = surfaceY + 0.12 - 0.5 * gAbs * ft * ft;
-          svx = latSoft * 0.9 + (rng() * 2 - 1) * 0.7;
+          // Match exact natural gravity parabola (no firehose leap, no jump at frame 0!)
+          sz = dropOffZ + initVz * 0.90 * ft;
+          sx = box.cx + latSoft * halfX * (0.94 + fn * 0.14) + Math.sin(ft * 3.8 + s) * 0.22;
+          sy = surfaceY - 0.5 * gAbs * ft * ft;
+          svx = latSoft * 0.45 + (rng() * 2 - 1) * 0.45;
           svy = -gAbs * ft;
-          svz = initVz * 0.68 + (rng() * 2 - 1) * 0.8;
-          sFoam = 0.25 + fn * 0.52;
+          svz = initVz * 0.88 + (rng() * 2 - 1) * 0.45;
+          sFoam = 0.22 + fn * 0.50;
         } else {
           // Rounded organic plunge-pool apron fanning radially outward (never a square block!)
           const pt = t - channelTime - fallTime;
           const pn = pt / poolTime;
-          const impactZ = dropOffZ + initVz * 0.72 * fallTime;
-          const ang = (rng() - 0.5) * Math.PI * 0.92;
-          const rad = 1.5 + pn * 11.5 * (0.75 + rng() * 0.45);
-          sx = box.cx + Math.sin(ang) * rad * 1.15;
-          sz = Math.min(dom.maxZ - cellSize * 3.0, impactZ + Math.cos(ang) * rad * 0.78);
-          sy = splashY + 0.2 + rng() * (1.0 - pn * 0.6);
-          svx = Math.sin(ang) * (2.2 - pn * 1.1);
-          svy = rng() * 0.75;
-          svz = Math.cos(ang) * (2.4 - pn * 1.1);
-          sFoam = Math.max(0.18, 0.88 - pn * 0.42);
+          const impactZ = dropOffZ + initVz * 0.90 * fallTime;
+          const ang = (rng() - 0.5) * Math.PI * 1.08;
+          const rad = 1.4 + pn * 10.5 * (0.72 + rng() * 0.45);
+          sx = box.cx + Math.sin(ang) * rad * 1.18;
+          sz = Math.min(dom.maxZ - cellSize * 2.5, impactZ + Math.cos(ang) * rad * 0.72);
+          sy = splashY + 0.12 + rng() * (0.9 - pn * 0.55);
+          svx = Math.sin(ang) * (1.8 - pn * 0.9);
+          svy = rng() * 0.65;
+          svz = Math.cos(ang) * (1.9 - pn * 0.9);
+          sFoam = Math.max(0.45, 0.96 - pn * 0.35);
         }
         const age = Math.min(lifeBase * 0.86, t * 0.95);
         spawnParticle(sx, sy, sz, svx, svy, svz, lifeBase + rng() * 0.8, visc, age, sFoam);
@@ -755,9 +756,9 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           let bestScore = -1;
           for (let k = 0; k < pCount; k++) {
             const ageRatio = life[k] / Math.max(0.1, maxLife[k]);
-            const downstreamBonus = pz[k] > chDropOffZ ? 0.5 : 0;
+            const downstreamBonus = pz[k] > chDropOffZ + 4.0 ? 0.55 : 0;
             const score = ageRatio + downstreamBonus;
-            if (score > bestScore && pz[k] > box.cz + 18) {
+            if (score > bestScore && pz[k] > chDropOffZ + 1.5) {
               bestScore = score;
               bestIdx = k;
             }
@@ -904,10 +905,10 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         }
       }
 
-      // Subtle organic curl breakup on falling cascades so sheets form graceful liquid ribbons
-      if (isChannel && z > dropOffZ - 1.5) {
-        fvx += Math.sin(y * 0.42 + simTime * 2.8 + z * 0.21) * 1.65;
-        fvz += Math.cos(x * 0.38 - simTime * 2.2 + y * 0.19) * 0.9;
+      // Subtle organic ribbon sway (gentle enough to NEVER pinch or tear the falling waterfall curtain!)
+      if (isChannel && z > dropOffZ - 0.8) {
+        fvx += Math.sin(y * 0.45 + simTime * 2.6 + z * 0.25) * 0.68;
+        fvz += Math.cos(x * 0.42 - simTime * 2.1 + y * 0.22) * 0.38;
       }
 
       const inUpperNow = isChannel && z < dropOffZ;
@@ -941,9 +942,9 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         if (y < surfaceY) {
           y = surfaceY;
           if (cvy < 0) cvy = 0;
-        } else if (y > surfaceY + 0.30) {
-          y = surfaceY + 0.30;
-          if (cvy > 0) cvy *= 0.2;
+        } else if (y > surfaceY + 0.14) {
+          y = surfaceY + 0.14;
+          if (cvy > 0) cvy *= 0.15;
         }
       }
 
@@ -1064,12 +1065,12 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       const tyTop = dom.maxY - py[i];
       const tyBot = py[i] - dom.minY;
       const edgeFade = isChannel
-        ? smoothEdge(0, edgeMargin * 1.15, tx) *
-          smoothEdge(0, edgeMargin * 1.9, tz) *
-          smoothEdge(0, edgeMargin * 0.9, tyTop) *
-          smoothEdge(0, cellSize * 1.2, tyBot)
+        ? smoothEdge(0, edgeMargin * 0.95, tx) *
+          smoothEdge(0, edgeMargin * 1.1, tz) *
+          smoothEdge(0, edgeMargin * 0.65, tyTop) *
+          smoothEdge(0, cellSize * 0.9, tyBot)
         : 1.0;
-      const pWeight = ageIn * ageOut * edgeFade * (isChannel ? (pz[i] > dropOffZ ? 0.80 : 0.88) : 1.0);
+      const pWeight = ageIn * ageOut * edgeFade * (isChannel ? (pz[i] > dropOffZ ? 0.96 : 0.90) : 1.0);
       if (pWeight <= 0.05) continue;
 
       const gx = (px[i] - originX) / cellSize;
@@ -1115,7 +1116,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       field,
       foamField,
       nx, ny, nz,
-      isChannel ? 0.46 : 0.42, // leaner, thinner cascade silhouette!
+      isChannel ? 0.40 : 0.42, // cohesive, smooth curtain without mid-air pinches!
       originX, originY, originZ,
       cellSize
     );
@@ -1264,14 +1265,14 @@ export function buildBakedFluidRenderObject(bakeData) {
   const useLazyCache = numChunks > 1 && frames.length > 24;
 
   const material = new StandardMaterial({
-    color: '#a8cdf2',
+    color: '#b4d8ff',
     vertexColors: true,
-    roughness: 0.04,
-    metalness: 0.22,
-    shininess: 210,
+    roughness: 0.05,
+    metalness: 0.24,
+    shininess: 220,
     specular: 1.0,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.72,
     depthWrite: true,
     side: 'front',
     fog: true,
