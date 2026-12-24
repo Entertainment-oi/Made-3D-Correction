@@ -331,3 +331,64 @@
   justify-content: space-between;
   gap: 6px;
 }
+
+/* Subpanel Físicas */
+#physics-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.physics-add-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.physics-add-grid .action-btn {
+  min-width: 0;
+  padding: 5px 4px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.physics-add-grid .action-btn.is-active {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-soft) 62%, transparent);
+  color: var(--accent-ink);
+}
+
+.physics-note {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--text) 60%, transparent);
+}
+
+.physics-type-desc {
+  margin: 0 0 2px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+}
+
+.physics-card .range-with-val {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 62%;
+}
+
+.physics-card .range-with-val .range-control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.physics-type-badge {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #bae6fd;
+}
+

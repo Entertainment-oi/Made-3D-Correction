@@ -295,6 +295,11 @@ export function serializeStudioScene({
       const serConstraints = serializeConstraintsData(node.userData.constraints, getUid);
       if (serConstraints) out.constraints = serConstraints;
     }
+    if (node.userData && Array.isArray(node.userData.physics) && node.userData.physics.length) {
+      out.physics = node.userData.physics
+        .filter((item) => item && typeof item === 'object' && typeof item.type === 'string')
+        .map((item) => ({ ...item }));
+    }
     if (node.userData?.imageMedia) {
       const im = node.userData.imageMedia;
       out.imageMedia = {
@@ -770,6 +775,12 @@ export async function restoreProjectSceneData(sceneData, {
     }
     if (Array.isArray(nd.constraints) && nd.constraints.length) {
       constraintRestores.push({ node: obj, rawConstraints: nd.constraints });
+    }
+    if (Array.isArray(nd.physics) && nd.physics.length) {
+      if (!obj.userData) obj.userData = {};
+      obj.userData.physics = nd.physics
+        .filter((item) => item && typeof item === 'object' && typeof item.type === 'string')
+        .map((item) => ({ ...item }));
     }
     if (nd.imageMedia) {
       if (!obj.userData) obj.userData = {};

@@ -1700,6 +1700,7 @@
                     <button type="button" class="chip-tab" data-obj-sub="audio" id="tab-btn-obj-audio" hidden>Audio</button>
                     <button type="button" class="chip-tab" data-obj-sub="folder" id="tab-btn-obj-folder" hidden>Carpeta</button>
                     <button type="button" class="chip-tab" data-obj-sub="constraints" id="tab-btn-obj-constraints">Restricciones</button>
+                    <button type="button" class="chip-tab" data-obj-sub="physics" id="tab-btn-obj-physics">Físicas</button>
                     <button type="button" class="chip-tab" data-obj-sub="pivot" id="tab-btn-obj-pivot">Pivote</button>
                   </div>
 
@@ -2222,6 +2223,27 @@
                         <p id="constraints-quick-empty" class="constraints-empty-msg">Este objeto no participa en ningún conjunto hidráulico todavía. Pulsa <strong>Crear nuevo hidráulico</strong> para vincular A → Intermedios → B con puntos verdes R / R2.</p>
                         <div id="constraints-quick-list" class="constraints-list"></div>
                       </div>
+                    </div>
+
+                    <!-- Subpanel Físicas -->
+                    <div id="physics-group" class="obj-subpanel" data-obj-panel="physics" hidden>
+                      <div class="group-header constraints-header">
+                        <div>
+                          <span class="field-label">Físicas</span>
+                          <span id="physics-count-badge" class="meta-text constraints-count-badge">0</span>
+                        </div>
+                      </div>
+                      <div class="physics-add-grid">
+                        <button type="button" id="btn-physics-add-rigidbody" class="action-btn" data-phys-add="rigidbody" title="Objeto sólido con masa, gravedad y rebote">+ Rígido</button>
+                        <button type="button" id="btn-physics-add-collision" class="action-btn" data-phys-add="collision" title="Obstáculo donde chocan objetos y partículas">+ Colisión</button>
+                        <button type="button" id="btn-physics-add-fluid" class="action-btn" data-phys-add="fluid" title="Agua, cascada, flujo o dominio de fluido">+ Fluido</button>
+                        <button type="button" id="btn-physics-add-cloth" class="action-btn" data-phys-add="cloth" title="Tela flexible que cae y ondea">+ Tela</button>
+                        <button type="button" id="btn-physics-add-softbody" class="action-btn" data-phys-add="softbody" title="Malla elástica deformable">+ Blando</button>
+                        <button type="button" id="btn-physics-add-force" class="action-btn" data-phys-add="force" title="Viento, gravedad local o turbulencia">+ Fuerza</button>
+                      </div>
+                      <p class="physics-note">Configuración por objeto guardada en la escena. El motor de simulación en tiempo real se conectará en una siguiente fase.</p>
+                      <p id="physics-empty" class="constraints-empty-msg">Sin físicas en este objeto. Elige un tipo arriba para empezar a configurarlo.</p>
+                      <div id="physics-list" class="constraints-list"></div>
                     </div>
 
                     <!-- Subpanel Pivote (sin coordenadas numéricas por indicación del usuario) -->

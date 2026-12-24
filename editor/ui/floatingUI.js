@@ -57,6 +57,7 @@ const TABS = [
   ['object', 'Objeto'],
   ['modifiers', 'Modificadores'],
   ['constraints', 'Restricciones'],
+  ['physics', 'Físicas'],
   ['properties', 'Propiedades'],
 ];
 
@@ -64,6 +65,7 @@ const ICONS = {
   object: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
   modifiers: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
   constraints: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  physics: '<circle cx="12" cy="12" r="2.6"/><ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(-35 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(35 12 12)"/>',
   properties: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
   gizmo: '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/>',
   view: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -273,7 +275,7 @@ function initDockTabs() {
 
   const show = (key) => {
     setActiveRailKey(key);
-    const isObjectMode = key === 'object' || key === 'modifiers' || key === 'constraints';
+    const isObjectMode = key === 'object' || key === 'modifiers' || key === 'constraints' || key === 'physics';
     panel.hidden = isObjectMode;
     bottom.classList.toggle('is-settings', !panel.hidden);
     panel.replaceChildren();
@@ -289,11 +291,15 @@ function initDockTabs() {
       document.getElementById('tab-btn-obj-constraints')?.click();
       return;
     }
+    if (key === 'physics') {
+      document.getElementById('tab-btn-obj-physics')?.click();
+      return;
+    }
     if (key === 'object') {
       const activeSub = document.querySelector('#object-subtabs [data-obj-sub].is-active')?.dataset?.objSub;
-      if (activeSub === 'constraints' || activeSub === 'subsurf') {
+      if (activeSub === 'constraints' || activeSub === 'subsurf' || activeSub === 'physics') {
         const fallbackBtn = Array.from(document.querySelectorAll('#object-subtabs [data-obj-sub]'))
-          .find((b) => !b.hidden && b.dataset.objSub !== 'constraints' && b.dataset.objSub !== 'subsurf');
+          .find((b) => !b.hidden && b.dataset.objSub !== 'constraints' && b.dataset.objSub !== 'subsurf' && b.dataset.objSub !== 'physics');
         fallbackBtn?.click();
       }
       return;

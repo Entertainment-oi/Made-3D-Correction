@@ -43,6 +43,10 @@ import {
   syncConstraintsInspectorUI,
   bindConstraintsInspectorControls,
 } from './inspector/constraints.js';
+import {
+  syncPhysicsInspectorUI,
+  bindPhysicsInspectorControls,
+} from './inspector/physics.js';
 
 let _activeObjSub = 'material';
 let _inspectorDirty = true;
@@ -76,11 +80,19 @@ export function switchObjectSubtab(subName) {
     syncShapeKeysListIfDirty();
   } else if (subName === 'constraints') {
     syncConstraintsInspectorUI();
+  } else if (subName === 'physics') {
+    syncPhysicsInspectorUI();
   }
   const rail = typeof document !== 'undefined' ? document.getElementById('dock-rail') : null;
   if (rail && !document.getElementById('right-dock-bottom')?.classList.contains('is-settings')) {
     const activeRailKey =
-      subName === 'constraints' ? 'constraints' : subName === 'subsurf' ? 'modifiers' : 'object';
+      subName === 'constraints'
+        ? 'constraints'
+        : subName === 'physics'
+        ? 'physics'
+        : subName === 'subsurf'
+        ? 'modifiers'
+        : 'object';
     for (const b of rail.querySelectorAll('button[data-key]')) {
       const match = b.dataset.key === activeRailKey;
       b.classList.toggle('is-active', match);
@@ -237,6 +249,7 @@ export function syncSelectedUI() {
   const tabAudio = document.getElementById('tab-btn-obj-audio');
   const tabFolder = document.getElementById('tab-btn-obj-folder');
   const tabConstraints = document.getElementById('tab-btn-obj-constraints');
+  const tabPhysics = document.getElementById('tab-btn-obj-physics');
   const tabPiv = document.getElementById('tab-btn-obj-pivot');
 
   if (tabMat) tabMat.hidden = !mat;
@@ -249,6 +262,7 @@ export function syncSelectedUI() {
   if (tabAudio) tabAudio.hidden = !isAudio;
   if (tabFolder) tabFolder.hidden = !isFolder;
   if (tabConstraints) tabConstraints.hidden = isAudio;
+  if (tabPhysics) tabPhysics.hidden = isAudio;
   if (tabPiv) tabPiv.hidden = isBone || isAudio;
 
   const validSubs = [];
@@ -262,6 +276,7 @@ export function syncSelectedUI() {
   if (isCam) validSubs.push('camera');
   if (isLight) validSubs.push('light');
   if (!isAudio) validSubs.push('constraints');
+  if (!isAudio) validSubs.push('physics');
   if (!isBone && !isAudio) validSubs.push('pivot');
 
   if (!validSubs.includes(_activeObjSub)) {
@@ -270,6 +285,7 @@ export function syncSelectedUI() {
     switchObjectSubtab(_activeObjSub);
   }
   syncConstraintsInspectorUI(o);
+  syncPhysicsInspectorUI(o);
 
   syncObjectVisibilityButton(o);
 
@@ -347,6 +363,7 @@ export function bindObjectInspector() {
   bindTextInspectorControls();
   bindShapeKeysUI();
   bindConstraintsInspectorControls();
+  bindPhysicsInspectorControls();
   bindMaterialInspectorControls({ onSyncSelectedUI: syncSelectedUI });
 
   [dom.menuObject, dom.objectEditor].forEach((shell) => {
