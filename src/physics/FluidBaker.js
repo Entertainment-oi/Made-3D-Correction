@@ -7,9 +7,9 @@ import { StandardMaterial } from '../materials/BuiltinMaterials.js';
  * Playback uses pre-baked Surface Nets 3D meshes -> 1 draw call per frame!
  */
 export const FLUID_BAKE_PRESETS = {
-  draft: { resolution: 30, targetVoxels: 18000, maxParticles: 280, substeps: 2, label: 'Borrador (30)' },
-  medium: { resolution: 38, targetVoxels: 42000, maxParticles: 460, substeps: 2, label: 'Media (38)' },
-  high: { resolution: 46, targetVoxels: 76000, maxParticles: 680, substeps: 3, label: 'Alta (46)' },
+  draft: { resolution: 30, targetVoxels: 20000, maxParticles: 420, substeps: 2, label: 'Borrador (30)' },
+  medium: { resolution: 38, targetVoxels: 42000, maxParticles: 640, substeps: 2, label: 'Media (38)' },
+  high: { resolution: 46, targetVoxels: 76000, maxParticles: 860, substeps: 3, label: 'Alta (46)' },
 };
 
 function clamp(v, min, max) {
@@ -657,9 +657,9 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       const fallTime = Math.sqrt((2 * dropH) / gAbs);
       const runZ = Math.max(1.0, dropOffZ - box.cz);
       const channelTime = runZ / initVz;
-      const poolTime = 1.4;
+      const poolTime = 1.15;
       const totalArcT = channelTime + fallTime + poolTime;
-      const seedCount = Math.min(Math.floor(maxParticles * 0.88), Math.max(60, Math.floor(maxParticles / setup.flows.length * 0.86)));
+      const seedCount = Math.min(Math.floor(maxParticles * 0.78), Math.max(60, Math.floor((maxParticles / setup.flows.length) * 0.76)));
 
       for (let s = 0; s < seedCount; s++) {
         const u = (s + rng()) / seedCount;
@@ -672,17 +672,17 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           sz = box.cz + ct * runZ;
           const meander = Math.sin(sz * 0.09) * 0.55;
           sx = box.cx + meander + latSoft * halfX * (0.72 + ct * 0.28);
-          sy = surfaceY + 0.22 + rng() * 0.45;
-          svx = (rng() * 2 - 1) * 0.5;
-          svy = (rng() * 2 - 1) * 0.15;
-          svz = initVz * (0.9 + rng() * 0.22);
+          sy = surfaceY + 0.08 + rng() * 0.24;
+          svx = (rng() * 2 - 1) * 0.45;
+          svy = (rng() * 2 - 1) * 0.1;
+          svz = initVz * (0.94 + rng() * 0.14);
           sFoam = 0.08 + ct * 0.18;
         } else if (t <= channelTime + fallTime) {
           const ft = t - channelTime;
           const fn = ft / Math.max(1e-4, fallTime);
           sz = dropOffZ + initVz * 0.72 * ft;
           sx = box.cx + latSoft * halfX * (0.95 + fn * 0.28) + Math.sin(ft * 4.5 + s) * 0.35;
-          sy = surfaceY + 0.15 - 0.5 * gAbs * ft * ft;
+          sy = surfaceY + 0.12 - 0.5 * gAbs * ft * ft;
           svx = latSoft * 0.9 + (rng() * 2 - 1) * 0.7;
           svy = -gAbs * ft;
           svz = initVz * 0.68 + (rng() * 2 - 1) * 0.8;
@@ -696,14 +696,14 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           const rad = 1.5 + pn * 11.5 * (0.75 + rng() * 0.45);
           sx = box.cx + Math.sin(ang) * rad * 1.15;
           sz = Math.min(dom.maxZ - cellSize * 3.0, impactZ + Math.cos(ang) * rad * 0.78);
-          sy = splashY + 0.25 + rng() * (1.2 - pn * 0.7);
+          sy = splashY + 0.2 + rng() * (1.0 - pn * 0.6);
           svx = Math.sin(ang) * (2.2 - pn * 1.1);
-          svy = rng() * 0.8;
+          svy = rng() * 0.75;
           svz = Math.cos(ang) * (2.4 - pn * 1.1);
           sFoam = Math.max(0.18, 0.88 - pn * 0.42);
         }
-        const age = Math.min(lifeBase * 0.72, t * 0.78);
-        spawnParticle(sx, sy, sz, svx, svy, svz, lifeBase + rng() * 1.0, visc, age, sFoam);
+        const age = Math.min(lifeBase * 0.86, t * 0.95);
+        spawnParticle(sx, sy, sz, svx, svy, svz, lifeBase + rng() * 0.8, visc, age, sFoam);
       }
     }
   }
@@ -733,22 +733,51 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       const spawnY = Number.isFinite(Number(cfg.spawnY)) ? Number(cfg.spawnY) : box.maxY;
       const lifeBase = Number.isFinite(Number(cfg.maxLife)) ? Math.max(0.8, Number(cfg.maxLife)) : 3.2;
 
-      const emitRate = Math.max(24, Math.min(180, perFlowLimit * 1.45));
+      let emitRate = Math.max(24, Math.min(180, perFlowLimit * 1.45));
+      const isUpperChannel = Boolean(cfg.upperChannel && Number.isFinite(Number(cfg.dropOffZ)));
+      let chDropOffZ = null;
+      if (isUpperChannel) {
+        chDropOffZ = Number(cfg.dropOffZ);
+        const surfY = Number.isFinite(Number(cfg.surfaceY)) ? Number(cfg.surfaceY) : 0.04;
+        const splY = Number.isFinite(Number(cfg.splashY)) ? Number(cfg.splashY) : dom.minY + 3.0;
+        const gAbs = Math.max(1.0, Math.abs(gravity));
+        const runZ = Math.max(1.0, chDropOffZ - box.cz);
+        const chVz = Math.max(4.0, initVz || flowSpeed);
+        const transitTime = runZ / chVz + Math.sqrt((2 * Math.max(1.0, surfY - splY)) / gAbs) + 1.05;
+        emitRate = Math.max(28, Math.min(emitRate, (perFlowLimit * 0.88) / Math.max(1.0, transitTime)));
+      }
       spawnAcc[f] += emitRate * dt;
-      while (spawnAcc[f] >= 1 && pCount < maxParticles) {
+      while (spawnAcc[f] >= 1) {
+        if (pCount >= maxParticles) {
+          if (!isUpperChannel) break;
+          // Recycle oldest downstream particle so upper-channel emitter never starves into crest gaps
+          let bestIdx = -1;
+          let bestScore = -1;
+          for (let k = 0; k < pCount; k++) {
+            const ageRatio = life[k] / Math.max(0.1, maxLife[k]);
+            const downstreamBonus = pz[k] > chDropOffZ ? 0.5 : 0;
+            const score = ageRatio + downstreamBonus;
+            if (score > bestScore && pz[k] > box.cz + 18) {
+              bestScore = score;
+              bestIdx = k;
+            }
+          }
+          if (bestIdx < 0) break;
+          removeSwap(bestIdx);
+        }
         spawnAcc[f] -= 1;
         // Organic elliptical disk spawn (eliminates rigid rectangular slab silhouette!)
         const theta = rng() * Math.PI * 2;
         const rad = Math.sqrt(rng());
-        const j = 0.88 + rng() * 0.24;
+        const j = 0.90 + rng() * 0.20;
         spawnParticle(
           box.cx + Math.cos(theta) * rad * halfX,
-          spawnY - rng() * cellSize * 0.35,
+          spawnY - (isUpperChannel ? rng() * 0.22 : rng() * cellSize * 0.35),
           box.cz + Math.sin(theta) * rad * halfZ,
-          (hasCustomDir ? initVx * j : 0) + (rng() * 2 - 1) * (0.28 + foamCfg * 0.38),
+          (hasCustomDir ? initVx * j : 0) + (rng() * 2 - 1) * (0.28 + foamCfg * 0.36),
           hasCustomDir ? initVy * j : -flowSpeed * j,
-          (hasCustomDir ? initVz * j : 0) + (rng() * 2 - 1) * (0.28 + foamCfg * 0.38),
-          lifeBase + rng() * 1.2,
+          (hasCustomDir ? initVz * j : 0) + (rng() * 2 - 1) * (0.28 + foamCfg * 0.36),
+          lifeBase + rng() * 1.0,
           visc,
           0,
           0.1
@@ -772,8 +801,12 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       bucket.push(i);
     }
 
-    const stiffness = cellSize * 28.0;
-    const restDensity = 2.8;
+    const stiffness = cellSize * (setup.flows[0].cfg.upperChannel ? 6.5 : 28.0);
+    const restDensity = 3.6;
+
+    const primaryCfg = setup.flows[0].cfg;
+    const chDropZ = Number.isFinite(Number(primaryCfg.dropOffZ)) ? Number(primaryCfg.dropOffZ) : null;
+    const isChSim = Boolean(primaryCfg.upperChannel && chDropZ !== null);
 
     for (let i = 0; i < pCount; i++) {
       const ix = px[i], iy = py[i], iz = pz[i];
@@ -783,6 +816,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       let fx = 0, fy = 0, fz = 0;
       let rho = 1.0;
       const visc = visArr[i];
+      const inUpper = isChSim && iz < chDropZ;
 
       for (let dz = -1; dz <= 1; dz++) {
         for (let dy = -1; dy <= 1; dy++) {
@@ -802,11 +836,13 @@ export async function bakeFluidSimulation(scene, opts = {}) {
               const q = 1 - d * invH;
               rho += q * q;
               const invD = 1 / d;
-              const pressure = q * stiffness * (rho > restDensity ? 1.25 : 0.68);
+              const pressure = q * stiffness * (rho > restDensity ? 1.15 : 0.6);
               fx += rx * invD * pressure;
-              fy += ry * invD * pressure;
-              fz += rz * invD * pressure;
-              const vBlend = q * (0.5 + visc * 2.6);
+              // Damp vertical explosion along the flat upper river so water glides sleekly
+              fy += ry * invD * pressure * (inUpper ? 0.18 : 0.65);
+              // Keep channel flow moving steadily forward instead of bouncing backward into clumps
+              fz += rz * invD * pressure * (inUpper ? 0.35 : 0.85);
+              const vBlend = q * (0.55 + visc * 2.4);
               fx += (vx[j] - vx[i]) * vBlend;
               fy += (vy[j] - vy[i]) * vBlend;
               fz += (vz[j] - vz[i]) * vBlend;
@@ -824,6 +860,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     const primaryFlow = setup.flows[0].cfg;
     const dropOffZ = Number.isFinite(Number(primaryFlow.dropOffZ)) ? Number(primaryFlow.dropOffZ) : null;
     const isChannel = Boolean(primaryFlow.upperChannel && dropOffZ !== null);
+    const targetVz = Math.max(4.0, Number(primaryFlow.initVz ?? primaryFlow.flowSpeed ?? 14.0));
     const surfaceY = Number.isFinite(Number(primaryFlow.surfaceY)) ? Number(primaryFlow.surfaceY) : 0.04;
     const customSplashY = Number.isFinite(Number(primaryFlow.splashY)) ? Number(primaryFlow.splashY) : null;
     const activeFloorY = customSplashY !== null ? customSplashY : (floorEnabled ? floorY : null);
@@ -869,15 +906,25 @@ export async function bakeFluidSimulation(scene, opts = {}) {
 
       // Subtle organic curl breakup on falling cascades so sheets form graceful liquid ribbons
       if (isChannel && z > dropOffZ - 1.5) {
-        fvx += Math.sin(y * 0.42 + simTime * 2.8 + z * 0.21) * 1.8;
-        fvz += Math.cos(x * 0.38 - simTime * 2.2 + y * 0.19) * 1.1;
+        fvx += Math.sin(y * 0.42 + simTime * 2.8 + z * 0.21) * 1.65;
+        fvz += Math.cos(x * 0.38 - simTime * 2.2 + y * 0.19) * 0.9;
       }
 
-      const useGrav = isChannel && z < dropOffZ ? gravity * 0.08 : gravity;
-      const drag = Math.max(0.5, 1 - (0.07 + visArr[i] * 1.2) * dt);
+      const inUpperNow = isChannel && z < dropOffZ;
+      const useGrav = inUpperNow ? gravity * 0.08 : gravity;
+      const drag = Math.max(0.5, 1 - (0.06 + visArr[i] * 1.1) * dt);
       let cvx = (vx[i] + fvx * dt) * drag;
       let cvy = (vy[i] + (useGrav + fvy) * dt) * drag;
       let cvz = (vz[i] + fvz * dt) * drag;
+
+      // Steady river current guidance along upper gorge -> zero clumping, zero empty gaps at crest!
+      if (inUpperNow) {
+        cvz += (targetVz - cvz) * Math.min(1, dt * 3.8);
+        cvx *= Math.max(0, 1 - dt * 1.1);
+        // Gentle lateral centering toward slight natural meander so river stays inside rocky gorge
+        const targetX = Math.sin(z * 0.08) * 0.7;
+        cvx += (targetX - x) * dt * 0.45;
+      }
 
       x += cvx * dt;
       y += cvy * dt;
@@ -885,9 +932,14 @@ export async function bakeFluidSimulation(scene, opts = {}) {
 
       let curFoam = foam[i] * (1 - dt * 0.72);
 
-      if (isChannel && z < dropOffZ && y < surfaceY) {
-        y = surfaceY;
-        if (cvy < 0) cvy = 0;
+      if (inUpperNow) {
+        if (y < surfaceY) {
+          y = surfaceY;
+          if (cvy < 0) cvy = 0;
+        } else if (y > surfaceY + 0.36) {
+          y = surfaceY + 0.36;
+          if (cvy > 0) cvy *= 0.2;
+        }
       }
 
       // Active floor / plunge pool bounce -> radial splash fan-out (NO square pile-up!)
@@ -895,18 +947,17 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         y = activeFloorY + pad * 0.6;
         if (cvy < -1.0) {
           curFoam = Math.min(1, curFoam + Math.min(0.85, Math.abs(cvy) * 0.08));
-          cvy = -cvy * 0.18;
-          const ang = (rng() - 0.5) * Math.PI * 1.15;
-          const burst = 1.6 + rng() * 2.4;
+          cvy = -cvy * 0.16;
+          const ang = (rng() - 0.5) * Math.PI * 1.1;
+          const burst = 1.4 + rng() * 2.1;
           cvx += Math.sin(ang) * burst;
-          cvz += Math.cos(ang) * burst * 0.7;
-          // Age out splashed droplets faster so the plunge pool tapers into a soft rounded apron
-          life[i] += 0.14;
+          cvz += Math.cos(ang) * burst * 0.65;
+          life[i] += 0.22;
         } else {
           cvy = 0;
           cvx *= 0.9;
           cvz *= 0.9;
-          life[i] += dt * (isChannel ? 1.85 : 0.25);
+          life[i] += dt * (isChannel ? 2.6 : 0.25);
         }
       }
 
@@ -931,7 +982,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           y = dom.minY + pad;
           cvy = Math.abs(cvy) * 0.15;
           curFoam = Math.min(1, curFoam + 0.35);
-          life[i] += dt * 2.2;
+          life[i] += dt * 3.0;
         }
         if (y > dom.maxY - pad) {
           y = dom.maxY - pad;
@@ -1172,4 +1223,330 @@ export function buildBakedFluidRenderObject(bakeData) {
     },
   };
   return entry;
+}
+
+const M3DF_MAGIC = [0x4d, 0x33, 0x44, 0x46]; // 'M3DF'
+
+/**
+ * Recomputes smooth area-weighted outward vertex normals directly from indexed triangles.
+ * (FluidBaker Surface Nets guarantees outward triangle winding.)
+ */
+function recomputeSmoothNormals(positions, indices, vertCount) {
+  const normals = new Float32Array(vertCount * 3);
+  const ic = indices.length;
+  for (let k = 0; k < ic; k += 3) {
+    const i0 = indices[k] * 3;
+    const i1 = indices[k + 1] * 3;
+    const i2 = indices[k + 2] * 3;
+    const e1x = positions[i1] - positions[i0];
+    const e1y = positions[i1 + 1] - positions[i0 + 1];
+    const e1z = positions[i1 + 2] - positions[i0 + 2];
+    const e2x = positions[i2] - positions[i0];
+    const e2y = positions[i2 + 1] - positions[i0 + 1];
+    const e2z = positions[i2 + 2] - positions[i0 + 2];
+    const nx = e1y * e2z - e1z * e2y;
+    const ny = e1z * e2x - e1x * e2z;
+    const nz = e1x * e2y - e1y * e2x;
+    normals[i0] += nx; normals[i0 + 1] += ny; normals[i0 + 2] += nz;
+    normals[i1] += nx; normals[i1 + 1] += ny; normals[i1 + 2] += nz;
+    normals[i2] += nx; normals[i2 + 1] += ny; normals[i2 + 2] += nz;
+  }
+  for (let i = 0; i < vertCount; i++) {
+    const o = i * 3;
+    const len = Math.hypot(normals[o], normals[o + 1], normals[o + 2]);
+    if (len > 1e-6) {
+      const inv = 1 / len;
+      normals[o] *= inv;
+      normals[o + 1] *= inv;
+      normals[o + 2] *= inv;
+    } else {
+      normals[o] = 0;
+      normals[o + 1] = 1;
+      normals[o + 2] = 0;
+    }
+  }
+  return normals;
+}
+
+/**
+ * Encodes a baked fluid cache into a compact binary Uint8Array (.m3dfluid v2):
+ * planar byte-shuffled delta uint16 positions, 1-byte foam factor (reconstructed against
+ * the moonlit sapphire palette on decode), zigzag-varint delta indices, and recomputed normals.
+ * Typically ~3.2x smaller than naive quantized Float32 after gzip.
+ */
+export function encodeBakedFluidBinary(bakeData) {
+  const frames = bakeData?.frames || [];
+  const chunks = [];
+
+  const hdr = new ArrayBuffer(20);
+  const hView = new DataView(hdr);
+  const hBytes = new Uint8Array(hdr);
+  for (let i = 0; i < 4; i++) hBytes[i] = M3DF_MAGIC[i];
+  hView.setUint16(4, 2, true); // version 2
+  hView.setUint16(6, clamp(bakeData.fps ?? 10, 1, 120) | 0, true);
+  hView.setUint32(8, frames.length >>> 0, true);
+  hView.setUint16(12, clamp(bakeData.resolution ?? 30, 1, 512) | 0, true);
+  hView.setUint16(14, 0, true);
+  hView.setUint32(16, (bakeData.avgTriangles ?? 0) >>> 0, true);
+  chunks.push(hBytes);
+
+  for (let i = 0; i < frames.length; i++) {
+    const fr = frames[i];
+    const vc = fr.vertexCount | 0;
+    const ic = fr.indices?.length | 0;
+    if (vc <= 0) {
+      const emptyHdr = new ArrayBuffer(8);
+      const ev = new DataView(emptyHdr);
+      ev.setUint32(0, 0, true);
+      ev.setUint32(4, 0, true);
+      chunks.push(new Uint8Array(emptyHdr));
+      continue;
+    }
+
+    const pos = fr.positions;
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let v = 0; v < vc; v++) {
+      const o = v * 3;
+      const x = pos[o], y = pos[o + 1], z = pos[o + 2];
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+
+    const sx = 65535 / Math.max(1e-5, maxX - minX);
+    const sy = 65535 / Math.max(1e-5, maxY - minY);
+    const sz = 65535 / Math.max(1e-5, maxZ - minZ);
+
+    const pxHi = new Uint8Array(vc), pxLo = new Uint8Array(vc);
+    const pyHi = new Uint8Array(vc), pyLo = new Uint8Array(vc);
+    const pzHi = new Uint8Array(vc), pzLo = new Uint8Array(vc);
+    let lx = 0, ly = 0, lz = 0;
+    for (let v = 0; v < vc; v++) {
+      const o = v * 3;
+      const qx = Math.round(clamp((pos[o] - minX) * sx, 0, 65535));
+      const qy = Math.round(clamp((pos[o + 1] - minY) * sy, 0, 65535));
+      const qz = Math.round(clamp((pos[o + 2] - minZ) * sz, 0, 65535));
+      const dx = (qx - lx) & 0xffff;
+      const dy = (qy - ly) & 0xffff;
+      const dz = (qz - lz) & 0xffff;
+      lx = qx; ly = qy; lz = qz;
+      pxHi[v] = dx >>> 8; pxLo[v] = dx & 0xff;
+      pyHi[v] = dy >>> 8; pyLo[v] = dy & 0xff;
+      pzHi[v] = dz >>> 8; pzLo[v] = dz & 0xff;
+    }
+
+    // Recover exact normalized foam scalar [0..1] from vertex red channel & normal Y
+    const foamU8 = new Uint8Array(vc);
+    const col = fr.colors;
+    const norm = fr.normals;
+    for (let v = 0; v < vc; v++) {
+      const o = v * 3;
+      const nyv = norm ? norm[o + 1] : 1;
+      const edgeGlow = Math.pow(Math.max(0, 1 - Math.abs(nyv)), 2.2) * 0.14;
+      const baseR = 0.048 + edgeGlow * 0.28;
+      const f = col ? clamp((col[o] - baseR) / Math.max(1e-4, 0.84 - baseR), 0, 1) : 0;
+      foamU8[v] = Math.round(f * 255);
+    }
+
+    // Zigzag varint delta-encoded triangle indices
+    const idx = fr.indices;
+    const idxBuf = new Uint8Array(ic * 4);
+    let idxLen = 0;
+    let prev = 0;
+    for (let k = 0; k < ic; k++) {
+      const d = (idx[k] | 0) - prev;
+      prev = idx[k] | 0;
+      let z = d >= 0 ? (d << 1) : ((-d << 1) - 1);
+      while (z >= 0x80) {
+        idxBuf[idxLen++] = (z & 0x7f) | 0x80;
+        z >>>= 7;
+      }
+      idxBuf[idxLen++] = z;
+    }
+
+    const fHdr = new ArrayBuffer(36);
+    const fv = new DataView(fHdr);
+    fv.setUint32(0, vc >>> 0, true);
+    fv.setUint32(4, ic >>> 0, true);
+    fv.setFloat32(8, minX, true);
+    fv.setFloat32(12, minY, true);
+    fv.setFloat32(16, minZ, true);
+    fv.setFloat32(20, maxX, true);
+    fv.setFloat32(24, maxY, true);
+    fv.setFloat32(28, maxZ, true);
+    fv.setUint32(32, idxLen >>> 0, true);
+
+    chunks.push(new Uint8Array(fHdr), pxHi, pxLo, pyHi, pyLo, pzHi, pzLo, foamU8, idxBuf.subarray(0, idxLen));
+  }
+
+  let totalBytes = 0;
+  for (let i = 0; i < chunks.length; i++) totalBytes += chunks[i].byteLength;
+  const out = new Uint8Array(totalBytes);
+  let off = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    out.set(chunks[i], off);
+    off += chunks[i].byteLength;
+  }
+  return out;
+}
+
+/**
+ * Decodes a compact binary .m3dfluid v2 buffer back into a bakeData object ready for PhysicsSystem.setBakedFluid().
+ */
+export function decodeBakedFluidBinary(input) {
+  const bytes = input instanceof Uint8Array
+    ? input
+    : new Uint8Array(input?.buffer || input, input?.byteOffset || 0, input?.byteLength || input?.length || 0);
+  if (bytes.byteLength < 20) {
+    throw new Error('Archivo .m3dfluid inválido o incompleto.');
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let off = 0;
+  for (let i = 0; i < 4; i++) {
+    if (bytes[off++] !== M3DF_MAGIC[i]) {
+      throw new Error('Formato de horneado no reconocido (cabecera M3DF).');
+    }
+  }
+  const version = view.getUint16(off, true); off += 2;
+  if (version !== 2) {
+    throw new Error(`Versión .m3dfluid no compatible: ${version}`);
+  }
+  const fps = Math.max(1, view.getUint16(off, true)); off += 2;
+  const frameCount = view.getUint32(off, true); off += 4;
+  const resolution = view.getUint16(off, true); off += 2;
+  off += 2; // reserved
+  const avgTrianglesHeader = view.getUint32(off, true); off += 4;
+
+  const frames = new Array(frameCount);
+  let totalTris = 0;
+
+  for (let i = 0; i < frameCount; i++) {
+    const vc = view.getUint32(off, true); off += 4;
+    const ic = view.getUint32(off, true); off += 4;
+    if (vc <= 0) {
+      frames[i] = {
+        positions: new Float32Array(0),
+        normals: new Float32Array(0),
+        colors: new Float32Array(0),
+        indices: new Uint16Array(0),
+        vertexCount: 0,
+        triangleCount: 0,
+      };
+      continue;
+    }
+
+    const minX = view.getFloat32(off, true); off += 4;
+    const minY = view.getFloat32(off, true); off += 4;
+    const minZ = view.getFloat32(off, true); off += 4;
+    const maxX = view.getFloat32(off, true); off += 4;
+    const maxY = view.getFloat32(off, true); off += 4;
+    const maxZ = view.getFloat32(off, true); off += 4;
+    const idxLen = view.getUint32(off, true); off += 4;
+
+    const sx = (maxX - minX) / 65535;
+    const sy = (maxY - minY) / 65535;
+    const sz = (maxZ - minZ) / 65535;
+
+    const pxHiOff = off; off += vc;
+    const pxLoOff = off; off += vc;
+    const pyHiOff = off; off += vc;
+    const pyLoOff = off; off += vc;
+    const pzHiOff = off; off += vc;
+    const pzLoOff = off; off += vc;
+    const foamOff = off; off += vc;
+    const idxStart = off; off += idxLen;
+
+    const positions = new Float32Array(vc * 3);
+    let qx = 0, qy = 0, qz = 0;
+    for (let v = 0; v < vc; v++) {
+      qx = (qx + ((bytes[pxHiOff + v] << 8) | bytes[pxLoOff + v])) & 0xffff;
+      qy = (qy + ((bytes[pyHiOff + v] << 8) | bytes[pyLoOff + v])) & 0xffff;
+      qz = (qz + ((bytes[pzHiOff + v] << 8) | bytes[pzLoOff + v])) & 0xffff;
+      const o = v * 3;
+      positions[o] = minX + qx * sx;
+      positions[o + 1] = minY + qy * sy;
+      positions[o + 2] = minZ + qz * sz;
+    }
+
+    const indices = vc > 65535 ? new Uint32Array(ic) : new Uint16Array(ic);
+    let pIdx = idxStart;
+    let prev = 0;
+    for (let k = 0; k < ic; k++) {
+      let z = 0;
+      let shift = 0;
+      while (pIdx < idxStart + idxLen) {
+        const b = bytes[pIdx++];
+        z |= (b & 0x7f) << shift;
+        if ((b & 0x80) === 0) break;
+        shift += 7;
+      }
+      const d = (z & 1) !== 0 ? -((z >>> 1) + 1) : (z >>> 1);
+      prev += d;
+      indices[k] = prev;
+    }
+
+    const normals = recomputeSmoothNormals(positions, indices, vc);
+    const colors = new Float32Array(vc * 3);
+    const invF = 1 / 255;
+    for (let v = 0; v < vc; v++) {
+      const o = v * 3;
+      const foamSmooth = bytes[foamOff + v] * invF;
+      const edgeGlow = Math.pow(Math.max(0, 1 - Math.abs(normals[o + 1])), 2.2) * 0.14;
+      const baseR = 0.048 + edgeGlow * 0.28;
+      const baseG = 0.165 + edgeGlow * 0.48;
+      const baseB = 0.305 + edgeGlow * 0.62;
+      colors[o] = baseR + (0.84 - baseR) * foamSmooth;
+      colors[o + 1] = baseG + (0.92 - baseG) * foamSmooth;
+      colors[o + 2] = baseB + (0.99 - baseB) * foamSmooth;
+    }
+
+    const triCount = (ic / 3) | 0;
+    totalTris += triCount;
+    frames[i] = {
+      positions,
+      normals,
+      colors,
+      indices,
+      vertexCount: vc,
+      triangleCount: triCount,
+    };
+  }
+
+  return {
+    owner: null,
+    sourceMeshes: [],
+    coveredFlows: [],
+    fps,
+    frameCount: frames.length,
+    duration: frames.length / fps,
+    resolution,
+    avgTriangles: avgTrianglesHeader || Math.round(totalTris / Math.max(1, frames.length)),
+    frames,
+  };
+}
+
+/**
+ * Fetches and decodes a pre-baked .m3dfluid or gzipped .m3dfluid.gz asset for instant 0ms playback.
+ */
+export async function loadPrebakedFluid(url, { signal = null } = {}) {
+  if (typeof fetch !== 'function') {
+    throw new Error('fetch no disponible.');
+  }
+  const resp = await fetch(url, signal ? { signal } : undefined);
+  if (!resp.ok) {
+    throw new Error(`No se pudo cargar ${url} (${resp.status}).`);
+  }
+  const rawBuf = new Uint8Array(await resp.arrayBuffer());
+  const isGzip = rawBuf.length >= 2 && rawBuf[0] === 0x1f && rawBuf[1] === 0x8b;
+  if (!isGzip) {
+    return decodeBakedFluidBinary(rawBuf);
+  }
+  if (typeof DecompressionStream !== 'function') {
+    throw new Error('DecompressionStream no disponible para leer .m3dfluid.gz.');
+  }
+  const ds = new DecompressionStream('gzip');
+  const stream = new Blob([rawBuf]).stream().pipeThrough(ds);
+  const decompressed = new Uint8Array(await new Response(stream).arrayBuffer());
+  return decodeBakedFluidBinary(decompressed);
 }

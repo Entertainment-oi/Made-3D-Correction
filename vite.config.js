@@ -14,7 +14,10 @@ const PUBLIC_ICON_FILES = [
 ];
 
 const PUBLIC_WELL_KNOWN_FILES = ['.well-known/assetlinks.json'];
-const PUBLIC_EXTRA_FILES = ['assets/aistudio/Proyecto_2.made3d_05aeed93.json'];
+const PUBLIC_EXTRA_FILES = [
+  'assets/aistudio/Proyecto_2.made3d_05aeed93.json',
+  'assets/waterfall_bake.m3dfluid.gz',
+];
 
 function getIconMimeType(filename) {
   if (filename.endsWith('.svg')) return 'image/svg+xml; charset=utf-8';
@@ -288,7 +291,7 @@ self.addEventListener('notificationclick', (event) => {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: 'index.html',
           navigateFallbackDenylist: [
-            /\.(?:js|css|wasm|png|svg|ico|json|map|txt)$/i,
+            /\.(?:js|css|wasm|png|svg|ico|json|map|txt|gz|m3dfluid)$/i,
             /(?:^|\/)(?:studio|settings)\.html(?:$|[?#])/i,
             /\/__/,
           ],

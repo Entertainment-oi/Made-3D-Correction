@@ -1,12 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
 
 import { Scene } from '../src/core/Scene.js';
 import { Mesh } from '../src/objects/Mesh.js';
 import { BoxGeometry } from '../src/geometry/primitives.js';
 import { StandardMaterial } from '../src/materials/BuiltinMaterials.js';
 import { PhysicsSystem } from '../src/physics/PhysicsSystem.js';
-import { bakeFluidSimulation, extractSurfaceNetsMesh } from '../src/physics/FluidBaker.js';
+import {
+  bakeFluidSimulation,
+  extractSurfaceNetsMesh,
+  encodeBakedFluidBinary,
+  decodeBakedFluidBinary,
+} from '../src/physics/FluidBaker.js';
 import { buildCinematicPrelude } from '../editor/project/serializer/cinematicPrelude.js';
 
 test('extractSurfaceNetsMesh creates a smooth closed outward-wound 3D sphere mesh', () => {
@@ -158,4 +165,76 @@ test('waterfall prelude has zero flat water planes and bakes pre-seeded end-to-e
   assert.equal(sys._fluidStates.size, 0, 'baked covered flow must not allocate live flat droplet quads');
 
   console.log(`# waterfall draft bake: ${bakeData.frameCount}f, ~${bakeData.avgTriangles} tris/f, ${ms}ms, Y=[${minY.toFixed(1)}..${maxY.toFixed(1)}], Z=[${minZ.toFixed(1)}..${maxZ.toFixed(1)}]`);
+});
+
+test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache has zero gaps', async () => {
+  const scene = new Scene();
+  const prelude = buildCinematicPrelude({ sampleCoreHeight: () => 0, pbr: null });
+  scene.add(prelude);
+
+  // Round-trip test on a short bake
+  const shortBake = await bakeFluidSimulation(scene, {
+    preset: 'draft',
+    frameCount: 4,
+    preseed: true,
+    prewarmFrames: 4,
+    fps: 8,
+    floorEnabled: false,
+  });
+  const encoded = encodeBakedFluidBinary(shortBake);
+  const decoded = decodeBakedFluidBinary(encoded);
+  assert.equal(decoded.frameCount, shortBake.frameCount);
+  assert.equal(decoded.fps, shortBake.fps);
+  assert.equal(decoded.resolution, shortBake.resolution);
+  for (let i = 0; i < shortBake.frameCount; i++) {
+    assert.equal(decoded.frames[i].vertexCount, shortBake.frames[i].vertexCount);
+    assert.equal(decoded.frames[i].triangleCount, shortBake.frames[i].triangleCount);
+    assert.deepEqual(Array.from(decoded.frames[i].indices), Array.from(shortBake.frames[i].indices));
+    // Verify positions match within uint16 quantization precision (< 0.01m)
+    const oPos = shortBake.frames[i].positions;
+    const dPos = decoded.frames[i].positions;
+    for (let k = 0; k < oPos.length; k += 17) {
+      assert.ok(Math.abs(oPos[k] - dPos[k]) < 0.01, `position drift too large at idx ${k}`);
+    }
+  }
+
+  // Verify the bundled full-duration pre-baked waterfall cache
+  const assetPath = new URL('../public/assets/waterfall_bake.m3dfluid.gz', import.meta.url);
+  assert.ok(fs.existsSync(assetPath), 'public/assets/waterfall_bake.m3dfluid.gz must exist');
+  const gzBytes = fs.readFileSync(assetPath);
+  assert.ok(gzBytes.byteLength > 200_000 && gzBytes.byteLength < 8 * 1024 * 1024, `expected compact cache size, got ${gzBytes.byteLength} bytes`);
+
+  const rawBytes = zlib.gunzipSync(gzBytes);
+  const prebaked = decodeBakedFluidBinary(rawBytes);
+  assert.ok(prebaked.duration >= 62.0, `pre-baked cache must cover full >=62s cinematic (got ${prebaked.duration.toFixed(1)}s)`);
+
+  // Sample start, quarter, middle, three-quarter, and final frames for unbroken flow from river head to plunge pool
+  const sampleIndices = [
+    0,
+    Math.floor(prebaked.frameCount * 0.25),
+    Math.floor(prebaked.frameCount * 0.5),
+    Math.floor(prebaked.frameCount * 0.75),
+    prebaked.frameCount - 1,
+  ];
+  for (const fi of sampleIndices) {
+    const fr = prebaked.frames[fi];
+    const bins = new Uint16Array(6); // z slices: [240..255..270..285..300..315..330]
+    let minY = Infinity, maxZ = -Infinity, minZ = Infinity;
+    for (let i = 0; i < fr.vertexCount; i++) {
+      const y = fr.positions[i * 3 + 1];
+      const z = fr.positions[i * 3 + 2];
+      if (y < minY) minY = y;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+      const b = Math.floor((z - 240) / 15);
+      if (b >= 0 && b < 6) bins[b]++;
+    }
+    assert.ok(minZ < 245, `frame ${fi} must start near upstream river head (minZ=${minZ.toFixed(1)})`);
+    assert.ok(maxZ > 315, `frame ${fi} must reach plunge pool (maxZ=${maxZ.toFixed(1)})`);
+    assert.ok(minY < -18, `frame ${fi} must drop to river basin (minY=${minY.toFixed(1)})`);
+    for (let b = 0; b < 6; b++) {
+      assert.ok(bins[b] > 0, `frame ${fi} has empty gap in Z slice ${240 + b * 15}..${255 + b * 15}`);
+    }
+  }
+  console.log(`# pre-baked waterfall cache: ${prebaked.frameCount}f, ${prebaked.duration.toFixed(1)}s, ${(gzBytes.byteLength / 1048576).toFixed(2)}MB gz, ~${prebaked.avgTriangles} tris/f`);
 });

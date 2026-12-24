@@ -46,10 +46,11 @@ import {
   buildCinematicPreludeTexts,
 } from '../project/serializer/cinematicPrelude.js';
 import { PhysicsSystem } from '../../src/physics/PhysicsSystem.js';
-import { bakeFluidSimulation } from '../../src/physics/FluidBaker.js';
+import { bakeFluidSimulation, loadPrebakedFluid } from '../../src/physics/FluidBaker.js';
 
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
 export const CINEMATIC_PROJECT_URL = './public/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
+export const PREBAKED_WATERFALL_URL = './public/assets/waterfall_bake.m3dfluid.gz';
 const SPLASH_OVERLAY_ID = 'm3d-version-splash';
 const SPLASH_STYLE_ID = 'm3d-version-splash-styles';
 
@@ -1449,34 +1450,53 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   let splashBakeMounted = false;
 
   const splashBakeAbort = new AbortController();
-  const splashBakeFps = isLowMemDevice ? 8 : (isMobileDevice ? 10 : 12);
-  bakeFluidSimulation(scene, {
-    preset: isLowMemDevice ? 'draft' : (isMobileDevice ? 'draft' : 'medium'),
-    durationSec: totalSec,
-    preseed: true,
-    prewarmFrames: 36,
-    fps: splashBakeFps,
-    gravity: splashPhysics.gravity,
-    floorEnabled: false,
-    signal: splashBakeAbort.signal,
-    onFrame: ({ frame, meshData, setup, coveredFlows, fps: bFps, resolution }) => {
-      if (disposed) return;
-      if (!splashBakeMounted) {
-        splashBakeMounted = true;
-        splashPhysics.setBakedFluid({
-          owner: setup.owner,
-          sourceMeshes: setup.sourceMeshes,
-          coveredFlows,
-          fps: bFps,
-          resolution,
-          frames: [meshData],
-        }, scene);
-        splashPhysics.start(scene);
-      } else if (frame > 0) {
-        splashPhysics.appendBakedFluidFrame(meshData);
-      }
-    },
-  }).catch(() => {});
+  const inflowNode = preludeFolder.getObjectByName('Nacimiento Río (Inflow)');
+  const fallbackCoveredFlows = inflowNode ? [inflowNode] : [];
+  const startLiveWaterfallBake = () => {
+    const splashBakeFps = isLowMemDevice ? 8 : (isMobileDevice ? 10 : 12);
+    bakeFluidSimulation(scene, {
+      preset: isLowMemDevice ? 'draft' : (isMobileDevice ? 'draft' : 'medium'),
+      durationSec: totalSec,
+      preseed: true,
+      prewarmFrames: 36,
+      fps: splashBakeFps,
+      gravity: splashPhysics.gravity,
+      floorEnabled: false,
+      signal: splashBakeAbort.signal,
+      onFrame: ({ frame, meshData, setup, coveredFlows, fps: bFps, resolution }) => {
+        if (disposed) return;
+        if (!splashBakeMounted) {
+          splashBakeMounted = true;
+          splashPhysics.setBakedFluid({
+            owner: setup.owner,
+            sourceMeshes: setup.sourceMeshes,
+            coveredFlows,
+            fps: bFps,
+            resolution,
+            frames: [meshData],
+          }, scene);
+          splashPhysics.start(scene);
+        } else if (frame > 0) {
+          splashPhysics.appendBakedFluidFrame(meshData);
+        }
+      },
+    }).catch(() => {});
+  };
+
+  // Load pre-baked full-duration (62s) volumetric 3D liquid cache instantaneously (0ms CPU bake!)
+  loadPrebakedFluid(PREBAKED_WATERFALL_URL, { signal: splashBakeAbort.signal })
+    .then((bakeData) => {
+      if (disposed || splashBakeAbort.signal.aborted) return;
+      bakeData.owner = preludeFolder.getObjectByName('Dominio Cascada') || null;
+      bakeData.coveredFlows = fallbackCoveredFlows;
+      splashBakeMounted = true;
+      splashPhysics.setBakedFluid(bakeData, scene);
+      splashPhysics.start(scene);
+    })
+    .catch(() => {
+      if (disposed || splashBakeAbort.signal.aborted) return;
+      startLiveWaterfallBake();
+    });
 
   // Hidden alpine exploration landmarks tucked outside the camera corridor
   const hiddenDetailsFolder = buildCinematicHiddenDetails({
