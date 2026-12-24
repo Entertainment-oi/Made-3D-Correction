@@ -579,7 +579,8 @@ export class PhysicsSystem {
         }
       }
     }
-    scene.add(entry.mesh);
+    const meshes = entry.chunkMeshes || [entry.mesh];
+    for (const m of meshes) scene.add(m);
     this._bakedFluid = entry;
     this._applyBakedFluidFrame(0);
     this._emitChange();
@@ -589,6 +590,12 @@ export class PhysicsSystem {
   appendBakedFluidFrame(frameData) {
     if (!this._bakedFluid || !frameData) return false;
     this._bakedFluid.appendFrame(frameData);
+    return true;
+  }
+
+  setBakedFluidTime(timeSec) {
+    if (!this._bakedFluid) return false;
+    this._applyBakedFluidFrame(timeSec);
     return true;
   }
 
@@ -616,6 +623,10 @@ export class PhysicsSystem {
     const bf = this._bakedFluid;
     if (!bf || !bf.frameCount) return;
     const idx = ((Math.floor(Math.max(0, timeSec) * bf.fps) % bf.frameCount) + bf.frameCount) % bf.frameCount;
+    if (typeof bf.applyFrame === 'function') {
+      bf.applyFrame(idx);
+      return;
+    }
     const geo = bf.geometries[idx];
     if (geo && bf.mesh.geometry !== geo) {
       bf.mesh.geometry = geo;

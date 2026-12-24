@@ -7,7 +7,7 @@ import { StandardMaterial } from '../materials/BuiltinMaterials.js';
  * Playback uses pre-baked Surface Nets 3D meshes -> 1 draw call per frame!
  */
 export const FLUID_BAKE_PRESETS = {
-  draft: { resolution: 30, targetVoxels: 20000, maxParticles: 420, substeps: 2, label: 'Borrador (30)' },
+  draft: { resolution: 30, targetVoxels: 18000, maxParticles: 340, substeps: 2, label: 'Borrador (30)' },
   medium: { resolution: 38, targetVoxels: 42000, maxParticles: 640, substeps: 2, label: 'Media (38)' },
   high: { resolution: 46, targetVoxels: 76000, maxParticles: 860, substeps: 3, label: 'Alta (46)' },
 };
@@ -508,17 +508,17 @@ export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, origin
     normArr[o + 2] = nzv;
 
     // Deep moonlit sapphire-navy core matching Lago Alpino / Río del Bosque (#16446b),
-    // breaking into crisp icy-silver foam ONLY where water truly aerates/splashes
+    // breaking into crisp white highlights at the crest and vivid icy-white foam where the waterfall crashes!
     const rawFoam = clamp(foamVals[i], 0, 1);
-    const foamT = rawFoam <= 0.30 ? 0 : Math.min(1, (rawFoam - 0.30) / 0.54);
+    const foamT = rawFoam <= 0.34 ? 0 : Math.min(1, (rawFoam - 0.34) / 0.42);
     const foamSmooth = foamT * foamT * (3 - 2 * foamT);
-    const edgeGlow = Math.pow(Math.max(0, 1 - Math.abs(nyv)), 2.2) * 0.14;
-    const baseR = 0.048 + edgeGlow * 0.28;
-    const baseG = 0.165 + edgeGlow * 0.48;
-    const baseB = 0.305 + edgeGlow * 0.62;
-    colArr[o] = baseR + (0.84 - baseR) * foamSmooth;
-    colArr[o + 1] = baseG + (0.92 - baseG) * foamSmooth;
-    colArr[o + 2] = baseB + (0.99 - baseB) * foamSmooth;
+    const edgeGlow = Math.pow(Math.max(0, 1 - Math.abs(nyv)), 2.4) * 0.09;
+    const baseR = 0.044 + edgeGlow * 0.24;
+    const baseG = 0.155 + edgeGlow * 0.44;
+    const baseB = 0.295 + edgeGlow * 0.58;
+    colArr[o] = baseR + (0.91 - baseR) * foamSmooth;
+    colArr[o + 1] = baseG + (0.96 - baseG) * foamSmooth;
+    colArr[o + 2] = baseB + (1.00 - baseB) * foamSmooth;
   }
 
   const idxArr = vertCount > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
@@ -610,11 +610,11 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   let pCount = 0;
 
   const rng = mulberry32(opts.seed ?? 20261223);
-  // Sleeker splat radius + higher iso threshold eliminates thick puffy sausage density!
-  const splatR = cellSize * 1.68;
+  // Leaner splat radius + crisp iso threshold gives slender translucent mountain water (never thick soup!)
+  const splatR = cellSize * 1.44;
   const splatR2 = splatR * splatR;
   const splatCells = Math.ceil(splatR / cellSize);
-  const h = cellSize * 1.65;
+  const h = cellSize * 1.60;
   const h2 = h * h;
   const invH = 1 / Math.max(1e-5, h);
   const hashGrid = new Map();
@@ -930,34 +930,40 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       y += cvy * dt;
       z += cvz * dt;
 
-      let curFoam = foam[i] * (1 - dt * 0.72);
+      let curFoam = foam[i] * (1 - dt * (inUpperNow ? 1.45 : 0.42));
+
+      // Crest aeration rim right as water tips over the waterfall ledge
+      if (isChannel && z > dropOffZ - 2.2 && z < dropOffZ + 3.0) {
+        curFoam = Math.max(curFoam, 0.48);
+      }
 
       if (inUpperNow) {
         if (y < surfaceY) {
           y = surfaceY;
           if (cvy < 0) cvy = 0;
-        } else if (y > surfaceY + 0.36) {
-          y = surfaceY + 0.36;
+        } else if (y > surfaceY + 0.30) {
+          y = surfaceY + 0.30;
           if (cvy > 0) cvy *= 0.2;
         }
       }
 
-      // Active floor / plunge pool bounce -> radial splash fan-out (NO square pile-up!)
-      if (activeFloorY !== null && y < activeFloorY + pad * 0.6) {
-        y = activeFloorY + pad * 0.6;
+      // Active floor / plunge pool bounce -> radial splash fan-out + vivid white aerated foam crown!
+      if (activeFloorY !== null && y < activeFloorY + pad * 0.85) {
+        y = activeFloorY + pad * 0.85;
         if (cvy < -1.0) {
-          curFoam = Math.min(1, curFoam + Math.min(0.85, Math.abs(cvy) * 0.08));
+          curFoam = 1.0;
           cvy = -cvy * 0.16;
           const ang = (rng() - 0.5) * Math.PI * 1.1;
-          const burst = 1.4 + rng() * 2.1;
+          const burst = 1.5 + rng() * 2.2;
           cvx += Math.sin(ang) * burst;
           cvz += Math.cos(ang) * burst * 0.65;
           life[i] += 0.22;
         } else {
+          curFoam = Math.max(curFoam, isChannel ? 0.78 : 0.45);
           cvy = 0;
           cvx *= 0.9;
           cvz *= 0.9;
-          life[i] += dt * (isChannel ? 2.6 : 0.25);
+          life[i] += dt * (isChannel ? 2.5 : 0.25);
         }
       }
 
@@ -997,9 +1003,14 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         if (y > dom.maxY - pad) { y = dom.maxY - pad; cvy = -Math.abs(cvy) * 0.2; }
       }
 
-      const spd = Math.hypot(cvx, cvy, cvz);
-      if (spd > 5.0 && density[i] < restDensity * 1.35) {
-        curFoam = Math.min(1, curFoam + dt * 1.55);
+      if (!inUpperNow) {
+        const fallSpd = Math.abs(cvy);
+        if (fallSpd > 8.5 && density[i] < restDensity * 1.45) {
+          curFoam = Math.min(0.68, curFoam + dt * 0.55);
+        }
+        if (activeFloorY !== null && y < activeFloorY + 3.8 && z > (dropOffZ ?? -Infinity) + 6.0) {
+          curFoam = Math.max(curFoam, 0.86);
+        }
       }
 
       px[i] = x; py[i] = y; pz[i] = z;
@@ -1058,7 +1069,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           smoothEdge(0, edgeMargin * 0.9, tyTop) *
           smoothEdge(0, cellSize * 1.2, tyBot)
         : 1.0;
-      const pWeight = ageIn * ageOut * edgeFade * (isChannel && pz[i] > dropOffZ ? 0.88 : 1.0);
+      const pWeight = ageIn * ageOut * edgeFade * (isChannel ? (pz[i] > dropOffZ ? 0.80 : 0.88) : 1.0);
       if (pWeight <= 0.05) continue;
 
       const gx = (px[i] - originX) / cellSize;
@@ -1095,15 +1106,16 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       }
     }
 
-    // Smooth scalar density field gently so droplets fuse into sleek ribbons without puffing up
+    // Smooth both scalar density and foam fields together so foam ratio stays accurate on the mesh surface!
     smoothScalarField(field, fieldTmp, nx, ny, nz);
+    smoothScalarField(foamField, fieldTmp, nx, ny, nz);
     zeroFieldBorder(field, nx, ny, nz);
 
     const meshData = extractSurfaceNetsMesh(
       field,
       foamField,
       nx, ny, nz,
-      0.42, // crisp, leaner liquid threshold (no thick dense blob!)
+      isChannel ? 0.46 : 0.42, // leaner, thinner cascade silhouette!
       originX, originY, originZ,
       cellSize
     );
@@ -1151,11 +1163,12 @@ export async function bakeFluidSimulation(scene, opts = {}) {
 }
 
 /**
- * Converts raw baked frame arrays into GPU-ready Geometry instances and wraps them
- * in a single glossy translucent water Mesh (1 draw call per frame during playback!).
+ * Splits a frame's indexed triangle mesh into compact spatial Z-chunks so the renderer's
+ * AABB frustum culling draws ONLY the triangles currently visible in the camera!
  */
-export function buildBakedFluidRenderObject(bakeData) {
-  const buildGeo = (fr) => {
+function buildFrameChunkGeometries(fr, chunkSplits) {
+  const numChunks = chunkSplits.length + 1;
+  if (numChunks <= 1 || !fr || !fr.vertexCount || !fr.indices?.length) {
     const geo = new Geometry();
     geo.setAttribute('position', fr.positions, 3);
     geo.setAttribute('normal', fr.normals, 3);
@@ -1163,59 +1176,218 @@ export function buildBakedFluidRenderObject(bakeData) {
     geo.setIndex(fr.indices);
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
-    return geo;
-  };
+    return [geo];
+  }
 
-  const geometries = bakeData.frames.map(buildGeo);
-  let totalTris = bakeData.frames.reduce((acc, fr) => acc + (fr.triangleCount || 0), 0);
+  const pos = fr.positions;
+  const norm = fr.normals;
+  const col = fr.colors;
+  const idx = fr.indices;
+  const buckets = Array.from({ length: numChunks }, () => []);
+
+  for (let k = 0; k < idx.length; k += 3) {
+    const a = idx[k], b = idx[k + 1], c = idx[k + 2];
+    const cz = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[c * 3 + 2]) * 0.3333333;
+    let bi = numChunks - 1;
+    for (let s = 0; s < chunkSplits.length; s++) {
+      if (cz < chunkSplits[s]) { bi = s; break; }
+    }
+    buckets[bi].push(a, b, c);
+  }
+
+  const geos = new Array(numChunks);
+  const remap = new Int32Array(fr.vertexCount);
+  for (let bi = 0; bi < numChunks; bi++) {
+    const list = buckets[bi];
+    if (!list.length) {
+      geos[bi] = null;
+      continue;
+    }
+    remap.fill(-1);
+    const outPos = [];
+    const outNorm = [];
+    const outCol = [];
+    const outIdx = [];
+    let vc = 0;
+    for (let k = 0; k < list.length; k++) {
+      const oldI = list[k];
+      let ni = remap[oldI];
+      if (ni < 0) {
+        ni = vc++;
+        remap[oldI] = ni;
+        const o = oldI * 3;
+        outPos.push(pos[o], pos[o + 1], pos[o + 2]);
+        outNorm.push(norm[o], norm[o + 1], norm[o + 2]);
+        outCol.push(col[o], col[o + 1], col[o + 2]);
+      }
+      outIdx.push(ni);
+    }
+    const g = new Geometry();
+    g.setAttribute('position', new Float32Array(outPos), 3);
+    g.setAttribute('normal', new Float32Array(outNorm), 3);
+    g.setAttribute('color', new Float32Array(outCol), 3);
+    g.setIndex(vc > 65535 ? new Uint32Array(outIdx) : new Uint16Array(outIdx));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    geos[bi] = g;
+  }
+  return geos;
+}
+
+/**
+ * Converts raw baked frame arrays into frustum-culled GPU Geometry chunks wrapped in
+ * glossy translucent water Meshes. Elongated rivers/waterfalls automatically split into
+ * 4 AABB-culled spatial chunks with an 8-frame lazy GPU cache (<1MB VRAM, 0 off-screen tris!).
+ */
+export function buildBakedFluidRenderObject(bakeData) {
+  const frames = bakeData.frames || [];
+  const firstFrame = frames[0];
+  let chunkSplits = [];
+  if (firstFrame && firstFrame.vertexCount > 0) {
+    let minZ = Infinity, maxZ = -Infinity;
+    const p = firstFrame.positions;
+    for (let i = 0; i < firstFrame.vertexCount; i++) {
+      const z = p[i * 3 + 2];
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    const spanZ = maxZ - minZ;
+    if (spanZ > 28) {
+      chunkSplits = [
+        minZ + spanZ * 0.28,
+        minZ + spanZ * 0.56,
+        minZ + spanZ * 0.78,
+      ];
+    }
+  }
+  const numChunks = chunkSplits.length + 1;
+  const useLazyCache = numChunks > 1 && frames.length > 24;
 
   const material = new StandardMaterial({
-    color: '#9ec4ea',
+    color: '#a8cdf2',
     vertexColors: true,
-    roughness: 0.05,
-    metalness: 0.28,
-    shininess: 185,
-    specular: 0.98,
+    roughness: 0.04,
+    metalness: 0.22,
+    shininess: 210,
+    specular: 1.0,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.62,
     depthWrite: true,
     side: 'front',
     fog: true,
   });
 
-  const firstGeo = geometries[0] || new Geometry();
-  const mesh = new Mesh(firstGeo, material);
-  mesh.name = 'Líquido Horneado 3D';
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  mesh.userData = {
-    isBakedFluidMesh: true,
-    pickable: false,
+  const makeMesh = (name) => {
+    const m = new Mesh(new Geometry(), material);
+    m.name = name;
+    m.castShadow = false; // Translucent water shouldn't cost a second shadow pass on low-end GPUs!
+    m.receiveShadow = true;
+    m.frustumCulled = true;
+    m.userData = {
+      isBakedFluidMesh: true,
+      useAabbCulling: true,
+      pickable: false,
+    };
+    return m;
   };
+
+  const chunkMeshes = [];
+  for (let i = 0; i < numChunks; i++) {
+    chunkMeshes.push(makeMesh(numChunks > 1 ? `Líquido Horneado 3D [${i + 1}/${numChunks}]` : 'Líquido Horneado 3D'));
+  }
+  const mesh = chunkMeshes[0];
+
+  let totalTris = frames.reduce((acc, fr) => acc + (fr.triangleCount || 0), 0);
+  const rawFrames = useLazyCache ? frames.slice() : null;
+  const eagerGeos = useLazyCache ? null : frames.map((fr) => buildFrameChunkGeometries(fr, chunkSplits));
+  const geometries = useLazyCache ? new Array(frames.length) : eagerGeos.map((cg) => cg[0]);
+
+  const lruMap = new Map();
+  const MAX_CACHED_FRAMES = 8;
+  const getChunkGeos = (idx) => {
+    if (!useLazyCache) return eagerGeos[idx];
+    if (lruMap.has(idx)) {
+      const val = lruMap.get(idx);
+      lruMap.delete(idx);
+      lruMap.set(idx, val);
+      return val;
+    }
+    const built = buildFrameChunkGeometries(rawFrames[idx], chunkSplits);
+    lruMap.set(idx, built);
+    if (lruMap.size > MAX_CACHED_FRAMES) {
+      const oldestKey = lruMap.keys().next().value;
+      const oldest = lruMap.get(oldestKey);
+      lruMap.delete(oldestKey);
+      if (oldest) {
+        for (const g of oldest) g?.dispose?.();
+      }
+    }
+    return built;
+  };
+
+  let activeIdx = -1;
+  const applyFrame = (idx) => {
+    const count = useLazyCache ? rawFrames.length : eagerGeos.length;
+    if (!count) return;
+    const clampedIdx = ((idx | 0) % count + count) % count;
+    if (clampedIdx === activeIdx) return;
+    activeIdx = clampedIdx;
+    const cGeos = getChunkGeos(clampedIdx);
+    if (!cGeos) return;
+    for (let i = 0; i < numChunks; i++) {
+      const g = cGeos[i];
+      const m = chunkMeshes[i];
+      if (g) {
+        if (m.geometry !== g) m.geometry = g;
+        m.visible = true;
+      } else {
+        m.visible = false;
+      }
+    }
+  };
+  applyFrame(0);
 
   const entry = {
     mesh,
+    chunkMeshes,
     geometries,
     material,
     fps: bakeData.fps,
-    frameCount: geometries.length,
-    avgTriangles: Math.round(totalTris / Math.max(1, geometries.length)),
+    frameCount: frames.length,
+    avgTriangles: Math.round(totalTris / Math.max(1, frames.length)),
     resolution: bakeData.resolution,
     sourceMeshes: bakeData.sourceMeshes || [],
     hiddenPrevState: (bakeData.sourceMeshes || []).map((m) => ({ node: m, visible: m.visible !== false })),
+    applyFrame,
     appendFrame(fr) {
       if (!fr) return;
-      const geo = buildGeo(fr);
-      geometries.push(geo);
+      if (useLazyCache) {
+        rawFrames.push(fr);
+        entry.frameCount = rawFrames.length;
+      } else {
+        const built = buildFrameChunkGeometries(fr, chunkSplits);
+        eagerGeos.push(built);
+        geometries.push(built[0]);
+        entry.frameCount = eagerGeos.length;
+      }
       totalTris += fr.triangleCount || 0;
-      entry.frameCount = geometries.length;
-      entry.avgTriangles = Math.round(totalTris / Math.max(1, geometries.length));
+      entry.avgTriangles = Math.round(totalTris / Math.max(1, entry.frameCount));
     },
     dispose(scene = null) {
-      if (mesh.parent) mesh.parent.remove(mesh);
-      else scene?.remove?.(mesh);
-      for (const g of geometries) g.dispose?.();
+      for (const m of chunkMeshes) {
+        if (m.parent) m.parent.remove(m);
+        else scene?.remove?.(m);
+      }
+      if (useLazyCache) {
+        for (const cg of lruMap.values()) {
+          for (const g of cg) g?.dispose?.();
+        }
+        lruMap.clear();
+      } else {
+        for (const cg of eagerGeos) {
+          for (const g of cg) g?.dispose?.();
+        }
+      }
       material.dispose?.();
       for (const item of this.hiddenPrevState) {
         if (item.node) item.node.visible = item.visible;

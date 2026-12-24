@@ -1255,7 +1255,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   const anchors = buildCinematicAnchors();
   const act2Specs = buildCinematicShotSpecs(anchors).map((s) => ({ ...s, t: s.t + PRELUDE_DURATION }));
   const shotSpecs = [...buildCinematicPreludeShotSpecs(), ...act2Specs];
-  const totalSec = PRELUDE_DURATION + 30.0;
+  const totalSec = PRELUDE_DURATION + 32.0;
   const scene = new Scene();
   scene.background = new Color('#060d1a');
   scene.fog = new FogExp2('#071020', 0.0022);
@@ -1446,7 +1446,6 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   const splashPhysics = new PhysicsSystem();
   splashPhysics.floorEnabled = false;
   splashPhysics.setQuality(isLowMemDevice ? 'low' : (isMobileDevice ? 'medium' : 'high'));
-  let lastPhysTSec = -1;
   let splashBakeMounted = false;
 
   const splashBakeAbort = new AbortController();
@@ -1815,13 +1814,9 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         textLight.intensity = 0;
       }
 
-      // Drive full-animation baked 3D volumetric liquid playback
+      // Drive full-animation baked 3D volumetric liquid synced directly to cinematic timeline (zero lag on slow devices!)
       if (splashPhysics && splashBakeMounted) {
-        const dtPhys = lastPhysTSec < 0 ? 0.016 : Math.min(0.05, Math.max(0, tSec - lastPhysTSec));
-        lastPhysTSec = tSec;
-        if (dtPhys > 0 && tSec <= totalSec) {
-          splashPhysics.step(scene, dtPhys);
-        }
+        splashPhysics.setBakedFluidTime(tSec);
       }
 
       try {

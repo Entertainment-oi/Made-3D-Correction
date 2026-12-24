@@ -198,17 +198,17 @@ test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache 
     }
   }
 
-  // Verify the bundled full-duration pre-baked waterfall cache
+  // Verify the bundled full-duration pre-baked waterfall cache (covers full 63.5s finale!)
   const assetPath = new URL('../public/assets/waterfall_bake.m3dfluid.gz', import.meta.url);
   assert.ok(fs.existsSync(assetPath), 'public/assets/waterfall_bake.m3dfluid.gz must exist');
   const gzBytes = fs.readFileSync(assetPath);
-  assert.ok(gzBytes.byteLength > 200_000 && gzBytes.byteLength < 8 * 1024 * 1024, `expected compact cache size, got ${gzBytes.byteLength} bytes`);
+  assert.ok(gzBytes.byteLength > 200_000 && gzBytes.byteLength < 4 * 1024 * 1024, `expected Nokia-friendly cache (<4MB), got ${gzBytes.byteLength} bytes`);
 
   const rawBytes = zlib.gunzipSync(gzBytes);
   const prebaked = decodeBakedFluidBinary(rawBytes);
-  assert.ok(prebaked.duration >= 62.0, `pre-baked cache must cover full >=62s cinematic (got ${prebaked.duration.toFixed(1)}s)`);
+  assert.ok(prebaked.duration >= 63.5, `pre-baked cache must cover full >=63.5s cinematic through Made3dStudio BETA 0.2.6 (got ${prebaked.duration.toFixed(1)}s)`);
 
-  // Sample start, quarter, middle, three-quarter, and final frames for unbroken flow from river head to plunge pool
+  // Sample start, quarter, middle, three-quarter, and final frames for unbroken flow & vivid plunge-pool foam
   const sampleIndices = [
     0,
     Math.floor(prebaked.frameCount * 0.25),
@@ -216,6 +216,7 @@ test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache 
     Math.floor(prebaked.frameCount * 0.75),
     prebaked.frameCount - 1,
   ];
+  let upperRSum = 0, upperCnt = 0, poolRSum = 0, poolCnt = 0;
   for (const fi of sampleIndices) {
     const fr = prebaked.frames[fi];
     const bins = new Uint16Array(6); // z slices: [240..255..270..285..300..315..330]
@@ -223,9 +224,12 @@ test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache 
     for (let i = 0; i < fr.vertexCount; i++) {
       const y = fr.positions[i * 3 + 1];
       const z = fr.positions[i * 3 + 2];
+      const r = fr.colors[i * 3];
       if (y < minY) minY = y;
       if (z < minZ) minZ = z;
       if (z > maxZ) maxZ = z;
+      if (z < 285) { upperRSum += r; upperCnt++; }
+      if (y < -18 && z > 304) { poolRSum += r; poolCnt++; }
       const b = Math.floor((z - 240) / 15);
       if (b >= 0 && b < 6) bins[b]++;
     }
@@ -236,5 +240,24 @@ test('M3DF v2 binary codec round-trips frames and pre-baked 62s waterfall cache 
       assert.ok(bins[b] > 0, `frame ${fi} has empty gap in Z slice ${240 + b * 15}..${255 + b * 15}`);
     }
   }
-  console.log(`# pre-baked waterfall cache: ${prebaked.frameCount}f, ${prebaked.duration.toFixed(1)}s, ${(gzBytes.byteLength / 1048576).toFixed(2)}MB gz, ~${prebaked.avgTriangles} tris/f`);
+  const upperAvgR = upperRSum / Math.max(1, upperCnt);
+  const poolAvgR = poolRSum / Math.max(1, poolCnt);
+  assert.ok(upperAvgR < 0.22, `upper river should stay deep moonlit sapphire (avgR=${upperAvgR.toFixed(3)})`);
+  assert.ok(poolAvgR > 0.65, `plunge pool should show vivid white splash foam (avgR=${poolAvgR.toFixed(3)})`);
+
+  // Verify frustum-culled spatial Z-chunks & timeline-locked playback on PhysicsSystem
+  const sys = new PhysicsSystem();
+  const entry = sys.setBakedFluid(prebaked, scene);
+  assert.equal(entry.chunkMeshes.length, 4, 'long waterfall should split into 4 AABB frustum-culled chunks');
+  for (const cm of entry.chunkMeshes) {
+    assert.equal(cm.frustumCulled, true, 'each fluid chunk must enable frustum culling');
+    assert.equal(cm.userData.useAabbCulling, true, 'each fluid chunk must enable tight AABB culling');
+    assert.equal(cm.castShadow, false, 'translucent baked water must skip redundant shadow pass');
+  }
+  const geoStart = entry.mesh.geometry;
+  sys.setBakedFluidTime(63.4);
+  assert.notEqual(entry.mesh.geometry, geoStart, 'setBakedFluidTime should swap straight to finale frame');
+  sys.clearAllBakedFluids(scene);
+
+  console.log(`# pre-baked waterfall cache: ${prebaked.frameCount}f, ${prebaked.duration.toFixed(1)}s, ${(gzBytes.byteLength / 1048576).toFixed(2)}MB gz, ~${prebaked.avgTriangles} tris/f, foam=${upperAvgR.toFixed(2)}->${poolAvgR.toFixed(2)}`);
 });
