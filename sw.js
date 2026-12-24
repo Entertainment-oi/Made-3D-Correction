@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v94';
+const CACHE_NAME = 'made3d-studio-static-v95';
 const NETWORK_FETCH_TIMEOUT_MS = 4500;
 const PRECACHE_FETCH_TIMEOUT_MS = 8000;
 
@@ -84,6 +84,7 @@ const CORE_PRECACHE_ASSETS = [
   './editor/project/serializer/cinematicDetails.js',
   './editor/project/serializer/cinematicPrelude.js',
   './editor/project/serializer/cinematicTemplate.js',
+  './editor/project/serializer/cinematicTextures.js',
   './editor/project/serializer/geometry.js',
   './editor/project/serializer/materials.js',
   './editor/project/serializer/sceneGraph.js',

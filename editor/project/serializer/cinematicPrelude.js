@@ -126,35 +126,56 @@ function buildPreludeTerrainGeometry(sampleCoreHeight) {
       normals[o] = nx;
       normals[o + 1] = ny;
       normals[o + 2] = nz;
-      uvs[uvO] = ux;
-      uvs[uvO + 1] = vz;
+      uvs[uvO] = x / 640 + 0.5;
+      uvs[uvO + 1] = (z - 290) / 700;
 
       const slope = 1 - clamp01(ny);
-      const micro = 0.92 + Math.sin(x * 0.21 - z * 0.18) * 0.08;
+      const strata = 0.88 + Math.sin(y * 0.52 + x * 0.045 + z * 0.038) * 0.12;
+      const micro = 0.92 + Math.sin(x * 0.19 - z * 0.17) * 0.08;
       const relY = y - PRELUDE_RIVER_Y; // height above lower forest river surface
-      let r = 0.04, g = 0.08, b = 0.09;
+      let r = 0.04;
+      let g = 0.068;
+      let b = 0.11;
 
-      if (relY < 0.1) {
-        // Submerged dark slate riverbed
-        r = 0.016; g = 0.036; b = 0.064;
-      } else if (relY < 3.4) {
-        // Damp mossy pebble riverbank
-        const t = smoothstep(0.1, 3.4, relY);
-        r = lerp(0.055, 0.068, t) * micro;
-        g = lerp(0.075, 0.118, t) * micro;
-        b = lerp(0.088, 0.092, t) * micro;
-      } else if (relY < 24.0) {
-        // Lush sub-alpine forest floor vs dark wet waterfall cliff granite
-        const rockMix = smoothstep(0.26, 0.54, slope);
-        r = lerp(0.048 * micro, 0.145 * micro, rockMix);
-        g = lerp(0.112 * micro, 0.172 * micro, rockMix);
-        b = lerp(0.09 * micro, 0.218 * micro, rockMix);
+      if (relY < 0.08) {
+        // Submerged glacial silt & dark slate riverbed (matching Lago Alpino)
+        r = 0.015;
+        g = 0.034;
+        b = 0.062;
+      } else if (relY < 3.6) {
+        // Wet dark shoreline pebbles transitioning to damp alpine bank
+        const t = smoothstep(0.08, 3.6, relY);
+        r = lerp(0.052, 0.088, t) * micro;
+        g = lerp(0.068, 0.112, t) * micro;
+        b = lerp(0.088, 0.132, t) * micro;
+      } else if (relY < 19.0) {
+        // Sub-alpine mossy pine floor vs exposed striated alpine granite
+        const rockMix = smoothstep(0.24, 0.52, slope);
+        const mossR = 0.048 * micro;
+        const mossG = 0.098 * micro;
+        const mossB = 0.088 * micro;
+        const rockR = 0.165 * strata;
+        const rockG = 0.185 * strata;
+        const rockB = 0.228 * strata;
+        r = lerp(mossR, rockR, rockMix);
+        g = lerp(mossG, rockG, rockMix);
+        b = lerp(mossB, rockB, rockMix);
+      } else if (relY < 34.0) {
+        // Striated alpine granite with light snow collecting on flat ledges
+        const t = smoothstep(19.0, 34.0, relY);
+        const ledgeSnow = smoothstep(23.0, 34.0, relY) * (1 - smoothstep(0.22, 0.44, slope)) * 0.55;
+        const baseR = lerp(0.16, 0.27, t) * strata;
+        const baseG = lerp(0.185, 0.30, t) * strata;
+        const baseB = lerp(0.23, 0.37, t) * strata;
+        r = lerp(baseR, 0.68, ledgeSnow);
+        g = lerp(baseG, 0.74, ledgeSnow);
+        b = lerp(baseB, 0.85, ledgeSnow);
       } else {
-        // High canyon cliffs & soft alpine snow dusting
-        const snowMix = smoothstep(32, 54, relY) * (1 - smoothstep(0.32, 0.62, slope));
-        r = lerp(0.18 * micro, 0.76 * micro, snowMix);
-        g = lerp(0.21 * micro, 0.82 * micro, snowMix);
-        b = lerp(0.26 * micro, 0.92 * micro, snowMix);
+        // High canyon cliffs & crisp moonlit glacier snow (matching Act II)
+        const snowMix = smoothstep(29.0, 42.0, relY) * (1 - smoothstep(0.38, 0.68, slope));
+        r = lerp(0.21 * strata, 0.78 * micro, snowMix);
+        g = lerp(0.24 * strata, 0.83 * micro, snowMix);
+        b = lerp(0.31 * strata, 0.94 * micro, snowMix);
       }
 
       colors[o] = r;
@@ -239,13 +260,13 @@ function buildWaterfallCurtainGeometry(widthTop, widthBot, zOffset, bulge, foamB
       uvs[uvO] = u;
       uvs[uvO + 1] = v;
 
-      // Crisp turquoise-blue core transitioning to bright glowing white foam at crest, streaks & base
+      // Moody moonlit alpine waterfall colors (no blinding neon cyan)
       const crestFoam = 1 - smoothstep(0.0, 0.24, v);
-      const baseFoam = smoothstep(0.66, 1.0, v);
-      const foam = clamp01(streak * 0.58 + crestFoam * 0.55 + baseFoam * 0.72 + foamBias);
-      colors[o] = lerp(0.18, 0.88, foam);
-      colors[o + 1] = lerp(0.56, 0.95, foam);
-      colors[o + 2] = lerp(0.86, 1.0, foam);
+      const baseFoam = smoothstep(0.68, 1.0, v);
+      const foam = clamp01(streak * 0.48 + crestFoam * 0.42 + baseFoam * 0.56 + foamBias);
+      colors[o] = lerp(0.16, 0.72, foam);
+      colors[o + 1] = lerp(0.28, 0.82, foam);
+      colors[o + 2] = lerp(0.46, 0.95, foam);
       vi++;
     }
   }
@@ -415,37 +436,55 @@ function pushSculptedPine(fPos, fNorm, fCol, tPos, tNorm, tCol, x, y, z, scale, 
     pushFlatTri(tPos, tNorm, tCol, t0, b1, b0, [0.12 * sh, 0.085 * sh, 0.064 * sh], [0.07 * sh, 0.048 * sh, 0.036 * sh], [0.07 * sh, 0.048 * sh, 0.036 * sh]);
     pushFlatTri(tPos, tNorm, tCol, t0, t1, b1, [0.12 * sh, 0.085 * sh, 0.064 * sh], [0.12 * sh, 0.085 * sh, 0.064 * sh], [0.07 * sh, 0.048 * sh, 0.036 * sh]);
   }
-  const tint = 0.78 + rng() * 0.42;
-  const cr = 0.03 * tint, cg = 0.118 * tint, cb = 0.095 * tint;
+  const tint = 0.72 + rng() * 0.46;
+  const coolShift = rng() * 0.024;
+  const relY = y - PRELUDE_RIVER_Y;
+  const snowBase = smoothstep(9.5, 22.5, relY) * (0.34 + rng() * 0.42);
+  const cr = 0.032 * tint;
+  const cg = (0.106 + coolShift * 0.5) * tint;
+  const cb = (0.102 + coolShift) * tint;
   const tiers = [
-    { y: 1.5, apexY: 4.5, r: 2.75, boughs: 5, droop: 0.52, lean: 0.16 },
-    { y: 3.1, apexY: 5.9, r: 2.25, boughs: 5, droop: 0.46, lean: 0.36 },
-    { y: 4.6, apexY: 7.2, r: 1.72, boughs: 4, droop: 0.36, lean: 0.58 },
-    { y: 6.0, apexY: 8.6, r: 1.15, boughs: 4, droop: 0.24, lean: 0.8 },
-    { y: 7.3, apexY: 9.8, r: 0.68, boughs: 3, droop: 0.12, lean: 0.98 },
+    { y: 1.55, apexY: 4.55, r: 2.75, boughs: 5, droop: 0.58, lean: 0.16, shade: 0.88, snow: 0.25 },
+    { y: 3.15, apexY: 5.95, r: 2.28, boughs: 5, droop: 0.5,  lean: 0.36, shade: 0.98, snow: 0.45 },
+    { y: 4.65, apexY: 7.25, r: 1.8,  boughs: 4, droop: 0.4,  lean: 0.58, shade: 1.08, snow: 0.65 },
+    { y: 6.05, apexY: 8.45, r: 1.28, boughs: 4, droop: 0.28, lean: 0.78, shade: 1.18, snow: 0.85 },
+    { y: 7.25, apexY: 9.85, r: 0.78, boughs: 3, droop: 0.14, lean: 0.96, shade: 1.28, snow: 1.0 },
   ];
   for (let ti = 0; ti < tiers.length; ti++) {
     const tr = tiers[ti];
     const segs = tr.boughs * 2;
     const cx = x + leanX * tr.lean, cz = z + leanZ * tr.lean;
-    const ax = x + leanX * (tr.lean + 0.16), ay = y + tr.apexY * hS, az = z + leanZ * (tr.lean + 0.16);
+    const nextLean = ti + 1 < tiers.length ? tiers[ti + 1].lean : 1.08;
+    const ax = x + leanX * nextLean, ay = y + tr.apexY * hS, az = z + leanZ * nextLean;
     const pts = [];
     for (let i = 0; i < segs; i++) {
       const tip = i % 2 === 0;
-      const ang = yaw + ti * 0.68 + (i / segs) * Math.PI * 2;
+      const ang = yaw + ti * 0.71 + (i / segs) * Math.PI * 2;
       const rad = tr.r * wS * (tip ? 0.94 + rng() * 0.18 : 0.56 + rng() * 0.12);
       const yOff = tip ? -tr.droop * hS : tr.droop * 0.42 * hS;
       pts.push([cx + Math.cos(ang) * rad, y + tr.y * hS + yOff, cz + Math.sin(ang) * rad, tip]);
     }
-    const apexCol = [Math.min(1, cr * 1.48), Math.min(1, cg * 1.46), Math.min(1, cb * 1.52)];
+    const sm = clamp01(snowBase * tr.snow);
+    const tcr = cr * tr.shade, tcg = cg * tr.shade, tcb = cb * tr.shade;
+    const apexCol = [
+      lerp(Math.min(1, tcr * 1.48), 0.74, sm * 0.92),
+      lerp(Math.min(1, tcg * 1.46), 0.80, sm * 0.92),
+      lerp(Math.min(1, tcb * 1.52), 0.92, sm * 0.92),
+    ];
     for (let i = 0; i < segs; i++) {
       const p0 = pts[i], p1 = pts[(i + 1) % segs];
-      const c0 = p0[3] ? [cr * 1.08, cg * 1.12, cb * 1.14] : [cr * 0.6, cg * 0.64, cb * 0.72];
-      const c1 = p1[3] ? [cr * 1.08, cg * 1.12, cb * 1.14] : [cr * 0.6, cg * 0.64, cb * 0.72];
+      const s0 = p0[3] ? sm * 0.72 : sm * 0.18;
+      const s1 = p1[3] ? sm * 0.72 : sm * 0.18;
+      const c0 = p0[3]
+        ? [lerp(tcr * 1.08, 0.72, s0), lerp(tcg * 1.12, 0.78, s0), lerp(tcb * 1.14, 0.90, s0)]
+        : [tcr * 0.58, tcg * 0.62, tcb * 0.70];
+      const c1 = p1[3]
+        ? [lerp(tcr * 1.08, 0.72, s1), lerp(tcg * 1.12, 0.78, s1), lerp(tcb * 1.14, 0.90, s1)]
+        : [tcr * 0.58, tcg * 0.62, tcb * 0.70];
       pushFlatTri(fPos, fNorm, fCol, [ax, ay, az], p1, p0, apexCol, c1, c0);
       if (ti < 4) {
         const uY = y + tr.y * hS + tr.droop * 0.5 * hS;
-        pushFlatTri(fPos, fNorm, fCol, [cx, uY, cz], p0, p1, [cr * 0.34, cg * 0.38, cb * 0.44], [c0[0] * 0.45, c0[1] * 0.5, c0[2] * 0.58], [c1[0] * 0.45, c1[1] * 0.5, c1[2] * 0.58]);
+        pushFlatTri(fPos, fNorm, fCol, [cx, uY, cz], p0, p1, [tcr * 0.32, tcg * 0.36, tcb * 0.44], [c0[0] * 0.45, c0[1] * 0.5, c0[2] * 0.58], [c1[0] * 0.45, c1[1] * 0.5, c1[2] * 0.58]);
       }
     }
   }
@@ -455,35 +494,42 @@ function pushSculptedPine(fPos, fNorm, fCol, tPos, tNorm, tCol, x, y, z, scale, 
  * Builds the Act I Forest River & Waterfall Prelude seamlessly attached to the
  * southern edge (z = 290) of the existing alpine labyrinth valley.
  */
-export function buildCinematicPrelude({ sampleCoreHeight }) {
+export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
   const folder = new Object3D();
   folder.name = 'Bosque del Río y Cascada';
   folder.isFolder = true;
   folder.selectChildrenAsGroup = false;
 
-  // 1) Lower forest canyon terrain stitched vertex-for-vertex onto z = 290
+  // 1) Lower forest canyon terrain stitched vertex-for-vertex onto z = 290 using identical Act II PBR material
   const rawGeo = buildPreludeTerrainGeometry(sampleCoreHeight);
-  const terrainChunked = createChunkedMeshGroup(
-    rawGeo,
-    new StandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.06, shininess: 16 }),
-    {
-      name: 'Bosque del Río',
-      chunkSize: 100,
-      isFolder: true,
-      castShadow: false,
-      receiveShadow: true,
-    }
-  );
+  const terrainMat = new StandardMaterial({
+    vertexColors: true,
+    map: pbr?.terrainDetailTex || null,
+    normalMap: pbr?.terrainNormalTex || null,
+    normalScale: 1.3,
+    roughnessMap: pbr?.terrainRoughnessTex || null,
+    roughness: 0.92,
+    metalness: 0.06,
+    shininess: 28,
+    specular: 0.35,
+  });
+  const terrainChunked = createChunkedMeshGroup(rawGeo, terrainMat, {
+    name: 'Bosque del Río',
+    chunkSize: 100,
+    isFolder: true,
+    castShadow: false,
+    receiveShadow: true,
+  });
   rawGeo.dispose?.();
   folder.add(terrainChunked.group);
 
-  // 2) Winding lower river with smooth flicker-free planar reflections
+  // 2) Winding lower river matching Lago Alpino mirror settings identically
   const riverMesh = new Mesh(
     new PlaneGeometry(180, 260),
     new MirrorMaterial({
-      color: 0x164c73,
-      reflectivity: 0.66,
-      roughness: 0.085,
+      color: 0x16446b,
+      reflectivity: 0.68,
+      roughness: 0.08,
       fresnel: 0.72,
       distortion: 0.16,
       reflectionMode: 'planar',
@@ -501,62 +547,87 @@ export function buildCinematicPrelude({ sampleCoreHeight }) {
   riverMesh.castShadow = false;
   folder.add(riverMesh);
 
-  // 3) Roaring multi-layered waterfall cascading from the z = 290 saddle down to y = -22
+  // 3) Moody moonlit multi-layered waterfall with feathered streak alpha (zero hard borders)
+  const wfTex = pbr?.waterfallTex || null;
   const waterfallMain = new Mesh(
-    buildWaterfallCurtainGeometry(15.5, 20.5, 0, 2.2, 0.05),
-    new BasicMaterial({ vertexColors: true, side: 'double', fog: true })
+    buildWaterfallCurtainGeometry(15.5, 20.5, 0, 2.2, 0.04),
+    new BasicMaterial({
+      vertexColors: !wfTex,
+      color: wfTex ? 0xd2e4fb : 0xffffff,
+      map: wfTex,
+      side: 'double',
+      transparent: true,
+      opacity: wfTex ? 0.86 : 0.78,
+      depthWrite: !wfTex,
+      fog: true,
+    })
   );
   waterfallMain.name = 'Cascada';
   waterfallMain.castShadow = false;
   waterfallMain.receiveShadow = false;
 
   const waterfallVeil = new Mesh(
-    buildWaterfallCurtainGeometry(16.8, 22.8, 1.35, 3.0, 0.35),
+    buildWaterfallCurtainGeometry(17.2, 23.0, 1.35, 3.0, 0.22),
     new BasicMaterial({
-      vertexColors: true,
+      vertexColors: !wfTex,
+      color: wfTex ? 0x9ec0e8 : 0xffffff,
+      map: wfTex,
       side: 'double',
       transparent: true,
-      opacity: 0.56,
+      opacity: wfTex ? 0.44 : 0.34,
       depthWrite: false,
       fog: true,
     })
   );
   waterfallVeil.name = 'Velo Cascada';
 
+  const fmTex = pbr?.foamTex || null;
   const foamPool = new Mesh(
-    buildFoamPoolGeometry(),
+    fmTex ? new PlaneGeometry(46, 34) : buildFoamPoolGeometry(),
     new BasicMaterial({
-      vertexColors: true,
+      vertexColors: !fmTex,
+      color: fmTex ? 0xcde2f8 : 0xffffff,
+      map: fmTex,
       transparent: true,
-      opacity: 0.85,
+      opacity: fmTex ? 0.62 : 0.48,
       depthWrite: false,
       fog: true,
     })
   );
   foamPool.name = 'Espuma Cascada';
+  if (fmTex) {
+    foamPool.rotation.x = -Math.PI / 2;
+    foamPool.position.set(0, PRELUDE_RIVER_Y + 0.14, 314.5);
+  }
+  folder.add(waterfallMain, waterfallVeil, foamPool);
 
-  // Soft spray mist hovering at the base & lip of the waterfall
-  const mistMat = new BasicMaterial({
-    color: 0xbce6ff,
-    transparent: true,
-    opacity: 0.16,
-    depthWrite: false,
-    side: 'double',
-    fog: true,
-  });
-  const mistBase = new Mesh(new PlaneGeometry(46, 18), mistMat);
-  mistBase.name = 'Neblina Cascada';
-  mistBase.position.set(0, PRELUDE_RIVER_Y + 7.5, 319);
-  mistBase.pickable = false;
+  // Soft feathered mist wisps at plunge pool & crest — ONLY rendered when mistTex exists (no solid squares!)
+  if (pbr?.mistTex) {
+    const mistMat = new BasicMaterial({
+      color: 0xffffff,
+      map: pbr.mistTex,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      side: 'double',
+      fog: true,
+    });
+    const mistSpecs = [
+      { name: 'Neblina Cascada', pos: [-4, PRELUDE_RIVER_Y + 5.8, 321], w: 48, h: 16 },
+      { name: 'Neblina Cascada Alta', pos: [3, -4.5, 313], w: 44, h: 15 },
+      { name: 'Neblina Río 1', pos: [10, PRELUDE_RIVER_Y + 4.2, 368], w: 58, h: 15 },
+      { name: 'Neblina Río 2', pos: [-6, PRELUDE_RIVER_Y + 4.0, 428], w: 62, h: 16 },
+    ];
+    for (const ms of mistSpecs) {
+      const m = new Mesh(new PlaneGeometry(ms.w, ms.h), mistMat);
+      m.name = ms.name;
+      m.position.set(ms.pos[0], ms.pos[1], ms.pos[2]);
+      m.pickable = false;
+      folder.add(m);
+    }
+  }
 
-  const mistMid = new Mesh(new PlaneGeometry(38, 16), mistMat);
-  mistMid.name = 'Neblina Cascada Alta';
-  mistMid.position.set(0, -3.5, 311);
-  mistMid.pickable = false;
-
-  folder.add(waterfallMain, waterfallVeil, foamPool, mistBase, mistMid);
-
-  // 4) Lush sculpted pines + outward-wound boulders flanking river & waterfall plunge pool
+  // 4) Lush sculpted pines + cohesive alpine boulders flanking river & waterfall plunge pool
   const rng = mulberry32(20260444);
   const fPos = [], fNorm = [], fCol = [];
   const tPos = [], tNorm = [], tCol = [];
@@ -564,25 +635,25 @@ export function buildCinematicPrelude({ sampleCoreHeight }) {
 
   let treesPlaced = 0;
   let tries = 0;
-  while (treesPlaced < 210 && tries < 2400) {
+  while (treesPlaced < 230 && tries < 2600) {
     tries++;
     const x = -135 + rng() * 270;
     const z = 316 + rng() * 204;
     const riverX = samplePreludeRiverCenterX(z);
     if (Math.abs(x - riverX) < 17.5) continue;
     const y = samplePreludeTerrainHeight(x, z, sampleCoreHeight);
-    if (y < PRELUDE_RIVER_Y + 1.5 || y > 18) continue;
-    pushSculptedPine(fPos, fNorm, fCol, tPos, tNorm, tCol, x, y, z, 0.9 + rng() * 1.15, rng() * Math.PI * 2, rng);
+    if (y < PRELUDE_RIVER_Y + 1.5 || y > 22) continue;
+    pushSculptedPine(fPos, fNorm, fCol, tPos, tNorm, tCol, x, y, z, 0.88 + rng() * 1.2, rng() * Math.PI * 2, rng);
     treesPlaced++;
   }
 
-  // Framing waterfall rocks (crest lip & splash base)
+  // Framing waterfall rocks matching Act II slate-blue alpine granite
   for (const [bx, bz, s] of [
     [-10.5, 291, 4.4], [10.8, 291, 4.8], [-13.5, 304, 5.2], [13.8, 304, 5.0],
     [-14.2, 316, 4.5], [14.6, 317, 4.6], [-18.5, 322, 3.8], [18.8, 321, 3.9],
   ]) {
     const by = samplePreludeTerrainHeight(bx, bz, sampleCoreHeight);
-    pushOutBoulder(rPos, rNorm, rCol, bx, by + s * 0.2, bz, s * 1.1, s * 0.85, s, rng() * Math.PI * 2, rng, [0.16, 0.19, 0.24]);
+    pushOutBoulder(rPos, rNorm, rCol, bx, by + s * 0.2, bz, s * 1.1, s * 0.85, s, rng() * Math.PI * 2, rng, [0.14, 0.17, 0.21]);
   }
   for (let i = 0; i < 65; i++) {
     const z = 320 + rng() * 195;
@@ -591,17 +662,31 @@ export function buildCinematicPrelude({ sampleCoreHeight }) {
     const y = samplePreludeTerrainHeight(x, z, sampleCoreHeight);
     if (y < PRELUDE_RIVER_Y - 0.5) continue;
     const s = 0.95 + rng() * 2.4;
-    pushOutBoulder(rPos, rNorm, rCol, x, y + s * 0.1, z, s * 1.15, s * 0.65, s, rng() * Math.PI * 2, rng, [0.17, 0.2, 0.23]);
+    pushOutBoulder(rPos, rNorm, rCol, x, y + s * 0.1, z, s * 1.15, s * 0.65, s, rng() * Math.PI * 2, rng, [0.14, 0.17, 0.21]);
   }
 
-  // Rustic wooden footbridge arching gracefully across the forest river at z = 425
+  // Handcrafted dark-timber arched footbridge with twin posts & rails crossing at z = 425
   const brZ = 425;
   const brX = samplePreludeRiverCenterX(brZ);
   const brY = PRELUDE_RIVER_Y + 4.4;
   for (let i = -8; i <= 8; i++) {
     const px = brX + i * 1.75;
     const archY = brY + Math.cos((i / 8) * Math.PI * 0.5) * 1.8;
-    pushOutBoulder(rPos, rNorm, rCol, px, archY, brZ, 0.9, 0.18, 1.85, 0, rng, [0.28, 0.18, 0.11]);
+    pushOutBoulder(rPos, rNorm, rCol, px, archY, brZ, 0.9, 0.18, 1.9, 0, rng, [0.16, 0.105, 0.072]);
+    if (i % 4 === 0) {
+      for (const sideZ of [-1.75, 1.75]) {
+        pushOutBoulder(rPos, rNorm, rCol, px, archY + 0.95, brZ + sideZ, 0.18, 1.05, 0.18, 0, rng, [0.13, 0.088, 0.06]);
+      }
+    }
+    if (i < 8) {
+      const nPx = brX + (i + 1) * 1.75;
+      const nArchY = brY + Math.cos(((i + 1) / 8) * Math.PI * 0.5) * 1.8;
+      const mx = (px + nPx) * 0.5;
+      const my = (archY + nArchY) * 0.5 + 1.55;
+      for (const sideZ of [-1.75, 1.75]) {
+        pushOutBoulder(rPos, rNorm, rCol, mx, my, brZ + sideZ, 0.98, 0.12, 0.12, 0, rng, [0.15, 0.1, 0.068]);
+      }
+    }
   }
 
   const fGeo = new Geometry();
@@ -646,12 +731,12 @@ export function buildCinematicPrelude({ sampleCoreHeight }) {
   rocksMesh.castShadow = true;
   rocksMesh.receiveShadow = true;
 
-  // 5) Atmosphere illumination for the waterfall & river canyon
-  const fallGlow = new PointLight(0x88d8ff, 78, 125, 1.25);
+  // 5) Subtle moonlit atmosphere illumination matching Act II contrast (not over-lit cyan)
+  const fallGlow = new PointLight(0x6ea8eb, 34, 110, 1.25);
   fallGlow.name = 'Brillo Cascada';
   fallGlow.position.set(0, -6.5, 326);
 
-  const riverGlow = new PointLight(0x6ea8eb, 52, 165, 1.25);
+  const riverGlow = new PointLight(0x5c8fd6, 26, 145, 1.25);
   riverGlow.name = 'Luz Río';
   riverGlow.position.set(4, -4, 412);
 
@@ -686,8 +771,8 @@ export function buildCinematicPreludeTexts() {
       text: 'Desde el nacimiento de Made',
       size: 2.35,
       depth: 0.62,
-      color: 0xeaf4ff,
-      emissive: 0x3b6fb5,
+      color: 0xe6f1ff,
+      emissive: 0x264b84,
       pos: new Vec3(-6, -10.8, 438),
       lookFrom: new Vec3(-13, -11.6, 492),
       start: 0.8, peakIn: 2.0, fadeOutStart: 4.1, end: 5.2, rise: 1.8, minScale: 0.9,
@@ -696,8 +781,8 @@ export function buildCinematicPreludeTexts() {
       text: 'Audacity la mejoró',
       size: 2.55,
       depth: 0.66,
-      color: 0xeaf4ff,
-      emissive: 0x3e76c2,
+      color: 0xe6f1ff,
+      emissive: 0x264b84,
       pos: new Vec3(7, -10.6, 392),
       lookFrom: new Vec3(-4, -11.2, 444),
       start: 6.0, peakIn: 7.2, fadeOutStart: 9.2, end: 10.4, rise: 1.8, minScale: 0.9,
@@ -706,8 +791,8 @@ export function buildCinematicPreludeTexts() {
       text: 'Hice cambios',
       size: 2.75,
       depth: 0.72,
-      color: 0xf2f8ff,
-      emissive: 0x4580cc,
+      color: 0xeef5ff,
+      emissive: 0x2a528f,
       pos: new Vec3(12, -10.0, 362),
       lookFrom: new Vec3(8, -10.8, 404),
       start: 11.2, peakIn: 12.2, fadeOutStart: 13.9, end: 15.0, rise: 1.8, minScale: 0.9,
@@ -716,8 +801,8 @@ export function buildCinematicPreludeTexts() {
       text: 'Hice arreglos',
       size: 2.75,
       depth: 0.72,
-      color: 0xf2f8ff,
-      emissive: 0x4580cc,
+      color: 0xeef5ff,
+      emissive: 0x2a528f,
       pos: new Vec3(6, -9.0, 342),
       lookFrom: new Vec3(12, -10.4, 376),
       start: 15.8, peakIn: 16.8, fadeOutStart: 18.5, end: 19.6, rise: 1.8, minScale: 0.9,
@@ -726,9 +811,9 @@ export function buildCinematicPreludeTexts() {
       text: 'Pero esto... Es otra cosa',
       size: 2.7,
       depth: 0.75,
-      color: 0xf5fbff,
-      emissive: 0x5696e8,
-      pos: new Vec3(0, -6.2, 324),
+      color: 0xf2f8ff,
+      emissive: 0x2d5898,
+      pos: new Vec3(-1.5, -3.5, 326),
       lookFrom: new Vec3(1, -8.2, 350),
       start: 20.6, peakIn: 22.0, fadeOutStart: 24.5, end: 25.8, rise: 2.0, minScale: 0.92,
     },

@@ -1401,41 +1401,41 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   const txtAudacity = createCinematicTextMesh('Audacity presenta', makeTitleOpts({
     size: 3.1,
     depth: 0.88,
-    color: 0xeef6ff,
-    emissive: 0x4f80cc,
-    metalness: 0.72,
-    roughness: 0.18,
+    color: 0xeaf4ff,
+    emissive: 0x264b84,
+    metalness: 0.68,
+    roughness: 0.2,
     pos: anchors.audacityBase,
   }));
   const txtPride = createCinematicTextMesh('Con total orgullo', makeTitleOpts({
     size: 3.1,
     depth: 0.88,
-    color: 0xf1f7ff,
-    emissive: 0x4f80cc,
-    metalness: 0.72,
-    roughness: 0.18,
+    color: 0xedf6ff,
+    emissive: 0x264b84,
+    metalness: 0.68,
+    roughness: 0.2,
     pos: anchors.prideBase,
   }));
   const txtBrand = createCinematicTextMesh('Made3dStudio', makeTitleOpts({
     size: 4.2,
     depth: 1.12,
-    color: 0xf7fbff,
-    emissive: 0x6192dc,
-    metalness: 0.78,
-    roughness: 0.16,
+    color: 0xf4faff,
+    emissive: 0x2d5898,
+    metalness: 0.72,
+    roughness: 0.18,
     pos: anchors.brand,
   }));
   const txtVersion = createCinematicTextMesh(versionText, makeTitleOpts({
     size: 1.9,
     depth: 0.66,
-    color: 0xafd9ff,
-    emissive: 0x357fd8,
-    metalness: 0.64,
-    roughness: 0.2,
+    color: 0xaed8ff,
+    emissive: 0x1e4e92,
+    metalness: 0.58,
+    roughness: 0.22,
     pos: anchors.version,
   }));
-  // Act I forest river canyon, wooden footbridge, pines, rocks & roaring waterfall
-  const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight });
+  // Act I forest river canyon, wooden footbridge, pines, rocks & roaring waterfall (shared Act II PBR!)
+  const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr });
   scene.add(preludeFolder);
 
   // Hidden alpine exploration landmarks tucked outside the camera corridor
@@ -1446,6 +1446,45 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   });
   scene.add(hiddenDetailsFolder);
 
+  // Ultra-soft feathered radial dark scrim behind floating 3D titles so letters pop over bright backgrounds (no box edges!)
+  const backdropGeos = [];
+  const createTitleBackdrop = (width, height) => {
+    if (!pbr?.textBackdropTex) return null;
+    const g = new PlaneGeometry(width, height);
+    backdropGeos.push(g);
+    const m = new BasicMaterial({
+      color: 0xffffff,
+      map: pbr.textBackdropTex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false,
+      side: 'double',
+    });
+    const mesh = new Mesh(g, m);
+    mesh.visible = false;
+    mesh.pickable = false;
+    scene.add(mesh);
+    return mesh;
+  };
+  const placeBackdropBehind = (backdrop, textPos, eyePos, alpha, maxOpacity = 0.62) => {
+    if (!backdrop) return;
+    backdrop.visible = alpha > 0.01;
+    if (!backdrop.visible) return;
+    const dx = textPos.x - eyePos.x;
+    const dy = textPos.y - eyePos.y;
+    const dz = textPos.z - eyePos.z;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const offset = 1.65;
+    backdrop.position.set(
+      textPos.x + (dx / len) * offset,
+      textPos.y + (dy / len) * offset,
+      textPos.z + (dz / len) * offset
+    );
+    backdrop.material.opacity = alpha * maxOpacity;
+    orientTextToward(backdrop, eyePos);
+  };
+
   // Extruded metallic brushed-silver 3D titles for Act I (river & waterfall)
   const preludeTextDefs = buildCinematicPreludeTexts();
   const preludeTitleMeshes = preludeTextDefs.map((def) => {
@@ -1454,8 +1493,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       depth: def.depth,
       color: def.color,
       emissive: def.emissive,
-      metalness: 0.68,
-      roughness: 0.2,
+      metalness: 0.66,
+      roughness: 0.22,
       pos: def.pos,
       lookFrom: def.lookFrom,
     }));
@@ -1465,8 +1504,15 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     }
     mesh.castShadow = false;
     scene.add(mesh);
-    return { mesh, def };
+    const estW = Math.max(16, def.text.length * def.size * 0.78);
+    const estH = def.size * 4.4;
+    const backdrop = createTitleBackdrop(estW, estH);
+    return { mesh, def, backdrop };
   });
+
+  const bdAudacity = createTitleBackdrop(36, 13.5);
+  const bdPride = createTitleBackdrop(36, 13.5);
+  const bdBrand = createTitleBackdrop(48, 22);
 
   if (pbr?.metalNormalTex) {
     for (const tm of [txtAudacity, txtPride, txtBrand, txtVersion]) {
@@ -1615,6 +1661,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         txtAudacity.material.opacity = aAud;
         orientTextToward(txtAudacity, camera.position);
       }
+      placeBackdropBehind(bdAudacity, txtAudacity.position, camera.position, aAud, 0.62);
 
       // 3D Title 2: "Con total orgullo" — strictly centered inside carved Basin 2 (zero mesh clipping)
       const tPri = splashTimeline.titles[1];
@@ -1633,6 +1680,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         txtPride.material.opacity = aPri;
         orientTextToward(txtPride, camera.position);
       }
+      placeBackdropBehind(bdPride, txtPride.position, camera.position, aPri, 0.62);
 
       // 3D Title 3: "Made3dStudio BETA 0.2.6" — monumental moonlit sanctuary revealed behind Monolith C
       const tBrd = splashTimeline.titles[2];
@@ -1651,13 +1699,18 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         orientTextToward(txtBrand, camera.position);
         orientTextToward(txtVersion, camera.position);
       }
+      placeBackdropBehind(bdBrand, {
+        x: anchors.brand.x,
+        y: (txtBrand.position.y + txtVersion.position.y) * 0.5,
+        z: anchors.brand.z,
+      }, camera.position, aBrd, 0.58);
 
       // Act I 3D story titles along the winding forest river & waterfall
       let activePreludeAlpha = 0;
       let activePreludeMesh = null;
       const preludeSpecs = splashTimeline.preludeTitles || [];
       for (let i = 0; i < preludeTitleMeshes.length; i++) {
-        const { mesh, def } = preludeTitleMeshes[i];
+        const { mesh, def, backdrop } = preludeTitleMeshes[i];
         const spec = preludeSpecs[i];
         const aPre = spec ? evalTitleAlpha(elapsedMs, spec) : 0;
         mesh.visible = aPre > 0.01;
@@ -1674,24 +1727,25 @@ function createExpandedCinematicRenderer(canvas, win, version) {
             activePreludeMesh = mesh;
           }
         }
+        placeBackdropBehind(backdrop, mesh.position, camera.position, aPre, i === 4 ? 0.72 : 0.62);
       }
 
-      // Tracking accent light illuminates whichever 3D title is active (smooth ramp from 0)
+      // Balanced tracking accent light preserves metallic bevel contrast without washing out letters
       if (aBrd > 0.001) {
-        textLight.intensity = aBrd * 54;
+        textLight.intensity = aBrd * 34;
         textLight.position.set(
           anchors.brand.x + Math.sin(tSec * 0.85) * 6,
           anchors.brand.y + 4.5,
           anchors.brand.z + 12
         );
       } else if (aPri > 0.001) {
-        textLight.intensity = aPri * 44;
+        textLight.intensity = aPri * 28;
         textLight.position.set(txtPride.position.x, txtPride.position.y + 3.2, txtPride.position.z + 10);
       } else if (aAud > 0.001) {
-        textLight.intensity = aAud * 44;
+        textLight.intensity = aAud * 28;
         textLight.position.set(txtAudacity.position.x, txtAudacity.position.y + 3.2, txtAudacity.position.z + 10);
       } else if (activePreludeAlpha > 0.001 && activePreludeMesh) {
-        textLight.intensity = activePreludeAlpha * 42;
+        textLight.intensity = activePreludeAlpha * 26;
         textLight.position.set(
           activePreludeMesh.position.x,
           activePreludeMesh.position.y + 3.0,
@@ -1748,6 +1802,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         for (const item of preludeTitleMeshes) {
           item.mesh.geometry?.dispose?.();
         }
+        for (const g of backdropGeos) g?.dispose?.();
         txtAudacity.geometry?.dispose?.();
         txtPride.geometry?.dispose?.();
         txtBrand.geometry?.dispose?.();

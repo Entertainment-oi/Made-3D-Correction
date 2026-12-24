@@ -15,6 +15,7 @@ import {
 import { TextGeometry } from '../../../src/modules/text.js';
 import { MirrorMaterial } from '../../../src/modules/stylized.js';
 import { buildCinematicHiddenDetails } from './cinematicDetails.js';
+import { createCinematicPbrTextures } from './cinematicTextures.js';
 import {
   PRELUDE_DURATION,
   buildCinematicPrelude,
@@ -918,7 +919,7 @@ export function buildCinematicMistRibbons(mistTex = null) {
     color: mistTex ? 0xffffff : 0x3b5c8c,
     map: mistTex || null,
     transparent: true,
-    opacity: mistTex ? 0.24 : 0.085,
+    opacity: mistTex ? 0.22 : 0.0,
     side: 'double',
     depthWrite: false,
     fog: true,
@@ -942,6 +943,7 @@ export function buildCinematicMistRibbons(mistTex = null) {
     mesh.rotation.x = -0.06;
     mesh.scale.set(m.sx, 1, 1);
     mesh.pickable = false;
+    mesh.visible = Boolean(mistTex);
     mesh.userData = { baseX: m.x, speed: m.speed, phase: m.phase };
     return mesh;
   });
@@ -1055,6 +1057,7 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   const act2Specs = buildCinematicShotSpecs(anchors).map((s) => ({ ...s, t: s.t + PRELUDE_DURATION }));
   const shotSpecs = [...buildCinematicPreludeShotSpecs(), ...act2Specs];
   const totalDuration = PRELUDE_DURATION + 30.0;
+  const pbr = createCinematicPbrTextures();
 
   base.stage.bgMode = 'solid';
   base.stage.bgColor = '#060c18';
@@ -1171,9 +1174,9 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     size: 2.95,
     depth: 0.78,
     color: 0xe6f2ff,
-    emissive: 0x3f6cb0,
-    metalness: 0.38,
-    roughness: 0.25,
+    emissive: 0x264b84,
+    metalness: 0.42,
+    roughness: 0.24,
     pos: anchors.audacityBase,
     lookFrom: new Vec3(act2Specs[3].pos[0], act2Specs[3].pos[1], act2Specs[3].pos[2]),
     transparent: true,
@@ -1183,9 +1186,9 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     size: 2.95,
     depth: 0.78,
     color: 0xebf5ff,
-    emissive: 0x3f6cb0,
-    metalness: 0.38,
-    roughness: 0.25,
+    emissive: 0x264b84,
+    metalness: 0.42,
+    roughness: 0.24,
     pos: anchors.prideBase,
     lookFrom: new Vec3(act2Specs[6].pos[0], act2Specs[6].pos[1], act2Specs[6].pos[2]),
     transparent: true,
@@ -1195,8 +1198,8 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     size: 4.15,
     depth: 1.05,
     color: 0xf4faff,
-    emissive: 0x527ec4,
-    metalness: 0.48,
+    emissive: 0x2d5898,
+    metalness: 0.5,
     roughness: 0.22,
     pos: anchors.brand,
     lookFrom: new Vec3(0, 19.0, -162),
@@ -1207,9 +1210,9 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     size: 1.85,
     depth: 0.6,
     color: 0xa2d4ff,
-    emissive: 0x2e72c4,
-    metalness: 0.34,
-    roughness: 0.28,
+    emissive: 0x1d4d8f,
+    metalness: 0.36,
+    roughness: 0.26,
     pos: anchors.version,
     lookFrom: new Vec3(0, 19.0, -162),
     transparent: true,
@@ -1268,7 +1271,17 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   const rawTerrainGeo = buildCinematicTerrainGeometry();
   const terrainChunked = createChunkedMeshGroup(
     rawTerrainGeo,
-    new StandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.08, shininess: 18 }),
+    new StandardMaterial({
+      vertexColors: true,
+      map: pbr?.terrainDetailTex || null,
+      normalMap: pbr?.terrainNormalTex || null,
+      normalScale: 1.3,
+      roughnessMap: pbr?.terrainRoughnessTex || null,
+      roughness: 0.92,
+      metalness: 0.06,
+      shininess: 28,
+      specular: 0.35,
+    }),
     {
       name: 'Montañas (Terreno)',
       chunkSize: 100,
@@ -1302,7 +1315,7 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   waterMesh.receiveShadow = true;
   waterMesh.castShadow = false;
 
-  const mist = buildCinematicMistRibbons();
+  const mist = buildCinematicMistRibbons(pbr?.mistTex || null);
   terrainFolder.add(terrainChunked.group, waterMesh, ...mist.meshes);
   scene.add(terrainFolder);
   userObjects.push(terrainFolder);
@@ -1417,7 +1430,7 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   userObjects.push(hiddenDetailsFolder);
 
   // 8) Act I forest river canyon & waterfall prelude stitched onto z = 290
-  const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight });
+  const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr });
   scene.add(preludeFolder);
   userObjects.push(preludeFolder);
 

@@ -270,6 +270,101 @@ export function createCinematicPbrTextures() {
   });
   metalNormalTex.repeat.set(3, 1);
 
+  // 5) Feathered vertical waterfall curtain texture (streaky ice-water, zero hard borders)
+  const wfW = 256;
+  const wfH = 256;
+  const wfCanvas = makeCanvas(wfW, wfH);
+  const wfCtx = wfCanvas.getContext('2d');
+  const wfImg = wfCtx.createImageData(wfW, wfH);
+  for (let y = 0; y < wfH; y++) {
+    const v = y / (wfH - 1); // 0 = top crest, 1 = splash base
+    const edgeY = Math.sin(v * Math.PI);
+    const topFade = Math.min(1, v / 0.14);
+    const botFade = Math.min(1, (1 - v) / 0.18);
+    const vMask = Math.pow(topFade * botFade, 0.75);
+    const baseFoam = Math.pow(Math.max(0, (v - 0.58) / 0.42), 1.6);
+    const crestFoam = Math.pow(Math.max(0, (0.28 - v) / 0.28), 1.5);
+    for (let x = 0; x < wfW; x++) {
+      const u = x / (wfW - 1);
+      const side = Math.pow(Math.sin(u * Math.PI), 1.65);
+      // Vertically elongated cascading streaks
+      const streakA = tileableFbm(u * 2.4, v * 0.65, 8, 4, 419);
+      const streakB = tileableFbm(u * 5.2, v * 1.1, 6, 3, 601);
+      const streaks = Math.max(0, Math.min(1, streakA * 0.68 + streakB * 0.44 - 0.16));
+      const foam = Math.max(0, Math.min(1, streaks * 0.68 + baseFoam * 0.52 + crestFoam * 0.36));
+      const alpha = Math.max(0, Math.min(1, side * vMask * (0.26 + streaks * 0.58 + baseFoam * 0.35 + edgeY * 0.08)));
+      const idx = (y * wfW + x) * 4;
+      // Moody moonlit alpine palette: deep glacial blue -> soft silver foam
+      wfImg.data[idx] = clampByte(38 + foam * 145);
+      wfImg.data[idx + 1] = clampByte(78 + foam * 136);
+      wfImg.data[idx + 2] = clampByte(132 + foam * 112);
+      wfImg.data[idx + 3] = clampByte(alpha * 255);
+    }
+  }
+  wfCtx.putImageData(wfImg, 0, 0);
+  const waterfallTex = new Texture(wfCanvas, {
+    colorSpace: 'srgb',
+    wrapS: 'clamp',
+    wrapT: 'clamp',
+  });
+
+  // 6) Feathered radial plunge-pool foam texture (eliminates polygon disc edge)
+  const fmSize = 256;
+  const fmCanvas = makeCanvas(fmSize, fmSize);
+  const fmCtx = fmCanvas.getContext('2d');
+  const fmImg = fmCtx.createImageData(fmSize, fmSize);
+  for (let y = 0; y < fmSize; y++) {
+    const dy = (y / (fmSize - 1)) * 2 - 1;
+    for (let x = 0; x < fmSize; x++) {
+      const dx = (x / (fmSize - 1)) * 2 - 1;
+      const dist = Math.hypot(dx, dy);
+      const falloff = Math.max(0, 1 - Math.min(1, dist / 0.94));
+      const soft = falloff * falloff * (3 - 2 * falloff);
+      const wisp = tileableFbm(x / fmSize, y / fmSize, 6, 4, 823);
+      const rings = 0.72 + 0.28 * Math.sin(dist * 14.0 - wisp * 3.5);
+      const core = Math.pow(Math.max(0, 1 - dist / 0.55), 1.8);
+      const alpha = Math.max(0, Math.min(1, soft * (wisp * 0.65 * rings + core * 0.65)));
+      const idx = (y * fmSize + x) * 4;
+      fmImg.data[idx] = clampByte(115 + core * 95);
+      fmImg.data[idx + 1] = clampByte(162 + core * 68);
+      fmImg.data[idx + 2] = clampByte(218 + core * 32);
+      fmImg.data[idx + 3] = clampByte(alpha * 255);
+    }
+  }
+  fmCtx.putImageData(fmImg, 0, 0);
+  const foamTex = new Texture(fmCanvas, {
+    colorSpace: 'srgb',
+    wrapS: 'clamp',
+    wrapT: 'clamp',
+  });
+
+  // 7) Ultra-soft feathered dark radial backdrop halo for floating 3D title contrast
+  const bdW = 256;
+  const bdH = 128;
+  const bdCanvas = makeCanvas(bdW, bdH);
+  const bdCtx = bdCanvas.getContext('2d');
+  const bdImg = bdCtx.createImageData(bdW, bdH);
+  for (let y = 0; y < bdH; y++) {
+    const dy = (y / (bdH - 1)) * 2 - 1;
+    for (let x = 0; x < bdW; x++) {
+      const dx = (x / (bdW - 1)) * 2 - 1;
+      const dist = Math.hypot(dx, dy);
+      const t = Math.max(0, 1 - Math.min(1, dist / 0.92));
+      const alpha = Math.pow(t * t * (3 - 2 * t), 1.6);
+      const idx = (y * bdW + x) * 4;
+      bdImg.data[idx] = 4;
+      bdImg.data[idx + 1] = 10;
+      bdImg.data[idx + 2] = 22;
+      bdImg.data[idx + 3] = clampByte(alpha * 255);
+    }
+  }
+  bdCtx.putImageData(bdImg, 0, 0);
+  const textBackdropTex = new Texture(bdCanvas, {
+    colorSpace: 'srgb',
+    wrapS: 'clamp',
+    wrapT: 'clamp',
+  });
+
   return {
     terrainNormalTex,
     terrainRoughnessTex,
@@ -277,6 +372,9 @@ export function createCinematicPbrTextures() {
     moonTex,
     mistTex,
     metalNormalTex,
+    waterfallTex,
+    foamTex,
+    textBackdropTex,
     dispose() {
       terrainNormalTex.dispose();
       terrainRoughnessTex.dispose();
@@ -284,6 +382,9 @@ export function createCinematicPbrTextures() {
       moonTex.dispose();
       mistTex.dispose();
       metalNormalTex.dispose();
+      waterfallTex.dispose();
+      foamTex.dispose();
+      textBackdropTex.dispose();
     },
   };
 }
