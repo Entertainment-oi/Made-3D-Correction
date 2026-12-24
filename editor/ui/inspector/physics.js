@@ -48,6 +48,8 @@ export const PHYSICS_TYPES = {
       type: 'fluid',
       enabled: true,
       role: 'flow',
+      flowBehavior: 'inflow',
+      domainPreview: true,
       viscosity: 0.05,
       flowSpeed: 2.5,
       foam: 0.5,
@@ -355,6 +357,7 @@ function buildTypeFields(entry, node) {
           role,
           (v) => {
             entry.role = v;
+            if (node) physicsSystem.syncDomainPreview(node);
             syncPhysicsInspectorUI(node);
             markViewportDirty();
           }
@@ -364,12 +367,17 @@ function buildTypeFields(entry, node) {
       if (role === 'domain') {
         const domainNote = document.createElement('p');
         domainNote.className = 'physics-note';
-        domainNote.textContent = 'Usa el panel «Caché · Horneado 3D» abajo para generar la malla líquida precalculada.';
+        domainNote.textContent = 'Usa el panel «Caché · Horneado 3D» abajo para generar la malla líquida dentro de esta caja.';
         body.append(
           createSubSection(
             'fl:domain',
             'Líquido',
             [
+              createCheckRow('Vista previa caja (alambre)', entry.domainPreview !== false, (checked) => {
+                entry.domainPreview = checked;
+                if (node) physicsSystem.syncDomainPreview(node);
+                markViewportDirty();
+              }),
               createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.05 }, (v) => {
                 entry.viscosity = v;
               }),
@@ -401,18 +409,33 @@ function buildTypeFields(entry, node) {
           )
         );
       } else {
-        const scrollOnly = Boolean(entry.scrollOnly);
+        const flowBehavior = entry.flowBehavior || 'inflow';
         const flowRows = [
-          createRangeRow('Velocidad', { min: 0, max: 15, step: 0.1, value: entry.flowSpeed ?? 2.5, format: (v) => `${v.toFixed(1)}` }, (v) => {
-            entry.flowSpeed = v;
-          }),
-          createCheckRow('Solo desplazamiento UV (ligero)', scrollOnly, (checked) => {
-            entry.scrollOnly = checked;
-            syncPhysicsInspectorUI(node);
-            markViewportDirty();
-          }),
+          createSelectRow(
+            'Comportamiento',
+            [
+              ['inflow', 'Entrada (Inflow)'],
+              ['geometry', 'Geometría (una vez)'],
+              ['outflow', 'Desagüe (Outflow)'],
+            ],
+            flowBehavior,
+            (v) => {
+              entry.flowBehavior = v;
+              syncPhysicsInspectorUI(node);
+              markViewportDirty();
+            }
+          ),
         ];
-        if (!scrollOnly) {
+
+        if (flowBehavior === 'outflow') {
+          const drainNote = document.createElement('p');
+          drainNote.className = 'physics-note';
+          drainNote.textContent = 'Borra cualquier gota o líquido que entre dentro del volumen de este objeto.';
+          flowRows.push(drainNote);
+        } else if (flowBehavior === 'geometry') {
+          const geoNote = document.createElement('p');
+          geoNote.className = 'physics-note';
+          geoNote.textContent = 'Convierte este objeto en líquido al iniciar la simulación (suelta el volumen una sola vez).';
           flowRows.push(
             createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.05 }, (v) => {
               entry.viscosity = v;
@@ -422,8 +445,34 @@ function buildTypeFields(entry, node) {
             }),
             createRangeRow('Tamaño gota', { min: 0.2, max: 2.5, step: 0.05, value: entry.dropSize ?? 1.0 }, (v) => {
               entry.dropSize = v;
+            }),
+            geoNote
+          );
+        } else {
+          const scrollOnly = Boolean(entry.scrollOnly);
+          flowRows.push(
+            createRangeRow('Velocidad', { min: 0, max: 15, step: 0.1, value: entry.flowSpeed ?? 2.5, format: (v) => `${v.toFixed(1)}` }, (v) => {
+              entry.flowSpeed = v;
+            }),
+            createCheckRow('Solo desplazamiento UV (ligero)', scrollOnly, (checked) => {
+              entry.scrollOnly = checked;
+              syncPhysicsInspectorUI(node);
+              markViewportDirty();
             })
           );
+          if (!scrollOnly) {
+            flowRows.push(
+              createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.05 }, (v) => {
+                entry.viscosity = v;
+              }),
+              createRangeRow('Espuma', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.5 }, (v) => {
+                entry.foam = v;
+              }),
+              createRangeRow('Tamaño gota', { min: 0.2, max: 2.5, step: 0.05, value: entry.dropSize ?? 1.0 }, (v) => {
+                entry.dropSize = v;
+              })
+            );
+          }
         }
         body.append(createSubSection('fl:flow', 'Flujo', flowRows, true));
       }
@@ -697,6 +746,7 @@ export function syncPhysicsInspectorUI(node = sceneStore.selected) {
     toggle.title = 'Activar o desactivar';
     toggle.addEventListener('change', () => {
       entry.enabled = toggle.checked;
+      if (entry.type === 'fluid' && node) physicsSystem.syncDomainPreview(node);
       card.classList.toggle('is-disabled', !toggle.checked);
     });
 
@@ -717,6 +767,7 @@ export function syncPhysicsInspectorUI(node = sceneStore.selected) {
     del.addEventListener('click', () => {
       if (!node) return;
       removeNodePhysics(node, entry.type);
+      if (entry.type === 'fluid') physicsSystem.syncDomainPreview(node);
       setStatus(`${def.label} quitado.`);
       syncPhysicsInspectorUI(node);
     });
@@ -847,12 +898,26 @@ export function bindPhysicsInspectorControls() {
     syncBakeControls();
 
     try {
+      let hasInflow = false;
+      let hasGeometry = false;
+      viewport.scene?.traverse?.((n) => {
+        const list = n?.userData?.physics;
+        if (!Array.isArray(list)) return;
+        for (const item of list) {
+          if (item?.type === 'fluid' && item.enabled !== false && (item.role || 'flow') === 'flow') {
+            if (item.flowBehavior === 'geometry') hasGeometry = true;
+            else if (item.flowBehavior !== 'outflow' && !item.scrollOnly) hasInflow = true;
+          }
+        }
+      });
+      const geometryOnly = hasGeometry && !hasInflow;
       const bakeData = await bakeFluidSimulation(viewport.scene, {
         preset,
         durationSec,
         fps: 24,
-        preseed: true,
-        prewarmFrames: 42,
+        preseed: !geometryOnly,
+        prewarmFrames: geometryOnly ? 0 : 42,
+        inheritMaterial: true,
         gravity: physicsSystem.gravity,
         floorEnabled: physicsSystem.floorEnabled,
         floorY: physicsSystem.floorY,

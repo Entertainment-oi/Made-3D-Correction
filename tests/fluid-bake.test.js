@@ -260,3 +260,72 @@ test('M3DF v2 binary codec round-trips frames and pre-baked 64s waterfall cache 
 
   console.log(`# pre-baked waterfall cache: ${prebaked.frameCount}f, ${prebaked.duration.toFixed(1)}s, ${(gzBytes.byteLength / 1048576).toFixed(2)}MB gz, ~${prebaked.avgTriangles} tris/f, foam=${crestAvgR.toFixed(2)}->${poolAvgR.toFixed(2)}`);
 });
+
+test('fluid Geometry/Outflow behaviors, domain wireframe preview, pickable bake, and material inheritance work cleanly', async () => {
+  // 1) Domain wireframe preview toggles on and restores original material cleanly
+  const scene = new Scene();
+  const sys = new PhysicsSystem();
+  const domainMat = new StandardMaterial({ color: '#ff8800', opacity: 0.9, transparent: false });
+  domainMat.wireframe = false;
+  const domain = new Mesh(new BoxGeometry(6, 6, 6), domainMat);
+  domain.position.set(0, 2, 0);
+  domain.userData.physics = [{ type: 'fluid', enabled: true, role: 'domain', domainPreview: true }];
+  scene.add(domain);
+
+  assert.equal(sys.syncDomainPreview(domain), true);
+  assert.equal(domainMat.wireframe, true, 'domain preview should enable wireframe');
+  assert.equal(domainMat.transparent, true, 'domain preview should enable transparency');
+  assert.ok(domainMat.opacity < 0.6, 'domain preview should lower opacity');
+
+  domain.userData.physics[0].domainPreview = false;
+  assert.equal(sys.syncDomainPreview(domain), false);
+  assert.equal(domainMat.wireframe, false, 'disabling preview should restore wireframe');
+  assert.equal(domainMat.transparent, false, 'disabling preview should restore transparent');
+  assert.equal(domainMat.opacity, 0.9, 'disabling preview should restore opacity');
+
+  // 2) Live Geometry one-shot seeding & Outflow draining
+  const blob = new Mesh(new BoxGeometry(1.5, 1.5, 1.5), new StandardMaterial({ color: '#22c55e' }));
+  blob.position.set(0, 4, 0);
+  blob.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowBehavior: 'geometry' }];
+  scene.add(blob);
+
+  sys.start(scene);
+  sys.step(scene, 1 / 60);
+  const fState = sys._fluidStates.get(blob);
+  assert.ok(fState && fState.count > 0, 'geometry flow should seed droplets immediately');
+  const initialCount = fState.count;
+  for (let i = 0; i < 15; i++) sys.step(scene, 1 / 60);
+  assert.ok(fState.count <= initialCount, 'geometry flow should not keep spawning new droplets');
+
+  // Add an outflow right where droplets are and verify they get drained
+  const drain = new Mesh(new BoxGeometry(10, 10, 10), new StandardMaterial({ color: '#ef4444' }));
+  drain.position.set(0, 2, 0);
+  drain.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowBehavior: 'outflow' }];
+  scene.add(drain);
+  sys.step(scene, 1 / 60);
+  assert.equal(fState.count, 0, 'outflow should drain all droplets entering its volume');
+  sys.reset(scene);
+
+  // 3) Baked Geometry fluid is pickable & inherits custom material color
+  scene.remove(drain);
+  const bakeData = await bakeFluidSimulation(scene, {
+    preset: 'draft',
+    frameCount: 4,
+    preseed: false,
+    prewarmFrames: 0,
+    fps: 12,
+    inheritMaterial: true,
+    materialSource: blob,
+    keepSourceVisible: true,
+  });
+  assert.ok(bakeData.avgTriangles > 20, 'baked geometry fluid should produce real 3D mesh');
+  assert.equal(bakeData.materialHint?.color, '#22c55e', 'bake should inherit source material color');
+
+  const entry = sys.setBakedFluid(bakeData, scene);
+  assert.equal(entry.mesh.isPickable(), true, 'baked fluid mesh must be selectable in viewport');
+  assert.equal(entry.mesh.userData.pickable, true, 'baked fluid userData.pickable must be true');
+  assert.equal(blob.visible, true, 'keepSourceVisible should keep original mesh visible');
+  assert.equal(entry.material.color.getHexString(), '22c55e', 'baked fluid material should match inherited color');
+  sys.clearAllBakedFluids(scene);
+});
+

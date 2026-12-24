@@ -131,12 +131,13 @@ function mulberry32(seed) {
  */
 export function collectFluidBakeSetup(scene, { onlyDomain = null } = {}) {
   const flows = [];
+  const outflows = [];
   const domains = [];
   const colliders = [];
   const fields = [];
   const sourceMeshes = [];
 
-  if (!scene) return { flows, domains, colliders, fields, domainBox: null, owner: null, sourceMeshes };
+  if (!scene) return { flows, outflows, domains, colliders, fields, domainBox: null, owner: null, sourceMeshes };
 
   scene.traverse((node) => {
     if (!node || node.visible === false || node.userData?.isPhysicsFluidMesh || node.userData?.isBakedFluidMesh) {
@@ -158,6 +159,8 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null } = {}) {
             friction: clamp(cfg.viscosity ?? 0.1, 0, 1),
             bounce: 0.25,
           });
+        } else if (cfg.flowBehavior === 'outflow') {
+          outflows.push({ node, cfg, box: computeWorldBox(node) });
         } else if (cfg.scrollOnly) {
           sourceMeshes.push(node);
         } else {
@@ -190,7 +193,7 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null } = {}) {
   });
 
   if (!flows.length) {
-    return { flows, domains, colliders, fields, domainBox: null, owner: null, sourceMeshes };
+    return { flows, outflows, domains, colliders, fields, domainBox: null, owner: null, sourceMeshes };
   }
 
   let chosenDomain = onlyDomain ? domains.find((d) => d.node === onlyDomain) : domains[0];
@@ -226,7 +229,7 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null } = {}) {
 
   // Keep domain padding so Surface Nets closes cleanly on edges
   const owner = chosenDomain ? chosenDomain.node : flows[0].node;
-  return { flows, domains, colliders, fields, domainBox, owner, sourceMeshes };
+  return { flows, outflows, domains, colliders, fields, domainBox, owner, sourceMeshes };
 }
 
 /**
@@ -709,16 +712,62 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     }
   }
 
+  // Seed one-shot 'geometry' flow volumes immediately on frame 0 (Blender Flow Behavior: Geometry)
+  for (let f = 0; f < setup.flows.length; f++) {
+    const { node, cfg, box } = setup.flows[f];
+    if ((cfg.flowBehavior || 'inflow') !== 'geometry') continue;
+    const visc = clamp(cfg.viscosity ?? 0.05, 0, 1);
+    const foamCfg = clamp(cfg.foam ?? 0.5, 0, 1);
+    const lifeBase = Number.isFinite(Number(cfg.maxLife)) ? Math.max(60, Number(cfg.maxLife)) : 120;
+    const initAge = lifeBase * 0.1; // past fade-in ramp so volume is full-density on frame 0!
+    const geoType = String(node?.geometry?.type || node?.geometry?.constructor?.name || '').toLowerCase();
+    const isEllipsoid = geoType.includes('sphere') || geoType.includes('capsule') || geoType.includes('ico') || geoType.includes('octa') || geoType.includes('dodeca');
+    const step = Math.max(cellSize * 0.72, 0.14);
+    const gxCount = Math.max(2, Math.min(18, Math.ceil((box.hx * 2) / step)));
+    const gyCount = Math.max(2, Math.min(18, Math.ceil((box.hy * 2) / step)));
+    const gzCount = Math.max(2, Math.min(18, Math.ceil((box.hz * 2) / step)));
+    const initVx = Number.isFinite(Number(cfg.initVx)) ? Number(cfg.initVx) : 0;
+    const initVy = Number.isFinite(Number(cfg.initVy)) ? Number(cfg.initVy) : 0;
+    const initVz = Number.isFinite(Number(cfg.initVz)) ? Number(cfg.initVz) : 0;
+    for (let ix = 0; ix < gxCount; ix++) {
+      const fx = (ix + 0.5) / gxCount * 2 - 1;
+      for (let iy = 0; iy < gyCount; iy++) {
+        const fy = (iy + 0.5) / gyCount * 2 - 1;
+        for (let iz = 0; iz < gzCount; iz++) {
+          const fz = (iz + 0.5) / gzCount * 2 - 1;
+          if (isEllipsoid && (fx * fx + fy * fy + fz * fz) > 1.0) continue;
+          const jx = (rng() - 0.5) * 0.08;
+          const jy = (rng() - 0.5) * 0.08;
+          const jz = (rng() - 0.5) * 0.08;
+          spawnParticle(
+            box.cx + (fx + jx) * box.hx * 0.92,
+            box.cy + (fy + jy) * box.hy * 0.92,
+            box.cz + (fz + jz) * box.hz * 0.92,
+            initVx,
+            initVy,
+            initVz,
+            lifeBase,
+            visc,
+            initAge,
+            0.12 + foamCfg * 0.1
+          );
+        }
+      }
+    }
+  }
+
   const smoothEdge = (edge0, edge1, x) => {
     const t = clamp((x - edge0) / Math.max(1e-5, edge1 - edge0), 0, 1);
     return t * t * (3 - 2 * t);
   };
 
   const stepSim = (dt, simTime) => {
-    // 1) Emit real 3D liquid particles from all enabled flow nodes using organic elliptical cross-sections
-    const perFlowLimit = Math.max(24, Math.floor(maxParticles / setup.flows.length));
+    // 1) Emit real 3D liquid particles from enabled 'inflow' nodes using organic elliptical cross-sections
+    const inflowCount = setup.flows.reduce((n, f) => n + ((f.cfg.flowBehavior || 'inflow') === 'geometry' ? 0 : 1), 0);
+    const perFlowLimit = Math.max(24, Math.floor(maxParticles / Math.max(1, inflowCount)));
     for (let f = 0; f < setup.flows.length; f++) {
       const { cfg, box } = setup.flows[f];
+      if ((cfg.flowBehavior || 'inflow') === 'geometry') continue;
       const flowSpeed = Math.max(0.2, Number(cfg.flowSpeed ?? 3.5));
       const visc = clamp(cfg.viscosity ?? 0.05, 0, 1);
       const foamCfg = clamp(cfg.foam ?? 0.5, 0, 1);
@@ -979,6 +1028,20 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         }
       }
 
+      // Outflows (Blender Flow Behavior: Outflow) drain any particle entering their volume
+      let drained = false;
+      for (let o = 0; o < setup.outflows.length; o++) {
+        const ob = setup.outflows[o].box;
+        if (x >= ob.minX && x <= ob.maxX && y >= ob.minY && y <= ob.maxY && z >= ob.minZ && z <= ob.maxZ) {
+          drained = true;
+          break;
+        }
+      }
+      if (drained) {
+        removeSwap(i);
+        continue;
+      }
+
       // Open soft exit on outflowing waterfall domains so liquid NEVER slams into a flat square wall!
       if (isChannel) {
         if (x < dom.minX + pad || x > dom.maxX - pad || z > dom.maxZ - pad || z < dom.minZ - pad) {
@@ -1150,10 +1213,29 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     }
   }
 
+  let materialHint = null;
+  if (opts.inheritMaterial) {
+    const matSrcNode = opts.materialSource || setup.flows[0]?.node || setup.owner;
+    const srcMat = matSrcNode?.material;
+    if (srcMat) {
+      const hex = typeof srcMat.color?.getHexString === 'function'
+        ? `#${srcMat.color.getHexString()}`
+        : (typeof srcMat.color === 'string' ? srcMat.color : null);
+      materialHint = {
+        color: hex || '#b4d8ff',
+        roughness: Number.isFinite(Number(srcMat.roughness)) ? Number(srcMat.roughness) : 0.05,
+        metalness: Number.isFinite(Number(srcMat.metalness)) ? Number(srcMat.metalness) : 0.24,
+        opacity: Number.isFinite(Number(srcMat.opacity)) ? Math.max(0.1, Math.min(1, Number(srcMat.opacity))) : 0.72,
+      };
+    }
+  }
+
   return {
     owner: setup.owner,
     sourceMeshes: setup.sourceMeshes,
     coveredFlows,
+    keepSourceVisible: Boolean(opts.keepSourceVisible),
+    materialHint,
     fps,
     frameCount: frames.length,
     duration: frames.length / fps,
@@ -1264,15 +1346,16 @@ export function buildBakedFluidRenderObject(bakeData) {
   const numChunks = chunkSplits.length + 1;
   const useLazyCache = numChunks > 1 && frames.length > 24;
 
+  const mh = bakeData.materialHint;
   const material = new StandardMaterial({
-    color: '#b4d8ff',
-    vertexColors: true,
-    roughness: 0.05,
-    metalness: 0.24,
+    color: mh?.color || '#b4d8ff',
+    vertexColors: !mh?.color,
+    roughness: mh?.roughness ?? 0.05,
+    metalness: mh?.metalness ?? 0.24,
     shininess: 220,
     specular: 1.0,
-    transparent: true,
-    opacity: 0.72,
+    transparent: (mh?.opacity ?? 0.72) < 0.99,
+    opacity: mh?.opacity ?? 0.72,
     depthWrite: true,
     side: 'front',
     fog: true,
@@ -1287,7 +1370,7 @@ export function buildBakedFluidRenderObject(bakeData) {
     m.userData = {
       isBakedFluidMesh: true,
       useAabbCulling: true,
-      pickable: false,
+      pickable: true,
     };
     return m;
   };
@@ -1358,7 +1441,10 @@ export function buildBakedFluidRenderObject(bakeData) {
     avgTriangles: Math.round(totalTris / Math.max(1, frames.length)),
     resolution: bakeData.resolution,
     sourceMeshes: bakeData.sourceMeshes || [],
-    hiddenPrevState: (bakeData.sourceMeshes || []).map((m) => ({ node: m, visible: m.visible !== false })),
+    keepSourceVisible: Boolean(bakeData.keepSourceVisible),
+    hiddenPrevState: bakeData.keepSourceVisible
+      ? []
+      : (bakeData.sourceMeshes || []).map((m) => ({ node: m, visible: m.visible !== false })),
     applyFrame,
     appendFrame(fr) {
       if (!fr) return;

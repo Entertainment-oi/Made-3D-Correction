@@ -594,6 +594,46 @@ export class PhysicsSystem {
     this._sharedWaterMat = null;
     this._listeners = new Set();
     this._snapshotNodes = new Set();
+    this._domainMaterialBackups = new Map();
+  }
+
+  syncDomainPreview(node) {
+    if (!node || !node.material) return false;
+    const list = node.userData?.physics;
+    const domainCfg = Array.isArray(list)
+      ? list.find((e) => e && e.type === 'fluid' && e.enabled !== false && e.role === 'domain')
+      : null;
+    const shouldPreview = Boolean(domainCfg && domainCfg.domainPreview !== false);
+    const mat = node.material;
+
+    if (shouldPreview) {
+      if (!this._domainMaterialBackups.has(node)) {
+        this._domainMaterialBackups.set(node, {
+          mat,
+          wireframe: Boolean(mat.wireframe),
+          transparent: Boolean(mat.transparent),
+          opacity: mat.opacity ?? 1,
+          depthWrite: mat.depthWrite !== false,
+        });
+      }
+      mat.wireframe = true;
+      mat.transparent = true;
+      mat.opacity = 0.42;
+      mat.depthWrite = false;
+      mat.needsUpdate = true;
+      return true;
+    }
+
+    const backup = this._domainMaterialBackups.get(node);
+    if (backup && backup.mat) {
+      backup.mat.wireframe = backup.wireframe;
+      backup.mat.transparent = backup.transparent;
+      backup.mat.opacity = backup.opacity;
+      backup.mat.depthWrite = backup.depthWrite;
+      backup.mat.needsUpdate = true;
+    }
+    this._domainMaterialBackups.delete(node);
+    return false;
   }
 
   /**
@@ -902,6 +942,7 @@ export class PhysicsSystem {
     const rigidNodes = [];
     const colliders = [];
     const fluidFlows = [];
+    const fluidOutflows = [];
     const fluidDomains = [];
     const clothNodes = [];
     const softNodes = [];
@@ -936,6 +977,7 @@ export class PhysicsSystem {
         } else if (cfg.type === 'fluid') {
           if (cfg.role === 'domain') {
             fluidDomains.push({ node, cfg, box: computeWorldBox(node) });
+            if (cfg.domainPreview !== false) this.syncDomainPreview(node);
           } else if (cfg.role === 'effector') {
             colliders.push({
               node,
@@ -945,6 +987,8 @@ export class PhysicsSystem {
               stickiness: clamp(cfg.stickiness ?? 0, 0, 1),
               thickness: clamp(cfg.thickness ?? 0, 0, 1),
             });
+          } else if (cfg.flowBehavior === 'outflow') {
+            fluidOutflows.push({ node, cfg, box: computeWorldBox(node) });
           } else {
             // Zero-CPU GPU UV scroll on textured fluid sheets with wrapT: 'repeat'
             const matMap = node.material?.map;
@@ -991,7 +1035,7 @@ export class PhysicsSystem {
     const isDragged = (node) => Boolean(draggingNodes && draggingNodes.has(node));
 
     this._stepRigidBodies(rigidNodes, colliders, fields, dt, isDragged);
-    this._stepFluids(fluidFlows, fluidDomains, colliders, fields, scene, dt, q);
+    this._stepFluids(fluidFlows, fluidDomains, fluidOutflows, colliders, fields, scene, dt, q);
     this._stepCloth(clothNodes, colliders, fields, dt, isDragged, q);
     this._stepSoftBodies(softNodes, colliders, fields, dt, isDragged, q);
     this._applyToParticleEmitters(particleEmitters, colliders, fields, dt);
@@ -1170,9 +1214,10 @@ export class PhysicsSystem {
     }
   }
 
-  _stepFluids(fluidFlows, fluidDomains, colliders, fields, scene, dt, q) {
+  _stepFluids(fluidFlows, fluidDomains, fluidOutflows, colliders, fields, scene, dt, q) {
     for (let f = 0; f < fluidFlows.length; f++) {
       const { node, cfg } = fluidFlows[f];
+      const flowBehavior = cfg.flowBehavior || 'inflow';
       const baseCap = Math.round(cfg.maxDroplets ?? MAX_FLUID_DROPLETS);
       const poolCap = Math.max(16, Math.min(360, Math.round(baseCap * q.dropScale)));
       const pool = this._getFluidState(node, scene, baseCap);
@@ -1201,23 +1246,52 @@ export class PhysicsSystem {
       const dropRadius = 0.09 * dropScale;
 
       const targetLimit = Math.min(pool.capacity, poolCap);
-      const spawnRate = Math.min(110, Math.max(12, (20 + flowSpeed * 9) * q.spawnScale));
-      pool.spawnAcc += spawnRate * dt;
-      while (pool.spawnAcc >= 1 && pool.count < targetLimit) {
-        pool.spawnAcc -= 1;
-        const spreadX = (Math.random() * 2 - 1) * spawnHalfX;
-        const spreadZ = (Math.random() * 2 - 1) * spawnHalfZ;
-        const jitter = 0.8 + Math.random() * 0.4;
-        pool.spawn(
-          box.cx + spreadX,
-          spawnY - Math.random() * 0.14 * dropScale,
-          box.cz + spreadZ,
-          (hasCustomDir ? initVx * jitter : 0) + (Math.random() * 2 - 1) * (0.3 + foamAmt * 0.42) * dropScale,
-          hasCustomDir ? initVy * jitter : -flowSpeed * (0.45 + Math.random() * 0.35),
-          (hasCustomDir ? initVz * jitter : 0) + (Math.random() * 2 - 1) * (0.35 + foamAmt * 0.48) * dropScale,
-          lifeBase + Math.random() * 1.4,
-          (0.75 + Math.random() * 0.9) * dropScale
-        );
+      if (flowBehavior === 'geometry') {
+        if (!pool._geoSeeded) {
+          pool._geoSeeded = true;
+          const seedTotal = Math.min(targetLimit, Math.max(24, Math.round(targetLimit * 0.72)));
+          const geoType = String(node?.geometry?.type || node?.geometry?.constructor?.name || '').toLowerCase();
+          const isEllipsoid = geoType.includes('sphere') || geoType.includes('capsule') || geoType.includes('ico');
+          let tries = 0;
+          while (pool.count < seedTotal && tries < seedTotal * 4) {
+            tries++;
+            const fx = Math.random() * 2 - 1;
+            const fy = Math.random() * 2 - 1;
+            const fz = Math.random() * 2 - 1;
+            if (isEllipsoid && (fx * fx + fy * fy + fz * fz) > 1) continue;
+            const gMaxLife = Math.max(20, lifeBase * 8);
+            pool.spawn(
+              box.cx + fx * box.hx * 0.9,
+              box.cy + fy * box.hy * 0.9,
+              box.cz + fz * box.hz * 0.9,
+              hasCustomDir ? initVx : 0,
+              hasCustomDir ? initVy : 0,
+              hasCustomDir ? initVz : 0,
+              gMaxLife,
+              (0.8 + Math.random() * 0.65) * dropScale
+            );
+            pool.life[pool.count - 1] = gMaxLife * 0.12;
+          }
+        }
+      } else {
+        const spawnRate = Math.min(110, Math.max(12, (20 + flowSpeed * 9) * q.spawnScale));
+        pool.spawnAcc += spawnRate * dt;
+        while (pool.spawnAcc >= 1 && pool.count < targetLimit) {
+          pool.spawnAcc -= 1;
+          const spreadX = (Math.random() * 2 - 1) * spawnHalfX;
+          const spreadZ = (Math.random() * 2 - 1) * spawnHalfZ;
+          const jitter = 0.8 + Math.random() * 0.4;
+          pool.spawn(
+            box.cx + spreadX,
+            spawnY - Math.random() * 0.14 * dropScale,
+            box.cz + spreadZ,
+            (hasCustomDir ? initVx * jitter : 0) + (Math.random() * 2 - 1) * (0.3 + foamAmt * 0.42) * dropScale,
+            hasCustomDir ? initVy * jitter : -flowSpeed * (0.45 + Math.random() * 0.35),
+            (hasCustomDir ? initVz * jitter : 0) + (Math.random() * 2 - 1) * (0.35 + foamAmt * 0.48) * dropScale,
+            lifeBase + Math.random() * 1.4,
+            (0.75 + Math.random() * 0.9) * dropScale
+          );
+        }
       }
 
       if (q.spreadPass) {
@@ -1283,6 +1357,19 @@ export class PhysicsSystem {
             vz = hit.vz + (Math.random() * 2 - 1) * foamAmt * 0.45 * dropScale;
             pool.splashed[i] = 1;
           }
+        }
+
+        let drained = false;
+        for (let o = 0; o < fluidOutflows.length; o++) {
+          const ob = fluidOutflows[o].box;
+          if (x >= ob.minX && x <= ob.maxX && y >= ob.minY && y <= ob.maxY && z >= ob.minZ && z <= ob.maxZ) {
+            drained = true;
+            break;
+          }
+        }
+        if (drained) {
+          pool.removeSwap(i);
+          continue;
         }
 
         for (let m = 0; m < fluidDomains.length; m++) {
