@@ -742,8 +742,8 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
 
   const fluidDomain = new Object3D();
   fluidDomain.name = 'Dominio Cascada';
-  fluidDomain.position.set(0, -7, 272);
-  fluidDomain.scale.set(48, 34, 140);
+  fluidDomain.position.set(0, -9, 278);
+  fluidDomain.scale.set(34, 30, 108);
   fluidDomain.userData.physics = [
     { type: 'fluid', enabled: true, role: 'domain', viscosity: 0.04, flowSpeed: 8, foam: 0.6 },
   ];

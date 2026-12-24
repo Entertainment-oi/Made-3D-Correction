@@ -2,9 +2,11 @@ import { setStatus } from '../../dom.js';
 import { sceneStore, viewport } from '../../store.js';
 import { markViewportDirty } from '../../viewport.js';
 import { physicsSystem } from '../../../src/physics/PhysicsSystem.js';
+import { bakeFluidSimulation } from '../../../src/physics/FluidBaker.js';
 import { syncAllRanges, syncRangeVisual } from '../rangeControls.js';
 
 let _bound = false;
+let _bakeAbort = null;
 
 export const PHYSICS_TYPES = {
   rigidbody: {
@@ -352,6 +354,34 @@ function syncPhysicsSimControls() {
   if (qualitySel && document.activeElement !== qualitySel) {
     qualitySel.value = physicsSystem.quality || 'medium';
   }
+  syncBakeControls();
+}
+
+function syncBakeControls() {
+  const bakeBtn = document.getElementById('btn-physics-bake');
+  const clearBtn = document.getElementById('btn-physics-bake-clear');
+  const statusEl = document.getElementById('physics-bake-status');
+  const progressWrap = document.getElementById('physics-bake-progress');
+  const isBaking = Boolean(_bakeAbort);
+  const summary = physicsSystem.getBakedFluidSummary();
+
+  if (bakeBtn) {
+    bakeBtn.textContent = isBaking ? 'Cancelar' : (summary ? 'Rehornear' : 'Hornear líquido');
+  }
+  if (clearBtn) {
+    clearBtn.disabled = isBaking || !summary;
+  }
+  if (progressWrap && !isBaking) {
+    progressWrap.hidden = true;
+  }
+  if (statusEl && !isBaking) {
+    if (summary) {
+      const trisK = (summary.avgTriangles / 1000).toFixed(1);
+      statusEl.textContent = `${summary.frameCount}f · ${trisK}k tris`;
+    } else {
+      statusEl.textContent = 'Sin hornear';
+    }
+  }
 }
 
 export function syncPhysicsInspectorUI(node = sceneStore.selected) {
@@ -473,6 +503,68 @@ export function bindPhysicsInspectorControls() {
     const q = physicsSystem.setQuality(qualitySel.value);
     const label = q === 'low' ? 'Papa (Baja)' : q === 'high' ? 'Alta' : 'Equilibrada';
     setStatus(`Calidad de físicas: ${label}.`);
+    markViewportDirty();
+  });
+
+  const bakeBtn = document.getElementById('btn-physics-bake');
+  const clearBtn = document.getElementById('btn-physics-bake-clear');
+  const bakePresetSel = document.getElementById('physics-bake-preset');
+  const bakeFramesSel = document.getElementById('physics-bake-frames');
+  const bakeStatusEl = document.getElementById('physics-bake-status');
+  const bakeProgWrap = document.getElementById('physics-bake-progress');
+  const bakeBarEl = document.getElementById('physics-bake-bar');
+
+  bakeBtn?.addEventListener('click', async () => {
+    if (_bakeAbort) {
+      _bakeAbort.abort();
+      return;
+    }
+    const preset = bakePresetSel?.value || 'medium';
+    const frameCount = Math.max(12, Math.min(96, Number(bakeFramesSel?.value) || 48));
+    const ctrl = new AbortController();
+    _bakeAbort = ctrl;
+    if (bakeProgWrap) bakeProgWrap.hidden = false;
+    if (bakeBarEl) bakeBarEl.style.width = '0%';
+    if (bakeStatusEl) bakeStatusEl.textContent = 'Preparando…';
+    syncBakeControls();
+
+    try {
+      const bakeData = await bakeFluidSimulation(viewport.scene, {
+        preset,
+        frameCount,
+        fps: 24,
+        gravity: physicsSystem.gravity,
+        floorEnabled: physicsSystem.floorEnabled,
+        floorY: physicsSystem.floorY,
+        signal: ctrl.signal,
+        onProgress: ({ ratio, frame, totalFrames, phase }) => {
+          const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+          if (bakeBarEl) bakeBarEl.style.width = `${pct}%`;
+          if (bakeStatusEl) {
+            bakeStatusEl.textContent = phase === 'prewarm'
+              ? `Estabilizando… ${pct}%`
+              : `Horneando ${frame}/${totalFrames} (${pct}%)`;
+          }
+        },
+      });
+      physicsSystem.setBakedFluid(bakeData, viewport.scene);
+      physicsSystem.start(viewport.scene);
+      setStatus(`Líquido 3D horneado: ${bakeData.frameCount} cuadros (~${(bakeData.avgTriangles / 1000).toFixed(1)}k tris).`);
+      markViewportDirty();
+    } catch (err) {
+      const msg = err?.message || 'Error al hornear líquido.';
+      setStatus(msg);
+    } finally {
+      _bakeAbort = null;
+      syncBakeControls();
+      markViewportDirty();
+    }
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    physicsSystem.clearAllBakedFluids(viewport.scene);
+    setStatus('Horneado de líquido borrado.');
+    syncBakeControls();
     markViewportDirty();
   });
 

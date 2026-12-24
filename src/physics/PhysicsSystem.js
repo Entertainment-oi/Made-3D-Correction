@@ -4,6 +4,7 @@ import { BasicMaterial } from '../materials/BuiltinMaterials.js';
 import { Texture } from '../textures/Texture.js';
 import { Vec3 } from '../math/Vec3.js';
 import { Quat } from '../math/Quat.js';
+import { buildBakedFluidRenderObject } from './FluidBaker.js';
 
 const MAX_FLUID_DROPLETS = 160;
 const FIXED_DT = 1 / 60;
@@ -539,11 +540,64 @@ export class PhysicsSystem {
     this._clothStates = new WeakMap();
     this._softStates = new WeakMap();
     this._fluidStates = new Map();
+    this._bakedFluid = null;
+    this._bakedHiddenNodes = new Set();
     this._sharedDropGeo = null;
     this._sharedStreakTex = null;
     this._sharedWaterMat = null;
     this._listeners = new Set();
     this._snapshotNodes = new Set();
+  }
+
+  /**
+   * Mounts a pre-baked 3D volumetric fluid mesh cache into the scene.
+   * Replaces flat fluid planes/droplets covered by the bake for ultra-fast 1-draw-call playback!
+   */
+  setBakedFluid(bakeData, scene) {
+    this.clearAllBakedFluids(scene);
+    if (!bakeData || !bakeData.frames?.length || !scene) return null;
+    const entry = buildBakedFluidRenderObject(bakeData);
+    // Hide flat source planes so the real 3D solid liquid mesh stands out cleanly
+    for (const item of entry.hiddenPrevState) {
+      if (item.node) {
+        item.node.visible = false;
+        this._bakedHiddenNodes.add(item.node);
+      }
+    }
+    scene.add(entry.mesh);
+    this._bakedFluid = entry;
+    this._applyBakedFluidFrame(0);
+    this._emitChange();
+    return entry;
+  }
+
+  getBakedFluidSummary() {
+    if (!this._bakedFluid) return null;
+    return {
+      frameCount: this._bakedFluid.frameCount,
+      fps: this._bakedFluid.fps,
+      avgTriangles: this._bakedFluid.avgTriangles,
+      resolution: this._bakedFluid.resolution,
+    };
+  }
+
+  clearAllBakedFluids(scene = null) {
+    if (this._bakedFluid) {
+      this._bakedFluid.dispose(scene);
+      this._bakedFluid = null;
+    }
+    this._bakedHiddenNodes.clear();
+    this._emitChange();
+  }
+
+  _applyBakedFluidFrame(timeSec) {
+    const bf = this._bakedFluid;
+    if (!bf || !bf.frameCount) return;
+    const idx = ((Math.floor(Math.max(0, timeSec) * bf.fps) % bf.frameCount) + bf.frameCount) % bf.frameCount;
+    const geo = bf.geometries[idx];
+    if (geo && bf.mesh.geometry !== geo) {
+      bf.mesh.geometry = geo;
+    }
   }
 
   setQuality(mode) {
@@ -630,6 +684,7 @@ export class PhysicsSystem {
     }
 
     this._clearAllFluidHelpers(scene);
+    this._applyBakedFluidFrame(0); // Rewind baked fluid to frame 0 without deleting the cache!
     this._snapshots = new WeakMap();
     this._snapshotNodes.clear();
     this._emitChange();
@@ -692,9 +747,10 @@ export class PhysicsSystem {
 
   hasActiveSimulation(scene) {
     if (!this.running || !scene) return false;
+    if (this._bakedFluid && this._bakedFluid.frameCount > 0) return true;
     let active = false;
     scene.traverse((node) => {
-      if (active || node?.userData?.isPhysicsFluidMesh) return;
+      if (active || node?.userData?.isPhysicsFluidMesh || node?.userData?.isBakedFluidMesh) return;
       if (hasAnyPhysics(node)) active = true;
     });
     return active;
@@ -740,7 +796,7 @@ export class PhysicsSystem {
     const activeFluidOwners = new Set();
 
     scene.traverse((node) => {
-      if (!node || node.visible === false || node.userData?.isPhysicsFluidMesh) return;
+      if (!node || node.visible === false || node.userData?.isPhysicsFluidMesh || node.userData?.isBakedFluidMesh) return;
       if (node.isParticleEmitter) {
         particleEmitters.push(node);
       }
@@ -822,6 +878,9 @@ export class PhysicsSystem {
     this._stepCloth(clothNodes, colliders, fields, dt, isDragged, q);
     this._stepSoftBodies(softNodes, colliders, fields, dt, isDragged, q);
     this._applyToParticleEmitters(particleEmitters, colliders, fields, dt);
+    if (this._bakedFluid) {
+      this._applyBakedFluidFrame(this.elapsed);
+    }
   }
 
   _stepRigidBodies(rigidNodes, colliders, fields, dt, isDragged) {

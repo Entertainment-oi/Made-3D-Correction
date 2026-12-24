@@ -2259,6 +2259,32 @@
                           </select>
                         </div>
                       </div>
+                      <div id="physics-bake-card" class="physics-bake-card">
+                        <div class="group-header">
+                          <span class="field-label">Horneado 3D (malla líquida)</span>
+                          <span id="physics-bake-status" class="meta-text">Sin hornear</span>
+                        </div>
+                        <div class="physics-bake-options">
+                          <select id="physics-bake-preset" class="select-control" aria-label="Resolución de horneado">
+                            <option value="draft">Borrador (26)</option>
+                            <option value="medium" selected>Media (34)</option>
+                            <option value="high">Alta (42)</option>
+                          </select>
+                          <select id="physics-bake-frames" class="select-control" aria-label="Duración del horneado">
+                            <option value="36">1.5 s (36f)</option>
+                            <option value="48" selected>2 s (48f)</option>
+                            <option value="72">3 s (72f)</option>
+                            <option value="96">4 s (96f)</option>
+                          </select>
+                        </div>
+                        <div id="physics-bake-progress" class="physics-bake-progress" hidden>
+                          <div id="physics-bake-bar" class="physics-bake-bar"></div>
+                        </div>
+                        <div class="physics-sim-bar">
+                          <button type="button" id="btn-physics-bake" class="action-btn is-accent">Hornear líquido</button>
+                          <button type="button" id="btn-physics-bake-clear" class="action-btn" disabled>Borrar</button>
+                        </div>
+                      </div>
                       <div class="physics-add-grid">
                         <button type="button" id="btn-physics-add-rigidbody" class="action-btn" data-phys-add="rigidbody" title="Objeto sólido con masa, gravedad y rebote">+ Rígido</button>
                         <button type="button" id="btn-physics-add-collision" class="action-btn" data-phys-add="collision" title="Obstáculo donde chocan objetos y partículas">+ Colisión</button>

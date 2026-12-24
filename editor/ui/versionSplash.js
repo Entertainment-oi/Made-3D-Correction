@@ -46,6 +46,7 @@ import {
   buildCinematicPreludeTexts,
 } from '../project/serializer/cinematicPrelude.js';
 import { PhysicsSystem } from '../../src/physics/PhysicsSystem.js';
+import { bakeFluidSimulation } from '../../src/physics/FluidBaker.js';
 
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
 export const CINEMATIC_PROJECT_URL = './public/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
@@ -1450,6 +1451,22 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   const splashFoamPool = preludeFolder.getObjectByName?.('Espuma Cascada') || null;
   const splashCrestFoam = preludeFolder.getObjectByName?.('Espuma Cresta') || null;
 
+  // Background async bake of real 3D volumetric liquid mesh (replaces flat waterfall planes once ready)
+  const splashBakeAbort = new AbortController();
+  bakeFluidSimulation(scene, {
+    preset: isLowMemDevice ? 'draft' : (isMobileDevice ? 'draft' : 'medium'),
+    frameCount: isLowMemDevice ? 24 : 36,
+    prewarmFrames: 24,
+    fps: 18,
+    gravity: splashPhysics.gravity,
+    floorEnabled: false,
+    signal: splashBakeAbort.signal,
+  }).then((bakeData) => {
+    if (!disposed && bakeData?.frameCount) {
+      splashPhysics.setBakedFluid(bakeData, scene);
+    }
+  }).catch(() => {});
+
   // Hidden alpine exploration landmarks tucked outside the camera corridor
   const hiddenDetailsFolder = buildCinematicHiddenDetails({
     sampleHeight: sampleCinematicTerrainHeight,
@@ -1816,6 +1833,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     dispose() {
       disposed = true;
       try {
+        splashBakeAbort.abort();
+        splashPhysics?.clearAllBakedFluids?.(scene);
         splashPhysics?.reset?.(scene);
         renderer?.disposeObject?.(scene);
         pbr?.dispose?.();

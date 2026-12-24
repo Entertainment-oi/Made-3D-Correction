@@ -1,0 +1,998 @@
+import { Geometry } from '../geometry/Geometry.js';
+import { Mesh } from '../objects/Mesh.js';
+import { StandardMaterial } from '../materials/BuiltinMaterials.js';
+
+/**
+ * Resolution presets (grid cells along the longest domain axis).
+ * Playback uses pre-baked Surface Nets 3D meshes -> 1 draw call per frame!
+ */
+export const FLUID_BAKE_PRESETS = {
+  draft: { resolution: 26, maxParticles: 340, substeps: 2, label: 'Borrador (26)' },
+  medium: { resolution: 34, maxParticles: 560, substeps: 2, label: 'Media (34)' },
+  high: { resolution: 42, maxParticles: 820, substeps: 3, label: 'Alta (42)' },
+};
+
+function clamp(v, min, max) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return min;
+  return n < min ? min : n > max ? max : n;
+}
+
+function computeWorldBox(node) {
+  node.updateWorldMatrix(true, false);
+  const m = node.matrixWorld.elements;
+  const bb = node.geometry?.getBoundingBox?.();
+  if (!bb) {
+    const cx = m[12], cy = m[13], cz = m[14];
+    const sx = Math.max(0.25, Math.hypot(m[0], m[1], m[2]) * 0.5);
+    const sy = Math.max(0.25, Math.hypot(m[4], m[5], m[6]) * 0.5);
+    const sz = Math.max(0.25, Math.hypot(m[8], m[9], m[10]) * 0.5);
+    return {
+      minX: cx - sx, minY: cy - sy, minZ: cz - sz,
+      maxX: cx + sx, maxY: cy + sy, maxZ: cz + sz,
+      cx, cy, cz, hx: sx, hy: sy, hz: sz,
+    };
+  }
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  const xs = [bb.min.x, bb.max.x];
+  const ys = [bb.min.y, bb.max.y];
+  const zs = [bb.min.z, bb.max.z];
+  for (let ix = 0; ix < 2; ix++) {
+    for (let iy = 0; iy < 2; iy++) {
+      for (let iz = 0; iz < 2; iz++) {
+        const x = xs[ix], y = ys[iy], z = zs[iz];
+        const wx = m[0] * x + m[4] * y + m[8] * z + m[12];
+        const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
+        const wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+        if (wx < minX) minX = wx; if (wx > maxX) maxX = wx;
+        if (wy < minY) minY = wy; if (wy > maxY) maxY = wy;
+        if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
+      }
+    }
+  }
+  return {
+    minX, minY, minZ, maxX, maxY, maxZ,
+    cx: (minX + maxX) * 0.5,
+    cy: (minY + maxY) * 0.5,
+    cz: (minZ + maxZ) * 0.5,
+    hx: Math.max(0.1, (maxX - minX) * 0.5),
+    hy: Math.max(0.1, (maxY - minY) * 0.5),
+    hz: Math.max(0.1, (maxZ - minZ) * 0.5),
+  };
+}
+
+function transformDirection(m, x, y, z) {
+  const ox = m[0] * x + m[4] * y + m[8] * z;
+  const oy = m[1] * x + m[5] * y + m[9] * z;
+  const oz = m[2] * x + m[6] * y + m[10] * z;
+  const len = Math.hypot(ox, oy, oz);
+  if (len < 1e-8) return [0, -1, 0];
+  return [ox / len, oy / len, oz / len];
+}
+
+function resolvePointAgainstBox(px, py, pz, vx, vy, vz, box, radius, friction, bounce) {
+  const minX = box.minX - radius, maxX = box.maxX + radius;
+  const minY = box.minY - radius, maxY = box.maxY + radius;
+  const minZ = box.minZ - radius, maxZ = box.maxZ + radius;
+  if (px < minX || px > maxX || py < minY || py > maxY || pz < minZ || pz > maxZ) {
+    return null;
+  }
+  const dLeft = px - minX;
+  const dRight = maxX - px;
+  const dBottom = py - minY;
+  const dTop = maxY - py;
+  const dBack = pz - minZ;
+  const dFront = maxZ - pz;
+
+  let nx = 0, ny = 1, nz = 0, pen = dTop;
+  if (dBottom < pen) { pen = dBottom; nx = 0; ny = -1; nz = 0; }
+  if (dLeft < pen) { pen = dLeft; nx = -1; ny = 0; nz = 0; }
+  if (dRight < pen) { pen = dRight; nx = 1; ny = 0; nz = 0; }
+  if (dBack < pen) { pen = dBack; nx = 0; ny = 0; nz = -1; }
+  if (dFront < pen) { pen = dFront; nx = 0; ny = 0; nz = 1; }
+
+  const outX = px + nx * pen;
+  const outY = py + ny * pen;
+  const outZ = pz + nz * pen;
+  const vn = vx * nx + vy * ny + vz * nz;
+  let rvx = vx, rvy = vy, rvz = vz;
+  if (vn < 0) {
+    const jn = -(1 + bounce) * vn;
+    rvx += jn * nx;
+    rvy += jn * ny;
+    rvz += jn * nz;
+    const tx = rvx - (rvx * nx + rvy * ny + rvz * nz) * nx;
+    const ty = rvy - (rvx * nx + rvy * ny + rvz * nz) * ny;
+    const tz = rvz - (rvx * nx + rvy * ny + rvz * nz) * nz;
+    const drag = clamp(friction * 0.55, 0, 0.95);
+    rvx -= tx * drag;
+    rvy -= ty * drag;
+    rvz -= tz * drag;
+  }
+  return { x: outX, y: outY, z: outZ, vx: rvx, vy: rvy, vz: rvz };
+}
+
+/**
+ * Deterministic PRNG so baking the same scene gives consistent results.
+ */
+function mulberry32(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Collects fluid flows, domain box, colliders, and force fields from a scene.
+ */
+export function collectFluidBakeSetup(scene, { onlyDomain = null } = {}) {
+  const flows = [];
+  const domains = [];
+  const colliders = [];
+  const fields = [];
+  const sourceMeshes = [];
+
+  if (!scene) return { flows, domains, colliders, fields, domainBox: null, owner: null, sourceMeshes };
+
+  scene.traverse((node) => {
+    if (!node || node.visible === false || node.userData?.isPhysicsFluidMesh || node.userData?.isBakedFluidMesh) {
+      return;
+    }
+    const list = node.userData?.physics;
+    if (!Array.isArray(list) || !list.length) return;
+    for (let i = 0; i < list.length; i++) {
+      const cfg = list[i];
+      if (!cfg || cfg.enabled === false) continue;
+
+      if (cfg.type === 'fluid') {
+        if (cfg.role === 'domain') {
+          domains.push({ node, cfg, box: computeWorldBox(node) });
+        } else if (cfg.role === 'effector') {
+          colliders.push({
+            node,
+            box: computeWorldBox(node),
+            friction: clamp(cfg.viscosity ?? 0.1, 0, 1),
+            bounce: 0.25,
+          });
+        } else if (cfg.scrollOnly) {
+          sourceMeshes.push(node);
+        } else {
+          const box = computeWorldBox(node);
+          flows.push({ node, cfg, box });
+          if (node.isMesh) sourceMeshes.push(node);
+        }
+      } else if (cfg.type === 'collision') {
+        colliders.push({
+          node,
+          box: computeWorldBox(node),
+          friction: clamp(cfg.friction ?? 0.5, 0, 1),
+          bounce: 0.22,
+        });
+      } else if (cfg.type === 'force') {
+        node.updateWorldMatrix(true, false);
+        const m = node.matrixWorld.elements;
+        const dir = transformDirection(m, 1, 0, 0);
+        const up = transformDirection(m, 0, 1, 0);
+        fields.push({
+          kind: cfg.kind || 'wind',
+          strength: Number(cfg.strength ?? 5),
+          radius: Math.max(0.25, Number(cfg.radius ?? 4)),
+          cx: m[12], cy: m[13], cz: m[14],
+          dx: dir[0], dy: dir[1], dz: dir[2],
+          ux: up[0], uy: up[1], uz: up[2],
+        });
+      }
+    }
+  });
+
+  if (!flows.length) {
+    return { flows, domains, colliders, fields, domainBox: null, owner: null, sourceMeshes };
+  }
+
+  let chosenDomain = onlyDomain ? domains.find((d) => d.node === onlyDomain) : domains[0];
+  let domainBox;
+  if (chosenDomain) {
+    domainBox = { ...chosenDomain.box };
+  } else {
+    // Auto-build a tight bounding domain covering all flow emitters + drop room
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (const f of flows) {
+      const sw = Number.isFinite(Number(f.cfg.spawnWidth)) ? Number(f.cfg.spawnWidth) * 0.5 : f.box.hx;
+      const sd = Number.isFinite(Number(f.cfg.spawnDepth)) ? Number(f.cfg.spawnDepth) * 0.5 : f.box.hz;
+      const sy = Number.isFinite(Number(f.cfg.spawnY)) ? Number(f.cfg.spawnY) : f.box.maxY;
+      const splashY = Number.isFinite(Number(f.cfg.splashY)) ? Number(f.cfg.splashY) : Math.min(0, f.box.minY - 4);
+      minX = Math.min(minX, f.box.cx - sw - 2.5);
+      maxX = Math.max(maxX, f.box.cx + sw + 2.5);
+      minY = Math.min(minY, splashY - 0.8);
+      maxY = Math.max(maxY, sy + 2.0);
+      minZ = Math.min(minZ, f.box.cz - sd - 2.5);
+      maxZ = Math.max(maxZ, f.box.cz + sd + 6.0);
+    }
+    domainBox = {
+      minX, minY, minZ, maxX, maxY, maxZ,
+      cx: (minX + maxX) * 0.5,
+      cy: (minY + maxY) * 0.5,
+      cz: (minZ + maxZ) * 0.5,
+      hx: Math.max(0.5, (maxX - minX) * 0.5),
+      hy: Math.max(0.5, (maxY - minY) * 0.5),
+      hz: Math.max(0.5, (maxZ - minZ) * 0.5),
+    };
+  }
+
+  // Keep domain padding so Surface Nets closes cleanly on edges
+  const owner = chosenDomain ? chosenDomain.node : flows[0].node;
+  return { flows, domains, colliders, fields, domainBox, owner, sourceMeshes };
+}
+
+/**
+ * Separable 3D box blur pass (in-place via scratch buffer) for silky liquid surface merging.
+ */
+function smoothScalarField(src, tmp, nx, ny, nz) {
+  const sY = nx;
+  const sZ = nx * ny;
+  // Pass X -> tmp
+  for (let z = 0; z < nz; z++) {
+    const zo = z * sZ;
+    for (let y = 0; y < ny; y++) {
+      const yo = zo + y * sY;
+      for (let x = 0; x < nx; x++) {
+        const xm = x > 0 ? x - 1 : 0;
+        const xp = x < nx - 1 ? x + 1 : nx - 1;
+        tmp[yo + x] = (src[yo + xm] + src[yo + x] * 2 + src[yo + xp]) * 0.25;
+      }
+    }
+  }
+  // Pass Y -> src
+  for (let z = 0; z < nz; z++) {
+    const zo = z * sZ;
+    for (let y = 0; y < ny; y++) {
+      const ym = y > 0 ? y - 1 : 0;
+      const yp = y < ny - 1 ? y + 1 : ny - 1;
+      const yo = zo + y * sY;
+      const ymo = zo + ym * sY;
+      const ypo = zo + yp * sY;
+      for (let x = 0; x < nx; x++) {
+        src[yo + x] = (tmp[ymo + x] + tmp[yo + x] * 2 + tmp[ypo + x]) * 0.25;
+      }
+    }
+  }
+  // Pass Z -> tmp -> copy back to src
+  for (let z = 0; z < nz; z++) {
+    const zm = z > 0 ? z - 1 : 0;
+    const zp = z < nz - 1 ? z + 1 : nz - 1;
+    const zo = z * sZ;
+    const zmo = zm * sZ;
+    const zpo = zp * sZ;
+    for (let i = 0; i < sZ; i++) {
+      tmp[zo + i] = (src[zmo + i] + src[zo + i] * 2 + src[zpo + i]) * 0.25;
+    }
+  }
+  src.set(tmp);
+}
+
+/**
+ * Forces the 1-voxel outer shell to 0 so every Surface Nets liquid volume closes watertightly
+ * against domain walls with zero missing faces or orphaned boundary vertices.
+ */
+function zeroFieldBorder(field, nx, ny, nz) {
+  const sY = nx;
+  const sZ = nx * ny;
+  for (let z = 0; z < nz; z++) {
+    const zEdge = z === 0 || z === nz - 1;
+    const zo = z * sZ;
+    for (let y = 0; y < ny; y++) {
+      const yEdge = y === 0 || y === ny - 1;
+      const yo = zo + y * sY;
+      if (zEdge || yEdge) {
+        field.fill(0, yo, yo + nx);
+      } else {
+        field[yo] = 0;
+        field[yo + nx - 1] = 0;
+      }
+    }
+  }
+}
+
+const CUBE_EDGES = [
+  [0, 1], [2, 3], [4, 5], [6, 7],
+  [0, 2], [1, 3], [4, 6], [5, 7],
+  [0, 4], [1, 5], [2, 6], [3, 7],
+];
+
+const CORNER_OFFSETS = [
+  [0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0],
+  [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1],
+];
+
+/**
+ * Extracts a smooth, watertight, outward-wound 3D triangle mesh from a scalar density grid
+ * using Naive Surface Nets. Inside = field >= iso, outside = field < iso.
+ */
+export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, originX, originY, originZ, cellSize) {
+  const sY = nx;
+  const sZ = nx * ny;
+  const cellVert = new Int32Array(nx * ny * nz);
+  cellVert.fill(-1);
+
+  const positions = [];
+  const foamVals = [];
+
+  const sample = (x, y, z) => {
+    const cx = x < 0 ? 0 : x >= nx ? nx - 1 : x;
+    const cy = y < 0 ? 0 : y >= ny ? ny - 1 : y;
+    const cz = z < 0 ? 0 : z >= nz ? nz - 1 : z;
+    return field[cz * sZ + cy * sY + cx];
+  };
+
+  const sampleFoam = (x, y, z) => {
+    if (!foamField) return 0;
+    const cx = x < 0 ? 0 : x >= nx ? nx - 1 : x;
+    const cy = y < 0 ? 0 : y >= ny ? ny - 1 : y;
+    const cz = z < 0 ? 0 : z >= nz ? nz - 1 : z;
+    const f = field[cz * sZ + cy * sY + cx];
+    if (f <= 1e-5) return 0;
+    return foamField[cz * sZ + cy * sY + cx] / f;
+  };
+
+  const cornerVals = new Float32Array(8);
+  let vertCount = 0;
+
+  // 1) Place one smooth vertex inside each surface-crossing voxel cell
+  for (let z = 0; z < nz - 1; z++) {
+    for (let y = 0; y < ny - 1; y++) {
+      for (let x = 0; x < nx - 1; x++) {
+        let insideMask = 0;
+        for (let c = 0; c < 8; c++) {
+          const co = CORNER_OFFSETS[c];
+          const v = field[(z + co[2]) * sZ + (y + co[1]) * sY + (x + co[0])];
+          cornerVals[c] = v;
+          if (v >= iso) insideMask |= (1 << c);
+        }
+        if (insideMask === 0 || insideMask === 255) continue;
+
+        let ax = 0, ay = 0, az = 0, edgeCount = 0;
+        for (let e = 0; e < 12; e++) {
+          const a = CUBE_EDGES[e][0];
+          const b = CUBE_EDGES[e][1];
+          const va = cornerVals[a];
+          const vb = cornerVals[b];
+          if ((va >= iso) === (vb >= iso)) continue;
+          const denom = vb - va;
+          const t = Math.abs(denom) > 1e-6 ? clamp((iso - va) / denom, 0, 1) : 0.5;
+          const ca = CORNER_OFFSETS[a];
+          const cb = CORNER_OFFSETS[b];
+          ax += ca[0] + (cb[0] - ca[0]) * t;
+          ay += ca[1] + (cb[1] - ca[1]) * t;
+          az += ca[2] + (cb[2] - ca[2]) * t;
+          edgeCount++;
+        }
+        if (edgeCount === 0) continue;
+        const inv = 1 / edgeCount;
+        const vx = originX + (x + ax * inv) * cellSize;
+        const vy = originY + (y + ay * inv) * cellSize;
+        const vz = originZ + (z + az * inv) * cellSize;
+        positions.push(vx, vy, vz);
+        foamVals.push(clamp(sampleFoam(x, y, z) * 0.5 + sampleFoam(x + 1, y, z) * 0.5, 0, 1));
+        cellVert[z * sZ + y * sY + x] = vertCount++;
+      }
+    }
+  }
+
+  if (vertCount === 0) {
+    return {
+      positions: new Float32Array(0),
+      normals: new Float32Array(0),
+      colors: new Float32Array(0),
+      indices: new Uint16Array(0),
+      vertexCount: 0,
+      triangleCount: 0,
+    };
+  }
+
+  const indices = [];
+  const pushOrientedQuad = (i0, i1, i2, i3, gx, gy, gz) => {
+    if (i0 < 0 || i1 < 0 || i2 < 0 || i3 < 0) return;
+    // Check winding against outward direction (gx, gy, gz)
+    const x0 = positions[i0 * 3], y0 = positions[i0 * 3 + 1], z0 = positions[i0 * 3 + 2];
+    const x1 = positions[i1 * 3], y1 = positions[i1 * 3 + 1], z1 = positions[i1 * 3 + 2];
+    const x2 = positions[i2 * 3], y2 = positions[i2 * 3 + 1], z2 = positions[i2 * 3 + 2];
+    const e1x = x1 - x0, e1y = y1 - y0, e1z = z1 - z0;
+    const e2x = x2 - x0, e2y = y2 - y0, e2z = z2 - z0;
+    const nxv = e1y * e2z - e1z * e2y;
+    const nyv = e1z * e2x - e1x * e2z;
+    const nzv = e1x * e2y - e1y * e2x;
+    if (nxv * gx + nyv * gy + nzv * gz >= 0) {
+      indices.push(i0, i1, i2, i0, i2, i3);
+    } else {
+      indices.push(i0, i2, i1, i0, i3, i2);
+    }
+  };
+
+  // 2) Connect 4 adjacent cells around every sign-changing edge (outer shell is strictly 0 < iso)
+  for (let z = 0; z < nz - 1; z++) {
+    for (let y = 0; y < ny - 1; y++) {
+      for (let x = 0; x < nx - 1; x++) {
+        const v0 = field[z * sZ + y * sY + x];
+        const s0 = v0 >= iso;
+
+        // X edge (x,y,z) -> (x+1,y,z)
+        if (y > 0 && z > 0) {
+          const sX = field[z * sZ + y * sY + (x + 1)] >= iso;
+          if (s0 !== sX) {
+            const c0 = cellVert[(z - 1) * sZ + (y - 1) * sY + x];
+            const c1 = cellVert[(z - 1) * sZ + y * sY + x];
+            const c2 = cellVert[z * sZ + y * sY + x];
+            const c3 = cellVert[z * sZ + (y - 1) * sY + x];
+            pushOrientedQuad(c0, c1, c2, c3, s0 ? 1 : -1, 0, 0);
+          }
+        }
+        // Y edge (x,y,z) -> (x,y+1,z)
+        if (x > 0 && z > 0) {
+          const sYFlag = field[z * sZ + (y + 1) * sY + x] >= iso;
+          if (s0 !== sYFlag) {
+            const c0 = cellVert[(z - 1) * sZ + y * sY + (x - 1)];
+            const c1 = cellVert[z * sZ + y * sY + (x - 1)];
+            const c2 = cellVert[z * sZ + y * sY + x];
+            const c3 = cellVert[(z - 1) * sZ + y * sY + x];
+            pushOrientedQuad(c0, c1, c2, c3, 0, s0 ? 1 : -1, 0);
+          }
+        }
+        // Z edge (x,y,z) -> (x,y,z+1)
+        if (x > 0 && y > 0) {
+          const sZFlag = field[(z + 1) * sZ + y * sY + x] >= iso;
+          if (s0 !== sZFlag) {
+            const c0 = cellVert[z * sZ + (y - 1) * sY + (x - 1)];
+            const c1 = cellVert[z * sZ + (y - 1) * sY + x];
+            const c2 = cellVert[z * sZ + y * sY + x];
+            const c3 = cellVert[z * sZ + y * sY + (x - 1)];
+            pushOrientedQuad(c0, c1, c2, c3, 0, 0, s0 ? 1 : -1);
+          }
+        }
+      }
+    }
+  }
+
+  // 3) Compute silky analytical normals (-∇φ) and density/foam water colors
+  const posArr = new Float32Array(positions);
+  const normArr = new Float32Array(vertCount * 3);
+  const colArr = new Float32Array(vertCount * 3);
+  const invCell = 1 / Math.max(1e-5, cellSize);
+
+  const trilinearSample = (gx, gy, gz) => {
+    const x0 = Math.floor(gx);
+    const y0 = Math.floor(gy);
+    const z0 = Math.floor(gz);
+    const fx = gx - x0;
+    const fy = gy - y0;
+    const fz = gz - z0;
+    const c000 = sample(x0, y0, z0);
+    const c100 = sample(x0 + 1, y0, z0);
+    const c010 = sample(x0, y0 + 1, z0);
+    const c110 = sample(x0 + 1, y0 + 1, z0);
+    const c001 = sample(x0, y0, z0 + 1);
+    const c101 = sample(x0 + 1, y0, z0 + 1);
+    const c011 = sample(x0, y0 + 1, z0 + 1);
+    const c111 = sample(x0 + 1, y0 + 1, z0 + 1);
+    const c00 = c000 + (c100 - c000) * fx;
+    const c10 = c010 + (c110 - c010) * fx;
+    const c01 = c001 + (c101 - c001) * fx;
+    const c11 = c011 + (c111 - c011) * fx;
+    const c0 = c00 + (c10 - c00) * fy;
+    const c1 = c01 + (c11 - c01) * fy;
+    return c0 + (c1 - c0) * fz;
+  };
+
+  for (let i = 0; i < vertCount; i++) {
+    const o = i * 3;
+    const gx = (posArr[o] - originX) * invCell;
+    const gy = (posArr[o + 1] - originY) * invCell;
+    const gz = (posArr[o + 2] - originZ) * invCell;
+    const eps = 0.75;
+    // Outward normal = -gradient of inside-positive density field
+    let nxv = trilinearSample(gx - eps, gy, gz) - trilinearSample(gx + eps, gy, gz);
+    let nyv = trilinearSample(gx, gy - eps, gz) - trilinearSample(gx, gy + eps, gz);
+    let nzv = trilinearSample(gx, gy, gz - eps) - trilinearSample(gx, gy, gz + eps);
+    const len = Math.hypot(nxv, nyv, nzv);
+    if (len > 1e-6) {
+      nxv /= len; nyv /= len; nzv /= len;
+    } else {
+      nxv = 0; nyv = 1; nzv = 0;
+    }
+    normArr[o] = nxv;
+    normArr[o + 1] = nyv;
+    normArr[o + 2] = nzv;
+
+    // Deep glossy glacial blue -> turquoise crest -> white aerated splash foam
+    const foam = clamp(foamVals[i], 0, 1);
+    const upHighlight = Math.max(0, nyv) * 0.22;
+    const fMix = clamp(foam * 1.15 + upHighlight * 0.35, 0, 1);
+    colArr[o] = 0.1 + fMix * 0.82;
+    colArr[o + 1] = 0.34 + fMix * 0.6;
+    colArr[o + 2] = 0.58 + fMix * 0.4;
+  }
+
+  const idxArr = vertCount > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+  return {
+    positions: posArr,
+    normals: normArr,
+    colors: colArr,
+    indices: idxArr,
+    vertexCount: vertCount,
+    triangleCount: (idxArr.length / 3) | 0,
+  };
+}
+
+/**
+ * Runs a real 3D SPH-lite particle fluid simulation and extracts a closed, smooth
+ * Surface Nets 3D liquid mesh for every baked frame.
+ *
+ * Yields cleanly between frames when `onProgress` is provided (browser-safe).
+ */
+export async function bakeFluidSimulation(scene, opts = {}) {
+  const preset = FLUID_BAKE_PRESETS[opts.preset] || FLUID_BAKE_PRESETS.medium;
+  const resolution = clamp(opts.resolution ?? preset.resolution, 14, 52) | 0;
+  const fps = clamp(opts.fps ?? 24, 12, 30) | 0;
+  const frameCount = clamp(opts.frameCount ?? 48, 8, 120) | 0;
+  const prewarmFrames = clamp(opts.prewarmFrames ?? 18, 0, 48) | 0;
+  const substeps = clamp(opts.substeps ?? preset.substeps, 1, 4) | 0;
+  const gravity = Number.isFinite(Number(opts.gravity)) ? Number(opts.gravity) : -9.8;
+  const floorEnabled = opts.floorEnabled !== false;
+  const floorY = Number.isFinite(Number(opts.floorY)) ? Number(opts.floorY) : 0;
+  const maxParticles = clamp(opts.maxParticles ?? preset.maxParticles, 80, 900) | 0;
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+  const signal = opts.signal || null;
+
+  const setup = collectFluidBakeSetup(scene, { onlyDomain: opts.onlyDomain || null });
+  if (!setup.flows.length || !setup.domainBox) {
+    throw new Error('No hay ningún objeto con física de Fluido en la escena.');
+  }
+
+  const dom = setup.domainBox;
+  const sizeX = Math.max(0.5, dom.maxX - dom.minX);
+  const sizeY = Math.max(0.5, dom.maxY - dom.minY);
+  const sizeZ = Math.max(0.5, dom.maxZ - dom.minZ);
+  const maxDim = Math.max(sizeX, sizeY, sizeZ);
+  const cellSize = maxDim / resolution;
+  // Add 1-cell border margin so mesh closes smoothly
+  const nx = Math.max(8, Math.ceil(sizeX / cellSize) + 2);
+  const ny = Math.max(8, Math.ceil(sizeY / cellSize) + 2);
+  const nz = Math.max(8, Math.ceil(sizeZ / cellSize) + 2);
+  const originX = dom.minX - cellSize;
+  const originY = dom.minY - cellSize;
+  const originZ = dom.minZ - cellSize;
+
+  const field = new Float32Array(nx * ny * nz);
+  const fieldTmp = new Float32Array(nx * ny * nz);
+  const foamField = new Float32Array(nx * ny * nz);
+
+  // Particle Structure-of-Arrays (zero GC during simulation!)
+  const px = new Float32Array(maxParticles);
+  const py = new Float32Array(maxParticles);
+  const pz = new Float32Array(maxParticles);
+  const vx = new Float32Array(maxParticles);
+  const vy = new Float32Array(maxParticles);
+  const vz = new Float32Array(maxParticles);
+  const life = new Float32Array(maxParticles);
+  const maxLife = new Float32Array(maxParticles);
+  const foam = new Float32Array(maxParticles);
+  const density = new Float32Array(maxParticles);
+  const visArr = new Float32Array(maxParticles);
+  const spawnAcc = new Float32Array(setup.flows.length);
+  let pCount = 0;
+
+  const rng = mulberry32(opts.seed ?? 20261223);
+  const splatR = cellSize * 2.45;
+  const splatR2 = splatR * splatR;
+  const splatCells = Math.ceil(splatR / cellSize);
+  const h = cellSize * 1.9;
+  const h2 = h * h;
+  const invH = 1 / Math.max(1e-5, h);
+  const hashGrid = new Map();
+
+  const spawnParticle = (x, y, z, ivx, ivy, ivz, mLife, visc) => {
+    if (pCount >= maxParticles) return;
+    const i = pCount++;
+    px[i] = x; py[i] = y; pz[i] = z;
+    vx[i] = ivx; vy[i] = ivy; vz[i] = ivz;
+    life[i] = 0;
+    maxLife[i] = mLife;
+    foam[i] = 0.15;
+    visArr[i] = visc;
+  };
+
+  const removeSwap = (i) => {
+    const last = --pCount;
+    if (i !== last) {
+      px[i] = px[last]; py[i] = py[last]; pz[i] = pz[last];
+      vx[i] = vx[last]; vy[i] = vy[last]; vz[i] = vz[last];
+      life[i] = life[last]; maxLife[i] = maxLife[last];
+      foam[i] = foam[last]; visArr[i] = visArr[last];
+    }
+  };
+
+  const stepSim = (dt, simTime) => {
+    // 1) Emit real 3D liquid particles from all enabled flow nodes
+    const perFlowLimit = Math.max(24, Math.floor(maxParticles / setup.flows.length));
+    for (let f = 0; f < setup.flows.length; f++) {
+      const { cfg, box } = setup.flows[f];
+      const flowSpeed = Math.max(0.2, Number(cfg.flowSpeed ?? 3.5));
+      const visc = clamp(cfg.viscosity ?? 0.05, 0, 1);
+      const foamCfg = clamp(cfg.foam ?? 0.5, 0, 1);
+      const hasCustomDir =
+        Number.isFinite(Number(cfg.initVx)) ||
+        Number.isFinite(Number(cfg.initVy)) ||
+        Number.isFinite(Number(cfg.initVz));
+      const initVx = Number(cfg.initVx ?? 0);
+      const initVy = Number(cfg.initVy ?? -flowSpeed * 0.55);
+      const initVz = Number(cfg.initVz ?? 0);
+      const halfX = Number.isFinite(Number(cfg.spawnWidth)) ? Math.max(0.08, Number(cfg.spawnWidth) * 0.5) : Math.min(box.hx, 2.5);
+      const halfZ = Number.isFinite(Number(cfg.spawnDepth)) ? Math.max(0.08, Number(cfg.spawnDepth) * 0.5) : Math.min(box.hz, 1.5);
+      const spawnY = Number.isFinite(Number(cfg.spawnY)) ? Number(cfg.spawnY) : box.maxY;
+      const lifeBase = Number.isFinite(Number(cfg.maxLife)) ? Math.max(0.8, Number(cfg.maxLife)) : 3.2;
+
+      const emitRate = Math.max(28, Math.min(240, perFlowLimit * 2.1));
+      spawnAcc[f] += emitRate * dt;
+      while (spawnAcc[f] >= 1 && pCount < maxParticles) {
+        spawnAcc[f] -= 1;
+        const j = 0.85 + rng() * 0.3;
+        spawnParticle(
+          box.cx + (rng() * 2 - 1) * halfX,
+          spawnY - rng() * cellSize * 0.4,
+          box.cz + (rng() * 2 - 1) * halfZ,
+          (hasCustomDir ? initVx * j : 0) + (rng() * 2 - 1) * (0.25 + foamCfg * 0.35),
+          hasCustomDir ? initVy * j : -flowSpeed * j,
+          (hasCustomDir ? initVz * j : 0) + (rng() * 2 - 1) * (0.25 + foamCfg * 0.35),
+          lifeBase + rng() * 1.2,
+          visc
+        );
+      }
+    }
+
+    // 2) Spatial-hash neighbor pressure + viscosity (real cohesive SPH-lite liquid!)
+    hashGrid.clear();
+    for (let i = 0; i < pCount; i++) {
+      density[i] = 1.0;
+      const cx = Math.floor(px[i] * invH);
+      const cy = Math.floor(py[i] * invH);
+      const cz = Math.floor(pz[i] * invH);
+      const key = ((cx + 512) << 20) ^ ((cy + 512) << 10) ^ (cz + 512);
+      let bucket = hashGrid.get(key);
+      if (!bucket) {
+        bucket = [];
+        hashGrid.set(key, bucket);
+      }
+      bucket.push(i);
+    }
+
+    const stiffness = cellSize * 34.0;
+    const restDensity = 3.2;
+
+    for (let i = 0; i < pCount; i++) {
+      const ix = px[i], iy = py[i], iz = pz[i];
+      const cx = Math.floor(ix * invH);
+      const cy = Math.floor(iy * invH);
+      const cz = Math.floor(iz * invH);
+      let fx = 0, fy = 0, fz = 0;
+      let rho = 1.0;
+      const visc = visArr[i];
+
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const key = ((cx + dx + 512) << 20) ^ ((cy + dy + 512) << 10) ^ (cz + dz + 512);
+            const bucket = hashGrid.get(key);
+            if (!bucket) continue;
+            for (let b = 0; b < bucket.length; b++) {
+              const j = bucket[b];
+              if (j === i) continue;
+              const rx = ix - px[j];
+              const ry = iy - py[j];
+              const rz = iz - pz[j];
+              const dSq = rx * rx + ry * ry + rz * rz;
+              if (dSq >= h2 || dSq < 1e-7) continue;
+              const d = Math.sqrt(dSq);
+              const q = 1 - d * invH;
+              rho += q * q;
+              // Repulsive pressure when crowded + subtle cohesion tension near mid-range
+              const invD = 1 / d;
+              const pressure = q * stiffness * (rho > restDensity ? 1.25 : 0.72);
+              fx += rx * invD * pressure;
+              fy += ry * invD * pressure;
+              fz += rz * invD * pressure;
+              // Viscosity blends neighbor velocities
+              const vBlend = q * (0.6 + visc * 2.8);
+              fx += (vx[j] - vx[i]) * vBlend;
+              fy += (vy[j] - vy[i]) * vBlend;
+              fz += (vz[j] - vz[i]) * vBlend;
+            }
+          }
+        }
+      }
+      density[i] = rho;
+      vx[i] += fx * dt;
+      vy[i] += fy * dt;
+      vz[i] += fz * dt;
+    }
+
+    // 3) Integrate forces, gravity, colliders, domain walls & foam intensity
+    const primaryFlow = setup.flows[0].cfg;
+    const dropOffZ = primaryFlow.dropOffZ ?? null;
+    const surfaceY = Number.isFinite(Number(primaryFlow.surfaceY)) ? Number(primaryFlow.surfaceY) : 0.08;
+    const customSplashY = Number.isFinite(Number(primaryFlow.splashY)) ? Number(primaryFlow.splashY) : null;
+    const activeFloorY = customSplashY !== null ? customSplashY : (floorEnabled ? floorY : null);
+    const pad = cellSize * 0.9;
+
+    for (let i = pCount - 1; i >= 0; i--) {
+      life[i] += dt;
+      if (life[i] >= maxLife[i]) {
+        removeSwap(i);
+        continue;
+      }
+
+      let x = px[i], y = py[i], z = pz[i];
+      let fvx = 0, fvy = 0, fvz = 0;
+      for (let k = 0; k < setup.fields.length; k++) {
+        const fld = setup.fields[k];
+        const dx = x - fld.cx, dy = y - fld.cy, dz = z - fld.cz;
+        const dSq = dx * dx + dy * dy + dz * dz;
+        const r = fld.radius;
+        if (dSq > r * r) continue;
+        const dist = Math.sqrt(dSq);
+        const fall = 1 - dist / r;
+        const s = fld.strength * fall;
+        if (fld.kind === 'wind') {
+          fvx += fld.dx * s; fvy += fld.dy * s; fvz += fld.dz * s;
+        } else if (fld.kind === 'gravity' && dist > 0.05) {
+          const inv = -s / dist;
+          fvx += dx * inv; fvy += dy * inv; fvz += dz * inv;
+        } else if (fld.kind === 'turbulence') {
+          fvx += Math.sin(y * 1.9 + simTime * 3.1) * s;
+          fvy += Math.cos(z * 2.1 + simTime * 2.6) * s * 0.5;
+          fvz += Math.sin(x * 1.7 - simTime * 2.8) * s;
+        } else if (fld.kind === 'vortex') {
+          const tx = fld.uy * dz - fld.uz * dy;
+          const ty = fld.uz * dx - fld.ux * dz;
+          const tz = fld.ux * dy - fld.uy * dx;
+          const tl = Math.hypot(tx, ty, tz);
+          if (tl > 1e-4) {
+            fvx += (tx / tl) * s; fvy += (ty / tl) * s; fvz += (tz / tl) * s;
+          }
+        }
+      }
+
+      const drag = Math.max(0.5, 1 - (0.06 + visArr[i] * 1.2) * dt);
+      let cvx = (vx[i] + fvx * dt) * drag;
+      let cvy = (vy[i] + (gravity + fvy) * dt) * drag;
+      let cvz = (vz[i] + fvz * dt) * drag;
+
+      x += cvx * dt;
+      y += cvy * dt;
+      z += cvz * dt;
+
+      let curFoam = foam[i] * (1 - dt * 0.65);
+
+      if (dropOffZ !== null && primaryFlow.upperChannel && z < dropOffZ && y < surfaceY) {
+        y = surfaceY;
+        if (cvy < 0) cvy = 0;
+      }
+
+      // Active floor / plunge pool bounce -> splashes generate white foam!
+      if (activeFloorY !== null && y < activeFloorY + pad) {
+        y = activeFloorY + pad;
+        if (cvy < -1.0) {
+          curFoam = Math.min(1, curFoam + Math.min(0.85, Math.abs(cvy) * 0.08));
+          cvy = -cvy * 0.22;
+          cvx += (rng() * 2 - 1) * 1.1;
+          cvz += (rng() * 2 - 1) * 1.1;
+        } else {
+          cvy = 0;
+          cvx *= 0.94;
+          cvz *= 0.94;
+        }
+      }
+
+      // Colliders
+      for (let c = 0; c < setup.colliders.length; c++) {
+        const col = setup.colliders[c];
+        const hit = resolvePointAgainstBox(x, y, z, cvx, cvy, cvz, col.box, pad * 0.7, col.friction, col.bounce);
+        if (hit) {
+          x = hit.x; y = hit.y; z = hit.z;
+          cvx = hit.vx; cvy = hit.vy; cvz = hit.vz;
+          curFoam = Math.min(1, curFoam + 0.35);
+        }
+      }
+
+      // Domain walls
+      if (x < dom.minX + pad) { x = dom.minX + pad; cvx = Math.abs(cvx) * 0.25; }
+      if (x > dom.maxX - pad) { x = dom.maxX - pad; cvx = -Math.abs(cvx) * 0.25; }
+      if (z < dom.minZ + pad) { z = dom.minZ + pad; cvz = Math.abs(cvz) * 0.25; }
+      if (z > dom.maxZ - pad) { z = dom.maxZ - pad; cvz = -Math.abs(cvz) * 0.25; }
+      if (y < dom.minY + pad) { y = dom.minY + pad; cvy = Math.abs(cvy) * 0.2; curFoam = Math.min(1, curFoam + 0.4); }
+      if (y > dom.maxY - pad) { y = dom.maxY - pad; cvy = -Math.abs(cvy) * 0.2; }
+
+      // High-speed falling edges naturally aerate into whitewater foam
+      const spd = Math.hypot(cvx, cvy, cvz);
+      if (spd > 4.5 && density[i] < restDensity * 1.4) {
+        curFoam = Math.min(1, curFoam + dt * 1.6);
+      }
+
+      px[i] = x; py[i] = y; pz[i] = z;
+      vx[i] = cvx; vy[i] = cvy; vz[i] = cvz;
+      foam[i] = curFoam;
+    }
+  };
+
+  const sY = nx;
+  const sZ = nx * ny;
+  const frameDt = 1 / fps;
+  const subDt = frameDt / substeps;
+  let simTime = 0;
+
+  // Prewarm so frame 0 already has a lush flowing liquid volume
+  for (let p = 0; p < prewarmFrames; p++) {
+    if (signal?.aborted) throw new Error('Horneado cancelado.');
+    for (let s = 0; s < substeps; s++) {
+      stepSim(subDt, simTime);
+      simTime += subDt;
+    }
+    if (onProgress && p % 4 === 0) {
+      onProgress({ phase: 'prewarm', ratio: (p + 1) / Math.max(1, prewarmFrames + frameCount), frame: 0, totalFrames: frameCount });
+    }
+  }
+
+  const frames = [];
+  let totalTris = 0;
+
+  for (let f = 0; f < frameCount; f++) {
+    if (signal?.aborted) throw new Error('Horneado cancelado.');
+
+    for (let s = 0; s < substeps; s++) {
+      stepSim(subDt, simTime);
+      simTime += subDt;
+    }
+
+    // Splat particles into 3D scalar density + foam fields
+    field.fill(0);
+    foamField.fill(0);
+    for (let i = 0; i < pCount; i++) {
+      const gx = (px[i] - originX) / cellSize;
+      const gy = (py[i] - originY) / cellSize;
+      const gz = (pz[i] - originZ) / cellSize;
+      const ix0 = Math.max(1, Math.floor(gx - splatCells));
+      const ix1 = Math.min(nx - 2, Math.ceil(gx + splatCells));
+      const iy0 = Math.max(1, Math.floor(gy - splatCells));
+      const iy1 = Math.min(ny - 2, Math.ceil(gy + splatCells));
+      const iz0 = Math.max(1, Math.floor(gz - splatCells));
+      const iz1 = Math.min(nz - 2, Math.ceil(gz + splatCells));
+      const pf = foam[i];
+
+      for (let iz = iz0; iz <= iz1; iz++) {
+        const dz = (iz - gz) * cellSize;
+        const dz2 = dz * dz;
+        const zo = iz * sZ;
+        for (let iy = iy0; iy <= iy1; iy++) {
+          const dy = (iy - gy) * cellSize;
+          const dyz2 = dz2 + dy * dy;
+          if (dyz2 >= splatR2) continue;
+          const yo = zo + iy * sY;
+          for (let ix = ix0; ix <= ix1; ix++) {
+            const dx = (ix - gx) * cellSize;
+            const d2 = dyz2 + dx * dx;
+            if (d2 >= splatR2) continue;
+            const w = 1 - d2 / splatR2;
+            const k = w * w;
+            const idx = yo + ix;
+            field[idx] += k;
+            foamField[idx] += k * pf;
+          }
+        }
+      }
+    }
+
+    // Smooth scalar density field so droplets fuse into a glossy continuous liquid body
+    smoothScalarField(field, fieldTmp, nx, ny, nz);
+    zeroFieldBorder(field, nx, ny, nz);
+
+    const meshData = extractSurfaceNetsMesh(
+      field,
+      foamField,
+      nx, ny, nz,
+      0.30, // cohesive liquid threshold for lush closed 3D volumes
+      originX, originY, originZ,
+      cellSize
+    );
+    frames.push(meshData);
+    totalTris += meshData.triangleCount;
+
+    if (onProgress) {
+      onProgress({
+        phase: 'bake',
+        ratio: (prewarmFrames + f + 1) / Math.max(1, prewarmFrames + frameCount),
+        frame: f + 1,
+        totalFrames: frameCount,
+        triangles: meshData.triangleCount,
+      });
+      // Yield to browser paint loop so the progress bar updates smoothly
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  return {
+    owner: setup.owner,
+    sourceMeshes: setup.sourceMeshes,
+    fps,
+    frameCount: frames.length,
+    duration: frames.length / fps,
+    resolution,
+    avgTriangles: Math.round(totalTris / Math.max(1, frames.length)),
+    frames,
+  };
+}
+
+/**
+ * Converts raw baked frame arrays into GPU-ready Geometry instances and wraps them
+ * in a single glossy translucent water Mesh (1 draw call per frame during playback!).
+ */
+export function buildBakedFluidRenderObject(bakeData) {
+  const geometries = bakeData.frames.map((fr) => {
+    const geo = new Geometry();
+    geo.setAttribute('position', fr.positions, 3);
+    geo.setAttribute('normal', fr.normals, 3);
+    geo.setAttribute('color', fr.colors, 3);
+    geo.setIndex(fr.indices);
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    return geo;
+  });
+
+  const material = new StandardMaterial({
+    color: '#d8eeff',
+    vertexColors: true,
+    roughness: 0.08,
+    metalness: 0.14,
+    shininess: 148,
+    specular: 0.96,
+    transparent: true,
+    opacity: 0.86,
+    depthWrite: true,
+    side: 'front',
+    fog: true,
+  });
+
+  const firstGeo = geometries[0] || new Geometry();
+  const mesh = new Mesh(firstGeo, material);
+  mesh.name = 'Líquido Horneado 3D';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  mesh.userData = {
+    isBakedFluidMesh: true,
+    pickable: false,
+  };
+
+  return {
+    mesh,
+    geometries,
+    material,
+    fps: bakeData.fps,
+    frameCount: geometries.length,
+    avgTriangles: bakeData.avgTriangles,
+    resolution: bakeData.resolution,
+    sourceMeshes: bakeData.sourceMeshes || [],
+    hiddenPrevState: (bakeData.sourceMeshes || []).map((m) => ({ node: m, visible: m.visible !== false })),
+    dispose(scene = null) {
+      if (mesh.parent) mesh.parent.remove(mesh);
+      else scene?.remove?.(mesh);
+      for (const g of geometries) g.dispose?.();
+      material.dispose?.();
+      for (const item of this.hiddenPrevState) {
+        if (item.node) item.node.visible = item.visible;
+      }
+    },
+  };
+}
