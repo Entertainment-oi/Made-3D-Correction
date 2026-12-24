@@ -168,7 +168,13 @@ function getFieldAcceleration(fields, px, py, pz, time, out) {
     const r = Math.max(0.25, f.radius);
     if (distSq > r * r) continue;
     const dist = Math.sqrt(distSq);
-    const falloff = 1 - dist / r;
+    const t = dist / r;
+    const falloffMode = f.falloff || 'linear';
+    const falloff = falloffMode === 'constant'
+      ? 1
+      : falloffMode === 'smooth'
+        ? (1 - t) * (1 - t)
+        : 1 - t;
     const str = f.strength * falloff;
 
     if (f.kind === 'wind') {
@@ -207,7 +213,7 @@ function getFieldAcceleration(fields, px, py, pz, time, out) {
   return out;
 }
 
-function buildWeldedMeshState(node) {
+function buildWeldedMeshState(node, pinMode = 'top') {
   const geo = node?.geometry;
   const posAttr = geo?.attributes?.position;
   if (!posAttr?.array || posAttr.count < 3 || posAttr.count > MAX_DEFORM_VERTICES) return null;
@@ -254,25 +260,63 @@ function buildWeldedMeshState(node) {
   }
 
   const heightSpan = Math.max(0.05, maxLocalY - minLocalY);
-  const pinThreshold = maxLocalY - heightSpan * 0.08;
-  let pinnedCount = 0;
+  let minLocalX = Infinity;
+  let maxLocalX = -Infinity;
   for (let u = 0; u < uCount; u++) {
-    if (restLocal[u * 3 + 1] >= pinThreshold) {
-      pinned[u] = 1;
-      pinnedCount++;
-    }
+    const lx = restLocal[u * 3];
+    if (lx < minLocalX) minLocalX = lx;
+    if (lx > maxLocalX) maxLocalX = lx;
   }
-  if (pinnedCount === uCount && uCount > 0) {
-    let maxLocalZ = -Infinity;
-    let minLocalZ = Infinity;
+  const widthSpan = Math.max(0.05, maxLocalX - minLocalX);
+
+  if (pinMode === 'none') {
+    pinned.fill(0);
+  } else if (pinMode === 'bottom') {
+    const pinThreshold = minLocalY + heightSpan * 0.08;
     for (let u = 0; u < uCount; u++) {
-      const lz = restLocal[u * 3 + 2];
-      if (lz > maxLocalZ) maxLocalZ = lz;
-      if (lz < minLocalZ) minLocalZ = lz;
+      pinned[u] = restLocal[u * 3 + 1] <= pinThreshold ? 1 : 0;
     }
-    const zThreshold = maxLocalZ - Math.max(0.05, maxLocalZ - minLocalZ) * 0.08;
+  } else if (pinMode === 'corners') {
+    const yThreshold = maxLocalY - heightSpan * 0.08;
+    const xMargin = widthSpan * 0.14;
+    let cornerCount = 0;
     for (let u = 0; u < uCount; u++) {
-      pinned[u] = restLocal[u * 3 + 2] >= zThreshold ? 1 : 0;
+      const lx = restLocal[u * 3];
+      const ly = restLocal[u * 3 + 1];
+      const isTop = ly >= yThreshold;
+      const isSide = lx <= minLocalX + xMargin || lx >= maxLocalX - xMargin;
+      if (isTop && isSide) {
+        pinned[u] = 1;
+        cornerCount++;
+      }
+    }
+    if (cornerCount === 0 && uCount > 0) {
+      const pinThreshold = maxLocalY - heightSpan * 0.08;
+      for (let u = 0; u < uCount; u++) {
+        pinned[u] = restLocal[u * 3 + 1] >= pinThreshold ? 1 : 0;
+      }
+    }
+  } else {
+    const pinThreshold = maxLocalY - heightSpan * 0.08;
+    let pinnedCount = 0;
+    for (let u = 0; u < uCount; u++) {
+      if (restLocal[u * 3 + 1] >= pinThreshold) {
+        pinned[u] = 1;
+        pinnedCount++;
+      }
+    }
+    if (pinnedCount === uCount && uCount > 0) {
+      let maxLocalZ = -Infinity;
+      let minLocalZ = Infinity;
+      for (let u = 0; u < uCount; u++) {
+        const lz = restLocal[u * 3 + 2];
+        if (lz > maxLocalZ) maxLocalZ = lz;
+        if (lz < minLocalZ) minLocalZ = lz;
+      }
+      const zThreshold = maxLocalZ - Math.max(0.05, maxLocalZ - minLocalZ) * 0.08;
+      for (let u = 0; u < uCount; u++) {
+        pinned[u] = restLocal[u * 3 + 2] >= zThreshold ? 1 : 0;
+      }
     }
   }
 
@@ -320,6 +364,7 @@ function buildWeldedMeshState(node) {
     edges: new Float32Array(edges),
     uCount,
     vCount,
+    pinMode,
     frameTick: 0,
   };
 }
@@ -531,6 +576,7 @@ export class PhysicsSystem {
     this.gravity = -9.8;
     this.floorEnabled = true;
     this.floorY = 0;
+    this.timeScale = 1.0;
     this.quality = 'medium'; // 'low' (papa) | 'medium' | 'high'
     this.elapsed = 0;
     this._acc = 0;
@@ -789,9 +835,44 @@ export class PhysicsSystem {
     return active;
   }
 
+  invalidateClothState(node) {
+    if (!node) return;
+    const state = this._clothStates.get(node);
+    if (state) {
+      const posAttr = node.geometry?.attributes?.position;
+      if (posAttr?.array && state.origPos && posAttr.array.length === state.origPos.length) {
+        posAttr.array.set(state.origPos);
+        posAttr.needsUpdate = true;
+        node.geometry.computeVertexNormals?.();
+        node.geometry.computeBoundingSphere?.();
+        node.geometry.computeBoundingBox?.();
+      }
+      this._clothStates.delete(node);
+    }
+  }
+
+  hasFluidInScene(scene) {
+    if (!scene) return false;
+    if (this._bakedFluid && this._bakedFluid.frameCount > 0) return true;
+    let found = false;
+    scene.traverse((node) => {
+      if (found || node?.userData?.isPhysicsFluidMesh || node?.userData?.isBakedFluidMesh) return;
+      const list = node?.userData?.physics;
+      if (!Array.isArray(list)) return;
+      for (let i = 0; i < list.length; i++) {
+        if (list[i]?.type === 'fluid') {
+          found = true;
+          return;
+        }
+      }
+    });
+    return found;
+  }
+
   step(scene, rawDt, { draggingNodes = null } = {}) {
     if (!this.running || !scene) return false;
-    const clampedDt = clamp(rawDt, 0, MAX_FRAME_DT);
+    const scale = clamp(this.timeScale ?? 1, 0.1, 3.0);
+    const clampedDt = clamp(rawDt, 0, MAX_FRAME_DT) * scale;
     if (clampedDt <= 0) return false;
 
     this._captureSnapshots(scene);
@@ -848,6 +929,7 @@ export class PhysicsSystem {
             friction: clamp(cfg.friction ?? 0.5, 0, 1),
             damping: clamp(cfg.damping ?? 0.35, 0, 1),
             stickiness: clamp(cfg.stickiness ?? 0, 0, 1),
+            thickness: clamp(cfg.thickness ?? 0, 0, 1),
           });
         } else if (cfg.type === 'rigidbody') {
           rigidNodes.push({ node, cfg });
@@ -860,7 +942,8 @@ export class PhysicsSystem {
               box: computeWorldBox(node),
               friction: clamp(cfg.viscosity ?? 0.1, 0, 1),
               damping: 0.45,
-              stickiness: 0,
+              stickiness: clamp(cfg.stickiness ?? 0, 0, 1),
+              thickness: clamp(cfg.thickness ?? 0, 0, 1),
             });
           } else {
             // Zero-CPU GPU UV scroll on textured fluid sheets with wrapT: 'repeat'
@@ -888,6 +971,7 @@ export class PhysicsSystem {
             kind: cfg.kind || 'wind',
             strength: Number(cfg.strength ?? 5),
             radius: Math.max(0.25, Number(cfg.radius ?? 4)),
+            falloff: cfg.falloff || 'linear',
             cx: m[12], cy: m[13], cz: m[14],
             dirX: _tmpDir.x, dirY: _tmpDir.y, dirZ: _tmpDir.z,
             upX: _tmpAxis.x, upY: _tmpAxis.y, upZ: _tmpAxis.z,
@@ -940,16 +1024,23 @@ export class PhysicsSystem {
       const mass = Math.max(0.1, Number(cfg.mass ?? 1));
       const friction = clamp(cfg.friction ?? 0.5, 0, 1);
       const bounce = clamp(cfg.restitution ?? 0.25, 0, 1);
+      const gravityScale = clamp(cfg.gravityScale ?? 1, -2, 3);
+      const linearDamp = clamp(cfg.linearDamping ?? 0.12, 0, 5);
+      const angularDamp = clamp(cfg.angularDamping ?? 0.12, 0, 5);
 
       getFieldAcceleration(fields, box.cx, box.cy, box.cz, this.elapsed, _tmpForce);
       st.vx += (_tmpForce.x / mass) * dt;
-      st.vy += (this.gravity + _tmpForce.y / mass) * dt;
+      st.vy += (this.gravity * gravityScale + _tmpForce.y / mass) * dt;
       st.vz += (_tmpForce.z / mass) * dt;
 
-      const airDamp = Math.max(0, 1 - 0.12 * dt);
+      const airDamp = Math.max(0, 1 - linearDamp * dt);
+      const rotDamp = Math.max(0, 1 - angularDamp * dt);
       st.vx *= airDamp;
       st.vy *= airDamp;
       st.vz *= airDamp;
+      st.wx *= rotDamp;
+      st.wy *= rotDamp;
+      st.wz *= rotDamp;
 
       let nx = node.position.x + st.vx * dt;
       let ny = node.position.y + st.vy * dt;
@@ -977,7 +1068,7 @@ export class PhysicsSystem {
       for (let c = 0; c < colliders.length; c++) {
         const col = colliders[c];
         if (col.node === node) continue;
-        const r = cfg.shape === 'sphere' ? updatedBox.radius : Math.min(updatedBox.hx, updatedBox.hy, updatedBox.hz);
+        const r = (cfg.shape === 'sphere' ? updatedBox.radius : Math.min(updatedBox.hx, updatedBox.hy, updatedBox.hz)) + (col.thickness || 0);
         const hit = resolvePointAgainstBox(
           updatedBox.cx, updatedBox.cy, updatedBox.cz,
           st.vx, st.vy, st.vz,
@@ -1183,7 +1274,7 @@ export class PhysicsSystem {
           if (col.node === node) continue;
           const hit = resolvePointAgainstBox(
             x, y, z, vx, vy, vz,
-            col.box, dropRadius, col.friction * 0.5, 0.25 + foamAmt * 0.2, col.stickiness
+            col.box, dropRadius + (col.thickness || 0), col.friction * 0.5, 0.25 + foamAmt * 0.2, col.stickiness
           );
           if (hit) {
             x = hit.x; y = hit.y; z = hit.z;
@@ -1245,9 +1336,14 @@ export class PhysicsSystem {
       const { node, cfg } = clothNodes[i];
       if (isDragged(node)) continue;
 
+      const pinMode = cfg.pinMode || 'top';
       let state = this._clothStates.get(node);
+      if (state && state.pinMode !== pinMode) {
+        this._clothStates.delete(node);
+        state = null;
+      }
       if (!state) {
-        state = buildWeldedMeshState(node);
+        state = buildWeldedMeshState(node, pinMode);
         if (!state) continue;
         this._clothStates.set(node, state);
       }
@@ -1335,7 +1431,7 @@ export class PhysicsSystem {
           if (col.node === node) continue;
           const hit = resolvePointAgainstBox(
             cw[o], cw[o + 1], cw[o + 2], 0, 0, 0,
-            col.box, 0.04, col.friction, 0.05, col.stickiness
+            col.box, 0.04 + (col.thickness || 0), col.friction, 0.05, col.stickiness
           );
           if (hit) {
             cw[o] = hit.x; cw[o + 1] = hit.y; cw[o + 2] = hit.z;
@@ -1381,7 +1477,8 @@ export class PhysicsSystem {
         const x = cw[o], y = cw[o + 1], z = cw[o + 2];
         getFieldAcceleration(fields, x, y, z, this.elapsed, _tmpForce);
 
-        const sag = (1 - goal) * this.gravity * 0.25;
+        const softGrav = clamp(cfg.gravityScale ?? 1, -2, 3);
+        const sag = (1 - goal) * this.gravity * 0.25 * softGrav;
         const ax = (gx - x) * kGoal + _tmpForce.x;
         const ay = (gy - y) * kGoal + sag + _tmpForce.y;
         const az = (gz - z) * kGoal + _tmpForce.z;
@@ -1406,7 +1503,7 @@ export class PhysicsSystem {
           if (col.node === node) continue;
           const hit = resolvePointAgainstBox(
             nx, ny, nz, vw[o], vw[o + 1], vw[o + 2],
-            col.box, 0.03, col.friction, 0.25 + stiffness * 0.3, col.stickiness
+            col.box, 0.03 + (col.thickness || 0), col.friction, 0.25 + stiffness * 0.3, col.stickiness
           );
           if (hit) {
             nx = hit.x; ny = hit.y; nz = hit.z;

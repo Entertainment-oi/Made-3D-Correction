@@ -488,3 +488,111 @@
   background: linear-gradient(90deg, #0ea5e9, #7dd3fc);
   transition: width 90ms linear;
 }
+
+.physics-bake-card.is-domain-context {
+  border-color: rgba(56, 189, 248, 0.62);
+  background: rgba(14, 165, 233, 0.11);
+}
+
+.physics-enable-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.physics-enable-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+}
+
+.physics-section {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+  overflow: hidden;
+}
+
+.physics-section-summary,
+.physics-subsection-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--text) 86%, transparent);
+}
+
+.physics-section-summary::-webkit-details-marker,
+.physics-subsection-summary::-webkit-details-marker {
+  display: none;
+}
+
+.physics-section-summary::before,
+.physics-subsection-summary::before {
+  content: '▸';
+  font-size: 9px;
+  color: color-mix(in srgb, var(--text) 58%, transparent);
+  transition: transform 140ms ease;
+  margin-right: 4px;
+}
+
+details[open] > .physics-section-summary::before,
+details[open] > .physics-subsection-summary::before {
+  transform: rotate(90deg);
+}
+
+.physics-section-summary {
+  padding: 6px 8px;
+}
+
+.physics-section-summary > span:first-child {
+  margin-right: auto;
+}
+
+.physics-world-details[open] .physics-world-controls {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.physics-subsection {
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(0, 0, 0, 0.14);
+  margin-top: 4px;
+  overflow: hidden;
+}
+
+.physics-subsection-summary {
+  padding: 5px 7px;
+  font-size: 10.5px;
+  justify-content: flex-start;
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+}
+
+.physics-subsection-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 7px 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.physics-check-row {
+  font-size: 10.5px;
+  padding: 1px 0;
+}
+
+.physics-world-controls .field-row.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+

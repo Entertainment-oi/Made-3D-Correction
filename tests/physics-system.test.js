@@ -159,3 +159,66 @@ test('quality presets throttle droplet count and scrollOnly fluids scroll repeat
   assert.ok(sheet.material.map.offset.y !== 0, 'scrollOnly fluid should advance UV offset.y on GPU');
   assert.equal(scrollSys._fluidStates.size, 0, 'scrollOnly fluid must not allocate a particle pool');
 });
+
+test('timeScale, rigidbody gravityScale/damping, cloth pinMode, force falloff, and hasFluidInScene work as expected', () => {
+  // gravityScale & timeScale
+  const s1 = new Scene();
+  const sys1 = new PhysicsSystem();
+  const normal = makeMesh(new BoxGeometry(1, 1, 1), -2, 5, 0);
+  normal.userData.physics = [{ type: 'rigidbody', enabled: true, mode: 'dynamic', mass: 1, gravityScale: 1, linearDamping: 0.1 }];
+  const zeroG = makeMesh(new BoxGeometry(1, 1, 1), 0, 5, 0);
+  zeroG.userData.physics = [{ type: 'rigidbody', enabled: true, mode: 'dynamic', mass: 1, gravityScale: 0 }];
+  const highDamp = makeMesh(new BoxGeometry(1, 1, 1), 2, 5, 0);
+  highDamp.userData.physics = [{ type: 'rigidbody', enabled: true, mode: 'dynamic', mass: 1, gravityScale: 1, linearDamping: 4.5 }];
+  s1.add(normal, zeroG, highDamp);
+  sys1.timeScale = 1.5;
+  sys1.start(s1);
+  for (let i = 0; i < 20; i++) sys1.step(s1, 1 / 60);
+  assert.equal(zeroG.position.y, 5, 'gravityScale 0 should not fall');
+  assert.ok(normal.position.y < highDamp.position.y, 'higher linearDamping should fall slower');
+  assert.equal(sys1.hasFluidInScene(s1), false, 'scene without fluid should report false');
+
+  // cloth pinMode: 'none' drops top vertices; 'bottom' pins bottom vertices
+  const s2 = new Scene();
+  const sys2 = new PhysicsSystem();
+  const freeCloth = makeMesh(new PlaneGeometry(2, 2, 2, 2), 0, 4, 0);
+  freeCloth.userData.physics = [{ type: 'cloth', enabled: true, mass: 0.3, stiffness: 0.6, airDamping: 0.1, pinMode: 'none' }];
+  const origY = freeCloth.geometry.attributes.position.array[1];
+  s2.add(freeCloth);
+  sys2.start(s2);
+  for (let i = 0; i < 20; i++) sys2.step(s2, 1 / 60);
+  assert.ok(freeCloth.geometry.attributes.position.array[1] < origY - 0.1, 'pinMode none should let top vertices fall');
+  sys2.invalidateClothState(freeCloth);
+  assert.ok(Math.abs(freeCloth.geometry.attributes.position.array[1] - origY) < 1e-4, 'invalidateClothState should restore origPos');
+
+  // force falloff: constant pushes stronger at distance than smooth
+  const sConst = new Scene();
+  const bConst = makeMesh(new BoxGeometry(0.5, 0.5, 0.5), 2, 5, 0);
+  bConst.userData.physics = [{ type: 'rigidbody', enabled: true, mode: 'dynamic', mass: 1, gravityScale: 0 }];
+  const fConst = new Object3D();
+  fConst.position.set(0, 5, 0);
+  fConst.userData.physics = [{ type: 'force', enabled: true, kind: 'wind', strength: 10, radius: 4, falloff: 'constant' }];
+  sConst.add(bConst, fConst);
+  const sysC = new PhysicsSystem();
+  sysC.start(sConst);
+  for (let i = 0; i < 15; i++) sysC.step(sConst, 1 / 60);
+
+  const sSmooth = new Scene();
+  const bSmooth = makeMesh(new BoxGeometry(0.5, 0.5, 0.5), 2, 5, 0);
+  bSmooth.userData.physics = [{ type: 'rigidbody', enabled: true, mode: 'dynamic', mass: 1, gravityScale: 0 }];
+  const fSmooth = new Object3D();
+  fSmooth.position.set(0, 5, 0);
+  fSmooth.userData.physics = [{ type: 'force', enabled: true, kind: 'wind', strength: 10, radius: 4, falloff: 'smooth' }];
+  sSmooth.add(bSmooth, fSmooth);
+  const sysS = new PhysicsSystem();
+  sysS.start(sSmooth);
+  for (let i = 0; i < 15; i++) sysS.step(sSmooth, 1 / 60);
+  assert.ok(bConst.position.x > bSmooth.position.x + 0.05, 'constant falloff should push farther than smooth falloff');
+
+  // hasFluidInScene detects fluid node
+  const fluidNode = new Object3D();
+  fluidNode.userData.physics = [{ type: 'fluid', enabled: true, role: 'domain' }];
+  s1.add(fluidNode);
+  assert.equal(sys1.hasFluidInScene(s1), true, 'scene with fluid domain should report true');
+});
+

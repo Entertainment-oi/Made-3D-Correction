@@ -2225,7 +2225,7 @@
                       </div>
                     </div>
 
-                    <!-- Subpanel Físicas -->
+                    <!-- Subpanel Físicas (estilo Blender) -->
                     <div id="physics-group" class="obj-subpanel" data-obj-panel="physics" hidden>
                       <div class="group-header constraints-header">
                         <div>
@@ -2238,32 +2238,25 @@
                         <button type="button" id="btn-physics-toggle" class="action-btn is-accent physics-sim-btn">Simular</button>
                         <button type="button" id="btn-physics-reset" class="action-btn">Reiniciar</button>
                       </div>
-                      <div class="physics-world-controls">
-                        <div class="field-row">
-                          <label class="field-label" for="physics-gravity">Gravedad</label>
-                          <div class="range-with-val">
-                            <input type="range" id="physics-gravity" class="range-control" min="-25" max="10" step="0.2" value="-9.8" />
-                            <span id="physics-gravity-val" class="value-chip">-9.8</span>
-                          </div>
-                        </div>
-                        <label class="check-row" for="physics-floor">
-                          <input type="checkbox" id="physics-floor" checked />
-                          Suelo de colisión (Y = 0)
-                        </label>
-                        <div class="field-row">
-                          <label class="field-label" for="physics-quality">Calidad</label>
-                          <select id="physics-quality" class="select-control constraint-select">
-                            <option value="low">Papa (Baja)</option>
-                            <option value="medium" selected>Equilibrada</option>
-                            <option value="high">Alta</option>
-                          </select>
+                      <div class="physics-enable-block">
+                        <span class="physics-enable-label">Habilitar físicas para</span>
+                        <div class="physics-add-grid">
+                          <button type="button" id="btn-physics-add-rigidbody" class="action-btn" data-phys-add="rigidbody" title="Objeto sólido con masa, gravedad y rebote">+ Rígido</button>
+                          <button type="button" id="btn-physics-add-collision" class="action-btn" data-phys-add="collision" title="Obstáculo donde chocan objetos y partículas">+ Colisión</button>
+                          <button type="button" id="btn-physics-add-fluid" class="action-btn" data-phys-add="fluid" title="Agua, cascada, flujo o dominio de fluido">+ Fluido</button>
+                          <button type="button" id="btn-physics-add-cloth" class="action-btn" data-phys-add="cloth" title="Tela flexible que cae y ondea">+ Tela</button>
+                          <button type="button" id="btn-physics-add-softbody" class="action-btn" data-phys-add="softbody" title="Malla elástica deformable">+ Blando</button>
+                          <button type="button" id="btn-physics-add-force" class="action-btn" data-phys-add="force" title="Viento, gravedad local o turbulencia">+ Fuerza</button>
                         </div>
                       </div>
-                      <div id="physics-bake-card" class="physics-bake-card">
+                      <p id="physics-empty" class="constraints-empty-msg">Sin físicas en este objeto. Elige un tipo arriba y pulsa <strong>Simular</strong> para verlo en tiempo real.</p>
+                      <div id="physics-list" class="constraints-list"></div>
+                      <div id="physics-bake-card" class="physics-bake-card" hidden>
                         <div class="group-header">
-                          <span class="field-label">Horneado 3D (malla líquida)</span>
+                          <span class="field-label">Caché · Horneado 3D (líquido)</span>
                           <span id="physics-bake-status" class="meta-text">Sin hornear</span>
                         </div>
+                        <p id="physics-bake-hint" class="physics-note">Convierte los flujos de fluido en una malla 3D líquida precalculada.</p>
                         <div class="physics-bake-options">
                           <select id="physics-bake-preset" class="select-control" aria-label="Resolución de horneado">
                             <option value="draft">Borrador (30)</option>
@@ -2283,16 +2276,47 @@
                           <button type="button" id="btn-physics-bake-clear" class="action-btn" disabled>Borrar</button>
                         </div>
                       </div>
-                      <div class="physics-add-grid">
-                        <button type="button" id="btn-physics-add-rigidbody" class="action-btn" data-phys-add="rigidbody" title="Objeto sólido con masa, gravedad y rebote">+ Rígido</button>
-                        <button type="button" id="btn-physics-add-collision" class="action-btn" data-phys-add="collision" title="Obstáculo donde chocan objetos y partículas">+ Colisión</button>
-                        <button type="button" id="btn-physics-add-fluid" class="action-btn" data-phys-add="fluid" title="Agua, cascada, flujo o dominio de fluido">+ Fluido</button>
-                        <button type="button" id="btn-physics-add-cloth" class="action-btn" data-phys-add="cloth" title="Tela flexible que cae y ondea">+ Tela</button>
-                        <button type="button" id="btn-physics-add-softbody" class="action-btn" data-phys-add="softbody" title="Malla elástica deformable">+ Blando</button>
-                        <button type="button" id="btn-physics-add-force" class="action-btn" data-phys-add="force" title="Viento, gravedad local o turbulencia">+ Fuerza</button>
-                      </div>
-                      <p id="physics-empty" class="constraints-empty-msg">Sin físicas en este objeto. Elige un tipo arriba y pulsa <strong>Simular</strong> para verlo en tiempo real.</p>
-                      <div id="physics-list" class="constraints-list"></div>
+                      <details id="physics-world-details" class="physics-section physics-world-details">
+                        <summary class="physics-section-summary">
+                          <span>Mundo físico</span>
+                          <span id="physics-world-summary" class="meta-text">-9.8 m/s²</span>
+                        </summary>
+                        <div class="physics-world-controls">
+                          <div class="field-row">
+                            <label class="field-label" for="physics-gravity">Gravedad</label>
+                            <div class="range-with-val">
+                              <input type="range" id="physics-gravity" class="range-control" min="-25" max="10" step="0.2" value="-9.8" />
+                              <span id="physics-gravity-val" class="value-chip">-9.8</span>
+                            </div>
+                          </div>
+                          <div class="field-row">
+                            <label class="field-label" for="physics-timescale">Velocidad</label>
+                            <div class="range-with-val">
+                              <input type="range" id="physics-timescale" class="range-control" min="0.1" max="3" step="0.1" value="1" />
+                              <span id="physics-timescale-val" class="value-chip">1.0×</span>
+                            </div>
+                          </div>
+                          <label class="check-row" for="physics-floor">
+                            <input type="checkbox" id="physics-floor" checked />
+                            Suelo de colisión
+                          </label>
+                          <div class="field-row" id="physics-floor-y-row">
+                            <label class="field-label" for="physics-floor-y">Altura suelo (Y)</label>
+                            <div class="range-with-val">
+                              <input type="range" id="physics-floor-y" class="range-control" min="-20" max="20" step="0.2" value="0" />
+                              <span id="physics-floor-y-val" class="value-chip">0.0</span>
+                            </div>
+                          </div>
+                          <div class="field-row">
+                            <label class="field-label" for="physics-quality">Calidad</label>
+                            <select id="physics-quality" class="select-control constraint-select">
+                              <option value="low">Papa (Baja)</option>
+                              <option value="medium" selected>Equilibrada</option>
+                              <option value="high">Alta</option>
+                            </select>
+                          </div>
+                        </div>
+                      </details>
                     </div>
 
                     <!-- Subpanel Pivote (sin coordenadas numéricas por indicación del usuario) -->
