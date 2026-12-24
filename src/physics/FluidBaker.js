@@ -7,9 +7,9 @@ import { StandardMaterial } from '../materials/BuiltinMaterials.js';
  * Playback uses pre-baked Surface Nets 3D meshes -> 1 draw call per frame!
  */
 export const FLUID_BAKE_PRESETS = {
-  draft: { resolution: 32, targetVoxels: 24000, maxParticles: 380, substeps: 2, label: 'Borrador (32)' },
-  medium: { resolution: 42, targetVoxels: 54000, maxParticles: 640, substeps: 2, label: 'Media (42)' },
-  high: { resolution: 50, targetVoxels: 84000, maxParticles: 860, substeps: 3, label: 'Alta (50)' },
+  draft: { resolution: 32, targetVoxels: 24000, maxParticles: 420, substeps: 2, label: 'Borrador (32)' },
+  medium: { resolution: 42, targetVoxels: 58000, maxParticles: 1100, substeps: 2, label: 'Media (42)' },
+  high: { resolution: 50, targetVoxels: 92000, maxParticles: 1650, substeps: 3, label: 'Alta (50)' },
 };
 
 function clamp(v, min, max) {
@@ -339,7 +339,7 @@ const CORNER_OFFSETS = [
  * Extracts a smooth, watertight, outward-wound 3D triangle mesh from a scalar density grid
  * using Naive Surface Nets. Inside = field >= iso, outside = field < iso.
  */
-export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, originX, originY, originZ, cellSize) {
+export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, originX, originY, originZ, cellSize, opts = {}) {
   const sY = nx;
   const sZ = nx * ny;
   const cellVert = new Int32Array(nx * ny * nz);
@@ -533,18 +533,18 @@ export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, origin
     normArr[o + 1] = nyv;
     normArr[o + 2] = nzv;
 
-    // Deep moonlit sapphire-navy core matching Lago Alpino / Río del Bosque (#16446b),
-    // breaking into crisp white highlights at the crest and vivid icy-white foam where the waterfall crashes!
+    // Crisp depth-shaded water ramp: bright sky-aqua for clear user water, deep sapphire-navy for waterfall cache
     const rawFoam = clamp(foamVals[i], 0, 1);
-    const foamT = rawFoam <= 0.34 ? 0 : Math.min(1, (rawFoam - 0.34) / 0.42);
+    const foamT = rawFoam <= 0.28 ? 0 : Math.min(1, (rawFoam - 0.28) / 0.42);
     const foamSmooth = foamT * foamT * (3 - 2 * foamT);
-    const edgeGlow = Math.pow(Math.max(0, 1 - Math.abs(nyv)), 2.4) * 0.09;
-    const baseR = 0.044 + edgeGlow * 0.24;
-    const baseG = 0.155 + edgeGlow * 0.44;
-    const baseB = 0.295 + edgeGlow * 0.58;
-    colArr[o] = baseR + (0.91 - baseR) * foamSmooth;
-    colArr[o + 1] = baseG + (0.96 - baseG) * foamSmooth;
-    colArr[o + 2] = baseB + (1.00 - baseB) * foamSmooth;
+    const clearWater = opts.colorMode === 'clear_water';
+    const edgeGlow = Math.pow(Math.max(0, 1 - Math.abs(nyv)), 2.2) * (clearWater ? 0.20 : 0.09);
+    const baseR = clearWater ? (0.075 + edgeGlow * 0.42) : (0.044 + edgeGlow * 0.24);
+    const baseG = clearWater ? (0.39 + edgeGlow * 0.72) : (0.155 + edgeGlow * 0.44);
+    const baseB = clearWater ? (0.64 + edgeGlow * 0.85) : (0.295 + edgeGlow * 0.58);
+    colArr[o] = Math.min(1, baseR + (0.94 - baseR) * foamSmooth);
+    colArr[o + 1] = Math.min(1, baseG + (0.98 - baseG) * foamSmooth);
+    colArr[o + 2] = Math.min(1, baseB + (1.00 - baseB) * foamSmooth);
   }
 
   const idxArr = vertCount > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
@@ -580,7 +580,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const gravity = Number.isFinite(Number(opts.gravity)) ? Number(opts.gravity) : -9.8;
   const floorEnabled = opts.floorEnabled !== false;
   const floorY = Number.isFinite(Number(opts.floorY)) ? Number(opts.floorY) : 0;
-  const maxParticles = clamp(opts.maxParticles ?? preset.maxParticles, 80, 900) | 0;
+  const hasExplicitMaxParticles = Number.isFinite(Number(opts.maxParticles));
   const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
   const onFrame = typeof opts.onFrame === 'function' ? opts.onFrame : null;
   const signal = opts.signal || null;
@@ -598,12 +598,22 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const isGasDomain = domainType === 'gas';
   const domainTimeScale = clamp(opts.timeScale ?? dCfg?.timeScale ?? 1, 0.1, 3.0);
   const domainDiffusion = clamp(opts.diffusion ?? dCfg?.diffusion ?? 0.05, 0, 1);
+  const domainViscosity = opts.viscosity !== undefined
+    ? clamp(opts.viscosity, 0, 1)
+    : (Number.isFinite(Number(dCfg?.viscosity)) ? clamp(dCfg.viscosity, 0, 1) : null);
+  const domainFoam = opts.foam !== undefined
+    ? clamp(opts.foam, 0, 1)
+    : (Number.isFinite(Number(dCfg?.foam)) ? clamp(dCfg.foam, 0, 1) : null);
   const domainBuoyancy = clamp(opts.buoyancy ?? dCfg?.buoyancy ?? 0.65, 0, 2);
   const meshEnabled = opts.meshEnabled !== undefined ? Boolean(opts.meshEnabled) : (dCfg?.meshEnabled !== false);
   const effectiveRes = hasExplicitRes
     ? resolution
     : (Number.isFinite(Number(dCfg?.resolution)) ? (clamp(dCfg.resolution, 16, 72) | 0) : resolution);
   const useExplicitRes = hasExplicitRes || Number.isFinite(Number(dCfg?.resolution));
+  const autoParticles = hasExplicitMaxParticles
+    ? Number(opts.maxParticles)
+    : Math.round(preset.maxParticles * clamp(effectiveRes / 42, 0.72, 1.45));
+  const maxParticles = clamp(autoParticles, 80, 1900) | 0;
   const finalFrameCount = Number.isFinite(Number(opts.startFrame)) && Number.isFinite(Number(opts.endFrame))
     ? Math.max(1, Math.round(Number(opts.endFrame) - Number(opts.startFrame) + 1))
     : frameCount;
@@ -653,11 +663,12 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   let pCount = 0;
 
   const rng = mulberry32(opts.seed ?? 20261223);
-  // Silky cohesive splat radius + crisp iso threshold gives smooth liquid sheets without Minecraft blocks
-  const splatR = cellSize * 1.56;
+  const isChannelDomain = Boolean(setup.flows[0]?.cfg?.upperChannel && Number.isFinite(Number(setup.flows[0]?.cfg?.dropOffZ)));
+  // Tighter splat radius for non-channel liquids yields crisper sheets, ripples, and droplets instead of thick blobs
+  const splatR = cellSize * (isChannelDomain ? 1.56 : (isGasDomain ? 1.62 : 1.42));
   const splatR2 = splatR * splatR;
   const splatCells = Math.ceil(splatR / cellSize);
-  const h = cellSize * 1.55;
+  const h = cellSize * (isChannelDomain ? 1.55 : 1.60);
   const h2 = h * h;
   const invH = 1 / Math.max(1e-5, h);
   const hashGrid = new Map();
@@ -756,8 +767,8 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   for (let f = 0; f < setup.flows.length; f++) {
     const { node, cfg, box } = setup.flows[f];
     if ((cfg.flowBehavior || 'inflow') !== 'geometry') continue;
-    const visc = clamp(cfg.viscosity ?? 0.05, 0, 1);
-    const foamCfg = clamp(cfg.foam ?? 0.5, 0, 1);
+    const visc = domainViscosity !== null ? domainViscosity : clamp(cfg.viscosity ?? 0.05, 0, 1);
+    const foamCfg = domainFoam !== null ? domainFoam : clamp(cfg.foam ?? 0.55, 0, 1);
     const lifeBase = Number.isFinite(Number(cfg.maxLife)) ? Math.max(60, Number(cfg.maxLife)) : 120;
     const initAge = lifeBase * 0.1; // past fade-in ramp so volume is full-density on frame 0!
     const geoType = String(node?.geometry?.type || node?.geometry?.constructor?.name || '').toLowerCase();
@@ -809,8 +820,8 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       const { cfg, box } = setup.flows[f];
       if ((cfg.flowBehavior || 'inflow') === 'geometry') continue;
       const flowSpeed = Math.max(0.2, Number(cfg.flowSpeed ?? 3.5));
-      const visc = clamp(cfg.viscosity ?? 0.05, 0, 1);
-      const foamCfg = clamp(cfg.foam ?? 0.5, 0, 1);
+      const visc = domainViscosity !== null ? domainViscosity : clamp(cfg.viscosity ?? 0.05, 0, 1);
+      const foamCfg = domainFoam !== null ? domainFoam : clamp(cfg.foam ?? 0.55, 0, 1);
       const hasLegacyInit =
         Number.isFinite(Number(cfg.initVx)) ||
         Number.isFinite(Number(cfg.initVy)) ||
@@ -929,13 +940,20 @@ export async function bakeFluidSimulation(scene, opts = {}) {
               const q = 1 - d * invH;
               rho += q * q;
               const invD = 1 / d;
-              const pressure = q * stiffness * (rho > restDensity ? 1.15 : 0.6);
+              const pressure = q * stiffness * (rho > restDensity ? 1.18 : 0.58);
               fx += rx * invD * pressure;
               // Damp vertical explosion along the flat upper river so water glides sleekly
               fy += ry * invD * pressure * (inUpper ? 0.18 : 0.65);
               // Keep channel flow moving steadily forward instead of bouncing backward into clumps
               fz += rz * invD * pressure * (inUpper ? 0.35 : 0.85);
-              const vBlend = q * (0.55 + visc * 2.4);
+              // Gentle surface-tension cohesion in outer kernel ring pulls liquid into glossy connected sheets
+              if (!isChSim && !isGasDomain && q < 0.48) {
+                const coh = q * (0.48 - q) * stiffness * 0.42 * (1 - visc * 0.35);
+                fx -= rx * invD * coh;
+                fy -= ry * invD * coh;
+                fz -= rz * invD * coh;
+              }
+              const vBlend = q * (0.42 + visc * 2.8);
               fx += (vx[j] - vx[i]) * vBlend;
               fy += (vy[j] - vy[i]) * vBlend;
               fz += (vz[j] - vz[i]) * vBlend;
@@ -1060,22 +1078,24 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       }
 
       // Active floor / plunge pool bounce -> radial splash fan-out + vivid white aerated foam crown!
+      const foamScale = domainFoam !== null ? (0.35 + domainFoam * 1.15) : 1.0;
       if (activeFloorY !== null && y < activeFloorY + pad * 0.85) {
         y = activeFloorY + pad * 0.85;
         if (cvy < -1.0) {
-          curFoam = 1.0;
-          cvy = -cvy * 0.16;
-          const ang = (rng() - 0.5) * Math.PI * 1.1;
-          const burst = 1.5 + rng() * 2.2;
+          curFoam = Math.min(1, Math.max(curFoam, 0.72 * foamScale));
+          cvy = -cvy * (isChannel ? 0.16 : Math.max(0.08, 0.28 - visArr[i] * 0.2));
+          const ang = isChannel ? (rng() - 0.5) * Math.PI * 1.1 : rng() * Math.PI * 2;
+          const burst = (1.35 + rng() * 2.4) * (1 - visArr[i] * 0.65);
           cvx += Math.sin(ang) * burst;
-          cvz += Math.cos(ang) * burst * 0.65;
-          life[i] += 0.22;
+          cvz += Math.cos(ang) * burst * (isChannel ? 0.65 : 1.0);
+          life[i] += isChannel ? 0.22 : 0.04;
         } else {
-          curFoam = Math.max(curFoam, isChannel ? 0.78 : 0.45);
+          curFoam = Math.max(curFoam, (isChannel ? 0.78 : 0.42 * foamScale));
           cvy = 0;
-          cvx *= 0.9;
-          cvz *= 0.9;
-          life[i] += dt * (isChannel ? 2.5 : 0.25);
+          const slide = Math.max(0.65, 0.94 - visArr[i] * 0.28);
+          cvx *= slide;
+          cvz *= slide;
+          life[i] += dt * (isChannel ? 2.5 : 0.18);
         }
       }
 
@@ -1131,11 +1151,12 @@ export async function bakeFluidSimulation(scene, opts = {}) {
 
       if (!inUpperNow) {
         const fallSpd = Math.abs(cvy);
-        if (fallSpd > 8.5 && density[i] < restDensity * 1.45) {
-          curFoam = Math.min(0.68, curFoam + dt * 0.55);
+        const fBoost = domainFoam !== null ? (0.35 + domainFoam * 1.2) : 1.0;
+        if (fallSpd > (isChannel ? 8.5 : 4.2) && density[i] < restDensity * 1.55) {
+          curFoam = Math.min(isChannel ? 0.68 : 0.92, curFoam + dt * (isChannel ? 0.55 : 0.95 * fBoost));
         }
         if (activeFloorY !== null && y < activeFloorY + 3.8 && z > (dropOffZ ?? -Infinity) + 6.0) {
-          curFoam = Math.max(curFoam, 0.86);
+          curFoam = Math.max(curFoam, isChannel ? 0.86 : 0.74 * fBoost);
         }
       }
 
@@ -1244,9 +1265,10 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       field,
       foamField,
       nx, ny, nz,
-      isChannel ? 0.40 : (isGasDomain ? 0.34 : 0.42),
+      isChannel ? 0.40 : (isGasDomain ? 0.34 : 0.43),
       originX, originY, originZ,
-      cellSize
+      cellSize,
+      { colorMode: !isChannel && !isGasDomain ? 'clear_water' : 'waterfall' }
     );
     frames.push(meshData);
     totalTris += meshData.triangleCount;
@@ -1415,14 +1437,16 @@ export function buildBakedFluidRenderObject(bakeData) {
 
   const mh = bakeData.materialHint;
   const material = new StandardMaterial({
-    color: mh?.color || '#b4d8ff',
+    color: mh?.color || '#dff3ff',
     vertexColors: !mh?.color,
-    roughness: mh?.roughness ?? 0.05,
-    metalness: mh?.metalness ?? 0.24,
-    shininess: 220,
+    emissive: mh?.color ? '#000000' : '#052033',
+    roughness: mh?.roughness ?? 0.035,
+    metalness: mh?.metalness ?? 0.28,
+    envMapIntensity: mh?.color ? 1.0 : 1.75,
+    shininess: mh?.color ? 220 : 280,
     specular: 1.0,
-    transparent: (mh?.opacity ?? 0.72) < 0.99,
-    opacity: mh?.opacity ?? 0.72,
+    transparent: (mh?.opacity ?? 0.74) < 0.99,
+    opacity: mh?.opacity ?? 0.74,
     depthWrite: true,
     side: 'front',
     fog: true,

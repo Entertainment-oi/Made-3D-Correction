@@ -496,3 +496,56 @@ test('gas/smoke/fire rise with buoyancy, guide effectors steer flow, cacheStart/
   sys.clearAllBakedFluids(scene);
 });
 
+test('auto water material gives glossy translucent aqua shading with foam vertex colors and honors Domain foam', async () => {
+  const buildAndMeasure = async (foamVal) => {
+    const scene = new Scene();
+    const sys = new PhysicsSystem();
+    const flow = new Mesh(new BoxGeometry(1.4, 0.4, 1.4), new StandardMaterial({ color: '#888888', roughness: 0.9, opacity: 1 }));
+    flow.position.set(0, 3.0, 0);
+    flow.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowType: 'liquid', flowBehavior: 'inflow', flowSpeed: 4 }];
+    const dom = new Mesh(new BoxGeometry(6, 5, 6), new StandardMaterial({ color: '#38bdf8' }));
+    dom.position.set(0, 2.0, 0);
+    dom.userData.physics = [{
+      type: 'fluid',
+      enabled: true,
+      role: 'domain',
+      domainType: 'liquid',
+      resolution: 20,
+      viscosity: 0.02,
+      foam: foamVal,
+      meshEnabled: true,
+      autoWaterMaterial: true,
+    }];
+    scene.add(flow, dom);
+
+    const bakeData = await bakeFluidSimulation(scene, {
+      onlyDomain: dom,
+      preset: 'draft',
+      frameCount: 6,
+      preseed: false,
+      prewarmFrames: 18,
+      inheritMaterial: false,
+      fps: 12,
+      floorEnabled: true,
+      floorY: 0,
+    });
+    const entry = sys.setBakedFluid(bakeData, scene);
+    const lastFrame = bakeData.frames[bakeData.frames.length - 1];
+    let avgR = 0;
+    for (let i = 0; i < lastFrame.vertexCount; i++) avgR += lastFrame.colors[i * 3];
+    avgR /= Math.max(1, lastFrame.vertexCount);
+    return { entry, avgR, lastFrame, sys, scene };
+  };
+
+  const low = await buildAndMeasure(0.0);
+  const high = await buildAndMeasure(1.0);
+
+  assert.equal(high.entry.material.vertexColors, true, 'auto water material must use baked vertex colors for aqua depth & white foam');
+  assert.ok(high.entry.material.roughness <= 0.06, `auto water roughness should be glossy (got ${high.entry.material.roughness})`);
+  assert.ok(high.entry.material.transparent && high.entry.material.opacity < 0.85, 'auto water should be translucent');
+  assert.ok(high.lastFrame.triangleCount > 20, 'baked water should produce a solid 3D mesh');
+  assert.ok(high.avgR > low.avgR, `higher Domain foam (${high.avgR.toFixed(3)}) should brighten water surface foam vs low (${low.avgR.toFixed(3)})`);
+
+  low.sys.clearAllBakedFluids(low.scene);
+  high.sys.clearAllBakedFluids(high.scene);
+});

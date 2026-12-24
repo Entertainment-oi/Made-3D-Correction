@@ -203,8 +203,9 @@ export const PHYSICS_TYPES = {
       timeScale: 1.0,
       viscosity: 0.05,
       diffusion: 0.05,
-      foam: 0.5,
+      foam: 0.65,
       meshEnabled: true,
+      autoWaterMaterial: true,
       buoyancy: 0.65,
       vorticity: 0.35,
       cacheStart: 1,
@@ -507,12 +508,15 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
     });
     const geometryOnly = hasGeometry && !hasInflow;
     const isGas = dCfg?.domainType === 'gas';
+    const useAutoWater = !isGas && dCfg?.autoWaterMaterial !== false;
 
     const opts = {
       fps: 24,
       preseed: !geometryOnly && !isGas,
       prewarmFrames: geometryOnly ? 0 : (isGas ? 8 : 42),
-      inheritMaterial: !isGas,
+      inheritMaterial: !isGas && !useAutoWater,
+      viscosity: dCfg?.viscosity,
+      foam: dCfg?.foam,
       onlyDomain: activeDomain || null,
       includeHiddenNodes: physicsSystem.getBakedHiddenNodes(),
       gravity: physicsSystem.gravity,
@@ -663,20 +667,27 @@ function buildFluidFields(body, entry, node) {
       body.append(createSubSection(node, 'fl:domain:gas', 'Gas', gasRows, true));
     } else {
       const meshEnabled = entry.meshEnabled !== false;
+      const autoWater = entry.autoWaterMaterial !== false;
       const meshNote = document.createElement('p');
       meshNote.className = 'physics-note';
       meshNote.textContent = meshEnabled
-        ? 'Genera la malla sólida visible del líquido al hornear.'
+        ? (autoWater
+          ? 'Aplica agua azul brillante translúcida con espuma blanca automática en los impactos.'
+          : 'Hereda el color y material del objeto Flujo (útil para lava, pintura o slime).')
         : 'Activa Malla para que el líquido sea visible como malla sólida al renderizar.';
       const liqRows = [
-        createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.05 }, (v) => {
+        createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.04 }, (v) => {
           entry.viscosity = v;
         }),
         createRangeRow('Difusión', { min: 0, max: 1, step: 0.05, value: entry.diffusion ?? 0.05 }, (v) => {
           entry.diffusion = v;
         }),
-        createRangeRow('Espuma / Salpicadura', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.5 }, (v) => {
+        createRangeRow('Espuma / Salpicadura', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.65 }, (v) => {
           entry.foam = v;
+        }),
+        createCheckRow('Material agua automático', autoWater, (checked) => {
+          entry.autoWaterMaterial = checked;
+          syncPhysicsInspectorUI(node);
         }),
         createCheckRow('Malla (sólida visible)', meshEnabled, (checked) => {
           entry.meshEnabled = checked;
