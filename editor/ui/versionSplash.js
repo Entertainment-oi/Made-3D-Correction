@@ -45,6 +45,7 @@ import {
   buildCinematicPreludeShotSpecs,
   buildCinematicPreludeTexts,
 } from '../project/serializer/cinematicPrelude.js';
+import { PhysicsSystem } from '../../src/physics/PhysicsSystem.js';
 
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
 export const CINEMATIC_PROJECT_URL = './public/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
@@ -1348,7 +1349,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   rawTerrainGeo.dispose?.();
 
   // Real-time planar mirror lake reflecting mountains, pines, cratered moon, stars & 3D titles
-  const waterGeo = new PlaneGeometry(460, 580);
+  // Extended to z = 290 so the upper river meets the waterfall lip seamlessly
+  const waterGeo = new PlaneGeometry(460, 630);
   const waterMat = new MirrorMaterial({
     color: 0x16446b,
     reflectivity: 0.68,
@@ -1363,7 +1365,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   });
   const waterMesh = new Mesh(waterGeo, waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(0, 0, -50);
+  waterMesh.position.set(0, 0, -25);
   waterMesh.receiveShadow = true;
   waterMesh.castShadow = false;
   scene.add(waterMesh);
@@ -1437,6 +1439,13 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   // Act I forest river canyon, wooden footbridge, pines, rocks & roaring waterfall (shared Act II PBR!)
   const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr });
   scene.add(preludeFolder);
+
+  // Live PhysicsSystem simulation for the flowing upper river & cascading waterfall
+  const splashPhysics = new PhysicsSystem();
+  splashPhysics.floorEnabled = false;
+  splashPhysics.start(scene);
+  for (let i = 0; i < 18; i++) splashPhysics.step(scene, 0.05);
+  let lastPhysTSec = -1;
 
   // Hidden alpine exploration landmarks tucked outside the camera corridor
   const hiddenDetailsFolder = buildCinematicHiddenDetails({
@@ -1755,6 +1764,15 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         textLight.intensity = 0;
       }
 
+      // Drive real-time PhysicsSystem water flow along the upper river & waterfall crest
+      if (splashPhysics) {
+        const dtPhys = lastPhysTSec < 0 ? 0.016 : Math.min(0.05, Math.max(0, tSec - lastPhysTSec));
+        lastPhysTSec = tSec;
+        if (dtPhys > 0 && tSec <= PRELUDE_DURATION + 3.0) {
+          splashPhysics.step(scene, dtPhys);
+        }
+      }
+
       try {
         const reuseShadow = shadowBaked && Boolean(renderer._lastShadowInfo);
         renderer.render(scene, camera, {
@@ -1787,6 +1805,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     dispose() {
       disposed = true;
       try {
+        splashPhysics?.reset?.(scene);
         renderer?.disposeObject?.(scene);
         pbr?.dispose?.();
         skyGeo?.dispose?.();

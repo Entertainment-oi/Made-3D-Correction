@@ -489,11 +489,12 @@ export class PhysicsSystem {
     }
   }
 
-  _getFluidState(node, scene) {
+  _getFluidState(node, scene, capacity = MAX_FLUID_DROPLETS) {
     let fState = this._fluidStates.get(node);
     if (fState) return fState;
     this._ensureFluidAssets();
-    const mesh = new InstancedMesh(this._sharedDropGeo, this._sharedWaterMat, MAX_FLUID_DROPLETS);
+    const cap = Math.max(16, Math.min(400, Math.round(capacity) || MAX_FLUID_DROPLETS));
+    const mesh = new InstancedMesh(this._sharedDropGeo, this._sharedWaterMat, cap);
     mesh.count = 0;
     mesh.isParticleMesh = true;
     mesh.isHelper = () => true;
@@ -505,7 +506,7 @@ export class PhysicsSystem {
       physicsOwner: node,
     };
     scene?.add?.(mesh);
-    fState = { droplets: [], mesh, spawnAcc: 0 };
+    fState = { droplets: [], mesh, spawnAcc: 0, capacity: cap };
     this._fluidStates.set(node, fState);
     return fState;
   }
@@ -815,60 +816,94 @@ export class PhysicsSystem {
   _stepFluids(fluidFlows, fluidDomains, colliders, fields, scene, dt) {
     for (let f = 0; f < fluidFlows.length; f++) {
       const { node, cfg } = fluidFlows[f];
-      const fState = this._getFluidState(node, scene);
+      const maxDrops = Math.max(16, Math.min(400, Math.round(cfg.maxDroplets ?? MAX_FLUID_DROPLETS)));
+      const fState = this._getFluidState(node, scene, maxDrops);
       const box = computeWorldBox(node);
       const flowSpeed = Math.max(0.2, Number(cfg.flowSpeed ?? 2.5));
       const viscosity = clamp(cfg.viscosity ?? 0.05, 0, 1);
       const foamAmt = clamp(cfg.foam ?? 0.5, 0, 1);
+      const dropScale = Number.isFinite(Number(cfg.dropSize)) ? Math.max(0.1, Number(cfg.dropSize)) : 1.0;
+      const customSplashY = Number.isFinite(Number(cfg.splashY)) ? Number(cfg.splashY) : null;
+      const hasCustomDir =
+        Number.isFinite(Number(cfg.initVx)) ||
+        Number.isFinite(Number(cfg.initVy)) ||
+        Number.isFinite(Number(cfg.initVz));
+      const initVx = Number(cfg.initVx ?? 0);
+      const initVy = Number(cfg.initVy ?? -flowSpeed * 0.6);
+      const initVz = Number(cfg.initVz ?? 0);
+      const spawnHalfX = Number.isFinite(Number(cfg.spawnWidth))
+        ? Math.max(0.05, Number(cfg.spawnWidth) * 0.5)
+        : Math.min(box.hx, 1.4);
+      const spawnHalfZ = Number.isFinite(Number(cfg.spawnDepth))
+        ? Math.max(0.05, Number(cfg.spawnDepth) * 0.5)
+        : Math.min(box.hz, 0.55);
+      const spawnY = Number.isFinite(Number(cfg.spawnY))
+        ? Number(cfg.spawnY)
+        : box.maxY;
+      const lifeBase = Number.isFinite(Number(cfg.maxLife)) ? Math.max(0.5, Number(cfg.maxLife)) : 2.2;
+      const dropRadius = 0.09 * dropScale;
 
-      const spawnRate = Math.min(90, 22 + flowSpeed * 10);
+      const spawnRate = Math.min(120, Math.max(18, 22 + flowSpeed * 10));
       fState.spawnAcc += spawnRate * dt;
-      while (fState.spawnAcc >= 1 && fState.droplets.length < MAX_FLUID_DROPLETS) {
+      while (fState.spawnAcc >= 1 && fState.droplets.length < fState.capacity) {
         fState.spawnAcc -= 1;
-        const spreadX = (Math.random() * 2 - 1) * Math.min(box.hx, 1.4);
-        const spreadZ = (Math.random() * 2 - 1) * Math.min(box.hz, 0.55);
+        const spreadX = (Math.random() * 2 - 1) * spawnHalfX;
+        const spreadZ = (Math.random() * 2 - 1) * spawnHalfZ;
+        const jitter = 0.8 + Math.random() * 0.4;
         fState.droplets.push({
           x: box.cx + spreadX,
-          y: box.maxY - Math.random() * 0.12,
+          y: spawnY - Math.random() * 0.12 * dropScale,
           z: box.cz + spreadZ,
-          vx: (Math.random() * 2 - 1) * (0.28 + foamAmt * 0.35),
-          vy: -flowSpeed * (0.45 + Math.random() * 0.35),
-          vz: (Math.random() * 2 - 1) * (0.35 + foamAmt * 0.45),
+          vx: (hasCustomDir ? initVx * jitter : 0) + (Math.random() * 2 - 1) * (0.28 + foamAmt * 0.35) * dropScale,
+          vy: (hasCustomDir ? initVy * jitter : -flowSpeed * (0.45 + Math.random() * 0.35)),
+          vz: (hasCustomDir ? initVz * jitter : 0) + (Math.random() * 2 - 1) * (0.35 + foamAmt * 0.45) * dropScale,
           life: 0,
-          maxLife: 2.2 + Math.random() * 1.6,
-          size: 0.72 + Math.random() * 0.75,
+          maxLife: lifeBase + Math.random() * 1.4,
+          size: (0.72 + Math.random() * 0.75) * dropScale,
           splashed: false,
         });
       }
 
       const drag = Math.max(0.1, 1 - (viscosity * 2.4 + 0.08) * dt);
       const droplets = fState.droplets;
+      const activeFloorY = customSplashY !== null ? customSplashY : (this.floorEnabled ? this.floorY : null);
+      const minWorldY = activeFloorY !== null ? activeFloorY - 12 : -60;
 
       for (let i = droplets.length - 1; i >= 0; i--) {
         const d = droplets[i];
         d.life += dt;
-        if (d.life >= d.maxLife || d.y < -15) {
+        if (d.life >= d.maxLife || d.y < minWorldY) {
           droplets.splice(i, 1);
           continue;
         }
 
+        const useGravity = cfg.upperChannel && d.z < (cfg.dropOffZ ?? 289.2) ? this.gravity * 0.06 : this.gravity * (1 - viscosity * 0.35);
         getFieldAcceleration(fields, d.x, d.y, d.z, this.elapsed, _tmpForce);
         d.vx = (d.vx + _tmpForce.x * dt) * drag;
-        d.vy = (d.vy + (this.gravity * (1 - viscosity * 0.35) + _tmpForce.y) * dt) * drag;
+        d.vy = (d.vy + (useGravity + _tmpForce.y) * dt) * drag;
         d.vz = (d.vz + _tmpForce.z * dt) * drag;
 
         d.x += d.vx * dt;
         d.y += d.vy * dt;
         d.z += d.vz * dt;
 
-        // Floor splash
-        if (this.floorEnabled && d.y < this.floorY + 0.08) {
-          d.y = this.floorY + 0.08;
+        // Keep upper river droplets riding smoothly on the water surface until they reach the waterfall lip
+        if (cfg.upperChannel && d.z < (cfg.dropOffZ ?? 289.2)) {
+          const surfaceY = Number.isFinite(Number(cfg.surfaceY)) ? Number(cfg.surfaceY) : 0.08;
+          if (d.y < surfaceY) {
+            d.y = surfaceY;
+            d.vy = Math.max(0, d.vy);
+          }
+        }
+
+        // Splash floor / lower river surface
+        if (activeFloorY !== null && d.y < activeFloorY + dropRadius) {
+          d.y = activeFloorY + dropRadius;
           if (d.vy < -0.5) {
             d.splashed = true;
             d.vy = -d.vy * (0.22 + foamAmt * 0.18);
-            d.vx += (Math.random() * 2 - 1) * (0.6 + foamAmt * 0.8);
-            d.vz += (Math.random() * 2 - 1) * (0.6 + foamAmt * 0.8);
+            d.vx += (Math.random() * 2 - 1) * (0.6 + foamAmt * 0.8) * dropScale;
+            d.vz += (Math.random() * 2 - 1) * (0.6 + foamAmt * 0.8) * dropScale;
           } else {
             d.vy = 0;
             d.vx *= 0.92;
@@ -882,13 +917,13 @@ export class PhysicsSystem {
           if (col.node === node) continue;
           const hit = resolvePointAgainstBox(
             d.x, d.y, d.z, d.vx, d.vy, d.vz,
-            col.box, 0.09, col.friction * 0.5, 0.25 + foamAmt * 0.2, col.stickiness
+            col.box, dropRadius, col.friction * 0.5, 0.25 + foamAmt * 0.2, col.stickiness
           );
           if (hit) {
             d.x = hit.x; d.y = hit.y; d.z = hit.z;
-            d.vx = hit.vx + (Math.random() * 2 - 1) * foamAmt * 0.45;
+            d.vx = hit.vx + (Math.random() * 2 - 1) * foamAmt * 0.45 * dropScale;
             d.vy = hit.vy;
-            d.vz = hit.vz + (Math.random() * 2 - 1) * foamAmt * 0.45;
+            d.vz = hit.vz + (Math.random() * 2 - 1) * foamAmt * 0.45 * dropScale;
             d.splashed = true;
           }
         }
@@ -896,7 +931,7 @@ export class PhysicsSystem {
         // Fluid domains (containment box)
         for (let m = 0; m < fluidDomains.length; m++) {
           const dom = fluidDomains[m].box;
-          const pad = 0.09;
+          const pad = dropRadius;
           if (d.x < dom.minX + pad) { d.x = dom.minX + pad; d.vx = Math.abs(d.vx) * 0.35; }
           if (d.x > dom.maxX - pad) { d.x = dom.maxX - pad; d.vx = -Math.abs(d.vx) * 0.35; }
           if (d.z < dom.minZ + pad) { d.z = dom.minZ + pad; d.vz = Math.abs(d.vz) * 0.35; }
@@ -914,11 +949,11 @@ export class PhysicsSystem {
         const d = droplets[i];
         const lifeT = d.life / d.maxLife;
         const fade = lifeT > 0.78 ? Math.max(0.05, 1 - (lifeT - 0.78) / 0.22) : 1;
-        const speedStretch = Math.min(2.2, 1 + Math.abs(d.vy) * 0.14);
+        const speedStretch = Math.min(2.4, 1 + Math.abs(d.vy) * 0.12);
         const splashBoost = d.splashed ? 1 + foamAmt * 0.55 : 1;
         const s = d.size * fade * splashBoost;
         _tmpVec.set(d.x, d.y, d.z);
-        _tmpScale.set(s, d.splashed ? s * 0.75 : s * speedStretch, s);
+        _tmpScale.set(s, d.splashed ? s * 0.72 : s * speedStretch, s);
         mesh.setTransformAt(i, _tmpVec, _tmpQuat, _tmpScale);
       }
       mesh.commit();

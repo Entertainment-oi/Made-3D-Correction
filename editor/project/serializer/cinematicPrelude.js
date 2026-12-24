@@ -223,9 +223,10 @@ function buildWaterfallCurtainGeometry(widthTop, widthBot, zOffset, bulge, foamB
   const uvs = new Float32Array(vertCount * 2);
   const indices = new Uint16Array(segX * segY * 6);
 
-  const yTop = 5.45;
+  // Flush with Lago Alpino / upper river outlet at y = 0, z = 290
+  const yTop = 0.06;
   const yBot = PRELUDE_RIVER_Y - 0.15;
-  const zTop = 286 + zOffset;
+  const zTop = 289.1 + zOffset;
   const zBot = 313 + zOffset;
 
   let vi = 0;
@@ -545,9 +546,12 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
   riverMesh.position.set(0, PRELUDE_RIVER_Y, 420);
   riverMesh.receiveShadow = true;
   riverMesh.castShadow = false;
+  riverMesh.userData.physics = [
+    { type: 'collision', enabled: true, friction: 0.15, damping: 0.35, stickiness: 0 },
+  ];
   folder.add(riverMesh);
 
-  // 3) Moody moonlit multi-layered waterfall with feathered streak alpha (zero hard borders)
+  // 3) Moody moonlit multi-layered waterfall aligned to the upper river lip (y = 0, z = 289.1)
   const wfTex = pbr?.waterfallTex || null;
   const waterfallMain = new Mesh(
     buildWaterfallCurtainGeometry(15.5, 20.5, 0, 2.2, 0.04),
@@ -565,6 +569,26 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
   waterfallMain.name = 'Cascada';
   waterfallMain.castShadow = false;
   waterfallMain.receiveShadow = false;
+  waterfallMain.userData.physics = [
+    {
+      type: 'fluid',
+      enabled: true,
+      role: 'flow',
+      viscosity: 0.03,
+      flowSpeed: 10.5,
+      foam: 0.78,
+      dropSize: 0.6,
+      spawnWidth: 14.5,
+      spawnDepth: 2.4,
+      spawnY: 0.1,
+      initVx: 0,
+      initVy: -2.2,
+      initVz: 7.2,
+      splashY: PRELUDE_RIVER_Y,
+      maxLife: 3.4,
+      maxDroplets: 220,
+    },
+  ];
 
   const waterfallVeil = new Mesh(
     buildWaterfallCurtainGeometry(17.2, 23.0, 1.35, 3.0, 0.22),
@@ -599,7 +623,53 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
     foamPool.rotation.x = -Math.PI / 2;
     foamPool.position.set(0, PRELUDE_RIVER_Y + 0.14, 314.5);
   }
-  folder.add(waterfallMain, waterfallVeil, foamPool);
+
+  // Physics nodes connecting the upper river (z = 210..289) straight over the waterfall crest
+  const upperRiverFlow = new Object3D();
+  upperRiverFlow.name = 'Río Superior (Flujo)';
+  upperRiverFlow.position.set(0, 0.12, 238);
+  upperRiverFlow.userData.physics = [
+    {
+      type: 'fluid',
+      enabled: true,
+      role: 'flow',
+      viscosity: 0.05,
+      flowSpeed: 8.5,
+      foam: 0.5,
+      upperChannel: true,
+      dropOffZ: 289.2,
+      surfaceY: 0.08,
+      dropSize: 0.5,
+      spawnWidth: 11.5,
+      spawnDepth: 34,
+      spawnY: 0.16,
+      initVx: 0,
+      initVy: 0,
+      initVz: 11.5,
+      splashY: PRELUDE_RIVER_Y,
+      maxLife: 7.5,
+      maxDroplets: 180,
+    },
+  ];
+
+  const riverWind = new Object3D();
+  riverWind.name = 'Corriente Río';
+  riverWind.position.set(0, 0.5, 250);
+  // Rotate -90° on Y so local +X wind pushes water along +Z toward the waterfall crest
+  riverWind.rotation.y = -Math.PI / 2;
+  riverWind.userData.physics = [
+    { type: 'force', enabled: true, kind: 'wind', strength: 4.5, radius: 46 },
+  ];
+
+  const fluidDomain = new Object3D();
+  fluidDomain.name = 'Dominio Cascada';
+  fluidDomain.position.set(0, -7, 272);
+  fluidDomain.scale.set(48, 34, 140);
+  fluidDomain.userData.physics = [
+    { type: 'fluid', enabled: true, role: 'domain', viscosity: 0.04, flowSpeed: 8, foam: 0.6 },
+  ];
+
+  folder.add(waterfallMain, waterfallVeil, foamPool, upperRiverFlow, riverWind, fluidDomain);
 
   // Soft feathered mist wisps at plunge pool & crest — ONLY rendered when mistTex exists (no solid squares!)
   if (pbr?.mistTex) {

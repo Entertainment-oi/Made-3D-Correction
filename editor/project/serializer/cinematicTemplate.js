@@ -295,8 +295,16 @@ export function sampleCinematicTerrainHeight(x, z) {
   const totalAdd = rawMountain + monolithSafe * (monolithH + (twinL + twinR) * openMask);
   // Gentle asymptotic rounding at the highest alpine summits
   const softened = totalAdd > 52 ? 52 + 28 * Math.tanh((totalAdd - 52) / 28) : totalAdd;
+  const baseHeight = -2.8 + softened;
 
-  return -2.8 + softened;
+  // Carve a natural rocky outlet gorge connecting Lago Alpino (z = 165) right up to the waterfall crest (z = 290)
+  const outletZ = smoothstep(165, 198, z);
+  const outletHalfW = 9.5 + 3.0 * smoothstep(245, 290, z);
+  const outletX = 1 - smoothstep(outletHalfW * 0.58, outletHalfW * 1.48, Math.abs(x));
+  const outletMask = outletZ * outletX;
+  const riverBed = -2.75 + Math.sin(z * 0.08 + x * 0.14) * 0.16;
+
+  return lerp(baseHeight, riverBed, outletMask);
 }
 
 export function sampleMaxTerrainInRadius(x, z, radius = 6.0) {
@@ -1293,8 +1301,9 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   rawTerrainGeo.dispose?.();
 
   // Real-time planar mirror lake reflecting mountains, pines, moon, stars, hidden lights & 3D titles
+  // Extended to z = 290 so the upper river flows seamlessly right into the waterfall crest
   const waterMesh = new Mesh(
-    new PlaneGeometry(460, 580),
+    new PlaneGeometry(460, 630),
     new MirrorMaterial({
       color: 0x16446b,
       reflectivity: 0.68,
@@ -1311,7 +1320,7 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   );
   waterMesh.name = 'Lago Alpino';
   waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(0, 0, -50);
+  waterMesh.position.set(0, 0, -25);
   waterMesh.receiveShadow = true;
   waterMesh.castShadow = false;
 
