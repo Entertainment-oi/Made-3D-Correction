@@ -517,7 +517,8 @@ export function bindPhysicsInspectorControls() {
 
   const updateFramesHint = () => {
     if (!bakeFramesHint || !bakeSecondsInput) return;
-    const sec = Math.max(0.5, Math.min(30, Number(bakeSecondsInput.value) || 4));
+    const raw = Number(bakeSecondsInput.value);
+    const sec = Number.isFinite(raw) && raw > 0 ? Math.max(0.5, raw) : 4;
     bakeFramesHint.textContent = `s (${Math.round(sec * 24)}f)`;
   };
   bakeSecondsInput?.addEventListener('input', updateFramesHint);
@@ -529,7 +530,8 @@ export function bindPhysicsInspectorControls() {
       return;
     }
     const preset = bakePresetSel?.value || 'medium';
-    const durationSec = Math.max(0.5, Math.min(30, Number(bakeSecondsInput?.value) || 4));
+    const rawDur = Number(bakeSecondsInput?.value);
+    const durationSec = Number.isFinite(rawDur) && rawDur > 0 ? Math.max(0.5, rawDur) : 4;
     const ctrl = new AbortController();
     _bakeAbort = ctrl;
     if (bakeProgWrap) bakeProgWrap.hidden = false;
@@ -542,7 +544,8 @@ export function bindPhysicsInspectorControls() {
         preset,
         durationSec,
         fps: 24,
-        prewarmFrames: 36,
+        preseed: true,
+        prewarmFrames: 42,
         gravity: physicsSystem.gravity,
         floorEnabled: physicsSystem.floorEnabled,
         floorY: physicsSystem.floorY,

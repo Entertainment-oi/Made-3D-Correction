@@ -92,21 +92,70 @@ test('bakeFluidSimulation generates volumetric 3D frames and PhysicsSystem plays
   assert.equal(emitter.visible, true, 'clear should restore source mesh visibility');
 });
 
-test('waterfall prelude bakes cleanly into real 3D liquid geometry', async () => {
+test('waterfall prelude has zero flat water planes and bakes pre-seeded end-to-end 3D liquid on frame 0', async () => {
   const scene = new Scene();
   const prelude = buildCinematicPrelude({ sampleCoreHeight: () => 0, pbr: null });
   scene.add(prelude);
 
+  // Confirm no flat waterfall/foam planes remain
+  for (const removed of ['Cascada', 'Velo Cascada', 'Espuma Cascada', 'Espuma Cresta', 'Corriente Superior', 'Neblina Cascada', 'Neblina Cascada Alta']) {
+    assert.equal(prelude.getObjectByName(removed), null, `${removed} flat plane must be removed`);
+  }
+
+  const inflow = prelude.getObjectByName('Nacimiento Río (Inflow)');
+  assert.ok(inflow, 'single inflow source must exist');
+  assert.ok(inflow.position.z <= 235, `inflow should sit at upstream river head (got z=${inflow.position.z})`);
+
   const t0 = performance.now();
+  const streamed = [];
   const bakeData = await bakeFluidSimulation(scene, {
     preset: 'draft',
     frameCount: 8,
-    prewarmFrames: 12,
-    fps: 20,
+    preseed: true,
+    prewarmFrames: 8,
+    fps: 12,
+    floorEnabled: false,
+    onFrame: (info) => streamed.push(info.frame),
   });
   const ms = Math.round(performance.now() - t0);
 
   assert.equal(bakeData.frameCount, 8);
-  assert.ok(bakeData.avgTriangles > 20, `waterfall bake should produce 3D mesh (got ${bakeData.avgTriangles} tris in ${ms}ms)`);
-  console.log(`# waterfall draft bake: ${bakeData.frameCount} frames, ~${bakeData.avgTriangles} tris/frame, ${ms}ms`);
+  assert.deepEqual(streamed, [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.ok(bakeData.avgTriangles > 100, `waterfall bake should produce sleek 3D mesh (got ${bakeData.avgTriangles} tris in ${ms}ms)`);
+
+  // Frame 0 MUST already span from upstream birth point (z < 248) down to plunge pool (y < -18, z > 308)
+  const fr0 = bakeData.frames[0];
+  let minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < fr0.vertexCount; i++) {
+    const y = fr0.positions[i * 3 + 1];
+    const z = fr0.positions[i * 3 + 2];
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  assert.ok(minZ < 248, `frame 0 should start near upstream birth point (minZ=${minZ.toFixed(1)})`);
+  assert.ok(maxZ > 308, `frame 0 should reach plunge pool (maxZ=${maxZ.toFixed(1)})`);
+  assert.ok(minY < -18, `frame 0 should drop all the way to river basin (minY=${minY.toFixed(1)})`);
+  assert.ok(maxY > -0.5, `frame 0 should sit at upper river surface (maxY=${maxY.toFixed(1)})`);
+
+  // Verify PhysicsSystem suppresses live billboard droplet pools for baked covered flows & appends frames smoothly
+  const sys = new PhysicsSystem();
+  sys.floorEnabled = false;
+  const entry = sys.setBakedFluid({
+    owner: bakeData.owner,
+    sourceMeshes: bakeData.sourceMeshes,
+    coveredFlows: bakeData.coveredFlows,
+    fps: bakeData.fps,
+    resolution: bakeData.resolution,
+    frames: [bakeData.frames[0]],
+  }, scene);
+  assert.equal(entry.frameCount, 1);
+  sys.appendBakedFluidFrame(bakeData.frames[1]);
+  assert.equal(entry.frameCount, 2);
+  sys.start(scene);
+  for (let i = 0; i < 12; i++) sys.step(scene, 1 / 60);
+  assert.equal(sys._fluidStates.size, 0, 'baked covered flow must not allocate live flat droplet quads');
+
+  console.log(`# waterfall draft bake: ${bakeData.frameCount}f, ~${bakeData.avgTriangles} tris/f, ${ms}ms, Y=[${minY.toFixed(1)}..${maxY.toFixed(1)}], Z=[${minZ.toFixed(1)}..${maxZ.toFixed(1)}]`);
 });

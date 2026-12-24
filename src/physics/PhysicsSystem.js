@@ -542,6 +542,7 @@ export class PhysicsSystem {
     this._fluidStates = new Map();
     this._bakedFluid = null;
     this._bakedHiddenNodes = new Set();
+    this._bakedCoveredFlows = new Set();
     this._sharedDropGeo = null;
     this._sharedStreakTex = null;
     this._sharedWaterMat = null;
@@ -564,11 +565,31 @@ export class PhysicsSystem {
         this._bakedHiddenNodes.add(item.node);
       }
     }
+    // Suppress live flat droplet quads on every flow node covered by this bake
+    for (const fn of (bakeData.coveredFlows || [])) {
+      if (fn) {
+        this._bakedCoveredFlows.add(fn);
+        const fState = this._fluidStates.get(fn);
+        if (fState) {
+          if (fState.mesh?.parent) fState.mesh.parent.remove(fState.mesh);
+          else scene?.remove?.(fState.mesh);
+          fState.mesh?.dispose?.();
+          fState.clear();
+          this._fluidStates.delete(fn);
+        }
+      }
+    }
     scene.add(entry.mesh);
     this._bakedFluid = entry;
     this._applyBakedFluidFrame(0);
     this._emitChange();
     return entry;
+  }
+
+  appendBakedFluidFrame(frameData) {
+    if (!this._bakedFluid || !frameData) return false;
+    this._bakedFluid.appendFrame(frameData);
+    return true;
   }
 
   getBakedFluidSummary() {
@@ -587,6 +608,7 @@ export class PhysicsSystem {
       this._bakedFluid = null;
     }
     this._bakedHiddenNodes.clear();
+    this._bakedCoveredFlows.clear();
     this._emitChange();
   }
 
@@ -837,7 +859,7 @@ export class PhysicsSystem {
               const nextY = (matMap.offset.y - spd * 0.08 * dt) % 1;
               matMap.offset.y = nextY < 0 ? nextY + 1 : nextY;
             }
-            if (!cfg.scrollOnly) {
+            if (!cfg.scrollOnly && !this._bakedCoveredFlows.has(node)) {
               fluidFlows.push({ node, cfg });
               activeFluidOwners.add(node);
             }

@@ -1441,29 +1441,41 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr });
   scene.add(preludeFolder);
 
-  // Live PhysicsSystem simulation for the flowing upper river & cascading waterfall
+  // Real-time baked 3D volumetric liquid covering the ENTIRE cinematic animation (zero flat water planes or quads!)
   const splashPhysics = new PhysicsSystem();
   splashPhysics.floorEnabled = false;
   splashPhysics.setQuality(isLowMemDevice ? 'low' : (isMobileDevice ? 'medium' : 'high'));
-  splashPhysics.start(scene);
-  for (let i = 0; i < 18; i++) splashPhysics.step(scene, 0.05);
   let lastPhysTSec = -1;
-  const splashFoamPool = preludeFolder.getObjectByName?.('Espuma Cascada') || null;
+  let splashBakeMounted = false;
 
-  // Background async bake of real 3D volumetric liquid from the single upper river inflow
   const splashBakeAbort = new AbortController();
+  const splashBakeFps = isLowMemDevice ? 8 : (isMobileDevice ? 10 : 12);
   bakeFluidSimulation(scene, {
     preset: isLowMemDevice ? 'draft' : (isMobileDevice ? 'draft' : 'medium'),
-    durationSec: isLowMemDevice ? 3 : 6,
-    prewarmFrames: 54,
-    fps: 16,
+    durationSec: totalSec,
+    preseed: true,
+    prewarmFrames: 36,
+    fps: splashBakeFps,
     gravity: splashPhysics.gravity,
     floorEnabled: false,
     signal: splashBakeAbort.signal,
-  }).then((bakeData) => {
-    if (!disposed && bakeData?.frameCount) {
-      splashPhysics.setBakedFluid(bakeData, scene);
-    }
+    onFrame: ({ frame, meshData, setup, coveredFlows, fps: bFps, resolution }) => {
+      if (disposed) return;
+      if (!splashBakeMounted) {
+        splashBakeMounted = true;
+        splashPhysics.setBakedFluid({
+          owner: setup.owner,
+          sourceMeshes: setup.sourceMeshes,
+          coveredFlows,
+          fps: bFps,
+          resolution,
+          frames: [meshData],
+        }, scene);
+        splashPhysics.start(scene);
+      } else if (frame > 0) {
+        splashPhysics.appendBakedFluidFrame(meshData);
+      }
+    },
   }).catch(() => {});
 
   // Hidden alpine exploration landmarks tucked outside the camera corridor
@@ -1783,17 +1795,13 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         textLight.intensity = 0;
       }
 
-      // Drive real-time PhysicsSystem water flow along the upper river & waterfall crest
-      if (splashPhysics) {
+      // Drive full-animation baked 3D volumetric liquid playback
+      if (splashPhysics && splashBakeMounted) {
         const dtPhys = lastPhysTSec < 0 ? 0.016 : Math.min(0.05, Math.max(0, tSec - lastPhysTSec));
         lastPhysTSec = tSec;
-        if (dtPhys > 0 && tSec <= PRELUDE_DURATION + 3.0) {
+        if (dtPhys > 0 && tSec <= totalSec) {
           splashPhysics.step(scene, dtPhys);
         }
-      }
-      if (splashFoamPool) {
-        const pulse = 1.0 + Math.sin(tSec * 2.1) * 0.035;
-        splashFoamPool.scale.set(pulse, 1.0 + Math.cos(tSec * 1.6) * 0.04, 1);
       }
 
       try {

@@ -213,153 +213,6 @@ function buildPreludeTerrainGeometry(sampleCoreHeight) {
   return geo;
 }
 
-function buildWaterfallCurtainGeometry(widthTop, widthBot, zOffset, bulge, foamBias = 0) {
-  const segX = 24;
-  const segY = 22;
-  const vertCount = (segX + 1) * (segY + 1);
-  const positions = new Float32Array(vertCount * 3);
-  const normals = new Float32Array(vertCount * 3);
-  const colors = new Float32Array(vertCount * 3);
-  const uvs = new Float32Array(vertCount * 2);
-  const indices = new Uint16Array(segX * segY * 6);
-
-  // Flush with Lago Alpino / upper river outlet at y = 0, z = 290
-  const yTop = 0.06;
-  const yBot = PRELUDE_RIVER_Y - 0.15;
-  const zTop = 289.1 + zOffset;
-  const zBot = 313 + zOffset;
-
-  let vi = 0;
-  for (let iy = 0; iy <= segY; iy++) {
-    const v = iy / segY; // 0 = top crest, 1 = splash base
-    const halfW = lerp(widthTop, widthBot, Math.pow(v, 0.8)) * 0.5;
-    const y = lerp(yTop, yBot, Math.pow(v, 1.32));
-    const zArc = lerp(zTop, zBot, Math.pow(v, 0.72)) + Math.sin(v * Math.PI) * bulge;
-    for (let ix = 0; ix <= segX; ix++) {
-      const u = ix / segX; // 0..1 across width
-      const s = u * 2 - 1;
-      const x = s * halfW;
-      const edgeTaper = Math.cos(s * Math.PI * 0.5);
-      const streak =
-        0.5 +
-        0.5 * Math.sin(u * 26.0 + Math.sin(v * 5.0) * 0.8) * 0.65 +
-        0.35 * Math.cos(u * 42.0 - v * 9.0);
-      const zRipple = Math.sin(u * 14.0) * 0.45 * edgeTaper + (1 - Math.abs(s)) * 0.6;
-
-      const o = vi * 3;
-      positions[o] = x;
-      positions[o + 1] = y;
-      positions[o + 2] = zArc + zRipple;
-      // Outward facing toward +Z (camera) and slightly upward
-      normals[o] = s * 0.15;
-      normals[o + 1] = 0.25 + (1 - v) * 0.4;
-      normals[o + 2] = 0.92;
-      const nl = Math.hypot(normals[o], normals[o + 1], normals[o + 2]) || 1;
-      normals[o] /= nl; normals[o + 1] /= nl; normals[o + 2] /= nl;
-
-      const uvO = vi * 2;
-      uvs[uvO] = u;
-      uvs[uvO + 1] = v;
-
-      // Moody moonlit alpine waterfall colors (no blinding neon cyan)
-      const crestFoam = 1 - smoothstep(0.0, 0.24, v);
-      const baseFoam = smoothstep(0.68, 1.0, v);
-      const foam = clamp01(streak * 0.48 + crestFoam * 0.42 + baseFoam * 0.56 + foamBias);
-      colors[o] = lerp(0.16, 0.72, foam);
-      colors[o + 1] = lerp(0.28, 0.82, foam);
-      colors[o + 2] = lerp(0.46, 0.95, foam);
-      vi++;
-    }
-  }
-
-  let ii = 0;
-  const row = segX + 1;
-  for (let iy = 0; iy < segY; iy++) {
-    for (let ix = 0; ix < segX; ix++) {
-      const a = iy * row + ix;
-      const b = a + 1;
-      const c = a + row;
-      const d = c + 1;
-      indices[ii++] = a;
-      indices[ii++] = c;
-      indices[ii++] = b;
-      indices[ii++] = b;
-      indices[ii++] = c;
-      indices[ii++] = d;
-    }
-  }
-
-  const geo = new Geometry();
-  geo.setAttribute('position', positions, 3);
-  geo.setAttribute('normal', normals, 3);
-  geo.setAttribute('color', colors, 3);
-  geo.setAttribute('uv', uvs, 2);
-  geo.setIndex(indices);
-  geo.computeBoundingBox();
-  geo.computeBoundingSphere();
-  return geo;
-}
-
-function buildFoamPoolGeometry() {
-  const segs = 22;
-  const pos = [];
-  const norm = [];
-  const col = [];
-  const y = PRELUDE_RIVER_Y + 0.16;
-  const cz = 314.5;
-  const rings = [
-    { rx: 14, rz: 10.5, r: 0.86, g: 0.95, b: 1.0 },
-    { rx: 22, rz: 15.5, r: 0.42, g: 0.74, b: 0.95 },
-  ];
-  // Inner core disc
-  for (let i = 0; i < segs; i++) {
-    const a0 = (i / segs) * Math.PI * 2;
-    const a1 = ((i + 1) / segs) * Math.PI * 2;
-    const j0 = 0.86 + Math.sin(i * 3.1) * 0.16;
-    const j1 = 0.86 + Math.sin((i + 1) * 3.1) * 0.16;
-    pos.push(
-      0, y + 0.04, cz,
-      Math.cos(a1) * rings[0].rx * j1, y, cz + Math.sin(a1) * rings[0].rz * j1,
-      Math.cos(a0) * rings[0].rx * j0, y, cz + Math.sin(a0) * rings[0].rz * j0
-    );
-    norm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
-    col.push(
-      0.92, 0.97, 1.0,
-      rings[0].r, rings[0].g, rings[0].b,
-      rings[0].r, rings[0].g, rings[0].b
-    );
-  }
-  // Outer dissipating turquoise foam ring
-  for (let i = 0; i < segs; i++) {
-    const a0 = (i / segs) * Math.PI * 2;
-    const a1 = ((i + 1) / segs) * Math.PI * 2;
-    const j0 = 0.86 + Math.sin(i * 3.1) * 0.16;
-    const j1 = 0.86 + Math.sin((i + 1) * 3.1) * 0.16;
-    const p0x = Math.cos(a0) * rings[0].rx * j0, p0z = cz + Math.sin(a0) * rings[0].rz * j0;
-    const p1x = Math.cos(a1) * rings[0].rx * j1, p1z = cz + Math.sin(a1) * rings[0].rz * j1;
-    const q0x = Math.cos(a0) * rings[1].rx * j0, q0z = cz + Math.sin(a0) * rings[1].rz * j0;
-    const q1x = Math.cos(a1) * rings[1].rx * j1, q1z = cz + Math.sin(a1) * rings[1].rz * j1;
-    pos.push(p0x, y, p0z, p1x, y, p1z, q1x, y - 0.04, q1z);
-    pos.push(p0x, y, p0z, q1x, y - 0.04, q1z, q0x, y - 0.04, q0z);
-    norm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-    col.push(
-      rings[0].r, rings[0].g, rings[0].b,
-      rings[0].r, rings[0].g, rings[0].b,
-      0.16, 0.42, 0.68,
-      rings[0].r, rings[0].g, rings[0].b,
-      0.16, 0.42, 0.68,
-      0.16, 0.42, 0.68
-    );
-  }
-  const geo = new Geometry();
-  geo.setAttribute('position', new Float32Array(pos), 3);
-  geo.setAttribute('normal', new Float32Array(norm), 3);
-  geo.setAttribute('color', new Float32Array(col), 3);
-  geo.computeBoundingBox();
-  geo.computeBoundingSphere();
-  return geo;
-}
-
 function pushFlatTri(pos, norm, col, a, b, c, c1, c2 = c1, c3 = c1) {
   const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
   const acx = c[0] - a[0], acy = c[1] - a[1], acz = c[2] - a[2];
@@ -551,90 +404,66 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
   ];
   folder.add(riverMesh);
 
-  // 3) Single Blender-style Inflow source at the upper river mouth — zero flat waterfall planes!
+  // 3) Single Blender-style Inflow point at the far upstream head of the river gorge — ZERO flat water/foam planes!
   const riverInflow = new Object3D();
   riverInflow.name = 'Nacimiento Río (Inflow)';
-  riverInflow.position.set(0, 0.32, 258);
+  riverInflow.position.set(0, 0.28, 232);
   riverInflow.userData.physics = [
     {
       type: 'fluid',
       enabled: true,
       role: 'flow',
       viscosity: 0.04,
-      flowSpeed: 13.5,
-      foam: 0.65,
+      flowSpeed: 14.0,
+      foam: 0.6,
       upperChannel: true,
       dropOffZ: 289.2,
       surfaceY: 0.04,
-      dropSize: 0.65,
-      spawnWidth: 11.5,
-      spawnDepth: 4.5,
-      spawnY: 0.35,
+      dropSize: 0.55,
+      spawnWidth: 9.2,
+      spawnDepth: 5.0,
+      spawnY: 0.28,
       initVx: 0,
       initVy: 0,
-      initVz: 14.0,
+      initVz: 15.5,
       splashY: PRELUDE_RIVER_Y,
-      maxLife: 7.4,
+      maxLife: 8.6,
       maxDroplets: 220,
     },
   ];
 
-  // Subtle feathered impact ripples blending the plunge pool into the dark mirror river
-  const fmTex = pbr?.foamTex || null;
-  const foamPool = fmTex
-    ? new Mesh(
-        new PlaneGeometry(42, 30),
-        new BasicMaterial({
-          color: 0x8fbce6,
-          map: fmTex,
-          transparent: true,
-          opacity: 0.38,
-          depthWrite: false,
-          fog: true,
-        })
-      )
-    : null;
-  if (foamPool) {
-    foamPool.name = 'Espuma Cascada';
-    foamPool.rotation.x = -Math.PI / 2;
-    foamPool.position.set(0, PRELUDE_RIVER_Y + 0.14, 314.5);
-    foamPool.pickable = false;
-  }
-
   const riverWind = new Object3D();
   riverWind.name = 'Corriente Río';
-  riverWind.position.set(0, 0.5, 272);
+  riverWind.position.set(0, 0.5, 260);
   // Rotate -90° on Y so local +X wind pushes water along +Z toward the waterfall crest
   riverWind.rotation.y = -Math.PI / 2;
   riverWind.userData.physics = [
-    { type: 'force', enabled: true, kind: 'wind', strength: 4.5, radius: 42 },
+    { type: 'force', enabled: true, kind: 'wind', strength: 4.0, radius: 56 },
   ];
 
   const fluidDomain = new Object3D();
   fluidDomain.name = 'Dominio Cascada';
-  fluidDomain.position.set(0, -10, 290);
-  fluidDomain.scale.set(34, 30, 76);
+  fluidDomain.position.set(0, -10.5, 284);
+  // Wide & long domain (x: -20..20, y: -26..5, z: 224..344) so water tapers organically with zero square edge cutoff
+  fluidDomain.scale.set(40, 31, 120);
   fluidDomain.userData.physics = [
     { type: 'fluid', enabled: true, role: 'domain', viscosity: 0.04, flowSpeed: 8, foam: 0.6 },
   ];
 
   folder.add(riverInflow, riverWind, fluidDomain);
-  if (foamPool) folder.add(foamPool);
 
-  // Soft feathered mist wisps at plunge pool & crest — ONLY rendered when mistTex exists (no solid squares!)
+  // Distant atmospheric river mist wisps only (far downstream — zero flat planes on the waterfall itself!)
   if (pbr?.mistTex) {
     const mistMat = new BasicMaterial({
       color: 0xffffff,
       map: pbr.mistTex,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.16,
       depthWrite: false,
       side: 'double',
       fog: true,
     });
     const mistSpecs = [
-      { name: 'Neblina Cascada', pos: [-4, PRELUDE_RIVER_Y + 5.8, 321], w: 48, h: 16 },
-      { name: 'Neblina Cascada Alta', pos: [3, -4.5, 313], w: 44, h: 15 },
       { name: 'Neblina Río 1', pos: [10, PRELUDE_RIVER_Y + 4.2, 368], w: 58, h: 15 },
       { name: 'Neblina Río 2', pos: [-6, PRELUDE_RIVER_Y + 4.0, 428], w: 62, h: 16 },
     ];
