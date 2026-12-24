@@ -66,8 +66,25 @@ export function buildCinematicAudioCues(timeline) {
     ];
   }
 
+  const preludeCues = (timeline.preludeTitles || []).map((pt, idx) => ({
+    id: `prelude_${idx + 1}`,
+    atMs: Math.max(0, pt.startMs - 160),
+    kind: 'prelude_chime',
+    step: idx,
+    peakMs: pt.peakInMs,
+  }));
+  const preludeDurationMs = Number(timeline.preludeDurationMs) || 0;
+  if (preludeDurationMs > 0) {
+    preludeCues.push({
+      id: 'waterfall_ascent',
+      atMs: Math.max(0, Math.round(preludeDurationMs * 0.806)),
+      kind: 'waterfall_ascent',
+    });
+  }
+
   return [
     { id: 'opening', atMs: 0, kind: 'opening', durationMs: 3400 },
+    ...preludeCues,
     { id: 'title_audacity', atMs: Math.max(0, t0.startMs - 220), kind: 'title1', peakMs: t0.peakInMs },
     { id: 'turn_two', atMs: Math.max(0, t0.endMs - 150), kind: 'turn2' },
     { id: 'title_pride', atMs: Math.max(0, t1.startMs - 220), kind: 'title2', peakMs: t1.peakInMs },
@@ -76,7 +93,7 @@ export function buildCinematicAudioCues(timeline) {
     { id: 'hold', atMs: Math.max(0, holdStartMs), kind: 'hold' },
     { id: 'zoom_riser', atMs: Math.max(0, zoomStartMs), kind: 'riser', endMs: blackoutStartMs },
     { id: 'blackout', atMs: Math.max(0, blackoutStartMs), kind: 'blackout' },
-  ];
+  ].sort((a, b) => a.atMs - b.atMs);
 }
 
 function createNoiseBuffer(ctx, durationSec = 4.0, pink = true) {
@@ -447,6 +464,25 @@ export function createCinematicAudioEngine({
           windGain.gain.setValueAtTime(0.0001, now);
           windGain.gain.linearRampToValueAtTime(0.14, now + 1.8);
           windFilter.frequency.setValueAtTime(280, now);
+        }
+        break;
+      }
+      case 'prelude_chime': {
+        const notes = [293.66, 329.63, 392.0, 440.0, 523.25];
+        const baseFreq = notes[(cue.step || 0) % notes.length];
+        playWhooshSwell({ fromHz: 180, peakHz: 680 + (cue.step || 0) * 90, toHz: 260, riseSec: 0.9, fallSec: 1.5, gain: 0.095, q: 1.0 });
+        playChime(baseFreq, { delay: 0.1, attack: 0.04, decay: 3.1, gain: 0.075, wet: 0.8 });
+        playChime(baseFreq * 1.5, { delay: 0.34, attack: 0.05, decay: 2.8, gain: 0.05, wet: 0.84 });
+        break;
+      }
+      case 'waterfall_ascent': {
+        playPadChord([65.41, 130.81, 196.0, 261.63, 329.63], 2.8, 0.24, 720);
+        playWhooshSwell({ fromHz: 220, peakHz: 1380, toHz: 420, riseSec: 2.1, fallSec: 2.5, gain: 0.16, q: 0.75 });
+        playSubImpact({ startFreq: 96, endFreq: 38.0, duration: 2.8, gain: 0.32, delay: 0.15 });
+        if (windFilter) {
+          const now = ctx.currentTime;
+          windFilter.frequency.cancelScheduledValues(now);
+          windFilter.frequency.linearRampToValueAtTime(620, now + 3.0);
         }
         break;
       }

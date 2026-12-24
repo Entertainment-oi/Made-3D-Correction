@@ -35,7 +35,16 @@ import {
   buildCinematicMistRibbons,
   createCinematicTextMesh,
   orientTextToward,
+  sampleCinematicTerrainHeight,
+  minDistToCorridor,
 } from '../project/serializer/cinematicTemplate.js';
+import { buildCinematicHiddenDetails } from '../project/serializer/cinematicDetails.js';
+import {
+  PRELUDE_DURATION,
+  buildCinematicPrelude,
+  buildCinematicPreludeShotSpecs,
+  buildCinematicPreludeTexts,
+} from '../project/serializer/cinematicPrelude.js';
 
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
 export const CINEMATIC_PROJECT_URL = './public/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
@@ -82,32 +91,33 @@ export function shouldShowVersionSplash(version = VERSION, storage = getDefaultS
  */
 export function buildSplashTimeline(version = VERSION, { reducedMotion = false } = {}) {
   const text = String(version || VERSION || '0.2.6').replace(/^v/i, '').trim() || '0.2.6';
+  const offsetMs = Math.round(PRELUDE_DURATION * 1000);
   const titles = [
     {
       id: 'audacity',
       text: 'Audacity presenta',
-      startMs: 5000,
-      peakInMs: 6200,
-      fadeOutStartMs: 8200,
-      endMs: 9500,
+      startMs: offsetMs + 5000,
+      peakInMs: offsetMs + 6200,
+      fadeOutStartMs: offsetMs + 8200,
+      endMs: offsetMs + 9500,
     },
     {
       id: 'pride',
       text: 'Con total orgullo',
-      startMs: 12000,
-      peakInMs: 13200,
-      fadeOutStartMs: 14900,
-      endMs: 16200,
+      startMs: offsetMs + 12000,
+      peakInMs: offsetMs + 13200,
+      fadeOutStartMs: offsetMs + 14900,
+      endMs: offsetMs + 16200,
     },
     {
       id: 'brand',
       text: `Made3dStudio BETA ${text}`,
       brandLine: 'Made3dStudio',
       versionLine: `BETA ${text}`,
-      startMs: 19600,
-      peakInMs: 21400,
-      fadeOutStartMs: 29800,
-      endMs: 30200,
+      startMs: offsetMs + 19600,
+      peakInMs: offsetMs + 21400,
+      fadeOutStartMs: offsetMs + 29800,
+      endMs: offsetMs + 30200,
     },
   ];
 
@@ -115,6 +125,8 @@ export function buildSplashTimeline(version = VERSION, { reducedMotion = false }
     return {
       version: text,
       reducedMotion: true,
+      preludeDurationMs: 0,
+      preludeTitles: [],
       titles: [
         { ...titles[0], startMs: 0, peakInMs: 350, fadeOutStartMs: 1700, endMs: 2050 },
         { ...titles[1], startMs: 2050, peakInMs: 2400, fadeOutStartMs: 3750, endMs: 4100 },
@@ -129,16 +141,27 @@ export function buildSplashTimeline(version = VERSION, { reducedMotion = false }
     };
   }
 
+  const preludeTitles = buildCinematicPreludeTexts().map((def, idx) => ({
+    id: `prelude_${idx + 1}`,
+    text: def.text,
+    startMs: Math.round(def.start * 1000),
+    peakInMs: Math.round(def.peakIn * 1000),
+    fadeOutStartMs: Math.round(def.fadeOutStart * 1000),
+    endMs: Math.round(def.end * 1000),
+  }));
+
   return {
     version: text,
     reducedMotion: false,
+    preludeDurationMs: offsetMs,
+    preludeTitles,
     titles,
     fadeInEndMs: 1400,
-    holdStartMs: 25000,
-    zoomStartMs: 27400,
-    blackoutStartMs: 30000,
-    closeStartMs: 30800,
-    totalMs: 31500,
+    holdStartMs: offsetMs + 25000,
+    zoomStartMs: offsetMs + 27400,
+    blackoutStartMs: offsetMs + 30000,
+    closeStartMs: offsetMs + 30800,
+    totalMs: offsetMs + 31500,
   };
 }
 
@@ -1227,16 +1250,20 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   const pbr = createCinematicPbrTextures();
 
   const anchors = buildCinematicAnchors();
-  const shotSpecs = buildCinematicShotSpecs(anchors);
+  const act2Specs = buildCinematicShotSpecs(anchors).map((s) => ({ ...s, t: s.t + PRELUDE_DURATION }));
+  const shotSpecs = [...buildCinematicPreludeShotSpecs(), ...act2Specs];
+  const totalSec = PRELUDE_DURATION + 30.0;
   const scene = new Scene();
   scene.background = new Color('#060d1a');
-  scene.fog = new FogExp2('#071020', 0.0024);
+  scene.fog = new FogExp2('#071020', 0.0022);
 
-  const camera = new PerspectiveCamera(shotSpecs[0].fov, 16 / 9, 0.5, 780);
+  const camera = new PerspectiveCamera(shotSpecs[0].fov, 16 / 9, 0.5, 1300);
 
   // Sky, multi-temperature stars, cratered moon & layered atmospheric glow halo
   const skyGeo = buildCinematicSkyDomeGeometry();
   const skyMesh = new Mesh(skyGeo, new BasicMaterial({ vertexColors: true, side: 'back', fog: false, depthWrite: false }));
+  skyMesh.position.set(0, 0, 80);
+  skyMesh.scale.set(1.6, 1.6, 1.6);
   skyMesh.frustumCulled = false;
   scene.add(skyMesh);
 
@@ -1250,6 +1277,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     depthWrite: false,
   });
   const starsMesh = new Mesh(starsGeo, starsMat);
+  starsMesh.position.set(0, 0, 80);
+  starsMesh.scale.set(1.6, 1.6, 1.6);
   starsMesh.frustumCulled = false;
   scene.add(starsMesh);
 
@@ -1321,16 +1350,16 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   // Real-time planar mirror lake reflecting mountains, pines, cratered moon, stars & 3D titles
   const waterGeo = new PlaneGeometry(460, 580);
   const waterMat = new MirrorMaterial({
-    color: 0x0b1d34,
-    reflectivity: 0.78,
-    roughness: 0.055,
-    fresnel: 0.62,
-    distortion: 0.14,
+    color: 0x16446b,
+    reflectivity: 0.68,
+    roughness: 0.08,
+    fresnel: 0.72,
+    distortion: 0.16,
     reflectionMode: 'planar',
     resolution: isLowMemDevice ? 256 : (isMobileDevice ? 384 : 768),
     clipBias: 0.015,
-    shininess: 220,
-    specular: 1.0,
+    shininess: 72,
+    specular: 0.55,
   });
   const waterMesh = new Mesh(waterGeo, waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
@@ -1405,6 +1434,40 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     roughness: 0.2,
     pos: anchors.version,
   }));
+  // Act I forest river canyon, wooden footbridge, pines, rocks & roaring waterfall
+  const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight });
+  scene.add(preludeFolder);
+
+  // Hidden alpine exploration landmarks tucked outside the camera corridor
+  const hiddenDetailsFolder = buildCinematicHiddenDetails({
+    sampleHeight: sampleCinematicTerrainHeight,
+    minDistToCorridor,
+    clearZones: [anchors.audacityBase, anchors.prideBase, anchors.brand],
+  });
+  scene.add(hiddenDetailsFolder);
+
+  // Extruded metallic brushed-silver 3D titles for Act I (river & waterfall)
+  const preludeTextDefs = buildCinematicPreludeTexts();
+  const preludeTitleMeshes = preludeTextDefs.map((def) => {
+    const mesh = createCinematicTextMesh(def.text, makeTitleOpts({
+      size: def.size,
+      depth: def.depth,
+      color: def.color,
+      emissive: def.emissive,
+      metalness: 0.68,
+      roughness: 0.2,
+      pos: def.pos,
+      lookFrom: def.lookFrom,
+    }));
+    if (pbr?.metalNormalTex) {
+      mesh.material.normalMap = pbr.metalNormalTex;
+      mesh.material.normalScale.set(0.32, 0.32);
+    }
+    mesh.castShadow = false;
+    scene.add(mesh);
+    return { mesh, def };
+  });
+
   if (pbr?.metalNormalTex) {
     for (const tm of [txtAudacity, txtPride, txtBrand, txtVersion]) {
       tm.material.normalMap = pbr.metalNormalTex;
@@ -1495,8 +1558,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         camera.updateProjection();
       }
 
-      const durMs = 30000;
-      const tSec = Math.max(0, Math.min(30, elapsedMs / 1000));
+      const durMs = totalSec * 1000;
+      const tSec = Math.max(0, Math.min(totalSec, elapsedMs / 1000));
       const pose = evaluateCinematicCameraPose(shotSpecs, tSec);
 
       camera.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
@@ -1589,6 +1652,30 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         orientTextToward(txtVersion, camera.position);
       }
 
+      // Act I 3D story titles along the winding forest river & waterfall
+      let activePreludeAlpha = 0;
+      let activePreludeMesh = null;
+      const preludeSpecs = splashTimeline.preludeTitles || [];
+      for (let i = 0; i < preludeTitleMeshes.length; i++) {
+        const { mesh, def } = preludeTitleMeshes[i];
+        const spec = preludeSpecs[i];
+        const aPre = spec ? evalTitleAlpha(elapsedMs, spec) : 0;
+        mesh.visible = aPre > 0.01;
+        if (mesh.visible) {
+          const rise = (1 - aPre) * def.rise;
+          const bob = Math.sin(tSec * 1.05 + i * 0.9) * 0.25;
+          mesh.position.set(def.pos.x, def.pos.y - rise + bob, def.pos.z);
+          const s = def.minScale + (1 - def.minScale) * aPre;
+          mesh.scale.set(s, s, s);
+          mesh.material.opacity = aPre;
+          orientTextToward(mesh, camera.position);
+          if (aPre > activePreludeAlpha) {
+            activePreludeAlpha = aPre;
+            activePreludeMesh = mesh;
+          }
+        }
+      }
+
       // Tracking accent light illuminates whichever 3D title is active (smooth ramp from 0)
       if (aBrd > 0.001) {
         textLight.intensity = aBrd * 54;
@@ -1603,6 +1690,13 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       } else if (aAud > 0.001) {
         textLight.intensity = aAud * 44;
         textLight.position.set(txtAudacity.position.x, txtAudacity.position.y + 3.2, txtAudacity.position.z + 10);
+      } else if (activePreludeAlpha > 0.001 && activePreludeMesh) {
+        textLight.intensity = activePreludeAlpha * 42;
+        textLight.position.set(
+          activePreludeMesh.position.x,
+          activePreludeMesh.position.y + 3.0,
+          activePreludeMesh.position.z + 10
+        );
       } else {
         textLight.intensity = 0;
       }
@@ -1651,6 +1745,9 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         foliageChunked?.dispose?.();
         trunkChunked?.dispose?.();
         mist.mistGeo?.dispose?.();
+        for (const item of preludeTitleMeshes) {
+          item.mesh.geometry?.dispose?.();
+        }
         txtAudacity.geometry?.dispose?.();
         txtPride.geometry?.dispose?.();
         txtBrand.geometry?.dispose?.();
@@ -1784,6 +1881,9 @@ function createFallback2DRenderer(canvas, win) {
         if (elapsedMs > spec.fadeOutStartMs) return 1 - smoothstep(spec.fadeOutStartMs, spec.endMs, elapsedMs);
         return 1;
       };
+      for (const pSpec of timeline.preludeTitles || []) {
+        drawExtruded2DText(pSpec.text, w * 0.5, h * 0.48, `700 ${Math.round(Math.min(w * 0.052, 52))}px "Plus Jakarta Sans", sans-serif`, alphaOf(pSpec), 1);
+      }
       drawExtruded2DText(timeline.titles[0].text, w * 0.5, h * 0.48, `700 ${Math.round(Math.min(w * 0.055, 56))}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[0]), 1);
       drawExtruded2DText(timeline.titles[1].text, w * 0.5, h * 0.48, `700 ${Math.round(Math.min(w * 0.055, 56))}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[1]), 1);
       const aBrd = alphaOf(timeline.titles[2]);

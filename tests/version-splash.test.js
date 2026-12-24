@@ -164,7 +164,18 @@ test('versionSplash persistence triggers automatically for 0.2.6 with extended ~
   assert.equal(shouldShowVersionSplash('0.2.6', storage), false);
 
   const tl = buildSplashTimeline('0.2.6');
-  assert.ok(tl.totalMs >= 30000);
+  assert.ok(tl.totalMs >= 62000);
+  assert.deepEqual(
+    tl.preludeTitles.map((t) => t.text),
+    [
+      'Desde el nacimiento de Made',
+      'Audacity la mejoró',
+      'Hice cambios',
+      'Hice arreglos',
+      'Pero esto... Es otra cosa',
+    ]
+  );
+  assert.ok(tl.preludeTitles.at(-1).endMs < tl.titles[0].startMs);
   assert.equal(tl.titles[0].text, 'Audacity presenta');
   assert.equal(tl.titles[1].text, 'Con total orgullo');
   assert.equal(tl.titles[2].text, 'Made3dStudio BETA 0.2.6');

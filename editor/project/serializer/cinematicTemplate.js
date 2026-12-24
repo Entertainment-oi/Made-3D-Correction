@@ -219,7 +219,7 @@ const _BASINS = [
 
 const _ANCHORS_CACHE = buildCinematicAnchors();
 
-function minDistToCorridor(x, z) {
+export function minDistToCorridor(x, z) {
   const pts = getCorridorSamples();
   let bestSq = Infinity;
   for (let i = 0; i < pts.length; i++) {
