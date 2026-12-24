@@ -791,8 +791,9 @@ void main() {
   vUv = (uUvMatrix * vec3(rawUv, 1.0)).xy;
   vNormal = NORMAL_MATRIX * m3dNormal;
   vColor = aColor;
-  vLocalPos = m3dPos;
   mat4 mm = MODEL_MATRIX;
+  vec3 modelScale = max(vec3(length(mm[0].xyz), length(mm[1].xyz), length(mm[2].xyz)), vec3(1e-4));
+  vLocalPos = m3dPos * modelScale;
   vModelSign = m3dModelDetSign(mat3(mm));
   vec4 wp = mm * vec4(m3dPos, 1.0);
   vWorldPos = wp.xyz;

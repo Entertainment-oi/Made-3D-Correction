@@ -534,21 +534,21 @@ export const SHADER_TEMPLATES = [
         id: 'w1',
         x: 400,
         y: 20,
-        params: { waveType: 'bands', axis: 'diag' },
-        inputValues: { scale: 3.4, distortion: 2.6 },
+        params: { waveType: 'bands', axis: 'z' },
+        inputValues: { scale: 0.85, distortion: 2.2 },
       });
       const nWave2 = createShaderNodeInstance('wave', {
         id: 'w2',
         x: 820,
         y: 160,
         params: { waveType: 'bands', axis: 'x' },
-        inputValues: { scale: 6.5, distortion: 3.0 },
+        inputValues: { scale: 1.7, distortion: 2.4 },
       });
       const nNoise = createShaderNodeInstance('noise', {
         id: 'ns',
         x: 820,
         y: 350,
-        inputValues: { scale: 8.5, detail: 4 },
+        inputValues: { scale: 2.4, detail: 3 },
       });
       const nWaveSum = createShaderNodeInstance('math', {
         id: 'wsum',
@@ -561,7 +561,7 @@ export const SHADER_TEMPLATES = [
         x: 1050,
         y: 340,
         params: { operation: 'mul' },
-        inputValues: { b: 0.65 },
+        inputValues: { b: 0.55 },
       });
       const nHeightAdd = createShaderNodeInstance('math', {
         id: 'hadd',
@@ -573,13 +573,13 @@ export const SHADER_TEMPLATES = [
         id: 'bmp',
         x: 1430,
         y: 230,
-        inputValues: { strength: 0.22 },
+        inputValues: { strength: 0.48 },
       });
       const nFresnel = createShaderNodeInstance('fresnel', {
         id: 'fr',
         x: 1640,
         y: 130,
-        inputValues: { power: 3.2 },
+        inputValues: { power: 1.8 },
       });
       const nRamp = createShaderNodeInstance('color_ramp', {
         id: 'cr',
@@ -588,8 +588,8 @@ export const SHADER_TEMPLATES = [
         params: {
           interpolation: 'linear',
           stops: [
-            { pos: 0.0, color: '#062c43' },
-            { pos: 0.38, color: '#0e5a7a' },
+            { pos: 0.0, color: '#0c4a6e' },
+            { pos: 0.35, color: '#0284c7' },
             { pos: 0.72, color: '#38bdf8' },
             { pos: 1.0, color: '#e0f2fe' },
           ],
@@ -600,28 +600,28 @@ export const SHADER_TEMPLATES = [
         x: 1850,
         y: 310,
         params: { operation: 'mul' },
-        inputValues: { b: 0.34 },
+        inputValues: { b: 0.24 },
       });
       const nAlphaAdd = createShaderNodeInstance('math', {
         id: 'aadd',
         x: 2040,
         y: 310,
         params: { operation: 'add' },
-        inputValues: { b: 0.62 },
+        inputValues: { b: 0.72 },
       });
       const nMulDisp = createShaderNodeInstance('math', {
         id: 'muld',
         x: 640,
         y: 480,
         params: { operation: 'mul' },
-        inputValues: { b: 0.04 },
+        inputValues: { b: 0.08 },
       });
       const nCombDisp = createShaderNodeInstance('combine_xyz', { id: 'cxyz', x: 860, y: 480 });
       const nPbr = createShaderNodeInstance('principled', {
         id: 'pbr',
         x: 2240,
         y: 90,
-        inputValues: { metallic: 0.05, roughness: 0.05, emissionStrength: 0.0 },
+        inputValues: { metallic: 0.14, roughness: 0.12, emissionStrength: 0.26 },
       });
       const nOut = createShaderNodeInstance('material_output', { id: 'out', x: 2500, y: 170 });
       return makeGraph(
@@ -650,6 +650,7 @@ export const SHADER_TEMPLATES = [
           { id: 'l17', fromNode: 'bmp', fromSocket: 'normal', toNode: 'fr', toSocket: 'normal' },
           { id: 'l18', fromNode: 'fr', fromSocket: 'fac', toNode: 'cr', toSocket: 'fac' },
           { id: 'l19', fromNode: 'cr', fromSocket: 'color', toNode: 'pbr', toSocket: 'baseColor' },
+          { id: 'l28', fromNode: 'cr', fromSocket: 'color', toNode: 'pbr', toSocket: 'emission' },
           { id: 'l20', fromNode: 'fr', fromSocket: 'fac', toNode: 'amul', toSocket: 'a' },
           { id: 'l21', fromNode: 'amul', fromSocket: 'value', toNode: 'aadd', toSocket: 'a' },
           { id: 'l22', fromNode: 'aadd', fromSocket: 'value', toNode: 'pbr', toSocket: 'alpha' },

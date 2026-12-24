@@ -635,7 +635,8 @@ fn vs_main(vin: VertexInput) -> VsOut {
   out.vUv = m3dUvTransform(uMat.uvMat0, uMat.uvMat1, uMat.uvMat2, rawUv);
   out.vNormal = v.normalMatrix * v.normal;
   out.vColor = v.color;
-  out.vLocalPos = v.pos;
+  let modelScale = max(vec3<f32>(length(v.modelMatrix[0].xyz), length(v.modelMatrix[1].xyz), length(v.modelMatrix[2].xyz)), vec3<f32>(1e-4));
+  out.vLocalPos = v.pos * modelScale;
   out.vModelSign = m3dModelDetSign(mat3x3<f32>(v.modelMatrix[0].xyz, v.modelMatrix[1].xyz, v.modelMatrix[2].xyz));
   let wp = v.modelMatrix * vec4<f32>(v.pos, 1.0);
   out.vWorldPos = wp.xyz;

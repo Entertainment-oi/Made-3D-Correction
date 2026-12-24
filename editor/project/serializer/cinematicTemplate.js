@@ -18,6 +18,7 @@ import {
   VectorKeyframeTrack,
   QuaternionKeyframeTrack,
   NumberKeyframeTrack,
+  BooleanKeyframeTrack,
 } from '../../../src/modules/animation.js';
 
 function clamp01(v) {
@@ -444,8 +445,8 @@ export function buildCinematicTerrainGeometry() {
 }
 
 export function buildCinematicWaterGeometry() {
-  const segX = 48;
-  const segZ = 56;
+  const segX = 60;
+  const segZ = 72;
   const width = 460;
   const depth = 580;
   const minX = -width * 0.5;
@@ -464,14 +465,35 @@ export function buildCinematicWaterGeometry() {
     for (let ix = 0; ix <= segX; ix++) {
       const ux = ix / segX;
       const x = minX + ux * width;
+      const p1 = x * 0.085 + z * 0.072;
+      const p2 = x * 0.052 - z * 0.115 + 1.3;
+      const p3 = x * 0.13 + z * 0.04 + 2.7;
+      const h = Math.sin(p1) * 0.16 + Math.sin(p2) * 0.11 + Math.sin(p3) * 0.05;
+      const dhdx =
+        Math.cos(p1) * (0.16 * 0.085) +
+        Math.cos(p2) * (0.11 * 0.052) +
+        Math.cos(p3) * (0.05 * 0.13);
+      const dhdz =
+        Math.cos(p1) * (0.16 * 0.072) +
+        Math.cos(p2) * (0.11 * -0.115) +
+        Math.cos(p3) * (0.05 * 0.04);
+      // Slightly accentuate analytic wave slope so moonlight catches crisp shimmering ripples
+      let nx = -dhdx * 2.4;
+      let ny = 1.0;
+      let nz = -dhdz * 2.4;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      nx /= nLen;
+      ny /= nLen;
+      nz /= nLen;
+
       const o = vi * 3;
       const uvO = vi * 2;
       positions[o] = x;
-      positions[o + 1] = Math.sin(x * 0.14 + z * 0.11) * 0.1;
+      positions[o + 1] = h;
       positions[o + 2] = z;
-      normals[o] = 0;
-      normals[o + 1] = 1;
-      normals[o + 2] = 0;
+      normals[o] = nx;
+      normals[o + 1] = ny;
+      normals[o + 2] = nz;
       uvs[uvO] = ux;
       uvs[uvO + 1] = vz;
       vi++;
@@ -505,29 +527,175 @@ export function buildCinematicWaterGeometry() {
   return geo;
 }
 
-function pushConeTier(posOut, normOut, colOut, cx, baseY, cz, radius, height, sides, yaw, cr, cg, cb) {
+function pushFlatTri(
+  posOut,
+  normOut,
+  colOut,
+  ax, ay, az,
+  bx, by, bz,
+  cx, cy, cz,
+  ar, ag, ab,
+  br, bg, bb,
+  cr, cg, cb
+) {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const abz = bz - az;
+  const acx = cx - ax;
+  const acy = cy - ay;
+  const acz = cz - az;
+  let nx = aby * acz - abz * acy;
+  let ny = abz * acx - abx * acz;
+  let nz = abx * acy - aby * acx;
+  const len = Math.hypot(nx, ny, nz) || 1;
+  nx /= len;
+  ny /= len;
+  nz /= len;
+
+  posOut.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+  normOut.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+  colOut.push(ar, ag, ab, br, bg, bb, cr, cg, cb);
+}
+
+function pushTaperedTrunk(
+  posOut,
+  normOut,
+  colOut,
+  bx, baseY, bz,
+  tx, topY, tz,
+  baseR, topR,
+  sides, yaw
+) {
   for (let s = 0; s < sides; s++) {
     const a0 = yaw + (s / sides) * Math.PI * 2;
     const a1 = yaw + ((s + 1) / sides) * Math.PI * 2;
-    const x0 = cx + Math.cos(a0) * radius;
-    const z0 = cz + Math.sin(a0) * radius;
-    const x1 = cx + Math.cos(a1) * radius;
-    const z1 = cz + Math.sin(a1) * radius;
+    const c0 = Math.cos(a0);
+    const s0 = Math.sin(a0);
+    const c1 = Math.cos(a1);
+    const s1 = Math.sin(a1);
 
-    const mx = (x0 + x1) * 0.5 - cx;
-    const mz = (z0 + z1) * 0.5 - cz;
-    const mLen = Math.hypot(mx, mz) || 1;
-    const nx = (mx / mLen) * 0.85;
-    const ny = 0.52;
-    const nz = (mz / mLen) * 0.85;
+    const b0x = bx + c0 * baseR;
+    const b0z = bz + s0 * baseR;
+    const b1x = bx + c1 * baseR;
+    const b1z = bz + s1 * baseR;
+    const t0x = tx + c0 * topR;
+    const t0z = tz + s0 * topR;
+    const t1x = tx + c1 * topR;
+    const t1z = tz + s1 * topR;
 
-    posOut.push(cx, baseY + height, cz, x1, baseY, z1, x0, baseY, z0);
-    normOut.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-    colOut.push(
-      Math.min(1, cr * 1.46), Math.min(1, cg * 1.44), Math.min(1, cb * 1.56),
-      cr * 0.82, cg * 0.84, cb * 0.88,
-      cr * 0.78, cg * 0.8, cb * 0.84
+    const shade = 0.84 + 0.22 * (s % 2);
+    const br = 0.068 * shade;
+    const bg = 0.046 * shade;
+    const bb = 0.036 * shade;
+    const tr = 0.125 * shade;
+    const tg = 0.088 * shade;
+    const tb = 0.068 * shade;
+
+    // Outward CCW winding matching (top, p1, p0)
+    pushFlatTri(
+      posOut, normOut, colOut,
+      t0x, topY, t0z,
+      b1x, baseY, b1z,
+      b0x, baseY, b0z,
+      tr, tg, tb, br, bg, bb, br, bg, bb
     );
+    pushFlatTri(
+      posOut, normOut, colOut,
+      t0x, topY, t0z,
+      t1x, topY, t1z,
+      b1x, baseY, b1z,
+      tr, tg, tb, tr, tg, tb, br, bg, bb
+    );
+  }
+}
+
+function pushBoughWhorl(posOut, normOut, colOut, opts) {
+  const {
+    cx, baseY, cz,
+    apexX, apexY, apexZ,
+    radius,
+    boughs,
+    notchRatio,
+    droop,
+    yaw,
+    rng,
+    cr, cg, cb,
+    snowMix,
+    addUnderside,
+  } = opts;
+
+  const segs = boughs * 2;
+  const rx = new Float32Array(segs);
+  const ry = new Float32Array(segs);
+  const rz = new Float32Array(segs);
+  const isTip = new Uint8Array(segs);
+
+  for (let i = 0; i < segs; i++) {
+    const tip = i % 2 === 0;
+    isTip[i] = tip ? 1 : 0;
+    const angleJitter = (rng() - 0.5) * (Math.PI / segs) * 0.32;
+    const ang = yaw + (i / segs) * Math.PI * 2 + angleJitter;
+    const radialScale = tip
+      ? 0.9 + rng() * 0.22
+      : notchRatio * (0.86 + rng() * 0.24);
+    const rad = radius * radialScale;
+    const yOffset = tip
+      ? -droop * (0.82 + rng() * 0.38)
+      : droop * 0.42 + (rng() - 0.5) * droop * 0.22;
+    rx[i] = cx + Math.cos(ang) * rad;
+    ry[i] = baseY + yOffset;
+    rz[i] = cz + Math.sin(ang) * rad;
+  }
+
+  // Snow dusting concentrates on upper tips & crown apex
+  const snowR = 0.72;
+  const snowG = 0.78;
+  const snowB = 0.89;
+  const apexSnow = clamp01(snowMix * 1.15);
+  const ar = lerp(Math.min(1, cr * 1.48), snowR, apexSnow);
+  const ag = lerp(Math.min(1, cg * 1.45), snowG, apexSnow);
+  const ab = lerp(Math.min(1, cb * 1.56), snowB, apexSnow);
+
+  const underY = baseY + droop * 0.52;
+  const ur = cr * 0.34;
+  const ug = cg * 0.38;
+  const ub = cb * 0.46;
+
+  for (let i = 0; i < segs; i++) {
+    const j = (i + 1) % segs;
+    const t0 = isTip[i] ? 1 : 0;
+    const t1 = isTip[j] ? 1 : 0;
+    const s0 = clamp01(snowMix * (t0 ? 0.92 : 0.28));
+    const s1 = clamp01(snowMix * (t1 ? 0.92 : 0.28));
+
+    const r0 = lerp(cr * (t0 ? 1.05 : 0.58), snowR, s0);
+    const g0 = lerp(cg * (t0 ? 1.08 : 0.62), snowG, s0);
+    const b0 = lerp(cb * (t0 ? 1.14 : 0.7), snowB, s0);
+    const r1 = lerp(cr * (t1 ? 1.05 : 0.58), snowR, s1);
+    const g1 = lerp(cg * (t1 ? 1.08 : 0.62), snowG, s1);
+    const b1 = lerp(cb * (t1 ? 1.14 : 0.7), snowB, s1);
+
+    pushFlatTri(
+      posOut, normOut, colOut,
+      apexX, apexY, apexZ,
+      rx[j], ry[j], rz[j],
+      rx[i], ry[i], rz[i],
+      ar, ag, ab,
+      r1, g1, b1,
+      r0, g0, b0
+    );
+
+    if (addUnderside) {
+      pushFlatTri(
+        posOut, normOut, colOut,
+        cx, underY, cz,
+        rx[i], ry[i], rz[i],
+        rx[j], ry[j], rz[j],
+        ur, ug, ub,
+        r0 * 0.48, g0 * 0.52, b0 * 0.6,
+        r1 * 0.48, g1 * 0.52, b1 * 0.6
+      );
+    }
   }
 }
 
@@ -568,21 +736,61 @@ export function buildCinematicForestMeshes(anchors) {
     if (tooCloseToText) continue;
 
     const scale = 0.85 + rng() * 1.25;
+    const widthScale = scale * (0.82 + rng() * 0.34);
+    const heightScale = scale * (0.9 + rng() * 0.36);
     const yaw = rng() * Math.PI * 2;
-    const tint = 0.72 + rng() * 0.48;
-    const snowDust = smoothstep(10.0, 23.0, y) * (0.35 + rng() * 0.35);
-    const cr = 0.036 * tint;
-    const cg = 0.112 * tint;
-    const cb = 0.104 * tint;
-    const sr = lerp(cr * 1.25, 0.56, snowDust);
-    const sg = lerp(cg * 1.28, 0.62, snowDust);
-    const sb = lerp(cb * 1.36, 0.74, snowDust);
+    const leanX = (rng() - 0.5) * 0.46 * scale;
+    const leanZ = (rng() - 0.5) * 0.46 * scale;
 
-    pushConeTier(tPos, tNorm, tCol, x, y - 0.35, z, 0.3 * scale, 2.9 * scale, 5, yaw, 0.085, 0.06, 0.048);
-    pushConeTier(fPos, fNorm, fCol, x, y + 1.0 * scale, z, 2.55 * scale, 3.6 * scale, 7, yaw, cr, cg, cb);
-    pushConeTier(fPos, fNorm, fCol, x, y + 2.6 * scale, z, 2.05 * scale, 3.2 * scale, 7, yaw + 0.48, cr * 1.08, cg * 1.12, cb * 1.15);
-    pushConeTier(fPos, fNorm, fCol, x, y + 4.1 * scale, z, 1.52 * scale, 2.75 * scale, 6, yaw + 0.96, cr * 1.18, cg * 1.22, cb * 1.26);
-    pushConeTier(fPos, fNorm, fCol, x, y + 5.45 * scale, z, 0.98 * scale, 2.25 * scale, 6, yaw + 1.55, sr, sg, sb);
+    // Varied alpine evergreen palette (deep spruce blue-green to cooler silver pine)
+    const tint = 0.72 + rng() * 0.46;
+    const coolShift = rng() * 0.024;
+    const snowBase = smoothstep(9.5, 22.5, y) * (0.34 + rng() * 0.42);
+    const cr = 0.032 * tint;
+    const cg = (0.106 + coolShift * 0.5) * tint;
+    const cb = (0.102 + coolShift) * tint;
+
+    const baseY = y - 0.85 * scale;
+    const trunkH = 5.4 * heightScale;
+    pushTaperedTrunk(
+      tPos, tNorm, tCol,
+      x, baseY, z,
+      x + leanX * 0.62, y + trunkH, z + leanZ * 0.62,
+      0.42 * widthScale, 0.11 * widthScale,
+      5, yaw
+    );
+
+    const tiers = [
+      { y: 1.55, apexY: 4.55, r: 2.75, boughs: 5, notch: 0.56, droop: 0.58, lean: 0.16, shade: 0.88, snow: 0.25, under: true },
+      { y: 3.15, apexY: 5.95, r: 2.28, boughs: 5, notch: 0.58, droop: 0.5,  lean: 0.36, shade: 0.98, snow: 0.45, under: true },
+      { y: 4.65, apexY: 7.25, r: 1.8,  boughs: 4, notch: 0.6,  droop: 0.4,  lean: 0.58, shade: 1.08, snow: 0.65, under: true },
+      { y: 6.05, apexY: 8.45, r: 1.28, boughs: 4, notch: 0.62, droop: 0.28, lean: 0.78, shade: 1.18, snow: 0.85, under: true },
+      { y: 7.25, apexY: 9.85, r: 0.78, boughs: 3, notch: 0.64, droop: 0.14, lean: 0.96, shade: 1.28, snow: 1.0,  under: false },
+    ];
+
+    for (let ti = 0; ti < tiers.length; ti++) {
+      const tr = tiers[ti];
+      const nextLean = ti + 1 < tiers.length ? tiers[ti + 1].lean : 1.08;
+      pushBoughWhorl(fPos, fNorm, fCol, {
+        cx: x + leanX * tr.lean,
+        baseY: y + tr.y * heightScale,
+        cz: z + leanZ * tr.lean,
+        apexX: x + leanX * nextLean,
+        apexY: y + tr.apexY * heightScale,
+        apexZ: z + leanZ * nextLean,
+        radius: tr.r * widthScale,
+        boughs: tr.boughs,
+        notchRatio: tr.notch,
+        droop: tr.droop * heightScale,
+        yaw: yaw + ti * 0.71,
+        rng,
+        cr: cr * tr.shade,
+        cg: cg * tr.shade,
+        cb: cb * tr.shade,
+        snowMix: clamp01(snowBase * tr.snow),
+        addUnderside: tr.under,
+      });
+    }
     placed++;
   }
 
@@ -602,7 +810,7 @@ export function buildCinematicForestMeshes(anchors) {
 
   const foliageMesh = new Mesh(
     foliageGeo,
-    new StandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.04, shininess: 14 })
+    new StandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0.04, shininess: 16 })
   );
   foliageMesh.name = 'Follaje Pinos';
   foliageMesh.castShadow = true;
@@ -767,6 +975,58 @@ export function createCinematicTextMesh(
   return mesh;
 }
 
+function buildCinematicTextRevealTracks(
+  mesh,
+  { basePos, start, peakIn, fadeOutStart, end, rise = 2.0, minScale = 0.9, duration = 30.0 }
+) {
+  const clampedEnd = Math.min(duration, end);
+  const hasTail = clampedEnd < duration;
+  const times = hasTail
+    ? [0, start, peakIn, fadeOutStart, clampedEnd, duration]
+    : [0, start, peakIn, fadeOutStart, clampedEnd];
+  const alphas = hasTail ? [0, 0, 1, 1, 0, 0] : [0, 0, 1, 1, 0];
+
+  const posValues = [];
+  const scaleValues = [];
+  for (const a of alphas) {
+    posValues.push(basePos.x, basePos.y - (1 - a) * rise, basePos.z);
+    const s = minScale + (1 - minScale) * a;
+    scaleValues.push(s, s, s);
+  }
+
+  mesh.visible = false;
+  mesh.position.set(basePos.x, basePos.y - rise, basePos.z);
+  mesh.scale.set(minScale, minScale, minScale);
+
+  const visibleTrack = new BooleanKeyframeTrack(
+    `${mesh.name}.visible`,
+    [0, start, clampedEnd],
+    [0, 1, 0],
+    'step'
+  );
+  visibleTrack.target = mesh;
+  visibleTrack.property = 'visible';
+
+  const opacityTrack = new NumberKeyframeTrack(
+    `${mesh.name}.material.opacity`,
+    times,
+    alphas,
+    'smooth'
+  );
+  opacityTrack.target = mesh;
+  opacityTrack.property = 'material.opacity';
+
+  const posTrack = new VectorKeyframeTrack(`${mesh.name}.position`, times, posValues, 'smooth');
+  posTrack.target = mesh;
+  posTrack.property = 'position';
+
+  const scaleTrack = new VectorKeyframeTrack(`${mesh.name}.scale`, times, scaleValues, 'smooth');
+  scaleTrack.target = mesh;
+  scaleTrack.property = 'scale';
+
+  return [visibleTrack, opacityTrack, posTrack, scaleTrack];
+}
+
 /**
  * Builds the completely redesigned "Cinematográfica 0.2.6" alpine labyrinth template.
  * Towering monolith mountains deliberately block the path between turns so the
@@ -865,6 +1125,8 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     roughness: 0.25,
     pos: anchors.audacityBase,
     lookFrom: new Vec3(shotSpecs[3].pos[0], shotSpecs[3].pos[1], shotSpecs[3].pos[2]),
+    transparent: true,
+    opacity: 0,
   });
   const txtPride = createCinematicTextMesh('Con total orgullo', {
     size: 2.95,
@@ -875,6 +1137,8 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     roughness: 0.25,
     pos: anchors.prideBase,
     lookFrom: new Vec3(shotSpecs[6].pos[0], shotSpecs[6].pos[1], shotSpecs[6].pos[2]),
+    transparent: true,
+    opacity: 0,
   });
   const txtBrand = createCinematicTextMesh('Made3dStudio', {
     size: 4.15,
@@ -885,6 +1149,8 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     roughness: 0.22,
     pos: anchors.brand,
     lookFrom: new Vec3(0, 19.0, -162),
+    transparent: true,
+    opacity: 0,
   });
   const txtVersion = createCinematicTextMesh('BETA 0.2.6', {
     size: 1.85,
@@ -895,7 +1161,53 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     roughness: 0.28,
     pos: anchors.version,
     lookFrom: new Vec3(0, 19.0, -162),
+    transparent: true,
+    opacity: 0,
   });
+  const textTracks = [
+    ...buildCinematicTextRevealTracks(txtAudacity, {
+      basePos: anchors.audacityBase,
+      start: 5.0,
+      peakIn: 6.2,
+      fadeOutStart: 8.2,
+      end: 9.5,
+      rise: 2.0,
+      minScale: 0.9,
+      duration: 30.0,
+    }),
+    ...buildCinematicTextRevealTracks(txtPride, {
+      basePos: anchors.prideBase,
+      start: 12.0,
+      peakIn: 13.2,
+      fadeOutStart: 14.9,
+      end: 16.2,
+      rise: 2.0,
+      minScale: 0.9,
+      duration: 30.0,
+    }),
+    ...buildCinematicTextRevealTracks(txtBrand, {
+      basePos: anchors.brand,
+      start: 19.6,
+      peakIn: 21.4,
+      fadeOutStart: 29.8,
+      end: 30.0,
+      rise: 2.2,
+      minScale: 0.92,
+      duration: 30.0,
+    }),
+    ...buildCinematicTextRevealTracks(txtVersion, {
+      basePos: anchors.version,
+      start: 19.6,
+      peakIn: 21.4,
+      fadeOutStart: 29.8,
+      end: 30.0,
+      rise: 2.2 * 1.12,
+      minScale: 0.92,
+      duration: 30.0,
+    }),
+  ];
+  for (const track of textTracks) clip.addTrack(track);
+
   textsFolder.add(txtAudacity, txtPride, txtBrand, txtVersion);
   scene.add(textsFolder);
   userObjects.push(textsFolder);
@@ -919,12 +1231,12 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   const waterMesh = new Mesh(
     buildCinematicWaterGeometry(),
     new StandardMaterial({
-      color: 0x0c1e36,
-      emissive: 0x061022,
-      roughness: 0.14,
-      metalness: 0.68,
-      shininess: 150,
-      specular: 0.96,
+      color: 0x164e78,
+      emissive: 0x0b2c4a,
+      roughness: 0.16,
+      metalness: 0.72,
+      shininess: 140,
+      specular: 1.0,
     })
   );
   waterMesh.name = 'Lago Alpino';

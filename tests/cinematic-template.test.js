@@ -100,4 +100,35 @@ test('createBlankProjectSceneData("cinematic_026") builds an editable alpine sce
       quatTrack.values[a + 3] * quatTrack.values[b + 3];
     assert.ok(dot >= 0, `quaternion continuity broken between keyframes ${i - 1} and ${i} (dot=${dot})`);
   }
+
+  // Native reveal/fade keyframe tracks for each 3D text
+  for (const txt of expectedTexts) {
+    const node = byName.get(`Texto: ${txt}`);
+    assert.equal(node.visible, false, `${node.name} should start hidden at t=0`);
+
+    const visTrack = clip.tracks.find((t) => t.targetUid === node.uid && t.property === 'visible');
+    const opTrack = clip.tracks.find((t) => t.targetUid === node.uid && t.property === 'material.opacity');
+    const textPosTrack = clip.tracks.find((t) => t.targetUid === node.uid && t.property === 'position');
+    const textScaleTrack = clip.tracks.find((t) => t.targetUid === node.uid && t.property === 'scale');
+
+    assert.ok(visTrack, `${node.name} should have a visible track`);
+    assert.equal(visTrack.trackType, 'boolean');
+    assert.equal(visTrack.interpolation, 'step');
+    assert.deepEqual(visTrack.values, [0, 1, 0]);
+
+    assert.ok(opTrack, `${node.name} should have a material.opacity track`);
+    assert.equal(opTrack.trackType, 'number');
+    assert.equal(opTrack.interpolation, 'smooth');
+    assert.equal(opTrack.values[0], 0);
+    assert.ok(opTrack.values.includes(1), `${node.name} opacity track should reach 1`);
+
+    assert.ok(textPosTrack, `${node.name} should have a position reveal track`);
+    assert.ok(textScaleTrack, `${node.name} should have a scale reveal track`);
+    for (const tr of [visTrack, opTrack, textPosTrack, textScaleTrack]) {
+      for (let i = 1; i < tr.times.length; i++) {
+        assert.ok(tr.times[i] > tr.times[i - 1], `${tr.name} times must be strictly increasing`);
+      }
+      assert.ok(tr.times[tr.times.length - 1] <= clip.duration, `${tr.name} must stay within clip duration`);
+    }
+  }
 });

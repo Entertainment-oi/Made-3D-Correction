@@ -1044,7 +1044,7 @@ export function compileShaderGraph(rawGraph) {
       : (isGlsl ? '(MODEL_MATRIX * vec4(m3dPos, 1.0)).xyz' : '(v.modelMatrix * vec4<f32>(v.pos, 1.0)).xyz');
     const objPosExpr = isFrag
       ? (isGlsl ? 'vObjectPos' : 'in.vObjectPos')
-      : (isGlsl ? 'm3dPos' : 'v.pos');
+      : 'm3dMetricPos';
     const uvExpr = isFrag
       ? (isGlsl ? 'vec3(vUv0, 0.0)' : 'vec3<f32>(in.vUv0, 0.0)')
       : (isGlsl ? 'vec3(aUv, 0.0)' : 'vec3<f32>(v.uv, 0.0)');
@@ -1530,9 +1530,11 @@ void main() {
   vColor = aColor;
   vNormal = NORMAL_MATRIX * m3dNormal;
   vec3 displacedPos = m3dPos;
-${hasDisplacement ? glslVertStage.lines.join('\n') + `\n  displacedPos = m3dPos + (${glslDispExpr});` : ''}
-  vObjectPos = displacedPos;
   mat4 mm = MODEL_MATRIX;
+  vec3 modelScale = max(vec3(length(mm[0].xyz), length(mm[1].xyz), length(mm[2].xyz)), vec3(1e-4));
+  vec3 m3dMetricPos = m3dPos * modelScale;
+${hasDisplacement ? glslVertStage.lines.join('\n') + `\n  displacedPos = m3dPos + (${glslDispExpr}) / modelScale;` : ''}
+  vObjectPos = displacedPos * modelScale;
   vModelSign = m3dModelDetSign(mat3(mm));
   vec4 wp = mm * vec4(displacedPos, 1.0);
   vWorldPos = wp.xyz;
@@ -1687,8 +1689,10 @@ fn vs_main(vin: VertexInput) -> VsOut {
   out.vColor = v.color;
   out.vNormal = v.normalMatrix * v.normal;
   var displacedPos = v.pos;
-${hasDisplacement ? wgslVertLines.join('\n') + `\n  displacedPos = v.pos + (${wgslDispExpr});` : ''}
-  out.vObjectPos = displacedPos;
+  let modelScale = max(vec3<f32>(length(v.modelMatrix[0].xyz), length(v.modelMatrix[1].xyz), length(v.modelMatrix[2].xyz)), vec3<f32>(1e-4));
+  let m3dMetricPos = v.pos * modelScale;
+${hasDisplacement ? wgslVertLines.join('\n') + `\n  displacedPos = v.pos + (${wgslDispExpr}) / modelScale;` : ''}
+  out.vObjectPos = displacedPos * modelScale;
   out.vModelSign = m3dModelDetSign(mat3x3<f32>(v.modelMatrix[0].xyz, v.modelMatrix[1].xyz, v.modelMatrix[2].xyz));
   let wp = v.modelMatrix * vec4<f32>(displacedPos, 1.0);
   out.vWorldPos = wp.xyz;
