@@ -652,7 +652,9 @@ export function buildGizmo(style) {
   }
   const activeMode = edit.active ? edit.editor.transformMode : gizmo.mode;
   document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.mode === activeMode);
+    const active = btn.dataset.mode === activeMode;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
   syncEditPivotUI();
   syncGizmoSpaceUI(gizmo.space);
@@ -687,7 +689,9 @@ export function setGizmoMode(mode) {
   if (edit.active) {
     edit.editor.setTransformMode(mode);
     document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.mode === mode);
+      const active = btn.dataset.mode === mode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
     syncEditUI();
     syncGizmoXyzPanel();
@@ -699,7 +703,9 @@ export function setGizmoMode(mode) {
     viewport.gizmo.setMode(mode);
   }
   document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.mode === mode);
+    const active = btn.dataset.mode === mode;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
   syncEditPivotUI();
   syncGizmoXyzPanel();

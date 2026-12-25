@@ -618,19 +618,21 @@ html[data-interface-mode='intermediate'][data-theme-preset] :is(
   box-shadow: none;
 }
 
-html[data-interface-mode='intermediate'][data-theme-preset] :is(
-  .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
-  .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
-  .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn, .mode-dock-toggle-btn,
-  .tl-icon-btn, .tl-play-btn, .tl-kf-btn, #tl-tabs button, .shader-btn,
-  .action-btn, .mini-btn, .chip-tab, .bm-preset-btn, .rig-choice-btn,
-  .media-preset-btn, .hub-btn, .card-icon-btn, .hub-icon-tool-btn,
-  .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .right-dock-view-btn,
-  .dock-prop-tabs button
-):hover {
-  background: rgba(255, 255, 255, 0.115);
-  border-color: var(--im-border-strong);
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  html[data-interface-mode='intermediate'][data-theme-preset] :is(
+    .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
+    .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
+    .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn, .mode-dock-toggle-btn,
+    .tl-icon-btn, .tl-play-btn, .tl-kf-btn, #tl-tabs button, .shader-btn,
+    .action-btn, .mini-btn, .chip-tab, .bm-preset-btn, .rig-choice-btn,
+    .media-preset-btn, .hub-btn, .card-icon-btn, .hub-icon-tool-btn,
+    .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .right-dock-view-btn,
+    .dock-prop-tabs button
+  ):hover {
+    background: rgba(255, 255, 255, 0.115);
+    border-color: var(--im-border-strong);
+    color: #ffffff;
+  }
 }
 
 /* Active states — cleanly beat blender-theme.css !important rules */
@@ -1305,19 +1307,21 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   box-shadow: none;
 }
 
-html[data-interface-mode='futuristic'][data-theme-preset] :is(
-  .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
-  .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
-  .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn, .mode-dock-toggle-btn,
-  .tl-icon-btn, .tl-play-btn, .tl-kf-btn, #tl-tabs button, .shader-btn,
-  .action-btn, .mini-btn, .chip-tab, .bm-preset-btn, .rig-choice-btn,
-  .media-preset-btn, .hub-btn, .card-icon-btn, .hub-icon-tool-btn,
-  .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .right-dock-view-btn,
-  .dock-prop-tabs button
-):hover {
-  background: var(--ft-btn-hover);
-  border-color: var(--ft-edge-bright);
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  html[data-interface-mode='futuristic'][data-theme-preset] :is(
+    .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
+    .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
+    .dock-btn, .cube-mode-btn, .brush-btn, .tool-cube-btn, .mode-dock-toggle-btn,
+    .tl-icon-btn, .tl-play-btn, .tl-kf-btn, #tl-tabs button, .shader-btn,
+    .action-btn, .mini-btn, .chip-tab, .bm-preset-btn, .rig-choice-btn,
+    .media-preset-btn, .hub-btn, .card-icon-btn, .hub-icon-tool-btn,
+    .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .right-dock-view-btn,
+    .dock-prop-tabs button
+  ):hover {
+    background: var(--ft-btn-hover);
+    border-color: var(--ft-edge-bright);
+    color: var(--text);
+  }
 }
 
 /* Active states — crisp aurora glass pill matching reference colors */
@@ -1605,16 +1609,20 @@ html[data-interface-mode='classic'][data-theme-preset='blender'].is-mobile-lands
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
 }
 
-html[data-interface-mode='classic'][data-theme-preset='blender'] .viewport-wrap #bottom-dock .dock-btn:hover:not(:disabled),
-html[data-interface-mode='classic'][data-theme-preset='blender'].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn:hover:not(:disabled) {
-  background: var(--bl-btn-hover, #545454) !important;
-  color: #ffffff !important;
+@media (hover: hover) and (pointer: fine) {
+  html[data-interface-mode='classic'][data-theme-preset='blender'] .viewport-wrap #bottom-dock .dock-btn:hover:not(:disabled),
+  html[data-interface-mode='classic'][data-theme-preset='blender'].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn:hover:not(:disabled) {
+    background: var(--bl-btn-hover, #545454) !important;
+    color: #ffffff !important;
+  }
 }
 
-html[data-interface-mode='classic'][data-theme-preset='blender'] .viewport-wrap #bottom-dock .dock-btn.is-active,
-html[data-interface-mode='classic'][data-theme-preset='blender'] .viewport-wrap #bottom-dock .dock-btn[aria-pressed='true'],
-html[data-interface-mode='classic'][data-theme-preset='blender'].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn.is-active,
-html[data-interface-mode='classic'][data-theme-preset='blender'].is-mobile-landscape-90 .viewport-wrap #bottom-dock .dock-btn.is-active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .viewport-wrap #bottom-dock :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='classic'][data-theme-preset='blender'] .viewport-wrap #bottom-dock > .dock-group > :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='classic'][data-theme-preset='blender'].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left'] > :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='classic'][data-theme-preset='blender'].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='classic'][data-theme-preset='blender'].is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left'] > :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='classic'][data-theme-preset='blender'].is-mobile-landscape-90 .viewport-wrap #bottom-dock :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']) {
   background: var(--accent) !important;
   border-color: var(--bl-seam-strong, #181818) !important;
   color: #ffffff !important;
@@ -1673,9 +1681,11 @@ html[data-interface-mode='classic'][data-theme-preset='blender'] .sub-edit-btn {
   color: #dcdcdc;
 }
 
-html[data-interface-mode='classic'][data-theme-preset='blender'] .sub-edit-btn:hover:not(:disabled) {
-  background: var(--bl-btn-hover, #545454);
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  html[data-interface-mode='classic'][data-theme-preset='blender'] .sub-edit-btn:hover:not(:disabled) {
+    background: var(--bl-btn-hover, #545454);
+    color: #ffffff;
+  }
 }
 
 html[data-interface-mode='classic'][data-theme-preset='blender'] :is(.sub-edit-btn.is-active, .sub-edit-btn.is-open) {
@@ -1721,17 +1731,21 @@ html[data-interface-mode='intermediate'][data-theme-preset].is-mobile-landscape-
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
 }
 
-html[data-interface-mode='intermediate'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn:hover:not(:disabled),
-html[data-interface-mode='intermediate'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn:hover:not(:disabled) {
-  background: rgba(148, 163, 184, 0.18) !important;
-  border-color: rgba(148, 163, 184, 0.28) !important;
-  color: #f8fafc !important;
+@media (hover: hover) and (pointer: fine) {
+  html[data-interface-mode='intermediate'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn:hover:not(:disabled),
+  html[data-interface-mode='intermediate'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn:hover:not(:disabled) {
+    background: rgba(148, 163, 184, 0.18) !important;
+    border-color: rgba(148, 163, 184, 0.28) !important;
+    color: #f8fafc !important;
+  }
 }
 
-html[data-interface-mode='intermediate'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn.is-active,
-html[data-interface-mode='intermediate'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn[aria-pressed='true'],
-html[data-interface-mode='intermediate'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn.is-active,
-html[data-interface-mode='intermediate'][data-theme-preset].is-mobile-landscape-90 .viewport-wrap #bottom-dock .dock-btn.is-active {
+html[data-interface-mode='intermediate'][data-theme-preset] .viewport-wrap #bottom-dock :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='intermediate'][data-theme-preset] .viewport-wrap #bottom-dock > .dock-group > :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='intermediate'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left'] > :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='intermediate'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='intermediate'][data-theme-preset].is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left'] > :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='intermediate'][data-theme-preset].is-mobile-landscape-90 .viewport-wrap #bottom-dock :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']) {
   background: var(--accent) !important;
   border-color: var(--accent-border) !important;
   color: var(--accent-contrast, #f8fafc) !important;
@@ -1790,10 +1804,12 @@ html[data-interface-mode='intermediate'][data-theme-preset] .sub-edit-btn {
   color: var(--text-dim);
 }
 
-html[data-interface-mode='intermediate'][data-theme-preset] .sub-edit-btn:hover:not(:disabled) {
-  background: rgba(148, 163, 184, 0.19);
-  border-color: rgba(148, 163, 184, 0.3);
-  color: #f8fafc;
+@media (hover: hover) and (pointer: fine) {
+  html[data-interface-mode='intermediate'][data-theme-preset] .sub-edit-btn:hover:not(:disabled) {
+    background: rgba(148, 163, 184, 0.19);
+    border-color: rgba(148, 163, 184, 0.3);
+    color: #f8fafc;
+  }
 }
 
 html[data-interface-mode='intermediate'][data-theme-preset] :is(.sub-edit-btn.is-active, .sub-edit-btn.is-open) {
@@ -1839,27 +1855,31 @@ html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90
   box-shadow: none !important;
 }
 
-html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn:hover:not(:disabled),
-html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn:hover:not(:disabled) {
-  background: var(--ft-btn-hover) !important;
-  border-color: var(--ft-edge-bright) !important;
-  color: var(--text) !important;
+@media (hover: hover) and (pointer: fine) {
+  html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn:hover:not(:disabled),
+  html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn:hover:not(:disabled) {
+    background: var(--ft-btn-hover) !important;
+    border-color: var(--ft-edge-bright) !important;
+    color: var(--text) !important;
+  }
+
+  html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn.is-danger:hover:not(:disabled) {
+    background: rgba(244, 63, 94, 0.24) !important;
+    border-color: rgba(244, 63, 94, 0.5) !important;
+    color: #ffe4e6 !important;
+  }
 }
 
-html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn.is-active,
-html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn[aria-pressed='true'],
-html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn.is-active,
-html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90 .viewport-wrap #bottom-dock .dock-btn.is-active {
+html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock > .dock-group > :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left'] > :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left'] > :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']),
+html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90 .viewport-wrap #bottom-dock :is(.dock-btn.is-active, .dock-btn.active, .dock-btn[aria-pressed='true']) {
   background: var(--ft-aurora-gradient) !important;
   border-color: rgba(255, 255, 255, 0.44) !important;
   color: #ffffff !important;
   box-shadow: 0 4px 14px var(--ft-aurora-glow), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
-}
-
-html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn.is-danger:hover:not(:disabled) {
-  background: rgba(244, 63, 94, 0.24) !important;
-  border-color: rgba(244, 63, 94, 0.5) !important;
-  color: #ffe4e6 !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.dock-sep, .dock-undo-sep, .subbar-sep, .subbar-sep-circles) {
@@ -1915,10 +1935,12 @@ html[data-interface-mode='futuristic'][data-theme-preset] .sub-edit-btn {
   color: var(--ft-btn-text);
 }
 
-html[data-interface-mode='futuristic'][data-theme-preset] .sub-edit-btn:hover:not(:disabled) {
-  background: var(--ft-btn-hover);
-  border-color: var(--ft-edge-bright);
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  html[data-interface-mode='futuristic'][data-theme-preset] .sub-edit-btn:hover:not(:disabled) {
+    background: var(--ft-btn-hover);
+    border-color: var(--ft-edge-bright);
+    color: var(--text);
+  }
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.sub-edit-btn.is-active, .sub-edit-btn.is-open) {

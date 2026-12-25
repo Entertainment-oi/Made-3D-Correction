@@ -316,3 +316,18 @@ test('portrait cinematography adapts FOV, stage ratio, titles, and orientation c
   handle.skip();
   await handle.finished;
 });
+
+test('projects.js ejecuta la cinematográfica antes que los modales y solo si no ha sido vista', async () => {
+  const fs = await import('node:fs');
+  const projectsSrc = fs.readFileSync('pages/projects.js', 'utf8');
+
+  assert.match(projectsSrc, /function canShowInitialPrompts\(\)/);
+  assert.match(projectsSrc, /if \(!canShowInitialPrompts\(\)\) return;/);
+  assert.match(projectsSrc, /if \(needsVersionSplash\(APP_VERSION\)\) \{\s*void loadVersionSplashModule\(\)\.catch/);
+  assert.match(projectsSrc, /if \(canShowInitialPrompts\(\)\) \{\s*runPostSplashFlow\(\);/);
+  assert.match(projectsSrc, /onDone:\s*finishSplashAndContinue/);
+  assert.doesNotMatch(projectsSrc, /setTimeout\(startSplash,\s*600\)/);
+  assert.match(projectsSrc, /const runPostSplashFlow = \(\) => \{[\s\S]*?ensureInitialInterfaceModePrompt\(\{[\s\S]*?syncInitialPrompts\(\);/);
+  assert.match(projectsSrc, /const syncInitialPrompts = \(\) => \{[\s\S]*?ensureScreenCornersPrompt\(\{[\s\S]*?ensureInitialStoragePrompt\(\{[\s\S]*?maybeShowWelcome\(\);/);
+  assert.ok(projectsSrc.indexOf('playVersionSplash') > 0);
+});

@@ -241,3 +241,23 @@ test('futuristicAurora modela cortinas reales con rayos verticales y se integra 
   assert.match(modesCss, /\.app-boot-loader\)\[data-aurora-live='1'\]::before/);
   assert.doesNotMatch(auroraSrc, /const nextW = isCoarse \? 160 : 240/);
 });
+
+test('botones activos del dock se reflejan al instante en todos los modos y orientaciones táctiles', () => {
+  const modesCss = fs.readFileSync('styles/interface-modes.css', 'utf8');
+  const dockCss = fs.readFileSync('styles/dock/gizmo-and-popovers.css', 'utf8');
+  const blenderCss = fs.readFileSync('styles/blender-theme.css', 'utf8');
+  const motionCss = fs.readFileSync('styles/redesign/motion.css', 'utf8');
+  const viewportSrc = fs.readFileSync('editor/viewport.js', 'utf8');
+
+  for (const mode of ['classic', 'intermediate', 'futuristic']) {
+    const pattern = new RegExp(
+      `html\\[data-interface-mode='${mode}'\\][^\\n]*\\.is-mobile-landscape-90\\.is-studio-horizontal:not\\(\\.is-layout-editor\\) \\.viewport-wrap:not\\(\\.is-camera-view\\) #bottom-dock\\[data-dock-pos='left'\\] > :is\\(\\.dock-btn\\.is-active, \\.dock-btn\\.active, \\.dock-btn\\[aria-pressed='true'\\]\\)`
+    );
+    assert.match(modesCss, pattern, `Falta especificidad activa mobile-landscape-90 en modo ${mode}`);
+  }
+
+  assert.match(dockCss, /@media \(hover: hover\) and \(pointer: fine\)[\s\S]*\.dock-btn:hover:not\(:disabled\)/);
+  assert.match(blenderCss, /@media \(hover: hover\) and \(pointer: fine\)[\s\S]*\.dock-btn,/);
+  assert.match(motionCss, /@media \(pointer: coarse\)[\s\S]*transition:\s*transform 90ms/);
+  assert.match(viewportSrc, /btn\.setAttribute\('aria-pressed', active \? 'true' : 'false'\)/);
+});

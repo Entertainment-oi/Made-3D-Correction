@@ -383,6 +383,98 @@ Archivos clave:
   - tests/interface-modes.test.js
 
 --------------------------------------------------------------------------------
+9. ESTADO ACTIVO INMEDIATO EN BOTONES DEL STUDIO (TODOS LOS TEMAS)
+--------------------------------------------------------------------------------
+Problema detectado:
+  - Al tocar botones de herramientas/transformación en móviles, el color de
+    selección no siempre se reflejaba al instante (solo aparecía después al
+    usar el Gizmo o tocar otra zona del lienzo).
+  - Causas combinadas encontradas en todos los modos (Clásico, Intermedio y
+    Futurista):
+      1) En horizontal rotado (`is-mobile-landscape-90`), la regla base de
+         botones del dock izquierdo (`> :is([data-layout-id], .dock-btn)`)
+         tenía mayor especificidad CSS que `.dock-btn.is-active` y ocultaba
+         el color activo.
+      2) En pantallas táctiles, las reglas `:hover` sin `@media (hover: hover)`
+         quedaban pegadas sobre el botón tocado hasta que el usuario tocaba el
+         Gizmo u otra parte de la pantalla.
+      3) La transición de `background` (especialmente hacia degradados en
+         Futurista) podía retrasar el repintado visual en móviles mientras se
+         renderizaba la escena 3D.
+
+Cambios aplicados:
+  - Especificidad corregida en `styles/interface-modes.css`:
+      * Los selectores activos (`.is-active`, `.active`, `[aria-pressed='true']`)
+        en los 3 modos (`classic`, `intermediate`, `futuristic`) ahora cubren
+        `is-studio-horizontal`, `is-mobile-landscape-90`,
+        `:not(.is-camera-view)`, `.dock-group >` y
+        `#bottom-dock[data-dock-pos='left']` superando siempre la regla base.
+  - Hover limpio solo para ratón/puntero fino:
+      * Las reglas `:hover` de botones en `styles/interface-modes.css`,
+        `styles/dock/gizmo-and-popovers.css` y `styles/blender-theme.css`
+        quedaron envueltas en `@media (hover: hover) and (pointer: fine)` para
+        que el toque en móviles nunca deje un estado hover pegado.
+  - Cambio visual instantáneo en táctiles:
+      * En `styles/redesign/motion.css`, bajo `@media (pointer: coarse)`, los
+        botones solo transicionan `transform` (`90ms`), aplicando el color de
+        fondo, borde e ícono de inmediato al pulsar.
+  - Accesibilidad sincronizada en `editor/viewport.js`:
+      * `buildGizmo` y `setGizmoMode` actualizan `aria-pressed` junto con
+        `.is-active` en todos los botones `.seg-btn[data-mode]`.
+
+Compatibilidad conservada:
+  - Se mantiene el efecto hover en escritorio con ratón y la animación sutil de
+    pulsación (`scale(0.95)`) en todos los dispositivos.
+  - Comportamiento del Gizmo, atajos (`Q`/`W`/`E`/`R`) y editor de diseño
+    intactos.
+
+Archivos clave:
+  - styles/interface-modes.css
+  - styles/dock/gizmo-and-popovers.css
+  - styles/blender-theme.css
+  - styles/redesign/motion.css
+  - editor/viewport.js
+  - tests/interface-modes.test.js
+
+--------------------------------------------------------------------------------
+10. ORDEN DE ARRANQUE: CINEMATOGRÁFICA ANTES QUE LOS ASISTENTES
+--------------------------------------------------------------------------------
+Problema detectado:
+  - En el primer inicio, los modales de configuración (tema/modo de interfaz,
+    esquinas de pantalla, almacenamiento o tutorial) podían aparecer antes o
+    encima de la cinematográfica porque:
+      1) `resyncOnReturn()` (`focus`, `pageshow`, `visibilitychange`) disparaba
+         `syncInitialPrompts()` sin verificar si la cinematográfica ya había
+         terminado.
+      2) `runInitialFlow()` esperaba `600 ms` antes de empezar a cargar
+         `versionSplash.js` después de ocultar la pantalla de carga.
+
+Cambios aplicados en `pages/projects.js`:
+  - Precarga inmediata de `editor/ui/versionSplash.js` en paralelo al cargar
+    el Hub cuando el usuario aún no ha visto la cinematográfica de la versión
+    actual (`needsVersionSplash(APP_VERSION)`).
+  - Bloqueo unificado (`splashActive` / `splashResolved` /
+    `canShowInitialPrompts()`): ningún asistente inicial ni evento
+    `focus`/`pageshow`/`visibilitychange` puede abrir modales mientras la
+    cinematográfica esté pendiente o reproduciéndose (incluida la repetición
+    manual desde el botón del Hub).
+  - Arranque sin espera artificial: al completar la carga inicial, si el usuario
+    no la ha visto, la cinematográfica se lanza de inmediato y toma el relevo
+    directamente de `#app-boot-loader`.
+  - Secuencia posterior estricta (`runPostSplashFlow()`): al terminar (o
+    saltarse) la cinematográfica se muestran en orden:
+      1) Selector de tema/modo de interfaz (`ensureInitialInterfaceModePrompt`)
+      2) Esquinas de pantalla (`ensureScreenCornersPrompt`)
+      3) Guardado en navegador o carpeta (`ensureInitialStoragePrompt`)
+      4) Tutorial de bienvenida (`projectsTutorials.maybeShowWelcome`)
+  - Si la cinematográfica ya fue vista (`made3d_seen_version_v1 === '0.2.6'`),
+    se omite por completo y pasa directo a cualquier paso pendiente.
+
+Archivos clave:
+  - pages/projects.js
+  - tests/version-splash.test.js
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios

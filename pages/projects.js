@@ -64,6 +64,13 @@ function loadVersionSplashModule() {
   }
   return _versionSplashModPromise;
 }
+
+let splashActive = false;
+let splashResolved = !needsVersionSplash(APP_VERSION);
+
+function canShowInitialPrompts() {
+  return !isPreloadMode() && !splashActive && (splashResolved || !needsVersionSplash(APP_VERSION));
+}
 import {
   ui,
   state,
@@ -433,17 +440,25 @@ function bindEvents() {
         }
       }
     } catch (_) {}
+    splashActive = true;
     void loadVersionSplashModule()
       .then((mod) => {
-        mod.playVersionSplash({ version: APP_VERSION, force: true });
+        mod.playVersionSplash({
+          version: APP_VERSION,
+          force: true,
+          onDone: () => {
+            splashActive = false;
+          },
+        });
       })
       .catch(() => {
+        splashActive = false;
         showToast('No se pudo cargar la cinematográfica en este momento. Intenta de nuevo.');
       });
   });
 
   const syncInitialPrompts = () => {
-    if (isPreloadMode()) return;
+    if (!canShowInitialPrompts()) return;
     const cornersModal = ensureScreenCornersPrompt({
       onChange: () => requestAnimationFrame(syncAllScrollbars),
       onSelect: () => syncInitialPrompts(),
@@ -466,6 +481,19 @@ function bindEvents() {
     projectsTutorials?.maybeShowWelcome();
   };
 
+  const runPostSplashFlow = () => {
+    if (!canShowInitialPrompts()) return;
+    try {
+      const modeModal = ensureInitialInterfaceModePrompt({
+        onSelect: () => syncInitialPrompts(),
+      });
+      if (modeModal) return;
+    } catch (_) {}
+    try {
+      syncInitialPrompts();
+    } catch (_) {}
+  };
+
   let lastReturnResyncAt = 0;
   const resyncOnReturn = (ev) => {
     if (typeof window !== 'undefined' && window.__MADE3D_SHELL_HOST__) return;
@@ -478,7 +506,9 @@ function bindEvents() {
     applyThemeToDocument();
     applyLanguageToDocument();
     if (!state.busy && !isFileImportOrPickerActive()) {
-      syncInitialPrompts();
+      if (canShowInitialPrompts()) {
+        runPostSplashFlow();
+      }
       void refreshProjects();
     }
     if (ev && ev.persisted) {
@@ -537,12 +567,15 @@ function bindEvents() {
   bindRangeControls();
   bindWebControls();
   _scrollbarHandles = bindScrollbars(['.hub-scroll', '.hub-modal-card'], { axis: 'y' });
-  return { syncInitialPrompts };
+  return { syncInitialPrompts, runPostSplashFlow };
 }
 
-const { syncInitialPrompts } = bindEvents();
+const { runPostSplashFlow } = bindEvents();
 const _preload = isPreloadMode();
 if (!_preload) {
+  if (needsVersionSplash(APP_VERSION)) {
+    void loadVersionSplashModule().catch(() => {});
+  }
   try {
     initZoomGuard();
   } catch (_) {}
@@ -588,49 +621,38 @@ if (_preload) {
   let bootFinished = false;
   let bootFallbackTimer = 0;
   let splashStarted = false;
-  const runPostSplashFlow = () => {
-    const continuePrompts = () => {
-      try {
-        syncInitialPrompts();
-      } catch (_) {}
-    };
-    try {
-      const modeModal = ensureInitialInterfaceModePrompt({
-        onSelect: () => continuePrompts(),
-      });
-      if (modeModal) return;
-    } catch (_) {}
-    continuePrompts();
+  const finishSplashAndContinue = () => {
+    splashActive = false;
+    splashResolved = true;
+    finishPageBoot();
+    runPostSplashFlow();
   };
   const runInitialFlow = () => {
     if (splashStarted) return;
     splashStarted = true;
     if (!needsVersionSplash(APP_VERSION)) {
+      splashActive = false;
+      splashResolved = true;
+      finishPageBoot();
       runPostSplashFlow();
       return;
     }
-    const startSplash = () => {
-      void loadVersionSplashModule()
-        .then((mod) => {
-          if (mod.shouldShowVersionSplash(APP_VERSION)) {
-            mod.playVersionSplash({
-              version: APP_VERSION,
-              onDone: runPostSplashFlow,
-            });
-            return;
-          }
-          runPostSplashFlow();
-        })
-        .catch(() => {
-          runPostSplashFlow();
-        });
-    };
-    if (typeof setTimeout === 'function') {
-      const t = setTimeout(startSplash, 600);
-      t?.unref?.();
-    } else {
-      startSplash();
-    }
+    splashActive = true;
+    void loadVersionSplashModule()
+      .then((mod) => {
+        if (mod.shouldShowVersionSplash(APP_VERSION)) {
+          mod.playVersionSplash({
+            version: APP_VERSION,
+            onDone: finishSplashAndContinue,
+          });
+          finishPageBoot({ immediate: true });
+          return;
+        }
+        finishSplashAndContinue();
+      })
+      .catch(() => {
+        finishSplashAndContinue();
+      });
   };
   const completeBoot = () => {
     if (bootFinished) return;
@@ -639,7 +661,6 @@ if (_preload) {
       clearTimeout(bootFallbackTimer);
       bootFallbackTimer = 0;
     }
-    finishPageBoot();
     runInitialFlow();
   };
   if (typeof requestAnimationFrame === 'function') {

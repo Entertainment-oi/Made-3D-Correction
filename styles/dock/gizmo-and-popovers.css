@@ -187,12 +187,16 @@
   flex-shrink: 0;
 }
 
-.dock-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.09);
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .dock-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text);
+  }
 }
 
-.dock-btn.is-active {
+.dock-btn.is-active,
+.dock-btn.active,
+.dock-btn[aria-pressed='true'] {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   color: var(--accent-ink);
@@ -203,9 +207,11 @@
   cursor: not-allowed;
 }
 
-.dock-btn.is-danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.16);
-  color: #fca5a5;
+@media (hover: hover) and (pointer: fine) {
+  .dock-btn.is-danger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+  }
 }
 
 /* ============================================================
