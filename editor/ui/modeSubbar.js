@@ -253,7 +253,7 @@ export function initModeSubbar() {
   if (_bound) return;
   _bound = true;
 
-  // --- General / Pose ---
+  // --- Objeto / Pose ---
   dom.btnSubPoseGround?.addEventListener('click', () => {
     alignSelectedObjectsToGround();
   });

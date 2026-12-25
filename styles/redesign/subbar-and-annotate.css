@@ -8,13 +8,12 @@
   max-width: 100%;
   flex-shrink: 0;
   box-sizing: border-box;
-  height: auto;
-  padding: 0;
+  height: 26px;
+  padding: 0 calc(10px + var(--safe-right)) 0 calc(10px + var(--safe-left));
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0;
+  gap: 8px;
   background: color-mix(in srgb, var(--panel) 58%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
   backdrop-filter: blur(10px);
@@ -28,35 +27,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  box-sizing: border-box;
   min-width: 0;
-}
-
-.studio-subbar-left {
-  order: 1;
-  flex: 1 1 auto;
-  padding: 0 4px 0 calc(10px + var(--safe-left));
-  overflow: hidden;
-}
-
-.studio-subbar-left #annotate-bar {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-
-.studio-subbar-left #annotate-bar::-webkit-scrollbar {
-  display: none;
 }
 
 .studio-subbar-right {
-  order: 2;
-  flex: 0 0 auto;
   margin-left: auto;
-  padding: 0 calc(10px + var(--safe-right)) 0 4px;
 }
 
 .subbar-global-tools {
@@ -64,41 +39,6 @@
   align-items: center;
   gap: 3px;
   flex: 0 0 auto;
-}
-
-.studio-subbar-tools-row {
-  order: 3;
-  flex: 0 0 100%;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  height: 28px;
-  box-sizing: border-box;
-  padding: 0 calc(10px + var(--safe-right)) 0 calc(10px + var(--safe-left));
-  display: flex;
-  align-items: center;
-  border-top: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
-  background: color-mix(in srgb, var(--panel) 32%, transparent);
-  overflow: hidden;
-}
-
-.studio-subbar-tools-row .mode-subbar-tools {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  height: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
-}
-
-.studio-subbar-tools-row .mode-subbar-tools > .subbar-sep:first-child {
-  display: none;
 }
 
 .viewport-shading-bar {
@@ -179,12 +119,8 @@
 }
 
 @media (pointer: coarse) {
-  .studio-subbar-left,
-  .studio-subbar-right {
+  .studio-subbar {
     height: 28px;
-  }
-  .studio-subbar-tools-row {
-    height: 30px;
   }
   .viewport-shading-bar {
     gap: 5px;
@@ -199,33 +135,84 @@
   }
 }
 
-/* Teléfonos verticales: compactar las 2 filas y habilitar barra de scroll táctil en herramientas */
+/* Teléfonos verticales: 2 filas sólidas (sin display: contents) para que los 6 círculos nunca se salgan y la fila de herramientas siempre haga scroll */
 @media (max-width: 680px) and (orientation: portrait) {
-  html:not(.is-mobile-landscape-90) .studio-subbar-left {
-    height: 28px;
-    gap: 3px;
-    padding: 0 4px 0 calc(6px + var(--safe-left));
+  html:not(.is-mobile-landscape-90) .studio-subbar {
+    position: relative;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 59px;
+    padding: 28px 0 0 0;
+    box-sizing: border-box;
+    overflow: hidden;
   }
-  html:not(.is-mobile-landscape-90) #annotate-bar {
+  html:not(.is-mobile-landscape-90) .studio-subbar-left {
+    display: flex;
+    align-items: center;
     gap: 3px;
-    touch-action: none;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 31px;
+    box-sizing: border-box;
+    padding-left: calc(6px + var(--safe-left));
+    border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+    background: color-mix(in srgb, var(--panel) 32%, transparent);
   }
   html:not(.is-mobile-landscape-90) .subbar-global-tools {
-    gap: 2px;
-  }
-  html:not(.is-mobile-landscape-90) .studio-subbar-right {
-    height: 28px;
-    padding: 0 calc(6px + var(--safe-right)) 0 4px;
+    flex: 0 0 auto;
+    height: 31px;
+    box-sizing: border-box;
+    padding-bottom: 5px;
+    display: inline-flex;
+    align-items: center;
     gap: 3px;
   }
-  html:not(.is-mobile-landscape-90) .studio-subbar-tools-row {
-    height: 31px;
-    padding: 0 calc(6px + var(--safe-right)) 0 calc(6px + var(--safe-left));
+  html:not(.is-mobile-landscape-90) .subbar-global-tools > .subbar-sep:first-child {
+    display: none;
+  }
+  html:not(.is-mobile-landscape-90) #annotate-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 174px;
+    height: 28px;
+    padding: 0 4px 0 calc(6px + var(--safe-left));
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    touch-action: none;
+    scrollbar-width: none;
+  }
+  html:not(.is-mobile-landscape-90) #annotate-bar::-webkit-scrollbar {
+    display: none;
+  }
+  html:not(.is-mobile-landscape-90) .studio-subbar-right {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 28px;
+    margin-left: 0;
+    padding: 0 calc(6px + var(--safe-right)) 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
   }
   html:not(.is-mobile-landscape-90) .studio-subbar .edit-subbar-tools,
   html:not(.is-mobile-landscape-90) .studio-subbar .mode-subbar-tools {
-    padding-bottom: 5px;
+    display: flex;
+    flex: 1 1 auto;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+    height: 31px;
     box-sizing: border-box;
+    padding: 0 calc(6px + var(--safe-right)) 5px 0;
+    align-items: center;
     flex-wrap: nowrap;
     gap: 3px;
     overflow-x: auto !important;

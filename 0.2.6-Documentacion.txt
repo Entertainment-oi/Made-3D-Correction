@@ -188,9 +188,9 @@ pesadas manteniendo compatibilidad mediante puente ES Module nativo:
   - Motor de horneado de fluidos (`made_fluid.wasm`):
       * Puente ES Module nativo (`src/libs/made-fluid/made_fluid.js`) sin
         Emscripten ni `eval`, compatible con navegador y Node.js.
-      * Incluye variante embebida (`made_fluid_embedded.js`) y respaldo
-        automático en JS desde `FluidBaker.js` si el binario WASM no está
-        disponible.
+      * Incluye variante embebida (`made_fluid_embedded.js`, idéntica byte a
+        byte al `.wasm` de 42 065 bytes) y respaldo automático en JS desde
+        `FluidBaker.js` si el binario WASM no está disponible.
       * Acelera el horneado 3D (Surface Nets) para reproducción fluida en
         tiempo real a 1 draw call por cuadro.
 
@@ -224,16 +224,9 @@ Primeros cambios de la remodelación de modos, empezando por Objeto:
 
   - Botón «Local / Mundo» global en todos los modos:
       * Se movió fuera de las herramientas exclusivas de Objeto a un bloque
-        global (`#subbar-global-tools`) siempre visible en la barra superior
-        del visor, junto a anotaciones.
-
-  - Sub-barra unificada de dos filas en todos los tamaños de pantalla:
-      * Fila superior (escritorio, horizontal y vertical): anotaciones y
-        Local / Mundo a la izquierda; imán, edición proporcional y círculos de
-        sombreado a la derecha.
-      * Segunda barra dedicada (`#studio-subbar-tools-row`): herramientas
-        rápidas del modo activo a todo lo ancho y con scroll lateral, sin
-        separador inicial sobrante.
+        global (`#subbar-global-tools`) siempre visible en todos los modos
+        (en una sola fila en escritorio/horizontal y fijo al inicio de la
+        segunda fila junto a las herramientas con scroll en vertical).
 
 Archivos clave:
   - studio.html
