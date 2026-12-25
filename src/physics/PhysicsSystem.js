@@ -1746,6 +1746,11 @@ export class PhysicsSystem {
     const dissolveSpeed = clamp(primaryDomainCfg?.dissolveSpeed ?? 1.0, 0.2, 4.0);
     const flameRate = clamp(primaryDomainCfg?.flameRate ?? 1.0, 0.2, 3.0);
     const flameHeight = clamp(primaryDomainCfg?.flameHeight ?? 1.0, 0.3, 2.5);
+    const noiseEnabled = Boolean(primaryDomainCfg?.noiseEnabled);
+    const noiseStrength = clamp(primaryDomainCfg?.noiseStrength ?? 1.0, 0, 3.0);
+    const noiseScale = clamp(primaryDomainCfg?.noiseScale ?? 2.0, 0.5, 6.0);
+    const useGuides = primaryDomainCfg?.useGuides !== false;
+    const guideWeight = clamp(primaryDomainCfg?.guideWeight ?? 1.0, 0, 3.0);
     const borders = {
       left: primaryDomainCfg?.borderLeft !== false,
       right: primaryDomainCfg?.borderRight !== false,
@@ -1899,6 +1904,13 @@ export class PhysicsSystem {
             vx += Math.sin(y0 * 1.9 + this.elapsed * 3.1) * swirl * dt;
             vz += Math.cos(x0 * 1.7 - this.elapsed * 2.7) * swirl * dt;
           }
+          if (isGas && noiseEnabled && noiseStrength > 0.01) {
+            const ns = noiseScale * 1.35;
+            const nAmp = noiseStrength * 2.2;
+            vx += (Math.sin(y0 * ns + this.elapsed * 4.3 + z0 * ns * 0.7) * Math.cos(x0 * ns * 0.6)) * nAmp * dt;
+            vy += Math.sin(x0 * ns * 0.8 + z0 * ns * 0.8 - this.elapsed * 3.1) * nAmp * 0.45 * dt;
+            vz += (Math.cos(x0 * ns - this.elapsed * 3.9 + y0 * ns * 0.7) * Math.sin(z0 * ns * 0.6)) * nAmp * dt;
+          }
           if (isGas && domainDiffusion > 0.01) {
             const drift = domainDiffusion * 1.8;
             vx += (Math.random() * 2 - 1) * drift * dt;
@@ -1906,19 +1918,22 @@ export class PhysicsSystem {
           }
 
           // Apply Guide effectors (smoothly steer particles along effector's up direction)
-          for (let g = 0; g < fluidGuides.length; g++) {
-            const gd = fluidGuides[g];
-            const gb = gd.box;
-            const padG = gd.thickness;
-            if (
-              x0 >= gb.minX - padG && x0 <= gb.maxX + padG &&
-              y0 >= gb.minY - padG && y0 <= gb.maxY + padG &&
-              z0 >= gb.minZ - padG && z0 <= gb.maxZ + padG
-            ) {
-              const blend = Math.min(1, dt * 4.5);
-              vx += (gd.dirX * gd.strength - vx) * blend;
-              vy += (gd.dirY * gd.strength - vy) * blend;
-              vz += (gd.dirZ * gd.strength - vz) * blend;
+          if (useGuides && guideWeight > 0) {
+            for (let g = 0; g < fluidGuides.length; g++) {
+              const gd = fluidGuides[g];
+              const gb = gd.box;
+              const padG = gd.thickness;
+              if (
+                x0 >= gb.minX - padG && x0 <= gb.maxX + padG &&
+                y0 >= gb.minY - padG && y0 <= gb.maxY + padG &&
+                z0 >= gb.minZ - padG && z0 <= gb.maxZ + padG
+              ) {
+                const blend = Math.min(1, dt * 4.5);
+                const gStr = gd.strength * guideWeight;
+                vx += (gd.dirX * gStr - vx) * blend;
+                vy += (gd.dirY * gStr - vy) * blend;
+                vz += (gd.dirZ * gStr - vz) * blend;
+              }
             }
           }
 

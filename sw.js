@@ -195,6 +195,8 @@ const CORE_PRECACHE_ASSETS = [
   './src/gizmo/GizmoTransform.js',
   './src/gizmo/SelectionOutline.js',
   './src/gizmo/outlineUtils.js',
+  './src/libs/made-fluid/made_fluid.js',
+  './src/libs/made-fluid/made_fluid.wasm',
   './src/libs/made-optimize/made_optimize.js',
   './src/libs/made-optimize/made_optimize.wasm',
   './src/libs/made-texture/made_texture.js',

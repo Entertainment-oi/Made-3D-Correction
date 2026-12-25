@@ -1,6 +1,7 @@
 import { Geometry } from '../geometry/Geometry.js';
 import { Mesh } from '../objects/Mesh.js';
 import { StandardMaterial } from '../materials/BuiltinMaterials.js';
+import { loadMadeFluid, createMadeFluidSession } from '../libs/made-fluid/made_fluid.js';
 
 /**
  * Resolution presets (grid cells along the longest domain axis).
@@ -668,6 +669,13 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const dissolveSpeed = clamp(opts.dissolveSpeed ?? dCfg?.dissolveSpeed ?? 1.0, 0.2, 4.0);
   const flameRate = clamp(opts.flameRate ?? dCfg?.flameRate ?? 1.0, 0.2, 3.0);
   const flameHeight = clamp(opts.flameHeight ?? dCfg?.flameHeight ?? 1.0, 0.3, 2.5);
+  const noiseEnabled = Boolean(opts.noiseEnabled ?? dCfg?.noiseEnabled);
+  const noiseStrength = clamp(opts.noiseStrength ?? dCfg?.noiseStrength ?? 1.0, 0, 3.0);
+  const noiseScale = clamp(opts.noiseScale ?? dCfg?.noiseScale ?? 2.0, 0.5, 6.0);
+  const adaptiveDomain = Boolean(opts.adaptiveDomain ?? dCfg?.adaptiveDomain);
+  const adaptiveMargin = Math.round(clamp(opts.adaptiveMargin ?? dCfg?.adaptiveMargin ?? 4, 1, 16));
+  const useGuides = (opts.useGuides ?? dCfg?.useGuides) !== false;
+  const guideWeight = clamp(opts.guideWeight ?? dCfg?.guideWeight ?? 1.0, 0, 3.0);
   const borders = {
     left: (opts.borders?.left ?? dCfg?.borderLeft) !== false,
     right: (opts.borders?.right ?? dCfg?.borderRight) !== false,
@@ -723,22 +731,34 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const originY = dom.minY - cellSize;
   const originZ = dom.minZ - cellSize;
 
-  const field = new Float32Array(nx * ny * nz);
-  const fieldTmp = new Float32Array(nx * ny * nz);
-  const foamField = new Float32Array(nx * ny * nz);
+  // Load MadeFluid WebAssembly accelerator (zero-copy linear memory) with clean JS fallback
+  let wasmSession = null;
+  if (opts.useWasm !== false) {
+    try {
+      const wasmMod = await loadMadeFluid();
+      wasmSession = createMadeFluidSession(wasmMod, maxParticles, nx, ny, nz);
+    } catch (_) {
+      wasmSession = null;
+    }
+  }
+  const wv = wasmSession ? wasmSession.views : null;
 
-  // Particle Structure-of-Arrays (zero GC during simulation!)
-  const px = new Float32Array(maxParticles);
-  const py = new Float32Array(maxParticles);
-  const pz = new Float32Array(maxParticles);
-  const vx = new Float32Array(maxParticles);
-  const vy = new Float32Array(maxParticles);
-  const vz = new Float32Array(maxParticles);
-  const life = new Float32Array(maxParticles);
-  const maxLife = new Float32Array(maxParticles);
-  const foam = new Float32Array(maxParticles);
-  const density = new Float32Array(maxParticles);
-  const visArr = new Float32Array(maxParticles);
+  const field = wv ? wv.field : new Float32Array(nx * ny * nz);
+  const fieldTmp = wv ? null : new Float32Array(nx * ny * nz);
+  const foamField = wv ? wv.foamField : new Float32Array(nx * ny * nz);
+
+  // Particle Structure-of-Arrays (zero GC during simulation; lives in WASM memory when active!)
+  const px = wv ? wv.px : new Float32Array(maxParticles);
+  const py = wv ? wv.py : new Float32Array(maxParticles);
+  const pz = wv ? wv.pz : new Float32Array(maxParticles);
+  const vx = wv ? wv.vx : new Float32Array(maxParticles);
+  const vy = wv ? wv.vy : new Float32Array(maxParticles);
+  const vz = wv ? wv.vz : new Float32Array(maxParticles);
+  const life = wv ? wv.life : new Float32Array(maxParticles);
+  const maxLife = wv ? wv.maxLife : new Float32Array(maxParticles);
+  const foam = wv ? wv.foam : new Float32Array(maxParticles);
+  const density = wv ? wv.density : new Float32Array(maxParticles);
+  const visArr = wv ? wv.vis : new Float32Array(maxParticles);
   const spawnAcc = new Float32Array(setup.flows.length);
   let pCount = 0;
 
@@ -993,19 +1013,21 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     }
 
     // 2) Spatial-hash neighbor pressure + viscosity (real cohesive SPH-lite liquid!)
-    hashGrid.clear();
-    for (let i = 0; i < pCount; i++) {
-      density[i] = 1.0;
-      const cx = Math.floor(px[i] * invH);
-      const cy = Math.floor(py[i] * invH);
-      const cz = Math.floor(pz[i] * invH);
-      const key = ((cx + 512) << 20) ^ ((cy + 512) << 10) ^ (cz + 512);
-      let bucket = hashGrid.get(key);
-      if (!bucket) {
-        bucket = [];
-        hashGrid.set(key, bucket);
+    if (!wasmSession) {
+      hashGrid.clear();
+      for (let i = 0; i < pCount; i++) {
+        density[i] = 1.0;
+        const cx = Math.floor(px[i] * invH);
+        const cy = Math.floor(py[i] * invH);
+        const cz = Math.floor(pz[i] * invH);
+        const key = ((cx + 512) << 20) ^ ((cy + 512) << 10) ^ (cz + 512);
+        let bucket = hashGrid.get(key);
+        if (!bucket) {
+          bucket = [];
+          hashGrid.set(key, bucket);
+        }
+        bucket.push(i);
       }
-      bucket.push(i);
     }
 
     const stiffness = cellSize * (isChannelDomain ? 6.5 : 9.5);
@@ -1018,73 +1040,89 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     const stScale = isGasDomain ? 0 : (0.8 + surfaceTension * 3.8);
     const picBlend = isGasDomain ? 0.12 : (1 - flipRatio);
 
-    for (let i = 0; i < pCount; i++) {
-      const ix = px[i], iy = py[i], iz = pz[i];
-      const cx = Math.floor(ix * invH);
-      const cy = Math.floor(iy * invH);
-      const cz = Math.floor(iz * invH);
-      let fx = 0, fy = 0, fz = 0;
-      let avgVx = 0, avgVy = 0, avgVz = 0, wSum = 0;
-      let rho = 1.0;
-      const visc = visArr[i];
-      const inUpper = isChSim && iz < chDropZ;
+    if (wasmSession) {
+      wasmSession.sphStep(
+        pCount,
+        h,
+        dt,
+        stiffness,
+        restDensity,
+        stScale,
+        picBlend,
+        isChSim,
+        isGasDomain,
+        liquidMethod === 'apic',
+        chDropZ ?? 0
+      );
+    } else {
+      for (let i = 0; i < pCount; i++) {
+        const ix = px[i], iy = py[i], iz = pz[i];
+        const cx = Math.floor(ix * invH);
+        const cy = Math.floor(iy * invH);
+        const cz = Math.floor(iz * invH);
+        let fx = 0, fy = 0, fz = 0;
+        let avgVx = 0, avgVy = 0, avgVz = 0, wSum = 0;
+        let rho = 1.0;
+        const visc = visArr[i];
+        const inUpper = isChSim && iz < chDropZ;
 
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            const key = ((cx + dx + 512) << 20) ^ ((cy + dy + 512) << 10) ^ (cz + dz + 512);
-            const bucket = hashGrid.get(key);
-            if (!bucket) continue;
-            for (let b = 0; b < bucket.length; b++) {
-              const j = bucket[b];
-              if (j === i) continue;
-              const rx = ix - px[j];
-              const ry = iy - py[j];
-              const rz = iz - pz[j];
-              const dSq = rx * rx + ry * ry + rz * rz;
-              if (dSq >= h2 || dSq < 1e-7) continue;
-              const d = Math.sqrt(dSq);
-              const q = 1 - d * invH;
-              rho += q * q;
-              const invD = 1 / d;
-              if (isChSim || isGasDomain) {
-                const pressure = q * stiffness * (rho > restDensity ? 1.18 : 0.58);
-                fx += rx * invD * pressure;
-                fy += ry * invD * pressure * (inUpper ? 0.18 : 0.65);
-                fz += rz * invD * pressure * (inUpper ? 0.35 : 0.85);
-              } else {
-                // Smooth core repulsion + Mantaflow-style Surface Tension outer shell cohesion
-                const rep = q > 0.36 ? (q - 0.36) * stiffness * 1.65 : 0;
-                const coh = q <= 0.36 ? q * (0.36 - q) * stiffness * stScale * (1 - visc * 0.25) : 0;
-                const net = rep - coh;
-                fx += rx * invD * net;
-                fy += ry * invD * net * 0.78;
-                fz += rz * invD * net;
-              }
-              const vBlend = q * (isChSim ? (0.42 + visc * 2.8) : (0.28 + visc * 2.4));
-              fx += (vx[j] - vx[i]) * vBlend;
-              fy += (vy[j] - vy[i]) * vBlend;
-              fz += (vz[j] - vz[i]) * vBlend;
-              if (picBlend > 0.005) {
-                avgVx += vx[j] * q;
-                avgVy += vy[j] * q;
-                avgVz += vz[j] * q;
-                wSum += q;
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const key = ((cx + dx + 512) << 20) ^ ((cy + dy + 512) << 10) ^ (cz + dz + 512);
+              const bucket = hashGrid.get(key);
+              if (!bucket) continue;
+              for (let b = 0; b < bucket.length; b++) {
+                const j = bucket[b];
+                if (j === i) continue;
+                const rx = ix - px[j];
+                const ry = iy - py[j];
+                const rz = iz - pz[j];
+                const dSq = rx * rx + ry * ry + rz * rz;
+                if (dSq >= h2 || dSq < 1e-7) continue;
+                const d = Math.sqrt(dSq);
+                const q = 1 - d * invH;
+                rho += q * q;
+                const invD = 1 / d;
+                if (isChSim || isGasDomain) {
+                  const pressure = q * stiffness * (rho > restDensity ? 1.18 : 0.58);
+                  fx += rx * invD * pressure;
+                  fy += ry * invD * pressure * (inUpper ? 0.18 : 0.65);
+                  fz += rz * invD * pressure * (inUpper ? 0.35 : 0.85);
+                } else {
+                  // Smooth core repulsion + Mantaflow-style Surface Tension outer shell cohesion
+                  const rep = q > 0.36 ? (q - 0.36) * stiffness * 1.65 : 0;
+                  const coh = q <= 0.36 ? q * (0.36 - q) * stiffness * stScale * (1 - visc * 0.25) : 0;
+                  const net = rep - coh;
+                  fx += rx * invD * net;
+                  fy += ry * invD * net * 0.78;
+                  fz += rz * invD * net;
+                }
+                const vBlend = q * (isChSim ? (0.42 + visc * 2.8) : (0.28 + visc * 2.4));
+                fx += (vx[j] - vx[i]) * vBlend;
+                fy += (vy[j] - vy[i]) * vBlend;
+                fz += (vz[j] - vz[i]) * vBlend;
+                if (picBlend > 0.005) {
+                  avgVx += vx[j] * q;
+                  avgVy += vy[j] * q;
+                  avgVz += vz[j] * q;
+                  wSum += q;
+                }
               }
             }
           }
         }
-      }
-      density[i] = rho;
-      vx[i] += fx * dt;
-      vy[i] += fy * dt;
-      vz[i] += fz * dt;
-      if (wSum > 1e-4 && picBlend > 0.005) {
-        const invW = 1 / wSum;
-        const pFactor = Math.min(0.65, picBlend * (liquidMethod === 'apic' ? 1.25 : 0.85) * dt * 12);
-        vx[i] += (avgVx * invW - vx[i]) * pFactor;
-        vy[i] += (avgVy * invW - vy[i]) * pFactor;
-        vz[i] += (avgVz * invW - vz[i]) * pFactor;
+        density[i] = rho;
+        vx[i] += fx * dt;
+        vy[i] += fy * dt;
+        vz[i] += fz * dt;
+        if (wSum > 1e-4 && picBlend > 0.005) {
+          const invW = 1 / wSum;
+          const pFactor = Math.min(0.65, picBlend * (liquidMethod === 'apic' ? 1.25 : 0.85) * dt * 12);
+          vx[i] += (avgVx * invW - vx[i]) * pFactor;
+          vy[i] += (avgVy * invW - vy[i]) * pFactor;
+          vz[i] += (avgVz * invW - vz[i]) * pFactor;
+        }
       }
     }
 
@@ -1168,6 +1206,13 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         fvx += Math.sin(y * 1.9 + simTime * 3.1) * swirl;
         fvz += Math.cos(x * 1.7 - simTime * 2.7) * swirl;
       }
+      if (isGasDomain && noiseEnabled && noiseStrength > 0.01) {
+        const ns = noiseScale * 1.35;
+        const nAmp = noiseStrength * 2.2;
+        fvx += (Math.sin(y * ns + simTime * 4.3 + z * ns * 0.7) * Math.cos(x * ns * 0.6)) * nAmp;
+        fvy += Math.sin(x * ns * 0.8 + z * ns * 0.8 - simTime * 3.1) * nAmp * 0.45;
+        fvz += (Math.cos(x * ns - simTime * 3.9 + y * ns * 0.7) * Math.sin(z * ns * 0.6)) * nAmp;
+      }
 
       // Subtle organic ribbon sway (gentle enough to NEVER pinch or tear the falling waterfall curtain!)
       if (isChannel && z > dropOffZ - 0.8) {
@@ -1185,19 +1230,22 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       let cvz = (vz[i] + fvz * dt) * drag;
 
       // Guide effectors (steer flow along effector's up direction)
-      for (let g = 0; g < setup.guides.length; g++) {
-        const gd = setup.guides[g];
-        const gb = gd.box;
-        const gPad = gd.thickness;
-        if (
-          x >= gb.minX - gPad && x <= gb.maxX + gPad &&
-          y >= gb.minY - gPad && y <= gb.maxY + gPad &&
-          z >= gb.minZ - gPad && z <= gb.maxZ + gPad
-        ) {
-          const blend = Math.min(1, dt * 4.5);
-          cvx += (gd.dx * gd.strength - cvx) * blend;
-          cvy += (gd.dy * gd.strength - cvy) * blend;
-          cvz += (gd.dz * gd.strength - cvz) * blend;
+      if (useGuides && guideWeight > 0) {
+        for (let g = 0; g < setup.guides.length; g++) {
+          const gd = setup.guides[g];
+          const gb = gd.box;
+          const gPad = gd.thickness;
+          if (
+            x >= gb.minX - gPad && x <= gb.maxX + gPad &&
+            y >= gb.minY - gPad && y <= gb.maxY + gPad &&
+            z >= gb.minZ - gPad && z <= gb.maxZ + gPad
+          ) {
+            const blend = Math.min(1, dt * 4.5);
+            const gStr = gd.strength * guideWeight;
+            cvx += (gd.dx * gStr - cvx) * blend;
+            cvy += (gd.dy * gStr - cvy) * blend;
+            cvz += (gd.dz * gStr - cvz) * blend;
+          }
         }
       }
 
@@ -1341,134 +1389,190 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const subDt = frameDt / effectiveSubsteps;
   let simTime = 0;
 
-  // Prewarm so frame 0 settles into organic turbulent flow
-  for (let p = 0; p < prewarmFrames; p++) {
-    if (signal?.aborted) throw new Error('Horneado cancelado.');
-    for (let s = 0; s < effectiveSubsteps; s++) {
-      stepSim(subDt, simTime);
-      simTime += subDt;
-    }
-    if (onProgress && p % 4 === 0) {
-      onProgress({ phase: 'prewarm', ratio: (p + 1) / Math.max(1, prewarmFrames + finalFrameCount), frame: 0, totalFrames: finalFrameCount });
-    }
-  }
-
   const frames = [];
   let totalTris = 0;
-  const edgeMargin = cellSize * 2.8;
-  const primaryFlow = setup.flows[0].cfg;
-  const dropOffZ = Number.isFinite(Number(primaryFlow.dropOffZ)) ? Number(primaryFlow.dropOffZ) : null;
-  const isChannel = Boolean(primaryFlow.upperChannel && dropOffZ !== null);
-
-  for (let f = 0; f < finalFrameCount; f++) {
-    if (signal?.aborted) throw new Error('Horneado cancelado.');
-
-    for (let s = 0; s < effectiveSubsteps; s++) {
-      stepSim(subDt, simTime);
-      simTime += subDt;
+  try {
+    // Prewarm so frame 0 settles into organic turbulent flow
+    for (let p = 0; p < prewarmFrames; p++) {
+      if (signal?.aborted) throw new Error('Horneado cancelado.');
+      for (let s = 0; s < effectiveSubsteps; s++) {
+        stepSim(subDt, simTime);
+        simTime += subDt;
+      }
+      if (onProgress && p % 4 === 0) {
+        onProgress({ phase: 'prewarm', ratio: (p + 1) / Math.max(1, prewarmFrames + finalFrameCount), frame: 0, totalFrames: finalFrameCount });
+      }
     }
 
-    // Splat particles with smooth age + domain-edge tapering so ends dissolve organically (never boxy!)
-    field.fill(0);
-    foamField.fill(0);
-    for (let i = 0; i < pCount; i++) {
-      const lifeT = life[i] / Math.max(1e-4, maxLife[i]);
-      const ageIn = lifeT < 0.08 ? lifeT / 0.08 : 1;
-      const ageOut = lifeT > 0.68 ? Math.max(0, 1 - (lifeT - 0.68) / 0.32) : 1;
-      const tx = Math.min(px[i] - dom.minX, dom.maxX - px[i]);
-      const tz = Math.min(pz[i] - dom.minZ, dom.maxZ - pz[i]);
-      const tyTop = dom.maxY - py[i];
-      const tyBot = py[i] - dom.minY;
-      const edgeFade = isChannel
-        ? smoothEdge(0, edgeMargin * 0.95, tx) *
-          smoothEdge(0, edgeMargin * 1.1, tz) *
-          smoothEdge(0, edgeMargin * 0.65, tyTop) *
-          smoothEdge(0, cellSize * 0.9, tyBot)
-        : 1.0;
-      const pWeight = ageIn * ageOut * edgeFade * (isChannel ? (pz[i] > dropOffZ ? 0.96 : 0.90) : 1.0);
-      if (pWeight <= 0.05) continue;
+    const edgeMargin = cellSize * 2.8;
+    const primaryFlow = setup.flows[0].cfg;
+    const dropOffZ = Number.isFinite(Number(primaryFlow.dropOffZ)) ? Number(primaryFlow.dropOffZ) : null;
+    const isChannel = Boolean(primaryFlow.upperChannel && dropOffZ !== null);
 
-      const gx = (px[i] - originX) / cellSize;
-      const gy = (py[i] - originY) / cellSize;
-      const gz = (pz[i] - originZ) / cellSize;
-      const ix0 = Math.max(1, Math.floor(gx - splatCells));
-      const ix1 = Math.min(nx - 2, Math.ceil(gx + splatCells));
-      const iy0 = Math.max(1, Math.floor(gy - splatCells));
-      const iy1 = Math.min(ny - 2, Math.ceil(gy + splatCells));
-      const iz0 = Math.max(1, Math.floor(gz - splatCells));
-      const iz1 = Math.min(nz - 2, Math.ceil(gz + splatCells));
-      const pf = foam[i];
+    for (let f = 0; f < finalFrameCount; f++) {
+      if (signal?.aborted) throw new Error('Horneado cancelado.');
 
-      for (let iz = iz0; iz <= iz1; iz++) {
-        const dz = (iz - gz) * cellSize;
-        const dz2 = dz * dz;
-        const zo = iz * sZ;
-        for (let iy = iy0; iy <= iy1; iy++) {
-          const dy = (iy - gy) * cellSize;
-          const dyz2 = dz2 + dy * dy;
-          if (dyz2 >= splatR2) continue;
-          const yo = zo + iy * sY;
-          for (let ix = ix0; ix <= ix1; ix++) {
-            const dx = (ix - gx) * cellSize;
-            const d2 = dyz2 + dx * dx;
-            if (d2 >= splatR2) continue;
-            const w = 1 - d2 / splatR2;
-            const k = w * w * pWeight;
-            const idx = yo + ix;
-            field[idx] += k;
-            foamField[idx] += k * pf;
+      for (let s = 0; s < effectiveSubsteps; s++) {
+        stepSim(subDt, simTime);
+        simTime += subDt;
+      }
+
+      const totalSmooth = isChannel ? 1 : meshSmoothPasses;
+      const extraDiffSmooth = domainDiffusion > 0.35 && totalSmooth < 3;
+      const iso = isChannel ? 0.40 : (isGasDomain ? 0.34 : 0.48);
+      const clearWater = !isChannel && !isGasDomain;
+      let meshData;
+
+      if (wasmSession) {
+        wasmSession.splatAndSmooth(
+          pCount,
+          originX, originY, originZ,
+          cellSize,
+          splatR,
+          dom,
+          isChannel,
+          dropOffZ ?? 0,
+          edgeMargin,
+          totalSmooth,
+          extraDiffSmooth,
+          isGasDomain,
+          adaptiveDomain,
+          adaptiveMargin
+        );
+        meshData = wasmSession.extractSurfaceNets(
+          iso,
+          originX, originY, originZ,
+          cellSize,
+          clearWater
+        );
+      } else {
+        // Adaptive Domain (Blender gas optimization): crop splatting outside live plume AABB + margin
+        let adMinX = 1, adMaxX = nx - 2, adMinY = 1, adMaxY = ny - 2, adMinZ = 1, adMaxZ = nz - 2;
+        if (isGasDomain && adaptiveDomain && pCount > 0) {
+          let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity, pMinZ = Infinity, pMaxZ = -Infinity;
+          for (let i = 0; i < pCount; i++) {
+            if (px[i] < pMinX) pMinX = px[i];
+            if (px[i] > pMaxX) pMaxX = px[i];
+            if (py[i] < pMinY) pMinY = py[i];
+            if (py[i] > pMaxY) pMaxY = py[i];
+            if (pz[i] < pMinZ) pMinZ = pz[i];
+            if (pz[i] > pMaxZ) pMaxZ = pz[i];
+          }
+          adMinX = Math.max(1, Math.floor((pMinX - originX) / cellSize) - adaptiveMargin);
+          adMaxX = Math.min(nx - 2, Math.ceil((pMaxX - originX) / cellSize) + adaptiveMargin);
+          adMinY = Math.max(1, Math.floor((pMinY - originY) / cellSize) - adaptiveMargin);
+          adMaxY = Math.min(ny - 2, Math.ceil((pMaxY - originY) / cellSize) + adaptiveMargin);
+          adMinZ = Math.max(1, Math.floor((pMinZ - originZ) / cellSize) - adaptiveMargin);
+          adMaxZ = Math.min(nz - 2, Math.ceil((pMaxZ - originZ) / cellSize) + adaptiveMargin);
+        }
+
+        // Splat particles with smooth age + domain-edge tapering so ends dissolve organically (never boxy!)
+        field.fill(0);
+        foamField.fill(0);
+        for (let i = 0; i < pCount; i++) {
+          const lifeT = life[i] / Math.max(1e-4, maxLife[i]);
+          const ageIn = lifeT < 0.08 ? lifeT / 0.08 : 1;
+          const ageOut = lifeT > 0.68 ? Math.max(0, 1 - (lifeT - 0.68) / 0.32) : 1;
+          const tx = Math.min(px[i] - dom.minX, dom.maxX - px[i]);
+          const tz = Math.min(pz[i] - dom.minZ, dom.maxZ - pz[i]);
+          const tyTop = dom.maxY - py[i];
+          const tyBot = py[i] - dom.minY;
+          const edgeFade = isChannel
+            ? smoothEdge(0, edgeMargin * 0.95, tx) *
+              smoothEdge(0, edgeMargin * 1.1, tz) *
+              smoothEdge(0, edgeMargin * 0.65, tyTop) *
+              smoothEdge(0, cellSize * 0.9, tyBot)
+            : 1.0;
+          const pWeight = ageIn * ageOut * edgeFade * (isChannel ? (pz[i] > dropOffZ ? 0.96 : 0.90) : 1.0);
+          if (pWeight <= 0.05) continue;
+
+          const gx = (px[i] - originX) / cellSize;
+          const gy = (py[i] - originY) / cellSize;
+          const gz = (pz[i] - originZ) / cellSize;
+          const ix0 = Math.max(adMinX, Math.floor(gx - splatCells));
+          const ix1 = Math.min(adMaxX, Math.ceil(gx + splatCells));
+          const iy0 = Math.max(adMinY, Math.floor(gy - splatCells));
+          const iy1 = Math.min(adMaxY, Math.ceil(gy + splatCells));
+          const iz0 = Math.max(adMinZ, Math.floor(gz - splatCells));
+          const iz1 = Math.min(adMaxZ, Math.ceil(gz + splatCells));
+          const pf = foam[i];
+
+          for (let iz = iz0; iz <= iz1; iz++) {
+            const dz = (iz - gz) * cellSize;
+            const dz2 = dz * dz;
+            const zo = iz * sZ;
+            for (let iy = iy0; iy <= iy1; iy++) {
+              const dy = (iy - gy) * cellSize;
+              const dyz2 = dz2 + dy * dy;
+              if (dyz2 >= splatR2) continue;
+              const yo = zo + iy * sY;
+              for (let ix = ix0; ix <= ix1; ix++) {
+                const dx = (ix - gx) * cellSize;
+                const d2 = dyz2 + dx * dx;
+                if (d2 >= splatR2) continue;
+                const w = 1 - d2 / splatR2;
+                const k = w * w * pWeight;
+                const idx = yo + ix;
+                field[idx] += k;
+                foamField[idx] += k * pf;
+              }
+            }
           }
         }
+
+        // Smooth both scalar density and foam fields using Domain Mesh Smooth setting
+        for (let sp = 0; sp < totalSmooth; sp++) {
+          smoothScalarField(field, fieldTmp, nx, ny, nz);
+          smoothScalarField(foamField, fieldTmp, nx, ny, nz);
+        }
+        if (extraDiffSmooth) {
+          smoothScalarField(field, fieldTmp, nx, ny, nz);
+        }
+        zeroFieldBorder(field, nx, ny, nz);
+
+        meshData = extractSurfaceNetsMesh(
+          field,
+          foamField,
+          nx, ny, nz,
+          iso,
+          originX, originY, originZ,
+          cellSize,
+          { colorMode: clearWater ? 'clear_water' : 'waterfall' }
+        );
       }
-    }
 
-    // Smooth both scalar density and foam fields using Domain Mesh Smooth setting
-    const totalSmooth = isChannel ? 1 : meshSmoothPasses;
-    for (let sp = 0; sp < totalSmooth; sp++) {
-      smoothScalarField(field, fieldTmp, nx, ny, nz);
-      smoothScalarField(foamField, fieldTmp, nx, ny, nz);
-    }
-    if (domainDiffusion > 0.35 && totalSmooth < 3) {
-      smoothScalarField(field, fieldTmp, nx, ny, nz);
-    }
-    zeroFieldBorder(field, nx, ny, nz);
+      frames.push(meshData);
+      totalTris += meshData.triangleCount;
 
-    const meshData = extractSurfaceNetsMesh(
-      field,
-      foamField,
-      nx, ny, nz,
-      isChannel ? 0.40 : (isGasDomain ? 0.34 : 0.48),
-      originX, originY, originZ,
-      cellSize,
-      { colorMode: !isChannel && !isGasDomain ? 'clear_water' : 'waterfall' }
-    );
-    frames.push(meshData);
-    totalTris += meshData.triangleCount;
-
-    if (onFrame) {
-      onFrame({
-        frame: f,
-        totalFrames: finalFrameCount,
-        meshData,
-        setup,
-        coveredFlows,
-        fps,
-        resolution: effectiveRes,
-      });
-    }
-
-    if (onProgress || onFrame) {
-      if (onProgress) {
-        onProgress({
-          phase: 'bake',
-          ratio: (prewarmFrames + f + 1) / Math.max(1, prewarmFrames + finalFrameCount),
-          frame: f + 1,
+      if (onFrame) {
+        onFrame({
+          frame: f,
           totalFrames: finalFrameCount,
-          triangles: meshData.triangleCount,
+          meshData,
+          setup,
+          coveredFlows,
+          fps,
+          resolution: effectiveRes,
         });
       }
-      // Yield to browser paint loop so playback & progress bar stay silky smooth
-      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      if (onProgress || onFrame) {
+        if (onProgress) {
+          onProgress({
+            phase: 'bake',
+            ratio: (prewarmFrames + f + 1) / Math.max(1, prewarmFrames + finalFrameCount),
+            frame: f + 1,
+            totalFrames: finalFrameCount,
+            triangles: meshData.triangleCount,
+          });
+        }
+        // Yield to browser paint loop so playback & progress bar stay silky smooth
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+  } finally {
+    if (wasmSession) {
+      wasmSession.dispose();
     }
   }
 
@@ -1496,6 +1600,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     keepSourceVisible: Boolean(opts.keepSourceVisible),
     meshEnabled,
     domainType,
+    backend: wasmSession ? 'wasm' : 'js',
     materialHint,
     fps,
     frameCount: frames.length,

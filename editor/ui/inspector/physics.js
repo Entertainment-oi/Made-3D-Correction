@@ -223,6 +223,7 @@ export const PHYSICS_TYPES = {
       borderBottom: true,
       liquidMethod: 'flip', // 'flip' | 'apic'
       flipRatio: 0.94,
+      diffusionPreset: 'water', // 'custom' | 'water' | 'oil' | 'honey'
       surfaceTension: 0.15,
       viscosity: 0.05,
       diffusion: 0.05,
@@ -234,12 +235,19 @@ export const PHYSICS_TYPES = {
       meshEnabled: true,
       meshSmooth: 2,
       autoWaterMaterial: true,
+      adaptiveDomain: false,
+      adaptiveMargin: 4,
       buoyancy: 0.65,
       vorticity: 0.35,
       dissolveEnabled: true,
       dissolveSpeed: 1.0,
       flameRate: 1.0,
       flameHeight: 1.0,
+      noiseEnabled: false,
+      noiseStrength: 1.0,
+      noiseScale: 2.0,
+      useGuides: true,
+      guideWeight: 1.0,
       cacheType: 'modular', // 'replay' | 'modular' | 'all'
       cacheStart: 1,
       cacheEnd: 96,
@@ -634,6 +642,13 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
       dissolveSpeed: dCfg?.dissolveSpeed,
       flameRate: dCfg?.flameRate,
       flameHeight: dCfg?.flameHeight,
+      noiseEnabled: dCfg?.noiseEnabled,
+      noiseStrength: dCfg?.noiseStrength,
+      noiseScale: dCfg?.noiseScale,
+      adaptiveDomain: dCfg?.adaptiveDomain,
+      adaptiveMargin: dCfg?.adaptiveMargin,
+      useGuides: dCfg?.useGuides,
+      guideWeight: dCfg?.guideWeight,
       borders: dCfg ? {
         left: dCfg.borderLeft !== false,
         right: dCfg.borderRight !== false,
@@ -807,17 +822,35 @@ function buildFluidFields(body, entry, node) {
     body.append(createSubSection(node, 'fl:domain:borders', 'Colisiones de borde', [borderGrid, borderNote], false));
 
     if (domainType === 'gas') {
-      const dissolveOn = entry.dissolveEnabled !== false;
+      const adaptiveOn = Boolean(entry.adaptiveDomain);
+      const adaptiveRows = [
+        createCheckRow('Activar dominio adaptativo', adaptiveOn, (checked) => {
+          entry.adaptiveDomain = checked;
+          syncPhysicsInspectorUI(node);
+        }),
+        ...(adaptiveOn ? [
+          createRangeRow('Margen (celdas)', { min: 1, max: 16, step: 1, value: entry.adaptiveMargin ?? 4, format: (v) => String(Math.round(v)) }, (v) => {
+            entry.adaptiveMargin = Math.round(v);
+          }),
+        ] : []),
+      ];
+      body.append(createSubSection(node, 'fl:domain:adaptive', 'Dominio adaptativo', adaptiveRows, adaptiveOn));
+
       const gasRows = [
+        createRangeRow('Flotabilidad', { min: 0, max: 2, step: 0.05, value: entry.buoyancy ?? 0.65 }, (v) => {
+          entry.buoyancy = v;
+        }),
+        createRangeRow('Vorticidad', { min: 0, max: 1, step: 0.05, value: entry.vorticity ?? 0.35 }, (v) => {
+          entry.vorticity = v;
+        }),
         createRangeRow('Difusión', { min: 0, max: 1, step: 0.05, value: entry.diffusion ?? 0.2 }, (v) => {
           entry.diffusion = v;
         }),
-        createRangeRow('Flotabilidad (calor)', { min: 0, max: 2, step: 0.05, value: entry.buoyancy ?? 0.65 }, (v) => {
-          entry.buoyancy = v;
-        }),
-        createRangeRow('Vorticidad (turbulencia)', { min: 0, max: 1, step: 0.05, value: entry.vorticity ?? 0.35 }, (v) => {
-          entry.vorticity = v;
-        }),
+      ];
+      body.append(createSubSection(node, 'fl:domain:gas', 'Gas', gasRows, true));
+
+      const dissolveOn = entry.dissolveEnabled !== false;
+      const dissolveRows = [
         createCheckRow('Disolver humo', dissolveOn, (checked) => {
           entry.dissolveEnabled = checked;
           syncPhysicsInspectorUI(node);
@@ -827,6 +860,10 @@ function buildFluidFields(body, entry, node) {
             entry.dissolveSpeed = v;
           }),
         ] : []),
+      ];
+      body.append(createSubSection(node, 'fl:domain:dissolve', 'Disolver', dissolveRows, false));
+
+      const fireRows = [
         createRangeRow('Velocidad de llama', { min: 0.2, max: 3, step: 0.1, value: entry.flameRate ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
           entry.flameRate = v;
         }),
@@ -834,18 +871,26 @@ function buildFluidFields(body, entry, node) {
           entry.flameHeight = v;
         }),
       ];
-      body.append(createSubSection(node, 'fl:domain:gas', 'Gas y Fuego', gasRows, true));
+      body.append(createSubSection(node, 'fl:domain:fire', 'Fuego', fireRows, false));
+
+      const noiseOn = Boolean(entry.noiseEnabled);
+      const noiseRows = [
+        createCheckRow('Activar ruido', noiseOn, (checked) => {
+          entry.noiseEnabled = checked;
+          syncPhysicsInspectorUI(node);
+        }),
+        ...(noiseOn ? [
+          createRangeRow('Fuerza', { min: 0, max: 3, step: 0.05, value: entry.noiseStrength ?? 1.0, format: (v) => v.toFixed(2) }, (v) => {
+            entry.noiseStrength = v;
+          }),
+          createRangeRow('Escala', { min: 0.5, max: 6, step: 0.1, value: entry.noiseScale ?? 2.0, format: (v) => v.toFixed(1) }, (v) => {
+            entry.noiseScale = v;
+          }),
+        ] : []),
+      ];
+      body.append(createSubSection(node, 'fl:domain:noise', 'Ruido', noiseRows, noiseOn));
     } else {
-      const meshEnabled = entry.meshEnabled !== false;
-      const autoWater = entry.autoWaterMaterial !== false;
       const liquidMethod = entry.liquidMethod || 'flip';
-      const meshNote = document.createElement('p');
-      meshNote.className = 'physics-note';
-      meshNote.textContent = meshEnabled
-        ? (autoWater
-          ? 'Aplica agua azul brillante translúcida con espuma blanca automática en los impactos.'
-          : 'Hereda el color y material del objeto Flujo (útil para lava, pintura o slime).')
-        : 'Activa Malla para que el líquido sea visible como malla sólida al renderizar.';
       const liqRows = [
         createSelectRow(
           'Método de simulación',
@@ -863,28 +908,73 @@ function buildFluidFields(body, entry, node) {
         createRangeRow('Relación FLIP', { min: 0.5, max: 1.0, step: 0.02, value: entry.flipRatio ?? (liquidMethod === 'apic' ? 0.78 : 0.94) }, (v) => {
           entry.flipRatio = v;
         }),
-        createRangeRow('Tensión superficial', { min: 0, max: 1, step: 0.05, value: entry.surfaceTension ?? 0.15 }, (v) => {
-          entry.surfaceTension = v;
-        }),
-        createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.04 }, (v) => {
-          entry.viscosity = v;
-        }),
         createRangeRow('Radio de partícula', { min: 0.5, max: 2.5, step: 0.05, value: entry.particleRadius ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
           entry.particleRadius = v;
         }),
+      ];
+      body.append(createSubSection(node, 'fl:domain:liquid', 'Líquido', liqRows, true));
+
+      const DIFF_PRESETS = {
+        water: { viscosity: 0.03, diffusion: 0.05, surfaceTension: 0.15 },
+        oil: { viscosity: 0.25, diffusion: 0.08, surfaceTension: 0.28 },
+        honey: { viscosity: 0.82, diffusion: 0.02, surfaceTension: 0.55 },
+      };
+      const diffRows = [
+        createSelectRow(
+          'Preajuste',
+          [
+            ['custom', 'Personalizado'],
+            ['water', 'Agua'],
+            ['oil', 'Aceite'],
+            ['honey', 'Miel'],
+          ],
+          entry.diffusionPreset || 'custom',
+          (v) => {
+            entry.diffusionPreset = v;
+            const p = DIFF_PRESETS[v];
+            if (p) {
+              entry.viscosity = p.viscosity;
+              entry.diffusion = p.diffusion;
+              entry.surfaceTension = p.surfaceTension;
+            }
+            syncPhysicsInspectorUI(node);
+          }
+        ),
+        createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.04 }, (v) => {
+          entry.viscosity = v;
+          entry.diffusionPreset = 'custom';
+        }),
         createRangeRow('Difusión', { min: 0, max: 1, step: 0.05, value: entry.diffusion ?? 0.05 }, (v) => {
           entry.diffusion = v;
+          entry.diffusionPreset = 'custom';
         }),
-        createRangeRow('Cantidad espuma / spray', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.65 }, (v) => {
+        createRangeRow('Tensión superficial', { min: 0, max: 1, step: 0.05, value: entry.surfaceTension ?? 0.15 }, (v) => {
+          entry.surfaceTension = v;
+          entry.diffusionPreset = 'custom';
+        }),
+      ];
+      body.append(createSubSection(node, 'fl:domain:diffusion', 'Difusión', diffRows, false));
+
+      const particleRows = [
+        createRangeRow('Intensidad espuma / spray', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.65 }, (v) => {
           entry.foam = v;
         }),
-        createCheckRow('Espuma (impacto / piscina)', entry.foamEnabled !== false, (c) => { entry.foamEnabled = c; }),
         createCheckRow('Salpicadura (spray)', entry.sprayEnabled !== false, (c) => { entry.sprayEnabled = c; }),
+        createCheckRow('Espuma (impacto / piscina)', entry.foamEnabled !== false, (c) => { entry.foamEnabled = c; }),
         createCheckRow('Burbujas (interior)', Boolean(entry.bubblesEnabled), (c) => { entry.bubblesEnabled = c; }),
-        createCheckRow('Material agua automático', autoWater, (checked) => {
-          entry.autoWaterMaterial = checked;
-          syncPhysicsInspectorUI(node);
-        }),
+      ];
+      body.append(createSubSection(node, 'fl:domain:particles', 'Partículas', particleRows, false));
+
+      const meshEnabled = entry.meshEnabled !== false;
+      const autoWater = entry.autoWaterMaterial !== false;
+      const meshNote = document.createElement('p');
+      meshNote.className = 'physics-note';
+      meshNote.textContent = meshEnabled
+        ? (autoWater
+          ? 'Aplica agua azul brillante translúcida con espuma blanca automática en los impactos.'
+          : 'Hereda el color y material del objeto Flujo (útil para lava, pintura o slime).')
+        : 'Activa Malla para que el líquido sea visible como malla sólida al renderizar.';
+      const meshRows = [
         createCheckRow('Malla (sólida visible)', meshEnabled, (checked) => {
           entry.meshEnabled = checked;
           syncPhysicsInspectorUI(node);
@@ -893,11 +983,29 @@ function buildFluidFields(body, entry, node) {
           createRangeRow('Suavizado de malla', { min: 0, max: 3, step: 1, value: entry.meshSmooth ?? 2, format: (v) => String(Math.round(v)) }, (v) => {
             entry.meshSmooth = Math.round(v);
           }),
+          createCheckRow('Material agua automático', autoWater, (checked) => {
+            entry.autoWaterMaterial = checked;
+            syncPhysicsInspectorUI(node);
+          }),
         ] : []),
         meshNote,
       ];
-      body.append(createSubSection(node, 'fl:domain:liquid', 'Líquido', liqRows, true));
+      body.append(createSubSection(node, 'fl:domain:mesh', 'Malla', meshRows, meshEnabled));
     }
+
+    const useGuides = entry.useGuides !== false;
+    const guideRows = [
+      createCheckRow('Usar guías', useGuides, (checked) => {
+        entry.useGuides = checked;
+        syncPhysicsInspectorUI(node);
+      }),
+      ...(useGuides ? [
+        createRangeRow('Factor de velocidad guía', { min: 0, max: 3, step: 0.05, value: entry.guideWeight ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
+          entry.guideWeight = v;
+        }),
+      ] : []),
+    ];
+    body.append(createSubSection(node, 'fl:domain:guides', 'Guías', guideRows, false));
 
     const fieldRows = [
       createRangeRow('Todos los campos', { min: 0, max: 3, step: 0.05, value: entry.fieldAll ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
@@ -931,6 +1039,15 @@ function buildFluidFields(body, entry, node) {
     const endF = Math.max(startF, Math.round(Number(entry.cacheEnd ?? 96)));
     const totalF = endF - startF + 1;
 
+    const cacheTypeNote = document.createElement('p');
+    cacheTypeNote.className = 'physics-note';
+    const updateCacheNote = (mode) => {
+      if (mode === 'replay') cacheTypeNote.textContent = 'Replay simula en vivo al dar Play; pulsa Hornear para generar malla sólida.';
+      else if (mode === 'all') cacheTypeNote.textContent = 'Hornea simulación y malla en un solo paso para todo el rango.';
+      else cacheTypeNote.textContent = 'Guarda la caché horneada del rango indicado (Inicio – Fin).';
+    };
+    updateCacheNote(entry.cacheType || 'modular');
+
     const cacheTypeRow = createSelectRow(
       'Tipo de caché',
       [
@@ -939,7 +1056,10 @@ function buildFluidFields(body, entry, node) {
         ['all', 'Todo (bake completo)'],
       ],
       entry.cacheType || 'modular',
-      (v) => { entry.cacheType = v; }
+      (v) => {
+        entry.cacheType = v;
+        updateCacheNote(v);
+      }
     );
 
     const frameHint = document.createElement('span');
@@ -1019,7 +1139,7 @@ function buildFluidFields(body, entry, node) {
         node,
         'fl:domain:cache',
         'Caché',
-        [cacheTypeRow, rangeGrid, frameHint, statusLine, progWrap, btnBar],
+        [cacheTypeRow, cacheTypeNote, rangeGrid, frameHint, statusLine, progWrap, btnBar],
         true
       )
     );
@@ -1029,7 +1149,6 @@ function buildFluidFields(body, entry, node) {
   if (role === 'effector') {
     const effType = entry.effectorType || 'collision';
     const effRows = [
-      createCheckRow('Usar efector', entry.useEffector !== false, (c) => { entry.useEffector = c; }),
       createSelectRow(
         'Tipo de efector',
         [
@@ -1042,15 +1161,16 @@ function buildFluidFields(body, entry, node) {
           syncPhysicsInspectorUI(node);
         }
       ),
-      createRangeRow(
-        'Grosor de superficie',
-        { min: 0, max: 1, step: 0.01, value: entry.thickness ?? 0.05 },
-        (v) => { entry.thickness = v; }
-      ),
+      createCheckRow('Usar efector', entry.useEffector !== false, (c) => { entry.useEffector = c; }),
       createRangeRow(
         'Subpasos de muestreo',
         { min: 0, max: 4, step: 1, value: entry.effectorSubframes ?? 0, format: (v) => String(Math.round(v)) },
         (v) => { entry.effectorSubframes = Math.round(v); }
+      ),
+      createRangeRow(
+        'Grosor de superficie',
+        { min: 0, max: 1, step: 0.01, value: entry.thickness ?? 0.05 },
+        (v) => { entry.thickness = v; }
       ),
     ];
     if (effType === 'guide') {
@@ -1087,20 +1207,29 @@ function buildFluidFields(body, entry, node) {
       colNote.textContent = 'Sube el grosor de superficie para evitar que el fluido traspase paredes delgadas.';
       effRows.push(colNote);
     }
-    body.append(createSubSection(node, 'fl:effector:settings', 'Efector', effRows, true));
+    body.append(createSubSection(node, 'fl:effector:settings', 'Ajustes', effRows, true));
     return;
   }
 
-  // Flujo (flow)
+  // Flujo (flow) — estructura Blender Mantaflow: Ajustes + Velocidad inicial
   const flowType = entry.flowType || 'liquid';
   const flowBehavior = entry.flowBehavior || 'inflow';
   const isLiquid = flowType === 'liquid';
   const scrollOnly = Boolean(entry.scrollOnly);
 
-  const flowTypeRows = [
-    createCheckRow('Usar flujo', entry.useFlow !== false, (c) => { entry.useFlow = c; }),
+  const behNote = document.createElement('p');
+  behNote.className = 'physics-note';
+  if (flowBehavior === 'geometry') {
+    behNote.textContent = 'Usa la forma del objeto como una masa única de fluido al iniciar.';
+  } else if (flowBehavior === 'outflow') {
+    behNote.textContent = 'Funciona como un desagüe que absorbe el fluido que lo toca.';
+  } else {
+    behNote.textContent = 'Emite fluido de forma continua mientras corre la simulación.';
+  }
+
+  const flowRows = [
     createSelectRow(
-      'Tipo',
+      'Tipo de flujo',
       [
         ['smoke', 'Humo'],
         ['fire', 'Fuego'],
@@ -1113,23 +1242,43 @@ function buildFluidFields(body, entry, node) {
         syncPhysicsInspectorUI(node);
       }
     ),
+    createSelectRow(
+      'Comportamiento',
+      [
+        ['geometry', 'Geometría (masa única)'],
+        ['inflow', 'Entrada continua (Inflow)'],
+        ['outflow', 'Desagüe (Outflow)'],
+      ],
+      flowBehavior,
+      (v) => {
+        entry.flowBehavior = v;
+        syncPhysicsInspectorUI(node);
+      }
+    ),
+    createCheckRow('Usar flujo', entry.useFlow !== false, (c) => { entry.useFlow = c; }),
+    createRangeRow(
+      'Subpasos de muestreo',
+      { min: 0, max: 4, step: 1, value: entry.flowSubframes ?? 0, format: (v) => String(Math.round(v)) },
+      (v) => { entry.flowSubframes = Math.round(v); }
+    ),
   ];
+
   if (isLiquid && flowBehavior !== 'outflow') {
-    flowTypeRows.push(
+    flowRows.push(
       createCheckRow('Solo desplazamiento UV (ligero)', scrollOnly, (checked) => {
         entry.scrollOnly = checked;
         syncPhysicsInspectorUI(node);
       })
     );
     if (!scrollOnly) {
-      flowTypeRows.push(
+      flowRows.push(
         createRangeRow('Tamaño gota', { min: 0.2, max: 2.5, step: 0.05, value: entry.dropSize ?? 1.0 }, (v) => {
           entry.dropSize = v;
         })
       );
     }
   } else if (!isLiquid && flowBehavior !== 'outflow') {
-    flowTypeRows.push(
+    flowRows.push(
       createRangeRow('Temperatura inicial', { min: 0.1, max: 3.0, step: 0.1, value: entry.temperature ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
         entry.temperature = v;
       }),
@@ -1143,46 +1292,8 @@ function buildFluidFields(body, entry, node) {
       ] : [])
     );
   }
-  body.append(createSubSection(node, 'fl:flow:type', 'Tipo de flujo', flowTypeRows, true));
-
-  const behNote = document.createElement('p');
-  behNote.className = 'physics-note';
-  if (flowBehavior === 'geometry') {
-    behNote.textContent = 'Usa la forma del objeto como una masa única de fluido al iniciar.';
-  } else if (flowBehavior === 'outflow') {
-    behNote.textContent = 'Funciona como un desagüe que absorbe el fluido que lo toca.';
-  } else {
-    behNote.textContent = 'Emite fluido de forma continua mientras corre la simulación.';
-  }
-  body.append(
-    createSubSection(
-      node,
-      'fl:flow:behavior',
-      'Comportamiento del flujo',
-      [
-        createSelectRow(
-          'Comportamiento',
-          [
-            ['geometry', 'Geometría (masa única)'],
-            ['inflow', 'Entrada continua (Inflow)'],
-            ['outflow', 'Desagüe (Outflow)'],
-          ],
-          flowBehavior,
-          (v) => {
-            entry.flowBehavior = v;
-            syncPhysicsInspectorUI(node);
-          }
-        ),
-        createRangeRow(
-          'Subpasos de muestreo',
-          { min: 0, max: 4, step: 1, value: entry.flowSubframes ?? 0, format: (v) => String(Math.round(v)) },
-          (v) => { entry.flowSubframes = Math.round(v); }
-        ),
-        behNote,
-      ],
-      true
-    )
-  );
+  flowRows.push(behNote);
+  body.append(createSubSection(node, 'fl:flow:settings', 'Ajustes', flowRows, true));
 
   if (flowBehavior !== 'outflow' && !scrollOnly) {
     const useInit = Boolean(entry.useInitialVelocity);

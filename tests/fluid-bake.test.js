@@ -854,4 +854,110 @@ test('real-time fluid solver honors border collisions, useFlow, useEffector, sub
     const fastCount = runGas(3.0);
     assert.ok(slowCount > fastCount, `faster dissolveSpeed (${fastCount} puffs) should leave fewer gas puffs than slow (${slowCount})`);
   }
+
+  // 5) Domain useGuides: false ignores guide effectors and gas noiseEnabled runs cleanly
+  {
+    const scene = new Scene();
+    const sys = new PhysicsSystem();
+    const dom = new Mesh(new BoxGeometry(6, 10, 6), new StandardMaterial({ color: '#ffffff' }));
+    dom.position.set(0, 5, 0);
+    dom.userData.physics = [{
+      type: 'fluid',
+      enabled: true,
+      role: 'domain',
+      domainType: 'gas',
+      useGuides: false,
+      guideWeight: 1.0,
+      noiseEnabled: true,
+      noiseStrength: 1.5,
+      noiseScale: 2.5,
+      adaptiveDomain: true,
+      adaptiveMargin: 4,
+    }];
+    const flow = new Mesh(new BoxGeometry(1, 0.5, 1), new StandardMaterial({ color: '#aaaaaa' }));
+    flow.position.set(0, 1.5, 0);
+    flow.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowType: 'smoke', flowBehavior: 'inflow', flowSpeed: 2.0 }];
+    const guide = new Mesh(new BoxGeometry(6, 6, 6), new StandardMaterial({ color: '#22c55e' }));
+    guide.position.set(0, 1.5, 0);
+    guide.quaternion.set(0, 0, -Math.SQRT1_2, Math.SQRT1_2); // +Y -> +X
+    guide.userData.physics = [{ type: 'fluid', enabled: true, role: 'effector', useEffector: true, effectorType: 'guide', thickness: 0.5, guideStrength: 12, guideVelocity: 1.5 }];
+    scene.add(dom, flow, guide);
+    sys.start(scene);
+    for (let i = 0; i < 25; i++) sys.step(scene, 1 / 60);
+    const st = sys._fluidStates.get(flow);
+    assert.ok(st && st.count > 0, 'gas with noiseEnabled should emit puffs');
+    let avgVx = 0;
+    for (let i = 0; i < st.count; i++) avgVx += st.vx[i];
+    avgVx /= Math.max(1, st.count);
+    assert.ok(Math.abs(avgVx) < 0.8, `domain useGuides=false should ignore guide steering (avgVx=${avgVx.toFixed(2)})`);
+  }
+});
+
+test('made_fluid.wasm accelerates bakeFluidSimulation and matches JS fallback manifold geometry', async () => {
+  const build = () => {
+    const scene = new Scene();
+    const spout = new Mesh(new BoxGeometry(0.8, 0.35, 0.8), new StandardMaterial({ color: '#38bdf8' }));
+    spout.position.set(-1.1, 2.8, 0);
+    spout.userData.physics = [{
+      type: 'fluid',
+      enabled: true,
+      role: 'flow',
+      flowType: 'liquid',
+      flowBehavior: 'inflow',
+      useInitialVelocity: true,
+      initVx: 2.8,
+      initVy: -0.4,
+      initVz: 0,
+      flowSpeed: 4.0,
+    }];
+    const dom = new Mesh(new BoxGeometry(5.0, 4.0, 4.0), new StandardMaterial({ color: '#ffffff' }));
+    dom.position.set(0, 2.0, 0);
+    dom.userData.physics = [{
+      type: 'fluid',
+      enabled: true,
+      role: 'domain',
+      domainType: 'liquid',
+      resolution: 32,
+      substeps: 2,
+      viscosity: 0.04,
+      surfaceTension: 0.2,
+      meshEnabled: true,
+      meshSmooth: 2,
+    }];
+    scene.add(spout, dom);
+    return { scene, dom };
+  };
+
+  const wScene = build();
+  const tW0 = performance.now();
+  const wBake = await bakeFluidSimulation(wScene.scene, {
+    onlyDomain: wScene.dom,
+    preset: 'draft',
+    resolution: 32,
+    frameCount: 16,
+    prewarmFrames: 20,
+    fps: 24,
+    useWasm: true,
+  });
+  const wasmMs = Math.round(performance.now() - tW0);
+
+  const jScene = build();
+  const tJ0 = performance.now();
+  const jBake = await bakeFluidSimulation(jScene.scene, {
+    onlyDomain: jScene.dom,
+    preset: 'draft',
+    resolution: 32,
+    frameCount: 16,
+    prewarmFrames: 20,
+    fps: 24,
+    useWasm: false,
+  });
+  const jsMs = Math.round(performance.now() - tJ0);
+
+  assert.equal(wBake.backend, 'wasm', 'bakeFluidSimulation should run on made_fluid.wasm');
+  assert.equal(jBake.backend, 'js', 'useWasm=false should select JS fallback');
+  assert.ok(wBake.avgTriangles > 50, `WASM bake should produce rich 3D mesh (got ${wBake.avgTriangles} tris)`);
+  const triRatio = wBake.avgTriangles / Math.max(1, jBake.avgTriangles);
+  assert.ok(triRatio > 0.9 && triRatio < 1.1, `WASM and JS triangle counts should closely match (ratio=${triRatio.toFixed(3)})`);
+  console.log(`# made_fluid.wasm benchmark: WASM=${wasmMs}ms (${wBake.avgTriangles} tris) vs JS=${jsMs}ms (${jBake.avgTriangles} tris)`);
 });
