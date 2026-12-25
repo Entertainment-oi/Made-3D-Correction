@@ -1548,9 +1548,15 @@ export function createBlankProjectSceneData(template = 'empty') {
         type: 'fluid',
         enabled: true,
         role: 'effector',
+        useEffector: true,
         effectorType: 'collision',
+        effectorSubframes: 1,
         thickness: 0.05,
+        friction: 0.25,
+        bounce: 0.15,
+        stickiness: 0.05,
         guideStrength: 6,
+        guideVelocity: 1.0,
       },
     ];
     scene.add(stepBlock);
@@ -1570,13 +1576,52 @@ export function createBlankProjectSceneData(template = 'empty') {
         type: 'fluid',
         enabled: true,
         role: 'effector',
+        useEffector: true,
         effectorType: 'collision',
+        effectorSubframes: 1,
         thickness: 0.06,
+        friction: 0.18,
+        bounce: 0.3,
+        stickiness: 0.02,
         guideStrength: 6,
+        guideVelocity: 1.0,
       },
     ];
     scene.add(rock);
     userObjects.push(rock);
+
+    // Desagüe opcional (desactivado por defecto: activa "Usar flujo" para probar Outflow)
+    const drain = new Mesh(
+      new BoxGeometry(0.8, 0.36, 1.1),
+      new StandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.35 })
+    );
+    drain.name = 'Desagüe (Outflow)';
+    drain.position.set(-2.25, 0.18, 0);
+    drain.castShadow = false;
+    drain.receiveShadow = true;
+    drain.userData.physics = [
+      {
+        type: 'fluid',
+        enabled: true,
+        role: 'flow',
+        useFlow: false,
+        flowType: 'liquid',
+        flowBehavior: 'outflow',
+        flowSubframes: 0,
+        temperature: 1.0,
+        density: 1.0,
+        fuel: 1.0,
+        useInitialVelocity: false,
+        initVx: 0,
+        initVy: 0,
+        initVz: 0,
+        flowSpeed: 0,
+        dropSize: 1.0,
+        scrollOnly: false,
+      },
+    ];
+    scene.add(drain);
+    userObjects.push(drain);
 
     // Emisor continuo (Grifo / Flujo) apuntando hacia el obstáculo
     const spout = new Mesh(
@@ -1593,8 +1638,13 @@ export function createBlankProjectSceneData(template = 'empty') {
         type: 'fluid',
         enabled: true,
         role: 'flow',
+        useFlow: true,
         flowType: 'liquid',
         flowBehavior: 'inflow',
+        flowSubframes: 1,
+        temperature: 1.0,
+        density: 1.0,
+        fuel: 1.0,
         useInitialVelocity: true,
         initVx: 3.4,
         initVy: -0.45,
@@ -1625,16 +1675,43 @@ export function createBlankProjectSceneData(template = 'empty') {
         domainType: 'liquid',
         resolution: 44,
         timeScale: 1.0,
+        substeps: 2,
+        borderLeft: true,
+        borderRight: true,
+        borderFront: true,
+        borderBack: true,
+        borderTop: true,
+        borderBottom: true,
+        liquidMethod: 'flip',
+        flipRatio: 0.94,
+        surfaceTension: 0.15,
         viscosity: 0.03,
         diffusion: 0.08,
+        particleRadius: 1.0,
         foam: 0.72,
+        foamEnabled: true,
+        sprayEnabled: true,
+        bubblesEnabled: true,
         meshEnabled: true,
+        meshSmooth: 2,
         autoWaterMaterial: true,
         buoyancy: 0.65,
         vorticity: 0.35,
+        dissolveEnabled: true,
+        dissolveSpeed: 1.0,
+        flameRate: 1.0,
+        flameHeight: 1.0,
+        cacheType: 'modular',
         cacheStart: 1,
         cacheEnd: 96,
         domainPreview: true,
+        fieldAll: 1.0,
+        gravityScale: 1.0,
+        windWeight: 1.0,
+        turbulenceWeight: 1.0,
+        vortexWeight: 1.0,
+        dragWeight: 1.0,
+        harmonicWeight: 1.0,
       },
     ];
     scene.add(domain);
