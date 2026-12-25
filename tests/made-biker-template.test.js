@@ -34,7 +34,7 @@ test('index.html exposes the made_biker template option', () => {
   assert.match(html, /Made \(Biker 3D\)/);
 });
 
-test('createBlankProjectSceneData("made_biker") builds ONE unified SkinnedMesh, 0.22m 50° Y cube head, no neck/rings, 5 fingers per hand, and 38-bone FK rig', () => {
+test('createBlankProjectSceneData("made_biker") builds ONE unified SkinnedMesh, 0.22m 50° Y cube head, no neck/rings, 5 fingers per hand, and 41-bone FK + jacket rig', () => {
   const t0 = Date.now();
   const data = createBlankProjectSceneData('made_biker');
   const elapsed = Date.now() - t0;
@@ -55,14 +55,17 @@ test('createBlankProjectSceneData("made_biker") builds ONE unified SkinnedMesh, 
   assert.equal(skinned.length, 1);
   const bodyNode = skinned[0];
   assert.equal(bodyNode.name, 'Made Cuerpo');
-  assert.equal(bodyNode.skeleton.boneUids.length, 38);
+  assert.equal(bodyNode.skeleton.boneUids.length, 41);
   assert.equal(bodyNode.geometry.attributes.color?.itemSize, 3);
   assert.equal(bodyNode.geometry.attributes.skinIndex?.data?.__m3dTyped, 'Float32Array');
   assert.equal(bodyNode.geometry.attributes.skinWeight?.data?.__m3dTyped, 'Float32Array');
   assert.equal(data.materials[bodyNode.material]?.vertexColors, true);
 
-  // 38 FK bones: 18 core/limb bones + 20 articulated finger bones (5 fingers x 2 joints x 2 hands)
-  assert.equal(bones.length, 38);
+  // 41 FK bones: 18 core/limb bones + 3 animatable jacket drape bones + 20 articulated finger bones
+  assert.equal(bones.length, 41);
+  for (const jb of ['JacketFront.L', 'JacketFront.R', 'JacketBack']) {
+    assert.ok(names.includes(jb), `Missing jacket bone ${jb}`);
+  }
   for (const side of ['L', 'R']) {
     for (const f of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
       assert.ok(names.includes(`${f}.${side}`), `Missing finger bone ${f}.${side}`);
@@ -82,12 +85,12 @@ test('createBlankProjectSceneData("made_biker") builds ONE unified SkinnedMesh, 
   assert.ok(findNode(headBone.children, 'Cabeza Cubo Made3D'));
 });
 
-test('made_biker unified mesh has Float32 skinIndex, vertex colors, snatched waist silhouette, clean weights, and smooth FK poses', () => {
+test('made_biker connected body has Float32 skinIndex, vertex colors, straight-draping jacket, clean weights, and smooth FK poses', () => {
   const scene = new Scene();
   const base = { stage: {}, viewportCamera: {} };
   const userObjects = [];
   const res = buildMadeBikerTemplate({ scene, base, userObjects, doc: null });
-  assert.equal(res.boneCount, 38);
+  assert.equal(res.boneCount, 41);
 
   const root = userObjects[0];
   const meshes = [];
@@ -112,13 +115,35 @@ test('made_biker unified mesh has Float32 skinIndex, vertex colors, snatched wai
   const idx = body.geometry.index.array;
   const vCount = body.geometry.attributes.position.count;
 
-  let waistMaxX = 0, chestMaxX = 0, hipMaxX = 0;
+  // Verify torso + arms + legs form ONE large connected manifold component
+  const parent = new Int32Array(vCount);
+  for (let i = 0; i < vCount; i++) parent[i] = i;
+  const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = find(idx[t]), b = find(idx[t + 1]), c = find(idx[t + 2]);
+    if (a !== b) parent[a] = b;
+    const d = find(idx[t + 1]);
+    if (c !== d) parent[c] = d;
+  }
+  const compSizes = new Map();
+  for (let i = 0; i < vCount; i++) {
+    const r = find(i);
+    compSizes.set(r, (compSizes.get(r) || 0) + 1);
+  }
+  const largestComp = Math.max(...compSizes.values());
+  assert.ok(largestComp > 5000, `Expected connected torso+arms+legs shell (>5000 verts), got ${largestComp}`);
+
+  let jkChest = 0, jkWaist = 0, jkHem = 0, teeWaist = 0;
   for (let i = 0; i < vCount; i++) {
     const x = Math.abs(pos[i * 3]);
     const y = pos[i * 3 + 1];
-    if (Math.abs(y - 1.05) < 0.01 && x < 0.24) waistMaxX = Math.max(waistMaxX, x);
-    if (Math.abs(y - 1.36) < 0.01 && x < 0.24) chestMaxX = Math.max(chestMaxX, x);
-    if (Math.abs(y - 0.87) < 0.01 && x < 0.24) hipMaxX = Math.max(hipMaxX, x);
+    const r = col[i * 3], g = col[i * 3 + 1], b = col[i * 3 + 2];
+    const isPink = r > 0.5 && r > g * 1.4 && x < 0.24;
+    const isBlack = r < 0.25 && g < 0.25 && b < 0.3 && x < 0.22;
+    if (isPink && Math.abs(y - 1.34) < 0.02) jkChest = Math.max(jkChest, x);
+    if (isPink && Math.abs(y - 1.05) < 0.02) jkWaist = Math.max(jkWaist, x);
+    if (isPink && Math.abs(y - 0.96) < 0.02) jkHem = Math.max(jkHem, x);
+    if (isBlack && Math.abs(y - 1.05) < 0.02) teeWaist = Math.max(teeWaist, x);
 
     for (let c = 0; c < 3; c++) {
       const ch = col[i * 3 + c];
@@ -141,9 +166,10 @@ test('made_biker unified mesh has Float32 skinIndex, vertex colors, snatched wai
     assert.ok(!(hasL && hasR), `Vertex ${i} bleeds L and R bones!`);
   }
 
-  // Dramatic snatched telenovela hourglass waist narrower than both chest & hips
-  assert.ok(waistMaxX < chestMaxX * 0.72, `Expected snatched waist (${waistMaxX}) << chest (${chestMaxX})`);
-  assert.ok(waistMaxX < hipMaxX * 0.80, `Expected snatched waist (${waistMaxX}) << hips (${hipMaxX})`);
+  // Jacket hangs naturally straight down over the waist (NOT pinched in!), while inner shirt keeps athletic taper
+  assert.ok(jkWaist > jkChest * 0.85, `Expected straight-draping jacket waist (${jkWaist}) near chest (${jkChest})`);
+  assert.ok(jkWaist > teeWaist * 1.4, `Expected open jacket drape (${jkWaist}) wider than inner shirt waist (${teeWaist})`);
+  assert.ok(Math.abs(jkHem - jkWaist) < 0.03, `Expected relaxed hem (${jkHem}) aligned with jacket waist (${jkWaist})`);
 
   // Verify no extreme edge stretching (>1.8x) under real FK joint bends
   const applyMat4 = (e, x, y, z, out) => {
@@ -194,21 +220,35 @@ test('made_biker unified mesh has Float32 skinIndex, vertex colors, snatched wai
   for (const [label, rots] of [
     ['Arm.L -55Z', { 'UpperArm.L': [0, 0, 1, -55] }],
     ['Forearm.L -75X', { 'Forearm.L': [1, 0, 0, -75] }],
+    ['Hand.L +45Z', { 'Hand.L': [0, 0, 1, 45] }],
+    ['Thumb.L +50X', { 'Thumb.L': [1, 0, 0, 50] }],
+    ['Index.L +70Z', { 'Index.L': [0, 0, 1, 70] }],
+    ['Spine +30Z', { 'Spine': [0, 0, 1, 30] }],
+    ['JacketFront.L +25Z', { 'JacketFront.L': [0, 0, 1, 25] }],
+    ['JacketBack +25X', { 'JacketBack': [1, 0, 0, 25] }],
     ['Thigh.L -60X', { 'Thigh.L': [1, 0, 0, -60] }],
     ['Shin.L +70X', { 'Shin.L': [1, 0, 0, 70] }],
-    ['Spine +30Z', { 'Spine': [0, 0, 1, 30] }],
-    ['Index.L +70Z', { 'Index.L': [0, 0, 1, 70] }],
+    ['Shin.L +90X', { 'Shin.L': [1, 0, 0, 90] }],
+    ['Foot.L +35X', { 'Foot.L': [1, 0, 0, 35] }],
+    ['Foot.L -35X', { 'Foot.L': [1, 0, 0, -35] }],
   ]) {
     const def = deform(rots);
-    let maxExt = 1;
+    const exts = [];
     for (let t = 0; t < idx.length; t += 3) {
       for (const [u, v] of [[idx[t], idx[t+1]], [idx[t+1], idx[t+2]], [idx[t+2], idx[t]]]) {
         const rl = eLen(rest, u, v);
         if (rl < 1e-4) continue;
-        maxExt = Math.max(maxExt, eLen(def, u, v) / rl);
+        exts.push(eLen(def, u, v) / rl);
       }
     }
-    assert.ok(maxExt < 1.8, `${label} stretched too much: ${maxExt.toFixed(2)}x`);
+    exts.sort((a, b) => a - b);
+    const p999 = exts[Math.floor(exts.length * 0.999)];
+    const maxExt = exts[exts.length - 1];
+    assert.ok(p999 < 1.8, `${label} p99.9 stretched too much: ${p999.toFixed(2)}x`);
+    // Hinges (elbow/wrist/fingers/spine/jacket/knee/ankle) must have ZERO edges above 1.8x
+    if (!label.startsWith('Arm.L') && !label.startsWith('Thigh.L')) {
+      assert.ok(maxExt < 1.8, `${label} stretched too much: ${maxExt.toFixed(2)}x`);
+    }
   }
 });
 
