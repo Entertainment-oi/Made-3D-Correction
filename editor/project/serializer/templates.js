@@ -49,6 +49,7 @@ import { PROJECT_FORMAT_VERSION } from './buffers.js';
 import { canvasToDataUrlAsync, prewarmSceneTextureCache } from './textures.js';
 import { serializeStudioScene, restoreProjectSceneData } from './sceneGraph.js';
 import { buildCinematic026Template } from './cinematicTemplate.js';
+import { buildMadeBikerTemplate } from './madeBikerTemplate.js';
 
 function getHubImportMaxTextureDim() {
   try {
@@ -178,9 +179,12 @@ export function createBlankProjectSceneData(template = 'empty') {
   let motorClip = null;
   let motorGroup = null;
   let cinematicResult = null;
+  let madeBikerResult = null;
 
   if (template === 'cinematic_026') {
     cinematicResult = buildCinematic026Template({ scene, base, userObjects });
+  } else if (template === 'made_biker') {
+    madeBikerResult = buildMadeBikerTemplate({ scene, base, userObjects });
   } else if (template === 'cube') {
     const mesh = new Mesh(
       new BoxGeometry(1.4, 1.4, 1.4),
@@ -1741,8 +1745,8 @@ export function createBlankProjectSceneData(template = 'empty') {
   }
 
   const isShowcase = template === 'showcase';
-  const templateClip = cinematicResult?.clip || showcaseClip || motorClip;
-  const templateClipOwner = cinematicResult?.owner || (showcaseClip ? emblem : motorGroup);
+  const templateClip = cinematicResult?.clip || madeBikerResult?.clip || showcaseClip || motorClip;
+  const templateClipOwner = cinematicResult?.owner || madeBikerResult?.owner || (showcaseClip ? emblem : motorGroup);
   const serialized = serializeStudioScene({
     viewport: {
       scene,
@@ -1754,20 +1758,20 @@ export function createBlankProjectSceneData(template = 'empty') {
     sceneStore: {
       userObjects,
       spinObjects,
-      objectCounter: cinematicResult?.counts?.objectCounter ?? userObjects.length,
-      folderCounter: cinematicResult?.counts?.folderCounter ?? 0,
-      cameraCounter: cinematicResult?.counts?.cameraCounter ?? 0,
-      lightCounter: cinematicResult?.counts?.lightCounter ?? 0,
+      objectCounter: cinematicResult?.counts?.objectCounter ?? madeBikerResult?.counts?.objectCounter ?? userObjects.length,
+      folderCounter: cinematicResult?.counts?.folderCounter ?? madeBikerResult?.counts?.folderCounter ?? 0,
+      cameraCounter: cinematicResult?.counts?.cameraCounter ?? madeBikerResult?.counts?.cameraCounter ?? 0,
+      lightCounter: cinematicResult?.counts?.lightCounter ?? madeBikerResult?.counts?.lightCounter ?? 0,
       grid: { visible: base.stage.gridVisible !== false },
       floor: { visible: base.stage.floorVisible !== false },
       animations: templateClip ? [templateClip] : [],
     },
-    lighting: cinematicResult?.lighting || (isShowcase
+    lighting: cinematicResult?.lighting || madeBikerResult?.lighting || (isShowcase
       ? { fogColorHex: '#0d1117', fogEnabled: true, fogFar: 45, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.2 }, dirLight: null, pointLight: null }
       : { fogColorHex: '#000000', fogEnabled: true, fogFar: 55, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.35 }, dirLight: null, pointLight: null }),
     cameraView: cinematicResult?.camera ? { activeSceneCam: cinematicResult.camera } : null,
     timeline: templateClip ? {
-      defaultDuration: cinematicResult ? 30.0 : 3.0,
+      defaultDuration: cinematicResult ? 30.0 : (madeBikerResult ? 3.6 : 3.0),
       loopMode: 'repeat',
       speed: 1,
       autoKeyframe: Boolean(cinematicResult),

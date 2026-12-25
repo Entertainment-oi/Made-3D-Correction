@@ -784,6 +784,42 @@ Archivos clave:
   - 0.2.6-Documentacion.txt
 
 --------------------------------------------------------------------------------
+16. NUEVA PLANTILLA EDITABLE: MADE (BIKER 3D)
+--------------------------------------------------------------------------------
+Cambios realizados:
+  - Nueva plantilla editable `made_biker` («Made (Biker 3D)») en el modal de
+    nuevo proyecto (`index.html`) con vista previa y resplandor rosa neón.
+  - Módulo `editor/project/serializer/madeBikerTemplate.js`:
+      * Anatomía humana estilizada y atlética con loft orgánico (torso en V,
+        pectorales sutiles, hombros anchos, cintura definida, brazos/piernas
+        perfiladas y postura natural).
+      * Estilo biker moderno: chaqueta moto rosa satinada recortada con
+        cuello mandarín, franjas racing blanco-rosa, paneles acanalados,
+        cremallera asimétrica cromada y hombreras esculpidas sobre camiseta
+        técnica oscura; pantalón slim moto con rodilleras elásticas y bolsillos
+        cargo; botas moto high-top apoyadas a ras de suelo (`y = 0`) y guantes
+        de riding con protector de nudillos.
+      * Mallas unificadas por material PBR mediante `mergeObjectMeshes()`
+        nativo de Made3D (9 mallas limpias en lugar de decenas de piezas sueltas).
+      * Cabeza cubo flotante en negro con textura procedural `512x512` del
+        logo real de Made3D (`public/icon.svg`) girada exactamente **50° en
+        el eje Y**, esquineras metálicas y anillo neón de levitación.
+      * Esqueleto humanoide **FK de 19 huesos** (`Hips`, `Spine`, `Chest`,
+        `Neck`, `Head`, `Shoulder/UpperArm/Forearm/Hand.L-R`,
+        `Thigh/Shin/Foot.L-R`) vinculado con `bindMeshesToSkeleton()` en
+        `SkinnedMesh` reales y cubo rígido emparentado al hueso `Head`.
+      * Clip de animación `Made Idle` (3.6 s) con levitación suave alrededor
+        de 50° Y, base circular de estudio y luz de acento rosa.
+
+Archivos clave:
+  - editor/project/serializer/madeBikerTemplate.js
+  - editor/project/serializer/templates.js
+  - index.html
+  - pages/styles/projects/modals-and-controls.css
+  - tests/made-biker-template.test.js
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios
