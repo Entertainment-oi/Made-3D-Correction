@@ -1,6 +1,6 @@
 import { Vec3 } from '../../math/Vec3.js';
 import { Mat4 } from '../../math/Mat4.js';
-import { getMirrorRefFrame } from '../modifiers.js';
+import { getMirrorRefFrame, buildMirrorEditOverlay } from '../modifiers.js';
 import { resolveModifierObjectRef } from '../subsurf/subsurfState.js';
 
 const _tmpVec = new Vec3();
@@ -31,7 +31,7 @@ function ensureProjBuffers(editor, count) {
   return buf;
 }
 
-function projectBaseVertsFlat(editor, camera, mesh, base, W, H) {
+function projectBaseVertsFlat(editor, camera, mesh, base, W, H, vertsOverride = null) {
   mesh.updateWorldMatrix(true, false);
   _vpMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   _mvpMat.multiplyMatrices(_vpMat, mesh.matrixWorld);
@@ -42,7 +42,7 @@ function projectBaseVertsFlat(editor, camera, mesh, base, W, H) {
   const halfW = W * 0.5;
   const halfH = H * 0.5;
 
-  const verts = base.verts;
+  const verts = vertsOverride || base.verts;
   const V = verts.length;
   const buf = ensureProjBuffers(editor, V);
   const bx = buf.x, by = buf.y, bw = buf.w;
@@ -237,13 +237,21 @@ export function drawPassiveCageImpl(editor, ctx, camera, mesh, base, W, H, isSel
 }
 
 export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
-  const buf = projectBaseVertsFlat(editor, camera, mesh, base, W, H);
+  const mirrorOverlay = buildMirrorEditOverlay(base, mesh._modifiers, mesh, resolveModifierObjectRef);
+  const hasMir = Boolean(mirrorOverlay);
+  const buf = projectBaseVertsFlat(editor, camera, mesh, base, W, H, hasMir ? mirrorOverlay.verts : null);
   const bx = buf.x, by = buf.y, bw = buf.w;
-  const V = base.verts.length;
-  const F = base.faces.length;
-  const edges = base.getEdges();
+  const V = hasMir ? mirrorOverlay.verts.length : base.verts.length;
+  const realV = hasMir ? mirrorOverlay.realVertCount : V;
+  const vertSrc = hasMir ? mirrorOverlay.vertSrc : null;
+  const F = hasMir ? mirrorOverlay.faces.length : base.faces.length;
+  const realF = hasMir ? mirrorOverlay.realFaceCount : F;
+  const edges = hasMir ? mirrorOverlay.edges : base.getEdges();
   const E = edges.length;
+  const realE = hasMir ? mirrorOverlay.realEdgeCount : E;
   const hov = editor.hoverElement;
+  const activeSideId = hasMir ? (editor._activeMirrorSideId || 0) : 0;
+  const hovSideId = hasMir && hov ? (hov.mirrorSideId || 0) : 0;
   const multi = editor.multiSelectMode;
   const selMode = editor.selectionMode;
   const hasCreases = Boolean(base.creases && base.creases.size > 0);
@@ -258,10 +266,9 @@ export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // 1) Caras seleccionadas y hover (O(seleccionadas), nunca escanea todas las caras)
+  // 1) Caras seleccionadas y hover (incluye copias reflejadas cuando «Mostrar toda la malla» está activo)
   if (selMode === 'face') {
-    const drawFaceOverlay = (fi, isSel) => {
-      const f = base.faces[fi];
+    const drawFaceVerts = (f, isSel, isMirror) => {
       if (!f || !f.length) return;
       for (let i = 0; i < f.length; i++) {
         if (bw[f[i]] <= 0.01) return;
@@ -277,28 +284,48 @@ export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
         else ctx.lineTo(px, py);
       }
       ctx.closePath();
-      ctx.fillStyle = isSel ? faceFillSel : 'rgba(56, 189, 248, 0.16)';
+      ctx.fillStyle = isSel
+        ? (isMirror ? (multi ? 'rgba(250, 204, 21, 0.24)' : 'rgba(249, 115, 22, 0.18)') : faceFillSel)
+        : (isMirror ? 'rgba(56, 189, 248, 0.11)' : 'rgba(56, 189, 248, 0.16)');
       ctx.fill();
-      ctx.strokeStyle = isSel ? faceStrokeSel : 'rgba(125, 211, 252, 0.8)';
-      ctx.lineWidth = isSel ? 2.0 : 1.3;
+      ctx.strokeStyle = isSel
+        ? (isMirror ? (multi ? 'rgba(250, 204, 21, 0.72)' : 'rgba(251, 146, 60, 0.68)') : faceStrokeSel)
+        : 'rgba(125, 211, 252, 0.8)';
+      ctx.lineWidth = isSel ? (isMirror ? 1.5 : 2.0) : 1.3;
       ctx.stroke();
 
       cx /= f.length;
       cy /= f.length;
       ctx.fillStyle = isSel ? dotSel : '#7dd3fc';
       ctx.beginPath();
-      ctx.arc(cx, cy, isSel ? 3.8 : 2.6, 0, Math.PI * 2);
+      ctx.arc(cx, cy, isSel ? (isMirror ? 3.0 : 3.8) : 2.6, 0, Math.PI * 2);
       ctx.fill();
     };
 
-    if (hov && hov.type === 'face' && !editor.selectedFaces.has(hov.index)) {
-      drawFaceOverlay(hov.index, false);
-    }
-    if (editor.selectedFaces.size > 0) {
-      let drawn = 0;
-      for (const fi of editor.selectedFaces) {
-        drawFaceOverlay(fi, true);
-        if (++drawn >= 4000) break;
+    const hovFace = hov && hov.type === 'face' ? hov.index : -1;
+    if (hasMir) {
+      let drawnSel = 0;
+      for (let fi = 0; fi < F; fi++) {
+        const mf = mirrorOverlay.faces[fi];
+        const srcFi = mf.srcFace;
+        const isSel = editor.selectedFaces.has(srcFi);
+        const isHov = !isSel && srcFi === hovFace;
+        if (!isSel && !isHov) continue;
+        if (isSel && ++drawnSel > 6000) break;
+        const sideId = mirrorOverlay.faceSide[fi] || 0;
+        const isSecondary = isSel ? sideId !== activeSideId : sideId !== hovSideId;
+        drawFaceVerts(mf.verts, isSel, isSecondary);
+      }
+    } else {
+      if (hovFace >= 0 && !editor.selectedFaces.has(hovFace)) {
+        drawFaceVerts(base.faces[hovFace], false, false);
+      }
+      if (editor.selectedFaces.size > 0) {
+        let drawn = 0;
+        for (const fi of editor.selectedFaces) {
+          drawFaceVerts(base.faces[fi], true, false);
+          if (++drawn >= 4000) break;
+        }
       }
     }
   }
@@ -312,9 +339,10 @@ export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
   ctx.beginPath();
   ctx.strokeStyle = edgeStep > 1 ? 'rgba(245, 242, 237, 0.3)' : 'rgba(245, 242, 237, 0.42)';
   ctx.lineWidth = edgeStep > 1 ? 0.9 : 1.2;
-  for (let ei = 0; ei < E; ei += edgeStep) {
+  for (let ei = 0; ei < realE; ei += edgeStep) {
     const e = edges[ei];
-    if (isEdgeMode && (selEdges.has(ei) || ei === hovEdge)) continue;
+    const srcEi = hasMir ? e.srcEdge : ei;
+    if (isEdgeMode && (selEdges.has(srcEi) || srcEi === hovEdge)) continue;
     if (hasCreases && base.getEdgeCrease(e.a, e.b) > 0.01) continue;
     const ia = e.a, ib = e.b;
     if (bw[ia] <= 0.01 || bw[ib] <= 0.01) continue;
@@ -326,13 +354,31 @@ export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
   }
   ctx.stroke();
 
+  if (hasMir && E > realE) {
+    ctx.beginPath();
+    ctx.strokeStyle = edgeStep > 1 ? 'rgba(125, 211, 252, 0.24)' : 'rgba(125, 211, 252, 0.36)';
+    ctx.lineWidth = edgeStep > 1 ? 0.8 : 1.05;
+    for (let ei = realE; ei < E; ei += edgeStep) {
+      const e = edges[ei];
+      if (isEdgeMode && (selEdges.has(e.srcEdge) || e.srcEdge === hovEdge)) continue;
+      const ia = e.a, ib = e.b;
+      if (bw[ia] <= 0.01 || bw[ib] <= 0.01) continue;
+      const ax = bx[ia], ay = by[ia], ex = bx[ib], ey = by[ib];
+      if ((ax < -pad && ex < -pad) || (ax > W + pad && ex > W + pad) || (ay < -pad && ey < -pad) || (ay > H + pad && ey > H + pad)) continue;
+      if (edgeStep > 1 && Math.abs(ax - ex) + Math.abs(ay - ey) < 0.75) continue;
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ex, ey);
+    }
+    ctx.stroke();
+  }
+
   // 3) Aristas con dureza (creases)
   if (hasCreases) {
-    for (let ei = 0; ei < E; ei++) {
+    for (let ei = 0; ei < realE; ei++) {
       const e = edges[ei];
       const cr = base.getEdgeCrease(e.a, e.b);
       if (cr <= 0.01) continue;
-      if (isEdgeMode && selEdges.has(ei)) continue;
+      if (isEdgeMode && selEdges.has(hasMir ? e.srcEdge : ei)) continue;
       const ia = e.a, ib = e.b;
       if (bw[ia] <= 0.01 || bw[ib] <= 0.01) continue;
       ctx.beginPath();
@@ -344,25 +390,41 @@ export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
     }
   }
 
-  // 4) Aristas seleccionadas y hover (O(seleccionadas))
+  // 4) Aristas seleccionadas y hover
   if (isEdgeMode) {
-    const drawHiEdge = (ei, isSel) => {
+    const drawHiEdge = (ei, isSel, isMirror) => {
       const e = edges[ei];
       if (!e) return;
       const ia = e.a, ib = e.b;
       if (bw[ia] <= 0.01 || bw[ib] <= 0.01) return;
       ctx.beginPath();
-      ctx.strokeStyle = isSel ? edgeSel : '#38bdf8';
-      ctx.lineWidth = isSel ? 3.2 : 2.2;
+      ctx.strokeStyle = isSel
+        ? (isMirror ? (multi ? 'rgba(253, 224, 71, 0.72)' : 'rgba(251, 146, 60, 0.72)') : edgeSel)
+        : '#38bdf8';
+      ctx.lineWidth = isSel ? (isMirror ? 2.4 : 3.2) : (isMirror ? 1.8 : 2.2);
       ctx.moveTo(bx[ia], by[ia]);
       ctx.lineTo(bx[ib], by[ib]);
       ctx.stroke();
     };
-    if (hovEdge >= 0 && !selEdges.has(hovEdge)) drawHiEdge(hovEdge, false);
-    let drawn = 0;
-    for (const ei of selEdges) {
-      drawHiEdge(ei, true);
-      if (++drawn >= 6000) break;
+    if (hasMir) {
+      let drawn = 0;
+      for (let ei = 0; ei < E; ei++) {
+        const srcEi = edges[ei].srcEdge;
+        const isSel = selEdges.has(srcEi);
+        const isHov = !isSel && srcEi === hovEdge;
+        if (!isSel && !isHov) continue;
+        if (isSel && ++drawn > 8000) break;
+        const sideId = mirrorOverlay.edgeSide[ei] || 0;
+        const isSecondary = isSel ? sideId !== activeSideId : sideId !== hovSideId;
+        drawHiEdge(ei, isSel, isSecondary);
+      }
+    } else {
+      if (hovEdge >= 0 && !selEdges.has(hovEdge)) drawHiEdge(hovEdge, false, false);
+      let drawn = 0;
+      for (const ei of selEdges) {
+        drawHiEdge(ei, true, false);
+        if (++drawn >= 6000) break;
+      }
     }
   }
 
@@ -374,25 +436,36 @@ export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
   if (!isVertMode) {
     if (V <= MAX_BG_VERT_DRAW) {
       ctx.fillStyle = 'rgba(245, 242, 237, 0.45)';
-      for (let vi = 0; vi < V; vi++) {
+      for (let vi = 0; vi < realV; vi++) {
         if (bw[vi] <= 0.01) continue;
         const px = bx[vi], py = by[vi];
         if (px < -pad || px > W + pad || py < -pad || py > H + pad) continue;
         ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
       }
+      if (hasMir && V > realV) {
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.4)';
+        for (let vi = realV; vi < V; vi++) {
+          if (bw[vi] <= 0.01) continue;
+          const px = bx[vi], py = by[vi];
+          if (px < -pad || px > W + pad || py < -pad || py > H + pad) continue;
+          ctx.fillRect(px - 1.3, py - 1.3, 2.6, 2.6);
+        }
+      }
     }
   } else if (V <= MAX_VERT_ARC_DRAW) {
     for (let vi = 0; vi < V; vi++) {
       if (bw[vi] <= 0.01) continue;
-      if (selVerts.has(vi) || vi === hovVert) continue;
+      const srcVi = hasMir ? vertSrc[vi] : vi;
+      if (selVerts.has(srcVi) || srcVi === hovVert) continue;
       const px = bx[vi], py = by[vi];
       if (px < -pad || px > W + pad || py < -pad || py > H + pad) continue;
+      const isMir = hasMir && vi >= realV;
       ctx.beginPath();
-      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#1c1917';
+      ctx.arc(px, py, isMir ? 2.8 : 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = isMir ? '#0f172a' : '#1c1917';
       ctx.fill();
       ctx.lineWidth = 1.2;
-      ctx.strokeStyle = '#e7e5e4';
+      ctx.strokeStyle = isMir ? 'rgba(125, 211, 252, 0.78)' : '#e7e5e4';
       ctx.stroke();
     }
   } else {
@@ -407,32 +480,47 @@ export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
   }
 
   if (isVertMode) {
-    const drawHiVert = (vi, isSel) => {
+    const drawHiVert = (vi, isSel, isMirror) => {
       if (vi < 0 || vi >= V || bw[vi] <= 0.01) return;
       const px = bx[vi], py = by[vi];
       if (px < -pad || px > W + pad || py < -pad || py > H + pad) return;
       ctx.beginPath();
-      ctx.arc(px, py, isSel ? 5.0 : 4.4, 0, Math.PI * 2);
+      ctx.arc(px, py, isSel ? (isMirror ? 4.2 : 5.0) : (isMirror ? 3.8 : 4.4), 0, Math.PI * 2);
       ctx.fillStyle = isSel ? dotSel : '#38bdf8';
       ctx.fill();
       ctx.lineWidth = 1.6;
       ctx.strokeStyle = isSel ? '#0f172a' : '#e0f2fe';
       ctx.stroke();
     };
-    if (hovVert >= 0 && !selVerts.has(hovVert)) drawHiVert(hovVert, false);
-    let drawn = 0;
-    for (const vi of selVerts) {
-      drawHiVert(vi, true);
-      if (++drawn >= 4000) break;
+    if (hasMir) {
+      let drawn = 0;
+      for (let vi = 0; vi < V; vi++) {
+        const srcVi = vertSrc[vi];
+        const isSel = selVerts.has(srcVi);
+        const isHov = !isSel && srcVi === hovVert;
+        if (!isSel && !isHov) continue;
+        if (isSel && ++drawn > 6000) break;
+        const sideId = mirrorOverlay.vertSide[vi] || 0;
+        const isSecondary = isSel ? sideId !== activeSideId : sideId !== hovSideId;
+        drawHiVert(vi, isSel, isSecondary);
+      }
+    } else {
+      if (hovVert >= 0 && !selVerts.has(hovVert)) drawHiVert(hovVert, false, false);
+      let drawn = 0;
+      for (const vi of selVerts) {
+        drawHiVert(vi, true, false);
+        if (++drawn >= 4000) break;
+      }
     }
   }
 
   // 6) Centros de cara (solo cuando la malla es manejable visualmente)
   if (selMode === 'face' && F <= MAX_FACE_DOT_DRAW) {
     ctx.fillStyle = 'rgba(245, 242, 237, 0.35)';
-    for (let fi = 0; fi < F; fi++) {
-      if (editor.selectedFaces.has(fi)) continue;
-      const f = base.faces[fi];
+    for (let fi = 0; fi < realF; fi++) {
+      const srcFi = hasMir ? mirrorOverlay.faces[fi].srcFace : fi;
+      if (editor.selectedFaces.has(srcFi)) continue;
+      const f = hasMir ? mirrorOverlay.faces[fi].verts : base.faces[fi];
       if (!f || !f.length) continue;
       let cx = 0, cy = 0, ok = true;
       for (let i = 0; i < f.length; i++) {
@@ -446,6 +534,27 @@ export function drawActiveEditMeshImpl(editor, ctx, camera, mesh, base, W, H) {
       const fcy = cy / f.length;
       if (fcx < -pad || fcx > W + pad || fcy < -pad || fcy > H + pad) continue;
       ctx.fillRect(fcx - 1.5, fcy - 1.5, 3, 3);
+    }
+    if (hasMir && F > realF) {
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.4)';
+      for (let fi = realF; fi < F; fi++) {
+        const mf = mirrorOverlay.faces[fi];
+        if (editor.selectedFaces.has(mf.srcFace)) continue;
+        const f = mf.verts;
+        if (!f || !f.length) continue;
+        let cx = 0, cy = 0, ok = true;
+        for (let i = 0; i < f.length; i++) {
+          const vi = f[i];
+          if (bw[vi] <= 0.01) { ok = false; break; }
+          cx += bx[vi];
+          cy += by[vi];
+        }
+        if (!ok) continue;
+        const fcx = cx / f.length;
+        const fcy = cy / f.length;
+        if (fcx < -pad || fcx > W + pad || fcy < -pad || fcy > H + pad) continue;
+        ctx.fillRect(fcx - 1.4, fcy - 1.4, 2.8, 2.8);
+      }
     }
   }
 
@@ -729,7 +838,9 @@ function _rotateMirrorEulerXYZ(x, y, z, rx, ry, rz) {
 function drawMirrorPlaneOverlay(editor, ctx, camera, mesh, cssW, cssH) {
   const mods = mesh?._modifiers;
   if (!Array.isArray(mods) || !mods.length) return;
-  const activeMirrors = mods.filter((m) => m && m.type === 'mirror' && m.enabled !== false);
+  const activeMirrors = mods.filter(
+    (m) => m && m.type === 'mirror' && m.enabled !== false && m.params?.showMirrorPlane !== false
+  );
   if (!activeMirrors.length) return;
 
   const base = mesh._subsurf?.baseMesh;

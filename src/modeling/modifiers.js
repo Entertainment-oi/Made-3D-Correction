@@ -185,7 +185,7 @@ export const MODIFIER_DEFS = Object.freeze({
       flipZ: false,
       merge: true,
       mergeDistance: 0.01,
-      clipping: true,
+      clipping: false,
       mirrorU: false,
       mirrorV: false,
       flipU: false,
@@ -194,6 +194,8 @@ export const MODIFIER_DEFS = Object.freeze({
       offsetV: 0,
       mirrorObject: '',
       useWorldOrigin: false,
+      showMirrorPlane: true,
+      showFullMesh: false,
     },
   },
   multires: {
@@ -1107,6 +1109,230 @@ export function getMirrorRefFrame(params, hostObj, resolveObject = null) {
     };
   }
   return null;
+}
+
+const MAX_MIRROR_OVERLAY_VERTS = 16000;
+const MAX_MIRROR_OVERLAY_FACES = 16000;
+
+/**
+ * Aplica una cadena de reflexiones (real -> lado espejo) a un punto local.
+ */
+export function applyMirrorSideToPoint(v, sideSteps) {
+  let x = v.x, y = v.y, z = v.z;
+  if (!Array.isArray(sideSteps) || !sideSteps.length) return { x, y, z };
+  for (let s = 0; s < sideSteps.length; s++) {
+    const { axis, frame, hasRot } = sideSteps[s];
+    let p = { x, y, z };
+    if (frame) {
+      p = { x: p.x - frame.x, y: p.y - frame.y, z: p.z - frame.z };
+      if (hasRot) p = rotateEulerXYZ(p, -frame.rx, -frame.ry, -frame.rz);
+    }
+    setCoord(p, axis, -getCoord(p, axis));
+    if (frame) {
+      if (hasRot) p = rotateEulerXYZ(p, frame.rx, frame.ry, frame.rz);
+      p = { x: p.x + frame.x, y: p.y + frame.y, z: p.z + frame.z };
+    }
+    x = p.x; y = p.y; z = p.z;
+  }
+  return { x, y, z };
+}
+
+/**
+ * Invierte una cadena de reflexiones (lado espejo -> malla real base).
+ */
+export function applyMirrorSideInverseToPoint(v, sideSteps) {
+  let x = v.x, y = v.y, z = v.z;
+  if (!Array.isArray(sideSteps) || !sideSteps.length) return { x, y, z };
+  for (let s = sideSteps.length - 1; s >= 0; s--) {
+    const { axis, frame, hasRot } = sideSteps[s];
+    let p = { x, y, z };
+    if (frame) {
+      p = { x: p.x - frame.x, y: p.y - frame.y, z: p.z - frame.z };
+      if (hasRot) p = rotateEulerXYZ(p, -frame.rx, -frame.ry, -frame.rz);
+    }
+    setCoord(p, axis, -getCoord(p, axis));
+    if (frame) {
+      if (hasRot) p = rotateEulerXYZ(p, frame.rx, frame.ry, frame.rz);
+      p = { x: p.x + frame.x, y: p.y + frame.y, z: p.z + frame.z };
+    }
+    x = p.x; y = p.y; z = p.z;
+  }
+  return { x, y, z };
+}
+
+/**
+ * Aplica una cadena de reflexiones solo a la parte direccional (sin traslación) de un vector.
+ */
+export function applyMirrorSideToVector(v, sideSteps) {
+  let x = v.x, y = v.y, z = v.z;
+  if (!Array.isArray(sideSteps) || !sideSteps.length) return { x, y, z };
+  for (let s = 0; s < sideSteps.length; s++) {
+    const { axis, frame, hasRot } = sideSteps[s];
+    let p = { x, y, z };
+    if (frame && hasRot) p = rotateEulerXYZ(p, -frame.rx, -frame.ry, -frame.rz);
+    setCoord(p, axis, -getCoord(p, axis));
+    if (frame && hasRot) p = rotateEulerXYZ(p, frame.rx, frame.ry, frame.rz);
+    x = p.x; y = p.y; z = p.z;
+  }
+  return { x, y, z };
+}
+
+/**
+ * Construye una representación expandida (real + reflejada) de la malla base para mostrar
+ * y seleccionar en ambos lados durante el Modo Edición cuando `showFullMesh` está activo.
+ * Devuelve null si ningún modificador de simetría activo tiene `showFullMesh`.
+ */
+export function buildMirrorEditOverlay(base, modifiers, hostObject = null, resolveObject = null) {
+  if (!base || !Array.isArray(modifiers) || !modifiers.length) return null;
+  const activeMirrors = modifiers.filter(
+    (m) =>
+      m &&
+      m.type === 'mirror' &&
+      m.enabled !== false &&
+      m.showInEdit !== false &&
+      Boolean(m.params?.showFullMesh) &&
+      (m.params.axisX || m.params.axisY || m.params.axisZ)
+  );
+  if (!activeMirrors.length) return null;
+
+  const baseVerts = base.verts || [];
+  const baseEdges = typeof base.getEdges === 'function' ? base.getEdges() : [];
+  const baseFaces = base.faces || [];
+  const realVertCount = baseVerts.length;
+  const realEdgeCount = baseEdges.length;
+  const realFaceCount = baseFaces.length;
+
+  const verts = baseVerts.map((v) => ({ x: v.x, y: v.y, z: v.z }));
+  const vertSrc = Array.from({ length: realVertCount }, (_, i) => i);
+  const vertSide = new Array(realVertCount).fill(0);
+  const edges = baseEdges.map((e, i) => ({ a: e.a, b: e.b, key: e.key, srcEdge: i }));
+  const edgeSide = new Array(realEdgeCount).fill(0);
+  const faces = baseFaces.map((f, i) => ({ verts: f.slice(), srcFace: i }));
+  const faceSide = new Array(realFaceCount).fill(0);
+
+  // sideSteps[0] = [] (lado real); cada lado reflejado almacena la cadena exacta de planos
+  const sideSteps = [[]];
+  const sideKeyToId = new Map([['', 0]]);
+  const getDerivedSideId = (parentSideId, step, stepKey) => {
+    const parentSteps = sideSteps[parentSideId];
+    const nextKey = parentSideId === 0 ? stepKey : `${parentSideId}|${stepKey}`;
+    const cached = sideKeyToId.get(nextKey);
+    if (cached !== undefined) return cached;
+    const id = sideSteps.length;
+    sideSteps.push([...parentSteps, step]);
+    sideKeyToId.set(nextKey, id);
+    return id;
+  };
+
+  let truncated = false;
+  let stepCounter = 0;
+  for (const mod of activeMirrors) {
+    const p = mod.params || {};
+    const merge = p.merge !== false;
+    const thresh = Math.max(0, Number(p.mergeDistance ?? 0.01));
+    const frame = getMirrorRefFrame(p, hostObject, resolveObject);
+    const hasRot = Boolean(
+      frame && (Math.abs(frame.rx) > 1e-6 || Math.abs(frame.ry) > 1e-6 || Math.abs(frame.rz) > 1e-6)
+    );
+    const axes = [];
+    if (p.axisX) axes.push('x');
+    if (p.axisY) axes.push('y');
+    if (p.axisZ) axes.push('z');
+
+    for (const ax of axes) {
+      const curV = verts.length;
+      const curE = edges.length;
+      const curF = faces.length;
+      if (curV * 2 > MAX_MIRROR_OVERLAY_VERTS || curF * 2 > MAX_MIRROR_OVERLAY_FACES) {
+        truncated = true;
+        break;
+      }
+
+      const step = { axis: ax, frame, hasRot };
+      const stepKey = `${stepCounter++}:${ax}`;
+
+      const map = new Int32Array(curV);
+      for (let i = 0; i < curV; i++) {
+        const src = verts[i];
+        let local = src;
+        if (frame) {
+          const shifted = { x: src.x - frame.x, y: src.y - frame.y, z: src.z - frame.z };
+          local = hasRot ? rotateEulerXYZ(shifted, -frame.rx, -frame.ry, -frame.rz) : shifted;
+        }
+        const coord = getCoord(local, ax);
+        if (merge && Math.abs(coord) <= thresh) {
+          map[i] = i;
+          continue;
+        }
+        let mirrored = { x: local.x, y: local.y, z: local.z };
+        setCoord(mirrored, ax, -coord);
+        if (frame) {
+          if (hasRot) mirrored = rotateEulerXYZ(mirrored, frame.rx, frame.ry, frame.rz);
+          mirrored = { x: mirrored.x + frame.x, y: mirrored.y + frame.y, z: mirrored.z + frame.z };
+        }
+        map[i] = verts.length;
+        verts.push(mirrored);
+        vertSrc.push(vertSrc[i]);
+        vertSide.push(getDerivedSideId(vertSide[i], step, stepKey));
+      }
+
+      for (let i = 0; i < curE; i++) {
+        const e = edges[i];
+        const ma = map[e.a];
+        const mb = map[e.b];
+        if (ma === e.a && mb === e.b) continue;
+        const key = ma < mb ? `${ma}_${mb}` : `${mb}_${ma}`;
+        edges.push({ a: ma, b: mb, key, srcEdge: e.srcEdge });
+        edgeSide.push(getDerivedSideId(edgeSide[i], step, stepKey));
+      }
+
+      for (let i = 0; i < curF; i++) {
+        const f = faces[i];
+        const srcVerts = f.verts;
+        let same = true;
+        const nextVerts = new Array(srcVerts.length);
+        for (let k = 0; k < srcVerts.length; k++) {
+          const origIdx = srcVerts[srcVerts.length - 1 - k];
+          const mapped = map[origIdx];
+          if (mapped !== origIdx) same = false;
+          nextVerts[k] = mapped;
+        }
+        if (same) continue;
+        faces.push({ verts: nextVerts, srcFace: f.srcFace });
+        faceSide.push(getDerivedSideId(faceSide[i], step, stepKey));
+      }
+    }
+    if (truncated) break;
+  }
+
+  return {
+    verts,
+    vertSrc,
+    vertSide,
+    edges,
+    edgeSide,
+    faces,
+    faceSide,
+    sideSteps,
+    realVertCount,
+    realEdgeCount,
+    realFaceCount,
+    truncated,
+  };
+}
+
+/**
+ * Resuelve los pasos de reflexión actuales para un sideId seleccionado en Modo Edición.
+ * Devuelve null si está en la malla real (0) o si ya no hay simetría showFullMesh activa.
+ */
+export function getActiveMirrorSideSteps(mesh, base, activeSideId, resolveObject = null) {
+  const sideId = activeSideId | 0;
+  if (!sideId || !mesh || !base) return null;
+  const mods = mesh._modifiers;
+  if (!Array.isArray(mods) || !mods.length) return null;
+  const ov = buildMirrorEditOverlay(base, mods, mesh, resolveObject);
+  if (!ov || !ov.sideSteps[sideId] || !ov.sideSteps[sideId].length) return null;
+  return ov.sideSteps[sideId];
 }
 
 export function hasObjectDependentModifiers(modifiers) {

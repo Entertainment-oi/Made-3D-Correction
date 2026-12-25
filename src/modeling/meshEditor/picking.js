@@ -2,12 +2,61 @@ import { Vec3 } from '../../math/Vec3.js';
 import { Mat4 } from '../../math/Mat4.js';
 import { clamp } from '../../gizmo/GizmoRenderer2D.js';
 import { screenRay } from '../../gizmo/GizmoTransform.js';
+import { buildMirrorEditOverlay } from '../modifiers.js';
+import { resolveModifierObjectRef } from '../subsurf/subsurfState.js';
 
 const _tmpVec = new Vec3();
 const _tmpPos = new Vec3();
 const _invMat = new Mat4();
 const _vpMat = new Mat4();
 const _mvpMat = new Mat4();
+
+function rayTriangleHit(ox, oy, oz, dx, dy, dz, a, b, c) {
+  const e1x = b.x - a.x, e1y = b.y - a.y, e1z = b.z - a.z;
+  const e2x = c.x - a.x, e2y = c.y - a.y, e2z = c.z - a.z;
+  const px = dy * e2z - dz * e2y;
+  const py = dz * e2x - dx * e2z;
+  const pz = dx * e2y - dy * e2x;
+  const det = e1x * px + e1y * py + e1z * pz;
+  if (det > -1e-7 && det < 1e-7) return null;
+  const invDet = 1 / det;
+  const tx = ox - a.x, ty = oy - a.y, tz = oz - a.z;
+  const u = (tx * px + ty * py + tz * pz) * invDet;
+  if (u < 0 || u > 1) return null;
+  const qx = ty * e1z - tz * e1y;
+  const qy = tz * e1x - tx * e1z;
+  const qz = tx * e1y - ty * e1x;
+  const v = (dx * qx + dy * qy + dz * qz) * invDet;
+  if (v < 0 || u + v > 1) return null;
+  const t = (e2x * qx + e2y * qy + e2z * qz) * invDet;
+  return t > 1e-6 ? t : null;
+}
+
+function raycastMirrorOverlayFace(overlay, ray, invMat) {
+  if (!overlay?.faces?.length) return null;
+  const orig = _tmpPos.copy(ray.origin).applyMatrix4(invMat);
+  const ie = invMat.elements;
+  const dx = ie[0] * ray.direction.x + ie[4] * ray.direction.y + ie[8] * ray.direction.z;
+  const dy = ie[1] * ray.direction.x + ie[5] * ray.direction.y + ie[9] * ray.direction.z;
+  const dz = ie[2] * ray.direction.x + ie[6] * ray.direction.y + ie[10] * ray.direction.z;
+  const verts = overlay.verts;
+  let bestT = Infinity;
+  let bestIdx = -1;
+  for (let fi = 0; fi < overlay.faces.length; fi++) {
+    const f = overlay.faces[fi].verts;
+    if (!f || f.length < 3) continue;
+    const a = verts[f[0]];
+    for (let i = 1; i + 1 < f.length; i++) {
+      const t = rayTriangleHit(orig.x, orig.y, orig.z, dx, dy, dz, a, verts[f[i]], verts[f[i + 1]]);
+      if (t !== null && t < bestT) {
+        bestT = t;
+        bestIdx = fi;
+      }
+    }
+  }
+  if (bestIdx < 0) return null;
+  return { overlayFaceIndex: bestIdx, faceIndex: overlay.faces[bestIdx].srcFace, t: bestT };
+}
 
 export function distToSegment2D(px, py, ax, ay, bx, by) {
   const dx = bx - ax;
@@ -196,16 +245,26 @@ export function pickElementImpl(editor, camera, x, y, touch) {
   mesh.updateWorldMatrix(true, false);
   _invMat.copyInverse(mesh.matrixWorld);
   const ray = screenRay(camera, editor._ray, x, y, editor._W, editor._H);
-  const faceHit = base.raycastFace(ray, _invMat);
+  const mirrorOverlay = buildMirrorEditOverlay(base, mesh._modifiers, mesh, resolveModifierObjectRef);
+  const hasMir = Boolean(mirrorOverlay);
+  const faceHit = hasMir
+    ? raycastMirrorOverlayFace(mirrorOverlay, ray, _invMat)
+    : base.raycastFace(ray, _invMat);
 
   if (editor.selectionMode === 'face') {
-    return faceHit ? { type: 'face', index: faceHit.faceIndex } : null;
+    return faceHit
+      ? {
+          type: 'face',
+          index: faceHit.faceIndex,
+          mirrorSideId: hasMir ? mirrorOverlay.faceSide[faceHit.overlayFaceIndex] || 0 : 0,
+        }
+      : null;
   }
 
   const hitFaceVerts = faceHit ? new Set() : null;
   const hitFaceEdgeKeys = faceHit && editor.selectionMode === 'edge' ? new Set() : null;
   if (faceHit) {
-    const f = base.faces[faceHit.faceIndex];
+    const f = hasMir ? mirrorOverlay.faces[faceHit.overlayFaceIndex]?.verts : base.faces[faceHit.faceIndex];
     if (f) {
       for (let i = 0; i < f.length; i++) {
         const a = f[i], b = f[(i + 1) % f.length];
@@ -223,7 +282,7 @@ export function pickElementImpl(editor, camera, x, y, touch) {
   const m3 = m[3], m7 = m[7], m11 = m[11], m15 = m[15];
   const halfW = editor._W * 0.5;
   const halfH = editor._H * 0.5;
-  const verts = base.verts;
+  const verts = hasMir ? mirrorOverlay.verts : base.verts;
 
   if (editor.selectionMode === 'vertex') {
     const tol = touch ? 20 : 13;
@@ -246,7 +305,11 @@ export function pickElementImpl(editor, camera, x, y, touch) {
       const score = dist2D + onHitFace + cw * 0.05;
       if (score < bestScore) {
         bestScore = score;
-        best = { type: 'vertex', index: vi };
+        best = {
+          type: 'vertex',
+          index: hasMir ? mirrorOverlay.vertSrc[vi] : vi,
+          mirrorSideId: hasMir ? mirrorOverlay.vertSide[vi] || 0 : 0,
+        };
       }
     }
     return best;
@@ -254,7 +317,7 @@ export function pickElementImpl(editor, camera, x, y, touch) {
 
   const tol = touch ? 17 : 11;
   const minX = x - tol, maxX = x + tol, minY = y - tol, maxY = y + tol;
-  const edges = base.getEdges();
+  const edges = hasMir ? mirrorOverlay.edges : base.getEdges();
   let best = null;
   let bestScore = Infinity;
   for (let ei = 0; ei < edges.length; ei++) {
@@ -280,7 +343,11 @@ export function pickElementImpl(editor, camera, x, y, touch) {
     const score = dist2D + onHitFace + midW * 0.05;
     if (score < bestScore) {
       bestScore = score;
-      best = { type: 'edge', index: ei };
+      best = {
+        type: 'edge',
+        index: hasMir ? e.srcEdge : ei,
+        mirrorSideId: hasMir ? mirrorOverlay.edgeSide[ei] || 0 : 0,
+      };
     }
   }
   return best;
@@ -398,7 +465,20 @@ export function selectElementsInBoxImpl(editor, camera, x0, y0, x1, y1, additive
   const minY = Math.min(y0, y1);
   const maxY = Math.max(y0, y1);
 
-  const pts = editor._projectBaseVerts(camera, mesh, base, editor._W, editor._H);
+  const mirrorOverlay = buildMirrorEditOverlay(base, mesh._modifiers, mesh, resolveModifierObjectRef);
+  const hasMir = Boolean(mirrorOverlay);
+  let pts;
+  if (hasMir) {
+    mesh.updateWorldMatrix(true, false);
+    pts = new Array(mirrorOverlay.verts.length);
+    for (let i = 0; i < mirrorOverlay.verts.length; i++) {
+      const v = mirrorOverlay.verts[i];
+      _tmpVec.set(v.x, v.y, v.z).applyMatrix4(mesh.matrixWorld);
+      pts[i] = editor._renderer2d.project(camera, _tmpVec, editor._W, editor._H);
+    }
+  } else {
+    pts = editor._projectBaseVerts(camera, mesh, base, editor._W, editor._H);
+  }
   const set = editor.getActiveSelectionSet();
   if (!additive) set.clear();
 
@@ -406,27 +486,33 @@ export function selectElementsInBoxImpl(editor, camera, x0, y0, x1, y1, additive
   const COVERAGE_THRESHOLD = 0.5 - 1e-6;
 
   let added = 0;
+  const hitSides = new Set();
   if (editor.selectionMode === 'vertex') {
     for (let vi = 0; vi < pts.length; vi++) {
       if (inBox(pts[vi])) {
-        if (!set.has(vi)) added++;
-        set.add(vi);
+        const idx = hasMir ? mirrorOverlay.vertSrc[vi] : vi;
+        if (!set.has(idx)) added++;
+        set.add(idx);
+        if (hasMir) hitSides.add(mirrorOverlay.vertSide[vi] || 0);
       }
     }
   } else if (editor.selectionMode === 'edge') {
-    const edges = base.getEdges();
+    const edges = hasMir ? mirrorOverlay.edges : base.getEdges();
     for (let ei = 0; ei < edges.length; ei++) {
       const pa = pts[edges[ei].a];
       const pb = pts[edges[ei].b];
       if (!pa || !pb || pa.w <= 0.01 || pb.w <= 0.01) continue;
       if (clipSegFraction2D(pa.x, pa.y, pb.x, pb.y, minX, minY, maxX, maxY) >= COVERAGE_THRESHOLD) {
-        if (!set.has(ei)) added++;
-        set.add(ei);
+        const idx = hasMir ? edges[ei].srcEdge : ei;
+        if (!set.has(idx)) added++;
+        set.add(idx);
+        if (hasMir) hitSides.add(mirrorOverlay.edgeSide[ei] || 0);
       }
     }
   } else {
-    for (let fi = 0; fi < base.faces.length; fi++) {
-      const f = base.faces[fi];
+    const faceCount = hasMir ? mirrorOverlay.faces.length : base.faces.length;
+    for (let fi = 0; fi < faceCount; fi++) {
+      const f = hasMir ? mirrorOverlay.faces[fi].verts : base.faces[fi];
       if (!f || f.length < 3) continue;
       const poly = new Array(f.length);
       let cx = 0;
@@ -470,8 +556,24 @@ export function selectElementsInBoxImpl(editor, camera, x0, y0, x1, y1, additive
       }
 
       if (selected) {
-        if (!set.has(fi)) added++;
-        set.add(fi);
+        const idx = hasMir ? mirrorOverlay.faces[fi].srcFace : fi;
+        if (!set.has(idx)) added++;
+        set.add(idx);
+        if (hasMir) hitSides.add(mirrorOverlay.faceSide[fi] || 0);
+      }
+    }
+  }
+
+  if (!hasMir || (!additive && hitSides.size === 0) || hitSides.has(0)) {
+    editor._activeMirrorSideId = 0;
+  } else if (hitSides.size === 1) {
+    editor._activeMirrorSideId = hitSides.values().next().value || 0;
+  } else if (hitSides.size > 1) {
+    // Varios lados reflejados dentro de la caja: conservar el primero reflejado distinto de 0
+    for (const sid of hitSides) {
+      if (sid > 0) {
+        editor._activeMirrorSideId = sid;
+        break;
       }
     }
   }

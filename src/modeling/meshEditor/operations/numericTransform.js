@@ -3,6 +3,8 @@ import { Quat } from '../../../math/Quat.js';
 import { Mat4 } from '../../../math/Mat4.js';
 import { DEG2RAD } from '../../../math/utils.js';
 import { syncMeshSubsurf } from '../../SubdivisionSurface.js';
+import { getActiveMirrorSideSteps, applyMirrorSideToPoint } from '../../modifiers.js';
+import { resolveModifierObjectRef } from '../../subsurf/subsurfState.js';
 
 const _tmpVec = new Vec3();
 const _numRel = new Vec3();
@@ -205,11 +207,17 @@ export const meshEditorNumericMethods = {
     if (!mesh || !base) return null;
     const selVerts = base.getSelectedVertexIndices(this.selectionMode, this.getActiveSelectionSet());
     if (!selVerts.size) return null;
+    const sideSteps = getActiveMirrorSideSteps(mesh, base, this._activeMirrorSideId, resolveModifierObjectRef);
     mesh.updateWorldMatrix(true, false);
     out.set(0, 0, 0);
     for (const vi of selVerts) {
       const v = base.verts[vi];
-      _tmpVec.set(v.x, v.y, v.z).applyMatrix4(mesh.matrixWorld);
+      if (sideSteps) {
+        const rv = applyMirrorSideToPoint(v, sideSteps);
+        _tmpVec.set(rv.x, rv.y, rv.z).applyMatrix4(mesh.matrixWorld);
+      } else {
+        _tmpVec.set(v.x, v.y, v.z).applyMatrix4(mesh.matrixWorld);
+      }
       out.add(_tmpVec);
     }
     out.multiplyScalar(1 / selVerts.size);

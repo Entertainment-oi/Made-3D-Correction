@@ -242,6 +242,7 @@ export const meshEditorAttachMethods = {
         }
         const set = this.getActiveSelectionSet();
         set.add(hit.index);
+        this._activeMirrorSideId = hit.mirrorSideId || 0;
         this._attached?.onSelectionChange?.(this.getStats());
         this._attached?.onModeChange?.(this.cutTool || this.transformMode);
         this._attached?.onReadoutChange?.('Selección múltiple activa (amarillo) · Toca más elementos');
@@ -746,6 +747,7 @@ export const meshEditorAttachMethods = {
             if (!tp.shift && (set.size > 0 || this.multiSelectMode)) {
               const hadMulti = this.multiSelectMode;
               set.clear();
+              this._activeMirrorSideId = 0;
               this.multiSelectMode = false;
               this.resetNumericSession();
               this._attached?.onSelectionChange?.(this.getStats());
@@ -755,12 +757,18 @@ export const meshEditorAttachMethods = {
           } else if (dt < 650) {
             this.resetNumericSession();
             if (additive) {
-              if (set.has(hit.index)) set.delete(hit.index);
-              else set.add(hit.index);
+              if (set.has(hit.index)) {
+                set.delete(hit.index);
+                if (set.size === 0) this._activeMirrorSideId = 0;
+              } else {
+                set.add(hit.index);
+                this._activeMirrorSideId = hit.mirrorSideId || 0;
+              }
               this._attached?.onSelectionChange?.(this.getStats());
             } else {
               set.clear();
               set.add(hit.index);
+              this._activeMirrorSideId = hit.mirrorSideId || 0;
               this._attached?.onSelectionChange?.(this.getStats());
             }
           }

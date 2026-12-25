@@ -35,6 +35,11 @@ import {
   applyMeshModifier,
   applyAllMeshModifiers,
   cutMeshHalfForMirror,
+  buildMirrorEditOverlay,
+  applyMirrorSideToPoint,
+  applyMirrorSideInverseToPoint,
+  applyMirrorSideToVector,
+  getActiveMirrorSideSteps,
   enforceMirrorClippingOnVerts,
   snapshotMeshModelingState,
   restoreMeshModelingState,
@@ -397,16 +402,17 @@ test('Funciones avanzadas reales: weightedNormal, earClip cóncavo, dissolve pla
   assert.equal(syncAnimatedModifiers(scene, 0.75), 1);
 });
 
-test('Mirror flujo Blender: defaults sin bisect destructivo, borrar mitad, editar en vivo con Clipping y aplicar geometría', () => {
+test('Mirror flujo Blender: defaults sin bisect destructivo ni clipping forzado, borrar mitad, editar en vivo con Clipping y aplicar geometría', () => {
   assert.equal(MODIFIER_DEFS.mirror.defaults.bisectX, false);
-  assert.equal(MODIFIER_DEFS.mirror.defaults.clipping, true);
+  assert.equal(MODIFIER_DEFS.mirror.defaults.clipping, false);
 
   const mesh = makeBoxMesh();
   const mir = addMeshModifier(mesh, 'mirror', { axisX: true });
   assert.equal(mesh.geometry.triangleCount, 24);
 
-  // Borrar mitad negativa (−X) en el pivote para editar solo +X
+  // Borrar mitad negativa (−X) en el pivote para editar solo +X (sin forzar clipping)
   assert.equal(cutMeshHalfForMirror(mesh, mir.id, 'x', false), true);
+  assert.equal(mir.params.clipping, false, 'Al cortar mitad el clipping debe permanecer desactivado por defecto como en Blender');
   assert.ok(mesh._subsurf.baseMesh.verts.every((v) => v.x >= -1e-4), 'La malla base solo debe conservar la mitad +X');
   assert.ok(mesh.geometry.attributes.position.array.length > 0);
   // El espejo sigue reconstruyendo ambos lados (+X y −X)
@@ -418,7 +424,7 @@ test('Mirror flujo Blender: defaults sin bisect destructivo, borrar mitad, edita
   }
   assert.ok(hasNeg && hasPos, 'El espejo debe mostrar ambas mitades tras borrar la mitad base');
 
-  // Clipping real: bloquea vértices en el centro y frena los que intentan cruzar a −X
+  // Con clipping desactivado los vértices del centro pueden separarse libremente
   const base = mesh._subsurf.baseMesh;
   const centerIdx = base.verts.findIndex((v) => Math.abs(v.x) < 1e-4);
   const outerIdx = base.verts.findIndex((v) => v.x > 0.2);
@@ -429,6 +435,11 @@ test('Mirror flujo Blender: defaults sin bisect destructivo, borrar mitad, edita
   ]);
   base.verts[centerIdx].x = 0.25;
   base.verts[outerIdx].x = -0.3;
+  assert.equal(enforceMirrorClippingOnVerts(base, mesh._modifiers, new Set([centerIdx, outerIdx]), startLocal), false);
+  assert.equal(base.verts[centerIdx].x, 0.25, 'Sin clipping el vértice central puede separarse');
+
+  // Clipping real: al activarlo bloquea vértices en el centro y frena los que intentan cruzar a −X
+  updateMeshModifier(mesh, mir.id, { clipping: true }, { sync: false });
   assert.equal(enforceMirrorClippingOnVerts(base, mesh._modifiers, new Set([centerIdx, outerIdx]), startLocal), true);
   assert.equal(base.verts[centerIdx].x, 0, 'El vértice central debe quedarse pegado en 0');
   assert.equal(base.verts[outerIdx].x, 0, 'El vértice exterior no debe cruzar al otro lado del eje');
@@ -542,6 +553,84 @@ test('Mirror en Modo Objeto: actualización en vivo con useWorldOrigin y mirrorO
   const mir2 = addMeshModifier(worldCutMesh, 'mirror', { axisX: true, useWorldOrigin: true });
   assert.equal(cutMeshHalfForMirror(worldCutMesh, mir2.id, 'x', false), true);
   assert.ok(worldCutMesh._subsurf.baseMesh.verts.every((v) => v.x + 0.25 >= -1e-3));
+});
+
+test('Mirror opciones de visor: ocultar recuadro (showMirrorPlane) y mostrar toda la malla editable (showFullMesh)', () => {
+  assert.equal(MODIFIER_DEFS.mirror.defaults.showMirrorPlane, true);
+  assert.equal(MODIFIER_DEFS.mirror.defaults.showFullMesh, false);
+
+  const mesh = makeBoxMesh();
+  const mir = addMeshModifier(mesh, 'mirror', { axisX: true });
+  assert.equal(cutMeshHalfForMirror(mesh, mir.id, 'x', false), true);
+  const base = mesh._subsurf.baseMesh;
+  assert.equal(base.verts.length, 8);
+  assert.equal(base.faces.length, 5);
+
+  // Con showFullMesh desactivado no se genera overlay expandido
+  assert.equal(buildMirrorEditOverlay(base, mesh._modifiers, mesh), null);
+
+  // Con showFullMesh activado se expande la mitad reflejada sin duplicar vértices de la costura central
+  updateMeshModifier(mesh, mir.id, { showMirrorPlane: false, showFullMesh: true }, { sync: false });
+  const overlay = buildMirrorEditOverlay(base, mesh._modifiers, mesh);
+  assert.ok(overlay, 'Debe devolver el overlay expandido cuando showFullMesh está activo');
+  assert.equal(overlay.realVertCount, 8);
+  assert.equal(overlay.verts.length, 12, 'Los 4 vértices en x=0 no deben duplicarse');
+  assert.equal(overlay.faces.length, 10, '5 caras reales + 5 caras reflejadas');
+  assert.ok(overlay.verts.some((v) => v.x < -0.2), 'Debe incluir vértices en −X');
+  assert.ok(overlay.verts.some((v) => v.x > 0.2), 'Debe incluir vértices en +X');
+  for (let i = overlay.realVertCount; i < overlay.verts.length; i++) {
+    const srcVi = overlay.vertSrc[i];
+    assert.ok(srcVi >= 0 && srcVi < overlay.realVertCount);
+    assert.ok(Math.abs(overlay.verts[i].x + base.verts[srcVi].x) < 1e-5);
+  }
+  for (let fi = overlay.realFaceCount; fi < overlay.faces.length; fi++) {
+    const srcFi = overlay.faces[fi].srcFace;
+    assert.ok(srcFi >= 0 && srcFi < overlay.realFaceCount);
+  }
+  for (let ei = overlay.realEdgeCount; ei < overlay.edges.length; ei++) {
+    const srcEi = overlay.edges[ei].srcEdge;
+    assert.ok(srcEi >= 0 && srcEi < overlay.realEdgeCount);
+  }
+
+  // Serialización y deserialización conservan ambas opciones
+  const raw = serializeModifiersArray(mesh._modifiers);
+  const restored = deserializeModifiersArray(raw);
+  assert.equal(restored[0].params.showMirrorPlane, false);
+  assert.equal(restored[0].params.showFullMesh, true);
+
+  // Multi-eje (X + Y) produce 4 copias de caras
+  updateMeshModifier(mesh, mir.id, { axisY: true }, { sync: false });
+  const overlayXY = buildMirrorEditOverlay(base, mesh._modifiers, mesh);
+  assert.equal(overlayXY.faces.length, 20, 'X + Y debe reflejar a los 4 cuadrantes (5 * 4)');
+  assert.ok(overlayXY.verts.some((v) => v.x < -0.2 && v.y < -0.2));
+
+  // Con showInEdit=false no debe construir el overlay en Modo Edición
+  setMeshModifierFlag(mesh, mir.id, 'showInEdit', false);
+  assert.equal(buildMirrorEditOverlay(base, mesh._modifiers, mesh), null);
+  setMeshModifierFlag(mesh, mir.id, 'showInEdit', true);
+
+  // Con useWorldOrigin respeta la posición del objeto en el mundo
+  const worldMesh = makeBoxMesh();
+  worldMesh.position.set(2, 0, 0);
+  addMeshModifier(worldMesh, 'mirror', { axisX: true, useWorldOrigin: true, showFullMesh: true });
+  const worldOverlay = buildMirrorEditOverlay(worldMesh._subsurf.baseMesh, worldMesh._modifiers, worldMesh);
+  assert.ok(worldOverlay.verts.some((v) => v.x + 2 < -1.4), 'El reflejo en Modo Mundo debe aparecer en x < -1.4');
+
+  // Round-trip de sideSteps para colocar el Gizmo y editar exactamente sobre el lado reflejado clicado
+  const mirFaceIdx = worldOverlay.faces.findIndex((_, i) => i >= worldOverlay.realFaceCount);
+  assert.ok(mirFaceIdx >= worldOverlay.realFaceCount);
+  const mirSideId = worldOverlay.faceSide[mirFaceIdx];
+  assert.ok(mirSideId > 0, 'Las caras reflejadas deben tener un sideId > 0');
+  const steps = getActiveMirrorSideSteps(worldMesh, worldMesh._subsurf.baseMesh, mirSideId);
+  assert.ok(steps && steps.length === 1);
+  const realPt = { x: 0.5, y: 0.2, z: -0.3 }; // en mundo es (2.5, 0.2, -0.3)
+  const mirPt = applyMirrorSideToPoint(realPt, steps); // en mundo debe ser (-2.5, 0.2, -0.3) => local -4.5
+  assert.ok(Math.abs(mirPt.x - -4.5) < 1e-5, `Esperado local -4.5, obtuvo ${mirPt.x}`);
+  const backPt = applyMirrorSideInverseToPoint(mirPt, steps);
+  assert.ok(Math.abs(backPt.x - realPt.x) < 1e-5 && Math.abs(backPt.y - realPt.y) < 1e-5 && Math.abs(backPt.z - realPt.z) < 1e-5);
+  const mirVec = applyMirrorSideToVector({ x: 1, y: 0, z: 0 }, steps);
+  assert.ok(Math.abs(mirVec.x - -1) < 1e-5 && Math.abs(mirVec.y) < 1e-5 && Math.abs(mirVec.z) < 1e-5);
+  assert.equal(getActiveMirrorSideSteps(worldMesh, worldMesh._subsurf.baseMesh, 0), null);
 });
 
 

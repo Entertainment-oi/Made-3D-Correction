@@ -4,7 +4,14 @@ import { Mat4 } from '../../math/Mat4.js';
 import { PAIRS } from '../../gizmo/GizmoRenderer2D.js';
 import { closestT, planeHit, initRotateDrag, stepRotateDrag } from '../../gizmo/GizmoTransform.js';
 import { syncMeshSubsurf, snapshotMeshModelingState } from '../SubdivisionSurface.js';
-import { enforceMirrorClippingOnVerts } from '../modifiers.js';
+import {
+  enforceMirrorClippingOnVerts,
+  getActiveMirrorSideSteps,
+  applyMirrorSideToPoint,
+  applyMirrorSideInverseToPoint,
+  applyMirrorSideToVector,
+} from '../modifiers.js';
+import { resolveModifierObjectRef } from '../subsurf/subsurfState.js';
 
 const _tmpVec = new Vec3();
 const _tmpPos = new Vec3();
@@ -314,6 +321,9 @@ export function getGizmoAxesImpl(editor) {
     return { x, y, z };
   };
 
+  const sideSteps = getActiveMirrorSideSteps(editor.mesh, base, editor._activeMirrorSideId, resolveModifierObjectRef);
+  const toMirDir = (x, y, z) => (sideSteps ? applyMirrorSideToVector({ x, y, z }, sideSteps) : { x, y, z });
+
   if (editor.selectionMode === 'face' && editor.selectedFaces.size > 0) {
     const sumN = new Vec3();
     let lastFi = -1;
@@ -323,8 +333,9 @@ export function getGizmoAxesImpl(editor) {
       sumN.add(_tmpVec);
       lastFi = fi;
     }
+    const rN = toMirDir(sumN.x, sumN.y, sumN.z);
     const zAxis = sumN.lengthSq() > 1e-10
-      ? editor._localNormalToWorld(sumN.x, sumN.y, sumN.z, new Vec3())
+      ? editor._localNormalToWorld(rN.x, rN.y, rN.z, new Vec3())
       : null;
     if (zAxis) {
       let tanW = null;
@@ -333,7 +344,8 @@ export function getGizmoAxesImpl(editor) {
         if (f && f.length >= 2) {
           const va = base.verts[f[0]];
           const vb = base.verts[f[1]];
-          tanW = editor._localDirToWorld(vb.x - va.x, vb.y - va.y, vb.z - va.z, new Vec3());
+          const rT = toMirDir(vb.x - va.x, vb.y - va.y, vb.z - va.z);
+          tanW = editor._localDirToWorld(rT.x, rT.y, rT.z, new Vec3());
         }
       }
       return orthoFrameFromNZ(zAxis, tanW);
@@ -365,16 +377,19 @@ export function getGizmoAxesImpl(editor) {
       }
     }
 
+    const rN = toMirDir(sumN.x, sumN.y, sumN.z);
     const nWorld = sumN.lengthSq() > 1e-10
-      ? editor._localNormalToWorld(sumN.x, sumN.y, sumN.z, new Vec3())
+      ? editor._localNormalToWorld(rN.x, rN.y, rN.z, new Vec3())
       : null;
     const edgeDir = lastEdge
-      ? editor._localDirToWorld(
-          base.verts[lastEdge.b].x - base.verts[lastEdge.a].x,
-          base.verts[lastEdge.b].y - base.verts[lastEdge.a].y,
-          base.verts[lastEdge.b].z - base.verts[lastEdge.a].z,
-          new Vec3()
-        )
+      ? (() => {
+          const rD = toMirDir(
+            base.verts[lastEdge.b].x - base.verts[lastEdge.a].x,
+            base.verts[lastEdge.b].y - base.verts[lastEdge.a].y,
+            base.verts[lastEdge.b].z - base.verts[lastEdge.a].z
+          );
+          return editor._localDirToWorld(rD.x, rD.y, rD.z, new Vec3());
+        })()
       : null;
 
     if (edgeCount === 1 && edgeDir) {
@@ -402,8 +417,9 @@ export function getGizmoAxesImpl(editor) {
       base.computeVertexNormal(vi, _tmpVec);
       sumN.add(_tmpVec);
     }
+    const rN = toMirDir(sumN.x, sumN.y, sumN.z);
     const zAxis = sumN.lengthSq() > 1e-10
-      ? editor._localNormalToWorld(sumN.x, sumN.y, sumN.z, new Vec3())
+      ? editor._localNormalToWorld(rN.x, rN.y, rN.z, new Vec3())
       : null;
     if (zAxis) {
       return orthoFrameFromNZ(zAxis, null);
@@ -474,18 +490,29 @@ export function beginDragImpl(editor, pickRes, x, y, e) {
   const invWorld = new Mat4().copyInverse(matWorld);
   const beforeState = snapshotMeshModelingState(mesh);
 
+  const mirrorSideSteps = getActiveMirrorSideSteps(mesh, base, editor._activeMirrorSideId, resolveModifierObjectRef);
   const startLocal = new Map();
   const startWorld = new Map();
   for (const vi of selVerts) {
     const v = base.verts[vi];
     const lv = new Vec3(v.x, v.y, v.z);
-    const wv = lv.clone().applyMatrix4(matWorld);
+    const rv = mirrorSideSteps ? applyMirrorSideToPoint(lv, mirrorSideSteps) : lv;
+    const wv = new Vec3(rv.x, rv.y, rv.z).applyMatrix4(matWorld);
     startLocal.set(vi, lv);
     startWorld.set(vi, wv);
   }
 
   // Calcular pesos de edición proporcional (con soporte de distancia geodésica "solo conectados")
   const propVerts = computeProportionalVerts(base, matWorld, selVerts, editor.proportional);
+  if (mirrorSideSteps && propVerts.length) {
+    for (let i = 0; i < propVerts.length; i++) {
+      const pv = propVerts[i];
+      const bv = base.verts[pv.vi];
+      if (!bv) continue;
+      const rv = applyMirrorSideToPoint(bv, mirrorSideSteps);
+      pv.w0 = new Vec3(rv.x, rv.y, rv.z).applyMatrix4(matWorld);
+    }
+  }
 
   // Cuando la malla tiene Shape Keys (morphAttributes) y subsurf nivel 0, actualizar posiciones in-place
   // para conservar el orden exacto de vértices, los morph targets y la sesión activa de edición de forma.
@@ -574,6 +601,7 @@ export function beginDragImpl(editor, pickRes, x, y, e) {
     startWorld,
     propVerts,
     geoVertMap,
+    mirrorSideSteps,
     matWorld,
     invWorld,
     ctrl: editor._attached?.getControls?.()?.enabled ?? true,
@@ -619,6 +647,19 @@ export function updateDragImpl(editor, d, ray, x, y) {
 
   let snapLabel = '';
   editor._activeSnapPointWorld = null;
+
+  const writeVertFromLocal = (vi, lv) => {
+    if (d.mirrorSideSteps) {
+      const r = applyMirrorSideInverseToPoint(lv, d.mirrorSideSteps);
+      base.verts[vi].x = r.x;
+      base.verts[vi].y = r.y;
+      base.verts[vi].z = r.z;
+    } else {
+      base.verts[vi].x = lv.x;
+      base.verts[vi].y = lv.y;
+      base.verts[vi].z = lv.z;
+    }
+  };
 
   if (d.type === 'translate') {
     const snCfg = editor.snapSettings;
@@ -683,17 +724,13 @@ export function updateDragImpl(editor, d, ray, x, y) {
 
     for (const [vi, w0] of d.startWorld.entries()) {
       _tmpVec.copy(w0).add(del).applyMatrix4(d.invWorld);
-      base.verts[vi].x = _tmpVec.x;
-      base.verts[vi].y = _tmpVec.y;
-      base.verts[vi].z = _tmpVec.z;
+      writeVertFromLocal(vi, _tmpVec);
     }
     if (d.propVerts && d.propVerts.length) {
       for (let i = 0; i < d.propVerts.length; i++) {
         const pv = d.propVerts[i];
         _tmpVec.copy(pv.w0).addScaledVector(del, pv.weight).applyMatrix4(d.invWorld);
-        base.verts[pv.vi].x = _tmpVec.x;
-        base.verts[pv.vi].y = _tmpVec.y;
-        base.verts[pv.vi].z = _tmpVec.z;
+        writeVertFromLocal(pv.vi, _tmpVec);
       }
     }
   } else if (d.type === 'rotate') {
@@ -709,9 +746,7 @@ export function updateDragImpl(editor, d, ray, x, y) {
 
     for (const [vi, w0] of d.startWorld.entries()) {
       _tmpVec.copy(w0).sub(d.P0).applyQuaternion(dq).add(d.P0).applyMatrix4(d.invWorld);
-      base.verts[vi].x = _tmpVec.x;
-      base.verts[vi].y = _tmpVec.y;
-      base.verts[vi].z = _tmpVec.z;
+      writeVertFromLocal(vi, _tmpVec);
     }
     if (d.propVerts && d.propVerts.length) {
       const pq = new Quat();
@@ -719,9 +754,7 @@ export function updateDragImpl(editor, d, ray, x, y) {
         const pv = d.propVerts[i];
         pq.setFromAxisAngle(d.A, a * pv.weight);
         _tmpVec.copy(pv.w0).sub(d.P0).applyQuaternion(pq).add(d.P0).applyMatrix4(d.invWorld);
-        base.verts[pv.vi].x = _tmpVec.x;
-        base.verts[pv.vi].y = _tmpVec.y;
-        base.verts[pv.vi].z = _tmpVec.z;
+        writeVertFromLocal(pv.vi, _tmpVec);
       }
     }
     text = `${((a * 180) / Math.PI).toFixed(1)}°`;
@@ -763,9 +796,7 @@ export function updateDragImpl(editor, d, ray, x, y) {
         .addScaledVector(d.ax.y, cy)
         .addScaledVector(d.ax.z, cz)
         .applyMatrix4(d.invWorld);
-      base.verts[vi].x = _tmpVec.x;
-      base.verts[vi].y = _tmpVec.y;
-      base.verts[vi].z = _tmpVec.z;
+      writeVertFromLocal(vi, _tmpVec);
     }
     if (d.propVerts && d.propVerts.length) {
       for (let i = 0; i < d.propVerts.length; i++) {
@@ -784,9 +815,7 @@ export function updateDragImpl(editor, d, ray, x, y) {
           .addScaledVector(d.ax.y, cy)
           .addScaledVector(d.ax.z, cz)
           .applyMatrix4(d.invWorld);
-        base.verts[pv.vi].x = _tmpVec.x;
-        base.verts[pv.vi].y = _tmpVec.y;
-        base.verts[pv.vi].z = _tmpVec.z;
+        writeVertFromLocal(pv.vi, _tmpVec);
       }
     }
     text = `×${f2(f)}`;

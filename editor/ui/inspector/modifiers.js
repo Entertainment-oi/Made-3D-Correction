@@ -424,7 +424,23 @@ function buildModifierBody(body, mesh, mod) {
         makeSegmentedRow('Centro', p.useWorldOrigin ? 'world' : 'pivot', [['pivot', 'Pivote'], ['world', 'Mundo (0,0,0)']], (v) => instantPatch({ useWorldOrigin: v === 'world' })),
         makeObjectSelectRow('Objeto espejo', p.mirrorObject, mesh, (v) => instantPatch({ mirrorObject: v })),
         makeCheckRow('Pegar en el centro (Clipping)', Boolean(p.clipping), (c) => instantPatch({ clipping: c })),
-        makeCheckRow('Fusionar vértices', p.merge !== false, (c) => instantPatch({ merge: c }))
+        makeCheckRow('Fusionar vértices', p.merge !== false, (c) => instantPatch({ merge: c })),
+        makeCheckRow('Mostrar recuadro del espejo', p.showMirrorPlane !== false, (c) => {
+          const before = snapshotMeshModelingState(mesh);
+          updateMeshModifier(mesh, mod.id, { showMirrorPlane: c }, { sync: false });
+          pushHistoryIfChanged(mesh, before, c ? 'Mostrar recuadro del espejo' : 'Ocultar recuadro del espejo');
+          markViewportDirty();
+          history._hooks.onProjectDirty?.();
+          syncModifiersInspectorUI(mesh);
+        }),
+        makeCheckRow('Mostrar toda la malla (editar ambos lados)', Boolean(p.showFullMesh), (c) => {
+          const before = snapshotMeshModelingState(mesh);
+          updateMeshModifier(mesh, mod.id, { showFullMesh: c }, { sync: false });
+          pushHistoryIfChanged(mesh, before, c ? 'Mostrar toda la malla en simetría' : 'Mostrar solo mitad base');
+          markViewportDirty();
+          history._hooks.onProjectDirty?.();
+          syncModifiersInspectorUI(mesh);
+        })
       );
       if (p.merge !== false) {
         body.appendChild(
@@ -494,11 +510,13 @@ function buildModifierBody(body, mesh, mod) {
       );
       const hint = document.createElement('div');
       hint.className = 'mod-stats-foot';
-      hint.textContent = p.mirrorObject
-        ? '«Objeto espejo» activo: al mover el objeto o la referencia en Modo Objeto la simetría se actualiza en vivo.'
-        : p.useWorldOrigin
-          ? 'Modo Mundo (0,0,0): mueve el objeto en Modo Objeto y verás su reflejo moverse en vivo al lado contrario.'
-          : 'Pivote: ideal para Modo Edición (usa «Borrar mitad» y mueve vértices). Para mover el objeto entero en Modo Objeto usa «Mundo (0,0,0)» u «Objeto espejo».';
+      hint.textContent = p.showFullMesh
+        ? 'Edición en ambos lados activa: toca o selecciona vértices, aristas o caras en cualquiera de las dos mitades para editar simétricamente.'
+        : p.mirrorObject
+          ? '«Objeto espejo» activo: al mover el objeto o la referencia en Modo Objeto la simetría se actualiza en vivo.'
+          : p.useWorldOrigin
+            ? 'Modo Mundo (0,0,0): mueve el objeto en Modo Objeto y verás su reflejo moverse en vivo al lado contrario.'
+            : 'Pivote: ideal para Modo Edición (usa «Borrar mitad» y mueve vértices). Para mover el objeto entero en Modo Objeto usa «Mundo (0,0,0)» u «Objeto espejo».';
       body.append(quickBar, hint);
 
       const dataSub = makeSubPanel('Datos (UV)');

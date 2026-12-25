@@ -623,7 +623,6 @@ export function cutMeshHalfForMirror(mesh, modId, axis = 'x', keepNegative = fal
   p[`axis${upper}`] = true;
   p[`bisect${upper}`] = false;
   p.merge = true;
-  p.clipping = true;
   mesh._modifierObjDepsSig = getObjectDepsSignature(mesh);
   syncMeshSubsurf(mesh);
   return true;

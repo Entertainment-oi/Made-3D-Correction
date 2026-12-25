@@ -97,7 +97,8 @@ export class MeshEditor {
     this.longPressMs = opts.longPressMs ?? 360;
     this.boxSelectHoldMs = opts.boxSelectHoldMs ?? 1500;
 
-    this.hoverElement = null; // { type, index }
+    this.hoverElement = null; // { type, index, mirrorSideId }
+    this._activeMirrorSideId = 0;
     this.hoverGizmo = null;
     this.drag = null;
     this.cutDrag = null;
@@ -438,6 +439,7 @@ export class MeshEditor {
     this.selectedVertices.clear();
     this.selectedEdges.clear();
     this.selectedFaces.clear();
+    this._activeMirrorSideId = 0;
     this.resetNumericSession();
     if (exitMultiSelect) this.multiSelectMode = false;
     this._attached?.onSelectionChange?.(this.getStats());
@@ -446,6 +448,7 @@ export class MeshEditor {
   selectAll() {
     const base = this.baseMesh;
     if (!base) return;
+    this._activeMirrorSideId = 0;
     this.resetNumericSession();
     const set = this.getActiveSelectionSet();
     const count =

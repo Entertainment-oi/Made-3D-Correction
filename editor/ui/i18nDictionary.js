@@ -1167,6 +1167,9 @@ export const ES_TO_EN = Object.freeze({
   'Subcarpetas': 'Subfolders',
   'Ruta de carpeta': 'Folder path',
   'Carpetas disponibles': 'Available folders',
+  'Mostrar recuadro del espejo': 'Show mirror plane box',
+  'Mostrar toda la malla (editar ambos lados)': 'Show full mesh (edit both sides)',
+  'Edición en ambos lados activa: toca o selecciona vértices, aristas o caras en cualquiera de las dos mitades para editar simétricamente.': 'Both-side editing active: tap or select vertices, edges, or faces on either half to edit symmetrically.',
 });
 
 const DYNAMIC_RULES = [
