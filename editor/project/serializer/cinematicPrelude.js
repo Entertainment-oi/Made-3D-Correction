@@ -9,7 +9,7 @@ import {
   Vec3,
   createChunkedMeshGroup,
 } from '../../../made3d.module.js';
-import { buildVolumetricLowerRiver } from './cinematicWater.js';
+import { buildVolumetricLowerRiver, buildWaterfallChurnEffects } from './cinematicWater.js';
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -482,6 +482,10 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem =
     isLowMem,
   });
   folder.add(riverMesh);
+
+  // 2b) Lightweight 3D boiling foam billows & ballistic spray puffs wrapping the waterfall impact seam (zero flat planes!)
+  const { collarMesh, sprayMesh } = buildWaterfallChurnEffects({ riverY: PRELUDE_RIVER_Y, isLowMem });
+  folder.add(collarMesh, sprayMesh);
 
   // 3) Single Blender-style Inflow flush at the waterfall crest — real 3D water pours straight out of Lago Alpino's full 20m mouth!
   const riverInflow = new Object3D();
@@ -965,9 +969,9 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem =
   }
 
   // 5) Subtle moonlit atmosphere illumination matching Act II contrast (not over-lit cyan)
-  const fallGlow = new PointLight(0x6ea8eb, 34, 110, 1.25);
+  const fallGlow = new PointLight(0x7cb8ff, 38, 108, 1.25);
   fallGlow.name = 'Brillo Cascada';
-  fallGlow.position.set(0, -6.5, 326);
+  fallGlow.position.set(0, -11.5, 318);
 
   const riverGlow = new PointLight(0x5c8fd6, 26, 145, 1.25);
   riverGlow.name = 'Luz Río';

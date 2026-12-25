@@ -1,18 +1,42 @@
 /**
- * Procedural Web Audio soundtrack & sound design for the Made3dStudio
- * 3D alpine splash cinematic. Zero external audio assets — works offline/PWA.
+ * Procedural Web Audio orchestral film score & spatial alpine sound design
+ * for the Made3dStudio 3D splash cinematic.
+ * Zero external audio assets — runs seamlessly offline / PWA.
  *
- * Harmonic arc (D minor -> D add9 / Lydian lift):
- *  - Act I   (0.0s –  9.5s): Deep alpine night wind + Dm9 valley pad + glassy bell on "Audacity presenta".
- *  - Act II  (9.5s – 16.2s): Bbmaj7 -> Fmaj9 lake sweep + warm fifth shimmer on "Con total orgullo".
- *  - Act III (16.2s – 25.0s): Cadd9 -> Dadd9 ascent + sub impact & crystalline chord on "Made3dStudio BETA".
- *  - Finale  (25.0s – 31.5s): Sustained majestic hold -> exponential riser -> resonant blackout hit & tail.
+ * Full ~63.5s Harmonic & Emotional Arc (D minor -> F major -> Asus4 -> Dmaj9 Lydian):
+ *  - 0.0s – 20.6s:  Mystic moonlit river canyon — Dm9 -> Bbmaj7 -> Gm9 -> Cadd9
+ *                   Warm stereo strings, felt piano arpeggios, cello counter-melody & flowing river.
+ *  - 20.6s – 32.0s: Waterfall approach & climb — surging waterfall mist roar, rising piano ostinato,
+ *                   taiko momentum, opening into luminous Fmaj9 over Lago Alpino.
+ *  - 32.0s – 51.6s: Alpine labyrinth turns — soaring French horn & felt piano main theme across
+ *                   Dm9 -> Bbmaj7 ("Audacity presenta"), Fmaj9 -> Gm9 ("Con total orgullo"),
+ *                   Cadd9 -> Asus4/E anticipation lift.
+ *  - 51.6s – 63.5s: Hero reveal ("Made3dStudio BETA") — triumphant Dadd9/Dmaj9 Lydian orchestral
+ *                   bloom, booming taiko & sub impact, crystalline harp cascade, hold, riser & blackout.
  */
 
 export const CINEMATIC_AUDIO_MUTED_KEY = 'made3d_cine_muted_v1';
 
-const MASTER_GAIN_LEVEL = 0.72;
+const MASTER_GAIN_LEVEL = 0.78;
 const FADE_OUT_MS = 950;
+const BEAT_MS = 833; // ~72 BPM majestic cinematic pulse
+
+// Note frequency helpers (A4 = 440 Hz equal temperament)
+const NOTE_INDEX = {
+  C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5,
+  'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
+};
+
+function hz(noteName) {
+  const m = /^([A-G][#b]?)(-?\d)$/.exec(String(noteName || ''));
+  if (!m) return 440;
+  const semi = NOTE_INDEX[m[1]] + (Number(m[2]) + 1) * 12;
+  return 440 * Math.pow(2, (semi - 69) / 12);
+}
+
+function chordHz(notes) {
+  return notes.map(hz);
+}
 
 function getDefaultStorage() {
   try {
@@ -76,6 +100,11 @@ export function buildCinematicAudioCues(timeline) {
   const preludeDurationMs = Number(timeline.preludeDurationMs) || 0;
   if (preludeDurationMs > 0) {
     preludeCues.push({
+      id: 'waterfall_approach',
+      atMs: Math.max(0, Math.round(preludeDurationMs * 0.644)),
+      kind: 'waterfall_approach',
+    });
+    preludeCues.push({
       id: 'waterfall_ascent',
       atMs: Math.max(0, Math.round(preludeDurationMs * 0.806)),
       kind: 'waterfall_ascent',
@@ -96,7 +125,223 @@ export function buildCinematicAudioCues(timeline) {
   ].sort((a, b) => a.atMs - b.atMs);
 }
 
-function createNoiseBuffer(ctx, durationSec = 4.0, pink = true) {
+/**
+ * Pure helper generating the continuous evolving orchestral score events
+ * (chords, felt-piano arpeggios, lyrical horn melodies, and taiko pulses)
+ * scaled precisely to any splash timeline.
+ */
+export function buildCinematicScoreEvents(timeline) {
+  if (!timeline || timeline.reducedMotion) return [];
+  const pMs = Number(timeline.preludeDurationMs) || 0;
+  const holdStartMs = Number(timeline.holdStartMs) || (pMs + 25000);
+  const tBrand = Number(timeline.titles?.[2]?.startMs) || (pMs + 19600);
+  const events = [];
+  let seq = 0;
+  const push = (atMs, kind, data) => {
+    if (atMs >= 0 && atMs < holdStartMs + 2200) {
+      events.push({ id: `sc_${seq++}_${kind}`, atMs: Math.round(atMs), kind, ...data });
+    }
+  };
+
+  if (pMs > 0) {
+    // Act I: Flowing forest river & waterfall canyon (0 -> ~32s)
+    const sections = [
+      {
+        start: 0,
+        end: 5200,
+        chord: ['D2', 'A2', 'F3', 'C4', 'E4'],
+        filterHz: 480,
+        padGain: 0.19,
+        arp: ['D4', 'A4', 'F4', 'E4', 'D4', 'A3', 'F4', 'A4'],
+        arpStepMs: 650,
+        arpVel: 0.10,
+        melody: [[1800, 'A4', 2.4, 0.065, 'horn'], [3800, 'G4', 1.9, 0.055, 'horn']],
+        taikoBeats: [],
+      },
+      {
+        start: 5200,
+        end: 10400,
+        chord: ['Bb1', 'F2', 'D3', 'A3', 'C4'],
+        filterHz: 560,
+        padGain: 0.21,
+        arp: ['D4', 'F4', 'A4', 'C5', 'A4', 'F4', 'D4', 'F4'],
+        arpStepMs: 620,
+        arpVel: 0.11,
+        melody: [[5400, 'D5', 2.2, 0.08, 'piano'], [7600, 'C5', 1.8, 0.075, 'piano'], [9100, 'A4', 2.0, 0.08, 'horn']],
+        taikoBeats: [5200],
+      },
+      {
+        start: 10400,
+        end: 15600,
+        chord: ['G1', 'D2', 'Bb2', 'F3', 'A3'],
+        filterHz: 620,
+        padGain: 0.22,
+        arp: ['Bb3', 'D4', 'F4', 'A4', 'G4', 'F4', 'D4', 'A4'],
+        arpStepMs: 580,
+        arpVel: 0.115,
+        melody: [[10600, 'Bb4', 2.2, 0.085, 'horn'], [12900, 'A4', 1.6, 0.075, 'piano'], [14200, 'F4', 2.0, 0.08, 'horn']],
+        taikoBeats: [10400, 13000],
+      },
+      {
+        start: 15600,
+        end: 20600,
+        chord: ['C2', 'G2', 'E3', 'D4', 'G4'],
+        filterHz: 740,
+        padGain: 0.24,
+        arp: ['C4', 'E4', 'G4', 'D5', 'C5', 'G4', 'E4', 'G4'],
+        arpStepMs: 520,
+        arpVel: 0.125,
+        melody: [[15800, 'G4', 2.0, 0.095, 'horn'], [17900, 'A4', 1.8, 0.095, 'horn'], [19400, 'C5', 2.2, 0.10, 'piano']],
+        taikoBeats: [15600, 17260, 18920],
+      },
+      {
+        start: 20600,
+        end: 25800,
+        chord: ['D2', 'A2', 'F3', 'A3', 'D4', 'E4'],
+        filterHz: 940,
+        padGain: 0.26,
+        arp: ['D4', 'F4', 'A4', 'D5', 'E5', 'D5', 'A4', 'F4', 'D4', 'A4', 'D5', 'F5'],
+        arpStepMs: 416,
+        arpVel: 0.135,
+        melody: [[20800, 'D5', 2.4, 0.11, 'horn'], [23300, 'E5', 2.1, 0.115, 'horn'], [24600, 'F5', 1.8, 0.11, 'piano']],
+        taikoBeats: [20600, 22260, 23920, 24750, 25350],
+      },
+      {
+        start: 25800,
+        end: pMs,
+        chord: ['F1', 'C2', 'A2', 'E3', 'G3', 'C4'],
+        filterHz: 1120,
+        padGain: 0.28,
+        arp: ['F4', 'A4', 'C5', 'E5', 'G5', 'E5', 'C5', 'A4'],
+        arpStepMs: 440,
+        arpVel: 0.13,
+        melody: [[26000, 'G5', 2.6, 0.095, 'chime'], [27800, 'A4', 2.8, 0.12, 'horn'], [29800, 'C5', 2.4, 0.11, 'horn']],
+        taikoBeats: [25800, 27460, 29120],
+      },
+    ];
+
+    for (const sec of sections) {
+      push(sec.start, 'strings', { notes: sec.chord, glide: 2.2, gain: sec.padGain, filterHz: sec.filterHz });
+      let stepIdx = 0;
+      for (let t = sec.start + 180; t < sec.end - 180; t += sec.arpStepMs) {
+        const note = sec.arp[stepIdx % sec.arp.length];
+        const accent = stepIdx % 4 === 0 ? 1.18 : 0.9;
+        const pan = -0.35 + ((stepIdx % 8) / 7) * 0.7;
+        push(t, 'piano', { note, vel: sec.arpVel * accent, decay: 2.3, pan });
+        stepIdx++;
+      }
+      for (const [mt, note, dur, vel, voice] of sec.melody) {
+        push(mt, voice, { note, dur, vel, pan: voice === 'horn' ? -0.14 : 0.18 });
+      }
+      for (let ti = 0; ti < sec.taikoBeats.length; ti++) {
+        push(sec.taikoBeats[ti], 'taiko', { gain: 0.16 + Math.min(0.18, ti * 0.045), pitch: ti === 0 ? 96 : 112 });
+      }
+    }
+  }
+
+  // Act II: Alpine Sanctuary Flight (pMs -> blackout)
+  const act2Start = pMs;
+  const act2Sections = [
+    {
+      start: act2Start,
+      end: act2Start + 5200,
+      chord: ['D2', 'A2', 'F3', 'C4', 'E4'],
+      filterHz: 760,
+      padGain: 0.24,
+      arp: ['D4', 'A4', 'E5', 'F4', 'A4', 'D5', 'C5', 'A4'],
+      arpStepMs: 560,
+      arpVel: 0.115,
+      melody: [[act2Start + 600, 'A4', 2.8, 0.105, 'horn'], [act2Start + 3400, 'F4', 2.2, 0.095, 'horn']],
+      taikoBeats: [act2Start + 1200, act2Start + 3700],
+    },
+    {
+      start: act2Start + 5200,
+      end: act2Start + 10200,
+      chord: ['Bb1', 'F2', 'D3', 'A3', 'C4', 'F4'],
+      filterHz: 860,
+      padGain: 0.26,
+      arp: ['Bb3', 'F4', 'A4', 'D5', 'C5', 'A4', 'F4', 'D4'],
+      arpStepMs: 500,
+      arpVel: 0.125,
+      melody: [[act2Start + 5500, 'D5', 2.5, 0.115, 'horn'], [act2Start + 7900, 'C5', 2.2, 0.11, 'horn']],
+      taikoBeats: [act2Start + 5200, act2Start + 6860, act2Start + 8520],
+    },
+    {
+      start: act2Start + 10200,
+      end: act2Start + 15000,
+      chord: ['F1', 'C2', 'A2', 'E3', 'G3', 'C4'],
+      filterHz: 980,
+      padGain: 0.27,
+      arp: ['F4', 'A4', 'C5', 'E5', 'D5', 'C5', 'A4', 'G4'],
+      arpStepMs: 460,
+      arpVel: 0.13,
+      melody: [[act2Start + 10500, 'F5', 2.6, 0.12, 'horn'], [act2Start + 13100, 'E5', 2.2, 0.11, 'piano']],
+      taikoBeats: [act2Start + 10200, act2Start + 11860, act2Start + 13520],
+    },
+    {
+      // Anticipation turn lifting into Hero Reveal (Asus4 / C -> Dmaj9!)
+      start: act2Start + 15000,
+      end: Math.max(act2Start + 15600, tBrand - 260),
+      chord: ['A1', 'E2', 'A2', 'D3', 'E3', 'G3', 'D4'],
+      filterHz: 1180,
+      padGain: 0.29,
+      arp: ['A3', 'E4', 'A4', 'D5', 'E5', 'A5', 'E5', 'D5'],
+      arpStepMs: 360,
+      arpVel: 0.135,
+      melody: [[act2Start + 15200, 'E5', 2.4, 0.125, 'horn'], [act2Start + 17400, 'G5', 1.8, 0.115, 'horn']],
+      taikoBeats: [
+        act2Start + 15000, act2Start + 16250, act2Start + 17200,
+        act2Start + 17900, act2Start + 18450, act2Start + 18900,
+      ],
+    },
+  ];
+
+  for (const sec of act2Sections) {
+    if (sec.end <= sec.start) continue;
+    push(sec.start, 'strings', { notes: sec.chord, glide: 2.0, gain: sec.padGain, filterHz: sec.filterHz });
+    let stepIdx = 0;
+    for (let t = sec.start + 150; t < sec.end - 150; t += sec.arpStepMs) {
+      const note = sec.arp[stepIdx % sec.arp.length];
+      const accent = stepIdx % 4 === 0 ? 1.2 : 0.92;
+      const pan = -0.4 + ((stepIdx % 8) / 7) * 0.8;
+      push(t, 'piano', { note, vel: sec.arpVel * accent, decay: 2.5, pan });
+      stepIdx++;
+    }
+    for (const [mt, note, dur, vel, voice] of sec.melody) {
+      if (mt < sec.end) push(mt, voice, { note, dur, vel, pan: voice === 'horn' ? -0.1 : 0.2 });
+    }
+    for (let ti = 0; ti < sec.taikoBeats.length; ti++) {
+      if (sec.taikoBeats[ti] < sec.end) {
+        push(sec.taikoBeats[ti], 'taiko', { gain: 0.2 + Math.min(0.24, ti * 0.045), pitch: ti % 2 === 0 ? 92 : 108 });
+      }
+    }
+  }
+
+  // Hero theme notes ringing majestically right after "Made3dStudio BETA" reveals
+  push(tBrand + 150, 'horn', { note: 'A4', dur: 2.8, vel: 0.14, pan: -0.08 });
+  push(tBrand + 150, 'horn', { note: 'F#4', dur: 2.8, vel: 0.10, pan: 0.12 });
+  push(tBrand + 1750, 'horn', { note: 'D5', dur: 3.4, vel: 0.15, pan: 0.0 });
+  push(tBrand + 1750, 'piano', { note: 'D3', vel: 0.20, decay: 4.5, pan: -0.25 });
+  push(tBrand + 1750, 'piano', { note: 'A3', vel: 0.16, decay: 4.2, pan: -0.1 });
+  push(tBrand + 1950, 'piano', { note: 'F#4', vel: 0.15, decay: 4.2, pan: 0.12 });
+  push(tBrand + 2150, 'piano', { note: 'E5', vel: 0.14, decay: 4.2, pan: 0.24 });
+  push(tBrand + 2350, 'piano', { note: 'A5', vel: 0.13, decay: 4.0, pan: 0.34 });
+  push(tBrand + 1750, 'taiko', { gain: 0.30, pitch: 82 });
+  push(tBrand + 3400, 'piano', { note: 'F#5', vel: 0.115, decay: 3.8, pan: -0.22 });
+  push(tBrand + 3900, 'chime', { note: 'D6', vel: 0.06, dur: 3.8, pan: 0.28 });
+  push(tBrand + 4450, 'piano', { note: 'A4', vel: 0.11, decay: 3.6, pan: -0.14 });
+
+  // Tightening taiko heartbeat pulse leading into zoom riser
+  const riserLeadMs = Math.max(tBrand + 2600, holdStartMs);
+  for (let i = 0; i < 6; i++) {
+    const u = i / 5;
+    push(riserLeadMs + i * 420, 'taiko', { gain: 0.14 + u * 0.2, pitch: 88 + u * 26 });
+  }
+
+  return events.sort((a, b) => a.atMs - b.atMs);
+}
+
+function createNoiseBuffer(ctx, durationSec = 5.0, pink = true) {
   const sampleRate = ctx.sampleRate || 44100;
   const length = Math.max(1024, Math.floor(sampleRate * durationSec));
   const buffer = ctx.createBuffer(2, length, sampleRate);
@@ -114,7 +359,7 @@ function createNoiseBuffer(ctx, durationSec = 4.0, pink = true) {
       continue;
     }
 
-    // Paul Kellet pink-noise approximation for smooth natural alpine wind
+    // Paul Kellet pink-noise approximation for smooth natural alpine wind & rushing water
     let b0 = 0; let b1 = 0; let b2 = 0; let b3 = 0; let b4 = 0; let b5 = 0; let b6 = 0;
     for (let i = 0; i < length; i++) {
       const white = rand();
@@ -138,7 +383,7 @@ function createNoiseBuffer(ctx, durationSec = 4.0, pink = true) {
   return buffer;
 }
 
-function createAlpineReverbImpulse(ctx, durationSec = 3.6, decay = 2.6) {
+function createAlpineReverbImpulse(ctx, durationSec = 4.2, decay = 2.3) {
   const sampleRate = ctx.sampleRate || 44100;
   const length = Math.max(1024, Math.floor(sampleRate * durationSec));
   const buffer = ctx.createBuffer(2, length, sampleRate);
@@ -153,11 +398,13 @@ function createAlpineReverbImpulse(ctx, durationSec = 3.6, decay = 2.6) {
     let lp = 0;
     for (let i = 0; i < length; i++) {
       const t = i / length;
-      const env = Math.pow(1 - t, decay) * Math.min(1, i / (sampleRate * 0.025));
-      // Gentle high-frequency damping emulating wide snowy valley reflections
-      const raw = rand() * env;
-      lp += (raw - lp) * (0.38 - t * 0.22);
-      data[i] = lp * 0.75;
+      const preDelay = Math.min(1, Math.max(0, (i - sampleRate * 0.022) / (sampleRate * 0.04)));
+      const env = Math.pow(1 - t, decay) * preDelay;
+      // Early reflection sparkle + warm dampened mountain canyon tail
+      const early = i < sampleRate * 0.12 && (i % 1327 < 2 || i % 1997 < 2) ? 0.35 : 0;
+      const raw = rand() * env + early * (ch === 0 ? 0.25 : 0.22);
+      lp += (raw - lp) * (0.44 - t * 0.25);
+      data[i] = lp * 0.72;
     }
   }
   return buffer;
@@ -171,6 +418,15 @@ function safeGain(v) {
   return Math.max(0.0001, Math.min(1.5, Number(v) || 0.0001));
 }
 
+function createStereoPannerOrPass(ctx, panValue) {
+  if (typeof ctx.createStereoPanner === 'function') {
+    const p = ctx.createStereoPanner();
+    p.pan.setValueAtTime(Math.max(-1, Math.min(1, panValue)), ctx.currentTime);
+    return p;
+  }
+  return null;
+}
+
 export function createCinematicAudioEngine({
   win = typeof window !== 'undefined' ? window : null,
   timeline = null,
@@ -179,17 +435,22 @@ export function createCinematicAudioEngine({
 } = {}) {
   const AudioCtx = win?.AudioContext || win?.webkitAudioContext || null;
   const cues = buildCinematicAudioCues(timeline);
+  const scoreEvents = buildCinematicScoreEvents(timeline);
   const fired = new Set();
+  const firedScore = new Set();
 
   let ctx = null;
   let masterGain = null;
   let muteGain = null;
   let dryBus = null;
   let wetBus = null;
+  let delayIn = null;
   let padFilter = null;
   let padGain = null;
   let windFilter = null;
   let windGain = null;
+  let riverFilter = null;
+  let riverGain = null;
   let pinkNoiseBuf = null;
   let activeNodes = [];
   let padOscs = [];
@@ -198,6 +459,7 @@ export function createCinematicAudioEngine({
   let started = false;
   let unlockCleanup = null;
   let lastState = 'idle'; // 'idle' | 'playing' | 'blocked' | 'muted' | 'unavailable'
+  let lastAmbientUpdateMs = -1000;
 
   const emitState = () => {
     let next = 'unavailable';
@@ -224,7 +486,16 @@ export function createCinematicAudioEngine({
   };
 
   const track = (node) => {
-    if (node) activeNodes.push(node);
+    if (!node) return node;
+    activeNodes.push(node);
+    // Prune completed one-shot nodes automatically to keep memory flat over 63s
+    if ('onended' in node && node.loop !== true) {
+      node.onended = () => {
+        const idx = activeNodes.indexOf(node);
+        if (idx >= 0) activeNodes.splice(idx, 1);
+        try { node.disconnect?.(); } catch (_) {}
+      };
+    }
     return node;
   };
 
@@ -238,123 +509,316 @@ export function createCinematicAudioEngine({
     } catch (_) {}
   };
 
-  const playPadChord = (freqs, glideSec = 2.6, gainTarget = 0.16, filterHz = 480) => {
+  const connectWithPan = (sourceNode, panValue, dryAmount = 0.72, wetAmount = 0.65, sendDelay = false) => {
+    const panner = createStereoPannerOrPass(ctx, panValue);
+    const out = panner || sourceNode;
+    if (panner) sourceNode.connect(panner);
+
+    if (dryAmount > 0.001) {
+      const dg = ctx.createGain();
+      dg.gain.setValueAtTime(dryAmount, ctx.currentTime);
+      out.connect(dg);
+      dg.connect(dryBus);
+    }
+    if (wetAmount > 0.001) {
+      const wg = ctx.createGain();
+      wg.gain.setValueAtTime(wetAmount, ctx.currentTime);
+      out.connect(wg);
+      wg.connect(wetBus);
+    }
+    if (sendDelay && delayIn) {
+      const dl = ctx.createGain();
+      dl.gain.setValueAtTime(0.28, ctx.currentTime);
+      out.connect(dl);
+      dl.connect(delayIn);
+    }
+  };
+
+  /**
+   * Lush wide-stereo orchestral strings / choir pad with subtle vibrato & breath.
+   */
+  const playPadChord = (freqs, glideSec = 2.4, gainTarget = 0.22, filterHz = 680) => {
     if (!ctx || !padGain || !padFilter || disposed) return;
     const now = ctx.currentTime;
     const nextOscs = [];
 
     for (let i = 0; i < freqs.length; i++) {
       const f = freqs[i];
-      // Twin slightly detuned oscillators for rich orchestral warmth
-      for (const det of [-5.5, 5.5]) {
+      const isBass = i === 0;
+      const voices = isBass
+        ? [{ det: -3.5, type: 'triangle', pan: -0.18, amp: 0.34 }, { det: 3.5, type: 'sine', pan: 0.18, amp: 0.30 }]
+        : [
+            { det: -8.5, type: 'sawtooth', pan: -0.68 + (i % 2) * 0.22, amp: 0.11 },
+            { det: 0.0, type: 'triangle', pan: 0.0, amp: 0.14 },
+            { det: 8.5, type: 'sawtooth', pan: 0.68 - (i % 2) * 0.22, amp: 0.11 },
+          ];
+
+      for (const v of voices) {
         const osc = ctx.createOscillator();
         const voiceGain = ctx.createGain();
-        osc.type = i === 0 ? 'triangle' : 'sawtooth';
+        osc.type = v.type;
         osc.frequency.setValueAtTime(safeFreq(f), now);
-        osc.detune.setValueAtTime(det, now);
-        const voiceAmp = (i === 0 ? 0.34 : 0.14) / Math.max(2, freqs.length * 0.55);
+        osc.detune.setValueAtTime(v.det, now);
+        const voiceAmp = v.amp / Math.max(1.8, freqs.length * 0.42);
         voiceGain.gain.setValueAtTime(0.0001, now);
-        voiceGain.gain.linearRampToValueAtTime(voiceAmp, now + Math.max(0.25, glideSec));
+        voiceGain.gain.linearRampToValueAtTime(voiceAmp, now + Math.max(0.35, glideSec * 0.85));
         osc.connect(voiceGain);
-        voiceGain.connect(padFilter);
+        const panner = createStereoPannerOrPass(ctx, v.pan);
+        if (panner) {
+          voiceGain.connect(panner);
+          panner.connect(padFilter);
+        } else {
+          voiceGain.connect(padFilter);
+        }
         osc.start(now);
         nextOscs.push({ osc, voiceGain });
         track(osc);
       }
     }
 
-    // Smoothly fade out previous chord voices
+    // Smooth orchestral crossfade from previous chord
     const oldOscs = padOscs;
     padOscs = nextOscs;
     for (const old of oldOscs) {
       try {
         old.voiceGain.gain.cancelScheduledValues(now);
-        old.voiceGain.gain.setValueAtTime(Math.max(0.0001, old.voiceGain.gain.value), now);
+        old.voiceGain.gain.setValueAtTime(safeGain(old.voiceGain.gain.value), now);
         old.voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + glideSec);
-        old.osc.stop(now + glideSec + 0.08);
+        old.osc.stop(now + glideSec + 0.12);
       } catch (_) {}
     }
 
     try {
       padFilter.frequency.cancelScheduledValues(now);
-      padFilter.frequency.setValueAtTime(Math.max(80, padFilter.frequency.value), now);
+      padFilter.frequency.setValueAtTime(Math.max(100, padFilter.frequency.value), now);
       padFilter.frequency.exponentialRampToValueAtTime(safeFreq(filterHz), now + glideSec);
       padGain.gain.cancelScheduledValues(now);
-      padGain.gain.setValueAtTime(Math.max(0.0001, padGain.gain.value), now);
+      padGain.gain.setValueAtTime(safeGain(padGain.gain.value), now);
       padGain.gain.linearRampToValueAtTime(gainTarget, now + glideSec);
     } catch (_) {}
   };
 
-  const playChime = (freq, { delay = 0, attack = 0.03, decay = 3.2, gain = 0.11, wet = 0.72, overtone = 2.0 } = {}) => {
+  /**
+   * Warm acoustic-inspired alpine felt piano / harp note with velocity-mapped brightness.
+   */
+  const playPianoNote = (freq, { vel = 0.12, decay = 2.6, pan = 0, delay = 0 } = {}) => {
     if (!ctx || !dryBus || !wetBus || disposed) return;
     const t = ctx.currentTime + Math.max(0, delay);
+    const f = safeFreq(freq);
+
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const osc3 = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(f, t);
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(safeFreq(f * 2.0), t);
+    osc3.type = 'sine';
+    osc3.frequency.setValueAtTime(safeFreq(f * 3.004), t); // subtle natural string inharmonicity
+
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.32, t);
+    g2.gain.exponentialRampToValueAtTime(0.06, t + decay * 0.55);
+    const g3 = ctx.createGain();
+    g3.gain.setValueAtTime(0.11, t);
+    g3.gain.exponentialRampToValueAtTime(0.01, t + decay * 0.28);
+
+    // Warm velocity-mapped felt hammer filter closing smoothly as string rings
+    lp.type = 'lowpass';
+    lp.Q.setValueAtTime(0.7, t);
+    const brightHz = Math.min(4800, f * (4.2 + vel * 9.0));
+    lp.frequency.setValueAtTime(safeFreq(brightHz), t);
+    lp.frequency.exponentialRampToValueAtTime(safeFreq(Math.max(260, f * 1.45)), t + decay * 0.85);
+
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(safeGain(vel), t + 0.014);
+    env.gain.exponentialRampToValueAtTime(safeGain(vel * 0.36), t + 0.24);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+
+    osc1.connect(lp);
+    osc2.connect(g2); g2.connect(lp);
+    osc3.connect(g3); g3.connect(lp);
+    lp.connect(env);
+    connectWithPan(env, pan, 0.72, 0.74, true);
+
+    const stopAt = t + decay + 0.14;
+    osc1.start(t); osc2.start(t); osc3.start(t);
+    osc1.stop(stopAt); osc2.stop(stopAt); osc3.stop(stopAt);
+    track(osc1); track(osc2); track(osc3);
+  };
+
+  /**
+   * Noble warm French horn / cello expressive swell for the main cinematic melody.
+   */
+  const playHornNote = (freq, { dur = 2.4, vel = 0.1, pan = -0.1, delay = 0 } = {}) => {
+    if (!ctx || !dryBus || !wetBus || disposed) return;
+    const t = ctx.currentTime + Math.max(0, delay);
+    const f = safeFreq(freq);
+
+    const oscA = ctx.createOscillator();
+    const oscB = ctx.createOscillator();
+    const sub = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+    const vib = ctx.createOscillator();
+    const vibGain = ctx.createGain();
+
+    oscA.type = 'sawtooth';
+    oscB.type = 'sawtooth';
+    sub.type = 'sine';
+    oscA.frequency.setValueAtTime(f, t);
+    oscB.frequency.setValueAtTime(f, t);
+    oscA.detune.setValueAtTime(-5.0, t);
+    oscB.detune.setValueAtTime(5.0, t);
+    sub.frequency.setValueAtTime(safeFreq(f * 0.5), t);
+
+    // Subtle human-like delayed vibrato
+    vib.type = 'sine';
+    vib.frequency.setValueAtTime(4.9, t);
+    vibGain.gain.setValueAtTime(0.0, t);
+    vibGain.gain.linearRampToValueAtTime(6.0, t + Math.min(0.65, dur * 0.45));
+    vib.connect(vibGain);
+    vibGain.connect(oscA.detune);
+    vibGain.connect(oscB.detune);
+
+    const subGain = ctx.createGain();
+    subGain.gain.setValueAtTime(0.28, t);
+
+    // Warm brass swell: filter opens smoothly into the note's peak then relaxes
+    const attack = Math.min(0.55, dur * 0.28);
+    const peakHz = Math.min(2600, f * 4.4);
+    lp.type = 'lowpass';
+    lp.Q.setValueAtTime(1.1, t);
+    lp.frequency.setValueAtTime(safeFreq(f * 1.1), t);
+    lp.frequency.exponentialRampToValueAtTime(safeFreq(peakHz), t + attack);
+    lp.frequency.exponentialRampToValueAtTime(safeFreq(f * 1.35), t + dur);
+
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(safeGain(vel), t + attack);
+    env.gain.setValueAtTime(safeGain(vel * 0.92), t + dur * 0.68);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.35);
+
+    oscA.connect(lp);
+    oscB.connect(lp);
+    sub.connect(subGain); subGain.connect(lp);
+    lp.connect(env);
+    connectWithPan(env, pan, 0.62, 0.85, false);
+
+    const stopAt = t + dur + 0.45;
+    oscA.start(t); oscB.start(t); sub.start(t); vib.start(t);
+    oscA.stop(stopAt); oscB.stop(stopAt); sub.stop(stopAt); vib.stop(stopAt);
+    track(oscA); track(oscB); track(sub); track(vib);
+  };
+
+  /**
+   * Deep cinematic taiko / orchestral timpani hit for rhythmic momentum & reveals.
+   */
+  const playTaikoHit = ({ gain = 0.24, pitch = 104, delay = 0 } = {}) => {
+    if (!ctx || !pinkNoiseBuf || !dryBus || !wetBus || disposed) return;
+    const t = ctx.currentTime + Math.max(0, delay);
+
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(safeFreq(pitch * 1.4), t);
+    osc.frequency.exponentialRampToValueAtTime(safeFreq(pitch * 0.46), t + 0.28);
+
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(safeGain(gain), t + 0.012);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+
+    osc.connect(env);
+    connectWithPan(env, 0.0, 0.88, 0.48, false);
+    osc.start(t);
+    osc.stop(t + 1.15);
+    track(osc);
+
+    // Subtle soft leather mallet thump
+    const nSrc = ctx.createBufferSource();
+    nSrc.buffer = pinkNoiseBuf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(420, t);
+    lp.frequency.exponentialRampToValueAtTime(110, t + 0.16);
+    const nEnv = ctx.createGain();
+    nEnv.gain.setValueAtTime(0.0001, t);
+    nEnv.gain.linearRampToValueAtTime(safeGain(gain * 0.55), t + 0.008);
+    nEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+
+    nSrc.connect(lp);
+    lp.connect(nEnv);
+    connectWithPan(nEnv, 0.0, 0.78, 0.42, false);
+    nSrc.start(t);
+    nSrc.stop(t + 0.28);
+    track(nSrc);
+  };
+
+  /**
+   * Upgraded stereo crystalline glass-harp shimmer accent (replaces bare sine pings).
+   */
+  const playChime = (freq, { delay = 0, attack = 0.03, decay = 3.4, gain = 0.09, wet = 0.84, overtone = 2.0, pan = 0 } = {}) => {
+    if (!ctx || !dryBus || !wetBus || disposed) return;
+    const t = ctx.currentTime + Math.max(0, delay);
+    const f = safeFreq(freq);
 
     const osc = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
+    const shimmer = ctx.createOscillator();
     const env = ctx.createGain();
-    const drySend = ctx.createGain();
-    const wetSend = ctx.createGain();
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(safeFreq(freq), t);
+    osc.frequency.setValueAtTime(f, t);
     osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(safeFreq(freq * overtone), t);
+    osc2.frequency.setValueAtTime(safeFreq(f * overtone), t);
+    shimmer.type = 'sine';
+    shimmer.frequency.setValueAtTime(safeFreq(f * 3.0), t);
+    shimmer.detune.setValueAtTime(4.5, t);
 
     const o2Gain = ctx.createGain();
-    o2Gain.gain.setValueAtTime(0.22, t);
+    o2Gain.gain.setValueAtTime(0.20, t);
+    const sGain = ctx.createGain();
+    sGain.gain.setValueAtTime(0.08, t);
 
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(gain, t + attack);
+    env.gain.linearRampToValueAtTime(safeGain(gain), t + attack);
     env.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
 
-    drySend.gain.setValueAtTime(1 - wet * 0.45, t);
-    wetSend.gain.setValueAtTime(wet, t);
-
     osc.connect(env);
-    osc2.connect(o2Gain);
-    o2Gain.connect(env);
-    env.connect(drySend);
-    env.connect(wetSend);
-    drySend.connect(dryBus);
-    wetSend.connect(wetBus);
+    osc2.connect(o2Gain); o2Gain.connect(env);
+    shimmer.connect(sGain); sGain.connect(env);
+    connectWithPan(env, pan, 1 - wet * 0.5, wet, true);
 
-    osc.start(t);
-    osc2.start(t);
-    osc.stop(t + attack + decay + 0.12);
-    osc2.stop(t + attack + decay + 0.12);
-    track(osc);
-    track(osc2);
+    const stopAt = t + attack + decay + 0.14;
+    osc.start(t); osc2.start(t); shimmer.start(t);
+    osc.stop(stopAt); osc2.stop(stopAt); shimmer.stop(stopAt);
+    track(osc); track(osc2); track(shimmer);
   };
 
-  const playSubImpact = ({ startFreq = 108, endFreq = 36, duration = 2.6, gain = 0.46, delay = 0 } = {}) => {
+  const playSubImpact = ({ startFreq = 112, endFreq = 35, duration = 2.8, gain = 0.44, delay = 0 } = {}) => {
     if (!ctx || !dryBus || !wetBus || disposed) return;
     const t = ctx.currentTime + Math.max(0, delay);
 
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
-    const wetSend = ctx.createGain();
-
     osc.type = 'sine';
     osc.frequency.setValueAtTime(safeFreq(startFreq), t);
-    osc.frequency.exponentialRampToValueAtTime(safeFreq(endFreq), t + Math.min(0.65, duration * 0.4));
+    osc.frequency.exponentialRampToValueAtTime(safeFreq(endFreq), t + Math.min(0.68, duration * 0.4));
 
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(gain, t + 0.025);
+    env.gain.linearRampToValueAtTime(safeGain(gain), t + 0.025);
     env.gain.exponentialRampToValueAtTime(0.0001, t + duration);
 
-    wetSend.gain.setValueAtTime(0.42, t);
-
     osc.connect(env);
-    env.connect(dryBus);
-    env.connect(wetSend);
-    wetSend.connect(wetBus);
-
+    connectWithPan(env, 0, 0.92, 0.45, false);
     osc.start(t);
-    osc.stop(t + duration + 0.15);
+    osc.stop(t + duration + 0.16);
     track(osc);
   };
 
-  const playWhooshSwell = ({ fromHz = 180, peakHz = 1150, toHz = 260, riseSec = 1.2, fallSec = 1.8, gain = 0.18, q = 1.2 } = {}) => {
+  const playWhooshSwell = ({ fromHz = 180, peakHz = 1150, toHz = 260, riseSec = 1.2, fallSec = 1.8, gain = 0.16, q = 1.1 } = {}) => {
     if (!ctx || !pinkNoiseBuf || !dryBus || !wetBus || disposed) return;
     const t = ctx.currentTime;
 
@@ -371,18 +835,12 @@ export function createCinematicAudioEngine({
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(gain, t + riseSec);
+    env.gain.linearRampToValueAtTime(safeGain(gain), t + riseSec);
     env.gain.exponentialRampToValueAtTime(0.0001, t + riseSec + fallSec);
-
-    const wetSend = ctx.createGain();
-    wetSend.gain.setValueAtTime(0.55, t);
 
     src.connect(filter);
     filter.connect(env);
-    env.connect(dryBus);
-    env.connect(wetSend);
-    wetSend.connect(wetBus);
-
+    connectWithPan(env, 0, 0.72, 0.58, false);
     src.start(t);
     src.stop(t + riseSec + fallSec + 0.15);
     track(src);
@@ -399,25 +857,25 @@ export function createCinematicAudioEngine({
     src.loop = true;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.Q.setValueAtTime(1.6, t);
-    bp.frequency.setValueAtTime(160, t);
-    bp.frequency.exponentialRampToValueAtTime(2900, t + dur);
+    bp.Q.setValueAtTime(1.5, t);
+    bp.frequency.setValueAtTime(180, t);
+    bp.frequency.exponentialRampToValueAtTime(3200, t + dur);
     const nGain = ctx.createGain();
     nGain.gain.setValueAtTime(0.0001, t);
-    nGain.gain.exponentialRampToValueAtTime(0.32, t + dur * 0.94);
+    nGain.gain.exponentialRampToValueAtTime(0.30, t + dur * 0.94);
     nGain.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.08);
     src.connect(bp);
     bp.connect(nGain);
-    nGain.connect(dryBus);
-    nGain.connect(wetBus);
+    connectWithPan(nGain, 0, 0.85, 0.72, false);
     src.start(t);
     src.stop(t + dur + 0.15);
     track(src);
 
-    // Rising pitch-bent harmonic drone (D3 -> D4 fifth tension)
-    for (const [f0, f1, amp] of [
-      [146.83, 293.66, 0.09],
-      [220.0, 440.0, 0.075],
+    // Rising wide-stereo orchestral harmonic drone (D3 -> D4 + A3 -> A4 + F#3 -> F#4)
+    for (const [f0, f1, amp, pan] of [
+      [hz('D3'), hz('D4'), 0.095, -0.35],
+      [hz('A3'), hz('A4'), 0.085, 0.35],
+      [hz('F#3'), hz('F#4'), 0.06, 0.0],
     ]) {
       const osc = ctx.createOscillator();
       const og = ctx.createGain();
@@ -426,27 +884,105 @@ export function createCinematicAudioEngine({
       osc.frequency.setValueAtTime(f0, t);
       osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(340, t);
-      lp.frequency.exponentialRampToValueAtTime(2400, t + dur);
+      lp.frequency.setValueAtTime(380, t);
+      lp.frequency.exponentialRampToValueAtTime(2800, t + dur);
       og.gain.setValueAtTime(0.0001, t);
       og.gain.exponentialRampToValueAtTime(amp, t + dur * 0.94);
       og.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.06);
       osc.connect(lp);
       lp.connect(og);
-      og.connect(dryBus);
-      og.connect(wetBus);
+      connectWithPan(og, pan, 0.75, 0.75, false);
       osc.start(t);
       osc.stop(t + dur + 0.15);
       track(osc);
     }
 
-    // Pull pad filter up cleanly for climax
     if (padFilter) {
       try {
         padFilter.frequency.cancelScheduledValues(t);
-        padFilter.frequency.setValueAtTime(Math.max(120, padFilter.frequency.value), t);
-        padFilter.frequency.exponentialRampToValueAtTime(1550, t + dur);
+        padFilter.frequency.setValueAtTime(Math.max(140, padFilter.frequency.value), t);
+        padFilter.frequency.exponentialRampToValueAtTime(1750, t + dur);
       } catch (_) {}
+    }
+  };
+
+  /**
+   * Dynamically shapes continuous forest river / roaring waterfall / high alpine wind
+   * strictly matched to where the camera is flying along the 63.5s cinematic.
+   */
+  const updateAmbience = (elapsedMs) => {
+    if (!ctx || !riverGain || !riverFilter || !windGain || !windFilter) return;
+    if (elapsedMs - lastAmbientUpdateMs < 180) return;
+    lastAmbientUpdateMs = elapsedMs;
+
+    const pMs = Number(timeline?.preludeDurationMs) || 0;
+    const blackoutMs = Number(timeline?.blackoutStartMs) || 62000;
+    const now = ctx.currentTime;
+
+    let targetRiverGain = 0.0001;
+    let targetRiverHz = 420;
+    let targetWindGain = 0.09;
+    let targetWindHz = 340;
+
+    if (pMs > 0 && elapsedMs < pMs + 4000) {
+      const u = elapsedMs / pMs;
+      if (u < 0.62) {
+        // Gentle moonlit forest river babble rising gradually as we head upstream
+        const rise = u / 0.62;
+        targetRiverGain = 0.045 + rise * 0.075;
+        targetRiverHz = 380 + rise * 260;
+        targetWindGain = 0.075 + rise * 0.03;
+        targetWindHz = 300 + rise * 80;
+      } else if (u < 0.92) {
+        // Roaring misty waterfall crest as camera climbs up the cliff face!
+        const peak = Math.sin(((u - 0.62) / 0.30) * Math.PI);
+        targetRiverGain = 0.12 + peak * 0.18;
+        targetRiverHz = 640 + peak * 580;
+        targetWindGain = 0.105 + peak * 0.09;
+        targetWindHz = 380 + peak * 300;
+      } else {
+        // Emerging quietly above the waterfall onto serene moonlit Lago Alpino
+        const calm = Math.min(1, (elapsedMs - pMs * 0.92) / (pMs * 0.08 + 4000));
+        targetRiverGain = Math.max(0.008, 0.12 * (1 - calm));
+        targetRiverHz = 640 - calm * 320;
+        targetWindGain = 0.11 - calm * 0.02;
+        targetWindHz = 460 - calm * 100;
+      }
+    } else if (elapsedMs < blackoutMs) {
+      targetRiverGain = 0.008;
+      targetRiverHz = 280;
+      targetWindGain = 0.085;
+      targetWindHz = 390;
+    }
+
+    try {
+      riverGain.gain.setTargetAtTime(targetRiverGain, now, 0.35);
+      riverFilter.frequency.setTargetAtTime(safeFreq(targetRiverHz), now, 0.4);
+      windGain.gain.setTargetAtTime(targetWindGain, now, 0.4);
+      windFilter.frequency.setTargetAtTime(safeFreq(targetWindHz), now, 0.45);
+    } catch (_) {}
+  };
+
+  const triggerScoreEvent = (ev) => {
+    if (!ctx || disposed) return;
+    switch (ev.kind) {
+      case 'strings':
+        playPadChord(chordHz(ev.notes), ev.glide || 2.2, ev.gain || 0.22, ev.filterHz || 680);
+        break;
+      case 'piano':
+        playPianoNote(hz(ev.note), { vel: ev.vel || 0.12, decay: ev.decay || 2.4, pan: ev.pan || 0 });
+        break;
+      case 'horn':
+        playHornNote(hz(ev.note), { dur: ev.dur || 2.4, vel: ev.vel || 0.10, pan: ev.pan || 0 });
+        break;
+      case 'taiko':
+        playTaikoHit({ gain: ev.gain || 0.2, pitch: ev.pitch || 100 });
+        break;
+      case 'chime':
+        playChime(hz(ev.note), { gain: ev.vel || 0.08, decay: ev.dur || 3.2, pan: ev.pan || 0 });
+        break;
+      default:
+        break;
     }
   };
 
@@ -454,99 +990,100 @@ export function createCinematicAudioEngine({
     if (!ctx || disposed) return;
     switch (cue.kind) {
       case 'opening': {
-        // Dm9 atmospheric valley chord + gentle opening breath
-        playPadChord([73.42, 110.0, 174.61, 220.0, 329.63], 2.8, 0.2, 390);
-        playWhooshSwell({ fromHz: 140, peakHz: 520, toHz: 210, riseSec: 1.5, fallSec: 2.2, gain: 0.12, q: 0.9 });
-        playSubImpact({ startFreq: 76, endFreq: 36.7, duration: 3.1, gain: 0.28 });
+        if (!scoreEvents.length) {
+          playPadChord(chordHz(['D2', 'A2', 'F3', 'C4', 'E4']), 2.8, 0.21, 460);
+        }
+        playWhooshSwell({ fromHz: 140, peakHz: 540, toHz: 220, riseSec: 1.5, fallSec: 2.2, gain: 0.12, q: 0.9 });
+        playSubImpact({ startFreq: 78, endFreq: 36.7, duration: 3.1, gain: 0.28 });
+        playPianoNote(hz('D3'), { vel: 0.14, decay: 3.8, pan: -0.22, delay: 0.35 });
+        playPianoNote(hz('A3'), { vel: 0.12, decay: 3.4, pan: 0.05, delay: 0.65 });
         if (windGain && windFilter) {
           const now = ctx.currentTime;
           windGain.gain.cancelScheduledValues(now);
           windGain.gain.setValueAtTime(0.0001, now);
-          windGain.gain.linearRampToValueAtTime(0.14, now + 1.8);
-          windFilter.frequency.setValueAtTime(280, now);
+          windGain.gain.linearRampToValueAtTime(0.11, now + 1.8);
+          windFilter.frequency.setValueAtTime(290, now);
         }
         break;
       }
       case 'prelude_chime': {
-        const notes = [293.66, 329.63, 392.0, 440.0, 523.25];
-        const baseFreq = notes[(cue.step || 0) % notes.length];
-        playWhooshSwell({ fromHz: 180, peakHz: 680 + (cue.step || 0) * 90, toHz: 260, riseSec: 0.9, fallSec: 1.5, gain: 0.095, q: 1.0 });
-        playChime(baseFreq, { delay: 0.1, attack: 0.04, decay: 3.1, gain: 0.075, wet: 0.8 });
-        playChime(baseFreq * 1.5, { delay: 0.34, attack: 0.05, decay: 2.8, gain: 0.05, wet: 0.84 });
+        const notes = ['D4', 'E4', 'G4', 'A4', 'C5'];
+        const baseFreq = hz(notes[(cue.step || 0) % notes.length]);
+        const pan = -0.3 + ((cue.step || 0) % 5) * 0.15;
+        playWhooshSwell({ fromHz: 180, peakHz: 700 + (cue.step || 0) * 90, toHz: 260, riseSec: 0.85, fallSec: 1.4, gain: 0.085, q: 1.0 });
+        playChime(baseFreq, { delay: 0.08, attack: 0.03, decay: 3.2, gain: 0.068, wet: 0.84, pan });
+        playChime(baseFreq * 1.5, { delay: 0.32, attack: 0.04, decay: 2.9, gain: 0.046, wet: 0.88, pan: -pan });
+        break;
+      }
+      case 'waterfall_approach': {
+        playWhooshSwell({ fromHz: 200, peakHz: 1120, toHz: 380, riseSec: 1.9, fallSec: 2.4, gain: 0.14, q: 0.8 });
+        playTaikoHit({ gain: 0.24, pitch: 96, delay: 0.1 });
         break;
       }
       case 'waterfall_ascent': {
-        playPadChord([65.41, 130.81, 196.0, 261.63, 329.63], 2.8, 0.24, 720);
-        playWhooshSwell({ fromHz: 220, peakHz: 1380, toHz: 420, riseSec: 2.1, fallSec: 2.5, gain: 0.16, q: 0.75 });
-        playSubImpact({ startFreq: 96, endFreq: 38.0, duration: 2.8, gain: 0.32, delay: 0.15 });
-        if (windFilter) {
-          const now = ctx.currentTime;
-          windFilter.frequency.cancelScheduledValues(now);
-          windFilter.frequency.linearRampToValueAtTime(620, now + 3.0);
+        if (!scoreEvents.length) {
+          playPadChord(chordHz(['F1', 'C2', 'A2', 'E3', 'G3', 'C4']), 2.6, 0.28, 1080);
         }
+        playWhooshSwell({ fromHz: 240, peakHz: 1540, toHz: 420, riseSec: 2.0, fallSec: 2.6, gain: 0.18, q: 0.72 });
+        playSubImpact({ startFreq: 102, endFreq: 36.7, duration: 3.0, gain: 0.36, delay: 0.14 });
+        playChime(hz('C5'), { delay: 0.25, decay: 3.6, gain: 0.08, pan: -0.25 });
+        playChime(hz('G5'), { delay: 0.55, decay: 3.6, gain: 0.065, pan: 0.25 });
         break;
       }
       case 'title1': {
-        // "Audacity presenta" — crystalline A4 / E5 / F5 bell veil
-        playWhooshSwell({ fromHz: 210, peakHz: 940, toHz: 320, riseSec: 1.15, fallSec: 1.8, gain: 0.13, q: 1.1 });
-        playChime(440.0, { delay: 0.12, attack: 0.04, decay: 3.8, gain: 0.095, wet: 0.78 });
-        playChime(659.25, { delay: 0.36, attack: 0.04, decay: 3.5, gain: 0.075, wet: 0.82 });
-        playChime(698.46, { delay: 0.62, attack: 0.06, decay: 3.4, gain: 0.055, wet: 0.85 });
+        // "Audacity presenta" — luminous crystalline chord & warm horn swell
+        playWhooshSwell({ fromHz: 210, peakHz: 980, toHz: 320, riseSec: 1.15, fallSec: 1.8, gain: 0.13, q: 1.05 });
+        playChime(hz('A4'), { delay: 0.10, decay: 3.8, gain: 0.088, pan: -0.28 });
+        playChime(hz('E5'), { delay: 0.32, decay: 3.6, gain: 0.072, pan: 0.25 });
+        playChime(hz('F5'), { delay: 0.56, decay: 3.6, gain: 0.055, pan: 0.0 });
+        playTaikoHit({ gain: 0.22, pitch: 98, delay: 0.12 });
         break;
       }
       case 'turn2': {
-        // Expansive turn across the mirror lake: Bbmaj7
-        playPadChord([58.27, 116.54, 174.61, 220.0, 293.66], 2.9, 0.22, 540);
-        playWhooshSwell({ fromHz: 180, peakHz: 680, toHz: 260, riseSec: 1.2, fallSec: 1.6, gain: 0.11, q: 0.85 });
-        if (windFilter) {
-          const now = ctx.currentTime;
-          windFilter.frequency.cancelScheduledValues(now);
-          windFilter.frequency.linearRampToValueAtTime(430, now + 2.6);
-        }
+        playWhooshSwell({ fromHz: 180, peakHz: 720, toHz: 260, riseSec: 1.2, fallSec: 1.6, gain: 0.11, q: 0.85 });
         break;
       }
       case 'title2': {
-        // "Con total orgullo" — soaring Fmaj9 shimmer
-        playPadChord([87.31, 130.81, 174.61, 220.0, 329.63], 2.1, 0.24, 680);
-        playWhooshSwell({ fromHz: 260, peakHz: 1120, toHz: 360, riseSec: 1.1, fallSec: 1.9, gain: 0.14, q: 1.15 });
-        playChime(349.23, { delay: 0.1, attack: 0.04, decay: 3.6, gain: 0.09, wet: 0.78 });
-        playChime(523.25, { delay: 0.34, attack: 0.04, decay: 3.6, gain: 0.08, wet: 0.82 });
-        playChime(880.0, { delay: 0.58, attack: 0.05, decay: 3.8, gain: 0.06, wet: 0.86 });
+        // "Con total orgullo" — soaring Fmaj9 shimmer & regal taiko accent
+        playWhooshSwell({ fromHz: 260, peakHz: 1180, toHz: 360, riseSec: 1.1, fallSec: 1.9, gain: 0.14, q: 1.1 });
+        playChime(hz('F4'), { delay: 0.08, decay: 3.8, gain: 0.085, pan: -0.32 });
+        playChime(hz('C5'), { delay: 0.30, decay: 3.8, gain: 0.078, pan: 0.0 });
+        playChime(hz('A5'), { delay: 0.52, decay: 4.0, gain: 0.062, pan: 0.32 });
+        playTaikoHit({ gain: 0.26, pitch: 92, delay: 0.1 });
         break;
       }
       case 'turn3': {
-        // Rising toward the twin peaks & moon: Cadd9 tension lift
-        playPadChord([65.41, 130.81, 196.0, 293.66, 392.0], 2.8, 0.25, 790);
-        playWhooshSwell({ fromHz: 220, peakHz: 860, toHz: 340, riseSec: 1.3, fallSec: 2.1, gain: 0.13, q: 1.0 });
-        if (windFilter) {
-          const now = ctx.currentTime;
-          windFilter.frequency.cancelScheduledValues(now);
-          windFilter.frequency.linearRampToValueAtTime(560, now + 2.8);
-        }
+        playWhooshSwell({ fromHz: 220, peakHz: 940, toHz: 340, riseSec: 1.3, fallSec: 2.1, gain: 0.14, q: 0.95 });
         break;
       }
       case 'brand': {
-        // Hero reveal: "Made3dStudio BETA" — warm Dadd9/Lydian bloom + cinematic boom
-        playPadChord([73.42, 146.83, 220.0, 293.66, 369.99, 440.0], 2.2, 0.28, 1080);
-        playSubImpact({ startFreq: 118, endFreq: 36.7, duration: 3.4, gain: 0.44, delay: 0.18 });
-        playWhooshSwell({ fromHz: 220, peakHz: 1480, toHz: 420, riseSec: 0.95, fallSec: 2.4, gain: 0.17, q: 0.9 });
-        // Shimmering D-major arpeggio crown
-        playChime(293.66, { delay: 0.22, attack: 0.025, decay: 4.4, gain: 0.12, wet: 0.78 });
-        playChime(440.0,  { delay: 0.42, attack: 0.025, decay: 4.2, gain: 0.1,  wet: 0.8 });
-        playChime(587.33, { delay: 0.62, attack: 0.03,  decay: 4.4, gain: 0.09, wet: 0.82 });
-        playChime(659.25, { delay: 0.82, attack: 0.03,  decay: 4.6, gain: 0.075, wet: 0.85 });
-        playChime(739.99, { delay: 1.02, attack: 0.04,  decay: 4.8, gain: 0.08, wet: 0.88 });
-        playChime(1174.66, { delay: 1.24, attack: 0.05, decay: 4.4, gain: 0.05, wet: 0.92, overtone: 1.5 });
+        // Hero reveal: "Made3dStudio BETA" — radiant Dmaj9/Lydian orchestral bloom + cinematic boom
+        playPadChord(chordHz(['D2', 'A2', 'F#3', 'C#4', 'E4', 'A4']), 1.9, 0.32, 1380);
+        playSubImpact({ startFreq: 124, endFreq: 36.7, duration: 3.6, gain: 0.48, delay: 0.16 });
+        playTaikoHit({ gain: 0.36, pitch: 82, delay: 0.16 });
+        playWhooshSwell({ fromHz: 220, peakHz: 1620, toHz: 420, riseSec: 0.9, fallSec: 2.5, gain: 0.18, q: 0.85 });
+        // Shimmering Dmaj9 Lydian harp & piano crown
+        const crown = [
+          ['D4', 0.20, -0.35],
+          ['A4', 0.36, -0.18],
+          ['D5', 0.52, 0.0],
+          ['E5', 0.68, 0.18],
+          ['F#5', 0.84, 0.34],
+          ['A5', 1.02, 0.12],
+          ['D6', 1.24, -0.12],
+        ];
+        crown.forEach(([n, d, pan], idx) => {
+          playChime(hz(n), { delay: d, attack: 0.02, decay: 4.8, gain: 0.088 - idx * 0.006, wet: 0.86, pan, overtone: idx >= 4 ? 1.5 : 2.0 });
+        });
         break;
       }
       case 'hold': {
-        // Pure suspended shimmer during the rock-solid hold before zoom
-        playChime(880.0, { delay: 0.0, attack: 0.08, decay: 3.8, gain: 0.055, wet: 0.9 });
-        playChime(1174.66, { delay: 0.4, attack: 0.1, decay: 3.6, gain: 0.042, wet: 0.92 });
+        playChime(hz('A5'), { delay: 0.0, attack: 0.08, decay: 4.0, gain: 0.055, wet: 0.92, pan: -0.22 });
+        playChime(hz('D6'), { delay: 0.36, attack: 0.1, decay: 3.8, gain: 0.044, wet: 0.94, pan: 0.22 });
         if (windGain) {
           const now = ctx.currentTime;
           windGain.gain.cancelScheduledValues(now);
-          windGain.gain.linearRampToValueAtTime(0.09, now + 1.4);
+          windGain.gain.setTargetAtTime(0.065, now, 0.5);
         }
         break;
       }
@@ -556,18 +1093,24 @@ export function createCinematicAudioEngine({
         break;
       }
       case 'blackout': {
-        // Theatrical final sub boom + fading alpine tail
-        playSubImpact({ startFreq: 132, endFreq: 34.0, duration: 2.2, gain: 0.5 });
-        playChime(293.66, { delay: 0.0, attack: 0.015, decay: 2.2, gain: 0.11, wet: 0.88 });
-        playChime(587.33, { delay: 0.02, attack: 0.02, decay: 2.4, gain: 0.075, wet: 0.92 });
-        if (padGain && windGain) {
+        // Theatrical final sub boom + warm low piano/horn resolution ringing out
+        playSubImpact({ startFreq: 136, endFreq: 34.0, duration: 2.6, gain: 0.52 });
+        playTaikoHit({ gain: 0.38, pitch: 76, delay: 0.0 });
+        playPianoNote(hz('D2'), { vel: 0.22, decay: 2.8, pan: -0.2 });
+        playPianoNote(hz('D3'), { vel: 0.18, decay: 2.6, pan: 0.0 });
+        playChime(hz('D4'), { delay: 0.0, attack: 0.015, decay: 2.6, gain: 0.11, wet: 0.9, pan: -0.2 });
+        playChime(hz('A4'), { delay: 0.02, attack: 0.02, decay: 2.8, gain: 0.08, wet: 0.92, pan: 0.2 });
+        if (padGain && windGain && riverGain) {
           const now = ctx.currentTime;
           padGain.gain.cancelScheduledValues(now);
-          padGain.gain.setValueAtTime(Math.max(0.0001, padGain.gain.value), now);
-          padGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+          padGain.gain.setValueAtTime(safeGain(padGain.gain.value), now);
+          padGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
           windGain.gain.cancelScheduledValues(now);
-          windGain.gain.setValueAtTime(Math.max(0.0001, windGain.gain.value), now);
-          windGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.0);
+          windGain.gain.setValueAtTime(safeGain(windGain.gain.value), now);
+          windGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+          riverGain.gain.cancelScheduledValues(now);
+          riverGain.gain.setValueAtTime(safeGain(riverGain.gain.value), now);
+          riverGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
         }
         break;
       }
@@ -587,11 +1130,29 @@ export function createCinematicAudioEngine({
     }
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-12, ctx.currentTime);
-    compressor.knee.setValueAtTime(18, ctx.currentTime);
-    compressor.ratio.setValueAtTime(4, ctx.currentTime);
-    compressor.attack.setValueAtTime(0.012, ctx.currentTime);
-    compressor.release.setValueAtTime(0.24, ctx.currentTime);
+    compressor.threshold.setValueAtTime(-11, ctx.currentTime);
+    compressor.knee.setValueAtTime(16, ctx.currentTime);
+    compressor.ratio.setValueAtTime(3.6, ctx.currentTime);
+    compressor.attack.setValueAtTime(0.01, ctx.currentTime);
+    compressor.release.setValueAtTime(0.26, ctx.currentTime);
+
+    // Subtle cinema mastering EQ (warm bass body + airy crystalline top)
+    let masterIn = compressor;
+    if (typeof ctx.createBiquadFilter === 'function') {
+      const lowWarm = ctx.createBiquadFilter();
+      lowWarm.type = 'lowshelf';
+      lowWarm.frequency.setValueAtTime(120, ctx.currentTime);
+      lowWarm.gain.setValueAtTime(2.4, ctx.currentTime);
+
+      const airShelf = ctx.createBiquadFilter();
+      airShelf.type = 'highshelf';
+      airShelf.frequency.setValueAtTime(6200, ctx.currentTime);
+      airShelf.gain.setValueAtTime(1.8, ctx.currentTime);
+
+      compressor.connect(lowWarm);
+      lowWarm.connect(airShelf);
+      masterIn = airShelf;
+    }
 
     masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
@@ -601,51 +1162,76 @@ export function createCinematicAudioEngine({
     muteGain.gain.setValueAtTime(muted ? 0.0001 : 1.0, ctx.currentTime);
 
     dryBus = ctx.createGain();
-    dryBus.gain.setValueAtTime(0.88, ctx.currentTime);
+    dryBus.gain.setValueAtTime(0.86, ctx.currentTime);
 
     wetBus = ctx.createGain();
-    wetBus.gain.setValueAtTime(0.68, ctx.currentTime);
+    wetBus.gain.setValueAtTime(0.76, ctx.currentTime);
 
-    const convolver = ctx.createConvolver();
-    convolver.buffer = createAlpineReverbImpulse(ctx, 3.6, 2.6);
-
+    const convolver = typeof ctx.createConvolver === 'function' ? ctx.createConvolver() : null;
+    if (convolver) {
+      convolver.buffer = createAlpineReverbImpulse(ctx, 4.2, 2.3);
+      wetBus.connect(convolver);
+      convolver.connect(compressor);
+    } else {
+      wetBus.connect(compressor);
+    }
     dryBus.connect(compressor);
-    wetBus.connect(convolver);
-    convolver.connect(compressor);
-    compressor.connect(masterGain);
+
+    // Soft tempo-synced cinematic shimmer delay feeding the reverb hall
+    if (typeof ctx.createDelay === 'function') {
+      delayIn = ctx.createGain();
+      delayIn.gain.setValueAtTime(0.7, ctx.currentTime);
+      const dly = ctx.createDelay(1.0);
+      dly.delayTime.setValueAtTime((BEAT_MS * 0.5) / 1000, ctx.currentTime); // dotted-8th/8th feel (~416ms)
+      const dlyLp = ctx.createBiquadFilter();
+      dlyLp.type = 'lowpass';
+      dlyLp.frequency.setValueAtTime(2200, ctx.currentTime);
+      const dlyFb = ctx.createGain();
+      dlyFb.gain.setValueAtTime(0.32, ctx.currentTime);
+
+      delayIn.connect(dly);
+      dly.connect(dlyLp);
+      dlyLp.connect(dlyFb);
+      dlyFb.connect(dly);
+      dlyLp.connect(wetBus);
+    }
+
+    masterIn.connect(masterGain);
     masterGain.connect(muteGain);
     muteGain.connect(ctx.destination);
 
-    // Pad bus
+    // Stereo orchestral strings bus
     padFilter = ctx.createBiquadFilter();
     padFilter.type = 'lowpass';
-    padFilter.Q.setValueAtTime(0.8, ctx.currentTime);
-    padFilter.frequency.setValueAtTime(360, ctx.currentTime);
+    padFilter.Q.setValueAtTime(0.75, ctx.currentTime);
+    padFilter.frequency.setValueAtTime(420, ctx.currentTime);
     padGain = ctx.createGain();
     padGain.gain.setValueAtTime(0.0001, ctx.currentTime);
     padFilter.connect(padGain);
     padGain.connect(dryBus);
     const padWet = ctx.createGain();
-    padWet.gain.setValueAtTime(0.58, ctx.currentTime);
+    padWet.gain.setValueAtTime(0.72, ctx.currentTime);
     padGain.connect(padWet);
     padWet.connect(wetBus);
 
-    // Continuous alpine wind layer
+    // Shared seamless pink noise buffer
     pinkNoiseBuf = createNoiseBuffer(ctx, 5.0, true);
+
+    // Continuous alpine wind layer
     const windSrc = ctx.createBufferSource();
     windSrc.buffer = pinkNoiseBuf;
     windSrc.loop = true;
 
     windFilter = ctx.createBiquadFilter();
     windFilter.type = 'bandpass';
-    windFilter.Q.setValueAtTime(0.75, ctx.currentTime);
-    windFilter.frequency.setValueAtTime(310, ctx.currentTime);
+    windFilter.Q.setValueAtTime(0.72, ctx.currentTime);
+    windFilter.frequency.setValueAtTime(300, ctx.currentTime);
 
     const lfo = ctx.createOscillator();
     const lfoGain = ctx.createGain();
     lfo.type = 'sine';
     lfo.frequency.setValueAtTime(0.09, ctx.currentTime);
-    lfoGain.gain.setValueAtTime(110, ctx.currentTime);
+    lfoGain.gain.setValueAtTime(95, ctx.currentTime);
     lfo.connect(lfoGain);
     lfoGain.connect(windFilter.frequency);
 
@@ -654,35 +1240,61 @@ export function createCinematicAudioEngine({
 
     windSrc.connect(windFilter);
     windFilter.connect(windGain);
-    windGain.connect(dryBus);
-    windGain.connect(wetBus);
+    connectWithPan(windGain, -0.15, 0.55, 0.65, false);
 
     windSrc.start(ctx.currentTime);
     lfo.start(ctx.currentTime);
     track(windSrc);
     track(lfo);
 
+    // Continuous stereo forest river & roaring waterfall bed (modulated dynamically along the flight)
+    const riverSrc = ctx.createBufferSource();
+    riverSrc.buffer = pinkNoiseBuf;
+    riverSrc.loop = true;
+
+    riverFilter = ctx.createBiquadFilter();
+    riverFilter.type = 'bandpass';
+    riverFilter.Q.setValueAtTime(0.55, ctx.currentTime);
+    riverFilter.frequency.setValueAtTime(420, ctx.currentTime);
+
+    riverGain = ctx.createGain();
+    riverGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+    riverSrc.connect(riverFilter);
+    riverFilter.connect(riverGain);
+    connectWithPan(riverGain, 0.12, 0.68, 0.58, false);
+    riverSrc.start(ctx.currentTime);
+    track(riverSrc);
+
     ctx.addEventListener?.('statechange', () => emitState());
     return true;
   };
 
+  const markPassedScoreEvents = (elapsedMs) => {
+    for (let i = 0; i < scoreEvents.length; i++) {
+      if (scoreEvents[i].atMs < elapsedMs - 450) {
+        firedScore.add(scoreEvents[i].id);
+      }
+    }
+  };
+
   const syncPadForElapsed = (elapsedMs) => {
-    // When unlocking mid-cinematic, jump directly into the matching harmonic act
+    // When unlocking mid-cinematic, jump smoothly into the matching harmonic act
     const t0 = timeline?.titles?.[0] || { endMs: 9500 };
     const t1 = timeline?.titles?.[1] || { endMs: 16200 };
     const t2 = timeline?.titles?.[2] || { startMs: 19600 };
     if (elapsedMs >= t2.startMs) {
-      playPadChord([73.42, 146.83, 220.0, 293.66, 369.99, 440.0], 1.2, 0.26, 980);
+      playPadChord(chordHz(['D2', 'A2', 'F#3', 'C#4', 'E4', 'A4']), 1.2, 0.29, 1200);
     } else if (elapsedMs >= t1.endMs) {
-      playPadChord([65.41, 130.81, 196.0, 293.66, 392.0], 1.2, 0.24, 720);
+      playPadChord(chordHz(['A1', 'E2', 'A2', 'D3', 'E3', 'G3']), 1.2, 0.25, 920);
     } else if (elapsedMs >= t0.endMs) {
-      playPadChord([58.27, 116.54, 174.61, 220.0, 293.66], 1.2, 0.22, 520);
+      playPadChord(chordHz(['Bb1', 'F2', 'D3', 'A3', 'C4']), 1.2, 0.23, 760);
     } else {
-      playPadChord([73.42, 110.0, 174.61, 220.0, 329.63], 1.4, 0.2, 390);
+      playPadChord(chordHz(['D2', 'A2', 'F3', 'C4', 'E4']), 1.4, 0.21, 520);
     }
-    if (windGain) {
-      windGain.gain.setValueAtTime(0.14, ctx.currentTime);
-    }
+    markPassedScoreEvents(elapsedMs);
+    lastAmbientUpdateMs = -1000;
+    updateAmbience(elapsedMs);
   };
 
   const removeUnlockListeners = () => {
@@ -736,6 +1348,7 @@ export function createCinematicAudioEngine({
 
   return {
     cues,
+    scoreEvents,
     isMuted: () => muted,
     getState: () => emitState(),
     start(getElapsedMs = () => 0) {
@@ -755,17 +1368,29 @@ export function createCinematicAudioEngine({
     },
     update(elapsedMs) {
       if (disposed || !ctx || ctx.state !== 'running' || muted) return;
+      updateAmbience(elapsedMs);
+
       for (let i = 0; i < cues.length; i++) {
         const cue = cues[i];
         if (fired.has(cue.id)) continue;
         if (elapsedMs >= cue.atMs) {
           fired.add(cue.id);
-          // Skip stale one-shot cues if audio unlocked well past them (except hold/riser/blackout)
           const lateMs = elapsedMs - cue.atMs;
           if (lateMs > 1800 && cue.kind !== 'hold' && cue.kind !== 'riser' && cue.kind !== 'blackout') {
             continue;
           }
           triggerCue(cue, elapsedMs);
+        }
+      }
+
+      for (let i = 0; i < scoreEvents.length; i++) {
+        const ev = scoreEvents[i];
+        if (firedScore.has(ev.id)) continue;
+        if (elapsedMs >= ev.atMs) {
+          firedScore.add(ev.id);
+          if (elapsedMs - ev.atMs <= 900) {
+            triggerScoreEvent(ev);
+          }
         }
       }
     },
@@ -794,7 +1419,6 @@ export function createCinematicAudioEngine({
       return muted;
     },
     toggleMute(currentElapsedMs = 0) {
-      // If browser blocked autoplay and user clicks the button, unmute & resume instead of muting!
       if (!muted && ctx && ctx.state === 'suspended') {
         tryResume(currentElapsedMs);
         return false;

@@ -50,6 +50,7 @@ import {
   buildVolumetricAlpineLake,
   recolorBakedFluidToUpperWater,
   updateVolumetricWater,
+  updateWaterfallChurn,
 } from '../project/serializer/cinematicWater.js';
 import { PhysicsSystem } from '../../src/physics/PhysicsSystem.js';
 import { bakeFluidSimulation, loadPrebakedFluid } from '../../src/physics/FluidBaker.js';
@@ -1416,6 +1417,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   // Titles are rendered as a crisp 2D screen-space overlay for sharp readability and fast low-RAM performance.
   const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr, isLowMem: isLowMemDevice });
   const riverWaterMesh = preludeFolder.getObjectByName('Río del Bosque') || null;
+  const waterfallCollarMesh = preludeFolder.getObjectByName('Espuma Base Cascada') || null;
+  const waterfallSprayMesh = preludeFolder.getObjectByName('Rocío Base Cascada') || null;
   const riverMotesMesh = preludeFolder.getObjectByName('Luciérnagas del Río') || null;
   const bridgeLight = preludeFolder.getObjectByName('Luz Puente') || null;
   const bridgeLightBaseIntensity = bridgeLight?.intensity ?? 26;
@@ -1648,6 +1651,9 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       // Play back compact quantized baked 3D water loops + animated GPU ripple micro-detail
       animateWaterMicroDetail(pbr, tSec);
       if (riverWaterMesh) updateVolumetricWater(riverWaterMesh, tSec);
+      if (waterfallCollarMesh || waterfallSprayMesh) {
+        updateWaterfallChurn(waterfallCollarMesh, waterfallSprayMesh, tSec);
+      }
       if (waterMesh) updateVolumetricWater(waterMesh, tSec);
 
       try {

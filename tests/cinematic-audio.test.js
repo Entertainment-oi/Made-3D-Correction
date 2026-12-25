@@ -74,3 +74,28 @@ test('versionSplash.js integra motor de sonido, botón discreto y precaché en s
   assert.match(splashSrc, /audioEngine\?\.dispose\?\.\(\)/);
   assert.match(swSrc, /\.\/editor\/ui\/cinematicAudio\.js/);
 });
+
+test('buildCinematicScoreEvents genera partitura orquestal continua con cuerdas, piano, trompa y taiko', async () => {
+  const { buildCinematicScoreEvents } = await import('../editor/ui/cinematicAudio.js');
+  const tl = buildSplashTimeline('0.2.6', { reducedMotion: false });
+  const events = buildCinematicScoreEvents(tl);
+  assert.ok(events.length > 60, `expected rich score events, got ${events.length}`);
+
+  const kinds = new Set(events.map((e) => e.kind));
+  for (const required of ['strings', 'piano', 'horn', 'taiko']) {
+    assert.ok(kinds.has(required), `score must include ${required} voice`);
+  }
+  for (let i = 1; i < events.length; i++) {
+    assert.ok(events[i].atMs >= events[i - 1].atMs, 'score events must be chronologically sorted');
+  }
+  // Ensure music covers Act I river, waterfall climb, and Act II hero reveal without huge silence gaps
+  let maxGap = 0;
+  for (let i = 1; i < events.length; i++) {
+    maxGap = Math.max(maxGap, events[i].atMs - events[i - 1].atMs);
+  }
+  assert.ok(maxGap <= 2600, `score should never leave long dead-air gaps (maxGap=${maxGap}ms)`);
+
+  const reduced = buildCinematicScoreEvents(buildSplashTimeline('0.2.6', { reducedMotion: true }));
+  assert.equal(reduced.length, 0);
+});
+

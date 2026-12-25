@@ -101,3 +101,62 @@ test('buildCinematicHiddenDetails merges new western shrine & grounded supports 
   assert.ok(count > 0, 'new western shrine should exist around (-98, -74)');
   assert.ok(minY < 4, `western shrine plinth should extend solidly into the hillside, got minY=${minY.toFixed(2)}`);
 });
+
+test('waterfall plunge pool churns dynamically, matches foam brightness, and loops seamlessly', async () => {
+  const {
+    WATER_LOOP_DURATION_SEC,
+    updateVolumetricWater,
+    updateWaterfallChurn,
+  } = await import('../editor/project/serializer/cinematicWater.js');
+  const folder = buildCinematicPrelude({ sampleCoreHeight: flatCoreHeight, pbr: null, isLowMem: false });
+  const river = folder.getObjectByName('Río del Bosque');
+  const collar = folder.getObjectByName('Espuma Base Cascada');
+  const spray = folder.getObjectByName('Rocío Base Cascada');
+  assert.ok(river, 'Río del Bosque should exist');
+  assert.ok(collar && spray, '3D boiling foam collar and spray puffs should exist');
+
+  const pos = river.geometry.attributes.position.array;
+  const col = river.geometry.attributes.color.array;
+  let impactIdx = -1;
+  let bestD = Infinity;
+  for (let i = 0; i < pos.length / 3; i++) {
+    const d = Math.hypot(pos[i * 3] - 0, pos[i * 3 + 2] - 306.5);
+    if (d < bestD) { bestD = d; impactIdx = i; }
+  }
+  assert.ok(impactIdx >= 0);
+
+  updateVolumetricWater(river, 0);
+  updateWaterfallChurn(collar, spray, 0);
+  const y0 = pos[impactIdx * 3 + 1];
+  const r0 = col[impactIdx * 3];
+  const collarY0 = collar.geometry.attributes.position.array[1];
+  const sprayY0 = spray.geometry.attributes.position.array[1];
+
+  let minY = y0;
+  let maxY = y0;
+  let maxR = r0;
+  let collarMoved = false;
+  let sprayMoved = false;
+  for (const t of [0.6, 1.2, 1.8, 2.4, 3.0, 3.6, 4.2]) {
+    updateVolumetricWater(river, t);
+    updateWaterfallChurn(collar, spray, t);
+    const y = pos[impactIdx * 3 + 1];
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+    maxR = Math.max(maxR, col[impactIdx * 3]);
+    if (Math.abs(collar.geometry.attributes.position.array[1] - collarY0) > 0.1) collarMoved = true;
+    if (Math.abs(spray.geometry.attributes.position.array[1] - sprayY0) > 0.2) sprayMoved = true;
+  }
+
+  assert.ok(maxY - minY > 0.35, `plunge pool should actively boil/churn (range=${(maxY - minY).toFixed(3)})`);
+  assert.ok(maxR > 0.78, `impact foam should reach bright waterfall-matched white (maxR=${maxR.toFixed(3)})`);
+  assert.ok(collarMoved && sprayMoved, '3D boiling collar and spray puffs must animate');
+
+  // Verify exact mathematical zero-seam wrap at loop duration
+  updateVolumetricWater(river, WATER_LOOP_DURATION_SEC);
+  updateWaterfallChurn(collar, spray, WATER_LOOP_DURATION_SEC);
+  assert.ok(Math.abs(pos[impactIdx * 3 + 1] - y0) < 1e-4, 'river plunge pool loop must wrap seamlessly');
+  assert.ok(Math.abs(collar.geometry.attributes.position.array[1] - collarY0) < 1e-4, 'foam collar loop must wrap seamlessly');
+  assert.ok(Math.abs(spray.geometry.attributes.position.array[1] - sprayY0) < 1e-4, 'spray loop must wrap seamlessly');
+});
+
