@@ -660,11 +660,11 @@ details[open] > .physics-subsection-summary::before {
   font-weight: 600;
 }
 
-/* Subpanel Modificadores estilo Blender */
+/* Subpanel Modificadores estilo Blender 4.x */
 #subsurf-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .modifiers-header {
@@ -683,39 +683,69 @@ details[open] > .physics-subsection-summary::before {
 .mod-add-trigger {
   width: 100%;
   justify-content: center;
+  font-weight: 600;
 }
 
 .mod-picker {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   padding: 8px;
   border-radius: 9px;
   border: 1px solid var(--border-strong);
-  background: rgba(12, 14, 20, 0.55);
+  background: rgba(14, 16, 22, 0.94);
+}
+
+.mod-picker-search {
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-size: 11px;
+  outline: none;
+}
+
+.mod-picker-search:focus {
+  border-color: var(--accent-border);
+}
+
+.mod-picker-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 310px;
+  overflow-y: auto;
 }
 
 .mod-picker-cat {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .mod-picker-cat-title {
   font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--text) 62%, transparent);
+  color: color-mix(in srgb, var(--text) 56%, transparent);
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--border);
 }
 
 .mod-picker-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
+  gap: 3px;
 }
 
 .mod-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
   padding: 5px 6px;
   font-size: 10.5px;
@@ -726,19 +756,91 @@ details[open] > .physics-subsection-summary::before {
   text-overflow: ellipsis;
 }
 
-.modifier-card .constraint-card-head {
-  gap: 4px;
-  padding: 5px 6px;
+.mod-picker-svg {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  opacity: 0.85;
 }
 
-.mod-head-actions {
+.modifier-card {
+  overflow: visible;
+}
+
+.mod-card-head {
   display: flex;
   align-items: center;
-  gap: 2px;
-  flex: 0 0 auto;
+  gap: 3px;
+  padding: 5px 5px 5px 4px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 8px 8px 0 0;
 }
 
-.mod-icon-btn {
+.modifier-card.is-disabled .mod-card-head {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.mod-type-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: #60a5fa;
+}
+
+.mod-type-icon.is-deform {
+  color: #4ade80;
+}
+
+.mod-type-icon.is-edit {
+  color: #fbbf24;
+}
+
+.mod-svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mod-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.mod-rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--accent-border);
+  background: rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mod-header-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: 0 0 auto;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.25);
+  padding: 1px;
+}
+
+.mod-toggle-btn {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -746,17 +848,53 @@ details[open] > .physics-subsection-summary::before {
   width: 20px;
   height: 20px;
   padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 42%, transparent);
+  cursor: pointer;
+}
+
+.mod-toggle-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.mod-toggle-btn.is-on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.mod-ctrl-svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mod-icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 20px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
   color: color-mix(in srgb, var(--text) 78%, transparent);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   cursor: pointer;
 }
 
-.mod-icon-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+.mod-icon-btn.mod-chev {
+  width: 16px;
+  font-size: 10px;
+}
+
+.mod-icon-btn:hover:not(:disabled),
+.mod-icon-btn.is-active {
+  background: rgba(255, 255, 255, 0.09);
   border-color: var(--border);
   color: var(--text);
 }
@@ -772,33 +910,209 @@ details[open] > .physics-subsection-summary::before {
   color: #fca5a5;
 }
 
-.mod-axis-row {
-  align-items: center;
+.mod-menu-wrap {
+  position: relative;
+  flex: 0 0 auto;
 }
 
-.mod-axis-group {
+.mod-action-menu {
+  position: absolute;
+  right: 0;
+  top: 23px;
+  z-index: 40;
+  min-width: 158px;
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: rgba(18, 20, 26, 0.98);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
 }
 
-.mod-axis-btn {
+.mod-menu-item {
   appearance: none;
-  min-width: 28px;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.04);
-  color: color-mix(in srgb, var(--text) 76%, transparent);
-  font-size: 10px;
-  font-weight: 700;
+  width: 100%;
+  text-align: left;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
   cursor: pointer;
 }
 
-.mod-axis-btn.is-on {
-  border-color: var(--accent-border);
+.mod-menu-item:hover:not(:disabled) {
   background: var(--accent-soft);
   color: var(--accent-ink);
+}
+
+.mod-menu-item.is-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.mod-menu-item:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+
+.mod-menu-sep {
+  height: 1px;
+  margin: 3px 4px;
+  background: var(--border);
+}
+
+.mod-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 7px 6px;
+}
+
+.mod-prop-row {
+  display: grid;
+  grid-template-columns: minmax(76px, 39%) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.mod-prop-row.is-check {
+  grid-template-columns: 1fr;
+}
+
+.mod-prop-label {
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mod-prop-slider {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mod-prop-slider input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mod-prop-val {
+  flex: 0 0 auto;
+  min-width: 34px;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+}
+
+.mod-prop-select {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  height: 24px;
+  font-size: 10.5px;
+}
+
+.mod-seg-group {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 1px;
+  padding: 1px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: rgba(0, 0, 0, 0.28);
+  min-width: 0;
+}
+
+.mod-seg-btn {
+  appearance: none;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 21px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 76%, transparent);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.mod-seg-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.mod-seg-btn.is-on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.mod-stepper {
+  justify-self: start;
+}
+
+.mod-check {
+  font-size: 10.5px;
+  padding: 1px 0;
+}
+
+.mod-subpanel {
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(0, 0, 0, 0.16);
+  margin-top: 2px;
+}
+
+.mod-subpanel-summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  padding: 4px 6px;
+  font-size: 10.2px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--text) 82%, transparent);
+}
+
+.mod-subpanel-summary::-webkit-details-marker {
+  display: none;
+}
+
+.mod-subpanel-summary::before {
+  content: '▸';
+  font-size: 8.5px;
+  opacity: 0.7;
+}
+
+details[open] > .mod-subpanel-summary::before {
+  content: '▾';
+}
+
+.mod-subpanel-chk {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.mod-subpanel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 6px 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .mod-warning-msg {
@@ -809,6 +1123,16 @@ details[open] > .physics-subsection-summary::before {
   color: #fde68a;
   font-size: 10px;
   line-height: 1.3;
+}
+
+.mod-stats-foot {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: color-mix(in srgb, var(--text) 56%, transparent);
 }
 
 .mod-legacy-section {

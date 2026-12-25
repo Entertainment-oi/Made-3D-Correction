@@ -373,6 +373,59 @@ export function moveMeshModifier(mesh, modId, delta) {
   return true;
 }
 
+export function moveMeshModifierTo(mesh, modId, targetIndex) {
+  if (!mesh || !Array.isArray(mesh._modifiers)) return false;
+  const idx = mesh._modifiers.findIndex((m) => m.id === modId);
+  if (idx < 0) return false;
+  const clamped = Math.max(0, Math.min(mesh._modifiers.length - 1, targetIndex | 0));
+  if (clamped === idx) return false;
+  const [item] = mesh._modifiers.splice(idx, 1);
+  mesh._modifiers.splice(clamped, 0, item);
+  if (mesh._subsurf?.baseMesh) syncMeshSubsurf(mesh);
+  return true;
+}
+
+export function renameMeshModifier(mesh, modId, name) {
+  if (!mesh || !Array.isArray(mesh._modifiers)) return false;
+  const entry = mesh._modifiers.find((m) => m.id === modId);
+  if (!entry) return false;
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return false;
+  entry.name = trimmed;
+  return true;
+}
+
+export function resetMeshModifier(mesh, modId) {
+  if (!mesh || !Array.isArray(mesh._modifiers)) return false;
+  const idx = mesh._modifiers.findIndex((m) => m.id === modId);
+  if (idx < 0) return false;
+  const src = mesh._modifiers[idx];
+  const fresh = createModifier(src.type, {
+    id: src.id,
+    name: src.name,
+    enabled: src.enabled !== false,
+    renderEnabled: src.renderEnabled !== false,
+    showInEdit: src.showInEdit !== false,
+    showOnCage: Boolean(src.showOnCage),
+    collapsed: Boolean(src.collapsed),
+  });
+  mesh._modifiers[idx] = fresh;
+  if (mesh._subsurf?.baseMesh) syncMeshSubsurf(mesh);
+  return true;
+}
+
+export function setMeshModifierFlag(mesh, modId, flag, value) {
+  if (!mesh || !Array.isArray(mesh._modifiers)) return false;
+  const entry = mesh._modifiers.find((m) => m.id === modId);
+  if (!entry) return false;
+  if (!['enabled', 'renderEnabled', 'showInEdit', 'showOnCage', 'collapsed'].includes(flag)) return false;
+  entry[flag] = Boolean(value);
+  if ((flag === 'enabled' || flag === 'renderEnabled') && mesh._subsurf?.baseMesh) {
+    syncMeshSubsurf(mesh);
+  }
+  return entry[flag];
+}
+
 export function duplicateMeshModifier(mesh, modId) {
   if (!mesh || !Array.isArray(mesh._modifiers)) return null;
   const idx = mesh._modifiers.findIndex((m) => m.id === modId);
@@ -381,6 +434,9 @@ export function duplicateMeshModifier(mesh, modId) {
   const copy = createModifier(src.type, {
     name: `${src.name} (Copia)`,
     enabled: src.enabled !== false,
+    renderEnabled: src.renderEnabled !== false,
+    showInEdit: src.showInEdit !== false,
+    showOnCage: Boolean(src.showOnCage),
     collapsed: Boolean(src.collapsed),
     ...(src.params || {}),
   });
