@@ -983,6 +983,7 @@ export class PhysicsSystem {
       scene.add(m);
     }
     entry.meshEnabled = showSolidMesh;
+    entry.backend = bakeData.backend || null;
     this._bakedFluid = entry;
     if (showSolidMesh) this._applyBakedFluidFrame(0);
     this._emitChange();
@@ -1009,6 +1010,7 @@ export class PhysicsSystem {
       avgTriangles: this._bakedFluid.avgTriangles,
       resolution: this._bakedFluid.resolution,
       meshEnabled: this._bakedFluid.meshEnabled !== false,
+      backend: this._bakedFluid.backend || null,
     };
   }
 

@@ -710,7 +710,7 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
     const trisK = (bakeData.avgTriangles / 1000).toFixed(1);
     const hiddenNote = bakeData.meshEnabled === false ? ' (casilla Malla desactivada)' : '';
     const engineLabel = bakeData.backend === 'wasm' ? 'WASM' : 'JS';
-    setStatus(`Simulación horneada (${engineLabel}): ${bakeData.frameCount} cuadros (~${trisK}k tris)${hiddenNote}.`);
+    setStatus(`Simulación horneada (${engineLabel}): ${bakeData.frameCount} cuadros (~${trisK}k tris)${hiddenNote}.`, false, { force: true });
     markViewportDirty();
   } catch (err) {
     setStatus(ctrl.signal.aborted ? 'Horneado cancelado.' : (err?.message || 'Error al hornear fluido.'));
@@ -1105,7 +1105,8 @@ function buildFluidFields(body, entry, node) {
     if (isBaking) {
       statusVal.textContent = _bakeState.text;
     } else if (summary) {
-      statusVal.textContent = `${summary.frameCount}f · ${(summary.avgTriangles / 1000).toFixed(1)}k tris`;
+      const backendTag = summary.backend === 'wasm' ? ' · WASM' : summary.backend === 'js' ? ' · JS' : '';
+      statusVal.textContent = `${summary.frameCount}f · ${(summary.avgTriangles / 1000).toFixed(1)}k tris${backendTag}`;
     } else {
       statusVal.textContent = 'Sin hornear';
     }
@@ -2080,7 +2081,8 @@ function syncBakeControls(node = sceneStore.selected) {
   if (statusEl && !isBaking) {
     if (summary) {
       const trisK = (summary.avgTriangles / 1000).toFixed(1);
-      statusEl.textContent = `${summary.frameCount}f · ${trisK}k tris`;
+      const backendTag = summary.backend === 'wasm' ? ' · WASM' : summary.backend === 'js' ? ' · JS' : '';
+      statusEl.textContent = `${summary.frameCount}f · ${trisK}k tris${backendTag}`;
     } else {
       statusEl.textContent = 'Sin hornear';
     }
