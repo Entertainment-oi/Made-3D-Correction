@@ -459,9 +459,9 @@ export class Renderer {
     const isMobile = Boolean(this.isMobile);
     this._qemLodOptions = {
       isMobile,
-      minTriangles: tier === 'ultra-low' ? 18000 : (isMobile ? 24000 : 48000),
+      minTriangles: tier === 'ultra-low' ? 6000 : (isMobile ? 24000 : 48000),
       ratio: tier === 'ultra-low' ? 0.22 : (isMobile ? 0.28 : 0.35),
-      targetTriangles: tier === 'ultra-low' ? 12000 : (isMobile ? 20000 : 36000),
+      targetTriangles: tier === 'ultra-low' ? 5000 : (isMobile ? 20000 : 36000),
       onReady: () => {
         if (typeof this._onLodReady === 'function') this._onLodReady();
       },
@@ -485,7 +485,10 @@ export class Renderer {
     if (!base || !this.qemInteractionLod || this._rt || this._skipQemLod) return base;
     if (this._shadingMode === 'wireframe') return base;
     const tier = this.deviceTier || 'medium';
-    const distThreshold = tier === 'ultra-low' ? 170 : (this.isMobile || tier === 'low' ? 120 : 80);
+    const heavyScene = (tier === 'ultra-low' && this._lastSceneTriangles > 100000)
+      || (this.isMobile && this._lastSceneTriangles > 220000);
+    const baseThreshold = tier === 'ultra-low' ? 170 : (this.isMobile || tier === 'low' ? 120 : 80);
+    const distThreshold = heavyScene ? baseThreshold * 1.45 : baseThreshold;
     const useDistLod = this.distanceLod && Number.isFinite(screenPx) && screenPx < distThreshold;
     if (!this.interacting && !useDistLod) return base;
     const proxy = getQemLodGeometry(mesh, this._getQemLodOptions());
@@ -1138,10 +1141,10 @@ export class Renderer {
         prevShadow.size === this.getShadowMapSize(this._shadowLight) &&
         typeof this.backend.reuseShadowMap === 'function'
       );
-      const heavyUltraLow = this.deviceTier === 'ultra-low' && this._renderMsEma > 36;
+      const heavyUltraLow = this.deviceTier === 'ultra-low' && (this._renderMsEma > 36 || this._lastSceneTriangles > 100000);
       const shadowGap = isPointShadow
-        ? (heavyUltraLow ? 16 : (this.deviceTier === 'ultra-low' ? 10 : (this.isMobile ? 6 : 3)))
-        : (heavyUltraLow ? 10 : (this.deviceTier === 'ultra-low' ? 6 : 4));
+        ? (heavyUltraLow ? 20 : (this.deviceTier === 'ultra-low' ? 10 : (this.isMobile ? 6 : 3)))
+        : (heavyUltraLow ? 14 : (this.deviceTier === 'ultra-low' ? 6 : 4));
       const interactionThrottleShadow = Boolean(
         canAutoReuse &&
         this.interacting &&

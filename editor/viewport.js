@@ -708,6 +708,10 @@ export function applyDeviceTierDefaults(renderer, quality = renderer?.quality) {
   const usePotato = quality === 'low' || (isUltraLow && quality !== 'high');
   if (usePotato) {
     renderer.alwaysScreenCull = true;
+    renderer.occlusionCulling = true;
+    renderer.interactionMeshLod = true;
+    renderer.qemInteractionLod = true;
+    renderer.distanceLod = true;
     renderer.sharpUpscale = true;
     renderer.superResolution = true;
     renderer.minInternalHeight = isUltraLow ? 240 : 280;
@@ -722,21 +726,25 @@ export function applyDeviceTierDefaults(renderer, quality = renderer?.quality) {
     }
     renderer.targetFps = 30;
     renderer._target = 1000 / 30;
-    const devMem = Number(typeof navigator !== 'undefined' ? navigator.deviceMemory : 0) || 0;
-    if (isUltraLow && devMem > 0 && devMem <= 2) {
-      renderer.lowEndTextureCap = 512;
-      renderer._maxTexDimCache = 0;
-    }
+    renderer._maxFrameUploads = isUltraLow ? 2 : 4;
+    renderer.lowEndTextureCap = isUltraLow ? 512 : 1024;
+    renderer._maxTexDimCache = 0;
+    renderer._lodOptions = null;
+    renderer._qemLodOptions = null;
     if (viewport.scheduler && typeof viewport.scheduler.setMaxFps === 'function') {
       viewport.scheduler.setMaxFps(30);
     }
   } else {
     renderer.alwaysScreenCull = undefined;
+    renderer.interactionMeshLod = false;
     renderer.minInternalHeight = 0;
     renderer.targetFps = 60;
     renderer._target = 1000 / 60;
+    renderer._maxFrameUploads = 0;
     renderer.lowEndTextureCap = 0;
     renderer._maxTexDimCache = 0;
+    renderer._lodOptions = null;
+    renderer._qemLodOptions = null;
     if (viewport.scheduler && typeof viewport.scheduler.setMaxFps === 'function') {
       viewport.scheduler.setMaxFps(0);
     }
