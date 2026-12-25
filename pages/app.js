@@ -1,6 +1,7 @@
 import { initDebugConsole } from '../editor/ui/debugConsole.js';
 import { SkeletonHelper, evaluateSceneConstraints, getConstraintPreviewDraft } from '../src/modules/rigging.js';
 import { physicsSystem } from '../src/physics/PhysicsSystem.js';
+import { syncObjectDependentModifiers } from '../src/modules/modeling.js';
 import { dom, setStatus } from '../editor/dom.js';
 import {
   clock,
@@ -526,6 +527,9 @@ scheduler.register('constraints', () => {
       gizmoDragAxis,
       ignoreRigId: getConstraintPreviewDraft()?.rigId || null,
     });
+    if (syncObjectDependentModifiers(viewport.scene, { isEditMode: Boolean(edit.active) }) > 0) {
+      markViewportDirty(2);
+    }
   }
 });
 

@@ -16,6 +16,8 @@ import {
   evaluateModifierStack,
   applyWeightedNormalsToGeometry,
   syncMeshSubsurf,
+  syncObjectDependentModifiers,
+  registerModifierObjectResolver,
   evaluateSceneModifiersForRender,
   restoreSceneModifiersAfterRender,
   syncAnimatedModifiers,
@@ -478,4 +480,68 @@ test('Mirror regresiones reales: sin aplastar −X con clipping, costura soldada
   }
   assert.ok(minAfter <= -1.79 && maxAfter >= 1.79, 'Editar +X debe mover el espejo en −X en vivo');
 });
+
+test('Mirror en Modo Objeto: actualización en vivo con useWorldOrigin y mirrorObject al mover objetos', () => {
+  const scene = new Scene();
+  const host = makeBoxMesh();
+  host.position.set(2, 0, 0);
+  const ref = new Mesh(new BoxGeometry(0.2, 0.2, 0.2), new StandardMaterial());
+  ref.id = 'mirror_ref_live';
+  ref.position.set(0, 0, 0);
+  scene.add(host);
+  scene.add(ref);
+  registerModifierObjectResolver((id) => (id === ref.id ? ref : null));
+
+  const getWorldBoundsX = (mesh) => {
+    mesh.updateWorldMatrix(true, false);
+    const e = mesh.matrixWorld.elements;
+    const arr = mesh.geometry.attributes.position.array;
+    let minX = Infinity, maxX = -Infinity;
+    for (let i = 0; i < arr.length; i += 3) {
+      const x = arr[i], y = arr[i + 1], z = arr[i + 2];
+      const wx = e[0] * x + e[4] * y + e[8] * z + e[12];
+      if (wx < minX) minX = wx;
+      if (wx > maxX) maxX = wx;
+    }
+    return { minX, maxX };
+  };
+
+  // 1. useWorldOrigin: mover host de x=2 a x=4 debe reflejarse en vivo hacia x=-4
+  const mir = addMeshModifier(host, 'mirror', { axisX: true, useWorldOrigin: true, bisectX: false });
+  assert.equal(mir._warning, '', 'Cubo en x=2 con Mundo (0,0,0) no debe advertir solape');
+  let bb = getWorldBoundsX(host);
+  assert.ok(Math.abs(bb.minX - -2.5) < 1e-3 && Math.abs(bb.maxX - 2.5) < 1e-3, `Esperado [-2.5, 2.5], obtuvo [${bb.minX}, ${bb.maxX}]`);
+
+  host.position.set(4, 0, 0);
+  assert.equal(syncObjectDependentModifiers(scene), 1);
+  bb = getWorldBoundsX(host);
+  assert.ok(Math.abs(bb.minX - -4.5) < 1e-3 && Math.abs(bb.maxX - 4.5) < 1e-3, `Tras mover a x=4 esperado [-4.5, 4.5], obtuvo [${bb.minX}, ${bb.maxX}]`);
+
+  // Sin cambios de transform no debe recalcular
+  assert.equal(syncObjectDependentModifiers(scene), 0);
+
+  // Rotar el host en Y con useWorldOrigin sigue reflejando en el origen mundial (0,0,0)
+  host.rotation.set(0, Math.PI / 2, 0);
+  assert.equal(syncObjectDependentModifiers(scene), 1);
+  bb = getWorldBoundsX(host);
+  assert.ok(Math.abs(bb.minX - -4.5) < 1e-3 && Math.abs(bb.maxX - 4.5) < 1e-3, `Tras rotar en Y esperado [-4.5, 4.5], obtuvo [${bb.minX}, ${bb.maxX}]`);
+  host.rotation.set(0, 0, 0);
+  assert.equal(syncObjectDependentModifiers(scene), 1);
+
+  // 2. mirrorObject: mover la referencia actualiza el espejo en vivo
+  updateMeshModifier(host, mir.id, { useWorldOrigin: false, mirrorObject: ref.id });
+  ref.position.set(1, 0, 0);
+  assert.equal(syncObjectDependentModifiers(scene), 1);
+  bb = getWorldBoundsX(host);
+  // Host centered at 4 reflected across 1 => center at -2 (bounds [-2.5, 4.5])
+  assert.ok(Math.abs(bb.minX - -2.5) < 1e-3 && Math.abs(bb.maxX - 4.5) < 1e-3, `Ref en x=1 esperado [-2.5, 4.5], obtuvo [${bb.minX}, ${bb.maxX}]`);
+
+  // 3. cutMeshHalfForMirror respeta useWorldOrigin
+  const worldCutMesh = makeBoxMesh();
+  worldCutMesh.position.set(0.25, 0, 0);
+  const mir2 = addMeshModifier(worldCutMesh, 'mirror', { axisX: true, useWorldOrigin: true });
+  assert.equal(cutMeshHalfForMirror(worldCutMesh, mir2.id, 'x', false), true);
+  assert.ok(worldCutMesh._subsurf.baseMesh.verts.every((v) => v.x + 0.25 >= -1e-3));
+});
+
 

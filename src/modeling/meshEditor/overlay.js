@@ -1,5 +1,7 @@
 import { Vec3 } from '../../math/Vec3.js';
 import { Mat4 } from '../../math/Mat4.js';
+import { getMirrorRefFrame } from '../modifiers.js';
+import { resolveModifierObjectRef } from '../subsurf/subsurfState.js';
 
 const _tmpVec = new Vec3();
 const _tmpPos = new Vec3();
@@ -705,6 +707,25 @@ function drawPointCutOverlay(editor, ctx, camera, mesh, base, cssW, cssH) {
   ctx.restore();
 }
 
+function _rotateMirrorEulerXYZ(x, y, z, rx, ry, rz) {
+  if (Math.abs(rx) > 1e-6) {
+    const c = Math.cos(rx), s = Math.sin(rx);
+    const ny = y * c - z * s, nz = y * s + z * c;
+    y = ny; z = nz;
+  }
+  if (Math.abs(ry) > 1e-6) {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    const nx = x * c + z * s, nz = -x * s + z * c;
+    x = nx; z = nz;
+  }
+  if (Math.abs(rz) > 1e-6) {
+    const c = Math.cos(rz), s = Math.sin(rz);
+    const nx = x * c - y * s, ny = x * s + y * c;
+    x = nx; y = ny;
+  }
+  return [x, y, z];
+}
+
 function drawMirrorPlaneOverlay(editor, ctx, camera, mesh, cssW, cssH) {
   const mods = mesh?._modifiers;
   if (!Array.isArray(mods) || !mods.length) return;
@@ -712,7 +733,7 @@ function drawMirrorPlaneOverlay(editor, ctx, camera, mesh, cssW, cssH) {
   if (!activeMirrors.length) return;
 
   const base = mesh._subsurf?.baseMesh;
-  let ext = 0.85;
+  let baseExt = 0.85;
   if (base?.verts?.length) {
     let maxAbs = 0;
     for (let i = 0; i < base.verts.length; i++) {
@@ -720,25 +741,40 @@ function drawMirrorPlaneOverlay(editor, ctx, camera, mesh, cssW, cssH) {
       const m = Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z));
       if (m > maxAbs) maxAbs = m;
     }
-    if (maxAbs > 0.05) ext = Math.max(0.55, maxAbs * 1.25);
+    if (maxAbs > 0.05) baseExt = Math.max(0.55, maxAbs * 1.25);
   }
 
   mesh.updateWorldMatrix(true, false);
-  const projectPt = (x, y, z) => {
-    _tmpVec.set(x, y, z).applyMatrix4(mesh.matrixWorld);
-    const p = editor._renderer2d.project(camera, _tmpVec, cssW, cssH);
-    return p && p.w > 0.01 ? p : null;
-  };
-
-  const axisMeta = [
-    ['x', 'axisX', '#ef4444', 'rgba(239, 68, 68, 0.09)', [[0, -ext, -ext], [0, ext, -ext], [0, ext, ext], [0, -ext, ext]]],
-    ['y', 'axisY', '#22c55e', 'rgba(34, 197, 94, 0.09)', [[-ext, 0, -ext], [ext, 0, -ext], [ext, 0, ext], [-ext, 0, ext]]],
-    ['z', 'axisZ', '#3b82f6', 'rgba(59, 130, 246, 0.09)', [[-ext, -ext, 0], [ext, -ext, 0], [ext, ext, 0], [-ext, ext, 0]]],
-  ];
 
   ctx.save();
   for (const mod of activeMirrors) {
     const p = mod.params || {};
+    const frame = getMirrorRefFrame(p, mesh, resolveModifierObjectRef);
+    const hasRot = Boolean(frame && (Math.abs(frame.rx) > 1e-6 || Math.abs(frame.ry) > 1e-6 || Math.abs(frame.rz) > 1e-6));
+    const ext = frame ? Math.max(baseExt, Math.hypot(frame.x, frame.y, frame.z) * 0.45 + 0.7) : baseExt;
+
+    const projectPt = (lx, ly, lz) => {
+      let x = lx, y = ly, z = lz;
+      if (frame) {
+        if (hasRot) {
+          const r = _rotateMirrorEulerXYZ(x, y, z, frame.rx, frame.ry, frame.rz);
+          x = r[0]; y = r[1]; z = r[2];
+        }
+        x += frame.x;
+        y += frame.y;
+        z += frame.z;
+      }
+      _tmpVec.set(x, y, z).applyMatrix4(mesh.matrixWorld);
+      const pt = editor._renderer2d.project(camera, _tmpVec, cssW, cssH);
+      return pt && pt.w > 0.01 ? pt : null;
+    };
+
+    const axisMeta = [
+      ['x', 'axisX', '#ef4444', 'rgba(239, 68, 68, 0.09)', [[0, -ext, -ext], [0, ext, -ext], [0, ext, ext], [0, -ext, ext]]],
+      ['y', 'axisY', '#22c55e', 'rgba(34, 197, 94, 0.09)', [[-ext, 0, -ext], [ext, 0, -ext], [ext, 0, ext], [-ext, 0, ext]]],
+      ['z', 'axisZ', '#3b82f6', 'rgba(59, 130, 246, 0.09)', [[-ext, -ext, 0], [ext, -ext, 0], [ext, ext, 0], [-ext, ext, 0]]],
+    ];
+
     for (const [ax, flag, strokeCol, fillCol, corners] of axisMeta) {
       if (!p[flag]) continue;
       const pts = corners.map((c) => projectPt(c[0], c[1], c[2]));
@@ -762,7 +798,8 @@ function drawMirrorPlaneOverlay(editor, ctx, camera, mesh, cssW, cssH) {
         ctx.font = '700 10px system-ui, sans-serif';
         ctx.fillStyle = strokeCol;
         ctx.textAlign = 'left';
-        ctx.fillText(`Espejo ${ax.toUpperCase()}`, center.x + 6, center.y - 6);
+        const modeTag = p.mirrorObject ? ' (Obj)' : p.useWorldOrigin ? ' (Mundo)' : '';
+        ctx.fillText(`Espejo ${ax.toUpperCase()}${modeTag}`, center.x + 6, center.y - 6);
       }
     }
   }

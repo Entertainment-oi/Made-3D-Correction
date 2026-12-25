@@ -12,6 +12,8 @@ import {
   getModifiersSignature,
   evaluateModifierStack,
   hasAnimatedModifiers,
+  hasObjectDependentModifiers,
+  getMirrorRefFrame,
   cutEditableMeshHalf,
 } from '../modifiers.js';
 import { applyWeightedNormalsToGeometry } from '../modifierOps.js';
@@ -21,6 +23,15 @@ let _modifierTimelineTime = 0;
 
 export function registerModifierObjectResolver(fn) {
   _modifierObjectResolver = typeof fn === 'function' ? fn : null;
+}
+
+export function resolveModifierObjectRef(targetId) {
+  if (!targetId || !_modifierObjectResolver) return null;
+  try {
+    return _modifierObjectResolver(targetId) || null;
+  } catch {
+    return null;
+  }
 }
 
 export function setModifierTimelineTime(timeSec) {
@@ -52,6 +63,47 @@ export function syncAnimatedModifiers(scene, timeSec) {
     if (!obj?.isMesh || !obj._subsurf?.baseMesh) return;
     if (!hasAnimatedModifiers(obj._modifiers)) return;
     syncMeshSubsurf(obj, { time: _modifierTimelineTime });
+    updated++;
+  });
+  return updated;
+}
+
+function getTransformSig(obj) {
+  if (!obj) return '';
+  const p = obj.position || { x: 0, y: 0, z: 0 };
+  const r = obj.rotation || { x: 0, y: 0, z: 0 };
+  const s = obj.scale || { x: 1, y: 1, z: 1 };
+  return `${(Number(p.x) || 0).toFixed(4)},${(Number(p.y) || 0).toFixed(4)},${(Number(p.z) || 0).toFixed(4)}|${(Number(r.x) || 0).toFixed(4)},${(Number(r.y) || 0).toFixed(4)},${(Number(r.z) || 0).toFixed(4)}|${(Number(s.x) || 0).toFixed(4)},${(Number(s.y) || 0).toFixed(4)},${(Number(s.z) || 0).toFixed(4)}`;
+}
+
+function getObjectDepsSignature(hostMesh) {
+  const mods = hostMesh?._modifiers;
+  if (!Array.isArray(mods)) return '';
+  const parts = [getTransformSig(hostMesh)];
+  for (let i = 0; i < mods.length; i++) {
+    const m = mods[i];
+    if (!m || m.enabled === false) continue;
+    const p = m.params || {};
+    const refId = p.mirrorObject || p.objectOffset || p.controlObject || p.targetObject || '';
+    if (refId) {
+      parts.push(`${m.id}:${refId}:${getTransformSig(resolveModifierObjectRef(refId))}`);
+    } else if (m.type === 'mirror' && p.useWorldOrigin) {
+      parts.push(`${m.id}:world`);
+    }
+  }
+  return parts.join(';');
+}
+
+export function syncObjectDependentModifiers(scene, { isEditMode = false } = {}) {
+  if (!scene || typeof scene.traverse !== 'function') return 0;
+  let updated = 0;
+  scene.traverse((obj) => {
+    if (!obj?.isMesh || !obj._subsurf?.baseMesh) return;
+    if (!hasObjectDependentModifiers(obj._modifiers)) return;
+    const sig = getObjectDepsSignature(obj);
+    if (obj._modifierObjDepsSig === sig) return;
+    obj._modifierObjDepsSig = sig;
+    syncMeshSubsurf(obj, { isEditMode });
     updated++;
   });
   return updated;
@@ -561,18 +613,7 @@ export function cutMeshHalfForMirror(mesh, modId, axis = 'x', keepNegative = fal
   const entry = mesh._modifiers.find((m) => m.id === modId && m.type === 'mirror');
   if (!entry) return false;
   const p = entry.params || {};
-  const mirrorObj = p.mirrorObject && _modifierObjectResolver ? _modifierObjectResolver(p.mirrorObject) : null;
-  let refFrame = null;
-  if (mirrorObj?.position) {
-    refFrame = {
-      x: (Number(mirrorObj.position.x) || 0) - (Number(mesh.position?.x) || 0),
-      y: (Number(mirrorObj.position.y) || 0) - (Number(mesh.position?.y) || 0),
-      z: (Number(mirrorObj.position.z) || 0) - (Number(mesh.position?.z) || 0),
-      rx: Number(mirrorObj.rotation?.x) || 0,
-      ry: Number(mirrorObj.rotation?.y) || 0,
-      rz: Number(mirrorObj.rotation?.z) || 0,
-    };
-  }
+  const refFrame = getMirrorRefFrame(p, mesh, _modifierObjectResolver);
   const thresh = Math.max(0.005, Number(p.mergeDistance ?? 0.01));
   const halved = cutEditableMeshHalf(mesh._subsurf.baseMesh, axis, keepNegative, thresh, refFrame);
   if (!halved.faces.length) return false;
@@ -583,6 +624,7 @@ export function cutMeshHalfForMirror(mesh, modId, axis = 'x', keepNegative = fal
   p[`bisect${upper}`] = false;
   p.merge = true;
   p.clipping = true;
+  mesh._modifierObjDepsSig = getObjectDepsSignature(mesh);
   syncMeshSubsurf(mesh);
   return true;
 }

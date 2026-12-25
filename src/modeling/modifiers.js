@@ -193,6 +193,7 @@ export const MODIFIER_DEFS = Object.freeze({
       offsetU: 0,
       offsetV: 0,
       mirrorObject: '',
+      useWorldOrigin: false,
     },
   },
   multires: {
@@ -1073,10 +1074,57 @@ function getRelativeObjFrame(targetObj, hostObj) {
   return f;
 }
 
+export function getMirrorRefFrame(params, hostObj, resolveObject = null) {
+  const p = params || {};
+  const mirrorObj = p.mirrorObject && resolveObject ? (() => { try { return resolveObject(p.mirrorObject) || null; } catch { return null; } })() : null;
+  if (mirrorObj) {
+    return getRelativeObjFrame(mirrorObj, hostObj);
+  }
+  if (p.useWorldOrigin && hostObj) {
+    const hp = hostObj.position || { x: 0, y: 0, z: 0 };
+    const hr = hostObj.rotation || { x: 0, y: 0, z: 0 };
+    const rx = -(Number(hr.x) || 0);
+    const ry = -(Number(hr.y) || 0);
+    const rz = -(Number(hr.z) || 0);
+    const negHp = {
+      x: -(Number(hp.x) || 0),
+      y: -(Number(hp.y) || 0),
+      z: -(Number(hp.z) || 0),
+    };
+    const t = Math.abs(rx) > 1e-6 || Math.abs(ry) > 1e-6 || Math.abs(rz) > 1e-6
+      ? rotateEulerXYZ(negHp, rx, ry, rz)
+      : negHp;
+    return {
+      x: t.x,
+      y: t.y,
+      z: t.z,
+      rx,
+      ry,
+      rz,
+      sx: 1,
+      sy: 1,
+      sz: 1,
+    };
+  }
+  return null;
+}
+
+export function hasObjectDependentModifiers(modifiers) {
+  if (!Array.isArray(modifiers) || !modifiers.length) return false;
+  return modifiers.some((m) => {
+    if (!m || m.enabled === false) return false;
+    const p = m.params || {};
+    if (m.type === 'mirror') return Boolean(p.mirrorObject || p.useWorldOrigin);
+    if (m.type === 'array') return Boolean(p.objectOffset);
+    if (m.type === 'simpleDeform' || m.type === 'cast') return Boolean(p.controlObject);
+    if (m.type === 'boolean' || m.type === 'shrinkwrap') return Boolean(p.targetObject);
+    return false;
+  });
+}
+
 function applyMirror(em, p, warnings, context) {
   let cur = em;
-  const mirrorObj = resolveSceneObj('mirrorObject', p, context);
-  const frame = mirrorObj ? getRelativeObjFrame(mirrorObj, context?.hostObject) : null;
+  const frame = getMirrorRefFrame(p, context?.hostObject, context?.resolveObject);
   if (frame) shiftEmToFrame(cur, frame);
 
   const common = {

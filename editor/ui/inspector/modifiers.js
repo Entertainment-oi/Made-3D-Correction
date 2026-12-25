@@ -421,6 +421,7 @@ function buildModifierBody(body, mesh, mod) {
         makeAxisToggles('Eje', { X: p.axisX, Y: p.axisY, Z: p.axisZ }, (ax, on) => instantPatch({ [`axis${ax}`]: on })),
         makeAxisToggles('Cortar (Bisect)', { X: Boolean(p.bisectX), Y: Boolean(p.bisectY), Z: Boolean(p.bisectZ) }, (ax, on) => instantPatch({ [`bisect${ax}`]: on })),
         makeAxisToggles('Invertir (Flip)', { X: p.flipX, Y: p.flipY, Z: p.flipZ }, (ax, on) => instantPatch({ [`flip${ax}`]: on })),
+        makeSegmentedRow('Centro', p.useWorldOrigin ? 'world' : 'pivot', [['pivot', 'Pivote'], ['world', 'Mundo (0,0,0)']], (v) => instantPatch({ useWorldOrigin: v === 'world' })),
         makeObjectSelectRow('Objeto espejo', p.mirrorObject, mesh, (v) => instantPatch({ mirrorObject: v })),
         makeCheckRow('Pegar en el centro (Clipping)', Boolean(p.clipping), (c) => instantPatch({ clipping: c })),
         makeCheckRow('Fusionar vértices', p.merge !== false, (c) => instantPatch({ merge: c }))
@@ -493,7 +494,11 @@ function buildModifierBody(body, mesh, mod) {
       );
       const hint = document.createElement('div');
       hint.className = 'mod-stats-foot';
-      hint.textContent = 'El espejo usa el pivote del objeto (o el Objeto espejo). «Clipping» frena y pega los vértices al centro.';
+      hint.textContent = p.mirrorObject
+        ? '«Objeto espejo» activo: al mover el objeto o la referencia en Modo Objeto la simetría se actualiza en vivo.'
+        : p.useWorldOrigin
+          ? 'Modo Mundo (0,0,0): mueve el objeto en Modo Objeto y verás su reflejo moverse en vivo al lado contrario.'
+          : 'Pivote: ideal para Modo Edición (usa «Borrar mitad» y mueve vértices). Para mover el objeto entero en Modo Objeto usa «Mundo (0,0,0)» u «Objeto espejo».';
       body.append(quickBar, hint);
 
       const dataSub = makeSubPanel('Datos (UV)');
