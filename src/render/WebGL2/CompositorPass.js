@@ -96,34 +96,41 @@ void main() {
 
   vec3 recon = c;
   if (uUpscale > 0.5) {
-    // Diagonal neighborhood for directional edge-aligned anti-aliasing (eliminates staircase blocks)
-    vec3 nw = fetchPerceptual(cUv + vec2(-t.x,  t.y));
-    vec3 ne = fetchPerceptual(cUv + vec2( t.x,  t.y));
-    vec3 sw = fetchPerceptual(cUv + vec2(-t.x, -t.y));
-    vec3 se = fetchPerceptual(cUv + vec2( t.x, -t.y));
+    // Fast cross-contrast gate: skip 8 extra taps + pow() on flat sky/floor/background pixels
+    vec3 crossSpan = mx - mn;
+    float crossContrast = max(crossSpan.r, max(crossSpan.g, crossSpan.b));
+    if (crossContrast >= 0.025) {
+      // Diagonal neighborhood for directional edge-aligned anti-aliasing (eliminates staircase blocks)
+      vec3 nw = fetchPerceptual(cUv + vec2(-t.x,  t.y));
+      vec3 ne = fetchPerceptual(cUv + vec2( t.x,  t.y));
+      vec3 sw = fetchPerceptual(cUv + vec2(-t.x, -t.y));
+      vec3 se = fetchPerceptual(cUv + vec2( t.x, -t.y));
 
-    float lC = luma(c);
-    float lNW = luma(nw), lNE = luma(ne), lSW = luma(sw), lSE = luma(se);
-    float lMin = min(lC, min(min(lNW, lNE), min(lSW, lSE)));
-    float lMax = max(lC, max(max(lNW, lNE), max(lSW, lSE)));
-    float lRange = lMax - lMin;
+      float lC = luma(c);
+      float lNW = luma(nw), lNE = luma(ne), lSW = luma(sw), lSE = luma(se);
+      float lMin = min(lC, min(min(lNW, lNE), min(lSW, lSE)));
+      float lMax = max(lC, max(max(lNW, lNE), max(lSW, lSE)));
+      float lRange = lMax - lMin;
 
-    // Smooth along the dominant edge tangent (FXAA-lite directional blur only on high-contrast steps)
-    vec2 dir;
-    dir.x = -((lNW + lNE) - (lSW + lSE));
-    dir.y =  ((lNW + lSW) - (lNE + lSE));
-    float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
-    float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
-    dir = clamp(dir * rcpDirMin, vec2(-3.0), vec2(3.0)) * t;
+      if (lRange >= 0.045) {
+        // Smooth along the dominant edge tangent (FXAA-lite directional blur only on high-contrast steps)
+        vec2 dir;
+        dir.x = -((lNW + lNE) - (lSW + lSE));
+        dir.y =  ((lNW + lSW) - (lNE + lSE));
+        float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+        float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+        dir = clamp(dir * rcpDirMin, vec2(-3.0), vec2(3.0)) * t;
 
-    vec3 a = 0.5 * (fetchPerceptual(cUv + dir * -0.1667) + fetchPerceptual(cUv + dir * 0.1667));
-    vec3 b = a * 0.5 + 0.25 * (fetchPerceptual(cUv + dir * -0.5) + fetchPerceptual(cUv + dir * 0.5));
-    float lB = luma(b);
-    vec3 aaCol = (lB < lMin || lB > lMax) ? a : b;
-    float edgeMask = smoothstep(0.03, 0.16, lRange);
-    recon = mix(c, aaCol, edgeMask * 0.85);
-    mn = min(mn, min(min(nw, ne), min(sw, se)));
-    mx = max(mx, max(max(nw, ne), max(sw, se)));
+        vec3 a = 0.5 * (fetchPerceptual(cUv + dir * -0.1667) + fetchPerceptual(cUv + dir * 0.1667));
+        vec3 b = a * 0.5 + 0.25 * (fetchPerceptual(cUv + dir * -0.5) + fetchPerceptual(cUv + dir * 0.5));
+        float lB = luma(b);
+        vec3 aaCol = (lB < lMin || lB > lMax) ? a : b;
+        float edgeMask = smoothstep(0.045, 0.16, lRange);
+        recon = mix(c, aaCol, edgeMask * 0.85);
+      }
+      mn = min(mn, min(min(nw, ne), min(sw, se)));
+      mx = max(mx, max(max(nw, ne), max(sw, se)));
+    }
   }
 
   // Anti-ringing FidelityFX CAS sharpening pass for crisp restored micro-detail

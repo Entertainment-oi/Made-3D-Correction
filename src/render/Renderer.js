@@ -1138,9 +1138,10 @@ export class Renderer {
         prevShadow.size === this.getShadowMapSize(this._shadowLight) &&
         typeof this.backend.reuseShadowMap === 'function'
       );
+      const heavyUltraLow = this.deviceTier === 'ultra-low' && this._renderMsEma > 36;
       const shadowGap = isPointShadow
-        ? (this.deviceTier === 'ultra-low' ? 10 : (this.isMobile ? 6 : 3))
-        : (this.deviceTier === 'ultra-low' ? 6 : 4);
+        ? (heavyUltraLow ? 16 : (this.deviceTier === 'ultra-low' ? 10 : (this.isMobile ? 6 : 3)))
+        : (heavyUltraLow ? 10 : (this.deviceTier === 'ultra-low' ? 6 : 4));
       const interactionThrottleShadow = Boolean(
         canAutoReuse &&
         this.interacting &&
@@ -1549,8 +1550,10 @@ export class Renderer {
       this.alwaysScreenCull !== undefined
         ? Boolean(this.interacting || this.alwaysScreenCull)
         : Boolean(this.interacting);
+    const isCapturing = Boolean(this._lockedCaptureSize || (this.backend && this.backend._glCapture));
     if (
       !this._rt &&
+      !isCapturing &&
       bs &&
       !instanced &&
       !mesh.isFloor &&

@@ -262,6 +262,7 @@ export const ES_TO_EN = Object.freeze({
 
   // Studio Modes
   'General': 'General',
+  'Modo Objeto': 'Object Mode',
   'Esculpido': 'Sculpt',
   'Edición': 'Edit',
   'Pintar': 'Paint',

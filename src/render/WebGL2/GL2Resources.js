@@ -986,14 +986,16 @@ export class GL2Resources {
           }
         }
       }
+      const lowTierMip = r._quality === 'low' || r.deviceTier === 'ultra-low';
+      const mipFilter = (lowTierMip && gl.LINEAR_MIPMAP_NEAREST) ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR;
       gl.texParameteri(T, gl.TEXTURE_BASE_LEVEL, 0);
       if (uploadedMips > 1) {
         gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, uploadedMips - 1);
-        min = tex.minFilter === 'nearest' ? gl.NEAREST : tex.minFilter === 'linear' ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR;
+        min = tex.minFilter === 'nearest' ? gl.NEAREST : tex.minFilter === 'linear' ? gl.LINEAR : mipFilter;
       } else if (!tex.compressed && !tex._deferMipmaps && tex.minFilter === 'linear-mipmap') {
         gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 1000);
         gl.generateMipmap(T);
-        min = gl.LINEAR_MIPMAP_LINEAR;
+        min = mipFilter;
       } else {
         gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 0);
         min = tex.minFilter === 'nearest' ? gl.NEAREST : gl.LINEAR;
@@ -1019,8 +1021,10 @@ export class GL2Resources {
       gl.texImage2D(T, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uploadSource);
       gl.texParameteri(T, gl.TEXTURE_BASE_LEVEL, 0);
       gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 1000);
+      const lowTierMip = r._quality === 'low' || r.deviceTier === 'ultra-low';
+      const mipFilter = (lowTierMip && gl.LINEAR_MIPMAP_NEAREST) ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR;
       if (tex.minFilter === 'nearest') min = gl.NEAREST;
-      else if (tex.minFilter === 'linear-mipmap') { gl.generateMipmap(T); min = gl.LINEAR_MIPMAP_LINEAR; }
+      else if (tex.minFilter === 'linear-mipmap') { gl.generateMipmap(T); min = mipFilter; }
       t.w = upW;
       t.h = upH;
       t.compressed = false;

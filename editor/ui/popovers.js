@@ -53,7 +53,7 @@ const POPOVER_BTNS = {
 };
 
 export const APP_MODE_LABELS = {
-  pose: 'General',
+  pose: 'Modo Objeto',
   modelar: 'Esculpido',
   edicion: 'Edición',
   pintar: 'Pintar',
@@ -315,7 +315,7 @@ export function syncAppModeUI(mode = null) {
   setCompositorModeLayout(isCompositor);
 
   if (dom.modeBtnLabel) {
-    dom.modeBtnLabel.textContent = APP_MODE_LABELS[activeMode] || 'General';
+    dom.modeBtnLabel.textContent = APP_MODE_LABELS[activeMode] || 'Modo Objeto';
   }
   document.querySelectorAll('#menu-mode [data-app-mode]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.appMode === activeMode);

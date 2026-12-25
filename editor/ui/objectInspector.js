@@ -47,6 +47,10 @@ import {
   syncPhysicsInspectorUI,
   bindPhysicsInspectorControls,
 } from './inspector/physics.js';
+import {
+  syncModifiersInspectorUI,
+  bindModifiersInspectorControls,
+} from './inspector/modifiers.js';
 
 let _activeObjSub = 'material';
 let _inspectorDirty = true;
@@ -78,6 +82,8 @@ export function switchObjectSubtab(subName) {
   });
   if (subName === 'shapes') {
     syncShapeKeysListIfDirty();
+  } else if (subName === 'subsurf') {
+    syncModifiersInspectorUI();
   } else if (subName === 'constraints') {
     syncConstraintsInspectorUI();
   } else if (subName === 'physics') {
@@ -318,6 +324,7 @@ export function syncSelectedUI() {
   }
 
   syncSubsurfUI();
+  syncModifiersInspectorUI(o);
   syncShapeKeysUI();
   syncGizmoXyzPanel();
   syncViewCameraQuickBtn();
@@ -364,6 +371,7 @@ export function bindObjectInspector() {
   bindShapeKeysUI();
   bindConstraintsInspectorControls();
   bindPhysicsInspectorControls();
+  bindModifiersInspectorControls({ onChanged: () => syncSelectedUI() });
   bindMaterialInspectorControls({ onSyncSelectedUI: syncSelectedUI });
 
   [dom.menuObject, dom.objectEditor].forEach((shell) => {

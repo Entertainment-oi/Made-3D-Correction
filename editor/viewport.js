@@ -702,6 +702,34 @@ export function setEditPivotMode(on) {
   markViewportDirty(3);
 }
 
+export function applyDeviceTierDefaults(renderer, quality = renderer?.quality) {
+  if (!renderer) return;
+  const isUltraLow = renderer.deviceTier === 'ultra-low';
+  const usePotato = quality === 'low' || (isUltraLow && quality !== 'high');
+  if (usePotato) {
+    renderer.alwaysScreenCull = true;
+    renderer.targetFps = 30;
+    renderer._target = 1000 / 30;
+    const devMem = Number(typeof navigator !== 'undefined' ? navigator.deviceMemory : 0) || 0;
+    if (isUltraLow && devMem > 0 && devMem <= 2) {
+      renderer.lowEndTextureCap = 512;
+      renderer._maxTexDimCache = 0;
+    }
+    if (viewport.scheduler && typeof viewport.scheduler.setMaxFps === 'function') {
+      viewport.scheduler.setMaxFps(30);
+    }
+  } else {
+    renderer.alwaysScreenCull = undefined;
+    renderer.targetFps = 60;
+    renderer._target = 1000 / 60;
+    renderer.lowEndTextureCap = 0;
+    renderer._maxTexDimCache = 0;
+    if (viewport.scheduler && typeof viewport.scheduler.setMaxFps === 'function') {
+      viewport.scheduler.setMaxFps(0);
+    }
+  }
+}
+
 export async function initEngine(backendPref = null) {
   const prefs = readStudioPreferences();
   const requestedBackend = backendPref || prefs.renderBackend || 'auto';
@@ -709,6 +737,7 @@ export async function initEngine(backendPref = null) {
   viewport.gizmoStyle = prefs.gizmoStyle;
 
   try {
+    const reqAA = prefs.renderQuality === 'high' ? true : undefined;
     let renderer;
     try {
       renderer = await Renderer.create({
@@ -716,7 +745,7 @@ export async function initEngine(backendPref = null) {
         backend: requestedBackend,
         quality: prefs.renderQuality,
         pixelateOnRotate: prefs.pixelateOnRotate,
-        antialias: true,
+        antialias: reqAA,
         alpha: true,
         neutralLighting: Boolean(lighting.neutralMode),
         shadowsEnabled: Boolean(lighting.shadowsEnabled),
@@ -729,13 +758,14 @@ export async function initEngine(backendPref = null) {
         backend: 'auto',
         quality: prefs.renderQuality,
         pixelateOnRotate: prefs.pixelateOnRotate,
-        antialias: true,
+        antialias: reqAA,
         alpha: true,
         neutralLighting: Boolean(lighting.neutralMode),
         shadowsEnabled: Boolean(lighting.shadowsEnabled),
         detailMapsEnabled: false,
       });
     }
+    applyDeviceTierDefaults(renderer, prefs.renderQuality);
     renderer.onContextLost = () => {
       showFallback('Se perdió el contexto gráfico. Puedes reintentar o recargar la página.');
     };
@@ -910,11 +940,12 @@ export async function switchRenderBackend(backendPref = 'auto') {
     quality,
     pixelateOnRotate,
     colorSpace,
-    antialias: true,
+    antialias: quality === 'high' ? true : undefined,
     neutralLighting: Boolean(lighting.neutralMode),
     shadowsEnabled: Boolean(lighting.shadowsEnabled),
     detailMapsEnabled: false,
   });
+  applyDeviceTierDefaults(nextRenderer, quality);
   nextRenderer.clearColor = clearColor;
   nextRenderer.onContextLost = () => {
     showFallback('Se perdió el contexto gráfico. Puedes reintentar o recargar la página.');

@@ -98,7 +98,7 @@ export const APP_WORKSPACES = Object.freeze([
 ]);
 
 export const APP_WORKSPACE_LABELS = Object.freeze({
-  pose: 'General',
+  pose: 'Modo Objeto',
   modelar: 'Esculpido',
   edicion: 'Edición',
   pintar: 'Pintar',

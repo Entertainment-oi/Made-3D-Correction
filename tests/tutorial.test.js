@@ -363,24 +363,24 @@ test('welcome prompt asks new user once, launches arrow tour on accept, and supp
   const shaft = overlay.querySelector('#m3d-tut-arrow-shaft');
   const head = overlay.querySelector('#m3d-tut-arrow-head');
 
-  assert.equal(pill.textContent, 'Estudio · General · 1/5');
+  assert.equal(pill.textContent, 'Estudio · Modo Objeto · 1/5');
   assert.equal(btnPrev.disabled, true);
   assert.match(shaft.getAttribute('d') || '', /^M \d+/);
   assert.ok((head.getAttribute('points') || '').includes(','));
 
   btnNext.dispatch('click');
-  assert.equal(pill.textContent, 'Estudio · General · 2/5');
+  assert.equal(pill.textContent, 'Estudio · Modo Objeto · 2/5');
   assert.equal(btnPrev.disabled, false);
 
   btnPrev.dispatch('click');
-  assert.equal(pill.textContent, 'Estudio · General · 1/5');
+  assert.equal(pill.textContent, 'Estudio · Modo Objeto · 1/5');
 
   // Advance to final step and complete
   btnNext.dispatch('click');
   btnNext.dispatch('click');
   btnNext.dispatch('click');
   btnNext.dispatch('click');
-  assert.equal(pill.textContent, 'Estudio · General · 5/5');
+  assert.equal(pill.textContent, 'Estudio · Modo Objeto · 5/5');
   assert.equal(btnNext.textContent, '¡Entendido!');
 
   btnNext.dispatch('click');

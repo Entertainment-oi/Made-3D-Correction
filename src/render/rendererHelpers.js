@@ -40,7 +40,7 @@ export function detectMobile() {
     (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 }
 
-const WEAK_GPU_RE = /mali-[234]|mali-t[678]|mali-g3[01]|mali-g5[012]|adreno\s*\(?(?:tm)?\)?\s*[234]|adreno\s*\(?(?:tm)?\)?\s*50[0-9]|adreno\s*\(?(?:tm)?\)?\s*61[02]|powervr\s*(?:rogue\s*)?ge8|sgx|tegra\s*[234]|swiftshader|llvmpipe|vivante|videocore/i;
+const WEAK_GPU_RE = /mali-[234]|mali-t[678]|mali-g3[01]|mali-g5[0127]|adreno\s*\(?(?:tm)?\)?\s*[234]|adreno\s*\(?(?:tm)?\)?\s*5(?:0[0-9]|1[0-2])|adreno\s*\(?(?:tm)?\)?\s*61[0-3]|powervr\s*(?:rogue\s*)?(?:ge8|gm8|gx6|bxm)|img\s*(?:bxm|ge8)|sgx|tegra\s*[234]|intel.*hd\s*graphics\s*(?:[2345]00|3000|4000|4400|4600)|swiftshader|llvmpipe|vivante|videocore/i;
 
 export function detectDeviceTier(gl = null) {
   const isMobile = detectMobile();
@@ -62,7 +62,7 @@ export function detectDeviceTier(gl = null) {
 
   const weakGpu = gpuStr ? WEAK_GPU_RE.test(gpuStr) : false;
 
-  if (weakGpu || (mem > 0 && mem <= 2) || (cores > 0 && cores <= 2)) {
+  if (weakGpu || (mem > 0 && mem <= 2) || (isMobile && mem > 0 && mem <= 3) || (cores > 0 && cores <= 2)) {
     return 'ultra-low';
   }
   if (isMobile && ((mem > 0 && mem <= 4) || (cores > 0 && cores <= 4))) {

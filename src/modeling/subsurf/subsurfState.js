@@ -6,6 +6,12 @@ import {
   estimateCatmullClarkFaces,
   getMaxAllowedSubsurfLevel,
 } from './catmullClark.js';
+import {
+  createModifier,
+  cloneModifiersArray,
+  getModifiersSignature,
+  evaluateModifierStack,
+} from '../modifiers.js';
 
 export function canIncrementSubsurf(mesh) {
   if (!isSubsurfSupported(mesh)) return false;
@@ -43,6 +49,7 @@ export function isSubsurfSupported(mesh) {
 }
 
 export function isUntouchedDefaultSubsurf(mesh) {
+  if (Array.isArray(mesh?._modifiers) && mesh._modifiers.length > 0) return false;
   const mod = mesh?._subsurf;
   if (!mod || !mod._untouched) return false;
   return (
@@ -287,18 +294,150 @@ function assignMeshGeometry(mesh, nextGeo) {
 }
 
 /**
- * Reconstruye la geometría suavizada visible a partir de la jaula base `baseMesh`.
+ * Reconstruye la geometría visible a partir de la jaula base `baseMesh` y la pila de modificadores.
  */
 export function syncMeshSubsurf(mesh) {
   const mod = mesh?._subsurf;
   if (!mod || !mod.baseMesh) return null;
   mod._untouched = false;
+  const stack = Array.isArray(mesh._modifiers) ? mesh._modifiers : null;
+  if (stack && stack.length > 0) {
+    const res = evaluateModifierStack(mod.baseMesh, stack, {
+      flatShadingDefault: !mod.smoothShading,
+    });
+    const nextGeo = res.mesh.toGeometry({ flatShading: res.flatShading });
+    mesh._modifierWarnings = res.warnings;
+    assignMeshGeometry(mesh, nextGeo);
+    return nextGeo;
+  }
+  mesh._modifierWarnings = [];
   const smoothness = mod.smoothness !== undefined ? Math.max(0, Math.min(1, Number(mod.smoothness))) : 1;
   const subdiv = mod.level > 0 ? catmullClark(mod.baseMesh, mod.level, MAX_SUBSURF_FACES, smoothness) : mod.baseMesh;
   const flatShading = !mod.smoothShading;
   const nextGeo = subdiv.toGeometry({ flatShading });
   assignMeshGeometry(mesh, nextGeo);
   return nextGeo;
+}
+
+export function getMeshModifiers(mesh) {
+  return Array.isArray(mesh?._modifiers) ? mesh._modifiers : [];
+}
+
+function ensureModifierBase(mesh) {
+  const mod = ensureEditableBase(mesh);
+  if (!mod) return null;
+  mod._untouched = false;
+  if (!Array.isArray(mesh._modifiers)) {
+    mesh._modifiers = [];
+  }
+  return mod;
+}
+
+export function addMeshModifier(mesh, type, overrides = {}) {
+  if (!isSubsurfSupported(mesh)) return null;
+  const sub = ensureModifierBase(mesh);
+  if (!sub) return null;
+  let mergedOverrides = overrides || {};
+  if (type === 'subsurf' && !Object.keys(mergedOverrides).length && (sub.level | 0) > 0) {
+    mergedOverrides = {
+      level: sub.level | 0,
+      smoothness: sub.smoothness ?? 1,
+      smoothShading: sub.smoothShading !== false,
+    };
+    sub.level = 0;
+  }
+  const entry = createModifier(type, mergedOverrides);
+  mesh._modifiers.push(entry);
+  syncMeshSubsurf(mesh);
+  return entry;
+}
+
+export function removeMeshModifier(mesh, modId) {
+  if (!mesh || !Array.isArray(mesh._modifiers)) return false;
+  const idx = mesh._modifiers.findIndex((m) => m.id === modId);
+  if (idx < 0) return false;
+  mesh._modifiers.splice(idx, 1);
+  if (mesh._subsurf?.baseMesh) syncMeshSubsurf(mesh);
+  return true;
+}
+
+export function moveMeshModifier(mesh, modId, delta) {
+  if (!mesh || !Array.isArray(mesh._modifiers)) return false;
+  const idx = mesh._modifiers.findIndex((m) => m.id === modId);
+  if (idx < 0) return false;
+  const target = idx + (delta > 0 ? 1 : -1);
+  if (target < 0 || target >= mesh._modifiers.length) return false;
+  const [item] = mesh._modifiers.splice(idx, 1);
+  mesh._modifiers.splice(target, 0, item);
+  if (mesh._subsurf?.baseMesh) syncMeshSubsurf(mesh);
+  return true;
+}
+
+export function duplicateMeshModifier(mesh, modId) {
+  if (!mesh || !Array.isArray(mesh._modifiers)) return null;
+  const idx = mesh._modifiers.findIndex((m) => m.id === modId);
+  if (idx < 0) return null;
+  const src = mesh._modifiers[idx];
+  const copy = createModifier(src.type, {
+    name: `${src.name} (Copia)`,
+    enabled: src.enabled !== false,
+    collapsed: Boolean(src.collapsed),
+    ...(src.params || {}),
+  });
+  mesh._modifiers.splice(idx + 1, 0, copy);
+  if (mesh._subsurf?.baseMesh) syncMeshSubsurf(mesh);
+  return copy;
+}
+
+export function updateMeshModifier(mesh, modId, paramPatch = {}, { sync = true } = {}) {
+  if (!mesh || !Array.isArray(mesh._modifiers)) return null;
+  const entry = mesh._modifiers.find((m) => m.id === modId);
+  if (!entry) return null;
+  Object.assign(entry.params, paramPatch);
+  if (sync && mesh._subsurf?.baseMesh) syncMeshSubsurf(mesh);
+  return entry;
+}
+
+export function toggleMeshModifier(mesh, modId, enabled) {
+  if (!mesh || !Array.isArray(mesh._modifiers)) return false;
+  const entry = mesh._modifiers.find((m) => m.id === modId);
+  if (!entry) return false;
+  entry.enabled = enabled !== undefined ? Boolean(enabled) : !entry.enabled;
+  if (mesh._subsurf?.baseMesh) syncMeshSubsurf(mesh);
+  return entry.enabled;
+}
+
+export function applyMeshModifier(mesh, modId) {
+  if (!mesh || !Array.isArray(mesh._modifiers) || !mesh._subsurf?.baseMesh) return false;
+  const idx = mesh._modifiers.findIndex((m) => m.id === modId);
+  if (idx < 0) return false;
+  const sub = mesh._subsurf;
+  sub._untouched = false;
+  const res = evaluateModifierStack(sub.baseMesh, mesh._modifiers, {
+    upToIndex: idx,
+    flatShadingDefault: !sub.smoothShading,
+  });
+  sub.baseMesh = res.mesh;
+  mesh._modifiers.splice(0, idx + 1);
+  if (mesh._modifiers.length === 0) sub.level = 0;
+  syncMeshSubsurf(mesh);
+  return true;
+}
+
+export function applyAllMeshModifiers(mesh) {
+  if (!mesh || !Array.isArray(mesh._modifiers) || !mesh._modifiers.length || !mesh._subsurf?.baseMesh) {
+    return false;
+  }
+  const sub = mesh._subsurf;
+  sub._untouched = false;
+  const res = evaluateModifierStack(sub.baseMesh, mesh._modifiers, {
+    flatShadingDefault: !sub.smoothShading,
+  });
+  sub.baseMesh = res.mesh;
+  sub.level = 0;
+  mesh._modifiers = [];
+  syncMeshSubsurf(mesh);
+  return true;
 }
 
 /**
@@ -356,7 +495,7 @@ export function applyMeshSubsurf(mesh) {
 export function snapshotMeshModelingState(mesh) {
   if (!isSubsurfSupported(mesh)) return null;
   const mod = ensureEditableBase(mesh);
-  return {
+  const snap = {
     baseMesh: mod.baseMesh.clone(),
     level: mod.level,
     smoothness: mod.smoothness !== undefined ? mod.smoothness : 1,
@@ -365,6 +504,10 @@ export function snapshotMeshModelingState(mesh) {
     alwaysShowCage: Boolean(mod.alwaysShowCage),
     _untouched: Boolean(mod._untouched),
   };
+  if (Array.isArray(mesh._modifiers) && mesh._modifiers.length > 0) {
+    snap.modifiers = cloneModifiersArray(mesh._modifiers);
+  }
+  return snap;
 }
 
 export function restoreMeshModelingState(mesh, state, options = null) {
@@ -379,39 +522,48 @@ export function restoreMeshModelingState(mesh, state, options = null) {
     alwaysShowCage: Boolean(state.alwaysShowCage),
     _untouched: untouched,
   };
+  mesh._modifiers = Array.isArray(state.modifiers) ? cloneModifiersArray(state.modifiers) : [];
   mesh._subsurfDirtyFromGeometry = false;
-  if (options?.forceSync || !untouched || mesh.geometry?._isGeneratedSubsurf) {
+  if (options?.forceSync || !untouched || mesh._modifiers.length > 0 || mesh.geometry?._isGeneratedSubsurf) {
     syncMeshSubsurf(mesh);
   }
   return true;
 }
 
 export function cloneSubsurfState(srcMesh, dstMesh) {
-  if (!srcMesh || !dstMesh || !srcMesh._subsurf) return;
-  if (
-    srcMesh._subsurfDirtyFromGeometry ||
-    (srcMesh.geometry && srcMesh.geometry._modifiedBySculpt && !srcMesh.geometry._isGeneratedSubsurf)
-  ) {
-    syncEditableBaseFromGeometry(srcMesh);
+  if (!srcMesh || !dstMesh) return;
+  const hasMods = Array.isArray(srcMesh._modifiers) && srcMesh._modifiers.length > 0;
+  if (!srcMesh._subsurf && !hasMods) return;
+  if (srcMesh._subsurf) {
+    if (
+      srcMesh._subsurfDirtyFromGeometry ||
+      (srcMesh.geometry && srcMesh.geometry._modifiedBySculpt && !srcMesh.geometry._isGeneratedSubsurf)
+    ) {
+      syncEditableBaseFromGeometry(srcMesh);
+    }
+    dstMesh._subsurf = {
+      level: srcMesh._subsurf.level | 0,
+      smoothness: srcMesh._subsurf.smoothness !== undefined ? Math.max(0, Math.min(1, Number(srcMesh._subsurf.smoothness))) : 1,
+      smoothShading: Boolean(srcMesh._subsurf.smoothShading),
+      showCage: Boolean(srcMesh._subsurf.showCage),
+      alwaysShowCage: Boolean(srcMesh._subsurf.alwaysShowCage),
+      baseMesh: srcMesh._subsurf.baseMesh ? srcMesh._subsurf.baseMesh.clone() : null,
+      _untouched: Boolean(srcMesh._subsurf._untouched),
+    };
   }
-  dstMesh._subsurf = {
-    level: srcMesh._subsurf.level | 0,
-    smoothness: srcMesh._subsurf.smoothness !== undefined ? Math.max(0, Math.min(1, Number(srcMesh._subsurf.smoothness))) : 1,
-    smoothShading: Boolean(srcMesh._subsurf.smoothShading),
-    showCage: Boolean(srcMesh._subsurf.showCage),
-    alwaysShowCage: Boolean(srcMesh._subsurf.alwaysShowCage),
-    baseMesh: srcMesh._subsurf.baseMesh ? srcMesh._subsurf.baseMesh.clone() : null,
-    _untouched: Boolean(srcMesh._subsurf._untouched),
-  };
+  dstMesh._modifiers = hasMods ? cloneModifiersArray(srcMesh._modifiers) : [];
   dstMesh._subsurfDirtyFromGeometry = false;
-  if (dstMesh._subsurf.baseMesh && dstMesh._subsurf.level > 0) {
+  if (dstMesh._subsurf?.baseMesh && (dstMesh._subsurf.level > 0 || hasMods)) {
     syncMeshSubsurf(dstMesh);
   }
 }
 
 export function hasModelingStateChanged(beforeState, afterState, eps = 1e-4) {
   if (!beforeState || !afterState) return false;
+  const modsChanged =
+    getModifiersSignature(beforeState.modifiers) !== getModifiersSignature(afterState.modifiers);
   return (
+    modsChanged ||
     beforeState.level !== afterState.level ||
     Math.abs((beforeState.smoothness ?? 1) - (afterState.smoothness ?? 1)) > eps ||
     beforeState.smoothShading !== afterState.smoothShading ||

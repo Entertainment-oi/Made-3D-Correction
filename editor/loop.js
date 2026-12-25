@@ -5,7 +5,14 @@ export class SystemScheduler {
     this.systems = [];
     this.rafId = 0;
     this.running = false;
+    this.minFrameIntervalMs = 0;
+    this._lastTickAt = 0;
     this._tick = this._tick.bind(this);
+  }
+
+  setMaxFps(fps) {
+    const n = Number(fps) || 0;
+    this.minFrameIntervalMs = n > 0 ? Math.max(0, Math.floor(1000 / n) - 2) : 0;
   }
 
   register(name, update, { enabled = true } = {}) {
@@ -84,6 +91,13 @@ export class SystemScheduler {
   _tick() {
     if (!this.running) return;
     this.rafId = requestAnimationFrame(this._tick);
+    if (this.minFrameIntervalMs > 0) {
+      const now = performance.now();
+      if (this._lastTickAt && now - this._lastTickAt < this.minFrameIntervalMs) {
+        return;
+      }
+      this._lastTickAt = now;
+    }
     const dt = this.clock ? Math.min(0.25, this.clock.getDelta()) : 0.016;
     const elapsed = this.clock ? this.clock.elapsedTime : 0;
     this.step(dt, elapsed);

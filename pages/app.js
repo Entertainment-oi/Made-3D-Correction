@@ -31,6 +31,7 @@ import {
   resizeRenderer,
   scheduleSettledResize,
   syncDetailMapsCameraState,
+  applyDeviceTierDefaults,
   markViewportDirty,
 } from '../editor/viewport.js';
 import {
@@ -338,21 +339,33 @@ scheduler.register('cameraViewfinder', (_dt, ctx) => {
   ctx.activeViewportCam = activeViewportCam;
 });
 
+let _lastParticleScanAt = -Infinity;
+let _sceneHasParticles = true;
+
 scheduler.register('particles', (dt, ctx) => {
   ctx.hasActiveParticles = false;
   if (!viewport.scene) return;
+  const now = performance.now();
+  const dirty = Boolean(viewport._dirtyFrames && viewport._dirtyFrames > 0);
+  if (!_sceneHasParticles && !dirty && !recorder.instance?.recording && now - _lastParticleScanAt < 500) {
+    return;
+  }
+  _lastParticleScanAt = now;
+  let foundEmitter = false;
   const billboardCam =
     recorder.instance && recorder.instance.recording && !recorder.stopping && recorder.camera
       ? recorder.camera
       : (ctx.activeViewportCam || viewport.camera);
   viewport.scene.traverse((n) => {
     if (n?.isParticleEmitter) {
+      foundEmitter = true;
       n.step(dt, billboardCam);
       if (n.visible !== false && ((n.enabled && n.rate > 0) || (n._particles && n._particles.length > 0))) {
         ctx.hasActiveParticles = true;
       }
     }
   });
+  _sceneHasParticles = foundEmitter;
 });
 
 scheduler.register('videoRecorder', (dt, ctx) => {
@@ -517,6 +530,8 @@ scheduler.register('constraints', () => {
 });
 
 let _lastWaterAnimAt = 0;
+let _lastWaterScanAt = -Infinity;
+let _cachedHasWater = false;
 
 function sceneHasAnimatedWater(root) {
   if (!root || root.visible === false) return false;
@@ -550,10 +565,17 @@ scheduler.register('render', (_dt, ctx) => {
       (paint.active && paint.painter?.isStroking)
     );
     const now = performance.now();
+    const tier = viewport.renderer?.deviceTier || 'medium';
+    const isUltraLow = tier === 'ultra-low';
+    const waterIntervalMs = isUltraLow ? 66 : 33;
+    if ((viewport._dirtyFrames && viewport._dirtyFrames > 0) || now - _lastWaterScanAt >= 500) {
+      _cachedHasWater = sceneHasAnimatedWater(viewport.scene);
+      _lastWaterScanAt = now;
+    }
     const waterTick =
       !isInteractiveStroke &&
-      now - _lastWaterAnimAt >= 33 &&
-      sceneHasAnimatedWater(viewport.scene);
+      _cachedHasWater &&
+      now - _lastWaterAnimAt >= waterIntervalMs;
     const hasLiveMotion = Boolean(
       camMoving ||
       settledNow ||
@@ -573,7 +595,8 @@ scheduler.register('render', (_dt, ctx) => {
       (viewport._dirtyFrames && viewport._dirtyFrames > 0)
     );
 
-    if (!hasLiveMotion && now - _lastMainRenderAt < IDLE_HEARTBEAT_MS) {
+    const idleIntervalMs = isUltraLow ? 1200 : (viewport.renderer?.isMobile ? 800 : IDLE_HEARTBEAT_MS);
+    if (!hasLiveMotion && now - _lastMainRenderAt < idleIntervalMs) {
       ctx.idleSkipped = true;
       return;
     }
@@ -811,6 +834,7 @@ const syncStudioPreferencesFromStorage = () => {
   edit.editor?.setSnap?.(Boolean(prefs.snapOn));
   if (viewport.renderer && viewport.renderer.quality !== prefs.renderQuality) {
     viewport.renderer.setQuality(prefs.renderQuality);
+    applyDeviceTierDefaults(viewport.renderer, prefs.renderQuality);
     syncShadowResolutionUI();
   }
   if (viewport.renderer && viewport.renderer.pixelateOnRotate !== Boolean(prefs.pixelateOnRotate)) {

@@ -8,7 +8,7 @@ import {
 import { dom, setStatus } from '../dom.js';
 import { viewport, sceneStore, lighting, cameraView } from '../store.js';
 import { history } from '../history.js';
-import { resizeRenderer, syncShadowResolutionUI, switchRenderBackend } from '../viewport.js';
+import { applyDeviceTierDefaults, resizeRenderer, syncShadowResolutionUI, switchRenderBackend } from '../viewport.js';
 import { exitCameraView } from '../cameraView.js';
 import { clearCamera2dStateOnManualSwitch } from '../camera2dMode.js';
 import {
@@ -413,6 +413,7 @@ export function bindSettingsPanel() {
   });
   dom.renderQuality?.addEventListener('change', (e) => {
     viewport.renderer.setQuality(e.target.value);
+    applyDeviceTierDefaults(viewport.renderer, e.target.value);
     resizeRenderer();
     syncShadowResolutionUI();
     updateStudioPreferences({ renderQuality: e.target.value });

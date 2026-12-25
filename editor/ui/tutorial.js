@@ -10,7 +10,7 @@ export const TUTORIAL_STORAGE_KEY = 'made3d_tutorial_state_v1';
 export const TUTORIAL_SECTIONS = Object.freeze([
   {
     id: 'studio',
-    title: 'Estudio · General',
+    title: 'Estudio · Modo Objeto',
     subtitle: 'Visor 3D, objetos, gizmo, modos y guardado',
     page: 'studio',
   },
@@ -103,7 +103,7 @@ const TUTORIAL_STEPS_BY_SECTION = Object.freeze({
       id: 'studio-mode',
       selectors: ['#btn-nav-mode'],
       title: 'Cambia de modo de trabajo',
-      body: 'Aquí pasas de General a Esculpido, Edición, Pintar, Esqueleto o Animación. Cada modo tiene su propia mini-guía.',
+      body: 'Aquí pasas de Modo Objeto a Esculpido, Edición, Pintar, Esqueleto o Animación. Cada modo tiene su propia mini-guía.',
       preferredSide: 'bottom',
     },
     {

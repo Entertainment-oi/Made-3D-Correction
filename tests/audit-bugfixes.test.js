@@ -826,8 +826,8 @@ test('Renderer.renderToCanvas conserva visibilidad si no hay canvas, invalida re
   }
 });
 
-test('Modos Pose/Modelar renombrados a General/Esculpido, Animación unificada en General y panel derecho/dock izquierdo presentes', () => {
-  assert.equal(APP_MODE_LABELS.pose, 'General');
+test('Modos Pose/Modelar renombrados a Modo Objeto/Esculpido, Animación unificada en Modo Objeto y panel derecho/dock izquierdo presentes', () => {
+  assert.equal(APP_MODE_LABELS.pose, 'Modo Objeto');
   assert.equal(APP_MODE_LABELS.modelar, 'Esculpido');
   assert.equal(APP_MODE_LABELS.edicion, 'Edición');
   assert.equal(APP_MODE_LABELS.pintar, 'Pintar');
@@ -842,8 +842,8 @@ test('Modos Pose/Modelar renombrados a General/Esculpido, Animación unificada e
     fs.readFileSync(path.resolve(process.cwd(), 'editor/ui/templates/paintModeTemplate.js'), 'utf8'),
     fs.readFileSync(path.resolve(process.cwd(), 'editor/ui/templates/animationModeTemplate.js'), 'utf8'),
   ].join('\n');
-  assert.match(html, /id="mode-btn-label">General</);
-  assert.match(html, /data-app-mode="pose">\s*<span>General<\/span>/);
+  assert.match(html, /id="mode-btn-label">Modo Objeto</);
+  assert.match(html, /data-app-mode="pose">\s*<span>Modo Objeto<\/span>/);
   assert.match(html, /data-app-mode="modelar">\s*<span>Esculpido<\/span>/);
   assert.equal(/id="menu-mode"[\s\S]*?data-app-mode="animacion"/.test(studioHtml), false);
   assert.match(studioHtml, /id="bottom-dock"[^>]*data-dock-pos="left"/);

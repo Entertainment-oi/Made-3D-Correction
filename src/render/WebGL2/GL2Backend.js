@@ -134,6 +134,7 @@ export class GL2Backend {
     this._maxAniso = (this._aniso && typeof gl.getParameter === 'function')
       ? Math.min(4, Number(gl.getParameter(this._aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) || 1)
       : 1;
+    this._caps = null;
     this.renderer._epoch++;
     this._cur = null;
     this._lastMat = null;
@@ -170,6 +171,7 @@ export class GL2Backend {
   }
 
   getCapabilities() {
+    if (this._caps) return this._caps;
     const gl = this.gl;
     const rawTex = gl && gl.getParameter ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 0;
     const rawRB = gl && gl.getParameter ? gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) : 0;
@@ -180,7 +182,7 @@ export class GL2Backend {
     const maxViewportHeight = rawDims && rawDims[1] > 0 ? rawDims[1] : maxTextureSize;
     const maxRenderWidth = Math.max(1, Math.min(maxTextureSize, maxRenderbufferSize, maxViewportWidth));
     const maxRenderHeight = Math.max(1, Math.min(maxTextureSize, maxRenderbufferSize, maxViewportHeight));
-    return {
+    this._caps = {
       backend: 'webgl2',
       maxTextureSize,
       maxRenderbufferSize,
@@ -189,12 +191,15 @@ export class GL2Backend {
       maxRenderWidth,
       maxRenderHeight,
     };
+    return this._caps;
   }
 
   getShadowMapSize(light) {
     if (!light || !light.shadow) return 0;
     const caps = this.getCapabilities();
-    const cap = Math.min(caps.maxTextureSize, caps.maxRenderbufferSize, 4096);
+    const isCapturing = Boolean(this._glCapture || this.renderer._lockedCaptureSize || this.renderer._rt);
+    const tierCap = (!isCapturing && this.renderer.deviceTier === 'ultra-low' && light.shadow.autoQuality !== false) ? 512 : 4096;
+    const cap = Math.min(caps.maxTextureSize, caps.maxRenderbufferSize, tierCap);
     const base = light.shadow.mapSize || 1024;
     const scale = light.shadow.autoQuality === false ? 1 : (this.renderer.shadowScale || 1);
     return Math.max(64, Math.min(cap, Math.round(base * scale)));

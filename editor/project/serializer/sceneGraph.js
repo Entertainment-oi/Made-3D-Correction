@@ -22,7 +22,12 @@ import {
   serializeConstraintsData,
   deserializeConstraintsData,
 } from '../../../src/modules/rigging.js';
-import { syncMeshSubsurf, isUntouchedDefaultSubsurf } from '../../../src/modules/modeling.js';
+import {
+  syncMeshSubsurf,
+  isUntouchedDefaultSubsurf,
+  serializeModifiersArray,
+  deserializeModifiersArray,
+} from '../../../src/modules/modeling.js';
 import { CameraHelper } from '../../../src/modules/helpers.js';
 import {
   AnimationClip,
@@ -262,6 +267,10 @@ export function serializeStudioScene({
             ? serializeEditableMesh(node._subsurf.baseMesh, { binaryTypedArrays })
             : null,
         };
+      }
+      const serializedMods = serializeModifiersArray(node._modifiers);
+      if (serializedMods) {
+        out.modifiers = serializedMods;
       }
       if (out.kind === 'skinnedMesh' && node.skeleton) {
         out.gpuSkinning = node.gpuSkinning !== false;
@@ -667,6 +676,9 @@ export async function restoreProjectSceneData(sceneData, {
       const geo = nd.geometry ? await deserializeGeometry(nd.geometry) : null;
       const mat = resolveMaterial(nd.material);
       obj = nd.kind === 'skinnedMesh' ? new SkinnedMesh(geo, mat) : new Mesh(geo, mat);
+      if (Array.isArray(nd.modifiers) && nd.modifiers.length > 0) {
+        obj._modifiers = deserializeModifiersArray(nd.modifiers);
+      }
       if (nd.subsurf) {
         const baseMesh = nd.subsurf.baseMesh ? deserializeEditableMesh(nd.subsurf.baseMesh) : null;
         obj._subsurf = {
