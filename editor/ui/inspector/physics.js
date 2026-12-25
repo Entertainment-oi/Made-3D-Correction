@@ -13,6 +13,8 @@ const WORLD_OPEN_KEY = 'made3d_physics_world_open_v1';
 
 let _bound = false;
 let _bakeAbort = null;
+let _bakeStartedAt = 0;
+let _bakeLastError = '';
 let _lastFlowBeforeDomainEdit = null;
 let _onProjectDirty = null;
 let _bakeState = { ratio: 0, text: 'Sin hornear', active: false };
@@ -570,6 +572,7 @@ function editDomainBox(dom) {
 
 async function runFluidBake({ domainNode = null, preset = null, durationSec = null, startFrame = null, endFrame = null } = {}) {
   if (_bakeAbort) {
+    if (performance.now() - _bakeStartedAt < 350) return;
     _bakeAbort.abort();
     return;
   }
@@ -579,6 +582,8 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
     : null;
   const ctrl = new AbortController();
   _bakeAbort = ctrl;
+  _bakeStartedAt = performance.now();
+  _bakeLastError = '';
   _bakeState = { ratio: 0, text: 'Preparando…', active: true };
   syncBakeControls();
   if (sceneStore.selected && getNodePhysics(sceneStore.selected).some((e) => e?.type === 'fluid' && e.role === 'domain')) {
@@ -713,11 +718,19 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
     setStatus(`Simulación horneada (${engineLabel}): ${bakeData.frameCount} cuadros (~${trisK}k tris)${hiddenNote}.`, false, { force: true });
     markViewportDirty();
   } catch (err) {
-    setStatus(ctrl.signal.aborted ? 'Horneado cancelado.' : (err?.message || 'Error al hornear fluido.'));
+    if (ctrl.signal.aborted) {
+      _bakeLastError = '';
+      setStatus('Horneado cancelado.', false, { force: true });
+    } else {
+      const msg = err?.message || 'Error al hornear fluido.';
+      console.error('[FluidBake] Error:', err);
+      _bakeLastError = msg;
+      setStatus(msg, true, { force: true });
+    }
   } finally {
     if (_bakeAbort === ctrl) {
       _bakeAbort = null;
-      _bakeState = { ratio: 0, text: 'Sin hornear', active: false };
+      _bakeState = { ratio: 0, text: _bakeLastError || 'Sin hornear', active: false };
       syncBakeControls();
       if (sceneStore.selected && getNodePhysics(sceneStore.selected).some((e) => e?.type === 'fluid' && e.role === 'domain')) {
         syncPhysicsInspectorUI(sceneStore.selected);
@@ -1104,6 +1117,8 @@ function buildFluidFields(body, entry, node) {
     statusVal.className = 'meta-text';
     if (isBaking) {
       statusVal.textContent = _bakeState.text;
+    } else if (_bakeLastError) {
+      statusVal.textContent = `Error: ${_bakeLastError}`;
     } else if (summary) {
       const backendTag = summary.backend === 'wasm' ? ' · WASM' : summary.backend === 'js' ? ' · JS' : '';
       statusVal.textContent = `${summary.frameCount}f · ${(summary.avgTriangles / 1000).toFixed(1)}k tris${backendTag}`;
@@ -1141,8 +1156,9 @@ function buildFluidFields(body, entry, node) {
     clearBtn.textContent = 'Borrar caché';
     clearBtn.disabled = isBaking || !summary;
     clearBtn.addEventListener('click', () => {
+      _bakeLastError = '';
       physicsSystem.clearAllBakedFluids(viewport.scene);
-      setStatus('Caché de fluido borrada.');
+      setStatus('Caché de fluido borrada.', false, { force: true });
       syncPhysicsInspectorUI(node);
       markViewportDirty();
     });

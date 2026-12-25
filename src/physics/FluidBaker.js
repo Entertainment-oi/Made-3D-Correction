@@ -791,7 +791,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       onProgress({ phase: 'init', ratio: 0.01, frame: 0, totalFrames: finalFrameCount });
     }
     try {
-      const wasmMod = await loadMadeFluid(undefined, { timeoutMs: 3500, signal });
+      const wasmMod = await loadMadeFluid(undefined, { timeoutMs: 5000, signal });
       if (signal?.aborted) throw new Error('Horneado cancelado.');
       wasmSession = createMadeFluidSession(wasmMod, maxParticles, nx, ny, nz);
     } catch (err) {
@@ -800,27 +800,40 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       wasmSession = null;
     }
   }
-  const wv = wasmSession ? wasmSession.views : null;
+  let wv = wasmSession ? wasmSession.views : null;
 
-  const field = wv ? wv.field : new Float32Array(nx * ny * nz);
+  let field = wv ? wv.field : new Float32Array(nx * ny * nz);
   const fieldTmp = wv ? null : new Float32Array(nx * ny * nz);
-  const foamField = wv ? wv.foamField : new Float32Array(nx * ny * nz);
+  let foamField = wv ? wv.foamField : new Float32Array(nx * ny * nz);
 
   // Particle Structure-of-Arrays (zero GC during simulation; lives in WASM memory when active!)
-  const px = wv ? wv.px : new Float32Array(maxParticles);
-  const py = wv ? wv.py : new Float32Array(maxParticles);
-  const pz = wv ? wv.pz : new Float32Array(maxParticles);
-  const vx = wv ? wv.vx : new Float32Array(maxParticles);
-  const vy = wv ? wv.vy : new Float32Array(maxParticles);
-  const vz = wv ? wv.vz : new Float32Array(maxParticles);
-  const life = wv ? wv.life : new Float32Array(maxParticles);
-  const maxLife = wv ? wv.maxLife : new Float32Array(maxParticles);
-  const foam = wv ? wv.foam : new Float32Array(maxParticles);
-  const density = wv ? wv.density : new Float32Array(maxParticles);
+  let px = wv ? wv.px : new Float32Array(maxParticles);
+  let py = wv ? wv.py : new Float32Array(maxParticles);
+  let pz = wv ? wv.pz : new Float32Array(maxParticles);
+  let vx = wv ? wv.vx : new Float32Array(maxParticles);
+  let vy = wv ? wv.vy : new Float32Array(maxParticles);
+  let vz = wv ? wv.vz : new Float32Array(maxParticles);
+  let life = wv ? wv.life : new Float32Array(maxParticles);
+  let maxLife = wv ? wv.maxLife : new Float32Array(maxParticles);
+  let foam = wv ? wv.foam : new Float32Array(maxParticles);
+  let density = wv ? wv.density : new Float32Array(maxParticles);
   const nearDensity = wv ? null : new Float32Array(maxParticles);
   const pressureArr = wv ? null : new Float32Array(maxParticles);
   const nearPressureArr = wv ? null : new Float32Array(maxParticles);
-  const visArr = wv ? wv.vis : new Float32Array(maxParticles);
+  let visArr = wv ? wv.vis : new Float32Array(maxParticles);
+
+  const syncWasmViews = () => {
+    if (!wasmSession) return;
+    const next = wasmSession.views;
+    if (next === wv) return;
+    wv = next;
+    field = wv.field;
+    foamField = wv.foamField;
+    px = wv.px; py = wv.py; pz = wv.pz;
+    vx = wv.vx; vy = wv.vy; vz = wv.vz;
+    life = wv.life; maxLife = wv.maxLife;
+    foam = wv.foam; density = wv.density; visArr = wv.vis;
+  };
   const spawnAcc = new Float32Array(setup.flows.length);
   let pCount = 0;
 
@@ -1513,6 +1526,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         onProgress({ phase: 'prewarm', ratio: (p + 1) / Math.max(1, prewarmFrames + finalFrameCount), frame: 0, totalFrames: finalFrameCount });
         // Yield so browser paints 'Estabilizando…' and stays responsive to Cancel during prewarm
         await new Promise((resolve) => setTimeout(resolve, 0));
+        if (signal?.aborted) throw new Error('Horneado cancelado.');
       }
     }
 
@@ -1557,6 +1571,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           cellSize,
           clearWater
         );
+        syncWasmViews();
       } else {
         // Adaptive Domain (Blender gas optimization): crop splatting outside live plume AABB + margin
         let adMinX = 1, adMaxX = nx - 2, adMinY = 1, adMaxY = ny - 2, adMinZ = 1, adMaxZ = nz - 2;
