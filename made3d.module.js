@@ -98,6 +98,10 @@ export {
   autoInstanceScene,
   batchStaticScene,
 } from './src/render/staticBatching.js';
+export {
+  SmartBakeManager,
+  computeBakedVertexAo,
+} from './src/render/smartBake.js';
 export { RenderTarget, RenderTargetTexture } from './src/render/RenderTarget.js';
 
 // controles y picking

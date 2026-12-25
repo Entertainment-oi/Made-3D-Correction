@@ -13,7 +13,9 @@ import {
   PointLight,
   Picker,
   Color,
+  SmartBakeManager,
 } from '../made3d.module.js';
+import { readSmartRenderPrefs } from './ui/smartRenderPreferences.js';
 import { GridHelper } from '../src/modules/helpers.js';
 import { GizmoMade3d, GizmoClassic } from '../src/modules/gizmo.js';
 import { MeshEditor } from '../src/modules/modeling.js';
@@ -417,6 +419,20 @@ export function applyStudioPreferencesToUI(prefs = readStudioPreferences()) {
   if (dom.pixelateOnRotate) {
     dom.pixelateOnRotate.checked = Boolean(prefs.pixelateOnRotate);
   }
+  const smartPrefs = readSmartRenderPrefs();
+  if (dom.smartTemporalUpscale) {
+    dom.smartTemporalUpscale.checked = Boolean(smartPrefs.temporalUpscale);
+  }
+  if (dom.smartFoveated) {
+    dom.smartFoveated.checked = Boolean(smartPrefs.foveatedRendering);
+  }
+  if (dom.smartShadowCache) {
+    dom.smartShadowCache.checked = Boolean(smartPrefs.staticShadowCache);
+  }
+  if (dom.smartAutoBake) {
+    dom.smartAutoBake.checked = Boolean(smartPrefs.autoBake);
+  }
+  syncSmartBakeStatusUI();
   if (dom.renderBackend) {
     const resolvedBackend =
       prefs.renderBackend === 'webgpu' && viewport.renderer && !viewport.renderer.isWebGPU
@@ -749,6 +765,36 @@ export function applyDeviceTierDefaults(renderer, quality = renderer?.quality) {
       viewport.scheduler.setMaxFps(0);
     }
   }
+  applySmartRenderPrefs(renderer, readSmartRenderPrefs());
+}
+
+export function applySmartRenderPrefs(renderer, smartPrefs = readSmartRenderPrefs()) {
+  if (!renderer || !smartPrefs) return;
+  renderer.temporalUpscale = Boolean(smartPrefs.temporalUpscale);
+  renderer.foveatedRendering = Boolean(smartPrefs.foveatedRendering);
+  renderer.staticShadowCache = Boolean(smartPrefs.staticShadowCache);
+  renderer.resetTemporal?.();
+  if (viewport.smartBake) {
+    viewport.smartBake.setDeviceTier(renderer.deviceTier || 'medium');
+    viewport.smartBake.setEnabled(Boolean(smartPrefs.autoBake), viewport.scene || null);
+  }
+}
+
+export function syncSmartBakeStatusUI() {
+  if (!dom.smartBakeStatus) return;
+  const bake = viewport.smartBake;
+  if (!bake) {
+    dom.smartBakeStatus.textContent = 'Horneados: 0 · Edición: 0';
+    return;
+  }
+  const s = bake.getStats();
+  if (!s.enabled) {
+    dom.smartBakeStatus.textContent = 'Horneado desactivado';
+    return;
+  }
+  const parts = [`Horneados: ${s.bakedCount}`, `Edición: ${s.liveEditingCount}`];
+  if (s.pendingCount > 0) parts.push(`Pend.: ${s.pendingCount}`);
+  dom.smartBakeStatus.textContent = parts.join(' · ');
 }
 
 export async function initEngine(backendPref = null) {
@@ -811,6 +857,21 @@ export async function initEngine(backendPref = null) {
   scene.backgroundMode = lighting.bgMode || 'sky';
   scene.fog = new Fog(lighting.fogColorHex, 10, lighting.fogFar);
   viewport.scene = scene;
+  const smartPrefs = readSmartRenderPrefs();
+  if (!viewport.smartBake) {
+    viewport.smartBake = new SmartBakeManager({
+      enabled: Boolean(smartPrefs.autoBake),
+      onShadowDirty: () => {
+        viewport.renderer?.invalidateShadowCache?.();
+      },
+      onMeshBaked: () => {
+        viewport.renderer?.resetTemporal?.();
+        markViewportDirty(2);
+      },
+    });
+  }
+  viewport.smartBake.setDeviceTier(viewport.renderer?.deviceTier || 'medium');
+  viewport.smartBake.setEnabled(Boolean(smartPrefs.autoBake), scene);
 
   const { w: initW, h: initH } = getWrapSize();
   const aspect = Math.max(1, initW) / Math.max(1, initH);

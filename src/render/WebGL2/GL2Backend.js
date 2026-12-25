@@ -473,9 +473,18 @@ export class GL2Backend {
       ? r.getEffectiveSharpness()
       : 0;
     const useCasOnly = !isOffscreenOrCapture && !useLiveComp && (sizes.upscaling || casSharp >= 0.18);
+    const useTemporal = Boolean(
+      !isOffscreenOrCapture &&
+      !useLiveComp &&
+      useCasOnly &&
+      r._temporalActiveInFrame
+    );
     this._compActiveInPass = useLiveComp;
     this._casOnlyActiveInPass = useCasOnly;
     this._casSharpnessInPass = casSharp;
+    this._foveatedInPass = typeof r.getEffectiveFoveated === 'function' ? r.getEffectiveFoveated() : 0;
+    this._temporalInPass = useTemporal;
+    this._temporalSampleInPass = r._temporalSampleIdx || 0;
     this._srcWInPass = rw;
     this._srcHInPass = rh;
     if (rt) {
@@ -604,6 +613,7 @@ export class GL2Backend {
         far: r._lastCamFar || 100,
         time: r._globals?.uTime || 0,
         sharpness: sharp,
+        foveated: this._foveatedInPass || 0,
       });
       return;
     }
@@ -618,6 +628,9 @@ export class GL2Backend {
         w: dw,
         h: dh,
         sharpness: this._casSharpnessInPass || 0,
+        foveated: this._foveatedInPass || 0,
+        temporal: Boolean(this._temporalInPass),
+        temporalSample: this._temporalSampleInPass || 0,
         isSrgb: r._colorSpace === 'srgb',
       });
       return;

@@ -462,14 +462,16 @@ function getShadowSceneSignature() {
     mix(obj.castShadow ? 1 : 0);
     const mw = obj.matrixWorld?.elements;
     if (mw) {
-      mix(mw[0]); mix(mw[5]); mix(mw[10]);
+      mix(mw[0]); mix(mw[1]); mix(mw[2]);
+      mix(mw[4]); mix(mw[5]); mix(mw[6]);
+      mix(mw[8]); mix(mw[9]); mix(mw[10]);
       mix(mw[12]); mix(mw[13]); mix(mw[14]);
     }
     if (obj.isLight) {
       mix(obj.intensity);
       mix(obj.range || 0);
-    } else if (obj.geometry?._v !== undefined) {
-      mix(obj.geometry._v);
+    } else if (obj.geometry?.version !== undefined) {
+      mix(obj.geometry.version);
     }
   }
   return `${hash}:${objs.length}`;
@@ -580,9 +582,33 @@ scheduler.register('render', (_dt, ctx) => {
       !isInteractiveStroke &&
       _cachedHasWater &&
       now - _lastWaterAnimAt >= waterIntervalMs;
+    const needsTemporal = Boolean(
+      !isInteracting &&
+      !isInteractiveStroke &&
+      viewport.renderer?.needsTemporalFrames?.()
+    );
+    const smartBake = viewport.smartBake;
+    if (smartBake && smartBake.enabled && viewport.scene) {
+      const liveEdits = [];
+      if ((edit.active || sculpt.active || paint.active || rig.active || gizmoInteracting) && sceneStore.selected) {
+        liveEdits.push(sceneStore.selected);
+      }
+      if (gizmoInteracting && Array.isArray(sceneStore.selectedList) && sceneStore.selectedList.length > 0) {
+        for (let i = 0; i < sceneStore.selectedList.length; i++) liveEdits.push(sceneStore.selectedList[i]);
+      }
+      smartBake.setEditingObjects(liveEdits);
+      if (!isInteracting && !isInteractiveStroke && ((viewport._dirtyFrames && viewport._dirtyFrames > 0) || now - (smartBake._lastSyncAt || 0) >= 450)) {
+        smartBake._lastSyncAt = now;
+        const syncRes = smartBake.syncScene(viewport.scene);
+        if (syncRes.shadowDirty) viewport.renderer?.invalidateShadowCache?.();
+      }
+    }
+    const hasPendingBake = Boolean(smartBake && smartBake.enabled && !isInteracting && !isInteractiveStroke && smartBake._queue?.length > 0);
     const hasLiveMotion = Boolean(
       camMoving ||
       settledNow ||
+      needsTemporal ||
+      hasPendingBake ||
       ctx.didCaptureFrame ||
       lighting.orbitLight ||
       timeline.playing ||
@@ -605,6 +631,16 @@ scheduler.register('render', (_dt, ctx) => {
       return;
     }
     if (waterTick) _lastWaterAnimAt = now;
+    if (hasPendingBake) {
+      const budgetMs = isUltraLow ? 2.5 : 4.0;
+      const didBake = smartBake.stepQueue(viewport.scene, budgetMs);
+      if (didBake > 0 && dom.smartBakeStatus) {
+        const s = smartBake.getStats();
+        const parts = [`Horneados: ${s.bakedCount}`, `Edición: ${s.liveEditingCount}`];
+        if (s.pendingCount > 0) parts.push(`Pend.: ${s.pendingCount}`);
+        dom.smartBakeStatus.textContent = parts.join(' · ');
+      }
+    }
     ctx.idleSkipped = false;
     if (viewport._dirtyFrames > 0) viewport._dirtyFrames--;
     _lastMainRenderAt = now;
@@ -623,6 +659,7 @@ scheduler.register('render', (_dt, ctx) => {
       shadingMode: viewport.shadingMode || 'rendered',
       reuseShadowMap: Boolean(ctx.didCaptureFrame || reuseDuringPaint || canReuseShadow),
       skipAdapt: isInteractiveStroke,
+      skipTemporal: isInteractiveStroke,
       interacting: isInteracting,
       skipQemLod: Boolean(edit.active || sculpt.active || paint.active || rig.active),
     });

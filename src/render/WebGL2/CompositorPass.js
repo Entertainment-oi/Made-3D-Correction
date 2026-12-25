@@ -58,6 +58,7 @@ uniform sampler2D uTex;
 uniform vec2 uTexelSize;
 uniform float uSharpness;
 uniform float uUpscale;
+uniform float uFoveated;
 uniform float uIsSrgb;
 out vec4 fragColor;
 
@@ -85,6 +86,9 @@ void main() {
     return;
   }
 
+  float radialDist = length((cUv - 0.5) * vec2(1.0, 0.92)) * 1.414;
+  float foveaMask = clamp(uFoveated, 0.0, 1.0) * smoothstep(0.46, 0.98, radialDist);
+
   vec2 t = uTexelSize;
   vec3 n  = fetchPerceptual(cUv + vec2(0.0,  t.y));
   vec3 s  = fetchPerceptual(cUv - vec2(0.0,  t.y));
@@ -95,7 +99,8 @@ void main() {
   vec3 mx = max(max(max(n, s), max(e, w)), c);
 
   vec3 recon = c;
-  if (uUpscale > 0.5) {
+  bool allowEdgeAA = uUpscale > 0.5 && !(uFoveated > 0.35 && radialDist > 0.72);
+  if (allowEdgeAA) {
     // Fast cross-contrast gate: skip 8 extra taps + pow() on flat sky/floor/background pixels
     vec3 crossSpan = mx - mn;
     float crossContrast = max(crossSpan.r, max(crossSpan.g, crossSpan.b));
@@ -125,7 +130,7 @@ void main() {
         vec3 b = a * 0.5 + 0.25 * (fetchPerceptual(cUv + dir * -0.5) + fetchPerceptual(cUv + dir * 0.5));
         float lB = luma(b);
         vec3 aaCol = (lB < lMin || lB > lMax) ? a : b;
-        float edgeMask = smoothstep(0.045, 0.16, lRange);
+        float edgeMask = smoothstep(0.045, 0.16, lRange) * (1.0 - foveaMask * 0.45);
         recon = mix(c, aaCol, edgeMask * 0.85);
       }
       mn = min(mn, min(min(nw, ne), min(sw, se)));
@@ -134,7 +139,8 @@ void main() {
   }
 
   // Anti-ringing FidelityFX CAS sharpening pass for crisp restored micro-detail
-  float sh = clamp(uSharpness, 0.0, 1.0);
+  // Foveated mode keeps full sharpness at center focus and relaxes outer periphery.
+  float sh = clamp(uSharpness * mix(1.0, 0.40, foveaMask), 0.0, 1.0);
   if (sh > 0.01) {
     vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
     float peak = -1.0 / mix(8.5, 5.2, sh);
@@ -144,6 +150,36 @@ void main() {
   }
 
   fragColor = vec4(uIsSrgb > 0.5 ? recon : s2l(recon), 1.0);
+}
+`;
+
+// Lightweight temporal super-resolution accumulation shader with 3x3 neighborhood clamping.
+// Eliminates ghosting on motion/animation while converging sub-pixel jittered low-res frames to crisp detail.
+const TAA_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uCurTex;
+uniform sampler2D uHistTex;
+uniform vec2 uCurTexelSize;
+uniform float uBlend;
+out vec4 fragColor;
+
+void main() {
+  vec2 uv = clamp(vUv, vec2(0.001), vec2(0.999));
+  vec3 cur = texture(uCurTex, uv).rgb;
+  if (uBlend >= 0.999) {
+    fragColor = vec4(cur, 1.0);
+    return;
+  }
+  vec2 t = uCurTexelSize;
+  vec3 n = texture(uCurTex, clamp(uv + vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
+  vec3 s = texture(uCurTex, clamp(uv - vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
+  vec3 e = texture(uCurTex, clamp(uv + vec2(t.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+  vec3 w = texture(uCurTex, clamp(uv - vec2(t.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+  vec3 mn = min(cur, min(min(n, s), min(e, w)));
+  vec3 mx = max(cur, max(max(n, s), max(e, w)));
+  vec3 hist = clamp(texture(uHistTex, uv).rgb, mn, mx);
+  fragColor = vec4(mix(hist, cur, clamp(uBlend, 0.05, 1.0)), 1.0);
 }
 `;
 
@@ -194,6 +230,7 @@ uniform vec3 uVignetteColor;
 uniform float uGrain;
 uniform float uSharpness;
 uniform float uUpscale;
+uniform float uFoveated;
 uniform float uLetterboxRatio;
 uniform vec3 uLetterboxColor;
 
@@ -414,8 +451,10 @@ void main() {
     s = mix(s, l2s(uVignetteColor), clamp(vf, 0.0, 0.95));
   }
 
-  // Edge-directed anti-aliasing + adaptive CAS sharpening before grain (smooth diagonal edges when upscaling!)
+  // Edge-directed anti-aliasing + adaptive CAS sharpening before grain (with foveated peripheral optimization)
   if (uSharpness > 0.01 || uUpscale > 0.5) {
+    float radialDist = length((uv - 0.5) * vec2(1.0, 0.92)) * 1.414;
+    float foveaMask = clamp(uFoveated, 0.0, 1.0) * smoothstep(0.46, 0.98, radialDist);
     vec2 t = uTexelSize;
     vec3 baseC = texture(uColorTex, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
     vec3 nC = texture(uColorTex, clamp(uv + vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
@@ -428,7 +467,8 @@ void main() {
     vec3 mn = min(min(min(nC, sC), min(eC, wC)), baseC);
     vec3 mx = max(max(max(nC, sC), max(eC, wC)), baseC);
     vec3 targetC = baseC;
-    if (uUpscale > 0.5) {
+    bool allowEdgeAA = uUpscale > 0.5 && !(uFoveated > 0.35 && radialDist > 0.72);
+    if (allowEdgeAA) {
       vec3 nwC = texture(uColorTex, clamp(uv + vec2(-t.x,  t.y), vec2(0.001), vec2(0.999))).rgb;
       vec3 neC = texture(uColorTex, clamp(uv + vec2( t.x,  t.y), vec2(0.001), vec2(0.999))).rgb;
       vec3 swC = texture(uColorTex, clamp(uv + vec2(-t.x, -t.y), vec2(0.001), vec2(0.999))).rgb;
@@ -448,13 +488,14 @@ void main() {
       if (uIsSrgb < 0.5) { tA = l2s(tA); tB = l2s(tB); }
       float ltB = dot(tB, lm);
       vec3 aaC = (ltB < lMin || ltB > lMax) ? tA : tB;
-      targetC = mix(baseC, aaC, smoothstep(0.03, 0.16, lMax - lMin) * 0.85);
+      targetC = mix(baseC, aaC, smoothstep(0.03, 0.16, lMax - lMin) * (1.0 - foveaMask * 0.45) * 0.85);
       mn = min(mn, min(min(nwC, neC), min(swC, seC)));
       mx = max(mx, max(max(nwC, neC), max(swC, seC)));
     }
-    if (uSharpness > 0.01) {
+    float effSharp = clamp(uSharpness * mix(1.0, 0.40, foveaMask), 0.0, 1.0);
+    if (effSharp > 0.01) {
       vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
-      float peak = -1.0 / mix(8.5, 5.2, clamp(uSharpness, 0.0, 1.0));
+      float peak = -1.0 / mix(8.5, 5.2, effSharp);
       vec3 wt = amp * peak;
       targetC = clamp((targetC + (nC + sC + eC + wC) * wt) / max(1.0 + 4.0 * wt, vec3(1e-4)), mn, mx);
     }
@@ -489,12 +530,18 @@ export class GL2CompositorPass {
     this._blurProg = null;
     this._compProg = null;
     this._casProg = null;
+    this._taaProg = null;
 
     this._casFbo = null;
     this._casColorTex = null;
     this._casDepthRb = null;
     this._casW = 0;
     this._casH = 0;
+
+    this._taaA = null;
+    this._taaB = null;
+    this._taaW = 0;
+    this._taaH = 0;
   }
 
   _makeTex(gl, w, h, internalFormat, format, type, filter) {
@@ -581,7 +628,66 @@ export class GL2CompositorPass {
     return fbo;
   }
 
-  applyCasOnly(backend, { dstFbo = null, srcW = 0, srcH = 0, w = 1, h = 1, sharpness = 0.5, isSrgb = true } = {}) {
+  _ensureTaaTargets(gl, w, h) {
+    const tw = Math.max(1, w | 0);
+    const th = Math.max(1, h | 0);
+    if (this._taaA && this._taaB && this._taaW === tw && this._taaH === th) return false;
+    this._disposeTaaTargets(gl);
+    const makeBuf = () => {
+      const tex = this._makeTex(gl, tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      return { fbo, tex };
+    };
+    this._taaA = makeBuf();
+    this._taaB = makeBuf();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this._taaW = tw;
+    this._taaH = th;
+    return true;
+  }
+
+  _resolveTemporal(backend, curTex, srcW, srcH, dstW, dstH, sampleIdx) {
+    const gl = backend.gl;
+    if (!curTex) return curTex;
+    const resized = this._ensureTaaTargets(gl, dstW, dstH);
+    if (!this._taaProg) this._taaProg = new Program(gl, COMP_VERT, TAA_FRAG);
+    const tp = this._taaProg;
+    const blend = (resized || sampleIdx <= 0) ? 1.0 : Math.max(0.2, 1.0 / (sampleIdx + 1));
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this._taaB.fbo);
+    gl.viewport(0, 0, dstW, dstH);
+    gl.useProgram(tp.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, curTex);
+    if (tp.byName.uCurTex) gl.uniform1i(tp.byName.uCurTex.loc, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this._taaA.tex);
+    if (tp.byName.uHistTex) gl.uniform1i(tp.byName.uHistTex.loc, 1);
+    if (tp.byName.uCurTexelSize) gl.uniform2f(tp.byName.uCurTexelSize.loc, 1 / Math.max(1, srcW), 1 / Math.max(1, srcH));
+    if (tp.byName.uBlend) gl.uniform1f(tp.byName.uBlend.loc, blend);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // Swap history buffers so _taaA always holds the latest accumulated frame
+    const prevA = this._taaA;
+    this._taaA = this._taaB;
+    this._taaB = prevA;
+    return this._taaA.tex;
+  }
+
+  applyCasOnly(backend, {
+    dstFbo = null,
+    srcW = 0,
+    srcH = 0,
+    w = 1,
+    h = 1,
+    sharpness = 0.5,
+    foveated = 0,
+    temporal = false,
+    temporalSample = 0,
+    isSrgb = true,
+  } = {}) {
     const gl = backend.gl;
     if (!this._casColorTex) return false;
     if (!this._casProg) this._casProg = new Program(gl, COMP_VERT, CAS_FRAG);
@@ -598,18 +704,29 @@ export class GL2CompositorPass {
     gl.colorMask(true, true, true, true);
     backend.res.bindVAO(backend._skyVao);
 
+    let inputTex = this._casColorTex;
+    let effSw = sw;
+    let effSh = sh;
+    if (temporal) {
+      inputTex = this._resolveTemporal(backend, inputTex, sw, sh, w, h, temporalSample);
+      effSw = w;
+      effSh = h;
+    }
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, w, h);
     gl.useProgram(cp.program);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this._casColorTex);
+    gl.bindTexture(gl.TEXTURE_2D, inputTex);
     if (cp.byName.uTex) gl.uniform1i(cp.byName.uTex.loc, 0);
-    if (cp.byName.uTexelSize) gl.uniform2f(cp.byName.uTexelSize.loc, 1 / sw, 1 / sh);
+    if (cp.byName.uTexelSize) gl.uniform2f(cp.byName.uTexelSize.loc, 1 / effSw, 1 / effSh);
     if (cp.byName.uSharpness) gl.uniform1f(cp.byName.uSharpness.loc, sharpness);
     if (cp.byName.uUpscale) gl.uniform1f(cp.byName.uUpscale.loc, isUpscaling ? 1.0 : 0.0);
+    if (cp.byName.uFoveated) gl.uniform1f(cp.byName.uFoveated.loc, foveated);
     if (cp.byName.uIsSrgb) gl.uniform1f(cp.byName.uIsSrgb.loc, isSrgb ? 1.0 : 0.0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.enable(gl.CULL_FACE);
@@ -634,6 +751,7 @@ export class GL2CompositorPass {
     far = 100,
     time = 0,
     sharpness = 0,
+    foveated = 0,
   } = {}) {
     const gl = backend.gl;
     if (!params || !params.enabled) return false;
@@ -781,6 +899,7 @@ export class GL2CompositorPass {
     set1f('uGrain', params.grain ?? 0.0);
     set1f('uSharpness', params.sharpness !== undefined ? params.sharpness : (sharpness ?? 0.0));
     set1f('uUpscale', isUpscaling ? 1.0 : 0.0);
+    set1f('uFoveated', foveated ?? 0.0);
     set1f('uLetterboxRatio', params.letterboxRatio ?? 0.0);
     set3f('uLetterboxColor', params.letterboxColor || [0, 0, 0]);
 
@@ -836,13 +955,30 @@ export class GL2CompositorPass {
     this._casH = 0;
   }
 
+  _disposeTaaTargets(gl) {
+    if (this._taaA) {
+      gl.deleteFramebuffer(this._taaA.fbo);
+      gl.deleteTexture(this._taaA.tex);
+      this._taaA = null;
+    }
+    if (this._taaB) {
+      gl.deleteFramebuffer(this._taaB.fbo);
+      gl.deleteTexture(this._taaB.tex);
+      this._taaB = null;
+    }
+    this._taaW = 0;
+    this._taaH = 0;
+  }
+
   dispose(gl) {
     this._disposeSceneTarget(gl);
     this._disposeBloomTargets(gl);
     this._disposeCasTarget(gl);
+    this._disposeTaaTargets(gl);
     if (this._brightProg) { gl.deleteProgram(this._brightProg.program); this._brightProg = null; }
     if (this._blurProg) { gl.deleteProgram(this._blurProg.program); this._blurProg = null; }
     if (this._compProg) { gl.deleteProgram(this._compProg.program); this._compProg = null; }
     if (this._casProg) { gl.deleteProgram(this._casProg.program); this._casProg = null; }
+    if (this._taaProg) { gl.deleteProgram(this._taaProg.program); this._taaProg = null; }
   }
 }

@@ -1,0 +1,171 @@
+================================================================================
+MADE3D STUDIO — DOCUMENTACIÓN DE CAMBIOS v0.2.6
+================================================================================
+Versión: 0.2.6 (ES Modules · WebGPU + WebGL2 · Vite · PWA)
+Fecha de actualización: 2026-12-25
+
+Propósito de este archivo:
+  Registrar de forma clara y resumida las novedades incorporadas en la versión
+  0.2.6 de Made3D Studio, junto con sus archivos principales y comportamiento.
+
+--------------------------------------------------------------------------------
+1. NUEVOS DISEÑOS DE INTERFAZ (3 MODOS)
+--------------------------------------------------------------------------------
+Se añadieron 3 diseños visuales seleccionables desde el estudio (con guardado
+persistente en localStorage):
+
+  1) Clásico ('classic')
+     - Paneles mate compactos, bordes definidos y estética técnica de estudio.
+
+  2) Intermedio ('intermediate')
+     - Superficies esmeriladas suaves, esquinas equilibradas y mayor comodidad
+       visual.
+
+  3) Futurista ('futuristic')
+     - Cabina espacial translúcida con reflejos sutiles, tipografía geométrica
+       y micro-retícula.
+
+Archivos clave:
+  - editor/ui/interfaceModePreferences.js
+  - editor/ui/interfaceModePrompt.js
+  - styles/interface-modes.css
+
+--------------------------------------------------------------------------------
+2. MODIFICADORES NO DESTRUCTIVOS
+--------------------------------------------------------------------------------
+Se incorporó el sistema completo de pila de modificadores organizado en 3
+categorías, con aplicación en tiempo real y controles desde el inspector:
+
+  - Editar:
+      * Normales ponderadas
+
+  - Generar:
+      * Matriz
+      * Booleana
+      * Construir
+      * Biselar
+      * Diezmar
+      * Dividir aristas
+      * Máscara
+      * Simetría
+      * Multiresolución
+      * Remallar
+      * Revolución
+      * Piel (Skin)
+      * Solidificar
+      * Subdividir superficie
+      * Triangular
+      * Alambre
+
+  - Deformar:
+      * Proyectar
+      * Desplazar
+      * Jaula (Lattice)
+      * Envolver (Shrinkwrap)
+      * Deformar simple
+      * Suavizar
+      * Onda
+
+Archivos clave:
+  - src/modeling/modifiers.js
+  - src/modeling/modifierOps.js
+  - editor/ui/inspector/modifiers.js
+
+--------------------------------------------------------------------------------
+3. SISTEMA DE FÍSICAS
+--------------------------------------------------------------------------------
+Se integró simulación física en tiempo real e inspección dedicada por objeto,
+incluyendo horneado de fluidos en WebAssembly (Surface Nets 3D a 1 draw call
+por cuadro durante la reproducción):
+
+  - Cuerpo rígido (dinámica, gravedad, subpasos fijos).
+  - Colisionador.
+  - Fluidos (FLIP/APIC, viscosidad, difusión, tensión superficial, espuma/spray,
+    flotabilidad, vorticidad, llama/disolución y presets de horneado:
+    Borrador 32, Media 42, Alta 50 con `made_fluid.wasm`).
+  - Tela.
+  - Cuerpo blando.
+  - Campo de fuerza.
+
+Archivos clave:
+  - src/physics/PhysicsSystem.js
+  - src/physics/FluidBaker.js
+  - src/libs/made-fluid/made_fluid.js (+ made_fluid.wasm)
+  - editor/ui/inspector/physics.js
+
+--------------------------------------------------------------------------------
+4. OPTIMIZACIÓN PARA TELÉFONOS MODESTOS (GAMA BAJA / ULTRA BAJA)
+--------------------------------------------------------------------------------
+Se consolidó una suite de optimización orientada a mantener fluidez y buena
+nitidez visual incluso en dispositivos de muy bajos recursos:
+
+  4.1 Optimizaciones base de render y memoria:
+      - Resolución dinámica al rotar la cámara (`_interactionScale`) con piso
+        seguro (`minInternalHeight`) y recuperación automática cuando mejora el
+        tiempo por cuadro.
+      - Reescalado dirigido por bordes + nitidez adaptativa tipo FidelityFX CAS.
+      - Empaquetado compacto de geometría en GPU (`gpuGeometryPack.js`) y
+        compresión/transcodificación WASM (`made_optimize.wasm`,
+        `made_texture.wasm`).
+      - Descarte por oclusión ligero en CPU (`occlusionCuller.js`), descarte
+        por tamaño en pantalla, chunks espaciales, auto-instanciado, batching
+        estático y LOD QEM / de interacción.
+      - Límites de texturas (`lowEndTextureCap`) y subida progresiva por cuadro
+        en modo `ultra-low`.
+
+  4.2 Aceleración inteligente (panel de Render):
+      Cuatro controles persistentes (activados por defecto) y botón
+      «Re-hornear»:
+
+      - Acumulación temporal (nitidez progresiva):
+        Al detener la cámara, combina hasta 4 cuadros con microdesplazamiento de
+        subpíxel y recorte de vecindario 3×3 para ganar nitidez sin estelas; al
+        moverse o editar se reinicia al instante.
+
+      - Renderizado foveado (centro nítido):
+        Mantiene máxima nitidez y reconstrucción de bordes en el centro de la
+        pantalla y reduce cálculo en la periferia según el nivel del dispositivo.
+
+      - Caché de sombras estáticas:
+        Reutiliza el mapa de sombras mientras solo se navega con la cámara y lo
+        invalida automáticamente al mover, rotar, deformar objetos o cambiar
+        luces. (Corrige además la detección usando `geometry.version` y rotación
+        completa en la firma de escena).
+
+      - Horneado parcial automático (AO / contacto):
+        Calcula oclusión ambiental analítica y de contacto contra piso y
+        objetos cercanos sin mutar materiales compartidos. Clasifica cada cambio:
+          * Solo mover/rotar/escalar: conserva el horneado propio del objeto y
+            solo marca las sombras como sucias.
+          * Deformar vértices: marca únicamente ese objeto para re-horneado.
+          * Cambiar topología/UV: restaura el estado original y agenda
+            re-horneado completo.
+        Mientras un objeto está en edición activa, solo ese pasa a sombreado en
+        vivo y el resto de la escena conserva su horneado; al terminar, se
+        re-hornea en segundo plano con presupuesto acotado por cuadro (2.5 ms en
+        `ultra-low`, 4 ms en el resto).
+
+Archivos clave:
+  - src/render/Renderer.js
+  - src/render/WebGL2/CompositorPass.js
+  - src/render/WebGL2/GL2Backend.js
+  - src/render/smartBake.js
+  - src/render/gpuGeometryPack.js
+  - src/render/occlusionCuller.js
+  - src/render/staticBatching.js
+  - src/render/spatialChunks.js
+  - src/render/megaModel.js
+  - editor/ui/smartRenderPreferences.js
+  - editor/viewport.js
+  - editor/ui/settingsPanel.js
+  - pages/app.js
+  - tests/smart-render-bake.test.js
+
+--------------------------------------------------------------------------------
+NOTAS
+--------------------------------------------------------------------------------
+  - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios
+    a la rama 0.2.6.
+  - Estado de migración en este entorno: lockfile de Bun (`bun.lock`) eliminado
+    para usar npm con Vite en puerto 3000.
+================================================================================

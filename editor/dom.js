@@ -793,6 +793,12 @@ const DOM_IDS = {
   renderQuality: 'render-quality',
   renderBackend: 'render-backend',
   pixelateOnRotate: 'pixelate-on-rotate',
+  smartTemporalUpscale: 'smart-temporal-upscale',
+  smartFoveated: 'smart-foveated',
+  smartShadowCache: 'smart-shadow-cache',
+  smartAutoBake: 'smart-auto-bake',
+  smartBakeStatus: 'smart-bake-status',
+  btnSmartRebake: 'btn-smart-rebake',
 
   cameraViewfinder: 'camera-viewfinder',
   vfMaskTop: 'vf-mask-top',

@@ -8,7 +8,15 @@ import {
 import { dom, setStatus } from '../dom.js';
 import { viewport, sceneStore, lighting, cameraView } from '../store.js';
 import { history } from '../history.js';
-import { applyDeviceTierDefaults, resizeRenderer, syncShadowResolutionUI, switchRenderBackend } from '../viewport.js';
+import {
+  applyDeviceTierDefaults,
+  applySmartRenderPrefs,
+  syncSmartBakeStatusUI,
+  markViewportDirty,
+  resizeRenderer,
+  syncShadowResolutionUI,
+  switchRenderBackend,
+} from '../viewport.js';
 import { exitCameraView } from '../cameraView.js';
 import { clearCamera2dStateOnManualSwitch } from '../camera2dMode.js';
 import {
@@ -43,6 +51,7 @@ import {
 } from './pwa.js';
 import { syncSafeAreaInsets } from './safeArea.js';
 import { updateStudioPreferences } from './studioPreferences.js';
+import { updateSmartRenderPrefs } from './smartRenderPreferences.js';
 
 function exitNeutralModeIfNeeded() {
   if (lighting.neutralMode) {
@@ -423,6 +432,42 @@ export function bindSettingsPanel() {
     viewport.renderer?.setPixelateOnRotate?.(enabled);
     resizeRenderer();
     updateStudioPreferences({ pixelateOnRotate: enabled });
+  });
+  dom.smartTemporalUpscale?.addEventListener('change', (e) => {
+    const next = updateSmartRenderPrefs({ temporalUpscale: Boolean(e.target.checked) });
+    applySmartRenderPrefs(viewport.renderer, next);
+    markViewportDirty(4);
+  });
+  dom.smartFoveated?.addEventListener('change', (e) => {
+    const next = updateSmartRenderPrefs({ foveatedRendering: Boolean(e.target.checked) });
+    applySmartRenderPrefs(viewport.renderer, next);
+    markViewportDirty(3);
+  });
+  dom.smartShadowCache?.addEventListener('change', (e) => {
+    const next = updateSmartRenderPrefs({ staticShadowCache: Boolean(e.target.checked) });
+    applySmartRenderPrefs(viewport.renderer, next);
+    viewport.renderer?.invalidateShadowCache?.();
+    markViewportDirty(3);
+  });
+  dom.smartAutoBake?.addEventListener('change', (e) => {
+    const next = updateSmartRenderPrefs({ autoBake: Boolean(e.target.checked) });
+    applySmartRenderPrefs(viewport.renderer, next);
+    syncSmartBakeStatusUI();
+    markViewportDirty(3);
+  });
+  dom.btnSmartRebake?.addEventListener('click', () => {
+    if (!viewport.smartBake || !viewport.scene) return;
+    if (!viewport.smartBake.enabled) {
+      const next = updateSmartRenderPrefs({ autoBake: true });
+      if (dom.smartAutoBake) dom.smartAutoBake.checked = true;
+      applySmartRenderPrefs(viewport.renderer, next);
+    }
+    const count = viewport.smartBake.bakeAllNow(viewport.scene);
+    viewport.renderer?.invalidateShadowCache?.();
+    viewport.renderer?.resetTemporal?.();
+    syncSmartBakeStatusUI();
+    markViewportDirty(4);
+    setStatus(`Escena re-horneada (${count} objeto${count === 1 ? '' : 's'}).`);
   });
   dom.renderBackend?.addEventListener('change', async (e) => {
     const pref = e.target.value;

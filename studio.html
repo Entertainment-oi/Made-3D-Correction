@@ -1549,6 +1549,19 @@
                   <p class="setting-hint">Reduce temporalmente la resolución mientras rotas la cámara para mover modelos pesados con mayor fluidez en dispositivos modestos; al detenerte, vuelve a su nitidez completa sin deformar la malla.</p>
                 </div>
                 <div class="flyout-divider"></div>
+                <div class="cam-section">
+                  <div class="cam-section-title">Aceleración inteligente</div>
+                  <label class="check-row"><input type="checkbox" id="smart-temporal-upscale" checked /> Acumulación temporal (nitidez progresiva)</label>
+                  <label class="check-row"><input type="checkbox" id="smart-foveated" checked /> Renderizado foveado (centro nítido)</label>
+                  <label class="check-row"><input type="checkbox" id="smart-shadow-cache" checked /> Caché de sombras estáticas</label>
+                  <label class="check-row"><input type="checkbox" id="smart-auto-bake" checked /> Horneado parcial automático (AO)</label>
+                  <div class="field-row" style="margin-top:6px;">
+                    <span id="smart-bake-status" class="setting-hint" style="margin:0;">Horneados: 0 · Edición: 0</span>
+                    <button type="button" id="btn-smart-rebake" class="btn btn-compact">Re-hornear</button>
+                  </div>
+                  <p class="setting-hint">Mantiene nitidez en el centro con bajo consumo. Al editar un objeto, solo ese pasa a sombreado en vivo y el resto conserva su horneado; al terminar, se re-hornea en segundo plano solo lo modificado.</p>
+                </div>
+                <div class="flyout-divider"></div>
                 <div class="field-row">
                   <label class="field-label" for="gizmo-style-select">Estilo de gizmo</label>
                   <select id="gizmo-style-select" class="input-select"><option value="made3d">Made3D (moderno)</option><option value="classic">Clásico (flechas)</option></select>

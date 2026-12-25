@@ -102,8 +102,19 @@ export class Renderer {
     this.lowEndTextureCap = Number(opts.lowEndTextureCap) || 0;
     this.sharpUpscale = opts.sharpUpscale !== undefined ? Boolean(opts.sharpUpscale) : true;
     this.superResolution = opts.superResolution !== undefined ? Boolean(opts.superResolution) : true;
+    this.temporalUpscale = opts.temporalUpscale !== undefined ? Boolean(opts.temporalUpscale) : true;
+    this.foveatedRendering = opts.foveatedRendering !== undefined ? Boolean(opts.foveatedRendering) : null;
+    this.foveatedStrength = typeof opts.foveatedStrength === 'number' ? opts.foveatedStrength : null;
+    this.staticShadowCache = opts.staticShadowCache !== undefined ? Boolean(opts.staticShadowCache) : true;
     this.gpuGeometryCompression = opts.gpuGeometryCompression !== undefined ? Boolean(opts.gpuGeometryCompression) : true;
     this.sharpness = typeof opts.sharpness === 'number' ? opts.sharpness : null;
+    this._temporalSampleIdx = 0;
+    this._temporalMaxSamples = 4;
+    this._temporalActiveInFrame = false;
+    this._lastTemporalCamSig = '';
+    this._origProjBackup = new Float32Array(16);
+    this._projJittered = false;
+    this._lastStaticShadowSig = '';
     this._internalW = 0;
     this._internalH = 0;
     this._displayW = 0;
@@ -687,6 +698,114 @@ export class Renderer {
     return Math.min(0.78, Math.max(0.18, (1.0 - scale) * 1.15 + 0.14));
   }
 
+  /**
+   * Computes lightweight foveated rendering strength (0..1).
+   * Keeps full sharpness and edge-AA in the center while saving GPU ALU on outer screen edges.
+   */
+  getEffectiveFoveated() {
+    if (this.foveatedRendering === false) return 0;
+    if (typeof this.foveatedStrength === 'number' && Number.isFinite(this.foveatedStrength)) {
+      return Math.max(0, Math.min(1, this.foveatedStrength));
+    }
+    const tier = this.deviceTier || 'medium';
+    if (this.foveatedRendering === true) {
+      return tier === 'ultra-low' ? 0.72 : 0.52;
+    }
+    if (tier === 'ultra-low') return 0.72;
+    if (tier === 'low' || this.isMobile) return 0.38;
+    return 0;
+  }
+
+  resetTemporal() {
+    this._temporalSampleIdx = 0;
+    this._lastTemporalCamSig = '';
+    this._temporalActiveInFrame = false;
+  }
+
+  needsTemporalFrames() {
+    return Boolean(
+      this.temporalUpscale &&
+      this._upscaling &&
+      !this.interacting &&
+      !this._rt &&
+      this._temporalSampleIdx < this._temporalMaxSamples - 1
+    );
+  }
+
+  invalidateShadowCache() {
+    this._lastStaticShadowSig = '';
+    if (this._lastShadowInfo) {
+      this._lastShadowInfo.frame = 0;
+    }
+  }
+
+  _computeTemporalCamSig(camera, shadingMode) {
+    let h = 2166136261;
+    const mix = (v) => {
+      const n = Math.round((Number(v) || 0) * 10000) | 0;
+      h = Math.imul(h ^ n, 16777619) >>> 0;
+    };
+    const vm = camera?.viewMatrix?.elements;
+    const pm = camera?.projectionMatrix?.elements;
+    if (vm) {
+      for (let i = 0; i < 16; i++) mix(vm[i]);
+    }
+    if (pm) {
+      for (let i = 0; i < 16; i++) mix(pm[i]);
+    }
+    mix(this._internalW || 0);
+    mix(this._internalH || 0);
+    mix(this._displayW || 0);
+    mix(this._displayH || 0);
+    const modeCode = shadingMode === 'solid' ? 1 : shadingMode === 'material' ? 2 : shadingMode === 'rendered' ? 3 : 0;
+    mix(modeCode);
+    return h.toString(16);
+  }
+
+  _computeStaticShadowSig(scene, light, casters) {
+    if (!scene || !light) return '';
+    let h = 2166136261;
+    const mix = (v) => {
+      const n = Math.round((Number(v) || 0) * 1000) | 0;
+      h = Math.imul(h ^ n, 16777619) >>> 0;
+    };
+    mix(this.shadowScale || 1);
+    mix(this.getShadowMapSize(light) || 0);
+    mix(this._detailMapsOn ? 1 : 0);
+    mix(this.shadowsEnabled ? 1 : 0);
+    mix(light.type === 'point' ? 3 : (light.type === 'spot' ? 2 : 1));
+    mix(light.intensity || 0);
+    const lc = light.color;
+    if (lc) { mix(lc.r); mix(lc.g); mix(lc.b); }
+    const lm = light.matrixWorld?.elements;
+    if (lm) {
+      for (let i = 0; i < 16; i++) mix(lm[i]);
+    }
+    const lt = light.target;
+    if (lt) { mix(lt.x); mix(lt.y); mix(lt.z); }
+    const count = casters ? casters.length : 0;
+    mix(count);
+    for (let i = 0; i < count; i++) {
+      const c = casters[i];
+      if (!c) continue;
+      mix(c.id || i);
+      mix(c.visible ? 1 : 0);
+      const m = c.matrixWorld?.elements;
+      if (m) {
+        mix(m[0]); mix(m[1]); mix(m[2]);
+        mix(m[4]); mix(m[5]); mix(m[6]);
+        mix(m[8]); mix(m[9]); mix(m[10]);
+        mix(m[12]); mix(m[13]); mix(m[14]);
+      }
+      const g = c.geometry;
+      if (g) mix(g.version || 0);
+      if (c.morphTargetInfluences && c.morphTargetInfluences.length) {
+        for (let k = 0; k < c.morphTargetInfluences.length; k++) mix(c.morphTargetInfluences[k]);
+      }
+    }
+    return `${h.toString(16)}:${count}`;
+  }
+
   _resize() {
     const c = this.domElement;
     if (this._lockedCaptureSize) {
@@ -964,6 +1083,49 @@ export class Renderer {
     this._frustum.setFromMatrix(this._viewProj);
     this._ve = camera.viewMatrix.elements;
 
+    // Temporal super-resolution jitter (only when settled on low-res internal target with WebGL2 compositor)
+    this._temporalActiveInFrame = false;
+    this._projJittered = false;
+    const isCapturing = Boolean(this._lockedCaptureSize || (this.backend && this.backend._glCapture));
+    const canTemporal = Boolean(
+      isMainFrame &&
+      this.temporalUpscale &&
+      this._upscaling &&
+      !this.interacting &&
+      !this._rt &&
+      !isCapturing &&
+      this.isWebGL2 &&
+      !opts.skipTemporal &&
+      shadingMode !== 'wireframe' &&
+      !(this.compositorParams && this.compositorParams.enabled)
+    );
+    if (canTemporal) {
+      const camSig = this._computeTemporalCamSig(camera, shadingMode);
+      if (camSig !== this._lastTemporalCamSig) {
+        this._lastTemporalCamSig = camSig;
+        this._temporalSampleIdx = 0;
+      } else if (this._temporalSampleIdx < this._temporalMaxSamples - 1) {
+        this._temporalSampleIdx++;
+      }
+      const jPts = getSsaaJitterSamples(this._temporalMaxSamples);
+      const jp = jPts[this._temporalSampleIdx % jPts.length];
+      const pm = camera.projectionMatrix.elements;
+      if (pm && this._internalW > 0 && this._internalH > 0) {
+        this._origProjBackup.set(pm);
+        pm[8] += (jp[0] * 2) / this._internalW;
+        pm[9] += (jp[1] * 2) / this._internalH;
+        this._projJittered = true;
+      }
+      this._temporalActiveInFrame = true;
+      if (this.info) this.info.temporalSample = this._temporalSampleIdx;
+    } else if (isMainFrame) {
+      if (this.interacting || this._rt) {
+        this._temporalSampleIdx = 0;
+        this._lastTemporalCamSig = '';
+      }
+      if (this.info) this.info.temporalSample = 0;
+    }
+
     const ce = camera.matrixWorld.elements;
     const g = this._globals;
     g.uView = camera.viewMatrix.elements;
@@ -1153,9 +1315,19 @@ export class Renderer {
         (isPointShadow || this.deviceTier === 'ultra-low' || this._renderMsEma > 22 || (this.isMobile && this._lastSceneTriangles > 60000)) &&
         (this._frame - prevShadow.frame) <= shadowGap
       );
+      const staticShadowSig = this.staticShadowCache && !opts._reflectionPass
+        ? this._computeStaticShadowSig(scene, this._shadowLight, this._casters)
+        : '';
+      const staticCacheHit = Boolean(
+        canAutoReuse &&
+        staticShadowSig &&
+        staticShadowSig === this._lastStaticShadowSig &&
+        prevShadow.frame > 0
+      );
+      if (this.info) this.info.shadowReused = false;
       if (
         canAutoReuse &&
-        ((opts.reuseShadowMap && prevShadow.frame > 0) || interactionThrottleShadow)
+        ((opts.reuseShadowMap && prevShadow.frame > 0) || interactionThrottleShadow || staticCacheHit)
       ) {
         this._shadowRange.near = prevShadow.near;
         this._shadowRange.far = prevShadow.far;
@@ -1163,7 +1335,10 @@ export class Renderer {
           this._shadowLight,
           isPointShadow ? prevShadow.lightVPs : prevShadow.lightVP
         );
-        if (sm && opts.reuseShadowMap) prevShadow.frame = this._frame;
+        if (sm) {
+          if (opts.reuseShadowMap || staticCacheHit) prevShadow.frame = this._frame;
+          if (this.info) this.info.shadowReused = true;
+        }
       } else {
         if (this.megaMode && this.megaManager) {
           this.megaManager.beginFrame();
@@ -1198,6 +1373,7 @@ export class Renderer {
           this._lastShadowInfo.size = sm.size || this.getShadowMapSize(this._shadowLight);
           this._lastShadowInfo.near = this._shadowRange.near;
           this._lastShadowInfo.far = this._shadowRange.far;
+          this._lastStaticShadowSig = staticShadowSig;
           if (Array.isArray(sm.matrix)) {
             for (let f = 0; f < 6; f++) this._lastShadowInfo.lightVPs[f].copy(sm.matrix[f]);
           } else {
@@ -1205,6 +1381,7 @@ export class Renderer {
           }
         } else {
           this._lastShadowInfo = null;
+          this._lastStaticShadowSig = '';
         }
       }
       if (sm) {
@@ -1379,6 +1556,12 @@ export class Renderer {
         this._afterRender[i].onAfterRender(this, scene, camera);
       }
     }
+
+    if (this._projJittered && camera?.projectionMatrix?.elements) {
+      camera.projectionMatrix.elements.set(this._origProjBackup);
+      this._projJittered = false;
+    }
+    this._temporalActiveInFrame = false;
 
     for (let i = 0; i < this._poolN; i++) {
       const it = this._pool[i];
