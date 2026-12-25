@@ -1453,6 +1453,9 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   // Act I forest river canyon, wooden footbridge, pines, rocks & roaring waterfall (shared Act II PBR!)
   const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr, isLowMem: isLowMemDevice });
   const riverWaterMesh = preludeFolder.getObjectByName('Río del Bosque') || null;
+  const riverMotesMesh = preludeFolder.getObjectByName('Luciérnagas del Río') || null;
+  const bridgeLight = preludeFolder.getObjectByName('Luz Puente') || null;
+  const bridgeLightBaseIntensity = bridgeLight?.intensity ?? 26;
   if (riverWaterMesh?.material) {
     applyUpperWaterMaterial(riverWaterMesh.material, {
       isLowMem: isLowMemDevice,
@@ -1747,6 +1750,17 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       // Smoothly drift volumetric valley mist banks
       for (const m of mist.meshes) {
         m.position.x = m.userData.baseX + Math.sin(tSec * m.userData.speed + m.userData.phase) * 9.0;
+      }
+      // Subtle floating forest fireflies & cozy bridge lantern pulse (nearly zero cost)
+      if (riverMotesMesh) {
+        riverMotesMesh.position.y = Math.sin(tSec * 0.85) * 0.55;
+        riverMotesMesh.position.x = Math.cos(tSec * 0.52) * 0.4;
+        if (riverMotesMesh.material) {
+          riverMotesMesh.material.opacity = 0.6 + 0.25 * Math.sin(tSec * 2.1);
+        }
+      }
+      if (bridgeLight) {
+        bridgeLight.intensity = bridgeLightBaseIntensity + Math.sin(tSec * 3.4) * 2.2 + Math.cos(tSec * 5.7) * 1.1;
       }
 
       // 3D Title 1: "Audacity presenta" — strictly centered inside carved Basin 1 (zero mesh clipping)

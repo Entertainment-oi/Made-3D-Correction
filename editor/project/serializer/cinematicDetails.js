@@ -348,10 +348,10 @@ export function buildCinematicHiddenDetails({
         const sh = i % 2 === 0 ? 1.0 : 0.88;
         solid.pushBox(df, 0, 0.52, z, 2.6, 0.14, 0.72, 0.25 * sh, 0.165 * sh, 0.105 * sh);
       }
-      // Deep timber pilings reaching below lakebed
+      // Deep timber pilings reaching below lakebed (including shore abutment at pz = -1.0)
       for (const px of [-1.08, 1.08]) {
-        for (const pz of [0.5, 4.2, 8.0, 11.2]) {
-          solid.pushCylinder(df, px, -3.2, pz, 0.18, 0.15, 4.55, 6, 0.18, 0.12, 0.08);
+        for (const pz of [-1.0, 0.5, 4.2, 8.0, 11.2]) {
+          solid.pushCylinder(df, px, -3.4, pz, 0.18, 0.15, 4.75, 6, 0.18, 0.12, 0.08);
         }
       }
       // Mooring lantern post at end of dock
@@ -401,8 +401,12 @@ export function buildCinematicHiddenDetails({
     warmGlow.pushCylinder(xfGlow, 0, 0.42, 0, 0.56, 0.04, 1.15, 6, 1.0, 0.46, 0.12, 1.0, 0.92, 0.45, false);
     warmGlow.pushCylinder(xfGlow, 0.14, 0.44, -0.08, 0.34, 0.02, 0.85, 5, 1.0, 0.72, 0.2, 1.0, 0.96, 0.65, false);
 
-    // A-frame canvas explorer tent beside the fire
-    const tf = solid.makeXform(cx - 3.6, cy + 0.15, cz - 2.6, 0.82);
+    // A-frame canvas explorer tent beside the fire (grounded on a local stone/timber pad)
+    const tx = cx - 3.6;
+    const tz = cz - 2.6;
+    const ty = Math.min(cy, sampleHeight(tx, tz)) + 0.12;
+    const tf = solid.makeXform(tx, ty, tz, 0.82);
+    solid.pushBox(tf, 0, -1.05, 0, 3.4, 2.2, 4.2, 0.18, 0.2, 0.24, 0.82);
     const tl0 = tf(-1.45, 0, -1.9), tl1 = tf(-1.45, 0, 1.9);
     const tr0 = tf(1.45, 0, -1.9), tr1 = tf(1.45, 0, 1.9);
     const tp0 = tf(0, 2.25, -1.9), tp1 = tf(0, 2.25, 1.9);
@@ -413,13 +417,17 @@ export function buildCinematicHiddenDetails({
     solid.pushBox(tf, 0, 1.15, 1.98, 0.14, 2.35, 0.14, 0.22, 0.14, 0.08);
     solid.pushBox(tf, 0, 1.15, -1.98, 0.14, 2.35, 0.14, 0.22, 0.14, 0.08);
 
-    // Three split-log benches around the fire
+    // Three split-log benches around the fire with grounded stump supports
     for (const [bx, bz, byaw] of [[0, 2.6, 0], [2.4, -1.35, 2.09], [-2.2, 1.4, -1.9]]) {
-      const bf = solid.makeXform(cx + bx, cy + 0.2, cz + bz, byaw);
-      solid.pushBox(bf, 0, 0.32, 0, 1.85, 0.36, 0.48, 0.24, 0.145, 0.09);
+      const benchX = cx + bx, benchZ = cz + bz;
+      const benchY = cy + 0.18;
+      const bf = solid.makeXform(benchX, benchY, benchZ, byaw);
+      solid.pushBox(bf, 0, 0.32, 0, 1.85, 0.28, 0.48, 0.24, 0.145, 0.09);
+      solid.pushCylinder(bf, -0.68, -1.25, 0, 0.18, 0.16, 1.5, 6, 0.17, 0.105, 0.068);
+      solid.pushCylinder(bf, 0.68, -1.25, 0, 0.18, 0.16, 1.5, 6, 0.17, 0.105, 0.068);
     }
-    // Standing trail signpost
-    solid.pushBox(xf, 3.8, 1.6, 2.0, 0.22, 3.2, 0.22, 0.2, 0.125, 0.075);
+    // Standing trail signpost sunk into stone pad
+    solid.pushBox(xf, 3.8, 0.85, 2.0, 0.22, 4.7, 0.22, 0.2, 0.125, 0.075);
     solid.pushBox(xf, 4.35, 2.7, 2.0, 1.25, 0.34, 0.1, 0.32, 0.21, 0.13);
     solid.pushBox(xf, 3.35, 2.25, 2.0, 1.1, 0.32, 0.1, 0.29, 0.19, 0.12);
 
@@ -524,7 +532,45 @@ export function buildCinematicHiddenDetails({
   }
 
   // ------------------------------------------------------------
-  // 5) Shoreline boulders, mountain rock outcrops & mossy logs
+  // 5) Santuario del Sendero Oeste + Farolillos (grounded stone arch & lantern cairns)
+  // ------------------------------------------------------------
+  const shrineSpot =
+    findValidSpot(-98, -74, 30, sampleHeight, minDistToCorridor, 2.4, 18.0, 6) ||
+    { x: -98, y: Math.max(2.6, sampleHeight(-98, -74)), z: -74 };
+  {
+    const sx = shrineSpot.x, sy = shrineSpot.y, sz = shrineSpot.z;
+    const sf = solid.makeXform(sx, sy, sz, 0.64);
+    const sfGlow = warmGlow.makeXform(sx, sy, sz, 0.64);
+    // Deep stepped granite pad so the shrine never floats on alpine slopes
+    solid.pushCylinder(sf, 0, -4.2, 0, 5.8, 5.2, 4.6, 8, 0.17, 0.2, 0.24);
+    solid.pushCylinder(sf, 0, 0.4, 0, 4.0, 3.7, 0.45, 8, 0.23, 0.26, 0.32);
+    // Twin mossy stone pillars + carved lintel beam
+    for (const px of [-2.4, 2.4]) {
+      solid.pushBox(sf, px, 2.6, 0, 1.0, 3.8, 1.0, 0.22, 0.25, 0.31);
+      solid.pushBox(sf, px, 4.65, 0, 1.35, 0.42, 1.35, 0.28, 0.32, 0.38);
+      // Warm stone lantern hanging beside each pillar
+      warmGlow.pushBox(sfGlow, px * 0.72, 3.65, 0.48, 0.3, 0.4, 0.3, 1.0, 0.84, 0.5);
+    }
+    solid.pushBox(sf, 0, 5.15, 0, 6.8, 0.55, 1.3, 0.25, 0.28, 0.34);
+    solid.pushBox(sf, 0, 5.58, 0, 7.2, 0.24, 1.45, 0.72, 0.79, 0.9);
+    // Low mossy altar stone at the center with subtle warm offering candle
+    solid.pushBox(sf, 0, 1.25, 0, 1.6, 0.9, 1.0, 0.21, 0.24, 0.29);
+    warmGlow.pushBox(sfGlow, 0, 1.88, 0, 0.26, 0.36, 0.26, 1.0, 0.78, 0.42);
+    // Guiding stone cairns along the approach trail toward the cabin & lake
+    for (const [cxOff, czOff] of [[-4.8, 5.2], [4.2, 6.6], [1.4, 11.4]]) {
+      const gx = sx + cxOff;
+      const gz = sz + czOff;
+      const gy = sampleHeight(gx, gz);
+      const cf = solid.makeXform(gx, gy, gz, rng() * Math.PI);
+      const cfGlow = warmGlow.makeXform(gx, gy, gz, 0);
+      solid.pushBox(cf, 0, -0.5, 0, 0.95, 1.5, 0.92, 0.19, 0.22, 0.27);
+      solid.pushBox(cf, 0, 0.48, 0, 0.65, 0.42, 0.62, 0.25, 0.28, 0.34);
+      warmGlow.pushBox(cfGlow, 0, 0.88, 0, 0.2, 0.24, 0.2, 1.0, 0.82, 0.48);
+    }
+  }
+
+  // ------------------------------------------------------------
+  // 6) Shoreline boulders, mountain rock outcrops & mossy logs
   // ------------------------------------------------------------
   let placedRocks = 0;
   let attempts = 0;
