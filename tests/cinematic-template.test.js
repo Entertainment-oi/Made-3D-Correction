@@ -39,7 +39,7 @@ test('createBlankProjectSceneData("cinematic_026") builds an editable alpine sce
     'Audacity la mejoró',
     'Hice cambios',
     'Hice arreglos',
-    'Pero esto... Es otra cosa',
+    '¡Un gran cambio!',
     'Audacity presenta',
     'Con total orgullo',
     'Made3dStudio',
@@ -150,6 +150,7 @@ test('createBlankProjectSceneData("cinematic_026") builds an editable alpine sce
   assert.equal(lakeMat?.type, 'standard', 'Lago Alpino should use volumetric StandardMaterial');
   assert.equal(lakeMat?.vertexColors, true, 'Lago Alpino should use depth/foam vertex colors');
   assert.equal(lakeMat?.transparent, true, 'Lago Alpino should be translucent water');
+  assert.equal(byName.has('Cascada (Agua Superior)'), false, 'No static waterfall filler mesh should exist');
 
   // Hidden alpine exploration landmarks & lights
   for (const hiddenName of [

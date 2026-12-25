@@ -386,31 +386,31 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem =
   });
   folder.add(riverMesh);
 
-  // 3) Single Blender-style Inflow flush at the waterfall crest — natural gravity parabola, ZERO floating slug on Lago Alpino!
+  // 3) Single Blender-style Inflow flush at the waterfall crest — real 3D water pours straight out of Lago Alpino's full 20m mouth!
   const riverInflow = new Object3D();
   riverInflow.name = 'Nacimiento Río (Inflow)';
-  riverInflow.position.set(0, 0.06, 286.6);
+  riverInflow.position.set(0, -1.05, 285.0);
   riverInflow.userData.physics = [
     {
       type: 'fluid',
       enabled: true,
       role: 'flow',
       viscosity: 0.04,
-      flowSpeed: 5.2,
+      flowSpeed: 5.4,
       foam: 0.65,
       upperChannel: true,
-      dropOffZ: 289.2,
-      surfaceY: -0.06,
+      dropOffZ: 289.4,
+      surfaceY: -1.25,
       dropSize: 0.48,
-      spawnWidth: 11.4,
-      spawnDepth: 3.6,
-      spawnY: 0.04,
+      spawnWidth: 19.2,
+      spawnDepth: 6.2,
+      spawnY: -1.10,
       initVx: 0,
       initVy: -0.1,
-      initVz: 5.0,
+      initVz: 5.4,
       splashY: PRELUDE_RIVER_Y,
       maxLife: 4.8,
-      maxDroplets: 260,
+      maxDroplets: 320,
     },
   ];
 
@@ -426,10 +426,10 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem =
   const fluidDomain = new Object3D();
   fluidDomain.name = 'Dominio Cascada';
   fluidDomain.position.set(0, -11.4, 299.5);
-  // Tight 30 x 27.2 x 35m domain around the steep cliff drop = 5.3x finer 3D voxels (silky, zero blocky stair-steps!)
-  fluidDomain.scale.set(30, 27.2, 35);
+  // Tight 36 x 27.2 x 36m domain spanning the full upper gorge mouth & cliff drop
+  fluidDomain.scale.set(36, 27.2, 36);
   fluidDomain.userData.physics = [
-    { type: 'fluid', enabled: true, role: 'domain', viscosity: 0.04, flowSpeed: 5.2, foam: 0.65 },
+    { type: 'fluid', enabled: true, role: 'domain', viscosity: 0.04, flowSpeed: 5.4, foam: 0.65 },
   ];
 
   folder.add(riverInflow, riverWind, fluidDomain);
@@ -649,7 +649,7 @@ export function buildCinematicPreludeTexts() {
       start: 15.8, peakIn: 16.8, fadeOutStart: 18.5, end: 19.6, rise: 1.8, minScale: 0.9,
     },
     {
-      text: 'Pero esto... Es otra cosa',
+      text: '¡Un gran cambio!',
       size: 2.7,
       depth: 0.75,
       color: 0xf2f8ff,

@@ -172,7 +172,7 @@ test('versionSplash persistence triggers automatically for 0.2.6 with extended ~
       'Audacity la mejoró',
       'Hice cambios',
       'Hice arreglos',
-      'Pero esto... Es otra cosa',
+      '¡Un gran cambio!',
     ]
   );
   assert.ok(tl.preludeTitles.at(-1).endMs < tl.titles[0].startMs);

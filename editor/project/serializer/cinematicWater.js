@@ -26,18 +26,82 @@ function evalWaveHeight(x, z, tSec, flowSpeed = 1.0, amp = 0.24, shoreMask = 1.0
   return (w1 + w2 + w3 + w4) * 0.5 * amp * shoreMask;
 }
 
-function createVolumetricWaterMaterial({ isLowMem = false } = {}) {
-  return new StandardMaterial({
+export function getUpperWaterMaterialOptions({ isLowMem = false } = {}) {
+  return {
     color: 0xffffff,
     vertexColors: true,
     transparent: true,
     opacity: isLowMem ? 0.90 : 0.86,
     roughness: 0.08,
     metalness: 0.22,
+    envMapIntensity: 1.0,
     shininess: 118,
     specular: 0.92,
+    depthWrite: true,
     side: 'front',
-  });
+    fog: true,
+  };
+}
+
+export function applyUpperWaterMaterial(material, opts = {}) {
+  if (!material) return material;
+  const cfg = getUpperWaterMaterialOptions(opts);
+  if (material.color?.setHex) material.color.setHex(cfg.color);
+  else material.color = cfg.color;
+  material.vertexColors = cfg.vertexColors;
+  material.transparent = cfg.transparent;
+  material.opacity = cfg.opacity;
+  material.metalness = cfg.metalness;
+  if ('envMapIntensity' in material) material.envMapIntensity = cfg.envMapIntensity;
+  if ('shininess' in material) material.shininess = cfg.shininess;
+  material.roughness = cfg.roughness;
+  if ('specular' in material) material.specular = cfg.specular;
+  material.depthWrite = cfg.depthWrite;
+  material.side = cfg.side;
+  material.fog = cfg.fog;
+  material.needsUpdate = true;
+  return material;
+}
+
+function createVolumetricWaterMaterial({ isLowMem = false } = {}) {
+  return new StandardMaterial(getUpperWaterMaterialOptions({ isLowMem }));
+}
+
+/**
+ * Remaps baked waterfall fluid vertex colors onto the exact upper-water
+ * (Lago Alpino) sapphire -> glacial teal-aqua -> aerated white foam ramp
+ * so the falling fluid is visually identical to the upper lake water.
+ */
+export function recolorBakedFluidToUpperWater(bakeData) {
+  if (!bakeData || !Array.isArray(bakeData.frames) || bakeData._matchedUpperWater) {
+    return bakeData;
+  }
+  for (const fr of bakeData.frames) {
+    const colors = fr?.colors;
+    const count = fr?.vertexCount ?? (colors ? Math.floor(colors.length / 3) : 0);
+    if (!colors || !count) continue;
+    for (let i = 0; i < count; i++) {
+      const o = i * 3;
+      const r0 = colors[o];
+      const g0 = colors[o + 1];
+      const b0 = colors[o + 2];
+      // Preserve brightness/foam factor encoded in the baked waterfall ramp (0.048..0.84)
+      const lum = clamp01((r0 * 0.55 + g0 * 0.30 + b0 * 0.15 - 0.10) / 0.78);
+      if (lum < 0.42) {
+        const t = smoothstep(0.0, 0.42, lum);
+        colors[o] = lerp(0.045, 0.16, t);
+        colors[o + 1] = lerp(0.165, 0.42, t);
+        colors[o + 2] = lerp(0.325, 0.58, t);
+      } else {
+        const t = smoothstep(0.42, 0.96, lum);
+        colors[o] = lerp(0.16, 0.84, t);
+        colors[o + 1] = lerp(0.42, 0.92, t);
+        colors[o + 2] = lerp(0.58, 0.98, t);
+      }
+    }
+  }
+  bakeData._matchedUpperWater = true;
+  return bakeData;
 }
 
 function computeWaterColorAndFoam(depth, shoreFoam, poolFoam, crest) {

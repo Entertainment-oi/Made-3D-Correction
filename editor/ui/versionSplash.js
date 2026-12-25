@@ -46,7 +46,9 @@ import {
   buildCinematicPreludeTexts,
 } from '../project/serializer/cinematicPrelude.js';
 import {
+  applyUpperWaterMaterial,
   buildVolumetricAlpineLake,
+  recolorBakedFluidToUpperWater,
   updateVolumetricWater,
 } from '../project/serializer/cinematicWater.js';
 import { PhysicsSystem } from '../../src/physics/PhysicsSystem.js';
@@ -1456,9 +1458,10 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       signal: splashBakeAbort.signal,
       onFrame: ({ frame, meshData, setup, coveredFlows, fps: bFps, resolution }) => {
         if (disposed) return;
+        recolorBakedFluidToUpperWater({ frames: [meshData] });
         if (!splashBakeMounted) {
           splashBakeMounted = true;
-          splashPhysics.setBakedFluid({
+          const entry = splashPhysics.setBakedFluid({
             owner: setup.owner,
             sourceMeshes: setup.sourceMeshes,
             coveredFlows,
@@ -1466,6 +1469,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
             resolution,
             frames: [meshData],
           }, scene);
+          applyUpperWaterMaterial(entry?.material, { isLowMem: isLowMemDevice });
           splashPhysics.start(scene);
         } else if (frame > 0) {
           splashPhysics.appendBakedFluidFrame(meshData);
@@ -1480,8 +1484,10 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       if (disposed || splashBakeAbort.signal.aborted) return;
       bakeData.owner = preludeFolder.getObjectByName('Dominio Cascada') || null;
       bakeData.coveredFlows = fallbackCoveredFlows;
+      recolorBakedFluidToUpperWater(bakeData);
       splashBakeMounted = true;
-      splashPhysics.setBakedFluid(bakeData, scene);
+      const entry = splashPhysics.setBakedFluid(bakeData, scene);
+      applyUpperWaterMaterial(entry?.material, { isLowMem: isLowMemDevice });
       splashPhysics.start(scene);
     })
     .catch(() => {

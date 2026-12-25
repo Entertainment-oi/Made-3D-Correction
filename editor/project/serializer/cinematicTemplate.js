@@ -1306,7 +1306,6 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     waterY: 0,
     sampleTerrainHeight: sampleCinematicTerrainHeight,
   });
-
   const mist = buildCinematicMistRibbons(pbr?.mistTex || null);
   terrainFolder.add(terrainChunked.group, waterMesh, ...mist.meshes);
   scene.add(terrainFolder);
