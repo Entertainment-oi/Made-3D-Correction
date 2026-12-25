@@ -849,7 +849,7 @@ test('Modos Pose/Modelar renombrados a Objeto/Esculpido, Animación unificada en
   const modeMenuMatch = studioHtml.match(/<section id="menu-mode"[\s\S]*?<\/section>/);
   assert.ok(modeMenuMatch, 'menu-mode section must exist');
   assert.equal(/<small[\s>]/i.test(modeMenuMatch[0]), false, 'menu-mode options should have no descriptions');
-  assert.match(studioHtml, /id="subbar-global-tools"[\s\S]*?id="btn-sub-pose-space"[\s\S]*?<\/div>\s*<div id="pose-subbar-tools"/);
+  assert.match(studioHtml, /id="subbar-global-tools"[\s\S]*?id="btn-sub-pose-space"[\s\S]*?<\/div>\s*<\/div>\s*<div id="studio-subbar-tools-row"[\s\S]*?<div id="pose-subbar-tools"/);
   assert.equal(/id="menu-mode"[\s\S]*?data-app-mode="animacion"/.test(studioHtml), false);
   assert.match(studioHtml, /id="bottom-dock"[^>]*data-dock-pos="left"/);
   assert.match(studioHtml, /id="studio-right-dock"[\s\S]*id="menu-outliner"[\s\S]*id="right-dock-splitter"[\s\S]*id="menu-object"/);

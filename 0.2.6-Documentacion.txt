@@ -9,6 +9,24 @@ Propósito de este archivo:
   0.2.6 de Made3D Studio, junto con sus archivos principales y comportamiento.
 
 --------------------------------------------------------------------------------
+REGLAS DE DOCUMENTACIÓN (LEER ANTES DE ACTUALIZAR)
+--------------------------------------------------------------------------------
+  1) Actualizar este archivo en cada cambio relevante realizado en la versión
+     0.2.6 (nuevas funciones, remodelaciones de interfaz, optimizaciones,
+     motores WASM, correcciones importantes o cambios de nombres visibles).
+  2) Agrupar cada cambio en una sección numerada con título claro y descripción
+     concisa en español, sin pegar código largo.
+  3) Indicar siempre:
+       - Qué cambió (comportamiento visible y técnico clave).
+       - Qué compatibilidad se conservó (claves internas, preferencias, etc.).
+       - Lista de archivos principales modificados o creados.
+  4) Si un cambio se ajusta o reemplaza más adelante, actualizar la sección
+     correspondiente y la fecha de actualización arriba en lugar de dejar datos
+     contradictorios.
+  5) Documentar únicamente lo que ya esté implementado y comprobado en el
+     proyecto (sin funciones planeadas ni suposiciones).
+
+--------------------------------------------------------------------------------
 1. NUEVOS DISEÑOS DE INTERFAZ (3 MODOS)
 --------------------------------------------------------------------------------
 Se añadieron 3 diseños visuales seleccionables desde el estudio (con guardado
@@ -160,6 +178,77 @@ Archivos clave:
   - editor/ui/settingsPanel.js
   - pages/app.js
   - tests/smart-render-bake.test.js
+
+--------------------------------------------------------------------------------
+5. MOTORES WEBASSEMBLY (HORNEADO Y OPTIMIZACIÓN)
+--------------------------------------------------------------------------------
+Made3D Studio incorpora módulos WebAssembly dedicados para acelerar tareas
+pesadas manteniendo compatibilidad mediante puente ES Module nativo:
+
+  - Motor de horneado de fluidos (`made_fluid.wasm`):
+      * Puente ES Module nativo (`src/libs/made-fluid/made_fluid.js`) sin
+        Emscripten ni `eval`, compatible con navegador y Node.js.
+      * Incluye variante embebida (`made_fluid_embedded.js`) y respaldo
+        automático en JS desde `FluidBaker.js` si el binario WASM no está
+        disponible.
+      * Acelera el horneado 3D (Surface Nets) para reproducción fluida en
+        tiempo real a 1 draw call por cuadro.
+
+  - Motor de optimización geométrica (`made_optimize.wasm`):
+      * Usado por la canalización de optimización y carga eficiente de mallas.
+
+  - Motor de texturas (`made_texture.wasm`):
+      * Usado para compresión/transcodificación eficiente de texturas en el
+        cliente.
+
+Archivos clave:
+  - src/libs/made-fluid/made_fluid.js (+ made_fluid.wasm, made_fluid_embedded.js)
+  - src/libs/made-optimize/made_optimize.js (+ made_optimize.wasm)
+  - src/libs/made-texture/made_texture.js (+ made_texture.wasm)
+  - src/physics/FluidBaker.js
+
+--------------------------------------------------------------------------------
+6. REMODELACIÓN DE MODOS Y SUB-BARRA DEL VISOR (OBJETO)
+--------------------------------------------------------------------------------
+Primeros cambios de la remodelación de modos, empezando por Objeto:
+
+  - Renombrado visible a «Objeto»:
+      * El modo pasó de «Modo Objeto» a «Objeto» en el botón superior, el menú
+        desplegable, el editor de diseño y el tutorial.
+      * Se conserva la clave interna `'pose'` (`data-app-mode="pose"`) para
+        mantener compatibilidad con configuraciones y perfiles guardados.
+
+  - Menú de modos simplificado (`#menu-mode`):
+      * Encabezado superior «Modo» con línea divisoria.
+      * Lista compacta con todos los modos y sin descripciones secundarias.
+
+  - Botón «Local / Mundo» global en todos los modos:
+      * Se movió fuera de las herramientas exclusivas de Objeto a un bloque
+        global (`#subbar-global-tools`) siempre visible en la barra superior
+        del visor, junto a anotaciones.
+
+  - Sub-barra unificada de dos filas en todos los tamaños de pantalla:
+      * Fila superior (escritorio, horizontal y vertical): anotaciones y
+        Local / Mundo a la izquierda; imán, edición proporcional y círculos de
+        sombreado a la derecha.
+      * Segunda barra dedicada (`#studio-subbar-tools-row`): herramientas
+        rápidas del modo activo a todo lo ancho y con scroll lateral, sin
+        separador inicial sobrante.
+
+Archivos clave:
+  - studio.html
+  - styles/redesign/subbar-and-annotate.css
+  - styles/dock/gizmo-and-popovers.css
+  - editor/ui/popovers.js
+  - editor/ui/layout/constants.js
+  - editor/ui/layoutEditor/constants.js
+  - editor/ui/layoutEditor.js
+  - editor/ui/layoutEditor/fabPanelTemplate.js
+  - editor/ui/tutorial.js
+  - editor/ui/zoomGuard.js
+  - tests/audit-bugfixes.test.js
+  - tests/modifiers.test.js
+  - tests/tutorial.test.js
 
 --------------------------------------------------------------------------------
 NOTAS
