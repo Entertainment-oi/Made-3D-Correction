@@ -49,6 +49,54 @@ void main() {
 }
 `;
 
+// Ultra-lightweight 5-tap AMD FidelityFX CAS-inspired adaptive sharpening for low-resolution upscaling.
+const CAS_FRAG = `#version 300 es
+precision mediump float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uTexelSize;
+uniform float uSharpness;
+uniform float uIsSrgb;
+out vec4 fragColor;
+
+vec3 l2s(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+vec3 s2l(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(0.04045, c));
+}
+
+void main() {
+  vec2 cUv = clamp(vUv, vec2(0.001), vec2(0.999));
+  vec3 c = texture(uTex, cUv).rgb;
+  if (uSharpness <= 0.01) {
+    fragColor = vec4(c, 1.0);
+    return;
+  }
+  vec3 n = texture(uTex, clamp(cUv + vec2(0.0,  uTexelSize.y), vec2(0.001), vec2(0.999))).rgb;
+  vec3 s = texture(uTex, clamp(cUv - vec2(0.0,  uTexelSize.y), vec2(0.001), vec2(0.999))).rgb;
+  vec3 e = texture(uTex, clamp(cUv + vec2(uTexelSize.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+  vec3 w = texture(uTex, clamp(cUv - vec2(uTexelSize.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+
+  // Work in perceptual space for artifact-free mobile sharpening
+  if (uIsSrgb < 0.5) {
+    c = l2s(c); n = l2s(n); s = l2s(s); e = l2s(e); w = l2s(w);
+  }
+  vec3 mn = min(min(min(n, s), min(e, w)), c);
+  vec3 mx = max(max(max(n, s), max(e, w)), c);
+  vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0);
+  amp = sqrt(amp);
+  float peak = -1.0 / mix(8.0, 5.0, clamp(uSharpness, 0.0, 1.0));
+  vec3 weight = amp * peak;
+  vec3 outC = (c + (n + s + e + w) * weight) / max(1.0 + 4.0 * weight, vec3(1e-4));
+  outC = clamp(outC, mn, mx);
+  if (uIsSrgb < 0.5) outC = s2l(outC);
+  fragColor = vec4(outC, 1.0);
+}
+`;
+
 const COMP_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -94,6 +142,7 @@ uniform float uVignetteAmount;
 uniform float uVignetteSoftness;
 uniform vec3 uVignetteColor;
 uniform float uGrain;
+uniform float uSharpness;
 uniform float uLetterboxRatio;
 uniform vec3 uLetterboxColor;
 
@@ -314,6 +363,25 @@ void main() {
     s = mix(s, l2s(uVignetteColor), clamp(vf, 0.0, 0.95));
   }
 
+  // Adaptive 5-tap CAS sharpening before grain so low-res renders stay crisp without amplifying noise
+  if (uSharpness > 0.01) {
+    vec3 nC = texture(uColorTex, clamp(uv + vec2(0.0,  uTexelSize.y), vec2(0.001), vec2(0.999))).rgb;
+    vec3 sC = texture(uColorTex, clamp(uv - vec2(0.0,  uTexelSize.y), vec2(0.001), vec2(0.999))).rgb;
+    vec3 eC = texture(uColorTex, clamp(uv + vec2(uTexelSize.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+    vec3 wC = texture(uColorTex, clamp(uv - vec2(uTexelSize.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+    vec3 baseC = texture(uColorTex, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+    if (uIsSrgb < 0.5) {
+      baseC = l2s(baseC); nC = l2s(nC); sC = l2s(sC); eC = l2s(eC); wC = l2s(wC);
+    }
+    vec3 mn = min(min(min(nC, sC), min(eC, wC)), baseC);
+    vec3 mx = max(max(max(nC, sC), max(eC, wC)), baseC);
+    vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
+    float peak = -1.0 / mix(8.0, 5.0, clamp(uSharpness, 0.0, 1.0));
+    vec3 wt = amp * peak;
+    vec3 detail = clamp((baseC + (nC + sC + eC + wC) * wt) / max(1.0 + 4.0 * wt, vec3(1e-4)), mn, mx) - baseC;
+    s = clamp(s + detail, 0.0, 1.0);
+  }
+
   // Film grain (animated)
   if (uGrain > 0.005) {
     float n = hash12(uv * 512.0 + vec2(fract(uTime * 13.7) * 197.0, fract(uTime * 7.3) * 131.0)) - 0.5;
@@ -341,6 +409,13 @@ export class GL2CompositorPass {
     this._brightProg = null;
     this._blurProg = null;
     this._compProg = null;
+    this._casProg = null;
+
+    this._casFbo = null;
+    this._casColorTex = null;
+    this._casDepthRb = null;
+    this._casW = 0;
+    this._casH = 0;
   }
 
   _makeTex(gl, w, h, internalFormat, format, type, filter) {
@@ -402,6 +477,64 @@ export class GL2CompositorPass {
     if (!this._compProg) this._compProg = new Program(gl, COMP_VERT, COMP_FRAG);
   }
 
+  ensureCasTarget(gl, w, h) {
+    const tw = Math.max(1, w | 0);
+    const th = Math.max(1, h | 0);
+    if (this._casFbo && this._casW === tw && this._casH === th) return this._casFbo;
+    this._disposeCasTarget(gl);
+
+    const colorTex = this._makeTex(gl, tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    const depthRb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, tw, th);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colorTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+
+    this._casFbo = fbo;
+    this._casColorTex = colorTex;
+    this._casDepthRb = depthRb;
+    this._casW = tw;
+    this._casH = th;
+    return fbo;
+  }
+
+  applyCasOnly(backend, { dstFbo = null, w = 1, h = 1, sharpness = 0.5, isSrgb = true } = {}) {
+    const gl = backend.gl;
+    if (!this._casColorTex) return false;
+    if (!this._casProg) this._casProg = new Program(gl, COMP_VERT, CAS_FRAG);
+    const cp = this._casProg;
+
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+    gl.colorMask(true, true, true, true);
+    backend.res.bindVAO(backend._skyVao);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(cp.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this._casColorTex);
+    if (cp.byName.uTex) gl.uniform1i(cp.byName.uTex.loc, 0);
+    if (cp.byName.uTexelSize) gl.uniform2f(cp.byName.uTexelSize.loc, 1 / Math.max(1, w), 1 / Math.max(1, h));
+    if (cp.byName.uSharpness) gl.uniform1f(cp.byName.uSharpness.loc, sharpness);
+    if (cp.byName.uIsSrgb) gl.uniform1f(cp.byName.uIsSrgb.loc, isSrgb ? 1.0 : 0.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    backend.resetState();
+    return true;
+  }
+
   apply(backend, {
     colorTex = null,
     depthTex = null,
@@ -415,6 +548,7 @@ export class GL2CompositorPass {
     near = 0.1,
     far = 100,
     time = 0,
+    sharpness = 0,
   } = {}) {
     const gl = backend.gl;
     if (!params || !params.enabled) return false;
@@ -557,6 +691,7 @@ export class GL2CompositorPass {
     set1f('uVignetteSoftness', params.vignetteSoftness ?? 0.55);
     set3f('uVignetteColor', params.vignetteColor || [0.015, 0.024, 0.047]);
     set1f('uGrain', params.grain ?? 0.0);
+    set1f('uSharpness', params.sharpness !== undefined ? params.sharpness : (sharpness ?? 0.0));
     set1f('uLetterboxRatio', params.letterboxRatio ?? 0.0);
     set3f('uLetterboxColor', params.letterboxColor || [0, 0, 0]);
 
@@ -604,11 +739,21 @@ export class GL2CompositorPass {
     this._bh = 0;
   }
 
+  _disposeCasTarget(gl) {
+    if (this._casFbo) { gl.deleteFramebuffer(this._casFbo); this._casFbo = null; }
+    if (this._casColorTex) { gl.deleteTexture(this._casColorTex); this._casColorTex = null; }
+    if (this._casDepthRb) { gl.deleteRenderbuffer(this._casDepthRb); this._casDepthRb = null; }
+    this._casW = 0;
+    this._casH = 0;
+  }
+
   dispose(gl) {
     this._disposeSceneTarget(gl);
     this._disposeBloomTargets(gl);
+    this._disposeCasTarget(gl);
     if (this._brightProg) { gl.deleteProgram(this._brightProg.program); this._brightProg = null; }
     if (this._blurProg) { gl.deleteProgram(this._blurProg.program); this._blurProg = null; }
     if (this._compProg) { gl.deleteProgram(this._compProg.program); this._compProg = null; }
+    if (this._casProg) { gl.deleteProgram(this._casProg.program); this._casProg = null; }
   }
 }

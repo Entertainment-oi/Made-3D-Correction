@@ -1257,6 +1257,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     renderer.lowEndTextureCap = 512;
   }
   renderer.alwaysScreenCull = isLowMemDevice;
+  renderer.sharpUpscale = true;
   if (isLowMemDevice && renderer.pixelRatio > 1.0) {
     renderer.pixelRatio = 1.0;
     renderer.maxPixelRatio = 1.0;

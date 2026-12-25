@@ -451,8 +451,15 @@ export class GL2Backend {
       clearAlpha
     );
     const compParams = r.compositorParams;
-    const useLiveComp = !rt && !(this._glCapture && this._glCapture.cap) && Boolean(compParams && compParams.enabled);
+    const isOffscreenOrCapture = Boolean(rt) || Boolean(this._glCapture && this._glCapture.cap);
+    const useLiveComp = !isOffscreenOrCapture && Boolean(compParams && compParams.enabled);
+    const casSharp = !isOffscreenOrCapture && !useLiveComp && r.sharpUpscale && typeof r.getEffectiveSharpness === 'function'
+      ? r.getEffectiveSharpness()
+      : 0;
+    const useCasOnly = !isOffscreenOrCapture && !useLiveComp && casSharp >= 0.18;
     this._compActiveInPass = useLiveComp;
+    this._casOnlyActiveInPass = useCasOnly;
+    this._casSharpnessInPass = casSharp;
     if (rt) {
       const t = this.res.getTarget(rt);
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
@@ -476,6 +483,12 @@ export class GL2Backend {
       const dw = gl.drawingBufferWidth || r.domElement.width || 1;
       const dh = gl.drawingBufferHeight || r.domElement.height || 1;
       const fbo = this.compositor.ensureSceneTarget(gl, dw, dh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, dw, dh);
+    } else if (useCasOnly) {
+      const dw = gl.drawingBufferWidth || r.domElement.width || 1;
+      const dh = gl.drawingBufferHeight || r.domElement.height || 1;
+      const fbo = this.compositor.ensureCasTarget(gl, dw, dh);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.viewport(0, 0, dw, dh);
     } else {
@@ -564,6 +577,7 @@ export class GL2Backend {
       this._compActiveInPass = false;
       const dw = gl.drawingBufferWidth || r.domElement.width || 1;
       const dh = gl.drawingBufferHeight || r.domElement.height || 1;
+      const sharp = typeof r.getEffectiveSharpness === 'function' ? r.getEffectiveSharpness() : 0;
       this.compositor.apply(this, {
         dstFbo: null,
         w: dw,
@@ -573,6 +587,20 @@ export class GL2Backend {
         near: r._lastCamNear || 0.1,
         far: r._lastCamFar || 100,
         time: r._globals?.uTime || 0,
+        sharpness: sharp,
+      });
+      return;
+    }
+    if (this._casOnlyActiveInPass && !this._activeRt && (!gc || !gc.cap)) {
+      this._casOnlyActiveInPass = false;
+      const dw = gl.drawingBufferWidth || r.domElement.width || 1;
+      const dh = gl.drawingBufferHeight || r.domElement.height || 1;
+      this.compositor.applyCasOnly(this, {
+        dstFbo: null,
+        w: dw,
+        h: dh,
+        sharpness: this._casSharpnessInPass || 0,
+        isSrgb: r._colorSpace === 'srgb',
       });
       return;
     }

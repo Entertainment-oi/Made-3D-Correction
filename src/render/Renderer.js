@@ -100,6 +100,8 @@ export class Renderer {
     this.distanceLod = opts.distanceLod !== undefined ? Boolean(opts.distanceLod) : true;
     this.alwaysScreenCull = opts.alwaysScreenCull;
     this.lowEndTextureCap = Number(opts.lowEndTextureCap) || 0;
+    this.sharpUpscale = opts.sharpUpscale !== undefined ? Boolean(opts.sharpUpscale) : true;
+    this.sharpness = typeof opts.sharpness === 'number' ? opts.sharpness : null;
     this.pixelateOnRotate = opts.pixelateOnRotate !== undefined ? Boolean(opts.pixelateOnRotate) : true;
     this._skipQemLod = false;
     this._onLodReady = null;
@@ -618,6 +620,28 @@ export class Renderer {
       return Math.max(floor, this.pixelRatio * this._interactionScale);
     }
     return this.pixelRatio;
+  }
+
+  /**
+   * Computes adaptive AMD FidelityFX CAS-style sharpening strength (0..0.78).
+   * Engages automatically whenever internal pixelRatio is lower than the screen's native DPR
+   * so low-resolution potato-phone frames stay crisp without paying high fill-rate costs.
+   */
+  getEffectiveSharpness(nativeDprOverride = null) {
+    if (!this.sharpUpscale) return 0;
+    if (typeof this.sharpness === 'number' && Number.isFinite(this.sharpness)) {
+      return Math.max(0, Math.min(1, this.sharpness));
+    }
+    const nativeDpr = Math.max(
+      1,
+      Number(nativeDprOverride) ||
+        (typeof window !== 'undefined' && Number(window.devicePixelRatio)) ||
+        1
+    );
+    const effRatio = Math.max(0.1, this._effectivePixelRatio());
+    const scale = effRatio / nativeDpr;
+    if (scale >= 0.99) return 0;
+    return Math.min(0.78, Math.max(0.18, (1.0 - scale) * 1.15 + 0.14));
   }
 
   _resize() {

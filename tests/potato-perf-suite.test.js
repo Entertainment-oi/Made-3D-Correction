@@ -140,3 +140,37 @@ test('Renderer soporta lowEndTextureCap=512 en ultra-low y throttle de subidas p
   renderer.recordFrameUpload();
   assert.equal(renderer.canUploadThisFrame(), false, 'ultra-low frame upload cap should stop at 2');
 });
+
+test('Renderer calcula nitidez CAS adaptativa automáticamente cuando baja la resolución interna', () => {
+  const renderer = Object.create(Renderer.prototype);
+  renderer.sharpUpscale = true;
+  renderer.sharpness = null;
+  renderer.pixelRatio = 2.0;
+  renderer.interacting = false;
+  renderer.pixelateOnRotate = false;
+  renderer._rt = null;
+  renderer._lockedCaptureSize = null;
+  renderer._interactionScale = 1;
+  renderer.minPixelRatio = 0.35;
+  renderer.minInteractionPixelRatio = 0.25;
+
+  // At full native DPR (2.0 on 2.0 screen), no extra sharpening pass is needed
+  assert.equal(renderer.getEffectiveSharpness(2.0), 0);
+
+  // On a potato phone rendering at 0.75 on a 2.0 screen, CAS sharpness turns up automatically
+  renderer.pixelRatio = 0.75;
+  const potatoSharp = renderer.getEffectiveSharpness(2.0);
+  assert.ok(potatoSharp >= 0.65 && potatoSharp <= 0.78, `expected strong CAS sharpness for heavy downscale, got ${potatoSharp}`);
+
+  // Mild downscale (1.5 on 2.0 screen) gets gentle sharpening
+  renderer.pixelRatio = 1.5;
+  const mildSharp = renderer.getEffectiveSharpness(2.0);
+  assert.ok(mildSharp >= 0.18 && mildSharp < potatoSharp, `mild downscale (${mildSharp}) should be softer than heavy (${potatoSharp})`);
+
+  // Respects explicit disable and manual override
+  renderer.sharpness = 0.42;
+  assert.equal(renderer.getEffectiveSharpness(2.0), 0.42);
+  renderer.sharpUpscale = false;
+  assert.equal(renderer.getEffectiveSharpness(2.0), 0);
+});
+
