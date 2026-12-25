@@ -475,6 +475,7 @@ export function drawMeshEditorOverlayImpl(editor, canvas, camera, cageMeshes = [
 
   if (editor.enabled && editor.mesh && editor.baseMesh) {
     drawActiveEditMeshImpl(editor, ctx, camera, editor.mesh, editor.baseMesh, cssW, cssH);
+    drawMirrorPlaneOverlay(editor, ctx, camera, editor.mesh, cssW, cssH);
     if (editor.boxDrag && (editor.boxDrag.started || editor.boxDrag.armed)) {
       drawBoxSelectRectImpl(editor, ctx, editor.boxDrag);
     }
@@ -565,6 +566,12 @@ export function drawMeshEditorOverlayImpl(editor, canvas, camera, cageMeshes = [
           }
         }
         ctx.restore();
+      }
+    }
+  } else if (opts.selectedSet && opts.selectedSet.size) {
+    for (const sel of opts.selectedSet) {
+      if (sel && sel.isMesh && sel.visible) {
+        drawMirrorPlaneOverlay(editor, ctx, camera, sel, cssW, cssH);
       }
     }
   }
@@ -695,5 +702,69 @@ function drawPointCutOverlay(editor, ctx, camera, mesh, base, cssW, cssH) {
   if (pA) drawDot(pA, Boolean(a.snappedToVertex), false);
   if (pB) drawDot(pB, Boolean(b.snappedToVertex), false);
 
+  ctx.restore();
+}
+
+function drawMirrorPlaneOverlay(editor, ctx, camera, mesh, cssW, cssH) {
+  const mods = mesh?._modifiers;
+  if (!Array.isArray(mods) || !mods.length) return;
+  const activeMirrors = mods.filter((m) => m && m.type === 'mirror' && m.enabled !== false);
+  if (!activeMirrors.length) return;
+
+  const base = mesh._subsurf?.baseMesh;
+  let ext = 0.85;
+  if (base?.verts?.length) {
+    let maxAbs = 0;
+    for (let i = 0; i < base.verts.length; i++) {
+      const v = base.verts[i];
+      const m = Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z));
+      if (m > maxAbs) maxAbs = m;
+    }
+    if (maxAbs > 0.05) ext = Math.max(0.55, maxAbs * 1.25);
+  }
+
+  mesh.updateWorldMatrix(true, false);
+  const projectPt = (x, y, z) => {
+    _tmpVec.set(x, y, z).applyMatrix4(mesh.matrixWorld);
+    const p = editor._renderer2d.project(camera, _tmpVec, cssW, cssH);
+    return p && p.w > 0.01 ? p : null;
+  };
+
+  const axisMeta = [
+    ['x', 'axisX', '#ef4444', 'rgba(239, 68, 68, 0.09)', [[0, -ext, -ext], [0, ext, -ext], [0, ext, ext], [0, -ext, ext]]],
+    ['y', 'axisY', '#22c55e', 'rgba(34, 197, 94, 0.09)', [[-ext, 0, -ext], [ext, 0, -ext], [ext, 0, ext], [-ext, 0, ext]]],
+    ['z', 'axisZ', '#3b82f6', 'rgba(59, 130, 246, 0.09)', [[-ext, -ext, 0], [ext, -ext, 0], [ext, ext, 0], [-ext, ext, 0]]],
+  ];
+
+  ctx.save();
+  for (const mod of activeMirrors) {
+    const p = mod.params || {};
+    for (const [ax, flag, strokeCol, fillCol, corners] of axisMeta) {
+      if (!p[flag]) continue;
+      const pts = corners.map((c) => projectPt(c[0], c[1], c[2]));
+      if (pts.some((pt) => !pt)) continue;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.lineTo(pts[3].x, pts[3].y);
+      ctx.closePath();
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const center = projectPt(0, 0, 0);
+      if (center) {
+        ctx.font = '700 10px system-ui, sans-serif';
+        ctx.fillStyle = strokeCol;
+        ctx.textAlign = 'left';
+        ctx.fillText(`Espejo ${ax.toUpperCase()}`, center.x + 6, center.y - 6);
+      }
+    }
+  }
   ctx.restore();
 }

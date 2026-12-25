@@ -452,7 +452,11 @@ function buildModifierBody(body, mesh, mod) {
             if (edit.active && edit.editor?.mesh === mesh) edit.editor.clearSelection?.();
             pushHistoryIfChanged(mesh, before, `Cortar mitad (−${axU})`);
             notifyChanged(mesh, { syncUI: true });
-            setStatus(`Mitad −${axU} borrada: edita +${axU} y el espejo actualiza el otro lado en vivo.`);
+            setStatus(
+              edit.active
+                ? `Mitad −${axU} borrada: mueve un vértice en +${axU} y el espejo actualiza −${axU} en vivo.`
+                : `Mitad −${axU} borrada y reflejada desde +${axU}. Entra a Modo Edición para modelar una mitad y ver la otra moverse en vivo.`
+            );
           } else {
             setStatus(`No quedaron caras en +${axU}; prueba borrar +${axU} o mueve la malla al centro.`, true);
           }
@@ -463,18 +467,27 @@ function buildModifierBody(body, mesh, mod) {
             if (edit.active && edit.editor?.mesh === mesh) edit.editor.clearSelection?.();
             pushHistoryIfChanged(mesh, before, `Cortar mitad (+${axU})`);
             notifyChanged(mesh, { syncUI: true });
-            setStatus(`Mitad +${axU} borrada: edita −${axU} y el espejo actualiza el otro lado en vivo.`);
+            setStatus(
+              edit.active
+                ? `Mitad +${axU} borrada: mueve un vértice en −${axU} y el espejo actualiza +${axU} en vivo.`
+                : `Mitad +${axU} borrada y reflejada desde −${axU}. Entra a Modo Edición para modelar una mitad y ver la otra moverse en vivo.`
+            );
           } else {
             setStatus(`No quedaron caras en −${axU}; prueba borrar −${axU} o mueve la malla al centro.`, true);
           }
         }),
         mkQuickBtn('Aplicar', 'Convierte las dos mitades reflejadas en geometría real', () => {
+          const prevWarn = mod._warning || '';
           const before = snapshotMeshModelingState(mesh);
           if (applyMeshModifier(mesh, mod.id)) {
             if (edit.active && edit.editor?.mesh === mesh) edit.editor.clearSelection?.();
             pushHistoryIfChanged(mesh, before, `Aplicar ${mod.name}`);
             notifyChanged(mesh, { syncUI: true });
-            setStatus(`Modificador "${mod.name}" aplicado en la geometría.`);
+            if (prevWarn) {
+              setStatus(`"${mod.name}" aplicado. Nota: ${prevWarn}`, true);
+            } else {
+              setStatus(`Modificador "${mod.name}" aplicado en la geometría.`);
+            }
           }
         })
       );
@@ -932,11 +945,16 @@ function buildActionMenu(mesh, mod, idx, total) {
   };
 
   addItem('Aplicar', false, () => {
+    const prevWarn = mod._warning || '';
     const before = snapshotMeshModelingState(mesh);
     if (applyMeshModifier(mesh, mod.id)) {
       pushHistoryIfChanged(mesh, before, `Aplicar ${mod.name}`);
       notifyChanged(mesh, { syncUI: true });
-      setStatus(`Modificador "${mod.name}" aplicado en la geometría.`);
+      if (prevWarn) {
+        setStatus(`"${mod.name}" aplicado. Nota: ${prevWarn}`, true);
+      } else {
+        setStatus(`Modificador "${mod.name}" aplicado en la geometría.`);
+      }
     }
   });
   addItem('Duplicar', false, () => {

@@ -683,13 +683,29 @@ function rotateEulerXYZ(v, rx, ry, rz) {
   return { x, y, z };
 }
 
-function clipPolygonAxis(em, face, uvs, axis, keepNegative = false, eps = 1e-6) {
+function clipPolygonAxis(em, face, uvs, axis, keepNegative = false, eps = 1e-6, cutVertCache = null) {
   const n = face.length;
   if (n < 3) return null;
   const outF = [];
   const outUv = [];
   const verts = em.verts;
   const sign = keepNegative ? -1 : 1;
+  const getOrCreateCutVert = (iA, iB, vA, vB, t) => {
+    const edgeKey = iA < iB ? `${iA}_${iB}` : `${iB}_${iA}`;
+    if (cutVertCache && cutVertCache.has(edgeKey)) {
+      return cutVertCache.get(edgeKey);
+    }
+    const nv = {
+      x: vA.x + (vB.x - vA.x) * t,
+      y: vA.y + (vB.y - vA.y) * t,
+      z: vA.z + (vB.z - vA.z) * t,
+    };
+    setCoord(nv, axis, 0);
+    const nIdx = verts.length;
+    verts.push(nv);
+    if (cutVertCache) cutVertCache.set(edgeKey, nIdx);
+    return nIdx;
+  };
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     const iA = face[i];
@@ -709,17 +725,16 @@ function clipPolygonAxis(em, face, uvs, axis, keepNegative = false, eps = 1e-6) 
     if (inA !== inB) {
       const denom = dB - dA;
       const t = Math.abs(denom) > 1e-12 ? clamp(-dA / denom, 0, 1) : 0.5;
-      const nv = {
-        x: vA.x + (vB.x - vA.x) * t,
-        y: vA.y + (vB.y - vA.y) * t,
-        z: vA.z + (vB.z - vA.z) * t,
-      };
-      setCoord(nv, axis, 0);
-      const nIdx = verts.length;
-      verts.push(nv);
-      outF.push(nIdx);
-      outUv.push([uvA[0] + (uvB[0] - uvA[0]) * t, uvA[1] + (uvB[1] - uvA[1]) * t]);
+      const nIdx = getOrCreateCutVert(iA, iB, vA, vB, t);
+      if (outF.length === 0 || outF[outF.length - 1] !== nIdx) {
+        outF.push(nIdx);
+        outUv.push([uvA[0] + (uvB[0] - uvA[0]) * t, uvA[1] + (uvB[1] - uvA[1]) * t]);
+      }
     }
+  }
+  if (outF.length > 1 && outF[0] === outF[outF.length - 1]) {
+    outF.pop();
+    outUv.pop();
   }
   if (outF.length < 3) return null;
   return { face: outF, uv: outUv };
@@ -825,16 +840,18 @@ function applyMirrorAxis(em, axis, opts, warnings) {
     warnings.push('Límite seguro de triángulos alcanzado en Simetría.');
     return em;
   }
-  const { bisect = true, flip = false, merge = true, mergeDistance = 0.01, clipping = false, mirrorU, mirrorV, flipU, flipV, offsetU = 0, offsetV = 0 } = opts;
+  const { bisect = true, flip = false, merge = true, mergeDistance = 0.01, mirrorU, mirrorV, flipU, flipV, offsetU = 0, offsetV = 0 } = opts;
   const thresh = Math.max(0, Number(mergeDistance) || 0.01);
 
   if (bisect) {
     const nextFaces = [];
     const nextUvs = [];
+    const cutVertCache = new Map();
+    const eps = Math.max(1e-5, thresh * 0.1);
     for (let fi = 0; fi < em.faces.length; fi++) {
       const f = em.faces[fi];
       const u = em.faceUvs[fi] || f.map(() => [0, 0]);
-      const clipped = clipPolygonAxis(em, f, u, axis, flip, Math.max(1e-5, thresh * 0.1));
+      const clipped = clipPolygonAxis(em, f, u, axis, flip, eps, cutVertCache);
       if (clipped) {
         nextFaces.push(clipped.face);
         nextUvs.push(clipped.uv);
@@ -842,6 +859,23 @@ function applyMirrorAxis(em, axis, opts, warnings) {
     }
     em.faces = nextFaces;
     em.faceUvs = nextUvs;
+  } else if (em.verts.length) {
+    // Avisar si la malla ya cruza ambos lados del plano espejo sin Bisect (se solaparán caras)
+    let hasPos = false;
+    let hasNeg = false;
+    const checkEps = Math.max(0.01, thresh * 1.5);
+    for (let i = 0; i < em.verts.length; i++) {
+      const d = getCoord(em.verts[i], axis);
+      if (d > checkEps) hasPos = true;
+      else if (d < -checkEps) hasNeg = true;
+      if (hasPos && hasNeg) break;
+    }
+    if (hasPos && hasNeg) {
+      const axU = axis.toUpperCase();
+      warnings.push(
+        `La malla ya ocupa ambos lados de ${axU}: borra una mitad o activa «Cortar (Bisect)» y edita un lado para ver el espejo.`
+      );
+    }
   }
 
   const origCount = em.verts.length;
@@ -858,10 +892,6 @@ function applyMirrorAxis(em, axis, opts, warnings) {
   for (let i = 0; i < origCount; i++) {
     if (!used[i]) continue;
     const v = nextVerts[i];
-    const d = getCoord(v, axis);
-    if (clipping && ((flip && d > 0) || (!flip && d < 0))) {
-      setCoord(v, axis, 0);
-    }
     const cd = getCoord(v, axis);
     if (merge && Math.abs(cd) <= thresh) {
       setCoord(v, axis, 0);
@@ -920,21 +950,24 @@ export function cutEditableMeshHalf(em, axis = 'x', keepNegative = false, thresh
   const eps = Math.max(1e-5, Number(thresh) * 0.1 || 1e-4);
   const nextFaces = [];
   const nextUvs = [];
+  const cutVertCache = new Map();
   for (let fi = 0; fi < work.faces.length; fi++) {
     const f = work.faces[fi];
     const u = work.faceUvs[fi] || f.map(() => [0, 0]);
-    const clipped = clipPolygonAxis(work, f, u, axis, keepNegative, eps);
+    const clipped = clipPolygonAxis(work, f, u, axis, keepNegative, eps, cutVertCache);
     if (clipped) {
       nextFaces.push(clipped.face);
       nextUvs.push(clipped.uv);
     }
   }
-  const out = compactUnusedVerts(work.verts, nextFaces, nextUvs);
+  let out = compactUnusedVerts(work.verts, nextFaces, nextUvs);
   const snap = Math.max(1e-4, Number(thresh) || 0.01);
   for (let i = 0; i < out.verts.length; i++) {
     const v = out.verts[i];
     if (Math.abs(getCoord(v, axis)) <= snap) setCoord(v, axis, 0);
   }
+  // Soldar vértices duplicados sobre la costura de corte para mantener topología cerrada
+  out = weldByDistance(out, Math.max(1e-5, snap * 0.1));
   if (refFrame) shiftEmFromFrame(out, refFrame);
   out.autoSmoothCos = em.autoSmoothCos;
   out.invalidateTopology();

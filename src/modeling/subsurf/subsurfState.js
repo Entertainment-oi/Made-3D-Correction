@@ -748,12 +748,33 @@ export function hasModelingStateChanged(beforeState, afterState, eps = 1e-4) {
   if (!beforeState || !afterState) return false;
   const modsChanged =
     getModifiersSignature(beforeState.modifiers) !== getModifiersSignature(afterState.modifiers);
-  return (
+  if (
     modsChanged ||
     beforeState.level !== afterState.level ||
     Math.abs((beforeState.smoothness ?? 1) - (afterState.smoothness ?? 1)) > eps ||
     beforeState.smoothShading !== afterState.smoothShading ||
     beforeState.showCage !== afterState.showCage ||
     Boolean(beforeState.alwaysShowCage) !== Boolean(afterState.alwaysShowCage)
-  );
+  ) {
+    return true;
+  }
+  const bmA = beforeState.baseMesh;
+  const bmB = afterState.baseMesh;
+  if (bmA && bmB) {
+    if (bmA.verts.length !== bmB.verts.length || bmA.faces.length !== bmB.faces.length) {
+      return true;
+    }
+    for (let i = 0; i < bmA.verts.length; i++) {
+      const va = bmA.verts[i];
+      const vb = bmB.verts[i];
+      if (
+        Math.abs(va.x - vb.x) > eps ||
+        Math.abs(va.y - vb.y) > eps ||
+        Math.abs(va.z - vb.z) > eps
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
 }

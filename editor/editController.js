@@ -320,6 +320,7 @@ export function simplifyObjectMesh(ratioPct) {
 
 export function setEditMode(enabled) {
   const next = Boolean(enabled);
+  let candidate = null;
 
   if (next) {
     if (cameraView.activeSceneCam) exitCameraView();
@@ -331,7 +332,7 @@ export function setEditMode(enabled) {
       if (dom.gizmoReadout) dom.gizmoReadout.hidden = true;
     }
 
-    const candidate = getEditablePrimaryMesh();
+    candidate = getEditablePrimaryMesh();
     if (!candidate && !viewport.isLayoutEditor) {
       setStatus('Selecciona o crea una malla editable primero.', true);
       syncAppModeUI(sculpt.active ? 'modelar' : paint.active ? 'pintar' : rig.active ? 'esqueleto' : 'pose');

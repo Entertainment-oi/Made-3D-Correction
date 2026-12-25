@@ -437,3 +437,45 @@ test('Mirror flujo Blender: defaults sin bisect destructivo, borrar mitad, edita
   assert.ok(mesh._subsurf.baseMesh.verts.some((v) => v.x < -0.2));
   assert.ok(mesh._subsurf.baseMesh.verts.some((v) => v.x > 0.2));
 });
+
+test('Mirror regresiones reales: sin aplastar −X con clipping, costura soldada en corte, aviso de solape y detección de Undo', () => {
+  // 1. Con clipping=true y bisectX=false no debe aplastar la mitad negativa a x=0
+  const fullBox = makeBoxMesh();
+  const mir = addMeshModifier(fullBox, 'mirror', { axisX: true, bisectX: false, clipping: true });
+  assert.ok(mir._warning && mir._warning.includes('ambos lados'), 'Debe avisar cuando la malla ya ocupa ambos lados sin Bisect');
+  const baseFull = fullBox._subsurf.baseMesh;
+  const negIdx = baseFull.verts.findIndex((v) => v.x < -0.2);
+  assert.ok(negIdx >= 0);
+  baseFull.verts[negIdx].x = -1.5;
+  syncMeshSubsurf(fullBox);
+  const posArr = fullBox.geometry.attributes.position.array;
+  let minX = Infinity, maxX = -Infinity;
+  for (let i = 0; i < posArr.length; i += 3) {
+    if (posArr[i] < minX) minX = posArr[i];
+    if (posArr[i] > maxX) maxX = posArr[i];
+  }
+  assert.ok(minX <= -1.49 && maxX >= 1.49, 'Mover un vértice en −X debe reflejarse hacia +X en vez de colapsar a 0');
+
+  // 2. Borrar mitad debe soldar la costura central (cubo -> 5 caras, 8 vértices, no 12) y activar Undo
+  const beforeCut = snapshotMeshModelingState(fullBox);
+  assert.equal(cutMeshHalfForMirror(fullBox, mir.id, 'x', false), true);
+  assert.equal(fullBox._subsurf.baseMesh.faces.length, 5);
+  assert.equal(fullBox._subsurf.baseMesh.verts.length, 8, 'La costura del corte debe quedar soldada sin vértices duplicados');
+  const afterCut = snapshotMeshModelingState(fullBox);
+  assert.equal(hasModelingStateChanged(beforeCut, afterCut), true, 'hasModelingStateChanged debe detectar el corte para Undo/Redo');
+  assert.equal(mir._warning, '', 'Tras cortar una mitad ya no debe mostrar aviso de solape');
+
+  // 3. Mover un vértice en +X actualiza en vivo el lado −X sin vértices aplastados
+  const halfBase = fullBox._subsurf.baseMesh;
+  const rightIdx = halfBase.verts.findIndex((v) => v.x > 0.2);
+  halfBase.verts[rightIdx].x = 1.8;
+  syncMeshSubsurf(fullBox);
+  const posAfter = fullBox.geometry.attributes.position.array;
+  let minAfter = Infinity, maxAfter = -Infinity;
+  for (let i = 0; i < posAfter.length; i += 3) {
+    if (posAfter[i] < minAfter) minAfter = posAfter[i];
+    if (posAfter[i] > maxAfter) maxAfter = posAfter[i];
+  }
+  assert.ok(minAfter <= -1.79 && maxAfter >= 1.79, 'Editar +X debe mover el espejo en −X en vivo');
+});
+
