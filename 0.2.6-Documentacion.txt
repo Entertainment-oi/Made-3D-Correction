@@ -348,6 +348,10 @@ el aspecto del modo «Futurista» con animaciones ambientales sutiles tipo auror
       * Cero píxeles visibles, cero `blur()` por fotograma y cero
         `shadowBlur`, manteniendo suavidad en cualquier tamaño de pantalla y
         teléfonos modestos.
+      * Se calibró la luminancia con mezcla `screen` (en lugar de `lighter`
+        aditivo) y opacidades suaves en haces, bordes y horizonte para que el
+        cielo conserve un acabado nocturno aterciopelado sin encandilar ni
+        competir con las tarjetas y el texto.
       * La pantalla de carga (`.app-boot-loader`) y el primer fotograma antes
         de JS usan cortinas SVG curvadas con rayos verticales; en cuanto el
         lienzo entra activo (`data-aurora-live="1"`), las capas de respaldo se

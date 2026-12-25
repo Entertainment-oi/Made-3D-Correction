@@ -58,63 +58,63 @@ function createPalettes() {
   return {
     dark: {
       bgTop: '#030207',
-      bgMid: '#070416',
-      bgBottom: '#0b0518',
+      bgMid: '#060312',
+      bgBottom: '#080412',
       horizonStops: [
         [0.0, 'rgba(3, 2, 7, 0)'],
-        [0.32, 'rgba(76, 29, 149, 0.24)'],
-        [0.62, 'rgba(192, 38, 211, 0.36)'],
-        [0.84, 'rgba(244, 63, 94, 0.42)'],
-        [0.95, 'rgba(255, 62, 102, 0.26)'],
-        [1.0, 'rgba(10, 3, 14, 0)'],
+        [0.34, 'rgba(67, 24, 128, 0.14)'],
+        [0.64, 'rgba(156, 32, 178, 0.20)'],
+        [0.85, 'rgba(198, 46, 86, 0.22)'],
+        [0.95, 'rgba(176, 38, 76, 0.12)'],
+        [1.0, 'rgba(8, 3, 12, 0)'],
       ],
       mainBaseStops: [
-        [0.0, 'rgba(168, 85, 247, 0)'],
-        [0.28, 'rgba(124, 58, 237, 0.14)'],
-        [0.62, 'rgba(59, 130, 246, 0.26)'],
-        [0.9, 'rgba(147, 197, 253, 0.34)'],
-        [1.0, 'rgba(224, 242, 254, 0.42)'],
+        [0.0, 'rgba(147, 51, 234, 0)'],
+        [0.32, 'rgba(109, 40, 217, 0.08)'],
+        [0.66, 'rgba(59, 130, 246, 0.14)'],
+        [0.92, 'rgba(125, 178, 245, 0.18)'],
+        [1.0, 'rgba(186, 218, 250, 0.20)'],
       ],
-      mainRimGlow: 'rgba(96, 165, 250, 0.32)',
-      mainRimCore: 'rgba(226, 242, 255, 0.72)',
+      mainRimGlow: 'rgba(96, 165, 250, 0.18)',
+      mainRimCore: 'rgba(196, 224, 255, 0.42)',
       mainBeam: createBeamSprite([
-        [0.0, 'rgba(168, 85, 247, 0)'],
-        [0.22, 'rgba(147, 51, 234, 0.14)'],
-        [0.48, 'rgba(99, 102, 241, 0.34)'],
-        [0.74, 'rgba(59, 130, 246, 0.62)'],
-        [0.91, 'rgba(147, 197, 253, 0.90)'],
-        [0.97, 'rgba(235, 246, 255, 1.0)'],
-        [1.0, 'rgba(191, 219, 254, 0)'],
+        [0.0, 'rgba(147, 51, 234, 0)'],
+        [0.24, 'rgba(124, 58, 237, 0.10)'],
+        [0.50, 'rgba(79, 86, 229, 0.24)'],
+        [0.76, 'rgba(59, 130, 246, 0.44)'],
+        [0.92, 'rgba(147, 197, 253, 0.62)'],
+        [0.975, 'rgba(210, 232, 255, 0.68)'],
+        [1.0, 'rgba(147, 197, 253, 0)'],
       ]),
       rearBaseStops: [
-        [0.0, 'rgba(192, 38, 211, 0)'],
-        [0.4, 'rgba(124, 58, 237, 0.14)'],
-        [0.8, 'rgba(79, 70, 229, 0.24)'],
-        [1.0, 'rgba(147, 197, 253, 0.28)'],
+        [0.0, 'rgba(162, 28, 175, 0)'],
+        [0.42, 'rgba(109, 40, 217, 0.08)'],
+        [0.82, 'rgba(67, 56, 202, 0.12)'],
+        [1.0, 'rgba(125, 170, 245, 0.14)'],
       ],
-      rearRimGlow: 'rgba(139, 92, 246, 0.24)',
-      rearRimCore: 'rgba(196, 181, 253, 0.44)',
+      rearRimGlow: 'rgba(124, 58, 237, 0.13)',
+      rearRimCore: 'rgba(176, 162, 245, 0.24)',
       rearBeam: createBeamSprite([
-        [0.0, 'rgba(192, 38, 211, 0)'],
-        [0.32, 'rgba(124, 58, 237, 0.24)'],
-        [0.66, 'rgba(79, 70, 229, 0.44)'],
-        [0.9, 'rgba(96, 165, 250, 0.60)'],
-        [0.97, 'rgba(216, 206, 255, 0.72)'],
-        [1.0, 'rgba(124, 58, 237, 0)'],
+        [0.0, 'rgba(162, 28, 175, 0)'],
+        [0.34, 'rgba(109, 40, 217, 0.14)'],
+        [0.68, 'rgba(67, 56, 202, 0.28)'],
+        [0.91, 'rgba(96, 152, 242, 0.38)'],
+        [0.97, 'rgba(190, 182, 246, 0.44)'],
+        [1.0, 'rgba(109, 40, 217, 0)'],
       ]),
       lowBeam: createBeamSprite([
-        [0.0, 'rgba(139, 92, 246, 0)'],
-        [0.35, 'rgba(192, 38, 211, 0.22)'],
-        [0.72, 'rgba(217, 70, 239, 0.42)'],
-        [0.93, 'rgba(244, 63, 94, 0.56)'],
-        [1.0, 'rgba(244, 63, 94, 0)'],
+        [0.0, 'rgba(124, 58, 237, 0)'],
+        [0.38, 'rgba(162, 28, 175, 0.14)'],
+        [0.74, 'rgba(192, 54, 214, 0.26)'],
+        [0.93, 'rgba(212, 50, 88, 0.34)'],
+        [1.0, 'rgba(212, 50, 88, 0)'],
       ]),
       leftWash: [
-        [0, 'rgba(255, 48, 96, 0.34)'],
-        [0.46, 'rgba(192, 38, 211, 0.18)'],
+        [0, 'rgba(212, 46, 86, 0.18)'],
+        [0.48, 'rgba(156, 36, 180, 0.09)'],
         [1, 'rgba(3, 2, 7, 0)'],
       ],
-      compositeOp: 'lighter',
+      compositeOp: 'screen',
       stars: true,
     },
     light: {
@@ -123,51 +123,51 @@ function createPalettes() {
       bgBottom: '#faf4f8',
       horizonStops: [
         [0.0, 'rgba(244, 241, 250, 0)'],
-        [0.4, 'rgba(124, 58, 237, 0.08)'],
-        [0.72, 'rgba(217, 70, 239, 0.14)'],
-        [0.9, 'rgba(244, 63, 94, 0.14)'],
+        [0.42, 'rgba(124, 58, 237, 0.05)'],
+        [0.74, 'rgba(217, 70, 239, 0.08)'],
+        [0.9, 'rgba(244, 63, 94, 0.08)'],
         [1.0, 'rgba(250, 244, 248, 0)'],
       ],
       mainBaseStops: [
         [0.0, 'rgba(139, 92, 246, 0)'],
-        [0.45, 'rgba(99, 102, 241, 0.10)'],
-        [0.9, 'rgba(59, 130, 246, 0.18)'],
-        [1.0, 'rgba(147, 197, 253, 0.24)'],
+        [0.48, 'rgba(99, 102, 241, 0.06)'],
+        [0.9, 'rgba(59, 130, 246, 0.11)'],
+        [1.0, 'rgba(147, 197, 253, 0.14)'],
       ],
-      mainRimGlow: 'rgba(59, 130, 246, 0.18)',
-      mainRimCore: 'rgba(96, 165, 250, 0.34)',
+      mainRimGlow: 'rgba(59, 130, 246, 0.10)',
+      mainRimCore: 'rgba(96, 165, 250, 0.20)',
       mainBeam: createBeamSprite([
         [0.0, 'rgba(139, 92, 246, 0)'],
-        [0.3, 'rgba(124, 58, 237, 0.12)'],
-        [0.64, 'rgba(59, 130, 246, 0.26)'],
-        [0.9, 'rgba(37, 99, 235, 0.40)'],
-        [0.97, 'rgba(147, 197, 253, 0.50)'],
+        [0.3, 'rgba(124, 58, 237, 0.08)'],
+        [0.64, 'rgba(59, 130, 246, 0.16)'],
+        [0.9, 'rgba(37, 99, 235, 0.24)'],
+        [0.97, 'rgba(147, 197, 253, 0.30)'],
         [1.0, 'rgba(147, 197, 253, 0)'],
       ]),
       rearBaseStops: [
         [0.0, 'rgba(192, 38, 211, 0)'],
-        [0.6, 'rgba(124, 58, 237, 0.10)'],
-        [1.0, 'rgba(99, 102, 241, 0.16)'],
+        [0.6, 'rgba(124, 58, 237, 0.06)'],
+        [1.0, 'rgba(99, 102, 241, 0.10)'],
       ],
-      rearRimGlow: 'rgba(139, 92, 246, 0.12)',
-      rearRimCore: 'rgba(167, 139, 250, 0.22)',
+      rearRimGlow: 'rgba(139, 92, 246, 0.07)',
+      rearRimCore: 'rgba(167, 139, 250, 0.12)',
       rearBeam: createBeamSprite([
         [0.0, 'rgba(192, 38, 211, 0)'],
-        [0.35, 'rgba(139, 92, 246, 0.12)'],
-        [0.75, 'rgba(99, 102, 241, 0.22)'],
-        [0.96, 'rgba(129, 140, 248, 0.28)'],
+        [0.35, 'rgba(139, 92, 246, 0.08)'],
+        [0.75, 'rgba(99, 102, 241, 0.14)'],
+        [0.96, 'rgba(129, 140, 248, 0.18)'],
         [1.0, 'rgba(129, 140, 248, 0)'],
       ]),
       lowBeam: createBeamSprite([
         [0.0, 'rgba(168, 85, 247, 0)'],
-        [0.4, 'rgba(217, 70, 239, 0.12)'],
-        [0.78, 'rgba(236, 72, 153, 0.20)'],
-        [0.95, 'rgba(244, 63, 94, 0.24)'],
+        [0.4, 'rgba(217, 70, 239, 0.08)'],
+        [0.78, 'rgba(236, 72, 153, 0.12)'],
+        [0.95, 'rgba(244, 63, 94, 0.14)'],
         [1.0, 'rgba(244, 63, 94, 0)'],
       ]),
       leftWash: [
-        [0, 'rgba(244, 63, 94, 0.14)'],
-        [0.48, 'rgba(217, 70, 239, 0.08)'],
+        [0, 'rgba(244, 63, 94, 0.08)'],
+        [0.48, 'rgba(217, 70, 239, 0.05)'],
         [1, 'rgba(244, 241, 250, 0)'],
       ],
       compositeOp: 'source-over',
@@ -180,12 +180,12 @@ function createPalettes() {
  * Deterministic faint crisp circular starfield (baked into offscreen sky layer).
  */
 const STAR_POINTS = [
-  [0.07, 0.09, 0.9, 0.34], [0.15, 0.05, 0.7, 0.24], [0.23, 0.15, 0.85, 0.30],
-  [0.31, 0.07, 1.05, 0.38], [0.40, 0.04, 0.7, 0.22], [0.49, 0.11, 0.85, 0.28],
-  [0.57, 0.06, 0.65, 0.20], [0.66, 0.13, 0.95, 0.34], [0.75, 0.05, 0.8, 0.26],
-  [0.84, 0.12, 0.9, 0.30], [0.91, 0.08, 0.75, 0.24], [0.12, 0.21, 0.6, 0.18],
-  [0.27, 0.23, 0.6, 0.16], [0.46, 0.18, 0.65, 0.20], [0.72, 0.20, 0.7, 0.22],
-  [0.88, 0.22, 0.6, 0.18], [0.36, 0.14, 0.6, 0.18], [0.61, 0.17, 0.65, 0.20],
+  [0.07, 0.09, 0.85, 0.24], [0.15, 0.05, 0.65, 0.16], [0.23, 0.15, 0.8, 0.20],
+  [0.31, 0.07, 0.95, 0.26], [0.40, 0.04, 0.65, 0.15], [0.49, 0.11, 0.8, 0.19],
+  [0.57, 0.06, 0.6, 0.14], [0.66, 0.13, 0.9, 0.24], [0.75, 0.05, 0.75, 0.18],
+  [0.84, 0.12, 0.85, 0.21], [0.91, 0.08, 0.7, 0.16], [0.12, 0.21, 0.55, 0.12],
+  [0.27, 0.23, 0.55, 0.11], [0.46, 0.18, 0.6, 0.14], [0.72, 0.20, 0.65, 0.15],
+  [0.88, 0.22, 0.55, 0.12], [0.36, 0.14, 0.55, 0.13], [0.61, 0.17, 0.6, 0.14],
 ];
 
 /**
@@ -421,7 +421,7 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
       for (let i = 0; i < baseStops.length; i++) {
         grad.addColorStop(baseStops[i][0], baseStops[i][1]);
       }
-      ctx.globalAlpha = baseAlpha * 0.88;
+      ctx.globalAlpha = baseAlpha * 0.72;
       ctx.fillStyle = grad;
       ctx.fillRect(-width * 0.06, topBound, width * 1.12, maxY - topBound + 8);
     }
@@ -445,14 +445,14 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
       ctx.save();
       ctx.translate(cx, by);
       if (Math.abs(tilt) > 0.004) ctx.rotate(tilt);
-      ctx.globalAlpha = clamp(baseAlpha * (0.34 + 0.82 * energy), 0, 1);
+      ctx.globalAlpha = clamp(baseAlpha * (0.28 + 0.68 * energy), 0, 1);
       ctx.drawImage(beamSprite, -drawW * 0.5, -drawH, drawW, drawH);
       ctx.restore();
     }
 
     ctx.restore();
 
-    // 4. Crisp anti-aliased glowing lower arc rim (zero stair-stepping!)
+    // 4. Crisp anti-aliased glowing lower arc rim (subtle atmospheric sheen, never harsh white)
     if (showRim) {
       ctx.save();
       ctx.globalCompositeOperation = compositeOp;
@@ -462,15 +462,15 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
       ctx.beginPath();
       traceSmoothArcPath();
       ctx.strokeStyle = rimGlow;
-      ctx.lineWidth = Math.max(4, height * 0.016);
-      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = Math.max(4, height * 0.015);
+      ctx.globalAlpha = 0.44;
       ctx.stroke();
 
       ctx.beginPath();
       traceSmoothArcPath();
       ctx.strokeStyle = rimCore;
-      ctx.lineWidth = Math.max(1.2, height * 0.0038);
-      ctx.globalAlpha = 0.84;
+      ctx.lineWidth = Math.max(1.1, height * 0.0032);
+      ctx.globalAlpha = 0.48;
       ctx.stroke();
       ctx.restore();
     }
@@ -512,7 +512,7 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
       beamSprite: pal.lowBeam,
       beamSpecs: LOW_BEAM_SPECS,
       ribbonHeightFactor: 0.36,
-      baseAlpha: palKey === 'light' ? 0.65 : 0.72,
+      baseAlpha: palKey === 'light' ? 0.36 : 0.42,
       compositeOp: pal.compositeOp,
       showRim: false,
     });
@@ -531,7 +531,7 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
       beamSprite: pal.rearBeam,
       beamSpecs: REAR_BEAM_SPECS,
       ribbonHeightFactor: 0.38,
-      baseAlpha: palKey === 'light' ? 0.68 : 0.74,
+      baseAlpha: palKey === 'light' ? 0.40 : 0.44,
       compositeOp: pal.compositeOp,
       showRim: true,
     });
@@ -546,7 +546,7 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
       beamSprite: pal.mainBeam,
       beamSpecs: MAIN_BEAM_SPECS,
       ribbonHeightFactor: 0.38,
-      baseAlpha: palKey === 'light' ? 0.80 : 0.94,
+      baseAlpha: palKey === 'light' ? 0.48 : 0.58,
       compositeOp: pal.compositeOp,
       showRim: true,
     });

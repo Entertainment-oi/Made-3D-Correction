@@ -1118,6 +1118,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::befo
   top: -4%;
   height: 62%;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 320' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='ray' x1='0' y1='1' x2='0' y2='0'%3E%3Cstop offset='0%25' stop-color='%23e8f4ff' stop-opacity='0.95'/%3E%3Cstop offset='12%25' stop-color='%2360a5fa' stop-opacity='0.78'/%3E%3Cstop offset='42%25' stop-color='%237c3aed' stop-opacity='0.40'/%3E%3Cstop offset='100%25' stop-color='%23a855f7' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='s'%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23s)'%3E%3Cpath d='M30 220 C190 155 380 210 560 155 C645 130 690 175 680 235 L680 120 C620 40 440 20 260 40 C120 55 50 100 30 140 Z' fill='url(%23ray)' opacity='0.52'/%3E%3Crect x='96' y='96' width='18' height='122' fill='url(%23ray)' opacity='0.82'/%3E%3Crect x='132' y='118' width='10' height='92' fill='url(%23ray)' opacity='0.45'/%3E%3Crect x='255' y='88' width='22' height='118' fill='url(%23ray)' opacity='0.76'/%3E%3Crect x='290' y='74' width='14' height='132' fill='url(%23ray)' opacity='0.92'/%3E%3Crect x='338' y='98' width='16' height='108' fill='url(%23ray)' opacity='0.58'/%3E%3Crect x='420' y='86' width='26' height='118' fill='url(%23ray)' opacity='0.78'/%3E%3Crect x='468' y='105' width='14' height='92' fill='url(%23ray)' opacity='0.50'/%3E%3Crect x='565' y='92' width='18' height='80' fill='url(%23ray)' opacity='0.64'/%3E%3Crect x='652' y='132' width='18' height='102' fill='url(%23ray)' opacity='0.96'/%3E%3C/g%3E%3C/svg%3E");
+  opacity: 0.56;
   animation: m3dFuturisticAuroraDriftA 14s ease-in-out infinite alternate;
 }
 
@@ -1127,6 +1128,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::afte
   bottom: -6%;
   height: 54%;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 280' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='hr' x1='0' y1='1' x2='0' y2='0'%3E%3Cstop offset='0%25' stop-color='%23ff2b5e' stop-opacity='0'/%3E%3Cstop offset='20%25' stop-color='%23f43f5e' stop-opacity='0.56'/%3E%3Cstop offset='48%25' stop-color='%23d946ef' stop-opacity='0.44'/%3E%3Cstop offset='78%25' stop-color='%236d28d9' stop-opacity='0.22'/%3E%3Cstop offset='100%25' stop-color='%231e1145' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='h'%3E%3CfeGaussianBlur stdDeviation='10'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23h)'%3E%3Cpath d='M-20 260 C110 110 310 120 490 175 C630 218 730 165 820 190 L820 280 L-20 280 Z' fill='url(%23hr)'/%3E%3C/g%3E%3C/svg%3E");
+  opacity: 0.56;
   animation: m3dFuturisticAuroraDriftB 18s ease-in-out infinite alternate;
 }
 
