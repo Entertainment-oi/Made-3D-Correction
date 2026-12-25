@@ -331,3 +331,58 @@ test('projects.js ejecuta la cinematográfica antes que los modales y solo si no
   assert.match(projectsSrc, /const syncInitialPrompts = \(\) => \{[\s\S]*?ensureScreenCornersPrompt\(\{[\s\S]*?ensureInitialStoragePrompt\(\{[\s\S]*?maybeShowWelcome\(\);/);
   assert.ok(projectsSrc.indexOf('playVersionSplash') > 0);
 });
+
+test('la cinematográfica aplica la estética Velvet Twilight Aurora sin alterar el flujo', async () => {
+  const fs = await import('node:fs');
+  const { buildCinematicSkyDomeGeometry } = await import('../editor/project/serializer/cinematicTemplate.js');
+  const splashSrc = fs.readFileSync('editor/ui/versionSplash.js', 'utf8');
+
+  // Sky dome colors should transition from dusty rose-lavender horizon to deep velvet zenith
+  const skyGeo = buildCinematicSkyDomeGeometry();
+  const pos = skyGeo.attributes.position.array;
+  const col = skyGeo.attributes.color.array;
+  let horizonR = 0, horizonB = 0, horizonCount = 0;
+  let zenithR = 0, zenithB = 0, zenithCount = 0;
+  for (let i = 0; i < pos.length; i += 3) {
+    const len = Math.hypot(pos[i], pos[i + 1], pos[i + 2]) || 1;
+    const ny = pos[i + 1] / len;
+    if (ny >= -0.1 && ny <= 0.02) {
+      horizonR += col[i];
+      horizonB += col[i + 2];
+      horizonCount++;
+    } else if (ny > 0.9) {
+      zenithR += col[i];
+      zenithB += col[i + 2];
+      zenithCount++;
+    }
+  }
+  assert.ok(horizonCount > 0 && zenithCount > 0);
+  assert.ok(horizonR / horizonCount > (zenithR / zenithCount) * 4);
+  assert.ok(horizonB / horizonCount > (zenithB / zenithCount) * 3);
+
+  // Source markers for aurora veil, bokeh sprites, shooting star, and pearl-lavender grading
+  assert.match(splashSrc, /function createCinematicAuroraVeil\(/);
+  assert.match(splashSrc, /bokehSprites/);
+  assert.match(splashSrc, /bloomTint:\s*\[0\.88,\s*0\.80,\s*1\.0\]/);
+  assert.match(splashSrc, /const cycleMs = 9500;/);
+
+  // Overlay renders luminous ornament divider and CSS rules
+  const storage = createMemoryStorage();
+  const { doc, win } = createMockDom();
+  const handle = playVersionSplash({
+    version: '0.2.6',
+    force: true,
+    storage,
+    doc,
+    win,
+  });
+  const overlay = doc.getElementById('m3d-version-splash');
+  const style = doc.getElementById('m3d-version-splash-styles');
+  const hasClass = (node, cls) =>
+    node.className === cls || (node.children || []).some((child) => hasClass(child, cls));
+  assert.ok(style.textContent.includes('.m3d-cine-ornament'));
+  assert.ok(hasClass(overlay, 'm3d-cine-ornament'));
+  handle.skip();
+  await handle.finished;
+});
+

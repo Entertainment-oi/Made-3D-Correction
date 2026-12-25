@@ -864,10 +864,18 @@ export function buildCinematicSkyDomeGeometry() {
 
   for (let i = 0; i < count; i++) {
     const o = i * 3;
-    const ny = clamp01((pos[o + 1] / rad + 0.1) / 1.1);
-    colors[o] = lerp(0.15, 0.02, Math.pow(ny, 0.6));
-    colors[o + 1] = lerp(0.22, 0.038, Math.pow(ny, 0.6));
-    colors[o + 2] = lerp(0.36, 0.092, Math.pow(ny, 0.55));
+    const ny = clamp01((pos[o + 1] / rad + 0.08) / 1.08);
+    const nx = pos[o] / rad;
+    const nz = pos[o + 2] / rad;
+    // Brillo suave rosa-lavanda en el horizonte -> índigo violeta -> cénit aterciopelado
+    const horizBand = Math.exp(-Math.pow(ny * 4.4, 2));
+    const backGlow = clamp01(-nz * 0.5 + 0.5) * (0.65 + 0.35 * (1 - Math.abs(nx)));
+    const r = lerp(0.16, 0.018, Math.pow(ny, 0.52)) + horizBand * (0.19 + 0.08 * backGlow);
+    const g = lerp(0.11, 0.020, Math.pow(ny, 0.58)) + horizBand * (0.085 + 0.03 * backGlow);
+    const b = lerp(0.28, 0.072, Math.pow(ny, 0.56)) + horizBand * (0.15 + 0.05 * backGlow);
+    colors[o] = r;
+    colors[o + 1] = g;
+    colors[o + 2] = b;
   }
   geo.setAttribute('color', colors, 3);
   geo.computeBoundingBox();

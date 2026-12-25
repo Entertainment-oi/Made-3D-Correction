@@ -579,6 +579,60 @@ Archivos clave:
   - tests/environment.test.js
 
 --------------------------------------------------------------------------------
+13. ESTILO AESTHETIC «VELVET TWILIGHT AURORA» EN LA CINEMATOGRÁFICA
+--------------------------------------------------------------------------------
+Se renovó la atmósfera visual de la cinematográfica de versión
+(`Made3dStudio BETA 0.2.6`) hacia una estética soñadora «Velvet Twilight Aurora»,
+conservando intactos el encuadre vertical/horizontal, la línea de tiempo, el
+audio y la ligereza en dispositivos móviles:
+
+  - Cielo crepuscular y velo de aurora curvo detrás de las montañas:
+      * En `buildCinematicSkyDomeGeometry`
+        (`editor/project/serializer/cinematicTemplate.js`), el domo de cielo
+        pasa de azul plano a un degradado crepuscular aterciopelado: horizonte
+        rosa-lavanda (`horizBand` + `backGlow`), banda intermedia violeta-índigo
+        y cenit nocturno profundo.
+      * En `editor/ui/versionSplash.js`, `createCinematicAuroraVeil` genera una
+        única textura offscreen (`512×192`, sin coste por fotograma) de una
+        cinta menta-aqua → lavanda → rosa suave montada sobre un plano curvo
+        detrás de los picos gemelos para oclusión natural, con deriva y
+        respiración sutiles en cada cuadro.
+
+  - Iluminación lunar, etalonaje y respaldo 2D coordinados:
+      * Fondo (`#0c0b1d`), niebla (`#15112c`), halo y corona lunar en perla-
+        lavanda, luz ambiental y de contorno índigo-violeta y `passGlow` suave
+        en el paso montañoso.
+      * Ajuste de `compositorParams` con bloom halation perla-lavanda
+        (`bloomTint: [0.88, 0.80, 1.0]`), contraste cinematográfico más suave
+        (`1.09`), saturación equilibrada (`1.12`), transición cálido→frío y
+        viñeta más ligera tanto en horizontal como en vertical.
+      * `createFallback2DRenderer` replica el cielo violeta-rosa, el velo de
+        aurora en modo *screen*, la luna perla-lavanda y las montañas/lago en
+        índigo-ciruela.
+
+  - Partículas bokeh suaves, estrella fugaz y tipografía editorial:
+      * `createAtmosphereOverlay` pre-renderiza sprites bokeh difuminados
+        (`32×32`, cero `blur()` por fotograma) en perla, lavanda, menta-aqua y
+        champán dorado, e incluye una estrella fugaz diagonal discreta cada
+        `9.5 s` sobre una viñeta nocturna más suave.
+      * Los títulos lucen pesos editoriales más ligeros (`500` historia / `700`
+        marca), degradado perla-lavanda-rosa, subtítulo `BETA 0.2.6` con mayor
+        tracking (`0.36em`) en menta-perla-rosa, divisor luminoso
+        (`.m3d-cine-ornament`) en la revelación de marca, asentamiento sutil de
+        `letter-spacing`, scrim más limpio y botón de audio esmerilado con borde
+        lavanda.
+
+Compatibilidad conservada:
+  - Encuadre adaptativo portrait/landscape, áreas seguras, claves de
+    `localStorage`, orden de arranque, audio y keyframes de `cinematic_026`
+    sin cambios.
+
+Archivos clave:
+  - editor/project/serializer/cinematicTemplate.js
+  - editor/ui/versionSplash.js
+  - tests/version-splash.test.js
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios

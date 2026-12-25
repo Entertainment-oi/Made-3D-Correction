@@ -17,6 +17,7 @@ import {
   Color,
   Vec3,
   Mat4,
+  Texture,
   createChunkedMeshGroup,
 } from '../../made3d.module.js';
 import { TextGeometry } from '../../src/modules/text.js';
@@ -1283,6 +1284,75 @@ function createMade3DCinematicRenderer(canvas, win, keyframes, anchors, versionT
 // EXPANDED REAL-TIME 3D ALPINE CINEMATIC (560×640, ZERO CLIPPING)
 // ============================================================
 
+function createCinematicAuroraVeil(doc, anchors) {
+  if (!doc || typeof doc.createElement !== 'function') return null;
+  const cv = doc.createElement('canvas');
+  cv.width = 512;
+  cv.height = 192;
+  const ctx = cv.getContext?.('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  // Cortina sedosa pre-renderizada (cero costo por fotograma): menta-aguamarina -> lavanda -> rosa suave
+  const drawRibbon = (yBase, amp, freq, phase, height, alphaScale, palette) => {
+    for (let x = 0; x < cv.width; x += 2) {
+      const u = x / cv.width;
+      const envX = Math.sin(u * Math.PI);
+      const envFade = envX * envX;
+      if (envFade < 0.01) continue;
+      const waveY = yBase + Math.sin(u * Math.PI * freq + phase) * amp + Math.cos(u * Math.PI * (freq * 1.9) - phase) * (amp * 0.35);
+      const rays = 0.55 + 0.45 * Math.sin(u * 46 + phase) * Math.sin(u * 23 - phase * 0.7);
+      const a = envFade * rays * alphaScale;
+      if (a < 0.01) continue;
+      const g = ctx.createLinearGradient(0, waveY, 0, waveY - height);
+      g.addColorStop(0.0, `rgba(${palette[0]}, 0)`);
+      g.addColorStop(0.10, `rgba(${palette[0]}, ${(a * 0.72).toFixed(3)})`);
+      g.addColorStop(0.36, `rgba(${palette[1]}, ${(a * 0.52).toFixed(3)})`);
+      g.addColorStop(0.76, `rgba(${palette[2]}, ${(a * 0.24).toFixed(3)})`);
+      g.addColorStop(1.0, `rgba(${palette[2]}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x, Math.max(0, waveY - height), 2.5, height);
+    }
+  };
+  drawRibbon(156, 18, 2.2, 0.5, 118, 0.62, ['110,231,196', '139,124,246', '232,121,192']);
+  drawRibbon(142, 14, 3.0, 2.1, 96, 0.42, ['125,211,252', '167,139,250', '244,114,182']);
+
+  const tex = new Texture(cv, {
+    colorSpace: 'srgb',
+    flipY: true,
+    wrapS: 'clamp',
+    wrapT: 'clamp',
+    minFilter: 'linear',
+    magFilter: 'linear',
+  });
+  const geo = new PlaneGeometry(760, 210, 24, 1);
+  const posAttr = geo.attributes.position.array;
+  for (let i = 0; i < geo.attributes.position.count; i++) {
+    const o = i * 3;
+    const x = posAttr[o];
+    const t = x / 380;
+    posAttr[o + 2] = t * t * 92;
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+
+  const mat = new BasicMaterial({
+    map: tex,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.44,
+    blending: 'additive',
+    side: 'double',
+    depthWrite: false,
+    fog: false,
+  });
+  const mesh = new Mesh(geo, mat);
+  mesh.position.set(anchors.passX - 6, 128, -360);
+  mesh.frustumCulled = false;
+  return { mesh, geo, mat, tex };
+}
+
 function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onLayout = null } = {}) {
   if (!canvas || typeof canvas.getContext !== 'function') return null;
 
@@ -1353,8 +1423,8 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   const shotSpecs = [...buildCinematicPreludeShotSpecs(), ...act2Specs];
   const totalSec = PRELUDE_DURATION + 32.0;
   const scene = new Scene();
-  scene.background = new Color('#060d1a');
-  scene.fog = new FogExp2('#071020', 0.0022);
+  scene.background = new Color('#0c0b1d');
+  scene.fog = new FogExp2('#15112c', 0.0021);
 
   const camera = new PerspectiveCamera(shotSpecs[0].fov, 16 / 9, 0.5, 1300);
 
@@ -1395,11 +1465,11 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   moonMesh.frustumCulled = false;
   scene.add(moonMesh);
 
-  const haloGeo = new SphereGeometry(48, 24, 18);
+  const haloGeo = new SphereGeometry(50, 24, 18);
   const haloMat = new BasicMaterial({
-    color: 0x6ea6f8,
+    color: 0xb7a8ff,
     transparent: true,
-    opacity: 0.2,
+    opacity: 0.18,
     blending: 'additive',
     depthWrite: false,
     fog: false,
@@ -1410,11 +1480,11 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   scene.add(haloMesh);
 
   // Outer soft lunar corona for natural atmospheric scattering with compositor bloom
-  const coronaGeo = new SphereGeometry(84, 22, 16);
+  const coronaGeo = new SphereGeometry(92, 22, 16);
   const coronaMat = new BasicMaterial({
-    color: 0x3b6cb8,
+    color: 0x5952b8,
     transparent: true,
-    opacity: 0.09,
+    opacity: 0.10,
     blending: 'additive',
     depthWrite: false,
     fog: false,
@@ -1423,6 +1493,10 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   coronaMesh.position.copy(anchors.moonPos);
   coronaMesh.frustumCulled = false;
   scene.add(coronaMesh);
+
+  // Dreamy translucent 3D aurora veil tucked naturally behind the alpine peaks
+  const auroraVeil = createCinematicAuroraVeil(doc, anchors);
+  if (auroraVeil?.mesh) scene.add(auroraVeil.mesh);
 
   // Detailed 640×700 alpine labyrinth terrain split into spatial frustum-culled chunks
   const rawTerrainGeo = buildCinematicTerrainGeometry();
@@ -1592,9 +1666,9 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   });
   scene.add(hiddenDetailsFolder);
 
-  // Dramatic fixed moonlight with crisp baked static PCF shadow map (zero flicker/swimming) + cold atmospheric fill & sanctuary glow
-  const ambient = new AmbientLight(0x7fa6df, 0.56);
-  const moonLight = new DirectionalLight(0xd2e6ff, 1.85);
+  // Dramatic fixed moonlight with crisp baked static PCF shadow map (zero flicker/swimming) + velvet twilight rim & glow
+  const ambient = new AmbientLight(0x8e90d8, 0.54);
+  const moonLight = new DirectionalLight(0xe3e8ff, 1.88);
   moonLight.position.set(anchors.moonPos.x + 18, 118, -280);
   moonLight.target.set(anchors.passX, 0, -40);
   moonLight.castShadow = true;
@@ -1604,45 +1678,45 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
     camera: { left: -175, right: 175, top: 155, bottom: -155, near: 20, far: 640 },
     bias: 0.0022,
     radius: isMobileDevice ? 1.5 : 2.0,
-    strength: 0.8,
+    strength: 0.78,
   };
 
-  const rimLight = new DirectionalLight(0x5288d0, 0.92);
+  const rimLight = new DirectionalLight(0x8d7ae6, 0.96);
   rimLight.position.set(-92, 42, 85);
   rimLight.target.set(0, 10, -70);
 
-  const passGlow = new PointLight(0x88baff, 78, 210, 1.25);
+  const passGlow = new PointLight(0xb8a8ff, 84, 220, 1.22);
   passGlow.position.set(anchors.passX, 26, -206);
 
   scene.add(ambient, moonLight, rimLight, passGlow);
 
-  // Real-time WebGL2 compositor post-processing: bloom, depth mist, subtle DOF (desktop), chromatic aberration, vignette & film grain
+  // Real-time WebGL2 compositor post-processing: soft pearl-lavender bloom, depth mist, subtle DOF, light vignette & fine grain
   renderer.compositorParams = {
     enabled: !isUltraLowDevice,
-    exposure: 1.08,
+    exposure: 1.09,
     gamma: 1.0,
     brightness: 1.0,
-    contrast: 1.12,
+    contrast: 1.09,
     hueRad: 0.0,
-    saturation: 1.06,
+    saturation: 1.12,
     value: 1.0,
-    warmth: -0.06,
-    bloomStrength: isUltraLowDevice ? 0.0 : (isLowMemDevice ? 0.22 : 0.34),
-    bloomThreshold: 0.72,
-    bloomRadius: isMobileDevice ? 1.0 : 1.25,
-    bloomTint: [0.76, 0.88, 1.0],
+    warmth: 0.02,
+    bloomStrength: isUltraLowDevice ? 0.0 : (isLowMemDevice ? 0.22 : 0.36),
+    bloomThreshold: 0.68,
+    bloomRadius: isMobileDevice ? 1.08 : 1.32,
+    bloomTint: [0.88, 0.80, 1.0],
     dofFocus: 0.24,
     dofAperture: isMobileDevice ? 0.0 : 0.12,
     dofRange: 0.28,
-    mistStart: 0.14,
-    mistFalloff: 0.58,
+    mistStart: 0.13,
+    mistFalloff: 0.56,
     mistStrength: 0.36,
-    mistColor: [0.055, 0.105, 0.21],
-    chromatic: isLowMemDevice ? 0.0 : 0.14,
-    vignetteAmount: 0.38,
-    vignetteSoftness: 0.58,
-    vignetteColor: [0.01, 0.018, 0.038],
-    grain: isLowMemDevice ? 0.0 : 0.18,
+    mistColor: [0.085, 0.068, 0.145],
+    chromatic: isLowMemDevice ? 0.0 : 0.11,
+    vignetteAmount: 0.26,
+    vignetteSoftness: 0.64,
+    vignetteColor: [0.02, 0.015, 0.048],
+    grain: isLowMemDevice ? 0.0 : 0.16,
     letterboxRatio: 0.0,
   };
 
@@ -1693,32 +1767,37 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
         camera.updateProjection();
       }
 
-      // Gradually deepen dusk -> dramatic photoreal moonlit alpine night
+      // Gradually deepen dusty rose-violet twilight -> dreamy velvet aurora night
       const darken = smoothstep(0.05, 0.88, clamp01(elapsedMs / durMs));
-      const bgR = lerp(0.036, 0.011, darken);
-      const bgG = lerp(0.072, 0.024, darken);
-      const bgB = lerp(0.145, 0.058, darken);
+      const bgR = lerp(0.064, 0.020, darken);
+      const bgG = lerp(0.052, 0.018, darken);
+      const bgB = lerp(0.135, 0.058, darken);
       scene.background.set(bgR, bgG, bgB);
       scene.fog.color.set(bgR, bgG, bgB);
-      scene.fog.density = lerp(0.0022, 0.0033, darken);
-      starsMat.opacity = lerp(0.32, 0.92, darken);
-      ambient.intensity = lerp(0.68, 0.36, darken);
-      moonLight.intensity = lerp(1.5, 2.05, darken);
-      haloMat.opacity = 0.19 + 0.04 * Math.sin(tSec * 0.9);
-      coronaMat.opacity = 0.08 + 0.025 * Math.sin(tSec * 0.7 + 0.6);
+      scene.fog.density = lerp(0.0020, 0.0030, darken);
+      starsMat.opacity = lerp(0.38, 0.94, darken);
+      ambient.intensity = lerp(0.64, 0.38, darken);
+      moonLight.intensity = lerp(1.56, 2.08, darken);
+      haloMat.opacity = 0.16 + 0.045 * Math.sin(tSec * 0.82);
+      coronaMat.opacity = 0.085 + 0.028 * Math.sin(tSec * 0.65 + 0.6);
+      if (auroraVeil?.mat && auroraVeil?.mesh) {
+        auroraVeil.mat.opacity = lerp(0.32, 0.56, darken) + 0.06 * Math.sin(tSec * 0.55);
+        auroraVeil.mesh.position.x = anchors.passX - 6 + Math.sin(tSec * 0.18) * 18;
+      }
 
-      // Update compositor grading & atmospheric depth mist smoothly over the flight
+      // Update compositor grading & velvet atmospheric depth mist smoothly over the flight
       if (renderer.compositorParams) {
-        renderer.compositorParams.mistColor[0] = lerp(0.095, 0.038, darken);
-        renderer.compositorParams.mistColor[1] = lerp(0.155, 0.074, darken);
-        renderer.compositorParams.mistColor[2] = lerp(0.28, 0.165, darken);
-        renderer.compositorParams.mistStrength = lerp(0.30, 0.42, darken);
+        renderer.compositorParams.warmth = lerp(0.03, -0.04, darken);
+        renderer.compositorParams.mistColor[0] = lerp(0.115, 0.046, darken);
+        renderer.compositorParams.mistColor[1] = lerp(0.095, 0.038, darken);
+        renderer.compositorParams.mistColor[2] = lerp(0.220, 0.125, darken);
+        renderer.compositorParams.mistStrength = lerp(0.30, 0.40, darken);
         renderer.compositorParams.bloomStrength = isUltraLowDevice
           ? 0.0
-          : (isLowMemDevice ? lerp(0.14, 0.22, darken) : lerp(0.28, 0.40, darken));
+          : (isLowMemDevice ? lerp(0.16, 0.24, darken) : lerp(0.30, 0.42, darken));
         renderer.compositorParams.vignetteAmount = activeLayout?.isPortrait
-          ? lerp(0.22, 0.36, darken)
-          : lerp(0.30, 0.46, darken);
+          ? lerp(0.18, 0.30, darken)
+          : lerp(0.22, 0.34, darken);
       }
 
       // Smoothly drift volumetric valley mist banks
@@ -1791,6 +1870,8 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
         moonGeo?.dispose?.();
         haloGeo?.dispose?.();
         coronaGeo?.dispose?.();
+        auroraVeil?.geo?.dispose?.();
+        auroraVeil?.tex?.dispose?.();
         terrainChunked?.dispose?.();
         waterGeo?.dispose?.();
         foliageChunked?.dispose?.();
@@ -1872,15 +1953,29 @@ function createFallback2DRenderer(canvas, win, { doc = null, onLayout = null } =
       ctx.fillRect(0, 0, w, h);
 
       const sky = ctx.createLinearGradient(0, 0, 0, h * 0.65);
-      sky.addColorStop(0, `rgb(${Math.round(lerp(18, 4, darken))},${Math.round(lerp(28, 7, darken))},${Math.round(lerp(52, 16, darken))})`);
-      sky.addColorStop(1, `rgb(${Math.round(lerp(42, 10, darken))},${Math.round(lerp(58, 16, darken))},${Math.round(lerp(90, 28, darken))})`);
+      sky.addColorStop(0, `rgb(${Math.round(lerp(18, 7, darken))},${Math.round(lerp(15, 7, darken))},${Math.round(lerp(42, 22, darken))})`);
+      sky.addColorStop(0.55, `rgb(${Math.round(lerp(44, 20, darken))},${Math.round(lerp(28, 16, darken))},${Math.round(lerp(78, 46, darken))})`);
+      sky.addColorStop(1, `rgb(${Math.round(lerp(82, 34, darken))},${Math.round(lerp(42, 22, darken))},${Math.round(lerp(102, 54, darken))})`);
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h * 0.68);
 
-      ctx.fillStyle = 'rgba(220, 232, 255, 0.8)';
+      // Soft dreamy aurora ribbon behind mountains in 2D fallback
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const auGrad = ctx.createLinearGradient(0, h * 0.14, w, h * 0.52);
+      auGrad.addColorStop(0, 'rgba(110, 231, 196, 0)');
+      auGrad.addColorStop(0.3, `rgba(110, 231, 196, ${(0.18 + 0.06 * darken).toFixed(3)})`);
+      auGrad.addColorStop(0.62, `rgba(167, 139, 250, ${(0.22 + 0.05 * darken).toFixed(3)})`);
+      auGrad.addColorStop(0.86, `rgba(244, 114, 182, ${(0.14 + 0.04 * darken).toFixed(3)})`);
+      auGrad.addColorStop(1, 'rgba(244, 114, 182, 0)');
+      ctx.fillStyle = auGrad;
+      ctx.fillRect(0, h * 0.06, w, h * 0.52);
+      ctx.restore();
+
+      ctx.fillStyle = 'rgba(242, 236, 255, 0.85)';
       for (const s of stars) {
         const tw = 0.6 + 0.4 * Math.sin(elapsedMs * 0.002 + s.p);
-        ctx.globalAlpha = tw * (0.35 + darken * 0.6);
+        ctx.globalAlpha = tw * (0.38 + darken * 0.58);
         ctx.beginPath();
         ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
         ctx.fill();
@@ -1894,10 +1989,10 @@ function createFallback2DRenderer(canvas, win, { doc = null, onLayout = null } =
       const driftX = Math.sin(fp * Math.PI * 2.1) * Math.min(44, w * 0.08);
       const moonX = w * 0.5 + driftX * 0.15;
       const moonY = h * 0.34;
-      const moonR = Math.min(130, shortSide * 0.24);
+      const moonR = Math.min(132, shortSide * 0.25);
       const moonGlow = ctx.createRadialGradient(moonX, moonY, Math.max(4, moonR * 0.05), moonX, moonY, moonR);
-      moonGlow.addColorStop(0, 'rgba(218, 234, 255, 0.85)');
-      moonGlow.addColorStop(0.25, 'rgba(130, 168, 224, 0.25)');
+      moonGlow.addColorStop(0, 'rgba(245, 240, 255, 0.88)');
+      moonGlow.addColorStop(0.28, 'rgba(183, 168, 255, 0.28)');
       moonGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = moonGlow;
       ctx.beginPath();
@@ -1921,12 +2016,12 @@ function createFallback2DRenderer(canvas, win, { doc = null, onLayout = null } =
       const adv = fp * 240;
       const ridgeScale = Math.min(1, shortSide / 520);
       const freqScale = layout.isPortrait ? 1.55 : 1;
-      drawRidge(h * 0.58, 125 * ridgeScale, 0.0046 * freqScale, adv * 0.25 + driftX * 0.2, '#162033');
-      drawRidge(h * 0.61, 95 * ridgeScale, 0.0068 * freqScale, adv * 0.55 + driftX * 0.45, '#0d1524');
+      drawRidge(h * 0.58, 125 * ridgeScale, 0.0046 * freqScale, adv * 0.25 + driftX * 0.2, '#1f1938');
+      drawRidge(h * 0.61, 95 * ridgeScale, 0.0068 * freqScale, adv * 0.55 + driftX * 0.45, '#120f24');
 
       const lake = ctx.createLinearGradient(0, h * 0.6, 0, h);
-      lake.addColorStop(0, '#0a1628');
-      lake.addColorStop(1, '#02050c');
+      lake.addColorStop(0, '#191430');
+      lake.addColorStop(1, '#060510');
       ctx.fillStyle = lake;
       ctx.fillRect(0, h * 0.6, w, h * 0.4);
 
@@ -1969,14 +2064,35 @@ function createAtmosphereOverlay(canvas, win, { doc = null } = {}) {
   if (!ctx) return null;
 
   const rng = mulberry32(202609);
-  const motes = Array.from({ length: 48 }, () => ({
+  const palette = ['244,238,255', '196,181,253', '167,243,208', '253,230,185'];
+  const motes = Array.from({ length: 42 }, (_, idx) => ({
     x: rng(),
     y: rng(),
-    vx: (rng() - 0.5) * 0.015,
-    vy: -0.005 - rng() * 0.01,
-    r: 0.9 + rng() * 1.9,
+    vx: (rng() - 0.5) * 0.012,
+    vy: -0.004 - rng() * 0.009,
+    size: 4 + rng() * 7.5,
     phase: rng() * Math.PI * 2,
+    tintIdx: idx % palette.length,
   }));
+
+  // Pre-render tiny feathered bokeh sprites once (zero per-frame blur!)
+  const makeSprite = (rgb) => {
+    const c = doc?.createElement?.('canvas');
+    if (!c) return null;
+    c.width = 32;
+    c.height = 32;
+    const sc = c.getContext?.('2d');
+    if (!sc) return null;
+    const g = sc.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, `rgba(255,255,255,0.95)`);
+    g.addColorStop(0.28, `rgba(${rgb},0.55)`);
+    g.addColorStop(0.65, `rgba(${rgb},0.12)`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    sc.fillStyle = g;
+    sc.fillRect(0, 0, 32, 32);
+    return c;
+  };
+  const bokehSprites = palette.map(makeSprite);
 
   let lastT = 0;
   return {
@@ -1996,30 +2112,67 @@ function createAtmosphereOverlay(canvas, win, { doc = null } = {}) {
 
       const zFade = 1 - clamp01(state.zoomT * 1.25);
       if (zFade > 0.01) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
         for (const m of motes) {
           m.x = (m.x + m.vx * dt + 1) % 1;
           m.y = (m.y + m.vy * dt + 1) % 1;
-          const pulse = 0.45 + 0.55 * Math.sin(elapsedMs * 0.002 + m.phase);
-          ctx.fillStyle = `rgba(195, 220, 255, ${(pulse * 0.32 * zFade).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
-          ctx.fill();
+          const pulse = 0.42 + 0.58 * Math.sin(elapsedMs * 0.0018 + m.phase);
+          const alpha = pulse * 0.42 * zFade;
+          const sp = bokehSprites[m.tintIdx];
+          if (sp) {
+            ctx.globalAlpha = alpha;
+            const d = m.size;
+            ctx.drawImage(sp, m.x * w - d * 0.5, m.y * h - d * 0.5, d, d);
+          } else {
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = `rgba(${palette[m.tintIdx]}, ${(alpha * 0.65).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(m.x * w, m.y * h, m.size * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
+
+        // Occasional delicate shooting star gliding across the upper twilight sky
+        const cycleMs = 9500;
+        const localMs = elapsedMs % cycleMs;
+        if (localMs > 1800 && localMs < 3100) {
+          const st = (localMs - 1800) / 1300;
+          const fade = Math.sin(st * Math.PI);
+          const sx = w * (0.18 + st * 0.36);
+          const sy = h * (0.12 + st * 0.14);
+          const tailLen = Math.min(w, h) * 0.14;
+          const tx = sx - tailLen;
+          const ty = sy - tailLen * 0.38;
+          const sg = ctx.createLinearGradient(sx, sy, tx, ty);
+          sg.addColorStop(0, `rgba(255, 248, 255, ${(fade * 0.72 * zFade).toFixed(3)})`);
+          sg.addColorStop(0.35, `rgba(196, 181, 253, ${(fade * 0.34 * zFade).toFixed(3)})`);
+          sg.addColorStop(1, 'rgba(196, 181, 253, 0)');
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = sg;
+          ctx.lineWidth = 1.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
-      // Scale vignette from short side -> half diagonal so portrait edges frame symmetrically
-      const vigStrength = 0.46 + smoothstep(0.15, 0.95, state.flightProgress) * 0.24 + state.zoomT * 0.3;
+      // Gentler velvet plum-tinted vignette so edges stay atmospheric instead of crushed black
+      const vigStrength = 0.28 + smoothstep(0.15, 0.95, state.flightProgress) * 0.18 + state.zoomT * 0.52;
       const shortSide = Math.min(w, h);
       const halfDiag = Math.hypot(w, h) * 0.5;
       const innerR = layout.isPortrait
-        ? shortSide * lerp(0.32, 0.08, easeInExpo(state.zoomT))
-        : Math.max(w, h) * lerp(0.34, 0.08, easeInExpo(state.zoomT));
+        ? shortSide * lerp(0.36, 0.08, easeInExpo(state.zoomT))
+        : Math.max(w, h) * lerp(0.38, 0.08, easeInExpo(state.zoomT));
       const outerR = layout.isPortrait
-        ? halfDiag * 1.08
-        : Math.max(w, h) * 0.72;
+        ? halfDiag * 1.12
+        : Math.max(w, h) * 0.76;
       const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, innerR, w * 0.5, h * 0.5, outerR);
-      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vig.addColorStop(1, `rgba(0, 0, 0, ${Math.min(0.96, vigStrength).toFixed(3)})`);
+      vig.addColorStop(0, 'rgba(6, 5, 16, 0)');
+      vig.addColorStop(1, `rgba(6, 5, 16, ${Math.min(0.96, vigStrength).toFixed(3)})`);
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, w, h);
     },
@@ -2114,12 +2267,28 @@ function injectSplashStyles(doc) {
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-title-scrim {
       position: absolute;
-      width: min(86vw, 760px);
-      height: min(38vh, 260px);
+      width: min(88vw, 820px);
+      height: min(40vh, 290px);
       border-radius: 999px;
-      background: radial-gradient(ellipse at center, rgba(4, 10, 22, 0.56) 0%, rgba(4, 10, 22, 0.22) 48%, rgba(4, 10, 22, 0) 76%);
+      background: radial-gradient(ellipse at center, rgba(16, 12, 34, 0.44) 0%, rgba(16, 12, 34, 0.16) 46%, rgba(16, 12, 34, 0) 76%);
       pointer-events: none;
       z-index: 0;
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-ornament {
+      position: relative;
+      z-index: 1;
+      width: clamp(54px, 14vw, 132px);
+      height: 1px;
+      margin: 2px 0;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(167, 139, 250, 0) 0%, rgba(244, 214, 255, 0.72) 50%, rgba(125, 211, 252, 0) 100%);
+      box-shadow: 0 0 12px rgba(196, 181, 253, 0.55);
+      pointer-events: none;
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-ornament[hidden] {
+      display: none;
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-title-main,
@@ -2136,30 +2305,31 @@ function injectSplashStyles(doc) {
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-title-main {
-      font-size: clamp(26px, 5.2vw, 60px);
-      font-weight: 700;
-      line-height: 1.14;
-      letter-spacing: -0.015em;
+      font-size: clamp(24px, 4.8vw, 56px);
+      font-weight: 500;
+      line-height: 1.18;
+      letter-spacing: 0.02em;
       text-wrap: balance;
-      background-image: linear-gradient(180deg, #ffffff 0%, #dceeff 48%, #8bc4ff 100%);
-      filter: drop-shadow(0 3px 16px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 22px rgba(96, 165, 250, 0.4));
+      background-image: linear-gradient(125deg, #fffdf9 0%, #efe9ff 42%, #d8e9ff 72%, #f9d8ec 100%);
+      filter: drop-shadow(0 3px 18px rgba(8, 6, 22, 0.78)) drop-shadow(0 0 22px rgba(183, 168, 255, 0.36));
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-titles.is-brand .m3d-cine-title-main {
-      font-size: clamp(34px, 7.2vw, 78px);
-      font-weight: 800;
-      letter-spacing: -0.025em;
-      background-image: linear-gradient(180deg, #ffffff 0%, #e6f3ff 36%, #8cc8ff 72%, #5ca0f8 100%);
-      filter: drop-shadow(0 5px 24px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 34px rgba(125, 190, 255, 0.54));
+      font-size: clamp(32px, 6.9vw, 76px);
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      background-image: linear-gradient(118deg, #ffffff 0%, #f3e8ff 34%, #cfeaff 68%, #fbcfe8 100%);
+      filter: drop-shadow(0 6px 26px rgba(8, 6, 22, 0.82)) drop-shadow(0 0 38px rgba(196, 181, 253, 0.46));
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-title-sub {
-      font-size: clamp(13px, 2.1vw, 22px);
-      font-weight: 600;
-      letter-spacing: 0.28em;
+      font-size: clamp(12px, 1.9vw, 19px);
+      font-weight: 500;
+      letter-spacing: 0.36em;
+      padding-left: 0.36em;
       text-transform: uppercase;
-      background-image: linear-gradient(90deg, #8ec5ff 0%, #eaf5ff 50%, #7cb8ff 100%);
-      filter: drop-shadow(0 2px 12px rgba(0, 0, 0, 0.84)) drop-shadow(0 0 18px rgba(96, 165, 250, 0.46));
+      background-image: linear-gradient(90deg, #99f6e4 0%, #f5f3ff 48%, #f9a8d4 100%);
+      filter: drop-shadow(0 2px 12px rgba(8, 6, 22, 0.82)) drop-shadow(0 0 18px rgba(196, 181, 253, 0.44));
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-title-sub[hidden] {
@@ -2170,7 +2340,7 @@ function injectSplashStyles(doc) {
       position: fixed;
       inset: 0;
       z-index: 5;
-      background: #000000;
+      background: #04030a;
       opacity: 1;
       pointer-events: none;
       will-change: opacity;
@@ -2185,22 +2355,23 @@ function injectSplashStyles(doc) {
       align-items: center;
       gap: 6px;
       height: 28px;
-      padding: 0 9px;
-      border: 1px solid rgba(226, 232, 240, 0.22);
+      padding: 0 10px;
+      border: 1px solid rgba(233, 213, 255, 0.24);
       border-radius: 999px;
-      background: rgba(8, 13, 23, 0.62);
-      color: rgba(241, 245, 249, 0.88);
+      background: rgba(16, 12, 30, 0.56);
+      color: rgba(245, 243, 255, 0.90);
       font: 500 11px/1 "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.03em;
       cursor: pointer;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
       transition: opacity 180ms ease, background 180ms ease, border-color 180ms ease, transform 140ms ease;
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn:hover {
-      background: rgba(20, 30, 50, 0.82);
-      border-color: rgba(186, 230, 253, 0.45);
+      background: rgba(34, 24, 58, 0.78);
+      border-color: rgba(216, 180, 254, 0.48);
       color: #ffffff;
     }
 
@@ -2375,11 +2546,16 @@ export function playVersionSplash({
   const titleMainEl = doc.createElement('div');
   titleMainEl.className = 'm3d-cine-title-main';
 
+  const titleOrnamentEl = doc.createElement('div');
+  titleOrnamentEl.className = 'm3d-cine-ornament';
+  titleOrnamentEl.setAttribute('aria-hidden', 'true');
+  titleOrnamentEl.hidden = true;
+
   const titleSubEl = doc.createElement('div');
   titleSubEl.className = 'm3d-cine-title-sub';
   titleSubEl.hidden = true;
 
-  titlesEl.append(titleScrimEl, titleMainEl, titleSubEl);
+  titlesEl.append(titleScrimEl, titleMainEl, titleOrnamentEl, titleSubEl);
 
   const blackoutEl = doc.createElement('div');
   blackoutEl.className = 'm3d-cine-blackout';
@@ -2564,18 +2740,25 @@ export function playVersionSplash({
       titlesEl.classList.toggle('is-brand', isBrand);
       titleMainEl.textContent = isBrand ? (activeSpec.brandLine || activeSpec.text) : activeSpec.text;
       if (isBrand && activeSpec.versionLine) {
+        titleOrnamentEl.hidden = false;
         titleSubEl.textContent = activeSpec.versionLine;
         titleSubEl.hidden = false;
       } else {
+        titleOrnamentEl.hidden = true;
         titleSubEl.textContent = '';
         titleSubEl.hidden = true;
       }
     }
     const risePx = (1 - activeAlpha) * (isBrand ? 18 : 14);
-    const scale = (isBrand ? 0.94 : 0.96) + (isBrand ? 0.06 : 0.04) * activeAlpha;
+    const scale = (isBrand ? 0.945 : 0.965) + (isBrand ? 0.055 : 0.035) * activeAlpha;
     if (titlesEl?.style) {
       titlesEl.style.opacity = activeAlpha.toFixed(3);
       titlesEl.style.transform = `translate3d(0, ${risePx.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+    }
+    if (titleMainEl?.style) {
+      const baseTrack = isBrand ? -0.015 : 0.02;
+      const track = baseTrack + (1 - activeAlpha) * (isBrand ? 0.065 : 0.05);
+      titleMainEl.style.letterSpacing = `${track.toFixed(4)}em`;
     }
   };
 
