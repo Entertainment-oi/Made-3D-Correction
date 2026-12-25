@@ -592,6 +592,10 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
     const statusGlobal = document.getElementById('physics-bake-status');
     const barDom = document.getElementById('physics-domain-bake-bar');
     const statusDom = document.getElementById('physics-domain-bake-status');
+    const progWrapDom = barDom?.parentElement;
+    const progWrapGlobal = barGlobal?.parentElement;
+    if (progWrapGlobal) progWrapGlobal.hidden = false;
+    if (progWrapDom) progWrapDom.hidden = false;
     if (barGlobal) barGlobal.style.width = `${pct}%`;
     if (statusGlobal) statusGlobal.textContent = text;
     if (barDom) barDom.style.width = `${pct}%`;
@@ -674,9 +678,11 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
       signal: ctrl.signal,
       onProgress: ({ ratio, frame, totalFrames, phase }) => {
         const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
-        const text = phase === 'prewarm'
-          ? `Estabilizando… ${pct}%`
-          : `Horneando ${frame}/${totalFrames} (${pct}%)`;
+        const text = phase === 'init'
+          ? 'Cargando motor…'
+          : phase === 'prewarm'
+            ? `Estabilizando… ${pct}%`
+            : `Horneando ${frame}/${totalFrames} (${pct}%)`;
         updateProgressUI(ratio, text);
       },
     };
@@ -694,23 +700,30 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
       opts.durationSec = 4;
     }
 
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const bakeData = await bakeFluidSimulation(viewport.scene, opts);
+    if (ctrl.signal.aborted) {
+      throw new Error('Horneado cancelado.');
+    }
     physicsSystem.setBakedFluid(bakeData, viewport.scene);
     physicsSystem.start(viewport.scene);
     const trisK = (bakeData.avgTriangles / 1000).toFixed(1);
     const hiddenNote = bakeData.meshEnabled === false ? ' (casilla Malla desactivada)' : '';
-    setStatus(`Simulación horneada: ${bakeData.frameCount} cuadros (~${trisK}k tris)${hiddenNote}.`);
+    const engineLabel = bakeData.backend === 'wasm' ? 'WASM' : 'JS';
+    setStatus(`Simulación horneada (${engineLabel}): ${bakeData.frameCount} cuadros (~${trisK}k tris)${hiddenNote}.`);
     markViewportDirty();
   } catch (err) {
-    setStatus(err?.message || 'Error al hornear fluido.');
+    setStatus(ctrl.signal.aborted ? 'Horneado cancelado.' : (err?.message || 'Error al hornear fluido.'));
   } finally {
-    _bakeAbort = null;
-    _bakeState = { ratio: 0, text: 'Sin hornear', active: false };
-    syncBakeControls();
-    if (sceneStore.selected && getNodePhysics(sceneStore.selected).some((e) => e?.type === 'fluid' && e.role === 'domain')) {
-      syncPhysicsInspectorUI(sceneStore.selected);
+    if (_bakeAbort === ctrl) {
+      _bakeAbort = null;
+      _bakeState = { ratio: 0, text: 'Sin hornear', active: false };
+      syncBakeControls();
+      if (sceneStore.selected && getNodePhysics(sceneStore.selected).some((e) => e?.type === 'fluid' && e.role === 'domain')) {
+        syncPhysicsInspectorUI(sceneStore.selected);
+      }
+      markViewportDirty();
     }
-    markViewportDirty();
   }
 }
 

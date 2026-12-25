@@ -2,6 +2,7 @@
 // Funciona tanto en navegador (fetch) como en Node.js (fs/promises).
 
 const DEFAULT_WASM_URL = new URL('./made_fluid.wasm', import.meta.url).href;
+const DEFAULT_WASM_TIMEOUT_MS = 3500;
 const _bytesCache = new Map();
 const _instanceCache = new Map();
 const _resolvedExports = new Map();
@@ -12,8 +13,59 @@ function isValidWasmBinary(buf) {
   return u8[0] === 0x00 && u8[1] === 0x61 && u8[2] === 0x73 && u8[3] === 0x6d;
 }
 
-export async function loadMadeFluidWasmBytes(wasmUrl = DEFAULT_WASM_URL) {
-  if (_bytesCache.has(wasmUrl)) return _bytesCache.get(wasmUrl);
+function raceWithSignalAndTimeout(promise, { signal = null, timeoutMs = DEFAULT_WASM_TIMEOUT_MS, label = 'MadeFluid' } = {}) {
+  if (signal?.aborted) {
+    return Promise.reject(new Error(`${label}: cancelado.`));
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = null;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      reject(new Error(`${label}: cancelado.`));
+    };
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener?.('abort', onAbort);
+        reject(new Error(`${label}: tiempo de espera agotado (${timeoutMs}ms).`));
+      }, timeoutMs);
+    }
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+    Promise.resolve(promise).then(
+      (val) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        signal?.removeEventListener?.('abort', onAbort);
+        resolve(val);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        signal?.removeEventListener?.('abort', onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+export async function loadMadeFluidWasmBytes(wasmUrl = DEFAULT_WASM_URL, opts = {}) {
+  const timeoutMs = Number.isFinite(Number(opts?.timeoutMs)) ? Math.max(250, Number(opts.timeoutMs)) : DEFAULT_WASM_TIMEOUT_MS;
+  const signal = opts?.signal || null;
+  if (signal?.aborted) {
+    throw new Error('MadeFluid: cancelado.');
+  }
+  if (_bytesCache.has(wasmUrl)) {
+    return raceWithSignalAndTimeout(_bytesCache.get(wasmUrl), { signal, timeoutMs, label: 'MadeFluid' });
+  }
+
+  const fetchCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const fetchTimer = fetchCtrl ? setTimeout(() => fetchCtrl.abort(), timeoutMs) : null;
 
   const p = (async () => {
     let raw;
@@ -28,7 +80,7 @@ export async function loadMadeFluidWasmBytes(wasmUrl = DEFAULT_WASM_URL) {
       const nodeBuf = await fs.readFile(fileURLToPath(wasmUrl));
       raw = nodeBuf.buffer.slice(nodeBuf.byteOffset, nodeBuf.byteOffset + nodeBuf.byteLength);
     } else if (typeof fetch === 'function') {
-      const res = await fetch(wasmUrl);
+      const res = await fetch(wasmUrl, fetchCtrl ? { signal: fetchCtrl.signal } : undefined);
       if (!res.ok) {
         throw new Error(`MadeFluid: no se pudo cargar ${wasmUrl} (${res.status})`);
       }
@@ -41,20 +93,36 @@ export async function loadMadeFluidWasmBytes(wasmUrl = DEFAULT_WASM_URL) {
       throw new Error(`MadeFluid: el recurso ${wasmUrl} no es un binario WebAssembly válido.`);
     }
     return raw;
-  })().catch((err) => {
-    _bytesCache.delete(wasmUrl);
-    throw err;
-  });
+  })()
+    .catch((err) => {
+      _bytesCache.delete(wasmUrl);
+      throw err;
+    })
+    .finally(() => {
+      if (fetchTimer) clearTimeout(fetchTimer);
+    });
 
+  p.catch(() => {});
   _bytesCache.set(wasmUrl, p);
-  return p;
+  return raceWithSignalAndTimeout(p, { signal, timeoutMs, label: 'MadeFluid' });
 }
 
-export async function loadMadeFluid(wasmUrl = DEFAULT_WASM_URL) {
-  if (_instanceCache.has(wasmUrl)) return _instanceCache.get(wasmUrl);
+export async function loadMadeFluid(wasmUrl = DEFAULT_WASM_URL, opts = {}) {
+  const cached = _resolvedExports.get(wasmUrl);
+  if (cached) return cached;
+
+  const timeoutMs = Number.isFinite(Number(opts?.timeoutMs)) ? Math.max(250, Number(opts.timeoutMs)) : DEFAULT_WASM_TIMEOUT_MS;
+  const signal = opts?.signal || null;
+  if (signal?.aborted) {
+    throw new Error('MadeFluid: cancelado.');
+  }
+
+  if (_instanceCache.has(wasmUrl)) {
+    return raceWithSignalAndTimeout(_instanceCache.get(wasmUrl), { signal, timeoutMs, label: 'MadeFluid' });
+  }
 
   const p = (async () => {
-    const bytes = await loadMadeFluidWasmBytes(wasmUrl);
+    const bytes = await loadMadeFluidWasmBytes(wasmUrl, { timeoutMs });
     const { instance } = await WebAssembly.instantiate(bytes, {});
     _resolvedExports.set(wasmUrl, instance.exports);
     return instance.exports;
@@ -64,12 +132,13 @@ export async function loadMadeFluid(wasmUrl = DEFAULT_WASM_URL) {
     throw err;
   });
 
+  p.catch(() => {});
   _instanceCache.set(wasmUrl, p);
-  return p;
+  return raceWithSignalAndTimeout(p, { signal, timeoutMs, label: 'MadeFluid' });
 }
 
-export function preloadMadeFluid(wasmUrl = DEFAULT_WASM_URL) {
-  return loadMadeFluid(wasmUrl);
+export function preloadMadeFluid(wasmUrl = DEFAULT_WASM_URL, opts = {}) {
+  return loadMadeFluid(wasmUrl, opts);
 }
 
 export function getMadeFluidSync(wasmUrl = DEFAULT_WASM_URL) {

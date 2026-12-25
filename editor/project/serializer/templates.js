@@ -1514,13 +1514,13 @@ export function createBlankProjectSceneData(template = 'empty') {
     };
     base.stage.pointLight = {
       visible: true,
-      intensity: 9.0,
+      intensity: 10.5,
       color: 0x38bdf8,
       castShadow: false,
       mapSize: 1024,
       autoQuality: true,
       radius: 1.25,
-      position: [-4.5, 3.8, 3.6],
+      position: [-4.2, 4.4, 3.8],
     };
 
     // Base oscura del tanque para contrastar agua translúcida y espuma blanca
@@ -1533,6 +1533,17 @@ export function createBlankProjectSceneData(template = 'empty') {
     floor.receiveShadow = true;
     scene.add(floor);
     userObjects.push(floor);
+
+    // Borde trasero sutil para enmarcar el tanque sin tapar la vista frontal
+    const backLip = new Mesh(
+      new BoxGeometry(5.6, 0.26, 0.12),
+      new StandardMaterial({ color: 0x1e293b, metalness: 0.35, roughness: 0.42 })
+    );
+    backLip.name = 'Borde Tanque';
+    backLip.position.set(0, 0.13, -2.24);
+    backLip.receiveShadow = true;
+    scene.add(backLip);
+    userObjects.push(backLip);
 
     // Escalón colisionador para que el agua forme remanso y cascada corta
     const stepBlock = new Mesh(
@@ -1552,9 +1563,9 @@ export function createBlankProjectSceneData(template = 'empty') {
         effectorType: 'collision',
         effectorSubframes: 1,
         thickness: 0.05,
-        friction: 0.25,
-        bounce: 0.15,
-        stickiness: 0.05,
+        friction: 0.2,
+        bounce: 0.18,
+        stickiness: 0.04,
         guideStrength: 6,
         guideVelocity: 1.0,
       },
@@ -1562,10 +1573,10 @@ export function createBlankProjectSceneData(template = 'empty') {
     scene.add(stepBlock);
     userObjects.push(stepBlock);
 
-    // Roca / obstáculo esférico justo en la trayectoria del chorro
+    // Roca / obstáculo esférico con colisión esférica analítica justo en la trayectoria del chorro
     const rock = new Mesh(
-      new SphereGeometry(0.66, 28, 20),
-      new StandardMaterial({ color: 0x334155, metalness: 0.3, roughness: 0.38 })
+      new SphereGeometry(0.66, 32, 24),
+      new StandardMaterial({ color: 0x334155, metalness: 0.32, roughness: 0.34 })
     );
     rock.name = 'Obstáculo (Efector)';
     rock.position.set(0.32, 1.32, 0);
@@ -1579,10 +1590,10 @@ export function createBlankProjectSceneData(template = 'empty') {
         useEffector: true,
         effectorType: 'collision',
         effectorSubframes: 1,
-        thickness: 0.06,
-        friction: 0.18,
-        bounce: 0.3,
-        stickiness: 0.02,
+        thickness: 0.04,
+        friction: 0.12,
+        bounce: 0.28,
+        stickiness: 0.01,
         guideStrength: 6,
         guideVelocity: 1.0,
       },
@@ -1623,10 +1634,10 @@ export function createBlankProjectSceneData(template = 'empty') {
     scene.add(drain);
     userObjects.push(drain);
 
-    // Emisor continuo (Grifo / Flujo) apuntando hacia el obstáculo
+    // Emisor continuo (Grifo / Flujo) apuntando hacia el obstáculo esférico
     const spout = new Mesh(
-      new CylinderGeometry(0.34, 0.34, 0.28, 20),
-      new StandardMaterial({ color: 0x94a3b8, metalness: 0.78, roughness: 0.22 })
+      new CylinderGeometry(0.32, 0.32, 0.28, 24),
+      new StandardMaterial({ color: 0x94a3b8, metalness: 0.82, roughness: 0.2 })
     );
     spout.name = 'Grifo (Flujo)';
     spout.position.set(-1.55, 3.15, 0);
@@ -1646,7 +1657,7 @@ export function createBlankProjectSceneData(template = 'empty') {
         density: 1.0,
         fuel: 1.0,
         useInitialVelocity: true,
-        initVx: 3.4,
+        initVx: 3.45,
         initVy: -0.45,
         initVz: 0,
         flowSpeed: 4.5,
@@ -1673,9 +1684,9 @@ export function createBlankProjectSceneData(template = 'empty') {
         enabled: true,
         role: 'domain',
         domainType: 'liquid',
-        resolution: 44,
+        resolution: 48,
         timeScale: 1.0,
-        substeps: 2,
+        substeps: 3,
         borderLeft: true,
         borderRight: true,
         borderFront: true,
@@ -1683,13 +1694,13 @@ export function createBlankProjectSceneData(template = 'empty') {
         borderTop: true,
         borderBottom: true,
         liquidMethod: 'flip',
-        flipRatio: 0.94,
+        flipRatio: 0.92,
         diffusionPreset: 'water',
-        surfaceTension: 0.15,
-        viscosity: 0.03,
+        surfaceTension: 0.22,
+        viscosity: 0.025,
         diffusion: 0.08,
-        particleRadius: 1.0,
-        foam: 0.72,
+        particleRadius: 1.05,
+        foam: 0.78,
         foamEnabled: true,
         sprayEnabled: true,
         bubblesEnabled: true,
@@ -1711,7 +1722,7 @@ export function createBlankProjectSceneData(template = 'empty') {
         guideWeight: 1.0,
         cacheType: 'modular',
         cacheStart: 1,
-        cacheEnd: 96,
+        cacheEnd: 120,
         domainPreview: true,
         fieldAll: 1.0,
         gravityScale: 1.0,

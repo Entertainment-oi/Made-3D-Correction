@@ -961,3 +961,122 @@ test('made_fluid.wasm accelerates bakeFluidSimulation and matches JS fallback ma
   assert.ok(triRatio > 0.9 && triRatio < 1.1, `WASM and JS triangle counts should closely match (ratio=${triRatio.toFixed(3)})`);
   console.log(`# made_fluid.wasm benchmark: WASM=${wasmMs}ms (${wBake.avgTriangles} tris) vs JS=${jsMs}ms (${jBake.avgTriangles} tris)`);
 });
+
+test('analytic sphere effector wraps liquid smoothly using double-density SPH on made_fluid.wasm', async () => {
+  const { collectFluidBakeSetup } = await import('../src/physics/FluidBaker.js');
+  const { SphereGeometry } = await import('../src/geometry/primitives.js');
+
+  const scene = new Scene();
+  const rock = new Mesh(new SphereGeometry(0.66, 28, 20), new StandardMaterial({ color: '#334155' }));
+  rock.position.set(0.32, 1.32, 0);
+  rock.userData.physics = [{
+    type: 'fluid',
+    enabled: true,
+    role: 'effector',
+    useEffector: true,
+    effectorType: 'collision',
+    thickness: 0.04,
+    friction: 0.12,
+    bounce: 0.28,
+    stickiness: 0.01,
+  }];
+  const spout = new Mesh(new BoxGeometry(0.64, 0.28, 0.64), new StandardMaterial({ color: '#94a3b8' }));
+  spout.position.set(-1.55, 3.15, 0);
+  spout.userData.physics = [{
+    type: 'fluid',
+    enabled: true,
+    role: 'flow',
+    flowType: 'liquid',
+    flowBehavior: 'inflow',
+    useInitialVelocity: true,
+    initVx: 3.45,
+    initVy: -0.45,
+    initVz: 0,
+    flowSpeed: 4.5,
+  }];
+  const dom = new Mesh(new BoxGeometry(5.6, 4.2, 4.6), new StandardMaterial({ color: '#38bdf8' }));
+  dom.position.set(0, 2.1, 0);
+  dom.userData.physics = [{
+    type: 'fluid',
+    enabled: true,
+    role: 'domain',
+    domainType: 'liquid',
+    resolution: 40,
+    substeps: 3,
+    liquidMethod: 'flip',
+    flipRatio: 0.92,
+    surfaceTension: 0.22,
+    viscosity: 0.025,
+    particleRadius: 1.05,
+    foam: 0.78,
+    meshEnabled: true,
+    meshSmooth: 2,
+  }];
+  scene.add(rock, spout, dom);
+
+  const setup = collectFluidBakeSetup(scene, { onlyDomain: dom });
+  assert.equal(setup.colliders.length, 1);
+  assert.ok(setup.colliders[0].sphere, 'SphereGeometry effector should use analytic sphere collider');
+  assert.ok(Math.abs(setup.colliders[0].sphere.r - 0.66) < 0.04, `expected sphere radius ~0.66, got ${setup.colliders[0].sphere.r}`);
+
+  const bake = await bakeFluidSimulation(scene, {
+    onlyDomain: dom,
+    preset: 'draft',
+    resolution: 40,
+    frameCount: 12,
+    prewarmFrames: 24,
+    fps: 24,
+    useWasm: true,
+  });
+  assert.equal(bake.backend, 'wasm');
+  assert.ok(bake.avgTriangles > 150, `expected rich fluid mesh wrapping sphere rock, got ${bake.avgTriangles} tris`);
+
+  // Verify fluid stays outside the core of the sphere rock (no deep penetration)
+  const fr = bake.frames[bake.frames.length - 1];
+  let deepInside = 0;
+  for (let i = 0; i < fr.vertexCount; i++) {
+    const dx = fr.positions[i * 3] - 0.32;
+    const dy = fr.positions[i * 3 + 1] - 1.32;
+    const dz = fr.positions[i * 3 + 2];
+    if (dx * dx + dy * dy + dz * dz < 0.42 * 0.42) deepInside++;
+  }
+  assert.equal(deepInside, 0, `fluid mesh vertices should deflect around sphere rock, found ${deepInside} deep inside`);
+});
+
+test('bakeFluidSimulation emits init/prewarm/bake progress and honors AbortSignal without hanging', async () => {
+  const { loadMadeFluid } = await import('../src/libs/made-fluid/made_fluid.js');
+
+  // 1) Aborted signal rejects immediately without waiting for network
+  const aborted = new AbortController();
+  aborted.abort();
+  await assert.rejects(
+    () => loadMadeFluid('https://example.invalid/never-resolves.wasm', { signal: aborted.signal, timeoutMs: 3000 }),
+    /cancelado/i
+  );
+
+  // 2) Full progress lifecycle emits init -> prewarm -> bake
+  const scene = new Scene();
+  const spout = new Mesh(new BoxGeometry(0.6, 0.3, 0.6), new StandardMaterial({ color: '#38bdf8' }));
+  spout.position.set(0, 2.5, 0);
+  spout.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowType: 'liquid', flowBehavior: 'inflow', flowSpeed: 3.0 }];
+  const dom = new Mesh(new BoxGeometry(4, 4, 4), new StandardMaterial({ color: '#ffffff' }));
+  dom.position.set(0, 2, 0);
+  dom.userData.physics = [{ type: 'fluid', enabled: true, role: 'domain', domainType: 'liquid', resolution: 24, substeps: 1 }];
+  scene.add(spout, dom);
+
+  const phases = new Set();
+  await bakeFluidSimulation(scene, {
+    onlyDomain: dom,
+    preset: 'draft',
+    resolution: 24,
+    frameCount: 4,
+    prewarmFrames: 6,
+    fps: 12,
+    onProgress: ({ phase }) => phases.add(phase),
+  });
+  assert.ok(phases.has('init'), 'should emit init phase');
+  assert.ok(phases.has('prewarm'), 'should emit prewarm phase');
+  assert.ok(phases.has('bake'), 'should emit bake phase');
+});
+
+

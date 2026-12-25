@@ -49,6 +49,9 @@ pub struct FluidEngine {
     pub vy: Vec<f32>,
     pub vz: Vec<f32>,
     pub density: Vec<f32>,
+    near_density: Vec<f32>,
+    pressure: Vec<f32>,
+    near_pressure: Vec<f32>,
     pub vis: Vec<f32>,
     pub foam: Vec<f32>,
     pub life: Vec<f32>,
@@ -88,6 +91,9 @@ impl FluidEngine {
             vy: vec![0.0; cap],
             vz: vec![0.0; cap],
             density: vec![1.0; cap],
+            near_density: vec![0.0; cap],
+            pressure: vec![0.0; cap],
+            near_pressure: vec![0.0; cap],
             vis: vec![0.05; cap],
             foam: vec![0.0; cap],
             life: vec![0.0; cap],
@@ -135,6 +141,7 @@ impl FluidEngine {
         self.hash_head.fill(-1);
         for i in 0..n {
             self.density[i] = 1.0;
+            self.near_density[i] = 0.0;
             let cx = (self.px[i] * inv_h).floor() as i32;
             let cy = (self.py[i] * inv_h).floor() as i32;
             let cz = (self.pz[i] * inv_h).floor() as i32;
@@ -143,11 +150,60 @@ impl FluidEngine {
             self.hash_head[slot] = i as i32;
         }
 
+        let use_ddr = !is_ch_sim && !is_gas;
+        if use_ddr {
+            // Pass 1: symmetric density & near-density accumulation (Clavet et al. Double-Density Relaxation)
+            let k_near = stiffness * 2.25;
+            let neg_cap = -rest_density * 0.08;
+            for i in 0..n {
+                let ix = self.px[i];
+                let iy = self.py[i];
+                let iz = self.pz[i];
+                let cx = (ix * inv_h).floor() as i32;
+                let cy = (iy * inv_h).floor() as i32;
+                let cz = (iz * inv_h).floor() as i32;
+                let mut rho = 1.0f32;
+                let mut near_rho = 0.0f32;
+                for dz in -1..=1 {
+                    for dy in -1..=1 {
+                        for dx in -1..=1 {
+                            let mut j_idx = self.hash_head[cell_hash(cx + dx, cy + dy, cz + dz)];
+                            while j_idx >= 0 {
+                                let j = j_idx as usize;
+                                j_idx = self.hash_next[j];
+                                if j == i {
+                                    continue;
+                                }
+                                let rx = ix - self.px[j];
+                                let ry = iy - self.py[j];
+                                let rz = iz - self.pz[j];
+                                let d_sq = rx * rx + ry * ry + rz * rz;
+                                if d_sq >= h2 || d_sq < 1e-7 {
+                                    continue;
+                                }
+                                let q = 1.0 - d_sq.sqrt() * inv_h;
+                                let q2 = q * q;
+                                rho += q2;
+                                near_rho += q2 * q;
+                            }
+                        }
+                    }
+                }
+                self.density[i] = rho;
+                self.near_density[i] = near_rho;
+                self.pressure[i] = stiffness * (rho - rest_density).max(neg_cap);
+                self.near_pressure[i] = k_near * near_rho;
+            }
+        }
+
         let v_base = if is_ch_sim { 0.42 } else { 0.28 };
         let v_scale = if is_ch_sim { 2.8 } else { 2.4 };
         let method_mul = if is_apic { 1.25 } else { 0.85 };
         let do_pic = pic_blend > 0.005;
+        let max_push = stiffness * 4.5;
+        let max_pull = -stiffness * 1.4;
 
+        // Pass 2: symmetric pressure, near-pressure, surface tension, viscosity & FLIP/APIC blend
         for i in 0..n {
             let ix = self.px[i];
             let iy = self.py[i];
@@ -166,7 +222,9 @@ impl FluidEngine {
             let mut avg_vy = 0.0f32;
             let mut avg_vz = 0.0f32;
             let mut w_sum = 0.0f32;
-            let mut rho = 1.0f32;
+            let mut rho = self.density[i];
+            let pi = self.pressure[i];
+            let npi = self.near_pressure[i];
             let visc = self.vis[i];
             let in_upper = is_ch_sim && iz < ch_drop_z;
             let v_k = v_base + visc * v_scale;
@@ -190,25 +248,26 @@ impl FluidEngine {
                             }
                             let d = d_sq.sqrt();
                             let q = 1.0 - d * inv_h;
-                            rho += q * q;
                             let inv_d = 1.0 / d;
-                            if is_ch_sim || is_gas {
-                                let p_mul = if rho > rest_density { 1.18 } else { 0.58 };
-                                let pressure = q * stiffness * p_mul;
-                                fx += rx * inv_d * pressure;
-                                fy += ry * inv_d * pressure * (if in_upper { 0.18 } else { 0.65 });
-                                fz += rz * inv_d * pressure * (if in_upper { 0.35 } else { 0.85 });
-                            } else {
-                                let rep = if q > 0.36 { (q - 0.36) * stiffness * 1.65 } else { 0.0 };
+                            if use_ddr {
+                                let p_sym = 0.5 * (pi + self.pressure[j]) * q;
+                                let np_sym = 0.5 * (npi + self.near_pressure[j]) * q * q;
                                 let coh = if q <= 0.36 {
                                     q * (0.36 - q) * stiffness * st_scale * (1.0 - visc * 0.25)
                                 } else {
                                     0.0
                                 };
-                                let net = rep - coh;
+                                let net = clamp_f32(p_sym + np_sym - coh, max_pull, max_push);
                                 fx += rx * inv_d * net;
-                                fy += ry * inv_d * net * 0.78;
+                                fy += ry * inv_d * net * 0.84;
                                 fz += rz * inv_d * net;
+                            } else {
+                                rho += q * q;
+                                let p_mul = if rho > rest_density { 1.18 } else { 0.58 };
+                                let pressure = q * stiffness * p_mul;
+                                fx += rx * inv_d * pressure;
+                                fy += ry * inv_d * pressure * (if in_upper { 0.18 } else { 0.65 });
+                                fz += rz * inv_d * pressure * (if in_upper { 0.35 } else { 0.85 });
                             }
                             let v_blend = q * v_k;
                             fx += (self.vx[j] - ivx) * v_blend;
@@ -225,7 +284,9 @@ impl FluidEngine {
                 }
             }
 
-            self.density[i] = rho;
+            if !use_ddr {
+                self.density[i] = rho;
+            }
             let mut nvx = ivx + fx * dt;
             let mut nvy = ivy + fy * dt;
             let mut nvz = ivz + fz * dt;
@@ -671,7 +732,7 @@ impl FluidEngine {
         self.out_normals.reserve(vc * 3);
         self.out_colors.reserve(vc * 3);
         let inv_cell = 1.0 / cell_size.max(1e-5);
-        let eps = if clear_water { 1.15 } else { 0.75 };
+        let eps = 0.75f32;
 
         for i in 0..vc {
             let o = i * 3;
@@ -702,7 +763,7 @@ impl FluidEngine {
                 let fux = fxv / flen;
                 let fuy = fyv / flen;
                 let fuz = fzv / flen;
-                if nxv * fux + nyv * fuy + nzv * fuz < 0.15 {
+                if nxv * fux + nyv * fuy + nzv * fuz < 0.35 {
                     nxv = fux;
                     nyv = fuy;
                     nzv = fuz;

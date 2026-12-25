@@ -115,6 +115,55 @@ function resolvePointAgainstBox(px, py, pz, vx, vy, vz, box, radius, friction, b
   return { x: outX, y: outY, z: outZ, vx: rvx, vy: rvy, vz: rvz };
 }
 
+function resolvePointAgainstSphere(px, py, pz, vx, vy, vz, sphere, radius, friction, bounce, stickiness = 0) {
+  const dx = px - sphere.cx;
+  const dy = py - sphere.cy;
+  const dz = pz - sphere.cz;
+  const rTotal = sphere.r + radius;
+  const dSq = dx * dx + dy * dy + dz * dz;
+  if (dSq >= rTotal * rTotal) {
+    return null;
+  }
+  const dist = Math.sqrt(dSq);
+  let nx = 0, ny = 1, nz = 0;
+  if (dist > 1e-6) {
+    const inv = 1 / dist;
+    nx = dx * inv;
+    ny = dy * inv;
+    nz = dz * inv;
+  }
+  const outX = sphere.cx + nx * rTotal;
+  const outY = sphere.cy + ny * rTotal;
+  const outZ = sphere.cz + nz * rTotal;
+  const vn = vx * nx + vy * ny + vz * nz;
+  let rvx = vx, rvy = vy, rvz = vz;
+  if (vn < 0) {
+    const rest = Math.max(0, bounce * (1 - clamp(stickiness, 0, 1)));
+    const jn = -(1 + rest) * vn;
+    rvx += jn * nx;
+    rvy += jn * ny;
+    rvz += jn * nz;
+    const rvn = rvx * nx + rvy * ny + rvz * nz;
+    const tx = rvx - rvn * nx;
+    const ty = rvy - rvn * ny;
+    const tz = rvz - rvn * nz;
+    const drag = clamp(friction * 0.5 + stickiness * 0.4, 0, 0.96);
+    rvx -= tx * drag;
+    rvy -= ty * drag;
+    rvz -= tz * drag;
+  }
+  return { x: outX, y: outY, z: outZ, vx: rvx, vy: rvy, vz: rvz };
+}
+
+function detectSphereCollider(node, box) {
+  const geoType = String(node?.geometry?.type || node?.geometry?.constructor?.name || '').toLowerCase();
+  if (!geoType.includes('sphere') && !geoType.includes('icosahedron')) return null;
+  const minR = Math.min(box.hx, box.hy, box.hz);
+  const maxR = Math.max(box.hx, box.hy, box.hz);
+  if (minR < 1e-4 || maxR / minR > 1.15) return null;
+  return { cx: box.cx, cy: box.cy, cz: box.cz, r: (box.hx + box.hy + box.hz) / 3 };
+}
+
 /**
  * Deterministic PRNG so baking the same scene gives consistent results.
  */
@@ -179,6 +228,7 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenN
             colliders.push({
               node,
               box,
+              sphere: detectSphereCollider(node, box),
               friction: clamp(cfg.friction ?? cfg.viscosity ?? 0.2, 0, 1),
               bounce: clamp(cfg.bounce ?? 0.25, 0, 1),
               stickiness: clamp(cfg.stickiness ?? 0, 0, 1),
@@ -197,9 +247,11 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenN
           if (node.isMesh) sourceMeshes.push(node);
         }
       } else if (cfg.type === 'collision') {
+        const box = computeWorldBox(node);
         colliders.push({
           node,
-          box: computeWorldBox(node),
+          box,
+          sphere: detectSphereCollider(node, box),
           friction: clamp(cfg.friction ?? 0.5, 0, 1),
           bounce: 0.22 * (1 - clamp(cfg.particleDamping ?? cfg.damping ?? 0.35, 0, 1) * 0.5),
           thickness: clamp(cfg.thickness ?? 0, 0, 1),
@@ -555,7 +607,7 @@ export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, origin
     const gx = (posArr[o] - originX) * invCell;
     const gy = (posArr[o + 1] - originY) * invCell;
     const gz = (posArr[o + 2] - originZ) * invCell;
-    const eps = opts.colorMode === 'clear_water' ? 1.15 : 0.75;
+    const eps = 0.75;
     // Outward normal = -gradient of inside-positive density field
     let nxv = trilinearSample(gx - eps, gy, gz) - trilinearSample(gx + eps, gy, gz);
     let nyv = trilinearSample(gx, gy - eps, gz) - trilinearSample(gx, gy + eps, gz);
@@ -575,7 +627,7 @@ export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, origin
       const fuy = fyv / flen;
       const fuz = fzv / flen;
       const dot = nxv * fux + nyv * fuy + nzv * fuz;
-      if (dot < 0.15) {
+      if (dot < 0.35) {
         nxv = fux; nyv = fuy; nzv = fuz;
       }
     }
@@ -701,7 +753,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const autoParticles = hasExplicitMaxParticles
     ? Number(opts.maxParticles)
     : Math.round(preset.maxParticles * clamp(effectiveRes / 42, 0.72, 1.45));
-  const maxParticles = clamp(autoParticles, 80, 1900) | 0;
+  const maxParticles = clamp(autoParticles, 80, 2600) | 0;
   const finalFrameCount = Number.isFinite(Number(opts.startFrame)) && Number.isFinite(Number(opts.endFrame))
     ? Math.max(1, Math.round(Number(opts.endFrame) - Number(opts.startFrame) + 1))
     : frameCount;
@@ -719,7 +771,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   let nx = Math.max(8, Math.ceil(sizeX / cellSize) + 2);
   let ny = Math.max(8, Math.ceil(sizeY / cellSize) + 2);
   let nz = Math.max(8, Math.ceil(sizeZ / cellSize) + 2);
-  const maxVoxels = 128000;
+  const maxVoxels = 200000;
   if (nx * ny * nz > maxVoxels) {
     const scaleUp = Math.cbrt((nx * ny * nz) / maxVoxels);
     cellSize *= scaleUp;
@@ -731,13 +783,20 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const originY = dom.minY - cellSize;
   const originZ = dom.minZ - cellSize;
 
-  // Load MadeFluid WebAssembly accelerator (zero-copy linear memory) with clean JS fallback
+  // Load MadeFluid WebAssembly accelerator (zero-copy linear memory) with timeout + clean JS fallback
+  if (signal?.aborted) throw new Error('Horneado cancelado.');
   let wasmSession = null;
   if (opts.useWasm !== false) {
+    if (onProgress) {
+      onProgress({ phase: 'init', ratio: 0.01, frame: 0, totalFrames: finalFrameCount });
+    }
     try {
-      const wasmMod = await loadMadeFluid();
+      const wasmMod = await loadMadeFluid(undefined, { timeoutMs: 3500, signal });
+      if (signal?.aborted) throw new Error('Horneado cancelado.');
       wasmSession = createMadeFluidSession(wasmMod, maxParticles, nx, ny, nz);
-    } catch (_) {
+    } catch (err) {
+      if (signal?.aborted) throw new Error('Horneado cancelado.');
+      console.warn('[FluidBaker] made_fluid.wasm no disponible, usando motor JS:', err?.message || err);
       wasmSession = null;
     }
   }
@@ -758,6 +817,9 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const maxLife = wv ? wv.maxLife : new Float32Array(maxParticles);
   const foam = wv ? wv.foam : new Float32Array(maxParticles);
   const density = wv ? wv.density : new Float32Array(maxParticles);
+  const nearDensity = wv ? null : new Float32Array(maxParticles);
+  const pressureArr = wv ? null : new Float32Array(maxParticles);
+  const nearPressureArr = wv ? null : new Float32Array(maxParticles);
   const visArr = wv ? wv.vis : new Float32Array(maxParticles);
   const spawnAcc = new Float32Array(setup.flows.length);
   let pCount = 0;
@@ -1055,6 +1117,48 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         chDropZ ?? 0
       );
     } else {
+      const useDdr = !isChSim && !isGasDomain;
+      if (useDdr) {
+        const kNear = stiffness * 2.25;
+        const negCap = -restDensity * 0.08;
+        for (let i = 0; i < pCount; i++) {
+          const ix = px[i], iy = py[i], iz = pz[i];
+          const cx = Math.floor(ix * invH);
+          const cy = Math.floor(iy * invH);
+          const cz = Math.floor(iz * invH);
+          let rho = 1.0;
+          let nearRho = 0.0;
+          for (let dz = -1; dz <= 1; dz++) {
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                const key = ((cx + dx + 512) << 20) ^ ((cy + dy + 512) << 10) ^ (cz + dz + 512);
+                const bucket = hashGrid.get(key);
+                if (!bucket) continue;
+                for (let b = 0; b < bucket.length; b++) {
+                  const j = bucket[b];
+                  if (j === i) continue;
+                  const rx = ix - px[j];
+                  const ry = iy - py[j];
+                  const rz = iz - pz[j];
+                  const dSq = rx * rx + ry * ry + rz * rz;
+                  if (dSq >= h2 || dSq < 1e-7) continue;
+                  const q = 1 - Math.sqrt(dSq) * invH;
+                  const q2 = q * q;
+                  rho += q2;
+                  nearRho += q2 * q;
+                }
+              }
+            }
+          }
+          density[i] = rho;
+          nearDensity[i] = nearRho;
+          pressureArr[i] = stiffness * Math.max(negCap, rho - restDensity);
+          nearPressureArr[i] = kNear * nearRho;
+        }
+      }
+
+      const maxPush = stiffness * 4.5;
+      const maxPull = -stiffness * 1.4;
       for (let i = 0; i < pCount; i++) {
         const ix = px[i], iy = py[i], iz = pz[i];
         const cx = Math.floor(ix * invH);
@@ -1062,7 +1166,9 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         const cz = Math.floor(iz * invH);
         let fx = 0, fy = 0, fz = 0;
         let avgVx = 0, avgVy = 0, avgVz = 0, wSum = 0;
-        let rho = 1.0;
+        let rho = density[i];
+        const pi = pressureArr[i];
+        const npi = nearPressureArr[i];
         const visc = visArr[i];
         const inUpper = isChSim && iz < chDropZ;
 
@@ -1082,21 +1188,22 @@ export async function bakeFluidSimulation(scene, opts = {}) {
                 if (dSq >= h2 || dSq < 1e-7) continue;
                 const d = Math.sqrt(dSq);
                 const q = 1 - d * invH;
-                rho += q * q;
                 const invD = 1 / d;
-                if (isChSim || isGasDomain) {
+                if (useDdr) {
+                  // Symmetric Double-Density Relaxation + Surface Tension outer cohesion
+                  const pSym = 0.5 * (pi + pressureArr[j]) * q;
+                  const npSym = 0.5 * (npi + nearPressureArr[j]) * q * q;
+                  const coh = q <= 0.36 ? q * (0.36 - q) * stiffness * stScale * (1 - visc * 0.25) : 0;
+                  const net = clamp(pSym + npSym - coh, maxPull, maxPush);
+                  fx += rx * invD * net;
+                  fy += ry * invD * net * 0.84;
+                  fz += rz * invD * net;
+                } else {
+                  rho += q * q;
                   const pressure = q * stiffness * (rho > restDensity ? 1.18 : 0.58);
                   fx += rx * invD * pressure;
                   fy += ry * invD * pressure * (inUpper ? 0.18 : 0.65);
                   fz += rz * invD * pressure * (inUpper ? 0.35 : 0.85);
-                } else {
-                  // Smooth core repulsion + Mantaflow-style Surface Tension outer shell cohesion
-                  const rep = q > 0.36 ? (q - 0.36) * stiffness * 1.65 : 0;
-                  const coh = q <= 0.36 ? q * (0.36 - q) * stiffness * stScale * (1 - visc * 0.25) : 0;
-                  const net = rep - coh;
-                  fx += rx * invD * net;
-                  fy += ry * invD * net * 0.78;
-                  fz += rz * invD * net;
                 }
                 const vBlend = q * (isChSim ? (0.42 + visc * 2.8) : (0.28 + visc * 2.4));
                 fx += (vx[j] - vx[i]) * vBlend;
@@ -1112,7 +1219,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
             }
           }
         }
-        density[i] = rho;
+        if (!useDdr) density[i] = rho;
         vx[i] += fx * dt;
         vy[i] += fy * dt;
         vz[i] += fz * dt;
@@ -1306,7 +1413,10 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       for (let c = 0; c < setup.colliders.length; c++) {
         const col = setup.colliders[c];
         if (col.permeability > 0 && rng() < col.permeability) continue;
-        const hit = resolvePointAgainstBox(x, y, z, cvx, cvy, cvz, col.box, pad * 0.65 + (col.thickness || 0), col.friction, col.bounce, col.stickiness || 0);
+        const colPad = pad * 0.65 + (col.thickness || 0);
+        const hit = col.sphere
+          ? resolvePointAgainstSphere(x, y, z, cvx, cvy, cvz, col.sphere, colPad, col.friction, col.bounce, col.stickiness || 0)
+          : resolvePointAgainstBox(x, y, z, cvx, cvy, cvz, col.box, colPad, col.friction, col.bounce, col.stickiness || 0);
         if (hit) {
           if (col.killParticles) { killedByCollider = true; break; }
           x = hit.x; y = hit.y; z = hit.z;
@@ -1399,8 +1509,10 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         stepSim(subDt, simTime);
         simTime += subDt;
       }
-      if (onProgress && p % 4 === 0) {
+      if (onProgress && (p === 0 || p % 4 === 0 || p === prewarmFrames - 1)) {
         onProgress({ phase: 'prewarm', ratio: (p + 1) / Math.max(1, prewarmFrames + finalFrameCount), frame: 0, totalFrames: finalFrameCount });
+        // Yield so browser paints 'Estabilizando…' and stays responsive to Cancel during prewarm
+        await new Promise((resolve) => setTimeout(resolve, 0));
       }
     }
 
