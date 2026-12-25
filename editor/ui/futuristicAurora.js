@@ -259,6 +259,7 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
   if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
   const host = document.querySelector(hostSelector);
   if (!host) return () => {};
+  if (host.querySelector(`:scope > .${CANVAS_CLASS}`)) return () => {};
 
   const docEl = document.documentElement;
   const coarseMedia = window.matchMedia?.('(pointer: coarse)');
@@ -562,8 +563,12 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
     }
   }
 
+  function isHostVisible() {
+    return !host.hidden && host.style.display !== 'none';
+  }
+
   function tick(now) {
-    if (paused || !isFuturistic()) {
+    if (paused || !isFuturistic() || !isHostVisible()) {
       stopLoop();
       return;
     }
@@ -591,13 +596,18 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
 
     canvas.style.display = 'block';
     host.setAttribute(LIVE_ATTR, '1');
-    paused = Boolean(document.hidden);
+    paused = Boolean(document.hidden) || !isHostVisible();
+
+    if (paused) {
+      stopLoop();
+      return;
+    }
 
     const now = performance.now();
     const speed = getMotionMode() === 'subtle' ? 0.35 : 0.92;
     renderFrame(((now - startTs) * 0.001) * speed);
 
-    if (paused || getMotionMode() === 'none') {
+    if (getMotionMode() === 'none') {
       stopLoop();
     } else if (!rafId) {
       lastDrawTs = now;
@@ -629,6 +639,12 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
     attributeFilter: ['data-interface-mode', 'data-motion-level'],
   });
 
+  const hostObserver = new MutationObserver(() => syncState());
+  hostObserver.observe(host, {
+    attributes: true,
+    attributeFilter: ['hidden'],
+  });
+
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('resize', onResize, { passive: true });
   coarseMedia?.addEventListener?.('change', onMediaChange);
@@ -640,6 +656,7 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
   return () => {
     stopLoop();
     observer.disconnect();
+    hostObserver.disconnect();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('resize', onResize);
     coarseMedia?.removeEventListener?.('change', onMediaChange);

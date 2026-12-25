@@ -7,6 +7,7 @@ import {
   isNativeDisplayFullscreen,
   readDisplayModePreference,
 } from './pwa.js';
+import { initFuturisticAurora } from './futuristicAurora.js';
 
 const TRANSITION_MSG_KEY = 'made3d_transition_msg';
 const FULLSCREEN_SESSION_KEY = 'made3d_was_fullscreen';
@@ -145,6 +146,15 @@ export function showBootLoader(message = 'Cargando...') {
     }
     loader.classList.remove('is-leaving');
     loader.hidden = false;
+    initFuturisticAurora('#app-boot-loader');
+  }
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => initFuturisticAurora('#app-boot-loader'), { once: true });
+  } else {
+    initFuturisticAurora('#app-boot-loader');
   }
 }
 

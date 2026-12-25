@@ -232,7 +232,12 @@ test('futuristicAurora modela cortinas reales con rayos verticales y se integra 
   assert.doesNotMatch(studioHtml, /futuristicAurora/);
 
   const auroraSrc = fs.readFileSync('editor/ui/futuristicAurora.js', 'utf8');
+  const transitionSrc = fs.readFileSync('editor/ui/pageTransition.js', 'utf8');
+  const modesCss = fs.readFileSync('styles/interface-modes.css', 'utf8');
   assert.match(auroraSrc, /createBeamSprite/);
   assert.match(auroraSrc, /quadraticCurveTo/);
+  assert.match(auroraSrc, /hostObserver/);
+  assert.match(transitionSrc, /initFuturisticAurora\('#app-boot-loader'\)/);
+  assert.match(modesCss, /\.app-boot-loader\)\[data-aurora-live='1'\]::before/);
   assert.doesNotMatch(auroraSrc, /const nextW = isCoarse \? 160 : 240/);
 });

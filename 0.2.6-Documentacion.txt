@@ -352,9 +352,12 @@ el aspecto del modo «Futurista» con animaciones ambientales sutiles tipo auror
         aditivo) y opacidades suaves en haces, bordes y horizonte para que el
         cielo conserve un acabado nocturno aterciopelado sin encandilar ni
         competir con las tarjetas y el texto.
-      * La pantalla de carga (`.app-boot-loader`) y el primer fotograma antes
-        de JS usan cortinas SVG curvadas con rayos verticales; en cuanto el
-        lienzo entra activo (`data-aurora-live="1"`), las capas de respaldo se
+      * La pantalla de carga (`#app-boot-loader`) en Proyectos, Configuración
+        y Estudio también monta el mismo lienzo de aurora suave mediante
+        `editor/ui/pageTransition.js`, pausándose automáticamente en cuanto
+        `hidden` pasa a `true` (sin tocar el visor 3D). El respaldo previo a
+        JS usa curvas SVG suaves sin barras rectangulares; en cuanto el lienzo
+        entra activo (`data-aurora-live="1"`), las capas de respaldo se
         ocultan para no dibujar doble.
       * Se adapta automáticamente al tema claro/oscuro del sistema, se detiene
         al salir del modo Futurista o al ocultar la pestaña, y en
