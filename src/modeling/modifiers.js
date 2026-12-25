@@ -2,6 +2,20 @@ import { EditableMesh, edgeKey } from './EditableMesh.js';
 import { MAX_SUBSURF_FACES, catmullClark } from './subsurf/catmullClark.js';
 import { bevelSelectionImpl } from './editable/bevelBridgeOps.js';
 import { decimateMeshQEM } from './union/qemDecimate.js';
+import {
+  calcSignedVolume,
+  flipAllFaceNormals,
+  removeDisconnectedShells,
+  triangulatePolygonEarClip,
+  beautyPickQuadDiagonal,
+  dissolveCoplanarRegions,
+  projectToMeshSurface,
+  applyBooleanOp,
+  applyMaskOp,
+  applyBuildOp,
+  applyProfileShape,
+  markBoundaryCorners,
+} from './modifierOps.js';
 
 export const MAX_MODIFIER_TRIS = 60000;
 export const MAX_MODIFIER_VERTS = 45000;
@@ -56,6 +70,39 @@ export const MODIFIER_DEFS = Object.freeze({
       mergeDistance: 0.01,
       offsetU: 0,
       offsetV: 0,
+      objectOffset: '',
+      mergeFirstLast: false,
+    },
+  },
+  boolean: {
+    type: 'boolean',
+    category: 'generate',
+    label: 'Booleana',
+    shortLabel: 'Boolean',
+    description: 'Une, resta o intersecta con otro objeto de la escena o un cortador rápido.',
+    defaults: {
+      operation: 'difference',
+      targetObject: '',
+      cutterSize: 0.85,
+      offsetX: 0.35,
+      offsetY: 0.2,
+      offsetZ: 0,
+    },
+  },
+  build: {
+    type: 'build',
+    category: 'generate',
+    label: 'Construir',
+    shortLabel: 'Build',
+    description: 'Revela progresivamente las caras de la malla con opción de línea de tiempo.',
+    defaults: {
+      progress: 0.65,
+      useTimeline: false,
+      startSec: 0,
+      durationSec: 3,
+      randomize: false,
+      reverse: false,
+      seed: 1,
     },
   },
   bevel: {
@@ -104,6 +151,20 @@ export const MODIFIER_DEFS = Object.freeze({
       useEdgeAngle: true,
       splitAngle: 30,
       useSharpEdges: true,
+      splitTopology: true,
+    },
+  },
+  mask: {
+    type: 'mask',
+    category: 'generate',
+    label: 'Máscara',
+    shortLabel: 'Mask',
+    description: 'Oculta caras según eje, radio o patrón de tablero.',
+    defaults: {
+      mode: 'axis',
+      axis: 'y',
+      threshold: 0.5,
+      invert: false,
     },
   },
   mirror: {
@@ -111,7 +172,7 @@ export const MODIFIER_DEFS = Object.freeze({
     category: 'generate',
     label: 'Simetría',
     shortLabel: 'Mirror',
-    description: 'Refleja la malla respecto al origen con corte, inversión, fusión y espejo UV.',
+    description: 'Refleja la malla respecto al origen o un objeto con corte, inversión y espejo UV.',
     defaults: {
       axisX: true,
       axisY: false,
@@ -131,6 +192,23 @@ export const MODIFIER_DEFS = Object.freeze({
       flipV: false,
       offsetU: 0,
       offsetV: 0,
+      mirrorObject: '',
+    },
+  },
+  multires: {
+    type: 'multires',
+    category: 'generate',
+    label: 'Multiresolución',
+    shortLabel: 'Multires',
+    description: 'Niveles separados de subdivisión para visor, escultura y render.',
+    defaults: {
+      level: 1,
+      sculptLevel: 1,
+      renderLevel: 2,
+      smoothness: 1,
+      smoothShading: true,
+      useCreases: true,
+      boundarySmooth: 'all',
     },
   },
   remesh: {
@@ -138,12 +216,13 @@ export const MODIFIER_DEFS = Object.freeze({
     category: 'generate',
     label: 'Remallar',
     shortLabel: 'Remesh',
-    description: 'Reconstruye la malla como cuadrícula de vóxeles / bloques uniformes.',
+    description: 'Reconstruye la malla en modo Bloques, Suave o Filoso con vóxeles uniformes.',
     defaults: {
       mode: 'blocks',
       voxelSize: 0.2,
       smoothSteps: 0,
       smoothShading: false,
+      removeDisconnected: false,
     },
   },
   screw: {
@@ -164,6 +243,8 @@ export const MODIFIER_DEFS = Object.freeze({
       smoothShading: true,
       stretchU: false,
       stretchV: false,
+      calcOrder: false,
+      axisObject: '',
     },
   },
   skin: {
@@ -171,13 +252,14 @@ export const MODIFIER_DEFS = Object.freeze({
     category: 'generate',
     label: 'Piel (Skin)',
     shortLabel: 'Skin',
-    description: 'Envuelve las aristas con volumen tubular rectangular o suave.',
+    description: 'Envuelve las aristas con volumen tubular y uniones suaves en vértices.',
     defaults: {
       radiusX: 0.06,
       radiusY: 0.06,
       smoothShading: true,
       capEnds: true,
       segments: 4,
+      smoothJunctions: true,
     },
   },
   solidify: {
@@ -198,6 +280,8 @@ export const MODIFIER_DEFS = Object.freeze({
       creaseOuter: 0,
       creaseRim: 0,
       clamp: 0,
+      rimOffsetU: 0,
+      rimOffsetV: 0,
     },
   },
   subsurf: {
@@ -262,6 +346,7 @@ export const MODIFIER_DEFS = Object.freeze({
       radius: 0,
       size: 0,
       useFromRadius: true,
+      controlObject: '',
     },
   },
   displace: {
@@ -313,6 +398,7 @@ export const MODIFIER_DEFS = Object.freeze({
       radius: 1.0,
       offset: 0,
       factor: 1.0,
+      targetObject: '',
     },
   },
   simpleDeform: {
@@ -320,7 +406,7 @@ export const MODIFIER_DEFS = Object.freeze({
     category: 'deform',
     label: 'Deformar simple',
     shortLabel: 'Deform',
-    description: 'Tuerce, dobla, afila o estira la malla con límites y bloqueo por eje.',
+    description: 'Tuerce, dobla, afila o estira la malla con límites y objeto de origen.',
     defaults: {
       mode: 'twist',
       axis: 'y',
@@ -331,6 +417,7 @@ export const MODIFIER_DEFS = Object.freeze({
       lockX: false,
       lockY: false,
       lockZ: false,
+      originObject: '',
     },
   },
   smooth: {
@@ -366,6 +453,10 @@ export const MODIFIER_DEFS = Object.freeze({
       startX: 0,
       startZ: 0,
       falloff: 1,
+      useTimeline: false,
+      speed: 1.5,
+      lifetime: 0,
+      damping: 0,
     },
   },
 });
@@ -815,8 +906,58 @@ function applyMirrorAxis(em, axis, opts, warnings) {
   return out;
 }
 
-function applyMirror(em, p, warnings) {
+function resolveSceneObj(pKey, p, context) {
+  const id = p?.[pKey];
+  if (!id || !context?.resolveObject) return null;
+  try {
+    return context.resolveObject(id) || null;
+  } catch {
+    return null;
+  }
+}
+
+function getObjOffset(obj) {
+  if (!obj) return { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 };
+  const p = obj.position || { x: 0, y: 0, z: 0 };
+  const r = obj.rotation || { x: 0, y: 0, z: 0 };
+  const s = obj.scale || { x: 1, y: 1, z: 1 };
+  return {
+    x: Number(p.x) || 0,
+    y: Number(p.y) || 0,
+    z: Number(p.z) || 0,
+    rx: Number(r.x) || 0,
+    ry: Number(r.y) || 0,
+    rz: Number(r.z) || 0,
+    sx: Number(s.x) || 1,
+    sy: Number(s.y) || 1,
+    sz: Number(s.z) || 1,
+  };
+}
+
+function shiftEmToFrame(em, ref) {
+  const hasRot = Math.abs(ref.rx) > 1e-6 || Math.abs(ref.ry) > 1e-6 || Math.abs(ref.rz) > 1e-6;
+  for (let i = 0; i < em.verts.length; i++) {
+    let v = { x: em.verts[i].x - ref.x, y: em.verts[i].y - ref.y, z: em.verts[i].z - ref.z };
+    if (hasRot) v = rotateEulerXYZ(v, -ref.rx, -ref.ry, -ref.rz);
+    em.verts[i] = v;
+  }
+}
+
+function shiftEmFromFrame(em, ref) {
+  const hasRot = Math.abs(ref.rx) > 1e-6 || Math.abs(ref.ry) > 1e-6 || Math.abs(ref.rz) > 1e-6;
+  for (let i = 0; i < em.verts.length; i++) {
+    let v = em.verts[i];
+    if (hasRot) v = rotateEulerXYZ(v, ref.rx, ref.ry, ref.rz);
+    em.verts[i] = { x: v.x + ref.x, y: v.y + ref.y, z: v.z + ref.z };
+  }
+}
+
+function applyMirror(em, p, warnings, context) {
   let cur = em;
+  const mirrorObj = resolveSceneObj('mirrorObject', p, context);
+  const frame = mirrorObj ? getObjOffset(mirrorObj) : null;
+  if (frame) shiftEmToFrame(cur, frame);
+
   const common = {
     merge: p.merge !== false,
     mergeDistance: Number(p.mergeDistance ?? 0.01),
@@ -831,6 +972,8 @@ function applyMirror(em, p, warnings) {
   if (p.axisX) cur = applyMirrorAxis(cur, 'x', { ...common, bisect: p.bisectX !== false, flip: Boolean(p.flipX) }, warnings);
   if (p.axisY) cur = applyMirrorAxis(cur, 'y', { ...common, bisect: Boolean(p.bisectY), flip: Boolean(p.flipY) }, warnings);
   if (p.axisZ) cur = applyMirrorAxis(cur, 'z', { ...common, bisect: Boolean(p.bisectZ), flip: Boolean(p.flipZ) }, warnings);
+
+  if (frame) shiftEmFromFrame(cur, frame);
   return cur;
 }
 
@@ -871,8 +1014,8 @@ function applySolidify(em, p, warnings) {
     }
     for (let i = 0; i < vCount; i++) {
       let s = cnts[i] ? sums[i] / cnts[i] : 1;
-      if (clampFactor > 0) s = Math.min(s, 1 + clampFactor * 0.75);
-      else s = Math.min(s, 2.5);
+      const cap = p.mode === 'complex' ? (clampFactor > 0 ? 1 + clampFactor * 0.5 : 1.8) : (clampFactor > 0 ? 1 + clampFactor * 0.75 : 2.5);
+      s = Math.min(s, cap);
       mult[i] = s;
     }
   }
@@ -943,12 +1086,15 @@ function applySolidify(em, p, warnings) {
     for (const rec of edgeUse.values()) {
       if (rec.count !== 1) continue;
       const { a, b, uvA, uvB } = rec;
+      const ru = Number(p.rimOffsetU) || 0;
+      const rv = Number(p.rimOffsetV) || 0;
+      const shiftUv = (uv) => [uv[0] + ru, uv[1] + rv];
       if (forward) {
         faces.push([a, vCount + a, vCount + b, b]);
-        faceUvs.push([uvA.slice(), uvA.slice(), uvB.slice(), uvB.slice()]);
+        faceUvs.push([shiftUv(uvA), shiftUv(uvA), shiftUv(uvB), shiftUv(uvB)]);
       } else {
         faces.push([a, b, vCount + b, vCount + a]);
-        faceUvs.push([uvA.slice(), uvB.slice(), uvB.slice(), uvA.slice()]);
+        faceUvs.push([shiftUv(uvA), shiftUv(uvB), shiftUv(uvB), shiftUv(uvA)]);
       }
       if (cRim > 0) {
         creases.set(edgeKey(a, b), Math.max(creases.get(edgeKey(a, b)) || 0, cRim));
@@ -964,18 +1110,23 @@ function applySolidify(em, p, warnings) {
   return out;
 }
 
-function applyArray(em, p, warnings) {
+function applyArray(em, p, warnings, context) {
   if (!em.faces.length) return em;
   const bb = getBounds(em);
+  const objOff = resolveSceneObj('objectOffset', p, context);
+  const objFrame = objOff ? getObjOffset(objOff) : null;
   const dx =
     (p.useRelative !== false ? (Number(p.relativeX) || 0) * bb.size.x : 0) +
-    (p.useConstant ? (Number(p.constantX) || 0) : 0);
+    (p.useConstant ? (Number(p.constantX) || 0) : 0) +
+    (objFrame ? objFrame.x : 0);
   const dy =
     (p.useRelative !== false ? (Number(p.relativeY) || 0) * bb.size.y : 0) +
-    (p.useConstant ? (Number(p.constantY) || 0) : 0);
+    (p.useConstant ? (Number(p.constantY) || 0) : 0) +
+    (objFrame ? objFrame.y : 0);
   const dz =
     (p.useRelative !== false ? (Number(p.relativeZ) || 0) * bb.size.z : 0) +
-    (p.useConstant ? (Number(p.constantZ) || 0) : 0);
+    (p.useConstant ? (Number(p.constantZ) || 0) : 0) +
+    (objFrame ? objFrame.z : 0);
 
   let requested;
   if (p.fitType === 'fitLength') {
@@ -993,11 +1144,15 @@ function applyArray(em, p, warnings) {
   if (count < requested) warnings.push(`Matriz limitada a ${count} copias por seguridad móvil.`);
   if (count <= 1) return em;
 
-  const useRot = Boolean(p.useRotationOffset);
-  const rxStep = useRot ? ((Number(p.rotOffsetX) || 0) * Math.PI) / 180 : 0;
-  const ryStep = useRot ? ((Number(p.rotOffsetY) || 0) * Math.PI) / 180 : 0;
-  const rzStep = useRot ? ((Number(p.rotOffsetZ) || 0) * Math.PI) / 180 : 0;
-  const scaleStep = useRot ? clamp(Number(p.scaleOffset ?? 1), 0.5, 1.5) : 1;
+  const useRot = Boolean(p.useRotationOffset) || Boolean(objFrame);
+  const rxStep = (p.useRotationOffset ? ((Number(p.rotOffsetX) || 0) * Math.PI) / 180 : 0) + (objFrame ? objFrame.rx : 0);
+  const ryStep = (p.useRotationOffset ? ((Number(p.rotOffsetY) || 0) * Math.PI) / 180 : 0) + (objFrame ? objFrame.ry : 0);
+  const rzStep = (p.useRotationOffset ? ((Number(p.rotOffsetZ) || 0) * Math.PI) / 180 : 0) + (objFrame ? objFrame.rz : 0);
+  const scaleStep = clamp(
+    (p.useRotationOffset ? Number(p.scaleOffset ?? 1) : 1) * (objFrame ? Math.cbrt(Math.max(0.05, Math.abs(objFrame.sx * objFrame.sy * objFrame.sz))) : 1),
+    0.5,
+    1.5
+  );
   const offU = Number(p.offsetU) || 0;
   const offV = Number(p.offsetV) || 0;
 
@@ -1028,7 +1183,9 @@ function applyArray(em, p, warnings) {
 
   let out = new EditableMesh(verts, faces, faceUvs, [], null);
   out.autoSmoothCos = em.autoSmoothCos;
-  if (p.merge) out = weldByDistance(out, Number(p.mergeDistance ?? 0.01));
+  if (p.merge || p.mergeFirstLast) {
+    out = weldByDistance(out, Number(p.mergeDistance ?? 0.01));
+  }
   return out;
 }
 
@@ -1078,79 +1235,27 @@ function applyBevel(em, p, warnings) {
   }
 
   const clone = em.clone();
-  const res = bevelSelectionImpl(clone, affect, selection, amount, segments);
+  const minEdgeLen = topo.edges.reduce((mn, e) => {
+    const a = em.verts[e.a], b = em.verts[e.b];
+    const d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+    return d > 1e-6 && d < mn ? d : mn;
+  }, Infinity);
+  const effAmount = p.clampOverlap !== false && Number.isFinite(minEdgeLen)
+    ? Math.min(amount, minEdgeLen * 0.45)
+    : amount;
+  const res = bevelSelectionImpl(clone, affect, selection, effAmount, segments);
   if (res && res.changed) {
+    applyProfileShape(em, clone, Number(p.profile ?? 0.5));
     clone.autoSmoothCos = p.hardenNormals ? Math.cos((35 * Math.PI) / 180) : em.autoSmoothCos;
     return clone;
   }
   return em;
 }
 
-function applyDecimatePlanar(em, angleDeg) {
-  const cosLimit = Math.cos((clamp(angleDeg, 0.5, 90) * Math.PI) / 180);
-  const fNormals = computeFaceUnitNormals(em);
-  const visited = new Uint8Array(em.faces.length);
-  const topo = em.getTopology();
-  const adj = Array.from({ length: em.faces.length }, () => []);
-  for (let ei = 0; ei < topo.edges.length; ei++) {
-    const e = topo.edges[ei];
-    if (e.faces.length !== 2) continue;
-    const f0 = e.faces[0], f1 = e.faces[1];
-    const n0 = fNormals[f0], n1 = fNormals[f1];
-    if (n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2] >= cosLimit) {
-      adj[f0].push(f1);
-      adj[f1].push(f0);
-    }
-  }
-  // Simple safe coplanar quad pairing using existing quads/tris merge
-  const faces = [];
-  const uvs = [];
-  for (let fi = 0; fi < em.faces.length; fi++) {
-    if (visited[fi]) continue;
-    const f0 = em.faces[fi];
-    const u0 = em.faceUvs[fi] || f0.map(() => [0, 0]);
-    if (f0.length === 3) {
-      const partner = adj[fi].find((nf) => !visited[nf] && em.faces[nf].length === 3);
-      if (partner !== undefined) {
-        const f1 = em.faces[partner];
-        const u1 = em.faceUvs[partner] || f1.map(() => [0, 0]);
-        const shared = f0.filter((v) => f1.includes(v));
-        if (shared.length === 2) {
-          const iA = f0.indexOf(shared[0]), iB = f0.indexOf(shared[1]);
-          const opp0 = f0.find((v) => !shared.includes(v));
-          const opp1 = f1.find((v) => !shared.includes(v));
-          const nextOfA = f0[(iA + 1) % 3] === shared[1];
-          const quad = nextOfA ? [shared[0], opp1, shared[1], opp0] : [shared[1], opp1, shared[0], opp0];
-          const findUv = (f, u, vid) => {
-            const idx = f.indexOf(vid);
-            return idx >= 0 && u[idx] ? u[idx].slice() : [0, 0];
-          };
-          faces.push(quad);
-          uvs.push([
-            findUv(f0, u0, quad[0]),
-            findUv(f1, u1, quad[1]),
-            findUv(f0, u0, quad[2]),
-            findUv(f0, u0, quad[3]),
-          ]);
-          visited[fi] = 1;
-          visited[partner] = 1;
-          continue;
-        }
-      }
-    }
-    visited[fi] = 1;
-    faces.push(f0.slice());
-    uvs.push(u0.map((x) => [x[0], x[1]]));
-  }
-  const out = new EditableMesh(em.verts.map((v) => ({ x: v.x, y: v.y, z: v.z })), faces, uvs, [], em.creases);
-  out.autoSmoothCos = em.autoSmoothCos;
-  return out;
-}
-
 function applyDecimate(em, p) {
   const mode = p.mode || 'collapse';
   if (mode === 'planar') {
-    return applyDecimatePlanar(em, Number(p.angleLimit ?? 5));
+    return dissolveCoplanarRegions(em, Number(p.angleLimit ?? 5));
   }
   const ratio =
     mode === 'unsubdivide'
@@ -1255,8 +1360,23 @@ function applyRemeshBlocks(em, p, warnings) {
   }
 
   let out = new EditableMesh(verts, faces, faceUvs, [], null);
-  const sSteps = clamp(Math.round(Number(p.smoothSteps) || 0), 0, 6);
-  if (sSteps > 0) out = applySmooth(out, { mode: 'corrective', factor: 0.45, repeat: sSteps, axisX: true, axisY: true, axisZ: true });
+  const mode = p.mode || 'blocks';
+  const sSteps = clamp(Math.round(Number(p.smoothSteps) || 0), 0, 8);
+  const autoSmooth = mode === 'smooth' ? Math.max(2, sSteps) : mode === 'sharp' ? Math.max(1, sSteps) : sSteps;
+  if (autoSmooth > 0) {
+    out = applySmooth(out, {
+      mode: 'corrective',
+      factor: mode === 'sharp' ? 0.25 : 0.45,
+      repeat: autoSmooth,
+      axisX: true,
+      axisY: true,
+      axisZ: true,
+    });
+  }
+  if (p.removeDisconnected) {
+    out = removeDisconnectedShells(out);
+  }
+  out.autoSmoothCos = mode === 'sharp' ? Math.cos((35 * Math.PI) / 180) : (p.smoothShading === false ? 1 : null);
   return out;
 }
 
@@ -1267,7 +1387,11 @@ function rotatePointAroundAxis(v, axis, cosA, sinA, shift) {
   return { x: x * cosA + z * sinA, y: y + shift, z: -x * sinA + z * cosA };
 }
 
-function applyScrew(em, p, warnings) {
+function applyScrew(em, p, warnings, context) {
+  const axisObj = resolveSceneObj('axisObject', p, context);
+  const frame = axisObj ? getObjOffset(axisObj) : null;
+  const srcEm = frame ? em.clone() : em;
+  if (frame) shiftEmToFrame(srcEm, frame);
   const axis = p.axis === 'x' || p.axis === 'z' ? p.axis : 'y';
   const angleDeg = clamp(Number(p.angle ?? 360), 1, 360);
   const iterations = clamp(Math.round(Number(p.iterations) || 1), 1, 8);
@@ -1294,7 +1418,7 @@ function applyScrew(em, p, warnings) {
   const totalRad = ((angleDeg * Math.PI) / 180) * iterations;
   const totalShift = screwOffset * iterations;
 
-  const origV = em.verts.length;
+  const origV = srcEm.verts.length;
   const verts = new Array(origV * ringCount);
   for (let s = 0; s < ringCount; s++) {
     const t = effSteps > 0 ? s / effSteps : 0;
@@ -1304,7 +1428,7 @@ function applyScrew(em, p, warnings) {
     const shift = t * totalShift;
     const base = s * origV;
     for (let i = 0; i < origV; i++) {
-      verts[base + i] = rotatePointAroundAxis(em.verts[i], axis, cosA, sinA, shift);
+      verts[base + i] = rotatePointAroundAxis(srcEm.verts[i], axis, cosA, sinA, shift);
     }
   }
 
@@ -1333,12 +1457,18 @@ function applyScrew(em, p, warnings) {
 
   let out = compactUnusedVerts(verts, faces, faceUvs);
   if (p.merge) out = weldByDistance(out, Number(p.mergeDistance ?? 0.005));
+  if (p.calcOrder && calcSignedVolume(out) < 0) flipAllFaceNormals(out);
+  if (frame) shiftEmFromFrame(out, frame);
   return out;
 }
 
-function buildTubeStruts(em, { rx, ry, segments = 4, replaceOriginal = true, capEnds = false, crease = 0 }, warnings, label) {
+function buildTubeStruts(em, { rx, ry, segments = 4, replaceOriginal = true, capEnds = false, crease = 0, offset = 0, useBoundary = true, smoothJunctions = false }, warnings, label) {
   const topo = em.getTopology();
-  const edges = topo?.edges || [];
+  let edges = topo?.edges || [];
+  if (!useBoundary) {
+    const inner = edges.filter((e) => e.faces.length >= 2);
+    if (inner.length) edges = inner;
+  }
   if (!edges.length) return em;
   const segs = clamp(Math.round(segments), 3, 8);
   const baseTris = replaceOriginal ? 0 : estimateMeshTris(em);
@@ -1347,15 +1477,23 @@ function buildTubeStruts(em, { rx, ry, segments = 4, replaceOriginal = true, cap
   const effEdges = Math.min(edges.length, maxEdges);
   if (effEdges < edges.length) warnings.push(`${label} limitado a ${effEdges}/${edges.length} aristas por seguridad móvil.`);
 
+  const vn = Math.abs(offset) > 1e-5 ? computeSmoothVertexNormals(em) : null;
+  const offDist = offset * Math.max(rx, ry);
+  const srcVerts = vn
+    ? em.verts.map((v, i) => ({ x: v.x + vn[i][0] * offDist, y: v.y + vn[i][1] * offDist, z: v.z + vn[i][2] * offDist }))
+    : em.verts;
+
   const verts = replaceOriginal ? [] : em.verts.map((v) => ({ x: v.x, y: v.y, z: v.z }));
   const faces = replaceOriginal ? [] : em.faces.map((f) => f.slice());
   const faceUvs = replaceOriginal ? [] : em.faceUvs.map((u) => u.map((x) => [x[0], x[1]]));
   const creases = new Map();
+  const deg = smoothJunctions ? new Uint16Array(em.verts.length) : null;
 
   for (let ei = 0; ei < effEdges; ei++) {
     const e = edges[ei];
-    const pA = em.verts[e.a];
-    const pB = em.verts[e.b];
+    if (deg) { deg[e.a]++; deg[e.b]++; }
+    const pA = srcVerts[e.a];
+    const pB = srcVerts[e.b];
     const tx = pB.x - pA.x, ty = pB.y - pA.y, tz = pB.z - pA.z;
     const len = Math.hypot(tx, ty, tz);
     if (len < 1e-6) continue;
@@ -1398,18 +1536,45 @@ function buildTubeStruts(em, { rx, ry, segments = 4, replaceOriginal = true, cap
     }
   }
 
+  // Nodos de unión (octaedro compacto) en vértices con 3+ ramas para evitar huecos visibles en Skin
+  if (deg && faces.length * 2 + 80 < MAX_MODIFIER_TRIS) {
+    const rAvg = (rx + ry) * 0.52;
+    for (let vi = 0; vi < deg.length; vi++) {
+      if (deg[vi] < 3) continue;
+      if (faces.length * 2 + 12 > MAX_MODIFIER_TRIS) break;
+      const p = srcVerts[vi];
+      const b = verts.length;
+      verts.push(
+        { x: p.x + rAvg, y: p.y, z: p.z },
+        { x: p.x - rAvg, y: p.y, z: p.z },
+        { x: p.x, y: p.y + rAvg, z: p.z },
+        { x: p.x, y: p.y - rAvg, z: p.z },
+        { x: p.x, y: p.y, z: p.z + rAvg },
+        { x: p.x, y: p.y, z: p.z - rAvg }
+      );
+      const oct = [[0, 2, 4], [4, 2, 1], [1, 2, 5], [5, 2, 0], [4, 3, 0], [1, 3, 4], [5, 3, 1], [0, 3, 5]];
+      for (const t of oct) {
+        faces.push([b + t[0], b + t[1], b + t[2]]);
+        faceUvs.push([[0, 0], [1, 0], [0.5, 1]]);
+      }
+    }
+  }
+
   return new EditableMesh(verts, faces, faceUvs, [], creases);
 }
 
 function applyWireframe(em, p, warnings) {
   const half = clamp(Number(p.thickness ?? 0.035), 0.002, 1.0) * 0.5;
+  const effHalf = p.evenThickness !== false ? half * 1.0 : half * 0.85;
   const out = buildTubeStruts(em, {
-    rx: half,
-    ry: half,
+    rx: effHalf,
+    ry: effHalf,
     segments: 4,
     replaceOriginal: p.replaceOriginal !== false,
     capEnds: false,
     crease: clamp(Number(p.creaseEdges) || 0, 0, 1),
+    offset: clamp(Number(p.offset ?? 0), -1, 1),
+    useBoundary: p.useBoundary !== false,
   }, warnings, 'Alambre');
   out.autoSmoothCos = em.autoSmoothCos;
   return out;
@@ -1425,6 +1590,7 @@ function applySkin(em, p, warnings) {
     replaceOriginal: true,
     capEnds: p.capEnds !== false,
     crease: 0,
+    smoothJunctions: p.smoothJunctions !== false,
   }, warnings, 'Piel');
   out.autoSmoothCos = p.smoothShading === false ? 1 : null;
   return out;
@@ -1432,11 +1598,57 @@ function applySkin(em, p, warnings) {
 
 function applyEdgeSplit(em, p) {
   const useAngle = p.useEdgeAngle !== false;
+  const useSharp = p.useSharpEdges !== false;
   if (useAngle) {
     const angleDeg = clamp(Number(p.splitAngle ?? 30), 0, 180);
     em.autoSmoothCos = Math.cos((angleDeg * Math.PI) / 180);
-  } else {
+  } else if (useSharp) {
     em.autoSmoothCos = -2;
+  } else {
+    em.autoSmoothCos = null;
+  }
+
+  // División topológica real para exportar o modificar caras independientes
+  if (p.splitTopology !== false && (useAngle || useSharp) && em.faces.length > 0 && em.faces.length * 4 < MAX_MODIFIER_TRIS) {
+    const fNormals = useAngle ? computeFaceUnitNormals(em) : null;
+    const cosLim = em.autoSmoothCos ?? -2;
+    const topo = em.getTopology();
+    const sharpSet = new Set();
+    for (const e of topo.edges) {
+      if (e.faces.length !== 2) continue;
+      const isCrease = useSharp && em.getEdgeCrease(e.a, e.b) >= 0.25;
+      const isAngle = useAngle && fNormals && (() => {
+        const n0 = fNormals[e.faces[0]], n1 = fNormals[e.faces[1]];
+        return n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2] < cosLim;
+      })();
+      if (isCrease || isAngle) sharpSet.add(edgeKey(e.a, e.b));
+    }
+    if (sharpSet.size > 0 && sharpSet.size < topo.edges.length) {
+      // Separar vértices únicamente en las caras que comparten aristas marcadas
+      const newVerts = em.verts.map((v) => ({ x: v.x, y: v.y, z: v.z }));
+      const newFaces = em.faces.map((f) => f.slice());
+      const seenSharp = new Set();
+      for (const e of topo.edges) {
+        if (sharpSet.has(edgeKey(e.a, e.b))) { seenSharp.add(e.a); seenSharp.add(e.b); }
+      }
+      for (let fi = 0; fi < newFaces.length; fi++) {
+        const f = newFaces[fi];
+        for (let i = 0; i < f.length; i++) {
+          const vi = f[i];
+          if (!seenSharp.has(vi)) continue;
+          const prev = f[(i - 1 + f.length) % f.length];
+          const next = f[(i + 1) % f.length];
+          if (sharpSet.has(edgeKey(vi, prev)) || sharpSet.has(edgeKey(vi, next))) {
+            const v = em.verts[vi];
+            f[i] = newVerts.length;
+            newVerts.push({ x: v.x, y: v.y, z: v.z });
+          }
+        }
+      }
+      const out = new EditableMesh(newVerts, newFaces, em.faceUvs.map((u) => u.map((x) => x.slice())), [], em.creases);
+      out.autoSmoothCos = em.autoSmoothCos;
+      return out;
+    }
   }
   return em;
 }
@@ -1454,6 +1666,7 @@ function applyWeightedNormal(em, p) {
 function applyTriangulate(em, p) {
   const minV = clamp(Math.round(Number(p.minVertices ?? 4)), 4, 12);
   const qm = p.quadMethod || p.method || 'short';
+  const ngonMethod = p.ngonMethod || 'earClip';
   const faces = [];
   const faceUvs = [];
   for (let fi = 0; fi < em.faces.length; fi++) {
@@ -1464,17 +1677,34 @@ function applyTriangulate(em, p) {
       faceUvs.push(u.map((x) => [x[0], x[1]]));
       continue;
     }
-    if (f.length === 4 && (qm === 'short' || qm === 'long' || qm === 'beauty' || qm === 'fixedAlt')) {
+    if (f.length === 4) {
       const p0 = em.verts[f[0]], p1 = em.verts[f[1]], p2 = em.verts[f[2]], p3 = em.verts[f[3]];
       const d02 = (p0.x - p2.x) ** 2 + (p0.y - p2.y) ** 2 + (p0.z - p2.z) ** 2;
       const d13 = (p1.x - p3.x) ** 2 + (p1.y - p3.y) ** 2 + (p1.z - p3.z) ** 2;
-      const pick02 = qm === 'long' ? d02 >= d13 : qm === 'fixedAlt' ? false : d02 <= d13;
+      const pick02 =
+        qm === 'beauty'
+          ? beautyPickQuadDiagonal(em.verts, f)
+          : qm === 'long'
+          ? d02 >= d13
+          : qm === 'fixedAlt'
+          ? false
+          : qm === 'fixed'
+          ? true
+          : d02 <= d13;
       if (pick02) {
         faces.push([f[0], f[1], f[2]], [f[0], f[2], f[3]]);
         faceUvs.push([u[0].slice(), u[1].slice(), u[2].slice()], [u[0].slice(), u[2].slice(), u[3].slice()]);
       } else {
         faces.push([f[1], f[2], f[3]], [f[1], f[3], f[0]]);
         faceUvs.push([u[1].slice(), u[2].slice(), u[3].slice()], [u[1].slice(), u[3].slice(), u[0].slice()]);
+      }
+      continue;
+    }
+    if (ngonMethod === 'earClip' || ngonMethod === 'beauty') {
+      const ec = triangulatePolygonEarClip(em.verts, f, u);
+      for (let ti = 0; ti < ec.faces.length; ti++) {
+        faces.push(ec.faces[ti]);
+        faceUvs.push(ec.uvs[ti]);
       }
       continue;
     }
@@ -1543,7 +1773,10 @@ function applySimpleSubdivide(em, levels, maxFaces) {
 
 // ---------- DEFORM ----------
 
-function applySimpleDeform(em, p) {
+function applySimpleDeform(em, p, context) {
+  const originObj = resolveSceneObj('originObject', p, context);
+  const frame = originObj ? getObjOffset(originObj) : null;
+  if (frame) shiftEmToFrame(em, frame);
   const mode = p.mode || 'twist';
   const axis = p.axis === 'x' || p.axis === 'z' ? p.axis : 'y';
   const bb = getBounds(em);
@@ -1606,6 +1839,7 @@ function applySimpleDeform(em, p) {
     v.y = lockY ? oy : ny;
     v.z = lockZ ? oz : nz;
   }
+  if (frame) shiftEmFromFrame(em, frame);
   em.invalidateTopology();
   return em;
 }
@@ -1720,12 +1954,23 @@ function applySmooth(em, p) {
   return em;
 }
 
-function applyWave(em, p) {
+function applyWave(em, p, context) {
   const height = Number(p.height ?? 0.15);
   if (Math.abs(height) < 1e-6 || !em.verts.length) return em;
   const width = Math.max(0.05, Number(p.width ?? 0.85));
   const narrowness = Math.max(0.1, Number(p.narrowness ?? 1.5));
-  const phase = Number(p.phase ?? 0);
+  const basePhase = Number(p.phase ?? 0);
+  const time = Number.isFinite(context?.time) ? context.time : 0;
+  const useTime = Boolean(p.useTimeline);
+  const speed = Number(p.speed ?? 1.5);
+  const lifetime = Math.max(0, Number(p.lifetime ?? 0));
+  const damping = Math.max(0, Number(p.damping ?? 0));
+  let lifeEnv = 1;
+  if (useTime && lifetime > 0) {
+    if (time > lifetime) lifeEnv = damping > 0 ? Math.exp(-damping * (time - lifetime)) : 0;
+  }
+  if (lifeEnv < 1e-4) return em;
+  const phase = basePhase + (useTime ? time * speed : 0);
   const direction = p.direction || 'radial';
   const startX = Number(p.startX) || 0;
   const startZ = Number(p.startZ) || 0;
@@ -1746,16 +1991,19 @@ function applyWave(em, p) {
         : Math.hypot(rx, rz);
     const wavePos = (dist / width) * Math.PI * 2 - phase;
     if (!cyclic && Math.abs(wavePos) > Math.PI * 2) continue;
-    const env = falloff > 0.01 ? Math.exp(-Math.pow(dist / (width * narrowness * (3 / falloff)), 2)) : 1;
+    const env = (falloff > 0.01 ? Math.exp(-Math.pow(dist / (width * narrowness * (3 / falloff)), 2)) : 1) * lifeEnv;
     const w = Math.cos(wavePos) * height * env;
     if (motionY) v.y += w;
-    if (motionX && !motionY) v.x += w;
+    if (motionX) {
+      if (motionY) v.x += Math.sin(wavePos) * height * 0.35 * env;
+      else v.x += w;
+    }
   }
   em.invalidateTopology();
   return em;
 }
 
-function applyCast(em, p) {
+function applyCast(em, p, context) {
   const factor = Number(p.factor ?? 0.75);
   if (Math.abs(factor) < 1e-6 || !em.verts.length) return em;
   const shape = p.shape || 'sphere';
@@ -1767,7 +2015,10 @@ function applyCast(em, p) {
   const reqR = Number(p.radius) || 0;
   const radius = reqR > 1e-4 ? reqR : Math.max(0.1, bb.radius * 0.85);
   const size = p.useFromRadius !== false ? radius : (Number(p.size) > 1e-4 ? Number(p.size) : radius);
-  const { center } = bb;
+  const ctrlObj = resolveSceneObj('controlObject', p, context);
+  const center = ctrlObj?.position
+    ? { x: Number(ctrlObj.position.x) || 0, y: Number(ctrlObj.position.y) || 0, z: Number(ctrlObj.position.z) || 0 }
+    : bb.center;
 
   for (let i = 0; i < em.verts.length; i++) {
     const v = em.verts[i];
@@ -1828,9 +2079,13 @@ function applyLattice(em, p) {
   return em;
 }
 
-function applyShrinkwrap(em, p) {
+function applyShrinkwrap(em, p, context) {
   const factor = clamp(Number(p.factor ?? 1), 0, 1);
   if (factor <= 1e-5 || !em.verts.length) return em;
+  const targetObj = resolveSceneObj('targetObject', p, context);
+  if (targetObj?.geometry) {
+    return projectToMeshSurface(em, targetObj, p);
+  }
   const shape = p.targetShape || 'sphere';
   const radius = Math.max(0.05, Number(p.radius ?? 1.0));
   const offset = Number(p.offset ?? 0);
@@ -1947,19 +2202,40 @@ export function getModifiersSignature(list) {
   );
 }
 
+export function hasAnimatedModifiers(modifiers) {
+  if (!Array.isArray(modifiers)) return false;
+  return modifiers.some(
+    (m) =>
+      m &&
+      m.enabled !== false &&
+      (m.type === 'wave' || m.type === 'build') &&
+      Boolean(m.params?.useTimeline)
+  );
+}
+
 /**
  * Evalúa la pila completa de modificadores de forma pura y registra estadísticas por paso.
  */
-export function evaluateModifierStack(baseMesh, modifiers = [], { upToIndex = -1, flatShadingDefault = false, isRender = false } = {}) {
+export function evaluateModifierStack(
+  baseMesh,
+  modifiers = [],
+  { upToIndex = -1, flatShadingDefault = false, isRender = false, isEditMode = false, time = 0, resolveObject = null } = {}
+) {
   const warnings = [];
+  const context = { time, resolveObject, isRender, isEditMode };
   let current = baseMesh.clone();
   let flatShading = Boolean(flatShadingDefault);
+  let weightedNormalParams = null;
   const limit = upToIndex >= 0 ? Math.min(modifiers.length - 1, upToIndex) : modifiers.length - 1;
 
   for (let i = 0; i <= limit; i++) {
     const mod = modifiers[i];
     if (!mod) continue;
-    const isActive = isRender ? mod.renderEnabled !== false : mod.enabled !== false;
+    const isActive = isEditMode
+      ? mod.enabled !== false && mod.showInEdit !== false
+      : isRender
+      ? mod.renderEnabled !== false
+      : mod.enabled !== false;
     mod._warning = '';
     if (!isActive) {
       mod._stats = { tris: estimateMeshTris(current), verts: current.verts.length };
@@ -1971,8 +2247,10 @@ export function evaluateModifierStack(baseMesh, modifiers = [], { upToIndex = -1
     switch (mod.type) {
       case 'weightedNormal':
         current = applyWeightedNormal(current, p);
+        weightedNormalParams = { ...p };
         break;
-      case 'subsurf': {
+      case 'subsurf':
+      case 'multires': {
         const rawLv = isRender ? (p.renderLevel ?? p.level ?? 1) : (p.level ?? 1);
         const level = clamp(Math.round(Number(rawLv)), 0, 3);
         const smoothness = clamp(Number(p.smoothness ?? 1), 0, 1);
@@ -1981,20 +2259,30 @@ export function evaluateModifierStack(baseMesh, modifiers = [], { upToIndex = -1
             current = applySimpleSubdivide(current, level, MAX_SUBSURF_FACES);
           } else {
             if (p.useCreases === false && current.creases?.size) current.creases.clear();
+            if (p.boundarySmooth === 'keepCorners') markBoundaryCorners(current);
             current = catmullClark(current, level, MAX_SUBSURF_FACES, smoothness);
           }
         }
         flatShading = p.smoothShading === false;
         break;
       }
+      case 'boolean':
+        current = applyBooleanOp(current, p, context, warnings);
+        break;
+      case 'build':
+        current = applyBuildOp(current, p, context);
+        break;
+      case 'mask':
+        current = applyMaskOp(current, p);
+        break;
       case 'mirror':
-        current = applyMirror(current, p, warnings);
+        current = applyMirror(current, p, warnings, context);
         break;
       case 'solidify':
         current = applySolidify(current, p, warnings);
         break;
       case 'array':
-        current = applyArray(current, p, warnings);
+        current = applyArray(current, p, warnings, context);
         break;
       case 'bevel':
         current = applyBevel(current, p, warnings);
@@ -2007,7 +2295,7 @@ export function evaluateModifierStack(baseMesh, modifiers = [], { upToIndex = -1
         if (p.smoothShading === false) flatShading = true;
         break;
       case 'screw':
-        current = applyScrew(current, p, warnings);
+        current = applyScrew(current, p, warnings, context);
         if (p.smoothShading === false) flatShading = true;
         break;
       case 'skin':
@@ -2023,7 +2311,7 @@ export function evaluateModifierStack(baseMesh, modifiers = [], { upToIndex = -1
         current = applyTriangulate(current, p);
         break;
       case 'simpleDeform':
-        current = applySimpleDeform(current, p);
+        current = applySimpleDeform(current, p, context);
         break;
       case 'displace':
         current = applyDisplace(current, p);
@@ -2032,16 +2320,16 @@ export function evaluateModifierStack(baseMesh, modifiers = [], { upToIndex = -1
         current = applyLattice(current, p);
         break;
       case 'shrinkwrap':
-        current = applyShrinkwrap(current, p);
+        current = applyShrinkwrap(current, p, context);
         break;
       case 'smooth':
         current = applySmooth(current, p);
         break;
       case 'wave':
-        current = applyWave(current, p);
+        current = applyWave(current, p, context);
         break;
       case 'cast':
-        current = applyCast(current, p);
+        current = applyCast(current, p, context);
         break;
       default:
         break;
@@ -2057,6 +2345,7 @@ export function evaluateModifierStack(baseMesh, modifiers = [], { upToIndex = -1
     mesh: current,
     flatShading,
     warnings,
+    weightedNormalParams,
     triangleCount: estimateMeshTris(current),
     vertexCount: current.verts.length,
   };

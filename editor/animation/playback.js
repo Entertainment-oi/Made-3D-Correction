@@ -9,6 +9,7 @@ import {
 import { syncAllVideoMediaFrames } from '../media/videoRuntime.js';
 import { syncAllAudioMediaPlayback, stopAllAudioMediaPlayback } from '../media/audioRuntime.js';
 import { syncCompositorAnimationAt } from '../compositorController.js';
+import { syncAnimatedModifiers } from '../../src/modules/modeling.js';
 
 export function snapTimelineTime(t) {
   return timeline.snapTime(t);
@@ -191,6 +192,7 @@ export function setTimelineTime(t) {
   syncUserObjectsAfterEval(updatedObjects);
   syncActiveCameraViewAfterEval(updatedObjects);
   syncCompositorAnimationAt(timeline.currentTime);
+  syncAnimatedModifiers(viewport.scene, timeline.currentTime);
   _animHooks.syncTransformInputs?.();
   _animHooks.syncCameraHelperSelection?.();
   _animHooks.syncAnimatedUI?.(updatedObjects);
@@ -291,6 +293,7 @@ export function stepAnimationTimeline(dt) {
   syncUserObjectsAfterEval(stepRes.updatedObjects);
   syncActiveCameraViewAfterEval(stepRes.updatedObjects);
   syncCompositorAnimationAt(stepRes.currentTime);
+  syncAnimatedModifiers(viewport.scene, stepRes.currentTime);
   _animHooks.syncTransformInputs?.();
   _animHooks.syncCameraHelperSelection?.();
   _animHooks.syncAnimatedUI?.(stepRes.updatedObjects);

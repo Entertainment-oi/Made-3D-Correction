@@ -11,7 +11,90 @@ import {
   cloneModifiersArray,
   getModifiersSignature,
   evaluateModifierStack,
+  hasAnimatedModifiers,
 } from '../modifiers.js';
+import { applyWeightedNormalsToGeometry } from '../modifierOps.js';
+
+let _modifierObjectResolver = null;
+let _modifierTimelineTime = 0;
+
+export function registerModifierObjectResolver(fn) {
+  _modifierObjectResolver = typeof fn === 'function' ? fn : null;
+}
+
+export function setModifierTimelineTime(timeSec) {
+  if (Number.isFinite(timeSec)) _modifierTimelineTime = timeSec;
+}
+
+export function getModifierTimelineTime() {
+  return _modifierTimelineTime;
+}
+
+function hasRenderDifference(modifiers) {
+  if (!Array.isArray(modifiers)) return false;
+  return modifiers.some((m) => {
+    if (!m) return false;
+    if ((m.renderEnabled !== false) !== (m.enabled !== false)) return true;
+    if ((m.type === 'subsurf' || m.type === 'multires') && m.renderEnabled !== false) {
+      const p = m.params || {};
+      return (p.renderLevel ?? p.level ?? 1) !== (p.level ?? 1);
+    }
+    return false;
+  });
+}
+
+export function syncAnimatedModifiers(scene, timeSec) {
+  if (Number.isFinite(timeSec)) _modifierTimelineTime = timeSec;
+  if (!scene || typeof scene.traverse !== 'function') return 0;
+  let updated = 0;
+  scene.traverse((obj) => {
+    if (!obj?.isMesh || !obj._subsurf?.baseMesh) return;
+    if (!hasAnimatedModifiers(obj._modifiers)) return;
+    syncMeshSubsurf(obj, { time: _modifierTimelineTime });
+    updated++;
+  });
+  return updated;
+}
+
+export function evaluateSceneModifiersForRender(scene) {
+  const saved = [];
+  if (!scene || typeof scene.traverse !== 'function') return saved;
+  scene.traverse((obj) => {
+    if (!obj?.isMesh || !obj._subsurf?.baseMesh || !Array.isArray(obj._modifiers) || !obj._modifiers.length) return;
+    if (!hasRenderDifference(obj._modifiers)) return;
+    const prevGeo = obj.geometry;
+    const prevWarnings = Array.isArray(obj._modifierWarnings) ? obj._modifierWarnings.slice() : [];
+    const sub = obj._subsurf;
+    const res = evaluateModifierStack(sub.baseMesh, obj._modifiers, {
+      flatShadingDefault: !sub.smoothShading,
+      isRender: true,
+      time: _modifierTimelineTime,
+      resolveObject: _modifierObjectResolver,
+    });
+    const renderGeo = res.mesh.toGeometry({ flatShading: res.flatShading });
+    if (res.weightedNormalParams) applyWeightedNormalsToGeometry(renderGeo, res.weightedNormalParams);
+    preserveMorphAttributes(prevGeo, renderGeo);
+    renderGeo._isGeneratedSubsurf = true;
+    if (typeof obj.setGeometry === 'function') obj.setGeometry(renderGeo);
+    else obj.geometry = renderGeo;
+    saved.push({ mesh: obj, prevGeo, renderGeo, prevWarnings });
+  });
+  return saved;
+}
+
+export function restoreSceneModifiersAfterRender(saved) {
+  if (!Array.isArray(saved) || !saved.length) return;
+  for (const item of saved) {
+    const { mesh, prevGeo, renderGeo, prevWarnings } = item;
+    if (!mesh) continue;
+    if (typeof mesh.setGeometry === 'function') mesh.setGeometry(prevGeo);
+    else mesh.geometry = prevGeo;
+    mesh._modifierWarnings = prevWarnings;
+    if (renderGeo && renderGeo !== prevGeo && typeof renderGeo.dispose === 'function') {
+      renderGeo.dispose();
+    }
+  }
+}
 
 export function canIncrementSubsurf(mesh) {
   if (!isSubsurfSupported(mesh)) return false;
@@ -296,7 +379,7 @@ function assignMeshGeometry(mesh, nextGeo) {
 /**
  * Reconstruye la geometría visible a partir de la jaula base `baseMesh` y la pila de modificadores.
  */
-export function syncMeshSubsurf(mesh) {
+export function syncMeshSubsurf(mesh, opts = {}) {
   const mod = mesh?._subsurf;
   if (!mod || !mod.baseMesh) return null;
   mod._untouched = false;
@@ -304,8 +387,15 @@ export function syncMeshSubsurf(mesh) {
   if (stack && stack.length > 0) {
     const res = evaluateModifierStack(mod.baseMesh, stack, {
       flatShadingDefault: !mod.smoothShading,
+      isRender: Boolean(opts.isRender),
+      isEditMode: Boolean(opts.isEditMode),
+      time: opts.time !== undefined ? opts.time : _modifierTimelineTime,
+      resolveObject: opts.resolveObject !== undefined ? opts.resolveObject : _modifierObjectResolver,
     });
     const nextGeo = res.mesh.toGeometry({ flatShading: res.flatShading });
+    if (res.weightedNormalParams) {
+      applyWeightedNormalsToGeometry(nextGeo, res.weightedNormalParams);
+    }
     mesh._modifierWarnings = res.warnings;
     assignMeshGeometry(mesh, nextGeo);
     return nextGeo;

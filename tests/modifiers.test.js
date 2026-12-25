@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import {
   BoxGeometry,
   PlaneGeometry,
+  SphereGeometry,
+  Scene,
   Mesh,
   StandardMaterial,
 } from '../made3d.module.js';
@@ -12,6 +14,11 @@ import {
   MODIFIER_DEFS,
   MAX_MODIFIER_TRIS,
   evaluateModifierStack,
+  applyWeightedNormalsToGeometry,
+  syncMeshSubsurf,
+  evaluateSceneModifiersForRender,
+  restoreSceneModifiersAfterRender,
+  syncAnimatedModifiers,
   getMeshModifiers,
   addMeshModifier,
   removeMeshModifier,
@@ -48,11 +55,11 @@ test('Modo General renombrado a Modo Objeto manteniendo clave interna pose', () 
   assert.match(html, /id="modifiers-list"/);
 });
 
-test('evaluateModifierStack ejecuta los 20 modificadores estilo Blender sin errores ni NaN', () => {
+test('evaluateModifierStack ejecuta los 24 modificadores estilo Blender sin errores ni NaN', () => {
   const boxEm = EditableMesh.fromGeometry(new BoxGeometry(1, 1, 1), { reconstructQuads: true });
   const planeEm = EditableMesh.fromGeometry(new PlaneGeometry(2, 2, 4, 4), { reconstructQuads: true });
   const types = Object.keys(MODIFIER_DEFS);
-  assert.equal(types.length, 20);
+  assert.equal(types.length, 24);
 
   for (const type of types) {
     const base = type === 'solidify' || type === 'screw' || type === 'wave' ? planeEm : boxEm;
@@ -228,4 +235,160 @@ test('Pila completa estilo Blender: agregar, mover inicio/fin, renombrar, flags 
   assert.equal(getMeshModifiers(mesh).length, 1);
   assert.equal(applyAllMeshModifiers(mesh), true);
   assert.equal(getMeshModifiers(mesh).length, 0);
+});
+
+test('Funciones avanzadas reales: weightedNormal, earClip cóncavo, dissolve planar, remesh modos, shrinkwrap malla, boolean, mask, build, wave timeline, objectOffset, render swap y showInEdit', () => {
+  const boxEm = EditableMesh.fromGeometry(new BoxGeometry(1, 1, 1), { reconstructQuads: true });
+  const planeEm = EditableMesh.fromGeometry(new PlaneGeometry(2, 2, 4, 4), { reconstructQuads: true });
+
+  // 1. weightedNormal modifica normales reales de la geometría
+  const wnMesh = makeBoxMesh();
+  addMeshModifier(wnMesh, 'bevel', { amount: 0.1, segments: 1 });
+  syncMeshSubsurf(wnMesh);
+  const norBefore = wnMesh.geometry.attributes.normal.array.slice();
+  addMeshModifier(wnMesh, 'weightedNormal', { mode: 'faceArea', weight: 80, keepSharp: false });
+  const norAfter = wnMesh.geometry.attributes.normal.array;
+  let diffSum = 0;
+  for (let i = 0; i < norBefore.length; i++) diffSum += Math.abs(norAfter[i] - norBefore[i]);
+  assert.ok(diffSum > 0.01, 'weightedNormal debe alterar las normales reales de la geometría');
+  // Direct helper safety
+  applyWeightedNormalsToGeometry(wnMesh.geometry, { mode: 'cornerAngle', weight: 50 });
+
+  // 2. triangulate earClip soporta polígono cóncavo en L
+  const lShape = new EditableMesh(
+    [
+      { x: 0, y: 0, z: 0 },
+      { x: 2, y: 0, z: 0 },
+      { x: 2, y: 0, z: 1 },
+      { x: 1, y: 0, z: 1 },
+      { x: 1, y: 0, z: 2 },
+      { x: 0, y: 0, z: 2 },
+    ],
+    [[0, 1, 2, 3, 4, 5]],
+    [[[0, 0], [1, 0], [1, 0.5], [0.5, 0.5], [0.5, 1], [0, 1]]],
+    [],
+    null
+  );
+  const ecRes = evaluateModifierStack(lShape, [
+    { id: 'tri', type: 'triangulate', enabled: true, params: { ngonMethod: 'earClip', minVertices: 4 } },
+  ]);
+  assert.equal(ecRes.mesh.faces.length, 4);
+  for (const f of ecRes.mesh.faces) assert.equal(f.length, 3);
+
+  // 3. decimate planar disuelve múltiples caras coplanares en N-gon
+  const planarDis = evaluateModifierStack(planeEm, [
+    { id: 'dp', type: 'decimate', enabled: true, params: { mode: 'planar', angleLimit: 5 } },
+  ]);
+  assert.ok(planarDis.mesh.faces.length < planeEm.faces.length);
+
+  // 4. remesh smooth / sharp + removeDisconnected
+  const rmSmooth = evaluateModifierStack(boxEm, [
+    { id: 'rms', type: 'remesh', enabled: true, params: { mode: 'smooth', voxelSize: 0.3, removeDisconnected: true } },
+  ]);
+  assert.ok(rmSmooth.mesh.faces.length > 0);
+  const rmSharp = evaluateModifierStack(boxEm, [
+    { id: 'rmh', type: 'remesh', enabled: true, params: { mode: 'sharp', voxelSize: 0.3 } },
+  ]);
+  assert.ok(rmSharp.mesh.autoSmoothCos !== null);
+
+  // 5. shrinkwrap proyecta sobre un Mesh real de la escena
+  const targetSphere = new Mesh(new SphereGeometry(1.5, 12, 8), new StandardMaterial());
+  targetSphere.id = 'sphere_target';
+  const swRes = evaluateModifierStack(
+    boxEm,
+    [{ id: 'sw', type: 'shrinkwrap', enabled: true, params: { targetObject: 'sphere_target', factor: 1, offset: 0 } }],
+    { resolveObject: (id) => (id === 'sphere_target' ? targetSphere : null) }
+  );
+  const avgDist = swRes.mesh.verts.reduce((s, v) => s + Math.hypot(v.x, v.y, v.z), 0) / swRes.mesh.verts.length;
+  assert.ok(avgDist > 1.25 && avgDist < 1.75, `shrinkwrap debe ajustar cerca de radio 1.5, obtuvo ${avgDist}`);
+
+  // 6. boolean union/difference/intersect
+  for (const op of ['union', 'difference', 'intersect']) {
+    const bRes = evaluateModifierStack(boxEm, [
+      { id: `b_${op}`, type: 'boolean', enabled: true, params: { operation: op, cutterSize: 1.0, offsetX: 0.3, offsetY: 0.2, offsetZ: 0 } },
+    ]);
+    assert.ok(bRes.mesh.faces.length > 0, `boolean ${op} debe devolver caras`);
+  }
+
+  // 7. mask eje / radio / tablero
+  const maskRes = evaluateModifierStack(planeEm, [
+    { id: 'mk', type: 'mask', enabled: true, params: { mode: 'checker', threshold: 0.5, invert: false } },
+  ]);
+  assert.ok(maskRes.mesh.faces.length > 0 && maskRes.mesh.faces.length < planeEm.faces.length);
+
+  // 8. build progresivo por tiempo
+  const b0 = evaluateModifierStack(
+    planeEm,
+    [{ id: 'bd', type: 'build', enabled: true, params: { useTimeline: true, startSec: 0, durationSec: 2 } }],
+    { time: 0.5 }
+  );
+  const b1 = evaluateModifierStack(
+    planeEm,
+    [{ id: 'bd', type: 'build', enabled: true, params: { useTimeline: true, startSec: 0, durationSec: 2 } }],
+    { time: 2.0 }
+  );
+  assert.ok(b0.mesh.faces.length < b1.mesh.faces.length);
+
+  // 9. wave timeline anima vértices al avanzar el tiempo
+  const w0 = evaluateModifierStack(
+    planeEm,
+    [{ id: 'wv', type: 'wave', enabled: true, params: { useTimeline: true, speed: 2, height: 0.3, motionX: true, motionY: true } }],
+    { time: 0 }
+  );
+  const w1 = evaluateModifierStack(
+    planeEm,
+    [{ id: 'wv', type: 'wave', enabled: true, params: { useTimeline: true, speed: 2, height: 0.3, motionX: true, motionY: true } }],
+    { time: 1.0 }
+  );
+  const moved = w0.mesh.verts.some((v, i) => Math.abs(v.y - w1.mesh.verts[i].y) > 1e-4 || Math.abs(v.x - w1.mesh.verts[i].x) > 1e-4);
+  assert.ok(moved, 'wave con useTimeline debe mover vértices entre t=0 y t=1');
+
+  // 10. array objectOffset + mirror mirrorObject vía resolveObject
+  const refObj = { id: 'ref_1', position: { x: 2, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+  const arrObjRes = evaluateModifierStack(
+    boxEm,
+    [{ id: 'ao', type: 'array', enabled: true, params: { count: 2, useRelative: false, objectOffset: 'ref_1' } }],
+    { resolveObject: (id) => (id === 'ref_1' ? refObj : null) }
+  );
+  assert.ok(arrObjRes.mesh.verts.some((v) => v.x > 1.8));
+
+  const mirObjRes = evaluateModifierStack(
+    boxEm,
+    [{ id: 'mo', type: 'mirror', enabled: true, params: { axisX: true, bisectX: false, mirrorObject: 'ref_1' } }],
+    { resolveObject: (id) => (id === 'ref_1' ? refObj : null) }
+  );
+  assert.ok(mirObjRes.mesh.verts.some((v) => v.x > 3.5));
+
+  // 11. subsurf keepCorners aplica pliegue en esquinas de borde abierto
+  const scRes = evaluateModifierStack(planeEm, [
+    { id: 'kc', type: 'subsurf', enabled: true, params: { algorithm: 'catmullClark', level: 1, boundarySmooth: 'keepCorners' } },
+  ]);
+  assert.ok(scRes.mesh.faces.length === planeEm.faces.length * 4);
+
+  // 12. Render-time swap (evaluateSceneModifiersForRender / restoreSceneModifiersAfterRender) + syncAnimatedModifiers
+  const scene = new Scene();
+  const rMesh = makeBoxMesh();
+  scene.add(rMesh);
+  addMeshModifier(rMesh, 'subsurf', { level: 0, renderLevel: 2 });
+  const vpTris = rMesh.geometry.triangleCount;
+  const saved = evaluateSceneModifiersForRender(scene);
+  assert.equal(saved.length, 1);
+  assert.ok(rMesh.geometry.triangleCount > vpTris);
+  restoreSceneModifiersAfterRender(saved);
+  assert.equal(rMesh.geometry.triangleCount, vpTris);
+
+  // 13. isEditMode respeta showInEdit === false
+  const editMesh = makeBoxMesh();
+  const eArr = addMeshModifier(editMesh, 'array', { count: 3, relativeX: 1.2 });
+  setMeshModifierFlag(editMesh, eArr.id, 'showInEdit', false);
+  syncMeshSubsurf(editMesh, { isEditMode: true });
+  assert.equal(editMesh.geometry.triangleCount, 12);
+  syncMeshSubsurf(editMesh, { isEditMode: false });
+  assert.equal(editMesh.geometry.triangleCount, 36);
+
+  // 14. syncAnimatedModifiers actualiza mallas con wave/build timeline
+  const aMesh = new Mesh(new PlaneGeometry(2, 2, 4, 4), new StandardMaterial());
+  scene.add(aMesh);
+  addMeshModifier(aMesh, 'wave', { useTimeline: true, speed: 2, height: 0.4 });
+  assert.equal(syncAnimatedModifiers(scene, 0.75), 1);
 });

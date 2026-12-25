@@ -30,6 +30,12 @@ export {
   ensureEditableBase,
   syncEditableBaseFromGeometry,
   syncMeshSubsurf,
+  registerModifierObjectResolver,
+  setModifierTimelineTime,
+  getModifierTimelineTime,
+  syncAnimatedModifiers,
+  evaluateSceneModifiersForRender,
+  restoreSceneModifiersAfterRender,
   setMeshSubsurf,
   applyMeshSubsurf,
   getMeshModifiers,
@@ -63,8 +69,10 @@ export {
   serializeModifiersArray,
   deserializeModifiersArray,
   getModifiersSignature,
+  hasAnimatedModifiers,
   evaluateModifierStack,
 } from '../modeling/modifiers.js';
+export { applyWeightedNormalsToGeometry } from '../modeling/modifierOps.js';
 export {
   MeshEditor,
   EDIT_SELECTION_MODES,

@@ -16,12 +16,31 @@ import {
   isSubsurfSupported,
   snapshotMeshModelingState,
   hasModelingStateChanged,
+  registerModifierObjectResolver,
 } from '../../../src/modules/modeling.js';
 import { setStatus } from '../../dom.js';
-import { sceneStore, edit } from '../../store.js';
+import { viewport, sceneStore, edit } from '../../store.js';
 import { history } from '../../history.js';
 import { markViewportDirty } from '../../viewport.js';
 import { syncAllRanges, syncRangeVisual } from '../rangeControls.js';
+
+function resolveModifierSceneObject(targetId) {
+  if (!targetId) return null;
+  const idStr = String(targetId);
+  const list = Array.isArray(sceneStore.userObjects) ? sceneStore.userObjects : [];
+  for (const obj of list) {
+    if (obj && String(obj.id) === idStr) return obj;
+  }
+  let found = null;
+  if (viewport.scene && typeof viewport.scene.traverse === 'function') {
+    viewport.scene.traverse((node) => {
+      if (!found && node && String(node.id) === idStr) found = node;
+    });
+  }
+  return found;
+}
+
+registerModifierObjectResolver(resolveModifierSceneObject);
 
 let _bound = false;
 let _pickerOpen = false;
@@ -58,6 +77,10 @@ const MOD_ICONS = {
   simpleDeform: '<path d="M7 4h10l-2 16H9L7 4z"/>',
   smooth: '<path d="M4 16c3-8 13-8 16 0"/>',
   wave: '<path d="M2 12c2.5-6 5.5-6 8 0s5.5 6 8 0 3.5-4 4-2"/>',
+  boolean: '<circle cx="9.5" cy="12" r="5.5"/><circle cx="14.5" cy="12" r="5.5"/>',
+  build: '<rect x="3" y="13" width="6" height="6"/><rect x="11" y="13" width="6" height="6"/><rect x="7" y="5" width="6" height="6" stroke-dasharray="2 2"/>',
+  mask: '<path d="M4 5h16v14H4z"/><path d="M4 5l16 14M20 5L4 19" stroke-dasharray="2 2"/>',
+  multires: '<rect x="3" y="3" width="18" height="18" rx="4"/><rect x="7" y="7" width="10" height="10" rx="2"/><circle cx="12" cy="12" r="2"/>',
 };
 
 function svgIcon(name, cls = 'mod-svg') {
@@ -170,6 +193,18 @@ function makeSelectRow(labelText, current, options, onChange) {
   sel.addEventListener('change', () => onChange(sel.value));
   row.append(lbl, sel);
   return row;
+}
+
+function makeObjectSelectRow(labelText, currentId, excludeMesh, onChange, { meshesOnly = false } = {}) {
+  const list = Array.isArray(sceneStore.userObjects) ? sceneStore.userObjects : [];
+  const options = [['', '(Ninguno / Origen)']];
+  for (const obj of list) {
+    if (!obj || obj === excludeMesh) continue;
+    if (meshesOnly && !obj.isMesh) continue;
+    const label = obj.name || obj.type || `Objeto ${obj.id}`;
+    options.push([String(obj.id), label]);
+  }
+  return makeSelectRow(labelText, currentId || '', options, onChange);
 }
 
 function makeCheckRow(labelText, checked, onChange) {
@@ -304,11 +339,88 @@ function buildModifierBody(body, mesh, mod) {
       break;
     }
 
+    case 'multires': {
+      body.append(
+        makeStepperRow('Niveles vista', p.level | 0, 0, 3, (v) => instantPatch({ level: v }, 'Nivel de multiresolución')),
+        makeStepperRow('Esculpir', p.sculptLevel ?? (p.level | 0), 0, 3, (v) => instantPatch({ sculptLevel: v })),
+        makeStepperRow('Procesar (Render)', p.renderLevel ?? 2, 0, 3, (v) => instantPatch({ renderLevel: v })),
+        makeRangeRow('Suavidad', Math.round((p.smoothness ?? 1) * 100), 1, 100, 1, (v) => `${Math.round(v)}%`, (v) => livePatch({ smoothness: v / 100 }), () => commitPatch()),
+        makeCheckRow('Usar pliegues (Crease)', p.useCreases !== false, (c) => instantPatch({ useCreases: c })),
+        makeCheckRow('Sombreado suave', p.smoothShading !== false, (c) => instantPatch({ smoothShading: c }))
+      );
+      const adv = makeSubPanel('Avanzado');
+      adv.body.append(
+        makeSelectRow('Suavizado bordes', p.boundarySmooth || 'all', [['all', 'Todos'], ['keepCorners', 'Conservar esquinas']], (v) => instantPatch({ boundarySmooth: v }))
+      );
+      body.appendChild(adv.el);
+      break;
+    }
+
+    case 'boolean': {
+      body.append(
+        makeSegmentedRow('Operación', p.operation || 'difference', [['difference', 'Restar'], ['union', 'Unir'], ['intersect', 'Intersectar']], (v) => instantPatch({ operation: v })),
+        makeObjectSelectRow('Objeto cortador', p.targetObject, mesh, (v) => instantPatch({ targetObject: v }), { meshesOnly: true })
+      );
+      if (!p.targetObject) {
+        const fb = makeSubPanel('Cortador rápido (sin objeto)', { open: true });
+        fb.body.append(
+          makeRangeRow('Tamaño', Number(p.cutterSize ?? 0.85), 0.1, 4, 0.05, (v) => v.toFixed(2), (v) => livePatch({ cutterSize: v }), () => commitPatch()),
+          makeRangeRow('Offset X', Number(p.offsetX ?? 0.35), -3, 3, 0.05, (v) => v.toFixed(2), (v) => livePatch({ offsetX: v }), () => commitPatch()),
+          makeRangeRow('Offset Y', Number(p.offsetY ?? 0.2), -3, 3, 0.05, (v) => v.toFixed(2), (v) => livePatch({ offsetY: v }), () => commitPatch()),
+          makeRangeRow('Offset Z', Number(p.offsetZ ?? 0), -3, 3, 0.05, (v) => v.toFixed(2), (v) => livePatch({ offsetZ: v }), () => commitPatch())
+        );
+        body.appendChild(fb.el);
+      }
+      break;
+    }
+
+    case 'build': {
+      body.append(
+        makeCheckRow('Sincronizar con línea de tiempo', Boolean(p.useTimeline), (c) => instantPatch({ useTimeline: c })),
+        p.useTimeline
+          ? makeRangeRow('Inicio (seg.)', Number(p.startSec ?? 0), 0, 20, 0.1, (v) => `${v.toFixed(1)}s`, (v) => livePatch({ startSec: v }), () => commitPatch())
+          : makeRangeRow('Progreso', Math.round(Number(p.progress ?? 0.65) * 100), 0, 100, 1, (v) => `${Math.round(v)}%`, (v) => livePatch({ progress: v / 100 }), () => commitPatch())
+      );
+      if (p.useTimeline) {
+        body.appendChild(
+          makeRangeRow('Duración (seg.)', Number(p.durationSec ?? 3), 0.1, 20, 0.1, (v) => `${v.toFixed(1)}s`, (v) => livePatch({ durationSec: v }), () => commitPatch())
+        );
+      }
+      body.append(
+        makeCheckRow('Orden aleatorio', Boolean(p.randomize), (c) => instantPatch({ randomize: c })),
+        makeCheckRow('Invertir', Boolean(p.reverse), (c) => instantPatch({ reverse: c }))
+      );
+      if (p.randomize) {
+        body.appendChild(
+          makeRangeRow('Semilla', Math.round(Number(p.seed ?? 1)), 0, 99, 1, (v) => `${Math.round(v)}`, (v) => livePatch({ seed: Math.round(v) }), () => commitPatch())
+        );
+      }
+      break;
+    }
+
+    case 'mask': {
+      const mode = p.mode || 'axis';
+      body.append(
+        makeSegmentedRow('Modo', mode, [['axis', 'Eje'], ['radius', 'Radio'], ['checker', 'Tablero']], (v) => instantPatch({ mode: v }))
+      );
+      if (mode === 'axis') {
+        body.appendChild(
+          makeSegmentedRow('Eje', p.axis || 'y', [['x', 'X'], ['y', 'Y'], ['z', 'Z']], (v) => instantPatch({ axis: v }))
+        );
+      }
+      body.append(
+        makeRangeRow('Umbral', Math.round(Number(p.threshold ?? 0.5) * 100), 0, 100, 1, (v) => `${Math.round(v)}%`, (v) => livePatch({ threshold: v / 100 }), () => commitPatch()),
+        makeCheckRow('Invertir', Boolean(p.invert), (c) => instantPatch({ invert: c }))
+      );
+      break;
+    }
+
     case 'mirror': {
       body.append(
         makeAxisToggles('Eje', { X: p.axisX, Y: p.axisY, Z: p.axisZ }, (ax, on) => instantPatch({ [`axis${ax}`]: on })),
         makeAxisToggles('Cortar (Bisect)', { X: p.bisectX !== false, Y: p.bisectY, Z: p.bisectZ }, (ax, on) => instantPatch({ [`bisect${ax}`]: on })),
         makeAxisToggles('Invertir (Flip)', { X: p.flipX, Y: p.flipY, Z: p.flipZ }, (ax, on) => instantPatch({ [`flip${ax}`]: on })),
+        makeObjectSelectRow('Objeto espejo', p.mirrorObject, mesh, (v) => instantPatch({ mirrorObject: v })),
         makeCheckRow('Recortar al centro (Clipping)', Boolean(p.clipping), (c) => instantPatch({ clipping: c })),
         makeCheckRow('Fusionar vértices', p.merge !== false, (c) => instantPatch({ merge: c }))
       );
@@ -345,7 +457,9 @@ function buildModifierBody(body, mesh, mod) {
         makeRangeRow('Pliegue exterior', Number(p.creaseOuter ?? 0), 0, 1, 0.05, (v) => v.toFixed(2), (v) => livePatch({ creaseOuter: v }), () => commitPatch()),
         makeRangeRow('Pliegue interior', Number(p.creaseInner ?? 0), 0, 1, 0.05, (v) => v.toFixed(2), (v) => livePatch({ creaseInner: v }), () => commitPatch()),
         makeRangeRow('Pliegue borde', Number(p.creaseRim ?? 0), 0, 1, 0.05, (v) => v.toFixed(2), (v) => livePatch({ creaseRim: v }), () => commitPatch()),
-        makeRangeRow('Limitar picos', Number(p.clamp ?? 0), 0, 2, 0.05, (v) => v.toFixed(2), (v) => livePatch({ clamp: v }), () => commitPatch())
+        makeRangeRow('Limitar picos', Number(p.clamp ?? 0), 0, 2, 0.05, (v) => v.toFixed(2), (v) => livePatch({ clamp: v }), () => commitPatch()),
+        makeRangeRow('UV Borde U', Number(p.rimOffsetU ?? 0), -1, 1, 0.05, (v) => v.toFixed(2), (v) => livePatch({ rimOffsetU: v }), () => commitPatch()),
+        makeRangeRow('UV Borde V', Number(p.rimOffsetV ?? 0), -1, 1, 0.05, (v) => v.toFixed(2), (v) => livePatch({ rimOffsetV: v }), () => commitPatch())
       );
       body.appendChild(normSub.el);
       break;
@@ -377,14 +491,19 @@ function buildModifierBody(body, mesh, mod) {
         makeRangeRow('Rot. Z', Math.round(Number(p.rotOffsetZ ?? 0)), -180, 180, 5, (v) => `${Math.round(v)}°`, (v) => livePatch({ rotOffsetZ: v }), () => commitPatch()),
         makeRangeRow('Escala copia', Number(p.scaleOffset ?? 1), 0.5, 1.5, 0.02, (v) => v.toFixed(2), (v) => livePatch({ scaleOffset: v }), () => commitPatch())
       );
-      const mrg = makeSubPanel('Fusionar y UVs', { open: Boolean(p.merge) });
+      const objSec = makeSubPanel('Desplazamiento por objeto', { open: Boolean(p.objectOffset) });
+      objSec.body.append(
+        makeObjectSelectRow('Objeto referencia', p.objectOffset, mesh, (v) => instantPatch({ objectOffset: v }))
+      );
+      const mrg = makeSubPanel('Fusionar y UVs', { open: Boolean(p.merge || p.mergeFirstLast) });
       mrg.body.append(
         makeCheckRow('Fusionar copias cercanas', Boolean(p.merge), (c) => instantPatch({ merge: c })),
+        makeCheckRow('Fusionar primera y última', Boolean(p.mergeFirstLast), (c) => instantPatch({ mergeFirstLast: c })),
         makeRangeRow('Distancia', Number(p.mergeDistance ?? 0.01), 0.001, 0.25, 0.001, (v) => v.toFixed(3), (v) => livePatch({ mergeDistance: v }), () => commitPatch()),
         makeRangeRow('UV U', Number(p.offsetU ?? 0), -1, 1, 0.05, (v) => v.toFixed(2), (v) => livePatch({ offsetU: v }), () => commitPatch()),
         makeRangeRow('UV V', Number(p.offsetV ?? 0), -1, 1, 0.05, (v) => v.toFixed(2), (v) => livePatch({ offsetV: v }), () => commitPatch())
       );
-      body.append(rel.el, con.el, rot.el, mrg.el);
+      body.append(rel.el, con.el, rot.el, objSec.el, mrg.el);
       break;
     }
 
@@ -437,9 +556,10 @@ function buildModifierBody(body, mesh, mod) {
 
     case 'remesh': {
       body.append(
-        makeSegmentedRow('Modo', p.mode || 'blocks', [['blocks', 'Bloques / Vóxel']], (v) => instantPatch({ mode: v })),
+        makeSegmentedRow('Modo', p.mode || 'blocks', [['blocks', 'Bloques'], ['smooth', 'Suave'], ['sharp', 'Filoso']], (v) => instantPatch({ mode: v })),
         makeRangeRow('Tamaño vóxel', Number(p.voxelSize ?? 0.2), 0.08, 1.0, 0.02, (v) => v.toFixed(2), (v) => livePatch({ voxelSize: v }), () => commitPatch()),
-        makeStepperRow('Suavizado extra', Math.round(Number(p.smoothSteps ?? 0)), 0, 6, (v) => instantPatch({ smoothSteps: v })),
+        makeStepperRow('Suavizado extra', Math.round(Number(p.smoothSteps ?? 0)), 0, 8, (v) => instantPatch({ smoothSteps: v })),
+        makeCheckRow('Quitar islas sueltas', Boolean(p.removeDisconnected), (c) => instantPatch({ removeDisconnected: c })),
         makeCheckRow('Sombreado suave', Boolean(p.smoothShading), (c) => instantPatch({ smoothShading: c }))
       );
       break;
@@ -448,6 +568,7 @@ function buildModifierBody(body, mesh, mod) {
     case 'screw': {
       body.append(
         makeSegmentedRow('Eje', p.axis || 'y', [['x', 'X'], ['y', 'Y'], ['z', 'Z']], (v) => instantPatch({ axis: v })),
+        makeObjectSelectRow('Objeto eje', p.axisObject, mesh, (v) => instantPatch({ axisObject: v })),
         makeRangeRow('Ángulo', Math.round(Number(p.angle ?? 360)), 5, 360, 5, (v) => `${Math.round(v)}°`, (v) => livePatch({ angle: v }), () => commitPatch()),
         makeRangeRow('Rosca (Screw)', Number(p.screwOffset ?? 0), -4, 4, 0.05, (v) => v.toFixed(2), (v) => livePatch({ screwOffset: v }), () => commitPatch()),
         makeStepperRow('Iteraciones', Math.round(Number(p.iterations ?? 1)), 1, 8, (v) => instantPatch({ iterations: v })),
@@ -456,6 +577,7 @@ function buildModifierBody(body, mesh, mod) {
       const opt = makeSubPanel('Fusión, Normales y UV');
       opt.body.append(
         makeCheckRow('Fusionar costura', p.merge !== false, (c) => instantPatch({ merge: c })),
+        makeCheckRow('Recalcular orden normales', Boolean(p.calcOrder), (c) => instantPatch({ calcOrder: c })),
         makeCheckRow('Invertir normales', Boolean(p.flipNormals), (c) => instantPatch({ flipNormals: c })),
         makeCheckRow('Sombreado suave', p.smoothShading !== false, (c) => instantPatch({ smoothShading: c })),
         makeCheckRow('Estirar U', Boolean(p.stretchU), (c) => instantPatch({ stretchU: c })),
@@ -470,6 +592,7 @@ function buildModifierBody(body, mesh, mod) {
         makeRangeRow('Radio X', Number(p.radiusX ?? 0.06), 0.01, 0.4, 0.005, (v) => v.toFixed(3), (v) => livePatch({ radiusX: v }), () => commitPatch()),
         makeRangeRow('Radio Y', Number(p.radiusY ?? 0.06), 0.01, 0.4, 0.005, (v) => v.toFixed(3), (v) => livePatch({ radiusY: v }), () => commitPatch()),
         makeStepperRow('Lados tubo', Math.round(Number(p.segments ?? 4)), 4, 8, (v) => instantPatch({ segments: v })),
+        makeCheckRow('Uniones en nodos', p.smoothJunctions !== false, (c) => instantPatch({ smoothJunctions: c })),
         makeCheckRow('Cerrar extremos', p.capEnds !== false, (c) => instantPatch({ capEnds: c })),
         makeCheckRow('Sombreado suave', p.smoothShading !== false, (c) => instantPatch({ smoothShading: c }))
       );
@@ -480,7 +603,8 @@ function buildModifierBody(body, mesh, mod) {
       body.append(
         makeCheckRow('Usar ángulo de arista', p.useEdgeAngle !== false, (c) => instantPatch({ useEdgeAngle: c })),
         makeRangeRow('Ángulo corte', Math.round(Number(p.splitAngle ?? 30)), 0, 180, 1, (v) => `${Math.round(v)}°`, (v) => livePatch({ splitAngle: v }), () => commitPatch()),
-        makeCheckRow('Respetar aristas marcadas', p.useSharpEdges !== false, (c) => instantPatch({ useSharpEdges: c }))
+        makeCheckRow('Respetar aristas marcadas', p.useSharpEdges !== false, (c) => instantPatch({ useSharpEdges: c })),
+        makeCheckRow('Dividir topología real', p.splitTopology !== false, (c) => instantPatch({ splitTopology: c }))
       );
       break;
     }
@@ -500,6 +624,7 @@ function buildModifierBody(body, mesh, mod) {
         makeRangeRow('Grosor', Number(p.thickness ?? 0.035), 0.005, 0.3, 0.005, (v) => v.toFixed(3), (v) => livePatch({ thickness: v }), () => commitPatch()),
         makeRangeRow('Desplazamiento', Number(p.offset ?? 0), -1, 1, 0.05, (v) => v.toFixed(2), (v) => livePatch({ offset: v }), () => commitPatch()),
         makeCheckRow('Grosor uniforme', p.evenThickness !== false, (c) => instantPatch({ evenThickness: c })),
+        makeCheckRow('Incluir bordes abiertos', p.useBoundary !== false, (c) => instantPatch({ useBoundary: c })),
         makeCheckRow('Reemplazar original', p.replaceOriginal !== false, (c) => instantPatch({ replaceOriginal: c })),
         makeRangeRow('Pliegue aristas', Number(p.creaseEdges ?? 0), 0, 1, 0.05, (v) => v.toFixed(2), (v) => livePatch({ creaseEdges: v }), () => commitPatch())
       );
@@ -524,8 +649,9 @@ function buildModifierBody(body, mesh, mod) {
           ? makeRangeRow('Ángulo', Math.round(Number(p.angle ?? 90)), -360, 360, 5, (v) => `${Math.round(v)}°`, (v) => livePatch({ angle: v }), () => commitPatch())
           : makeRangeRow('Factor', Number(p.factor ?? 0.5), -2, 2, 0.05, (v) => v.toFixed(2), (v) => livePatch({ factor: v }), () => commitPatch())
       );
-      const rest = makeSubPanel('Restricciones', { open: true });
+      const rest = makeSubPanel('Restricciones y Origen', { open: true });
       rest.body.append(
+        makeObjectSelectRow('Objeto origen', p.originObject, mesh, (v) => instantPatch({ originObject: v })),
         makeRangeRow('Límite mín.', Math.round(Number(p.limitMin ?? 0) * 100), 0, 100, 1, (v) => `${Math.round(v)}%`, (v) => livePatch({ limitMin: v / 100 }), () => commitPatch()),
         makeRangeRow('Límite máx.', Math.round(Number(p.limitMax ?? 1) * 100), 0, 100, 1, (v) => `${Math.round(v)}%`, (v) => livePatch({ limitMax: v / 100 }), () => commitPatch()),
         makeAxisToggles('Bloquear', { X: p.lockX, Y: p.lockY, Z: p.lockZ }, (ax, on) => instantPatch({ [`lock${ax}`]: on }))
@@ -570,15 +696,20 @@ function buildModifierBody(body, mesh, mod) {
 
     case 'shrinkwrap': {
       body.append(
-        makeSegmentedRow('Objetivo', p.targetShape || 'sphere', [['sphere', 'Esfera'], ['cylinder', 'Cilindro'], ['box', 'Cubo'], ['plane', 'Plano']], (v) => instantPatch({ targetShape: v })),
+        makeObjectSelectRow('Malla objetivo', p.targetObject, mesh, (v) => instantPatch({ targetObject: v }), { meshesOnly: true }),
         makeRangeRow('Factor', Number(p.factor ?? 1), 0, 1, 0.02, (v) => v.toFixed(2), (v) => livePatch({ factor: v }), () => commitPatch()),
-        makeRangeRow('Radio objetivo', Number(p.radius ?? 1), 0.1, 5, 0.05, (v) => v.toFixed(2), (v) => livePatch({ radius: v }), () => commitPatch()),
         makeRangeRow('Desplazamiento', Number(p.offset ?? 0), -1, 1, 0.02, (v) => v.toFixed(2), (v) => livePatch({ offset: v }), () => commitPatch())
       );
-      if (p.targetShape === 'cylinder' || p.targetShape === 'plane') {
-        body.appendChild(
-          makeSegmentedRow('Eje', p.axis || 'y', [['x', 'X'], ['y', 'Y'], ['z', 'Z']], (v) => instantPatch({ axis: v }))
+      if (!p.targetObject) {
+        body.append(
+          makeSegmentedRow('Forma respaldo', p.targetShape || 'sphere', [['sphere', 'Esfera'], ['cylinder', 'Cilindro'], ['box', 'Cubo'], ['plane', 'Plano']], (v) => instantPatch({ targetShape: v })),
+          makeRangeRow('Radio objetivo', Number(p.radius ?? 1), 0.1, 5, 0.05, (v) => v.toFixed(2), (v) => livePatch({ radius: v }), () => commitPatch())
         );
+        if (p.targetShape === 'cylinder' || p.targetShape === 'plane') {
+          body.appendChild(
+            makeSegmentedRow('Eje', p.axis || 'y', [['x', 'X'], ['y', 'Y'], ['z', 'Z']], (v) => instantPatch({ axis: v }))
+          );
+        }
       }
       break;
     }
@@ -596,11 +727,19 @@ function buildModifierBody(body, mesh, mod) {
     case 'wave': {
       body.append(
         makeSegmentedRow('Dirección', p.direction || 'radial', [['radial', 'Radial'], ['x', 'X'], ['z', 'Z']], (v) => instantPatch({ direction: v })),
+        makeCheckRow('Movimiento X', p.motionX !== false, (c) => instantPatch({ motionX: c })),
+        makeCheckRow('Movimiento Y', p.motionY !== false, (c) => instantPatch({ motionY: c })),
         makeCheckRow('Cíclica', p.cyclic !== false, (c) => instantPatch({ cyclic: c })),
         makeRangeRow('Altura', Number(p.height ?? 0.15), -1.5, 1.5, 0.02, (v) => v.toFixed(2), (v) => livePatch({ height: v }), () => commitPatch()),
         makeRangeRow('Ancho', Number(p.width ?? 0.85), 0.1, 4, 0.05, (v) => v.toFixed(2), (v) => livePatch({ width: v }), () => commitPatch()),
         makeRangeRow('Estrechez', Number(p.narrowness ?? 1.5), 0.2, 4, 0.1, (v) => v.toFixed(1), (v) => livePatch({ narrowness: v }), () => commitPatch()),
-        makeRangeRow('Fase / Tiempo', Number(p.phase ?? 0), -10, 10, 0.1, (v) => v.toFixed(1), (v) => livePatch({ phase: v }), () => commitPatch())
+        makeRangeRow('Fase', Number(p.phase ?? 0), -10, 10, 0.1, (v) => v.toFixed(1), (v) => livePatch({ phase: v }), () => commitPatch())
+      );
+      const anim = makeSubPanel('Animación (Línea de tiempo)', { open: Boolean(p.useTimeline), toggleChecked: Boolean(p.useTimeline), onToggle: (c) => instantPatch({ useTimeline: c }) });
+      anim.body.append(
+        makeRangeRow('Velocidad', Number(p.speed ?? 1.5), -6, 6, 0.1, (v) => v.toFixed(1), (v) => livePatch({ speed: v }), () => commitPatch()),
+        makeRangeRow('Duración (0=∞)', Number(p.lifetime ?? 0), 0, 20, 0.2, (v) => `${v.toFixed(1)}s`, (v) => livePatch({ lifetime: v }), () => commitPatch()),
+        makeRangeRow('Amortiguación', Number(p.damping ?? 0), 0, 5, 0.1, (v) => v.toFixed(1), (v) => livePatch({ damping: v }), () => commitPatch())
       );
       const orig = makeSubPanel('Posición inicial y atenuación');
       orig.body.append(
@@ -608,13 +747,14 @@ function buildModifierBody(body, mesh, mod) {
         makeRangeRow('Centro Z', Number(p.startZ ?? 0), -4, 4, 0.05, (v) => v.toFixed(2), (v) => livePatch({ startZ: v }), () => commitPatch()),
         makeRangeRow('Atenuación', Number(p.falloff ?? 1), 0, 5, 0.1, (v) => v.toFixed(1), (v) => livePatch({ falloff: v }), () => commitPatch())
       );
-      body.appendChild(orig.el);
+      body.append(anim.el, orig.el);
       break;
     }
 
     case 'cast': {
       body.append(
         makeSegmentedRow('Forma', p.shape || 'sphere', [['sphere', 'Esfera'], ['cylinder', 'Cilindro'], ['cuboid', 'Cubo']], (v) => instantPatch({ shape: v })),
+        makeObjectSelectRow('Objeto control', p.controlObject, mesh, (v) => instantPatch({ controlObject: v })),
         makeAxisToggles('Ejes', { X: p.useX !== false, Y: p.useY !== false, Z: p.useZ !== false }, (ax, on) => instantPatch({ [`use${ax}`]: on })),
         makeRangeRow('Factor', Number(p.factor ?? 0.75), -1.5, 2, 0.05, (v) => v.toFixed(2), (v) => livePatch({ factor: v }), () => commitPatch()),
         makeRangeRow('Radio (0=auto)', Number(p.radius ?? 0), 0, 5, 0.05, (v) => v.toFixed(2), (v) => livePatch({ radius: v }), () => commitPatch()),

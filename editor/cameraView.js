@@ -1,5 +1,6 @@
 import { PerspectiveCamera, HistoryManager } from '../made3d.module.js';
 import { CameraHelper } from '../src/modules/helpers.js';
+import { evaluateSceneModifiersForRender, restoreSceneModifiersAfterRender } from '../src/modules/modeling.js';
 import { dom, DEFAULT_HUD_HINT, setStatus } from './dom.js';
 import {
   clock,
@@ -849,52 +850,59 @@ export async function renderCameraSnapshot(cam) {
     let outH = h;
     const wantWatermark = prefs.cameraWatermark !== false;
     const watermarkState = { applied: false };
-    const rawBlob = await viewport.renderer.captureBlob(viewport.scene, cam, w, h, {
-      mimeType: mime,
-      quality: 0.94,
-      includeGrid,
-      watermark: wantWatermark,
-      _watermarkState: watermarkState,
-      neutralLighting: false,
-      detailMapsEnabled: true,
-      shadingMode: 'rendered',
-      shadowScale: Math.max(viewport.renderer.shadowScale || 1, isUltraRes ? 4 : isHiRes ? 2 : 1.5),
-      supersample: isHiRes ? 8 : 4,
-      offscreenMsaa: true,
-      onBeforeCapture: captureSceneLightingOverrides,
-      viewportCamera: cameraView.activeSceneCam ? cameraView.viewCam : viewport.camera,
-      onFrameReady: (outCanvas) => {
-        if (outCanvas?.width > 0 && outCanvas?.height > 0) {
-          outW = outCanvas.width;
-          outH = outCanvas.height;
-        }
-      },
-      onStepProgress: (step) => {
-        const pct = Math.max(0, Math.min(100, Math.round((step?.fraction || 0) * 100)));
-        if (step?.mode === 'encode') {
+    let savedRenderMods = null;
+    let rawBlob = null;
+    try {
+      savedRenderMods = evaluateSceneModifiersForRender(viewport.scene);
+      rawBlob = await viewport.renderer.captureBlob(viewport.scene, cam, w, h, {
+        mimeType: mime,
+        quality: 0.94,
+        includeGrid,
+        watermark: wantWatermark,
+        _watermarkState: watermarkState,
+        neutralLighting: false,
+        detailMapsEnabled: true,
+        shadingMode: 'rendered',
+        shadowScale: Math.max(viewport.renderer.shadowScale || 1, isUltraRes ? 4 : isHiRes ? 2 : 1.5),
+        supersample: isHiRes ? 8 : 4,
+        offscreenMsaa: true,
+        onBeforeCapture: captureSceneLightingOverrides,
+        viewportCamera: cameraView.activeSceneCam ? cameraView.viewCam : viewport.camera,
+        onFrameReady: (outCanvas) => {
+          if (outCanvas?.width > 0 && outCanvas?.height > 0) {
+            outW = outCanvas.width;
+            outH = outCanvas.height;
+          }
+        },
+        onStepProgress: (step) => {
+          const pct = Math.max(0, Math.min(100, Math.round((step?.fraction || 0) * 100)));
+          if (step?.mode === 'encode') {
+            updateImageRenderProgressUI({
+              visible: true,
+              pct: 100,
+              label: 'Generando archivo...',
+              sub: `${w}×${h} · ${ext.toUpperCase()}`,
+            });
+            if (dom.btnCamRender) dom.btnCamRender.textContent = 'Guardando 100%...';
+            if (dom.btnVfRender) dom.btnVfRender.textContent = '100%';
+            return;
+          }
+          const subText = step?.mode === 'tile'
+            ? `${w}×${h} · Bloque ${step.tile}/${step.tiles}`
+            : `${w}×${h} · Pasada ${step?.pass || 0}/${step?.passes || 1}`;
           updateImageRenderProgressUI({
             visible: true,
-            pct: 100,
-            label: 'Generando archivo...',
-            sub: `${w}×${h} · ${ext.toUpperCase()}`,
+            pct,
+            label: 'Renderizando imagen...',
+            sub: subText,
           });
-          if (dom.btnCamRender) dom.btnCamRender.textContent = 'Guardando 100%...';
-          if (dom.btnVfRender) dom.btnVfRender.textContent = '100%';
-          return;
-        }
-        const subText = step?.mode === 'tile'
-          ? `${w}×${h} · Bloque ${step.tile}/${step.tiles}`
-          : `${w}×${h} · Pasada ${step?.pass || 0}/${step?.passes || 1}`;
-        updateImageRenderProgressUI({
-          visible: true,
-          pct,
-          label: 'Renderizando imagen...',
-          sub: subText,
-        });
-        if (dom.btnCamRender) dom.btnCamRender.textContent = `Renderizando ${pct}%`;
-        if (dom.btnVfRender) dom.btnVfRender.textContent = `${pct}%`;
-      },
-    });
+          if (dom.btnCamRender) dom.btnCamRender.textContent = `Renderizando ${pct}%`;
+          if (dom.btnVfRender) dom.btnVfRender.textContent = `${pct}%`;
+        },
+      });
+    } finally {
+      if (savedRenderMods) restoreSceneModifiersAfterRender(savedRenderMods);
+    }
     if (!rawBlob) throw new Error('No se pudo generar la imagen.');
     let blob = rawBlob;
     if (wantWatermark && !watermarkState.applied) {

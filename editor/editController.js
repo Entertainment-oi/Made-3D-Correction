@@ -2,6 +2,8 @@ import {
   ensureEditableBase,
   getMeshSubsurf,
   canIncrementSubsurf,
+  syncMeshSubsurf,
+  getMeshModifiers,
 } from '../src/modules/modeling.js';
 import { drawLightsOverlay, drawCamerasOverlay, drawParticlesOverlay } from '../src/modules/gizmo.js';
 import { drawConstraintsOverlay } from '../src/modules/rigging.js';
@@ -344,15 +346,22 @@ export function setEditMode(enabled) {
       syncSelectedUI();
     }
 
+    if (candidate && getMeshModifiers(candidate).some((m) => m.enabled !== false && m.showInEdit === false)) {
+      syncMeshSubsurf(candidate, { isEditMode: true });
+    }
     edit.editor.setMesh(candidate || null);
     if (viewport.gizmo) {
       edit.editor.setSpace(viewport.gizmo.space);
       edit.editor.setSnap(viewport.snapOn);
     }
   } else {
+    const prevMesh = edit.editor.mesh || sceneStore.selected;
     stopMergeScenePick({ resetTab: true });
     edit.cutMenuOpen = false;
     edit.editor.setMesh(null);
+    if (prevMesh && getMeshModifiers(prevMesh).some((m) => m.enabled !== false && m.showInEdit === false)) {
+      syncMeshSubsurf(prevMesh, { isEditMode: false });
+    }
     if (dom.gizmoReadout) dom.gizmoReadout.hidden = true;
     closeEditFlyouts();
   }
