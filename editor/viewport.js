@@ -708,6 +708,18 @@ export function applyDeviceTierDefaults(renderer, quality = renderer?.quality) {
   const usePotato = quality === 'low' || (isUltraLow && quality !== 'high');
   if (usePotato) {
     renderer.alwaysScreenCull = true;
+    renderer.sharpUpscale = true;
+    renderer.superResolution = true;
+    renderer.minInternalHeight = isUltraLow ? 240 : 280;
+    const maxR = Number(renderer.maxPixelRatio) || 1;
+    const minFloor = Math.min(maxR, isUltraLow ? 0.55 : 0.62);
+    if ((Number(renderer.minPixelRatio) || 0) < minFloor) {
+      renderer.minPixelRatio = minFloor;
+    }
+    const interactFloor = Math.min(renderer.minPixelRatio || maxR, isUltraLow ? 0.45 : 0.52);
+    if ((Number(renderer.minInteractionPixelRatio) || 0) < interactFloor) {
+      renderer.minInteractionPixelRatio = interactFloor;
+    }
     renderer.targetFps = 30;
     renderer._target = 1000 / 30;
     const devMem = Number(typeof navigator !== 'undefined' ? navigator.deviceMemory : 0) || 0;
@@ -720,6 +732,7 @@ export function applyDeviceTierDefaults(renderer, quality = renderer?.quality) {
     }
   } else {
     renderer.alwaysScreenCull = undefined;
+    renderer.minInternalHeight = 0;
     renderer.targetFps = 60;
     renderer._target = 1000 / 60;
     renderer.lowEndTextureCap = 0;

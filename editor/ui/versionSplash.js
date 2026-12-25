@@ -1263,8 +1263,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   // Keep cinematic pacing smooth without crushing resolution to ~140px on landscape phones!
   renderer.targetFps = isLowMemDevice ? 30 : (isMobileDevice ? 45 : 60);
   renderer._target = 1000 / renderer.targetFps;
-  renderer.minInternalHeight = isUltraLowDevice ? 280 : (isLowMemDevice ? 320 : 380);
-  const cineMinRatio = isUltraLowDevice ? 0.68 : (isLowMemDevice ? 0.78 : 0.9);
+  renderer.minInternalHeight = isUltraLowDevice ? 240 : (isLowMemDevice ? 280 : 380);
+  const cineMinRatio = isUltraLowDevice ? 0.58 : (isLowMemDevice ? 0.70 : 0.9);
   const cineMaxRatio = isUltraLowDevice ? 1.0 : (isLowMemDevice ? 1.25 : Math.min(2.0, rawDpr));
   renderer.maxPixelRatio = Math.min(rawDpr, cineMaxRatio);
   renderer.minPixelRatio = Math.min(renderer.maxPixelRatio, cineMinRatio);
@@ -1624,7 +1624,9 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         renderer.compositorParams.mistColor[1] = lerp(0.155, 0.074, darken);
         renderer.compositorParams.mistColor[2] = lerp(0.28, 0.165, darken);
         renderer.compositorParams.mistStrength = lerp(0.30, 0.42, darken);
-        renderer.compositorParams.bloomStrength = lerp(0.28, 0.40, darken);
+        renderer.compositorParams.bloomStrength = isUltraLowDevice
+          ? 0.0
+          : (isLowMemDevice ? lerp(0.14, 0.22, darken) : lerp(0.28, 0.40, darken));
         renderer.compositorParams.vignetteAmount = lerp(0.30, 0.46, darken);
       }
 
