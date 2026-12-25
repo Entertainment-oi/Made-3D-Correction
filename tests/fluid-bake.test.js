@@ -636,3 +636,222 @@ test('baked fluid mesh stays strictly manifold with zero inverted triangles acro
   assert.equal(invertedTris, 0, `expected 0 inverted back-facing triangles, got ${invertedTris}`);
 });
 
+test('Mantaflow baked fluid honors border collisions, useFlow/useEffector, fieldWeights, and APIC/meshSmooth', async () => {
+  const buildDropScene = (domOverrides = {}, flowOverrides = {}) => {
+    const scene = new Scene();
+    const emitter = new Mesh(new BoxGeometry(1.2, 0.4, 1.2), new StandardMaterial({ color: '#38bdf8' }));
+    emitter.position.set(0, 2.2, 0);
+    emitter.userData.physics = [{
+      type: 'fluid',
+      enabled: true,
+      role: 'flow',
+      flowType: 'liquid',
+      flowBehavior: 'geometry',
+      ...flowOverrides,
+    }];
+    const dom = new Mesh(new BoxGeometry(4.5, 4.0, 4.5), new StandardMaterial({ color: '#ffffff' }));
+    dom.position.set(0, 2.0, 0);
+    dom.userData.physics = [{
+      type: 'fluid',
+      enabled: true,
+      role: 'domain',
+      domainType: 'liquid',
+      resolution: 20,
+      substeps: 2,
+      viscosity: 0.04,
+      meshEnabled: true,
+      ...domOverrides,
+    }];
+    scene.add(emitter, dom);
+    return { scene, dom, emitter };
+  };
+
+  // 1) Open bottom border lets falling liquid drain out vs closed bottom containing it
+  const closed = buildDropScene({ borderBottom: true });
+  const closedBake = await bakeFluidSimulation(closed.scene, {
+    onlyDomain: closed.dom,
+    preset: 'draft',
+    resolution: 20,
+    frameCount: 4,
+    preseed: false,
+    prewarmFrames: 36,
+    floorEnabled: false,
+    fps: 12,
+  });
+  const open = buildDropScene({ borderBottom: false });
+  const openBake = await bakeFluidSimulation(open.scene, {
+    onlyDomain: open.dom,
+    preset: 'draft',
+    resolution: 20,
+    frameCount: 4,
+    preseed: false,
+    prewarmFrames: 36,
+    floorEnabled: false,
+    fps: 12,
+  });
+  assert.ok(closedBake.frames[3].triangleCount > 20, 'closed bottom border should retain liquid mesh');
+  assert.ok(
+    openBake.frames[3].triangleCount < closedBake.frames[3].triangleCount,
+    `open bottom border (${openBake.frames[3].triangleCount} tris) should drain liquid vs closed (${closedBake.frames[3].triangleCount} tris)`
+  );
+
+  // 2) useFlow: false produces zero emitted liquid
+  const noFlow = buildDropScene({}, { useFlow: false });
+  await assert.rejects(
+    () => bakeFluidSimulation(noFlow.scene, {
+      onlyDomain: noFlow.dom,
+      preset: 'draft',
+      resolution: 20,
+      frameCount: 3,
+      preseed: false,
+      prewarmFrames: 0,
+      fps: 12,
+    }),
+    /fluido/i
+  );
+
+  // 3) fieldWeights gravityScale: 0 keeps geometry liquid hovering near spawn height
+  const zeroG = buildDropScene({ gravityScale: 0, liquidMethod: 'apic', flipRatio: 0.78, surfaceTension: 0.4, particleRadius: 1.2, meshSmooth: 1, bubblesEnabled: true, foamEnabled: false, sprayEnabled: false });
+  const zeroGBake = await bakeFluidSimulation(zeroG.scene, {
+    onlyDomain: zeroG.dom,
+    preset: 'draft',
+    resolution: 20,
+    frameCount: 4,
+    preseed: false,
+    prewarmFrames: 16,
+    floorEnabled: false,
+    fps: 12,
+  });
+  const fr = zeroGBake.frames[zeroGBake.frames.length - 1];
+  assert.ok(fr.triangleCount > 10, 'APIC zero-G bake should produce a valid mesh');
+  let avgY = 0;
+  for (let i = 0; i < fr.vertexCount; i++) avgY += fr.positions[i * 3 + 1];
+  avgY /= Math.max(1, fr.vertexCount);
+  assert.ok(avgY > 1.5, `gravityScale=0 should keep liquid suspended near emitter (avgY=${avgY.toFixed(2)})`);
+
+  // 4) fieldAll: 0 suppresses external wind force field
+  const buildWindScene = (fieldAll) => {
+    const { scene, dom } = buildDropScene({ fieldAll, gravityScale: 0 });
+    const wind = new Mesh(new BoxGeometry(1, 1, 1), new StandardMaterial({ color: '#eeeeee' }));
+    wind.position.set(0, 2, 0);
+    wind.userData.physics = [{ type: 'force', enabled: true, fieldType: 'wind', strength: 25, falloffPower: 0, maxDistance: 0 }];
+    scene.add(wind);
+    return { scene, dom };
+  };
+  const withWind = buildWindScene(1.0);
+  const noWind = buildWindScene(0.0);
+  const wBake = await bakeFluidSimulation(withWind.scene, { onlyDomain: withWind.dom, preset: 'draft', resolution: 20, frameCount: 3, preseed: false, prewarmFrames: 12, floorEnabled: false, fps: 12 });
+  const nBake = await bakeFluidSimulation(noWind.scene, { onlyDomain: noWind.dom, preset: 'draft', resolution: 20, frameCount: 3, preseed: false, prewarmFrames: 12, floorEnabled: false, fps: 12 });
+  const avgX = (frame) => {
+    if (!frame.vertexCount) return 0;
+    let s = 0;
+    for (let i = 0; i < frame.vertexCount; i++) s += frame.positions[i * 3];
+    return s / frame.vertexCount;
+  };
+  assert.ok(Math.abs(avgX(nBake.frames[2])) < Math.abs(avgX(wBake.frames[2])) + 0.05, 'fieldAll=0 should resist external wind acceleration');
+});
+
+test('real-time fluid solver honors border collisions, useFlow, useEffector, substeps, and dissolveSpeed', () => {
+  // 1) useFlow: false emits no droplets
+  {
+    const scene = new Scene();
+    const sys = new PhysicsSystem();
+    const flow = new Mesh(new BoxGeometry(1, 0.5, 1), new StandardMaterial({ color: '#38bdf8' }));
+    flow.position.set(0, 3, 0);
+    flow.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', useFlow: false, flowType: 'liquid', flowBehavior: 'inflow' }];
+    scene.add(flow);
+    sys.start(scene);
+    for (let i = 0; i < 20; i++) sys.step(scene, 1 / 60);
+    const st = sys._fluidStates.get(flow);
+    assert.ok(!st || st.count === 0, 'useFlow=false should emit zero droplets in real-time mode');
+  }
+
+  // 2) borderBottom: false allows live droplets to exit domain bottom
+  {
+    const runBorder = (borderBottom) => {
+      const scene = new Scene();
+      const sys = new PhysicsSystem();
+      sys.floorEnabled = false;
+      const dom = new Mesh(new BoxGeometry(4, 3, 4), new StandardMaterial({ color: '#ffffff' }));
+      dom.position.set(0, 1.5, 0);
+      dom.userData.physics = [{
+        type: 'fluid',
+        enabled: true,
+        role: 'domain',
+        domainType: 'liquid',
+        substeps: 2,
+        liquidMethod: 'apic',
+        flipRatio: 0.78,
+        surfaceTension: 0.25,
+        borderBottom,
+      }];
+      const blob = new Mesh(new BoxGeometry(1, 0.8, 1), new StandardMaterial({ color: '#38bdf8' }));
+      blob.position.set(0, 2.2, 0);
+      blob.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowType: 'liquid', flowBehavior: 'geometry' }];
+      scene.add(dom, blob);
+      sys.start(scene);
+      for (let i = 0; i < 90; i++) sys.step(scene, 1 / 60);
+      return sys._fluidStates.get(blob)?.count ?? 0;
+    };
+    const kept = runBorder(true);
+    const drained = runBorder(false);
+    assert.ok(kept > 0, 'closed bottom border should retain live droplets');
+    assert.ok(drained < kept, `open bottom border (${drained}) should drain live droplets vs closed (${kept})`);
+  }
+
+  // 3) useEffector: false disables guide steering
+  {
+    const runGuide = (useEffector) => {
+      const scene = new Scene();
+      const sys = new PhysicsSystem();
+      const flow = new Mesh(new BoxGeometry(1, 0.5, 1), new StandardMaterial({ color: '#38bdf8' }));
+      flow.position.set(0, 1.5, 0);
+      flow.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowType: 'liquid', flowBehavior: 'inflow', flowSpeed: 2 }];
+      const guide = new Mesh(new BoxGeometry(6, 6, 6), new StandardMaterial({ color: '#22c55e' }));
+      guide.position.set(0, 1.5, 0);
+      guide.quaternion.set(0, 0, -Math.SQRT1_2, Math.SQRT1_2); // +Y -> +X
+      guide.userData.physics = [{ type: 'fluid', enabled: true, role: 'effector', useEffector, effectorType: 'guide', thickness: 0.5, guideStrength: 10, guideVelocity: 1.5 }];
+      scene.add(flow, guide);
+      sys.start(scene);
+      for (let i = 0; i < 25; i++) sys.step(scene, 1 / 60);
+      const st = sys._fluidStates.get(flow);
+      let avgVx = 0;
+      for (let i = 0; i < st.count; i++) avgVx += st.vx[i];
+      return avgVx / Math.max(1, st.count);
+    };
+    const activeVx = runGuide(true);
+    const disabledVx = runGuide(false);
+    assert.ok(activeVx > 1.0, `active guide should steer liquid along +X (got ${activeVx.toFixed(2)})`);
+    assert.ok(Math.abs(disabledVx) < 0.35, `useEffector=false should disable guide steering (got ${disabledVx.toFixed(2)})`);
+  }
+
+  // 4) Higher dissolveSpeed shortens live gas lifetime
+  {
+    const runGas = (dissolveSpeed) => {
+      const scene = new Scene();
+      const sys = new PhysicsSystem();
+      const dom = new Mesh(new BoxGeometry(6, 10, 6), new StandardMaterial({ color: '#ffffff' }));
+      dom.position.set(0, 5, 0);
+      dom.userData.physics = [{
+        type: 'fluid',
+        enabled: true,
+        role: 'domain',
+        domainType: 'gas',
+        dissolveEnabled: true,
+        dissolveSpeed,
+        flameRate: 1.2,
+        flameHeight: 1.0,
+      }];
+      const smoker = new Mesh(new BoxGeometry(1, 0.5, 1), new StandardMaterial({ color: '#aaaaaa' }));
+      smoker.position.set(0, 1, 0);
+      smoker.userData.physics = [{ type: 'fluid', enabled: true, role: 'flow', flowType: 'fire_smoke', flowBehavior: 'inflow', flowSpeed: 2.0, fuel: 1.0 }];
+      scene.add(dom, smoker);
+      sys.start(scene);
+      for (let i = 0; i < 90; i++) sys.step(scene, 1 / 60);
+      return sys._fluidStates.get(smoker)?.count ?? 0;
+    };
+    const slowCount = runGas(0.5);
+    const fastCount = runGas(3.0);
+    assert.ok(slowCount > fastCount, `faster dissolveSpeed (${fastCount} puffs) should leave fewer gas puffs than slow (${slowCount})`);
+  }
+});

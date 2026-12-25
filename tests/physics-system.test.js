@@ -392,3 +392,82 @@ test('Blender-parity controls work for rigidbody, collision, cloth, softbody, an
   assert.equal(maskedBox.position.x, 0, 'force with affectRigid=false must not move rigidbody');
 });
 
+test('Blender-style cloth has zero phantom wind, classifies shear/bending edges, respects field weights, and resolves self-collision', () => {
+  // 1) Zero phantom wind: hanging cloth with no force fields must have zero lateral X/Z drift
+  const sStill = new Scene();
+  const sysStill = new PhysicsSystem();
+  const cloth = makeMesh(new PlaneGeometry(2, 2, 4, 4), 0, 4, 0);
+  cloth.userData.physics = [{
+    type: 'cloth',
+    enabled: true,
+    pinMode: 'top',
+    mass: 0.3,
+    qualitySteps: 6,
+    stiffness: 0.7,
+    compressionStiffness: 0.5,
+    shearStiffness: 0.5,
+    bending: 0.3,
+    tensionDamping: 0.3,
+    compressionDamping: 0.3,
+    shearDamping: 0.25,
+    bendingDamping: 0.2,
+    airDamping: 0.3,
+  }];
+  const orig = new Float32Array(cloth.geometry.attributes.position.array);
+  sStill.add(cloth);
+  sysStill.start(sStill);
+  for (let i = 0; i < 60; i++) sysStill.step(sStill, 1 / 60);
+  const pos = cloth.geometry.attributes.position.array;
+  let maxZ = 0;
+  let maxXDrift = 0;
+  for (let i = 0; i < pos.length; i += 3) {
+    maxZ = Math.max(maxZ, Math.abs(pos[i + 2] - orig[i + 2]));
+    maxXDrift = Math.max(maxXDrift, Math.abs(pos[i] - orig[i]));
+  }
+  assert.ok(maxZ < 1e-5, `cloth with no wind field must stay strictly planar in Z (got maxZ=${maxZ})`);
+  assert.ok(maxXDrift < 0.002, `cloth with no wind field must have no lateral wind sway in X (got maxX=${maxXDrift})`);
+
+  // Topology: PlaneGeometry(4x4 quads) must detect shear diagonals and across-edge bending pairs
+  const state = sysStill._clothStates.get(cloth);
+  assert.ok(state && state.edgeKinds.some((k) => k === 1), 'quad mesh must classify diagonal shear edges');
+  assert.ok(state && state.bendPairs.length > 0, 'quad mesh must generate across-edge bending pairs');
+
+  // 2) Field weights: fieldAll=0 suppresses even strong wind and turbulence on cloth
+  const sWt = new Scene();
+  const sysWt = new PhysicsSystem();
+  const weightedCloth = makeMesh(new PlaneGeometry(2, 2, 4, 4), 0, 4, 0);
+  weightedCloth.userData.physics = [{
+    type: 'cloth',
+    enabled: true,
+    pinMode: 'top',
+    fieldAll: 0,
+    gravityScale: 0,
+  }];
+  const gale = new Object3D();
+  gale.position.set(0, 4, 0);
+  gale.userData.physics = [{ type: 'force', enabled: true, kind: 'wind', strength: 25, radius: 10 }];
+  sWt.add(weightedCloth, gale);
+  sysWt.start(sWt);
+  for (let i = 0; i < 20; i++) sysWt.step(sWt, 1 / 60);
+  const wPos = weightedCloth.geometry.attributes.position.array;
+  for (let i = 0; i < wPos.length; i++) {
+    assert.ok(Math.abs(wPos[i] - orig[i]) < 1e-4, 'fieldAll=0 with gravityScale=0 must keep cloth completely still');
+  }
+
+  // 3) Self-collision separates overlapping non-adjacent vertices
+  const fakeState = {
+    curWorld: new Float32Array([0, 0, 0, 0.01, 0, 0]),
+    prevWorld: new Float32Array([0, 0, 0, 0.01, 0, 0]),
+    pinned: new Uint8Array([0, 0]),
+    adjSet: new Set(),
+    uCount: 2,
+  };
+  sysStill._resolveSelfCollisions(fakeState, 0.1, 0.3, true);
+  const sep = Math.hypot(
+    fakeState.curWorld[3] - fakeState.curWorld[0],
+    fakeState.curWorld[4] - fakeState.curWorld[1],
+    fakeState.curWorld[5] - fakeState.curWorld[2]
+  );
+  assert.ok(sep >= 0.099, `self-collision should separate overlapping vertices to >= selfDist (got ${sep.toFixed(4)})`);
+});
+

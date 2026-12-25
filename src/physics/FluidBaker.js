@@ -71,7 +71,7 @@ function transformDirection(m, x, y, z) {
   return [ox / len, oy / len, oz / len];
 }
 
-function resolvePointAgainstBox(px, py, pz, vx, vy, vz, box, radius, friction, bounce) {
+function resolvePointAgainstBox(px, py, pz, vx, vy, vz, box, radius, friction, bounce, stickiness = 0) {
   const minX = box.minX - radius, maxX = box.maxX + radius;
   const minY = box.minY - radius, maxY = box.maxY + radius;
   const minZ = box.minZ - radius, maxZ = box.maxZ + radius;
@@ -98,14 +98,15 @@ function resolvePointAgainstBox(px, py, pz, vx, vy, vz, box, radius, friction, b
   const vn = vx * nx + vy * ny + vz * nz;
   let rvx = vx, rvy = vy, rvz = vz;
   if (vn < 0) {
-    const jn = -(1 + bounce) * vn;
+    const rest = Math.max(0, bounce * (1 - clamp(stickiness, 0, 1)));
+    const jn = -(1 + rest) * vn;
     rvx += jn * nx;
     rvy += jn * ny;
     rvz += jn * nz;
     const tx = rvx - (rvx * nx + rvy * ny + rvz * nz) * nx;
     const ty = rvy - (rvx * nx + rvy * ny + rvz * nz) * ny;
     const tz = rvz - (rvx * nx + rvy * ny + rvz * nz) * nz;
-    const drag = clamp(friction * 0.55, 0, 0.95);
+    const drag = clamp(friction * 0.55 + stickiness * 0.4, 0, 0.96);
     rvx -= tx * drag;
     rvy -= ty * drag;
     rvz -= tz * drag;
@@ -157,11 +158,13 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenN
         if (cfg.role === 'domain') {
           domains.push({ node, cfg, box: computeWorldBox(node) });
         } else if (cfg.role === 'effector') {
+          if (cfg.useEffector === false) continue;
           const box = computeWorldBox(node);
           const thickness = clamp(cfg.thickness ?? 0, 0, 1);
           if ((cfg.effectorType || 'collision') === 'guide') {
             node.updateWorldMatrix(true, false);
             const dir = transformDirection(node.matrixWorld.elements, 0, 1, 0);
+            const velMul = clamp(cfg.guideVelocity ?? 1.0, 0.1, 3.0);
             guides.push({
               node,
               box,
@@ -169,22 +172,25 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenN
               dx: dir[0],
               dy: dir[1],
               dz: dir[2],
-              strength: clamp(cfg.guideStrength ?? 6, 0.2, 30),
+              strength: clamp((cfg.guideStrength ?? 6) * velMul, 0.2, 45),
             });
           } else {
             colliders.push({
               node,
               box,
-              friction: clamp(cfg.viscosity ?? 0.1, 0, 1),
-              bounce: 0.25,
+              friction: clamp(cfg.friction ?? cfg.viscosity ?? 0.2, 0, 1),
+              bounce: clamp(cfg.bounce ?? 0.25, 0, 1),
+              stickiness: clamp(cfg.stickiness ?? 0, 0, 1),
               thickness,
             });
           }
         } else if (cfg.flowBehavior === 'outflow') {
+          if (cfg.useFlow === false) continue;
           outflows.push({ node, cfg, box: computeWorldBox(node) });
         } else if (cfg.scrollOnly) {
           sourceMeshes.push(node);
         } else {
+          if (cfg.useFlow === false) continue;
           const box = computeWorldBox(node);
           flows.push({ node, cfg, box });
           if (node.isMesh) sourceMeshes.push(node);
@@ -525,6 +531,24 @@ export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, origin
     return c0 + (c1 - c0) * fz;
   };
 
+  // Area-weighted manifold face normals guard thin fluid sheets/pinches where a wide
+  // trilinear gradient stencil can accidentally sample across the opposite side.
+  const faceNormArr = new Float32Array(vertCount * 3);
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t];
+    const b = indices[t + 1];
+    const c = indices[t + 2];
+    const ax = posArr[a * 3], ay = posArr[a * 3 + 1], az = posArr[a * 3 + 2];
+    const e1x = posArr[b * 3] - ax, e1y = posArr[b * 3 + 1] - ay, e1z = posArr[b * 3 + 2] - az;
+    const e2x = posArr[c * 3] - ax, e2y = posArr[c * 3 + 1] - ay, e2z = posArr[c * 3 + 2] - az;
+    const fnx = e1y * e2z - e1z * e2y;
+    const fny = e1z * e2x - e1x * e2z;
+    const fnz = e1x * e2y - e1y * e2x;
+    faceNormArr[a * 3] += fnx; faceNormArr[a * 3 + 1] += fny; faceNormArr[a * 3 + 2] += fnz;
+    faceNormArr[b * 3] += fnx; faceNormArr[b * 3 + 1] += fny; faceNormArr[b * 3 + 2] += fnz;
+    faceNormArr[c * 3] += fnx; faceNormArr[c * 3 + 1] += fny; faceNormArr[c * 3 + 2] += fnz;
+  }
+
   for (let i = 0; i < vertCount; i++) {
     const o = i * 3;
     const gx = (posArr[o] - originX) * invCell;
@@ -540,6 +564,19 @@ export function extractSurfaceNetsMesh(field, foamField, nx, ny, nz, iso, origin
       nxv /= len; nyv /= len; nzv /= len;
     } else {
       nxv = 0; nyv = 1; nzv = 0;
+    }
+    const fxv = faceNormArr[o];
+    const fyv = faceNormArr[o + 1];
+    const fzv = faceNormArr[o + 2];
+    const flen = Math.hypot(fxv, fyv, fzv);
+    if (flen > 1e-8) {
+      const fux = fxv / flen;
+      const fuy = fyv / flen;
+      const fuz = fzv / flen;
+      const dot = nxv * fux + nyv * fuy + nzv * fuz;
+      if (dot < 0.15) {
+        nxv = fux; nyv = fuy; nzv = fuz;
+      }
     }
     normArr[o] = nxv;
     normArr[o + 1] = nyv;
@@ -606,6 +643,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   }
   const coveredFlows = setup.flows.map((f) => f.node);
   const dCfg = setup.domainCfg || null;
+  const effectiveSubsteps = clamp(opts.substeps ?? dCfg?.substeps ?? preset.substeps, 1, 6) | 0;
   const domainType = opts.domainType || dCfg?.domainType || 'liquid';
   const isGasDomain = domainType === 'gas';
   const domainTimeScale = clamp(opts.timeScale ?? dCfg?.timeScale ?? 1, 0.1, 3.0);
@@ -617,6 +655,36 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     ? clamp(opts.foam, 0, 1)
     : (Number.isFinite(Number(dCfg?.foam)) ? clamp(dCfg.foam, 0, 1) : null);
   const domainBuoyancy = clamp(opts.buoyancy ?? dCfg?.buoyancy ?? 0.65, 0, 2);
+  const domainVorticity = clamp(opts.vorticity ?? dCfg?.vorticity ?? 0.35, 0, 1);
+  const liquidMethod = opts.liquidMethod || dCfg?.liquidMethod || 'flip';
+  const flipRatio = clamp(opts.flipRatio ?? dCfg?.flipRatio ?? (liquidMethod === 'apic' ? 0.78 : 0.94), 0.5, 1.0);
+  const surfaceTension = clamp(opts.surfaceTension ?? dCfg?.surfaceTension ?? 0.15, 0, 1);
+  const particleRadiusMul = clamp(opts.particleRadius ?? dCfg?.particleRadius ?? 1.0, 0.5, 2.5);
+  const meshSmoothPasses = Math.round(clamp(opts.meshSmooth ?? dCfg?.meshSmooth ?? (isGasDomain ? 1 : 2), 0, 3));
+  const foamEnabled = (opts.foamEnabled ?? dCfg?.foamEnabled) !== false;
+  const sprayEnabled = (opts.sprayEnabled ?? dCfg?.sprayEnabled) !== false;
+  const bubblesEnabled = Boolean(opts.bubblesEnabled ?? dCfg?.bubblesEnabled);
+  const dissolveEnabled = (opts.dissolveEnabled ?? dCfg?.dissolveEnabled) !== false;
+  const dissolveSpeed = clamp(opts.dissolveSpeed ?? dCfg?.dissolveSpeed ?? 1.0, 0.2, 4.0);
+  const flameRate = clamp(opts.flameRate ?? dCfg?.flameRate ?? 1.0, 0.2, 3.0);
+  const flameHeight = clamp(opts.flameHeight ?? dCfg?.flameHeight ?? 1.0, 0.3, 2.5);
+  const borders = {
+    left: (opts.borders?.left ?? dCfg?.borderLeft) !== false,
+    right: (opts.borders?.right ?? dCfg?.borderRight) !== false,
+    front: (opts.borders?.front ?? dCfg?.borderFront) !== false,
+    back: (opts.borders?.back ?? dCfg?.borderBack) !== false,
+    top: (opts.borders?.top ?? dCfg?.borderTop) !== false,
+    bottom: (opts.borders?.bottom ?? dCfg?.borderBottom) !== false,
+  };
+  const fieldWeights = {
+    all: clamp(opts.fieldWeights?.all ?? dCfg?.fieldAll ?? 1.0, 0, 3),
+    gravity: clamp(opts.fieldWeights?.gravity ?? dCfg?.gravityScale ?? 1.0, -2, 3),
+    wind: clamp(opts.fieldWeights?.wind ?? dCfg?.windWeight ?? 1.0, 0, 3),
+    turbulence: clamp(opts.fieldWeights?.turbulence ?? dCfg?.turbulenceWeight ?? 1.0, 0, 3),
+    vortex: clamp(opts.fieldWeights?.vortex ?? dCfg?.vortexWeight ?? 1.0, 0, 3),
+    drag: clamp(opts.fieldWeights?.drag ?? dCfg?.dragWeight ?? 1.0, 0, 3),
+    harmonic: clamp(opts.fieldWeights?.harmonic ?? dCfg?.harmonicWeight ?? 1.0, 0, 3),
+  };
   const meshEnabled = opts.meshEnabled !== undefined ? Boolean(opts.meshEnabled) : (dCfg?.meshEnabled !== false);
   const effectiveRes = hasExplicitRes
     ? resolution
@@ -677,7 +745,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const rng = mulberry32(opts.seed ?? 20261223);
   const isChannelDomain = Boolean(setup.flows[0]?.cfg?.upperChannel && Number.isFinite(Number(setup.flows[0]?.cfg?.dropOffZ)));
   // Wider overlapping splat + double smoothing merges liquid particles into silky connected ribbons instead of lumpy blobs
-  const splatR = cellSize * (isChannelDomain ? 1.56 : (isGasDomain ? 1.68 : 1.72));
+  const splatR = cellSize * (isChannelDomain ? 1.56 : (isGasDomain ? 1.68 : 1.72)) * (isChannelDomain ? 1.0 : particleRadiusMul);
   const splatR2 = splatR * splatR;
   const splatCells = Math.ceil(splatR / cellSize);
   const h = cellSize * (isChannelDomain ? 1.55 : 1.95);
@@ -834,6 +902,8 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       const flowSpeed = Math.max(0.2, Number(cfg.flowSpeed ?? 3.5));
       const visc = domainViscosity !== null ? domainViscosity : clamp(cfg.viscosity ?? 0.05, 0, 1);
       const foamCfg = domainFoam !== null ? domainFoam : clamp(cfg.foam ?? 0.55, 0, 1);
+      const flowTemp = clamp(cfg.temperature ?? 1.0, 0.1, 3.0);
+      const flowFuel = clamp(cfg.fuel ?? 1.0, 0.1, 3.0);
       const hasLegacyInit =
         Number.isFinite(Number(cfg.initVx)) ||
         Number.isFinite(Number(cfg.initVy)) ||
@@ -841,15 +911,18 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       const useInitVel = cfg.useInitialVelocity === true || (cfg.useInitialVelocity !== false && hasLegacyInit);
       const initVx = useInitVel ? Number(cfg.initVx ?? 0) : 0;
       const initVy = useInitVel
-        ? Number(cfg.initVy ?? (isGasDomain ? flowSpeed * 0.5 : -flowSpeed * 0.55))
-        : (isGasDomain ? flowSpeed * 0.55 * (0.6 + domainBuoyancy * 0.5) : -flowSpeed * 0.55);
+        ? Number(cfg.initVy ?? (isGasDomain ? flowSpeed * 0.5 * (0.7 + flowTemp * 0.3) : -flowSpeed * 0.55))
+        : (isGasDomain ? flowSpeed * 0.55 * (0.6 + domainBuoyancy * 0.5) * (0.7 + flowTemp * 0.3) : -flowSpeed * 0.55);
       const initVz = useInitVel ? Number(cfg.initVz ?? 0) : 0;
       const halfX = Number.isFinite(Number(cfg.spawnWidth)) ? Math.max(0.08, Number(cfg.spawnWidth) * 0.5) : Math.min(box.hx, 2.5);
       const halfZ = Number.isFinite(Number(cfg.spawnDepth)) ? Math.max(0.08, Number(cfg.spawnDepth) * 0.5) : Math.min(box.hz, 1.5);
       const spawnY = Number.isFinite(Number(cfg.spawnY)) ? Number(cfg.spawnY) : box.maxY;
       const defaultEmitRate = Math.max(24, Math.min(200, perFlowLimit * (isChannelDomain ? 1.45 : 0.48)));
       const steadyLife = Math.max(2.6, Math.min(8.0, (perFlowLimit / Math.max(1, defaultEmitRate)) * 0.96));
-      const lifeBase = Number.isFinite(Number(cfg.maxLife)) ? Math.max(0.8, Number(cfg.maxLife)) : (isGasDomain ? 3.4 : (isChannelDomain ? 8.0 : steadyLife));
+      const lifeBaseRaw = Number.isFinite(Number(cfg.maxLife))
+        ? Math.max(0.8, Number(cfg.maxLife))
+        : (isGasDomain ? (3.4 * flameHeight / (dissolveEnabled ? Math.max(0.3, dissolveSpeed) : 0.35)) : (isChannelDomain ? 8.0 : steadyLife));
+      const lifeBase = isGasDomain ? Math.max(0.6, lifeBaseRaw * (0.7 + flowFuel * 0.3)) : lifeBaseRaw;
 
       let emitRate = defaultEmitRate;
       const isUpperChannel = Boolean(cfg.upperChannel && Number.isFinite(Number(cfg.dropOffZ)));
@@ -942,12 +1015,16 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     const chDropZ = Number.isFinite(Number(primaryCfg.dropOffZ)) ? Number(primaryCfg.dropOffZ) : null;
     const isChSim = Boolean(primaryCfg.upperChannel && chDropZ !== null);
 
+    const stScale = isGasDomain ? 0 : (0.8 + surfaceTension * 3.8);
+    const picBlend = isGasDomain ? 0.12 : (1 - flipRatio);
+
     for (let i = 0; i < pCount; i++) {
       const ix = px[i], iy = py[i], iz = pz[i];
       const cx = Math.floor(ix * invH);
       const cy = Math.floor(iy * invH);
       const cz = Math.floor(iz * invH);
       let fx = 0, fy = 0, fz = 0;
+      let avgVx = 0, avgVy = 0, avgVz = 0, wSum = 0;
       let rho = 1.0;
       const visc = visArr[i];
       const inUpper = isChSim && iz < chDropZ;
@@ -976,9 +1053,9 @@ export async function bakeFluidSimulation(scene, opts = {}) {
                 fy += ry * invD * pressure * (inUpper ? 0.18 : 0.65);
                 fz += rz * invD * pressure * (inUpper ? 0.35 : 0.85);
               } else {
-                // Smooth Lennard-Jones-like core repulsion + gentle outer cohesion (prevents explosive blob splitting!)
+                // Smooth core repulsion + Mantaflow-style Surface Tension outer shell cohesion
                 const rep = q > 0.36 ? (q - 0.36) * stiffness * 1.65 : 0;
-                const coh = q <= 0.36 ? q * (0.36 - q) * stiffness * 2.2 * (1 - visc * 0.25) : 0;
+                const coh = q <= 0.36 ? q * (0.36 - q) * stiffness * stScale * (1 - visc * 0.25) : 0;
                 const net = rep - coh;
                 fx += rx * invD * net;
                 fy += ry * invD * net * 0.78;
@@ -988,6 +1065,12 @@ export async function bakeFluidSimulation(scene, opts = {}) {
               fx += (vx[j] - vx[i]) * vBlend;
               fy += (vy[j] - vy[i]) * vBlend;
               fz += (vz[j] - vz[i]) * vBlend;
+              if (picBlend > 0.005) {
+                avgVx += vx[j] * q;
+                avgVy += vy[j] * q;
+                avgVz += vz[j] * q;
+                wSum += q;
+              }
             }
           }
         }
@@ -996,6 +1079,13 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       vx[i] += fx * dt;
       vy[i] += fy * dt;
       vz[i] += fz * dt;
+      if (wSum > 1e-4 && picBlend > 0.005) {
+        const invW = 1 / wSum;
+        const pFactor = Math.min(0.65, picBlend * (liquidMethod === 'apic' ? 1.25 : 0.85) * dt * 12);
+        vx[i] += (avgVx * invW - vx[i]) * pFactor;
+        vy[i] += (avgVy * invW - vy[i]) * pFactor;
+        vz[i] += (avgVz * invW - vz[i]) * pFactor;
+      }
     }
 
     // 3) Integrate forces, gravity, colliders, organic radial splash, soft domain exit & foam
@@ -1017,54 +1107,66 @@ export async function bakeFluidSimulation(scene, opts = {}) {
 
       let x = px[i], y = py[i], z = pz[i];
       let fvx = 0, fvy = 0, fvz = 0;
-      for (let k = 0; k < setup.fields.length; k++) {
-        const fld = setup.fields[k];
-        const dx = x - fld.cx, dy = y - fld.cy, dz = z - fld.cz;
-        const dSq = dx * dx + dy * dy + dz * dz;
-        const useMax = fld.useMaxDistance !== false;
-        const r = fld.radius;
-        if (useMax && dSq > r * r) continue;
-        const dist = Math.sqrt(dSq);
-        const minDist = Math.max(0, Number(fld.minDistance ?? 0));
-        let fall = 1;
-        if (useMax) {
-          const t = Math.min(1, dist / r);
-          const fm = fld.falloff || 'linear';
-          fall = fm === 'constant' ? 1 : fm === 'smooth' ? (1 - t) * (1 - t) : 1 - t;
-        } else if (minDist > 0 && dist > minDist) {
-          fall = minDist / Math.max(dist, minDist);
-        }
-        const s = fld.strength * fall;
-        const noiseAmt = clamp(fld.noise ?? 0, 0, 1);
-        if (fld.kind === 'wind') {
-          const nMod = noiseAmt > 0 ? (1 + Math.sin(simTime * 5.1 + x * 1.4 + y * 1.1) * noiseAmt * 0.55) : 1;
-          fvx += fld.dx * s * nMod; fvy += fld.dy * s * nMod; fvz += fld.dz * s * nMod;
-        } else if (fld.kind === 'gravity' && dist > 0.05) {
-          const inv = -s / Math.max(dist, minDist, 0.15);
-          fvx += dx * inv; fvy += dy * inv; fvz += dz * inv;
-        } else if (fld.kind === 'turbulence') {
-          const freq = Math.max(0.2, Number(fld.turbulenceFreq ?? 1.0));
-          const ts = s * (1 + noiseAmt * 0.45);
-          fvx += Math.sin(y * 1.9 * freq + simTime * 3.1 * freq) * ts;
-          fvy += Math.cos(z * 2.1 * freq + simTime * 2.6 * freq) * ts * 0.5;
-          fvz += Math.sin(x * 1.7 * freq - simTime * 2.8 * freq) * ts;
-        } else if (fld.kind === 'vortex') {
-          const tx = fld.uy * dz - fld.uz * dy;
-          const ty = fld.uz * dx - fld.ux * dz;
-          const tz = fld.ux * dy - fld.uy * dx;
-          const tl = Math.hypot(tx, ty, tz);
-          if (tl > 1e-4) {
-            fvx += (tx / tl) * s; fvy += (ty / tl) * s; fvz += (tz / tl) * s;
+      if (fieldWeights.all > 0) {
+        for (let k = 0; k < setup.fields.length; k++) {
+          const fld = setup.fields[k];
+          const kindW = fieldWeights[fld.kind] !== undefined ? fieldWeights[fld.kind] : 1;
+          const totalW = fieldWeights.all * kindW;
+          if (totalW <= 0) continue;
+          const dx = x - fld.cx, dy = y - fld.cy, dz = z - fld.cz;
+          const dSq = dx * dx + dy * dy + dz * dz;
+          const useMax = fld.useMaxDistance !== false;
+          const r = fld.radius;
+          if (useMax && dSq > r * r) continue;
+          const dist = Math.sqrt(dSq);
+          const minDist = Math.max(0, Number(fld.minDistance ?? 0));
+          let fall = 1;
+          if (useMax) {
+            const t = Math.min(1, dist / r);
+            const fm = fld.falloff || 'linear';
+            fall = fm === 'constant' ? 1 : fm === 'smooth' ? (1 - t) * (1 - t) : 1 - t;
+          } else if (minDist > 0 && dist > minDist) {
+            fall = minDist / Math.max(dist, minDist);
           }
-        } else if (fld.kind === 'drag') {
-          const kd = Math.max(0, Math.abs(s)) * 0.65;
-          fvx -= vx[i] * kd; fvy -= vy[i] * kd; fvz -= vz[i] * kd;
-        } else if (fld.kind === 'harmonic') {
-          const kh = s * 1.25;
-          fvx += -dx * kh - vx[i] * 0.6 * fall;
-          fvy += -dy * kh - vy[i] * 0.6 * fall;
-          fvz += -dz * kh - vz[i] * 0.6 * fall;
+          const s = fld.strength * fall * totalW;
+          const noiseAmt = clamp(fld.noise ?? 0, 0, 1);
+          if (fld.kind === 'wind') {
+            const nMod = noiseAmt > 0 ? (1 + Math.sin(simTime * 5.1 + x * 1.4 + y * 1.1) * noiseAmt * 0.55) : 1;
+            fvx += fld.dx * s * nMod; fvy += fld.dy * s * nMod; fvz += fld.dz * s * nMod;
+          } else if (fld.kind === 'gravity' && dist > 0.05) {
+            const inv = -s / Math.max(dist, minDist, 0.15);
+            fvx += dx * inv; fvy += dy * inv; fvz += dz * inv;
+          } else if (fld.kind === 'turbulence') {
+            const freq = Math.max(0.2, Number(fld.turbulenceFreq ?? 1.0));
+            const ts = s * (1 + noiseAmt * 0.45);
+            fvx += Math.sin(y * 1.9 * freq + simTime * 3.1 * freq) * ts;
+            fvy += Math.cos(z * 2.1 * freq + simTime * 2.6 * freq) * ts * 0.5;
+            fvz += Math.sin(x * 1.7 * freq - simTime * 2.8 * freq) * ts;
+          } else if (fld.kind === 'vortex') {
+            const tx = fld.uy * dz - fld.uz * dy;
+            const ty = fld.uz * dx - fld.ux * dz;
+            const tz = fld.ux * dy - fld.uy * dx;
+            const tl = Math.hypot(tx, ty, tz);
+            if (tl > 1e-4) {
+              fvx += (tx / tl) * s; fvy += (ty / tl) * s; fvz += (tz / tl) * s;
+            }
+          } else if (fld.kind === 'drag') {
+            const kd = Math.max(0, Math.abs(s)) * 0.65;
+            fvx -= vx[i] * kd; fvy -= vy[i] * kd; fvz -= vz[i] * kd;
+          } else if (fld.kind === 'harmonic') {
+            const kh = s * 1.25;
+            const hd = 0.6 * totalW;
+            fvx += -dx * kh - vx[i] * hd * fall;
+            fvy += -dy * kh - vy[i] * hd * fall;
+            fvz += -dz * kh - vz[i] * hd * fall;
+          }
         }
+      }
+
+      if (isGasDomain && domainVorticity > 0.01) {
+        const swirl = domainVorticity * 2.6;
+        fvx += Math.sin(y * 1.9 + simTime * 3.1) * swirl;
+        fvz += Math.cos(x * 1.7 - simTime * 2.7) * swirl;
       }
 
       // Subtle organic ribbon sway (gentle enough to NEVER pinch or tear the falling waterfall curtain!)
@@ -1075,8 +1177,8 @@ export async function bakeFluidSimulation(scene, opts = {}) {
 
       const inUpperNow = isChannel && z < dropOffZ;
       const useGrav = isGasDomain
-        ? Math.abs(gravity) * (0.22 + domainBuoyancy * 0.35)
-        : (inUpperNow ? gravity * 0.08 : gravity);
+        ? Math.abs(gravity) * (0.22 + domainBuoyancy * 0.35) * (0.7 + flameRate * 0.3)
+        : (inUpperNow ? gravity * 0.08 : gravity) * fieldWeights.gravity;
       const drag = Math.max(0.5, 1 - (0.06 + visArr[i] * 1.1 + (isGasDomain ? 0.28 : 0)) * dt);
       let cvx = (vx[i] + fvx * dt) * drag;
       let cvy = (vy[i] + (useGrav + fvy) * dt) * drag;
@@ -1130,11 +1232,11 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       }
 
       // Active floor / plunge pool bounce -> radial splash fan-out + vivid white aerated foam crown!
-      const foamScale = domainFoam !== null ? (0.35 + domainFoam * 1.15) : 1.0;
+      const foamScale = !foamEnabled ? 0 : (domainFoam !== null ? (0.35 + domainFoam * 1.15) : 1.0);
       if (activeFloorY !== null && y < activeFloorY + pad * 0.85) {
         y = activeFloorY + pad * 0.85;
         if (cvy < -1.0) {
-          curFoam = Math.min(1, Math.max(curFoam, 0.72 * foamScale));
+          if (foamEnabled) curFoam = Math.min(1, Math.max(curFoam, 0.72 * foamScale));
           cvy = -cvy * (isChannel ? 0.16 : Math.max(0.08, 0.28 - visArr[i] * 0.2));
           const ang = isChannel ? (rng() - 0.5) * Math.PI * 1.1 : rng() * Math.PI * 2;
           const burst = (1.35 + rng() * 2.4) * (1 - visArr[i] * 0.65);
@@ -1142,7 +1244,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           cvz += Math.cos(ang) * burst * (isChannel ? 0.65 : 1.0);
           life[i] += isChannel ? 0.22 : 0.04;
         } else {
-          curFoam = Math.max(curFoam, (isChannel ? 0.78 : 0.42 * foamScale));
+          if (foamEnabled) curFoam = Math.max(curFoam, (isChannel ? 0.78 : 0.42 * foamScale));
           cvy = 0;
           const slide = Math.max(0.65, 0.94 - visArr[i] * 0.28);
           cvx *= slide;
@@ -1156,12 +1258,12 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       for (let c = 0; c < setup.colliders.length; c++) {
         const col = setup.colliders[c];
         if (col.permeability > 0 && rng() < col.permeability) continue;
-        const hit = resolvePointAgainstBox(x, y, z, cvx, cvy, cvz, col.box, pad * 0.65 + (col.thickness || 0), col.friction, col.bounce);
+        const hit = resolvePointAgainstBox(x, y, z, cvx, cvy, cvz, col.box, pad * 0.65 + (col.thickness || 0), col.friction, col.bounce, col.stickiness || 0);
         if (hit) {
           if (col.killParticles) { killedByCollider = true; break; }
           x = hit.x; y = hit.y; z = hit.z;
           cvx = hit.vx; cvy = hit.vy; cvz = hit.vz;
-          curFoam = Math.min(1, curFoam + 0.32);
+          curFoam = Math.min(1, curFoam + (sprayEnabled ? 0.32 : 0.1));
         }
       }
       if (killedByCollider) {
@@ -1183,7 +1285,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         continue;
       }
 
-      // Open soft exit on outflowing waterfall domains so liquid NEVER slams into a flat square wall!
+      // Domain border collisions (Blender Border Collisions: Left/Right/Front/Back/Top/Bottom)
       if (isChannel) {
         if (x < dom.minX + pad || x > dom.maxX - pad || z > dom.maxZ - pad || z < dom.minZ - pad) {
           removeSwap(i);
@@ -1200,21 +1302,29 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           cvy = -Math.abs(cvy) * 0.2;
         }
       } else {
-        if (x < dom.minX + pad) { x = dom.minX + pad; cvx = Math.abs(cvx) * 0.25; }
-        if (x > dom.maxX - pad) { x = dom.maxX - pad; cvx = -Math.abs(cvx) * 0.25; }
-        if (z < dom.minZ + pad) { z = dom.minZ + pad; cvz = Math.abs(cvz) * 0.25; }
-        if (z > dom.maxZ - pad) { z = dom.maxZ - pad; cvz = -Math.abs(cvz) * 0.25; }
-        if (y < dom.minY + pad) { y = dom.minY + pad; cvy = Math.abs(cvy) * 0.2; curFoam = Math.min(1, curFoam + 0.4); }
-        if (y > dom.maxY - pad) { y = dom.maxY - pad; cvy = -Math.abs(cvy) * 0.2; }
+        let exited = false;
+        if (x < dom.minX + pad) { if (borders.left) { x = dom.minX + pad; cvx = Math.abs(cvx) * 0.25; } else exited = true; }
+        if (x > dom.maxX - pad) { if (borders.right) { x = dom.maxX - pad; cvx = -Math.abs(cvx) * 0.25; } else exited = true; }
+        if (z < dom.minZ + pad) { if (borders.back) { z = dom.minZ + pad; cvz = Math.abs(cvz) * 0.25; } else exited = true; }
+        if (z > dom.maxZ - pad) { if (borders.front) { z = dom.maxZ - pad; cvz = -Math.abs(cvz) * 0.25; } else exited = true; }
+        if (y < dom.minY + pad) { if (borders.bottom) { y = dom.minY + pad; cvy = Math.abs(cvy) * 0.2; if (sprayEnabled) curFoam = Math.min(1, curFoam + 0.4); } else exited = true; }
+        if (y > dom.maxY - pad) { if (borders.top) { y = dom.maxY - pad; cvy = -Math.abs(cvy) * 0.2; } else exited = true; }
+        if (exited) {
+          removeSwap(i);
+          continue;
+        }
       }
 
       if (!inUpperNow) {
         const fallSpd = Math.abs(cvy);
-        const fBoost = domainFoam !== null ? (0.35 + domainFoam * 1.2) : 1.0;
-        if (fallSpd > (isChannel ? 8.5 : 4.2) && density[i] < restDensity * 1.55) {
-          curFoam = Math.min(isChannel ? 0.68 : 0.92, curFoam + dt * (isChannel ? 0.55 : 0.95 * fBoost));
+        const fBoost = !foamEnabled ? 0 : (domainFoam !== null ? (0.35 + domainFoam * 1.2) : 1.0);
+        if (sprayEnabled && fallSpd > (isChannel ? 8.5 : 4.2) && density[i] < restDensity * 1.55) {
+          curFoam = Math.min(isChannel ? 0.68 : 0.92, curFoam + dt * (isChannel ? 0.55 : 0.95 * (fBoost || 0.7)));
         }
-        if (activeFloorY !== null && y < activeFloorY + 3.8 && z > (dropOffZ ?? -Infinity) + 6.0) {
+        if (bubblesEnabled && !isGasDomain && density[i] > restDensity * 1.15 && Math.hypot(cvx, cvy, cvz) > 0.6) {
+          curFoam = Math.min(0.88, curFoam + dt * 0.35 * (fBoost || 0.7));
+        }
+        if (foamEnabled && activeFloorY !== null && y < activeFloorY + 3.8 && z > (dropOffZ ?? -Infinity) + 6.0) {
           curFoam = Math.max(curFoam, isChannel ? 0.86 : 0.74 * fBoost);
         }
       }
@@ -1228,13 +1338,13 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   const sY = nx;
   const sZ = nx * ny;
   const frameDt = (1 / fps) * domainTimeScale;
-  const subDt = frameDt / substeps;
+  const subDt = frameDt / effectiveSubsteps;
   let simTime = 0;
 
   // Prewarm so frame 0 settles into organic turbulent flow
   for (let p = 0; p < prewarmFrames; p++) {
     if (signal?.aborted) throw new Error('Horneado cancelado.');
-    for (let s = 0; s < substeps; s++) {
+    for (let s = 0; s < effectiveSubsteps; s++) {
       stepSim(subDt, simTime);
       simTime += subDt;
     }
@@ -1253,7 +1363,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
   for (let f = 0; f < finalFrameCount; f++) {
     if (signal?.aborted) throw new Error('Horneado cancelado.');
 
-    for (let s = 0; s < substeps; s++) {
+    for (let s = 0; s < effectiveSubsteps; s++) {
       stepSim(subDt, simTime);
       simTime += subDt;
     }
@@ -1312,14 +1422,13 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       }
     }
 
-    // Smooth both scalar density and foam fields; non-channel liquids get a second pass for silky continuous ripples!
-    smoothScalarField(field, fieldTmp, nx, ny, nz);
-    smoothScalarField(foamField, fieldTmp, nx, ny, nz);
-    if (!isChannel && !isGasDomain) {
+    // Smooth both scalar density and foam fields using Domain Mesh Smooth setting
+    const totalSmooth = isChannel ? 1 : meshSmoothPasses;
+    for (let sp = 0; sp < totalSmooth; sp++) {
       smoothScalarField(field, fieldTmp, nx, ny, nz);
       smoothScalarField(foamField, fieldTmp, nx, ny, nz);
     }
-    if (domainDiffusion > 0.35) {
+    if (domainDiffusion > 0.35 && totalSmooth < 3) {
       smoothScalarField(field, fieldTmp, nx, ny, nz);
     }
     zeroFieldBorder(field, nx, ny, nz);

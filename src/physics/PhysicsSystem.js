@@ -206,11 +206,21 @@ function computeWorldBox(node) {
   };
 }
 
-function getFieldAcceleration(fields, px, py, pz, time, out, targetType = null, velX = 0, velY = 0, velZ = 0) {
+function getFieldAcceleration(fields, px, py, pz, time, out, targetType = null, velX = 0, velY = 0, velZ = 0, fieldWeights = null) {
   let fx = 0, fy = 0, fz = 0;
+  const allW = fieldWeights ? clamp(fieldWeights.all ?? 1, 0, 5) : 1;
+  if (allW <= 0) {
+    out.x = 0; out.y = 0; out.z = 0;
+    return out;
+  }
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i];
     if (targetType && f.affectMask && f.affectMask[targetType] === false) continue;
+    const kindW = fieldWeights && fieldWeights[f.kind] !== undefined
+      ? clamp(fieldWeights[f.kind], 0, 5)
+      : 1;
+    const w = allW * kindW;
+    if (w <= 0) continue;
     const dx = px - f.cx;
     const dy = py - f.cy;
     const dz = pz - f.cz;
@@ -233,7 +243,7 @@ function getFieldAcceleration(fields, px, py, pz, time, out, targetType = null, 
     } else if (minDist > 0 && rawDist > minDist) {
       falloff = minDist / dist;
     }
-    const str = f.strength * falloff;
+    const str = f.strength * falloff * w;
     const noiseAmt = clamp(f.noise ?? 0, 0, 1);
 
     if (f.kind === 'wind') {
@@ -281,7 +291,7 @@ function getFieldAcceleration(fields, px, py, pz, time, out, targetType = null, 
       fz -= velZ * k;
     } else if (f.kind === 'harmonic') {
       const k = str * 1.25;
-      const damp = 0.6;
+      const damp = 0.6 * w;
       fx += -dx * k - velX * damp * falloff;
       fy += -dy * k - velY * damp * falloff;
       fz += -dz * k - velZ * damp * falloff;
@@ -400,25 +410,33 @@ function buildWeldedMeshState(node, pinMode = 'top') {
     }
   }
 
-  const edgeSet = new Set();
+  const edgeMap = new Map();
   const edges = [];
+  const edgeKinds = [];
+  const bendPairs = [];
+  const bendSet = new Set();
+  const adjSet = new Set();
   const idx = geo.index?.array;
   const triCount = idx ? (idx.length / 3) | 0 : (vCount / 3) | 0;
-  const pushEdge = (ua, ub) => {
+  const registerEdge = (ua, ub, opp) => {
     if (ua === ub) return;
     const a = ua < ub ? ua : ub;
     const b = ua < ub ? ub : ua;
     const k = a * 65536 + b;
-    if (edgeSet.has(k)) return;
-    edgeSet.add(k);
-    const ao = a * 3, bo = b * 3;
-    const dist = Math.hypot(
-      curWorld[bo] - curWorld[ao],
-      curWorld[bo + 1] - curWorld[ao + 1],
-      curWorld[bo + 2] - curWorld[ao + 2]
-    );
-    if (dist > 1e-5) {
-      edges.push(a, b, dist);
+    let rec = edgeMap.get(k);
+    if (!rec) {
+      const ao = a * 3, bo = b * 3;
+      const dist = Math.hypot(
+        curWorld[bo] - curWorld[ao],
+        curWorld[bo + 1] - curWorld[ao + 1],
+        curWorld[bo + 2] - curWorld[ao + 2]
+      );
+      if (dist <= 1e-5) return;
+      rec = { a, b, dist, opp0: opp, opp1: -1 };
+      edgeMap.set(k, rec);
+      adjSet.add(k);
+    } else if (rec.opp1 === -1 && opp !== rec.opp0) {
+      rec.opp1 = opp;
     }
   };
   for (let t = 0; t < triCount; t++) {
@@ -428,9 +446,48 @@ function buildWeldedMeshState(node, pinMode = 'top') {
     const u0 = vertexToUnique[i0];
     const u1 = vertexToUnique[i1];
     const u2 = vertexToUnique[i2];
-    pushEdge(u0, u1);
-    pushEdge(u1, u2);
-    pushEdge(u2, u0);
+    registerEdge(u0, u1, u2);
+    registerEdge(u1, u2, u0);
+    registerEdge(u2, u0, u1);
+  }
+
+  for (const rec of edgeMap.values()) {
+    const { a, b, dist, opp0, opp1 } = rec;
+    let isShear = 0;
+    if (opp0 >= 0 && opp1 >= 0) {
+      const ao = a * 3, bo = b * 3, o0 = opp0 * 3, o1 = opp1 * 3;
+      const ax0 = curWorld[ao] - curWorld[o0], ay0 = curWorld[ao + 1] - curWorld[o0 + 1], az0 = curWorld[ao + 2] - curWorld[o0 + 2];
+      const bx0 = curWorld[bo] - curWorld[o0], by0 = curWorld[bo + 1] - curWorld[o0 + 1], bz0 = curWorld[bo + 2] - curWorld[o0 + 2];
+      const l0 = Math.hypot(ax0, ay0, az0) * Math.hypot(bx0, by0, bz0);
+      const ax1 = curWorld[ao] - curWorld[o1], ay1 = curWorld[ao + 1] - curWorld[o1 + 1], az1 = curWorld[ao + 2] - curWorld[o1 + 2];
+      const bx1 = curWorld[bo] - curWorld[o1], by1 = curWorld[bo + 1] - curWorld[o1 + 1], bz1 = curWorld[bo + 2] - curWorld[o1 + 2];
+      const l1 = Math.hypot(ax1, ay1, az1) * Math.hypot(bx1, by1, bz1);
+      if (l0 > 1e-6 && l1 > 1e-6) {
+        const cos0 = (ax0 * bx0 + ay0 * by0 + az0 * bz0) / l0;
+        const cos1 = (ax1 * bx1 + ay1 * by1 + az1 * bz1) / l1;
+        // Opposite vertices near 90° indicate a quad diagonal -> shear edge
+        if (Math.abs(cos0) < 0.25 && Math.abs(cos1) < 0.25) {
+          isShear = 1;
+        }
+      }
+      const pA = opp0 < opp1 ? opp0 : opp1;
+      const pB = opp0 < opp1 ? opp1 : opp0;
+      const bk = pA * 65536 + pB;
+      adjSet.add(bk);
+      if (!isShear && !bendSet.has(bk) && !edgeMap.has(bk)) {
+        const bDist = Math.hypot(
+          curWorld[pB * 3] - curWorld[pA * 3],
+          curWorld[pB * 3 + 1] - curWorld[pA * 3 + 1],
+          curWorld[pB * 3 + 2] - curWorld[pA * 3 + 2]
+        );
+        if (bDist > 1e-5) {
+          bendSet.add(bk);
+          bendPairs.push(pA, pB, bDist);
+        }
+      }
+    }
+    edges.push(a, b, dist);
+    edgeKinds.push(isShear);
   }
 
   return {
@@ -442,6 +499,9 @@ function buildWeldedMeshState(node, pinMode = 'top') {
     velWorld,
     pinned,
     edges: new Float32Array(edges),
+    edgeKinds: new Uint8Array(edgeKinds),
+    bendPairs: new Float32Array(bendPairs),
+    adjSet,
     uCount,
     vCount,
     pinMode,
@@ -594,9 +654,9 @@ function createFluidPool(capacity, mesh) {
  * Lightweight O(n) spatial-hash dispersion pass (simplified FLIP/SPH spread so droplets
  * fan out organically like real rushing water instead of collapsing into single-file streaks).
  */
-function applyFastFluidSpread(pool, cellSize, strength, dt) {
+function applyFastFluidSpread(pool, cellSize, strength, dt, surfaceTension = 0, picBlend = 0) {
   const n = pool.count;
-  if (n < 4 || strength <= 0.001) return;
+  if (n < 4 || (strength <= 0.001 && surfaceTension <= 0.001 && picBlend <= 0.001)) return;
   const invCell = 1 / Math.max(0.2, cellSize);
   const grid = pool.grid;
   grid.clear();
@@ -608,21 +668,41 @@ function applyFastFluidSpread(pool, cellSize, strength, dt) {
     const key = ((cx + 512) << 20) ^ ((cy + 512) << 10) ^ (cz + 512);
     const prev = grid.get(key);
     if (prev !== undefined) {
-      // Repel pair gently using fast O(1) slot check (zero nested neighbor arrays!)
       const dx = pool.px[i] - pool.px[prev];
       const dy = pool.py[i] - pool.py[prev];
       const dz = pool.pz[i] - pool.pz[prev];
       const dSq = dx * dx + dy * dy + dz * dz;
       const minD = cellSize * 0.72;
-      if (dSq > 1e-6 && dSq < minD * minD) {
-        const invD = 1 / Math.sqrt(dSq);
-        const push = ((minD - 1 / invD) * strength * dt) * invD;
-        pool.vx[i] += dx * push;
-        pool.vy[i] += dy * push * 0.45;
-        pool.vz[i] += dz * push;
-        pool.vx[prev] -= dx * push;
-        pool.vy[prev] -= dy * push * 0.45;
-        pool.vz[prev] -= dz * push;
+      const maxD = cellSize * 1.15;
+      if (dSq > 1e-6 && dSq < maxD * maxD) {
+        const d = Math.sqrt(dSq);
+        const invD = 1 / d;
+        if (d < minD) {
+          const push = ((minD - d) * strength * dt) * invD;
+          pool.vx[i] += dx * push;
+          pool.vy[i] += dy * push * 0.45;
+          pool.vz[i] += dz * push;
+          pool.vx[prev] -= dx * push;
+          pool.vy[prev] -= dy * push * 0.45;
+          pool.vz[prev] -= dz * push;
+        } else if (surfaceTension > 0.001) {
+          // Outer shell cohesion (Mantaflow surface tension)
+          const pull = ((d - minD) * surfaceTension * 2.2 * dt) * invD;
+          pool.vx[i] -= dx * pull;
+          pool.vy[i] -= dy * pull * 0.65;
+          pool.vz[i] -= dz * pull;
+          pool.vx[prev] += dx * pull;
+          pool.vy[prev] += dy * pull * 0.65;
+          pool.vz[prev] += dz * pull;
+        }
+        if (picBlend > 0.005) {
+          const blend = Math.min(0.4, picBlend * dt * 8);
+          const dvx = (pool.vx[prev] - pool.vx[i]) * blend;
+          const dvy = (pool.vy[prev] - pool.vy[i]) * blend;
+          const dvz = (pool.vz[prev] - pool.vz[i]) * blend;
+          pool.vx[i] += dvx; pool.vy[i] += dvy; pool.vz[i] += dvz;
+          pool.vx[prev] -= dvx; pool.vy[prev] -= dvy; pool.vz[prev] -= dvz;
+        }
       }
     }
     grid.set(key, i);
@@ -1292,11 +1372,13 @@ export class PhysicsSystem {
             fluidDomains.push({ node, cfg, box: computeWorldBox(node) });
             this.syncDomainPreview(node);
           } else if (cfg.role === 'effector') {
+            if (cfg.useEffector === false) continue;
             const box = computeWorldBox(node);
             const thickness = clamp(cfg.thickness ?? 0, 0, 1);
             if ((cfg.effectorType || 'collision') === 'guide') {
               node.updateWorldMatrix(true, false);
               transformDirection(node.matrixWorld.elements, 0, 1, 0, _tmpAxis);
+              const velMul = clamp(cfg.guideVelocity ?? 1.0, 0.1, 3.0);
               fluidGuides.push({
                 node,
                 box,
@@ -1304,21 +1386,24 @@ export class PhysicsSystem {
                 dirX: _tmpAxis.x,
                 dirY: _tmpAxis.y,
                 dirZ: _tmpAxis.z,
-                strength: clamp(cfg.guideStrength ?? 6, 0.2, 30),
+                strength: clamp((cfg.guideStrength ?? 6) * velMul, 0.2, 45),
               });
             } else {
               colliders.push({
                 node,
                 box,
-                friction: clamp(cfg.viscosity ?? 0.1, 0, 1),
+                friction: clamp(cfg.friction ?? cfg.viscosity ?? 0.2, 0, 1),
                 damping: 0.45,
                 stickiness: clamp(cfg.stickiness ?? 0, 0, 1),
+                bounce: clamp(cfg.bounce ?? 0.25, 0, 1),
                 thickness,
               });
             }
           } else if (cfg.flowBehavior === 'outflow') {
+            if (cfg.useFlow === false) continue;
             fluidOutflows.push({ node, cfg, box: computeWorldBox(node) });
           } else {
+            if (cfg.useFlow === false) continue;
             // Zero-CPU GPU UV scroll on textured fluid sheets with wrapT: 'repeat'
             const matMap = node.material?.map;
             if (matMap && matMap.wrapT === 'repeat') {
@@ -1648,10 +1733,36 @@ export class PhysicsSystem {
   _stepFluids(fluidFlows, fluidDomains, fluidOutflows, fluidGuides, colliders, fields, scene, rawDt, q) {
     const primaryDomainCfg = fluidDomains[0]?.cfg || null;
     const domainScale = clamp(primaryDomainCfg?.timeScale ?? 1, 0.1, 3.0);
-    const dt = rawDt * domainScale;
+    const liveSubsteps = Math.round(clamp(primaryDomainCfg?.substeps ?? 1, 1, 4));
+    const dt = (rawDt * domainScale) / liveSubsteps;
     const domainDiffusion = clamp(primaryDomainCfg?.diffusion ?? 0.05, 0, 1);
     const domainBuoyancy = clamp(primaryDomainCfg?.buoyancy ?? 0.65, 0, 2);
     const domainVorticity = clamp(primaryDomainCfg?.vorticity ?? 0.35, 0, 1);
+    const liquidMethod = primaryDomainCfg?.liquidMethod || 'flip';
+    const flipRatio = clamp(primaryDomainCfg?.flipRatio ?? (liquidMethod === 'apic' ? 0.78 : 0.94), 0.5, 1.0);
+    const surfaceTension = clamp(primaryDomainCfg?.surfaceTension ?? 0.15, 0, 1);
+    const particleRadiusMul = clamp(primaryDomainCfg?.particleRadius ?? 1.0, 0.5, 2.5);
+    const dissolveEnabled = primaryDomainCfg?.dissolveEnabled !== false;
+    const dissolveSpeed = clamp(primaryDomainCfg?.dissolveSpeed ?? 1.0, 0.2, 4.0);
+    const flameRate = clamp(primaryDomainCfg?.flameRate ?? 1.0, 0.2, 3.0);
+    const flameHeight = clamp(primaryDomainCfg?.flameHeight ?? 1.0, 0.3, 2.5);
+    const borders = {
+      left: primaryDomainCfg?.borderLeft !== false,
+      right: primaryDomainCfg?.borderRight !== false,
+      front: primaryDomainCfg?.borderFront !== false,
+      back: primaryDomainCfg?.borderBack !== false,
+      top: primaryDomainCfg?.borderTop !== false,
+      bottom: primaryDomainCfg?.borderBottom !== false,
+    };
+    const fluidFieldWeights = {
+      all: clamp(primaryDomainCfg?.fieldAll ?? 1.0, 0, 3),
+      gravity: clamp(primaryDomainCfg?.gravityScale ?? 1.0, -2, 3),
+      wind: clamp(primaryDomainCfg?.windWeight ?? 1.0, 0, 3),
+      turbulence: clamp(primaryDomainCfg?.turbulenceWeight ?? 1.0, 0, 3),
+      vortex: clamp(primaryDomainCfg?.vortexWeight ?? 1.0, 0, 3),
+      drag: clamp(primaryDomainCfg?.dragWeight ?? 1.0, 0, 3),
+      harmonic: clamp(primaryDomainCfg?.harmonicWeight ?? 1.0, 0, 3),
+    };
 
     for (let f = 0; f < fluidFlows.length; f++) {
       const { node, cfg } = fluidFlows[f];
@@ -1666,7 +1777,7 @@ export class PhysicsSystem {
       const flowSpeed = Math.max(0.2, Number(cfg.flowSpeed ?? 2.5));
       const viscosity = clamp(cfg.viscosity ?? primaryDomainCfg?.viscosity ?? 0.05, 0, 1);
       const foamAmt = clamp(cfg.foam ?? primaryDomainCfg?.foam ?? 0.5, 0, 1);
-      const dropScale = Number.isFinite(Number(cfg.dropSize)) ? Math.max(0.1, Number(cfg.dropSize)) : 1.0;
+      const dropScale = (Number.isFinite(Number(cfg.dropSize)) ? Math.max(0.1, Number(cfg.dropSize)) : 1.0) * particleRadiusMul;
       const customSplashY = Number.isFinite(Number(cfg.splashY)) ? Number(cfg.splashY) : null;
       const hasLegacyInitDir =
         Number.isFinite(Number(cfg.initVx)) ||
@@ -1683,193 +1794,215 @@ export class PhysicsSystem {
         ? Math.max(0.05, Number(cfg.spawnDepth) * 0.5)
         : Math.min(box.hz, 0.55);
       const spawnY = Number.isFinite(Number(cfg.spawnY)) ? Number(cfg.spawnY) : box.maxY;
-      const lifeBase = Number.isFinite(Number(cfg.maxLife)) ? Math.max(0.5, Number(cfg.maxLife)) : (flowType === 'fire' ? 1.1 : isGas ? 2.4 : 2.2);
+      const flowFuel = clamp(cfg.fuel ?? 1.0, 0.1, 3.0);
+      const lifeBaseRaw = Number.isFinite(Number(cfg.maxLife))
+        ? Math.max(0.5, Number(cfg.maxLife))
+        : (isGas
+          ? ((flowType === 'fire' ? 1.1 : 2.4) * flameHeight * (0.7 + flowFuel * 0.3) / (dissolveEnabled ? Math.max(0.3, dissolveSpeed) : 0.35))
+          : 2.2);
+      const lifeBase = Math.max(0.4, lifeBaseRaw);
       const dropRadius = 0.09 * dropScale;
+      const picBlend = isGas ? 0.1 : (1 - flipRatio) * (liquidMethod === 'apic' ? 1.2 : 0.85);
 
       const targetLimit = Math.min(pool.capacity, poolCap);
-      if (flowBehavior === 'geometry') {
-        if (!pool._geoSeeded) {
-          pool._geoSeeded = true;
-          const seedTotal = Math.min(targetLimit, Math.max(24, Math.round(targetLimit * 0.72)));
-          const geoType = String(node?.geometry?.type || node?.geometry?.constructor?.name || '').toLowerCase();
-          const isEllipsoid = geoType.includes('sphere') || geoType.includes('capsule') || geoType.includes('ico');
-          let tries = 0;
-          while (pool.count < seedTotal && tries < seedTotal * 4) {
-            tries++;
-            const fx = Math.random() * 2 - 1;
-            const fy = Math.random() * 2 - 1;
-            const fz = Math.random() * 2 - 1;
-            if (isEllipsoid && (fx * fx + fy * fy + fz * fz) > 1) continue;
-            const gMaxLife = isGas ? Math.max(2.5, lifeBase * 2.2) : Math.max(20, lifeBase * 8);
-            pool.spawn(
-              box.cx + fx * box.hx * 0.9,
-              box.cy + fy * box.hy * 0.9,
-              box.cz + fz * box.hz * 0.9,
-              useInitVel ? initVx : 0,
-              useInitVel ? initVy : 0,
-              useInitVel ? initVz : 0,
-              gMaxLife,
-              (0.8 + Math.random() * 0.65) * dropScale
-            );
-            pool.life[pool.count - 1] = gMaxLife * 0.12;
+      for (let sub = 0; sub < liveSubsteps; sub++) {
+        if (flowBehavior === 'geometry') {
+          if (!pool._geoSeeded) {
+            pool._geoSeeded = true;
+            const seedTotal = Math.min(targetLimit, Math.max(24, Math.round(targetLimit * 0.72)));
+            const geoType = String(node?.geometry?.type || node?.geometry?.constructor?.name || '').toLowerCase();
+            const isEllipsoid = geoType.includes('sphere') || geoType.includes('capsule') || geoType.includes('ico');
+            let tries = 0;
+            while (pool.count < seedTotal && tries < seedTotal * 4) {
+              tries++;
+              const fx = Math.random() * 2 - 1;
+              const fy = Math.random() * 2 - 1;
+              const fz = Math.random() * 2 - 1;
+              if (isEllipsoid && (fx * fx + fy * fy + fz * fz) > 1) continue;
+              const gMaxLife = isGas ? Math.max(2.5, lifeBase * 2.2) : Math.max(20, lifeBase * 8);
+              pool.spawn(
+                box.cx + fx * box.hx * 0.9,
+                box.cy + fy * box.hy * 0.9,
+                box.cz + fz * box.hz * 0.9,
+                useInitVel ? initVx : 0,
+                useInitVel ? initVy : 0,
+                useInitVel ? initVz : 0,
+                gMaxLife,
+                (0.8 + Math.random() * 0.65) * dropScale
+              );
+              pool.life[pool.count - 1] = gMaxLife * 0.12;
+            }
           }
-        }
-      } else {
-        const spawnRate = Math.min(110, Math.max(12, (20 + flowSpeed * 9) * q.spawnScale));
-        pool.spawnAcc += spawnRate * dt;
-        while (pool.spawnAcc >= 1 && pool.count < targetLimit) {
-          pool.spawnAcc -= 1;
-          const spreadX = (Math.random() * 2 - 1) * spawnHalfX;
-          const spreadZ = (Math.random() * 2 - 1) * spawnHalfZ;
-          const jitter = 0.8 + Math.random() * 0.4;
-          const spreadAmt = (0.3 + (isGas ? domainDiffusion : foamAmt) * 0.65) * dropScale;
-          pool.spawn(
-            box.cx + spreadX,
-            spawnY - Math.random() * 0.14 * dropScale,
-            box.cz + spreadZ,
-            (useInitVel ? initVx * jitter : 0) + (Math.random() * 2 - 1) * spreadAmt,
-            useInitVel ? initVy * jitter : (isGas ? (flowType === 'fire' ? 2.6 : 1.7) * (0.7 + domainBuoyancy * 0.5) : -flowSpeed * (0.45 + Math.random() * 0.35)),
-            (useInitVel ? initVz * jitter : 0) + (Math.random() * 2 - 1) * spreadAmt,
-            lifeBase + Math.random() * (flowType === 'fire' ? 0.5 : 1.4),
-            (0.75 + Math.random() * 0.9) * dropScale
-          );
-        }
-      }
-
-      if (q.spreadPass) {
-        applyFastFluidSpread(pool, Math.max(0.45, dropScale * 1.4), 1.6 + (isGas ? domainDiffusion * 2.5 : foamAmt * 1.8), dt);
-      }
-
-      const drag = Math.max(0.12, 1 - (viscosity * 2.2 + (isGas ? 0.32 : 0.08)) * dt);
-      const activeFloorY = isGas ? null : (customSplashY !== null ? customSplashY : (this.floorEnabled ? this.floorY : null));
-      const minWorldY = activeFloorY !== null ? activeFloorY - 12 : -60;
-      const dropOffZ = cfg.dropOffZ ?? 289.2;
-      const surfaceY = Number.isFinite(Number(cfg.surfaceY)) ? Number(cfg.surfaceY) : 0.08;
-
-      for (let i = pool.count - 1; i >= 0; i--) {
-        const life = pool.life[i] + dt;
-        const y0 = pool.py[i];
-        if (life >= pool.maxLife[i] || y0 < minWorldY) {
-          pool.removeSwap(i);
-          continue;
-        }
-        pool.life[i] = life;
-
-        const x0 = pool.px[i], z0 = pool.pz[i];
-        let useGravity;
-        if (isGas) {
-          const heatLift = flowType === 'fire' ? 5.6 : flowType === 'fire_smoke' ? 4.2 : 2.8;
-          useGravity = heatLift * (0.35 + domainBuoyancy);
         } else {
-          useGravity = cfg.upperChannel && z0 < dropOffZ ? this.gravity * 0.06 : this.gravity * (1 - viscosity * 0.35);
-        }
-        getFieldAcceleration(fields, x0, y0, z0, this.elapsed, _tmpForce, 'fluid', pool.vx[i], pool.vy[i], pool.vz[i]);
-        let vx = (pool.vx[i] + _tmpForce.x * dt) * drag;
-        let vy = (pool.vy[i] + (useGravity + _tmpForce.y) * dt) * drag;
-        let vz = (pool.vz[i] + _tmpForce.z * dt) * drag;
-
-        if (isGas && domainVorticity > 0.01) {
-          const swirl = domainVorticity * 2.6;
-          vx += Math.sin(y0 * 1.9 + this.elapsed * 3.1) * swirl * dt;
-          vz += Math.cos(x0 * 1.7 - this.elapsed * 2.7) * swirl * dt;
-        }
-        if (isGas && domainDiffusion > 0.01) {
-          const drift = domainDiffusion * 1.8;
-          vx += (Math.random() * 2 - 1) * drift * dt;
-          vz += (Math.random() * 2 - 1) * drift * dt;
-        }
-
-        // Apply Guide effectors (smoothly steer particles along effector's up direction)
-        for (let g = 0; g < fluidGuides.length; g++) {
-          const gd = fluidGuides[g];
-          const gb = gd.box;
-          const padG = gd.thickness;
-          if (
-            x0 >= gb.minX - padG && x0 <= gb.maxX + padG &&
-            y0 >= gb.minY - padG && y0 <= gb.maxY + padG &&
-            z0 >= gb.minZ - padG && z0 <= gb.maxZ + padG
-          ) {
-            const blend = Math.min(1, dt * 4.5);
-            vx += (gd.dirX * gd.strength - vx) * blend;
-            vy += (gd.dirY * gd.strength - vy) * blend;
-            vz += (gd.dirZ * gd.strength - vz) * blend;
+          const spawnRate = Math.min(110, Math.max(12, (20 + flowSpeed * 9) * q.spawnScale));
+          pool.spawnAcc += spawnRate * dt;
+          while (pool.spawnAcc >= 1 && pool.count < targetLimit) {
+            pool.spawnAcc -= 1;
+            const spreadX = (Math.random() * 2 - 1) * spawnHalfX;
+            const spreadZ = (Math.random() * 2 - 1) * spawnHalfZ;
+            const jitter = 0.8 + Math.random() * 0.4;
+            const spreadAmt = (0.3 + (isGas ? domainDiffusion : foamAmt) * 0.65) * dropScale;
+            pool.spawn(
+              box.cx + spreadX,
+              spawnY - Math.random() * 0.14 * dropScale,
+              box.cz + spreadZ,
+              (useInitVel ? initVx * jitter : 0) + (Math.random() * 2 - 1) * spreadAmt,
+              useInitVel ? initVy * jitter : (isGas ? (flowType === 'fire' ? 2.6 : 1.7) * (0.7 + domainBuoyancy * 0.5) * (0.7 + flameRate * 0.3) : -flowSpeed * (0.45 + Math.random() * 0.35)),
+              (useInitVel ? initVz * jitter : 0) + (Math.random() * 2 - 1) * spreadAmt,
+              lifeBase + Math.random() * (flowType === 'fire' ? 0.5 : 1.4),
+              (0.75 + Math.random() * 0.9) * dropScale
+            );
           }
         }
 
-        let x = x0 + vx * dt;
-        let y = y0 + vy * dt;
-        let z = z0 + vz * dt;
-
-        if (!isGas && cfg.upperChannel && z < dropOffZ && y < surfaceY) {
-          y = surfaceY;
-          if (vy < 0) vy = 0;
-        }
-
-        if (activeFloorY !== null && y < activeFloorY + dropRadius) {
-          y = activeFloorY + dropRadius;
-          if (vy < -0.5) {
-            pool.splashed[i] = 1;
-            vy = -vy * (0.24 + foamAmt * 0.22);
-            vx += (Math.random() * 2 - 1) * (0.7 + foamAmt * 1.1) * dropScale;
-            vz += (Math.random() * 2 - 1) * (0.7 + foamAmt * 1.1) * dropScale;
-          } else {
-            vy = 0;
-            vx *= 0.9;
-            vz *= 0.9;
-          }
-        }
-
-        let killed = false;
-        for (let c = 0; c < colliders.length; c++) {
-          const col = colliders[c];
-          if (col.node === node) continue;
-          if (col.permeability > 0 && Math.random() < col.permeability) continue;
-          const colDamp = col.particleDamping ?? col.damping ?? 0.35;
-          const hit = resolvePointAgainstBox(
-            x, y, z, vx, vy, vz,
-            col.box, dropRadius + (col.thickness || 0), col.friction * 0.5, (isGas ? 0.12 : 0.25 + foamAmt * 0.2) * (1 - colDamp * 0.5), col.stickiness
+        if (q.spreadPass) {
+          applyFastFluidSpread(
+            pool,
+            Math.max(0.45, dropScale * 1.4),
+            1.6 + (isGas ? domainDiffusion * 2.5 : foamAmt * 1.8),
+            dt,
+            isGas ? 0 : surfaceTension,
+            picBlend
           );
-          if (hit) {
-            if (col.killParticles) { killed = true; break; }
-            const randAmt = ((isGas ? domainDiffusion : foamAmt) * 0.45 + (col.particleRandom || 0) * 1.2) * dropScale;
-            x = hit.x; y = hit.y; z = hit.z;
-            vx = hit.vx + (Math.random() * 2 - 1) * randAmt;
-            vy = hit.vy;
-            vz = hit.vz + (Math.random() * 2 - 1) * randAmt;
-            pool.splashed[i] = 1;
+        }
+
+        const drag = Math.max(0.12, Math.exp(-(viscosity * 2.2 + (isGas ? 0.32 : 0.08)) * dt));
+        const activeFloorY = isGas ? null : (customSplashY !== null ? customSplashY : (this.floorEnabled ? this.floorY : null));
+        const minWorldY = activeFloorY !== null ? activeFloorY - 12 : -60;
+        const dropOffZ = cfg.dropOffZ ?? 289.2;
+        const surfaceY = Number.isFinite(Number(cfg.surfaceY)) ? Number(cfg.surfaceY) : 0.08;
+
+        for (let i = pool.count - 1; i >= 0; i--) {
+          const life = pool.life[i] + dt;
+          const y0 = pool.py[i];
+          if (life >= pool.maxLife[i] || y0 < minWorldY) {
+            pool.removeSwap(i);
+            continue;
           }
-        }
-        if (killed) {
-          pool.removeSwap(i);
-          continue;
-        }
+          pool.life[i] = life;
 
-        let drained = false;
-        for (let o = 0; o < fluidOutflows.length; o++) {
-          const ob = fluidOutflows[o].box;
-          if (x >= ob.minX && x <= ob.maxX && y >= ob.minY && y <= ob.maxY && z >= ob.minZ && z <= ob.maxZ) {
-            drained = true;
-            break;
+          const x0 = pool.px[i], z0 = pool.pz[i];
+          let useGravity;
+          if (isGas) {
+            const heatLift = flowType === 'fire' ? 5.6 : flowType === 'fire_smoke' ? 4.2 : 2.8;
+            useGravity = heatLift * (0.35 + domainBuoyancy) * (0.7 + flameRate * 0.3);
+          } else {
+            useGravity = (cfg.upperChannel && z0 < dropOffZ ? this.gravity * 0.06 : this.gravity * (1 - viscosity * 0.35)) * fluidFieldWeights.gravity;
           }
-        }
-        if (drained) {
-          pool.removeSwap(i);
-          continue;
-        }
+          getFieldAcceleration(fields, x0, y0, z0, this.elapsed + sub * dt, _tmpForce, 'fluid', pool.vx[i], pool.vy[i], pool.vz[i], fluidFieldWeights);
+          let vx = (pool.vx[i] + _tmpForce.x * dt) * drag;
+          let vy = (pool.vy[i] + (useGravity + _tmpForce.y) * dt) * drag;
+          let vz = (pool.vz[i] + _tmpForce.z * dt) * drag;
 
-        for (let m = 0; m < fluidDomains.length; m++) {
-          const dom = fluidDomains[m].box;
-          const pad = dropRadius;
-          if (x < dom.minX + pad) { x = dom.minX + pad; vx = Math.abs(vx) * 0.35; }
-          if (x > dom.maxX - pad) { x = dom.maxX - pad; vx = -Math.abs(vx) * 0.35; }
-          if (z < dom.minZ + pad) { z = dom.minZ + pad; vz = Math.abs(vz) * 0.35; }
-          if (z > dom.maxZ - pad) { z = dom.maxZ - pad; vz = -Math.abs(vz) * 0.35; }
-          if (y < dom.minY + pad) { y = dom.minY + pad; vy = Math.abs(vy) * 0.22; pool.splashed[i] = 1; }
-          if (y > dom.maxY - pad) { y = dom.maxY - pad; vy = -Math.abs(vy) * 0.2; }
-        }
+          if (isGas && domainVorticity > 0.01) {
+            const swirl = domainVorticity * 2.6;
+            vx += Math.sin(y0 * 1.9 + this.elapsed * 3.1) * swirl * dt;
+            vz += Math.cos(x0 * 1.7 - this.elapsed * 2.7) * swirl * dt;
+          }
+          if (isGas && domainDiffusion > 0.01) {
+            const drift = domainDiffusion * 1.8;
+            vx += (Math.random() * 2 - 1) * drift * dt;
+            vz += (Math.random() * 2 - 1) * drift * dt;
+          }
 
-        pool.px[i] = x; pool.py[i] = y; pool.pz[i] = z;
-        pool.vx[i] = vx; pool.vy[i] = vy; pool.vz[i] = vz;
+          // Apply Guide effectors (smoothly steer particles along effector's up direction)
+          for (let g = 0; g < fluidGuides.length; g++) {
+            const gd = fluidGuides[g];
+            const gb = gd.box;
+            const padG = gd.thickness;
+            if (
+              x0 >= gb.minX - padG && x0 <= gb.maxX + padG &&
+              y0 >= gb.minY - padG && y0 <= gb.maxY + padG &&
+              z0 >= gb.minZ - padG && z0 <= gb.maxZ + padG
+            ) {
+              const blend = Math.min(1, dt * 4.5);
+              vx += (gd.dirX * gd.strength - vx) * blend;
+              vy += (gd.dirY * gd.strength - vy) * blend;
+              vz += (gd.dirZ * gd.strength - vz) * blend;
+            }
+          }
+
+          let x = x0 + vx * dt;
+          let y = y0 + vy * dt;
+          let z = z0 + vz * dt;
+
+          if (!isGas && cfg.upperChannel && z < dropOffZ && y < surfaceY) {
+            y = surfaceY;
+            if (vy < 0) vy = 0;
+          }
+
+          if (activeFloorY !== null && y < activeFloorY + dropRadius) {
+            y = activeFloorY + dropRadius;
+            if (vy < -0.5) {
+              pool.splashed[i] = 1;
+              vy = -vy * (0.24 + foamAmt * 0.22);
+              vx += (Math.random() * 2 - 1) * (0.7 + foamAmt * 1.1) * dropScale;
+              vz += (Math.random() * 2 - 1) * (0.7 + foamAmt * 1.1) * dropScale;
+            } else {
+              vy = 0;
+              vx *= 0.9;
+              vz *= 0.9;
+            }
+          }
+
+          let killed = false;
+          for (let c = 0; c < colliders.length; c++) {
+            const col = colliders[c];
+            if (col.node === node) continue;
+            if (col.permeability > 0 && Math.random() < col.permeability) continue;
+            const colDamp = col.particleDamping ?? col.damping ?? 0.35;
+            const colBounce = (col.bounce ?? (isGas ? 0.12 : 0.25 + foamAmt * 0.2)) * (1 - colDamp * 0.5);
+            const hit = resolvePointAgainstBox(
+              x, y, z, vx, vy, vz,
+              col.box, dropRadius + (col.thickness || 0), col.friction * 0.5, colBounce, col.stickiness
+            );
+            if (hit) {
+              if (col.killParticles) { killed = true; break; }
+              const randAmt = ((isGas ? domainDiffusion : foamAmt) * 0.45 + (col.particleRandom || 0) * 1.2) * dropScale;
+              x = hit.x; y = hit.y; z = hit.z;
+              vx = hit.vx + (Math.random() * 2 - 1) * randAmt;
+              vy = hit.vy;
+              vz = hit.vz + (Math.random() * 2 - 1) * randAmt;
+              pool.splashed[i] = 1;
+            }
+          }
+          if (killed) {
+            pool.removeSwap(i);
+            continue;
+          }
+
+          let drained = false;
+          for (let o = 0; o < fluidOutflows.length; o++) {
+            const ob = fluidOutflows[o].box;
+            if (x >= ob.minX && x <= ob.maxX && y >= ob.minY && y <= ob.maxY && z >= ob.minZ && z <= ob.maxZ) {
+              drained = true;
+              break;
+            }
+          }
+          if (drained) {
+            pool.removeSwap(i);
+            continue;
+          }
+
+          let exitedDomain = false;
+          for (let m = 0; m < fluidDomains.length; m++) {
+            const dom = fluidDomains[m].box;
+            const pad = dropRadius;
+            if (x < dom.minX + pad) { if (borders.left) { x = dom.minX + pad; vx = Math.abs(vx) * 0.35; } else exitedDomain = true; }
+            if (x > dom.maxX - pad) { if (borders.right) { x = dom.maxX - pad; vx = -Math.abs(vx) * 0.35; } else exitedDomain = true; }
+            if (z < dom.minZ + pad) { if (borders.back) { z = dom.minZ + pad; vz = Math.abs(vz) * 0.35; } else exitedDomain = true; }
+            if (z > dom.maxZ - pad) { if (borders.front) { z = dom.maxZ - pad; vz = -Math.abs(vz) * 0.35; } else exitedDomain = true; }
+            if (y < dom.minY + pad) { if (borders.bottom) { y = dom.minY + pad; vy = Math.abs(vy) * 0.22; pool.splashed[i] = 1; } else exitedDomain = true; }
+            if (y > dom.maxY - pad) { if (borders.top) { y = dom.maxY - pad; vy = -Math.abs(vy) * 0.2; } else exitedDomain = true; }
+          }
+          if (exitedDomain) {
+            pool.removeSwap(i);
+            continue;
+          }
+
+          pool.px[i] = x; pool.py[i] = y; pool.pz[i] = z;
+          pool.vx[i] = vx; pool.vy[i] = vy; pool.vz[i] = vz;
+        }
       }
 
       // Upload quad transforms (1 single draw call!)
@@ -1926,141 +2059,346 @@ export class PhysicsSystem {
       node.updateWorldMatrix(true, false);
       const mw = node.matrixWorld.elements;
       const mass = Math.max(0.05, Number(cfg.mass ?? 0.3));
-      const stiffness = clamp(cfg.stiffness ?? 0.6, 0.05, 1);
+      const tensionStiff = clamp(cfg.stiffness ?? 0.6, 0.05, 1);
+      const compressionStiff = clamp(cfg.compressionStiffness ?? 0.5, 0, 1);
+      const shearStiff = clamp(cfg.shearStiffness ?? 0.45, 0, 1);
       const bending = clamp(cfg.bending ?? 0.25, 0, 1);
+      const tensionDamp = clamp(cfg.tensionDamping ?? 0.25, 0, 1);
+      const compressionDamp = clamp(cfg.compressionDamping ?? 0.25, 0, 1);
+      const shearDamp = clamp(cfg.shearDamping ?? 0.2, 0, 1);
+      const bendingDamp = clamp(cfg.bendingDamping ?? 0.15, 0, 1);
       const shrink = clamp(cfg.shrink ?? 0, -0.5, 0.5);
       const airDamp = clamp(cfg.airDamping ?? 0.2, 0, 0.95);
-      const windFactor = clamp(cfg.windFactor ?? 1.0, 0, 3.0);
       const gravScale = clamp(cfg.gravityScale ?? 1.0, -2, 3);
       const colEnabled = cfg.collisionsEnabled !== false;
       const colDist = clamp(cfg.collisionDistance ?? 0.04, 0.01, 0.5);
       const clothFric = clamp(cfg.friction ?? 0.35, 0, 1);
-      const damp = Math.max(0.84, 0.992 - airDamp * 0.1);
-      const dtSq = dt * dt;
+      const selfColEnabled = Boolean(cfg.selfCollisionsEnabled);
+      const selfDist = clamp(cfg.selfCollisionDistance ?? 0.05, 0.01, 0.35);
+      const selfFric = clamp(cfg.selfFriction ?? 0.3, 0, 1);
+      const requestedSteps = Math.round(clamp(cfg.qualitySteps ?? 5, 1, 12));
+      const subSteps = q.normalSkip >= 2 ? Math.max(2, Math.round(requestedSteps * 0.5)) : requestedSteps;
+      const dtSub = dt / subSteps;
+      const dtSq = dtSub * dtSub;
+      // Frame-rate and substep-independent exponential air viscosity damping
+      const airDragRate = 0.45 + airDamp * 6.0;
+      const damp = Math.exp(-airDragRate * dtSub);
+      const fieldWeights = {
+        all: cfg.fieldAll ?? 1.0,
+        wind: cfg.windFactor ?? 1.0,
+        gravity: 1.0,
+        turbulence: cfg.turbulenceWeight ?? 1.0,
+        vortex: cfg.vortexWeight ?? 1.0,
+        drag: cfg.dragWeight ?? 1.0,
+        harmonic: cfg.harmonicWeight ?? 1.0,
+      };
+      const invDtSub = 1 / Math.max(1e-5, dtSub);
+      const hasFields = fields.length > 0 && clamp(fieldWeights.all, 0, 5) > 0;
 
       const cw = state.curWorld;
       const pw = state.prevWorld;
       const pinned = state.pinned;
       const rl = state.restLocal;
-
-      for (let u = 0; u < state.uCount; u++) {
-        const o = u * 3;
-        if (pinned[u]) {
-          transformPoint(mw, rl[o], rl[o + 1], rl[o + 2], _tmpVec);
-          cw[o] = pw[o] = _tmpVec.x;
-          cw[o + 1] = pw[o + 1] = _tmpVec.y;
-          cw[o + 2] = pw[o + 2] = _tmpVec.z;
-          continue;
-        }
-        const x = cw[o], y = cw[o + 1], z = cw[o + 2];
-        const vx = (x - pw[o]) * damp;
-        const vy = (y - pw[o + 1]) * damp;
-        const vz = (z - pw[o + 2]) * damp;
-
-        getFieldAcceleration(fields, x, y, z, this.elapsed, _tmpForce, 'cloth', vx / Math.max(1e-4, dt), vy / Math.max(1e-4, dt), vz / Math.max(1e-4, dt));
-        const flutter = Math.sin(this.elapsed * 2.4 + y * 1.8 + x * 1.3) * 0.22 * windFactor;
-
-        const ax = (_tmpForce.x * windFactor + flutter) / mass;
-        const ay = this.gravity * 0.55 * gravScale + (_tmpForce.y * windFactor) / mass;
-        const az = (_tmpForce.z * windFactor + flutter * 0.7) / mass;
-
-        pw[o] = x; pw[o + 1] = y; pw[o + 2] = z;
-        cw[o] = x + vx + ax * dtSq;
-        cw[o + 1] = y + vy + ay * dtSq;
-        cw[o + 2] = z + vz + az * dtSq;
-      }
-
       const edges = state.edges;
+      const edgeKinds = state.edgeKinds;
+      const bendPairs = state.bendPairs;
       const restScale = Math.max(0.4, 1 - shrink);
-      const iters = q.normalSkip >= 2 ? 2 : 2 + Math.round(stiffness * 3);
-      for (let it = 0; it < iters; it++) {
-        for (let e = 0; e < edges.length; e += 3) {
-          const a = edges[e] | 0;
-          const b = edges[e + 1] | 0;
-          const restLen = edges[e + 2] * restScale;
-          const ao = a * 3, bo = b * 3;
-          const dx = cw[bo] - cw[ao];
-          const dy = cw[bo + 1] - cw[ao + 1];
-          const dz = cw[bo + 2] - cw[ao + 2];
-          const dist = Math.hypot(dx, dy, dz);
-          if (dist < 1e-6) continue;
-          const diff = ((dist - restLen) / dist) * (0.45 + stiffness * 0.45);
-          const pa = pinned[a], pb = pinned[b];
-          if (pa && pb) continue;
-          if (pa) {
-            cw[bo] -= dx * diff;
-            cw[bo + 1] -= dy * diff;
-            cw[bo + 2] -= dz * diff;
-          } else if (pb) {
-            cw[ao] += dx * diff;
-            cw[ao + 1] += dy * diff;
-            cw[ao + 2] += dz * diff;
-          } else {
-            const half = diff * 0.5;
-            cw[ao] += dx * half; cw[ao + 1] += dy * half; cw[ao + 2] += dz * half;
-            cw[bo] -= dx * half; cw[bo + 1] -= dy * half; cw[bo + 2] -= dz * half;
-          }
-        }
-      }
+      const relaxIters = (q.normalSkip >= 2 || subSteps >= 4) ? 1 : 2;
+      const tensionGain = tensionStiff * 0.9;
+      const compressionGain = compressionStiff * 0.7;
+      const shearGain = shearStiff * 0.35;
 
-      // Lightweight bending resistance pass (Laplacian smoothing on free vertices)
-      if (bending > 0.02 && state.uCount > 2) {
-        if (!state._smoothAcc || state._smoothAcc.length !== state.uCount * 3) {
-          state._smoothAcc = new Float32Array(state.uCount * 3);
-          state._smoothCnt = new Uint16Array(state.uCount);
-        }
-        const acc = state._smoothAcc;
-        const cnt = state._smoothCnt;
-        acc.fill(0);
-        cnt.fill(0);
-        for (let e = 0; e < edges.length; e += 3) {
-          const a = edges[e] | 0;
-          const b = edges[e + 1] | 0;
-          const ao = a * 3, bo = b * 3;
-          acc[ao] += cw[bo]; acc[ao + 1] += cw[bo + 1]; acc[ao + 2] += cw[bo + 2]; cnt[a]++;
-          acc[bo] += cw[ao]; acc[bo + 1] += cw[ao + 1]; acc[bo + 2] += cw[ao + 2]; cnt[b]++;
-        }
-        const bAlpha = bending * 0.14;
+      for (let sub = 0; sub < subSteps; sub++) {
+        // 1) Verlet integration with ZERO implicit/phantom wind
         for (let u = 0; u < state.uCount; u++) {
-          if (pinned[u] || cnt[u] === 0) continue;
           const o = u * 3;
-          const inv = 1 / cnt[u];
-          cw[o] += (acc[o] * inv - cw[o]) * bAlpha;
-          cw[o + 1] += (acc[o + 1] * inv - cw[o + 1]) * bAlpha;
-          cw[o + 2] += (acc[o + 2] * inv - cw[o + 2]) * bAlpha;
-        }
-      }
-
-      if (colEnabled) {
-        for (let u = 0; u < state.uCount; u++) {
-          if (pinned[u]) continue;
-          const o = u * 3;
-          if (this.floorEnabled && cw[o + 1] < this.floorY + colDist) {
-            cw[o + 1] = this.floorY + colDist;
-            pw[o] += (cw[o] - pw[o]) * clothFric * 0.45;
-            pw[o + 2] += (cw[o + 2] - pw[o + 2]) * clothFric * 0.45;
+          if (pinned[u]) {
+            transformPoint(mw, rl[o], rl[o + 1], rl[o + 2], _tmpVec);
+            cw[o] = pw[o] = _tmpVec.x;
+            cw[o + 1] = pw[o + 1] = _tmpVec.y;
+            cw[o + 2] = pw[o + 2] = _tmpVec.z;
+            continue;
           }
-          for (let c = 0; c < colliders.length; c++) {
-            const col = colliders[c];
-            if (col.node === node || col.permeability >= 0.99) continue;
-            const hit = resolvePointAgainstBox(
-              cw[o], cw[o + 1], cw[o + 2], 0, 0, 0,
-              col.box, colDist + (col.thickness || 0), Math.max(clothFric, col.friction), 0.05, col.stickiness
+          const x = cw[o], y = cw[o + 1], z = cw[o + 2];
+          const vx = (x - pw[o]) * damp;
+          const vy = (y - pw[o + 1]) * damp;
+          const vz = (z - pw[o + 2]) * damp;
+
+          let fx = 0, fy = 0, fz = 0;
+          if (hasFields) {
+            getFieldAcceleration(
+              fields, x, y, z, this.elapsed + sub * dtSub, _tmpForce, 'cloth',
+              vx * invDtSub, vy * invDtSub, vz * invDtSub, fieldWeights
             );
-            if (hit) {
-              cw[o] = hit.x; cw[o + 1] = hit.y; cw[o + 2] = hit.z;
-              const fBlend = Math.min(1, Math.max(clothFric, col.friction) * 0.55 + col.stickiness * 0.4);
-              pw[o] += (cw[o] - pw[o]) * fBlend;
-              pw[o + 1] += (cw[o + 1] - pw[o + 1]) * fBlend;
-              pw[o + 2] += (cw[o + 2] - pw[o + 2]) * fBlend;
+            fx = _tmpForce.x;
+            fy = _tmpForce.y;
+            fz = _tmpForce.z;
+          }
+
+          const ax = fx / mass;
+          const ay = this.gravity * 0.55 * gravScale + fy / mass;
+          const az = fz / mass;
+
+          pw[o] = x; pw[o + 1] = y; pw[o + 2] = z;
+          cw[o] = x + vx + ax * dtSq;
+          cw[o + 1] = y + vy + ay * dtSq;
+          cw[o + 2] = z + vz + az * dtSq;
+        }
+
+        // 2) Structural (tension / compression) and shear constraints + internal spring damping
+        for (let it = 0; it < relaxIters; it++) {
+          for (let e = 0, ei = 0; e < edges.length; e += 3, ei++) {
+            const a = edges[e] | 0;
+            const b = edges[e + 1] | 0;
+            const pa = pinned[a], pb = pinned[b];
+            if (pa && pb) continue;
+            const restLen = edges[e + 2] * restScale;
+            const ao = a * 3, bo = b * 3;
+            const dx = cw[bo] - cw[ao];
+            const dy = cw[bo + 1] - cw[ao + 1];
+            const dz = cw[bo + 2] - cw[ao + 2];
+            const dist = Math.hypot(dx, dy, dz);
+            if (dist < 1e-6) continue;
+            const kind = edgeKinds ? edgeKinds[ei] : 0;
+            const isStretch = dist >= restLen;
+            const kStiff = kind === 1
+              ? shearGain
+              : (isStretch ? tensionGain : compressionGain);
+            if (kStiff > 0.001) {
+              const diff = ((dist - restLen) / dist) * kStiff;
+              if (pa) {
+                cw[bo] -= dx * diff;
+                cw[bo + 1] -= dy * diff;
+                cw[bo + 2] -= dz * diff;
+              } else if (pb) {
+                cw[ao] += dx * diff;
+                cw[ao + 1] += dy * diff;
+                cw[ao + 2] += dz * diff;
+              } else {
+                const half = diff * 0.5;
+                cw[ao] += dx * half; cw[ao + 1] += dy * half; cw[ao + 2] += dz * half;
+                cw[bo] -= dx * half; cw[bo + 1] -= dy * half; cw[bo + 2] -= dz * half;
+              }
+            }
+            // Internal spring damping strictly dissipates relative velocity along the edge
+            if (it === 0) {
+              const kDamp = kind === 1 ? shearDamp : (isStretch ? tensionDamp : compressionDamp);
+              if (kDamp > 0.001) {
+                const invD = 1 / dist;
+                const nx = dx * invD, ny = dy * invD, nz = dz * invD;
+                const vax = cw[ao] - pw[ao], vay = cw[ao + 1] - pw[ao + 1], vaz = cw[ao + 2] - pw[ao + 2];
+                const vbx = cw[bo] - pw[bo], vby = cw[bo + 1] - pw[bo + 1], vbz = cw[bo + 2] - pw[bo + 2];
+                const relVn = (vbx - vax) * nx + (vby - vay) * ny + (vbz - vaz) * nz;
+                const dAmt = relVn * Math.min(0.45, kDamp * 0.35);
+                if (pa) {
+                  const s = dAmt * 1.6;
+                  pw[bo] += nx * s; pw[bo + 1] += ny * s; pw[bo + 2] += nz * s;
+                } else if (pb) {
+                  const s = dAmt * 1.6;
+                  pw[ao] -= nx * s; pw[ao + 1] -= ny * s; pw[ao + 2] -= nz * s;
+                } else {
+                  pw[ao] -= nx * dAmt; pw[ao + 1] -= ny * dAmt; pw[ao + 2] -= nz * dAmt;
+                  pw[bo] += nx * dAmt; pw[bo + 1] += ny * dAmt; pw[bo + 2] += nz * dAmt;
+                }
+              }
             }
           }
+        }
+
+        // 3) Rest-length across-edge bending springs (no artificial shrinkage!)
+        if (bending > 0.005 && bendPairs && bendPairs.length > 0) {
+          const bK = bending * 0.45;
+          for (let bp = 0; bp < bendPairs.length; bp += 3) {
+            const a = bendPairs[bp] | 0;
+            const b = bendPairs[bp + 1] | 0;
+            const pa = pinned[a], pb = pinned[b];
+            if (pa && pb) continue;
+            const restLen = bendPairs[bp + 2] * restScale;
+            const ao = a * 3, bo = b * 3;
+            const dx = cw[bo] - cw[ao];
+            const dy = cw[bo + 1] - cw[ao + 1];
+            const dz = cw[bo + 2] - cw[ao + 2];
+            const dist = Math.hypot(dx, dy, dz);
+            if (dist < 1e-6) continue;
+            const diff = ((dist - restLen) / dist) * bK;
+            if (pa) {
+              cw[bo] -= dx * diff; cw[bo + 1] -= dy * diff; cw[bo + 2] -= dz * diff;
+            } else if (pb) {
+              cw[ao] += dx * diff; cw[ao + 1] += dy * diff; cw[ao + 2] += dz * diff;
+            } else {
+              const half = diff * 0.5;
+              cw[ao] += dx * half; cw[ao + 1] += dy * half; cw[ao + 2] += dz * half;
+              cw[bo] -= dx * half; cw[bo + 1] -= dy * half; cw[bo + 2] -= dz * half;
+            }
+            if (bendingDamp > 0.001) {
+              const invD = 1 / dist;
+              const nx = dx * invD, ny = dy * invD, nz = dz * invD;
+              const relVn = ((cw[bo] - pw[bo]) - (cw[ao] - pw[ao])) * nx
+                + ((cw[bo + 1] - pw[bo + 1]) - (cw[ao + 1] - pw[ao + 1])) * ny
+                + ((cw[bo + 2] - pw[bo + 2]) - (cw[ao + 2] - pw[ao + 2])) * nz;
+              const dAmt = relVn * Math.min(0.4, bendingDamp * 0.3);
+              if (pa) {
+                pw[bo] += nx * dAmt; pw[bo + 1] += ny * dAmt; pw[bo + 2] += nz * dAmt;
+              } else if (pb) {
+                pw[ao] -= nx * dAmt; pw[ao + 1] -= ny * dAmt; pw[ao + 2] -= nz * dAmt;
+              } else {
+                pw[ao] -= nx * dAmt; pw[ao + 1] -= ny * dAmt; pw[ao + 2] -= nz * dAmt;
+                pw[bo] += nx * dAmt; pw[bo + 1] += ny * dAmt; pw[bo + 2] += nz * dAmt;
+              }
+            }
+          }
+        } else if (bending > 0.02 && state.uCount > 2) {
+          // Fallback Laplacian pass only when mesh has no quad/shared bending pairs
+          if (!state._smoothAcc || state._smoothAcc.length !== state.uCount * 3) {
+            state._smoothAcc = new Float32Array(state.uCount * 3);
+            state._smoothCnt = new Uint16Array(state.uCount);
+          }
+          const acc = state._smoothAcc;
+          const cnt = state._smoothCnt;
+          acc.fill(0);
+          cnt.fill(0);
+          for (let e = 0; e < edges.length; e += 3) {
+            const a = edges[e] | 0;
+            const b = edges[e + 1] | 0;
+            const ao = a * 3, bo = b * 3;
+            acc[ao] += cw[bo]; acc[ao + 1] += cw[bo + 1]; acc[ao + 2] += cw[bo + 2]; cnt[a]++;
+            acc[bo] += cw[ao]; acc[bo + 1] += cw[ao + 1]; acc[bo + 2] += cw[ao + 2]; cnt[b]++;
+          }
+          const bAlpha = (bending * 0.08) / subSteps;
+          for (let u = 0; u < state.uCount; u++) {
+            if (pinned[u] || cnt[u] === 0) continue;
+            const o = u * 3;
+            const inv = 1 / cnt[u];
+            cw[o] += (acc[o] * inv - cw[o]) * bAlpha;
+            cw[o + 1] += (acc[o + 1] * inv - cw[o + 1]) * bAlpha;
+            cw[o + 2] += (acc[o + 2] * inv - cw[o + 2]) * bAlpha;
+          }
+        }
+
+        // 4) Object collisions (zero normal bounce to prevent resting jitter)
+        if (colEnabled) {
+          for (let u = 0; u < state.uCount; u++) {
+            if (pinned[u]) continue;
+            const o = u * 3;
+            if (this.floorEnabled && cw[o + 1] < this.floorY + colDist) {
+              cw[o + 1] = this.floorY + colDist;
+              if (pw[o + 1] > cw[o + 1]) pw[o + 1] = cw[o + 1];
+              const fBlend = Math.min(1, clothFric * 0.55);
+              pw[o] += (cw[o] - pw[o]) * fBlend;
+              pw[o + 2] += (cw[o + 2] - pw[o + 2]) * fBlend;
+            }
+            for (let c = 0; c < colliders.length; c++) {
+              const col = colliders[c];
+              if (col.node === node || col.permeability >= 0.99) continue;
+              const hit = resolvePointAgainstBox(
+                cw[o], cw[o + 1], cw[o + 2], 0, 0, 0,
+                col.box, colDist + (col.thickness || 0), Math.max(clothFric, col.friction), 0, col.stickiness
+              );
+              if (hit) {
+                cw[o] = hit.x; cw[o + 1] = hit.y; cw[o + 2] = hit.z;
+                const vx = cw[o] - pw[o], vy = cw[o + 1] - pw[o + 1], vz = cw[o + 2] - pw[o + 2];
+                const vn = vx * hit.nx + vy * hit.ny + vz * hit.nz;
+                let tvx = vx, tvy = vy, tvz = vz;
+                if (vn < 0) {
+                  tvx -= hit.nx * vn; tvy -= hit.ny * vn; tvz -= hit.nz * vn;
+                }
+                const fBlend = Math.min(1, Math.max(clothFric, col.friction) * 0.55 + col.stickiness * 0.4);
+                const keep = 1 - fBlend;
+                pw[o] = cw[o] - tvx * keep;
+                pw[o + 1] = cw[o + 1] - tvy * keep;
+                pw[o + 2] = cw[o + 2] - tvz * keep;
+              }
+            }
+          }
+        }
+
+        // 5) Optional spatial-hash Self Collisions (skips adjacent & diagonal neighbors)
+        if (selfColEnabled && state.uCount > 3 && state.uCount <= 1200) {
+          this._resolveSelfCollisions(state, selfDist, selfFric, true);
         }
       }
 
       state.frameTick++;
       const doNormals = q.normalSkip === 0 || (state.frameTick % (q.normalSkip + 1) === 0);
       writeWorldVerticesToMesh(node, state, doNormals);
+    }
+  }
+
+  _resolveSelfCollisions(state, selfDist, selfFric, isVerlet) {
+    const cw = state.curWorld;
+    const pw = isVerlet ? state.prevWorld : state.velWorld;
+    const pinned = state.pinned;
+    const adjSet = state.adjSet;
+    const uCount = state.uCount;
+    const cellSize = Math.max(0.02, selfDist * 2.0);
+    const invCell = 1 / cellSize;
+    const grid = state._selfGrid || (state._selfGrid = new Map());
+    grid.clear();
+
+    for (let u = 0; u < uCount; u++) {
+      const o = u * 3;
+      const cx = Math.floor(cw[o] * invCell);
+      const cy = Math.floor(cw[o + 1] * invCell);
+      const cz = Math.floor(cw[o + 2] * invCell);
+      const key = `${cx},${cy},${cz}`;
+      let bucket = grid.get(key);
+      if (!bucket) { bucket = []; grid.set(key, bucket); }
+      bucket.push(u);
+    }
+
+    const minDistSq = selfDist * selfDist;
+    const fric = Math.min(0.95, selfFric * 0.5);
+
+    for (let u = 0; u < uCount; u++) {
+      const uo = u * 3;
+      const cx = Math.floor(cw[uo] * invCell);
+      const cy = Math.floor(cw[uo + 1] * invCell);
+      const cz = Math.floor(cw[uo + 2] * invCell);
+      const pu = pinned ? pinned[u] : 0;
+
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const bucket = grid.get(`${cx + dx},${cy + dy},${cz + dz}`);
+            if (!bucket) continue;
+            for (let k = 0; k < bucket.length; k++) {
+              const v = bucket[k];
+              if (v <= u) continue;
+              const pv = pinned ? pinned[v] : 0;
+              if (pu && pv) continue;
+              if (adjSet && adjSet.has(u * 65536 + v)) continue;
+              const vo = v * 3;
+              const ex = cw[vo] - cw[uo];
+              const ey = cw[vo + 1] - cw[uo + 1];
+              const ez = cw[vo + 2] - cw[uo + 2];
+              const dSq = ex * ex + ey * ey + ez * ez;
+              if (dSq >= minDistSq || dSq < 1e-10) continue;
+              const d = Math.sqrt(dSq);
+              const nx = ex / d, ny = ey / d, nz = ez / d;
+              const pen = selfDist - d;
+              if (pu) {
+                cw[vo] += nx * pen; cw[vo + 1] += ny * pen; cw[vo + 2] += nz * pen;
+              } else if (pv) {
+                cw[uo] -= nx * pen; cw[uo + 1] -= ny * pen; cw[uo + 2] -= nz * pen;
+              } else {
+                const half = pen * 0.5;
+                cw[uo] -= nx * half; cw[uo + 1] -= ny * half; cw[uo + 2] -= nz * half;
+                cw[vo] += nx * half; cw[vo + 1] += ny * half; cw[vo + 2] += nz * half;
+              }
+              if (isVerlet && fric > 0.001) {
+                const vux = cw[uo] - pw[uo], vuy = cw[uo + 1] - pw[uo + 1], vuz = cw[uo + 2] - pw[uo + 2];
+                const vvx = cw[vo] - pw[vo], vvy = cw[vo + 1] - pw[vo + 1], vvz = cw[vo + 2] - pw[vo + 2];
+                const rvx = vvx - vux, rvy = vvy - vuy, rvz = vvz - vuz;
+                const vn = rvx * nx + rvy * ny + rvz * nz;
+                const tx = rvx - nx * vn, ty = rvy - ny * vn, tz = rvz - nz * vn;
+                const ft = fric * 0.5;
+                if (!pu) { pw[uo] -= tx * ft; pw[uo + 1] -= ty * ft; pw[uo + 2] -= tz * ft; }
+                if (!pv) { pw[vo] += tx * ft; pw[vo + 1] += ty * ft; pw[vo + 2] += tz * ft; }
+              }
+            }
+          }
+        }
+      }
     }
   }
 
@@ -2079,7 +2417,9 @@ export class PhysicsSystem {
       node.updateWorldMatrix(true, false);
       const mw = node.matrixWorld.elements;
       const stiffness = clamp(cfg.stiffness ?? 0.5, 0.05, 1);
+      const bending = clamp(cfg.bending ?? 0.2, 0, 1);
       const damping = clamp(cfg.damping ?? 0.3, 0, 0.98);
+      const airDamp = clamp(cfg.airDamping ?? 0.15, 0, 0.95);
       const useGoal = cfg.useGoal !== false;
       const goal = useGoal ? clamp(cfg.goal ?? 0.7, 0.05, 1) : 0;
       const goalDamp = clamp(cfg.goalDamping ?? 0.35, 0, 1);
@@ -2087,98 +2427,121 @@ export class PhysicsSystem {
       const bounce = clamp(cfg.bounce ?? 0.25 + stiffness * 0.3, 0, 1);
       const colEnabled = cfg.collisionsEnabled !== false;
       const colDist = clamp(cfg.collisionDistance ?? 0.03, 0.01, 0.5);
+      const selfColEnabled = Boolean(cfg.selfCollisionsEnabled);
+      const selfDist = clamp(cfg.selfCollisionDistance ?? 0.05, 0.01, 0.35);
+      const requestedSteps = Math.round(clamp(cfg.qualitySteps ?? 4, 1, 10));
+      const subSteps = q.normalSkip >= 2 ? Math.max(1, Math.round(requestedSteps * 0.5)) : requestedSteps;
+      const dtSub = dt / subSteps;
       const kGoal = useGoal ? (18 + stiffness * 75 * goal) : 0;
-      const dampFactor = Math.max(0.72, 1 - (1.4 + damping * 8.0 + (useGoal ? goalDamp * 2.5 : 0)) * dt);
+      const dampRate = 1.1 + damping * 7.0 + airDamp * 4.5 + (useGoal ? goalDamp * 2.5 : 0);
+      const dampFactor = Math.exp(-dampRate * dtSub);
+      const softGrav = clamp(cfg.gravityScale ?? 1, -2, 3);
+      const fieldWeights = {
+        all: cfg.fieldAll ?? 1.0,
+        wind: cfg.windFactor ?? 1.0,
+        gravity: 1.0,
+        turbulence: cfg.turbulenceWeight ?? 1.0,
+        vortex: cfg.vortexWeight ?? 1.0,
+        drag: cfg.dragWeight ?? 1.0,
+        harmonic: cfg.harmonicWeight ?? 1.0,
+      };
+      const hasFields = fields.length > 0 && clamp(fieldWeights.all, 0, 5) > 0;
 
       const cw = state.curWorld;
       const vw = state.velWorld;
       const rl = state.restLocal;
+      const edges = state.edges;
+      const bendPairs = state.bendPairs;
 
-      // Compute centroid for optional balloon internal pressure force
-      let cX = 0, cY = 0, cZ = 0;
-      if (Math.abs(pressure) > 0.01 && state.uCount > 0) {
+      for (let sub = 0; sub < subSteps; sub++) {
+        // Compute centroid for optional balloon internal pressure force
+        let cX = 0, cY = 0, cZ = 0;
+        if (Math.abs(pressure) > 0.01 && state.uCount > 0) {
+          for (let u = 0; u < state.uCount; u++) {
+            const o = u * 3;
+            cX += cw[o]; cY += cw[o + 1]; cZ += cw[o + 2];
+          }
+          const invN = 1 / state.uCount;
+          cX *= invN; cY *= invN; cZ *= invN;
+        }
+
         for (let u = 0; u < state.uCount; u++) {
           const o = u * 3;
-          cX += cw[o]; cY += cw[o + 1]; cZ += cw[o + 2];
-        }
-        const invN = 1 / state.uCount;
-        cX *= invN; cY *= invN; cZ *= invN;
-      }
+          transformPoint(mw, rl[o], rl[o + 1], rl[o + 2], _tmpVec);
+          const gx = _tmpVec.x, gy = _tmpVec.y, gz = _tmpVec.z;
 
-      for (let u = 0; u < state.uCount; u++) {
-        const o = u * 3;
-        transformPoint(mw, rl[o], rl[o + 1], rl[o + 2], _tmpVec);
-        const gx = _tmpVec.x, gy = _tmpVec.y, gz = _tmpVec.z;
-
-        const x = cw[o], y = cw[o + 1], z = cw[o + 2];
-        getFieldAcceleration(fields, x, y, z, this.elapsed, _tmpForce, 'softbody', vw[o], vw[o + 1], vw[o + 2]);
-
-        const softGrav = clamp(cfg.gravityScale ?? 1, -2, 3);
-        const sag = (useGoal ? (1 - goal) * 0.25 : 0.85) * this.gravity * softGrav;
-        let ax = (useGoal ? (gx - x) * kGoal : 0) + _tmpForce.x;
-        let ay = (useGoal ? (gy - y) * kGoal : 0) + sag + _tmpForce.y;
-        let az = (useGoal ? (gz - z) * kGoal : 0) + _tmpForce.z;
-
-        if (Math.abs(pressure) > 0.01) {
-          const dx = x - cX, dy = y - cY, dz = z - cZ;
-          const d = Math.hypot(dx, dy, dz);
-          if (d > 1e-4) {
-            const pPush = pressure * 14.0;
-            ax += (dx / d) * pPush;
-            ay += (dy / d) * pPush;
-            az += (dz / d) * pPush;
-          }
-        }
-
-        vw[o] = (vw[o] + ax * dt) * dampFactor;
-        vw[o + 1] = (vw[o + 1] + ay * dt) * dampFactor;
-        vw[o + 2] = (vw[o + 2] + az * dt) * dampFactor;
-
-        let nx = x + vw[o] * dt;
-        let ny = y + vw[o + 1] * dt;
-        let nz = z + vw[o + 2] * dt;
-
-        if (colEnabled) {
-          if (this.floorEnabled && ny < this.floorY + colDist) {
-            ny = this.floorY + colDist;
-            if (vw[o + 1] < 0) vw[o + 1] = -vw[o + 1] * bounce;
-            vw[o] *= 0.9;
-            vw[o + 2] *= 0.9;
-          }
-          for (let c = 0; c < colliders.length; c++) {
-            const col = colliders[c];
-            if (col.node === node || col.permeability >= 0.99) continue;
-            const hit = resolvePointAgainstBox(
-              nx, ny, nz, vw[o], vw[o + 1], vw[o + 2],
-              col.box, colDist + (col.thickness || 0), col.friction, bounce * (1 - col.damping * 0.4), col.stickiness
+          const x = cw[o], y = cw[o + 1], z = cw[o + 2];
+          let fx = 0, fy = 0, fz = 0;
+          if (hasFields) {
+            getFieldAcceleration(
+              fields, x, y, z, this.elapsed + sub * dtSub, _tmpForce, 'softbody',
+              vw[o], vw[o + 1], vw[o + 2], fieldWeights
             );
-            if (hit) {
-              nx = hit.x; ny = hit.y; nz = hit.z;
-              vw[o] = hit.vx; vw[o + 1] = hit.vy; vw[o + 2] = hit.vz;
+            fx = _tmpForce.x; fy = _tmpForce.y; fz = _tmpForce.z;
+          }
+
+          const sag = (useGoal ? (1 - goal) * 0.25 : 0.85) * this.gravity * softGrav;
+          let ax = (useGoal ? (gx - x) * kGoal : 0) + fx;
+          let ay = (useGoal ? (gy - y) * kGoal : 0) + sag + fy;
+          let az = (useGoal ? (gz - z) * kGoal : 0) + fz;
+
+          if (Math.abs(pressure) > 0.01) {
+            const dx = x - cX, dy = y - cY, dz = z - cZ;
+            const d = Math.hypot(dx, dy, dz);
+            if (d > 1e-4) {
+              const pPush = pressure * 14.0;
+              ax += (dx / d) * pPush;
+              ay += (dy / d) * pPush;
+              az += (dz / d) * pPush;
             }
           }
-        }
 
-        if (useGoal) {
-          _tmpDelta.set(nx - gx, ny - gy, nz - gz);
-          const maxDisp = 2.5;
-          if (_tmpDelta.lengthSq() > maxDisp * maxDisp) {
-            _tmpDelta.normalize().multiplyScalar(maxDisp);
-            nx = gx + _tmpDelta.x;
-            ny = gy + _tmpDelta.y;
-            nz = gz + _tmpDelta.z;
+          vw[o] = (vw[o] + ax * dtSub) * dampFactor;
+          vw[o + 1] = (vw[o + 1] + ay * dtSub) * dampFactor;
+          vw[o + 2] = (vw[o + 2] + az * dtSub) * dampFactor;
+
+          let nx = x + vw[o] * dtSub;
+          let ny = y + vw[o + 1] * dtSub;
+          let nz = z + vw[o + 2] * dtSub;
+
+          if (colEnabled) {
+            if (this.floorEnabled && ny < this.floorY + colDist) {
+              ny = this.floorY + colDist;
+              if (vw[o + 1] < 0) vw[o + 1] = Math.abs(vw[o + 1]) > 0.25 ? -vw[o + 1] * bounce : 0;
+              vw[o] *= 0.9;
+              vw[o + 2] *= 0.9;
+            }
+            for (let c = 0; c < colliders.length; c++) {
+              const col = colliders[c];
+              if (col.node === node || col.permeability >= 0.99) continue;
+              const hit = resolvePointAgainstBox(
+                nx, ny, nz, vw[o], vw[o + 1], vw[o + 2],
+                col.box, colDist + (col.thickness || 0), col.friction, bounce * (1 - col.damping * 0.4), col.stickiness
+              );
+              if (hit) {
+                nx = hit.x; ny = hit.y; nz = hit.z;
+                vw[o] = hit.vx; vw[o + 1] = hit.vy; vw[o + 2] = hit.vz;
+              }
+            }
           }
+
+          if (useGoal) {
+            _tmpDelta.set(nx - gx, ny - gy, nz - gz);
+            const maxDisp = 2.5;
+            if (_tmpDelta.lengthSq() > maxDisp * maxDisp) {
+              _tmpDelta.normalize().multiplyScalar(maxDisp);
+              nx = gx + _tmpDelta.x;
+              ny = gy + _tmpDelta.y;
+              nz = gz + _tmpDelta.z;
+            }
+          }
+
+          cw[o] = nx; cw[o + 1] = ny; cw[o + 2] = nz;
         }
 
-        cw[o] = nx; cw[o + 1] = ny; cw[o + 2] = nz;
-      }
-
-      // Edge spring constraints so softbodies wobble, squish, and hold together like real gelatin!
-      const edges = state.edges;
-      if (edges.length > 0 && stiffness > 0.02) {
-        const edgeIters = q.normalSkip >= 2 ? 1 : 2;
-        const edgeFactor = useGoal ? stiffness * 0.35 : (0.35 + stiffness * 0.5);
-        for (let it = 0; it < edgeIters; it++) {
+        // Edge spring constraints + internal velocity damping
+        if (edges.length > 0 && stiffness > 0.02) {
+          const edgeFactor = useGoal ? stiffness * 0.35 : (0.35 + stiffness * 0.5);
           for (let e = 0; e < edges.length; e += 3) {
             const a = edges[e] | 0;
             const b = edges[e + 1] | 0;
@@ -2192,7 +2555,38 @@ export class PhysicsSystem {
             const diff = ((dist - restLen) / dist) * edgeFactor * 0.5;
             cw[ao] += dx * diff; cw[ao + 1] += dy * diff; cw[ao + 2] += dz * diff;
             cw[bo] -= dx * diff; cw[bo + 1] -= dy * diff; cw[bo + 2] -= dz * diff;
+            if (damping > 0.01) {
+              const invD = 1 / dist;
+              const nx = dx * invD, ny = dy * invD, nz = dz * invD;
+              const relVn = (vw[bo] - vw[ao]) * nx + (vw[bo + 1] - vw[ao + 1]) * ny + (vw[bo + 2] - vw[ao + 2]) * nz;
+              const dv = relVn * Math.min(0.4, damping * 0.32);
+              vw[ao] += nx * dv; vw[ao + 1] += ny * dv; vw[ao + 2] += nz * dv;
+              vw[bo] -= nx * dv; vw[bo + 1] -= ny * dv; vw[bo + 2] -= nz * dv;
+            }
           }
+        }
+
+        // Rest-length bending springs for soft bodies
+        if (bending > 0.01 && bendPairs && bendPairs.length > 0) {
+          const bK = bending * 0.25;
+          for (let bp = 0; bp < bendPairs.length; bp += 3) {
+            const a = bendPairs[bp] | 0;
+            const b = bendPairs[bp + 1] | 0;
+            const restLen = bendPairs[bp + 2];
+            const ao = a * 3, bo = b * 3;
+            const dx = cw[bo] - cw[ao];
+            const dy = cw[bo + 1] - cw[ao + 1];
+            const dz = cw[bo + 2] - cw[ao + 2];
+            const dist = Math.hypot(dx, dy, dz);
+            if (dist < 1e-6) continue;
+            const diff = ((dist - restLen) / dist) * bK * 0.5;
+            cw[ao] += dx * diff; cw[ao + 1] += dy * diff; cw[ao + 2] += dz * diff;
+            cw[bo] -= dx * diff; cw[bo + 1] -= dy * diff; cw[bo + 2] -= dz * diff;
+          }
+        }
+
+        if (selfColEnabled && state.uCount > 3 && state.uCount <= 1200) {
+          this._resolveSelfCollisions(state, selfDist, 0.2, false);
         }
       }
 

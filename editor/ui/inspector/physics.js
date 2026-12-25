@@ -205,7 +205,7 @@ export const PHYSICS_TYPES = {
   fluid: {
     label: 'Fluidos',
     badge: 'FLUIDO',
-    desc: 'Simula líquido, humo o fuego dentro de un dominio con emisores y efectores.',
+    desc: 'Simula líquido, humo o fuego estilo Mantaflow con subpasos, bordes, FLIP/APIC, espuma y pesos de campo.',
     defaults: () => ({
       type: 'fluid',
       enabled: true,
@@ -214,19 +214,51 @@ export const PHYSICS_TYPES = {
       domainType: 'liquid', // 'liquid' | 'gas'
       resolution: 38,
       timeScale: 1.0,
+      substeps: 2,
+      borderLeft: true,
+      borderRight: true,
+      borderFront: true,
+      borderBack: true,
+      borderTop: true,
+      borderBottom: true,
+      liquidMethod: 'flip', // 'flip' | 'apic'
+      flipRatio: 0.94,
+      surfaceTension: 0.15,
       viscosity: 0.05,
       diffusion: 0.05,
+      particleRadius: 1.0,
       foam: 0.65,
+      foamEnabled: true,
+      sprayEnabled: true,
+      bubblesEnabled: false,
       meshEnabled: true,
+      meshSmooth: 2,
       autoWaterMaterial: true,
       buoyancy: 0.65,
       vorticity: 0.35,
+      dissolveEnabled: true,
+      dissolveSpeed: 1.0,
+      flameRate: 1.0,
+      flameHeight: 1.0,
+      cacheType: 'modular', // 'replay' | 'modular' | 'all'
       cacheStart: 1,
       cacheEnd: 96,
       domainPreview: true,
+      fieldAll: 1.0,
+      gravityScale: 1.0,
+      windWeight: 1.0,
+      turbulenceWeight: 1.0,
+      vortexWeight: 1.0,
+      dragWeight: 1.0,
+      harmonicWeight: 1.0,
       // Flujo
+      useFlow: true,
       flowType: 'liquid', // 'smoke' | 'fire' | 'fire_smoke' | 'liquid'
       flowBehavior: 'inflow', // 'geometry' | 'inflow' | 'outflow'
+      flowSubframes: 0,
+      temperature: 1.0,
+      density: 1.0,
+      fuel: 1.0,
       useInitialVelocity: false,
       initVx: 0,
       initVy: 0,
@@ -235,48 +267,79 @@ export const PHYSICS_TYPES = {
       dropSize: 1.0,
       scrollOnly: false,
       // Efector
+      useEffector: true,
       effectorType: 'collision', // 'collision' | 'guide'
+      effectorSubframes: 0,
       thickness: 0.05,
-      guideStrength: 6,
+      friction: 0.2,
+      bounce: 0.25,
       stickiness: 0,
+      guideStrength: 6,
+      guideVelocity: 1.0,
     }),
   },
   cloth: {
     label: 'Tela',
     badge: 'TELA',
-    desc: 'Superficie flexible que cae, se pliega, encoge y reacciona al viento.',
+    desc: 'Superficie flexible con subpasos, rigidez, amortiguación, autocolisión y pesos de campo estilo Blender.',
     defaults: () => ({
       type: 'cloth',
       enabled: true,
+      qualitySteps: 5,
       mass: 0.3,
       gravityScale: 1.0,
       stiffness: 0.6,
+      compressionStiffness: 0.5,
+      shearStiffness: 0.45,
       bending: 0.25,
+      tensionDamping: 0.25,
+      compressionDamping: 0.25,
+      shearDamping: 0.2,
+      bendingDamping: 0.15,
       airDamping: 0.2,
+      fieldAll: 1.0,
       windFactor: 1.0,
+      turbulenceWeight: 1.0,
+      vortexWeight: 1.0,
+      dragWeight: 1.0,
+      harmonicWeight: 1.0,
       pinMode: 'top',
       shrink: 0,
       collisionsEnabled: true,
       collisionDistance: 0.04,
       friction: 0.35,
+      selfCollisionsEnabled: false,
+      selfCollisionDistance: 0.05,
+      selfFriction: 0.3,
     }),
   },
   softbody: {
     label: 'Cuerpo blando',
     badge: 'BLANDO',
-    desc: 'Malla elástica tipo gelatina o globo que se deforma y recupera su forma.',
+    desc: 'Malla elástica tipo gelatina o globo con subpasos, amortiguación interna y pesos de campo.',
     defaults: () => ({
       type: 'softbody',
       enabled: true,
+      qualitySteps: 4,
       useGoal: true,
       goal: 0.7,
       goalDamping: 0.35,
       stiffness: 0.5,
+      bending: 0.2,
       damping: 0.3,
+      airDamping: 0.15,
       pressure: 0,
       gravityScale: 1,
+      fieldAll: 1.0,
+      windFactor: 1.0,
+      turbulenceWeight: 1.0,
+      vortexWeight: 1.0,
+      dragWeight: 1.0,
+      harmonicWeight: 1.0,
       collisionsEnabled: true,
       collisionDistance: 0.03,
+      selfCollisionsEnabled: false,
+      selfCollisionDistance: 0.05,
       bounce: 0.4,
     }),
   },
@@ -547,11 +610,47 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
 
     const opts = {
       fps: 24,
+      domainType: dCfg?.domainType || 'liquid',
       preseed: !geometryOnly && !isGas,
       prewarmFrames: geometryOnly ? 0 : (isGas ? 8 : 42),
       inheritMaterial: !isGas && !useAutoWater,
+      timeScale: dCfg?.timeScale,
+      substeps: dCfg?.substeps,
+      diffusion: dCfg?.diffusion,
       viscosity: dCfg?.viscosity,
+      buoyancy: dCfg?.buoyancy,
+      vorticity: dCfg?.vorticity,
+      liquidMethod: dCfg?.liquidMethod,
+      flipRatio: dCfg?.flipRatio,
+      surfaceTension: dCfg?.surfaceTension,
+      particleRadius: dCfg?.particleRadius,
+      meshEnabled: dCfg?.meshEnabled,
+      meshSmooth: dCfg?.meshSmooth,
       foam: dCfg?.foam,
+      foamEnabled: dCfg?.foamEnabled,
+      sprayEnabled: dCfg?.sprayEnabled,
+      bubblesEnabled: dCfg?.bubblesEnabled,
+      dissolveEnabled: dCfg?.dissolveEnabled,
+      dissolveSpeed: dCfg?.dissolveSpeed,
+      flameRate: dCfg?.flameRate,
+      flameHeight: dCfg?.flameHeight,
+      borders: dCfg ? {
+        left: dCfg.borderLeft !== false,
+        right: dCfg.borderRight !== false,
+        front: dCfg.borderFront !== false,
+        back: dCfg.borderBack !== false,
+        top: dCfg.borderTop !== false,
+        bottom: dCfg.borderBottom !== false,
+      } : undefined,
+      fieldWeights: dCfg ? {
+        all: dCfg.fieldAll ?? 1.0,
+        gravity: dCfg.gravityScale ?? 1.0,
+        wind: dCfg.windWeight ?? 1.0,
+        turbulence: dCfg.turbulenceWeight ?? 1.0,
+        vortex: dCfg.vortexWeight ?? 1.0,
+        drag: dCfg.dragWeight ?? 1.0,
+        harmonic: dCfg.harmonicWeight ?? 1.0,
+      } : undefined,
       onlyDomain: activeDomain || null,
       includeHiddenNodes: physicsSystem.getBakedHiddenNodes(),
       gravity: physicsSystem.gravity,
@@ -679,6 +778,11 @@ function buildFluidFields(body, entry, node) {
         { min: 0.1, max: 3.0, step: 0.1, value: entry.timeScale ?? 1.0, format: (v) => `${v.toFixed(1)}×` },
         (v) => { entry.timeScale = v; }
       ),
+      createRangeRow(
+        'Subpasos (CFL / calidad)',
+        { min: 1, max: 6, step: 1, value: entry.substeps ?? 2, format: (v) => String(Math.round(v)) },
+        (v) => { entry.substeps = Math.round(v); }
+      ),
       createCheckRow('Solo aristas (caja transparente)', entry.domainPreview !== false, (checked) => {
         entry.domainPreview = checked;
         if (node) physicsSystem.syncDomainPreview(node);
@@ -687,7 +791,23 @@ function buildFluidFields(body, entry, node) {
     ];
     body.append(createSubSection(node, 'fl:domain:settings', 'Ajustes', settingsRows, true));
 
+    const borderGrid = document.createElement('div');
+    borderGrid.className = 'physics-pair-grid';
+    borderGrid.append(
+      createCheckRow('Izquierda (−X)', entry.borderLeft !== false, (c) => { entry.borderLeft = c; }),
+      createCheckRow('Derecha (+X)', entry.borderRight !== false, (c) => { entry.borderRight = c; }),
+      createCheckRow('Frente (+Z)', entry.borderFront !== false, (c) => { entry.borderFront = c; }),
+      createCheckRow('Atrás (−Z)', entry.borderBack !== false, (c) => { entry.borderBack = c; }),
+      createCheckRow('Arriba (+Y)', entry.borderTop !== false, (c) => { entry.borderTop = c; }),
+      createCheckRow('Abajo (−Y)', entry.borderBottom !== false, (c) => { entry.borderBottom = c; })
+    );
+    const borderNote = document.createElement('p');
+    borderNote.className = 'physics-note';
+    borderNote.textContent = 'Desactiva un borde para que el fluido salga del dominio por ese lado en vez de rebotar.';
+    body.append(createSubSection(node, 'fl:domain:borders', 'Colisiones de borde', [borderGrid, borderNote], false));
+
     if (domainType === 'gas') {
+      const dissolveOn = entry.dissolveEnabled !== false;
       const gasRows = [
         createRangeRow('Difusión', { min: 0, max: 1, step: 0.05, value: entry.diffusion ?? 0.2 }, (v) => {
           entry.diffusion = v;
@@ -695,14 +815,30 @@ function buildFluidFields(body, entry, node) {
         createRangeRow('Flotabilidad (calor)', { min: 0, max: 2, step: 0.05, value: entry.buoyancy ?? 0.65 }, (v) => {
           entry.buoyancy = v;
         }),
-        createRangeRow('Turbulencia', { min: 0, max: 1, step: 0.05, value: entry.vorticity ?? 0.35 }, (v) => {
+        createRangeRow('Vorticidad (turbulencia)', { min: 0, max: 1, step: 0.05, value: entry.vorticity ?? 0.35 }, (v) => {
           entry.vorticity = v;
         }),
+        createCheckRow('Disolver humo', dissolveOn, (checked) => {
+          entry.dissolveEnabled = checked;
+          syncPhysicsInspectorUI(node);
+        }),
+        ...(dissolveOn ? [
+          createRangeRow('Velocidad de disolución', { min: 0.2, max: 4, step: 0.1, value: entry.dissolveSpeed ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+            entry.dissolveSpeed = v;
+          }),
+        ] : []),
+        createRangeRow('Velocidad de llama', { min: 0.2, max: 3, step: 0.1, value: entry.flameRate ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+          entry.flameRate = v;
+        }),
+        createRangeRow('Altura de llama', { min: 0.3, max: 2.5, step: 0.1, value: entry.flameHeight ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+          entry.flameHeight = v;
+        }),
       ];
-      body.append(createSubSection(node, 'fl:domain:gas', 'Gas', gasRows, true));
+      body.append(createSubSection(node, 'fl:domain:gas', 'Gas y Fuego', gasRows, true));
     } else {
       const meshEnabled = entry.meshEnabled !== false;
       const autoWater = entry.autoWaterMaterial !== false;
+      const liquidMethod = entry.liquidMethod || 'flip';
       const meshNote = document.createElement('p');
       meshNote.className = 'physics-note';
       meshNote.textContent = meshEnabled
@@ -711,15 +847,40 @@ function buildFluidFields(body, entry, node) {
           : 'Hereda el color y material del objeto Flujo (útil para lava, pintura o slime).')
         : 'Activa Malla para que el líquido sea visible como malla sólida al renderizar.';
       const liqRows = [
+        createSelectRow(
+          'Método de simulación',
+          [
+            ['flip', 'FLIP (salpicaduras)'],
+            ['apic', 'APIC (estable / suave)'],
+          ],
+          liquidMethod,
+          (v) => {
+            entry.liquidMethod = v;
+            if (v === 'apic' && (entry.flipRatio ?? 0.94) > 0.85) entry.flipRatio = 0.78;
+            syncPhysicsInspectorUI(node);
+          }
+        ),
+        createRangeRow('Relación FLIP', { min: 0.5, max: 1.0, step: 0.02, value: entry.flipRatio ?? (liquidMethod === 'apic' ? 0.78 : 0.94) }, (v) => {
+          entry.flipRatio = v;
+        }),
+        createRangeRow('Tensión superficial', { min: 0, max: 1, step: 0.05, value: entry.surfaceTension ?? 0.15 }, (v) => {
+          entry.surfaceTension = v;
+        }),
         createRangeRow('Viscosidad', { min: 0, max: 1, step: 0.01, value: entry.viscosity ?? 0.04 }, (v) => {
           entry.viscosity = v;
+        }),
+        createRangeRow('Radio de partícula', { min: 0.5, max: 2.5, step: 0.05, value: entry.particleRadius ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
+          entry.particleRadius = v;
         }),
         createRangeRow('Difusión', { min: 0, max: 1, step: 0.05, value: entry.diffusion ?? 0.05 }, (v) => {
           entry.diffusion = v;
         }),
-        createRangeRow('Espuma / Salpicadura', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.65 }, (v) => {
+        createRangeRow('Cantidad espuma / spray', { min: 0, max: 1, step: 0.05, value: entry.foam ?? 0.65 }, (v) => {
           entry.foam = v;
         }),
+        createCheckRow('Espuma (impacto / piscina)', entry.foamEnabled !== false, (c) => { entry.foamEnabled = c; }),
+        createCheckRow('Salpicadura (spray)', entry.sprayEnabled !== false, (c) => { entry.sprayEnabled = c; }),
+        createCheckRow('Burbujas (interior)', Boolean(entry.bubblesEnabled), (c) => { entry.bubblesEnabled = c; }),
         createCheckRow('Material agua automático', autoWater, (checked) => {
           entry.autoWaterMaterial = checked;
           syncPhysicsInspectorUI(node);
@@ -728,10 +889,40 @@ function buildFluidFields(body, entry, node) {
           entry.meshEnabled = checked;
           syncPhysicsInspectorUI(node);
         }),
+        ...(meshEnabled ? [
+          createRangeRow('Suavizado de malla', { min: 0, max: 3, step: 1, value: entry.meshSmooth ?? 2, format: (v) => String(Math.round(v)) }, (v) => {
+            entry.meshSmooth = Math.round(v);
+          }),
+        ] : []),
         meshNote,
       ];
       body.append(createSubSection(node, 'fl:domain:liquid', 'Líquido', liqRows, true));
     }
+
+    const fieldRows = [
+      createRangeRow('Todos los campos', { min: 0, max: 3, step: 0.05, value: entry.fieldAll ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
+        entry.fieldAll = v;
+      }),
+      createRangeRow('Gravedad', { min: -2, max: 3, step: 0.05, value: entry.gravityScale ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
+        entry.gravityScale = v;
+      }),
+      createRangeRow('Viento', { min: 0, max: 3, step: 0.05, value: entry.windWeight ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
+        entry.windWeight = v;
+      }),
+      createRangeRow('Turbulencia', { min: 0, max: 3, step: 0.05, value: entry.turbulenceWeight ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
+        entry.turbulenceWeight = v;
+      }),
+      createRangeRow('Vórtice', { min: 0, max: 3, step: 0.05, value: entry.vortexWeight ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
+        entry.vortexWeight = v;
+      }),
+      createRangeRow('Arrastre', { min: 0, max: 3, step: 0.05, value: entry.dragWeight ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
+        entry.dragWeight = v;
+      }),
+      createRangeRow('Armónico', { min: 0, max: 3, step: 0.05, value: entry.harmonicWeight ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
+        entry.harmonicWeight = v;
+      }),
+    ];
+    body.append(createSubSection(node, 'fl:domain:fields', 'Pesos de campo', fieldRows, false));
 
     // Caché subsection
     const summary = physicsSystem.getBakedFluidSummary();
@@ -739,6 +930,17 @@ function buildFluidFields(body, entry, node) {
     const startF = Math.max(1, Math.round(Number(entry.cacheStart ?? 1)));
     const endF = Math.max(startF, Math.round(Number(entry.cacheEnd ?? 96)));
     const totalF = endF - startF + 1;
+
+    const cacheTypeRow = createSelectRow(
+      'Tipo de caché',
+      [
+        ['replay', 'Replay (tiempo real)'],
+        ['modular', 'Modular (horneado)'],
+        ['all', 'Todo (bake completo)'],
+      ],
+      entry.cacheType || 'modular',
+      (v) => { entry.cacheType = v; }
+    );
 
     const frameHint = document.createElement('span');
     frameHint.className = 'meta-text';
@@ -817,7 +1019,7 @@ function buildFluidFields(body, entry, node) {
         node,
         'fl:domain:cache',
         'Caché',
-        [rangeGrid, frameHint, statusLine, progWrap, btnBar],
+        [cacheTypeRow, rangeGrid, frameHint, statusLine, progWrap, btnBar],
         true
       )
     );
@@ -827,6 +1029,7 @@ function buildFluidFields(body, entry, node) {
   if (role === 'effector') {
     const effType = entry.effectorType || 'collision';
     const effRows = [
+      createCheckRow('Usar efector', entry.useEffector !== false, (c) => { entry.useEffector = c; }),
       createSelectRow(
         'Tipo de efector',
         [
@@ -844,6 +1047,11 @@ function buildFluidFields(body, entry, node) {
         { min: 0, max: 1, step: 0.01, value: entry.thickness ?? 0.05 },
         (v) => { entry.thickness = v; }
       ),
+      createRangeRow(
+        'Subpasos de muestreo',
+        { min: 0, max: 4, step: 1, value: entry.effectorSubframes ?? 0, format: (v) => String(Math.round(v)) },
+        (v) => { entry.effectorSubframes = Math.round(v); }
+      ),
     ];
     if (effType === 'guide') {
       effRows.push(
@@ -851,6 +1059,11 @@ function buildFluidFields(body, entry, node) {
           'Fuerza guía',
           { min: 0.5, max: 20, step: 0.5, value: entry.guideStrength ?? 6, format: (v) => v.toFixed(1) },
           (v) => { entry.guideStrength = v; }
+        ),
+        createRangeRow(
+          'Factor de velocidad',
+          { min: 0, max: 3, step: 0.05, value: entry.guideVelocity ?? 1.0, format: (v) => `${v.toFixed(2)}×` },
+          (v) => { entry.guideVelocity = v; }
         )
       );
       const guideNote = document.createElement('p');
@@ -858,6 +1071,17 @@ function buildFluidFields(body, entry, node) {
       guideNote.textContent = 'Rota este objeto para indicar hacia dónde guiar el líquido o el humo.';
       effRows.push(guideNote);
     } else {
+      effRows.push(
+        createRangeRow('Fricción', { min: 0, max: 1, step: 0.02, value: entry.friction ?? 0.2 }, (v) => {
+          entry.friction = v;
+        }),
+        createRangeRow('Rebote', { min: 0, max: 1, step: 0.02, value: entry.bounce ?? 0.25 }, (v) => {
+          entry.bounce = v;
+        }),
+        createRangeRow('Adherencia', { min: 0, max: 1, step: 0.02, value: entry.stickiness ?? 0 }, (v) => {
+          entry.stickiness = v;
+        })
+      );
       const colNote = document.createElement('p');
       colNote.className = 'physics-note';
       colNote.textContent = 'Sube el grosor de superficie para evitar que el fluido traspase paredes delgadas.';
@@ -874,6 +1098,7 @@ function buildFluidFields(body, entry, node) {
   const scrollOnly = Boolean(entry.scrollOnly);
 
   const flowTypeRows = [
+    createCheckRow('Usar flujo', entry.useFlow !== false, (c) => { entry.useFlow = c; }),
     createSelectRow(
       'Tipo',
       [
@@ -903,6 +1128,20 @@ function buildFluidFields(body, entry, node) {
         })
       );
     }
+  } else if (!isLiquid && flowBehavior !== 'outflow') {
+    flowTypeRows.push(
+      createRangeRow('Temperatura inicial', { min: 0.1, max: 3.0, step: 0.1, value: entry.temperature ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+        entry.temperature = v;
+      }),
+      createRangeRow('Densidad', { min: 0.1, max: 3.0, step: 0.1, value: entry.density ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+        entry.density = v;
+      }),
+      ...(flowType === 'fire' || flowType === 'fire_smoke' ? [
+        createRangeRow('Combustible', { min: 0.1, max: 3.0, step: 0.1, value: entry.fuel ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+          entry.fuel = v;
+        }),
+      ] : [])
+    );
   }
   body.append(createSubSection(node, 'fl:flow:type', 'Tipo de flujo', flowTypeRows, true));
 
@@ -933,6 +1172,11 @@ function buildFluidFields(body, entry, node) {
             entry.flowBehavior = v;
             syncPhysicsInspectorUI(node);
           }
+        ),
+        createRangeRow(
+          'Subpasos de muestreo',
+          { min: 0, max: 4, step: 1, value: entry.flowSubframes ?? 0, format: (v) => String(Math.round(v)) },
+          (v) => { entry.flowSubframes = Math.round(v); }
         ),
         behNote,
       ],
@@ -1202,6 +1446,7 @@ function buildTypeFields(entry, node) {
 
     case 'cloth': {
       const colEnabled = entry.collisionsEnabled !== false;
+      const selfColEnabled = Boolean(entry.selfCollisionsEnabled);
       const colRows = [
         createCheckRow('Activar colisiones', colEnabled, (checked) => {
           entry.collisionsEnabled = checked;
@@ -1215,6 +1460,22 @@ function buildTypeFields(entry, node) {
           }),
           createRangeRow('Fricción', { min: 0, max: 1, step: 0.05, value: entry.friction ?? 0.35 }, (v) => {
             entry.friction = v;
+          })
+        );
+      }
+      colRows.push(
+        createCheckRow('Autocolisión', selfColEnabled, (checked) => {
+          entry.selfCollisionsEnabled = checked;
+          syncPhysicsInspectorUI(node);
+        })
+      );
+      if (selfColEnabled) {
+        colRows.push(
+          createRangeRow('Dist. autocolisión', { min: 0.01, max: 0.35, step: 0.01, value: entry.selfCollisionDistance ?? 0.05 }, (v) => {
+            entry.selfCollisionDistance = v;
+          }),
+          createRangeRow('Fricc. autocolisión', { min: 0, max: 1, step: 0.05, value: entry.selfFriction ?? 0.3 }, (v) => {
+            entry.selfFriction = v;
           })
         );
       }
@@ -1241,26 +1502,57 @@ function buildTypeFields(entry, node) {
           'cl:physical',
           'Propiedades físicas',
           [
+            createRangeRow('Pasos de calidad', { min: 1, max: 12, step: 1, value: entry.qualitySteps ?? 5, format: (v) => String(Math.round(v)) }, (v) => {
+              entry.qualitySteps = Math.round(v);
+            }),
             createRangeRow('Masa vértice', { min: 0.05, max: 5, step: 0.05, value: entry.mass ?? 0.3 }, (v) => {
               entry.mass = v;
             }),
-            createRangeRow('Escala gravedad', { min: -2, max: 3, step: 0.1, value: entry.gravityScale ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
-              entry.gravityScale = v;
+            createRangeRow('Viscosidad aire', { min: 0, max: 0.95, step: 0.05, value: entry.airDamping ?? 0.2 }, (v) => {
+              entry.airDamping = v;
             }),
-            createRangeRow('Rigidez (tensión)', { min: 0.05, max: 1, step: 0.05, value: entry.stiffness ?? 0.6 }, (v) => {
+          ],
+          true
+        ),
+        createSubSection(
+          node,
+          'cl:stiffness',
+          'Rigidez',
+          [
+            createRangeRow('Tensión', { min: 0.05, max: 1, step: 0.05, value: entry.stiffness ?? 0.6 }, (v) => {
               entry.stiffness = v;
+            }),
+            createRangeRow('Compresión', { min: 0, max: 1, step: 0.05, value: entry.compressionStiffness ?? 0.5 }, (v) => {
+              entry.compressionStiffness = v;
+            }),
+            createRangeRow('Cizalla', { min: 0, max: 1, step: 0.05, value: entry.shearStiffness ?? 0.45 }, (v) => {
+              entry.shearStiffness = v;
             }),
             createRangeRow('Flexión (pliegues)', { min: 0, max: 1, step: 0.05, value: entry.bending ?? 0.25 }, (v) => {
               entry.bending = v;
             }),
-            createRangeRow('Freno aire', { min: 0, max: 0.95, step: 0.05, value: entry.airDamping ?? 0.2 }, (v) => {
-              entry.airDamping = v;
-            }),
-            createRangeRow('Influencia viento', { min: 0, max: 3, step: 0.1, value: entry.windFactor ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
-              entry.windFactor = v;
-            }),
           ],
           true
+        ),
+        createSubSection(
+          node,
+          'cl:damping',
+          'Amortiguación',
+          [
+            createRangeRow('Tensión', { min: 0, max: 1, step: 0.05, value: entry.tensionDamping ?? 0.25 }, (v) => {
+              entry.tensionDamping = v;
+            }),
+            createRangeRow('Compresión', { min: 0, max: 1, step: 0.05, value: entry.compressionDamping ?? 0.25 }, (v) => {
+              entry.compressionDamping = v;
+            }),
+            createRangeRow('Cizalla', { min: 0, max: 1, step: 0.05, value: entry.shearDamping ?? 0.2 }, (v) => {
+              entry.shearDamping = v;
+            }),
+            createRangeRow('Flexión', { min: 0, max: 1, step: 0.05, value: entry.bendingDamping ?? 0.15 }, (v) => {
+              entry.bendingDamping = v;
+            }),
+          ],
+          false
         ),
         createSubSection(
           node,
@@ -1288,6 +1580,35 @@ function buildTypeFields(entry, node) {
           true
         ),
         createSubSection(node, 'cl:collisions', 'Colisiones', colRows, true),
+        createSubSection(
+          node,
+          'cl:fieldweights',
+          'Pesos de campo',
+          [
+            createRangeRow('Todos', { min: 0, max: 3, step: 0.1, value: entry.fieldAll ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.fieldAll = v;
+            }),
+            createRangeRow('Gravedad', { min: -2, max: 3, step: 0.1, value: entry.gravityScale ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.gravityScale = v;
+            }),
+            createRangeRow('Viento', { min: 0, max: 3, step: 0.1, value: entry.windFactor ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.windFactor = v;
+            }),
+            createRangeRow('Turbulencia', { min: 0, max: 3, step: 0.1, value: entry.turbulenceWeight ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.turbulenceWeight = v;
+            }),
+            createRangeRow('Vórtice', { min: 0, max: 3, step: 0.1, value: entry.vortexWeight ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.vortexWeight = v;
+            }),
+            createRangeRow('Arrastre', { min: 0, max: 3, step: 0.1, value: entry.dragWeight ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.dragWeight = v;
+            }),
+            createRangeRow('Armónico', { min: 0, max: 3, step: 0.1, value: entry.harmonicWeight ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.harmonicWeight = v;
+            }),
+          ],
+          false
+        ),
         resetRow
       );
       break;
@@ -1313,9 +1634,13 @@ function buildTypeFields(entry, node) {
       }
 
       const colEnabled = entry.collisionsEnabled !== false;
+      const selfColEnabled = Boolean(entry.selfCollisionsEnabled);
       const forceRows = [
-        createRangeRow('Escala gravedad', { min: -2, max: 3, step: 0.1, value: entry.gravityScale ?? 1, format: (v) => `${v.toFixed(1)}×` }, (v) => {
-          entry.gravityScale = v;
+        createRangeRow('Pasos de calidad', { min: 1, max: 10, step: 1, value: entry.qualitySteps ?? 4, format: (v) => String(Math.round(v)) }, (v) => {
+          entry.qualitySteps = Math.round(v);
+        }),
+        createRangeRow('Viscosidad aire', { min: 0, max: 0.95, step: 0.05, value: entry.airDamping ?? 0.15 }, (v) => {
+          entry.airDamping = v;
         }),
         createCheckRow('Activar colisiones', colEnabled, (checked) => {
           entry.collisionsEnabled = checked;
@@ -1329,6 +1654,19 @@ function buildTypeFields(entry, node) {
           }),
           createRangeRow('Distancia colisión', { min: 0.01, max: 0.5, step: 0.01, value: entry.collisionDistance ?? 0.03 }, (v) => {
             entry.collisionDistance = v;
+          })
+        );
+      }
+      forceRows.push(
+        createCheckRow('Autocolisión', selfColEnabled, (checked) => {
+          entry.selfCollisionsEnabled = checked;
+          syncPhysicsInspectorUI(node);
+        })
+      );
+      if (selfColEnabled) {
+        forceRows.push(
+          createRangeRow('Dist. autocolisión', { min: 0.01, max: 0.35, step: 0.01, value: entry.selfCollisionDistance ?? 0.05 }, (v) => {
+            entry.selfCollisionDistance = v;
           })
         );
       }
@@ -1359,6 +1697,9 @@ function buildTypeFields(entry, node) {
             createRangeRow('Elasticidad', { min: 0.05, max: 1, step: 0.05, value: entry.stiffness ?? 0.5 }, (v) => {
               entry.stiffness = v;
             }),
+            createRangeRow('Flexión', { min: 0, max: 1, step: 0.05, value: entry.bending ?? 0.2 }, (v) => {
+              entry.bending = v;
+            }),
             createRangeRow('Amortiguación', { min: 0, max: 0.98, step: 0.05, value: entry.damping ?? 0.3 }, (v) => {
               entry.damping = v;
             }),
@@ -1368,7 +1709,36 @@ function buildTypeFields(entry, node) {
           ],
           true
         ),
-        createSubSection(node, 'sb:forces', 'Colisiones y Fuerzas', forceRows, false),
+        createSubSection(node, 'sb:forces', 'Colisiones y Calidad', forceRows, false),
+        createSubSection(
+          node,
+          'sb:fieldweights',
+          'Pesos de campo',
+          [
+            createRangeRow('Todos', { min: 0, max: 3, step: 0.1, value: entry.fieldAll ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.fieldAll = v;
+            }),
+            createRangeRow('Gravedad', { min: -2, max: 3, step: 0.1, value: entry.gravityScale ?? 1, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.gravityScale = v;
+            }),
+            createRangeRow('Viento', { min: 0, max: 3, step: 0.1, value: entry.windFactor ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.windFactor = v;
+            }),
+            createRangeRow('Turbulencia', { min: 0, max: 3, step: 0.1, value: entry.turbulenceWeight ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.turbulenceWeight = v;
+            }),
+            createRangeRow('Vórtice', { min: 0, max: 3, step: 0.1, value: entry.vortexWeight ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.vortexWeight = v;
+            }),
+            createRangeRow('Arrastre', { min: 0, max: 3, step: 0.1, value: entry.dragWeight ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.dragWeight = v;
+            }),
+            createRangeRow('Armónico', { min: 0, max: 3, step: 0.1, value: entry.harmonicWeight ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.harmonicWeight = v;
+            }),
+          ],
+          false
+        ),
         resetRow
       );
       break;
