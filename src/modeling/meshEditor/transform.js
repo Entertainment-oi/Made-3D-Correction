@@ -4,6 +4,7 @@ import { Mat4 } from '../../math/Mat4.js';
 import { PAIRS } from '../../gizmo/GizmoRenderer2D.js';
 import { closestT, planeHit, initRotateDrag, stepRotateDrag } from '../../gizmo/GizmoTransform.js';
 import { syncMeshSubsurf, snapshotMeshModelingState } from '../SubdivisionSurface.js';
+import { enforceMirrorClippingOnVerts } from '../modifiers.js';
 
 const _tmpVec = new Vec3();
 const _tmpPos = new Vec3();
@@ -491,7 +492,8 @@ export function beginDragImpl(editor, pickRes, x, y, e) {
   let geoVertMap = null;
   const geo = mesh.geometry;
   const hasMorphs = Boolean(geo?.morphAttributes?.position?.length);
-  if (hasMorphs && (mesh._subsurf?.level | 0) === 0 && geo.attributes?.position?.array) {
+  const hasMods = Array.isArray(mesh._modifiers) && mesh._modifiers.length > 0;
+  if (hasMorphs && (mesh._subsurf?.level | 0) === 0 && !hasMods && geo.attributes?.position?.array) {
     const pArr = geo.attributes.position.array;
     const vCount = Math.floor(pArr.length / 3);
     const bb = typeof geo.getBoundingBox === 'function' ? geo.getBoundingBox() : null;
@@ -790,6 +792,9 @@ export function updateDragImpl(editor, d, ray, x, y) {
     text = `×${f2(f)}`;
   }
 
+  if (Array.isArray(mesh._modifiers) && mesh._modifiers.length > 0) {
+    enforceMirrorClippingOnVerts(base, mesh._modifiers, d.selVerts, d.startLocal);
+  }
   base.invalidateTopology();
   if (d.geoVertMap && mesh.geometry?.attributes?.position?.array) {
     const geo = mesh.geometry;

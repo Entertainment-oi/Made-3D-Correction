@@ -686,6 +686,20 @@ details[open] > .physics-subsection-summary::before {
   font-weight: 600;
 }
 
+.mod-quick-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 6px 0 4px;
+}
+
+.mod-quick-btn {
+  flex: 1 1 auto;
+  padding: 5px 8px;
+  font-size: 11px;
+  justify-content: center;
+}
+
 .mod-picker {
   display: flex;
   flex-direction: column;

@@ -32,6 +32,8 @@ import {
   toggleMeshModifier,
   applyMeshModifier,
   applyAllMeshModifiers,
+  cutMeshHalfForMirror,
+  enforceMirrorClippingOnVerts,
   snapshotMeshModelingState,
   restoreMeshModelingState,
   cloneSubsurfState,
@@ -391,4 +393,47 @@ test('Funciones avanzadas reales: weightedNormal, earClip cóncavo, dissolve pla
   scene.add(aMesh);
   addMeshModifier(aMesh, 'wave', { useTimeline: true, speed: 2, height: 0.4 });
   assert.equal(syncAnimatedModifiers(scene, 0.75), 1);
+});
+
+test('Mirror flujo Blender: defaults sin bisect destructivo, borrar mitad, editar en vivo con Clipping y aplicar geometría', () => {
+  assert.equal(MODIFIER_DEFS.mirror.defaults.bisectX, false);
+  assert.equal(MODIFIER_DEFS.mirror.defaults.clipping, true);
+
+  const mesh = makeBoxMesh();
+  const mir = addMeshModifier(mesh, 'mirror', { axisX: true });
+  assert.equal(mesh.geometry.triangleCount, 24);
+
+  // Borrar mitad negativa (−X) en el pivote para editar solo +X
+  assert.equal(cutMeshHalfForMirror(mesh, mir.id, 'x', false), true);
+  assert.ok(mesh._subsurf.baseMesh.verts.every((v) => v.x >= -1e-4), 'La malla base solo debe conservar la mitad +X');
+  assert.ok(mesh.geometry.attributes.position.array.length > 0);
+  // El espejo sigue reconstruyendo ambos lados (+X y −X)
+  const posArr = mesh.geometry.attributes.position.array;
+  let hasNeg = false, hasPos = false;
+  for (let i = 0; i < posArr.length; i += 3) {
+    if (posArr[i] < -0.2) hasNeg = true;
+    if (posArr[i] > 0.2) hasPos = true;
+  }
+  assert.ok(hasNeg && hasPos, 'El espejo debe mostrar ambas mitades tras borrar la mitad base');
+
+  // Clipping real: bloquea vértices en el centro y frena los que intentan cruzar a −X
+  const base = mesh._subsurf.baseMesh;
+  const centerIdx = base.verts.findIndex((v) => Math.abs(v.x) < 1e-4);
+  const outerIdx = base.verts.findIndex((v) => v.x > 0.2);
+  assert.ok(centerIdx >= 0 && outerIdx >= 0);
+  const startLocal = new Map([
+    [centerIdx, { x: base.verts[centerIdx].x, y: base.verts[centerIdx].y, z: base.verts[centerIdx].z }],
+    [outerIdx, { x: base.verts[outerIdx].x, y: base.verts[outerIdx].y, z: base.verts[outerIdx].z }],
+  ]);
+  base.verts[centerIdx].x = 0.25;
+  base.verts[outerIdx].x = -0.3;
+  assert.equal(enforceMirrorClippingOnVerts(base, mesh._modifiers, new Set([centerIdx, outerIdx]), startLocal), true);
+  assert.equal(base.verts[centerIdx].x, 0, 'El vértice central debe quedarse pegado en 0');
+  assert.equal(base.verts[outerIdx].x, 0, 'El vértice exterior no debe cruzar al otro lado del eje');
+
+  // Aplicar convierte el espejo en geometría real
+  assert.equal(applyMeshModifier(mesh, mir.id), true);
+  assert.equal(getMeshModifiers(mesh).length, 0);
+  assert.ok(mesh._subsurf.baseMesh.verts.some((v) => v.x < -0.2));
+  assert.ok(mesh._subsurf.baseMesh.verts.some((v) => v.x > 0.2));
 });

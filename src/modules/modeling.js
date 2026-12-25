@@ -51,6 +51,7 @@ export {
   toggleMeshModifier,
   applyMeshModifier,
   applyAllMeshModifiers,
+  cutMeshHalfForMirror,
   snapshotMeshModelingState,
   restoreMeshModelingState,
   cloneSubsurfState,
@@ -70,6 +71,8 @@ export {
   deserializeModifiersArray,
   getModifiersSignature,
   hasAnimatedModifiers,
+  cutEditableMeshHalf,
+  enforceMirrorClippingOnVerts,
   evaluateModifierStack,
 } from '../modeling/modifiers.js';
 export { applyWeightedNormalsToGeometry } from '../modeling/modifierOps.js';

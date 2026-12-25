@@ -36,6 +36,7 @@ export {
   toggleMeshModifier,
   applyMeshModifier,
   applyAllMeshModifiers,
+  cutMeshHalfForMirror,
   snapshotMeshModelingState,
   restoreMeshModelingState,
   cloneSubsurfState,

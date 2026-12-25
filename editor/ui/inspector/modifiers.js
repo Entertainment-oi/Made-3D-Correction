@@ -13,6 +13,7 @@ import {
   updateMeshModifier,
   applyMeshModifier,
   applyAllMeshModifiers,
+  cutMeshHalfForMirror,
   isSubsurfSupported,
   snapshotMeshModelingState,
   hasModelingStateChanged,
@@ -418,10 +419,10 @@ function buildModifierBody(body, mesh, mod) {
     case 'mirror': {
       body.append(
         makeAxisToggles('Eje', { X: p.axisX, Y: p.axisY, Z: p.axisZ }, (ax, on) => instantPatch({ [`axis${ax}`]: on })),
-        makeAxisToggles('Cortar (Bisect)', { X: p.bisectX !== false, Y: p.bisectY, Z: p.bisectZ }, (ax, on) => instantPatch({ [`bisect${ax}`]: on })),
+        makeAxisToggles('Cortar (Bisect)', { X: Boolean(p.bisectX), Y: Boolean(p.bisectY), Z: Boolean(p.bisectZ) }, (ax, on) => instantPatch({ [`bisect${ax}`]: on })),
         makeAxisToggles('Invertir (Flip)', { X: p.flipX, Y: p.flipY, Z: p.flipZ }, (ax, on) => instantPatch({ [`flip${ax}`]: on })),
         makeObjectSelectRow('Objeto espejo', p.mirrorObject, mesh, (v) => instantPatch({ mirrorObject: v })),
-        makeCheckRow('Recortar al centro (Clipping)', Boolean(p.clipping), (c) => instantPatch({ clipping: c })),
+        makeCheckRow('Pegar en el centro (Clipping)', Boolean(p.clipping), (c) => instantPatch({ clipping: c })),
         makeCheckRow('Fusionar vértices', p.merge !== false, (c) => instantPatch({ merge: c }))
       );
       if (p.merge !== false) {
@@ -429,6 +430,59 @@ function buildModifierBody(body, mesh, mod) {
           makeRangeRow('Distancia fusión', Number(p.mergeDistance ?? 0.01), 0.001, 0.25, 0.001, (v) => v.toFixed(3), (v) => livePatch({ mergeDistance: v }), () => commitPatch())
         );
       }
+
+      // Acciones rápidas estilo Blender: borrar mitad y aplicar espejo
+      const activeAxis = p.axisX ? 'x' : p.axisY ? 'y' : p.axisZ ? 'z' : 'x';
+      const axU = activeAxis.toUpperCase();
+      const quickBar = document.createElement('div');
+      quickBar.className = 'mod-quick-actions';
+      const mkQuickBtn = (label, tip, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'action-btn mod-seg-btn mod-quick-btn';
+        b.textContent = label;
+        b.title = tip;
+        b.addEventListener('click', onClick);
+        return b;
+      };
+      quickBar.append(
+        mkQuickBtn(`Borrar mitad (−${axU})`, `Corta y elimina el lado negativo en el pivote para editar solo +${axU} con simetría viva`, () => {
+          const before = snapshotMeshModelingState(mesh);
+          if (cutMeshHalfForMirror(mesh, mod.id, activeAxis, false)) {
+            if (edit.active && edit.editor?.mesh === mesh) edit.editor.clearSelection?.();
+            pushHistoryIfChanged(mesh, before, `Cortar mitad (−${axU})`);
+            notifyChanged(mesh, { syncUI: true });
+            setStatus(`Mitad −${axU} borrada: edita +${axU} y el espejo actualiza el otro lado en vivo.`);
+          } else {
+            setStatus(`No quedaron caras en +${axU}; prueba borrar +${axU} o mueve la malla al centro.`, true);
+          }
+        }),
+        mkQuickBtn(`Borrar mitad (+${axU})`, `Corta y elimina el lado positivo en el pivote para editar solo −${axU} con simetría viva`, () => {
+          const before = snapshotMeshModelingState(mesh);
+          if (cutMeshHalfForMirror(mesh, mod.id, activeAxis, true)) {
+            if (edit.active && edit.editor?.mesh === mesh) edit.editor.clearSelection?.();
+            pushHistoryIfChanged(mesh, before, `Cortar mitad (+${axU})`);
+            notifyChanged(mesh, { syncUI: true });
+            setStatus(`Mitad +${axU} borrada: edita −${axU} y el espejo actualiza el otro lado en vivo.`);
+          } else {
+            setStatus(`No quedaron caras en −${axU}; prueba borrar −${axU} o mueve la malla al centro.`, true);
+          }
+        }),
+        mkQuickBtn('Aplicar', 'Convierte las dos mitades reflejadas en geometría real', () => {
+          const before = snapshotMeshModelingState(mesh);
+          if (applyMeshModifier(mesh, mod.id)) {
+            if (edit.active && edit.editor?.mesh === mesh) edit.editor.clearSelection?.();
+            pushHistoryIfChanged(mesh, before, `Aplicar ${mod.name}`);
+            notifyChanged(mesh, { syncUI: true });
+            setStatus(`Modificador "${mod.name}" aplicado en la geometría.`);
+          }
+        })
+      );
+      const hint = document.createElement('div');
+      hint.className = 'mod-stats-foot';
+      hint.textContent = 'El espejo usa el pivote del objeto (o el Objeto espejo). «Clipping» frena y pega los vértices al centro.';
+      body.append(quickBar, hint);
+
       const dataSub = makeSubPanel('Datos (UV)');
       dataSub.body.append(
         makeCheckRow('Espejar U', Boolean(p.mirrorU), (c) => instantPatch({ mirrorU: c })),

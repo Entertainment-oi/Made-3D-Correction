@@ -12,6 +12,7 @@ import {
   getModifiersSignature,
   evaluateModifierStack,
   hasAnimatedModifiers,
+  cutEditableMeshHalf,
 } from '../modifiers.js';
 import { applyWeightedNormalsToGeometry } from '../modifierOps.js';
 
@@ -70,6 +71,7 @@ export function evaluateSceneModifiersForRender(scene) {
       isRender: true,
       time: _modifierTimelineTime,
       resolveObject: _modifierObjectResolver,
+      hostObject: obj,
     });
     const renderGeo = res.mesh.toGeometry({ flatShading: res.flatShading });
     if (res.weightedNormalParams) applyWeightedNormalsToGeometry(renderGeo, res.weightedNormalParams);
@@ -391,6 +393,7 @@ export function syncMeshSubsurf(mesh, opts = {}) {
       isEditMode: Boolean(opts.isEditMode),
       time: opts.time !== undefined ? opts.time : _modifierTimelineTime,
       resolveObject: opts.resolveObject !== undefined ? opts.resolveObject : _modifierObjectResolver,
+      hostObject: mesh,
     });
     const nextGeo = res.mesh.toGeometry({ flatShading: res.flatShading });
     if (res.weightedNormalParams) {
@@ -553,6 +556,37 @@ export function toggleMeshModifier(mesh, modId, enabled) {
   return entry.enabled;
 }
 
+export function cutMeshHalfForMirror(mesh, modId, axis = 'x', keepNegative = false) {
+  if (!mesh || !Array.isArray(mesh._modifiers) || !mesh._subsurf?.baseMesh) return false;
+  const entry = mesh._modifiers.find((m) => m.id === modId && m.type === 'mirror');
+  if (!entry) return false;
+  const p = entry.params || {};
+  const mirrorObj = p.mirrorObject && _modifierObjectResolver ? _modifierObjectResolver(p.mirrorObject) : null;
+  let refFrame = null;
+  if (mirrorObj?.position) {
+    refFrame = {
+      x: (Number(mirrorObj.position.x) || 0) - (Number(mesh.position?.x) || 0),
+      y: (Number(mirrorObj.position.y) || 0) - (Number(mesh.position?.y) || 0),
+      z: (Number(mirrorObj.position.z) || 0) - (Number(mesh.position?.z) || 0),
+      rx: Number(mirrorObj.rotation?.x) || 0,
+      ry: Number(mirrorObj.rotation?.y) || 0,
+      rz: Number(mirrorObj.rotation?.z) || 0,
+    };
+  }
+  const thresh = Math.max(0.005, Number(p.mergeDistance ?? 0.01));
+  const halved = cutEditableMeshHalf(mesh._subsurf.baseMesh, axis, keepNegative, thresh, refFrame);
+  if (!halved.faces.length) return false;
+  mesh._subsurf.baseMesh = halved;
+  mesh._subsurf._untouched = false;
+  const upper = axis.toUpperCase();
+  p[`axis${upper}`] = true;
+  p[`bisect${upper}`] = false;
+  p.merge = true;
+  p.clipping = true;
+  syncMeshSubsurf(mesh);
+  return true;
+}
+
 export function applyMeshModifier(mesh, modId) {
   if (!mesh || !Array.isArray(mesh._modifiers) || !mesh._subsurf?.baseMesh) return false;
   const idx = mesh._modifiers.findIndex((m) => m.id === modId);
@@ -562,6 +596,9 @@ export function applyMeshModifier(mesh, modId) {
   const res = evaluateModifierStack(sub.baseMesh, mesh._modifiers, {
     upToIndex: idx,
     flatShadingDefault: !sub.smoothShading,
+    time: _modifierTimelineTime,
+    resolveObject: _modifierObjectResolver,
+    hostObject: mesh,
   });
   sub.baseMesh = res.mesh;
   mesh._modifiers.splice(0, idx + 1);
@@ -578,6 +615,9 @@ export function applyAllMeshModifiers(mesh) {
   sub._untouched = false;
   const res = evaluateModifierStack(sub.baseMesh, mesh._modifiers, {
     flatShadingDefault: !sub.smoothShading,
+    time: _modifierTimelineTime,
+    resolveObject: _modifierObjectResolver,
+    hostObject: mesh,
   });
   sub.baseMesh = res.mesh;
   sub.level = 0;

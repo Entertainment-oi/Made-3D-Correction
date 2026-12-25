@@ -177,7 +177,7 @@ export const MODIFIER_DEFS = Object.freeze({
       axisX: true,
       axisY: false,
       axisZ: false,
-      bisectX: true,
+      bisectX: false,
       bisectY: false,
       bisectZ: false,
       flipX: false,
@@ -185,7 +185,7 @@ export const MODIFIER_DEFS = Object.freeze({
       flipZ: false,
       merge: true,
       mergeDistance: 0.01,
-      clipping: false,
+      clipping: true,
       mirrorU: false,
       mirrorV: false,
       flipU: false,
@@ -891,19 +891,97 @@ function applyMirrorAxis(em, axis, opts, warnings) {
 
     const mf = new Array(f.length);
     const mu = new Array(f.length);
+    let valid = true;
     for (let i = 0; i < f.length; i++) {
       const srcIdx = f[f.length - 1 - i];
-      mf[i] = mirrorMap[srcIdx];
+      const mapped = mirrorMap[srcIdx];
+      if (mapped < 0) { valid = false; break; }
+      mf[i] = mapped;
       const suv = u[f.length - 1 - i] || [0, 0];
       mu[i] = mapMirroredUv(suv);
     }
-    nextFaces.push(mf);
-    nextUvs.push(mu);
+    if (valid) {
+      nextFaces.push(mf);
+      nextUvs.push(mu);
+    }
   }
 
   const out = compactUnusedVerts(nextVerts, nextFaces, nextUvs);
   out.autoSmoothCos = em.autoSmoothCos;
   return out;
+}
+
+/**
+ * Corta una EditableMesh por la mitad en el plano local del pivote (o relativo a un objeto espejo).
+ */
+export function cutEditableMeshHalf(em, axis = 'x', keepNegative = false, thresh = 0.01, refFrame = null) {
+  const work = em.clone();
+  if (refFrame) shiftEmToFrame(work, refFrame);
+  const eps = Math.max(1e-5, Number(thresh) * 0.1 || 1e-4);
+  const nextFaces = [];
+  const nextUvs = [];
+  for (let fi = 0; fi < work.faces.length; fi++) {
+    const f = work.faces[fi];
+    const u = work.faceUvs[fi] || f.map(() => [0, 0]);
+    const clipped = clipPolygonAxis(work, f, u, axis, keepNegative, eps);
+    if (clipped) {
+      nextFaces.push(clipped.face);
+      nextUvs.push(clipped.uv);
+    }
+  }
+  const out = compactUnusedVerts(work.verts, nextFaces, nextUvs);
+  const snap = Math.max(1e-4, Number(thresh) || 0.01);
+  for (let i = 0; i < out.verts.length; i++) {
+    const v = out.verts[i];
+    if (Math.abs(getCoord(v, axis)) <= snap) setCoord(v, axis, 0);
+  }
+  if (refFrame) shiftEmFromFrame(out, refFrame);
+  out.autoSmoothCos = em.autoSmoothCos;
+  out.invalidateTopology();
+  return out;
+}
+
+/**
+ * Aplica Clipping real en vivo cuando se arrastran vértices en Modo Edición con Simetría activa.
+ */
+export function enforceMirrorClippingOnVerts(base, modifiers, movedVerts, startLocal) {
+  if (!base || !Array.isArray(modifiers) || !modifiers.length || !movedVerts) return false;
+  let changed = false;
+  const iterable = movedVerts instanceof Set || Array.isArray(movedVerts) ? movedVerts : [];
+  for (const mod of modifiers) {
+    if (!mod || mod.type !== 'mirror' || mod.enabled === false) continue;
+    const p = mod.params || {};
+    if (!p.clipping) continue;
+    const thresh = Math.max(0.002, Number(p.mergeDistance ?? 0.01));
+    const axes = [];
+    if (p.axisX) axes.push(['x', Boolean(p.flipX)]);
+    if (p.axisY) axes.push(['y', Boolean(p.flipY)]);
+    if (p.axisZ) axes.push(['z', Boolean(p.flipZ)]);
+    for (const [ax, flip] of axes) {
+      for (const vi of iterable) {
+        const v = base.verts[vi];
+        if (!v) continue;
+        const v0 = startLocal?.get ? startLocal.get(vi) : null;
+        const d0 = v0 ? getCoord(v0, ax) : null;
+        const d = getCoord(v, ax);
+        // Si empezó pegado al plano central, queda bloqueado en 0 (como Clipping de Blender)
+        if (d0 !== null && Math.abs(d0) <= thresh) {
+          setCoord(v, ax, 0);
+          changed = true;
+          continue;
+        }
+        // Si cruzó al otro lado del eje, frenarlo en 0
+        if (d0 !== null) {
+          if (d0 > thresh && d < 0) { setCoord(v, ax, 0); changed = true; }
+          else if (d0 < -thresh && d > 0) { setCoord(v, ax, 0); changed = true; }
+        } else if ((flip && d > 0) || (!flip && d < 0)) {
+          setCoord(v, ax, 0);
+          changed = true;
+        }
+      }
+    }
+  }
+  return changed;
 }
 
 function resolveSceneObj(pKey, p, context) {
@@ -952,10 +1030,20 @@ function shiftEmFromFrame(em, ref) {
   }
 }
 
+function getRelativeObjFrame(targetObj, hostObj) {
+  const f = getObjOffset(targetObj);
+  if (hostObj?.position) {
+    f.x -= Number(hostObj.position.x) || 0;
+    f.y -= Number(hostObj.position.y) || 0;
+    f.z -= Number(hostObj.position.z) || 0;
+  }
+  return f;
+}
+
 function applyMirror(em, p, warnings, context) {
   let cur = em;
   const mirrorObj = resolveSceneObj('mirrorObject', p, context);
-  const frame = mirrorObj ? getObjOffset(mirrorObj) : null;
+  const frame = mirrorObj ? getRelativeObjFrame(mirrorObj, context?.hostObject) : null;
   if (frame) shiftEmToFrame(cur, frame);
 
   const common = {
@@ -969,7 +1057,7 @@ function applyMirror(em, p, warnings, context) {
     offsetU: Number(p.offsetU) || 0,
     offsetV: Number(p.offsetV) || 0,
   };
-  if (p.axisX) cur = applyMirrorAxis(cur, 'x', { ...common, bisect: p.bisectX !== false, flip: Boolean(p.flipX) }, warnings);
+  if (p.axisX) cur = applyMirrorAxis(cur, 'x', { ...common, bisect: Boolean(p.bisectX), flip: Boolean(p.flipX) }, warnings);
   if (p.axisY) cur = applyMirrorAxis(cur, 'y', { ...common, bisect: Boolean(p.bisectY), flip: Boolean(p.flipY) }, warnings);
   if (p.axisZ) cur = applyMirrorAxis(cur, 'z', { ...common, bisect: Boolean(p.bisectZ), flip: Boolean(p.flipZ) }, warnings);
 
@@ -2219,10 +2307,10 @@ export function hasAnimatedModifiers(modifiers) {
 export function evaluateModifierStack(
   baseMesh,
   modifiers = [],
-  { upToIndex = -1, flatShadingDefault = false, isRender = false, isEditMode = false, time = 0, resolveObject = null } = {}
+  { upToIndex = -1, flatShadingDefault = false, isRender = false, isEditMode = false, time = 0, resolveObject = null, hostObject = null } = {}
 ) {
   const warnings = [];
-  const context = { time, resolveObject, isRender, isEditMode };
+  const context = { time, resolveObject, isRender, isEditMode, hostObject };
   let current = baseMesh.clone();
   let flatShading = Boolean(flatShadingDefault);
   let weightedNormalParams = null;
