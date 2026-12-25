@@ -81,6 +81,15 @@ export {
   autoChunkScene,
 } from './src/render/spatialChunks.js';
 export {
+  isGeometryPackable,
+  packPositionUint16,
+  packNormalSnorm,
+  packColorUint8,
+  packUvUint16,
+  packIndexUint16,
+  packAttributeForGpu,
+} from './src/render/gpuGeometryPack.js';
+export {
   SoftwareOcclusionCuller,
   computeConservativeShrunkBox,
   computeTerrainSubsurfaceOccluder,

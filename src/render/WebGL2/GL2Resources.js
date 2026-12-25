@@ -1,5 +1,11 @@
 import { downscaleRgbaMip0, downscaleImageSource } from '../rendererHelpers.js';
 import { getWireframeMaxTriangles } from '../megaModel.js';
+import {
+  isGeometryPackable,
+  packAttributeForGpu,
+  packIndexUint16,
+  glTypeForTypedArray,
+} from '../gpuGeometryPack.js';
 
 export const LOC = { position: 0, normal: 1, uv: 2, color: 7, skinIndex: 8, skinWeight: 9, uv1: 10 };
 export const INST = 3; // aInstance ocupa las ubicaciones 3..6
@@ -474,6 +480,26 @@ export class GL2Resources {
     }
   }
 
+  applyPositionQuantUniforms(p, gg) {
+    const gl = this.b.gl;
+    if (!p || (p.uPosQuantScale === null && p.uPosQuantOffset === null)) return;
+    const scale = gg && gg.posScale;
+    const offset = gg && gg.posOffset;
+    if (scale && offset) {
+      if (p._pqScaleRef !== scale || !p._pqPacked) {
+        if (p.uPosQuantScale !== null) gl.uniform3fv(p.uPosQuantScale, scale);
+        if (p.uPosQuantOffset !== null) gl.uniform3fv(p.uPosQuantOffset, offset);
+        p._pqScaleRef = scale;
+        p._pqPacked = true;
+      }
+    } else if (p._pqPacked) {
+      if (p.uPosQuantScale !== null) gl.uniform3f(p.uPosQuantScale, 1, 1, 1);
+      if (p.uPosQuantOffset !== null) gl.uniform3f(p.uPosQuantOffset, 0, 0, 0);
+      p._pqScaleRef = null;
+      p._pqPacked = false;
+    }
+  }
+
   // ───────── geometría e instancias ─────────
   getGeometry(g) {
     const gl = this.b.gl, r = this.b.renderer;
@@ -483,7 +509,11 @@ export class GL2Resources {
         g.off('dispose', onDispose);
         if (this._geo.get(g) === gg) this.disposeGeometry(g);
       };
-      gg = { geo: g, vao: gl.createVertexArray(), buffers: {}, indexBuf: null, indexAttr: null, indexed: false, indexType: 0, indexVersion: -1, count: 0, frame: -1, attrSig: '', onDispose };
+      gg = {
+        geo: g, vao: gl.createVertexArray(), buffers: {}, indexBuf: null, indexAttr: null,
+        indexed: false, indexType: 0, indexVersion: -1, count: 0, frame: -1, attrSig: '',
+        posScale: null, posOffset: null, rawBytes: 0, gpuBytes: 0, onDispose,
+      };
       this._geo.set(g, gg);
       r.info.memory.geometries++;
       g.on('dispose', onDispose);
@@ -491,29 +521,57 @@ export class GL2Resources {
     if (gg.frame === r._frame) return gg;
     gg.frame = r._frame;
     this.bindVAO(gg.vao);
+    const packEnabled = Boolean(r.gpuGeometryCompression) && isGeometryPackable(g);
+    const ultraLow = r.deviceTier === 'ultra-low';
     let sig = '';
+    let totalRaw = 0;
+    let totalGpu = 0;
     for (const name in g.attributes) {
       const loc = LOC[name];
       if (loc === undefined) continue;
       const a = g.attributes[name];
-      sig += name + ':' + a.itemSize + ';';
       let b = gg.buffers[name];
-      if (!b) {
-        b = gg.buffers[name] = { buf: gl.createBuffer(), attr: null, version: -1, itemSize: a.itemSize, loc };
-        gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
-        gl.enableVertexAttribArray(loc);
-        gl.vertexAttribPointer(loc, a.itemSize, gl.FLOAT, false, 0, 0);
-      } else if (b.itemSize !== a.itemSize) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
-        gl.vertexAttribPointer(loc, a.itemSize, gl.FLOAT, false, 0, 0);
-        b.itemSize = a.itemSize;
-      }
-      if (b.attr !== a || b.version !== a.version) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
-        gl.bufferData(gl.ARRAY_BUFFER, a.array, gl.STATIC_DRAW);
+      const attrChanged = !b || b.attr !== a || b.version !== a.version;
+      if (attrChanged) {
+        const packed = packAttributeForGpu(name, a, g, { enabled: packEnabled, ultraLow });
+        const uploadArr = packed ? packed.array : a.array;
+        const glType = packed ? packed.glType : glTypeForTypedArray(a.array);
+        const normalized = packed ? packed.normalized : Boolean(a.normalized);
+        if (!b) {
+          b = gg.buffers[name] = {
+            buf: gl.createBuffer(), attr: null, version: -1, itemSize: a.itemSize,
+            glType, normalized, loc, rawBytes: 0, gpuBytes: 0,
+          };
+          gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, a.itemSize, glType, normalized, 0, 0);
+        } else {
+          gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
+          if (b.itemSize !== a.itemSize || b.glType !== glType || b.normalized !== normalized) {
+            gl.vertexAttribPointer(loc, a.itemSize, glType, normalized, 0, 0);
+            b.itemSize = a.itemSize;
+            b.glType = glType;
+            b.normalized = normalized;
+          }
+        }
+        gl.bufferData(gl.ARRAY_BUFFER, uploadArr, gl.STATIC_DRAW);
         b.attr = a;
         b.version = a.version;
+        b.rawBytes = a.array?.byteLength || 0;
+        b.gpuBytes = uploadArr?.byteLength || 0;
+        if (name === 'position') {
+          if (packed && packed.scale && packed.offset) {
+            gg.posScale = packed.scale;
+            gg.posOffset = packed.offset;
+          } else {
+            gg.posScale = null;
+            gg.posOffset = null;
+          }
+        }
       }
+      sig += name + ':' + a.itemSize + ':' + b.glType + ':' + (b.normalized ? 1 : 0) + ';';
+      totalRaw += b.rawBytes || 0;
+      totalGpu += b.gpuBytes || 0;
     }
     for (const name in gg.buffers) {
       if (!g.attributes[name]) {
@@ -531,12 +589,19 @@ export class GL2Resources {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gg.indexBuf);
       }
       if (gg.indexAttr !== ia || gg.indexVersion !== ia.version) {
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ia.array, gl.STATIC_DRAW);
+        const vCount = g.vertexCount || g.attributes.position?.count || 0;
+        const packedIdx = r.gpuGeometryCompression ? packIndexUint16(ia.array, vCount) : null;
+        const uploadIdx = packedIdx ? packedIdx.array : ia.array;
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, uploadIdx, gl.STATIC_DRAW);
         gg.indexAttr = ia;
         gg.indexVersion = ia.version;
-        gg.indexType = ia.array instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+        gg.indexType = uploadIdx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+        gg.indexRawBytes = ia.array?.byteLength || 0;
+        gg.indexGpuBytes = uploadIdx?.byteLength || 0;
       }
       gg.indexed = true; gg.count = ia.array.length;
+      totalRaw += gg.indexRawBytes || 0;
+      totalGpu += gg.indexGpuBytes || 0;
     } else {
       if (gg.indexBuf) {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
@@ -544,9 +609,18 @@ export class GL2Resources {
         gg.indexBuf = null;
         gg.indexAttr = null;
         gg.indexVersion = -1;
+        gg.indexRawBytes = 0;
+        gg.indexGpuBytes = 0;
       }
       gg.indexed = false; gg.count = g.vertexCount;
     }
+    const mem = r.info.memory;
+    if (typeof mem.geometryBytesRaw === 'number') {
+      mem.geometryBytesRaw += totalRaw - (gg.rawBytes || 0);
+      mem.geometryBytesGpu += totalGpu - (gg.gpuBytes || 0);
+    }
+    gg.rawBytes = totalRaw;
+    gg.gpuBytes = totalGpu;
     gg.attrSig = sig + '|' + (gg.indexed ? '1' : '0');
     return gg;
   }
@@ -644,7 +718,7 @@ export class GL2Resources {
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
         gl.enableVertexAttribArray(b.loc);
-        gl.vertexAttribPointer(b.loc, b.itemSize, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribPointer(b.loc, b.itemSize, b.glType || gl.FLOAT, Boolean(b.normalized), 0, 0);
       }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, w.buf);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lines, gl.STATIC_DRAW);
@@ -669,7 +743,12 @@ export class GL2Resources {
     if (this._vao === gg.vao) this._vao = null;
     if (gg.wire && this._vao === gg.wire.vao) this._vao = null;
     this._geo.delete(g);
-    this.b.renderer.info.memory.geometries--;
+    const mem = this.b.renderer.info.memory;
+    mem.geometries--;
+    if (typeof mem.geometryBytesRaw === 'number') {
+      mem.geometryBytesRaw = Math.max(0, mem.geometryBytesRaw - (gg.rawBytes || 0));
+      mem.geometryBytesGpu = Math.max(0, mem.geometryBytesGpu - (gg.gpuBytes || 0));
+    }
   }
 
   bindInstancedVAO(vao, gg, buf, indexBuf) {
@@ -683,7 +762,7 @@ export class GL2Resources {
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
       gl.enableVertexAttribArray(b.loc);
-      gl.vertexAttribPointer(b.loc, b.itemSize, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribPointer(b.loc, b.itemSize, b.glType || gl.FLOAT, Boolean(b.normalized), 0, 0);
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuf || null);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);

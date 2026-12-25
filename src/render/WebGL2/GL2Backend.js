@@ -353,6 +353,7 @@ export class GL2Backend {
           this._st.side = effSide;
         }
         const gg = res.getGeometry(mesh.geometry);
+        res.applyPositionQuantUniforms(p, gg);
         if (morph) res.setMorphUniforms(p, mesh);
         if (skin) res.setSkinUniforms(p, mesh);
         else if (p.uModel !== null) gl.uniformMatrix4fv(p.uModel, false, mesh.matrixWorld.elements);
@@ -1120,6 +1121,7 @@ export class GL2Backend {
       }
     }
     if (morph) res.setMorphUniforms(p, mesh);
+    else res.applyPositionQuantUniforms(p, gg);
     if (skin) res.setSkinUniforms(p, mesh);
     else {
       if (p.uModel !== null) gl.uniformMatrix4fv(p.uModel, false, mesh.matrixWorld.elements);

@@ -47,7 +47,7 @@ void m3dComputeMorph() {
   }
 }
 #else
-#define m3dPos aPosition
+#define m3dPos (aPosition * uPosQuantScale + uPosQuantOffset)
 #define m3dNormal aNormal
 #endif
 #ifdef INSTANCED
@@ -85,6 +85,8 @@ uniform mat4 uProjection;
 uniform mat3 uNormalMatrix;
 uniform vec3 uCameraPos;
 uniform float uTime;
+uniform vec3 uPosQuantScale;
+uniform vec3 uPosQuantOffset;
 `;
 
 // Colores: m3dInput() pasa un color sRGB a lineal y m3dOutput() deja el resultado listo para la pantalla

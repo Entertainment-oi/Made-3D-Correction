@@ -64,7 +64,7 @@ export class Renderer {
       fps: 0,
       renderMs: 0,
       shadowMapSize: 0,
-      memory: { geometries: 0, textures: 0, programs: 0, instanceBuffers: 0 },
+      memory: { geometries: 0, geometryBytesRaw: 0, geometryBytesGpu: 0, textures: 0, programs: 0, instanceBuffers: 0 },
     };
 
     this._quality = opts.quality || 'auto';
@@ -102,6 +102,7 @@ export class Renderer {
     this.lowEndTextureCap = Number(opts.lowEndTextureCap) || 0;
     this.sharpUpscale = opts.sharpUpscale !== undefined ? Boolean(opts.sharpUpscale) : true;
     this.superResolution = opts.superResolution !== undefined ? Boolean(opts.superResolution) : true;
+    this.gpuGeometryCompression = opts.gpuGeometryCompression !== undefined ? Boolean(opts.gpuGeometryCompression) : true;
     this.sharpness = typeof opts.sharpness === 'number' ? opts.sharpness : null;
     this._internalW = 0;
     this._internalH = 0;

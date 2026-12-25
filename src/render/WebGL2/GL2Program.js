@@ -102,5 +102,11 @@ export class Program {
     }
     this.uModel = this.byName.uModel ? this.byName.uModel.loc : null;
     this.uNormalMatrix = this.byName.uNormalMatrix ? this.byName.uNormalMatrix.loc : null;
+    this.uPosQuantScale = this.byName.uPosQuantScale ? this.byName.uPosQuantScale.loc : null;
+    this.uPosQuantOffset = this.byName.uPosQuantOffset ? this.byName.uPosQuantOffset.loc : null;
+    this._pqGeo = null;
+    this._pqPacked = false;
+    if (this.uPosQuantScale !== null) gl.uniform3f(this.uPosQuantScale, 1, 1, 1);
+    if (this.uPosQuantOffset !== null) gl.uniform3f(this.uPosQuantOffset, 0, 0, 0);
   }
 }

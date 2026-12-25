@@ -226,6 +226,7 @@ export class GL2Outline {
       const drawGeo = r.resolveRenderGeometry ? r.resolveRenderGeometry(mesh) : mesh.geometry;
       const gg = res.getGeometry(drawGeo);
       if (morph) res.setMorphUniforms(p, mesh);
+      else res.applyPositionQuantUniforms(p, gg);
       if (skin) res.setSkinUniforms(p, mesh);
       else if (p.uModel !== null) gl.uniformMatrix4fv(p.uModel, false, mesh.matrixWorld.elements);
 
