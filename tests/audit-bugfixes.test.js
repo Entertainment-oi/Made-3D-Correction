@@ -826,8 +826,8 @@ test('Renderer.renderToCanvas conserva visibilidad si no hay canvas, invalida re
   }
 });
 
-test('Modos Pose/Modelar renombrados a Modo Objeto/Esculpido, Animación unificada en Modo Objeto y panel derecho/dock izquierdo presentes', () => {
-  assert.equal(APP_MODE_LABELS.pose, 'Modo Objeto');
+test('Modos Pose/Modelar renombrados a Objeto/Esculpido, Animación unificada en Objeto y panel derecho/dock izquierdo presentes', () => {
+  assert.equal(APP_MODE_LABELS.pose, 'Objeto');
   assert.equal(APP_MODE_LABELS.modelar, 'Esculpido');
   assert.equal(APP_MODE_LABELS.edicion, 'Edición');
   assert.equal(APP_MODE_LABELS.pintar, 'Pintar');
@@ -842,9 +842,14 @@ test('Modos Pose/Modelar renombrados a Modo Objeto/Esculpido, Animación unifica
     fs.readFileSync(path.resolve(process.cwd(), 'editor/ui/templates/paintModeTemplate.js'), 'utf8'),
     fs.readFileSync(path.resolve(process.cwd(), 'editor/ui/templates/animationModeTemplate.js'), 'utf8'),
   ].join('\n');
-  assert.match(html, /id="mode-btn-label">Modo Objeto</);
-  assert.match(html, /data-app-mode="pose">\s*<span>Modo Objeto<\/span>/);
+  assert.match(html, /id="mode-btn-label">Objeto</);
+  assert.match(html, /data-app-mode="pose">\s*<span>Objeto<\/span>/);
   assert.match(html, /data-app-mode="modelar">\s*<span>Esculpido<\/span>/);
+  assert.match(studioHtml, /id="menu-mode"[\s\S]*?<div class="menu-mode-header">Modo<\/div>/);
+  const modeMenuMatch = studioHtml.match(/<section id="menu-mode"[\s\S]*?<\/section>/);
+  assert.ok(modeMenuMatch, 'menu-mode section must exist');
+  assert.equal(/<small[\s>]/i.test(modeMenuMatch[0]), false, 'menu-mode options should have no descriptions');
+  assert.match(studioHtml, /id="subbar-global-tools"[\s\S]*?id="btn-sub-pose-space"[\s\S]*?<\/div>\s*<div id="pose-subbar-tools"/);
   assert.equal(/id="menu-mode"[\s\S]*?data-app-mode="animacion"/.test(studioHtml), false);
   assert.match(studioHtml, /id="bottom-dock"[^>]*data-dock-pos="left"/);
   assert.match(studioHtml, /id="studio-right-dock"[\s\S]*id="menu-outliner"[\s\S]*id="right-dock-splitter"[\s\S]*id="menu-object"/);

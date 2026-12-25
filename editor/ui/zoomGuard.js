@@ -159,6 +159,7 @@ const INTERACTIVE_TOUCH_CLASSES = [
   'anim-tl-resize',
   'edit-subbar-tools',
   'mode-subbar-tools',
+  'subbar-global-tools',
   'annotate-bar',
   'is-mode-dock-bar',
   'rig-weights-bar',

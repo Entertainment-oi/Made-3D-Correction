@@ -8,7 +8,7 @@ export function buildFabPanelHtml({ profileName, modeLabel }) {
     <div class="le-fab-head" id="le-fab-head">
       <div class="le-fab-title-wrap">
         <strong id="le-fab-profile-title">${escapeHtml(activeProfile.name)}</strong>
-        <small id="le-fab-subtitle">Editor · ${modeLabel} · Modo Objeto</small>
+        <small id="le-fab-subtitle">Editor · ${modeLabel} · Objeto</small>
       </div>
       <div class="le-fab-head-actions">
         <button type="button" id="le-editor-undo" class="le-head-icon-btn" title="Deshacer edición (Ctrl+Z)" aria-label="Deshacer edición" disabled>

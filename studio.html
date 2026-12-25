@@ -633,7 +633,7 @@
             aria-expanded="false"
             title="Cambiar modo de trabajo"
           >
-            <span id="mode-btn-label">Modo Objeto</span>
+            <span id="mode-btn-label">Objeto</span>
             <svg class="chev-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M6 9l6 6 6-6" />
             </svg>
@@ -808,6 +808,18 @@
             </div>
           </div>
 
+          <div id="subbar-global-tools" class="subbar-global-tools" role="group" aria-label="Espacio de transformación">
+            <span class="subbar-sep" aria-hidden="true"></span>
+            <button type="button" id="btn-sub-pose-space" class="sub-edit-btn" title="Cambiar ejes de transformación entre Local y Mundo" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v9l7 4" />
+                <path d="M12 12 5 16" />
+                <circle cx="12" cy="12" r="2" />
+              </svg>
+              <span class="sub-edit-label" id="sub-pose-space-label">Local</span>
+            </button>
+          </div>
+
           <div id="pose-subbar-tools" class="edit-subbar-tools mode-subbar-tools" role="toolbar" aria-label="Herramientas rápidas de escena">
             <span class="subbar-sep" aria-hidden="true"></span>
             <button type="button" id="btn-sub-pose-ground" class="sub-edit-btn" title="Apoyar la base del objeto seleccionado en el suelo (Y=0)">
@@ -817,14 +829,6 @@
                 <path d="m8 11 4 4 4-4" />
               </svg>
               <span class="sub-edit-label">Suelo</span>
-            </button>
-            <button type="button" id="btn-sub-pose-space" class="sub-edit-btn" title="Cambiar ejes de transformación entre Local y Mundo" aria-pressed="false">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3v9l7 4" />
-                <path d="M12 12 5 16" />
-                <circle cx="12" cy="12" r="2" />
-              </svg>
-              <span class="sub-edit-label" id="sub-pose-space-label">Local</span>
             </button>
             <button type="button" id="btn-sub-pose-align" class="sub-edit-btn has-caret" title="Alinear o restablecer posición, rotación o escala" aria-haspopup="menu" aria-expanded="false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1452,36 +1456,30 @@
             <button type="button" id="btn-open-projects">Gestor de proyectos</button>
           </div>
 
-          <!-- Popover Modo de trabajo: Modo Objeto | Esculpido | Edición | Pintar | Shaders | Esqueleto -->
+          <!-- Popover Modo de trabajo: Objeto | Esculpido | Edición | Pintar | Shaders | Compositor | Esqueleto -->
           <section id="menu-mode" class="top-popover popover-mode" aria-label="Modo de trabajo" hidden>
+            <div class="menu-mode-header">Modo</div>
             <div class="menu-stack">
               <button type="button" class="menu-item-btn mode-option-btn is-active" data-app-mode="pose">
-                <span>Modo Objeto</span>
-                <small>Objetos, escena y línea de tiempo</small>
+                <span>Objeto</span>
               </button>
               <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="modelar">
                 <span>Esculpido</span>
-                <small>Pinceles 3D</small>
               </button>
               <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="edicion">
                 <span>Edición</span>
-                <small>Topología</small>
               </button>
               <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="pintar">
                 <span>Pintar</span>
-                <small>Textura y color 3D</small>
               </button>
               <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="shaders">
                 <span>Shaders</span>
-                <small>Nodos visuales</small>
               </button>
               <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="compositor">
                 <span>Compositor</span>
-                <small>Post-proceso por nodos</small>
               </button>
               <button type="button" class="menu-item-btn mode-option-btn" data-app-mode="esqueleto">
                 <span>Esqueleto</span>
-                <small>Rigging y pesos</small>
               </button>
             </div>
           </section>

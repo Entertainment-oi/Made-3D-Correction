@@ -335,7 +335,7 @@ export function initLayoutEditor() {
     const subLabel =
       activeWorkspace === 'esqueleto'
         ? `${APP_WORKSPACE_LABELS.esqueleto} · ${RIG_SUB_SHORT_LABELS[activeRigSub]}`
-        : APP_WORKSPACE_LABELS[activeWorkspace] || 'Modo Objeto';
+        : APP_WORKSPACE_LABELS[activeWorkspace] || 'Objeto';
     const fabSubtitle = fabPanel.querySelector('#le-fab-subtitle');
     if (fabSubtitle) {
       fabSubtitle.textContent = `Editor · ${modeLabel} · ${subLabel}`;

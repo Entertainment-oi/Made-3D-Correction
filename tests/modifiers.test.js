@@ -54,11 +54,11 @@ function makeBoxMesh() {
   return new Mesh(new BoxGeometry(1, 1, 1), new StandardMaterial());
 }
 
-test('Modo General renombrado a Modo Objeto manteniendo clave interna pose', () => {
-  assert.equal(APP_MODE_LABELS.pose, 'Modo Objeto');
+test('Modo General renombrado a Objeto manteniendo clave interna pose', () => {
+  assert.equal(APP_MODE_LABELS.pose, 'Objeto');
   const html = fs.readFileSync('studio.html', 'utf8');
-  assert.match(html, /id="mode-btn-label">Modo Objeto</);
-  assert.match(html, /data-app-mode="pose">\s*<span>Modo Objeto<\/span>/);
+  assert.match(html, /id="mode-btn-label">Objeto</);
+  assert.match(html, /data-app-mode="pose">\s*<span>Objeto<\/span>/);
   assert.match(html, /id="tab-btn-obj-subsurf">Modificadores</);
   assert.match(html, /id="btn-modifier-add-toggle"/);
   assert.match(html, /id="modifiers-list"/);

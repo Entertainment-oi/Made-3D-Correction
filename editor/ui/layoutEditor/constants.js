@@ -16,7 +16,7 @@ export const SNAP_GRID_CELLS = [
 ];
 
 export const WORKSPACE_SHORT_LABELS = {
-  pose: 'Modo Objeto',
+  pose: 'Objeto',
   modelar: 'Esculpido',
   edicion: 'Edición',
   pintar: 'Pintar',

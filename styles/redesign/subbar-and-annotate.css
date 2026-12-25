@@ -34,6 +34,13 @@
   margin-left: auto;
 }
 
+.subbar-global-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
 .viewport-shading-bar {
   position: static;
   display: inline-flex;
@@ -142,11 +149,29 @@
     overflow: hidden;
   }
   html:not(.is-mobile-landscape-90) .studio-subbar-left {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 3px;
     width: 100%;
     max-width: 100%;
     min-width: 0;
     height: 31px;
+    box-sizing: border-box;
+    padding-left: calc(6px + var(--safe-left));
+    border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+    background: color-mix(in srgb, var(--panel) 32%, transparent);
+  }
+  html:not(.is-mobile-landscape-90) .subbar-global-tools {
+    flex: 0 0 auto;
+    height: 31px;
+    box-sizing: border-box;
+    padding-bottom: 5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  html:not(.is-mobile-landscape-90) .subbar-global-tools > .subbar-sep:first-child {
+    display: none;
   }
   html:not(.is-mobile-landscape-90) #annotate-bar {
     position: absolute;
@@ -180,12 +205,13 @@
   html:not(.is-mobile-landscape-90) .studio-subbar .edit-subbar-tools,
   html:not(.is-mobile-landscape-90) .studio-subbar .mode-subbar-tools {
     display: flex;
-    width: 100%;
+    flex: 1 1 auto;
+    width: auto;
     max-width: 100%;
     min-width: 0;
     height: 31px;
     box-sizing: border-box;
-    padding: 0 calc(6px + var(--safe-right)) 5px calc(6px + var(--safe-left));
+    padding: 0 calc(6px + var(--safe-right)) 5px 0;
     align-items: center;
     flex-wrap: nowrap;
     gap: 3px;
@@ -195,8 +221,6 @@
     overscroll-behavior-x: contain;
     scrollbar-width: thin !important;
     scrollbar-color: rgba(255, 255, 255, 0.36) transparent !important;
-    border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
-    background: color-mix(in srgb, var(--panel) 32%, transparent);
   }
   html:not(.is-mobile-landscape-90) .studio-subbar .edit-subbar-tools::-webkit-scrollbar,
   html:not(.is-mobile-landscape-90) .studio-subbar .mode-subbar-tools::-webkit-scrollbar,
@@ -214,9 +238,6 @@
   html:not(.is-mobile-landscape-90) .studio-subbar .mode-subbar-tools::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.36);
     border-radius: 999px;
-  }
-  html:not(.is-mobile-landscape-90) .studio-subbar .mode-subbar-tools > .subbar-sep:first-child {
-    display: none;
   }
   html:not(.is-mobile-landscape-90) .subbar-sep {
     margin: 0 1px;

@@ -245,9 +245,21 @@
 }
 
 .top-popover.popover-mode {
-  left: min(calc(140px + var(--safe-left)), calc(var(--app-vw) - 216px - var(--safe-right)));
-  width: min(210px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
+  left: min(calc(140px + var(--safe-left)), calc(var(--app-vw) - 196px - var(--safe-right)));
+  width: min(184px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
   padding: 6px;
+}
+
+.menu-mode-header {
+  padding: 3px 8px 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  flex-shrink: 0;
 }
 
 @media (max-width: 680px) {
@@ -265,9 +277,15 @@
   max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 110px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  gap: 5px;
   padding: 2px 4px 2px 2px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.34) rgba(255, 255, 255, 0.06);
+}
+
+.top-popover.popover-mode .mode-option-btn {
+  min-height: 34px;
+  padding: 7px 10px;
 }
 
 html.is-mobile-landscape-90 .top-popover.popover-mode .menu-stack {
