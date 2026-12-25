@@ -1493,6 +1493,155 @@ export function createBlankProjectSceneData(template = 'empty') {
 
     base.viewportCamera.position = [0.5, 21.5, 38.0];
     base.viewportCamera.target = [0.0, 1.4, -0.5];
+  } else if (template === 'fluid_lab') {
+    base.stage.bgMode = 'sky';
+    base.stage.bgColor = '#0b1220';
+    base.stage.fogEnabled = true;
+    base.stage.fogFar = 45;
+    base.stage.neutralMode = false;
+    base.stage.shadowsEnabled = true;
+    base.stage.ambientIntensity = 0.4;
+    base.environment = { preset: 'studio', intensity: 1.05 };
+    base.stage.dirLight = {
+      visible: true,
+      intensity: 1.45,
+      color: 0xfff8f0,
+      castShadow: true,
+      mapSize: 1024,
+      autoQuality: true,
+      radius: 1.25,
+      position: [6, 12, 8],
+    };
+    base.stage.pointLight = {
+      visible: true,
+      intensity: 9.0,
+      color: 0x38bdf8,
+      castShadow: false,
+      mapSize: 1024,
+      autoQuality: true,
+      radius: 1.25,
+      position: [-4.5, 3.8, 3.6],
+    };
+
+    // Base oscura del tanque para contrastar agua translúcida y espuma blanca
+    const floor = new Mesh(
+      new BoxGeometry(5.6, 0.14, 4.6),
+      new StandardMaterial({ color: 0x162032, metalness: 0.25, roughness: 0.55 })
+    );
+    floor.name = 'Base Tanque';
+    floor.position.set(0, -0.07, 0);
+    floor.receiveShadow = true;
+    scene.add(floor);
+    userObjects.push(floor);
+
+    // Escalón colisionador para que el agua forme remanso y cascada corta
+    const stepBlock = new Mesh(
+      new BoxGeometry(2.1, 0.48, 3.2),
+      new StandardMaterial({ color: 0x26354d, metalness: 0.2, roughness: 0.48 })
+    );
+    stepBlock.name = 'Escalón (Efector)';
+    stepBlock.position.set(1.55, 0.24, 0);
+    stepBlock.castShadow = true;
+    stepBlock.receiveShadow = true;
+    stepBlock.userData.physics = [
+      {
+        type: 'fluid',
+        enabled: true,
+        role: 'effector',
+        effectorType: 'collision',
+        thickness: 0.05,
+        guideStrength: 6,
+      },
+    ];
+    scene.add(stepBlock);
+    userObjects.push(stepBlock);
+
+    // Roca / obstáculo esférico justo en la trayectoria del chorro
+    const rock = new Mesh(
+      new SphereGeometry(0.66, 28, 20),
+      new StandardMaterial({ color: 0x334155, metalness: 0.3, roughness: 0.38 })
+    );
+    rock.name = 'Obstáculo (Efector)';
+    rock.position.set(0.32, 1.32, 0);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    rock.userData.physics = [
+      {
+        type: 'fluid',
+        enabled: true,
+        role: 'effector',
+        effectorType: 'collision',
+        thickness: 0.06,
+        guideStrength: 6,
+      },
+    ];
+    scene.add(rock);
+    userObjects.push(rock);
+
+    // Emisor continuo (Grifo / Flujo) apuntando hacia el obstáculo
+    const spout = new Mesh(
+      new CylinderGeometry(0.34, 0.34, 0.28, 20),
+      new StandardMaterial({ color: 0x94a3b8, metalness: 0.78, roughness: 0.22 })
+    );
+    spout.name = 'Grifo (Flujo)';
+    spout.position.set(-1.55, 3.15, 0);
+    spout.rotation.z = -Math.PI * 0.42;
+    spout.castShadow = true;
+    spout.receiveShadow = true;
+    spout.userData.physics = [
+      {
+        type: 'fluid',
+        enabled: true,
+        role: 'flow',
+        flowType: 'liquid',
+        flowBehavior: 'inflow',
+        useInitialVelocity: true,
+        initVx: 3.4,
+        initVy: -0.45,
+        initVz: 0,
+        flowSpeed: 4.5,
+        dropSize: 1.0,
+        scrollOnly: false,
+      },
+    ];
+    scene.add(spout);
+    userObjects.push(spout);
+
+    // Dominio transparente con solo aristas listo para seleccionar y pulsar Hornear
+    const domain = new Mesh(
+      new BoxGeometry(5.6, 4.2, 4.6),
+      new StandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.15, depthWrite: false })
+    );
+    domain.name = 'Dominio Agua';
+    domain.position.set(0, 2.1, 0);
+    domain.castShadow = false;
+    domain.receiveShadow = false;
+    domain.userData.domainConfirmed = false;
+    domain.userData.physics = [
+      {
+        type: 'fluid',
+        enabled: true,
+        role: 'domain',
+        domainType: 'liquid',
+        resolution: 44,
+        timeScale: 1.0,
+        viscosity: 0.03,
+        diffusion: 0.08,
+        foam: 0.72,
+        meshEnabled: true,
+        autoWaterMaterial: true,
+        buoyancy: 0.65,
+        vorticity: 0.35,
+        cacheStart: 1,
+        cacheEnd: 96,
+        domainPreview: true,
+      },
+    ];
+    scene.add(domain);
+    userObjects.push(domain);
+
+    base.viewportCamera.position = [4.6, 3.8, 7.6];
+    base.viewportCamera.target = [0.1, 1.55, 0];
   }
 
   const isShowcase = template === 'showcase';

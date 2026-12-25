@@ -549,3 +549,90 @@ test('auto water material gives glossy translucent aqua shading with foam vertex
   low.sys.clearAllBakedFluids(low.scene);
   high.sys.clearAllBakedFluids(high.scene);
 });
+
+test('baked fluid mesh stays strictly manifold with zero inverted triangles across frames', async () => {
+  const scene = new Scene();
+  const obstacle = new Mesh(new BoxGeometry(1.2, 0.9, 1.8), new StandardMaterial({ color: '#334155' }));
+  obstacle.position.set(0.3, 1.0, 0);
+  obstacle.userData.physics = [{ type: 'fluid', enabled: true, role: 'effector', effectorType: 'collision', thickness: 0.06 }];
+  const spout = new Mesh(new BoxGeometry(0.6, 0.35, 0.6), new StandardMaterial({ color: '#94a3b8' }));
+  spout.position.set(-1.3, 2.9, 0);
+  spout.userData.physics = [{
+    type: 'fluid',
+    enabled: true,
+    role: 'flow',
+    flowType: 'liquid',
+    flowBehavior: 'inflow',
+    useInitialVelocity: true,
+    initVx: 3.2,
+    initVy: -0.4,
+    initVz: 0,
+    flowSpeed: 4.5,
+  }];
+  const dom = new Mesh(new BoxGeometry(5.2, 4.0, 4.2), new StandardMaterial({ color: '#38bdf8' }));
+  dom.position.set(0, 2.0, 0);
+  dom.userData.physics = [{
+    type: 'fluid',
+    enabled: true,
+    role: 'domain',
+    domainType: 'liquid',
+    resolution: 32,
+    viscosity: 0.03,
+    diffusion: 0.08,
+    foam: 0.72,
+    meshEnabled: true,
+  }];
+  scene.add(obstacle, spout, dom);
+
+  const bakeData = await bakeFluidSimulation(scene, {
+    onlyDomain: dom,
+    includeHiddenNodes: new Set([dom]),
+    preset: 'draft',
+    resolution: 32,
+    frameCount: 40,
+    fps: 24,
+    prewarmFrames: 24,
+    floorEnabled: true,
+    floorY: 0,
+  });
+
+  let badEdges = 0;
+  let invertedTris = 0;
+  for (let f = 0; f < bakeData.frames.length; f++) {
+    const { positions: p, normals: n, indices: idx, triangleCount } = bakeData.frames[f];
+    const edgeDirCount = new Map();
+    for (let t = 0; t < triangleCount; t++) {
+      const a = idx[t * 3];
+      const b = idx[t * 3 + 1];
+      const c = idx[t * 3 + 2];
+      // Topological edge check must count every triangle (even tiny/sliver ones)
+      const edges = [[a, b], [b, c], [c, a]];
+      for (const [u, v] of edges) {
+        const k = u < v ? `${u}_${v}` : `${v}_${u}`;
+        edgeDirCount.set(k, (edgeDirCount.get(k) || 0) + (u < v ? 1 : -1));
+      }
+      const ax = p[a * 3], ay = p[a * 3 + 1], az = p[a * 3 + 2];
+      const e1x = p[b * 3] - ax, e1y = p[b * 3 + 1] - ay, e1z = p[b * 3 + 2] - az;
+      const e2x = p[c * 3] - ax, e2y = p[c * 3 + 1] - ay, e2z = p[c * 3 + 2] - az;
+      const fnx = e1y * e2z - e1z * e2y;
+      const fny = e1z * e2x - e1x * e2z;
+      const fnz = e1x * e2y - e1y * e2x;
+      const fl = Math.hypot(fnx, fny, fnz);
+      if (fl < 1e-6) continue;
+      const anx = n[a * 3] + n[b * 3] + n[c * 3];
+      const any = n[a * 3 + 1] + n[b * 3 + 1] + n[c * 3 + 1];
+      const anz = n[a * 3 + 2] + n[b * 3 + 2] + n[c * 3 + 2];
+      const al = Math.hypot(anx, any, anz);
+      if (al > 1e-6 && (fnx * anx + fny * any + fnz * anz) / (fl * al) < -0.5) {
+        invertedTris++;
+      }
+    }
+    for (const val of edgeDirCount.values()) {
+      if (val !== 0) badEdges++;
+    }
+  }
+
+  assert.equal(badEdges, 0, `expected closed manifold Surface Nets mesh with 0 inconsistent edges, got ${badEdges}`);
+  assert.equal(invertedTris, 0, `expected 0 inverted back-facing triangles, got ${invertedTris}`);
+});
+
