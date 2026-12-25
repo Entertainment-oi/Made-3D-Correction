@@ -101,7 +101,13 @@ export class Renderer {
     this.alwaysScreenCull = opts.alwaysScreenCull;
     this.lowEndTextureCap = Number(opts.lowEndTextureCap) || 0;
     this.sharpUpscale = opts.sharpUpscale !== undefined ? Boolean(opts.sharpUpscale) : true;
+    this.superResolution = opts.superResolution !== undefined ? Boolean(opts.superResolution) : true;
     this.sharpness = typeof opts.sharpness === 'number' ? opts.sharpness : null;
+    this._internalW = 0;
+    this._internalH = 0;
+    this._displayW = 0;
+    this._displayH = 0;
+    this._upscaling = false;
     this.pixelateOnRotate = opts.pixelateOnRotate !== undefined ? Boolean(opts.pixelateOnRotate) : true;
     this._skipQemLod = false;
     this._onLodReady = null;
@@ -623,6 +629,39 @@ export class Renderer {
   }
 
   /**
+   * Computes crisp display presentation pixelRatio (capped safely for mobile bandwidth)
+   * so low-res internal renders can be edge-upscaled cleanly without blocky staircases.
+   */
+  getDisplayPixelRatio(nativeDprOverride = null) {
+    const rawDpr = Math.max(
+      1,
+      Number(nativeDprOverride) ||
+        (typeof window !== 'undefined' && Number(window.devicePixelRatio)) ||
+        1
+    );
+    const tier = this.deviceTier || 'medium';
+    const cap = tier === 'ultra-low' ? 1.5 : (this.isMobile ? 1.75 : 2.0);
+    return Math.min(rawDpr, cap);
+  }
+
+  /**
+   * Returns both fast internal 3D render size (rw, rh) and crisp display canvas size (dw, dh).
+   */
+  getInternalRenderSize() {
+    const dw = this._displayW || this.domElement.width || 1;
+    const dh = this._displayH || this.domElement.height || 1;
+    const rw = this._internalW || dw;
+    const rh = this._internalH || dh;
+    return {
+      rw: Math.max(1, rw | 0),
+      rh: Math.max(1, rh | 0),
+      dw: Math.max(1, dw | 0),
+      dh: Math.max(1, dh | 0),
+      upscaling: Boolean(this._upscaling && (dw > rw || dh > rh)),
+    };
+  }
+
+  /**
    * Computes adaptive AMD FidelityFX CAS-style sharpening strength (0..0.78).
    * Engages automatically whenever internal pixelRatio is lower than the screen's native DPR
    * so low-resolution potato-phone frames stay crisp without paying high fill-rate costs.
@@ -649,22 +688,47 @@ export class Renderer {
     if (this._lockedCaptureSize) {
       if (c.width !== this._lockedCaptureSize.width) c.width = this._lockedCaptureSize.width;
       if (c.height !== this._lockedCaptureSize.height) c.height = this._lockedCaptureSize.height;
+      this._internalW = this._lockedCaptureSize.width;
+      this._internalH = this._lockedCaptureSize.height;
+      this._displayW = this._lockedCaptureSize.width;
+      this._displayH = this._lockedCaptureSize.height;
+      this._upscaling = false;
       if (c.style && c.style.imageRendering) c.style.imageRendering = '';
       this.info.pixelRatio = this.pixelRatio;
       return;
     }
     const effRatio = this._effectivePixelRatio();
-    const nw = Math.max(1, Math.floor(this._w * effRatio));
-    const nh = Math.max(1, Math.floor(this._h * effRatio));
-    if (c.width !== nw) c.width = nw;
-    if (c.height !== nh) c.height = nh;
+    const rw = Math.max(1, Math.floor(this._w * effRatio));
+    const rh = Math.max(1, Math.floor(this._h * effRatio));
+    const wantPixelated = Boolean(
+      this.interacting &&
+      this.pixelateOnRotate &&
+      !this._rt &&
+      effRatio < this.pixelRatio * 0.92
+    );
+    const canSuperRes = Boolean(
+      this.superResolution &&
+      this.sharpUpscale &&
+      !wantPixelated &&
+      !this._rt &&
+      this.isWebGL2 &&
+      this.backend &&
+      this.backend.compositor
+    );
+    const displayRatio = canSuperRes ? Math.max(effRatio, this.getDisplayPixelRatio()) : effRatio;
+    const dw = canSuperRes ? Math.max(rw, Math.floor(this._w * displayRatio)) : rw;
+    const dh = canSuperRes ? Math.max(rh, Math.floor(this._h * displayRatio)) : rh;
+    const upscaling = canSuperRes && (dw > rw || dh > rh);
+
+    this._internalW = rw;
+    this._internalH = rh;
+    this._displayW = dw;
+    this._displayH = dh;
+    this._upscaling = upscaling;
+
+    if (c.width !== dw) c.width = dw;
+    if (c.height !== dh) c.height = dh;
     if (c.style) {
-      const wantPixelated = Boolean(
-        this.interacting &&
-        this.pixelateOnRotate &&
-        !this._rt &&
-        effRatio < this.pixelRatio * 0.92
-      );
       const nextRendering = wantPixelated ? 'pixelated' : '';
       if (c.style.imageRendering !== nextRendering) {
         c.style.imageRendering = nextRendering;
@@ -676,6 +740,7 @@ export class Renderer {
       }
     }
     this.info.pixelRatio = effRatio;
+    this.info.upscaling = upscaling;
   }
 
   _computeInteractionScale(load, target) {

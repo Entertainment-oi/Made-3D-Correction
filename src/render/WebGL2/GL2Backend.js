@@ -450,27 +450,39 @@ export class GL2Backend {
       lin ? s2l(clearRGB[2]) : clearRGB[2],
       clearAlpha
     );
+    const sizes = typeof r.getInternalRenderSize === 'function'
+      ? r.getInternalRenderSize()
+      : {
+          rw: gl.drawingBufferWidth || r.domElement.width || 1,
+          rh: gl.drawingBufferHeight || r.domElement.height || 1,
+          dw: gl.drawingBufferWidth || r.domElement.width || 1,
+          dh: gl.drawingBufferHeight || r.domElement.height || 1,
+          upscaling: false,
+        };
+    const rw = sizes.rw, rh = sizes.rh, dw = sizes.dw, dh = sizes.dh;
     const compParams = r.compositorParams;
     const isOffscreenOrCapture = Boolean(rt) || Boolean(this._glCapture && this._glCapture.cap);
     const useLiveComp = !isOffscreenOrCapture && Boolean(compParams && compParams.enabled);
     const casSharp = !isOffscreenOrCapture && !useLiveComp && r.sharpUpscale && typeof r.getEffectiveSharpness === 'function'
       ? r.getEffectiveSharpness()
       : 0;
-    const useCasOnly = !isOffscreenOrCapture && !useLiveComp && casSharp >= 0.18;
+    const useCasOnly = !isOffscreenOrCapture && !useLiveComp && (sizes.upscaling || casSharp >= 0.18);
     this._compActiveInPass = useLiveComp;
     this._casOnlyActiveInPass = useCasOnly;
     this._casSharpnessInPass = casSharp;
+    this._srcWInPass = rw;
+    this._srcHInPass = rh;
     if (rt) {
       const t = this.res.getTarget(rt);
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
       if (targetRect) {
         const rx = Math.max(0, Math.min(t.w - 1, targetRect.x | 0));
         const ry = Math.max(0, Math.min(t.h - 1, targetRect.y | 0));
-        const rw = Math.max(1, Math.min(t.w - rx, targetRect.w | 0));
-        const rh = Math.max(1, Math.min(t.h - ry, targetRect.h | 0));
+        const rwRect = Math.max(1, Math.min(t.w - rx, targetRect.w | 0));
+        const rhRect = Math.max(1, Math.min(t.h - ry, targetRect.h | 0));
         gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(rx, ry, rw, rh);
-        gl.viewport(rx, ry, rw, rh);
+        gl.scissor(rx, ry, rwRect, rhRect);
+        gl.viewport(rx, ry, rwRect, rhRect);
         this._scissorActive = true;
       } else {
         gl.viewport(0, 0, t.w, t.h);
@@ -480,20 +492,16 @@ export class GL2Backend {
       gl.bindFramebuffer(gl.FRAMEBUFFER, cap.renderFbo);
       gl.viewport(0, 0, cap.w, cap.h);
     } else if (useLiveComp) {
-      const dw = gl.drawingBufferWidth || r.domElement.width || 1;
-      const dh = gl.drawingBufferHeight || r.domElement.height || 1;
-      const fbo = this.compositor.ensureSceneTarget(gl, dw, dh);
+      const fbo = this.compositor.ensureSceneTarget(gl, rw, rh);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.viewport(0, 0, dw, dh);
+      gl.viewport(0, 0, rw, rh);
     } else if (useCasOnly) {
-      const dw = gl.drawingBufferWidth || r.domElement.width || 1;
-      const dh = gl.drawingBufferHeight || r.domElement.height || 1;
-      const fbo = this.compositor.ensureCasTarget(gl, dw, dh);
+      const fbo = this.compositor.ensureCasTarget(gl, rw, rh);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.viewport(0, 0, dw, dh);
+      gl.viewport(0, 0, rw, rh);
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, gl.drawingBufferWidth || r.domElement.width, gl.drawingBufferHeight || r.domElement.height);
+      gl.viewport(0, 0, dw, dh);
     }
     if (!this._st.depthWrite) { gl.depthMask(true); this._st.depthWrite = true; }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -580,6 +588,8 @@ export class GL2Backend {
       const sharp = typeof r.getEffectiveSharpness === 'function' ? r.getEffectiveSharpness() : 0;
       this.compositor.apply(this, {
         dstFbo: null,
+        srcW: this._srcWInPass || dw,
+        srcH: this._srcHInPass || dh,
         w: dw,
         h: dh,
         params: r.compositorParams,
@@ -597,6 +607,8 @@ export class GL2Backend {
       const dh = gl.drawingBufferHeight || r.domElement.height || 1;
       this.compositor.applyCasOnly(this, {
         dstFbo: null,
+        srcW: this._srcWInPass || dw,
+        srcH: this._srcHInPass || dh,
         w: dw,
         h: dh,
         sharpness: this._casSharpnessInPass || 0,

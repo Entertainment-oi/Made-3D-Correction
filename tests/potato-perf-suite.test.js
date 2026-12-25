@@ -174,3 +174,44 @@ test('Renderer calcula nitidez CAS adaptativa automáticamente cuando baja la re
   assert.equal(renderer.getEffectiveSharpness(2.0), 0);
 });
 
+test('Super-resolution mantiene el render 3D interno pequeño y presenta un canvas nítido de alta resolución', () => {
+  const prevWin = globalThis.window;
+  globalThis.window = { devicePixelRatio: 2.0 };
+  try {
+    const renderer = Object.create(Renderer.prototype);
+    renderer.domElement = { width: 0, height: 0, style: {} };
+    renderer.info = {};
+    renderer.deviceTier = 'ultra-low';
+    renderer.isMobile = true;
+    renderer.sharpUpscale = true;
+    renderer.superResolution = true;
+    renderer.pixelateOnRotate = false;
+    renderer.interacting = false;
+    renderer._rt = null;
+    renderer._lockedCaptureSize = null;
+    renderer._interactionScale = 1;
+    renderer.pixelRatio = 0.65;
+    renderer.minPixelRatio = 0.35;
+    renderer.minInteractionPixelRatio = 0.25;
+    renderer._w = 400;
+    renderer._h = 800;
+    renderer._style = false;
+    renderer.backend = { type: 'webgl2', compositor: {} };
+
+    renderer._resize();
+    const s = renderer.getInternalRenderSize();
+    assert.equal(s.rw, 260, 'internal width should stay small (0.65x) for fast GPU fill-rate');
+    assert.equal(s.rh, 520, 'internal height should stay small (0.65x) for fast GPU fill-rate');
+    assert.equal(s.dw, 600, 'display width should stay crisp (1.5x cap on ultra-low)');
+    assert.equal(s.dh, 1200, 'display height should stay crisp (1.5x cap on ultra-low)');
+    assert.equal(s.upscaling, true);
+    assert.equal(renderer.domElement.width, 600);
+    assert.equal(renderer.domElement.height, 1200);
+    assert.equal(renderer.info.upscaling, true);
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+  }
+});
+
+

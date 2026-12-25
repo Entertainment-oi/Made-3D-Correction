@@ -49,13 +49,15 @@ void main() {
 }
 `;
 
-// Ultra-lightweight 5-tap AMD FidelityFX CAS-inspired adaptive sharpening for low-resolution upscaling.
+// Single-pass Qualcomm GSR / AMD FSR1-lite inspired Edge-Directed Super-Resolution + Anti-Aliasing + CAS.
+// Reads from a small fast internal FBO and reconstructs smooth diagonal edges straight onto a crisp display canvas.
 const CAS_FRAG = `#version 300 es
 precision mediump float;
 in vec2 vUv;
 uniform sampler2D uTex;
 uniform vec2 uTexelSize;
 uniform float uSharpness;
+uniform float uUpscale;
 uniform float uIsSrgb;
 out vec4 fragColor;
 
@@ -67,33 +69,74 @@ vec3 s2l(vec3 c) {
   c = clamp(c, 0.0, 1.0);
   return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(0.04045, c));
 }
+float luma(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+vec3 fetchPerceptual(vec2 uv) {
+  vec3 c = texture(uTex, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+  return uIsSrgb > 0.5 ? c : l2s(c);
+}
 
 void main() {
   vec2 cUv = clamp(vUv, vec2(0.001), vec2(0.999));
-  vec3 c = texture(uTex, cUv).rgb;
-  if (uSharpness <= 0.01) {
-    fragColor = vec4(c, 1.0);
+  vec3 c = fetchPerceptual(cUv);
+  if (uSharpness <= 0.01 && uUpscale <= 0.5) {
+    fragColor = vec4(uIsSrgb > 0.5 ? c : s2l(c), 1.0);
     return;
   }
-  vec3 n = texture(uTex, clamp(cUv + vec2(0.0,  uTexelSize.y), vec2(0.001), vec2(0.999))).rgb;
-  vec3 s = texture(uTex, clamp(cUv - vec2(0.0,  uTexelSize.y), vec2(0.001), vec2(0.999))).rgb;
-  vec3 e = texture(uTex, clamp(cUv + vec2(uTexelSize.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
-  vec3 w = texture(uTex, clamp(cUv - vec2(uTexelSize.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
 
-  // Work in perceptual space for artifact-free mobile sharpening
-  if (uIsSrgb < 0.5) {
-    c = l2s(c); n = l2s(n); s = l2s(s); e = l2s(e); w = l2s(w);
-  }
+  vec2 t = uTexelSize;
+  vec3 n  = fetchPerceptual(cUv + vec2(0.0,  t.y));
+  vec3 s  = fetchPerceptual(cUv - vec2(0.0,  t.y));
+  vec3 e  = fetchPerceptual(cUv + vec2(t.x,  0.0));
+  vec3 w  = fetchPerceptual(cUv - vec2(t.x,  0.0));
+
   vec3 mn = min(min(min(n, s), min(e, w)), c);
   vec3 mx = max(max(max(n, s), max(e, w)), c);
-  vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0);
-  amp = sqrt(amp);
-  float peak = -1.0 / mix(8.0, 5.0, clamp(uSharpness, 0.0, 1.0));
-  vec3 weight = amp * peak;
-  vec3 outC = (c + (n + s + e + w) * weight) / max(1.0 + 4.0 * weight, vec3(1e-4));
-  outC = clamp(outC, mn, mx);
-  if (uIsSrgb < 0.5) outC = s2l(outC);
-  fragColor = vec4(outC, 1.0);
+
+  vec3 recon = c;
+  if (uUpscale > 0.5) {
+    // Diagonal neighborhood for directional edge-aligned anti-aliasing (eliminates staircase blocks)
+    vec3 nw = fetchPerceptual(cUv + vec2(-t.x,  t.y));
+    vec3 ne = fetchPerceptual(cUv + vec2( t.x,  t.y));
+    vec3 sw = fetchPerceptual(cUv + vec2(-t.x, -t.y));
+    vec3 se = fetchPerceptual(cUv + vec2( t.x, -t.y));
+
+    float lC = luma(c);
+    float lNW = luma(nw), lNE = luma(ne), lSW = luma(sw), lSE = luma(se);
+    float lMin = min(lC, min(min(lNW, lNE), min(lSW, lSE)));
+    float lMax = max(lC, max(max(lNW, lNE), max(lSW, lSE)));
+    float lRange = lMax - lMin;
+
+    // Smooth along the dominant edge tangent (FXAA-lite directional blur only on high-contrast steps)
+    vec2 dir;
+    dir.x = -((lNW + lNE) - (lSW + lSE));
+    dir.y =  ((lNW + lSW) - (lNE + lSE));
+    float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+    float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+    dir = clamp(dir * rcpDirMin, vec2(-3.0), vec2(3.0)) * t;
+
+    vec3 a = 0.5 * (fetchPerceptual(cUv + dir * -0.1667) + fetchPerceptual(cUv + dir * 0.1667));
+    vec3 b = a * 0.5 + 0.25 * (fetchPerceptual(cUv + dir * -0.5) + fetchPerceptual(cUv + dir * 0.5));
+    float lB = luma(b);
+    vec3 aaCol = (lB < lMin || lB > lMax) ? a : b;
+    float edgeMask = smoothstep(0.03, 0.16, lRange);
+    recon = mix(c, aaCol, edgeMask * 0.85);
+    mn = min(mn, min(min(nw, ne), min(sw, se)));
+    mx = max(mx, max(max(nw, ne), max(sw, se)));
+  }
+
+  // Anti-ringing FidelityFX CAS sharpening pass for crisp restored micro-detail
+  float sh = clamp(uSharpness, 0.0, 1.0);
+  if (sh > 0.01) {
+    vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
+    float peak = -1.0 / mix(8.5, 5.2, sh);
+    vec3 weight = amp * peak;
+    vec3 sharp = (recon + (n + s + e + w) * weight) / max(1.0 + 4.0 * weight, vec3(1e-4));
+    recon = clamp(sharp, mn, mx);
+  }
+
+  fragColor = vec4(uIsSrgb > 0.5 ? recon : s2l(recon), 1.0);
 }
 `;
 
@@ -143,6 +186,7 @@ uniform float uVignetteSoftness;
 uniform vec3 uVignetteColor;
 uniform float uGrain;
 uniform float uSharpness;
+uniform float uUpscale;
 uniform float uLetterboxRatio;
 uniform vec3 uLetterboxColor;
 
@@ -363,23 +407,51 @@ void main() {
     s = mix(s, l2s(uVignetteColor), clamp(vf, 0.0, 0.95));
   }
 
-  // Adaptive 5-tap CAS sharpening before grain so low-res renders stay crisp without amplifying noise
-  if (uSharpness > 0.01) {
-    vec3 nC = texture(uColorTex, clamp(uv + vec2(0.0,  uTexelSize.y), vec2(0.001), vec2(0.999))).rgb;
-    vec3 sC = texture(uColorTex, clamp(uv - vec2(0.0,  uTexelSize.y), vec2(0.001), vec2(0.999))).rgb;
-    vec3 eC = texture(uColorTex, clamp(uv + vec2(uTexelSize.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
-    vec3 wC = texture(uColorTex, clamp(uv - vec2(uTexelSize.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+  // Edge-directed anti-aliasing + adaptive CAS sharpening before grain (smooth diagonal edges when upscaling!)
+  if (uSharpness > 0.01 || uUpscale > 0.5) {
+    vec2 t = uTexelSize;
     vec3 baseC = texture(uColorTex, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+    vec3 nC = texture(uColorTex, clamp(uv + vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
+    vec3 sC = texture(uColorTex, clamp(uv - vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
+    vec3 eC = texture(uColorTex, clamp(uv + vec2(t.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+    vec3 wC = texture(uColorTex, clamp(uv - vec2(t.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
     if (uIsSrgb < 0.5) {
       baseC = l2s(baseC); nC = l2s(nC); sC = l2s(sC); eC = l2s(eC); wC = l2s(wC);
     }
     vec3 mn = min(min(min(nC, sC), min(eC, wC)), baseC);
     vec3 mx = max(max(max(nC, sC), max(eC, wC)), baseC);
-    vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
-    float peak = -1.0 / mix(8.0, 5.0, clamp(uSharpness, 0.0, 1.0));
-    vec3 wt = amp * peak;
-    vec3 detail = clamp((baseC + (nC + sC + eC + wC) * wt) / max(1.0 + 4.0 * wt, vec3(1e-4)), mn, mx) - baseC;
-    s = clamp(s + detail, 0.0, 1.0);
+    vec3 targetC = baseC;
+    if (uUpscale > 0.5) {
+      vec3 nwC = texture(uColorTex, clamp(uv + vec2(-t.x,  t.y), vec2(0.001), vec2(0.999))).rgb;
+      vec3 neC = texture(uColorTex, clamp(uv + vec2( t.x,  t.y), vec2(0.001), vec2(0.999))).rgb;
+      vec3 swC = texture(uColorTex, clamp(uv + vec2(-t.x, -t.y), vec2(0.001), vec2(0.999))).rgb;
+      vec3 seC = texture(uColorTex, clamp(uv + vec2( t.x, -t.y), vec2(0.001), vec2(0.999))).rgb;
+      if (uIsSrgb < 0.5) {
+        nwC = l2s(nwC); neC = l2s(neC); swC = l2s(swC); seC = l2s(seC);
+      }
+      vec3 lm = vec3(0.299, 0.587, 0.114);
+      float lB = dot(baseC, lm), lNW = dot(nwC, lm), lNE = dot(neC, lm), lSW = dot(swC, lm), lSE = dot(seC, lm);
+      float lMin = min(lB, min(min(lNW, lNE), min(lSW, lSE)));
+      float lMax = max(lB, max(max(lNW, lNE), max(lSW, lSE)));
+      vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+      float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125));
+      dir = clamp(dir * rcpDirMin, vec2(-3.0), vec2(3.0)) * t;
+      vec3 tA = 0.5 * (texture(uColorTex, clamp(uv - dir * 0.1667, vec2(0.001), vec2(0.999))).rgb + texture(uColorTex, clamp(uv + dir * 0.1667, vec2(0.001), vec2(0.999))).rgb);
+      vec3 tB = tA * 0.5 + 0.25 * (texture(uColorTex, clamp(uv - dir * 0.5, vec2(0.001), vec2(0.999))).rgb + texture(uColorTex, clamp(uv + dir * 0.5, vec2(0.001), vec2(0.999))).rgb);
+      if (uIsSrgb < 0.5) { tA = l2s(tA); tB = l2s(tB); }
+      float ltB = dot(tB, lm);
+      vec3 aaC = (ltB < lMin || ltB > lMax) ? tA : tB;
+      targetC = mix(baseC, aaC, smoothstep(0.03, 0.16, lMax - lMin) * 0.85);
+      mn = min(mn, min(min(nwC, neC), min(swC, seC)));
+      mx = max(mx, max(max(nwC, neC), max(swC, seC)));
+    }
+    if (uSharpness > 0.01) {
+      vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
+      float peak = -1.0 / mix(8.5, 5.2, clamp(uSharpness, 0.0, 1.0));
+      vec3 wt = amp * peak;
+      targetC = clamp((targetC + (nC + sC + eC + wC) * wt) / max(1.0 + 4.0 * wt, vec3(1e-4)), mn, mx);
+    }
+    s = clamp(s + (targetC - baseC), 0.0, 1.0);
   }
 
   // Film grain (animated)
@@ -502,11 +574,14 @@ export class GL2CompositorPass {
     return fbo;
   }
 
-  applyCasOnly(backend, { dstFbo = null, w = 1, h = 1, sharpness = 0.5, isSrgb = true } = {}) {
+  applyCasOnly(backend, { dstFbo = null, srcW = 0, srcH = 0, w = 1, h = 1, sharpness = 0.5, isSrgb = true } = {}) {
     const gl = backend.gl;
     if (!this._casColorTex) return false;
     if (!this._casProg) this._casProg = new Program(gl, COMP_VERT, CAS_FRAG);
     const cp = this._casProg;
+    const sw = Math.max(1, (srcW || this._casW || w) | 0);
+    const sh = Math.max(1, (srcH || this._casH || h) | 0);
+    const isUpscaling = w > sw || h > sh;
 
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.DEPTH_TEST);
@@ -522,8 +597,9 @@ export class GL2CompositorPass {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this._casColorTex);
     if (cp.byName.uTex) gl.uniform1i(cp.byName.uTex.loc, 0);
-    if (cp.byName.uTexelSize) gl.uniform2f(cp.byName.uTexelSize.loc, 1 / Math.max(1, w), 1 / Math.max(1, h));
+    if (cp.byName.uTexelSize) gl.uniform2f(cp.byName.uTexelSize.loc, 1 / sw, 1 / sh);
     if (cp.byName.uSharpness) gl.uniform1f(cp.byName.uSharpness.loc, sharpness);
+    if (cp.byName.uUpscale) gl.uniform1f(cp.byName.uUpscale.loc, isUpscaling ? 1.0 : 0.0);
     if (cp.byName.uIsSrgb) gl.uniform1f(cp.byName.uIsSrgb.loc, isSrgb ? 1.0 : 0.0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -541,6 +617,8 @@ export class GL2CompositorPass {
     srcColorFbo = null,
     srcDepthFbo = null,
     dstFbo = null,
+    srcW = 0,
+    srcH = 0,
     w = 1,
     h = 1,
     params = null,
@@ -656,7 +734,10 @@ export class GL2CompositorPass {
     const set1i = (n, v) => { if (cp.byName[n]) gl.uniform1i(cp.byName[n].loc, v); };
     const set3f = (n, a) => { if (cp.byName[n]) gl.uniform3f(cp.byName[n].loc, a[0], a[1], a[2]); };
 
-    if (cp.byName.uTexelSize) gl.uniform2f(cp.byName.uTexelSize.loc, 1 / Math.max(1, w), 1 / Math.max(1, h));
+    const texW = Math.max(1, (srcW || this._w || w) | 0);
+    const texH = Math.max(1, (srcH || this._h || h) | 0);
+    const isUpscaling = w > texW || h > texH;
+    if (cp.byName.uTexelSize) gl.uniform2f(cp.byName.uTexelSize.loc, 1 / texW, 1 / texH);
     set1f('uHasDepth', srcDepth ? 1.0 : 0.0);
     set1f('uHasBloom', useBloom ? 1.0 : 0.0);
     set1f('uIsSrgb', isSrgb ? 1.0 : 0.0);
@@ -692,6 +773,7 @@ export class GL2CompositorPass {
     set3f('uVignetteColor', params.vignetteColor || [0.015, 0.024, 0.047]);
     set1f('uGrain', params.grain ?? 0.0);
     set1f('uSharpness', params.sharpness !== undefined ? params.sharpness : (sharpness ?? 0.0));
+    set1f('uUpscale', isUpscaling ? 1.0 : 0.0);
     set1f('uLetterboxRatio', params.letterboxRatio ?? 0.0);
     set3f('uLetterboxColor', params.letterboxColor || [0, 0, 0]);
 

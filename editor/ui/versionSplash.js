@@ -1258,6 +1258,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   }
   renderer.alwaysScreenCull = isLowMemDevice;
   renderer.sharpUpscale = true;
+  renderer.superResolution = true;
   if (isLowMemDevice && renderer.pixelRatio > 1.0) {
     renderer.pixelRatio = 1.0;
     renderer.maxPixelRatio = 1.0;
@@ -1997,22 +1998,27 @@ function injectSplashStyles(doc) {
       z-index: 1;
       margin: 0;
       font-family: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: #f4f8ff;
+      color: transparent;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-title-main {
       font-size: clamp(26px, 5.2vw, 60px);
       font-weight: 700;
-      line-height: 1.12;
+      line-height: 1.14;
       letter-spacing: -0.015em;
-      text-shadow: 0 3px 22px rgba(0, 0, 0, 0.8), 0 0 34px rgba(96, 165, 250, 0.34);
+      background-image: linear-gradient(180deg, #ffffff 0%, #dceeff 48%, #8bc4ff 100%);
+      filter: drop-shadow(0 3px 16px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 22px rgba(96, 165, 250, 0.4));
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-titles.is-brand .m3d-cine-title-main {
       font-size: clamp(34px, 7.2vw, 78px);
       font-weight: 800;
       letter-spacing: -0.025em;
-      text-shadow: 0 4px 28px rgba(0, 0, 0, 0.84), 0 0 48px rgba(125, 190, 255, 0.42);
+      background-image: linear-gradient(180deg, #ffffff 0%, #e6f3ff 36%, #8cc8ff 72%, #5ca0f8 100%);
+      filter: drop-shadow(0 5px 24px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 34px rgba(125, 190, 255, 0.54));
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-title-sub {
@@ -2020,8 +2026,8 @@ function injectSplashStyles(doc) {
       font-weight: 600;
       letter-spacing: 0.28em;
       text-transform: uppercase;
-      color: #b8dcff;
-      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.82), 0 0 24px rgba(96, 165, 250, 0.38);
+      background-image: linear-gradient(90deg, #8ec5ff 0%, #eaf5ff 50%, #7cb8ff 100%);
+      filter: drop-shadow(0 2px 12px rgba(0, 0, 0, 0.84)) drop-shadow(0 0 18px rgba(96, 165, 250, 0.46));
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-title-sub[hidden] {
