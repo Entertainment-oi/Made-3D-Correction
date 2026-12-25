@@ -46,7 +46,9 @@ import {
   buildCinematicPreludeTexts,
 } from '../project/serializer/cinematicPrelude.js';
 import {
+  animateWaterMicroDetail,
   applyUpperWaterMaterial,
+  attachBakedFluidFlowUvs,
   buildVolumetricAlpineLake,
   recolorBakedFluidToUpperWater,
   updateVolumetricWater,
@@ -57,6 +59,7 @@ import { bakeFluidSimulation, loadPrebakedFluid } from '../../src/physics/FluidB
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
 export const CINEMATIC_PROJECT_URL = './public/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
 export const PREBAKED_WATERFALL_URL = './public/assets/waterfall_bake.m3dfluid.gz';
+export const PREBAKED_WATERFALL_LOOP_URL = './public/assets/waterfall_loop.m3dfluid.gz';
 const SPLASH_OVERLAY_ID = 'm3d-version-splash';
 const SPLASH_STYLE_ID = 'm3d-version-splash-styles';
 
@@ -1356,11 +1359,17 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   scene.add(terrainChunked.group);
   rawTerrainGeo.dispose?.();
 
-  // Real 3D volumetric alpine lake & upper outlet gorge seamlessly meeting the waterfall crest at z = 290
+  // Compact baked periodic 3D loop for Lago Alpino + GPU ripple micro-detail
   const waterMesh = buildVolumetricAlpineLake({
     waterY: 0,
     sampleTerrainHeight: sampleCinematicTerrainHeight,
     isLowMem: isLowMemDevice,
+  });
+  applyUpperWaterMaterial(waterMesh.material, {
+    isLowMem: isLowMemDevice,
+    waterNormalTex: pbr?.waterNormalTex || null,
+    waterRoughnessTex: pbr?.waterRoughnessTex || null,
+    normalScale: 0.65,
   });
   const waterGeo = waterMesh.geometry;
   scene.add(waterMesh);
@@ -1434,6 +1443,14 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   // Act I forest river canyon, wooden footbridge, pines, rocks & roaring waterfall (shared Act II PBR!)
   const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr, isLowMem: isLowMemDevice });
   const riverWaterMesh = preludeFolder.getObjectByName('Río del Bosque') || null;
+  if (riverWaterMesh?.material) {
+    applyUpperWaterMaterial(riverWaterMesh.material, {
+      isLowMem: isLowMemDevice,
+      waterNormalTex: pbr?.waterNormalTex || null,
+      waterRoughnessTex: pbr?.waterRoughnessTex || null,
+      normalScale: 0.72,
+    });
+  }
   scene.add(preludeFolder);
 
   // Real-time baked 3D volumetric liquid covering the ENTIRE cinematic animation (zero flat water planes or quads!)
@@ -1458,7 +1475,9 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       signal: splashBakeAbort.signal,
       onFrame: ({ frame, meshData, setup, coveredFlows, fps: bFps, resolution }) => {
         if (disposed) return;
-        recolorBakedFluidToUpperWater({ frames: [meshData] });
+        const wrapped = { frames: [meshData] };
+        recolorBakedFluidToUpperWater(wrapped);
+        attachBakedFluidFlowUvs(wrapped);
         if (!splashBakeMounted) {
           splashBakeMounted = true;
           const entry = splashPhysics.setBakedFluid({
@@ -1469,7 +1488,12 @@ function createExpandedCinematicRenderer(canvas, win, version) {
             resolution,
             frames: [meshData],
           }, scene);
-          applyUpperWaterMaterial(entry?.material, { isLowMem: isLowMemDevice });
+          applyUpperWaterMaterial(entry?.material, {
+            isLowMem: isLowMemDevice,
+            waterNormalTex: pbr?.waterNormalTex || null,
+            waterRoughnessTex: pbr?.waterRoughnessTex || null,
+            normalScale: 0.72,
+          });
           splashPhysics.start(scene);
         } else if (frame > 0) {
           splashPhysics.appendBakedFluidFrame(meshData);
@@ -1478,21 +1502,35 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     }).catch(() => {});
   };
 
-  // Load pre-baked full-duration (62s) volumetric 3D liquid cache instantaneously (0ms CPU bake!)
-  loadPrebakedFluid(PREBAKED_WATERFALL_URL, { signal: splashBakeAbort.signal })
-    .then((bakeData) => {
-      if (disposed || splashBakeAbort.signal.aborted) return;
-      bakeData.owner = preludeFolder.getObjectByName('Dominio Cascada') || null;
-      bakeData.coveredFlows = fallbackCoveredFlows;
-      recolorBakedFluidToUpperWater(bakeData);
-      splashBakeMounted = true;
-      const entry = splashPhysics.setBakedFluid(bakeData, scene);
-      applyUpperWaterMaterial(entry?.material, { isLowMem: isLowMemDevice });
-      splashPhysics.start(scene);
-    })
+  // Mount a pre-baked 3D waterfall cache styled identically to the upper lake water
+  const mountPrebakedWaterfall = (bakeData) => {
+    if (disposed || splashBakeAbort.signal.aborted) return;
+    bakeData.owner = preludeFolder.getObjectByName('Dominio Cascada') || null;
+    bakeData.coveredFlows = fallbackCoveredFlows;
+    recolorBakedFluidToUpperWater(bakeData);
+    attachBakedFluidFlowUvs(bakeData);
+    splashBakeMounted = true;
+    const entry = splashPhysics.setBakedFluid(bakeData, scene);
+    applyUpperWaterMaterial(entry?.material, {
+      isLowMem: isLowMemDevice,
+      waterNormalTex: pbr?.waterNormalTex || null,
+      waterRoughnessTex: pbr?.waterRoughnessTex || null,
+      normalScale: 0.72,
+    });
+    splashPhysics.start(scene);
+  };
+
+  // Prefer the ultra-light seamless 4.8s high-detail loop (742 KB, res 38, +74% tris!)
+  loadPrebakedFluid(PREBAKED_WATERFALL_LOOP_URL, { signal: splashBakeAbort.signal })
+    .then(mountPrebakedWaterfall)
     .catch(() => {
       if (disposed || splashBakeAbort.signal.aborted) return;
-      startLiveWaterfallBake();
+      loadPrebakedFluid(PREBAKED_WATERFALL_URL, { signal: splashBakeAbort.signal })
+        .then(mountPrebakedWaterfall)
+        .catch(() => {
+          if (disposed || splashBakeAbort.signal.aborted) return;
+          startLiveWaterfallBake();
+        });
     });
 
   // Hidden alpine exploration landmarks tucked outside the camera corridor
@@ -1816,7 +1854,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       if (splashPhysics && splashBakeMounted) {
         splashPhysics.setBakedFluidTime(tSec);
       }
-      // Animate lightweight 3D volumetric waves along both lower river & upper lake/gorge
+      // Play back compact quantized baked 3D water loops + animated GPU ripple micro-detail
+      animateWaterMicroDetail(pbr, tSec);
       if (riverWaterMesh) updateVolumetricWater(riverWaterMesh, tSec);
       if (waterMesh) updateVolumetricWater(waterMesh, tSec);
 

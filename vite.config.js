@@ -17,6 +17,7 @@ const PUBLIC_WELL_KNOWN_FILES = ['.well-known/assetlinks.json'];
 const PUBLIC_EXTRA_FILES = [
   'assets/aistudio/Proyecto_2.made3d_05aeed93.json',
   'assets/waterfall_bake.m3dfluid.gz',
+  'assets/waterfall_loop.m3dfluid.gz',
 ];
 
 function getIconMimeType(filename) {

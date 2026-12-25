@@ -13,16 +13,24 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
+export const WATER_LOOP_DURATION_SEC = 4.8;
+const WATER_HEIGHT_QUANT = 1000; // millimeter precision in Int16Array (±32m)
+
 /**
- * Evaluates a cohesive multi-octave 3D traveling wave height + gentle current ripple
- * for the real-time cinematic water surface.
+ * Evaluates a strictly periodic multi-octave 3D traveling wave over loop period T
+ * so frame N joins frame 0 with exact mathematical zero-seam continuity.
  */
 function evalWaveHeight(x, z, tSec, flowSpeed = 1.0, amp = 0.24, shoreMask = 1.0, isChannel = false) {
-  const phase = tSec * flowSpeed;
-  const w1 = Math.sin(z * (isChannel ? 0.26 : 0.09) - phase * (isChannel ? 2.4 : 1.05) + Math.sin(x * 0.11) * 1.4);
-  const w2 = Math.cos(x * 0.19 + z * 0.14 - phase * 1.55) * 0.55;
-  const w3 = Math.sin((x - z * 0.65) * 0.34 - phase * 2.1) * 0.3;
-  const w4 = Math.cos((x * 0.72 + z * 0.45) * 0.52 + phase * 1.8) * 0.18;
+  const omega = (Math.PI * 2) / WATER_LOOP_DURATION_SEC;
+  const k1 = isChannel ? 2 : 1;
+  const k2 = isChannel ? 3 : 2;
+  const k3 = isChannel ? 4 : 2;
+  const k4 = isChannel ? 3 : 1;
+  const s = Math.max(0.5, flowSpeed);
+  const w1 = Math.sin(z * (isChannel ? 0.26 : 0.09) - omega * Math.max(1, Math.round(k1 * (s > 1.2 ? 1.5 : 1))) * tSec + Math.sin(x * 0.11) * 1.4);
+  const w2 = Math.cos(x * 0.19 + z * 0.14 - omega * k2 * tSec) * 0.55;
+  const w3 = Math.sin((x - z * 0.65) * 0.34 - omega * k3 * tSec) * 0.30;
+  const w4 = Math.cos((x * 0.72 + z * 0.45) * 0.52 + omega * k4 * tSec) * 0.18;
   return (w1 + w2 + w3 + w4) * 0.5 * amp * shoreMask;
 }
 
@@ -59,12 +67,118 @@ export function applyUpperWaterMaterial(material, opts = {}) {
   material.depthWrite = cfg.depthWrite;
   material.side = cfg.side;
   material.fog = cfg.fog;
+  if (opts.waterNormalTex) {
+    material.normalMap = opts.waterNormalTex;
+    const ns = opts.normalScale ?? 0.62;
+    if (material.normalScale?.set) material.normalScale.set(ns, ns);
+    else material.normalScale = ns;
+  }
+  if (opts.waterRoughnessTex) {
+    material.roughnessMap = opts.waterRoughnessTex;
+  }
   material.needsUpdate = true;
   return material;
 }
 
+/**
+ * Generates compact world-space flowing UVs on every frame of a baked 3D fluid cache
+ * so the shared GPU ripple normal & roughness textures stream seamlessly along the falling water.
+ */
+export function attachBakedFluidFlowUvs(bakeData, { scaleX = 0.075, scaleFlow = 0.065 } = {}) {
+  if (!bakeData || !Array.isArray(bakeData.frames) || bakeData._hasFlowUvs) {
+    return bakeData;
+  }
+  for (const fr of bakeData.frames) {
+    const pos = fr?.positions;
+    const count = fr?.vertexCount ?? (pos ? Math.floor(pos.length / 3) : 0);
+    if (!pos || !count) continue;
+    const uvs = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      const o = i * 3;
+      const u = pos[o] * scaleX;
+      const v = (pos[o + 2] - pos[o + 1] * 1.15) * scaleFlow;
+      uvs[i * 2] = u;
+      uvs[i * 2 + 1] = v;
+    }
+    fr.uvs = uvs;
+  }
+  bakeData._hasFlowUvs = true;
+  return bakeData;
+}
+
+/**
+ * Scrolls the shared seamless GPU water ripple textures smoothly in sync with the timeline.
+ */
+export function animateWaterMicroDetail(pbr, tSec) {
+  if (!pbr) return;
+  if (pbr.waterNormalTex?.offset?.set) {
+    pbr.waterNormalTex.offset.set(tSec * 0.045, -tSec * 0.16);
+  }
+  if (pbr.waterRoughnessTex?.offset?.set) {
+    pbr.waterRoughnessTex.offset.set(-tSec * 0.032, -tSec * 0.115);
+  }
+}
+
 function createVolumetricWaterMaterial({ isLowMem = false } = {}) {
   return new StandardMaterial(getUpperWaterMaterialOptions({ isLowMem }));
+}
+
+/**
+ * Pre-bakes a compact, mathematically seamless quantized 3D wave & foam loop
+ * (Int16Array millimeter height deltas + Uint8Array foam crests) so runtime playback
+ * requires zero wave trig calculations and minimal RAM (~80-130 KB total).
+ */
+function bakePeriodicWaterLoop({
+  positions,
+  vertCount,
+  baseDepths,
+  shoreFoams,
+  poolFoams,
+  waveMask,
+  flowSpeed,
+  amp,
+  isChannel,
+  frameCount,
+}) {
+  const fps = frameCount / WATER_LOOP_DURATION_SEC;
+  const heightDeltas = new Int16Array(frameCount * vertCount);
+  const foamPacked = new Uint8Array(frameCount * vertCount);
+
+  for (let f = 0; f < frameCount; f++) {
+    const tSec = (f / frameCount) * WATER_LOOP_DURATION_SEC;
+    const fOff = f * vertCount;
+    for (let i = 0; i < vertCount; i++) {
+      const mask = waveMask[i];
+      if (mask <= 0.001) continue;
+      const o = i * 3;
+      const x = positions[o];
+      const z = positions[o + 2];
+      const outletBoost = !isChannel && z > 165;
+      const wave = evalWaveHeight(
+        x,
+        z,
+        tSec,
+        outletBoost ? 1.35 : flowSpeed,
+        outletBoost ? amp * 1.18 : amp,
+        mask,
+        isChannel || outletBoost
+      );
+      const pFoam = poolFoams[i];
+      const dy = wave + (isChannel ? pFoam * 0.22 : (outletBoost ? pFoam * 0.08 : 0));
+      heightDeltas[fOff + i] = Math.max(-32767, Math.min(32767, Math.round(dy * WATER_HEIGHT_QUANT)));
+      const crestNorm = clamp01(((wave / Math.max(0.01, amp)) - 0.32) / 0.60);
+      const foam = clamp01(shoreFoams[i] * 0.65 + pFoam * 0.85 + crestNorm * 0.42);
+      foamPacked[fOff + i] = Math.round(foam * 255);
+    }
+  }
+
+  return {
+    loopDuration: WATER_LOOP_DURATION_SEC,
+    fps,
+    frameCount,
+    heightDeltas,
+    foamPacked,
+  };
 }
 
 /**
@@ -258,17 +372,25 @@ export function buildVolumetricLowerRiver({
   mesh.userData.physics = [
     { type: 'collision', enabled: true, friction: 0.15, damping: 0.35, stickiness: 0 },
   ];
-  mesh.userData.waterAnim = {
-    kind: 'volumetric_river',
-    baseY: riverY,
-    flowSpeed: 1.35,
-    amp: 0.34,
-    isChannel: true,
+  const bakedLoop = bakePeriodicWaterLoop({
+    positions,
     vertCount,
     baseDepths,
     shoreFoams,
     poolFoams,
     waveMask,
+    flowSpeed: 1.35,
+    amp: 0.34,
+    isChannel: true,
+    frameCount: isLowMem ? 16 : 24,
+  });
+  mesh.userData.waterAnim = {
+    kind: 'baked_loop_river',
+    baseY: riverY,
+    vertCount,
+    baseDepths,
+    waveMask,
+    bakedLoop,
   };
   return mesh;
 }
@@ -405,24 +527,32 @@ export function buildVolumetricAlpineLake({
   mesh.name = 'Lago Alpino';
   mesh.receiveShadow = true;
   mesh.castShadow = false;
-  mesh.userData.waterAnim = {
-    kind: 'volumetric_lake',
-    baseY: waterY,
-    flowSpeed: 0.95,
-    amp: 0.24,
-    isChannel: false,
+  const bakedLoop = bakePeriodicWaterLoop({
+    positions,
     vertCount,
     baseDepths,
     shoreFoams,
     poolFoams,
     waveMask,
+    flowSpeed: 0.95,
+    amp: 0.24,
+    isChannel: false,
+    frameCount: isLowMem ? 16 : 24,
+  });
+  mesh.userData.waterAnim = {
+    kind: 'baked_loop_lake',
+    baseY: waterY,
+    vertCount,
+    baseDepths,
+    waveMask,
+    bakedLoop,
   };
   return mesh;
 }
 
 /**
- * Updates live traveling 3D wave displacements, normals, and shimmering foam crests
- * on a volumetric river or lake mesh (lightweight — runs smoothly even on low-end devices).
+ * Plays back a compact quantized periodic baked 3D water loop with smooth inter-frame
+ * blending (zero per-vertex trig loops, exact zero-seam wrap, runs effortlessly on weak devices).
  */
 export function updateVolumetricWater(mesh, tSec) {
   const anim = mesh?.userData?.waterAnim;
@@ -437,31 +567,36 @@ export function updateVolumetricWater(mesh, tSec) {
   const positions = posAttr.array;
   const normals = normAttr.array;
   const colors = colAttr.array;
-  const { baseY, flowSpeed, amp, isChannel, vertCount, baseDepths, shoreFoams, poolFoams, waveMask } = anim;
+  const { baseY, vertCount, baseDepths, waveMask, bakedLoop } = anim;
+  if (!bakedLoop) return;
+
+  const { frameCount, loopDuration, heightDeltas, foamPacked } = bakedLoop;
+  const wrapped = ((tSec % loopDuration) + loopDuration) % loopDuration;
+  const fPos = (wrapped / loopDuration) * frameCount;
+  const f0 = Math.floor(fPos) % frameCount;
+  const f1 = (f0 + 1) % frameCount;
+  const frac = fPos - Math.floor(fPos);
+  const invFrac = 1 - frac;
+  const off0 = f0 * vertCount;
+  const off1 = f1 * vertCount;
+  const invQuant = 1 / WATER_HEIGHT_QUANT;
+  const inv255 = 1 / 255;
 
   for (let i = 0; i < vertCount; i++) {
-    const mask = waveMask[i];
-    if (mask <= 0.001) continue;
+    if (waveMask[i] <= 0.001) continue;
     const o = i * 3;
-    const x = positions[o];
-    const z = positions[o + 2];
-    const outletBoost = !isChannel && z > 165;
-    const wave = evalWaveHeight(
-      x,
-      z,
-      tSec,
-      outletBoost ? 1.35 : flowSpeed,
-      outletBoost ? amp * 1.18 : amp,
-      mask,
-      isChannel || outletBoost
-    );
-    const pFoam = poolFoams[i];
-    positions[o + 1] = baseY + wave + (isChannel ? pFoam * 0.22 : (outletBoost ? pFoam * 0.08 : 0));
+    const dy = (heightDeltas[off0 + i] * invFrac + heightDeltas[off1 + i] * frac) * invQuant;
+    positions[o + 1] = baseY + dy;
 
-    const [r, g, b] = computeWaterColorAndFoam(baseDepths[i], shoreFoams[i], pFoam, wave / Math.max(0.01, amp));
-    colors[o] = r;
-    colors[o + 1] = g;
-    colors[o + 2] = b;
+    const foam = (foamPacked[off0 + i] * invFrac + foamPacked[off1 + i] * frac) * inv255;
+    const fSmooth = foam * foam * (3 - 2 * foam);
+    const deepT = smoothstep(0.15, 3.2, baseDepths[i]);
+    const br = lerp(0.16, 0.045, deepT);
+    const bg = lerp(0.42, 0.165, deepT);
+    const bb = lerp(0.58, 0.325, deepT);
+    colors[o] = lerp(br, 0.84, fSmooth * 0.88);
+    colors[o + 1] = lerp(bg, 0.92, fSmooth * 0.90);
+    colors[o + 2] = lerp(bb, 0.98, fSmooth * 0.94);
   }
 
   buildWaterNormals(positions, idxAttr.array, vertCount, normals);

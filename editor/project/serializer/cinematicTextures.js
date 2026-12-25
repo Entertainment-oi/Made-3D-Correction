@@ -393,6 +393,67 @@ export function createCinematicPbrTextures() {
     wrapT: 'clamp',
   });
 
+  // 8) Ultra-light seamless 128x128 water micro-ripple normal & glint roughness maps (shared across lake, river & waterfall)
+  const wSize = 128;
+  const wHeights = new Float32Array(wSize * wSize);
+  for (let y = 0; y < wSize; y++) {
+    const v = y / wSize;
+    for (let x = 0; x < wSize; x++) {
+      const u = x / wSize;
+      const r1 = tileableFbm(u, v, 6, 3, 701);
+      const r2 = tileableFbm(u, v, 14, 2, 733);
+      const wave = Math.sin((v * 4 + r1 * 1.4) * Math.PI * 2) * 0.22;
+      const cross = Math.cos((u * 3 - v * 2 + r2 * 0.8) * Math.PI * 2) * 0.14;
+      wHeights[y * wSize + x] = r1 * 0.42 + r2 * 0.24 + wave + cross;
+    }
+  }
+  const wNormCanvas = makeCanvas(wSize, wSize);
+  const wRoughCanvas = makeCanvas(wSize, wSize);
+  const wnCtx = wNormCanvas.getContext('2d');
+  const wrCtx = wRoughCanvas.getContext('2d');
+  const wnImg = wnCtx.createImageData(wSize, wSize);
+  const wrImg = wrCtx.createImageData(wSize, wSize);
+  const wStr = 4.2;
+  for (let y = 0; y < wSize; y++) {
+    const ym = (y - 1 + wSize) % wSize;
+    const yp = (y + 1) % wSize;
+    for (let x = 0; x < wSize; x++) {
+      const xm = (x - 1 + wSize) % wSize;
+      const xp = (x + 1) % wSize;
+      const dx = (wHeights[y * wSize + xm] - wHeights[y * wSize + xp]) * wStr;
+      const dy = (wHeights[ym * wSize + x] - wHeights[yp * wSize + x]) * wStr;
+      const dz = 1.0;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const idx = (y * wSize + x) * 4;
+      wnImg.data[idx] = clampByte(((dx / len) * 0.5 + 0.5) * 255);
+      wnImg.data[idx + 1] = clampByte(((dy / len) * 0.5 + 0.5) * 255);
+      wnImg.data[idx + 2] = clampByte(((dz / len) * 0.5 + 0.5) * 255);
+      wnImg.data[idx + 3] = 255;
+
+      const hVal = wHeights[y * wSize + x];
+      const rough = Math.max(0.05, Math.min(0.42, 0.14 + (0.6 - hVal) * 0.22));
+      const rb = clampByte(rough * 255);
+      wrImg.data[idx] = rb;
+      wrImg.data[idx + 1] = rb;
+      wrImg.data[idx + 2] = rb;
+      wrImg.data[idx + 3] = 255;
+    }
+  }
+  wnCtx.putImageData(wnImg, 0, 0);
+  wrCtx.putImageData(wrImg, 0, 0);
+  const waterNormalTex = new Texture(wNormCanvas, {
+    colorSpace: 'linear',
+    wrapS: 'repeat',
+    wrapT: 'repeat',
+  });
+  waterNormalTex.repeat.set(3, 3);
+  const waterRoughnessTex = new Texture(wRoughCanvas, {
+    colorSpace: 'linear',
+    wrapS: 'repeat',
+    wrapT: 'repeat',
+  });
+  waterRoughnessTex.repeat.set(3, 3);
+
   return {
     terrainNormalTex,
     terrainRoughnessTex,
@@ -404,6 +465,8 @@ export function createCinematicPbrTextures() {
     riverCurrentTex,
     foamTex,
     textBackdropTex,
+    waterNormalTex,
+    waterRoughnessTex,
     dispose() {
       terrainNormalTex.dispose();
       terrainRoughnessTex.dispose();
@@ -415,6 +478,8 @@ export function createCinematicPbrTextures() {
       riverCurrentTex.dispose();
       foamTex.dispose();
       textBackdropTex.dispose();
+      waterNormalTex.dispose();
+      waterRoughnessTex.dispose();
     },
   };
 }

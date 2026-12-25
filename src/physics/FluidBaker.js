@@ -1758,6 +1758,9 @@ function buildFrameChunkGeometries(fr, chunkSplits) {
     geo.setAttribute('position', fr.positions, 3);
     geo.setAttribute('normal', fr.normals, 3);
     geo.setAttribute('color', fr.colors, 3);
+    if (fr.uvs && fr.uvs.length >= fr.vertexCount * 2) {
+      geo.setAttribute('uv', fr.uvs, 2);
+    }
     geo.setIndex(fr.indices);
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
@@ -1789,9 +1792,12 @@ function buildFrameChunkGeometries(fr, chunkSplits) {
       continue;
     }
     remap.fill(-1);
+    const hasUvs = Boolean(fr.uvs && fr.uvs.length >= fr.vertexCount * 2);
+    const srcUvs = hasUvs ? fr.uvs : null;
     const outPos = [];
     const outNorm = [];
     const outCol = [];
+    const outUv = hasUvs ? [] : null;
     const outIdx = [];
     let vc = 0;
     for (let k = 0; k < list.length; k++) {
@@ -1804,6 +1810,10 @@ function buildFrameChunkGeometries(fr, chunkSplits) {
         outPos.push(pos[o], pos[o + 1], pos[o + 2]);
         outNorm.push(norm[o], norm[o + 1], norm[o + 2]);
         outCol.push(col[o], col[o + 1], col[o + 2]);
+        if (hasUvs) {
+          const uo = oldI * 2;
+          outUv.push(srcUvs[uo], srcUvs[uo + 1]);
+        }
       }
       outIdx.push(ni);
     }
@@ -1811,6 +1821,7 @@ function buildFrameChunkGeometries(fr, chunkSplits) {
     g.setAttribute('position', new Float32Array(outPos), 3);
     g.setAttribute('normal', new Float32Array(outNorm), 3);
     g.setAttribute('color', new Float32Array(outCol), 3);
+    if (hasUvs) g.setAttribute('uv', new Float32Array(outUv), 2);
     g.setIndex(vc > 65535 ? new Uint32Array(outIdx) : new Uint16Array(outIdx));
     g.computeBoundingBox();
     g.computeBoundingSphere();
