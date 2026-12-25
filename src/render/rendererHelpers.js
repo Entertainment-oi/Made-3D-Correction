@@ -18,6 +18,14 @@ export const _POINT_SHADOW_FACES = [
 ];
 
 export const cmpOpaque = (a, b) => a.order - b.order || a.material.id - b.material.id || a.depth - b.depth;
+// Bucketed front-to-back sorting triggers hardware Early-Z on tile-based mobile GPUs
+// while preserving material batching within coarse 16-unit depth rings.
+export const cmpOpaqueFrontToBack = (a, b) => {
+  if (a.order !== b.order) return a.order - b.order;
+  const da = a.depth > 0 ? (a.depth * 0.0625) | 0 : 0;
+  const db = b.depth > 0 ? (b.depth * 0.0625) | 0 : 0;
+  return da - db || a.material.id - b.material.id || a.depth - b.depth;
+};
 export const cmpTransparent = (a, b) => a.order - b.order || b.depth - a.depth;
 
 export const s2l = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));

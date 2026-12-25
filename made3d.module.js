@@ -76,7 +76,13 @@ export {
   splitGeometryIntoChunks,
   createChunkedMeshGroup,
   chunkMesh,
+  autoChunkScene,
 } from './src/render/spatialChunks.js';
+export {
+  SoftwareOcclusionCuller,
+  computeConservativeShrunkBox,
+  computeTerrainSubsurfaceOccluder,
+} from './src/render/occlusionCuller.js';
 export { RenderTarget, RenderTargetTexture } from './src/render/RenderTarget.js';
 
 // controles y picking

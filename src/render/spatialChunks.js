@@ -1,6 +1,7 @@
 import { Geometry } from '../geometry/Geometry.js';
 import { Object3D } from '../core/Object3D.js';
 import { Mesh } from '../objects/Mesh.js';
+import { computeTerrainSubsurfaceOccluder } from './occlusionCuller.js';
 
 /**
  * Tests a local axis-aligned bounding box transformed by a 4x4 column-major matrix
@@ -54,48 +55,75 @@ export function splitGeometryIntoChunks(geometry, options = {}) {
     return { chunks: [], grid: null, totalTriangles: 0, chunkCount: 0 };
   }
 
-  const axis = options.axis === 'xy' || options.axis === 'yz' ? options.axis : 'xz';
+  const is3D = options.axis === 'xyz';
+  const axis = is3D ? 'xyz' : (options.axis === 'xy' || options.axis === 'yz' ? options.axis : 'xz');
   const aIdx = axis === 'yz' ? 1 : 0;
   const bIdx = axis === 'xy' ? 1 : 2;
   const namePrefix = options.namePrefix ? String(options.namePrefix) : 'Chunk';
   const minTrianglesPerChunk = Math.max(1, (options.minTrianglesPerChunk | 0) || 1);
 
   const bb = typeof geometry.getBoundingBox === 'function' ? geometry.getBoundingBox() : geometry.boundingBox;
-  const minA = aIdx === 0 ? bb.min.x : bb.min.y;
-  const maxA = aIdx === 0 ? bb.max.x : bb.max.y;
-  const minB = bIdx === 1 ? bb.min.y : bb.min.z;
-  const maxB = bIdx === 1 ? bb.max.y : bb.max.z;
+  const minX = bb.min.x;
+  const maxX = bb.max.x;
+  const minY = bb.min.y;
+  const maxY = bb.max.y;
+  const minZ = bb.min.z;
+  const maxZ = bb.max.z;
+  const spanX = Math.max(1e-4, maxX - minX);
+  const spanY = Math.max(1e-4, maxY - minY);
+  const spanZ = Math.max(1e-4, maxZ - minZ);
+
+  const minA = is3D ? minX : (aIdx === 0 ? minX : minY);
+  const maxA = is3D ? maxX : (aIdx === 0 ? maxX : maxY);
+  const minB = is3D ? minZ : (bIdx === 1 ? minY : minZ);
+  const maxB = is3D ? maxZ : (bIdx === 1 ? maxY : maxZ);
   const spanA = Math.max(1e-4, maxA - minA);
   const spanB = Math.max(1e-4, maxB - minB);
 
   let cellsA = Math.max(0, options.cellsX | 0);
   let cellsB = Math.max(0, (axis === 'xy' ? options.cellsY : options.cellsZ) | 0);
+  let cellsY = is3D ? Math.max(0, options.cellsY | 0) : 1;
   const chunkSize = Number(options.chunkSize) || 0;
-  const maxCellsPerAxis = Math.max(1, (options.maxCellsPerAxis | 0) || 16);
+  const maxCellsPerAxis = Math.max(1, (options.maxCellsPerAxis | 0) || (is3D ? 8 : 16));
 
   if (cellsA <= 0) {
-    cellsA = chunkSize > 0 ? Math.max(1, Math.min(maxCellsPerAxis, Math.ceil(spanA / chunkSize))) : 4;
+    cellsA = chunkSize > 0 ? Math.max(1, Math.min(maxCellsPerAxis, Math.ceil(spanA / chunkSize))) : (is3D ? 2 : 4);
   }
   if (cellsB <= 0) {
-    cellsB = chunkSize > 0 ? Math.max(1, Math.min(maxCellsPerAxis, Math.ceil(spanB / chunkSize))) : 4;
+    cellsB = chunkSize > 0 ? Math.max(1, Math.min(maxCellsPerAxis, Math.ceil(spanB / chunkSize))) : (is3D ? 2 : 4);
+  }
+  if (is3D && cellsY <= 0) {
+    cellsY = chunkSize > 0 ? Math.max(1, Math.min(maxCellsPerAxis, Math.ceil(spanY / chunkSize))) : 2;
   }
 
   // If the requested grid resolves to a single cell, return the geometry as a single chunk.
-  if (cellsA === 1 && cellsB === 1) {
+  if (cellsA === 1 && cellsB === 1 && cellsY === 1) {
     if (typeof geometry.computeBoundingBox === 'function') geometry.computeBoundingBox();
     if (typeof geometry.computeBoundingSphere === 'function') geometry.computeBoundingSphere();
     return {
       chunks: [{
         geometry,
-        key: '0:0',
+        key: is3D ? '0:0:0' : '0:0',
         cellX: 0,
+        cellY: 0,
         cellZ: 0,
         bounds: geometry.boundingBox,
         triangleCount: triCount,
         vertexCount: vCount,
-        name: `${namePrefix} [0,0]`,
+        name: is3D ? `${namePrefix} [0,0,0]` : `${namePrefix} [0,0]`,
       }],
-      grid: { cellsX: 1, cellsZ: 1, minA, minB, spanA, spanB, sizeA: spanA, sizeB: spanB, axis },
+      grid: {
+        cellsX: 1,
+        cellsY: 1,
+        cellsZ: 1,
+        minA,
+        minB,
+        spanA,
+        spanB,
+        sizeA: spanA,
+        sizeB: spanB,
+        axis,
+      },
       totalTriangles: triCount,
       chunkCount: 1,
     };
@@ -103,7 +131,9 @@ export function splitGeometryIntoChunks(geometry, options = {}) {
 
   const invSizeA = cellsA / spanA;
   const invSizeB = cellsB / spanB;
-  const cellCount = cellsA * cellsB;
+  const invSizeY = is3D ? cellsY / spanY : 0;
+  const sliceStride = cellsA * cellsB;
+  const cellCount = sliceStride * cellsY;
   const triCell = new Int32Array(triCount);
   const cellTriCounts = new Int32Array(cellCount);
 
@@ -123,7 +153,15 @@ export function splitGeometryIntoChunks(geometry, options = {}) {
     if (cz < 0) cz = 0;
     else if (cz >= cellsB) cz = cellsB - 1;
 
-    const cid = cz * cellsA + cx;
+    let cy = 0;
+    if (is3D) {
+      const cyVal = (p[i0 + 1] + p[i1 + 1] + p[i2 + 1]) * (1 / 3);
+      cy = ((cyVal - minY) * invSizeY) | 0;
+      if (cy < 0) cy = 0;
+      else if (cy >= cellsY) cy = cellsY - 1;
+    }
+
+    const cid = cy * sliceStride + cz * cellsA + cx;
     triCell[t] = cid;
     cellTriCounts[cid]++;
   }
@@ -134,15 +172,19 @@ export function splitGeometryIntoChunks(geometry, options = {}) {
     for (let c = 0; c < cellCount; c++) cellRemap[c] = c;
     for (let c = 0; c < cellCount; c++) {
       if (cellTriCounts[c] <= 0 || cellTriCounts[c] >= minTrianglesPerChunk) continue;
-      const cx = c % cellsA;
-      const cz = (c / cellsA) | 0;
+      const cy = is3D ? ((c / sliceStride) | 0) : 0;
+      const cre = c - cy * sliceStride;
+      const cx = cre % cellsA;
+      const cz = (cre / cellsA) | 0;
       let best = c;
       let bestDist = Infinity;
       for (let o = 0; o < cellCount; o++) {
         if (o === c || cellTriCounts[o] < minTrianglesPerChunk) continue;
-        const ox = o % cellsA;
-        const oz = (o / cellsA) | 0;
-        const d = (ox - cx) * (ox - cx) + (oz - cz) * (oz - cz);
+        const oy = is3D ? ((o / sliceStride) | 0) : 0;
+        const ore = o - oy * sliceStride;
+        const ox = ore % cellsA;
+        const oz = (ore / cellsA) | 0;
+        const d = (ox - cx) * (ox - cx) + (oy - cy) * (oy - cy) + (oz - cz) * (oz - cz);
         if (d < bestDist) {
           bestDist = d;
           best = o;
@@ -254,17 +296,20 @@ export function splitGeometryIntoChunks(geometry, options = {}) {
     chunkGeo.computeBoundingBox();
     chunkGeo.computeBoundingSphere();
 
-    const cellX = cid % cellsA;
-    const cellZ = (cid / cellsA) | 0;
+    const cellY = is3D ? ((cid / sliceStride) | 0) : 0;
+    const rem = cid - cellY * sliceStride;
+    const cellX = rem % cellsA;
+    const cellZ = (rem / cellsA) | 0;
     chunks.push({
       geometry: chunkGeo,
-      key: `${cellX}:${cellZ}`,
+      key: is3D ? `${cellX}:${cellY}:${cellZ}` : `${cellX}:${cellZ}`,
       cellX,
+      cellY,
       cellZ,
       bounds: chunkGeo.boundingBox,
       triangleCount: cTriCount,
       vertexCount: localVertCount,
-      name: `${namePrefix} [${cellX},${cellZ}]`,
+      name: is3D ? `${namePrefix} [${cellX},${cellY},${cellZ}]` : `${namePrefix} [${cellX},${cellZ}]`,
     });
   }
 
@@ -272,6 +317,7 @@ export function splitGeometryIntoChunks(geometry, options = {}) {
     chunks,
     grid: {
       cellsX: cellsA,
+      cellsY,
       cellsZ: cellsB,
       minA,
       minB,
@@ -296,6 +342,7 @@ export function createChunkedMeshGroup(geometry, material, options = {}) {
   const result = splitGeometryIntoChunks(geometry, {
     chunkSize: options.chunkSize,
     cellsX: options.cellsX,
+    cellsY: options.cellsY,
     cellsZ: options.cellsZ,
     axis: options.axis,
     minTrianglesPerChunk: options.minTrianglesPerChunk,
@@ -314,6 +361,7 @@ export function createChunkedMeshGroup(geometry, material, options = {}) {
   const receiveShadow = Boolean(options.receiveShadow);
   const pickable = options.pickable !== undefined ? Boolean(options.pickable) : true;
   const renderOrder = Number(options.renderOrder) || 0;
+  const tagTerrainOccluders = Boolean(options.tagTerrainOccluders);
   const chunkGeos = [];
   const chunkMeshes = [];
 
@@ -326,12 +374,14 @@ export function createChunkedMeshGroup(geometry, material, options = {}) {
     mesh.frustumCulled = true;
     mesh.pickable = pickable;
     mesh.renderOrder = renderOrder;
+    const occluderBox = tagTerrainOccluders ? computeTerrainSubsurfaceOccluder(c.geometry, 0.12) : null;
     mesh.userData = {
       ...(mesh.userData || {}),
       isSpatialChunk: true,
       useAabbCulling: true,
       chunkKey: c.key,
-      chunkCell: [c.cellX, c.cellZ],
+      chunkCell: options.axis === 'xyz' ? [c.cellX, c.cellY, c.cellZ] : [c.cellX, c.cellZ],
+      ...(occluderBox ? { occluderBox } : {}),
     };
     group.add(mesh);
     chunkGeos.push(c.geometry);
@@ -368,10 +418,12 @@ export function chunkMesh(mesh, options = {}) {
     name: options.name || mesh.name || 'Chunked Mesh',
     chunkSize: options.chunkSize,
     cellsX: options.cellsX,
+    cellsY: options.cellsY,
     cellsZ: options.cellsZ,
     axis: options.axis,
     minTrianglesPerChunk: options.minTrianglesPerChunk,
     maxCellsPerAxis: options.maxCellsPerAxis,
+    tagTerrainOccluders: options.tagTerrainOccluders,
     castShadow: options.castShadow !== undefined ? options.castShadow : mesh.castShadow,
     receiveShadow: options.receiveShadow !== undefined ? options.receiveShadow : mesh.receiveShadow,
     pickable: options.pickable !== undefined ? options.pickable : mesh.pickable,
@@ -384,3 +436,142 @@ export function chunkMesh(mesh, options = {}) {
   built.group.visible = mesh.visible;
   return built;
 }
+
+/**
+ * Automatically splits large static opaque meshes inside a scene subtree into
+ * balanced spatial chunks (2D XZ for terrain-like maps, 3D XYZ for tall/multi-story
+ * models) so off-screen parts are frustum-culled without exploding draw calls.
+ */
+export function autoChunkScene(root, options = {}) {
+  if (!root || typeof root.traverse !== 'function') {
+    return { chunkedMeshes: 0, totalChunks: 0, disposedGeometries: 0 };
+  }
+
+  const minTriangles = Math.max(4000, (options.minTriangles | 0) || 24_000);
+  const maxChunksPerMesh = Math.max(2, Math.min(64, (options.maxChunksPerMesh | 0) || 16));
+  const minTrianglesPerChunk = Math.max(500, (options.minTrianglesPerChunk | 0) || 2500);
+  const tagTerrainOccluders = options.tagTerrainOccluders !== undefined ? Boolean(options.tagTerrainOccluders) : true;
+
+  // Count geometry reuse so we only dispose replaced geometries when unshared
+  const geoRefCount = new Map();
+  const candidates = [];
+  root.traverse((node) => {
+    if (!node || !node.isMesh || !node.geometry) return;
+    geoRefCount.set(node.geometry, (geoRefCount.get(node.geometry) || 0) + 1);
+    if (!node.parent || node.userData?.isSpatialChunk || node.parent?.userData?.isSpatialChunkGroup) return;
+    if (node.userData?.noAutoChunk || node.skeleton || node.isSkinnedMesh || node.isInstancedMesh) return;
+    const morphs = node.geometry.morphAttributes;
+    if (morphs && Object.values(morphs).some((arr) => Array.isArray(arr) && arr.length > 0)) return;
+    const mat = node.material;
+    if (!mat || mat.transparent || mat.wireframe || mat.frustumCulled === false) return;
+    if (Array.isArray(mat)) return;
+
+    const pos = node.geometry.attributes?.position;
+    if (!pos || !pos.array) return;
+    const idx = node.geometry.index?.array;
+    const tris = idx ? ((idx.length / 3) | 0) : (((pos.count || (pos.array.length / 3)) / 3) | 0);
+    if (tris < minTriangles) return;
+    candidates.push({ mesh: node, tris });
+  });
+
+  let chunkedMeshes = 0;
+  let totalChunks = 0;
+  let disposedGeometries = 0;
+
+  for (let i = 0; i < candidates.length; i++) {
+    const { mesh, tris } = candidates[i];
+    const parent = mesh.parent;
+    if (!parent) continue;
+    const geo = mesh.geometry;
+    const bb = typeof geo.getBoundingBox === 'function' ? geo.getBoundingBox() : geo.boundingBox;
+    if (!bb || !bb.min || !bb.max) continue;
+
+    const sx = Math.max(1e-4, bb.max.x - bb.min.x);
+    const sy = Math.max(1e-4, bb.max.y - bb.min.y);
+    const sz = Math.max(1e-4, bb.max.z - bb.min.z);
+    const horizMax = Math.max(sx, sz);
+
+    // Choose 2D XZ for flat/terrain-like maps, 3D XYZ for tall/volumetric models
+    const isFlatTerrain = sy < horizMax * 0.45;
+    const targetChunks = Math.max(2, Math.min(maxChunksPerMesh, Math.floor(tris / minTrianglesPerChunk)));
+
+    let axis = isFlatTerrain ? 'xz' : 'xyz';
+    let cellsX = 1;
+    let cellsY = 1;
+    let cellsZ = 1;
+    if (isFlatTerrain) {
+      const side = Math.max(2, Math.round(Math.sqrt(targetChunks)));
+      const aspect = sx / sz;
+      if (aspect > 1.8) {
+        cellsX = Math.min(6, Math.max(2, Math.round(Math.sqrt(targetChunks * aspect))));
+        cellsZ = Math.max(1, Math.round(targetChunks / cellsX));
+      } else if (aspect < 0.55) {
+        cellsZ = Math.min(6, Math.max(2, Math.round(Math.sqrt(targetChunks / aspect))));
+        cellsX = Math.max(1, Math.round(targetChunks / cellsZ));
+      } else {
+        cellsX = Math.min(4, side);
+        cellsZ = Math.min(4, side);
+      }
+    } else {
+      const c = Math.max(2, Math.min(3, Math.round(Math.cbrt(targetChunks))));
+      cellsX = sx >= horizMax * 0.35 ? c : 1;
+      cellsY = sy >= horizMax * 0.35 ? c : 1;
+      cellsZ = sz >= horizMax * 0.35 ? c : 1;
+      if (cellsX * cellsY * cellsZ < 2) {
+        axis = 'xz';
+        cellsX = 2;
+        cellsY = 1;
+        cellsZ = 2;
+      }
+    }
+
+    const built = chunkMesh(mesh, {
+      name: mesh.name || 'Mapa (Chunks)',
+      axis,
+      cellsX,
+      cellsY,
+      cellsZ,
+      minTrianglesPerChunk,
+      tagTerrainOccluders: tagTerrainOccluders && isFlatTerrain,
+    });
+    if (!built || built.chunks.length < 2) {
+      built?.dispose?.();
+      continue;
+    }
+
+    // Preserve child ordering and any custom userData flags (excluding source-only flags)
+    built.group.userData = {
+      ...(mesh.userData || {}),
+      ...(built.group.userData || {}),
+      autoChunked: true,
+    };
+
+    const childIdx = parent.children.indexOf(mesh);
+    if (childIdx >= 0) {
+      parent.remove(mesh);
+      parent.add(built.group);
+      // Put back at roughly the same slot
+      const addedIdx = parent.children.indexOf(built.group);
+      if (addedIdx >= 0 && addedIdx !== childIdx) {
+        parent.children.splice(addedIdx, 1);
+        parent.children.splice(Math.min(childIdx, parent.children.length), 0, built.group);
+      }
+    }
+
+    // Only dispose the original monolithic buffer if nothing else references it
+    const refs = (geoRefCount.get(geo) || 1) - 1;
+    geoRefCount.set(geo, refs);
+    if (refs <= 0) {
+      try {
+        geo.dispose?.();
+        disposedGeometries++;
+      } catch (_) {}
+    }
+
+    chunkedMeshes++;
+    totalChunks += built.chunks.length;
+  }
+
+  return { chunkedMeshes, totalChunks, disposedGeometries };
+}
+

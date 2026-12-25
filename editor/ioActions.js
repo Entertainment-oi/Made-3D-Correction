@@ -14,6 +14,7 @@ import {
   loadGLTFExporter,
   loadOBJExporter,
   loadAnimation,
+  autoChunkScene,
 } from '../made3d.module.js';
 import {
   extractZipFilesRecursive,
@@ -1179,6 +1180,23 @@ async function handleModelFilesInternal(files, opts = {}) {
       root.userData = { ...(root.userData || {}), megaModelStats: sceneStats };
     }
 
+    // Automatically chunk large static opaque meshes (2D XZ for maps/terrain, 3D XYZ for tall models)
+    // so off-screen areas are skipped without exploding draw calls on modest phones.
+    let chunkSummarySuffix = '';
+    const isMobileLike = Boolean(viewport.renderer?.isMobile || viewport.renderer?.deviceTier === 'low' || viewport.renderer?.deviceTier === 'ultra-low');
+    const chunkThreshold = asMap ? (isMobileLike ? 12_000 : 18_000) : (isMobileLike ? 20_000 : 32_000);
+    if ((sceneStats.maxMeshTriangles || 0) >= chunkThreshold) {
+      const chunkStats = autoChunkScene(root, {
+        minTriangles: chunkThreshold,
+        maxChunksPerMesh: isMobileLike ? 16 : 24,
+        minTrianglesPerChunk: isMobileLike ? 2000 : 2800,
+        tagTerrainOccluders: true,
+      });
+      if (chunkStats.chunkedMeshes > 0) {
+        chunkSummarySuffix = ` · ${chunkStats.totalChunks} chunks activos`;
+      }
+    }
+
     const mapDimsLabel =
       asMap && mapBounds && !mapBounds.empty
         ? ` (${mapBounds.size.x.toFixed(1)}×${mapBounds.size.y.toFixed(1)}×${mapBounds.size.z.toFixed(1)} u)`
@@ -1192,7 +1210,7 @@ async function handleModelFilesInternal(files, opts = {}) {
       : '';
     const warnSuffix = archiveWarnings.length ? ` · ${archiveWarnings.length} aviso(s) en ZIP` : '';
     setStatus(
-      `${doneTitle}${mapDimsLabel}${clips.length ? ` (${clips.length} animaciones)` : ''}${zipSummarySuffix}${megaLabel}${warnSuffix}`
+      `${doneTitle}${mapDimsLabel}${clips.length ? ` (${clips.length} animaciones)` : ''}${zipSummarySuffix}${megaLabel}${chunkSummarySuffix}${warnSuffix}`
     );
   } catch (err) {
     progress.fail(`Error al cargar: ${err.message}`);

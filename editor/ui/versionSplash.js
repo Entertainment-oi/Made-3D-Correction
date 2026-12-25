@@ -1249,14 +1249,19 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   }
 
   const isMobileDevice = Boolean(isCoarseMobile || renderer.isMobile || renderer.deviceTier === 'low' || renderer.deviceTier === 'ultra-low');
-  const isLowMemDevice = Boolean((deviceMemGb > 0 && deviceMemGb <= 4) || renderer.deviceTier === 'ultra-low');
+  const isLowMemDevice = Boolean(
+    (deviceMemGb > 0 && deviceMemGb <= 4) ||
+    renderer.deviceTier === 'ultra-low' ||
+    (isCoarseMobile && renderer.deviceTier === 'low')
+  );
+  const isUltraLowDevice = renderer.deviceTier === 'ultra-low';
   if (isLowMemDevice && renderer.pixelRatio > 1.0) {
     renderer.pixelRatio = 1.0;
     renderer.maxPixelRatio = 1.0;
   }
 
   renderer.neutralLighting = false;
-  renderer.shadowsEnabled = true;
+  renderer.shadowsEnabled = !isUltraLowDevice;
 
   // Procedural seamless PBR textures (rock/snow normal, roughness, micro-detail, cratered moon, volumetric mist, brushed metal)
   const pbr = createCinematicPbrTextures();
@@ -1354,7 +1359,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     name: 'Montañas (Terreno)',
     chunkSize: 96,
     castShadow: false,
-    receiveShadow: true,
+    receiveShadow: !isUltraLowDevice,
+    tagTerrainOccluders: true,
   });
   scene.add(terrainChunked.group);
   rawTerrainGeo.dispose?.();
@@ -1645,7 +1651,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
 
   // Real-time WebGL2 compositor post-processing: bloom, depth mist, subtle DOF (desktop), chromatic aberration, vignette & film grain
   renderer.compositorParams = {
-    enabled: true,
+    enabled: !isUltraLowDevice,
     exposure: 1.08,
     gamma: 1.0,
     brightness: 1.0,
@@ -1654,7 +1660,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     saturation: 1.06,
     value: 1.0,
     warmth: -0.06,
-    bloomStrength: isLowMemDevice ? 0.28 : 0.34,
+    bloomStrength: isUltraLowDevice ? 0.0 : (isLowMemDevice ? 0.22 : 0.34),
     bloomThreshold: 0.72,
     bloomRadius: isMobileDevice ? 1.0 : 1.25,
     bloomTint: [0.76, 0.88, 1.0],
@@ -1862,7 +1868,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       try {
         const reuseShadow = shadowBaked && Boolean(renderer._lastShadowInfo);
         renderer.render(scene, camera, {
-          skipAdapt: true,
+          skipAdapt: false,
           time: tSec,
           reflectionShadows: false,
           reuseShadowMap: reuseShadow,

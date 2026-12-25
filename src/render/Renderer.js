@@ -2,6 +2,7 @@ import { Mat4 } from '../math/Mat4.js';
 import { Vec3 } from '../math/Vec3.js';
 import { Frustum } from './Frustum.js';
 import { isTransformedBoxInFrustum } from './spatialChunks.js';
+import { SoftwareOcclusionCuller } from './occlusionCuller.js';
 import { Texture } from '../textures/Texture.js';
 import { createProceduralEnvironment } from '../textures/EnvironmentLoader.js';
 import { PerspectiveCamera } from '../cameras/Camera.js';
@@ -16,6 +17,7 @@ import {
   MAX_SPOT,
   _POINT_SHADOW_FACES,
   cmpOpaque,
+  cmpOpaqueFrontToBack,
   cmpTransparent,
   s2l,
   detectMobile,
@@ -56,6 +58,7 @@ export class Renderer {
       lines: 0,
       drawn: 0,
       culled: 0,
+      occluded: 0,
       instances: 0,
       pixelRatio: 1,
       fps: 0,
@@ -70,6 +73,9 @@ export class Renderer {
     this.shadowScale = 1;
 
     this._frustum = new Frustum();
+    this._occlusionCuller = new SoftwareOcclusionCuller(48, 27, 4);
+    this.occlusionCulling = opts.occlusionCulling !== undefined ? Boolean(opts.occlusionCulling) : true;
+    this.frontToBackOpaque = opts.frontToBackOpaque;
     this._viewProj = new Mat4();
     this._pool = [];
     this._poolN = 0;
@@ -816,6 +822,7 @@ export class Renderer {
     info.lines = 0;
     info.drawn = 0;
     info.culled = 0;
+    info.occluded = 0;
     info.instances = 0;
     this._frame++;
 
@@ -1147,9 +1154,45 @@ export class Renderer {
     }
     // La sombra se calcula siempre con la malla completa; solo el pase principal usa la ligera.
     this.interacting = Boolean(opts.interacting);
-    this._opaque.sort(cmpOpaque);
+    const useEarlyZSort =
+      this.frontToBackOpaque !== undefined
+        ? Boolean(this.frontToBackOpaque)
+        : (this.isMobile || this.deviceTier === 'low' || this.deviceTier === 'ultra-low');
+    this._opaque.sort(useEarlyZSort ? cmpOpaqueFrontToBack : cmpOpaque);
     this._transparent.sort(cmpTransparent);
-    for (let i = 0; i < this._opaque.length; i++) this.backend.drawItem(this._opaque[i]);
+
+    // Lightweight software occlusion culling (Hi-Z CPU buffer, zero GPU readback stalls)
+    const occ = this._occlusionCuller;
+    let useOcc = false;
+    if (this.occlusionCulling && !this._rt && this._opaque.length >= 4 && occ) {
+      occ.reset(this._viewProj.elements);
+      const maxOcc = this.deviceTier === 'ultra-low' ? 6 : (this.isMobile ? 8 : 12);
+      useOcc = occ.buildFromOpaqueQueue(this._opaque, maxOcc) > 0;
+    }
+
+    for (let i = 0; i < this._opaque.length; i++) {
+      const item = this._opaque[i];
+      if (useOcc) {
+        const m = item.mesh;
+        const bb = m.geometry?.boundingBox;
+        if (
+          bb &&
+          !m.isFloor &&
+          !m.isGizmo &&
+          !m.isTransformGizmo &&
+          !m.skeleton &&
+          !(m.isHelper && m.isHelper()) &&
+          !(m.userData && m.userData.noOcclusionCull) &&
+          !(m.userData && (m.userData.isOccluder || m.userData.occluderBox) && item.depth < 40) &&
+          occ.isBoxOccluded(bb, m.matrixWorld?.elements)
+        ) {
+          this.info.culled++;
+          this.info.occluded++;
+          continue;
+        }
+      }
+      this.backend.drawItem(item);
+    }
     for (let i = 0; i < this._transparent.length; i++) this.backend.drawItem(this._transparent[i]);
     this.backend.endMainPass();
     if (isMainFrame && !this._rt && useOutline && this._outlineMeshes.length && typeof this.backend.renderOutline === 'function') {
