@@ -10,6 +10,8 @@ import {
   markVersionSplashSeen,
   shouldShowVersionSplash,
   buildSplashTimeline,
+  computeCinematicFov,
+  computeCinematicViewportLayout,
   playVersionSplash,
 } from '../editor/ui/versionSplash.js';
 
@@ -258,4 +260,59 @@ test('playVersionSplash uses crisp 2D title overlay without skip button or 0.2.5
   assert.ok(doc.getElementById('m3d-version-splash'));
   forced.skip();
   await forced.finished;
+});
+
+test('portrait cinematography adapts FOV, stage ratio, titles, and orientation class without changing landscape', async () => {
+  // Landscape / square keep exact authored FOV and full viewport stage
+  assert.equal(computeCinematicFov(52, 16 / 9), 52);
+  assert.equal(computeCinematicFov(52, 1), 52);
+  const landLayout = computeCinematicViewportLayout(1280, 720);
+  assert.equal(landLayout.isPortrait, false);
+  assert.equal(landLayout.stageW, 1280);
+  assert.equal(landLayout.stageH, 720);
+  assert.equal(landLayout.barH, 0);
+
+  // Portrait phone gets balanced cinema stage (0.62 min aspect) and wider horizontal framing
+  const phoneLayout = computeCinematicViewportLayout(390, 844);
+  assert.equal(phoneLayout.isPortrait, true);
+  assert.equal(phoneLayout.stageW, 390);
+  assert.ok(phoneLayout.stageH < 844 && phoneLayout.stageH >= 620);
+  assert.ok(phoneLayout.barH > 90);
+  assert.ok(Math.abs(phoneLayout.offsetY * 2 + phoneLayout.stageH - 844) <= 1);
+
+  const portraitFov = computeCinematicFov(52, phoneLayout.aspect);
+  assert.ok(portraitFov > 75 && portraitFov <= 86);
+  const finaleZoomFov = computeCinematicFov(23, phoneLayout.aspect);
+  assert.ok(finaleZoomFov > 23 && finaleZoomFov < portraitFov);
+
+  // Portrait tablet keeps full height while widening FOV moderately
+  const tabletLayout = computeCinematicViewportLayout(768, 1024);
+  assert.equal(tabletLayout.isPortrait, true);
+  assert.equal(tabletLayout.stageH, 1024);
+  const tabletFov = computeCinematicFov(52, tabletLayout.aspect);
+  assert.ok(tabletFov > 60 && tabletFov < portraitFov);
+
+  // playVersionSplash tags overlay as portrait on vertical screens and emits portrait CSS vars/rules
+  const storage = createMemoryStorage();
+  const { doc, win } = createMockDom();
+  win.innerWidth = 390;
+  win.innerHeight = 844;
+  const handle = playVersionSplash({
+    version: '0.2.6',
+    force: true,
+    storage,
+    doc,
+    win,
+  });
+  const overlay = doc.getElementById('m3d-version-splash');
+  const style = doc.getElementById('m3d-version-splash-styles');
+  assert.equal(overlay.classList.contains('is-portrait'), true);
+  assert.equal(overlay.getAttribute('data-cine-orientation'), 'portrait');
+  assert.equal(overlay.style.getPropertyValue('--m3d-cine-stage-h'), `${phoneLayout.stageH}px`);
+  assert.equal(overlay.style.getPropertyValue('--m3d-cine-stage-top'), `${phoneLayout.offsetY}px`);
+  assert.ok(style.textContent.includes('is-portrait'));
+  assert.ok(style.textContent.includes('@media (orientation: portrait)'));
+  assert.ok(style.textContent.includes('safe-area-inset-bottom'));
+  handle.skip();
+  await handle.finished;
 });

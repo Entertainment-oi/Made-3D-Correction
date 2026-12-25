@@ -244,6 +244,126 @@ Archivos clave:
   - tests/tutorial.test.js
 
 --------------------------------------------------------------------------------
+7. ADAPTACIÓN VERTICAL (PORTRAIT) DE LA CINEMATOGRÁFICA
+--------------------------------------------------------------------------------
+Se corrigió el encuadre y la presentación de la cinematográfica de versión
+(`Made3dStudio BETA 0.2.6`) en pantallas verticales (teléfonos y tabletas en
+orientación portrait), conservando intacto el aspecto horizontal y de escritorio:
+
+  - Campo de visión adaptativo (Hor+ acotado):
+      * En horizontal o cuadrado (`aspect >= 1`) se mantiene el FOV exacto
+        original de cada toma.
+      * En vertical (`aspect < 1`) se amplía de forma suave el FOV vertical
+        con límite seguro (`maxPortraitFov = 86°`) para que el río, el puente,
+        la cascada, los monolitos, la luna y el zoom final no se recorten en
+        los laterales ni sufran distorsión ojo de pez.
+      * Se aplica tanto al renderizador principal expandido como al respaldo
+        WebGL2 legado y al modo 2D.
+
+  - Escenario vertical equilibrado y barras con áreas seguras:
+      * En teléfonos altos (`height > width`), el área renderizada de la
+        cinematográfica se centra con proporción equilibrada (aspecto mínimo
+        `0.62`), reduciendo el espacio vacío arriba/abajo, evitando píxeles
+        desperdiciados y absorbiendo notch, Dynamic Island y barra de gestos.
+      * Las barras cinematográficas y el botón de audio respetan
+        `env(safe-area-inset-*)` / `--safe-*`, y en vertical el botón de audio
+        sube ligeramente con mayor área táctil para no solaparse con los gestos
+        del sistema.
+      * Se añade sincronización de clase `is-portrait`, atributo
+        `data-cine-orientation` y variables CSS (`--m3d-cine-stage-top`,
+        `--m3d-cine-stage-h`, `--m3d-cine-bar-h`) ante cambios de tamaño u
+        orientación.
+
+  - Títulos, viñeta y nitidez en pantallas estrechas:
+      * Los títulos 2D (`m3d-cine-titles`) se centran dentro del escenario
+        visible con tipografía responsiva, `text-wrap: balance` y halo
+        (`m3d-cine-title-scrim`) horizontal compacto para evitar cortes en
+        anchos de 320–412 px.
+      * La viñeta atmosférica y la neblina del compositor se escalan respecto
+        al lado corto y la diagonal en vertical para enmarcar simétricamente
+        las cuatro esquinas.
+      * Se ajusta dinámicamente `minInternalHeight` en vertical para mantener
+        nitidez horizontal en dispositivos modestos.
+      * El respaldo Canvas 2D escala radio lunar, amplitud de montañas y tamaño
+        de textos de forma proporcional en vertical.
+
+Compatibilidad conservada:
+  - Encuadre, FOV y estética idénticos en horizontal y escritorio.
+  - Línea de tiempo, audio, claves de `localStorage` y botón de reproducción
+    sin cambios.
+  - Keyframes de la plantilla editable `cinematic_026` intactos.
+
+Archivos clave:
+  - editor/ui/versionSplash.js
+  - tests/version-splash.test.js
+
+--------------------------------------------------------------------------------
+8. COMPOSITOR DE TEXTO ADAPTABLE AL TEMA Y REFINAMIENTO DEL MODO FUTURISTA
+--------------------------------------------------------------------------------
+Se corrigió el estilo fijo de la barra flotante de escritura móvil y se pulió
+el aspecto del modo «Futurista» con animaciones ambientales sutiles tipo aurora:
+
+  - Barra flotante de escritura (`#m3d-kb-composer`):
+      * Se reemplazaron los colores fijos (azul/índigo/ámbar) en
+        `editor/ui/typingPreview.js` por variables del tema activo (`--accent`,
+        `--accent-strong`, `--accent-soft`, `--accent-border`, `--accent-ink`,
+        `--accent-contrast`, `--panel-solid`, `--bl-input`, `--border`,
+        `--text`, `--text-dim`, `--text-muted`, `--radius-sm`, `--radius-md`,
+        `--font` y `--mono`).
+      * Se añadieron variantes específicas por modo de interfaz en
+        `styles/interface-modes.css`:
+          · Clásico: acabado mate compacto (3–4 px) sin desenfoque.
+          · Intermedio: cristal esmerilado suave (8–12 px) con borde sutil.
+          · Futurista: vidrio espacial con matiz aurora, tipografía display en
+            etiqueta/botón «Listo» y monoespaciada en el contador.
+
+  - Rediseño ligero «Aurora Glass» del modo Futurista:
+      * Se aligeró la carga gráfica eliminando la rejilla técnica, sombras
+        pesadas y desenfoques excesivos en controles anidados; en escritorio
+        (`hover: hover` y `pointer: fine`) solo las superficies principales
+        usan `backdrop-filter: blur(8px)`, mientras que en móviles y pantallas
+        táctiles (`pointer: coarse`) se desactiva `backdrop-filter` por
+        completo para mantener fluidez incluso en teléfonos de gama baja.
+      * Se adoptó un estilo de cristal esmerilado translúcido con tarjetas
+        redondeadas (`20px`), borde fino luminoso (`1px` blanco translúcido),
+        brillo interno superior y botones principales en forma de píldora
+        (`999px`) que dejan pasar el color de la aurora sin recalcular blur.
+      * La paleta reproduce los colores de aurora de referencia: negro puro
+        OLED (`#030207`) de base con luz azul cobalto, violeta profundo, magenta
+        y horizonte rosa-carmesí en botones activos, foco y detalles finos.
+      * Adaptación automática al sistema (`prefers-color-scheme: light`): si el
+        dispositivo usa modo claro, el tema cambia suavemente a cristal blanco
+        esmerilado (`#f4f1fa`) con texto oscuro manteniendo las mismas auroras.
+
+  - Animaciones de aurora reales y ultraligeras para cualquier dispositivo:
+      * Se mantienen dos cortinas ambientales compactas (`::before` superior al
+        `62%` de alto y `::after` inferior al `58%`) en el Hub, Configuración y
+        la pantalla de carga (`m3dFuturisticAuroraDriftA` `14s` y
+        `m3dFuturisticAuroraDriftB` `18s`).
+      * El cielo superior combina azul cobalto, violeta y finas estelas azul
+        hielo; el horizonte inferior aporta el brillo magenta y rosa-carmesí.
+      * Las animaciones solo mueven `transform: translate3d(...) scaleX(...)`
+        con `contain: strict` y `backface-visibility: hidden`, sin animar
+        `opacity` ni desenfoques en tiempo real para que la GPU las componga
+        sin repintar cada fotograma.
+      * Se respetan las preferencias de movimiento: en `data-motion-level="none"`
+        y `prefers-reduced-motion: reduce` las auroras quedan estáticas (y
+        liberan `will-change`); en `data-motion-level="subtle"` se ralentizan
+        (`28s` / `34s`).
+
+Compatibilidad conservada:
+  - Posicionamiento, foco, teclado nativo, cierre al tocar fuera y eventos de
+    `typingPreview.js` sin cambios.
+  - Modos Clásico e Intermedio conservan su estética intacta (solo reciben la
+    integración del compositor `#m3d-kb-composer`).
+  - Claves de `localStorage`, visor 3D y flujos del Hub/Configuración intactos.
+
+Archivos clave:
+  - editor/ui/typingPreview.js
+  - styles/interface-modes.css
+  - tests/interface-modes.test.js
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios

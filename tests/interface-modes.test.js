@@ -159,4 +159,46 @@ test('selector de bienvenida pide tema la primera vez sin mencionar Blender', ()
   assert.match(swSrc, /\.\/editor\/ui\/interfaceModePrompt\.js/);
 });
 
+test('compositor de texto se adapta al tema/modo y Futurista incluye auroras con respeto a movimiento reducido', () => {
+  const typingSrc = fs.readFileSync('editor/ui/typingPreview.js', 'utf8');
+  const modesCss = fs.readFileSync('styles/interface-modes.css', 'utf8');
 
+  for (const token of [
+    'var(--accent-border',
+    'var(--panel-solid',
+    'var(--text',
+    'var(--accent-ink',
+    'var(--accent-contrast',
+    'var(--accent-soft',
+    'var(--bl-input',
+    'var(--radius-sm',
+    'var(--radius-md',
+    'var(--font',
+  ]) {
+    assert.ok(typingSrc.includes(token), `typingPreview.js debe usar ${token}`);
+  }
+  assert.doesNotMatch(typingSrc, /background:\s*#f59e0b/i);
+  assert.doesNotMatch(typingSrc, /caret-color:\s*#fbbf24/i);
+
+  assert.match(modesCss, /html\[data-interface-mode='classic'\]\[data-theme-preset\] #m3d-kb-composer/);
+  assert.match(modesCss, /html\[data-interface-mode='intermediate'\]\[data-theme-preset\] #m3d-kb-composer/);
+  assert.match(modesCss, /html\[data-interface-mode='futuristic'\]\[data-theme-preset\] #m3d-kb-composer/);
+
+  assert.match(modesCss, /@keyframes m3dFuturisticAuroraDriftA/);
+  assert.match(modesCss, /@keyframes m3dFuturisticAuroraDriftB/);
+  assert.match(modesCss, /--ft-aurora-blue:/);
+  assert.match(modesCss, /--ft-aurora-violet:/);
+  assert.match(modesCss, /--ft-aurora-magenta:/);
+  assert.match(modesCss, /--ft-aurora-rose:/);
+  assert.match(modesCss, /@media \(prefers-color-scheme: light\)/);
+  assert.match(modesCss, /--ft-bg:\s*#030207;/);
+  assert.match(modesCss, /contain:\s*strict;/);
+  assert.match(modesCss, /backface-visibility:\s*hidden;/);
+  assert.match(modesCss, /@media \(hover: hover\) and \(pointer: fine\)[\s\S]*backdrop-filter:\s*blur\(8px\) !important;/);
+  assert.match(modesCss, /@media \(pointer: coarse\)[\s\S]*backdrop-filter:\s*none !important;/);
+  assert.match(modesCss, /\[data-motion-level='none'\][\s\S]*animation:\s*none !important/);
+  assert.match(
+    modesCss,
+    /prefers-reduced-motion: reduce[\s\S]*app-boot-loader\)::before[\s\S]*animation:\s*none !important/
+  );
+});

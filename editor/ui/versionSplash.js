@@ -54,6 +54,7 @@ import {
 } from '../project/serializer/cinematicWater.js';
 import { PhysicsSystem } from '../../src/physics/PhysicsSystem.js';
 import { bakeFluidSimulation, loadPrebakedFluid } from '../../src/physics/FluidBaker.js';
+import { getVisibleViewportSize } from '../../src/core/viewportCoords.js';
 
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
 export const CINEMATIC_PROJECT_URL = './public/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
@@ -61,6 +62,72 @@ export const PREBAKED_WATERFALL_URL = './public/assets/waterfall_bake.m3dfluid.g
 export const PREBAKED_WATERFALL_LOOP_URL = './public/assets/waterfall_loop.m3dfluid.gz';
 const SPLASH_OVERLAY_ID = 'm3d-version-splash';
 const SPLASH_STYLE_ID = 'm3d-version-splash-styles';
+
+/**
+ * Adapts vertical FOV for portrait aspect ratios (Hor+ blend anchored near square)
+ * so riverbanks, waterfall, monoliths, peaks, and the moon stay framed without fisheye distortion.
+ * Landscape and square viewports (aspect >= 1) keep the authored FOV untouched.
+ */
+export function computeCinematicFov(baseFov, aspect, { refAspect = 1.12, maxPortraitFov = 86 } = {}) {
+  const fov = Math.max(10, Math.min(120, Number(baseFov) || 52));
+  const a = Number(aspect);
+  if (!Number.isFinite(a) || a <= 0 || a >= 1) return fov;
+  const halfVRad = (fov * Math.PI) / 360;
+  const targetHalfV = Math.atan(Math.tan(halfVRad) * (refAspect / Math.max(0.4, a)));
+  const adapted = (targetHalfV * 360) / Math.PI;
+  return Math.min(maxPortraitFov, Math.max(fov, adapted));
+}
+
+/**
+ * Computes the rendered cinematic stage dimensions and centered letterbox offsets.
+ * On landscape/square screens the stage fills the entire viewport unchanged.
+ * On tall portrait screens the stage clamps to a balanced theatrical ratio (default 0.62)
+ * so the scene stays dramatic, crisp, and fast while bars absorb notches/gesture areas.
+ */
+export function computeCinematicViewportLayout(rawWidth, rawHeight, { minPortraitAspect = 0.62 } = {}) {
+  const w = Math.max(320, Math.round(Number(rawWidth) || 1280));
+  const h = Math.max(200, Math.round(Number(rawHeight) || 720));
+  const isPortrait = h > w;
+  if (!isPortrait) {
+    return {
+      rawW: w,
+      rawH: h,
+      stageW: w,
+      stageH: h,
+      offsetX: 0,
+      offsetY: 0,
+      barH: 0,
+      aspect: w / Math.max(1, h),
+      isPortrait: false,
+    };
+  }
+  const stageH = Math.min(h, Math.max(200, Math.round(w / minPortraitAspect)));
+  const offsetY = Math.max(0, Math.round((h - stageH) * 0.5));
+  return {
+    rawW: w,
+    rawH: h,
+    stageW: w,
+    stageH,
+    offsetX: 0,
+    offsetY,
+    barH: offsetY,
+    aspect: w / Math.max(1, stageH),
+    isPortrait: true,
+  };
+}
+
+function resolveCinematicViewportSize(win, doc) {
+  try {
+    const vp = getVisibleViewportSize(win, doc);
+    if (vp && vp.width >= 100 && vp.height >= 100) {
+      return { width: vp.width, height: vp.height };
+    }
+  } catch (_) {}
+  return {
+    width: Math.max(320, Math.round(Number(win?.innerWidth) || 1280)),
+    height: Math.max(200, Math.round(Number(win?.innerHeight) || 720)),
+  };
+}
 
 function getDefaultStorage() {
   try {
@@ -1067,14 +1134,18 @@ function createMade3DCinematicRenderer(canvas, win, keyframes, anchors, versionT
 
   let lastW = 0;
   let lastH = 0;
+  let lastRawW = 0;
+  let lastRawH = 0;
   const syncSize = () => {
-    const w = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
-    const h = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
-    if (w === lastW && h === lastH) return;
-    lastW = w;
-    lastH = h;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    const vp = resolveCinematicViewportSize(win, null);
+    const layout = computeCinematicViewportLayout(vp.width, vp.height);
+    if (layout.stageW === lastW && layout.stageH === lastH && layout.rawW === lastRawW && layout.rawH === lastRawH) return;
+    lastW = layout.stageW;
+    lastH = layout.stageH;
+    lastRawW = layout.rawW;
+    lastRawH = layout.rawH;
+    renderer.setSize(layout.stageW, layout.stageH, false);
+    camera.aspect = layout.aspect;
     camera.updateProjection();
   };
 
@@ -1096,7 +1167,7 @@ function createMade3DCinematicRenderer(canvas, win, keyframes, anchors, versionT
       upVec.set(Math.sin(state.roll), Math.cos(state.roll), 0);
       lookMat.lookAt(camPos, camTarget, upVec);
       camera.quaternion.setFromRotationMatrix(lookMat);
-      camera.fov = state.fov;
+      camera.fov = computeCinematicFov(state.fov, camera.aspect);
       camera.updateProjection();
 
       skyMesh.position.set(camPos.x, 0, camPos.z);
@@ -1212,7 +1283,7 @@ function createMade3DCinematicRenderer(canvas, win, keyframes, anchors, versionT
 // EXPANDED REAL-TIME 3D ALPINE CINEMATIC (560×640, ZERO CLIPPING)
 // ============================================================
 
-function createExpandedCinematicRenderer(canvas, win, version) {
+function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onLayout = null } = {}) {
   if (!canvas || typeof canvas.getContext !== 'function') return null;
 
   let renderer = null;
@@ -1263,7 +1334,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   // Keep cinematic pacing smooth without crushing resolution to ~140px on landscape phones!
   renderer.targetFps = isLowMemDevice ? 30 : (isMobileDevice ? 45 : 60);
   renderer._target = 1000 / renderer.targetFps;
-  renderer.minInternalHeight = isUltraLowDevice ? 240 : (isLowMemDevice ? 280 : 380);
+  const baseMinInternalHeight = isUltraLowDevice ? 240 : (isLowMemDevice ? 280 : 380);
+  renderer.minInternalHeight = baseMinInternalHeight;
   const cineMinRatio = isUltraLowDevice ? 0.58 : (isLowMemDevice ? 0.70 : 0.9);
   const cineMaxRatio = isUltraLowDevice ? 1.0 : (isLowMemDevice ? 1.25 : Math.min(2.0, rawDpr));
   renderer.maxPixelRatio = Math.min(rawDpr, cineMaxRatio);
@@ -1576,6 +1648,9 @@ function createExpandedCinematicRenderer(canvas, win, version) {
 
   let lastW = 0;
   let lastH = 0;
+  let lastRawW = 0;
+  let lastRawH = 0;
+  let activeLayout = null;
   let shadowBaked = false;
   let disposed = false;
 
@@ -1583,14 +1658,27 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     mode: 'made3d-expanded',
     render(elapsedMs, splashTimeline) {
       if (disposed) return null;
-      const w = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
-      const h = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
-      if (w !== lastW || h !== lastH) {
-        lastW = w;
-        lastH = h;
-        renderer.setSize(w, h, false);
-        camera.aspect = w / h;
+      const vp = resolveCinematicViewportSize(win, doc);
+      const layout = computeCinematicViewportLayout(vp.width, vp.height);
+      if (
+        layout.stageW !== lastW ||
+        layout.stageH !== lastH ||
+        layout.rawW !== lastRawW ||
+        layout.rawH !== lastRawH
+      ) {
+        lastW = layout.stageW;
+        lastH = layout.stageH;
+        lastRawW = layout.rawW;
+        lastRawH = layout.rawH;
+        activeLayout = layout;
+        // Preserve crisp horizontal detail on portrait screens where height > width
+        renderer.minInternalHeight = layout.isPortrait
+          ? Math.round(baseMinInternalHeight * Math.min(1.5, layout.stageH / Math.max(1, layout.stageW) * 0.88))
+          : baseMinInternalHeight;
+        renderer.setSize(layout.stageW, layout.stageH, false);
+        camera.aspect = layout.aspect;
         camera.updateProjection();
+        onLayout?.(layout);
       }
 
       const durMs = totalSec * 1000;
@@ -1599,8 +1687,9 @@ function createExpandedCinematicRenderer(canvas, win, version) {
 
       camera.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
       camera.lookAt(pose.target[0], pose.target[1], pose.target[2]);
-      if (Math.abs(camera.fov - pose.fov) > 0.01) {
-        camera.fov = pose.fov;
+      const effFov = computeCinematicFov(pose.fov, camera.aspect);
+      if (Math.abs(camera.fov - effFov) > 0.01) {
+        camera.fov = effFov;
         camera.updateProjection();
       }
 
@@ -1627,7 +1716,9 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         renderer.compositorParams.bloomStrength = isUltraLowDevice
           ? 0.0
           : (isLowMemDevice ? lerp(0.14, 0.22, darken) : lerp(0.28, 0.40, darken));
-        renderer.compositorParams.vignetteAmount = lerp(0.30, 0.46, darken);
+        renderer.compositorParams.vignetteAmount = activeLayout?.isPortrait
+          ? lerp(0.22, 0.36, darken)
+          : lerp(0.30, 0.46, darken);
       }
 
       // Smoothly drift volumetric valley mist banks
@@ -1716,7 +1807,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
 // CANVAS2D FALLBACK (No-WebGL environments only)
 // ============================================================
 
-function createFallback2DRenderer(canvas, win) {
+function createFallback2DRenderer(canvas, win, { doc = null, onLayout = null } = {}) {
   let ctx = null;
   try {
     ctx = typeof canvas?.getContext === 'function' ? canvas.getContext('2d') : null;
@@ -1750,15 +1841,23 @@ function createFallback2DRenderer(canvas, win) {
     ctx.restore();
   };
 
+  let lastRawW = 0;
+  let lastRawH = 0;
   return {
     mode: '2d',
     render(elapsedMs, timeline) {
-      const w = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
-      const h = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
-      if (canvas.width !== w || canvas.height !== h) {
+      const vp = resolveCinematicViewportSize(win, doc);
+      const layout = computeCinematicViewportLayout(vp.width, vp.height);
+      const w = layout.stageW;
+      const h = layout.stageH;
+      if (canvas.width !== w || canvas.height !== h || layout.rawW !== lastRawW || layout.rawH !== lastRawH) {
         canvas.width = w;
         canvas.height = h;
+        lastRawW = layout.rawW;
+        lastRawH = layout.rawH;
+        onLayout?.(layout);
       }
+      const shortSide = Math.min(w, h);
 
       const fp = clamp01(elapsedMs / Math.max(1, timeline.holdStartMs));
       const zoomT =
@@ -1792,16 +1891,17 @@ function createFallback2DRenderer(canvas, win) {
       ctx.scale(zScale, zScale);
       ctx.translate(-w * 0.5, -h * 0.54);
 
-      const driftX = Math.sin(fp * Math.PI * 2.1) * 44;
+      const driftX = Math.sin(fp * Math.PI * 2.1) * Math.min(44, w * 0.08);
       const moonX = w * 0.5 + driftX * 0.15;
       const moonY = h * 0.34;
-      const moonGlow = ctx.createRadialGradient(moonX, moonY, 6, moonX, moonY, 130);
+      const moonR = Math.min(130, shortSide * 0.24);
+      const moonGlow = ctx.createRadialGradient(moonX, moonY, Math.max(4, moonR * 0.05), moonX, moonY, moonR);
       moonGlow.addColorStop(0, 'rgba(218, 234, 255, 0.85)');
       moonGlow.addColorStop(0.25, 'rgba(130, 168, 224, 0.25)');
       moonGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = moonGlow;
       ctx.beginPath();
-      ctx.arc(moonX, moonY, 130, 0, Math.PI * 2);
+      ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
       ctx.fill();
 
       const drawRidge = (baseY, amp, freq, shift, color) => {
@@ -1819,8 +1919,10 @@ function createFallback2DRenderer(canvas, win) {
       };
 
       const adv = fp * 240;
-      drawRidge(h * 0.58, 125, 0.0046, adv * 0.25 + driftX * 0.2, '#162033');
-      drawRidge(h * 0.61, 95, 0.0068, adv * 0.55 + driftX * 0.45, '#0d1524');
+      const ridgeScale = Math.min(1, shortSide / 520);
+      const freqScale = layout.isPortrait ? 1.55 : 1;
+      drawRidge(h * 0.58, 125 * ridgeScale, 0.0046 * freqScale, adv * 0.25 + driftX * 0.2, '#162033');
+      drawRidge(h * 0.61, 95 * ridgeScale, 0.0068 * freqScale, adv * 0.55 + driftX * 0.45, '#0d1524');
 
       const lake = ctx.createLinearGradient(0, h * 0.6, 0, h);
       lake.addColorStop(0, '#0a1628');
@@ -1834,17 +1936,20 @@ function createFallback2DRenderer(canvas, win) {
         if (elapsedMs > spec.fadeOutStartMs) return 1 - smoothstep(spec.fadeOutStartMs, spec.endMs, elapsedMs);
         return 1;
       };
+      const titleFontPx = Math.round(Math.min(w * (layout.isPortrait ? 0.056 : 0.052), 52));
+      const brandFontPx = Math.round(Math.min(w * (layout.isPortrait ? 0.095 : 0.085), 86));
+      const verFontPx = Math.round(Math.min(w * (layout.isPortrait ? 0.042 : 0.036), 36));
       for (const pSpec of timeline.preludeTitles || []) {
-        drawExtruded2DText(pSpec.text, w * 0.5, h * 0.48, `700 ${Math.round(Math.min(w * 0.052, 52))}px "Plus Jakarta Sans", sans-serif`, alphaOf(pSpec), 1);
+        drawExtruded2DText(pSpec.text, w * 0.5, h * 0.48, `700 ${titleFontPx}px "Plus Jakarta Sans", sans-serif`, alphaOf(pSpec), 1);
       }
-      drawExtruded2DText(timeline.titles[0].text, w * 0.5, h * 0.48, `700 ${Math.round(Math.min(w * 0.055, 56))}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[0]), 1);
-      drawExtruded2DText(timeline.titles[1].text, w * 0.5, h * 0.48, `700 ${Math.round(Math.min(w * 0.055, 56))}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[1]), 1);
+      drawExtruded2DText(timeline.titles[0].text, w * 0.5, h * 0.48, `700 ${titleFontPx}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[0]), 1);
+      drawExtruded2DText(timeline.titles[1].text, w * 0.5, h * 0.48, `700 ${titleFontPx}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[1]), 1);
       const aBrd = alphaOf(timeline.titles[2]);
-      drawExtruded2DText(timeline.titles[2].brandLine, w * 0.5, h * 0.44, `700 ${Math.round(Math.min(w * 0.085, 86))}px "Chakra Petch", sans-serif`, aBrd, 1);
-      drawExtruded2DText(timeline.titles[2].versionLine, w * 0.5, h * 0.54, `700 ${Math.round(Math.min(w * 0.036, 36))}px "JetBrains Mono", monospace`, aBrd, 1);
+      drawExtruded2DText(timeline.titles[2].brandLine, w * 0.5, h * 0.44, `700 ${brandFontPx}px "Chakra Petch", sans-serif`, aBrd, 1);
+      drawExtruded2DText(timeline.titles[2].versionLine, w * 0.5, h * 0.54, `700 ${verFontPx}px "JetBrains Mono", monospace`, aBrd, 1);
       ctx.restore();
 
-      return { flightProgress: fp, roll: 0, fov: 52, zoomT };
+      return { flightProgress: fp, roll: 0, fov: computeCinematicFov(52, layout.aspect), zoomT };
     },
     dispose() {},
   };
@@ -1854,7 +1959,7 @@ function createFallback2DRenderer(canvas, win) {
 // ATMOSPHERIC POST-FX OVERLAY (Motes & Vignette)
 // ============================================================
 
-function createAtmosphereOverlay(canvas, win) {
+function createAtmosphereOverlay(canvas, win, { doc = null } = {}) {
   let ctx = null;
   try {
     ctx = typeof canvas?.getContext === 'function' ? canvas.getContext('2d') : null;
@@ -1876,8 +1981,10 @@ function createAtmosphereOverlay(canvas, win) {
   let lastT = 0;
   return {
     render(elapsedMs, state) {
-      const w = Math.max(320, Math.round(Number(win?.innerWidth) || 1280));
-      const h = Math.max(200, Math.round(Number(win?.innerHeight) || 720));
+      const vp = resolveCinematicViewportSize(win, doc);
+      const layout = computeCinematicViewportLayout(vp.width, vp.height);
+      const w = layout.stageW;
+      const h = layout.stageH;
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -1900,9 +2007,16 @@ function createAtmosphereOverlay(canvas, win) {
         }
       }
 
+      // Scale vignette from short side -> half diagonal so portrait edges frame symmetrically
       const vigStrength = 0.46 + smoothstep(0.15, 0.95, state.flightProgress) * 0.24 + state.zoomT * 0.3;
-      const innerR = Math.max(w, h) * lerp(0.34, 0.08, easeInExpo(state.zoomT));
-      const outerR = Math.max(w, h) * 0.72;
+      const shortSide = Math.min(w, h);
+      const halfDiag = Math.hypot(w, h) * 0.5;
+      const innerR = layout.isPortrait
+        ? shortSide * lerp(0.32, 0.08, easeInExpo(state.zoomT))
+        : Math.max(w, h) * lerp(0.34, 0.08, easeInExpo(state.zoomT));
+      const outerR = layout.isPortrait
+        ? halfDiag * 1.08
+        : Math.max(w, h) * 0.72;
       const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, innerR, w * 0.5, h * 0.5, outerR);
       vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
       vig.addColorStop(1, `rgba(0, 0, 0, ${Math.min(0.96, vigStrength).toFixed(3)})`);
@@ -1946,9 +2060,10 @@ function injectSplashStyles(doc) {
     #${SPLASH_OVERLAY_ID} .m3d-cine-canvas,
     #${SPLASH_OVERLAY_ID} .m3d-cine-fx {
       position: fixed;
-      inset: 0;
+      top: var(--m3d-cine-stage-top, 0px);
+      left: 0;
       width: 100%;
-      height: 100%;
+      height: var(--m3d-cine-stage-h, 100%);
       display: block;
       pointer-events: none;
     }
@@ -1973,10 +2088,12 @@ function injectSplashStyles(doc) {
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-bar.is-top {
       top: 0;
+      height: max(var(--m3d-cine-bar-h, clamp(18px, 6.2vh, 56px)), var(--safe-top, env(safe-area-inset-top, 0px)));
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-bar.is-bottom {
       bottom: 0;
+      height: max(var(--m3d-cine-bar-h, clamp(18px, 6.2vh, 56px)), var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
     }
 
     #${SPLASH_OVERLAY_ID} .m3d-cine-titles {
@@ -2010,6 +2127,7 @@ function injectSplashStyles(doc) {
       position: relative;
       z-index: 1;
       margin: 0;
+      max-width: 100%;
       font-family: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       color: transparent;
       -webkit-background-clip: text;
@@ -2022,6 +2140,7 @@ function injectSplashStyles(doc) {
       font-weight: 700;
       line-height: 1.14;
       letter-spacing: -0.015em;
+      text-wrap: balance;
       background-image: linear-gradient(180deg, #ffffff 0%, #dceeff 48%, #8bc4ff 100%);
       filter: drop-shadow(0 3px 16px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 22px rgba(96, 165, 250, 0.4));
     }
@@ -2060,7 +2179,7 @@ function injectSplashStyles(doc) {
     #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn {
       position: fixed;
       right: clamp(12px, 2.4vw, 24px);
-      bottom: clamp(4px, 1.4vh, 14px);
+      bottom: max(clamp(4px, 1.4vh, 14px), calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 6px));
       z-index: 6;
       display: inline-flex;
       align-items: center;
@@ -2113,8 +2232,65 @@ function injectSplashStyles(doc) {
       pointer-events: none;
     }
 
+    #${SPLASH_OVERLAY_ID}.is-portrait .m3d-cine-titles {
+      top: var(--m3d-cine-stage-top, 0px);
+      bottom: auto;
+      left: 0;
+      right: 0;
+      height: var(--m3d-cine-stage-h, 100%);
+      padding: clamp(20px, 5vw, 40px) clamp(18px, 6vw, 36px);
+      gap: clamp(6px, 1.2vh, 12px);
+    }
+
+    #${SPLASH_OVERLAY_ID}.is-portrait .m3d-cine-title-scrim {
+      width: min(92vw, 520px);
+      height: min(26vh, 170px);
+    }
+
+    #${SPLASH_OVERLAY_ID}.is-portrait .m3d-cine-title-main {
+      font-size: clamp(21px, 6.2vw, 38px);
+      line-height: 1.18;
+    }
+
+    #${SPLASH_OVERLAY_ID}.is-portrait .m3d-cine-titles.is-brand .m3d-cine-title-main {
+      font-size: clamp(26px, 8.2vw, 52px);
+      line-height: 1.08;
+    }
+
+    #${SPLASH_OVERLAY_ID}.is-portrait .m3d-cine-title-sub {
+      font-size: clamp(11px, 3.1vw, 17px);
+      letter-spacing: 0.22em;
+    }
+
+    #${SPLASH_OVERLAY_ID}.is-portrait .m3d-cine-audio-btn {
+      right: max(clamp(12px, 4vw, 22px), calc(var(--safe-right, env(safe-area-inset-right, 0px)) + 10px));
+      bottom: max(clamp(14px, 2.2vh, 24px), calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 12px));
+      height: 32px;
+      padding: 0 12px;
+    }
+
+    @media (orientation: portrait) {
+      #${SPLASH_OVERLAY_ID} .m3d-cine-title-scrim {
+        width: min(92vw, 520px);
+        height: min(26vh, 170px);
+      }
+      #${SPLASH_OVERLAY_ID} .m3d-cine-title-main {
+        font-size: clamp(21px, 6.2vw, 38px);
+        line-height: 1.18;
+      }
+      #${SPLASH_OVERLAY_ID} .m3d-cine-titles.is-brand .m3d-cine-title-main {
+        font-size: clamp(26px, 8.2vw, 52px);
+        line-height: 1.08;
+      }
+      #${SPLASH_OVERLAY_ID} .m3d-cine-title-sub {
+        font-size: clamp(11px, 3.1vw, 17px);
+        letter-spacing: 0.22em;
+      }
+    }
+
     @media (max-height: 460px) {
-      #${SPLASH_OVERLAY_ID} .m3d-cine-bar {
+      #${SPLASH_OVERLAY_ID} .m3d-cine-bar.is-top,
+      #${SPLASH_OVERLAY_ID} .m3d-cine-bar.is-bottom {
         height: 14px;
       }
       #${SPLASH_OVERLAY_ID} .m3d-cine-audio-btn {
@@ -2258,17 +2434,38 @@ export function playVersionSplash({
   audioEngine.start(() => currentElapsedMs);
   updateAudioBtnUI(audioEngine.getState());
 
+  const applyLayout = (layout) => {
+    if (!layout) return;
+    overlay.classList.toggle('is-portrait', Boolean(layout.isPortrait));
+    overlay.setAttribute('data-cine-orientation', layout.isPortrait ? 'portrait' : 'landscape');
+    const style = overlay.style;
+    if (!style || typeof style.setProperty !== 'function') return;
+    if (layout.isPortrait) {
+      const minBarPx = Math.round(Math.max(18, Math.min(44, layout.rawH * 0.045)));
+      const effectiveBarH = Math.max(layout.barH, minBarPx);
+      style.setProperty('--m3d-cine-stage-top', `${layout.offsetY}px`);
+      style.setProperty('--m3d-cine-stage-h', `${layout.stageH}px`);
+      style.setProperty('--m3d-cine-bar-h', `${effectiveBarH}px`);
+    } else {
+      style.setProperty('--m3d-cine-stage-top', '0px');
+      style.setProperty('--m3d-cine-stage-h', '100%');
+      style.setProperty('--m3d-cine-bar-h', 'clamp(18px, 6.2vh, 56px)');
+    }
+  };
+  const initialVp = resolveCinematicViewportSize(win, doc);
+  applyLayout(computeCinematicViewportLayout(initialVp.width, initialVp.height));
+
   let sceneRenderer = null;
   if (!reducedMotion) {
-    sceneRenderer = createExpandedCinematicRenderer(sceneCanvas, win, timeline.version);
+    sceneRenderer = createExpandedCinematicRenderer(sceneCanvas, win, timeline.version, { doc, onLayout: applyLayout });
     if (!sceneRenderer) {
-      sceneRenderer = createFallback2DRenderer(sceneCanvas, win);
+      sceneRenderer = createFallback2DRenderer(sceneCanvas, win, { doc, onLayout: applyLayout });
     }
   } else {
-    sceneRenderer = createFallback2DRenderer(sceneCanvas, win);
+    sceneRenderer = createFallback2DRenderer(sceneCanvas, win, { doc, onLayout: applyLayout });
     sceneRenderer?.render(timeline.titles[2].peakInMs, timeline);
   }
-  const fxOverlay = reducedMotion ? null : createAtmosphereOverlay(fxCanvas, win);
+  const fxOverlay = reducedMotion ? null : createAtmosphereOverlay(fxCanvas, win, { doc });
 
   let closed = false;
   let closing = false;

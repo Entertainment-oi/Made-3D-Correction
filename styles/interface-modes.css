@@ -185,35 +185,35 @@ html.is-mobile-landscape-90 .ifmode-grid {
 
 .ifmode-preview.is-futuristic {
   background:
-    radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.28), transparent 55%),
-    linear-gradient(145deg, #050a14 0%, #0d182d 100%);
-  border-color: rgba(125, 211, 252, 0.36);
-  border-radius: 11px;
-  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.18);
+    radial-gradient(ellipse 85% 65% at 14% 92%, rgba(244, 63, 94, 0.62), transparent 58%),
+    radial-gradient(ellipse 75% 60% at 44% 72%, rgba(217, 70, 239, 0.56), transparent 62%),
+    radial-gradient(ellipse 85% 62% at 62% 28%, rgba(124, 58, 237, 0.58), transparent 66%),
+    radial-gradient(ellipse 70% 58% at 88% 22%, rgba(59, 130, 246, 0.55), transparent 62%),
+    #030207;
+  border-color: rgba(255, 255, 255, 0.28);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 .ifmode-preview.is-futuristic .ifmode-prev-bar {
-  background: rgba(12, 22, 42, 0.86);
-  border: 1px solid rgba(125, 211, 252, 0.24);
-  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
 }
 .ifmode-preview.is-futuristic .ifmode-prev-stage {
-  background-color: rgba(6, 12, 26, 0.88);
-  background-image:
-    linear-gradient(to right, rgba(125, 211, 252, 0.1) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(125, 211, 252, 0.1) 1px, transparent 1px);
-  background-size: 9px 9px;
-  border: 1px solid rgba(125, 211, 252, 0.2);
-  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 8px;
 }
 .ifmode-preview.is-futuristic .ifmode-prev-side {
-  background: rgba(14, 26, 48, 0.82);
-  border: 1px solid rgba(125, 211, 252, 0.3);
-  border-radius: 7px;
-  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.2);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 .ifmode-preview.is-futuristic .ifmode-prev-stage::after {
   border-radius: 999px;
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
+  background: linear-gradient(135deg, #f43f5e, #c026d3, #3b82f6);
+  box-shadow: 0 0 8px rgba(217, 70, 239, 0.5);
 }
 
 .ifmode-copy {
@@ -836,59 +836,149 @@ html[data-interface-mode='intermediate'][data-theme-preset] *::-webkit-scrollbar
 }
 
 /* ============================================================
-   MODE 3: FUTURISTA — Sleek Spatial Sci-Fi Cockpit
-   Deep obsidian space glass, luminous ice-cyan hairline edges,
-   Chakra Petch display typography + JetBrains Mono readouts,
-   micro-reticle technical grids. Zero gray Blender leaks.
+   MODE 3: FUTURISTA — Lightweight Aurora Glass
+   Pure OLED black (adapts to light mode on light devices),
+   frosted glass cards with crisp 1px specular white rims,
+   pill actions, and soft rose/magenta/violet/blue aurora sky.
+   Minimal backdrop-filter usage for smooth mobile performance.
    ============================================================ */
 html[data-interface-mode='futuristic'][data-theme-preset],
 html[data-interface-mode='futuristic'] {
-  --bg: #040812;
-  --bg-elev: #081020;
-  --panel: rgba(8, 15, 30, 0.78);
-  --panel-solid: #0a1428;
-  --panel-hover: #11203d;
-  --panel-elev: #152647;
-  --border: rgba(125, 211, 252, 0.18);
-  --border-strong: rgba(125, 211, 252, 0.4);
-  --text: #e8f4ff;
-  --text-dim: #9ec0dc;
-  --text-muted: #6586a4;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --shadow: 0 16px 42px rgba(0, 0, 0, 0.62);
+  color-scheme: dark;
+  --bg: #030207;
+  --bg-elev: #090712;
+  --panel: rgba(255, 255, 255, 0.065);
+  --panel-solid: #100c1b;
+  --panel-hover: rgba(255, 255, 255, 0.12);
+  --panel-elev: rgba(255, 255, 255, 0.14);
+  --border: rgba(255, 255, 255, 0.16);
+  --border-strong: rgba(255, 255, 255, 0.3);
+  --text: #f7f5fc;
+  --text-dim: rgba(235, 230, 248, 0.78);
+  --text-muted: rgba(212, 204, 232, 0.54);
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
 
-  /* Override Blender surface tokens so zero #303030 gray or #e87d0d orange leaks through */
-  --bl-seam: rgba(125, 211, 252, 0.16);
-  --bl-seam-strong: rgba(125, 211, 252, 0.28);
-  --bl-header: rgba(6, 11, 22, 0.84);
-  --bl-region: rgba(8, 15, 30, 0.78);
-  --bl-box: rgba(12, 22, 42, 0.66);
-  --bl-box-head: rgba(56, 189, 248, 0.06);
-  --bl-well: rgba(4, 8, 18, 0.76);
-  --bl-input: rgba(6, 12, 26, 0.82);
-  --bl-input-hover: rgba(12, 22, 44, 0.88);
-  --bl-btn: rgba(14, 26, 48, 0.64);
-  --bl-btn-hover: rgba(56, 189, 248, 0.16);
-  --bl-btn-press: rgba(56, 189, 248, 0.08);
-  --bl-inner-top: rgba(186, 230, 253, 0.14);
-  --bl-orange: #38bdf8;
-  --bl-orange-bright: #bae6fd;
-  --bl-orange-soft: rgba(56, 189, 248, 0.18);
-  --bl-orange-border: rgba(125, 211, 252, 0.56);
+  /* Neutralize Blender gray/orange leaks cleanly */
+  --bl-seam: rgba(255, 255, 255, 0.14);
+  --bl-seam-strong: rgba(255, 255, 255, 0.24);
+  --bl-header: rgba(8, 6, 14, 0.62);
+  --bl-region: rgba(14, 11, 24, 0.64);
+  --bl-box: rgba(255, 255, 255, 0.06);
+  --bl-box-head: rgba(255, 255, 255, 0.05);
+  --bl-well: rgba(255, 255, 255, 0.055);
+  --bl-input: rgba(255, 255, 255, 0.065);
+  --bl-input-hover: rgba(255, 255, 255, 0.11);
+  --bl-btn: rgba(255, 255, 255, 0.075);
+  --bl-btn-hover: rgba(255, 255, 255, 0.15);
+  --bl-btn-press: rgba(255, 255, 255, 0.06);
+  --bl-inner-top: rgba(255, 255, 255, 0.26);
+  --bl-orange: #d946ef;
+  --bl-orange-bright: #f5d0fe;
+  --bl-orange-soft: rgba(217, 70, 239, 0.22);
+  --bl-orange-border: rgba(244, 114, 182, 0.48);
 
-  --ft-bg: #040812;
-  --ft-glass: rgba(8, 15, 30, 0.78);
-  --ft-glass-strong: rgba(6, 12, 26, 0.92);
-  --ft-header: rgba(5, 10, 21, 0.84);
-  --ft-well: rgba(3, 7, 16, 0.78);
-  --ft-edge: rgba(125, 211, 252, 0.2);
-  --ft-edge-bright: rgba(125, 211, 252, 0.46);
-  --ft-sheen: inset 0 1px 0 rgba(186, 230, 253, 0.14);
-  --ft-shadow: 0 16px 40px rgba(0, 0, 0, 0.58);
-  --ft-display: 'Chakra Petch', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Aurora Glass surface & rim tokens */
+  --ft-bg: #030207;
+  --ft-glass: rgba(255, 255, 255, 0.065);
+  --ft-glass-hover: rgba(255, 255, 255, 0.105);
+  --ft-glass-strong: rgba(15, 11, 25, 0.8);
+  --ft-header: rgba(6, 4, 12, 0.62);
+  --ft-sidebar: rgba(8, 6, 15, 0.56);
+  --ft-well: rgba(255, 255, 255, 0.06);
+  --ft-edge: rgba(255, 255, 255, 0.2);
+  --ft-edge-bright: rgba(255, 255, 255, 0.38);
+  --ft-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --ft-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  --ft-btn-bg: rgba(255, 255, 255, 0.075);
+  --ft-btn-hover: rgba(255, 255, 255, 0.16);
+  --ft-btn-text: #f7f5fc;
+  --ft-chip-bg: rgba(255, 255, 255, 0.1);
+  --ft-chip-text: #f5f0ff;
+  --ft-selected-bg: linear-gradient(135deg, rgba(244, 63, 94, 0.24), rgba(192, 38, 211, 0.22), rgba(59, 130, 246, 0.22));
+  --ft-thumb-bg: rgba(255, 255, 255, 0.045);
+
+  /* Palette sampled from the user's aurora reference photo */
+  --ft-aurora-blue: rgba(59, 130, 246, 0.34);
+  --ft-aurora-ice: rgba(147, 197, 253, 0.22);
+  --ft-aurora-violet: rgba(124, 58, 237, 0.36);
+  --ft-aurora-magenta: rgba(217, 70, 239, 0.3);
+  --ft-aurora-rose: rgba(244, 63, 94, 0.28);
+  --ft-aurora-gradient: linear-gradient(135deg, #f43f5e 0%, #c026d3 42%, #7c3aed 72%, #3b82f6 100%);
+  --ft-aurora-line: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(244, 63, 94, 0.48) 20%,
+    rgba(217, 70, 239, 0.56) 46%,
+    rgba(124, 58, 237, 0.52) 70%,
+    rgba(96, 165, 250, 0.48) 86%,
+    transparent 100%
+  );
+  --ft-aurora-glow: rgba(217, 70, 239, 0.24);
+  --ft-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --ft-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Auto-adapt smoothly when the user's device prefers light mode */
+@media (prefers-color-scheme: light) {
+  html[data-interface-mode='futuristic'][data-theme-preset],
+  html[data-interface-mode='futuristic'] {
+    color-scheme: light;
+    --bg: #f4f1fa;
+    --bg-elev: #ffffff;
+    --panel: rgba(255, 255, 255, 0.58);
+    --panel-solid: #f8f6fc;
+    --panel-hover: rgba(255, 255, 255, 0.78);
+    --panel-elev: rgba(255, 255, 255, 0.86);
+    --border: rgba(255, 255, 255, 0.86);
+    --border-strong: rgba(124, 58, 237, 0.24);
+    --text: #181326;
+    --text-dim: rgba(34, 24, 56, 0.74);
+    --text-muted: rgba(58, 44, 88, 0.54);
+    --shadow: 0 12px 30px rgba(76, 29, 149, 0.1);
+
+    --bl-seam: rgba(76, 29, 149, 0.12);
+    --bl-seam-strong: rgba(76, 29, 149, 0.2);
+    --bl-header: rgba(255, 255, 255, 0.62);
+    --bl-region: rgba(255, 255, 255, 0.58);
+    --bl-box: rgba(255, 255, 255, 0.52);
+    --bl-box-head: rgba(255, 255, 255, 0.42);
+    --bl-well: rgba(255, 255, 255, 0.58);
+    --bl-input: rgba(255, 255, 255, 0.66);
+    --bl-input-hover: rgba(255, 255, 255, 0.86);
+    --bl-btn: rgba(255, 255, 255, 0.56);
+    --bl-btn-hover: rgba(255, 255, 255, 0.84);
+    --bl-btn-press: rgba(124, 58, 237, 0.08);
+    --bl-inner-top: rgba(255, 255, 255, 0.94);
+
+    --ft-bg: #f4f1fa;
+    --ft-glass: rgba(255, 255, 255, 0.56);
+    --ft-glass-hover: rgba(255, 255, 255, 0.76);
+    --ft-glass-strong: rgba(255, 255, 255, 0.84);
+    --ft-header: rgba(255, 255, 255, 0.64);
+    --ft-sidebar: rgba(255, 255, 255, 0.48);
+    --ft-well: rgba(255, 255, 255, 0.62);
+    --ft-edge: rgba(255, 255, 255, 0.88);
+    --ft-edge-bright: rgba(255, 255, 255, 1);
+    --ft-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 0 0 1px rgba(124, 58, 237, 0.08);
+    --ft-shadow: 0 10px 26px rgba(76, 29, 149, 0.1);
+    --ft-btn-bg: rgba(255, 255, 255, 0.58);
+    --ft-btn-hover: rgba(255, 255, 255, 0.88);
+    --ft-btn-text: #1b142d;
+    --ft-chip-bg: rgba(124, 58, 237, 0.1);
+    --ft-chip-text: #4c1d95;
+    --ft-selected-bg: linear-gradient(135deg, rgba(244, 63, 94, 0.14), rgba(192, 38, 211, 0.14), rgba(59, 130, 246, 0.14));
+    --ft-thumb-bg: rgba(124, 58, 237, 0.06);
+
+    --ft-aurora-blue: rgba(59, 130, 246, 0.34);
+    --ft-aurora-ice: rgba(147, 197, 253, 0.3);
+    --ft-aurora-violet: rgba(139, 92, 246, 0.32);
+    --ft-aurora-magenta: rgba(217, 70, 239, 0.26);
+    --ft-aurora-rose: rgba(244, 63, 94, 0.24);
+    --ft-aurora-glow: rgba(192, 38, 211, 0.2);
+  }
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] body,
@@ -897,23 +987,20 @@ html[data-interface-mode='futuristic'] body {
   color: var(--text);
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.008em;
 }
 
-/* Geometric display typography across headings, buttons, tabs & nav */
+/* Clean modern typography (no heavy sci-fi uppercase clutter) */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .hub-title, .settings-title, .settings-panel-title, .settings-card-title,
-  .settings-nav-item, .project-name, .modal-title, .boot-loader-title,
-  .top-menu-btn, .mode-dropdown-btn, .right-dock-view-btn, .dock-prop-tabs button,
-  .mat-section-header, .hub-btn, .card-open-btn, .shader-btn, .pref-subnav-btn,
-  .settings-mode-copy strong, .theme-preset-meta strong, .action-btn, .chip-tab,
-  .studio-modal-head, .rig-choice-card strong, .hub-folder-current-name
+  .project-name, .modal-title, .boot-loader-title, .studio-modal-head,
+  .rig-choice-card strong, .hub-folder-current-name
 ) {
   font-family: var(--ft-display);
-  letter-spacing: 0.025em;
+  color: var(--text);
+  letter-spacing: -0.01em;
 }
 
-/* Tabular mono typography for numbers, readouts, badges & technical chips */
+/* Tabular mono typography for numbers & readouts */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .gizmo-readout, .num-field, .xyz-field, .dock-val-chip, .settings-badge,
   .theme-hex-chip, .theme-mono-num, .shader-status-pill, .pref-sub-pill,
@@ -924,50 +1011,133 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   font-variant-numeric: tabular-nums;
 }
 
-/* Spatial glass blur (lighter on coarse mobile for smooth frame rates) */
-html[data-interface-mode='futuristic'][data-theme-preset] :is(
-  .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
-  .bm-popover, .bm-submenu, .shading-popover, .annotate-popover, .anim-timeline,
-  .anim-tl-collapsed-bar, .anim-manager-popover, .anim-kf-menu, .float-bar,
-  .edit-sel-bar, .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout,
-  .vslider-group, .modal-card, .studio-modal-card, .hub-modal-card, .shader-topbar,
-  .shader-subbar, .shader-manager-popover, .uv-topbar, .uv-subbar, .uv-status-bar,
-  .paint-color-flyout, .paint-manager-popover, .made-guide-card, .hub-header,
-  .project-card, .hub-empty, .drop-card, .hub-folder-bar, .hub-add-submenu,
-  .settings-header, .settings-sidebar, .settings-card, .settings-toast,
-  .hub-toast, .status-toast, .render-progress
-) {
-  backdrop-filter: blur(16px) saturate(1.3) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(1.3) !important;
+/* Ultra-lightweight frosted glass: real blur ONLY on fine-pointer desktops.
+   Touch/mobile phones get zero-cost translucent glass + specular rim so the
+   animated aurora shines smoothly through cards at 60fps even on budget GPUs. */
+@media (hover: hover) and (pointer: fine) {
+  html[data-interface-mode='futuristic'][data-theme-preset] :is(
+    .topbar, .hub-header, .settings-header, .studio-right-dock, .bottom-dock,
+    .anim-timeline, .modal-card, .studio-modal-card, .hub-modal-card,
+    .top-popover, .bm-popover, .shading-popover, .annotate-popover,
+    .made-guide-card
+  ) {
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+  }
 }
 
 @media (pointer: coarse) {
   html[data-interface-mode='futuristic'][data-theme-preset] :is(
-    .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .top-popover,
-    .bm-popover, .shading-popover, .annotate-popover, .anim-timeline,
-    .anim-tl-collapsed-bar, .modal-card, .studio-modal-card, .hub-modal-card,
-    .hub-header, .project-card, .settings-header, .settings-sidebar, .settings-card
+    .topbar, .hub-header, .settings-header, .studio-right-dock, .bottom-dock,
+    .anim-timeline, .project-card, .settings-card, .hub-empty, .drop-card,
+    .hub-folder-bar, .modal-card, .studio-modal-card, .hub-modal-card,
+    .top-popover, .bm-popover, .shading-popover, .annotate-popover,
+    .made-guide-card, .settings-toast, .hub-toast, .status-toast
   ) {
-    backdrop-filter: blur(9px) saturate(1.18) !important;
-    -webkit-backdrop-filter: blur(9px) saturate(1.18) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-header, .settings-header) {
+    background: var(--ft-glass-strong);
   }
 }
 
-/* Deep spatial backdrop + micro-reticle grid on Hub & Settings */
+/* Zero-repaint GPU compositor aurora curtains (transform translate3d ONLY) */
+@keyframes m3dFuturisticAuroraDriftA {
+  0% {
+    transform: translate3d(-8%, -2%, 0) scaleX(1.06);
+  }
+  50% {
+    transform: translate3d(7%, 3%, 0) scaleX(1.14);
+  }
+  100% {
+    transform: translate3d(-3%, 1%, 0) scaleX(1.08);
+  }
+}
+
+@keyframes m3dFuturisticAuroraDriftB {
+  0% {
+    transform: translate3d(8%, 3%, 0) scaleX(1.08);
+  }
+  50% {
+    transform: translate3d(-7%, -3%, 0) scaleX(1.16);
+  }
+  100% {
+    transform: translate3d(3%, 0%, 0) scaleX(1.04);
+  }
+}
+
+/* Pure velvet black (or light pearl) canvas with glowing aurora curtains — zero heavy grid */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell) {
+  isolation: isolate;
   background-color: var(--ft-bg);
-  background-image:
-    radial-gradient(980px 480px at 10% -6%, rgba(56, 189, 248, 0.17), transparent 60%),
-    radial-gradient(860px 520px at 94% 12%, rgba(99, 102, 241, 0.14), transparent 62%),
-    linear-gradient(to right, rgba(125, 211, 252, 0.036) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(125, 211, 252, 0.036) 1px, transparent 1px);
-  background-size: auto, auto, 36px 36px, 36px 36px;
+  background-image: none;
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::before,
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::after,
+html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::before,
+html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::after {
+  content: '';
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+/* Upper cobalt-violet aurora curtain with soft vertical ice-blue streaks */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::before,
+html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::before {
+  top: -8%;
+  height: 62%;
+  background:
+    radial-gradient(ellipse 40% 68% at 62% 46%, var(--ft-aurora-blue), transparent 72%),
+    radial-gradient(ellipse 44% 62% at 38% 60%, var(--ft-aurora-violet), transparent 72%),
+    radial-gradient(ellipse 14% 58% at 44% 50%, var(--ft-aurora-ice), transparent 74%);
+  animation: m3dFuturisticAuroraDriftA 14s ease-in-out infinite alternate;
+}
+
+/* Lower luminous magenta & rose-crimson horizon aurora wave */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::after,
+html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::after {
+  bottom: -10%;
+  height: 58%;
+  background:
+    radial-gradient(ellipse 46% 62% at 24% 58%, var(--ft-aurora-rose), transparent 70%),
+    radial-gradient(ellipse 48% 64% at 58% 54%, var(--ft-aurora-magenta), transparent 72%);
+  animation: m3dFuturisticAuroraDriftB 18s ease-in-out infinite alternate;
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-scroll, .settings-workspace) {
+  position: relative;
+  z-index: 1;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader {
-  background:
-    radial-gradient(640px 360px at 50% 44%, rgba(56, 189, 248, 0.16), transparent 70%),
-    var(--ft-bg);
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--ft-bg);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-card {
+  z-index: 1;
+}
+
+/* Motion guards */
+html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='subtle'] :is(.hub-shell, .settings-shell, .app-boot-loader)::before {
+  animation-duration: 28s;
+}
+html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='subtle'] :is(.hub-shell, .settings-shell, .app-boot-loader)::after {
+  animation-duration: 34s;
+}
+html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='none'] :is(.hub-shell, .settings-shell, .app-boot-loader)::before,
+html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='none'] :is(.hub-shell, .settings-shell, .app-boot-loader)::after {
+  animation: none !important;
+  will-change: auto;
 }
 
 /* Headers, Subbars & Right Dock */
@@ -976,69 +1146,83 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
 ) {
   background: var(--ft-header);
   border-bottom: 1px solid var(--ft-edge);
-  box-shadow: var(--ft-sheen), 0 8px 28px rgba(0, 0, 0, 0.42);
+  box-shadow: var(--ft-sheen);
+  color: var(--text);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-header, .settings-header)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--ft-aurora-line);
+  pointer-events: none;
+  opacity: 0.72;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .studio-subbar, .shader-subbar, .uv-subbar, .uv-status-bar
 ) {
-  background: rgba(7, 13, 26, 0.76);
-  border-color: rgba(125, 211, 252, 0.16);
+  background: var(--ft-header);
+  border-color: var(--ft-edge);
   box-shadow: var(--ft-sheen);
+  color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .studio-right-dock {
-  background: var(--ft-glass);
+  background: var(--ft-glass-strong);
   border-left: 1px solid var(--ft-edge);
-  box-shadow: -10px 0 36px rgba(0, 0, 0, 0.5), inset 1px 0 0 rgba(186, 230, 253, 0.09);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.24), var(--ft-sheen);
+  color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.right-dock-head, .studio-right-dock .outliner-head) {
-  background: rgba(5, 10, 22, 0.72);
+  background: transparent;
   border-bottom: 1px solid var(--ft-edge);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .right-dock-edge-btn {
-  background: rgba(8, 16, 32, 0.88);
-  border: 1px solid var(--ft-edge-bright);
+  background: var(--ft-glass-strong);
+  border: 1px solid var(--ft-edge);
   border-right: none;
-  border-radius: 12px 0 0 12px;
-  color: #e0f2fe;
-  box-shadow: -6px 0 22px rgba(0, 0, 0, 0.48), 0 0 14px rgba(56, 189, 248, 0.14);
+  border-radius: 999px 0 0 999px;
+  color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.studio-right-dock .object-list, .object-list) {
-  background: rgba(4, 8, 18, 0.5);
+  background: transparent;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] #dock-rail {
-  background: rgba(4, 8, 18, 0.82);
-  border-right: 1px solid rgba(125, 211, 252, 0.16);
+  background: var(--ft-sidebar);
+  border-right: 1px solid var(--ft-edge);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .object-item {
-  border-radius: 9px;
+  border-radius: 10px;
   border: 1px solid transparent;
-  color: #d6e9fb;
+  color: var(--text-dim);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .object-item:hover {
-  background: rgba(125, 211, 252, 0.08);
-  border-color: rgba(125, 211, 252, 0.2);
+  background: var(--ft-glass-hover);
+  color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .object-item.is-selected,
 html[data-interface-mode='futuristic'][data-theme-preset] .object-item.selected,
 html[data-interface-mode='futuristic'][data-theme-preset] .object-item[aria-selected='true'] {
-  background: linear-gradient(90deg, rgba(56, 189, 248, 0.2), var(--accent-soft));
+  background: var(--ft-selected-bg);
   border-color: var(--ft-edge-bright);
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.16), inset 0 1px 0 rgba(186, 230, 253, 0.22);
-  color: #f0f9ff;
+  box-shadow: var(--ft-sheen);
+  color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .object-item.is-selected .object-item-name,
 html[data-interface-mode='futuristic'][data-theme-preset] .object-item.selected .object-item-name {
-  color: #bae6fd;
+  color: var(--text);
 }
 
 /* Floating Studio docks & gizmos */
@@ -1048,24 +1232,24 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar,
   .anim-tl-collapsed-bar
 ) {
-  background: var(--ft-glass);
+  background: var(--ft-glass-strong);
   border: 1px solid var(--ft-edge);
-  border-radius: 14px;
+  border-radius: 16px;
   box-shadow: var(--ft-sheen), var(--ft-shadow);
+  color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .gizmo-readout {
-  color: #e0f2fe;
+  color: var(--text);
   border-color: var(--ft-edge-bright);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .anim-timeline {
   background: var(--ft-glass-strong);
   border-top: 1px solid var(--ft-edge);
-  box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.52);
 }
 
-/* ALL buttons, tabs, chips & segmented controls */
+/* Clean rounded buttons & pill actions (matching glassmorphism template) */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .shading-circle-btn,
   .shading-chevron-btn, .annotate-btn, .annotate-tool-btn, .snap-circle-btn,
@@ -1077,11 +1261,15 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .constraints-mode-tabs button,
   .right-dock-view-btn, .dock-prop-tabs button, .studio-right-dock #menu-object .popover-subtabs button
 ) {
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid var(--ft-edge);
-  background: rgba(13, 24, 46, 0.62);
-  color: #dff0ff;
+  background: var(--ft-btn-bg);
+  color: var(--ft-btn-text);
   box-shadow: var(--ft-sheen);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-btn, .card-open-btn, .btn-primary) {
+  border-radius: 999px;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
@@ -1102,13 +1290,12 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .settings-nav-item, .settings-mode-btn, .pref-subnav-btn, .right-dock-view-btn,
   .dock-prop-tabs button
 ):hover {
-  background: rgba(56, 189, 248, 0.16);
+  background: var(--ft-btn-hover);
   border-color: var(--ft-edge-bright);
-  color: #f0f9ff;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.16), inset 0 1px 0 rgba(186, 230, 253, 0.22);
+  color: var(--text);
 }
 
-/* Active states — luminous halo cleanly beating blender-theme.css !important */
+/* Active states — crisp aurora glass pill matching reference colors */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .top-menu-btn.is-active, .top-menu-btn[aria-expanded='true'],
   .top-icon-btn.is-active, .top-icon-btn[aria-pressed='true'],
@@ -1133,10 +1320,10 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .settings-mode-btn.is-active, .settings-mode-btn.active,
   .pref-subnav-btn.is-active, .hub-btn.primary, .hub-btn.is-primary, .card-open-btn
 ) {
-  background: linear-gradient(135deg, var(--accent), var(--accent-strong)) !important;
-  border-color: rgba(186, 230, 253, 0.58) !important;
-  color: var(--accent-contrast, #f8fafc) !important;
-  box-shadow: 0 0 18px var(--accent-soft), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  background: var(--ft-aurora-gradient) !important;
+  border-color: rgba(255, 255, 255, 0.44) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px var(--ft-aurora-glow), inset 0 1px 0 rgba(255, 255, 255, 0.36) !important;
 }
 
 /* Modals, Popovers, Menus & Toasts */
@@ -1148,17 +1335,18 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .render-progress, .hub-toast
 ) {
   background: var(--ft-glass-strong);
-  border: 1px solid var(--ft-edge-bright);
-  border-radius: 15px;
-  box-shadow: var(--ft-sheen), 0 24px 56px rgba(0, 0, 0, 0.64), 0 0 0 1px rgba(56, 189, 248, 0.08);
+  border: 1px solid var(--ft-edge);
+  border-radius: 20px;
+  box-shadow: var(--ft-sheen), var(--ft-shadow);
   color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.menu-item-btn, .hub-add-menu-item, .tl-pop-option) {
-  border-radius: 9px;
+  border-radius: 10px;
+  color: var(--text);
 }
 
-/* Cards & Sections across Studio, Hub & Settings */
+/* Frosted glass cards with crisp 1px specular white rim (matching reference images) */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .project-card, .settings-card, .hub-empty, .drop-card, .hub-folder-bar,
   .hub-organize-banner, .hub-select-banner, .info-hero-card, .info-creator-banner,
@@ -1167,8 +1355,10 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
 ) {
   background: var(--ft-glass);
   border: 1px solid var(--ft-edge);
-  border-radius: 16px;
-  box-shadow: var(--ft-sheen), 0 14px 34px rgba(0, 0, 0, 0.44);
+  border-radius: 20px;
+  box-shadow: var(--ft-sheen), var(--ft-shadow);
+  color: var(--text);
+  transition: transform 200ms ease, border-color 180ms ease, background-color 180ms ease;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
@@ -1176,79 +1366,73 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .editor-reset-option, .pref-subfolder-row, .delete-mode-option, .info-meta-item,
   .theme-preset-card, .theme-icon-card, .hub-add-tile
 ) {
-  background: rgba(11, 20, 38, 0.64);
+  background: var(--ft-glass);
   border: 1px solid var(--ft-edge);
-  border-radius: 12px;
+  border-radius: 14px;
   box-shadow: var(--ft-sheen);
+  color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .theme-preset-card, .theme-icon-card, .hub-add-tile
 ):hover {
-  background: rgba(18, 32, 58, 0.8);
+  background: var(--ft-glass-hover);
   border-color: var(--ft-edge-bright);
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.14), var(--ft-sheen);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .theme-preset-card.is-active, .theme-icon-card.is-active
 ) {
-  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), var(--accent-soft));
+  background: var(--ft-selected-bg);
   border-color: var(--ft-edge-bright);
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.18), var(--ft-sheen);
+  box-shadow: var(--ft-sheen);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .project-card:hover {
-  background: rgba(13, 23, 44, 0.86);
+  background: var(--ft-glass-hover);
   border-color: var(--ft-edge-bright);
-  box-shadow: var(--ft-sheen), 0 18px 40px rgba(0, 0, 0, 0.54), 0 0 22px rgba(56, 189, 248, 0.16);
   transform: translateY(-2px);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .mat-section-header {
-  background: rgba(56, 189, 248, 0.065);
-  border-bottom: 1px solid rgba(125, 211, 252, 0.16);
-  border-radius: 11px 11px 0 0;
+  background: transparent;
+  border-bottom: 1px solid var(--ft-edge);
+  border-radius: 13px 13px 0 0;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .settings-sidebar {
-  background: rgba(5, 10, 22, 0.8);
+  background: var(--ft-sidebar);
   border-right: 1px solid var(--ft-edge);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .project-thumb-placeholder {
-  background-color: #060d1c;
-  background-image:
-    linear-gradient(to right, rgba(125, 211, 252, 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(125, 211, 252, 0.07) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background: var(--ft-thumb-bg);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .settings-badge, .pref-sub-pill, .folder-count-pill, .brand-beta-badge,
   .theme-hex-chip, .theme-preview-tag, .project-active-tag, .shader-status-pill
 ) {
-  border-radius: 8px;
-  background: rgba(56, 189, 248, 0.1);
-  border: 1px solid var(--ft-edge-bright);
-  color: #bae6fd;
+  border-radius: 999px;
+  background: var(--ft-chip-bg);
+  border: 1px solid var(--ft-edge);
+  color: var(--ft-chip-text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .theme-preview-pill {
   border-radius: 999px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
-  box-shadow: 0 0 14px var(--accent-soft);
-  color: var(--accent-contrast, #f8fafc);
+  background: var(--ft-aurora-gradient);
+  color: #ffffff;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .settings-lang-code {
-  border-radius: 8px;
-  background: rgba(56, 189, 248, 0.12);
-  border: 1px solid var(--ft-edge-bright);
-  color: #e0f2fe;
+  border-radius: 999px;
+  background: var(--ft-chip-bg);
+  border: 1px solid var(--ft-edge);
+  color: var(--ft-chip-text);
 }
 
-/* Inset luminous inputs & selects */
+/* Soft frosted inputs & selects */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .num-field, .input-select, .input-textarea, .dock-set-select, .dock-val-chip,
   .xyz-field, .hub-search-input, .hub-select, .sn-select, .sn-num-input,
@@ -1257,9 +1441,9 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
 ) {
   background: var(--ft-well);
   border: 1px solid var(--ft-edge);
-  border-radius: 9px;
-  color: #e6f4ff;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+  border-radius: 11px;
+  color: var(--text);
+  box-shadow: none;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
@@ -1272,18 +1456,18 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .hub-search-input, .hub-select, input[type='text'], input[type='number'],
   input[type='search'], select, textarea
 ):focus-within {
-  border-color: #7dd3fc;
-  box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.55), 0 0 16px rgba(56, 189, 248, 0.18);
+  border-color: rgba(217, 70, 239, 0.72);
+  box-shadow: 0 0 0 2px rgba(217, 70, 239, 0.2);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .right-dock-view-switch {
   background: var(--ft-well);
   border: 1px solid var(--ft-edge);
-  border-radius: 10px;
+  border-radius: 999px;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .right-dock-view-btn {
-  border-radius: 8px;
+  border-radius: 999px;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .dock-switch {
@@ -1291,51 +1475,49 @@ html[data-interface-mode='futuristic'][data-theme-preset] .dock-switch {
   border-color: var(--ft-edge);
 }
 
-/* Shader & UV Node Graph */
+/* Shader & UV Node Graph (minimal dark/light canvas, no heavy grid) */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.sn-stage, .uv-stage-wrap) {
-  background-color: #040914;
+  background-color: var(--ft-bg);
   background-image:
-    linear-gradient(to right, rgba(125, 211, 252, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(125, 211, 252, 0.05) 1px, transparent 1px),
-    linear-gradient(to right, rgba(125, 211, 252, 0.12) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(125, 211, 252, 0.12) 1px, transparent 1px);
-  background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+    radial-gradient(circle at 24% 72%, rgba(217, 70, 239, 0.08), transparent 52%),
+    radial-gradient(circle at 76% 24%, rgba(59, 130, 246, 0.08), transparent 52%);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .sn-node {
-  background: rgba(9, 17, 34, 0.9);
+  background: var(--ft-glass-strong);
   border: 1px solid var(--ft-edge);
-  border-radius: 12px;
-  box-shadow: var(--ft-sheen), 0 12px 32px rgba(0, 0, 0, 0.58);
+  border-radius: 14px;
+  box-shadow: var(--ft-sheen), var(--ft-shadow);
+  color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .sn-node.is-selected {
-  border-color: #7dd3fc;
-  box-shadow: 0 0 0 1px #7dd3fc, 0 0 24px rgba(56, 189, 248, 0.24), 0 14px 34px rgba(0, 0, 0, 0.65);
+  border-color: rgba(217, 70, 239, 0.72);
+  box-shadow: 0 0 0 1px rgba(217, 70, 239, 0.55), var(--ft-shadow);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .sn-node-head {
-  border-radius: 11px 11px 0 0;
-  border-bottom: 1px solid rgba(125, 211, 252, 0.16);
+  border-radius: 13px 13px 0 0;
+  border-bottom: 1px solid var(--ft-edge);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .ifmode-card {
-  border-radius: 13px;
+  border-radius: 14px;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] *::-webkit-scrollbar-track {
-  background: rgba(4, 8, 18, 0.65);
+  background: transparent;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] *::-webkit-scrollbar-thumb {
-  background: rgba(125, 211, 252, 0.24);
+  background: var(--ft-edge);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] *::-webkit-scrollbar-thumb:hover {
-  background: rgba(125, 211, 252, 0.44);
+  background: var(--ft-edge-bright);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
@@ -1595,31 +1777,27 @@ html[data-interface-mode='intermediate'][data-theme-preset] :is(.sub-edit-btn.is
   color: var(--accent-contrast, #f8fafc) !important;
 }
 
-/* --- MODE 3: FUTURISTA — Translucent Cosmic Cockpit --- */
+/* --- MODE 3: FUTURISTA — Lightweight Aurora Glass Docks --- */
 html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left']:not([hidden]):not(.is-dock-empty),
 html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left']:not([hidden]):not(.is-dock-empty) {
-  background:
-    linear-gradient(180deg, rgba(125, 211, 252, 0.07) 0%, transparent 26%),
-    rgba(6, 12, 26, 0.84) !important;
+  background: var(--ft-glass-strong) !important;
   border: none !important;
-  border-right: 1px solid rgba(125, 211, 252, 0.28) !important;
+  border-right: 1px solid var(--ft-edge) !important;
   border-radius: 0 !important;
-  box-shadow: 10px 0 32px rgba(0, 0, 0, 0.54), inset -1px 0 0 rgba(125, 211, 252, 0.18) !important;
-  backdrop-filter: blur(16px) saturate(1.3) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(1.3) !important;
+  box-shadow: var(--ft-sheen) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock[data-dock-pos^='bottom'],
 html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90 .viewport-wrap #bottom-dock[data-dock-pos^='bottom'],
 html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90 .bottom-dock {
-  background:
-    linear-gradient(180deg, rgba(125, 211, 252, 0.08), transparent 45%),
-    rgba(7, 14, 29, 0.86) !important;
-  border: 1px solid rgba(125, 211, 252, 0.28) !important;
-  border-radius: 14px !important;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58), 0 0 24px rgba(56, 189, 248, 0.08), inset 0 1px 0 rgba(186, 230, 253, 0.22) !important;
-  backdrop-filter: blur(16px) saturate(1.3) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(1.3) !important;
+  background: var(--ft-glass-strong) !important;
+  border: 1px solid var(--ft-edge) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--ft-sheen), var(--ft-shadow) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock > :is([data-layout-id], .dock-btn),
@@ -1629,54 +1807,50 @@ html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:n
 html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left'] > #undo-redo-bar :is([data-layout-id], .dock-btn),
 html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left'] > :is([data-layout-id], .dock-btn),
 html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left'] > #undo-redo-bar :is([data-layout-id], .dock-btn) {
-  border-radius: 9px !important;
-  border: 1px solid rgba(125, 211, 252, 0.16) !important;
-  background: rgba(14, 26, 48, 0.66) !important;
-  color: #cbd5e1 !important;
-  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.08) !important;
+  border-radius: 11px !important;
+  border: 1px solid var(--ft-edge) !important;
+  background: var(--ft-btn-bg) !important;
+  color: var(--ft-btn-text) !important;
+  box-shadow: none !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn:hover:not(:disabled),
 html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn:hover:not(:disabled) {
-  background: rgba(56, 189, 248, 0.14) !important;
-  border-color: rgba(125, 211, 252, 0.4) !important;
-  color: #f0f9ff !important;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(186, 230, 253, 0.16) !important;
+  background: var(--ft-btn-hover) !important;
+  border-color: var(--ft-edge-bright) !important;
+  color: var(--text) !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn.is-active,
 html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn[aria-pressed='true'],
 html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[data-dock-pos='left'] .dock-btn.is-active,
 html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90 .viewport-wrap #bottom-dock .dock-btn.is-active {
-  background: linear-gradient(135deg, var(--accent), var(--accent-strong)) !important;
-  border-color: rgba(186, 230, 253, 0.6) !important;
-  color: var(--accent-contrast, #f8fafc) !important;
-  box-shadow: 0 0 18px var(--accent-soft), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+  background: var(--ft-aurora-gradient) !important;
+  border-color: rgba(255, 255, 255, 0.44) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px var(--ft-aurora-glow), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock .dock-btn.is-danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.2) !important;
-  border-color: rgba(248, 113, 113, 0.5) !important;
-  color: #fecaca !important;
-  box-shadow: 0 0 14px rgba(239, 68, 68, 0.2) !important;
+  background: rgba(244, 63, 94, 0.24) !important;
+  border-color: rgba(244, 63, 94, 0.5) !important;
+  color: #ffe4e6 !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.dock-sep, .dock-undo-sep, .subbar-sep, .subbar-sep-circles) {
-  background: linear-gradient(180deg, transparent, rgba(125, 211, 252, 0.32), transparent);
+  background: var(--ft-edge);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap .anim-timeline,
 html[data-interface-mode='futuristic'][data-theme-preset] body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-orient='horizontal'][data-le-bar-pos='bottom-center'],
 html[data-interface-mode='futuristic'][data-theme-preset] body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar):not([data-le-bar-pos]),
 html[data-interface-mode='futuristic'][data-theme-preset] .mode-dock-skeleton {
-  background:
-    linear-gradient(180deg, rgba(125, 211, 252, 0.07), transparent 40%),
-    rgba(6, 12, 26, 0.88) !important;
-  border-top: 1px solid rgba(125, 211, 252, 0.28) !important;
+  background: var(--ft-glass-strong) !important;
+  border-top: 1px solid var(--ft-edge) !important;
   border-radius: 0 !important;
-  box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(186, 230, 253, 0.2) !important;
-  backdrop-filter: blur(16px) saturate(1.3) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(1.3) !important;
+  box-shadow: var(--ft-sheen) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
@@ -1692,50 +1866,66 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .vf-anim-bar,
   .render-progress
 ) {
-  background: rgba(7, 14, 29, 0.88) !important;
-  border: 1px solid rgba(125, 211, 252, 0.28) !important;
-  border-radius: 11px !important;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56), 0 0 20px rgba(56, 189, 248, 0.08), inset 0 1px 0 rgba(186, 230, 253, 0.2) !important;
-  backdrop-filter: blur(14px) saturate(1.26) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(1.26) !important;
+  background: var(--ft-glass-strong) !important;
+  border: 1px solid var(--ft-edge) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--ft-sheen), var(--ft-shadow) !important;
+  color: var(--text) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .xyz-panel-title {
-  font-family: var(--font-display, 'Chakra Petch', sans-serif);
-  letter-spacing: 0.04em;
-  color: #bae6fd;
+  color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .xyz-panel-close {
-  border-radius: 7px;
+  border-radius: 999px;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .sub-edit-btn {
-  border-radius: 8px;
-  border: 1px solid rgba(125, 211, 252, 0.16);
-  background: rgba(14, 26, 48, 0.62);
-  color: #cbd5e1;
+  border-radius: 10px;
+  border: 1px solid var(--ft-edge);
+  background: var(--ft-btn-bg);
+  color: var(--ft-btn-text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .sub-edit-btn:hover:not(:disabled) {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(125, 211, 252, 0.4);
-  color: #f0f9ff;
+  background: var(--ft-btn-hover);
+  border-color: var(--ft-edge-bright);
+  color: var(--text);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.sub-edit-btn.is-active, .sub-edit-btn.is-open) {
-  background: linear-gradient(135deg, var(--accent), var(--accent-strong)) !important;
-  border-color: rgba(186, 230, 253, 0.58) !important;
-  color: var(--accent-contrast, #f8fafc) !important;
-  box-shadow: 0 0 14px var(--accent-soft) !important;
+  background: var(--ft-aurora-gradient) !important;
+  border-color: rgba(255, 255, 255, 0.44) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px var(--ft-aurora-glow) !important;
 }
 
 @media (pointer: coarse) {
   html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left']:not([hidden]):not(.is-dock-empty),
+  html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock[data-dock-pos^='bottom'],
+  html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90 .bottom-dock,
+  html[data-interface-mode='futuristic'][data-theme-preset] body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-orient='horizontal'][data-le-bar-pos='bottom-center'],
   html[data-interface-mode='futuristic'][data-theme-preset] body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar):not([data-le-bar-pos]),
-  html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap .anim-timeline {
-    backdrop-filter: blur(9px) saturate(1.18) !important;
-    -webkit-backdrop-filter: blur(9px) saturate(1.18) !important;
+  html[data-interface-mode='futuristic'][data-theme-preset] .mode-dock-skeleton,
+  html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap .anim-timeline,
+  html[data-interface-mode='futuristic'][data-theme-preset] :is(
+    .viewport-wrap > #undo-redo-bar,
+    .gizmo-xyz-panel,
+    .gizmo-readout,
+    .mode-subbar-popover,
+    .snap-popover,
+    .vp-context-menu,
+    .vf-res-panel,
+    .vf-res-chip,
+    .vf-wm-toggle,
+    .vf-anim-bar,
+    .render-progress
+  ) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }
 
@@ -1824,23 +2014,137 @@ html[data-interface-mode='intermediate'][data-theme-preset] .app-boot-loader {
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader {
-  background-color: var(--ft-bg, #050914) !important;
-  background-image:
-    radial-gradient(680px 360px at 50% 44%, rgba(56, 189, 248, 0.18), transparent 70%),
-    linear-gradient(to right, rgba(125, 211, 252, 0.032) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(125, 211, 252, 0.032) 1px, transparent 1px) !important;
-  background-size: auto, 36px 36px, 36px 36px !important;
+  background: var(--ft-bg, #030207) !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-card::after {
-  background-color: rgba(125, 211, 252, 0.14);
-  background-image: linear-gradient(90deg, transparent, #7dd3fc, var(--accent, #38bdf8), transparent);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+  background-color: rgba(255, 255, 255, 0.16);
+  background-image: var(--ft-aurora-gradient);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-spinner {
-  border-color: rgba(125, 211, 252, 0.14);
-  border-top-color: #7dd3fc;
+  border-color: var(--ft-edge);
+  border-top-color: #d946ef;
+  border-right-color: #3b82f6;
+}
+
+/* ============================================================
+   FLOATING MOBILE KEYBOARD COMPOSER (#m3d-kb-composer)
+   Per-interface-mode refinement harmonizing with active --accent
+   ============================================================ */
+html[data-interface-mode='classic'][data-theme-preset] #m3d-kb-composer {
+  border-radius: 4px;
+  border: 1px solid var(--bl-seam-strong, #111111);
+  background: var(--panel-solid, #2b2b2b);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.58), inset 0 1px 0 var(--bl-inner-top, rgba(255, 255, 255, 0.06));
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-interface-mode='classic'][data-theme-preset] #m3d-kb-composer .m3d-kbc-field {
+  border-radius: 3px;
+  background: var(--bl-well, #1d1d1d);
+  border-color: var(--bl-seam, #181818);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+html[data-interface-mode='classic'][data-theme-preset] #m3d-kb-composer .m3d-kbc-btn {
+  border-radius: 3px;
+  background: var(--bl-btn, #4d4d4d);
+  border-color: var(--bl-seam, #181818);
+  box-shadow: inset 0 1px 0 var(--bl-inner-top, rgba(255, 255, 255, 0.06));
+}
+
+html[data-interface-mode='classic'][data-theme-preset] #m3d-kb-composer .m3d-kbc-btn.is-done {
+  background: var(--accent, #4772b3);
+  border-color: var(--bl-seam-strong, #111111);
+  color: var(--accent-contrast, #ffffff);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] #m3d-kb-composer {
+  border-radius: 12px;
+  border: 1px solid var(--accent-border, var(--im-border-strong));
+  background: rgba(21, 27, 39, 0.9);
+  box-shadow: var(--im-highlight), 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 16px var(--accent-soft);
+  backdrop-filter: blur(12px) saturate(1.18) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.18) !important;
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] #m3d-kb-composer .m3d-kbc-field {
+  border-radius: 8px;
+  background: var(--im-well, rgba(11, 15, 24, 0.68));
+  border-color: var(--im-border-strong);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] #m3d-kb-composer .m3d-kbc-btn {
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--im-border-strong);
+  box-shadow: var(--im-highlight);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] #m3d-kb-composer .m3d-kbc-btn.is-done {
+  background: var(--accent);
+  border-color: var(--accent-border);
+  color: var(--accent-contrast, #f8fafc);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] #m3d-kb-composer {
+  border-radius: 18px;
+  border: 1px solid var(--ft-edge-bright);
+  background: var(--ft-glass-strong);
+  box-shadow: var(--ft-sheen), var(--ft-shadow);
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  color: var(--text);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] #m3d-kb-composer .m3d-kbc-label {
+  font-family: var(--ft-display);
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] #m3d-kb-composer .m3d-kbc-count {
+  font-family: var(--ft-mono);
+  color: var(--ft-chip-text);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] #m3d-kb-composer .m3d-kbc-field {
+  border-radius: 12px;
+  background: var(--ft-well);
+  border-color: var(--ft-edge);
+  color: var(--text);
+  caret-color: #d946ef;
+  box-shadow: none;
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] #m3d-kb-composer .m3d-kbc-field:focus {
+  border-color: rgba(217, 70, 239, 0.72);
+  box-shadow: 0 0 0 2px rgba(217, 70, 239, 0.22);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] #m3d-kb-composer .m3d-kbc-btn {
+  border-radius: 999px;
+  background: var(--ft-btn-bg);
+  border-color: var(--ft-edge);
+  color: var(--ft-btn-text);
+  box-shadow: var(--ft-sheen);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] #m3d-kb-composer .m3d-kbc-btn.is-done {
+  font-family: var(--ft-display);
+  background: var(--ft-aurora-gradient);
+  border-color: rgba(255, 255, 255, 0.44);
+  color: #ffffff;
+  box-shadow: 0 4px 14px var(--ft-aurora-glow), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+@media (pointer: coarse) {
+  html[data-interface-mode='futuristic'][data-theme-preset] #m3d-kb-composer {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1849,5 +2153,10 @@ html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot
   html[data-interface-mode] *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+  html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-boot-loader)::before,
+  html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-boot-loader)::after {
+    animation: none !important;
+    will-change: auto;
   }
 }

@@ -341,7 +341,7 @@ function injectStyles(doc) {
       position: fixed;
       inset: 0;
       z-index: 2147482998;
-      background: rgba(4, 7, 15, 0.24);
+      background: rgba(4, 7, 15, 0.3);
       touch-action: manipulation;
     }
     #${BACKDROP_ID}[hidden] {
@@ -357,14 +357,17 @@ function injectStyles(doc) {
       flex-direction: column;
       gap: 4px;
       padding: 6px 8px 7px;
-      border-radius: 13px;
-      border: 1.5px solid rgba(129, 140, 248, 0.72);
-      background: rgba(11, 16, 29, 0.97);
-      color: #f8fafc;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      border-radius: calc(var(--radius-md, 12px) + 1px);
+      border: 1.5px solid var(--accent-border, rgba(129, 140, 248, 0.56));
+      background: var(--panel-solid, var(--panel, rgba(17, 24, 39, 0.96)));
+      color: var(--text, #f8fafc);
+      box-shadow:
+        0 12px 32px rgba(0, 0, 0, 0.56),
+        0 0 0 1px var(--border, rgba(255, 255, 255, 0.08)),
+        0 0 18px var(--accent-soft, rgba(129, 140, 248, 0.14));
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      font-family: inherit;
+      font-family: var(--font, inherit);
       box-sizing: border-box;
       pointer-events: auto;
       touch-action: manipulation;
@@ -385,7 +388,7 @@ function injectStyles(doc) {
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      color: #93c5fd;
+      color: var(--accent-ink, var(--accent, #93c5fd));
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -394,7 +397,7 @@ function injectStyles(doc) {
       font-family: var(--mono, monospace);
       font-size: 9.5px;
       font-weight: 700;
-      color: #fde68a;
+      color: var(--text-dim, var(--accent-ink, #cbd5e1));
       font-variant-numeric: tabular-nums;
       flex-shrink: 0;
     }
@@ -410,23 +413,23 @@ function injectStyles(doc) {
       min-height: 36px;
       max-height: 76px;
       padding: 7px 10px;
-      border-radius: 9px;
-      border: 1px solid rgba(148, 163, 184, 0.34);
-      background: rgba(2, 6, 23, 0.85);
-      color: #f8fafc;
-      font-family: inherit;
+      border-radius: var(--radius-sm, 8px);
+      border: 1px solid var(--border-strong, var(--border, rgba(148, 163, 184, 0.32)));
+      background: var(--bl-input, var(--bg, rgba(2, 6, 23, 0.85)));
+      color: var(--text, #f8fafc);
+      font-family: var(--font, inherit);
       font-size: 14px;
       font-weight: 600;
       line-height: 1.3;
       box-sizing: border-box;
       outline: none;
-      caret-color: #fbbf24;
+      caret-color: var(--accent, #4772b3);
       -webkit-user-select: text;
       user-select: text;
     }
     #${COMPOSER_ID} .m3d-kbc-field:focus {
-      border-color: #818cf8;
-      box-shadow: 0 0 0 2px rgba(129, 140, 248, 0.25);
+      border-color: var(--accent, #4772b3);
+      box-shadow: 0 0 0 2px var(--accent-soft, rgba(71, 114, 179, 0.28));
     }
     #${COMPOSER_ID} .m3d-kbc-field[${INLINE_PROXY_ATTR}="true"] {
       display: flex;
@@ -450,7 +453,7 @@ function injectStyles(doc) {
     }
     #${COMPOSER_ID} .m3d-kbc-field[${INLINE_PROXY_ATTR}="true"]:empty::before {
       content: attr(data-placeholder);
-      color: rgba(148, 163, 184, 0.78);
+      color: var(--text-muted, rgba(148, 163, 184, 0.78));
       font-weight: 500;
       pointer-events: none;
     }
@@ -463,10 +466,11 @@ function injectStyles(doc) {
       flex: 0 0 auto;
       height: 36px;
       padding: 0 11px;
-      border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(255, 255, 255, 0.08);
-      color: #f8fafc;
+      border-radius: var(--radius-sm, 8px);
+      border: 1px solid var(--border-strong, var(--border, rgba(255, 255, 255, 0.14)));
+      background: var(--panel-hover, rgba(255, 255, 255, 0.08));
+      color: var(--text, #f8fafc);
+      font-family: var(--font, inherit);
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
@@ -474,18 +478,25 @@ function injectStyles(doc) {
       align-items: center;
       justify-content: center;
       white-space: nowrap;
+      transition: background-color 140ms ease, border-color 140ms ease, filter 140ms ease, transform 100ms ease;
+    }
+    #${COMPOSER_ID} .m3d-kbc-btn:active {
+      transform: scale(0.97);
     }
     #${COMPOSER_ID} .m3d-kbc-btn.is-clear {
       width: 34px;
       padding: 0;
       font-size: 17px;
       line-height: 1;
-      color: #cbd5e1;
+      color: var(--text-dim, #cbd5e1);
     }
     #${COMPOSER_ID} .m3d-kbc-btn.is-done {
-      border-color: rgba(251, 191, 36, 0.72);
-      background: #f59e0b;
-      color: #111215;
+      border-color: var(--accent-border, var(--accent, #4772b3));
+      background: var(--accent, #4772b3);
+      color: var(--accent-contrast, #f8fafc);
+    }
+    #${COMPOSER_ID} .m3d-kbc-btn.is-done:active {
+      filter: brightness(0.94);
     }
     html.is-mobile-landscape-90 #${COMPOSER_ID} {
       top: 6px !important;
