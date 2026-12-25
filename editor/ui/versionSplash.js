@@ -33,8 +33,6 @@ import {
   buildCinematicSkyDomeGeometry,
   buildCinematicStarfieldGeometry,
   buildCinematicMistRibbons,
-  createCinematicTextMesh,
-  orientTextToward,
   sampleCinematicTerrainHeight,
   minDistToCorridor,
 } from '../project/serializer/cinematicTemplate.js';
@@ -1407,50 +1405,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   const mist = buildCinematicMistRibbons(pbr?.mistTex || null);
   for (const m of mist.meshes) scene.add(m);
 
-  // Extruded metallic brushed-silver 3D titles catching moonlight & subtle bloom
-  const versionText = `BETA ${String(version || VERSION || '0.2.6').replace(/^v/i, '').trim() || '0.2.6'}`;
-  const makeTitleOpts = (opts) => ({
-    ...opts,
-    transparent: true,
-    opacity: 0,
-  });
-  const txtAudacity = createCinematicTextMesh('Audacity presenta', makeTitleOpts({
-    size: 3.1,
-    depth: 0.88,
-    color: 0xeaf4ff,
-    emissive: 0x264b84,
-    metalness: 0.68,
-    roughness: 0.2,
-    pos: anchors.audacityBase,
-  }));
-  const txtPride = createCinematicTextMesh('Con total orgullo', makeTitleOpts({
-    size: 3.1,
-    depth: 0.88,
-    color: 0xedf6ff,
-    emissive: 0x264b84,
-    metalness: 0.68,
-    roughness: 0.2,
-    pos: anchors.prideBase,
-  }));
-  const txtBrand = createCinematicTextMesh('Made3dStudio', makeTitleOpts({
-    size: 4.2,
-    depth: 1.12,
-    color: 0xf4faff,
-    emissive: 0x2d5898,
-    metalness: 0.72,
-    roughness: 0.18,
-    pos: anchors.brand,
-  }));
-  const txtVersion = createCinematicTextMesh(versionText, makeTitleOpts({
-    size: 1.9,
-    depth: 0.66,
-    color: 0xaed8ff,
-    emissive: 0x1e4e92,
-    metalness: 0.58,
-    roughness: 0.22,
-    pos: anchors.version,
-  }));
   // Act I forest river canyon, wooden footbridge, pines, rocks & roaring waterfall (shared Act II PBR!)
+  // Titles are rendered as a crisp 2D screen-space overlay for sharp readability and fast low-RAM performance.
   const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr, isLowMem: isLowMemDevice });
   const riverWaterMesh = preludeFolder.getObjectByName('Río del Bosque') || null;
   const riverMotesMesh = preludeFolder.getObjectByName('Luciérnagas del Río') || null;
@@ -1554,83 +1510,6 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   });
   scene.add(hiddenDetailsFolder);
 
-  // Ultra-soft feathered radial dark scrim behind floating 3D titles so letters pop over bright backgrounds (no box edges!)
-  const backdropGeos = [];
-  const createTitleBackdrop = (width, height) => {
-    if (!pbr?.textBackdropTex) return null;
-    const g = new PlaneGeometry(width, height);
-    backdropGeos.push(g);
-    const m = new BasicMaterial({
-      color: 0xffffff,
-      map: pbr.textBackdropTex,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      fog: false,
-      side: 'double',
-    });
-    const mesh = new Mesh(g, m);
-    mesh.visible = false;
-    mesh.pickable = false;
-    scene.add(mesh);
-    return mesh;
-  };
-  const placeBackdropBehind = (backdrop, textPos, eyePos, alpha, maxOpacity = 0.62) => {
-    if (!backdrop) return;
-    backdrop.visible = alpha > 0.01;
-    if (!backdrop.visible) return;
-    const dx = textPos.x - eyePos.x;
-    const dy = textPos.y - eyePos.y;
-    const dz = textPos.z - eyePos.z;
-    const len = Math.hypot(dx, dy, dz) || 1;
-    const offset = 1.65;
-    backdrop.position.set(
-      textPos.x + (dx / len) * offset,
-      textPos.y + (dy / len) * offset,
-      textPos.z + (dz / len) * offset
-    );
-    backdrop.material.opacity = alpha * maxOpacity;
-    orientTextToward(backdrop, eyePos);
-  };
-
-  // Extruded metallic brushed-silver 3D titles for Act I (river & waterfall)
-  const preludeTextDefs = buildCinematicPreludeTexts();
-  const preludeTitleMeshes = preludeTextDefs.map((def) => {
-    const mesh = createCinematicTextMesh(def.text, makeTitleOpts({
-      size: def.size,
-      depth: def.depth,
-      color: def.color,
-      emissive: def.emissive,
-      metalness: 0.66,
-      roughness: 0.22,
-      pos: def.pos,
-      lookFrom: def.lookFrom,
-    }));
-    if (pbr?.metalNormalTex) {
-      mesh.material.normalMap = pbr.metalNormalTex;
-      mesh.material.normalScale.set(0.32, 0.32);
-    }
-    mesh.castShadow = false;
-    scene.add(mesh);
-    const estW = Math.max(16, def.text.length * def.size * 0.78);
-    const estH = def.size * 4.4;
-    const backdrop = createTitleBackdrop(estW, estH);
-    return { mesh, def, backdrop };
-  });
-
-  const bdAudacity = createTitleBackdrop(36, 13.5);
-  const bdPride = createTitleBackdrop(36, 13.5);
-  const bdBrand = createTitleBackdrop(48, 22);
-
-  if (pbr?.metalNormalTex) {
-    for (const tm of [txtAudacity, txtPride, txtBrand, txtVersion]) {
-      tm.material.normalMap = pbr.metalNormalTex;
-      tm.material.normalScale.set(0.32, 0.32);
-      tm.castShadow = false;
-    }
-  }
-  scene.add(txtAudacity, txtPride, txtBrand, txtVersion);
-
   // Dramatic fixed moonlight with crisp baked static PCF shadow map (zero flicker/swimming) + cold atmospheric fill & sanctuary glow
   const ambient = new AmbientLight(0x7fa6df, 0.56);
   const moonLight = new DirectionalLight(0xd2e6ff, 1.85);
@@ -1653,8 +1532,7 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   const passGlow = new PointLight(0x88baff, 78, 210, 1.25);
   passGlow.position.set(anchors.passX, 26, -206);
 
-  const textLight = new PointLight(0xdceeff, 0, 68, 1.2);
-  scene.add(ambient, moonLight, rimLight, passGlow, textLight);
+  scene.add(ambient, moonLight, rimLight, passGlow);
 
   // Real-time WebGL2 compositor post-processing: bloom, depth mist, subtle DOF (desktop), chromatic aberration, vignette & film grain
   renderer.compositorParams = {
@@ -1690,13 +1568,6 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   let lastH = 0;
   let shadowBaked = false;
   let disposed = false;
-
-  const evalTitleAlpha = (elapsedMs, spec) => {
-    if (elapsedMs < spec.startMs || elapsedMs > spec.endMs) return 0;
-    if (elapsedMs < spec.peakInMs) return smoothstep(spec.startMs, spec.peakInMs, elapsedMs);
-    if (elapsedMs > spec.fadeOutStartMs) return 1 - smoothstep(spec.fadeOutStartMs, spec.endMs, elapsedMs);
-    return 1;
-  };
 
   return {
     mode: 'made3d-expanded',
@@ -1763,117 +1634,6 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         bridgeLight.intensity = bridgeLightBaseIntensity + Math.sin(tSec * 3.4) * 2.2 + Math.cos(tSec * 5.7) * 1.1;
       }
 
-      // 3D Title 1: "Audacity presenta" — strictly centered inside carved Basin 1 (zero mesh clipping)
-      const tAud = splashTimeline.titles[0];
-      const aAud = evalTitleAlpha(elapsedMs, tAud);
-      txtAudacity.visible = aAud > 0.01;
-      if (txtAudacity.visible) {
-        const rise = (1 - aAud) * 2.0;
-        const bob = Math.sin(tSec * 1.1) * 0.3;
-        txtAudacity.position.set(
-          anchors.audacityBase.x,
-          anchors.audacityBase.y - rise + bob,
-          anchors.audacityBase.z
-        );
-        const s = 0.9 + 0.1 * aAud;
-        txtAudacity.scale.set(s, s, s);
-        txtAudacity.material.opacity = aAud;
-        orientTextToward(txtAudacity, camera.position);
-      }
-      placeBackdropBehind(bdAudacity, txtAudacity.position, camera.position, aAud, 0.62);
-
-      // 3D Title 2: "Con total orgullo" — strictly centered inside carved Basin 2 (zero mesh clipping)
-      const tPri = splashTimeline.titles[1];
-      const aPri = evalTitleAlpha(elapsedMs, tPri);
-      txtPride.visible = aPri > 0.01;
-      if (txtPride.visible) {
-        const rise = (1 - aPri) * 2.0;
-        const bob = Math.sin(tSec * 1.05 + 1.2) * 0.3;
-        txtPride.position.set(
-          anchors.prideBase.x,
-          anchors.prideBase.y - rise + bob,
-          anchors.prideBase.z
-        );
-        const s = 0.9 + 0.1 * aPri;
-        txtPride.scale.set(s, s, s);
-        txtPride.material.opacity = aPri;
-        orientTextToward(txtPride, camera.position);
-      }
-      placeBackdropBehind(bdPride, txtPride.position, camera.position, aPri, 0.62);
-
-      // 3D Title 3: "Made3dStudio BETA 0.2.6" — monumental moonlit sanctuary revealed behind Monolith C
-      const tBrd = splashTimeline.titles[2];
-      const aBrd = evalTitleAlpha(elapsedMs, tBrd);
-      txtBrand.visible = aBrd > 0.01;
-      txtVersion.visible = aBrd > 0.01;
-      if (aBrd > 0.01) {
-        const rise = (1 - aBrd) * 2.2;
-        txtBrand.position.set(anchors.brand.x, anchors.brand.y - rise, anchors.brand.z);
-        txtVersion.position.set(anchors.version.x, anchors.version.y - rise * 1.12, anchors.version.z);
-        const s = 0.92 + 0.08 * aBrd;
-        txtBrand.scale.set(s, s, s);
-        txtVersion.scale.set(s, s, s);
-        txtBrand.material.opacity = aBrd;
-        txtVersion.material.opacity = aBrd;
-        orientTextToward(txtBrand, camera.position);
-        orientTextToward(txtVersion, camera.position);
-      }
-      placeBackdropBehind(bdBrand, {
-        x: anchors.brand.x,
-        y: (txtBrand.position.y + txtVersion.position.y) * 0.5,
-        z: anchors.brand.z,
-      }, camera.position, aBrd, 0.58);
-
-      // Act I 3D story titles along the winding forest river & waterfall
-      let activePreludeAlpha = 0;
-      let activePreludeMesh = null;
-      const preludeSpecs = splashTimeline.preludeTitles || [];
-      for (let i = 0; i < preludeTitleMeshes.length; i++) {
-        const { mesh, def, backdrop } = preludeTitleMeshes[i];
-        const spec = preludeSpecs[i];
-        const aPre = spec ? evalTitleAlpha(elapsedMs, spec) : 0;
-        mesh.visible = aPre > 0.01;
-        if (mesh.visible) {
-          const rise = (1 - aPre) * def.rise;
-          const bob = Math.sin(tSec * 1.05 + i * 0.9) * 0.25;
-          mesh.position.set(def.pos.x, def.pos.y - rise + bob, def.pos.z);
-          const s = def.minScale + (1 - def.minScale) * aPre;
-          mesh.scale.set(s, s, s);
-          mesh.material.opacity = aPre;
-          orientTextToward(mesh, camera.position);
-          if (aPre > activePreludeAlpha) {
-            activePreludeAlpha = aPre;
-            activePreludeMesh = mesh;
-          }
-        }
-        placeBackdropBehind(backdrop, mesh.position, camera.position, aPre, i === 4 ? 0.72 : 0.62);
-      }
-
-      // Balanced tracking accent light preserves metallic bevel contrast without washing out letters
-      if (aBrd > 0.001) {
-        textLight.intensity = aBrd * 34;
-        textLight.position.set(
-          anchors.brand.x + Math.sin(tSec * 0.85) * 6,
-          anchors.brand.y + 4.5,
-          anchors.brand.z + 12
-        );
-      } else if (aPri > 0.001) {
-        textLight.intensity = aPri * 28;
-        textLight.position.set(txtPride.position.x, txtPride.position.y + 3.2, txtPride.position.z + 10);
-      } else if (aAud > 0.001) {
-        textLight.intensity = aAud * 28;
-        textLight.position.set(txtAudacity.position.x, txtAudacity.position.y + 3.2, txtAudacity.position.z + 10);
-      } else if (activePreludeAlpha > 0.001 && activePreludeMesh) {
-        textLight.intensity = activePreludeAlpha * 26;
-        textLight.position.set(
-          activePreludeMesh.position.x,
-          activePreludeMesh.position.y + 3.0,
-          activePreludeMesh.position.z + 10
-        );
-      } else {
-        textLight.intensity = 0;
-      }
-
       // Drive full-animation baked 3D volumetric liquid synced directly to cinematic timeline (zero lag on slow devices!)
       if (splashPhysics && splashBakeMounted) {
         splashPhysics.setBakedFluidTime(tSec);
@@ -1930,14 +1690,6 @@ function createExpandedCinematicRenderer(canvas, win, version) {
         foliageChunked?.dispose?.();
         trunkChunked?.dispose?.();
         mist.mistGeo?.dispose?.();
-        for (const item of preludeTitleMeshes) {
-          item.mesh.geometry?.dispose?.();
-        }
-        for (const g of backdropGeos) g?.dispose?.();
-        txtAudacity.geometry?.dispose?.();
-        txtPride.geometry?.dispose?.();
-        txtBrand.geometry?.dispose?.();
-        txtVersion.geometry?.dispose?.();
         renderer?.dispose?.();
         gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
       } catch (_) {}
@@ -2212,6 +1964,69 @@ function injectSplashStyles(doc) {
       bottom: 0;
     }
 
+    #${SPLASH_OVERLAY_ID} .m3d-cine-titles {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(6px, 1.4vh, 14px);
+      padding: clamp(24px, 8vh, 64px) clamp(20px, 6vw, 64px);
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      will-change: opacity, transform;
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-title-scrim {
+      position: absolute;
+      width: min(86vw, 760px);
+      height: min(38vh, 260px);
+      border-radius: 999px;
+      background: radial-gradient(ellipse at center, rgba(4, 10, 22, 0.56) 0%, rgba(4, 10, 22, 0.22) 48%, rgba(4, 10, 22, 0) 76%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-title-main,
+    #${SPLASH_OVERLAY_ID} .m3d-cine-title-sub {
+      position: relative;
+      z-index: 1;
+      margin: 0;
+      font-family: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f4f8ff;
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-title-main {
+      font-size: clamp(26px, 5.2vw, 60px);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.015em;
+      text-shadow: 0 3px 22px rgba(0, 0, 0, 0.8), 0 0 34px rgba(96, 165, 250, 0.34);
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-titles.is-brand .m3d-cine-title-main {
+      font-size: clamp(34px, 7.2vw, 78px);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      text-shadow: 0 4px 28px rgba(0, 0, 0, 0.84), 0 0 48px rgba(125, 190, 255, 0.42);
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-title-sub {
+      font-size: clamp(13px, 2.1vw, 22px);
+      font-weight: 600;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: #b8dcff;
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.82), 0 0 24px rgba(96, 165, 250, 0.38);
+    }
+
+    #${SPLASH_OVERLAY_ID} .m3d-cine-title-sub[hidden] {
+      display: none;
+    }
+
     #${SPLASH_OVERLAY_ID} .m3d-cine-blackout {
       position: fixed;
       inset: 0;
@@ -2334,7 +2149,7 @@ export function playVersionSplash({
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', `Made3dStudio BETA ${timeline.version}`);
-  overlay.setAttribute('data-cine-3d-text', 'true');
+  overlay.setAttribute('data-cine-2d-text', 'true');
   if (reducedMotion) overlay.classList.add('is-reduced');
 
   const sceneCanvas = doc.createElement('canvas');
@@ -2352,6 +2167,23 @@ export function playVersionSplash({
   const barBottom = doc.createElement('div');
   barBottom.className = 'm3d-cine-bar is-bottom';
   barBottom.setAttribute('aria-hidden', 'true');
+
+  const titlesEl = doc.createElement('div');
+  titlesEl.className = 'm3d-cine-titles';
+  titlesEl.setAttribute('aria-hidden', 'true');
+
+  const titleScrimEl = doc.createElement('div');
+  titleScrimEl.className = 'm3d-cine-title-scrim';
+  titleScrimEl.setAttribute('aria-hidden', 'true');
+
+  const titleMainEl = doc.createElement('div');
+  titleMainEl.className = 'm3d-cine-title-main';
+
+  const titleSubEl = doc.createElement('div');
+  titleSubEl.className = 'm3d-cine-title-sub';
+  titleSubEl.hidden = true;
+
+  titlesEl.append(titleScrimEl, titleMainEl, titleSubEl);
 
   const blackoutEl = doc.createElement('div');
   blackoutEl.className = 'm3d-cine-blackout';
@@ -2389,7 +2221,7 @@ export function playVersionSplash({
   };
 
   // Deliberately NO skip button — this cinematic plays uninterrupted once per version
-  overlay.append(sceneCanvas, fxCanvas, barTop, barBottom, blackoutEl, audioBtn);
+  overlay.append(sceneCanvas, fxCanvas, barTop, barBottom, titlesEl, blackoutEl, audioBtn);
   doc.body.appendChild(overlay);
 
   let currentElapsedMs = 0;
@@ -2490,6 +2322,46 @@ export function playVersionSplash({
     if (blackoutEl?.style) blackoutEl.style.opacity = blackAlpha.toFixed(3);
   };
 
+  const allTitleSpecs = [...(timeline.preludeTitles || []), ...(timeline.titles || [])];
+  let lastTitleId = '';
+  const applyOverlayTitle = (elapsedMs) => {
+    let activeSpec = null;
+    let activeAlpha = 0;
+    for (const spec of allTitleSpecs) {
+      if (elapsedMs < spec.startMs || elapsedMs > spec.endMs) continue;
+      let a = 1;
+      if (elapsedMs < spec.peakInMs) a = smoothstep(spec.startMs, spec.peakInMs, elapsedMs);
+      else if (elapsedMs > spec.fadeOutStartMs) a = 1 - smoothstep(spec.fadeOutStartMs, spec.endMs, elapsedMs);
+      if (a > activeAlpha) {
+        activeAlpha = a;
+        activeSpec = spec;
+      }
+    }
+    if (!activeSpec || activeAlpha <= 0.005) {
+      if (titlesEl?.style) titlesEl.style.opacity = '0';
+      return;
+    }
+    const isBrand = activeSpec.id === 'brand';
+    if (lastTitleId !== activeSpec.id) {
+      lastTitleId = activeSpec.id;
+      titlesEl.classList.toggle('is-brand', isBrand);
+      titleMainEl.textContent = isBrand ? (activeSpec.brandLine || activeSpec.text) : activeSpec.text;
+      if (isBrand && activeSpec.versionLine) {
+        titleSubEl.textContent = activeSpec.versionLine;
+        titleSubEl.hidden = false;
+      } else {
+        titleSubEl.textContent = '';
+        titleSubEl.hidden = true;
+      }
+    }
+    const risePx = (1 - activeAlpha) * (isBrand ? 18 : 14);
+    const scale = (isBrand ? 0.94 : 0.96) + (isBrand ? 0.06 : 0.04) * activeAlpha;
+    if (titlesEl?.style) {
+      titlesEl.style.opacity = activeAlpha.toFixed(3);
+      titlesEl.style.transform = `translate3d(0, ${risePx.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+    }
+  };
+
   if (typeof win.requestAnimationFrame === 'function') {
     const getNow = () => (typeof win.performance?.now === 'function' ? win.performance.now() : Date.now());
     const startTs = getNow();
@@ -2503,6 +2375,7 @@ export function playVersionSplash({
         const state = sceneRenderer.render(elapsed, timeline);
         if (fxOverlay && state) fxOverlay.render(elapsed, state);
       }
+      applyOverlayTitle(elapsed);
       applyBlackout(elapsed);
 
       if (elapsed >= timeline.closeStartMs) {
@@ -2514,6 +2387,7 @@ export function playVersionSplash({
 
     tick();
   } else {
+    applyOverlayTitle(timeline.titles[2]?.peakInMs ?? timeline.titles[0].peakInMs);
     applyBlackout(timeline.titles[0].peakInMs);
   }
 

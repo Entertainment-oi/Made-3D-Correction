@@ -28,6 +28,12 @@ function createMockDom() {
     return {
       add: (...cls) => cls.forEach((c) => s.add(c)),
       remove: (...cls) => cls.forEach((c) => s.delete(c)),
+      toggle: (c, force) => {
+        const shouldAdd = force === undefined ? !s.has(c) : Boolean(force);
+        if (shouldAdd) s.add(c);
+        else s.delete(c);
+        return shouldAdd;
+      },
       contains: (c) => s.has(c),
     };
   };
@@ -191,7 +197,7 @@ test('versionSplash persistence triggers automatically for 0.2.6 with extended ~
   assert.ok(reduced.closeStartMs < tl.closeStartMs);
 });
 
-test('playVersionSplash uses real 3D text mode without skip button or 0.2.5 flame and persists seen version', async () => {
+test('playVersionSplash uses crisp 2D title overlay without skip button or 0.2.5 flame and persists seen version', async () => {
   const storage = createMemoryStorage();
   const { doc, win } = createMockDom();
   let doneCalls = 0;
@@ -212,9 +218,10 @@ test('playVersionSplash uses real 3D text mode without skip button or 0.2.5 flam
 
   const overlay = doc.getElementById('m3d-version-splash');
   assert.ok(overlay);
-  assert.equal(overlay.getAttribute('data-cine-3d-text'), 'true');
+  assert.equal(overlay.getAttribute('data-cine-2d-text'), 'true');
   assert.ok(overlay.children.some((c) => c.className === 'm3d-cine-canvas'));
   assert.ok(overlay.children.some((c) => c.className === 'm3d-cine-fx'));
+  assert.ok(overlay.children.some((c) => c.className === 'm3d-cine-titles'));
   assert.ok(overlay.children.some((c) => c.className === 'm3d-cine-blackout'));
 
   // No skip button rendered anywhere in the cinematic DOM
