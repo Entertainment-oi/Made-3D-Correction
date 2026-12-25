@@ -52,7 +52,7 @@ void main() {
 // Single-pass Qualcomm GSR / AMD FSR1-lite inspired Edge-Directed Super-Resolution + Anti-Aliasing + CAS.
 // Reads from a small fast internal FBO and reconstructs smooth diagonal edges straight onto a crisp display canvas.
 const CAS_FRAG = `#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 vUv;
 uniform sampler2D uTex;
 uniform vec2 uTexelSize;

@@ -640,7 +640,7 @@ export class Renderer {
         1
     );
     const tier = this.deviceTier || 'medium';
-    const cap = tier === 'ultra-low' ? 1.5 : (this.isMobile ? 1.75 : 2.0);
+    const cap = tier === 'ultra-low' ? 1.75 : 2.0;
     return Math.min(rawDpr, cap);
   }
 
@@ -698,8 +698,13 @@ export class Renderer {
       return;
     }
     const effRatio = this._effectivePixelRatio();
-    const rw = Math.max(1, Math.floor(this._w * effRatio));
-    const rh = Math.max(1, Math.floor(this._h * effRatio));
+    const minH = this.minInternalHeight > 0 ? this.minInternalHeight : 0;
+    const floorScale = (minH > 0 && this._h > 0 && !this._rt && !this.interacting)
+      ? Math.min(this.maxPixelRatio || 1, minH / this._h)
+      : 0;
+    const activeRatio = Math.max(effRatio, floorScale);
+    const rw = Math.max(1, Math.floor(this._w * activeRatio));
+    const rh = Math.max(1, Math.floor(this._h * activeRatio));
     const wantPixelated = Boolean(
       this.interacting &&
       this.pixelateOnRotate &&
@@ -800,30 +805,33 @@ export class Renderer {
     }
 
     if (dt > 0 && dt < 250) {
-      const heavySpike = this._renderMsEma > 42 || load > target * 2.1;
+      // Ignore the very first startup frames (shader compile / first upload) so they don't permanently crush resolution.
+      const warmedUp = this._n >= 8;
+      const heavySpike = warmedUp && (this._renderMsEma > 48 || load > target * 2.3);
       const sinceAdapt = now - (this._lastAdaptAt || 0);
-      if ((this._n >= 8 || heavySpike) && sinceAdapt >= (heavySpike ? 160 : 320)) {
-        if (load > target * 1.28) {
-          const step = load > target * 2.1 ? 0.25 : 0.15;
+      if (warmedUp && sinceAdapt >= (heavySpike ? 220 : 380)) {
+        if (load > target * 1.32) {
+          const step = heavySpike ? 0.16 : 0.1;
           if (this.pixelRatio > this.minPixelRatio + 1e-4) {
             if (this._dropFrom === null) this._dropFrom = this.pixelRatio;
-            this._ceil = this.pixelRatio - 0.01;
             this.pixelRatio = Math.max(this.minPixelRatio, this.pixelRatio - step);
             this._lastAdaptAt = now;
             this._cool = 0;
             resized = true;
           } else {
-            this._target = Math.max(target, Math.min(80, load));
-            this._ceil = this.minPixelRatio;
             this._lastAdaptAt = now;
             this._cool = 0;
-            this._dropFrom = null;
           }
-        } else if (load < target * 1.05 && this.pixelRatio < Math.min(this.maxPixelRatio, this._ceil)) {
-          this.pixelRatio = Math.min(this.maxPixelRatio, this._ceil, this.pixelRatio + 0.08);
-          this._lastAdaptAt = now;
-          this._cool = 0;
-          resized = true;
+        } else if (load < target * 0.92 && this.pixelRatio < this.maxPixelRatio - 1e-4) {
+          // Smoothly recover resolution once sustained frame time has headroom again (never trapped at 0.35!)
+          this._cool = (this._cool || 0) + 1;
+          if (this._cool >= 2) {
+            this.pixelRatio = Math.min(this.maxPixelRatio, this.pixelRatio + 0.08);
+            this._ceil = Math.max(this._ceil || 0, this.pixelRatio);
+            this._lastAdaptAt = now;
+            this._cool = 0;
+            resized = true;
+          }
         }
       }
     }

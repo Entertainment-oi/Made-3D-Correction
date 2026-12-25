@@ -202,16 +202,86 @@ test('Super-resolution mantiene el render 3D interno pequeño y presenta un canv
     const s = renderer.getInternalRenderSize();
     assert.equal(s.rw, 260, 'internal width should stay small (0.65x) for fast GPU fill-rate');
     assert.equal(s.rh, 520, 'internal height should stay small (0.65x) for fast GPU fill-rate');
-    assert.equal(s.dw, 600, 'display width should stay crisp (1.5x cap on ultra-low)');
-    assert.equal(s.dh, 1200, 'display height should stay crisp (1.5x cap on ultra-low)');
+    assert.equal(s.dw, 700, 'display width should stay crisp (1.75x cap on ultra-low)');
+    assert.equal(s.dh, 1400, 'display height should stay crisp (1.75x cap on ultra-low)');
     assert.equal(s.upscaling, true);
-    assert.equal(renderer.domElement.width, 600);
-    assert.equal(renderer.domElement.height, 1200);
+    assert.equal(renderer.domElement.width, 700);
+    assert.equal(renderer.domElement.height, 1400);
     assert.equal(renderer.info.upscaling, true);
   } finally {
     if (prevWin === undefined) delete globalThis.window;
     else globalThis.window = prevWin;
   }
 });
+
+test('Renderer protege contra picos de arranque, permite recuperar resolución y respeta minInternalHeight en móvil horizontal', () => {
+  const prevWin = globalThis.window;
+  globalThis.window = { devicePixelRatio: 2.0 };
+  try {
+    const r = Object.create(Renderer.prototype);
+    r.domElement = { width: 0, height: 0, style: {} };
+    r.info = {};
+    r.adaptive = true;
+    r.deviceTier = 'low';
+    r.isMobile = true;
+    r.sharpUpscale = true;
+    r.superResolution = true;
+    r.pixelateOnRotate = false;
+    r.interacting = false;
+    r._rt = null;
+    r._lockedCaptureSize = null;
+    r._interactionScale = 1;
+    r.pixelRatio = 1.0;
+    r.maxPixelRatio = 1.25;
+    r.minPixelRatio = 0.78;
+    r.minInteractionPixelRatio = 0.5;
+    r.minInternalHeight = 320;
+    r._target = 1000 / 30;
+    r._n = 2;
+    r._ema = 120;
+    r._renderMsEma = 95;
+    r._last = 100;
+    r._lastAdaptAt = 0;
+    r._cool = 0;
+    r._ceil = Infinity;
+    r._dropFrom = null;
+    r._w = 880;
+    r._h = 390;
+    r._style = false;
+    r.backend = { type: 'webgl2', compositor: {} };
+
+    // Startup spike before warmup must NOT crush resolution
+    r._adapt(180);
+    assert.equal(r.pixelRatio, 1.0, 'startup shader compile spike should not drop pixelRatio');
+
+    // After warmup under sustained load, pixelRatio steps down smoothly
+    r._n = 12;
+    r._last = 620;
+    r._adapt(700);
+    assert.ok(r.pixelRatio < 1.0 && r.pixelRatio >= 0.78, `expected bounded drop, got ${r.pixelRatio}`);
+    const lowered = r.pixelRatio;
+
+    // Sustained fast frames recover resolution back upward (no one-way lock!)
+    r._ema = 16;
+    r._renderMsEma = 12;
+    r._last = 1200;
+    r._adapt(1216);
+    r._last = 1650;
+    r._adapt(1666);
+    assert.ok(r.pixelRatio > lowered, `expected resolution recovery from ${lowered}, got ${r.pixelRatio}`);
+
+    // Landscape phone internal height never falls below minInternalHeight
+    r.pixelRatio = 0.35;
+    r.minPixelRatio = 0.35;
+    r._resize();
+    const s = r.getInternalRenderSize();
+    assert.ok(s.rh >= 319, `expected internal height >= 320px floor on 390px landscape phone, got ${s.rh}`);
+    assert.ok(s.dh >= 600, `expected crisp display height >= 600px, got ${s.dh}`);
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+  }
+});
+
 
 

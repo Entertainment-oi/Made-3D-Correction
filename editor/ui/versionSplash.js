@@ -1259,10 +1259,15 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   renderer.alwaysScreenCull = isLowMemDevice;
   renderer.sharpUpscale = true;
   renderer.superResolution = true;
-  if (isLowMemDevice && renderer.pixelRatio > 1.0) {
-    renderer.pixelRatio = 1.0;
-    renderer.maxPixelRatio = 1.0;
-  }
+  // Keep cinematic pacing smooth without crushing resolution to ~140px on landscape phones!
+  renderer.targetFps = isLowMemDevice ? 30 : (isMobileDevice ? 45 : 60);
+  renderer._target = 1000 / renderer.targetFps;
+  renderer.minInternalHeight = isUltraLowDevice ? 280 : (isLowMemDevice ? 320 : 380);
+  const cineMinRatio = isUltraLowDevice ? 0.68 : (isLowMemDevice ? 0.78 : 0.9);
+  const cineMaxRatio = isUltraLowDevice ? 1.0 : (isLowMemDevice ? 1.25 : Math.min(2.0, rawDpr));
+  renderer.maxPixelRatio = Math.min(rawDpr, cineMaxRatio);
+  renderer.minPixelRatio = Math.min(renderer.maxPixelRatio, cineMinRatio);
+  renderer.pixelRatio = Math.min(renderer.maxPixelRatio, Math.max(renderer.minPixelRatio, isLowMemDevice ? 1.0 : 1.25));
 
   renderer.neutralLighting = false;
   renderer.shadowsEnabled = !isUltraLowDevice;
