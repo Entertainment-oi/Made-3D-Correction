@@ -287,6 +287,25 @@ function pushShrubCluster(pos, norm, col, ox, oy, oz, scale, rng) {
   }
 }
 
+function pushReedClump(pos, norm, col, ox, oy, oz, scale, rng) {
+  const blades = 5;
+  for (let i = 0; i < blades; i++) {
+    const a = (i / blades) * Math.PI * 2 + rng() * 0.5;
+    const h = (1.1 + rng() * 0.9) * scale;
+    const w = (0.12 + rng() * 0.06) * scale;
+    const lean = (0.28 + rng() * 0.36) * scale;
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const sx = -dz * w, sz = dx * w;
+    const bL = [ox + dx * 0.14 + sx, oy - 0.16, oz + dz * 0.14 + sz];
+    const bR = [ox + dx * 0.14 - sx, oy - 0.16, oz + dz * 0.14 - sz];
+    const tip = [ox + dx * (0.14 + lean), oy + h, oz + dz * (0.14 + lean)];
+    const tone = 0.85 + rng() * 0.28;
+    const cBase = [0.04 * tone, 0.085 * tone, 0.07 * tone];
+    const cTip = [0.11 * tone, 0.19 * tone, 0.145 * tone];
+    pushFlatTri(pos, norm, col, bL, bR, tip, cBase, cBase, cTip);
+  }
+}
+
 function pushGlowDiamond(pos, norm, col, cx, cy, cz, r, h, rgb) {
   const top = [cx, cy + h, cz];
   const bot = [cx, cy - h, cz];
@@ -628,6 +647,18 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem =
     pushShrubCluster(fPos, fNorm, fCol, x, y, z, 0.9 + rng() * 1.15, rng);
   }
 
+  // Soft shoreline reed / sedge clumps framing both wet riverbanks (zero extra draw calls!)
+  const reedCount = isLowMem ? 32 : 58;
+  for (let i = 0; i < reedCount; i++) {
+    const z = 324 + rng() * 182;
+    const side = i % 2 === 0 ? -1 : 1;
+    const riverX = samplePreludeRiverCenterX(z);
+    const x = riverX + side * (10.4 + rng() * 4.2);
+    const y = samplePreludeTerrainHeight(x, z, sampleCoreHeight);
+    if (y < PRELUDE_RIVER_Y - 0.65 || y > PRELUDE_RIVER_Y + 1.15) continue;
+    pushReedClump(fPos, fNorm, fCol, x, Math.max(y, PRELUDE_RIVER_Y - 0.05), z, 0.85 + rng() * 0.75, rng);
+  }
+
   // Fallen mossy logs resting firmly along the riverbanks
   for (const [dz, side, len, yawOff] of [
     [346, -1, 7.2, 0.45],
@@ -685,8 +716,9 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem =
     for (const sz of [-1, 1]) {
       const pz = brZ + sz * (brHalfW + 0.55);
       pushOrientedBox(rPos, rNorm, rCol, ax, deckEndY + 0.52, pz, 4.4, 1.05, 0.62, 0, 0, stoneDark);
-      // Capstone lip
-      pushOrientedBox(rPos, rNorm, rCol, ax, deckEndY + 1.08, pz, 4.6, 0.2, 0.78, 0, 0, [0.28, 0.305, 0.36]);
+      // Capstone lip dusted with moonlit frost
+      pushOrientedBox(rPos, rNorm, rCol, ax, deckEndY + 1.08, pz, 4.6, 0.2, 0.78, 0, 0, [0.36, 0.4, 0.48]);
+      pushOrientedBox(rPos, rNorm, rCol, ax, deckEndY + 1.21, pz, 4.1, 0.07, 0.54, 0, 0, [0.68, 0.75, 0.88]);
     }
     // Grounded stone ramp & approach stepping stones blending down onto the riverbank trail
     for (let s = 1; s <= 4; s++) {
@@ -712,6 +744,10 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem =
     // Tapered stone footing block cutting the current
     pushOrientedBox(rPos, rNorm, rCol, px, footBot + footH * 0.5, brZ, 1.55, footH, brHalfW * 2 + 1.0, 0, 0, stoneDark);
     pushOrientedBox(rPos, rNorm, rCol, px, footTop + 0.14, brZ, 1.75, 0.28, brHalfW * 2 + 1.15, 0, 0, stoneMid);
+    // Pointed upstream/downstream cutwater ripples & wet stones wrapping the pier waterline
+    pushOrientedBox(rPos, rNorm, rCol, px, PRELUDE_RIVER_Y + 0.06, brZ - (brHalfW + 0.95), 0.92, 0.14, 1.15, Math.PI * 0.25, 0, [0.56, 0.68, 0.84]);
+    pushOrientedBox(rPos, rNorm, rCol, px, PRELUDE_RIVER_Y + 0.04, brZ + (brHalfW + 0.82), 1.08, 0.1, 0.95, Math.PI * 0.25, 0, [0.46, 0.58, 0.74]);
+    pushOutBoulder(rPos, rNorm, rCol, px + (u < 0 ? -0.95 : 0.95), PRELUDE_RIVER_Y - 0.12, brZ + (u < 0 ? -1.4 : 1.4), 0.68, 0.42, 0.62, rng() * Math.PI, rng, [0.11, 0.14, 0.18]);
     // Vertical twin timber pilings driven from deep footing up into the under-deck cap beam
     const pileBot = footBot + 0.8;
     const pileTop = dY - 0.18;
@@ -738,6 +774,37 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem =
     if (spanH > 1.35) {
       const tieY = footTop + spanH * 0.35;
       pushOrientedBox(rPos, rNorm, rCol, px, tieY, brZ, 0.28, 0.24, brHalfW * 2 - 0.2, 0, 0, timberMid);
+      const z0 = brZ - (brHalfW - 0.28);
+      const z1 = brZ + (brHalfW - 0.28);
+      const y0 = footTop + 0.42;
+      const y1 = dY - 0.62;
+      const steps = 1;
+      for (let st = 0; st < steps; st++) {
+        // Two true diagonal cross-struts connecting (px, y0, z0)->(px, y1, z1) and (px, y0, z1)->(px, y1, z0)
+        for (const [za, zb] of [[z0, z1], [z1, z0]]) {
+          const hw = 0.085;
+          const dz = zb - za, dy = y1 - y0;
+          const len = Math.hypot(dz, dy) || 1;
+          const ny = -dz / len * hw;
+          const nz = dy / len * hw;
+          const a0 = [px - hw, y0 + ny, za + nz];
+          const a1 = [px + hw, y0 + ny, za + nz];
+          const a2 = [px + hw, y0 - ny, za - nz];
+          const a3 = [px - hw, y0 - ny, za - nz];
+          const b0 = [px - hw, y1 + ny, zb + nz];
+          const b1 = [px + hw, y1 + ny, zb + nz];
+          const b2 = [px + hw, y1 - ny, zb - nz];
+          const b3 = [px - hw, y1 - ny, zb - nz];
+          pushFlatTri(rPos, rNorm, rCol, a0, a1, b1, timberDark);
+          pushFlatTri(rPos, rNorm, rCol, a0, b1, b0, timberDark);
+          pushFlatTri(rPos, rNorm, rCol, a1, a2, b2, timberMid);
+          pushFlatTri(rPos, rNorm, rCol, a1, b2, b1, timberMid);
+          pushFlatTri(rPos, rNorm, rCol, a2, a3, b3, timberDark);
+          pushFlatTri(rPos, rNorm, rCol, a2, b3, b2, timberDark);
+          pushFlatTri(rPos, rNorm, rCol, a3, a0, b0, timberMid);
+          pushFlatTri(rPos, rNorm, rCol, a3, b0, b3, timberMid);
+        }
+      }
     }
   }
 

@@ -76,6 +76,8 @@ export {
   splitGeometryIntoChunks,
   createChunkedMeshGroup,
   chunkMesh,
+  attachInternalChunks,
+  disposeInternalChunks,
   autoChunkScene,
 } from './src/render/spatialChunks.js';
 export {

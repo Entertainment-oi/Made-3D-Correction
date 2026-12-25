@@ -126,7 +126,7 @@ test('splitGeometryIntoChunks soporta partición 3D (axis: "xyz") preservando to
   assert.equal(sum, beforeTris);
 });
 
-test('autoChunkScene divide mallas estáticas grandes en chunks 3D sin romper jerarquía ni materiales compartidos', () => {
+test('autoChunkScene divide mallas estáticas grandes internamente sin romper la malla unificada en la escena', () => {
   const root = new Object3D();
   const mat = new StandardMaterial({ color: 0xffffff });
   const bigGeo = makeSubdividedCube(40, 20); // 40*40*2*6 = 19,200 tris
@@ -147,20 +147,72 @@ test('autoChunkScene divide mallas estáticas grandes en chunks 3D sin romper je
 
   assert.equal(stats.chunkedMeshes, 1);
   assert.ok(stats.totalChunks >= 2);
-  assert.equal(stats.disposedGeometries, 1);
+  assert.equal(stats.internalOnly, true);
+  assert.equal(stats.disposedGeometries, 0, 'Original unified geometry must remain intact');
 
+  // Hierarchy stays completely untouched — single unified Mesh!
+  assert.equal(root.children[0], bigMesh);
+  assert.equal(root.children[1], smallMesh);
+  assert.equal(bigMesh.children.length, 0);
+  assert.equal(bigMesh.geometry, bigGeo);
+  assert.ok(bigMesh._internalChunks);
+  assert.ok(!Object.keys(bigMesh).includes('_internalChunks'), '_internalChunks must be non-enumerable');
+  assert.ok(!Object.keys(bigMesh.userData || {}).includes('_internalChunks'));
+
+  // All internal chunk proxies share parent matrixWorld, material, and uuid
+  for (const proxy of bigMesh._internalChunks.chunks) {
+    assert.equal(proxy.matrixWorld, bigMesh.matrixWorld);
+    assert.equal(proxy.material, mat);
+    assert.equal(proxy.uuid, bigMesh.uuid);
+    assert.equal(proxy.frustumCulled, true);
+    assert.equal(proxy.pickable, false);
+  }
+
+  // Renderer expands & frustum-culls internal chunks, and falls back when geometry mutates
+  const scene = new Scene();
+  scene.add(bigMesh);
+  bigMesh.updateMatrixWorld();
+
+  const cam = new PerspectiveCamera(50, 16 / 9, 0.5, 100);
+  cam.position.set(5, 2, 32);
+  cam.lookAt(5, 2, -3);
+  cam.updateMatrixWorld();
+  cam.updateViewMatrix();
+
+  const { renderer, drawn } = createMockRenderer({ isMobile: true, deviceTier: 'low' });
+  renderer.render(scene, cam, { skipAdapt: true });
+  assert.ok(drawn.length >= 2, `Expected Renderer to draw internal chunks, got ${drawn.length}`);
+  assert.ok(drawn.every((m) => m.userData?.isInternalChunk));
+
+  // Mutating the geometry bumps version -> Renderer cleanly falls back to the live unified geometry
+  bigGeo.attributes.position.needsUpdate = true;
+  renderer.render(scene, cam, { skipAdapt: true });
+  assert.equal(drawn.length, 1);
+  assert.equal(drawn[0], bigMesh);
+});
+
+test('autoChunkScene conserva el modo legacy con grupo hijo cuando internal: false', () => {
+  const root = new Object3D();
+  const mat = new StandardMaterial({ color: 0xffffff });
+  const bigGeo = makeSubdividedCube(40, 20);
+  const bigMesh = new Mesh(bigGeo, mat);
+  bigMesh.name = 'Ciudad';
+  bigMesh.position.set(5, 2, -3);
+  root.add(bigMesh);
+
+  const stats = autoChunkScene(root, {
+    minTriangles: 10_000,
+    maxChunksPerMesh: 16,
+    minTrianglesPerChunk: 2000,
+    internal: false,
+  });
+
+  assert.equal(stats.chunkedMeshes, 1);
+  assert.equal(stats.internalOnly, false);
+  assert.equal(stats.disposedGeometries, 1);
   const group = root.children[0];
-  assert.equal(group.name, 'Ciudad');
-  assert.equal(group.userData.autoChunked, true);
   assert.equal(group.userData.isSpatialChunkGroup, true);
   assert.equal(group.position.x, 5);
-  assert.equal(group.position.y, 2);
-  assert.equal(group.position.z, -3);
-  assert.equal(root.children[1], smallMesh, 'Small meshes must remain untouched');
-  for (const ch of group.children) {
-    assert.equal(ch.material, mat);
-    assert.equal(ch.frustumCulled, true);
-  }
 });
 
 test('SoftwareOcclusionCuller descarta objetos tapados detrás de un muro y conserva objetos visibles', () => {

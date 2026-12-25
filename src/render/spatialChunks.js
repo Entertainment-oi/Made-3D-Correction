@@ -438,27 +438,158 @@ export function chunkMesh(mesh, options = {}) {
 }
 
 /**
+ * Frees GPU geometries owned by internal render chunks attached to a Mesh.
+ */
+export function disposeInternalChunks(mesh) {
+  const meta = mesh && mesh._internalChunks;
+  if (!meta) return false;
+  const geos = meta.geometries;
+  if (Array.isArray(geos)) {
+    for (let i = 0; i < geos.length; i++) {
+      try { geos[i]?.dispose?.(); } catch (_) {}
+    }
+  }
+  try {
+    Object.defineProperty(mesh, '_internalChunks', {
+      value: null,
+      writable: true,
+      configurable: true,
+      enumerable: false,
+    });
+  } catch (_) {
+    mesh._internalChunks = null;
+  }
+  return true;
+}
+
+/**
+ * Splits a Mesh's geometry into spatial chunks strictly for internal rendering
+ * (stored on a non-enumerable `_internalChunks` property).
+ * The Mesh itself stays unified and untouched in the scene graph, outliner,
+ * picker, transform gizmo, and serializer/exporter.
+ * All chunk proxies share `mesh.matrixWorld` by reference so moving, rotating,
+ * or scaling the Mesh automatically moves every chunk together with zero drift.
+ * If `mesh.geometry` is later replaced or mutated (bumping `geometry.version`),
+ * the renderer ignores stale internal chunks and draws the live geometry cleanly.
+ */
+export function attachInternalChunks(mesh, options = {}) {
+  if (!mesh || !mesh.geometry || !mesh.material) return null;
+  const geo = mesh.geometry;
+  const result = splitGeometryIntoChunks(geo, {
+    chunkSize: options.chunkSize,
+    cellsX: options.cellsX,
+    cellsY: options.cellsY,
+    cellsZ: options.cellsZ,
+    axis: options.axis,
+    minTrianglesPerChunk: options.minTrianglesPerChunk,
+    maxCellsPerAxis: options.maxCellsPerAxis,
+    namePrefix: options.name || mesh.name || 'Chunk',
+  });
+  if (!result.chunks || result.chunks.length < 2) {
+    for (let i = 0; i < (result.chunks?.length || 0); i++) {
+      if (result.chunks[i].geometry !== geo) {
+        try { result.chunks[i].geometry?.dispose?.(); } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  disposeInternalChunks(mesh);
+
+  const tagTerrainOccluders = Boolean(options.tagTerrainOccluders);
+  const chunkGeos = [];
+  const chunkMeshes = [];
+  for (let i = 0; i < result.chunks.length; i++) {
+    const c = result.chunks[i];
+    const proxy = new Mesh(c.geometry, mesh.material);
+    proxy.name = mesh.name || c.name;
+    // Share object identity for consistent solid/random shading color
+    proxy.uuid = mesh.uuid;
+    proxy.id = mesh.id;
+    // Share world matrix by reference so transforms move all chunks in lockstep
+    proxy.matrixWorld = mesh.matrixWorld;
+    proxy.castShadow = Boolean(mesh.castShadow);
+    proxy.receiveShadow = mesh.receiveShadow !== false;
+    proxy.frustumCulled = true;
+    proxy.pickable = false;
+    proxy.renderOrder = Number(mesh.renderOrder) || 0;
+    const occluderBox = tagTerrainOccluders ? computeTerrainSubsurfaceOccluder(c.geometry, 0.12) : null;
+    proxy.userData = {
+      ...(mesh.userData || {}),
+      isSpatialChunk: true,
+      isInternalChunk: true,
+      useAabbCulling: true,
+      chunkKey: c.key,
+      chunkCell: options.axis === 'xyz' ? [c.cellX, c.cellY, c.cellZ] : [c.cellX, c.cellZ],
+      ...(occluderBox ? { occluderBox } : {}),
+    };
+    chunkGeos.push(c.geometry);
+    chunkMeshes.push(proxy);
+  }
+
+  const meta = {
+    sourceGeometry: geo,
+    sourceVersion: geo.version,
+    chunks: chunkMeshes,
+    geometries: chunkGeos,
+    stats: result,
+    axis: options.axis || 'xz',
+  };
+
+  Object.defineProperty(mesh, '_internalChunks', {
+    value: meta,
+    writable: true,
+    configurable: true,
+    enumerable: false,
+  });
+
+  // Automatically free internal chunk GPU buffers when the source geometry is disposed
+  if (typeof geo.once === 'function') {
+    geo.once('dispose', () => {
+      if (mesh._internalChunks === meta) {
+        disposeInternalChunks(mesh);
+      }
+    });
+  } else if (typeof geo.on === 'function' && !geo._chunkDisposeHooked) {
+    geo._chunkDisposeHooked = true;
+    geo.on('dispose', () => {
+      if (mesh._internalChunks && mesh._internalChunks.sourceGeometry === geo) {
+        disposeInternalChunks(mesh);
+      }
+    });
+  }
+
+  return meta;
+}
+
+/**
  * Automatically splits large static opaque meshes inside a scene subtree into
  * balanced spatial chunks (2D XZ for terrain-like maps, 3D XYZ for tall/multi-story
  * models) so off-screen parts are frustum-culled without exploding draw calls.
+ *
+ * Defaults to `internal: true`, attaching chunk proxies strictly inside the
+ * renderer so the original unified Mesh remains intact in the hierarchy,
+ * outliner, picker, transform gizmo, and saved/exported files.
  */
 export function autoChunkScene(root, options = {}) {
   if (!root || typeof root.traverse !== 'function') {
-    return { chunkedMeshes: 0, totalChunks: 0, disposedGeometries: 0 };
+    return { chunkedMeshes: 0, totalChunks: 0, disposedGeometries: 0, internalOnly: true };
   }
 
   const minTriangles = Math.max(4000, (options.minTriangles | 0) || 24_000);
   const maxChunksPerMesh = Math.max(2, Math.min(64, (options.maxChunksPerMesh | 0) || 16));
   const minTrianglesPerChunk = Math.max(500, (options.minTrianglesPerChunk | 0) || 2500);
   const tagTerrainOccluders = options.tagTerrainOccluders !== undefined ? Boolean(options.tagTerrainOccluders) : true;
+  const internalOnly = options.internal !== undefined ? Boolean(options.internal) : true;
 
-  // Count geometry reuse so we only dispose replaced geometries when unshared
+  // Count geometry reuse so we only dispose replaced geometries when unshared (legacy group mode)
   const geoRefCount = new Map();
   const candidates = [];
   root.traverse((node) => {
     if (!node || !node.isMesh || !node.geometry) return;
     geoRefCount.set(node.geometry, (geoRefCount.get(node.geometry) || 0) + 1);
     if (!node.parent || node.userData?.isSpatialChunk || node.parent?.userData?.isSpatialChunkGroup) return;
+    if (node._internalChunks && node._internalChunks.sourceGeometry === node.geometry && node._internalChunks.sourceVersion === node.geometry.version) return;
     if (node.userData?.noAutoChunk || node.skeleton || node.isSkinnedMesh || node.isInstancedMesh) return;
     const morphs = node.geometry.morphAttributes;
     if (morphs && Object.values(morphs).some((arr) => Array.isArray(arr) && arr.length > 0)) return;
@@ -525,6 +656,22 @@ export function autoChunkScene(root, options = {}) {
       }
     }
 
+    if (internalOnly) {
+      const meta = attachInternalChunks(mesh, {
+        name: mesh.name || 'Mapa (Chunks)',
+        axis,
+        cellsX,
+        cellsY,
+        cellsZ,
+        minTrianglesPerChunk,
+        tagTerrainOccluders: tagTerrainOccluders && isFlatTerrain,
+      });
+      if (!meta || meta.chunks.length < 2) continue;
+      chunkedMeshes++;
+      totalChunks += meta.chunks.length;
+      continue;
+    }
+
     const built = chunkMesh(mesh, {
       name: mesh.name || 'Mapa (Chunks)',
       axis,
@@ -572,6 +719,6 @@ export function autoChunkScene(root, options = {}) {
     totalChunks += built.chunks.length;
   }
 
-  return { chunkedMeshes, totalChunks, disposedGeometries };
+  return { chunkedMeshes, totalChunks, disposedGeometries, internalOnly };
 }
 

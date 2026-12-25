@@ -1422,6 +1422,18 @@ export class Renderer {
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   }
 
+  _getValidInternalChunks(mesh) {
+    const meta = mesh && mesh._internalChunks;
+    if (!meta || !Array.isArray(meta.chunks) || meta.chunks.length < 2) return null;
+    const geo = mesh.geometry;
+    const mat = mesh.material;
+    if (!geo || !mat || mat.visible === false || Array.isArray(mat)) return null;
+    if (meta.sourceGeometry !== geo || meta.sourceVersion !== geo.version) return null;
+    if (mesh.skeleton || mesh.isSkinnedMesh || mesh.isInstancedMesh || this._hasMorph(mesh)) return null;
+    if (mat.transparent || mat.wireframe) return null;
+    return meta.chunks;
+  }
+
   _collect(obj) {
     if (!obj.visible) return;
     if (obj.onBeforeRender) obj.onBeforeRender(this, this._cam);
@@ -1430,17 +1442,54 @@ export class Renderer {
     const allowRealLights = sh ? sh.allowRealLights : (this._shadingMode !== 'wireframe' && this._shadingMode !== 'solid' && this._shadingMode !== 'material' && !this.neutralLighting);
     const allowCasters = sh ? sh.allowShadows : (this._shadingMode !== 'wireframe' && this._shadingMode !== 'solid' && this._shadingMode !== 'material');
     if (obj.isMesh) {
-      this._addMesh(obj);
-      if (
-        allowCasters &&
-        obj.castShadow &&
-        !obj.userData?.domainHideFill &&
-        obj.geometry &&
-        obj.geometry.attributes.position &&
-        (!obj.material || (obj.material.visible !== false && !obj.material.isWeightHeatmap && !(obj.material.transparent && !(obj.material.alphaTest > 0)))) &&
-        (!obj.drawMode || obj.drawMode === 'triangles')
-      ) {
-        this._casters.push(obj);
+      const internalChunks = this._getValidInternalChunks(obj);
+      if (internalChunks) {
+        const allowCast =
+          allowCasters &&
+          obj.castShadow &&
+          !obj.userData?.domainHideFill &&
+          (!obj.material || (obj.material.visible !== false && !obj.material.isWeightHeatmap && !(obj.material.transparent && !(obj.material.alphaTest > 0)))) &&
+          (!obj.drawMode || obj.drawMode === 'triangles');
+        const isSubject = this._isShadingSubject(obj) && !obj.material.isWeightHeatmap;
+        const wireframeOverride = this._shadingMode === 'wireframe' && isSubject;
+        const solidOverride = this._shadingMode === 'solid' && isSubject;
+        if (sh && sh.outline && isSubject && (wireframeOverride || solidOverride)) {
+          this._outlineMeshes.push(obj);
+        }
+        const mw = obj.matrixWorld;
+        const mat = obj.material;
+        const receiveShadow = obj.receiveShadow;
+        const castShadow = obj.castShadow;
+        const renderOrder = obj.renderOrder;
+        const frustumCulled = obj.frustumCulled;
+        const drawMode = obj.drawMode;
+        for (let i = 0; i < internalChunks.length; i++) {
+          const proxy = internalChunks[i];
+          proxy.matrixWorld = mw;
+          proxy.material = mat;
+          proxy.receiveShadow = receiveShadow;
+          proxy.castShadow = castShadow;
+          proxy.renderOrder = renderOrder;
+          proxy.frustumCulled = frustumCulled;
+          proxy.drawMode = drawMode;
+          this._addMesh(proxy, true);
+          if (allowCast) {
+            this._casters.push(proxy);
+          }
+        }
+      } else {
+        this._addMesh(obj);
+        if (
+          allowCasters &&
+          obj.castShadow &&
+          !obj.userData?.domainHideFill &&
+          obj.geometry &&
+          obj.geometry.attributes.position &&
+          (!obj.material || (obj.material.visible !== false && !obj.material.isWeightHeatmap && !(obj.material.transparent && !(obj.material.alphaTest > 0)))) &&
+          (!obj.drawMode || obj.drawMode === 'triangles')
+        ) {
+          this._casters.push(obj);
+        }
       }
     } else if (
       obj.isLight &&
@@ -1452,7 +1501,7 @@ export class Renderer {
     for (let i = 0; i < ch.length; i++) this._collect(ch[i]);
   }
 
-  _addMesh(mesh) {
+  _addMesh(mesh, skipOutline = false) {
     if (mesh === this._reflectionExcludeMesh) return;
     if (mesh.userData?.domainHideFill) return;
     if (this._shadingMode === 'wireframe' && mesh.isFloor) return;
@@ -1528,7 +1577,7 @@ export class Renderer {
     const sh = this._activeShade;
     const wireframeOverride = this._shadingMode === 'wireframe' && isSubject;
     const solidOverride = this._shadingMode === 'solid' && isSubject;
-    if (sh && sh.outline && isSubject && (wireframeOverride || solidOverride)) {
+    if (!skipOutline && sh && sh.outline && isSubject && (wireframeOverride || solidOverride)) {
       this._outlineMeshes.push(mesh);
     }
     const drawMode = wireframeOverride ? 'wireframe' : (mesh.drawMode || (mat.wireframe ? 'wireframe' : 'triangles'));
