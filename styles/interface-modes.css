@@ -1067,11 +1067,32 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   }
 }
 
-/* Pure velvet black (or light pearl) canvas with glowing aurora curtains — zero heavy grid */
+/* Pure velvet black (or light pearl) canvas with real aurora curtains — zero heavy grid */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell) {
+  position: relative;
   isolation: isolate;
   background-color: var(--ft-bg);
   background-image: none;
+  overflow: hidden;
+}
+
+/* Live crisp aspect-ratio-matched vector aurora canvas (zero pixelation or blur cost) */
+html[data-interface-mode='futuristic'][data-theme-preset] .m3d-aurora-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 0;
+  image-rendering: auto;
+  contain: strict;
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)[data-aurora-live='1']::before,
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)[data-aurora-live='1']::after {
+  display: none !important;
+  animation: none !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::before,
@@ -1080,36 +1101,38 @@ html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::befo
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::after {
   content: '';
   position: absolute;
-  left: -10%;
-  right: -10%;
+  left: -8%;
+  right: -8%;
   pointer-events: none;
   z-index: 0;
   contain: strict;
   will-change: transform;
   backface-visibility: hidden;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
-/* Upper cobalt-violet aurora curtain with soft vertical ice-blue streaks */
+/* Fallback curved SVG aurora ribbon with vertical light pillars (boot loader & pre-JS frame) */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::before,
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::before {
-  top: -8%;
+  top: -4%;
   height: 62%;
-  background:
-    radial-gradient(ellipse 40% 68% at 62% 46%, var(--ft-aurora-blue), transparent 72%),
-    radial-gradient(ellipse 44% 62% at 38% 60%, var(--ft-aurora-violet), transparent 72%),
-    radial-gradient(ellipse 14% 58% at 44% 50%, var(--ft-aurora-ice), transparent 74%);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 320' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='ray' x1='0' y1='1' x2='0' y2='0'%3E%3Cstop offset='0%25' stop-color='%23e8f4ff' stop-opacity='0.95'/%3E%3Cstop offset='12%25' stop-color='%2360a5fa' stop-opacity='0.78'/%3E%3Cstop offset='42%25' stop-color='%237c3aed' stop-opacity='0.40'/%3E%3Cstop offset='100%25' stop-color='%23a855f7' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='s'%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23s)'%3E%3Cpath d='M30 220 C190 155 380 210 560 155 C645 130 690 175 680 235 L680 120 C620 40 440 20 260 40 C120 55 50 100 30 140 Z' fill='url(%23ray)' opacity='0.52'/%3E%3Crect x='96' y='96' width='18' height='122' fill='url(%23ray)' opacity='0.82'/%3E%3Crect x='132' y='118' width='10' height='92' fill='url(%23ray)' opacity='0.45'/%3E%3Crect x='255' y='88' width='22' height='118' fill='url(%23ray)' opacity='0.76'/%3E%3Crect x='290' y='74' width='14' height='132' fill='url(%23ray)' opacity='0.92'/%3E%3Crect x='338' y='98' width='16' height='108' fill='url(%23ray)' opacity='0.58'/%3E%3Crect x='420' y='86' width='26' height='118' fill='url(%23ray)' opacity='0.78'/%3E%3Crect x='468' y='105' width='14' height='92' fill='url(%23ray)' opacity='0.50'/%3E%3Crect x='565' y='92' width='18' height='80' fill='url(%23ray)' opacity='0.64'/%3E%3Crect x='652' y='132' width='18' height='102' fill='url(%23ray)' opacity='0.96'/%3E%3C/g%3E%3C/svg%3E");
   animation: m3dFuturisticAuroraDriftA 14s ease-in-out infinite alternate;
 }
 
-/* Lower luminous magenta & rose-crimson horizon aurora wave */
+/* Fallback lower rose-crimson & magenta horizon aurora veil */
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::after,
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::after {
-  bottom: -10%;
-  height: 58%;
-  background:
-    radial-gradient(ellipse 46% 62% at 24% 58%, var(--ft-aurora-rose), transparent 70%),
-    radial-gradient(ellipse 48% 64% at 58% 54%, var(--ft-aurora-magenta), transparent 72%);
+  bottom: -6%;
+  height: 54%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 280' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='hr' x1='0' y1='1' x2='0' y2='0'%3E%3Cstop offset='0%25' stop-color='%23ff2b5e' stop-opacity='0'/%3E%3Cstop offset='20%25' stop-color='%23f43f5e' stop-opacity='0.56'/%3E%3Cstop offset='48%25' stop-color='%23d946ef' stop-opacity='0.44'/%3E%3Cstop offset='78%25' stop-color='%236d28d9' stop-opacity='0.22'/%3E%3Cstop offset='100%25' stop-color='%231e1145' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='h'%3E%3CfeGaussianBlur stdDeviation='10'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23h)'%3E%3Cpath d='M-20 260 C110 110 310 120 490 175 C630 218 730 165 820 190 L820 280 L-20 280 Z' fill='url(%23hr)'/%3E%3C/g%3E%3C/svg%3E");
   animation: m3dFuturisticAuroraDriftB 18s ease-in-out infinite alternate;
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-header, .settings-header) {
+  position: relative;
+  z-index: 2;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-scroll, .settings-workspace) {

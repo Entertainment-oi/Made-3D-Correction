@@ -335,32 +335,44 @@ el aspecto del modo «Futurista» con animaciones ambientales sutiles tipo auror
         dispositivo usa modo claro, el tema cambia suavemente a cristal blanco
         esmerilado (`#f4f1fa`) con texto oscuro manteniendo las mismas auroras.
 
-  - Animaciones de aurora reales y ultraligeras para cualquier dispositivo:
-      * Se mantienen dos cortinas ambientales compactas (`::before` superior al
-        `62%` de alto y `::after` inferior al `58%`) en el Hub, Configuración y
-        la pantalla de carga (`m3dFuturisticAuroraDriftA` `14s` y
-        `m3dFuturisticAuroraDriftB` `18s`).
-      * El cielo superior combina azul cobalto, violeta y finas estelas azul
-        hielo; el horizonte inferior aporta el brillo magenta y rosa-carmesí.
-      * Las animaciones solo mueven `transform: translate3d(...) scaleX(...)`
-        con `contain: strict` y `backface-visibility: hidden`, sin animar
-        `opacity` ni desenfoques en tiempo real para que la GPU las componga
-        sin repintar cada fotograma.
-      * Se respetan las preferencias de movimiento: en `data-motion-level="none"`
-        y `prefers-reduced-motion: reduce` las auroras quedan estáticas (y
-        liberan `will-change`); en `data-motion-level="subtle"` se ralentizan
-        (`28s` / `34s`).
+  - Auroras boreales reales, nítidas y ultraligeras para cualquier dispositivo:
+      * Se reemplazaron los halos circulares de CSS y el lienzo escalado de
+        baja resolución por cortinas vectoriales nítidas ajustadas a la
+        relación de aspecto real (`maxDim` `720px` en táctiles y `1280px` en
+        escritorio, limitado a `30 fps` / `20 fps` en modo sutil).
+      * Cada cortina usa una curva cuadrática continua recortada (`clip()`),
+        borde inferior luminoso suavizado, haces verticales difuminados
+        precalculados (`64×192` con caída gaussiana horizontal) que derivan y
+        se inclinan ligeramente, estrellas circulares antialiasing pregrabadas
+        en el cielo y resplandor rosa-carmesí/magenta en el horizonte.
+      * Cero píxeles visibles, cero `blur()` por fotograma y cero
+        `shadowBlur`, manteniendo suavidad en cualquier tamaño de pantalla y
+        teléfonos modestos.
+      * La pantalla de carga (`.app-boot-loader`) y el primer fotograma antes
+        de JS usan cortinas SVG curvadas con rayos verticales; en cuanto el
+        lienzo entra activo (`data-aurora-live="1"`), las capas de respaldo se
+        ocultan para no dibujar doble.
+      * Se adapta automáticamente al tema claro/oscuro del sistema, se detiene
+        al salir del modo Futurista o al ocultar la pestaña, y en
+        `data-motion-level="none"` o `prefers-reduced-motion: reduce` pinta
+        un único fotograma estático de alta fidelidad.
 
 Compatibilidad conservada:
   - Posicionamiento, foco, teclado nativo, cierre al tocar fuera y eventos de
     `typingPreview.js` sin cambios.
+  - El motor de auroras solo se monta en el Hub (`.hub-shell`) y Configuración
+    (`.settings-shell`); nunca se superpone al visor 3D de `studio.html`.
   - Modos Clásico e Intermedio conservan su estética intacta (solo reciben la
     integración del compositor `#m3d-kb-composer`).
   - Claves de `localStorage`, visor 3D y flujos del Hub/Configuración intactos.
 
 Archivos clave:
+  - editor/ui/futuristicAurora.js
   - editor/ui/typingPreview.js
+  - pages/projects.js
+  - pages/settings.js
   - styles/interface-modes.css
+  - sw.js
   - tests/interface-modes.test.js
 
 --------------------------------------------------------------------------------

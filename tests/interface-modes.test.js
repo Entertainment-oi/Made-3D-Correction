@@ -201,4 +201,38 @@ test('compositor de texto se adapta al tema/modo y Futurista incluye auroras con
     modesCss,
     /prefers-reduced-motion: reduce[\s\S]*app-boot-loader\)::before[\s\S]*animation:\s*none !important/
   );
+  assert.match(modesCss, /\.m3d-aurora-canvas/);
+  assert.match(modesCss, /data-aurora-live='1'/);
+  assert.match(modesCss, /data:image\/svg\+xml/);
+});
+
+test('futuristicAurora modela cortinas reales con rayos verticales y se integra en Hub, Settings y sw.js', async () => {
+  const { computeMainArcY, computeRayEnergy } = await import('../editor/ui/futuristicAurora.js');
+  const projectsSrc = fs.readFileSync('pages/projects.js', 'utf8');
+  const settingsSrc = fs.readFileSync('pages/settings.js', 'utf8');
+  const swSrc = fs.readFileSync('sw.js', 'utf8');
+  const studioHtml = fs.readFileSync('studio.html', 'utf8');
+
+  // El arco principal permanece en el cielo superior-medio y oscila con el tiempo
+  const y0 = computeMainArcY(0.5, 0);
+  const y1 = computeMainArcY(0.5, 4);
+  assert.ok(y0 > 0.2 && y0 < 0.75, `y0 fuera de rango: ${y0}`);
+  assert.notEqual(y0, y1, 'El arco debe ondular con el tiempo');
+
+  // La energía de rayos genera variaciones de pilares (oscuros y brillantes)
+  const samples = Array.from({ length: 16 }, (_, i) => computeRayEnergy(i / 15, 0.5));
+  const minE = Math.min(...samples);
+  const maxE = Math.max(...samples);
+  assert.ok(minE >= 0 && maxE <= 1.2, `energía fuera de rango: [${minE}, ${maxE}]`);
+  assert.ok(maxE - minE > 0.25, 'Los rayos deben tener contraste real entre pilares');
+
+  assert.match(projectsSrc, /initFuturisticAurora\('\.hub-shell'\)/);
+  assert.match(settingsSrc, /initFuturisticAurora\('\.settings-shell'\)/);
+  assert.match(swSrc, /\.\/editor\/ui\/futuristicAurora\.js/);
+  assert.doesNotMatch(studioHtml, /futuristicAurora/);
+
+  const auroraSrc = fs.readFileSync('editor/ui/futuristicAurora.js', 'utf8');
+  assert.match(auroraSrc, /createBeamSprite/);
+  assert.match(auroraSrc, /quadraticCurveTo/);
+  assert.doesNotMatch(auroraSrc, /const nextW = isCoarse \? 160 : 240/);
 });

@@ -32,6 +32,7 @@ import {
   applyInterfaceModeToDocument,
   syncInterfaceModeAcrossTabs,
 } from '../editor/ui/interfaceModePreferences.js';
+import { initFuturisticAurora } from '../editor/ui/futuristicAurora.js';
 import {
   initPWA,
   markFilePickerOpen,
@@ -104,6 +105,7 @@ applyMotionToDocument();
 syncMotionAcrossTabs();
 applyInterfaceModeToDocument();
 syncInterfaceModeAcrossTabs();
+initFuturisticAurora('.hub-shell');
 
 function bindEvents() {
   ui.search?.addEventListener('input', () => {
