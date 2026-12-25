@@ -99,6 +99,7 @@ function injectStyles(doc = document) {
       background: rgba(255, 255, 255, 0.03);
       color: inherit;
       cursor: pointer;
+      font-family: inherit;
       transition: transform 130ms ease, border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
     }
     .m3d-ifmode-opt:hover {

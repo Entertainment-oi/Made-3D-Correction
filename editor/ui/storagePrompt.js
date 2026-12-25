@@ -65,6 +65,7 @@ function injectStoragePromptStyles(doc = document) {
     }
     .m3d-storage-title {
       margin: 0;
+      font-family: var(--font-display, var(--font, sans-serif));
       font-size: 16px;
       font-weight: 700;
       color: var(--text, #eef0f4);
@@ -95,6 +96,7 @@ function injectStoragePromptStyles(doc = document) {
       background: var(--panel-hover, #1c1f29);
       color: var(--text, #eef0f4);
       cursor: pointer;
+      font-family: inherit;
       text-align: center;
       transition: background 140ms ease, border-color 140ms ease, transform 120ms ease, opacity 140ms ease;
     }
@@ -119,7 +121,7 @@ function injectStoragePromptStyles(doc = document) {
       align-items: center;
       justify-content: center;
       padding: 2px 7px;
-      border-radius: 5px;
+      border-radius: var(--radius-sm, 5px);
       border: 1px solid var(--accent-border, rgba(255, 255, 255, 0.25));
       background: var(--accent-soft, rgba(255, 255, 255, 0.1));
       color: var(--accent-ink, var(--text, #eef0f4));
@@ -133,7 +135,7 @@ function injectStoragePromptStyles(doc = document) {
     .m3d-storage-icon {
       width: 44px;
       height: 44px;
-      border-radius: 11px;
+      border-radius: var(--radius-md, 11px);
       background: var(--accent-soft, rgba(255, 255, 255, 0.08));
       border: 1px solid var(--accent-border, rgba(255, 255, 255, 0.2));
       color: var(--accent-ink, var(--text, #eef0f4));
@@ -159,7 +161,7 @@ function injectStoragePromptStyles(doc = document) {
     .m3d-storage-status {
       margin: 0;
       padding: 8px 10px;
-      border-radius: 9px;
+      border-radius: var(--radius-sm, 9px);
       border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
       background: var(--panel-hover, #1c1f29);
       color: var(--text, #eef0f4);

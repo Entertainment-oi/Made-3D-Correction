@@ -927,6 +927,7 @@ function injectScreenCornersPromptStyles(doc = document) {
     }
     .m3d-corners-title {
       margin: 0;
+      font-family: var(--font-display, var(--font, sans-serif));
       font-size: 16px;
       font-weight: 700;
       color: var(--text, #eef0f4);
@@ -956,6 +957,7 @@ function injectScreenCornersPromptStyles(doc = document) {
       background: var(--panel-hover, #1c1f29);
       color: var(--text, #eef0f4);
       cursor: pointer;
+      font-family: inherit;
       text-align: center;
       transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
     }
@@ -970,7 +972,7 @@ function injectScreenCornersPromptStyles(doc = document) {
     .m3d-corners-icon {
       width: 44px;
       height: 44px;
-      border-radius: 11px;
+      border-radius: var(--radius-md, 11px);
       background: var(--accent-soft, rgba(255, 255, 255, 0.08));
       border: 1px solid var(--accent-border, rgba(255, 255, 255, 0.2));
       color: var(--accent-ink, var(--text, #eef0f4));

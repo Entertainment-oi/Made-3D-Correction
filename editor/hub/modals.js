@@ -86,6 +86,7 @@ const _templatePreviewCache = new Map();
 let _templatePreviewStorageLoaded = false;
 let _templatePreviewsPromise = null;
 let _templatePreviewStartTimer = 0;
+let _templatePreviewRunId = 0;
 let _newProjectFocusTimer = 0;
 
 function isNewProjectModalOpen() {
@@ -182,6 +183,7 @@ async function ensureTemplatePreviews() {
   const missing = keys.filter((key) => !_templatePreviewCache.has(key));
   if (!missing.length || _templatePreviewsPromise) return;
 
+  const runId = ++_templatePreviewRunId;
   _templatePreviewsPromise = (async () => {
     let addedAny = false;
     try {
@@ -191,15 +193,17 @@ async function ensureTemplatePreviews() {
       } = await loadProjectSerializer();
 
       for (const key of missing) {
-        if (!isNewProjectModalOpen()) break;
+        if (runId !== _templatePreviewRunId || !isNewProjectModalOpen()) break;
         while (isTypingComposerOpen()) {
-          if (!isNewProjectModalOpen()) return;
+          if (runId !== _templatePreviewRunId || !isNewProjectModalOpen()) return;
           await waitMs(180);
         }
-        if (!isNewProjectModalOpen()) break;
+        if (runId !== _templatePreviewRunId || !isNewProjectModalOpen()) break;
         await waitForNextFrame();
+        if (runId !== _templatePreviewRunId || !isNewProjectModalOpen()) break;
         try {
           const sceneData = createBlankProjectSceneData(key);
+          if (runId !== _templatePreviewRunId || !isNewProjectModalOpen()) break;
           const thumb = await Promise.resolve(
             renderThumbnailFromSceneData(sceneData, {
               width: 320,
@@ -217,15 +221,26 @@ async function ensureTemplatePreviews() {
         } catch (_) {
           /* keep SVG fallback preview */
         }
+        if (runId !== _templatePreviewRunId || !isNewProjectModalOpen()) break;
         await waitMs(140);
       }
     } catch (_) {
       /* keep SVG fallback previews */
     } finally {
       if (addedAny) persistTemplatePreviewCache();
-      _templatePreviewsPromise = null;
+      if (runId === _templatePreviewRunId) {
+        _templatePreviewsPromise = null;
+      }
     }
   })();
+}
+
+function cancelTemplatePreviews() {
+  _templatePreviewRunId += 1;
+  if (_templatePreviewStartTimer) {
+    clearTimeout(_templatePreviewStartTimer);
+    _templatePreviewStartTimer = 0;
+  }
 }
 
 function scheduleTemplatePreviews(delayMs = 260) {
@@ -299,10 +314,12 @@ export async function handleCreateNewProject(e) {
   if (state.busy) return;
   state.busy = true;
   setNewProjectBtnBusy(true);
+  cancelTemplatePreviews();
   try {
     const customName = ui.newName?.value.trim() || '';
     const openNow = ui.newOpenNow ? ui.newOpenNow.checked : true;
-    const template = state.selectedTemplate || 'cube';
+    const activeTpl = ui.templateGrid?.querySelector?.('.template-option.is-active')?.dataset?.template || '';
+    const template = state.selectedTemplate || activeTpl || 'cube';
     const targetFolderId = state.currentFolderId || null;
     const targetFolder = targetFolderId ? getFolderById(targetFolderId, state.hubStore) : null;
     const {
@@ -312,7 +329,19 @@ export async function handleCreateNewProject(e) {
     const sceneData = createBlankProjectSceneData(template);
     const objectCount = (sceneData.nodes || []).length;
     const clipCount = (sceneData.clips || []).length;
-    const thumbnail = await Promise.resolve(renderThumbnailFromSceneData(sceneData)).catch(() => null);
+    let thumbnail = _templatePreviewCache.get(template) || null;
+    if (!thumbnail) {
+      // Avoid opening a second WebGL2 context while background template previews are still disposing.
+      if (_templatePreviewsPromise) {
+        await Promise.race([_templatePreviewsPromise.catch(() => null), waitMs(1500)]);
+        thumbnail = _templatePreviewCache.get(template) || null;
+      }
+      if (!thumbnail && !_templatePreviewsPromise) {
+        thumbnail = await Promise.resolve(
+          renderThumbnailFromSceneData(sceneData, { width: 320, height: 180, timeoutMs: 4500 })
+        ).catch(() => null);
+      }
+    }
     const created = await createProject({
       name: customName,
       template,
@@ -335,6 +364,7 @@ export async function handleCreateNewProject(e) {
         await openProjectInStudio(created.id);
         return;
       } catch (navErr) {
+        console.error('[hub] No se pudo abrir el estudio tras crear proyecto:', navErr);
         await refreshProjects().catch(() => null);
         showToast(`Proyecto "${created.name}" creado, pero no se pudo abrir el estudio: ${navErr?.message || navErr}`, true);
         return;
@@ -348,6 +378,7 @@ export async function handleCreateNewProject(e) {
         : `Proyecto "${created.name}" creado`
     );
   } catch (err) {
+    console.error('[hub] No se pudo crear el proyecto:', err);
     showToast(`No se pudo crear el proyecto: ${err?.message || err}`, true);
   } finally {
     setNewProjectBtnBusy(false);
