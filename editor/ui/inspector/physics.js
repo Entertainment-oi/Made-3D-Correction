@@ -162,31 +162,44 @@ export const PHYSICS_TYPES = {
   rigidbody: {
     label: 'Cuerpo rígido',
     badge: 'RÍGIDO',
-    desc: 'Objeto sólido afectado por gravedad, masa, fricción y rebote.',
+    desc: 'Objeto sólido afectado por gravedad, masa, fricción, rebote y colisiones.',
     defaults: () => ({
       type: 'rigidbody',
       enabled: true,
       mode: 'dynamic',
       mass: 1,
       gravityScale: 1,
+      startDeactivated: false,
+      shape: 'auto',
+      collisionMargin: 0,
       friction: 0.5,
       restitution: 0.25,
       linearDamping: 0.12,
       angularDamping: 0.12,
-      shape: 'auto',
+      freezeX: false,
+      freezeY: false,
+      freezeZ: false,
+      useInitialVelocity: false,
+      initVx: 0,
+      initVy: 0,
+      initVz: 0,
     }),
   },
   collision: {
     label: 'Colisionador',
     badge: 'COLISIÓN',
-    desc: 'Superficie u obstáculo donde chocan objetos y gotas de agua.',
+    desc: 'Superficie u obstáculo donde chocan rígidos, tela, blandos y partículas.',
     defaults: () => ({
       type: 'collision',
       enabled: true,
-      friction: 0.5,
-      damping: 0.35,
+      permeability: 0,
       stickiness: 0,
+      killParticles: false,
+      damping: 0.35,
+      friction: 0.5,
       thickness: 0.02,
+      particleDamping: 0.35,
+      particleRandom: 0,
     }),
   },
   fluid: {
@@ -231,40 +244,62 @@ export const PHYSICS_TYPES = {
   cloth: {
     label: 'Tela',
     badge: 'TELA',
-    desc: 'Superficie flexible que cae, se dobla y reacciona al viento.',
+    desc: 'Superficie flexible que cae, se pliega, encoge y reacciona al viento.',
     defaults: () => ({
       type: 'cloth',
       enabled: true,
       mass: 0.3,
+      gravityScale: 1.0,
       stiffness: 0.6,
+      bending: 0.25,
       airDamping: 0.2,
+      windFactor: 1.0,
       pinMode: 'top',
+      shrink: 0,
+      collisionsEnabled: true,
+      collisionDistance: 0.04,
+      friction: 0.35,
     }),
   },
   softbody: {
     label: 'Cuerpo blando',
     badge: 'BLANDO',
-    desc: 'Malla elástica que se deforma y recupera su forma.',
+    desc: 'Malla elástica tipo gelatina o globo que se deforma y recupera su forma.',
     defaults: () => ({
       type: 'softbody',
       enabled: true,
+      useGoal: true,
+      goal: 0.7,
+      goalDamping: 0.35,
       stiffness: 0.5,
       damping: 0.3,
-      goal: 0.7,
+      pressure: 0,
       gravityScale: 1,
+      collisionsEnabled: true,
+      collisionDistance: 0.03,
+      bounce: 0.4,
     }),
   },
   force: {
     label: 'Campo de fuerza',
     badge: 'FUERZA',
-    desc: 'Aplica viento, gravedad local o turbulencia a objetos cercanos.',
+    desc: 'Aplica viento, gravedad, vórtice, turbulencia, freno o atracción armónica.',
     defaults: () => ({
       type: 'force',
       enabled: true,
       kind: 'wind',
       strength: 5,
+      noise: 0,
+      turbulenceFreq: 1.0,
+      useMaxDistance: true,
       radius: 4,
+      minDistance: 0,
       falloff: 'linear',
+      affectRigid: true,
+      affectFluid: true,
+      affectCloth: true,
+      affectSoft: true,
+      affectParticles: true,
     }),
   },
 };
@@ -990,9 +1025,9 @@ function buildTypeFields(entry, node) {
         createSelectRow(
           'Tipo',
           [
-            ['dynamic', 'Dinámico (cae)'],
+            ['dynamic', 'Activo (dinámico)'],
+            ['static', 'Pasivo (estático)'],
             ['kinematic', 'Cinemático (animado)'],
-            ['static', 'Estático (fijo)'],
           ],
           mode,
           (v) => {
@@ -1006,10 +1041,18 @@ function buildTypeFields(entry, node) {
           createRangeRow('Masa (kg)', { min: 0.1, max: 50, step: 0.1, value: entry.mass ?? 1, format: (v) => v.toFixed(1) }, (v) => {
             entry.mass = v;
           }),
-          createRangeRow('Peso gravedad', { min: -2, max: 3, step: 0.1, value: entry.gravityScale ?? 1, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+          createRangeRow('Escala gravedad', { min: -2, max: 3, step: 0.1, value: entry.gravityScale ?? 1, format: (v) => `${v.toFixed(1)}×` }, (v) => {
             entry.gravityScale = v;
+          }),
+          createCheckRow('Iniciar desactivado (en reposo)', Boolean(entry.startDeactivated), (checked) => {
+            entry.startDeactivated = checked;
           })
         );
+      } else if (mode === 'kinematic') {
+        const kinNote = document.createElement('p');
+        kinNote.className = 'physics-note';
+        kinNote.textContent = 'Controlado por animación o gizmo; al moverse empuja a otros cuerpos rígidos.';
+        settingsRows.push(kinNote);
       }
 
       const collisionRows = [
@@ -1025,6 +1068,12 @@ function buildTypeFields(entry, node) {
           entry.shape ?? 'auto',
           (v) => { entry.shape = v; }
         ),
+        createRangeRow('Margen colisión', { min: 0, max: 0.5, step: 0.01, value: entry.collisionMargin ?? 0 }, (v) => {
+          entry.collisionMargin = v;
+        }),
+      ];
+
+      const surfaceRows = [
         createRangeRow('Fricción', { min: 0, max: 1, step: 0.05, value: entry.friction ?? 0.5 }, (v) => {
           entry.friction = v;
         }),
@@ -1035,10 +1084,21 @@ function buildTypeFields(entry, node) {
 
       body.append(
         createSubSection(node, 'rb:settings', 'Ajustes', settingsRows, true),
-        createSubSection(node, 'rb:collisions', 'Colisiones', collisionRows, true)
+        createSubSection(node, 'rb:collisions', 'Colisiones', collisionRows, true),
+        createSubSection(node, 'rb:surface', 'Respuesta de superficie', surfaceRows, true)
       );
 
       if (isDynamic) {
+        const lockLabel = document.createElement('span');
+        lockLabel.className = 'field-label';
+        lockLabel.textContent = 'Bloquear traslación';
+        const lockGrid = document.createElement('div');
+        lockGrid.className = 'physics-xyz-grid';
+        lockGrid.append(
+          createCheckRow('X', Boolean(entry.freezeX), (c) => { entry.freezeX = c; }),
+          createCheckRow('Y', Boolean(entry.freezeY), (c) => { entry.freezeY = c; }),
+          createCheckRow('Z', Boolean(entry.freezeZ), (c) => { entry.freezeZ = c; })
+        );
         body.append(
           createSubSection(
             node,
@@ -1051,10 +1111,34 @@ function buildTypeFields(entry, node) {
               createRangeRow('Amortig. angular', { min: 0, max: 3, step: 0.05, value: entry.angularDamping ?? 0.12 }, (v) => {
                 entry.angularDamping = v;
               }),
+              lockLabel,
+              lockGrid,
             ],
             false
           )
         );
+
+        const useInit = Boolean(entry.useInitialVelocity);
+        const velRows = [
+          createCheckRow('Activar velocidad inicial', useInit, (checked) => {
+            entry.useInitialVelocity = checked;
+            syncPhysicsInspectorUI(node);
+          }),
+        ];
+        if (useInit) {
+          const xyzGrid = document.createElement('div');
+          xyzGrid.className = 'physics-xyz-grid';
+          xyzGrid.append(
+            createNumberField('X', entry.initVx ?? 0, { step: 0.5 }, (v) => { entry.initVx = v; }),
+            createNumberField('Y', entry.initVy ?? 0, { step: 0.5 }, (v) => { entry.initVy = v; }),
+            createNumberField('Z', entry.initVz ?? 0, { step: 0.5 }, (v) => { entry.initVz = v; })
+          );
+          const velNote = document.createElement('p');
+          velNote.className = 'physics-note';
+          velNote.textContent = 'Impulso inicial aplicado al iniciar la simulación (X / Y / Z).';
+          velRows.push(xyzGrid, velNote);
+        }
+        body.append(createSubSection(node, 'rb:velocity', 'Velocidad inicial', velRows, useInit));
       }
       break;
     }
@@ -1066,20 +1150,48 @@ function buildTypeFields(entry, node) {
           'col:settings',
           'Ajustes',
           [
-            createRangeRow('Fricción', { min: 0, max: 1, step: 0.05, value: entry.friction ?? 0.5 }, (v) => {
-              entry.friction = v;
-            }),
-            createRangeRow('Amortiguación', { min: 0, max: 1, step: 0.05, value: entry.damping ?? 0.35 }, (v) => {
-              entry.damping = v;
+            createRangeRow('Permeabilidad', { min: 0, max: 1, step: 0.05, value: entry.permeability ?? 0 }, (v) => {
+              entry.permeability = v;
             }),
             createRangeRow('Adherencia', { min: 0, max: 1, step: 0.05, value: entry.stickiness ?? 0 }, (v) => {
               entry.stickiness = v;
             }),
-            createRangeRow('Grosor', { min: 0, max: 0.5, step: 0.01, value: entry.thickness ?? 0.02 }, (v) => {
+            createCheckRow('Eliminar partículas al chocar', Boolean(entry.killParticles), (checked) => {
+              entry.killParticles = checked;
+            }),
+          ],
+          true
+        ),
+        createSubSection(
+          node,
+          'col:soft',
+          'Tela y Cuerpos blandos',
+          [
+            createRangeRow('Amortiguación', { min: 0, max: 1, step: 0.05, value: entry.damping ?? 0.35 }, (v) => {
+              entry.damping = v;
+            }),
+            createRangeRow('Fricción', { min: 0, max: 1, step: 0.05, value: entry.friction ?? 0.5 }, (v) => {
+              entry.friction = v;
+            }),
+            createRangeRow('Grosor exterior', { min: 0, max: 0.5, step: 0.01, value: entry.thickness ?? 0.02 }, (v) => {
               entry.thickness = v;
             }),
           ],
           true
+        ),
+        createSubSection(
+          node,
+          'col:particles',
+          'Partículas y Fluidos',
+          [
+            createRangeRow('Amortig. partículas', { min: 0, max: 1, step: 0.05, value: entry.particleDamping ?? entry.damping ?? 0.35 }, (v) => {
+              entry.particleDamping = v;
+            }),
+            createRangeRow('Aleatoriedad rebote', { min: 0, max: 1, step: 0.05, value: entry.particleRandom ?? 0 }, (v) => {
+              entry.particleRandom = v;
+            }),
+          ],
+          false
         )
       );
       break;
@@ -1088,21 +1200,64 @@ function buildTypeFields(entry, node) {
       buildFluidFields(body, entry, node);
       break;
 
-    case 'cloth':
+    case 'cloth': {
+      const colEnabled = entry.collisionsEnabled !== false;
+      const colRows = [
+        createCheckRow('Activar colisiones', colEnabled, (checked) => {
+          entry.collisionsEnabled = checked;
+          syncPhysicsInspectorUI(node);
+        }),
+      ];
+      if (colEnabled) {
+        colRows.push(
+          createRangeRow('Distancia colisión', { min: 0.01, max: 0.5, step: 0.01, value: entry.collisionDistance ?? 0.04 }, (v) => {
+            entry.collisionDistance = v;
+          }),
+          createRangeRow('Fricción', { min: 0, max: 1, step: 0.05, value: entry.friction ?? 0.35 }, (v) => {
+            entry.friction = v;
+          })
+        );
+      }
+
+      const resetRow = document.createElement('div');
+      resetRow.className = 'physics-inline-status';
+      const resetLabel = document.createElement('span');
+      resetLabel.className = 'meta-text';
+      resetLabel.textContent = 'Estado: Tiempo real';
+      const resetMeshBtn = document.createElement('button');
+      resetMeshBtn.type = 'button';
+      resetMeshBtn.className = 'action-btn';
+      resetMeshBtn.textContent = 'Reiniciar malla';
+      resetMeshBtn.addEventListener('click', () => {
+        if (node) physicsSystem.invalidateClothState(node);
+        setStatus('Malla de tela restaurada.');
+        markViewportDirty();
+      });
+      resetRow.append(resetLabel, resetMeshBtn);
+
       body.append(
         createSubSection(
           node,
           'cl:physical',
           'Propiedades físicas',
           [
-            createRangeRow('Masa tela', { min: 0.05, max: 5, step: 0.05, value: entry.mass ?? 0.3 }, (v) => {
+            createRangeRow('Masa vértice', { min: 0.05, max: 5, step: 0.05, value: entry.mass ?? 0.3 }, (v) => {
               entry.mass = v;
             }),
-            createRangeRow('Rigidez', { min: 0, max: 1, step: 0.05, value: entry.stiffness ?? 0.6 }, (v) => {
+            createRangeRow('Escala gravedad', { min: -2, max: 3, step: 0.1, value: entry.gravityScale ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.gravityScale = v;
+            }),
+            createRangeRow('Rigidez (tensión)', { min: 0.05, max: 1, step: 0.05, value: entry.stiffness ?? 0.6 }, (v) => {
               entry.stiffness = v;
             }),
-            createRangeRow('Freno aire', { min: 0, max: 1, step: 0.05, value: entry.airDamping ?? 0.2 }, (v) => {
+            createRangeRow('Flexión (pliegues)', { min: 0, max: 1, step: 0.05, value: entry.bending ?? 0.25 }, (v) => {
+              entry.bending = v;
+            }),
+            createRangeRow('Freno aire', { min: 0, max: 0.95, step: 0.05, value: entry.airDamping ?? 0.2 }, (v) => {
               entry.airDamping = v;
+            }),
+            createRangeRow('Influencia viento', { min: 0, max: 3, step: 0.1, value: entry.windFactor ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+              entry.windFactor = v;
             }),
           ],
           true
@@ -1126,84 +1281,191 @@ function buildTypeFields(entry, node) {
                 if (node) physicsSystem.invalidateClothState(node);
               }
             ),
-          ],
-          true
-        )
-      );
-      break;
-
-    case 'softbody':
-      body.append(
-        createSubSection(
-          node,
-          'sb:sim',
-          'Simulación',
-          [
-            createRangeRow('Elasticidad', { min: 0, max: 1, step: 0.05, value: entry.stiffness ?? 0.5 }, (v) => {
-              entry.stiffness = v;
-            }),
-            createRangeRow('Amortiguación', { min: 0, max: 1, step: 0.05, value: entry.damping ?? 0.3 }, (v) => {
-              entry.damping = v;
-            }),
-            createRangeRow('Mantener forma', { min: 0, max: 1, step: 0.05, value: entry.goal ?? 0.7 }, (v) => {
-              entry.goal = v;
+            createRangeRow('Encogimiento', { min: -0.5, max: 0.5, step: 0.05, value: entry.shrink ?? 0 }, (v) => {
+              entry.shrink = v;
             }),
           ],
           true
         ),
-        createSubSection(
-          node,
-          'sb:forces',
-          'Fuerzas',
-          [
-            createRangeRow('Peso gravedad', { min: -2, max: 3, step: 0.1, value: entry.gravityScale ?? 1, format: (v) => `${v.toFixed(1)}×` }, (v) => {
-              entry.gravityScale = v;
-            }),
-          ],
-          false
-        )
+        createSubSection(node, 'cl:collisions', 'Colisiones', colRows, true),
+        resetRow
       );
       break;
+    }
 
-    case 'force':
+    case 'softbody': {
+      const useGoal = entry.useGoal !== false;
+      const goalRows = [
+        createCheckRow('Activar objetivo (mantener forma)', useGoal, (checked) => {
+          entry.useGoal = checked;
+          syncPhysicsInspectorUI(node);
+        }),
+      ];
+      if (useGoal) {
+        goalRows.push(
+          createRangeRow('Fuerza objetivo', { min: 0.05, max: 1, step: 0.05, value: entry.goal ?? 0.7 }, (v) => {
+            entry.goal = v;
+          }),
+          createRangeRow('Freno objetivo', { min: 0, max: 1, step: 0.05, value: entry.goalDamping ?? 0.35 }, (v) => {
+            entry.goalDamping = v;
+          })
+        );
+      }
+
+      const colEnabled = entry.collisionsEnabled !== false;
+      const forceRows = [
+        createRangeRow('Escala gravedad', { min: -2, max: 3, step: 0.1, value: entry.gravityScale ?? 1, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+          entry.gravityScale = v;
+        }),
+        createCheckRow('Activar colisiones', colEnabled, (checked) => {
+          entry.collisionsEnabled = checked;
+          syncPhysicsInspectorUI(node);
+        }),
+      ];
+      if (colEnabled) {
+        forceRows.push(
+          createRangeRow('Rebote', { min: 0, max: 1, step: 0.05, value: entry.bounce ?? 0.4 }, (v) => {
+            entry.bounce = v;
+          }),
+          createRangeRow('Distancia colisión', { min: 0.01, max: 0.5, step: 0.01, value: entry.collisionDistance ?? 0.03 }, (v) => {
+            entry.collisionDistance = v;
+          })
+        );
+      }
+
+      const resetRow = document.createElement('div');
+      resetRow.className = 'physics-inline-status';
+      const resetLabel = document.createElement('span');
+      resetLabel.className = 'meta-text';
+      resetLabel.textContent = 'Estado: Tiempo real';
+      const resetMeshBtn = document.createElement('button');
+      resetMeshBtn.type = 'button';
+      resetMeshBtn.className = 'action-btn';
+      resetMeshBtn.textContent = 'Reiniciar malla';
+      resetMeshBtn.addEventListener('click', () => {
+        if (node) physicsSystem.invalidateSoftState(node);
+        setStatus('Malla de cuerpo blando restaurada.');
+        markViewportDirty();
+      });
+      resetRow.append(resetLabel, resetMeshBtn);
+
       body.append(
+        createSubSection(node, 'sb:goal', 'Objetivo (Goal)', goalRows, true),
         createSubSection(
           node,
-          'fc:settings',
-          'Ajustes',
+          'sb:edges',
+          'Bordes (Muelle)',
           [
-            createSelectRow(
-              'Campo',
-              [
-                ['wind', 'Viento'],
-                ['gravity', 'Gravedad'],
-                ['turbulence', 'Turbulencia'],
-                ['vortex', 'Vórtice'],
-              ],
-              entry.kind ?? 'wind',
-              (v) => { entry.kind = v; }
-            ),
-            createRangeRow('Fuerza', { min: -20, max: 20, step: 0.5, value: entry.strength ?? 5, format: (v) => v.toFixed(1) }, (v) => {
-              entry.strength = v;
+            createRangeRow('Elasticidad', { min: 0.05, max: 1, step: 0.05, value: entry.stiffness ?? 0.5 }, (v) => {
+              entry.stiffness = v;
             }),
-            createRangeRow('Radio', { min: 0.5, max: 25, step: 0.5, value: entry.radius ?? 4, format: (v) => `${v.toFixed(1)}` }, (v) => {
-              entry.radius = v;
+            createRangeRow('Amortiguación', { min: 0, max: 0.98, step: 0.05, value: entry.damping ?? 0.3 }, (v) => {
+              entry.damping = v;
             }),
-            createSelectRow(
-              'Atenuación',
-              [
-                ['linear', 'Lineal'],
-                ['smooth', 'Suave (cuadrática)'],
-                ['constant', 'Constante'],
-              ],
-              entry.falloff ?? 'linear',
-              (v) => { entry.falloff = v; }
-            ),
+            createRangeRow('Presión interna', { min: -2, max: 3, step: 0.1, value: entry.pressure ?? 0, format: (v) => v.toFixed(1) }, (v) => {
+              entry.pressure = v;
+            }),
           ],
           true
-        )
+        ),
+        createSubSection(node, 'sb:forces', 'Colisiones y Fuerzas', forceRows, false),
+        resetRow
       );
       break;
+    }
+
+    case 'force': {
+      const kind = entry.kind ?? 'wind';
+      const useMax = entry.useMaxDistance !== false;
+      const hintMap = {
+        wind: 'Sopla en la dirección local +X del objeto. Rótalo para apuntar el viento.',
+        gravity: 'Atrae (fuerza positiva) o repele (negativa) hacia el centro del objeto.',
+        turbulence: 'Genera ondas caóticas suaves en los tres ejes.',
+        vortex: 'Hace girar los objetos alrededor del eje local +Y.',
+        drag: 'Frena suavemente la velocidad de todo lo que entre en el área.',
+        harmonic: 'Actúa como un resorte que atrae y estabiliza hacia el centro.',
+      };
+      const hintNote = document.createElement('p');
+      hintNote.className = 'physics-note';
+      hintNote.textContent = hintMap[kind] || hintMap.wind;
+
+      const settingsRows = [
+        createSelectRow(
+          'Tipo de campo',
+          [
+            ['wind', 'Viento'],
+            ['gravity', 'Gravedad / Fuerza'],
+            ['turbulence', 'Turbulencia'],
+            ['vortex', 'Vórtice'],
+            ['drag', 'Freno (Arrastre)'],
+            ['harmonic', 'Armónico (Resorte)'],
+          ],
+          kind,
+          (v) => {
+            entry.kind = v;
+            syncPhysicsInspectorUI(node);
+          }
+        ),
+        createRangeRow('Fuerza', { min: -20, max: 20, step: 0.5, value: entry.strength ?? 5, format: (v) => v.toFixed(1) }, (v) => {
+          entry.strength = v;
+        }),
+        createRangeRow('Ruido / Variación', { min: 0, max: 1, step: 0.05, value: entry.noise ?? 0 }, (v) => {
+          entry.noise = v;
+        }),
+      ];
+      if (kind === 'turbulence') {
+        settingsRows.push(
+          createRangeRow('Frecuencia', { min: 0.2, max: 4, step: 0.1, value: entry.turbulenceFreq ?? 1.0, format: (v) => `${v.toFixed(1)}×` }, (v) => {
+            entry.turbulenceFreq = v;
+          })
+        );
+      }
+      settingsRows.push(hintNote);
+
+      const falloffRows = [
+        createCheckRow('Usar distancia máxima', useMax, (checked) => {
+          entry.useMaxDistance = checked;
+          syncPhysicsInspectorUI(node);
+        }),
+      ];
+      if (useMax) {
+        falloffRows.push(
+          createRangeRow('Radio máximo', { min: 0.5, max: 25, step: 0.5, value: entry.radius ?? 4, format: (v) => `${v.toFixed(1)}` }, (v) => {
+            entry.radius = v;
+          }),
+          createSelectRow(
+            'Atenuación',
+            [
+              ['linear', 'Lineal'],
+              ['smooth', 'Suave (cuadrática)'],
+              ['constant', 'Constante'],
+            ],
+            entry.falloff ?? 'linear',
+            (v) => { entry.falloff = v; }
+          )
+        );
+      }
+      falloffRows.push(
+        createRangeRow('Distancia mínima', { min: 0, max: 5, step: 0.1, value: entry.minDistance ?? 0, format: (v) => `${v.toFixed(1)}` }, (v) => {
+          entry.minDistance = v;
+        })
+      );
+
+      const affectRows = [
+        createCheckRow('Cuerpos rígidos', entry.affectRigid !== false, (c) => { entry.affectRigid = c; }),
+        createCheckRow('Fluidos', entry.affectFluid !== false, (c) => { entry.affectFluid = c; }),
+        createCheckRow('Tela', entry.affectCloth !== false, (c) => { entry.affectCloth = c; }),
+        createCheckRow('Cuerpos blandos', entry.affectSoft !== false, (c) => { entry.affectSoft = c; }),
+        createCheckRow('Partículas', entry.affectParticles !== false, (c) => { entry.affectParticles = c; }),
+      ];
+
+      body.append(
+        createSubSection(node, 'fc:settings', 'Ajustes', settingsRows, true),
+        createSubSection(node, 'fc:falloff', 'Atenuación', falloffRows, true),
+        createSubSection(node, 'fc:affect', 'Afecta a', affectRows, false)
+      );
+      break;
+    }
 
     default:
       break;

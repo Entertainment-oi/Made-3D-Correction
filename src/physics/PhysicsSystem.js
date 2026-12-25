@@ -206,42 +206,62 @@ function computeWorldBox(node) {
   };
 }
 
-function getFieldAcceleration(fields, px, py, pz, time, out) {
+function getFieldAcceleration(fields, px, py, pz, time, out, targetType = null, velX = 0, velY = 0, velZ = 0) {
   let fx = 0, fy = 0, fz = 0;
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i];
+    if (targetType && f.affectMask && f.affectMask[targetType] === false) continue;
     const dx = px - f.cx;
     const dy = py - f.cy;
     const dz = pz - f.cz;
     const distSq = dx * dx + dy * dy + dz * dz;
+    const useMax = f.useMaxDistance !== false;
     const r = Math.max(0.25, f.radius);
-    if (distSq > r * r) continue;
-    const dist = Math.sqrt(distSq);
-    const t = dist / r;
-    const falloffMode = f.falloff || 'linear';
-    const falloff = falloffMode === 'constant'
-      ? 1
-      : falloffMode === 'smooth'
-        ? (1 - t) * (1 - t)
-        : 1 - t;
+    if (useMax && distSq > r * r) continue;
+    const rawDist = Math.sqrt(distSq);
+    const minDist = Math.max(0, Number(f.minDistance ?? 0));
+    const dist = Math.max(rawDist, minDist);
+    let falloff = 1;
+    if (useMax) {
+      const t = Math.min(1, rawDist / r);
+      const falloffMode = f.falloff || 'linear';
+      falloff = falloffMode === 'constant'
+        ? 1
+        : falloffMode === 'smooth'
+          ? (1 - t) * (1 - t)
+          : 1 - t;
+    } else if (minDist > 0 && rawDist > minDist) {
+      falloff = minDist / dist;
+    }
     const str = f.strength * falloff;
+    const noiseAmt = clamp(f.noise ?? 0, 0, 1);
 
     if (f.kind === 'wind') {
-      fx += f.dirX * str;
-      fy += f.dirY * str;
-      fz += f.dirZ * str;
+      const nMod = noiseAmt > 0 ? (1 + Math.sin(time * 5.1 + px * 1.4 + py * 1.1) * noiseAmt * 0.55) : 1;
+      const ws = str * nMod;
+      fx += f.dirX * ws;
+      fy += f.dirY * ws;
+      fz += f.dirZ * ws;
+      if (noiseAmt > 0) {
+        const j = Math.abs(str) * noiseAmt * 0.35;
+        fx += Math.sin(py * 2.3 + time * 4.2) * j;
+        fy += Math.cos(pz * 2.1 + time * 3.7) * j * 0.6;
+        fz += Math.sin(px * 1.9 - time * 3.9) * j;
+      }
     } else if (f.kind === 'gravity') {
-      if (dist > 0.05) {
-        const inv = -str / dist;
+      if (rawDist > 0.05) {
+        const effD = Math.max(rawDist, minDist, 0.15);
+        const inv = -str / effD;
         fx += dx * inv;
         fy += dy * inv;
         fz += dz * inv;
       }
     } else if (f.kind === 'turbulence') {
-      const s = str * 1.15;
-      fx += Math.sin(py * 2.1 + time * 3.1) * s;
-      fy += Math.cos(pz * 2.3 + time * 2.6) * s * 0.65;
-      fz += Math.sin(px * 1.9 - time * 2.8) * s;
+      const freq = Math.max(0.2, Number(f.turbulenceFreq ?? 1.0));
+      const s = str * 1.15 * (1 + noiseAmt * 0.45);
+      fx += Math.sin(py * 2.1 * freq + time * 3.1 * freq) * s;
+      fy += Math.cos(pz * 2.3 * freq + time * 2.6 * freq) * s * 0.65;
+      fz += Math.sin(px * 1.9 * freq - time * 2.8 * freq) * s;
     } else if (f.kind === 'vortex') {
       const ax = f.upX, ay = f.upY, az = f.upZ;
       const tx = ay * dz - az * dy;
@@ -254,6 +274,17 @@ function getFieldAcceleration(fields, px, py, pz, time, out) {
         fy += ty * inv;
         fz += tz * inv;
       }
+    } else if (f.kind === 'drag') {
+      const k = Math.max(0, Math.abs(str)) * 0.65;
+      fx -= velX * k;
+      fy -= velY * k;
+      fz -= velZ * k;
+    } else if (f.kind === 'harmonic') {
+      const k = str * 1.25;
+      const damp = 0.6;
+      fx += -dx * k - velX * damp * falloff;
+      fy += -dy * k - velY * damp * falloff;
+      fz += -dz * k - velZ * damp * falloff;
     }
   }
   out.x = fx;
@@ -1144,11 +1175,27 @@ export class PhysicsSystem {
       if (posAttr?.array && state.origPos && posAttr.array.length === state.origPos.length) {
         posAttr.array.set(state.origPos);
         posAttr.needsUpdate = true;
-        node.geometry.computeVertexNormals?.();
+        node.geometry.computeNormals?.();
         node.geometry.computeBoundingSphere?.();
         node.geometry.computeBoundingBox?.();
       }
       this._clothStates.delete(node);
+    }
+  }
+
+  invalidateSoftState(node) {
+    if (!node) return;
+    const state = this._softStates.get(node);
+    if (state) {
+      const posAttr = node.geometry?.attributes?.position;
+      if (posAttr?.array && state.origPos && posAttr.array.length === state.origPos.length) {
+        posAttr.array.set(state.origPos);
+        posAttr.needsUpdate = true;
+        node.geometry.computeNormals?.();
+        node.geometry.computeBoundingSphere?.();
+        node.geometry.computeBoundingBox?.();
+      }
+      this._softStates.delete(node);
     }
   }
 
@@ -1233,6 +1280,10 @@ export class PhysicsSystem {
             damping: clamp(cfg.damping ?? 0.35, 0, 1),
             stickiness: clamp(cfg.stickiness ?? 0, 0, 1),
             thickness: clamp(cfg.thickness ?? 0, 0, 1),
+            permeability: clamp(cfg.permeability ?? 0, 0, 1),
+            killParticles: Boolean(cfg.killParticles),
+            particleDamping: clamp(cfg.particleDamping ?? cfg.damping ?? 0.35, 0, 1),
+            particleRandom: clamp(cfg.particleRandom ?? 0, 0, 1),
           });
         } else if (cfg.type === 'rigidbody') {
           rigidNodes.push({ node, cfg });
@@ -1293,7 +1344,18 @@ export class PhysicsSystem {
             kind: cfg.kind || 'wind',
             strength: Number(cfg.strength ?? 5),
             radius: Math.max(0.25, Number(cfg.radius ?? 4)),
+            useMaxDistance: cfg.useMaxDistance !== false,
+            minDistance: Math.max(0, Number(cfg.minDistance ?? 0)),
+            noise: clamp(cfg.noise ?? 0, 0, 1),
+            turbulenceFreq: Math.max(0.2, Number(cfg.turbulenceFreq ?? 1.0)),
             falloff: cfg.falloff || 'linear',
+            affectMask: {
+              rigidbody: cfg.affectRigid !== false,
+              fluid: cfg.affectFluid !== false,
+              cloth: cfg.affectCloth !== false,
+              softbody: cfg.affectSoft !== false,
+              particles: cfg.affectParticles !== false,
+            },
             cx: m[12], cy: m[13], cz: m[14],
             dirX: _tmpDir.x, dirY: _tmpDir.y, dirZ: _tmpDir.z,
             upX: _tmpAxis.x, upY: _tmpAxis.y, upZ: _tmpAxis.z,
@@ -1329,17 +1391,36 @@ export class PhysicsSystem {
       const { node, cfg } = rigidNodes[i];
       let st = this._rigidStates.get(node);
       if (!st) {
-        st = { vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
+        st = {
+          vx: 0, vy: 0, vz: 0,
+          wx: 0, wy: 0, wz: 0,
+          initApplied: false,
+          sleeping: Boolean(cfg.startDeactivated),
+          lastX: node.position.x,
+          lastY: node.position.y,
+          lastZ: node.position.z,
+        };
         this._rigidStates.set(node, st);
       }
 
       const mode = cfg.mode || 'dynamic';
       const box = computeWorldBox(node);
+      const margin = Math.max(0, Number(cfg.collisionMargin ?? 0));
 
       if (mode !== 'dynamic' || isDragged(node)) {
-        st.vx = st.vy = st.vz = 0;
+        if (mode === 'kinematic' || isDragged(node)) {
+          const invDt = dt > 1e-5 ? 1 / dt : 0;
+          st.vx = (node.position.x - st.lastX) * invDt;
+          st.vy = (node.position.y - st.lastY) * invDt;
+          st.vz = (node.position.z - st.lastZ) * invDt;
+        } else {
+          st.vx = st.vy = st.vz = 0;
+        }
         st.wx = st.wy = st.wz = 0;
-        activeBoxes.push({ node, cfg, st, box, mass: 1e6, isDynamic: false });
+        st.lastX = node.position.x;
+        st.lastY = node.position.y;
+        st.lastZ = node.position.z;
+        activeBoxes.push({ node, cfg, st, box, mass: 1e6, isDynamic: false, margin });
         continue;
       }
 
@@ -1349,11 +1430,36 @@ export class PhysicsSystem {
       const gravityScale = clamp(cfg.gravityScale ?? 1, -2, 3);
       const linearDamp = clamp(cfg.linearDamping ?? 0.12, 0, 5);
       const angularDamp = clamp(cfg.angularDamping ?? 0.12, 0, 5);
+      const freezeX = Boolean(cfg.freezeX);
+      const freezeY = Boolean(cfg.freezeY);
+      const freezeZ = Boolean(cfg.freezeZ);
 
-      getFieldAcceleration(fields, box.cx, box.cy, box.cz, this.elapsed, _tmpForce);
-      st.vx += (_tmpForce.x / mass) * dt;
-      st.vy += (this.gravity * gravityScale + _tmpForce.y / mass) * dt;
-      st.vz += (_tmpForce.z / mass) * dt;
+      if (!st.initApplied) {
+        st.initApplied = true;
+        if (cfg.useInitialVelocity) {
+          st.vx = Number(cfg.initVx ?? 0);
+          st.vy = Number(cfg.initVy ?? 0);
+          st.vz = Number(cfg.initVz ?? 0);
+          if (Math.hypot(st.vx, st.vy, st.vz) > 0.01) st.sleeping = false;
+        }
+      }
+
+      getFieldAcceleration(fields, box.cx, box.cy, box.cz, this.elapsed, _tmpForce, 'rigidbody', st.vx, st.vy, st.vz);
+      if (st.sleeping) {
+        if (Math.hypot(_tmpForce.x, _tmpForce.y, _tmpForce.z) > 0.25) {
+          st.sleeping = false;
+        } else {
+          st.lastX = node.position.x;
+          st.lastY = node.position.y;
+          st.lastZ = node.position.z;
+          activeBoxes.push({ node, cfg, st, box, mass, isDynamic: true, margin });
+          continue;
+        }
+      }
+
+      if (!freezeX) st.vx += (_tmpForce.x / mass) * dt; else st.vx = 0;
+      if (!freezeY) st.vy += (this.gravity * gravityScale + _tmpForce.y / mass) * dt; else st.vy = 0;
+      if (!freezeZ) st.vz += (_tmpForce.z / mass) * dt; else st.vz = 0;
 
       const airDamp = Math.max(0, 1 - linearDamp * dt);
       const rotDamp = Math.max(0, 1 - angularDamp * dt);
@@ -1364,14 +1470,14 @@ export class PhysicsSystem {
       st.wy *= rotDamp;
       st.wz *= rotDamp;
 
-      let nx = node.position.x + st.vx * dt;
-      let ny = node.position.y + st.vy * dt;
-      let nz = node.position.z + st.vz * dt;
-      let curMinY = box.minY + st.vy * dt;
+      let nx = node.position.x + (freezeX ? 0 : st.vx * dt);
+      let ny = node.position.y + (freezeY ? 0 : st.vy * dt);
+      let nz = node.position.z + (freezeZ ? 0 : st.vz * dt);
+      let curMinY = box.minY - margin + (freezeY ? 0 : st.vy * dt);
 
       if (this.floorEnabled && curMinY < this.floorY) {
         const push = this.floorY - curMinY;
-        ny += push;
+        ny += freezeY ? 0 : push;
         if (st.vy < 0) {
           st.vy = Math.abs(st.vy) > 0.25 ? -st.vy * bounce : 0;
           const slide = Math.max(0, 1 - friction * 0.22);
@@ -1390,7 +1496,8 @@ export class PhysicsSystem {
       for (let c = 0; c < colliders.length; c++) {
         const col = colliders[c];
         if (col.node === node) continue;
-        const r = (cfg.shape === 'sphere' ? updatedBox.radius : Math.min(updatedBox.hx, updatedBox.hy, updatedBox.hz)) + (col.thickness || 0);
+        if (col.permeability >= 0.99) continue;
+        const r = (cfg.shape === 'sphere' ? updatedBox.radius : Math.min(updatedBox.hx, updatedBox.hy, updatedBox.hz)) + (col.thickness || 0) + margin;
         const hit = resolvePointAgainstBox(
           updatedBox.cx, updatedBox.cy, updatedBox.cz,
           st.vx, st.vy, st.vz,
@@ -1400,20 +1507,20 @@ export class PhysicsSystem {
           col.stickiness
         );
         if (hit) {
-          node.position.x += hit.x - updatedBox.cx;
-          node.position.y += hit.y - updatedBox.cy;
-          node.position.z += hit.z - updatedBox.cz;
-          st.vx = hit.vx;
-          st.vy = hit.vy;
-          st.vz = hit.vz;
+          if (!freezeX) node.position.x += hit.x - updatedBox.cx;
+          if (!freezeY) node.position.y += hit.y - updatedBox.cy;
+          if (!freezeZ) node.position.z += hit.z - updatedBox.cz;
+          if (!freezeX) st.vx = hit.vx;
+          if (!freezeY) st.vy = hit.vy;
+          if (!freezeZ) st.vz = hit.vz;
         }
       }
 
       const speedSq = st.vx * st.vx + st.vz * st.vz;
       if (speedSq > 0.05 && cfg.shape === 'sphere') {
         const invR = 1 / Math.max(0.15, updatedBox.radius);
-        st.wx = st.vz * invR * 0.25;
-        st.wz = -st.vx * invR * 0.25;
+        st.wx = st.vz * invR * 0.45;
+        st.wz = -st.vx * invR * 0.45;
       }
       if (Math.abs(st.wx) + Math.abs(st.wy) + Math.abs(st.wz) > 1e-4) {
         const ang = Math.hypot(st.wx, st.wy, st.wz) * dt;
@@ -1425,12 +1532,16 @@ export class PhysicsSystem {
         }
       }
 
+      st.lastX = node.position.x;
+      st.lastY = node.position.y;
+      st.lastZ = node.position.z;
       node.updateWorldMatrix(true, false);
       activeBoxes.push({
         node, cfg, st,
         box: computeWorldBox(node),
         mass,
         isDynamic: true,
+        margin,
       });
     }
 
@@ -1439,32 +1550,52 @@ export class PhysicsSystem {
       for (let j = i + 1; j < activeBoxes.length; j++) {
         const b = activeBoxes[j];
         if (!a.isDynamic && !b.isDynamic) continue;
-        const ox = Math.min(a.box.maxX, b.box.maxX) - Math.max(a.box.minX, b.box.minX);
-        const oy = Math.min(a.box.maxY, b.box.maxY) - Math.max(a.box.minY, b.box.minY);
-        const oz = Math.min(a.box.maxZ, b.box.maxZ) - Math.max(a.box.minZ, b.box.minZ);
-        if (ox <= 0 || oy <= 0 || oz <= 0) continue;
+        const mSum = a.margin + b.margin;
+        let nx = 0, ny = 0, nz = 0, pen = 0;
 
-        let nx = 0, ny = 0, nz = 0, pen = oy;
-        ny = a.box.cy >= b.box.cy ? 1 : -1;
-        if (ox < pen) { pen = ox; nx = a.box.cx >= b.box.cx ? 1 : -1; ny = 0; nz = 0; }
-        if (oz < pen) { pen = oz; nx = 0; ny = 0; nz = a.box.cz >= b.box.cz ? 1 : -1; }
+        if (a.cfg.shape === 'sphere' && b.cfg.shape === 'sphere') {
+          const dx = a.box.cx - b.box.cx;
+          const dy = a.box.cy - b.box.cy;
+          const dz = a.box.cz - b.box.cz;
+          const dist = Math.hypot(dx, dy, dz);
+          const minD = a.box.radius + b.box.radius + mSum;
+          if (dist >= minD) continue;
+          pen = minD - dist;
+          if (dist > 1e-5) {
+            nx = dx / dist; ny = dy / dist; nz = dz / dist;
+          } else {
+            nx = 0; ny = 1; nz = 0;
+          }
+        } else {
+          const ox = Math.min(a.box.maxX, b.box.maxX) - Math.max(a.box.minX, b.box.minX) + mSum;
+          const oy = Math.min(a.box.maxY, b.box.maxY) - Math.max(a.box.minY, b.box.minY) + mSum;
+          const oz = Math.min(a.box.maxZ, b.box.maxZ) - Math.max(a.box.minZ, b.box.minZ) + mSum;
+          if (ox <= 0 || oy <= 0 || oz <= 0) continue;
+          pen = oy;
+          ny = a.box.cy >= b.box.cy ? 1 : -1;
+          if (ox < pen) { pen = ox; nx = a.box.cx >= b.box.cx ? 1 : -1; ny = 0; nz = 0; }
+          if (oz < pen) { pen = oz; nx = 0; ny = 0; nz = a.box.cz >= b.box.cz ? 1 : -1; }
+        }
 
         const invA = a.isDynamic ? 1 / a.mass : 0;
         const invB = b.isDynamic ? 1 / b.mass : 0;
         const invSum = invA + invB;
         if (invSum <= 0) continue;
 
+        a.st.sleeping = false;
+        b.st.sleeping = false;
+
         const sepA = (invA / invSum) * pen;
         const sepB = (invB / invSum) * pen;
         if (a.isDynamic) {
-          a.node.position.x += nx * sepA;
-          a.node.position.y += ny * sepA;
-          a.node.position.z += nz * sepA;
+          if (!a.cfg.freezeX) a.node.position.x += nx * sepA;
+          if (!a.cfg.freezeY) a.node.position.y += ny * sepA;
+          if (!a.cfg.freezeZ) a.node.position.z += nz * sepA;
         }
         if (b.isDynamic) {
-          b.node.position.x -= nx * sepB;
-          b.node.position.y -= ny * sepB;
-          b.node.position.z -= nz * sepB;
+          if (!b.cfg.freezeX) b.node.position.x -= nx * sepB;
+          if (!b.cfg.freezeY) b.node.position.y -= ny * sepB;
+          if (!b.cfg.freezeZ) b.node.position.z -= nz * sepB;
         }
 
         const rvx = a.st.vx - b.st.vx;
@@ -1478,14 +1609,36 @@ export class PhysicsSystem {
           );
           const jImp = (-(1 + rest) * vn) / invSum;
           if (a.isDynamic) {
-            a.st.vx += jImp * invA * nx;
-            a.st.vy += jImp * invA * ny;
-            a.st.vz += jImp * invA * nz;
+            if (!a.cfg.freezeX) a.st.vx += jImp * invA * nx;
+            if (!a.cfg.freezeY) a.st.vy += jImp * invA * ny;
+            if (!a.cfg.freezeZ) a.st.vz += jImp * invA * nz;
           }
           if (b.isDynamic) {
-            b.st.vx -= jImp * invB * nx;
-            b.st.vy -= jImp * invB * ny;
-            b.st.vz -= jImp * invB * nz;
+            if (!b.cfg.freezeX) b.st.vx -= jImp * invB * nx;
+            if (!b.cfg.freezeY) b.st.vy -= jImp * invB * ny;
+            if (!b.cfg.freezeZ) b.st.vz -= jImp * invB * nz;
+          }
+          // Tangential friction & slight tumble spin
+          const fric = Math.max(clamp(a.cfg.friction ?? 0.5, 0, 1), clamp(b.cfg.friction ?? 0.5, 0, 1));
+          const tx = rvx - vn * nx;
+          const ty = rvy - vn * ny;
+          const tz = rvz - vn * nz;
+          const tDrag = fric * 0.35;
+          if (a.isDynamic) {
+            if (!a.cfg.freezeX) a.st.vx -= tx * tDrag * (invA / invSum);
+            if (!a.cfg.freezeY) a.st.vy -= ty * tDrag * (invA / invSum);
+            if (!a.cfg.freezeZ) a.st.vz -= tz * tDrag * (invA / invSum);
+            a.st.wx += (ny * tz - nz * ty) * 0.18 * invA;
+            a.st.wy += (nz * tx - nx * tz) * 0.18 * invA;
+            a.st.wz += (nx * ty - ny * tx) * 0.18 * invA;
+          }
+          if (b.isDynamic) {
+            if (!b.cfg.freezeX) b.st.vx += tx * tDrag * (invB / invSum);
+            if (!b.cfg.freezeY) b.st.vy += ty * tDrag * (invB / invSum);
+            if (!b.cfg.freezeZ) b.st.vz += tz * tDrag * (invB / invSum);
+            b.st.wx -= (ny * tz - nz * ty) * 0.18 * invB;
+            b.st.wy -= (nz * tx - nx * tz) * 0.18 * invB;
+            b.st.wz -= (nx * ty - ny * tx) * 0.18 * invB;
           }
         }
       }
@@ -1610,7 +1763,7 @@ export class PhysicsSystem {
         } else {
           useGravity = cfg.upperChannel && z0 < dropOffZ ? this.gravity * 0.06 : this.gravity * (1 - viscosity * 0.35);
         }
-        getFieldAcceleration(fields, x0, y0, z0, this.elapsed, _tmpForce);
+        getFieldAcceleration(fields, x0, y0, z0, this.elapsed, _tmpForce, 'fluid', pool.vx[i], pool.vy[i], pool.vz[i]);
         let vx = (pool.vx[i] + _tmpForce.x * dt) * drag;
         let vy = (pool.vy[i] + (useGravity + _tmpForce.y) * dt) * drag;
         let vz = (pool.vz[i] + _tmpForce.z * dt) * drag;
@@ -1666,20 +1819,29 @@ export class PhysicsSystem {
           }
         }
 
+        let killed = false;
         for (let c = 0; c < colliders.length; c++) {
           const col = colliders[c];
           if (col.node === node) continue;
+          if (col.permeability > 0 && Math.random() < col.permeability) continue;
+          const colDamp = col.particleDamping ?? col.damping ?? 0.35;
           const hit = resolvePointAgainstBox(
             x, y, z, vx, vy, vz,
-            col.box, dropRadius + (col.thickness || 0), col.friction * 0.5, isGas ? 0.12 : 0.25 + foamAmt * 0.2, col.stickiness
+            col.box, dropRadius + (col.thickness || 0), col.friction * 0.5, (isGas ? 0.12 : 0.25 + foamAmt * 0.2) * (1 - colDamp * 0.5), col.stickiness
           );
           if (hit) {
+            if (col.killParticles) { killed = true; break; }
+            const randAmt = ((isGas ? domainDiffusion : foamAmt) * 0.45 + (col.particleRandom || 0) * 1.2) * dropScale;
             x = hit.x; y = hit.y; z = hit.z;
-            vx = hit.vx + (Math.random() * 2 - 1) * (isGas ? domainDiffusion : foamAmt) * 0.45 * dropScale;
+            vx = hit.vx + (Math.random() * 2 - 1) * randAmt;
             vy = hit.vy;
-            vz = hit.vz + (Math.random() * 2 - 1) * (isGas ? domainDiffusion : foamAmt) * 0.45 * dropScale;
+            vz = hit.vz + (Math.random() * 2 - 1) * randAmt;
             pool.splashed[i] = 1;
           }
+        }
+        if (killed) {
+          pool.removeSwap(i);
+          continue;
         }
 
         let drained = false;
@@ -1765,7 +1927,14 @@ export class PhysicsSystem {
       const mw = node.matrixWorld.elements;
       const mass = Math.max(0.05, Number(cfg.mass ?? 0.3));
       const stiffness = clamp(cfg.stiffness ?? 0.6, 0.05, 1);
+      const bending = clamp(cfg.bending ?? 0.25, 0, 1);
+      const shrink = clamp(cfg.shrink ?? 0, -0.5, 0.5);
       const airDamp = clamp(cfg.airDamping ?? 0.2, 0, 0.95);
+      const windFactor = clamp(cfg.windFactor ?? 1.0, 0, 3.0);
+      const gravScale = clamp(cfg.gravityScale ?? 1.0, -2, 3);
+      const colEnabled = cfg.collisionsEnabled !== false;
+      const colDist = clamp(cfg.collisionDistance ?? 0.04, 0.01, 0.5);
+      const clothFric = clamp(cfg.friction ?? 0.35, 0, 1);
       const damp = Math.max(0.84, 0.992 - airDamp * 0.1);
       const dtSq = dt * dt;
 
@@ -1788,12 +1957,12 @@ export class PhysicsSystem {
         const vy = (y - pw[o + 1]) * damp;
         const vz = (z - pw[o + 2]) * damp;
 
-        getFieldAcceleration(fields, x, y, z, this.elapsed, _tmpForce);
-        const flutter = Math.sin(this.elapsed * 2.4 + y * 1.8 + x * 1.3) * 0.22;
+        getFieldAcceleration(fields, x, y, z, this.elapsed, _tmpForce, 'cloth', vx / Math.max(1e-4, dt), vy / Math.max(1e-4, dt), vz / Math.max(1e-4, dt));
+        const flutter = Math.sin(this.elapsed * 2.4 + y * 1.8 + x * 1.3) * 0.22 * windFactor;
 
-        const ax = (_tmpForce.x + flutter) / mass;
-        const ay = this.gravity * 0.55 + _tmpForce.y / mass;
-        const az = (_tmpForce.z + flutter * 0.7) / mass;
+        const ax = (_tmpForce.x * windFactor + flutter) / mass;
+        const ay = this.gravity * 0.55 * gravScale + (_tmpForce.y * windFactor) / mass;
+        const az = (_tmpForce.z * windFactor + flutter * 0.7) / mass;
 
         pw[o] = x; pw[o + 1] = y; pw[o + 2] = z;
         cw[o] = x + vx + ax * dtSq;
@@ -1802,12 +1971,13 @@ export class PhysicsSystem {
       }
 
       const edges = state.edges;
+      const restScale = Math.max(0.4, 1 - shrink);
       const iters = q.normalSkip >= 2 ? 2 : 2 + Math.round(stiffness * 3);
       for (let it = 0; it < iters; it++) {
         for (let e = 0; e < edges.length; e += 3) {
           const a = edges[e] | 0;
           const b = edges[e + 1] | 0;
-          const restLen = edges[e + 2];
+          const restLen = edges[e + 2] * restScale;
           const ao = a * 3, bo = b * 3;
           const dx = cw[bo] - cw[ao];
           const dy = cw[bo + 1] - cw[ao + 1];
@@ -1833,21 +2003,57 @@ export class PhysicsSystem {
         }
       }
 
-      for (let u = 0; u < state.uCount; u++) {
-        if (pinned[u]) continue;
-        const o = u * 3;
-        if (this.floorEnabled && cw[o + 1] < this.floorY + 0.03) {
-          cw[o + 1] = this.floorY + 0.03;
+      // Lightweight bending resistance pass (Laplacian smoothing on free vertices)
+      if (bending > 0.02 && state.uCount > 2) {
+        if (!state._smoothAcc || state._smoothAcc.length !== state.uCount * 3) {
+          state._smoothAcc = new Float32Array(state.uCount * 3);
+          state._smoothCnt = new Uint16Array(state.uCount);
         }
-        for (let c = 0; c < colliders.length; c++) {
-          const col = colliders[c];
-          if (col.node === node) continue;
-          const hit = resolvePointAgainstBox(
-            cw[o], cw[o + 1], cw[o + 2], 0, 0, 0,
-            col.box, 0.04 + (col.thickness || 0), col.friction, 0.05, col.stickiness
-          );
-          if (hit) {
-            cw[o] = hit.x; cw[o + 1] = hit.y; cw[o + 2] = hit.z;
+        const acc = state._smoothAcc;
+        const cnt = state._smoothCnt;
+        acc.fill(0);
+        cnt.fill(0);
+        for (let e = 0; e < edges.length; e += 3) {
+          const a = edges[e] | 0;
+          const b = edges[e + 1] | 0;
+          const ao = a * 3, bo = b * 3;
+          acc[ao] += cw[bo]; acc[ao + 1] += cw[bo + 1]; acc[ao + 2] += cw[bo + 2]; cnt[a]++;
+          acc[bo] += cw[ao]; acc[bo + 1] += cw[ao + 1]; acc[bo + 2] += cw[ao + 2]; cnt[b]++;
+        }
+        const bAlpha = bending * 0.14;
+        for (let u = 0; u < state.uCount; u++) {
+          if (pinned[u] || cnt[u] === 0) continue;
+          const o = u * 3;
+          const inv = 1 / cnt[u];
+          cw[o] += (acc[o] * inv - cw[o]) * bAlpha;
+          cw[o + 1] += (acc[o + 1] * inv - cw[o + 1]) * bAlpha;
+          cw[o + 2] += (acc[o + 2] * inv - cw[o + 2]) * bAlpha;
+        }
+      }
+
+      if (colEnabled) {
+        for (let u = 0; u < state.uCount; u++) {
+          if (pinned[u]) continue;
+          const o = u * 3;
+          if (this.floorEnabled && cw[o + 1] < this.floorY + colDist) {
+            cw[o + 1] = this.floorY + colDist;
+            pw[o] += (cw[o] - pw[o]) * clothFric * 0.45;
+            pw[o + 2] += (cw[o + 2] - pw[o + 2]) * clothFric * 0.45;
+          }
+          for (let c = 0; c < colliders.length; c++) {
+            const col = colliders[c];
+            if (col.node === node || col.permeability >= 0.99) continue;
+            const hit = resolvePointAgainstBox(
+              cw[o], cw[o + 1], cw[o + 2], 0, 0, 0,
+              col.box, colDist + (col.thickness || 0), Math.max(clothFric, col.friction), 0.05, col.stickiness
+            );
+            if (hit) {
+              cw[o] = hit.x; cw[o + 1] = hit.y; cw[o + 2] = hit.z;
+              const fBlend = Math.min(1, Math.max(clothFric, col.friction) * 0.55 + col.stickiness * 0.4);
+              pw[o] += (cw[o] - pw[o]) * fBlend;
+              pw[o + 1] += (cw[o + 1] - pw[o + 1]) * fBlend;
+              pw[o + 2] += (cw[o + 2] - pw[o + 2]) * fBlend;
+            }
           }
         }
       }
@@ -1865,7 +2071,7 @@ export class PhysicsSystem {
 
       let state = this._softStates.get(node);
       if (!state) {
-        state = buildWeldedMeshState(node);
+        state = buildWeldedMeshState(node, 'none');
         if (!state) continue;
         this._softStates.set(node, state);
       }
@@ -1874,13 +2080,30 @@ export class PhysicsSystem {
       const mw = node.matrixWorld.elements;
       const stiffness = clamp(cfg.stiffness ?? 0.5, 0.05, 1);
       const damping = clamp(cfg.damping ?? 0.3, 0, 0.98);
-      const goal = clamp(cfg.goal ?? 0.7, 0.05, 1);
-      const kGoal = 18 + stiffness * 75 * goal;
-      const dampFactor = Math.max(0.75, 1 - (1.8 + damping * 8.5) * dt);
+      const useGoal = cfg.useGoal !== false;
+      const goal = useGoal ? clamp(cfg.goal ?? 0.7, 0.05, 1) : 0;
+      const goalDamp = clamp(cfg.goalDamping ?? 0.35, 0, 1);
+      const pressure = clamp(cfg.pressure ?? 0, -2, 3);
+      const bounce = clamp(cfg.bounce ?? 0.25 + stiffness * 0.3, 0, 1);
+      const colEnabled = cfg.collisionsEnabled !== false;
+      const colDist = clamp(cfg.collisionDistance ?? 0.03, 0.01, 0.5);
+      const kGoal = useGoal ? (18 + stiffness * 75 * goal) : 0;
+      const dampFactor = Math.max(0.72, 1 - (1.4 + damping * 8.0 + (useGoal ? goalDamp * 2.5 : 0)) * dt);
 
       const cw = state.curWorld;
       const vw = state.velWorld;
       const rl = state.restLocal;
+
+      // Compute centroid for optional balloon internal pressure force
+      let cX = 0, cY = 0, cZ = 0;
+      if (Math.abs(pressure) > 0.01 && state.uCount > 0) {
+        for (let u = 0; u < state.uCount; u++) {
+          const o = u * 3;
+          cX += cw[o]; cY += cw[o + 1]; cZ += cw[o + 2];
+        }
+        const invN = 1 / state.uCount;
+        cX *= invN; cY *= invN; cZ *= invN;
+      }
 
       for (let u = 0; u < state.uCount; u++) {
         const o = u * 3;
@@ -1888,13 +2111,24 @@ export class PhysicsSystem {
         const gx = _tmpVec.x, gy = _tmpVec.y, gz = _tmpVec.z;
 
         const x = cw[o], y = cw[o + 1], z = cw[o + 2];
-        getFieldAcceleration(fields, x, y, z, this.elapsed, _tmpForce);
+        getFieldAcceleration(fields, x, y, z, this.elapsed, _tmpForce, 'softbody', vw[o], vw[o + 1], vw[o + 2]);
 
         const softGrav = clamp(cfg.gravityScale ?? 1, -2, 3);
-        const sag = (1 - goal) * this.gravity * 0.25 * softGrav;
-        const ax = (gx - x) * kGoal + _tmpForce.x;
-        const ay = (gy - y) * kGoal + sag + _tmpForce.y;
-        const az = (gz - z) * kGoal + _tmpForce.z;
+        const sag = (useGoal ? (1 - goal) * 0.25 : 0.85) * this.gravity * softGrav;
+        let ax = (useGoal ? (gx - x) * kGoal : 0) + _tmpForce.x;
+        let ay = (useGoal ? (gy - y) * kGoal : 0) + sag + _tmpForce.y;
+        let az = (useGoal ? (gz - z) * kGoal : 0) + _tmpForce.z;
+
+        if (Math.abs(pressure) > 0.01) {
+          const dx = x - cX, dy = y - cY, dz = z - cZ;
+          const d = Math.hypot(dx, dy, dz);
+          if (d > 1e-4) {
+            const pPush = pressure * 14.0;
+            ax += (dx / d) * pPush;
+            ay += (dy / d) * pPush;
+            az += (dz / d) * pPush;
+          }
+        }
 
         vw[o] = (vw[o] + ax * dt) * dampFactor;
         vw[o + 1] = (vw[o + 1] + ay * dt) * dampFactor;
@@ -1904,36 +2138,62 @@ export class PhysicsSystem {
         let ny = y + vw[o + 1] * dt;
         let nz = z + vw[o + 2] * dt;
 
-        if (this.floorEnabled && ny < this.floorY + 0.02) {
-          ny = this.floorY + 0.02;
-          if (vw[o + 1] < 0) vw[o + 1] = -vw[o + 1] * (0.25 + stiffness * 0.35);
-          vw[o] *= 0.9;
-          vw[o + 2] *= 0.9;
-        }
-
-        for (let c = 0; c < colliders.length; c++) {
-          const col = colliders[c];
-          if (col.node === node) continue;
-          const hit = resolvePointAgainstBox(
-            nx, ny, nz, vw[o], vw[o + 1], vw[o + 2],
-            col.box, 0.03 + (col.thickness || 0), col.friction, 0.25 + stiffness * 0.3, col.stickiness
-          );
-          if (hit) {
-            nx = hit.x; ny = hit.y; nz = hit.z;
-            vw[o] = hit.vx; vw[o + 1] = hit.vy; vw[o + 2] = hit.vz;
+        if (colEnabled) {
+          if (this.floorEnabled && ny < this.floorY + colDist) {
+            ny = this.floorY + colDist;
+            if (vw[o + 1] < 0) vw[o + 1] = -vw[o + 1] * bounce;
+            vw[o] *= 0.9;
+            vw[o + 2] *= 0.9;
+          }
+          for (let c = 0; c < colliders.length; c++) {
+            const col = colliders[c];
+            if (col.node === node || col.permeability >= 0.99) continue;
+            const hit = resolvePointAgainstBox(
+              nx, ny, nz, vw[o], vw[o + 1], vw[o + 2],
+              col.box, colDist + (col.thickness || 0), col.friction, bounce * (1 - col.damping * 0.4), col.stickiness
+            );
+            if (hit) {
+              nx = hit.x; ny = hit.y; nz = hit.z;
+              vw[o] = hit.vx; vw[o + 1] = hit.vy; vw[o + 2] = hit.vz;
+            }
           }
         }
 
-        _tmpDelta.set(nx - gx, ny - gy, nz - gz);
-        const maxDisp = 2.5;
-        if (_tmpDelta.lengthSq() > maxDisp * maxDisp) {
-          _tmpDelta.normalize().multiplyScalar(maxDisp);
-          nx = gx + _tmpDelta.x;
-          ny = gy + _tmpDelta.y;
-          nz = gz + _tmpDelta.z;
+        if (useGoal) {
+          _tmpDelta.set(nx - gx, ny - gy, nz - gz);
+          const maxDisp = 2.5;
+          if (_tmpDelta.lengthSq() > maxDisp * maxDisp) {
+            _tmpDelta.normalize().multiplyScalar(maxDisp);
+            nx = gx + _tmpDelta.x;
+            ny = gy + _tmpDelta.y;
+            nz = gz + _tmpDelta.z;
+          }
         }
 
         cw[o] = nx; cw[o + 1] = ny; cw[o + 2] = nz;
+      }
+
+      // Edge spring constraints so softbodies wobble, squish, and hold together like real gelatin!
+      const edges = state.edges;
+      if (edges.length > 0 && stiffness > 0.02) {
+        const edgeIters = q.normalSkip >= 2 ? 1 : 2;
+        const edgeFactor = useGoal ? stiffness * 0.35 : (0.35 + stiffness * 0.5);
+        for (let it = 0; it < edgeIters; it++) {
+          for (let e = 0; e < edges.length; e += 3) {
+            const a = edges[e] | 0;
+            const b = edges[e + 1] | 0;
+            const restLen = edges[e + 2];
+            const ao = a * 3, bo = b * 3;
+            const dx = cw[bo] - cw[ao];
+            const dy = cw[bo + 1] - cw[ao + 1];
+            const dz = cw[bo + 2] - cw[ao + 2];
+            const dist = Math.hypot(dx, dy, dz);
+            if (dist < 1e-6) continue;
+            const diff = ((dist - restLen) / dist) * edgeFactor * 0.5;
+            cw[ao] += dx * diff; cw[ao + 1] += dy * diff; cw[ao + 2] += dz * diff;
+            cw[bo] -= dx * diff; cw[bo + 1] -= dy * diff; cw[bo + 2] -= dz * diff;
+          }
+        }
       }
 
       state.frameTick++;
@@ -1948,10 +2208,10 @@ export class PhysicsSystem {
       const em = emitters[i];
       if (!em.worldSpace || !em._particles || !em._particles.length) continue;
       const list = em._particles;
-      for (let p = 0; p < list.length; p++) {
+      for (let p = list.length - 1; p >= 0; p--) {
         const pt = list[p];
         if (fields.length) {
-          getFieldAcceleration(fields, pt.x, pt.y, pt.z, this.elapsed, _tmpForce);
+          getFieldAcceleration(fields, pt.x, pt.y, pt.z, this.elapsed, _tmpForce, 'particles', pt.vx, pt.vy, pt.vz);
           pt.vx += _tmpForce.x * dt;
           pt.vy += _tmpForce.y * dt;
           pt.vz += _tmpForce.z * dt;
@@ -1964,17 +2224,21 @@ export class PhysicsSystem {
             pt.vz *= 0.86;
           }
         }
+        let killed = false;
         for (let c = 0; c < colliders.length; c++) {
           const col = colliders[c];
+          if (col.permeability > 0 && Math.random() < col.permeability) continue;
           const hit = resolvePointAgainstBox(
             pt.x, pt.y, pt.z, pt.vx, pt.vy, pt.vz,
-            col.box, 0.05, col.friction, 0.3, col.stickiness
+            col.box, 0.05 + (col.thickness || 0), col.friction, 0.3 * (1 - (col.particleDamping || 0) * 0.5), col.stickiness
           );
           if (hit) {
+            if (col.killParticles) { killed = true; break; }
             pt.x = hit.x; pt.y = hit.y; pt.z = hit.z;
             pt.vx = hit.vx; pt.vy = hit.vy; pt.vz = hit.vz;
           }
         }
+        if (killed) list.splice(p, 1);
       }
     }
   }

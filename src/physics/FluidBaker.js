@@ -194,10 +194,13 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenN
           node,
           box: computeWorldBox(node),
           friction: clamp(cfg.friction ?? 0.5, 0, 1),
-          bounce: 0.22,
+          bounce: 0.22 * (1 - clamp(cfg.particleDamping ?? cfg.damping ?? 0.35, 0, 1) * 0.5),
           thickness: clamp(cfg.thickness ?? 0, 0, 1),
+          killParticles: Boolean(cfg.killParticles),
+          permeability: clamp(cfg.permeability ?? 0, 0, 1),
         });
       } else if (cfg.type === 'force') {
+        if (cfg.affectFluid === false) continue;
         node.updateWorldMatrix(true, false);
         const m = node.matrixWorld.elements;
         const dir = transformDirection(m, 1, 0, 0);
@@ -206,6 +209,11 @@ export function collectFluidBakeSetup(scene, { onlyDomain = null, includeHiddenN
           kind: cfg.kind || 'wind',
           strength: Number(cfg.strength ?? 5),
           radius: Math.max(0.25, Number(cfg.radius ?? 4)),
+          useMaxDistance: cfg.useMaxDistance !== false,
+          minDistance: Math.max(0, Number(cfg.minDistance ?? 0)),
+          noise: clamp(cfg.noise ?? 0, 0, 1),
+          turbulenceFreq: Math.max(0.2, Number(cfg.turbulenceFreq ?? 1.0)),
+          falloff: cfg.falloff || 'linear',
           cx: m[12], cy: m[13], cz: m[14],
           dx: dir[0], dy: dir[1], dz: dir[2],
           ux: up[0], uy: up[1], uz: up[2],
@@ -1013,20 +1021,33 @@ export async function bakeFluidSimulation(scene, opts = {}) {
         const fld = setup.fields[k];
         const dx = x - fld.cx, dy = y - fld.cy, dz = z - fld.cz;
         const dSq = dx * dx + dy * dy + dz * dz;
+        const useMax = fld.useMaxDistance !== false;
         const r = fld.radius;
-        if (dSq > r * r) continue;
+        if (useMax && dSq > r * r) continue;
         const dist = Math.sqrt(dSq);
-        const fall = 1 - dist / r;
+        const minDist = Math.max(0, Number(fld.minDistance ?? 0));
+        let fall = 1;
+        if (useMax) {
+          const t = Math.min(1, dist / r);
+          const fm = fld.falloff || 'linear';
+          fall = fm === 'constant' ? 1 : fm === 'smooth' ? (1 - t) * (1 - t) : 1 - t;
+        } else if (minDist > 0 && dist > minDist) {
+          fall = minDist / Math.max(dist, minDist);
+        }
         const s = fld.strength * fall;
+        const noiseAmt = clamp(fld.noise ?? 0, 0, 1);
         if (fld.kind === 'wind') {
-          fvx += fld.dx * s; fvy += fld.dy * s; fvz += fld.dz * s;
+          const nMod = noiseAmt > 0 ? (1 + Math.sin(simTime * 5.1 + x * 1.4 + y * 1.1) * noiseAmt * 0.55) : 1;
+          fvx += fld.dx * s * nMod; fvy += fld.dy * s * nMod; fvz += fld.dz * s * nMod;
         } else if (fld.kind === 'gravity' && dist > 0.05) {
-          const inv = -s / dist;
+          const inv = -s / Math.max(dist, minDist, 0.15);
           fvx += dx * inv; fvy += dy * inv; fvz += dz * inv;
         } else if (fld.kind === 'turbulence') {
-          fvx += Math.sin(y * 1.9 + simTime * 3.1) * s;
-          fvy += Math.cos(z * 2.1 + simTime * 2.6) * s * 0.5;
-          fvz += Math.sin(x * 1.7 - simTime * 2.8) * s;
+          const freq = Math.max(0.2, Number(fld.turbulenceFreq ?? 1.0));
+          const ts = s * (1 + noiseAmt * 0.45);
+          fvx += Math.sin(y * 1.9 * freq + simTime * 3.1 * freq) * ts;
+          fvy += Math.cos(z * 2.1 * freq + simTime * 2.6 * freq) * ts * 0.5;
+          fvz += Math.sin(x * 1.7 * freq - simTime * 2.8 * freq) * ts;
         } else if (fld.kind === 'vortex') {
           const tx = fld.uy * dz - fld.uz * dy;
           const ty = fld.uz * dx - fld.ux * dz;
@@ -1035,6 +1056,14 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           if (tl > 1e-4) {
             fvx += (tx / tl) * s; fvy += (ty / tl) * s; fvz += (tz / tl) * s;
           }
+        } else if (fld.kind === 'drag') {
+          const kd = Math.max(0, Math.abs(s)) * 0.65;
+          fvx -= vx[i] * kd; fvy -= vy[i] * kd; fvz -= vz[i] * kd;
+        } else if (fld.kind === 'harmonic') {
+          const kh = s * 1.25;
+          fvx += -dx * kh - vx[i] * 0.6 * fall;
+          fvy += -dy * kh - vy[i] * 0.6 * fall;
+          fvz += -dz * kh - vz[i] * 0.6 * fall;
         }
       }
 
@@ -1123,14 +1152,21 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       }
 
       // Colliders (padded with Surface Thickness so thin walls never leak fluid!)
+      let killedByCollider = false;
       for (let c = 0; c < setup.colliders.length; c++) {
         const col = setup.colliders[c];
+        if (col.permeability > 0 && rng() < col.permeability) continue;
         const hit = resolvePointAgainstBox(x, y, z, cvx, cvy, cvz, col.box, pad * 0.65 + (col.thickness || 0), col.friction, col.bounce);
         if (hit) {
+          if (col.killParticles) { killedByCollider = true; break; }
           x = hit.x; y = hit.y; z = hit.z;
           cvx = hit.vx; cvy = hit.vy; cvz = hit.vz;
           curFoam = Math.min(1, curFoam + 0.32);
         }
+      }
+      if (killedByCollider) {
+        removeSwap(i);
+        continue;
       }
 
       // Outflows (Blender Flow Behavior: Outflow) drain any particle entering their volume
