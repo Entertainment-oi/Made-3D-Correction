@@ -22,6 +22,7 @@ import {
   buildCinematicPreludeShotSpecs,
   buildCinematicPreludeTexts,
 } from './cinematicPrelude.js';
+import { buildVolumetricAlpineLake } from './cinematicWater.js';
 import {
   AnimationClip,
   VectorKeyframeTrack,
@@ -1300,29 +1301,11 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   );
   rawTerrainGeo.dispose?.();
 
-  // Real-time planar mirror lake reflecting mountains, pines, moon, stars, hidden lights & 3D titles
-  // Extended to z = 290 so the upper river flows seamlessly right into the waterfall crest
-  const waterMesh = new Mesh(
-    new PlaneGeometry(460, 630),
-    new MirrorMaterial({
-      color: 0x16446b,
-      reflectivity: 0.62,
-      roughness: 0.11,
-      fresnel: 0.72,
-      distortion: 0.28,
-      reflectionMode: 'planar',
-      resolution: 768,
-      clipBias: 0.015,
-      shininess: 72,
-      specular: 0.55,
-      side: 'front',
-    })
-  );
-  waterMesh.name = 'Lago Alpino';
-  waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(0, 0, -25);
-  waterMesh.receiveShadow = true;
-  waterMesh.castShadow = false;
+  // Real 3D volumetric alpine lake & flowing outlet gorge stitched seamlessly to the waterfall crest at z = 290
+  const waterMesh = buildVolumetricAlpineLake({
+    waterY: 0,
+    sampleTerrainHeight: sampleCinematicTerrainHeight,
+  });
 
   const mist = buildCinematicMistRibbons(pbr?.mistTex || null);
   terrainFolder.add(terrainChunked.group, waterMesh, ...mist.meshes);

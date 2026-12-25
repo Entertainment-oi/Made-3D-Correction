@@ -143,13 +143,13 @@ test('createBlankProjectSceneData("cinematic_026") builds an editable alpine sce
     }
   }
 
-  // Planar animated mirror lake
+  // Real 3D volumetric water (no flat planar MirrorMaterial planes)
   const lake = byName.get('Lago Alpino');
   assert.ok(lake, 'Lago Alpino should exist');
   const lakeMat = data.materials?.[lake.material];
-  assert.equal(lakeMat?.type, 'mirror', 'Lago Alpino should use MirrorMaterial');
-  assert.equal(lakeMat?.reflectionMode, 'planar', 'Lago Alpino should use planar reflections');
-  assert.ok((lakeMat?.distortion || 0) > 0.1, 'Lago Alpino should have animated wave distortion');
+  assert.equal(lakeMat?.type, 'standard', 'Lago Alpino should use volumetric StandardMaterial');
+  assert.equal(lakeMat?.vertexColors, true, 'Lago Alpino should use depth/foam vertex colors');
+  assert.equal(lakeMat?.transparent, true, 'Lago Alpino should be translucent water');
 
   // Hidden alpine exploration landmarks & lights
   for (const hiddenName of [

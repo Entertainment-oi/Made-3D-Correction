@@ -594,6 +594,7 @@ test('baked fluid mesh stays strictly manifold with zero inverted triangles acro
     prewarmFrames: 24,
     floorEnabled: true,
     floorY: 0,
+    persistLiquid: false,
   });
 
   let badEdges = 0;

@@ -1807,6 +1807,7 @@ export class PhysicsSystem {
         : Math.min(box.hz, 0.55);
       const spawnY = Number.isFinite(Number(cfg.spawnY)) ? Number(cfg.spawnY) : box.maxY;
       const flowFuel = clamp(cfg.fuel ?? 1.0, 0.1, 3.0);
+      const persistLiquid = !isGas && !cfg.upperChannel && primaryDomainCfg?.persistLiquid !== false;
       const lifeBaseRaw = Number.isFinite(Number(cfg.maxLife))
         ? Math.max(0.5, Number(cfg.maxLife))
         : (isGas
@@ -1885,9 +1886,11 @@ export class PhysicsSystem {
         const surfaceY = Number.isFinite(Number(cfg.surfaceY)) ? Number(cfg.surfaceY) : 0.08;
 
         for (let i = pool.count - 1; i >= 0; i--) {
-          const life = pool.life[i] + dt;
+          const life = persistLiquid
+            ? Math.min(pool.maxLife[i] * 0.55, pool.life[i] + dt)
+            : (pool.life[i] + dt);
           const y0 = pool.py[i];
-          if (life >= pool.maxLife[i] || y0 < minWorldY) {
+          if ((!persistLiquid && life >= pool.maxLife[i]) || y0 < minWorldY) {
             pool.removeSwap(i);
             continue;
           }
@@ -2032,8 +2035,8 @@ export class PhysicsSystem {
       mesh.count = pool.count;
       for (let i = 0; i < pool.count; i++) {
         const lifeT = pool.life[i] / pool.maxLife[i];
-        const fadeIn = lifeT < 0.12 ? lifeT / 0.12 : 1;
-        const fadeOut = lifeT > 0.65 ? Math.max(0.02, 1 - (lifeT - 0.65) / 0.35) : 1;
+        const fadeIn = persistLiquid ? 1 : (lifeT < 0.12 ? lifeT / 0.12 : 1);
+        const fadeOut = persistLiquid ? 1 : (lifeT > 0.65 ? Math.max(0.02, 1 - (lifeT - 0.65) / 0.35) : 1);
         const alphaScale = fadeIn * fadeOut;
         const vx = pool.vx[i], vy = pool.vy[i], vz = pool.vz[i];
         const speed = Math.hypot(vx, vy, vz);

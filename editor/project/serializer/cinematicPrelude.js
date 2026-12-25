@@ -9,7 +9,7 @@ import {
   Vec3,
   createChunkedMeshGroup,
 } from '../../../made3d.module.js';
-import { MirrorMaterial } from '../../../src/modules/stylized.js';
+import { buildVolumetricLowerRiver } from './cinematicWater.js';
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -348,7 +348,7 @@ function pushSculptedPine(fPos, fNorm, fCol, tPos, tNorm, tCol, x, y, z, scale, 
  * Builds the Act I Forest River & Waterfall Prelude seamlessly attached to the
  * southern edge (z = 290) of the existing alpine labyrinth valley.
  */
-export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
+export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem = false }) {
   const folder = new Object3D();
   folder.name = 'Bosque del Río y Cascada';
   folder.isFolder = true;
@@ -377,31 +377,13 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null }) {
   rawGeo.dispose?.();
   folder.add(terrainChunked.group);
 
-  // 2) Winding lower river matching Lago Alpino mirror settings identically
-  const riverMesh = new Mesh(
-    new PlaneGeometry(180, 260),
-    new MirrorMaterial({
-      color: 0x16446b,
-      reflectivity: 0.62,
-      roughness: 0.11,
-      fresnel: 0.72,
-      distortion: 0.28,
-      reflectionMode: 'planar',
-      resolution: 512,
-      clipBias: 0.015,
-      shininess: 78,
-      specular: 0.58,
-      side: 'front',
-    })
-  );
-  riverMesh.name = 'Río del Bosque';
-  riverMesh.rotation.x = -Math.PI / 2;
-  riverMesh.position.set(0, PRELUDE_RIVER_Y, 420);
-  riverMesh.receiveShadow = true;
-  riverMesh.castShadow = false;
-  riverMesh.userData.physics = [
-    { type: 'collision', enabled: true, friction: 0.15, damping: 0.35, stickiness: 0 },
-  ];
+  // 2) Real 3D volumetric winding lower river (replaces flat PlaneGeometry mirror)
+  const riverMesh = buildVolumetricLowerRiver({
+    riverY: PRELUDE_RIVER_Y,
+    sampleRiverCenterX: samplePreludeRiverCenterX,
+    sampleTerrainHeight: (x, z) => samplePreludeTerrainHeight(x, z, sampleCoreHeight),
+    isLowMem,
+  });
   folder.add(riverMesh);
 
   // 3) Single Blender-style Inflow flush at the waterfall crest — natural gravity parabola, ZERO floating slug on Lago Alpino!

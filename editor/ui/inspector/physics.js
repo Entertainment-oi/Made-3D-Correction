@@ -810,6 +810,7 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
       flipRatio: dCfg?.flipRatio,
       surfaceTension: dCfg?.surfaceTension,
       particleRadius: dCfg?.particleRadius,
+      persistLiquid: dCfg?.persistLiquid,
       meshEnabled: dCfg?.meshEnabled,
       meshSmooth: dCfg?.meshSmooth,
       foam: dCfg?.foam,
@@ -1109,6 +1110,9 @@ function buildFluidFields(body, entry, node) {
         }),
         createRangeRow('Radio de partícula', { min: 0.5, max: 2.5, step: 0.05, value: entry.particleRadius ?? 1.0, format: (v) => `${v.toFixed(2)}×` }, (v) => {
           entry.particleRadius = v;
+        }),
+        createCheckRow('No borrar agua (mantener)', entry.persistLiquid !== false, (checked) => {
+          entry.persistLiquid = checked;
         }),
       ];
       body.append(createSubSection(node, 'fl:domain:liquid', 'Líquido', liqRows, true));

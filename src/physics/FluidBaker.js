@@ -745,6 +745,8 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     drag: clamp(opts.fieldWeights?.drag ?? dCfg?.dragWeight ?? 1.0, 0, 3),
     harmonic: clamp(opts.fieldWeights?.harmonic ?? dCfg?.harmonicWeight ?? 1.0, 0, 3),
   };
+  const isChannelAny = setup.flows.some((f) => Boolean(f.cfg?.upperChannel && Number.isFinite(Number(f.cfg?.dropOffZ))));
+  const persistLiquid = !isGasDomain && !isChannelAny && (opts.persistLiquid ?? dCfg?.persistLiquid) !== false;
   const meshEnabled = opts.meshEnabled !== undefined ? Boolean(opts.meshEnabled) : (dCfg?.meshEnabled !== false);
   const effectiveRes = hasExplicitRes
     ? resolution
@@ -1035,6 +1037,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       spawnAcc[f] += emitRate * dt;
       while (spawnAcc[f] >= 1) {
         if (pCount >= maxParticles) {
+          if (persistLiquid) break;
           // Recycle oldest particle so continuous inflows stay filled; for non-channel water,
           // smoothly accelerate age-out instead of instantly popping full-weight particles!
           let bestIdx = -1;
@@ -1257,10 +1260,14 @@ export async function bakeFluidSimulation(scene, opts = {}) {
     const pad = cellSize * 0.75;
 
     for (let i = pCount - 1; i >= 0; i--) {
-      life[i] += dt;
-      if (life[i] >= maxLife[i]) {
-        removeSwap(i);
-        continue;
+      if (persistLiquid) {
+        life[i] = Math.min(maxLife[i] * 0.55, life[i] + dt);
+      } else {
+        life[i] += dt;
+        if (life[i] >= maxLife[i]) {
+          removeSwap(i);
+          continue;
+        }
       }
 
       let x = px[i], y = py[i], z = pz[i];
@@ -1417,7 +1424,9 @@ export async function bakeFluidSimulation(scene, opts = {}) {
           const slide = Math.max(0.65, 0.94 - visArr[i] * 0.28);
           cvx *= slide;
           cvz *= slide;
-          life[i] += dt * (isChannel ? 2.5 : 0.18);
+          if (!persistLiquid) {
+            life[i] += dt * (isChannel ? 2.5 : 0.18);
+          }
         }
       }
 

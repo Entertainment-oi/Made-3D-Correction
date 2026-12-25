@@ -45,6 +45,10 @@ import {
   buildCinematicPreludeShotSpecs,
   buildCinematicPreludeTexts,
 } from '../project/serializer/cinematicPrelude.js';
+import {
+  buildVolumetricAlpineLake,
+  updateVolumetricWater,
+} from '../project/serializer/cinematicWater.js';
 import { PhysicsSystem } from '../../src/physics/PhysicsSystem.js';
 import { bakeFluidSimulation, loadPrebakedFluid } from '../../src/physics/FluidBaker.js';
 
@@ -1350,26 +1354,13 @@ function createExpandedCinematicRenderer(canvas, win, version) {
   scene.add(terrainChunked.group);
   rawTerrainGeo.dispose?.();
 
-  // Real-time planar mirror lake reflecting mountains, pines, cratered moon, stars & 3D titles
-  // Extended to z = 290 so the upper river meets the waterfall lip seamlessly
-  const waterGeo = new PlaneGeometry(460, 630);
-  const waterMat = new MirrorMaterial({
-    color: 0x16446b,
-    reflectivity: 0.62,
-    roughness: 0.11,
-    fresnel: 0.72,
-    distortion: 0.28,
-    reflectionMode: 'planar',
-    resolution: isLowMemDevice ? 256 : (isMobileDevice ? 384 : 768),
-    clipBias: 0.015,
-    shininess: 72,
-    specular: 0.55,
+  // Real 3D volumetric alpine lake & upper outlet gorge seamlessly meeting the waterfall crest at z = 290
+  const waterMesh = buildVolumetricAlpineLake({
+    waterY: 0,
+    sampleTerrainHeight: sampleCinematicTerrainHeight,
+    isLowMem: isLowMemDevice,
   });
-  const waterMesh = new Mesh(waterGeo, waterMat);
-  waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(0, 0, -25);
-  waterMesh.receiveShadow = true;
-  waterMesh.castShadow = false;
+  const waterGeo = waterMesh.geometry;
   scene.add(waterMesh);
 
   // Dense 540-tree sub-alpine spruce forest split into spatial frustum-culled chunks
@@ -1439,7 +1430,8 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     pos: anchors.version,
   }));
   // Act I forest river canyon, wooden footbridge, pines, rocks & roaring waterfall (shared Act II PBR!)
-  const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr });
+  const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr, isLowMem: isLowMemDevice });
+  const riverWaterMesh = preludeFolder.getObjectByName('Río del Bosque') || null;
   scene.add(preludeFolder);
 
   // Real-time baked 3D volumetric liquid covering the ENTIRE cinematic animation (zero flat water planes or quads!)
@@ -1818,6 +1810,9 @@ function createExpandedCinematicRenderer(canvas, win, version) {
       if (splashPhysics && splashBakeMounted) {
         splashPhysics.setBakedFluidTime(tSec);
       }
+      // Animate lightweight 3D volumetric waves along both lower river & upper lake/gorge
+      if (riverWaterMesh) updateVolumetricWater(riverWaterMesh, tSec);
+      if (waterMesh) updateVolumetricWater(waterMesh, tSec);
 
       try {
         const reuseShadow = shadowBaked && Boolean(renderer._lastShadowInfo);
