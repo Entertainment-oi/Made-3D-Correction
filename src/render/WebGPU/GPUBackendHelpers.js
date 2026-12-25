@@ -137,9 +137,10 @@ export function packGlobalUniforms(backend) {
   const skyGain = skyHasEnv
     ? Math.max(skyIbl && typeof skyIbl.gain === 'number' ? skyIbl.gain : 1.0, 1.0)
     : (g.uEnvGain ?? 1);
+  const skyPresetLower = String(r._skyPreset || '').toLowerCase();
   const skyMode = !r._skyOn
     ? 0
-    : (!skyHasEnv ? 1 : (String(r._skyPreset || '').toLowerCase() === 'night' ? 3 : 2));
+    : (!skyHasEnv ? 1 : ((skyPresetLower === 'night' || skyPresetLower === 'aurora') ? 3 : 2));
 
   buf[132] = g.uEnvIntensity ?? 0;
   buf[133] = g.uEnvHasMap ?? 0;

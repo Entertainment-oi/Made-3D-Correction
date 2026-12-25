@@ -475,6 +475,63 @@ Archivos clave:
   - tests/version-splash.test.js
 
 --------------------------------------------------------------------------------
+11. MEJORA DE ENTORNOS HDRI / IBL Y NUEVOS PRESETS
+--------------------------------------------------------------------------------
+Se mejoró la calidad visual, la suavidad de los reflejos y la resolución de los
+entornos HDRI/IBL tanto en WebGL2 como en WebGPU:
+
+  - Filtrado de mipmaps ponderado esféricamente (`sin(theta)`):
+      * En `buildMipmapsFromFloat` (`src/textures/EnvironmentLoader.js`), el
+        submuestreo 4×4 ahora pondera cada fila por ángulo sólido `sin(theta)`,
+        evitando pellizcos cerca de los polos y produciendo reflejos rugosos y
+        fondos desenfocados mucho más limpios.
+
+  - Ruido esférico 3D sin costuras y luces antialiasing:
+      * Se añadieron utilidades de ruido `vnoise3`/`fbm3` evaluadas sobre el
+        vector unitario 3D (cero costura en `u = 0/1`), además de paneles
+        `addRectBox` con borde `smoothstep` y núcleo luminoso y discos
+        `addDiscLight` suaves.
+
+  - Rediseño de los 6 presets existentes:
+      * `studio`: ciclorama fotográfico profesional con key cálido, strip fill
+        frío, panel superior, rim trasero y rebote suave de piso.
+      * `sunset`: dispersión Rayleigh/Mie (índigo → magenta → ámbar dorado),
+        disco solar limpio, nubes iluminadas desde abajo y horizonte montañoso.
+      * `overcast`: cubierta nubosa FBM realista con claros azul-plata y
+        rebote terrestre neutro ideal para lookdev.
+      * `night`: cielo nocturno natural (oscuro y con dominante azul) con luna
+        definida, velo muy sutil de Vía Láctea y nubes tenues.
+      * `outdoor`: cielo azul Rayleigh, cúmulos volumétricos sin costuras,
+        disco solar con halo cálido y pradera natural en el suelo.
+      * `warehouse`: rediseño completo que elimina los bloques blancos duros;
+        ahora usa claraboyas suavizadas, vigas sutiles, ventanal lateral frío,
+        portón cálido, lámpara industrial y piso de concreto.
+
+  - 3 nuevos presets HDRI en el selector (`editor/ui/shadingBar.js`):
+      * `golden` (Hora dorada): sol de media tarde, bruma cálida y cielo suave.
+      * `aurora` (Aurora): cortinas polares esmeralda/cian a violeta con luna
+        polar y estrellas finas en WebGL2 y WebGPU.
+      * `neon` (Neón): ciclorama oscuro con tubos LED cian y magenta/violeta
+        ideal para modelos futuristas y superficies metálicas.
+
+  - Resolución adaptativa y carga de imágenes LDR mejorada:
+      * En `Renderer._getPreviewEnv`, la vista previa pasa de `128×64` fijo a
+        `512×256` en escritorio, `256×128` en móvil y `192×96` en dispositivos
+        `ultra-low` (en caché por preset para no afectar el rendimiento).
+      * Al subir una imagen equirectangular LDR (PNG/JPG/WebP), se aplica una
+        expansión HDR suave únicamente en altas luces (`> 0.72` lineal) para
+        generar reflejos PBR más creíbles sin quemar tonos medios.
+
+Archivos clave:
+  - src/textures/EnvironmentLoader.js
+  - src/render/Renderer.js
+  - src/render/WebGL2/GL2Backend.js
+  - src/render/WebGPU/GPUBackendHelpers.js
+  - editor/ui/shadingBar.js
+  - editor/ui/i18nDictionary.js
+  - tests/environment.test.js
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios

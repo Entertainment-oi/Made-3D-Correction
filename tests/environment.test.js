@@ -8,7 +8,7 @@ import {
 } from '../src/modules/environment.js';
 
 test('createProceduralEnvironment genera pirámide de mipmaps y SH L2 válidos para todos los presets', () => {
-  const presets = ['studio', 'sunset', 'overcast', 'night', 'outdoor', 'warehouse'];
+  const presets = ['studio', 'sunset', 'golden', 'overcast', 'night', 'aurora', 'outdoor', 'warehouse', 'neon'];
   const shByPreset = {};
   for (const preset of presets) {
     const tex = createProceduralEnvironment(preset, 64, 32);
@@ -33,9 +33,12 @@ test('createProceduralEnvironment genera pirámide de mipmaps y SH L2 válidos p
 
   // Cada preset del menú HDRI debe producir una firma cromática/direccional distinta
   assert.ok(shByPreset.sunset[0] > shByPreset.sunset[2], 'sunset debe tener dominante cálido (R > B)');
+  assert.ok(shByPreset.golden[0] > shByPreset.golden[2] * 0.9, 'golden debe mantener equilibrio cálido');
   assert.ok(shByPreset.night[2] > shByPreset.night[1] && shByPreset.night[1] > shByPreset.night[0], 'night debe tener tono azul nocturno natural');
   assert.ok(shByPreset.night[0] < 0.08 && shByPreset.night[2] < 0.12, 'night debe ser realmente oscuro para que las luces de escena destaquen');
   assert.ok(shByPreset.night[2] < shByPreset.outdoor[2] * 0.25, 'night debe ser mucho más oscuro que outdoor');
+  assert.ok(shByPreset.aurora[1] > shByPreset.aurora[0] && shByPreset.aurora[2] > shByPreset.aurora[0], 'aurora debe tener dominante esmeralda/cian/violeta');
+  assert.ok(shByPreset.neon[2] > shByPreset.neon[1], 'neon debe tener acento azul/magenta sobre fondo oscuro');
   const diffOvercastStudio = Math.abs(shByPreset.overcast[0] - shByPreset.studio[0]) +
     Math.abs(shByPreset.overcast[4] - shByPreset.studio[4]) +
     Math.abs(shByPreset.overcast[12] - shByPreset.studio[12]);

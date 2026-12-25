@@ -1590,13 +1590,19 @@ export class Renderer {
 
   _getPreviewEnv(preset = 'studio') {
     const key = String(preset || 'studio').toLowerCase();
+    const w = this.deviceTier === 'ultra-low' ? 192 : (this.isMobile ? 256 : 512);
+    const h = w >> 1;
     if (key === 'studio') {
-      if (!this._studioEnv) this._studioEnv = createProceduralEnvironment('studio', 128, 64);
+      if (!this._studioEnv || this._studioEnv.width < w) {
+        if (this._studioEnv && typeof this._studioEnv.dispose === 'function') this._studioEnv.dispose();
+        this._studioEnv = createProceduralEnvironment('studio', w, h);
+      }
       return this._studioEnv;
     }
     let tex = this._previewEnvs.get(key);
-    if (!tex) {
-      tex = createProceduralEnvironment(key, 128, 64);
+    if (!tex || tex.width < w) {
+      if (tex && typeof tex.dispose === 'function') tex.dispose();
+      tex = createProceduralEnvironment(key, w, h);
       this._previewEnvs.set(key, tex);
     }
     return tex;

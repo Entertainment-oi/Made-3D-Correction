@@ -40,12 +40,15 @@ export const MATCAP_PRESETS = [
 ];
 
 export const HDRI_PRESETS = [
-  { id: 'studio', label: 'Estudio', bg: 'radial-gradient(circle at 32% 26%, #ffffff 0%, #7d8ba3 38%, #222938 82%, #11151f 100%)' },
-  { id: 'sunset', label: 'Atardecer', bg: 'radial-gradient(circle at 65% 58%, #fde68a 0%, #f97316 34%, #6d28d9 72%, #1e1b4b 100%)' },
-  { id: 'overcast', label: 'Nublado', bg: 'radial-gradient(circle at 40% 24%, #e2e8f0 0%, #94a3b8 48%, #475569 100%)' },
-  { id: 'night', label: 'Noche', bg: 'radial-gradient(circle at 64% 26%, #cbd5e1 0%, #1e3a5f 32%, #080d1a 88%)' },
-  { id: 'outdoor', label: 'Exterior', bg: 'radial-gradient(circle at 36% 24%, #fef9c3 0%, #60a5fa 40%, #1d4ed8 64%, #3f6212 100%)' },
-  { id: 'warehouse', label: 'Bodega', bg: 'radial-gradient(circle at 50% 18%, #e0f2fe 0%, #64748b 34%, #3b2f2a 76%, #18181b 100%)' },
+  { id: 'studio', label: 'Estudio', bg: 'radial-gradient(circle at 30% 24%, #ffffff 0%, #cbd5e1 16%, #64748b 44%, #1e293b 80%, #0f172a 100%)' },
+  { id: 'sunset', label: 'Atardecer', bg: 'radial-gradient(circle at 66% 58%, #fef08a 0%, #fb923c 26%, #c026d3 54%, #312e81 82%, #11132e 100%)' },
+  { id: 'golden', label: 'Hora dorada', bg: 'radial-gradient(circle at 62% 36%, #fef9c3 0%, #fbbf24 28%, #60a5fa 62%, #4a3f28 96%)' },
+  { id: 'overcast', label: 'Nublado', bg: 'radial-gradient(circle at 38% 22%, #f1f5f9 0%, #cbd5e1 30%, #7f8ea3 62%, #3d4654 100%)' },
+  { id: 'night', label: 'Noche', bg: 'radial-gradient(circle at 66% 24%, #e2e8f0 0%, #64748b 14%, #1e3a5f 36%, #070b18 82%)' },
+  { id: 'aurora', label: 'Aurora', bg: 'radial-gradient(circle at 34% 28%, #6ee7b7 0%, #0d9488 26%, #5b21b6 56%, #091326 88%)' },
+  { id: 'outdoor', label: 'Exterior', bg: 'radial-gradient(circle at 34% 22%, #fef9c3 0%, #7dd3fc 32%, #2563eb 62%, #4d7c0f 88%, #2e3b1f 100%)' },
+  { id: 'warehouse', label: 'Bodega', bg: 'radial-gradient(circle at 50% 16%, #e0f2fe 0%, #94a3b8 24%, #475569 50%, #3b2f28 76%, #141418 100%)' },
+  { id: 'neon', label: 'Neón', bg: 'linear-gradient(125deg, #22d3ee 0%, #1e1b4b 42%, #0f172a 58%, #e879f9 100%)' },
 ];
 
 export const RENDER_PASSES = [

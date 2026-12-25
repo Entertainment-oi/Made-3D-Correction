@@ -160,37 +160,48 @@ function buildMipmapsFromFloat(rgbaFloat, width, height) {
     const nh = Math.max(1, h >> 1);
     const nextFloat = new Float32Array(nw * nh * 4);
 
-    // Filtro separable suave 3x3 wrap-X / clamp-Y para pre-convolución limpia de rugosidad
+    // Filtro separable suave 4x4 wrap-X / clamp-Y ponderado por ángulo sólido sin(theta)
+    // para evitar pellizcos en los polos y ofrecer reflejos rugosos más limpios.
+    const rowSin = new Float32Array(h);
+    for (let ry = 0; ry < h; ry++) {
+      rowSin[ry] = Math.max(0.08, Math.sin(((ry + 0.5) / h) * PI));
+    }
+
     for (let y = 0; y < nh; y++) {
       const sy = Math.min(h - 1, y * 2);
       const sy0 = Math.max(0, sy - 1);
       const sy2 = Math.min(h - 1, sy + 1);
       const sy3 = Math.min(h - 1, sy + 2);
+      const yRows = [sy0, sy, sy2, sy3];
+      const yBaseW = [0.16, 0.34, 0.34, 0.16];
+      const xBaseW = [0.16, 0.34, 0.34, 0.16];
       for (let x = 0; x < nw; x++) {
         const sx = x * 2;
         const sxL = (sx - 1 + w) % w;
         const sxR = (sx + 1) % w;
         const sxR2 = (sx + 2) % w;
+        const xCols = [sxL, sx, sxR, sxR2];
 
-        const samples = [
-          [sxL, sy0, 0.04], [sx, sy0, 0.06], [sxR, sy0, 0.06], [sxR2, sy0, 0.04],
-          [sxL, sy, 0.06],  [sx, sy, 0.12],  [sxR, sy, 0.12],  [sxR2, sy, 0.06],
-          [sxL, sy2, 0.06], [sx, sy2, 0.12], [sxR, sy2, 0.12], [sxR2, sy2, 0.06],
-          [sxL, sy3, 0.04], [sx, sy3, 0.06], [sxR, sy3, 0.06], [sxR2, sy3, 0.04],
-        ];
         let r = 0, g = 0, b = 0, wSum = 0;
-        for (let k = 0; k < samples.length; k++) {
-          const [px, py, wt] = samples[k];
-          const idx = (py * w + px) * 4;
-          r += curFloat[idx + 0] * wt;
-          g += curFloat[idx + 1] * wt;
-          b += curFloat[idx + 2] * wt;
-          wSum += wt;
+        for (let ryIdx = 0; ryIdx < 4; ryIdx++) {
+          const py = yRows[ryIdx];
+          const wy = yBaseW[ryIdx] * rowSin[py];
+          const rowOff = py * w;
+          for (let rxIdx = 0; rxIdx < 4; rxIdx++) {
+            const px = xCols[rxIdx];
+            const wt = wy * xBaseW[rxIdx];
+            const idx = (rowOff + px) * 4;
+            r += curFloat[idx + 0] * wt;
+            g += curFloat[idx + 1] * wt;
+            b += curFloat[idx + 2] * wt;
+            wSum += wt;
+          }
         }
         const dst = (y * nw + x) * 4;
-        nextFloat[dst + 0] = r / wSum;
-        nextFloat[dst + 1] = g / wSum;
-        nextFloat[dst + 2] = b / wSum;
+        const invW = wSum > 0 ? 1 / wSum : 1;
+        nextFloat[dst + 0] = r * invW;
+        nextFloat[dst + 1] = g * invW;
+        nextFloat[dst + 2] = b * invW;
         nextFloat[dst + 3] = 1;
       }
     }
@@ -355,22 +366,86 @@ export function parseRGBE(buffer) {
   return finalizeEnvTexture(rgbaFloat, width, height, 'hdr');
 }
 
+const smoothstep = (e0, e1, x) => {
+  const t = clamp01((x - e0) / (e1 - e0 || 1e-6));
+  return t * t * (3 - 2 * t);
+};
+
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function hash3(ix, iy, iz) {
+  let n = ix * 15731 + iy * 789221 + iz * 1376312589;
+  n = (n << 13) ^ n;
+  return 1.0 - (((n * (n * n * 15731 + 789221) + 1376312589) & 0x7fffffff) / 1073741824.0);
+}
+
+function vnoise3(x, y, z) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fy = y - iy;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const uz = fz * fz * (3 - 2 * fz);
+
+  const n000 = hash3(ix, iy, iz);
+  const n100 = hash3(ix + 1, iy, iz);
+  const n010 = hash3(ix, iy + 1, iz);
+  const n110 = hash3(ix + 1, iy + 1, iz);
+  const n001 = hash3(ix, iy, iz + 1);
+  const n101 = hash3(ix + 1, iy, iz + 1);
+  const n011 = hash3(ix, iy + 1, iz + 1);
+  const n111 = hash3(ix + 1, iy + 1, iz + 1);
+
+  const nx00 = lerp(n000, n100, ux);
+  const nx10 = lerp(n010, n110, ux);
+  const nx01 = lerp(n001, n101, ux);
+  const nx11 = lerp(n011, n111, ux);
+  const nxy0 = lerp(nx00, nx10, uy);
+  const nxy1 = lerp(nx01, nx11, uy);
+  return lerp(nxy0, nxy1, uz) * 0.5 + 0.5;
+}
+
+function fbm3(x, y, z, octaves = 3) {
+  let sum = 0;
+  let amp = 0.55;
+  let freq = 1.0;
+  let norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    sum += vnoise3(x * freq, y * freq, z * freq) * amp;
+    norm += amp;
+    freq *= 2.06;
+    amp *= 0.48;
+  }
+  return norm > 0 ? sum / norm : 0.5;
+}
+
 function addSoftLight(dir, lightDir, sizeSin, color) {
   const dot = Math.max(0, dir[0] * lightDir[0] + dir[1] * lightDir[1] + dir[2] * lightDir[2]);
-  const falloff = Math.pow(dot, Math.max(1, 2.0 / Math.max(0.02, sizeSin * sizeSin)));
+  const falloff = Math.pow(dot, Math.max(1, 2.0 / Math.max(0.015, sizeSin * sizeSin)));
   return [color[0] * falloff, color[1] * falloff, color[2] * falloff];
 }
 
-function addRectBox(dir, center, right, up, halfW, halfH, color) {
+function addDiscLight(dir, lightDir, radiusCos, edgeSoftness, color) {
+  const dot = dir[0] * lightDir[0] + dir[1] * lightDir[1] + dir[2] * lightDir[2];
+  const m = smoothstep(radiusCos - edgeSoftness, radiusCos + edgeSoftness * 0.25, dot);
+  return [color[0] * m, color[1] * m, color[2] * m];
+}
+
+function addRectBox(dir, center, right, up, halfW, halfH, feather, color) {
   const denom = dir[0] * center[0] + dir[1] * center[1] + dir[2] * center[2];
   if (denom <= 0.05) return [0, 0, 0];
   const dx = dir[0] * right[0] + dir[1] * right[1] + dir[2] * right[2];
   const dy = dir[0] * up[0] + dir[1] * up[1] + dir[2] * up[2];
   const u = dx / denom;
   const v = dy / denom;
-  const edgeX = clamp01(1 - Math.max(0, Math.abs(u) - halfW) / 0.14);
-  const edgeY = clamp01(1 - Math.max(0, Math.abs(v) - halfH) / 0.14);
-  const m = edgeX * edgeY;
+  const f = Math.max(0.02, feather || 0.14);
+  const edgeX = smoothstep(halfW + f, Math.max(0, halfW - f * 0.35), Math.abs(u));
+  const edgeY = smoothstep(halfH + f, Math.max(0, halfH - f * 0.35), Math.abs(v));
+  const core = 0.72 + 0.28 * Math.exp(-(u * u) / (halfW * halfW + 0.04) - (v * v) / (halfH * halfH + 0.04));
+  const m = edgeX * edgeY * core;
   return [color[0] * m, color[1] * m, color[2] * m];
 }
 
@@ -379,31 +454,61 @@ function normVec(v) {
   return [v[0] / l, v[1] / l, v[2] / l];
 }
 
+function crossVec(a, b) {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function makeBasis(center) {
+  const c = normVec(center);
+  const upRef = Math.abs(c[1]) > 0.9 ? [0, 0, -1] : [0, 1, 0];
+  const right = normVec(crossVec(upRef, c));
+  const up = normVec(crossVec(c, right));
+  return { center: c, right, up };
+}
+
 /**
  * Genera un entorno HDRI procedural equirectangular listo para PBR/IBL.
- * Presets disponibles: 'studio', 'sunset', 'overcast', 'night', 'outdoor', 'warehouse'.
+ * Presets: 'studio', 'sunset', 'overcast', 'night', 'outdoor', 'warehouse',
+ *          'golden', 'aurora', 'neon'.
  */
 export function createProceduralEnvironment(preset = 'studio', width = 512, height = 256) {
   const mode = String(preset || 'studio').toLowerCase();
   const rgbaFloat = new Float32Array(width * height * 4);
 
-  const keyDir = normVec([0.45, 0.78, 0.42]);
-  const fillDir = normVec([-0.78, 0.36, 0.5]);
-  const rimDir = normVec([-0.25, 0.55, -0.8]);
+  // Bases ortonormales limpias para paneles de estudio y neón
+  const stKey = makeBasis([0.48, 0.68, 0.55]);
+  const stFill = makeBasis([-0.82, 0.34, 0.46]);
+  const stTop = makeBasis([0.0, 0.98, 0.14]);
+  const stRim = makeBasis([-0.24, 0.44, -0.86]);
 
-  const sunSunset = normVec([0.82, 0.16, -0.55]);
-  const sunOutdoor = normVec([0.55, 0.72, 0.42]);
-  const skyOvercast = normVec([0.2, 0.92, 0.3]);
-
-  // Bases para paneles rectangulares de estudio
-  const stUp1 = normVec([-0.42, 0.62, -0.66]);
-  const stRight1 = normVec([0.72, 0, -0.69]);
-  const stCenter2 = normVec([-0.82, 0.35, 0.45]);
-  const stRight2 = normVec([0.48, 0, 0.88]);
-  const stUp2 = normVec([0.15, 0.94, -0.08]);
-
-  // Base lunar discreta para noche natural (sin neón)
+  const sunSunset = normVec([0.82, 0.13, -0.55]);
+  const sunGolden = normVec([0.72, 0.36, -0.59]);
+  const sunOutdoor = normVec([0.52, 0.72, 0.45]);
+  const skyOvercast = normVec([0.22, 0.9, 0.36]);
   const moonDir = normVec([0.42, 0.66, -0.62]);
+
+  // Bases para tubos LED del estudio neón
+  const neonLeft = makeBasis([-0.88, 0.18, 0.44]);
+  const neonRight = makeBasis([0.86, 0.22, 0.46]);
+  const neonRim = makeBasis([0.08, 0.36, -0.93]);
+  const neonTop = makeBasis([0.0, 0.98, 0.18]);
+
+  // Bases para claraboyas arquitectónicas de bodega
+  const whBay1 = makeBasis([0.36, 0.88, 0.3]);
+  const whBay2 = makeBasis([-0.36, 0.88, -0.3]);
+  const whBay3 = makeBasis([0.38, 0.88, -0.28]);
+  const whBay4 = makeBasis([-0.38, 0.88, 0.28]);
+  const whDoor = makeBasis([0.92, 0.08, 0.38]);
+  const whClerestory = makeBasis([-0.92, 0.32, 0.22]);
+
+  // Eje de Vía Láctea sutil para noche
+  const mwNormal = normVec([0.55, 0.42, -0.72]);
+  // Eje de cortinas de aurora polar
+  const auAxis = normVec([0.16, 0.1, -0.98]);
 
   for (let y = 0; y < height; y++) {
     const v = (y + 0.5) / height;
@@ -423,109 +528,344 @@ export function createProceduralEnvironment(preset = 'studio', width = 512, heig
       if (mode === 'sunset') {
         const up = clamp01(dy);
         const down = clamp01(-dy);
-        const horiz = Math.exp(-Math.abs(dy) * 5.0);
-        // Cielo violeta profundo -> naranja cálido en horizonte -> suelo oscuro
-        r = 0.08 * up + 1.35 * horiz + 0.14 * (1 - down);
-        g = 0.10 * up + 0.55 * horiz + 0.09 * (1 - down);
-        b = 0.28 * up + 0.34 * horiz + 0.11 * (1 - down);
-        if (dy < 0) {
-          r *= 1 - down * 0.65;
-          g *= 1 - down * 0.65;
-          b *= 1 - down * 0.6;
+        const horiz = Math.exp(-Math.abs(dy) * 5.2);
+        const midBand = Math.exp(-Math.pow((dy - 0.16) * 4.2, 2));
+        const sunDot = Math.max(0, dx * sunSunset[0] + dy * sunSunset[1] + dz * sunSunset[2]);
+
+        // Dispersión Rayleigh/Mie: índigo -> magenta/rosa -> ámbar dorado
+        r = lerp(0.11, 0.05, Math.pow(up, 0.72)) + 0.52 * midBand + 1.38 * horiz;
+        g = lerp(0.10, 0.08, Math.pow(up, 0.72)) + 0.19 * midBand + 0.56 * horiz;
+        b = lerp(0.28, 0.24, Math.pow(up, 0.68)) + 0.31 * midBand + 0.28 * horiz;
+
+        // Dispersión cálida alrededor del sol
+        const mieBroad = Math.pow(sunDot, 5.0) * (0.45 + 0.55 * horiz);
+        const mieTight = Math.pow(sunDot, 26.0);
+        r += mieBroad * 1.15 + mieTight * 2.1;
+        g += mieBroad * 0.48 + mieTight * 1.12;
+        b += mieBroad * 0.14 + mieTight * 0.38;
+
+        // Disco solar limpio (pico controlado para preservar rango 8-bit)
+        const sunDisc = addDiscLight(dir, sunSunset, 0.9968, 0.0028, [10.4, 5.6, 2.2]);
+        r += sunDisc[0];
+        g += sunDisc[1];
+        b += sunDisc[2];
+
+        // Nubes cirro/estratocúmulo sin costuras iluminadas desde abajo
+        if (dy > -0.02) {
+          const pScale = 1.0 / (Math.max(0.12, dy) + 0.24);
+          const n = fbm3(dx * pScale * 1.45 + 1.7, dy * 2.4, dz * pScale * 1.45 - 0.8, 3);
+          const cloudMask = smoothstep(0.49, 0.78, n) * smoothstep(0.01, 0.16, dy) * smoothstep(0.95, 0.38, dy);
+          const lit = 0.25 + 0.75 * Math.pow(sunDot, 2.2);
+          const cR = lerp(0.19, 1.85, lit);
+          const cG = lerp(0.12, 0.78, lit);
+          const cB = lerp(0.24, 0.42, lit);
+          r = lerp(r, cR, cloudMask * 0.62);
+          g = lerp(g, cG, cloudMask * 0.62);
+          b = lerp(b, cB, cloudMask * 0.62);
+        } else {
+          // Horizonte montañoso suave + rebote terrestre cálido
+          const hillH = -0.018 - 0.025 * fbm3(dx * 5.2, 0.3, dz * 5.2, 2);
+          const hillMask = smoothstep(hillH + 0.01, hillH - 0.02, dy);
+          const gFade = Math.pow(down, 0.65);
+          const gR = lerp(0.16 + 0.12 * Math.pow(sunDot, 3.0), 0.035, gFade);
+          const gG = lerp(0.09 + 0.05 * Math.pow(sunDot, 3.0), 0.026, gFade);
+          const gB = lerp(0.095, 0.034, gFade);
+          r = lerp(r, gR, hillMask * 0.92 + down * 0.08);
+          g = lerp(g, gG, hillMask * 0.92 + down * 0.08);
+          b = lerp(b, gB, hillMask * 0.92 + down * 0.08);
         }
-        const s = addSoftLight(dir, sunSunset, 0.12, [9.5, 4.4, 1.8]);
-        const halo = addSoftLight(dir, sunSunset, 0.45, [2.2, 0.95, 0.4]);
-        r += s[0] + halo[0];
-        g += s[1] + halo[1];
-        b += s[2] + halo[2];
+      } else if (mode === 'golden') {
+        const up = clamp01(dy);
+        const down = clamp01(-dy);
+        const horiz = Math.exp(-Math.abs(dy) * 4.2);
+        const sunDot = Math.max(0, dx * sunGolden[0] + dy * sunGolden[1] + dz * sunGolden[2]);
+
+        r = lerp(0.46, 0.19, Math.pow(up, 0.75)) + 0.92 * horiz;
+        g = lerp(0.50, 0.35, Math.pow(up, 0.75)) + 0.62 * horiz;
+        b = lerp(0.64, 0.72, Math.pow(up, 0.72)) + 0.36 * horiz;
+
+        const mie = Math.pow(sunDot, 4.5) * 0.78 + Math.pow(sunDot, 22.0) * 1.45;
+        r += mie * 1.05;
+        g += mie * 0.72;
+        b += mie * 0.34;
+
+        const sunDisc = addDiscLight(dir, sunGolden, 0.9965, 0.0028, [10.8, 8.2, 4.8]);
+        r += sunDisc[0];
+        g += sunDisc[1];
+        b += sunDisc[2];
+
+        if (dy > 0.0) {
+          const pScale = 1.0 / (Math.max(0.14, dy) + 0.28);
+          const n = fbm3(dx * pScale * 1.35 + 4.1, dy * 2.1, dz * pScale * 1.35 + 2.2, 3);
+          const cm = smoothstep(0.52, 0.80, n) * smoothstep(0.02, 0.22, dy) * smoothstep(0.95, 0.35, dy);
+          const lit = 0.42 + 0.58 * Math.pow(sunDot, 1.8);
+          r = lerp(r, lerp(0.48, 1.75, lit), cm * 0.55);
+          g = lerp(g, lerp(0.42, 1.24, lit), cm * 0.55);
+          b = lerp(b, lerp(0.48, 0.82, lit), cm * 0.55);
+        } else {
+          const gVar = 0.88 + 0.24 * fbm3(dx * 3.8, dy * 2.2, dz * 3.8, 2);
+          const gFade = Math.pow(down, 0.55);
+          r = lerp(0.30, 0.14, gFade) * gVar + 0.12 * Math.pow(sunDot, 3.0) * (1 - gFade);
+          g = lerp(0.24, 0.11, gFade) * gVar + 0.07 * Math.pow(sunDot, 3.0) * (1 - gFade);
+          b = lerp(0.16, 0.07, gFade) * gVar;
+        }
       } else if (mode === 'overcast') {
         const up = clamp01(dy);
         const down = clamp01(-dy);
-        const horiz = Math.exp(-Math.abs(dy) * 3.4);
-        const cloudRipple =
-          1.0 +
-          0.1 * Math.sin(dx * 3.2 + dz * 2.4) +
-          0.07 * Math.cos(dz * 4.6 - dx * 2.1);
-        // Cielo nublado difuso y suave sin focos duros
-        r = (0.48 * up + 0.66 * horiz + 0.20 * (1 - down)) * cloudRipple;
-        g = (0.54 * up + 0.71 * horiz + 0.21 * (1 - down)) * cloudRipple;
-        b = (0.64 * up + 0.78 * horiz + 0.24 * (1 - down)) * cloudRipple;
-        if (dy < 0) {
-          r = 0.24 - down * 0.12;
-          g = 0.25 - down * 0.12;
-          b = 0.28 - down * 0.12;
+        const horiz = Math.exp(-Math.abs(dy) * 3.2);
+        const pScale = 1.0 / (Math.max(0.16, Math.abs(dy)) + 0.34);
+        const cloudA = fbm3(dx * pScale * 1.2 + 0.4, dy * 1.8, dz * pScale * 1.2 - 1.3, 3);
+        const cloudB = fbm3(dx * 2.4 - 2.1, dy * 2.6, dz * 2.4 + 0.7, 2);
+        const breakMask = smoothstep(0.36, 0.76, cloudA * 0.7 + cloudB * 0.3);
+
+        const skyR = lerp(0.68, 0.46, Math.pow(up, 0.8)) + 0.14 * horiz;
+        const skyG = lerp(0.73, 0.53, Math.pow(up, 0.8)) + 0.14 * horiz;
+        const skyB = lerp(0.80, 0.65, Math.pow(up, 0.8)) + 0.14 * horiz;
+
+        if (dy >= 0) {
+          const deck = lerp(0.72, 1.18, breakMask);
+          r = skyR * deck;
+          g = skyG * deck;
+          b = skyB * deck;
+          const broad = addSoftLight(dir, skyOvercast, 0.82, [0.46, 0.50, 0.56]);
+          r += broad[0];
+          g += broad[1];
+          b += broad[2];
+        } else {
+          const gFade = Math.pow(down, 0.55);
+          const gVar = 0.92 + 0.16 * cloudB;
+          const gMix = smoothstep(-0.18, 0.0, dy);
+          const gR = lerp(0.18, 0.29, 1 - gFade) * gVar;
+          const gG = lerp(0.19, 0.30, 1 - gFade) * gVar;
+          const gB = lerp(0.21, 0.33, 1 - gFade) * gVar;
+          r = lerp(gR, skyR * 0.82, gMix);
+          g = lerp(gG, skyG * 0.82, gMix);
+          b = lerp(gB, skyB * 0.82, gMix);
         }
-        const broad = addSoftLight(dir, skyOvercast, 0.88, [0.52, 0.56, 0.62]);
-        r += broad[0];
-        g += broad[1];
-        b += broad[2];
       } else if (mode === 'night') {
         const up = clamp01(dy);
         const down = clamp01(-dy);
         const horiz = Math.exp(-Math.abs(dy) * 5.0);
-        // Noche natural oscura (sin neón) para que las luces de la escena destaquen
-        r = 0.0020 * (1 - down) + 0.0020 * up + 0.011 * horiz;
-        g = 0.0036 * (1 - down) + 0.0038 * up + 0.017 * horiz;
-        b = 0.0110 * (1 - down) + 0.0120 * up + 0.036 * horiz;
-        if (dy < 0) {
+
+        // Noche natural oscura (preserva dominancia B > G > R y bajo nivel SH)
+        r = 0.0018 * (1 - down) + 0.0016 * up + 0.0095 * horiz;
+        g = 0.0034 * (1 - down) + 0.0036 * up + 0.0155 * horiz;
+        b = 0.0105 * (1 - down) + 0.0115 * up + 0.0340 * horiz;
+
+        if (dy >= 0) {
+          // Velo muy sutil de Vía Láctea diagonal
+          const mwPlane = Math.abs(dx * mwNormal[0] + dy * mwNormal[1] + dz * mwNormal[2]);
+          const mwBand = Math.exp(-mwPlane * mwPlane * 16.0) * smoothstep(0.05, 0.42, dy);
+          const mwDust = fbm3(dx * 5.5 + 3.0, dy * 5.5, dz * 5.5 - 1.5, 3);
+          const mw = mwBand * smoothstep(0.32, 0.78, mwDust);
+          r += mw * 0.0065;
+          g += mw * 0.0085;
+          b += mw * 0.0160;
+
+          // Nubes nocturnas finas tocadas ligeramente por la luna
+          const pScale = 1.0 / (Math.max(0.16, dy) + 0.32);
+          const nc = fbm3(dx * pScale * 1.4 - 1.2, dy * 2.0, dz * pScale * 1.4 + 3.1, 2);
+          const moonDot = Math.max(0, dx * moonDir[0] + dy * moonDir[1] + dz * moonDir[2]);
+          const nMask = smoothstep(0.55, 0.82, nc) * smoothstep(0.04, 0.25, dy) * 0.35;
+          r += nMask * (0.004 + 0.014 * Math.pow(moonDot, 4.0));
+          g += nMask * (0.006 + 0.018 * Math.pow(moonDot, 4.0));
+          b += nMask * (0.012 + 0.028 * Math.pow(moonDot, 4.0));
+        } else {
           const groundFade = 1 - down * 0.72;
-          r *= 0.35 * groundFade;
+          r *= 0.34 * groundFade;
           g *= 0.35 * groundFade;
           b *= 0.42 * groundFade;
         }
-        const moonCore = addSoftLight(dir, moonDir, 0.045, [0.52, 0.60, 0.80]);
-        const moonHalo = addSoftLight(dir, moonDir, 0.28, [0.024, 0.034, 0.068]);
-        r += moonCore[0] + moonHalo[0];
-        g += moonCore[1] + moonHalo[1];
-        b += moonCore[2] + moonHalo[2];
+
+        // Luna definida con relieve suave y halo atmosférico discreto
+        const moonDot = dx * moonDir[0] + dy * moonDir[1] + dz * moonDir[2];
+        const moonDisc = smoothstep(0.9980, 0.9989, moonDot);
+        const moonCraters = moonDisc > 0 ? (0.78 + 0.22 * fbm3(dx * 18.0, dy * 18.0, dz * 18.0, 2)) : 0;
+        const moonHalo = addSoftLight(dir, moonDir, 0.14, [0.055, 0.072, 0.118]);
+        const moonGlow = addSoftLight(dir, moonDir, 0.34, [0.016, 0.024, 0.048]);
+        r += moonDisc * 0.76 * moonCraters + moonHalo[0] + moonGlow[0];
+        g += moonDisc * 0.84 * moonCraters + moonHalo[1] + moonGlow[1];
+        b += moonDisc * 1.02 * moonCraters + moonHalo[2] + moonGlow[2];
+      } else if (mode === 'aurora') {
+        const up = clamp01(dy);
+        const down = clamp01(-dy);
+        const horiz = Math.exp(-Math.abs(dy) * 4.6);
+
+        // Cielo polar azul-índigo tranquilo
+        r = 0.006 * (1 - down) + 0.005 * up + 0.024 * horiz;
+        g = 0.012 * (1 - down) + 0.013 * up + 0.042 * horiz;
+        b = 0.032 * (1 - down) + 0.036 * up + 0.078 * horiz;
+
+        if (dy > -0.02) {
+          // Dos cortinas suaves de aurora boreal (esmeralda/cian -> violeta en altura)
+          const uRot = dx * auAxis[0] + dz * auAxis[2];
+          const vAcross = -dx * auAxis[2] + dz * auAxis[0];
+          const warp1 = 0.18 * Math.sin(uRot * 3.8 + 0.7) + 0.09 * Math.sin(uRot * 7.2 - 1.1);
+          const warp2 = 0.22 * Math.sin(uRot * 2.9 - 1.4) + 0.07 * Math.cos(uRot * 6.4 + 0.4);
+          const band1 = Math.exp(-Math.pow((vAcross - 0.12 - warp1) * 5.2, 2));
+          const band2 = Math.exp(-Math.pow((vAcross + 0.28 - warp2) * 4.6, 2));
+          const rays = 0.72 + 0.28 * fbm3(dx * 7.5 + 1.2, dy * 1.1, dz * 7.5 - 0.6, 2);
+          const altFade = smoothstep(0.03, 0.22, dy) * smoothstep(0.92, 0.28, dy);
+          const sheet = (band1 * 0.95 + band2 * 0.62) * rays * altFade;
+          const violetMix = smoothstep(0.24, 0.68, dy);
+
+          const aR = lerp(0.08, 0.42, violetMix);
+          const aG = lerp(0.92, 0.22, violetMix);
+          const aB = lerp(0.68, 0.88, violetMix);
+          r += aR * sheet * 1.15;
+          g += aG * sheet * 1.15;
+          b += aB * sheet * 1.15;
+
+          // Luna polar muy suave
+          const mDisc = addDiscLight(dir, moonDir, 0.9980, 0.0014, [0.95, 1.05, 1.25]);
+          const mHalo = addSoftLight(dir, moonDir, 0.24, [0.06, 0.10, 0.16]);
+          r += mDisc[0] + mHalo[0];
+          g += mDisc[1] + mHalo[1];
+          b += mDisc[2] + mHalo[2];
+        } else {
+          // Nieve polar con suave reflejo frío
+          const gFade = Math.pow(down, 0.6);
+          const snow = 0.88 + 0.24 * fbm3(dx * 4.0, dy * 2.0, dz * 4.0, 2);
+          r = lerp(0.04, 0.015, gFade) * snow;
+          g = lerp(0.09, 0.032, gFade) * snow;
+          b = lerp(0.14, 0.055, gFade) * snow;
+        }
       } else if (mode === 'outdoor') {
         const up = clamp01(dy);
         const down = clamp01(-dy);
-        const horiz = Math.exp(-Math.abs(dy) * 4.5);
-        r = 0.24 * up + 0.72 * horiz + 0.22 * down;
-        g = 0.48 * up + 0.84 * horiz + 0.20 * down;
-        b = 0.96 * up + 0.98 * horiz + 0.16 * down;
-        const sun = addSoftLight(dir, sunOutdoor, 0.09, [10.0, 9.2, 7.6]);
-        const glow = addSoftLight(dir, sunOutdoor, 0.42, [0.9, 0.86, 0.72]);
-        r += sun[0] + glow[0];
-        g += sun[1] + glow[1];
-        b += sun[2] + glow[2];
+        const horiz = Math.exp(-Math.abs(dy) * 4.4);
+        const sunDot = Math.max(0, dx * sunOutdoor[0] + dy * sunOutdoor[1] + dz * sunOutdoor[2]);
+
+        // Cielo azul Rayleigh natural + bruma cálida en horizonte
+        r = lerp(0.56, 0.16, Math.pow(up, 0.65)) + 0.34 * horiz;
+        g = lerp(0.72, 0.42, Math.pow(up, 0.68)) + 0.24 * horiz;
+        b = lerp(0.92, 0.96, Math.pow(up, 0.72)) + 0.14 * horiz;
+
+        const mie = Math.pow(sunDot, 6.0) * 0.48 + Math.pow(sunDot, 28.0) * 1.15;
+        r += mie * 1.0;
+        g += mie * 0.92;
+        b += mie * 0.72;
+
+        const sun = addDiscLight(dir, sunOutdoor, 0.9966, 0.0028, [12.0, 10.9, 8.8]);
+        r += sun[0];
+        g += sun[1];
+        b += sun[2];
+
+        if (dy >= 0) {
+          // Cúmulos volumétricos sin costuras (parte superior iluminada, base fría)
+          const pScale = 1.0 / (Math.max(0.14, dy) + 0.26);
+          const n = fbm3(dx * pScale * 1.3 - 0.9, dy * 1.9, dz * pScale * 1.3 + 1.5, 3);
+          const cMask = smoothstep(0.50, 0.78, n) * smoothstep(0.02, 0.14, dy) * smoothstep(0.98, 0.42, dy);
+          const shade = smoothstep(0.45, 0.78, n) * 0.5 + 0.5 * Math.pow(sunDot, 1.5);
+          const cR = lerp(0.56, 1.55, shade);
+          const cG = lerp(0.64, 1.56, shade);
+          const cB = lerp(0.78, 1.58, shade);
+          r = lerp(r, cR, cMask * 0.72);
+          g = lerp(g, cG, cMask * 0.72);
+          b = lerp(b, cB, cMask * 0.72);
+        } else {
+          // Suelo natural de pradera/tierra con variación suave
+          const gVar = 0.85 + 0.30 * fbm3(dx * 4.5 + 1.2, dy * 2.5, dz * 4.5 - 2.3, 2);
+          const gFade = Math.pow(down, 0.58);
+          const blend = smoothstep(-0.08, 0.0, dy);
+          const gR = lerp(0.24, 0.13, gFade) * gVar;
+          const gG = lerp(0.28, 0.16, gFade) * gVar;
+          const gB = lerp(0.18, 0.09, gFade) * gVar;
+          r = lerp(gR, r * 0.85, blend);
+          g = lerp(gG, g * 0.85, blend);
+          b = lerp(gB, b * 0.85, blend);
+        }
       } else if (mode === 'warehouse') {
-        const skyMask = dy > 0 ? 1 : 0;
-        const wall = Math.exp(-Math.abs(dy) * 6.0);
-        r = 0.09 + 0.14 * wall + (dy < 0 ? 0.06 : 0.04);
-        g = 0.10 + 0.14 * wall + (dy < 0 ? 0.06 : 0.05);
-        b = 0.13 + 0.15 * wall + (dy < 0 ? 0.06 : 0.07);
-        // Claraboyas industriales en el techo
-        if (skyMask && dy > 0.42) {
-          const sx = Math.abs(Math.sin(dx * 5.2));
-          const sz = Math.abs(Math.cos(dz * 3.4));
-          if (sx > 0.78 && sz > 0.45) {
-            r += 5.2; g += 5.7; b += 6.4;
-          }
-        }
-        const warmBounce = addSoftLight(dir, normVec([0.9, 0.12, 0.2]), 0.35, [2.6, 1.45, 0.65]);
-        r += warmBounce[0]; g += warmBounce[1]; b += warmBounce[2];
-      } else {
-        // 'studio' (por defecto): gradiente suave + 3 cajas de luz nítidas para contraste PBR
         const up = clamp01(dy);
-        const horiz = Math.exp(-Math.abs(dy) * 3.2);
-        r = 0.14 + 0.18 * up + 0.22 * horiz;
-        g = 0.15 + 0.19 * up + 0.23 * horiz;
-        b = 0.18 + 0.23 * up + 0.26 * horiz;
-        if (dy < 0) {
-          const floorFade = clamp01(-dy);
-          r *= 1 - floorFade * 0.55;
-          g *= 1 - floorFade * 0.55;
-          b *= 1 - floorFade * 0.55;
+        const down = clamp01(-dy);
+        const wallBand = Math.exp(-Math.abs(dy) * 5.2);
+        const corrugated = 0.92 + 0.08 * Math.sin(phi * 36.0);
+        const dust = 0.92 + 0.16 * fbm3(dx * 4.2, dy * 3.2, dz * 4.2, 2);
+
+        // Interior arquitectónico oscuro con paredes acanaladas y piso de concreto
+        if (dy >= 0) {
+          r = (0.075 + 0.11 * wallBand) * lerp(corrugated, 1.0, smoothstep(0.15, 0.45, dy));
+          g = (0.082 + 0.115 * wallBand) * lerp(corrugated, 1.0, smoothstep(0.15, 0.45, dy));
+          b = (0.102 + 0.128 * wallBand) * lerp(corrugated, 1.0, smoothstep(0.15, 0.45, dy));
+          // Vigas estructurales sutiles en el techo
+          if (dy > 0.35) {
+            const truss = smoothstep(0.86, 0.98, Math.abs(Math.sin((dx * 2.8 + dz * 2.8) * Math.PI * 0.5)));
+            const tDark = 1.0 - truss * 0.48 * up;
+            r *= tDark; g *= tDark; b *= tDark;
+          }
+        } else {
+          const gFade = Math.pow(down, 0.55);
+          r = lerp(0.12, 0.055, gFade) * dust;
+          g = lerp(0.125, 0.058, gFade) * dust;
+          b = lerp(0.14, 0.066, gFade) * dust;
         }
-        const box1 = addRectBox(dir, keyDir, stRight1, stUp1, 0.32, 0.2, [5.8, 5.4, 4.9]);
-        const box2 = addRectBox(dir, stCenter2, stRight2, stUp2, 0.26, 0.38, [3.2, 3.8, 4.7]);
-        const rim = addSoftLight(dir, rimDir, 0.28, [3.8, 4.1, 4.5]);
-        const keyGlow = addSoftLight(dir, fillDir, 0.55, [0.55, 0.65, 0.85]);
-        r += box1[0] + box2[0] + rim[0] + keyGlow[0];
-        g += box1[1] + box2[1] + rim[1] + keyGlow[1];
-        b += box1[2] + box2[2] + rim[2] + keyGlow[2];
+
+        // Claraboyas industriales suavizadas (sin píxeles duros ni aliasing)
+        const sky1 = addRectBox(dir, whBay1.center, whBay1.right, whBay1.up, 0.28, 0.12, 0.09, [4.6, 5.1, 5.8]);
+        const sky2 = addRectBox(dir, whBay2.center, whBay2.right, whBay2.up, 0.28, 0.12, 0.09, [4.2, 4.7, 5.4]);
+        const sky3 = addRectBox(dir, whBay3.center, whBay3.right, whBay3.up, 0.26, 0.11, 0.09, [3.8, 4.3, 5.0]);
+        const sky4 = addRectBox(dir, whBay4.center, whBay4.right, whBay4.up, 0.26, 0.11, 0.09, [3.6, 4.1, 4.8]);
+        // Ventanal superior (clerestory) y portón cálido lateral para contraste frío/cálido
+        const cler = addRectBox(dir, whClerestory.center, whClerestory.right, whClerestory.up, 0.62, 0.11, 0.12, [1.85, 2.25, 2.9]);
+        const door = addRectBox(dir, whDoor.center, whDoor.right, whDoor.up, 0.24, 0.34, 0.14, [3.1, 2.05, 1.15]);
+        // Lámpara cálida industrial suspendida
+        const lamp = addSoftLight(dir, normVec([0.08, 0.72, -0.52]), 0.16, [2.9, 1.95, 1.0]);
+
+        r += sky1[0] + sky2[0] + sky3[0] + sky4[0] + cler[0] + door[0] + lamp[0];
+        g += sky1[1] + sky2[1] + sky3[1] + sky4[1] + cler[1] + door[1] + lamp[1];
+        b += sky1[2] + sky2[2] + sky3[2] + sky4[2] + cler[2] + door[2] + lamp[2];
+      } else if (mode === 'neon') {
+        const up = clamp01(dy);
+        const down = clamp01(-dy);
+        const horiz = Math.exp(-Math.abs(dy) * 4.5);
+
+        // Ciclorama oscuro futurista con tubos LED cian y magenta/violeta
+        r = 0.022 + 0.018 * up + 0.040 * horiz;
+        g = 0.024 + 0.022 * up + 0.042 * horiz;
+        b = 0.042 + 0.046 * up + 0.072 * horiz;
+        if (dy < 0) {
+          const gFade = Math.pow(down, 0.6);
+          r *= 1 - gFade * 0.68;
+          g *= 1 - gFade * 0.68;
+          b *= 1 - gFade * 0.62;
+        }
+
+        const tubeL = addRectBox(dir, neonLeft.center, neonLeft.right, neonLeft.up, 0.09, 0.56, 0.10, [0.9, 5.2, 7.6]);
+        const glowL = addSoftLight(dir, neonLeft.center, 0.52, [0.16, 0.62, 0.92]);
+        const tubeR = addRectBox(dir, neonRight.center, neonRight.right, neonRight.up, 0.09, 0.56, 0.10, [7.2, 1.4, 5.4]);
+        const glowR = addSoftLight(dir, neonRight.center, 0.52, [0.85, 0.24, 0.68]);
+        const rimBack = addRectBox(dir, neonRim.center, neonRim.right, neonRim.up, 0.62, 0.06, 0.09, [2.6, 2.2, 4.8]);
+        const topStrip = addRectBox(dir, neonTop.center, neonTop.right, neonTop.up, 0.42, 0.16, 0.14, [2.2, 2.4, 2.8]);
+
+        r += tubeL[0] + glowL[0] + tubeR[0] + glowR[0] + rimBack[0] + topStrip[0];
+        g += tubeL[1] + glowL[1] + tubeR[1] + glowR[1] + rimBack[1] + topStrip[1];
+        b += tubeL[2] + glowL[2] + tubeR[2] + glowR[2] + rimBack[2] + topStrip[2];
+      } else {
+        // 'studio' (por defecto): ciclorama fotográfico profesional con key cálido, fill frío, overhead y rim
+        const up = clamp01(dy);
+        const down = clamp01(-dy);
+        const horiz = Math.exp(-Math.abs(dy) * 2.8);
+
+        r = 0.13 + 0.16 * up + 0.24 * horiz;
+        g = 0.14 + 0.175 * up + 0.25 * horiz;
+        b = 0.17 + 0.215 * up + 0.285 * horiz;
+
+        if (dy < 0) {
+          const floorFade = Math.pow(down, 0.62);
+          r *= 1 - floorFade * 0.60;
+          g *= 1 - floorFade * 0.60;
+          b *= 1 - floorFade * 0.58;
+        }
+
+        const keyBox = addRectBox(dir, stKey.center, stKey.right, stKey.up, 0.30, 0.20, 0.11, [6.4, 5.9, 5.2]);
+        const fillStrip = addRectBox(dir, stFill.center, stFill.right, stFill.up, 0.16, 0.44, 0.14, [2.6, 3.3, 4.4]);
+        const topPanel = addRectBox(dir, stTop.center, stTop.right, stTop.up, 0.44, 0.18, 0.18, [2.4, 2.5, 2.7]);
+        const rimStrip = addRectBox(dir, stRim.center, stRim.right, stRim.up, 0.48, 0.08, 0.10, [4.0, 4.4, 5.0]);
+        const ambientFill = addSoftLight(dir, stFill.center, 0.65, [0.42, 0.50, 0.66]);
+
+        r += keyBox[0] + fillStrip[0] + topPanel[0] + rimStrip[0] + ambientFill[0];
+        g += keyBox[1] + fillStrip[1] + topPanel[1] + rimStrip[1] + ambientFill[1];
+        b += keyBox[2] + fillStrip[2] + topPanel[2] + rimStrip[2] + ambientFill[2];
       }
 
       const off = (y * width + x) * 4;
@@ -541,7 +881,7 @@ export function createProceduralEnvironment(preset = 'studio', width = 512, heig
 
 /**
  * Convierte una imagen equirectangular LDR (PNG/JPG/WebP) en un mapa IBL completo
- * con mipmaps prefiltrados y coeficientes SH.
+ * con mipmaps prefiltrados, coeficientes SH y expansión suave de brillos especulares.
  */
 export function createEnvironmentFromImage(img, name = 'image') {
   const wRaw = img.naturalWidth || img.videoWidth || img.width || 256;
@@ -560,9 +900,16 @@ export function createEnvironmentFromImage(img, name = 'image') {
       const rgbaFloat = new Float32Array(width * height * 4);
       for (let i = 0; i < width * height; i++) {
         const o = i * 4;
-        rgbaFloat[o + 0] = s2l(imgData[o + 0] / 255) * 1.35;
-        rgbaFloat[o + 1] = s2l(imgData[o + 1] / 255) * 1.35;
-        rgbaFloat[o + 2] = s2l(imgData[o + 2] / 255) * 1.35;
+        const lr = s2l(imgData[o + 0] / 255);
+        const lg = s2l(imgData[o + 1] / 255);
+        const lb = s2l(imgData[o + 2] / 255);
+        const peak = Math.max(lr, lg, lb);
+        // Realce suave solo en altas luces (ventanas/sol) para reflejos PBR con rango realista
+        const boost = peak > 0.72 ? 1.0 + Math.pow((peak - 0.72) / 0.28, 2.2) * 3.2 : 1.0;
+        const mul = 1.18 * boost;
+        rgbaFloat[o + 0] = lr * mul;
+        rgbaFloat[o + 1] = lg * mul;
+        rgbaFloat[o + 2] = lb * mul;
         rgbaFloat[o + 3] = 1;
       }
       return finalizeEnvTexture(rgbaFloat, width, height, name);
