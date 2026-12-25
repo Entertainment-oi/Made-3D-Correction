@@ -1255,6 +1255,10 @@ function createExpandedCinematicRenderer(canvas, win, version) {
     (isCoarseMobile && renderer.deviceTier === 'low')
   );
   const isUltraLowDevice = renderer.deviceTier === 'ultra-low';
+  if (isUltraLowDevice) {
+    renderer.lowEndTextureCap = 512;
+  }
+  renderer.alwaysScreenCull = isLowMemDevice;
   if (isLowMemDevice && renderer.pixelRatio > 1.0) {
     renderer.pixelRatio = 1.0;
     renderer.maxPixelRatio = 1.0;

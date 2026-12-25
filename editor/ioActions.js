@@ -15,6 +15,8 @@ import {
   loadOBJExporter,
   loadAnimation,
   autoChunkScene,
+  autoInstanceScene,
+  batchStaticScene,
 } from '../made3d.module.js';
 import {
   extractZipFilesRecursive,
@@ -1180,10 +1182,27 @@ async function handleModelFilesInternal(files, opts = {}) {
       root.userData = { ...(root.userData || {}), megaModelStats: sceneStats };
     }
 
-    // Automatically chunk large static opaque meshes (2D XZ for maps/terrain, 3D XYZ for tall models)
-    // so off-screen areas are skipped without exploding draw calls on modest phones.
-    let chunkSummarySuffix = '';
+    // Non-destructive scene optimizations for modest mobile GPUs:
+    // Collect any objects referenced by animation tracks so they remain untouched.
+    const animatedTargets = new Set();
+    for (let ci = 0; ci < clips.length; ci++) {
+      const tracks = clips[ci]?.tracks;
+      if (!Array.isArray(tracks)) continue;
+      for (let ti = 0; ti < tracks.length; ti++) {
+        const t = tracks[ti]?.target;
+        if (t) animatedTargets.add(t);
+      }
+    }
+
+    // 1) Auto-instancing: fold repeated static meshes sharing (parent, geometry, material) into 1 draw call
     const isMobileLike = Boolean(viewport.renderer?.isMobile || viewport.renderer?.deviceTier === 'low' || viewport.renderer?.deviceTier === 'ultra-low');
+    const instStats = autoInstanceScene(root, {
+      minInstances: 3,
+      excludeObjects: animatedTargets,
+    });
+
+    // 2) Auto-chunking: split giant static opaque meshes (2D XZ maps, 3D XYZ tall models)
+    let chunkSummarySuffix = '';
     const chunkThreshold = asMap ? (isMobileLike ? 12_000 : 18_000) : (isMobileLike ? 20_000 : 32_000);
     if ((sceneStats.maxMeshTriangles || 0) >= chunkThreshold) {
       const chunkStats = autoChunkScene(root, {
@@ -1196,6 +1215,22 @@ async function handleModelFilesInternal(files, opts = {}) {
         chunkSummarySuffix = ` · ${chunkStats.totalChunks} chunks activos`;
       }
     }
+
+    // 3) Static batching: only on imported maps (asMap) so user props stay individually editable
+    let batchSummarySuffix = '';
+    if (asMap) {
+      const batchStats = batchStaticScene(root, {
+        minBatchSize: 4,
+        maxMeshTriangles: isMobileLike ? 1500 : 1000,
+        excludeObjects: animatedTargets,
+      });
+      if (batchStats.batchedGroups > 0) {
+        batchSummarySuffix = ` · ${batchStats.mergedMeshes}→${batchStats.batchedGroups} lotes`;
+      }
+    }
+    const instSummarySuffix = instStats.instancedGroups > 0
+      ? ` · ${instStats.collapsedMeshes}→${instStats.instancedGroups} inst.`
+      : '';
 
     const mapDimsLabel =
       asMap && mapBounds && !mapBounds.empty
@@ -1210,7 +1245,7 @@ async function handleModelFilesInternal(files, opts = {}) {
       : '';
     const warnSuffix = archiveWarnings.length ? ` · ${archiveWarnings.length} aviso(s) en ZIP` : '';
     setStatus(
-      `${doneTitle}${mapDimsLabel}${clips.length ? ` (${clips.length} animaciones)` : ''}${zipSummarySuffix}${megaLabel}${chunkSummarySuffix}${warnSuffix}`
+      `${doneTitle}${mapDimsLabel}${clips.length ? ` (${clips.length} animaciones)` : ''}${zipSummarySuffix}${megaLabel}${instSummarySuffix}${chunkSummarySuffix}${batchSummarySuffix}${warnSuffix}`
     );
   } catch (err) {
     progress.fail(`Error al cargar: ${err.message}`);

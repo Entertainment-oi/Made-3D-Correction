@@ -97,12 +97,18 @@ export class Renderer {
     this._lastSceneTriangles = 0;
     this.interactionMeshLod = Boolean(opts.interactionMeshLod);
     this.qemInteractionLod = opts.qemInteractionLod !== undefined ? Boolean(opts.qemInteractionLod) : true;
+    this.distanceLod = opts.distanceLod !== undefined ? Boolean(opts.distanceLod) : true;
+    this.alwaysScreenCull = opts.alwaysScreenCull;
+    this.lowEndTextureCap = Number(opts.lowEndTextureCap) || 0;
     this.pixelateOnRotate = opts.pixelateOnRotate !== undefined ? Boolean(opts.pixelateOnRotate) : true;
     this._skipQemLod = false;
     this._onLodReady = null;
     this._lodOptions = null;
     this._qemLodOptions = null;
     this._maxTexDimCache = 0;
+    this._frameUploads = 0;
+    this._maxFrameUploads = Number(opts.maxFrameUploads) || 0;
+    this._uploadedProxies = new WeakSet();
     this.megaMode = Boolean(opts.megaMode);
     this.megaManager = opts.megaManager || null;
     this._cool = 0;
@@ -454,19 +460,45 @@ export class Renderer {
     return this._qemLodOptions;
   }
 
-  resolveRenderGeometry(mesh) {
+  canUploadThisFrame() {
+    const cap = this._maxFrameUploads > 0
+      ? this._maxFrameUploads
+      : (this.deviceTier === 'ultra-low' ? 2 : (this.isMobile || this.deviceTier === 'low' ? 4 : 12));
+    return this._frameUploads < cap;
+  }
+
+  recordFrameUpload() {
+    this._frameUploads++;
+  }
+
+  resolveRenderGeometry(mesh, screenPx = Infinity) {
     const base = mesh && mesh.geometry;
-    if (!base || !this.qemInteractionLod || !this.interacting || this._rt || this._skipQemLod) return base;
+    if (!base || !this.qemInteractionLod || this._rt || this._skipQemLod) return base;
     if (this._shadingMode === 'wireframe') return base;
+    const tier = this.deviceTier || 'medium';
+    const distThreshold = tier === 'ultra-low' ? 170 : (this.isMobile || tier === 'low' ? 120 : 80);
+    const useDistLod = this.distanceLod && Number.isFinite(screenPx) && screenPx < distThreshold;
+    if (!this.interacting && !useDistLod) return base;
     const proxy = getQemLodGeometry(mesh, this._getQemLodOptions());
-    return proxy || base;
+    if (!proxy) return base;
+    // Throttle brand-new proxy GPU uploads across frames to prevent frame-time spikes
+    if (!this._uploadedProxies.has(proxy)) {
+      if (!this.canUploadThisFrame()) return base;
+      this._uploadedProxies.add(proxy);
+      this.recordFrameUpload();
+    }
+    return proxy;
   }
 
   _getMaxTextureDim() {
     if (this._maxTexDimCache > 0) return this._maxTexDimCache;
     const caps = this.getCapabilities();
     const hwMax = caps && caps.maxTextureSize > 0 ? caps.maxTextureSize : 4096;
-    this._maxTexDimCache = getMaxTextureDimForTier(this.deviceTier, this._quality, this.isMobile, hwMax);
+    let dim = getMaxTextureDimForTier(this.deviceTier, this._quality, this.isMobile, hwMax);
+    if (this.lowEndTextureCap >= 64 && (this.deviceTier === 'ultra-low' || this._quality === 'low')) {
+      dim = Math.min(dim, this.lowEndTextureCap);
+    }
+    this._maxTexDimCache = dim;
     return this._maxTexDimCache;
   }
 
@@ -824,6 +856,7 @@ export class Renderer {
     info.culled = 0;
     info.occluded = 0;
     info.instances = 0;
+    this._frameUploads = 0;
     this._frame++;
 
     this._viewProj.multiplyMatrices(camera.projectionMatrix, camera.viewMatrix);
@@ -1364,8 +1397,12 @@ export class Renderer {
     }
     const v = this._ve;
     const depth = -(v[2] * x + v[6] * y + v[10] * z + v[14]);
+    let screenPx = Infinity;
+    const allowSmallCull =
+      this.alwaysScreenCull !== undefined
+        ? Boolean(this.interacting || this.alwaysScreenCull)
+        : Boolean(this.interacting);
     if (
-      this.interacting &&
       !this._rt &&
       bs &&
       !instanced &&
@@ -1378,11 +1415,15 @@ export class Renderer {
       const projY = this._cam?.projectionMatrix?.elements?.[5] || 0;
       const wr = bs.radius * mesh.matrixWorld.getMaxScale();
       if (projY > 0 && depth > wr * 1.2) {
-        const screenPx = (wr * projY * 0.5 * (this._h || 300)) / depth;
-        const pxThresh = this.deviceTier === 'ultra-low' ? 2.4 : (this.isMobile ? 1.4 : 0.75);
-        if (screenPx < pxThresh) {
-          this.info.culled++;
-          return;
+        screenPx = (wr * projY * 0.5 * (this._h || 300)) / depth;
+        if (allowSmallCull) {
+          const pxThresh = this.interacting
+            ? (this.deviceTier === 'ultra-low' ? 2.4 : (this.isMobile ? 1.4 : 0.75))
+            : (this.deviceTier === 'ultra-low' ? 2.0 : (this.isMobile || this.deviceTier === 'low' ? 1.15 : 0.5));
+          if (screenPx < pxThresh) {
+            this.info.culled++;
+            return;
+          }
         }
       }
     }
@@ -1397,7 +1438,7 @@ export class Renderer {
     const pushItem = (alphaPass, queue) => {
       let it = this._pool[this._poolN];
       if (!it) {
-        it = { mesh: null, material: null, depth: 0, order: 0, alphaPass: 'all' };
+        it = { mesh: null, material: null, depth: 0, order: 0, alphaPass: 'all', screenPx: Infinity };
         this._pool.push(it);
       }
       this._poolN++;
@@ -1406,6 +1447,7 @@ export class Renderer {
       it.order = mesh.renderOrder;
       it.depth = depth;
       it.alphaPass = alphaPass;
+      it.screenPx = screenPx;
       queue.push(it);
     };
 

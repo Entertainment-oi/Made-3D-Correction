@@ -302,9 +302,19 @@ export class GL2Backend {
                 const wy = me[1] * c.x + me[5] * c.y + me[9] * c.z + me[13];
                 const wz = me[2] * c.x + me[6] * c.y + me[10] * c.z + me[14];
                 const maxS = typeof mesh.matrixWorld.getMaxScale === 'function' ? mesh.matrixWorld.getMaxScale() : 1;
+                const wr = bs.radius * maxS;
                 const pad = morph ? 1.5 : 1;
-                if (!shadowFrustum.intersectsSphere(wx, wy, wz, bs.radius * maxS * pad)) {
+                if (!shadowFrustum.intersectsSphere(wx, wy, wz, wr * pad)) {
                   continue;
+                }
+                // On modest phones, skip shadows for tiny objects far from the active camera
+                if ((r.deviceTier === 'ultra-low' || r.isMobile || r.deviceTier === 'low') && r._globals?.uCameraPos && !mesh.userData?.isOccluder && !mesh.userData?.alwaysCastShadow) {
+                  const cp = r._globals.uCameraPos;
+                  const distSq = (wx - cp[0]) * (wx - cp[0]) + (wy - cp[1]) * (wy - cp[1]) + (wz - cp[2]) * (wz - cp[2]);
+                  const maxShadowDist = r.deviceTier === 'ultra-low' ? 65 : 110;
+                  if (distSq > maxShadowDist * maxShadowDist && wr < 4) {
+                    continue;
+                  }
                 }
               }
             }
@@ -1008,7 +1018,7 @@ export class GL2Backend {
       mesh.updateSkinnedVertices();
       mesh._cpuSkinFrame = r._frame;
     }
-    const drawGeo = r.resolveRenderGeometry ? r.resolveRenderGeometry(mesh) : mesh.geometry;
+    const drawGeo = r.resolveRenderGeometry ? r.resolveRenderGeometry(mesh, item.screenPx) : mesh.geometry;
     const gg = res.getGeometry(drawGeo);
     const alphaPass = item.alphaPass || 'all';
     const shMode = r._shadingMode || r.shadingMode || null;

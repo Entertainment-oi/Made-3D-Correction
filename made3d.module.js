@@ -83,6 +83,10 @@ export {
   computeConservativeShrunkBox,
   computeTerrainSubsurfaceOccluder,
 } from './src/render/occlusionCuller.js';
+export {
+  autoInstanceScene,
+  batchStaticScene,
+} from './src/render/staticBatching.js';
 export { RenderTarget, RenderTargetTexture } from './src/render/RenderTarget.js';
 
 // controles y picking
