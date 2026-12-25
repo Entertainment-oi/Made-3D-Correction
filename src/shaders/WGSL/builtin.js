@@ -633,6 +633,129 @@ fn vs_main(@builtin(vertex_index) vid: u32) -> SkyOut {
   return o;
 }
 
+fn m3dSkyHash3(pIn: vec3<f32>) -> f32 {
+  var p = fract(pIn * 0.3183099 + vec3<f32>(0.1, 0.2, 0.3));
+  p = p * 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+fn m3dSkyNoise3(x: vec3<f32>) -> f32 {
+  let i = floor(x);
+  var f = fract(x);
+  f = f * f * (vec3<f32>(3.0) - 2.0 * f);
+  let n00 = mix(m3dSkyHash3(i + vec3<f32>(0.0, 0.0, 0.0)), m3dSkyHash3(i + vec3<f32>(1.0, 0.0, 0.0)), f.x);
+  let n10 = mix(m3dSkyHash3(i + vec3<f32>(0.0, 1.0, 0.0)), m3dSkyHash3(i + vec3<f32>(1.0, 1.0, 0.0)), f.x);
+  let n01 = mix(m3dSkyHash3(i + vec3<f32>(0.0, 0.0, 1.0)), m3dSkyHash3(i + vec3<f32>(1.0, 0.0, 1.0)), f.x);
+  let n11 = mix(m3dSkyHash3(i + vec3<f32>(0.0, 1.0, 1.0)), m3dSkyHash3(i + vec3<f32>(1.0, 1.0, 1.0)), f.x);
+  return mix(mix(n00, n10, f.y), mix(n01, n11, f.y), f.z);
+}
+
+fn m3dSkyFbm3(pIn: vec3<f32>) -> f32 {
+  var p = pIn;
+  var v = 0.0;
+  var a = 0.52;
+  for (var i: i32 = 0; i < 4; i = i + 1) {
+    v = v + a * m3dSkyNoise3(p);
+    p = p * 2.07 + vec3<f32>(1.7, -1.3, 0.9);
+    a = a * 0.48;
+  }
+  return v;
+}
+
+fn m3dSkyNoise1(x: f32) -> f32 {
+  let i = floor(x);
+  var f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(fract(sin(i * 127.1) * 43758.5453), fract(sin((i + 1.0) * 127.1) * 43758.5453), f);
+}
+
+fn m3dEvalMoon(dir: vec3<f32>, moonDir: vec3<f32>) -> vec4<f32> {
+  let md = dot(dir, moonDir);
+  if (md < 0.94) { return vec4<f32>(0.0); }
+  let mRight = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), moonDir));
+  let mUp = normalize(cross(moonDir, mRight));
+  let moonRad = 0.036;
+  let ox = dot(dir, mRight) / moonRad;
+  let oy = dot(dir, mUp) / moonRad;
+  let r2 = ox * ox + oy * oy;
+
+  let rLen = sqrt(max(r2, 1e-6));
+  let haloInner = exp(-max(0.0, rLen - 0.95) * 2.8) * 0.14;
+  let haloOuter = exp(-max(0.0, rLen - 0.90) * 0.72) * 0.045;
+  var col = vec3<f32>(0.72, 0.80, 0.96) * (haloInner + haloOuter);
+  var discMask = 0.0;
+
+  if (r2 < 1.06) {
+    let oz = sqrt(max(0.0, 1.0 - min(r2, 1.0)));
+    let mn = vec3<f32>(ox, oy, oz);
+    discMask = smoothstep(1.015, 0.975, rLen);
+
+    let mariaBroad = m3dSkyFbm3(mn * 2.15 + vec3<f32>(1.4, -0.8, 0.5));
+    let maria2 = m3dSkyFbm3(mn * 3.8 + vec3<f32>(-2.1, 1.2, 0.7));
+    let mariaMask = smoothstep(0.43, 0.65, mariaBroad * 0.72 + maria2 * 0.28);
+    let microCraters = m3dSkyFbm3(mn * 11.0 + vec3<f32>(0.4, 2.3, -1.7));
+    let rayBright = smoothstep(0.68, 0.90, m3dSkyNoise3(mn * 6.5 - vec3<f32>(1.2, 0.9, 2.4)));
+
+    let highland = vec3<f32>(0.92, 0.90, 0.85) * (0.86 + 0.24 * microCraters + 0.14 * rayBright);
+    let mare = vec3<f32>(0.42, 0.43, 0.46) * (0.84 + 0.26 * microCraters);
+    let albedo = mix(highland, mare, mariaMask);
+
+    let sunM = normalize(vec3<f32>(-0.46, 0.28, 0.84));
+    let ndl = max(dot(mn, sunM), 0.0);
+    let bump = (microCraters - 0.5) * 0.35 * (1.0 - ndl);
+    let lit = pow(clamp(ndl + bump, 0.0, 1.0), 0.60);
+    let limb = 0.86 + 0.14 * pow(oz, 0.35);
+    let earthshine = vec3<f32>(0.022, 0.030, 0.048) * (1.0 - lit);
+    let moonRgb = albedo * (vec3<f32>(1.06, 1.03, 0.97) * lit * limb * 1.18 + earthshine);
+    col = mix(col, moonRgb, discMask);
+  }
+  return vec4<f32>(col, discMask);
+}
+
+fn m3dEvalAurora(dir: vec3<f32>) -> vec3<f32> {
+  if (dir.y <= 0.01) { return vec3<f32>(0.0); }
+  let auAxis = normalize(vec2<f32>(0.16, -0.98));
+  let invY = 1.0 / max(dir.y, 0.065);
+  let distFade = smoothstep(0.015, 0.16, dir.y) * smoothstep(10.5, 2.4, invY);
+  if (distFade <= 0.001) { return vec3<f32>(0.0); }
+
+  var acc = vec3<f32>(0.0);
+  let slices: i32 = 10;
+  for (var i: i32 = 0; i < slices; i = i + 1) {
+    let ht = f32(i) / f32(slices - 1);
+    let h = mix(0.18, 0.66, ht);
+    let p = dir.xz * (invY * h);
+    let uR = p.x * auAxis.x + p.y * auAxis.y;
+    let vA = -p.x * auAxis.y + p.y * auAxis.x;
+
+    let w1 = 0.44 * sin(uR * 0.88 + 0.6) + 0.21 * sin(uR * 1.92 - 1.15) + 0.09 * cos(uR * 3.1 + 0.4);
+    let w2 = 0.38 * sin(uR * 0.74 - 1.65) + 0.18 * cos(uR * 1.58 + 0.55);
+    let w3 = 0.32 * sin(uR * 1.06 + 2.35) + 0.12 * sin(uR * 2.45 - 0.5);
+
+    let d1 = abs(vA - 0.50 - w1);
+    let d2 = abs(vA + 0.92 - w2);
+    let d3 = abs(vA - 1.55 - w3);
+
+    let curtain = exp(-d1 * d1 * 28.0) + exp(-d2 * d2 * 22.0) * 0.72 + exp(-d3 * d3 * 20.0) * 0.45;
+    let nA = m3dSkyNoise1(uR * 14.0 + 1.3);
+    let nB = m3dSkyNoise1(uR * 31.0 - 4.7);
+    let rays = 0.42 + 0.58 * (nA * 0.62 + nB * 0.38);
+    let fineStreaks = 0.78 + 0.22 * sin(uR * 26.0 + nA * 4.5);
+
+    let lowEdge = smoothstep(0.0, 0.11, ht);
+    let body = exp(-pow(max(0.0, ht - 0.10) * 2.35, 1.55));
+    let density = curtain * rays * fineStreaks * lowEdge * body;
+
+    let pinkBase = smoothstep(0.16, 0.01, ht) * 0.42;
+    let violetTop = smoothstep(0.28, 0.88, ht);
+    let crimsonTip = smoothstep(0.62, 0.98, ht) * 0.28;
+    var em = mix(vec3<f32>(0.06, 0.92, 0.58), vec3<f32>(0.46, 0.16, 0.82), violetTop);
+    em = em + vec3<f32>(0.76, 0.14, 0.42) * pinkBase + vec3<f32>(0.55, 0.10, 0.28) * crimsonTip;
+    acc = acc + em * density * (1.85 / f32(slices));
+  }
+  return acc * distFade;
+}
+
 @fragment
 fn fs_main(fin: SkyOut) -> @location(0) vec4<f32> {
   let isOrtho = step(0.5, uGlobals.projection[3][3]);
@@ -657,8 +780,22 @@ fn fs_main(fin: SkyOut) -> @location(0) vec4<f32> {
     let u = atan2(dir.z, dir.x) * 0.15915494309 + 0.5;
     let v = acos(clamp(dir.y, -1.0, 1.0)) * 0.31830988618;
     let gain = max(uGlobals.envParams.w, 1.0);
-    let raw = textureSampleLevel(uEnvMap, uEnvSampler, vec2<f32>(u, v), 0.0).rgb * gain;
+    var raw = textureSampleLevel(uEnvMap, uEnvSampler, vec2<f32>(u, v), 0.0).rgb * gain;
+
+    if (skyMode > 3.5 && dir.y > 0.0) {
+      let horiz = exp(-abs(dir.y) * 4.8);
+      let polarBase = vec3<f32>(0.004, 0.011, 0.032) + vec3<f32>(0.020, 0.036, 0.070) * horiz;
+      raw = mix(raw, polarBase, 0.85);
+    }
+
+    let moonDir = normalize(vec3<f32>(0.42, 0.66, -0.62));
+    let moonOverlay = select(vec4<f32>(0.0), m3dEvalMoon(dir, moonDir), skyMode > 2.5);
+    if (moonOverlay.a > 0.001) {
+      raw = raw * (1.0 - moonOverlay.a * 0.92);
+    }
+
     col = raw / (vec3<f32>(1.0) + raw * 0.32);
+
     if (skyMode > 2.5 && dir.y > 0.03) {
       let sp = dir * 220.0;
       let cell = floor(sp);
@@ -672,8 +809,19 @@ fn fs_main(fin: SkyOut) -> @location(0) vec4<f32> {
       let center = vec3<f32>(0.25) + 0.5 * rnd;
       let dist = length(f - center);
       let point = smoothstep(0.22, 0.02, dist);
-      let star = prob * point * smoothstep(0.03, 0.25, dir.y);
-      col = col + vec3<f32>(0.28, 0.32, 0.42) * star;
+      let star = prob * point * smoothstep(0.03, 0.25, dir.y) * (1.0 - moonOverlay.a);
+      let starTint = mix(vec3<f32>(0.75, 0.84, 1.0), vec3<f32>(1.0, 0.92, 0.78), rnd.y);
+      col = col + starTint * (0.28 + 0.24 * rnd.z) * star;
+    }
+
+    if (skyMode > 3.5 && dir.y > 0.01) {
+      let au = m3dEvalAurora(dir);
+      col = col + au / (vec3<f32>(1.0) + au * 0.42);
+    }
+
+    if (skyMode > 2.5) {
+      let mTonemapped = moonOverlay.rgb / (vec3<f32>(1.0) + moonOverlay.rgb * 0.24);
+      col = mix(col + mTonemapped * (1.0 - moonOverlay.a), mTonemapped, moonOverlay.a);
     }
   } else {
     let dy = dir.y;

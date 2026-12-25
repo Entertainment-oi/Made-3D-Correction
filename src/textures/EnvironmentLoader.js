@@ -677,58 +677,95 @@ export function createProceduralEnvironment(preset = 'studio', width = 512, heig
           b *= 0.42 * groundFade;
         }
 
-        // Luna definida con relieve suave y halo atmosférico discreto
+        // Luna realista con mares basálticos, fase gibosa suave y halo atmosférico discreto
         const moonDot = dx * moonDir[0] + dy * moonDir[1] + dz * moonDir[2];
-        const moonDisc = smoothstep(0.9980, 0.9989, moonDot);
-        const moonCraters = moonDisc > 0 ? (0.78 + 0.22 * fbm3(dx * 18.0, dy * 18.0, dz * 18.0, 2)) : 0;
-        const moonHalo = addSoftLight(dir, moonDir, 0.14, [0.055, 0.072, 0.118]);
-        const moonGlow = addSoftLight(dir, moonDir, 0.34, [0.016, 0.024, 0.048]);
-        r += moonDisc * 0.76 * moonCraters + moonHalo[0] + moonGlow[0];
-        g += moonDisc * 0.84 * moonCraters + moonHalo[1] + moonGlow[1];
-        b += moonDisc * 1.02 * moonCraters + moonHalo[2] + moonGlow[2];
+        if (moonDot > 0.992) {
+          const mUpRef = [0, 1, 0];
+          const mR = normVec(crossVec(mUpRef, moonDir));
+          const mU = normVec(crossVec(moonDir, mR));
+          const moonRad = 0.036;
+          const ox = (dx * mR[0] + dy * mR[1] + dz * mR[2]) / moonRad;
+          const oy = (dx * mU[0] + dy * mU[1] + dz * mU[2]) / moonRad;
+          const r2 = ox * ox + oy * oy;
+          if (r2 < 1.0) {
+            const oz = Math.sqrt(1.0 - r2);
+            const discEdge = smoothstep(1.0, 0.90, Math.sqrt(r2));
+            const sunM = normVec([-0.46, 0.28, 0.84]);
+            const ndl = Math.max(0, ox * sunM[0] + oy * sunM[1] + oz * sunM[2]);
+            const maria = smoothstep(0.42, 0.66, fbm3(ox * 2.2 + 1.4, oy * 2.2 - 0.8, oz * 2.2, 3));
+            const detail = 0.85 + 0.30 * fbm3(ox * 7.5 - 2.1, oy * 7.5 + 1.3, oz * 7.5, 2);
+            const albedo = lerp(0.95, 0.50, maria) * detail;
+            const lit = Math.pow(ndl, 0.62) * 0.95 + 0.045;
+            r += discEdge * albedo * lit * 0.92;
+            g += discEdge * albedo * lit * 0.90;
+            b += discEdge * albedo * lit * 0.86;
+          }
+        }
+        const moonHalo = addSoftLight(dir, moonDir, 0.12, [0.042, 0.056, 0.095]);
+        const moonGlow = addSoftLight(dir, moonDir, 0.30, [0.012, 0.019, 0.040]);
+        r += moonHalo[0] + moonGlow[0];
+        g += moonHalo[1] + moonGlow[1];
+        b += moonHalo[2] + moonGlow[2];
       } else if (mode === 'aurora') {
         const up = clamp01(dy);
         const down = clamp01(-dy);
-        const horiz = Math.exp(-Math.abs(dy) * 4.6);
+        const horiz = Math.exp(-Math.abs(dy) * 4.8);
 
-        // Cielo polar azul-índigo tranquilo
-        r = 0.006 * (1 - down) + 0.005 * up + 0.024 * horiz;
-        g = 0.012 * (1 - down) + 0.013 * up + 0.042 * horiz;
-        b = 0.032 * (1 - down) + 0.036 * up + 0.078 * horiz;
+        // Cielo polar azul-índigo aterciopelado
+        r = 0.005 * (1 - down) + 0.004 * up + 0.020 * horiz;
+        g = 0.010 * (1 - down) + 0.011 * up + 0.036 * horiz;
+        b = 0.028 * (1 - down) + 0.032 * up + 0.070 * horiz;
 
-        if (dy > -0.02) {
-          // Dos cortinas suaves de aurora boreal (esmeralda/cian -> violeta en altura)
-          const uRot = dx * auAxis[0] + dz * auAxis[2];
-          const vAcross = -dx * auAxis[2] + dz * auAxis[0];
-          const warp1 = 0.18 * Math.sin(uRot * 3.8 + 0.7) + 0.09 * Math.sin(uRot * 7.2 - 1.1);
-          const warp2 = 0.22 * Math.sin(uRot * 2.9 - 1.4) + 0.07 * Math.cos(uRot * 6.4 + 0.4);
-          const band1 = Math.exp(-Math.pow((vAcross - 0.12 - warp1) * 5.2, 2));
-          const band2 = Math.exp(-Math.pow((vAcross + 0.28 - warp2) * 4.6, 2));
-          const rays = 0.72 + 0.28 * fbm3(dx * 7.5 + 1.2, dy * 1.1, dz * 7.5 - 0.6, 2);
-          const altFade = smoothstep(0.03, 0.22, dy) * smoothstep(0.92, 0.28, dy);
-          const sheet = (band1 * 0.95 + band2 * 0.62) * rays * altFade;
-          const violetMix = smoothstep(0.24, 0.68, dy);
+        if (dy > 0.01) {
+          // Proyección multicapa por altitud (coincide con SKY_FRAG/SKY_WGSL para reflejos PBR reales)
+          const invY = 1.0 / Math.max(dy, 0.09);
+          let ar = 0, ag = 0, ab = 0;
+          const slices = 6;
+          for (let s = 0; s < slices; s++) {
+            const ht = s / (slices - 1);
+            const h = lerp(0.18, 0.62, ht);
+            const px = dx * invY * h;
+            const pz = dz * invY * h;
+            const uR = px * auAxis[0] + pz * auAxis[2];
+            const vA = -px * auAxis[2] + pz * auAxis[0];
 
-          const aR = lerp(0.08, 0.42, violetMix);
-          const aG = lerp(0.92, 0.22, violetMix);
-          const aB = lerp(0.68, 0.88, violetMix);
-          r += aR * sheet * 1.15;
-          g += aG * sheet * 1.15;
-          b += aB * sheet * 1.15;
+            const w1 = 0.42 * Math.sin(uR * 0.92 + 0.6) + 0.19 * Math.sin(uR * 1.85 - 1.1);
+            const w2 = 0.36 * Math.sin(uR * 0.78 - 1.6) + 0.16 * Math.cos(uR * 1.55 + 0.5);
+            const d1 = Math.abs(vA - 0.55 - w1);
+            const d2 = Math.abs(vA + 0.95 - w2);
+            const c1 = Math.exp(-d1 * d1 * 18.0);
+            const c2 = Math.exp(-d2 * d2 * 14.0) * 0.68;
+            const rays = 0.62 + 0.38 * Math.sin(uR * 11.0 + Math.sin(uR * 3.7) * 2.2) * Math.sin(uR * 19.0 - 0.8);
+            const edgeFade = smoothstep(0.02, 0.18, dy) * smoothstep(3.8, 0.9, invY * 0.35);
+            const vProf = Math.exp(-Math.pow((ht - 0.18) * 2.3, 2)) + 0.32 * smoothstep(0.0, 0.12, ht) * (1.0 - ht);
+            const wgt = (c1 + c2) * Math.max(0.25, rays) * edgeFade * vProf * (1.0 / slices) * 1.45;
 
-          // Luna polar muy suave
-          const mDisc = addDiscLight(dir, moonDir, 0.9980, 0.0014, [0.95, 1.05, 1.25]);
-          const mHalo = addSoftLight(dir, moonDir, 0.24, [0.06, 0.10, 0.16]);
-          r += mDisc[0] + mHalo[0];
-          g += mDisc[1] + mHalo[1];
-          b += mDisc[2] + mHalo[2];
+            const pinkRim = smoothstep(0.14, 0.0, ht) * 0.45;
+            const violetTop = smoothstep(0.32, 0.92, ht);
+            const cr = lerp(0.07, 0.48, violetTop) + pinkRim * 0.72;
+            const cg = lerp(0.86, 0.18, violetTop) - pinkRim * 0.25;
+            const cb = lerp(0.56, 0.82, violetTop) + pinkRim * 0.32;
+            ar += Math.max(0, cr) * wgt;
+            ag += Math.max(0, cg) * wgt;
+            ab += Math.max(0, cb) * wgt;
+          }
+          r += ar;
+          g += ag;
+          b += ab;
+
+          // Halo lunar polar suave (el disco nítido lo aporta SKY_FRAG/SKY_WGSL)
+          const mHalo = addSoftLight(dir, moonDir, 0.16, [0.05, 0.08, 0.13]);
+          const mGlow = addSoftLight(dir, moonDir, 0.34, [0.015, 0.024, 0.048]);
+          r += mHalo[0] + mGlow[0];
+          g += mHalo[1] + mGlow[1];
+          b += mHalo[2] + mGlow[2];
         } else {
-          // Nieve polar con suave reflejo frío
-          const gFade = Math.pow(down, 0.6);
-          const snow = 0.88 + 0.24 * fbm3(dx * 4.0, dy * 2.0, dz * 4.0, 2);
-          r = lerp(0.04, 0.015, gFade) * snow;
-          g = lerp(0.09, 0.032, gFade) * snow;
-          b = lerp(0.14, 0.055, gFade) * snow;
+          // Nieve polar con reflejo esmeralda/violeta sutil de la aurora
+          const gFade = Math.pow(down, 0.58);
+          const snow = 0.86 + 0.26 * fbm3(dx * 4.2, dy * 2.1, dz * 4.2, 2);
+          r = lerp(0.032, 0.014, gFade) * snow;
+          g = lerp(0.088, 0.028, gFade) * snow;
+          b = lerp(0.128, 0.050, gFade) * snow;
         }
       } else if (mode === 'outdoor') {
         const up = clamp01(dy);

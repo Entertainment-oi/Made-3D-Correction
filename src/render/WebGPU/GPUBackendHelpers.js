@@ -140,7 +140,7 @@ export function packGlobalUniforms(backend) {
   const skyPresetLower = String(r._skyPreset || '').toLowerCase();
   const skyMode = !r._skyOn
     ? 0
-    : (!skyHasEnv ? 1 : ((skyPresetLower === 'night' || skyPresetLower === 'aurora') ? 3 : 2));
+    : (!skyHasEnv ? 1 : (skyPresetLower === 'aurora' ? 4 : (skyPresetLower === 'night' ? 3 : 2)));
 
   buf[132] = g.uEnvIntensity ?? 0;
   buf[133] = g.uEnvHasMap ?? 0;

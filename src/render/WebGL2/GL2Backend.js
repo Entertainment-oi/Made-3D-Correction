@@ -554,7 +554,7 @@ export class GL2Backend {
     const ibl = skyEnv?.userData?.ibl || null;
     const skyGain = Math.max(ibl && typeof ibl.gain === 'number' ? ibl.gain : 1.0, 1.0);
     const skyPreset = String(r._skyPreset || '').toLowerCase();
-    const skyNight = (skyPreset === 'night' || skyPreset === 'aurora') ? 1 : 0;
+    const skyNight = skyPreset === 'aurora' ? 2 : (skyPreset === 'night' ? 1 : 0);
     const sh = r._activeShade;
     const skyMaxMip = ibl && typeof ibl.maxMip === 'number'
       ? ibl.maxMip

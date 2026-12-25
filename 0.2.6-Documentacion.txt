@@ -532,6 +532,53 @@ Archivos clave:
   - tests/environment.test.js
 
 --------------------------------------------------------------------------------
+12. LUNA REALISTA Y AURORAS VOLUMÉTRICAS EN LOS HDRI (NOCHE Y AURORA)
+--------------------------------------------------------------------------------
+Se mejoraron la luna y las auroras boreales de los entornos HDRI `night` y
+`aurora` para verse nítidas y realistas a cualquier resolución de pantalla,
+manteniendo reflejos PBR coherentes en materiales metálicos y brillantes:
+
+  - Luna fotorrealista en resolución nativa (`SKY_FRAG` y `SKY_WGSL`):
+      * Intersección esférica exacta (`m3dEvalMoon`) alineada con `moonDir`
+        (`normalize(0.42, 0.66, -0.62)`) y rotación del HDRI.
+      * Mares basálticos oscuros (`mariaMask`), planicies brillantes de
+        regolito y micro-relieve/cráteres por ruido FBM 3D en 4 octavas.
+      * Fase gibosa tridimensional con iluminación suave, sombreado de borde
+        lunar, tenue luz cenicienta (*Earthshine*) en la zona oscura y corona
+        atmosférica discreta.
+      * Atenúa la luna horneada del equirectangular bajo el disco para evitar
+        doble luna o halos encimados, y funde suavemente hacia el mipmap
+        desenfocado al subir el control de *Blur*.
+      * La misma topología de mares y fase se replica en `EnvironmentLoader.js`
+        para reflejos e iluminación IBL coherentes.
+
+  - Auroras boreales volumétricas en 3D (`SKY_FRAG` y `SKY_WGSL`):
+      * Proyección multicapa de 10 planos de altitud (`m3dEvalAurora`) que
+        genera perspectiva real de cortinas altas elevándose hacia el cenit.
+      * Tres arcos magnéticos curvados y plegados en S con rayos verticales
+        finos (*picket fence*) sin píxeles ni artefactos.
+      * Espectro de emisión físico por altitud: franja inferior tenue
+        rosa-magenta (nitrógeno), borde inferior verde esmeralda-menta
+        (`557.7 nm`), cuerpo cian/turquesa translúcido y corona superior
+        violeta-índigo/carmesí (`630 nm`).
+      * Mezcla suave tipo *screen* para dejar ver las estrellas (ahora con leve
+        variación térmica azul/cálida) detrás de las cortinas.
+      * `EnvironmentLoader.js` replica las cortinas en 6 capas para que el
+        agua, cromo y vidrio reflejen los mismos tonos esmeralda/violeta.
+
+  - Enrutamiento WebGL2 y WebGPU sin cambiar el layout de uniforms:
+      * WebGL2 (`GL2Backend.js`): `uSkyNight = 1` (`night`) y `2` (`aurora`).
+      * WebGPU (`GPUBackendHelpers.js`): `skyMode = 3` (`night`) y `4` (`aurora`).
+
+Archivos clave:
+  - src/textures/EnvironmentLoader.js
+  - src/shaders/GLSL/builtin.js
+  - src/shaders/WGSL/builtin.js
+  - src/render/WebGL2/GL2Backend.js
+  - src/render/WebGPU/GPUBackendHelpers.js
+  - tests/environment.test.js
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios

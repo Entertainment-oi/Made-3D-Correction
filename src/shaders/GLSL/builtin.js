@@ -913,6 +913,155 @@ uniform vec3 uSkyBgColor;
 uniform float uSkySsaaPass;
 uniform float uSkySsaaCount;
 
+float m3dSkyHash3(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float m3dSkyNoise3(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(
+      mix(m3dSkyHash3(i + vec3(0.0, 0.0, 0.0)), m3dSkyHash3(i + vec3(1.0, 0.0, 0.0)), f.x),
+      mix(m3dSkyHash3(i + vec3(0.0, 1.0, 0.0)), m3dSkyHash3(i + vec3(1.0, 1.0, 0.0)), f.x),
+      f.y
+    ),
+    mix(
+      mix(m3dSkyHash3(i + vec3(0.0, 0.0, 1.0)), m3dSkyHash3(i + vec3(1.0, 0.0, 1.0)), f.x),
+      mix(m3dSkyHash3(i + vec3(0.0, 1.0, 1.0)), m3dSkyHash3(i + vec3(1.0, 1.0, 1.0)), f.x),
+      f.y
+    ),
+    f.z
+  );
+}
+
+float m3dSkyFbm3(vec3 p) {
+  float v = 0.0;
+  float a = 0.52;
+  for (int i = 0; i < 4; i++) {
+    v += a * m3dSkyNoise3(p);
+    p = p * 2.07 + vec3(1.7, -1.3, 0.9);
+    a *= 0.48;
+  }
+  return v;
+}
+
+float m3dSkyNoise1(float x) {
+  float i = floor(x);
+  float f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(fract(sin(i * 127.1) * 43758.5453), fract(sin((i + 1.0) * 127.1) * 43758.5453), f);
+}
+
+vec4 m3dEvalMoon(vec3 dir, vec3 moonDir, float sharp) {
+  float md = dot(dir, moonDir);
+  if (md < 0.94 || sharp <= 0.001) return vec4(0.0);
+  vec3 mRight = normalize(cross(vec3(0.0, 1.0, 0.0), moonDir));
+  vec3 mUp = normalize(cross(moonDir, mRight));
+  const float moonRad = 0.036;
+  float ox = dot(dir, mRight) / moonRad;
+  float oy = dot(dir, mUp) / moonRad;
+  float r2 = ox * ox + oy * oy;
+
+  // Corona lunar atmosférica suave
+  float rLen = sqrt(max(r2, 1e-6));
+  float haloInner = exp(-max(0.0, rLen - 0.95) * 2.8) * 0.14;
+  float haloOuter = exp(-max(0.0, rLen - 0.90) * 0.72) * 0.045;
+  vec3 col = vec3(0.72, 0.80, 0.96) * (haloInner + haloOuter) * sharp;
+
+  float discMask = 0.0;
+  if (r2 < 1.06) {
+    float oz = sqrt(max(0.0, 1.0 - min(r2, 1.0)));
+    vec3 mn = vec3(ox, oy, oz);
+    float edge = smoothstep(1.015, 0.975, rLen);
+    discMask = edge * sharp;
+
+    // Mares basálticos realistas + cráteres y planicies brillantes
+    vec3 mp = mn * 2.15 + vec3(1.4, -0.8, 0.5);
+    float mariaBroad = m3dSkyFbm3(mp);
+    float maria2 = m3dSkyFbm3(mn * 3.8 + vec3(-2.1, 1.2, 0.7));
+    float mariaMask = smoothstep(0.43, 0.65, mariaBroad * 0.72 + maria2 * 0.28);
+    float microCraters = m3dSkyFbm3(mn * 11.0 + vec3(0.4, 2.3, -1.7));
+    float rayBright = smoothstep(0.68, 0.90, m3dSkyNoise3(mn * 6.5 - vec3(1.2, 0.9, 2.4)));
+
+    // Albedo lunar auténtico (regolito marfil-plata y mares gris pizarra)
+    vec3 highland = vec3(0.92, 0.90, 0.85) * (0.86 + 0.24 * microCraters + 0.14 * rayBright);
+    vec3 mare = vec3(0.42, 0.43, 0.46) * (0.84 + 0.26 * microCraters);
+    vec3 albedo = mix(highland, mare, mariaMask);
+
+    // Fase gibosa tridimensional + relieve Hapke + leve luz cenicienta (Earthshine)
+    vec3 sunM = normalize(vec3(-0.46, 0.28, 0.84));
+    float ndl = max(dot(mn, sunM), 0.0);
+    // Micro-sombra sutil cerca del terminador
+    float bump = (microCraters - 0.5) * 0.35 * (1.0 - ndl);
+    float lit = pow(clamp(ndl + bump, 0.0, 1.0), 0.60);
+    float limb = 0.86 + 0.14 * pow(oz, 0.35);
+    vec3 earthshine = vec3(0.022, 0.030, 0.048) * (1.0 - lit);
+    vec3 moonRgb = albedo * (vec3(1.06, 1.03, 0.97) * lit * limb * 1.18 + earthshine);
+    col = mix(col, moonRgb, discMask);
+  }
+  return vec4(col, discMask);
+}
+
+vec3 m3dEvalAurora(vec3 dir) {
+  if (dir.y <= 0.01) return vec3(0.0);
+  vec2 auAxis = normalize(vec2(0.16, -0.98));
+  float invY = 1.0 / max(dir.y, 0.065);
+  float distFade = smoothstep(0.015, 0.16, dir.y) * smoothstep(10.5, 2.4, invY);
+  if (distFade <= 0.001) return vec3(0.0);
+
+  vec3 acc = vec3(0.0);
+  const int SLICES = 10;
+  for (int i = 0; i < SLICES; i++) {
+    float ht = float(i) / float(SLICES - 1);
+    float h = mix(0.18, 0.66, ht);
+    vec2 p = dir.xz * (invY * h);
+    float uR = p.x * auAxis.x + p.y * auAxis.y;
+    float vA = -p.x * auAxis.y + p.y * auAxis.x;
+
+    // 3 arcos magnéticos curvados y plegados en S
+    float w1 = 0.44 * sin(uR * 0.88 + 0.6) + 0.21 * sin(uR * 1.92 - 1.15) + 0.09 * cos(uR * 3.1 + 0.4);
+    float w2 = 0.38 * sin(uR * 0.74 - 1.65) + 0.18 * cos(uR * 1.58 + 0.55);
+    float w3 = 0.32 * sin(uR * 1.06 + 2.35) + 0.12 * sin(uR * 2.45 - 0.5);
+
+    float d1 = abs(vA - 0.50 - w1);
+    float d2 = abs(vA + 0.92 - w2);
+    float d3 = abs(vA - 1.55 - w3);
+
+    float c1 = exp(-d1 * d1 * 28.0);
+    float c2 = exp(-d2 * d2 * 22.0) * 0.72;
+    float c3 = exp(-d3 * d3 * 20.0) * 0.45;
+    float curtain = c1 + c2 + c3;
+
+    // Rayos verticales tipo cortina ("picket fence") sin píxeles
+    float nA = m3dSkyNoise1(uR * 14.0 + 1.3);
+    float nB = m3dSkyNoise1(uR * 31.0 - 4.7);
+    float rays = 0.42 + 0.58 * (nA * 0.62 + nB * 0.38);
+    float fineStreaks = 0.78 + 0.22 * sin(uR * 26.0 + nA * 4.5);
+
+    // Perfil vertical: borde inferior nítido y luminoso -> corona superior etérea
+    float lowEdge = smoothstep(0.0, 0.11, ht);
+    float body = exp(-pow(max(0.0, ht - 0.10) * 2.35, 1.55));
+    float density = curtain * rays * fineStreaks * lowEdge * body;
+
+    // Espectro físico: franja inferior magenta/nitrógeno -> verde esmeralda -> cian -> violeta/carmesí
+    float pinkBase = smoothstep(0.16, 0.01, ht) * 0.42;
+    float violetTop = smoothstep(0.28, 0.88, ht);
+    float crimsonTip = smoothstep(0.62, 0.98, ht) * 0.28;
+    vec3 colBot = vec3(0.06, 0.92, 0.58);
+    vec3 colTop = vec3(0.46, 0.16, 0.82);
+    vec3 em = mix(colBot, colTop, violetTop);
+    em += vec3(0.76, 0.14, 0.42) * pinkBase;
+    em += vec3(0.55, 0.10, 0.28) * crimsonTip;
+
+    acc += em * density * (1.85 / float(SLICES));
+  }
+  return acc * distFade;
+}
+
 void main() {
   float isOrtho = step(0.5, uProjection[3][3]);
   float px = uProjection[0][0];
@@ -937,9 +1086,26 @@ void main() {
   if (uSkyHasEnv > 0.5) {
     float u = atan(dir.z, dir.x) * 0.15915494309 + 0.5;
     float v = acos(clamp(dir.y, -1.0, 1.0)) * 0.31830988618;
-    float mip = clamp(uSkyBlur, 0.0, 1.0) * max(uSkyMaxMip, 0.0);
+    float blurClamped = clamp(uSkyBlur, 0.0, 1.0);
+    float mip = blurClamped * max(uSkyMaxMip, 0.0);
     vec3 raw = textureLod(uEnvMap, vec2(u, v), mip).rgb * max(uSkyGain, 1.0);
+    float sharp = 1.0 - smoothstep(0.0, 0.45, blurClamped);
+
+    if (uSkyNight > 1.5 && dir.y > 0.0) {
+      // Base nocturna polar limpia para reemplazar la aurora de baja res por cortinas nítidas en vivo
+      float horiz = exp(-abs(dir.y) * 4.8);
+      vec3 polarBase = vec3(0.004, 0.011, 0.032) + vec3(0.020, 0.036, 0.070) * horiz;
+      raw = mix(raw, polarBase, sharp * 0.85);
+    }
+
+    vec3 moonDir = normalize(vec3(0.42, 0.66, -0.62));
+    vec4 moonOverlay = uSkyNight > 0.5 ? m3dEvalMoon(dir, moonDir, sharp) : vec4(0.0);
+    if (moonOverlay.a > 0.001) {
+      raw *= (1.0 - moonOverlay.a * 0.92);
+    }
+
     col = raw / (vec3(1.0) + raw * 0.32);
+
     if (uSkyNight > 0.5 && dir.y > 0.03) {
       vec3 sp = dir * 220.0;
       vec3 cell = floor(sp);
@@ -953,8 +1119,20 @@ void main() {
       vec3 center = 0.25 + 0.5 * rnd;
       float dist = length(f - center);
       float point = smoothstep(0.22, 0.02, dist);
-      float star = prob * point * smoothstep(0.03, 0.25, dir.y);
-      col += vec3(0.28, 0.32, 0.42) * star * (1.0 - clamp(uSkyBlur, 0.0, 1.0));
+      float star = prob * point * smoothstep(0.03, 0.25, dir.y) * (1.0 - moonOverlay.a);
+      vec3 starTint = mix(vec3(0.75, 0.84, 1.0), vec3(1.0, 0.92, 0.78), rnd.y);
+      col += starTint * (0.28 + 0.24 * rnd.z) * star * sharp;
+    }
+
+    if (uSkyNight > 1.5 && sharp > 0.001 && dir.y > 0.01) {
+      vec3 au = m3dEvalAurora(dir) * sharp;
+      // Mezcla suave tipo screen para respetar las estrellas detrás de la aurora
+      col = col + au / (vec3(1.0) + au * 0.42);
+    }
+
+    if (uSkyNight > 0.5 && sharp > 0.001) {
+      vec3 mTonemapped = moonOverlay.rgb / (vec3(1.0) + moonOverlay.rgb * 0.24);
+      col = mix(col + mTonemapped * (1.0 - moonOverlay.a), mTonemapped, moonOverlay.a);
     }
   } else {
     float dy = dir.y;

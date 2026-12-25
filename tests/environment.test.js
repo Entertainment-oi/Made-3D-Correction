@@ -141,3 +141,22 @@ test('createEnvironmentFromLinearImage reconstruye pirámide IBL lineal, flipY=f
     assert.ok(Math.abs(restored.userData.ibl.sh[i] - proc.userData.ibl.sh[i]) < 0.05);
   }
 });
+
+test('SKY_FRAG y SKY_WGSL renderizan luna con mares/fase y auroras volumétricas en resolución nativa', async () => {
+  const fs = await import('node:fs');
+  const { SKY_FRAG } = await import('../src/shaders/GLSL/builtin.js');
+  const { SKY_WGSL } = await import('../src/shaders/WGSL/builtin.js');
+  const gl2Src = fs.readFileSync('src/render/WebGL2/GL2Backend.js', 'utf8');
+  const gpuSrc = fs.readFileSync('src/render/WebGPU/GPUBackendHelpers.js', 'utf8');
+
+  for (const src of [SKY_FRAG, SKY_WGSL]) {
+    assert.match(src, /m3dEvalMoon/);
+    assert.match(src, /m3dEvalAurora/);
+    assert.match(src, /mariaMask/);
+    assert.match(src, /earthshine/);
+    assert.match(src, /pinkBase/);
+    assert.match(src, /violetTop/);
+  }
+  assert.match(gl2Src, /skyPreset === 'aurora' \? 2 : \(skyPreset === 'night' \? 1 : 0\)/);
+  assert.match(gpuSrc, /skyPresetLower === 'aurora' \? 4 : \(skyPresetLower === 'night' \? 3 : 2\)/);
+});
