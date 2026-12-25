@@ -415,6 +415,22 @@ function bindEvents() {
 
   const btnHubCinematic = document.getElementById('btn-hub-cinematic');
   btnHubCinematic?.addEventListener('click', () => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        if (!window.__m3dCineAudioCtx || window.__m3dCineAudioCtx.state === 'closed') {
+          try {
+            window.__m3dCineAudioCtx = new AudioCtx({ latencyHint: 'playback' });
+          } catch (_) {
+            window.__m3dCineAudioCtx = new AudioCtx();
+          }
+        }
+        const ac = window.__m3dCineAudioCtx;
+        if (ac.state === 'suspended') {
+          void ac.resume?.().catch?.(() => {});
+        }
+      }
+    } catch (_) {}
     void loadVersionSplashModule()
       .then((mod) => {
         mod.playVersionSplash({ version: APP_VERSION, force: true });

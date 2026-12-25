@@ -383,33 +383,6 @@ function createNoiseBuffer(ctx, durationSec = 5.0, pink = true) {
   return buffer;
 }
 
-function createAlpineReverbImpulse(ctx, durationSec = 4.2, decay = 2.3) {
-  const sampleRate = ctx.sampleRate || 44100;
-  const length = Math.max(1024, Math.floor(sampleRate * durationSec));
-  const buffer = ctx.createBuffer(2, length, sampleRate);
-
-  for (let ch = 0; ch < 2; ch++) {
-    const data = buffer.getChannelData(ch);
-    let seed = (ch === 0 ? 90210 : 77123) >>> 0;
-    const rand = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return (seed / 4294967296) * 2 - 1;
-    };
-    let lp = 0;
-    for (let i = 0; i < length; i++) {
-      const t = i / length;
-      const preDelay = Math.min(1, Math.max(0, (i - sampleRate * 0.022) / (sampleRate * 0.04)));
-      const env = Math.pow(1 - t, decay) * preDelay;
-      // Early reflection sparkle + warm dampened mountain canyon tail
-      const early = i < sampleRate * 0.12 && (i % 1327 < 2 || i % 1997 < 2) ? 0.35 : 0;
-      const raw = rand() * env + early * (ch === 0 ? 0.25 : 0.22);
-      lp += (raw - lp) * (0.44 - t * 0.25);
-      data[i] = lp * 0.72;
-    }
-  }
-  return buffer;
-}
-
 function safeFreq(v) {
   return Math.max(20, Math.min(20000, Number(v) || 440));
 }
@@ -419,12 +392,30 @@ function safeGain(v) {
 }
 
 function createStereoPannerOrPass(ctx, panValue) {
-  if (typeof ctx.createStereoPanner === 'function') {
-    const p = ctx.createStereoPanner();
-    p.pan.setValueAtTime(Math.max(-1, Math.min(1, panValue)), ctx.currentTime);
-    return p;
+  try {
+    if (typeof ctx.createStereoPanner === 'function') {
+      const p = ctx.createStereoPanner();
+      p.pan.setValueAtTime(Math.max(-1, Math.min(1, Number(panValue) || 0)), ctx.currentTime);
+      return p;
+    }
+  } catch (_) {
+    /* fallback to centered dry/wet routing */
   }
   return null;
+}
+
+export function playSilentUnlockPulse(ctx) {
+  if (!ctx || typeof ctx.createBuffer !== 'function' || typeof ctx.createBufferSource !== 'function') return;
+  try {
+    const buf = ctx.createBuffer(1, 1, ctx.sampleRate || 44100);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(0);
+    src.stop?.(0);
+  } catch (_) {
+    /* ignore browsers that disallow silent unlock pulses */
+  }
 }
 
 export function createCinematicAudioEngine({
@@ -444,6 +435,9 @@ export function createCinematicAudioEngine({
   let muteGain = null;
   let dryBus = null;
   let wetBus = null;
+  let busLeft = null;
+  let busCenter = null;
+  let busRight = null;
   let delayIn = null;
   let padFilter = null;
   let padGain = null;
@@ -485,15 +479,20 @@ export function createCinematicAudioEngine({
     return next;
   };
 
-  const track = (node) => {
+  const track = (node, cleanupNodes = null) => {
     if (!node) return node;
     activeNodes.push(node);
-    // Prune completed one-shot nodes automatically to keep memory flat over 63s
+    // Prune completed one-shot nodes (and their helper panner/send gains) to keep the audio graph light
     if ('onended' in node && node.loop !== true) {
       node.onended = () => {
         const idx = activeNodes.indexOf(node);
         if (idx >= 0) activeNodes.splice(idx, 1);
         try { node.disconnect?.(); } catch (_) {}
+        if (Array.isArray(cleanupNodes)) {
+          for (const extra of cleanupNodes) {
+            try { extra?.disconnect?.(); } catch (_) {}
+          }
+        }
       };
     }
     return node;
@@ -509,29 +508,39 @@ export function createCinematicAudioEngine({
     } catch (_) {}
   };
 
-  const connectWithPan = (sourceNode, panValue, dryAmount = 0.72, wetAmount = 0.65, sendDelay = false) => {
-    const panner = createStereoPannerOrPass(ctx, panValue);
-    const out = panner || sourceNode;
-    if (panner) sourceNode.connect(panner);
+  const pickStereoBus = (panValue) => {
+    const p = Number(panValue) || 0;
+    if (p < -0.18 && busLeft) return busLeft;
+    if (p > 0.18 && busRight) return busRight;
+    return busCenter || dryBus;
+  };
 
-    if (dryAmount > 0.001) {
+  const connectWithPan = (sourceNode, panValue, dryAmount = 0.72, wetAmount = 0.65, sendDelay = false) => {
+    const created = [];
+    const targetBus = pickStereoBus(panValue);
+
+    if (dryAmount > 0.001 && targetBus) {
       const dg = ctx.createGain();
       dg.gain.setValueAtTime(dryAmount, ctx.currentTime);
-      out.connect(dg);
-      dg.connect(dryBus);
+      sourceNode.connect(dg);
+      dg.connect(targetBus);
+      created.push(dg);
     }
-    if (wetAmount > 0.001) {
+    if (wetAmount > 0.001 && wetBus) {
       const wg = ctx.createGain();
       wg.gain.setValueAtTime(wetAmount, ctx.currentTime);
-      out.connect(wg);
+      sourceNode.connect(wg);
       wg.connect(wetBus);
+      created.push(wg);
     }
     if (sendDelay && delayIn) {
       const dl = ctx.createGain();
-      dl.gain.setValueAtTime(0.28, ctx.currentTime);
-      out.connect(dl);
+      dl.gain.setValueAtTime(0.24, ctx.currentTime);
+      sourceNode.connect(dl);
       dl.connect(delayIn);
+      created.push(dl);
     }
+    return created;
   };
 
   /**
@@ -542,38 +551,24 @@ export function createCinematicAudioEngine({
     const now = ctx.currentTime;
     const nextOscs = [];
 
+    // Lean orchestral voicing (1 warm voice per note with gentle stereo detuning) to stay buttery-smooth alongside 3D WebGL
     for (let i = 0; i < freqs.length; i++) {
       const f = freqs[i];
       const isBass = i === 0;
-      const voices = isBass
-        ? [{ det: -3.5, type: 'triangle', pan: -0.18, amp: 0.34 }, { det: 3.5, type: 'sine', pan: 0.18, amp: 0.30 }]
-        : [
-            { det: -8.5, type: 'sawtooth', pan: -0.68 + (i % 2) * 0.22, amp: 0.11 },
-            { det: 0.0, type: 'triangle', pan: 0.0, amp: 0.14 },
-            { det: 8.5, type: 'sawtooth', pan: 0.68 - (i % 2) * 0.22, amp: 0.11 },
-          ];
-
-      for (const v of voices) {
-        const osc = ctx.createOscillator();
-        const voiceGain = ctx.createGain();
-        osc.type = v.type;
-        osc.frequency.setValueAtTime(safeFreq(f), now);
-        osc.detune.setValueAtTime(v.det, now);
-        const voiceAmp = v.amp / Math.max(1.8, freqs.length * 0.42);
-        voiceGain.gain.setValueAtTime(0.0001, now);
-        voiceGain.gain.linearRampToValueAtTime(voiceAmp, now + Math.max(0.35, glideSec * 0.85));
-        osc.connect(voiceGain);
-        const panner = createStereoPannerOrPass(ctx, v.pan);
-        if (panner) {
-          voiceGain.connect(panner);
-          panner.connect(padFilter);
-        } else {
-          voiceGain.connect(padFilter);
-        }
-        osc.start(now);
-        nextOscs.push({ osc, voiceGain });
-        track(osc);
-      }
+      const osc = ctx.createOscillator();
+      const voiceGain = ctx.createGain();
+      osc.type = isBass ? 'triangle' : (i % 2 === 1 ? 'sawtooth' : 'triangle');
+      osc.frequency.setValueAtTime(safeFreq(f), now);
+      osc.detune.setValueAtTime(isBass ? 0 : (i % 2 === 1 ? -6.5 : 6.5), now);
+      const baseAmp = isBass ? 0.56 : (i % 2 === 1 ? 0.25 : 0.34);
+      const voiceAmp = baseAmp / Math.max(1.8, freqs.length * 0.45);
+      voiceGain.gain.setValueAtTime(0.0001, now);
+      voiceGain.gain.linearRampToValueAtTime(voiceAmp, now + Math.max(0.35, glideSec * 0.85));
+      osc.connect(voiceGain);
+      voiceGain.connect(padFilter);
+      osc.start(now);
+      nextOscs.push({ osc, voiceGain });
+      track(osc, [voiceGain]);
     }
 
     // Smooth orchestral crossfade from previous chord
@@ -583,8 +578,8 @@ export function createCinematicAudioEngine({
       try {
         old.voiceGain.gain.cancelScheduledValues(now);
         old.voiceGain.gain.setValueAtTime(safeGain(old.voiceGain.gain.value), now);
-        old.voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + glideSec);
-        old.osc.stop(now + glideSec + 0.12);
+        old.voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + Math.min(1.6, glideSec));
+        old.osc.stop(now + Math.min(1.6, glideSec) + 0.08);
       } catch (_) {}
     }
 
@@ -608,7 +603,6 @@ export function createCinematicAudioEngine({
 
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
-    const osc3 = ctx.createOscillator();
     const lp = ctx.createBiquadFilter();
     const env = ctx.createGain();
 
@@ -616,38 +610,32 @@ export function createCinematicAudioEngine({
     osc1.frequency.setValueAtTime(f, t);
     osc2.type = 'sine';
     osc2.frequency.setValueAtTime(safeFreq(f * 2.0), t);
-    osc3.type = 'sine';
-    osc3.frequency.setValueAtTime(safeFreq(f * 3.004), t); // subtle natural string inharmonicity
 
     const g2 = ctx.createGain();
-    g2.gain.setValueAtTime(0.32, t);
-    g2.gain.exponentialRampToValueAtTime(0.06, t + decay * 0.55);
-    const g3 = ctx.createGain();
-    g3.gain.setValueAtTime(0.11, t);
-    g3.gain.exponentialRampToValueAtTime(0.01, t + decay * 0.28);
+    g2.gain.setValueAtTime(0.30, t);
+    g2.gain.exponentialRampToValueAtTime(0.04, t + decay * 0.55);
 
     // Warm velocity-mapped felt hammer filter closing smoothly as string rings
     lp.type = 'lowpass';
     lp.Q.setValueAtTime(0.7, t);
-    const brightHz = Math.min(4800, f * (4.2 + vel * 9.0));
+    const brightHz = Math.min(4600, f * (4.0 + vel * 8.5));
     lp.frequency.setValueAtTime(safeFreq(brightHz), t);
     lp.frequency.exponentialRampToValueAtTime(safeFreq(Math.max(260, f * 1.45)), t + decay * 0.85);
 
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(safeGain(vel), t + 0.014);
-    env.gain.exponentialRampToValueAtTime(safeGain(vel * 0.36), t + 0.24);
+    env.gain.linearRampToValueAtTime(safeGain(vel * 1.08), t + 0.014);
+    env.gain.exponentialRampToValueAtTime(safeGain(vel * 0.38), t + 0.24);
     env.gain.exponentialRampToValueAtTime(0.0001, t + decay);
 
     osc1.connect(lp);
     osc2.connect(g2); g2.connect(lp);
-    osc3.connect(g3); g3.connect(lp);
     lp.connect(env);
-    connectWithPan(env, pan, 0.72, 0.74, true);
+    const routeNodes = connectWithPan(env, pan, 0.78, 0.70, true);
 
-    const stopAt = t + decay + 0.14;
-    osc1.start(t); osc2.start(t); osc3.start(t);
-    osc1.stop(stopAt); osc2.stop(stopAt); osc3.stop(stopAt);
-    track(osc1); track(osc2); track(osc3);
+    const stopAt = t + decay + 0.12;
+    osc1.start(t); osc2.start(t);
+    osc1.stop(stopAt); osc2.stop(stopAt);
+    track(osc1, [lp, env, g2, ...routeNodes]); track(osc2);
   };
 
   /**
@@ -659,7 +647,6 @@ export function createCinematicAudioEngine({
     const f = safeFreq(freq);
 
     const oscA = ctx.createOscillator();
-    const oscB = ctx.createOscillator();
     const sub = ctx.createOscillator();
     const lp = ctx.createBiquadFilter();
     const env = ctx.createGain();
@@ -667,50 +654,44 @@ export function createCinematicAudioEngine({
     const vibGain = ctx.createGain();
 
     oscA.type = 'sawtooth';
-    oscB.type = 'sawtooth';
     sub.type = 'sine';
     oscA.frequency.setValueAtTime(f, t);
-    oscB.frequency.setValueAtTime(f, t);
-    oscA.detune.setValueAtTime(-5.0, t);
-    oscB.detune.setValueAtTime(5.0, t);
     sub.frequency.setValueAtTime(safeFreq(f * 0.5), t);
 
     // Subtle human-like delayed vibrato
     vib.type = 'sine';
     vib.frequency.setValueAtTime(4.9, t);
     vibGain.gain.setValueAtTime(0.0, t);
-    vibGain.gain.linearRampToValueAtTime(6.0, t + Math.min(0.65, dur * 0.45));
+    vibGain.gain.linearRampToValueAtTime(5.5, t + Math.min(0.65, dur * 0.45));
     vib.connect(vibGain);
     vibGain.connect(oscA.detune);
-    vibGain.connect(oscB.detune);
 
     const subGain = ctx.createGain();
-    subGain.gain.setValueAtTime(0.28, t);
+    subGain.gain.setValueAtTime(0.32, t);
 
     // Warm brass swell: filter opens smoothly into the note's peak then relaxes
     const attack = Math.min(0.55, dur * 0.28);
-    const peakHz = Math.min(2600, f * 4.4);
+    const peakHz = Math.min(2500, f * 4.2);
     lp.type = 'lowpass';
-    lp.Q.setValueAtTime(1.1, t);
+    lp.Q.setValueAtTime(1.05, t);
     lp.frequency.setValueAtTime(safeFreq(f * 1.1), t);
     lp.frequency.exponentialRampToValueAtTime(safeFreq(peakHz), t + attack);
     lp.frequency.exponentialRampToValueAtTime(safeFreq(f * 1.35), t + dur);
 
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(safeGain(vel), t + attack);
-    env.gain.setValueAtTime(safeGain(vel * 0.92), t + dur * 0.68);
+    env.gain.linearRampToValueAtTime(safeGain(vel * 1.12), t + attack);
+    env.gain.setValueAtTime(safeGain(vel * 1.0), t + dur * 0.68);
     env.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.35);
 
     oscA.connect(lp);
-    oscB.connect(lp);
     sub.connect(subGain); subGain.connect(lp);
     lp.connect(env);
-    connectWithPan(env, pan, 0.62, 0.85, false);
+    const routeNodes = connectWithPan(env, pan, 0.72, 0.80, false);
 
-    const stopAt = t + dur + 0.45;
-    oscA.start(t); oscB.start(t); sub.start(t); vib.start(t);
-    oscA.stop(stopAt); oscB.stop(stopAt); sub.stop(stopAt); vib.stop(stopAt);
-    track(oscA); track(oscB); track(sub); track(vib);
+    const stopAt = t + dur + 0.42;
+    oscA.start(t); sub.start(t); vib.start(t);
+    oscA.stop(stopAt); sub.stop(stopAt); vib.stop(stopAt);
+    track(oscA, [lp, env, subGain, vibGain, ...routeNodes]); track(sub); track(vib);
   };
 
   /**
@@ -731,10 +712,10 @@ export function createCinematicAudioEngine({
     env.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
 
     osc.connect(env);
-    connectWithPan(env, 0.0, 0.88, 0.48, false);
+    const routeA = connectWithPan(env, 0.0, 0.88, 0.48, false);
     osc.start(t);
     osc.stop(t + 1.15);
-    track(osc);
+    track(osc, [env, ...routeA]);
 
     // Subtle soft leather mallet thump
     const nSrc = ctx.createBufferSource();
@@ -750,10 +731,10 @@ export function createCinematicAudioEngine({
 
     nSrc.connect(lp);
     lp.connect(nEnv);
-    connectWithPan(nEnv, 0.0, 0.78, 0.42, false);
+    const routeB = connectWithPan(nEnv, 0.0, 0.78, 0.42, false);
     nSrc.start(t);
     nSrc.stop(t + 0.28);
-    track(nSrc);
+    track(nSrc, [lp, nEnv, ...routeB]);
   };
 
   /**
@@ -766,35 +747,28 @@ export function createCinematicAudioEngine({
 
     const osc = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
-    const shimmer = ctx.createOscillator();
     const env = ctx.createGain();
 
     osc.type = 'sine';
     osc.frequency.setValueAtTime(f, t);
     osc2.type = 'triangle';
     osc2.frequency.setValueAtTime(safeFreq(f * overtone), t);
-    shimmer.type = 'sine';
-    shimmer.frequency.setValueAtTime(safeFreq(f * 3.0), t);
-    shimmer.detune.setValueAtTime(4.5, t);
 
     const o2Gain = ctx.createGain();
-    o2Gain.gain.setValueAtTime(0.20, t);
-    const sGain = ctx.createGain();
-    sGain.gain.setValueAtTime(0.08, t);
+    o2Gain.gain.setValueAtTime(0.22, t);
 
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(safeGain(gain), t + attack);
+    env.gain.linearRampToValueAtTime(safeGain(gain * 1.08), t + attack);
     env.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
 
     osc.connect(env);
     osc2.connect(o2Gain); o2Gain.connect(env);
-    shimmer.connect(sGain); sGain.connect(env);
-    connectWithPan(env, pan, 1 - wet * 0.5, wet, true);
+    const routeNodes = connectWithPan(env, pan, 1 - wet * 0.45, wet, true);
 
-    const stopAt = t + attack + decay + 0.14;
-    osc.start(t); osc2.start(t); shimmer.start(t);
-    osc.stop(stopAt); osc2.stop(stopAt); shimmer.stop(stopAt);
-    track(osc); track(osc2); track(shimmer);
+    const stopAt = t + attack + decay + 0.12;
+    osc.start(t); osc2.start(t);
+    osc.stop(stopAt); osc2.stop(stopAt);
+    track(osc, [env, o2Gain, ...routeNodes]); track(osc2);
   };
 
   const playSubImpact = ({ startFreq = 112, endFreq = 35, duration = 2.8, gain = 0.44, delay = 0 } = {}) => {
@@ -812,10 +786,10 @@ export function createCinematicAudioEngine({
     env.gain.exponentialRampToValueAtTime(0.0001, t + duration);
 
     osc.connect(env);
-    connectWithPan(env, 0, 0.92, 0.45, false);
+    const routeNodes = connectWithPan(env, 0, 0.92, 0.45, false);
     osc.start(t);
     osc.stop(t + duration + 0.16);
-    track(osc);
+    track(osc, [env, ...routeNodes]);
   };
 
   const playWhooshSwell = ({ fromHz = 180, peakHz = 1150, toHz = 260, riseSec = 1.2, fallSec = 1.8, gain = 0.16, q = 1.1 } = {}) => {
@@ -1121,82 +1095,165 @@ export function createCinematicAudioEngine({
 
   const ensureGraph = () => {
     if (ctx || !AudioCtx || disposed) return Boolean(ctx);
-    try {
-      ctx = new AudioCtx();
-    } catch (_) {
-      ctx = null;
-      emitState();
-      return false;
+    // Reuse a gesture-unlocked AudioContext prepared synchronously on click when available
+    const sharedCtx = win?.__m3dCineAudioCtx;
+    if (sharedCtx && sharedCtx.state !== 'closed') {
+      ctx = sharedCtx;
+      try {
+        delete win.__m3dCineAudioCtx;
+      } catch (_) {
+        win.__m3dCineAudioCtx = null;
+      }
+    } else {
+      try {
+        ctx = new AudioCtx({ latencyHint: 'playback' });
+      } catch (_) {
+        try {
+          ctx = new AudioCtx();
+        } catch (__) {
+          ctx = null;
+          emitState();
+          return false;
+        }
+      }
     }
 
-    const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-11, ctx.currentTime);
-    compressor.knee.setValueAtTime(16, ctx.currentTime);
-    compressor.ratio.setValueAtTime(3.6, ctx.currentTime);
-    compressor.attack.setValueAtTime(0.01, ctx.currentTime);
-    compressor.release.setValueAtTime(0.26, ctx.currentTime);
+    let masterIn = null;
+    try {
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-11, ctx.currentTime);
+      compressor.knee.setValueAtTime(16, ctx.currentTime);
+      compressor.ratio.setValueAtTime(3.6, ctx.currentTime);
+      compressor.attack.setValueAtTime(0.01, ctx.currentTime);
+      compressor.release.setValueAtTime(0.26, ctx.currentTime);
+      masterIn = compressor;
+    } catch (_) {
+      masterIn = ctx.createGain();
+    }
 
     // Subtle cinema mastering EQ (warm bass body + airy crystalline top)
-    let masterIn = compressor;
+    let masterOut = masterIn;
     if (typeof ctx.createBiquadFilter === 'function') {
-      const lowWarm = ctx.createBiquadFilter();
-      lowWarm.type = 'lowshelf';
-      lowWarm.frequency.setValueAtTime(120, ctx.currentTime);
-      lowWarm.gain.setValueAtTime(2.4, ctx.currentTime);
+      try {
+        const lowWarm = ctx.createBiquadFilter();
+        lowWarm.type = 'lowshelf';
+        lowWarm.frequency.setValueAtTime(120, ctx.currentTime);
+        lowWarm.gain.setValueAtTime(2.4, ctx.currentTime);
 
-      const airShelf = ctx.createBiquadFilter();
-      airShelf.type = 'highshelf';
-      airShelf.frequency.setValueAtTime(6200, ctx.currentTime);
-      airShelf.gain.setValueAtTime(1.8, ctx.currentTime);
+        const airShelf = ctx.createBiquadFilter();
+        airShelf.type = 'highshelf';
+        airShelf.frequency.setValueAtTime(6200, ctx.currentTime);
+        airShelf.gain.setValueAtTime(1.8, ctx.currentTime);
 
-      compressor.connect(lowWarm);
-      lowWarm.connect(airShelf);
-      masterIn = airShelf;
+        masterIn.connect(lowWarm);
+        lowWarm.connect(airShelf);
+        masterOut = airShelf;
+      } catch (_) {
+        masterOut = masterIn;
+      }
     }
 
     masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    masterGain.gain.linearRampToValueAtTime(MASTER_GAIN_LEVEL, ctx.currentTime + 0.45);
+    masterGain.gain.linearRampToValueAtTime(MASTER_GAIN_LEVEL, ctx.currentTime + 0.35);
 
     muteGain = ctx.createGain();
     muteGain.gain.setValueAtTime(muted ? 0.0001 : 1.0, ctx.currentTime);
 
     dryBus = ctx.createGain();
-    dryBus.gain.setValueAtTime(0.86, ctx.currentTime);
+    dryBus.gain.setValueAtTime(0.9, ctx.currentTime);
 
     wetBus = ctx.createGain();
-    wetBus.gain.setValueAtTime(0.76, ctx.currentTime);
+    wetBus.gain.setValueAtTime(0.68, ctx.currentTime);
 
-    const convolver = typeof ctx.createConvolver === 'function' ? ctx.createConvolver() : null;
-    if (convolver) {
-      convolver.buffer = createAlpineReverbImpulse(ctx, 4.2, 2.3);
-      wetBus.connect(convolver);
-      convolver.connect(compressor);
-    } else {
-      wetBus.connect(compressor);
-    }
-    dryBus.connect(compressor);
+    // Fixed stereo buses (only 2 StereoPannerNodes for the entire cinematic instead of hundreds)
+    const makePanBus = (panVal) => {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(1.0, ctx.currentTime);
+      const p = createStereoPannerOrPass(ctx, panVal);
+      if (p) {
+        g.connect(p);
+        p.connect(dryBus);
+      } else {
+        g.connect(dryBus);
+      }
+      return g;
+    };
+    busLeft = makePanBus(-0.34);
+    busCenter = ctx.createGain();
+    busCenter.gain.setValueAtTime(1.0, ctx.currentTime);
+    busCenter.connect(dryBus);
+    busRight = makePanBus(0.34);
 
-    // Soft tempo-synced cinematic shimmer delay feeding the reverb hall
+    // Ultra-lightweight 3-tap stereo algorithmic hall reverb (replaces heavy ConvolverNode FFT
+    // so Web Audio never starves or cuts out while 3D WebGL waterfall shaders are rendering)
+    let hallConnected = false;
     if (typeof ctx.createDelay === 'function') {
-      delayIn = ctx.createGain();
-      delayIn.gain.setValueAtTime(0.7, ctx.currentTime);
-      const dly = ctx.createDelay(1.0);
-      dly.delayTime.setValueAtTime((BEAT_MS * 0.5) / 1000, ctx.currentTime); // dotted-8th/8th feel (~416ms)
-      const dlyLp = ctx.createBiquadFilter();
-      dlyLp.type = 'lowpass';
-      dlyLp.frequency.setValueAtTime(2200, ctx.currentTime);
-      const dlyFb = ctx.createGain();
-      dlyFb.gain.setValueAtTime(0.32, ctx.currentTime);
+      try {
+        const taps = [
+          { time: 0.143, fb: 0.42, lpHz: 2400, pan: -0.58, gain: 0.46 },
+          { time: 0.211, fb: 0.44, lpHz: 1950, pan: 0.58, gain: 0.46 },
+          { time: 0.317, fb: 0.38, lpHz: 1550, pan: 0.0, gain: 0.34 },
+        ];
+        for (const tap of taps) {
+          const d = ctx.createDelay(1.0);
+          d.delayTime.setValueAtTime(tap.time, ctx.currentTime);
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(tap.lpHz, ctx.currentTime);
+          const fb = ctx.createGain();
+          fb.gain.setValueAtTime(tap.fb, ctx.currentTime);
+          const outG = ctx.createGain();
+          outG.gain.setValueAtTime(tap.gain, ctx.currentTime);
 
-      delayIn.connect(dly);
-      dly.connect(dlyLp);
-      dlyLp.connect(dlyFb);
-      dlyFb.connect(dly);
-      dlyLp.connect(wetBus);
+          wetBus.connect(d);
+          d.connect(lp);
+          lp.connect(fb);
+          fb.connect(d);
+          lp.connect(outG);
+          const p = createStereoPannerOrPass(ctx, tap.pan);
+          if (p) {
+            outG.connect(p);
+            p.connect(masterIn);
+          } else {
+            outG.connect(masterIn);
+          }
+        }
+        hallConnected = true;
+      } catch (_) {
+        hallConnected = false;
+      }
+    }
+    if (!hallConnected) {
+      wetBus.connect(masterIn);
+    }
+    dryBus.connect(masterIn);
+
+    // Soft tempo-synced cinematic shimmer delay feeding the algorithmic hall
+    if (typeof ctx.createDelay === 'function') {
+      try {
+        const dIn = ctx.createGain();
+        dIn.gain.setValueAtTime(0.58, ctx.currentTime);
+        const dly = ctx.createDelay(1.0);
+        dly.delayTime.setValueAtTime((BEAT_MS * 0.5) / 1000, ctx.currentTime);
+        const dlyLp = ctx.createBiquadFilter();
+        dlyLp.type = 'lowpass';
+        dlyLp.frequency.setValueAtTime(2100, ctx.currentTime);
+        const dlyFb = ctx.createGain();
+        dlyFb.gain.setValueAtTime(0.28, ctx.currentTime);
+
+        dIn.connect(dly);
+        dly.connect(dlyLp);
+        dlyLp.connect(dlyFb);
+        dlyFb.connect(dly);
+        dlyLp.connect(wetBus);
+        delayIn = dIn;
+      } catch (_) {
+        delayIn = null;
+      }
     }
 
-    masterIn.connect(masterGain);
+    masterOut.connect(masterGain);
     masterGain.connect(muteGain);
     muteGain.connect(ctx.destination);
 
@@ -1304,10 +1361,29 @@ export function createCinematicAudioEngine({
     }
   };
 
-  const tryResume = (currentElapsedMs = 0) => {
+  let getElapsedRef = () => 0;
+
+  const ensureAudibleGain = () => {
+    if (!ctx || !masterGain || disposed) return;
+    try {
+      const now = ctx.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setValueAtTime(Math.max(0.0001, Math.min(MASTER_GAIN_LEVEL, masterGain.gain.value || 0.0001)), now);
+      masterGain.gain.linearRampToValueAtTime(MASTER_GAIN_LEVEL, now + 0.28);
+    } catch (_) {}
+  };
+
+  const tryResume = (currentElapsedMs = null) => {
     if (disposed || !AudioCtx) return Promise.resolve(false);
     if (!ensureGraph()) return Promise.resolve(false);
+    const liveMs = () => {
+      if (typeof currentElapsedMs === 'number' && Number.isFinite(currentElapsedMs)) return currentElapsedMs;
+      try { return Math.max(0, Number(getElapsedRef?.()) || 0); } catch (_) { return 0; }
+    };
+    playSilentUnlockPulse(ctx);
     if (ctx.state === 'running') {
+      ensureAudibleGain();
+      removeUnlockListeners();
       emitState();
       return Promise.resolve(true);
     }
@@ -1316,9 +1392,11 @@ export function createCinematicAudioEngine({
       .then(() => {
         if (disposed) return false;
         removeUnlockListeners();
-        if (currentElapsedMs > 120 && !fired.has('opening')) {
+        ensureAudibleGain();
+        const ms = liveMs();
+        if (ms > 120 && (!fired.has('opening') || padOscs.length === 0)) {
           fired.add('opening');
-          syncPadForElapsed(currentElapsedMs);
+          syncPadForElapsed(ms);
         }
         emitState();
         return true;
@@ -1331,6 +1409,7 @@ export function createCinematicAudioEngine({
 
   const attachUnlockListeners = (getElapsedMs) => {
     if (unlockCleanup || !win?.addEventListener || disposed) return;
+    const events = ['pointerdown', 'touchend', 'mousedown', 'click', 'keydown'];
     const onGesture = (ev) => {
       // Skip if user clicked directly on the audio toggle button (handled there)
       if (ev?.target?.closest?.('.m3d-cine-audio-btn')) return;
@@ -1338,11 +1417,13 @@ export function createCinematicAudioEngine({
         tryResume(typeof getElapsedMs === 'function' ? getElapsedMs() : 0);
       }
     };
-    win.addEventListener('pointerdown', onGesture, { passive: true });
-    win.addEventListener('keydown', onGesture, { passive: true });
+    for (const evt of events) {
+      win.addEventListener(evt, onGesture, { capture: true, passive: true });
+    }
     unlockCleanup = () => {
-      win.removeEventListener('pointerdown', onGesture);
-      win.removeEventListener('keydown', onGesture);
+      for (const evt of events) {
+        win.removeEventListener(evt, onGesture, { capture: true });
+      }
     };
   };
 
@@ -1354,14 +1435,15 @@ export function createCinematicAudioEngine({
     start(getElapsedMs = () => 0) {
       if (started || disposed) return;
       started = true;
+      getElapsedRef = typeof getElapsedMs === 'function' ? getElapsedMs : () => 0;
       if (!AudioCtx) {
         emitState();
         return;
       }
       ensureGraph();
-      attachUnlockListeners(getElapsedMs);
+      attachUnlockListeners(getElapsedRef);
       if (!muted) {
-        tryResume(0);
+        tryResume(null);
       } else {
         emitState();
       }
@@ -1369,6 +1451,11 @@ export function createCinematicAudioEngine({
     update(elapsedMs) {
       if (disposed || !ctx || ctx.state !== 'running' || muted) return;
       updateAmbience(elapsedMs);
+
+      const blackoutMs = Number(timeline?.blackoutStartMs) || 62000;
+      if (padOscs.length === 0 && elapsedMs > 300 && elapsedMs < blackoutMs - 1500) {
+        try { syncPadForElapsed(elapsedMs); } catch (_) {}
+      }
 
       for (let i = 0; i < cues.length; i++) {
         const cue = cues[i];
@@ -1379,7 +1466,7 @@ export function createCinematicAudioEngine({
           if (lateMs > 1800 && cue.kind !== 'hold' && cue.kind !== 'riser' && cue.kind !== 'blackout') {
             continue;
           }
-          triggerCue(cue, elapsedMs);
+          try { triggerCue(cue, elapsedMs); } catch (_) {}
         }
       }
 
@@ -1389,7 +1476,7 @@ export function createCinematicAudioEngine({
         if (elapsedMs >= ev.atMs) {
           firedScore.add(ev.id);
           if (elapsedMs - ev.atMs <= 900) {
-            triggerScoreEvent(ev);
+            try { triggerScoreEvent(ev); } catch (_) {}
           }
         }
       }
@@ -1410,9 +1497,12 @@ export function createCinematicAudioEngine({
       if (!muted) {
         if (ctx.state === 'suspended') {
           tryResume(currentElapsedMs);
-        } else if (!fired.has('opening')) {
-          fired.add('opening');
-          syncPadForElapsed(currentElapsedMs);
+        } else {
+          ensureAudibleGain();
+          if (!fired.has('opening') || padOscs.length === 0) {
+            fired.add('opening');
+            syncPadForElapsed(currentElapsedMs);
+          }
         }
       }
       emitState();
@@ -1438,13 +1528,14 @@ export function createCinematicAudioEngine({
         } catch (_) {}
       }
       const closingCtx = ctx;
+      const shouldClose = Boolean(closingCtx);
       const nodesToStop = activeNodes;
       activeNodes = [];
       padOscs = [];
       ctx = null;
       emitState();
 
-      if (closingCtx) {
+      if (shouldClose && closingCtx) {
         const timer = setTimeout(() => {
           for (const n of nodesToStop) stopAndClear(n);
           try {
