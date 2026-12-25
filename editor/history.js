@@ -291,6 +291,7 @@ export const history = new HistoryManager({
       history._hooks.renderPaintManagerList?.();
       history._hooks.syncEditUI?.();
       history._hooks.syncRigUI?.();
+      history._hooks.syncPhysicsInspectorUI?.();
       history._hooks.syncAnimationUI?.();
       history._hooks.renderObjectList?.();
     },

@@ -1014,6 +1014,11 @@ export class PhysicsSystem {
     };
   }
 
+  getBakedFluidData() {
+    if (!this._bakedFluid || typeof this._bakedFluid.getBakeData !== 'function') return null;
+    return this._bakedFluid.getBakeData();
+  }
+
   clearAllBakedFluids(scene = null) {
     if (this._bakedFluid) {
       this._bakedFluid.dispose(scene);

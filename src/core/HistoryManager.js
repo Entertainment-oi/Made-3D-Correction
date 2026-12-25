@@ -70,6 +70,12 @@ export function estimateCommandBytes(cmd) {
         }
       }
     }
+  } else if (cmd.type === 'physics' || cmd.type === 'physicsWorld' || cmd.type === 'physicsBake') {
+    if (Number.isFinite(cmd._estimatedBytes) && cmd._estimatedBytes > 0) {
+      bytes += cmd._estimatedBytes;
+    } else {
+      bytes += 1024;
+    }
   }
   return Math.max(256, bytes);
 }

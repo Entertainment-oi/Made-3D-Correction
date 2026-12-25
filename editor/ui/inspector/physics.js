@@ -5,8 +5,10 @@ import { registerUserObject } from '../../scene/objects.js';
 import { Mesh } from '../../../src/objects/Mesh.js';
 import { BoxGeometry } from '../../../src/geometry/primitives.js';
 import { StandardMaterial } from '../../../src/materials/BuiltinMaterials.js';
+import { history } from '../../history.js';
 import { physicsSystem } from '../../../src/physics/PhysicsSystem.js';
 import { bakeFluidSimulation } from '../../../src/physics/FluidBaker.js';
+import { preloadMadeFluid } from '../../../src/libs/made-fluid/made_fluid.js';
 import { syncAllRanges, syncRangeVisual } from '../rangeControls.js';
 
 const WORLD_OPEN_KEY = 'made3d_physics_world_open_v1';
@@ -20,8 +22,128 @@ let _onProjectDirty = null;
 let _bakeState = { ratio: 0, text: 'Sin hornear', active: false };
 const _openSectionsFallback = new Map();
 
+let _activeEditNode = null;
+
+function clonePhysicsValue(val) {
+  try {
+    return val === undefined ? undefined : JSON.parse(JSON.stringify(val));
+  } catch {
+    return Array.isArray(val) ? val.map((item) => ({ ...item })) : val;
+  }
+}
+
+function captureNodePhysicsSnapshot(node) {
+  if (!node?.userData) return { physics: null, domainConfirmed: undefined };
+  return {
+    physics: Array.isArray(node.userData.physics) ? clonePhysicsValue(node.userData.physics) : null,
+    domainConfirmed: typeof node.userData.domainConfirmed === 'boolean' ? node.userData.domainConfirmed : undefined,
+  };
+}
+
+function restoreNodePhysicsSnapshot(node, snap) {
+  if (!node) return;
+  if (!node.userData) node.userData = {};
+  if (snap?.physics && Array.isArray(snap.physics) && snap.physics.length > 0) {
+    node.userData.physics = clonePhysicsValue(snap.physics);
+  } else {
+    delete node.userData.physics;
+  }
+  if (snap?.domainConfirmed === undefined) {
+    delete node.userData.domainConfirmed;
+  } else {
+    node.userData.domainConfirmed = snap.domainConfirmed;
+  }
+  physicsSystem.syncDomainPreview(node);
+  notifyPhysicsChanged();
+  if (sceneStore.selected === node) {
+    syncPhysicsInspectorUI(node);
+  }
+}
+
+function pushNodePhysicsUndo(node, label, beforeSnap, afterSnap = null) {
+  if (!node || !beforeSnap) return;
+  const endSnap = afterSnap || captureNodePhysicsSnapshot(node);
+  if (JSON.stringify(beforeSnap) === JSON.stringify(endSnap)) return;
+  history.push({
+    type: 'physics',
+    label: label || 'Físicas',
+    undo: () => restoreNodePhysicsSnapshot(node, beforeSnap),
+    redo: () => restoreNodePhysicsSnapshot(node, endSnap),
+  });
+}
+
+function captureWorldPhysicsSnapshot() {
+  return {
+    gravity: Number.isFinite(Number(physicsSystem.gravity)) ? Number(physicsSystem.gravity) : -9.8,
+    timeScale: Number.isFinite(Number(physicsSystem.timeScale)) ? Number(physicsSystem.timeScale) : 1.0,
+    floorEnabled: Boolean(physicsSystem.floorEnabled),
+    floorY: Number.isFinite(Number(physicsSystem.floorY)) ? Number(physicsSystem.floorY) : 0,
+    quality: physicsSystem.quality || 'medium',
+  };
+}
+
+function restoreWorldPhysicsSnapshot(snap) {
+  if (!snap) return;
+  physicsSystem.gravity = snap.gravity;
+  physicsSystem.timeScale = snap.timeScale;
+  physicsSystem.floorEnabled = snap.floorEnabled;
+  physicsSystem.floorY = snap.floorY;
+  physicsSystem.setQuality?.(snap.quality);
+  syncPhysicsSimControls();
+  notifyPhysicsChanged();
+}
+
+function pushWorldPhysicsUndo(label, beforeSnap, afterSnap = null) {
+  if (!beforeSnap) return;
+  const endSnap = afterSnap || captureWorldPhysicsSnapshot();
+  if (JSON.stringify(beforeSnap) === JSON.stringify(endSnap)) return;
+  history.push({
+    type: 'physicsWorld',
+    label: label || 'Ajuste de físicas',
+    undo: () => restoreWorldPhysicsSnapshot(beforeSnap),
+    redo: () => restoreWorldPhysicsSnapshot(endSnap),
+  });
+}
+
+function estimateBakeBytes(bakeData) {
+  if (!bakeData || !Array.isArray(bakeData.frames)) return 1024;
+  let total = 2048;
+  for (const fr of bakeData.frames) {
+    if (!fr) continue;
+    total += (fr.positions?.byteLength || 0) + (fr.normals?.byteLength || 0) + (fr.colors?.byteLength || 0) + (fr.indices?.byteLength || 0);
+  }
+  return total;
+}
+
+function applyBakeSnapshot(snap) {
+  const scene = viewport.scene;
+  if (!scene) return;
+  if (snap && Array.isArray(snap.frames) && snap.frames.length > 0) {
+    physicsSystem.setBakedFluid(snap, scene);
+    physicsSystem.start(scene);
+  } else {
+    physicsSystem.clearAllBakedFluids(scene);
+  }
+  syncBakeControls();
+  if (sceneStore.selected) syncPhysicsInspectorUI(sceneStore.selected);
+  notifyPhysicsChanged();
+}
+
+function pushBakeUndo(label, beforeBake, afterBake) {
+  history.push({
+    type: 'physicsBake',
+    label: label || 'Horneado de fluido',
+    _estimatedBytes: estimateBakeBytes(beforeBake) + estimateBakeBytes(afterBake),
+    undo: () => applyBakeSnapshot(beforeBake),
+    redo: () => applyBakeSnapshot(afterBake),
+  });
+}
+
 export function registerPhysicsHooks({ onProjectDirty } = {}) {
   if (typeof onProjectDirty === 'function') _onProjectDirty = onProjectDirty;
+  history.setHooks({
+    syncPhysicsInspectorUI: () => syncPhysicsInspectorUI(sceneStore.selected),
+  });
 }
 
 function notifyPhysicsChanged({ dirty = true } = {}) {
@@ -395,21 +517,25 @@ function ensureNodePhysics(node) {
 export function addNodePhysics(node, type) {
   const def = PHYSICS_TYPES[type];
   if (!node || !def) return null;
+  const beforeSnap = captureNodePhysicsSnapshot(node);
   const list = ensureNodePhysics(node);
   const existing = list.find((item) => item?.type === type);
   if (existing) {
     existing.enabled = true;
+    pushNodePhysicsUndo(node, def.label, beforeSnap);
     notifyPhysicsChanged();
     return existing;
   }
   const entry = def.defaults();
   list.push(entry);
+  pushNodePhysicsUndo(node, def.label, beforeSnap);
   notifyPhysicsChanged();
   return entry;
 }
 
 export function removeNodePhysics(node, type) {
   if (!node?.userData || !Array.isArray(node.userData.physics)) return false;
+  const beforeSnap = captureNodePhysicsSnapshot(node);
   const next = node.userData.physics.filter((item) => item?.type !== type);
   const removed = next.length !== node.userData.physics.length;
   if (next.length === 0) {
@@ -417,11 +543,15 @@ export function removeNodePhysics(node, type) {
   } else {
     node.userData.physics = next;
   }
-  if (removed) notifyPhysicsChanged();
+  if (removed) {
+    pushNodePhysicsUndo(node, PHYSICS_TYPES[type]?.label || 'Físicas', beforeSnap);
+    notifyPhysicsChanged();
+  }
   return removed;
 }
 
 function createSelectRow(labelText, options, value, onChange) {
+  const targetNode = _activeEditNode;
   const row = document.createElement('div');
   row.className = 'field-row';
   const label = document.createElement('span');
@@ -437,7 +567,9 @@ function createSelectRow(labelText, options, value, onChange) {
   }
   sel.value = String(value);
   sel.addEventListener('change', () => {
+    const beforeSnap = captureNodePhysicsSnapshot(targetNode);
     onChange(sel.value);
+    pushNodePhysicsUndo(targetNode, labelText, beforeSnap);
     notifyPhysicsChanged();
   });
   row.append(label, sel);
@@ -445,6 +577,7 @@ function createSelectRow(labelText, options, value, onChange) {
 }
 
 function createRangeRow(labelText, { min, max, step, value, format }, onInput) {
+  const targetNode = _activeEditNode;
   const row = document.createElement('div');
   row.className = 'field-row';
   const label = document.createElement('span');
@@ -466,13 +599,28 @@ function createRangeRow(labelText, { min, max, step, value, format }, onInput) {
   const fmt = format || ((v) => Number(v).toFixed(2).replace(/\.00$/, ''));
   valEl.textContent = fmt(value);
 
+  let dragBeforeSnap = null;
+  const beginDrag = () => {
+    if (!dragBeforeSnap) dragBeforeSnap = captureNodePhysicsSnapshot(targetNode);
+  };
+  const commitDrag = () => {
+    if (!dragBeforeSnap) return;
+    pushNodePhysicsUndo(targetNode, labelText, dragBeforeSnap);
+    dragBeforeSnap = null;
+  };
+
+  input.addEventListener('pointerdown', beginDrag);
+  input.addEventListener('focus', beginDrag);
   input.addEventListener('input', () => {
+    beginDrag();
     const n = Number(input.value);
     valEl.textContent = fmt(n);
     syncRangeVisual(input);
     onInput(n);
     notifyPhysicsChanged();
   });
+  input.addEventListener('change', commitDrag);
+  input.addEventListener('blur', commitDrag);
 
   wrap.append(input, valEl);
   row.append(label, wrap);
@@ -480,13 +628,16 @@ function createRangeRow(labelText, { min, max, step, value, format }, onInput) {
 }
 
 function createCheckRow(labelText, checked, onChange) {
+  const targetNode = _activeEditNode;
   const label = document.createElement('label');
   label.className = 'check-row physics-check-row';
   const input = document.createElement('input');
   input.type = 'checkbox';
   input.checked = Boolean(checked);
   input.addEventListener('change', () => {
+    const beforeSnap = captureNodePhysicsSnapshot(targetNode);
     onChange(input.checked);
+    pushNodePhysicsUndo(targetNode, labelText, beforeSnap);
     notifyPhysicsChanged();
   });
   label.append(input, document.createTextNode(labelText));
@@ -494,6 +645,7 @@ function createCheckRow(labelText, checked, onChange) {
 }
 
 function createNumberField(labelText, value, { min, max, step = 0.5 }, onInput) {
+  const targetNode = _activeEditNode;
   const label = document.createElement('label');
   label.className = 'physics-num-field';
   const span = document.createElement('span');
@@ -505,13 +657,26 @@ function createNumberField(labelText, value, { min, max, step = 0.5 }, onInput) 
   if (max !== undefined) input.max = String(max);
   input.step = String(step);
   input.value = String(value);
+  let editBeforeSnap = null;
+  const beginEdit = () => {
+    if (!editBeforeSnap) editBeforeSnap = captureNodePhysicsSnapshot(targetNode);
+  };
+  const commitEdit = () => {
+    if (!editBeforeSnap) return;
+    pushNodePhysicsUndo(targetNode, labelText, editBeforeSnap);
+    editBeforeSnap = null;
+  };
+  input.addEventListener('focus', beginEdit);
   input.addEventListener('input', () => {
+    beginEdit();
     const n = Number(input.value);
     if (Number.isFinite(n)) {
       onInput(n);
       notifyPhysicsChanged();
     }
   });
+  input.addEventListener('change', commitEdit);
+  input.addEventListener('blur', commitEdit);
   label.append(span, input);
   return label;
 }
@@ -541,7 +706,9 @@ function createSubSection(node, key, title, children, defaultOpen = true) {
 
 function confirmDomainBox(dom) {
   if (!dom) return;
+  const beforeSnap = captureNodePhysicsSnapshot(dom);
   dom.userData.domainConfirmed = true;
+  pushNodePhysicsUndo(dom, 'Confirmar límite', beforeSnap);
   physicsSystem.syncDomainPreview(dom);
   notifyPhysicsChanged();
   const nextSel = (_lastFlowBeforeDomainEdit && _lastFlowBeforeDomainEdit !== dom && _lastFlowBeforeDomainEdit.parent)
@@ -561,7 +728,9 @@ function editDomainBox(dom) {
   if (sceneStore.selected && sceneStore.selected !== dom) {
     _lastFlowBeforeDomainEdit = sceneStore.selected;
   }
+  const beforeSnap = captureNodePhysicsSnapshot(dom);
   dom.userData.domainConfirmed = false;
+  pushNodePhysicsUndo(dom, 'Editar límite', beforeSnap);
   physicsSystem.syncDomainPreview(dom);
   notifyPhysicsChanged();
   selectObject(dom);
@@ -710,8 +879,12 @@ async function runFluidBake({ domainNode = null, preset = null, durationSec = nu
     if (ctrl.signal.aborted) {
       throw new Error('Horneado cancelado.');
     }
+    const beforeBake = physicsSystem.getBakedFluidData?.() || null;
     physicsSystem.setBakedFluid(bakeData, viewport.scene);
     physicsSystem.start(viewport.scene);
+    const afterBake = physicsSystem.getBakedFluidData?.() || null;
+    pushBakeUndo('Horneado de fluido', beforeBake, afterBake);
+    notifyPhysicsChanged();
     const trisK = (bakeData.avgTriangles / 1000).toFixed(1);
     const hiddenNote = bakeData.meshEnabled === false ? ' (casilla Malla desactivada)' : '';
     const engineLabel = bakeData.backend === 'wasm' ? 'WASM' : 'JS';
@@ -1157,10 +1330,14 @@ function buildFluidFields(body, entry, node) {
     clearBtn.disabled = isBaking || !summary;
     clearBtn.addEventListener('click', () => {
       _bakeLastError = '';
+      const beforeBake = physicsSystem.getBakedFluidData?.() || null;
       physicsSystem.clearAllBakedFluids(viewport.scene);
+      if (beforeBake) {
+        pushBakeUndo('Borrar caché de fluido', beforeBake, null);
+      }
+      notifyPhysicsChanged();
       setStatus('Caché de fluido borrada.', false, { force: true });
       syncPhysicsInspectorUI(node);
-      markViewportDirty();
     });
     btnBar.append(bakeBtn, clearBtn);
 
@@ -2143,7 +2320,9 @@ export function syncPhysicsInspectorUI(node = sceneStore.selected) {
     toggle.checked = entry.enabled !== false;
     toggle.title = 'Activar o desactivar';
     toggle.addEventListener('change', () => {
+      const beforeSnap = captureNodePhysicsSnapshot(node);
       entry.enabled = toggle.checked;
+      pushNodePhysicsUndo(node, def.label, beforeSnap);
       if (entry.type === 'fluid' && node) physicsSystem.syncDomainPreview(node);
       card.classList.toggle('is-disabled', !toggle.checked);
       notifyPhysicsChanged();
@@ -2174,7 +2353,15 @@ export function syncPhysicsInspectorUI(node = sceneStore.selected) {
     });
 
     head.append(toggle, title, badge, del);
-    card.append(head, buildTypeFields(entry, node));
+    const prevEditNode = _activeEditNode;
+    _activeEditNode = node;
+    let fieldsEl;
+    try {
+      fieldsEl = buildTypeFields(entry, node);
+    } finally {
+      _activeEditNode = prevEditNode;
+    }
+    card.append(head, fieldsEl);
     listEl.append(card);
   }
 
@@ -2189,6 +2376,11 @@ export function bindPhysicsInspectorControls() {
     syncPhysicsSimControls();
     markViewportDirty();
   });
+
+  // Precargar MadeFluid WASM en segundo plano para que esté listo antes de pulsar Hornear.
+  if (typeof window !== 'undefined' && typeof fetch === 'function') {
+    void preloadMadeFluid().catch(() => {});
+  }
 
   const groupEl = document.getElementById('physics-group');
   if (!groupEl) return;
@@ -2238,45 +2430,85 @@ export function bindPhysicsInspectorControls() {
     markViewportDirty();
   });
 
+  let gravBefore = null;
+  const beginGrav = () => { if (!gravBefore) gravBefore = captureWorldPhysicsSnapshot(); };
+  const commitGrav = () => {
+    if (!gravBefore) return;
+    pushWorldPhysicsUndo('Gravedad', gravBefore);
+    gravBefore = null;
+  };
+  gravInput?.addEventListener('pointerdown', beginGrav);
+  gravInput?.addEventListener('focus', beginGrav);
   gravInput?.addEventListener('input', () => {
+    beginGrav();
     const v = Number(gravInput.value);
     physicsSystem.gravity = Number.isFinite(v) ? v : -9.8;
     if (gravVal) gravVal.textContent = physicsSystem.gravity.toFixed(1);
     refreshWorldSummary();
     syncRangeVisual(gravInput);
-    markViewportDirty();
+    notifyPhysicsChanged();
   });
+  gravInput?.addEventListener('change', commitGrav);
+  gravInput?.addEventListener('blur', commitGrav);
 
+  let scaleBefore = null;
+  const beginScale = () => { if (!scaleBefore) scaleBefore = captureWorldPhysicsSnapshot(); };
+  const commitScale = () => {
+    if (!scaleBefore) return;
+    pushWorldPhysicsUndo('Escala de tiempo', scaleBefore);
+    scaleBefore = null;
+  };
+  scaleInput?.addEventListener('pointerdown', beginScale);
+  scaleInput?.addEventListener('focus', beginScale);
   scaleInput?.addEventListener('input', () => {
+    beginScale();
     const v = Number(scaleInput.value);
     physicsSystem.timeScale = Number.isFinite(v) ? Math.max(0.1, Math.min(3, v)) : 1.0;
     if (scaleVal) scaleVal.textContent = `${physicsSystem.timeScale.toFixed(1)}×`;
     refreshWorldSummary();
     syncRangeVisual(scaleInput);
-    markViewportDirty();
+    notifyPhysicsChanged();
   });
+  scaleInput?.addEventListener('change', commitScale);
+  scaleInput?.addEventListener('blur', commitScale);
 
   floorCheck?.addEventListener('change', () => {
+    const before = captureWorldPhysicsSnapshot();
     physicsSystem.floorEnabled = Boolean(floorCheck.checked);
     if (floorYInput) floorYInput.disabled = !physicsSystem.floorEnabled;
     if (floorYRow) floorYRow.classList.toggle('is-disabled', !physicsSystem.floorEnabled);
-    markViewportDirty();
+    pushWorldPhysicsUndo('Suelo de colisión', before);
+    notifyPhysicsChanged();
   });
 
+  let floorYBefore = null;
+  const beginFloorY = () => { if (!floorYBefore) floorYBefore = captureWorldPhysicsSnapshot(); };
+  const commitFloorY = () => {
+    if (!floorYBefore) return;
+    pushWorldPhysicsUndo('Altura del suelo', floorYBefore);
+    floorYBefore = null;
+  };
+  floorYInput?.addEventListener('pointerdown', beginFloorY);
+  floorYInput?.addEventListener('focus', beginFloorY);
   floorYInput?.addEventListener('input', () => {
+    beginFloorY();
     const v = Number(floorYInput.value);
     physicsSystem.floorY = Number.isFinite(v) ? v : 0;
     if (floorYVal) floorYVal.textContent = physicsSystem.floorY.toFixed(1);
     syncRangeVisual(floorYInput);
-    markViewportDirty();
+    notifyPhysicsChanged();
   });
+  floorYInput?.addEventListener('change', commitFloorY);
+  floorYInput?.addEventListener('blur', commitFloorY);
 
   const qualitySel = document.getElementById('physics-quality');
   qualitySel?.addEventListener('change', () => {
+    const before = captureWorldPhysicsSnapshot();
     const q = physicsSystem.setQuality(qualitySel.value);
     const label = q === 'low' ? 'Papa (Baja)' : q === 'high' ? 'Alta' : 'Equilibrada';
+    pushWorldPhysicsUndo('Calidad de físicas', before);
+    notifyPhysicsChanged();
     setStatus(`Calidad de físicas: ${label}.`);
-    markViewportDirty();
   });
 
   const bakeBtn = document.getElementById('btn-physics-bake');
@@ -2329,10 +2561,14 @@ export function bindPhysicsInspectorControls() {
   });
 
   clearBtn?.addEventListener('click', () => {
+    const beforeBake = physicsSystem.getBakedFluidData?.() || null;
     physicsSystem.clearAllBakedFluids(viewport.scene);
+    if (beforeBake) {
+      pushBakeUndo('Borrar horneado de líquido', beforeBake, null);
+    }
+    notifyPhysicsChanged();
     setStatus('Horneado de líquido borrado.');
     syncBakeControls();
-    markViewportDirty();
   });
 
   groupEl.querySelectorAll('[data-phys-add]').forEach((btn) => {

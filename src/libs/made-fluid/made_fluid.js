@@ -2,7 +2,7 @@
 // Funciona tanto en navegador (fetch) como en Node.js (fs/promises).
 
 const DEFAULT_WASM_URL = new URL('./made_fluid.wasm', import.meta.url).href;
-const DEFAULT_WASM_TIMEOUT_MS = 3500;
+const DEFAULT_WASM_TIMEOUT_MS = 25000;
 const _bytesCache = new Map();
 const _instanceCache = new Map();
 const _resolvedExports = new Map();
@@ -80,7 +80,10 @@ export async function loadMadeFluidWasmBytes(wasmUrl = DEFAULT_WASM_URL, opts = 
       const nodeBuf = await fs.readFile(fileURLToPath(wasmUrl));
       raw = nodeBuf.buffer.slice(nodeBuf.byteOffset, nodeBuf.byteOffset + nodeBuf.byteLength);
     } else if (typeof fetch === 'function') {
-      const res = await fetch(wasmUrl, fetchCtrl ? { signal: fetchCtrl.signal } : undefined);
+      const res = await fetch(wasmUrl, {
+        credentials: 'same-origin',
+        ...(fetchCtrl ? { signal: fetchCtrl.signal } : {}),
+      });
       if (!res.ok) {
         throw new Error(`MadeFluid: no se pudo cargar ${wasmUrl} (${res.status})`);
       }
@@ -122,7 +125,13 @@ export async function loadMadeFluid(wasmUrl = DEFAULT_WASM_URL, opts = {}) {
   }
 
   const p = (async () => {
-    const bytes = await loadMadeFluidWasmBytes(wasmUrl, { timeoutMs });
+    let bytes;
+    try {
+      bytes = await loadMadeFluidWasmBytes(wasmUrl, { timeoutMs });
+    } catch (firstErr) {
+      if (signal?.aborted) throw firstErr;
+      bytes = await loadMadeFluidWasmBytes(wasmUrl, { timeoutMs });
+    }
     const { instance } = await WebAssembly.instantiate(bytes, {});
     _resolvedExports.set(wasmUrl, instance.exports);
     return instance.exports;

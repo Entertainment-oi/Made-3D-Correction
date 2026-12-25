@@ -39,7 +39,12 @@ import {
   createEnvironmentFromLinearImage,
 } from '../../../src/modules/environment.js';
 import { syncAllRanges } from '../../ui/rangeControls.js';
-import { PROJECT_FORMAT_VERSION, isInternalHelperNode } from './buffers.js';
+import {
+  PROJECT_FORMAT_VERSION,
+  isInternalHelperNode,
+  encodeTypedArray,
+  decodeTypedArray,
+} from './buffers.js';
 import {
   textureImageToDataUrl,
   loadImageAsync,
@@ -68,6 +73,10 @@ import {
   syncMaterialLibraryFromScene,
 } from '../../ui/inspector/materialLibrary.js';
 import { physicsSystem } from '../../../src/physics/PhysicsSystem.js';
+import {
+  encodeBakedFluidBinary,
+  decodeBakedFluidBinary,
+} from '../../../src/physics/FluidBaker.js';
 
 function clonePhysicsEntry(item) {
   try {
@@ -545,6 +554,44 @@ export function serializeStudioScene({
           activeClipIndex: activeClipIdx,
         }
       : null,
+    physics: (() => {
+      const out = {
+        gravity: Number.isFinite(Number(physicsSystem.gravity)) ? Number(physicsSystem.gravity) : -9.8,
+        timeScale: Number.isFinite(Number(physicsSystem.timeScale)) ? Number(physicsSystem.timeScale) : 1.0,
+        floorEnabled: Boolean(physicsSystem.floorEnabled),
+        floorY: Number.isFinite(Number(physicsSystem.floorY)) ? Number(physicsSystem.floorY) : 0,
+        quality: physicsSystem.quality || 'medium',
+        bakedFluid: null,
+      };
+      try {
+        const bd = physicsSystem.getBakedFluidData?.();
+        if (bd && Array.isArray(bd.frames) && bd.frames.length > 0) {
+          const bin = encodeBakedFluidBinary(bd);
+          out.bakedFluid = {
+            data: encodeTypedArray(bin, { binary: binaryTypedArrays }),
+            ownerUid: bd.owner ? getUid(bd.owner) : null,
+            sourceMeshUids: Array.isArray(bd.sourceMeshes)
+              ? bd.sourceMeshes.map((n) => getUid(n)).filter(Boolean)
+              : [],
+            coveredFlowUids: Array.isArray(bd.coveredFlows)
+              ? bd.coveredFlows.map((n) => getUid(n)).filter(Boolean)
+              : [],
+            keepSourceVisible: Boolean(bd.keepSourceVisible),
+            meshEnabled: bd.meshEnabled !== false,
+            domainType: bd.domainType || 'liquid',
+            backend: bd.backend || null,
+            materialHint: bd.materialHint ? { ...bd.materialHint } : null,
+            fps: bd.fps || 24,
+            resolution: bd.resolution || 38,
+            avgTriangles: bd.avgTriangles || 0,
+            frameCount: bd.frames.length,
+          };
+        }
+      } catch (bakeSerErr) {
+        console.warn('[serializeStudioScene] No se pudo guardar el horneado de fluido:', bakeSerErr);
+      }
+      return out;
+    })(),
     clips,
   };
 }
@@ -572,6 +619,7 @@ export async function restoreProjectSceneData(sceneData, {
   if (!sceneData || !viewport?.scene) return false;
 
   clearUserObjects?.({ dispose: true });
+  physicsSystem.clearAllBakedFluids(viewport.scene);
   history?.clear?.();
   restoreShaderLibraryData(sceneData.shaderLibrary || null);
 
@@ -1324,12 +1372,56 @@ export async function restoreProjectSceneData(sceneData, {
     }
   }
 
+  if (sceneData.physics && typeof sceneData.physics === 'object') {
+    const ph = sceneData.physics;
+    if (Number.isFinite(Number(ph.gravity))) physicsSystem.gravity = Number(ph.gravity);
+    if (Number.isFinite(Number(ph.timeScale))) {
+      physicsSystem.timeScale = Math.max(0.1, Math.min(3.0, Number(ph.timeScale)));
+    }
+    if (typeof ph.floorEnabled === 'boolean') physicsSystem.floorEnabled = ph.floorEnabled;
+    if (Number.isFinite(Number(ph.floorY))) physicsSystem.floorY = Number(ph.floorY);
+    if (typeof ph.quality === 'string') physicsSystem.setQuality?.(ph.quality);
+  } else {
+    physicsSystem.gravity = -9.8;
+    physicsSystem.timeScale = 1.0;
+    physicsSystem.floorEnabled = true;
+    physicsSystem.floorY = 0;
+    physicsSystem.setQuality?.('medium');
+  }
+
   viewport.scene.traverse((n) => {
     const list = n?.userData?.physics;
     if (Array.isArray(list) && list.some((e) => e?.type === 'fluid' && e.role === 'domain')) {
       physicsSystem.syncDomainPreview(n);
     }
   });
+
+  if (sceneData.physics?.bakedFluid?.data) {
+    try {
+      const bfMeta = sceneData.physics.bakedFluid;
+      const bytes = decodeTypedArray(bfMeta.data);
+      if (bytes && bytes.byteLength >= 20) {
+        const decoded = decodeBakedFluidBinary(bytes);
+        decoded.owner = bfMeta.ownerUid ? (uidToNode.get(bfMeta.ownerUid) || null) : null;
+        decoded.sourceMeshes = Array.isArray(bfMeta.sourceMeshUids)
+          ? bfMeta.sourceMeshUids.map((uid) => uidToNode.get(uid)).filter(Boolean)
+          : [];
+        decoded.coveredFlows = Array.isArray(bfMeta.coveredFlowUids)
+          ? bfMeta.coveredFlowUids.map((uid) => uidToNode.get(uid)).filter(Boolean)
+          : [];
+        decoded.keepSourceVisible = Boolean(bfMeta.keepSourceVisible);
+        decoded.meshEnabled = bfMeta.meshEnabled !== false;
+        decoded.domainType = bfMeta.domainType || 'liquid';
+        decoded.backend = bfMeta.backend || null;
+        decoded.materialHint = bfMeta.materialHint ? { ...bfMeta.materialHint } : null;
+        if (Number.isFinite(Number(bfMeta.fps))) decoded.fps = Number(bfMeta.fps);
+        if (Number.isFinite(Number(bfMeta.resolution))) decoded.resolution = Number(bfMeta.resolution);
+        physicsSystem.setBakedFluid(decoded, viewport.scene);
+      }
+    } catch (bakeErr) {
+      console.warn('[restoreProjectSceneData] No se pudo restaurar el horneado de fluido:', bakeErr);
+    }
+  }
 
   selectObject?.(null);
   syncSelectedUI?.();

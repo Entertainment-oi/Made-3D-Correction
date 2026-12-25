@@ -791,7 +791,7 @@ export async function bakeFluidSimulation(scene, opts = {}) {
       onProgress({ phase: 'init', ratio: 0.01, frame: 0, totalFrames: finalFrameCount });
     }
     try {
-      const wasmMod = await loadMadeFluid(undefined, { timeoutMs: 5000, signal });
+      const wasmMod = await loadMadeFluid(undefined, { timeoutMs: 25000, signal });
       if (signal?.aborted) throw new Error('Horneado cancelado.');
       wasmSession = createMadeFluidSession(wasmMod, maxParticles, nx, ny, nz);
     } catch (err) {
@@ -1926,6 +1926,20 @@ export function buildBakedFluidRenderObject(bakeData) {
   };
   applyFrame(0);
 
+  const rawFramesList = frames.slice();
+  const bakeMeta = {
+    fps: bakeData.fps,
+    resolution: bakeData.resolution,
+    owner: bakeData.owner || null,
+    sourceMeshes: Array.isArray(bakeData.sourceMeshes) ? bakeData.sourceMeshes.slice() : [],
+    coveredFlows: Array.isArray(bakeData.coveredFlows) ? bakeData.coveredFlows.slice() : [],
+    keepSourceVisible: Boolean(bakeData.keepSourceVisible),
+    meshEnabled: bakeData.meshEnabled !== false,
+    domainType: bakeData.domainType || 'liquid',
+    backend: bakeData.backend || null,
+    materialHint: bakeData.materialHint ? { ...bakeData.materialHint } : null,
+  };
+
   const entry = {
     mesh,
     chunkMeshes,
@@ -1941,8 +1955,20 @@ export function buildBakedFluidRenderObject(bakeData) {
       ? []
       : (bakeData.sourceMeshes || []).map((m) => ({ node: m, visible: m.visible !== false })),
     applyFrame,
+    getBakeData() {
+      return {
+        ...bakeMeta,
+        frameCount: rawFramesList.length,
+        duration: rawFramesList.length / Math.max(1, bakeMeta.fps || 24),
+        avgTriangles: entry.avgTriangles,
+        meshEnabled: entry.meshEnabled !== false,
+        backend: entry.backend || bakeMeta.backend || null,
+        frames: rawFramesList.slice(),
+      };
+    },
     appendFrame(fr) {
       if (!fr) return;
+      rawFramesList.push(fr);
       if (useLazyCache) {
         rawFrames.push(fr);
         entry.frameCount = rawFrames.length;

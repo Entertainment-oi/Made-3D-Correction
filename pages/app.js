@@ -1,3 +1,4 @@
+import { initDebugConsole } from '../editor/ui/debugConsole.js';
 import { SkeletonHelper, evaluateSceneConstraints, getConstraintPreviewDraft } from '../src/modules/rigging.js';
 import { physicsSystem } from '../src/physics/PhysicsSystem.js';
 import { dom, setStatus } from '../editor/dom.js';
@@ -1022,6 +1023,7 @@ if (engineReady) {
         initSnapPopover();
         initModeSubbar();
         initMadeGuide();
+        initDebugConsole();
       }
     } catch (layoutErr) {
       console.error('[studio] Error preparando interfaz del estudio:', layoutErr);
