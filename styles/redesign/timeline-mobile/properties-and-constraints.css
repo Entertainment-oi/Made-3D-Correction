@@ -229,7 +229,7 @@
   padding: 0 5px;
   border-radius: 6px;
   border: 1px solid var(--border-strong);
-  background: rgba(12, 14, 20, 0.55);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
   color: var(--text);
   font-family: var(--mono);
   font-size: 10px;
@@ -707,7 +707,7 @@ details[open] > .physics-subsection-summary::before {
   padding: 8px;
   border-radius: 9px;
   border: 1px solid var(--border-strong);
-  background: rgba(14, 16, 22, 0.94);
+  background: color-mix(in srgb, var(--panel-solid) 95%, transparent);
 }
 
 .mod-picker-search {
@@ -941,7 +941,7 @@ details[open] > .physics-subsection-summary::before {
   padding: 4px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
-  background: rgba(18, 20, 26, 0.98);
+  background: var(--panel-elev);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
 }
 

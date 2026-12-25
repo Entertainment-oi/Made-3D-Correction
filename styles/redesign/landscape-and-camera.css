@@ -309,7 +309,7 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   padding: 0;
   gap: 0;
   border-radius: 10px;
-  background: rgba(15, 17, 24, 0.82);
+  background: color-mix(in srgb, var(--panel-solid) 84%, transparent);
   justify-content: center;
 }
 
@@ -362,7 +362,7 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   height: 14px;
   border-radius: 7px;
   overflow: hidden;
-  background: rgba(15, 17, 24, 0.72);
+  background: color-mix(in srgb, var(--panel-solid) 76%, transparent);
   border: 1px solid var(--border-strong);
   box-sizing: border-box;
   pointer-events: none;

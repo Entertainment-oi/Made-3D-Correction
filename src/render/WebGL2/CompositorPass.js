@@ -562,16 +562,37 @@ export class GL2CompositorPass {
     this._disposeSceneTarget(gl);
 
     const colorTex = this._makeTex(gl, tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
-    const depthTex = this._makeTex(gl, tw, th, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
+    let depthTex = this._makeTex(gl, tw, th, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
+    let depthRb = null;
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colorTex, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex, 0);
+    let status = gl.checkFramebufferStatus ? gl.checkFramebufferStatus(gl.FRAMEBUFFER) : gl.FRAMEBUFFER_COMPLETE;
+    if (status !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
+      gl.deleteTexture(depthTex);
+      depthTex = null;
+      depthRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, tw, th);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+      status = gl.checkFramebufferStatus ? gl.checkFramebufferStatus(gl.FRAMEBUFFER) : gl.FRAMEBUFFER_COMPLETE;
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (status !== gl.FRAMEBUFFER_COMPLETE) {
+      if (fbo) gl.deleteFramebuffer(fbo);
+      if (colorTex) gl.deleteTexture(colorTex);
+      if (depthTex) gl.deleteTexture(depthTex);
+      if (depthRb) gl.deleteRenderbuffer(depthRb);
+      return null;
+    }
 
     this._sceneFbo = fbo;
     this._colorTex = colorTex;
     this._depthTex = depthTex;
+    this._depthRb = depthRb;
     this._w = tw;
     this._h = th;
     return fbo;
@@ -617,8 +638,15 @@ export class GL2CompositorPass {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colorTex, 0);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+    const status = gl.checkFramebufferStatus ? gl.checkFramebufferStatus(gl.FRAMEBUFFER) : gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    if (status !== gl.FRAMEBUFFER_COMPLETE) {
+      if (fbo) gl.deleteFramebuffer(fbo);
+      if (colorTex) gl.deleteTexture(colorTex);
+      if (depthRb) gl.deleteRenderbuffer(depthRb);
+      return null;
+    }
 
     this._casFbo = fbo;
     this._casColorTex = colorTex;
@@ -803,9 +831,12 @@ export class GL2CompositorPass {
     gl.colorMask(true, true, true, true);
     backend.res.bindVAO(backend._skyVao);
 
-    const useBloom = params.bloomStrength > 0.005;
+    let useBloom = params.bloomStrength > 0.005;
     if (useBloom) {
       this._ensureBloomTargets(gl, w, h);
+      if (!this._bloomA?.fbo || !this._bloomB?.fbo) useBloom = false;
+    }
+    if (useBloom) {
       const bp = this._brightProg;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this._bloomA.fbo);
       gl.viewport(0, 0, this._bw, this._bh);
@@ -926,6 +957,7 @@ export class GL2CompositorPass {
 
   _disposeSceneTarget(gl) {
     if (this._sceneFbo) { gl.deleteFramebuffer(this._sceneFbo); this._sceneFbo = null; }
+    if (this._depthRb) { gl.deleteRenderbuffer(this._depthRb); this._depthRb = null; }
     if (this._colorTex) { gl.deleteTexture(this._colorTex); this._colorTex = null; }
     if (this._depthTex) { gl.deleteTexture(this._depthTex); this._depthTex = null; }
     this._w = 0;

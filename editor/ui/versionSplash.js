@@ -10,6 +10,7 @@ import {
   PointLight,
   StandardMaterial,
   BasicMaterial,
+  Object3D,
   Mesh,
   Geometry,
   SphereGeometry,
@@ -1333,7 +1334,7 @@ function createCinematicAuroraVeil(doc, anchors) {
     const t = x / 380;
     posAttr[o + 2] = t * t * 92;
   }
-  geo.computeVertexNormals();
+  geo.computeNormals();
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
 
@@ -1353,6 +1354,168 @@ function createCinematicAuroraVeil(doc, anchors) {
   return { mesh, geo, mat, tex };
 }
 
+function createCinematicShootingStar3D() {
+  const group = new Object3D();
+  group.visible = false;
+
+  // Bright pearl-white meteor core
+  const headGeo = new SphereGeometry(1.15, 10, 8);
+  const headMat = new BasicMaterial({
+    color: 0xfff8ff,
+    transparent: true,
+    opacity: 0,
+    blending: 'additive',
+    depthWrite: false,
+    fog: false,
+  });
+  const headMesh = new Mesh(headGeo, headMat);
+  headMesh.frustumCulled = false;
+  group.add(headMesh);
+
+  // Soft lavender coma halo around the head
+  const haloGeo = new SphereGeometry(2.9, 10, 8);
+  const haloMat = new BasicMaterial({
+    color: 0xc4b5fd,
+    transparent: true,
+    opacity: 0,
+    blending: 'additive',
+    depthWrite: false,
+    fog: false,
+  });
+  const haloMesh = new Mesh(haloGeo, haloMat);
+  haloMesh.frustumCulled = false;
+  group.add(haloMesh);
+
+  // Crossed tapered 3D ribbon trail extending along +Z (behind head when using lookAt toward velocity)
+  const buildTailGeo = (len, headHalfW, segments) => {
+    const vertsPerPlane = (segments + 1) * 2;
+    const positions = new Float32Array(vertsPerPlane * 2 * 3);
+    const colors = new Float32Array(vertsPerPlane * 2 * 3);
+    const indices = [];
+
+    const writePlane = (planeIdx, vertical) => {
+      const baseV = planeIdx * vertsPerPlane;
+      for (let i = 0; i <= segments; i++) {
+        const u = i / segments; // 0 = head, 1 = tail tip
+        const z = u * len;
+        const hw = headHalfW * Math.pow(1 - u, 1.35);
+        // Pearl white -> lavender -> faint twilight teal -> 0 (vanishes cleanly in additive blend)
+        const fade = Math.pow(1 - u, 1.85);
+        const r = lerp(1.0, 0.56, Math.min(1, u * 1.4)) * fade;
+        const g = lerp(0.97, 0.78, u) * fade;
+        const b = lerp(1.0, 0.96, u) * fade;
+
+        for (let s = 0; s < 2; s++) {
+          const sign = s === 0 ? -1 : 1;
+          const vIdx = baseV + i * 2 + s;
+          const o = vIdx * 3;
+          positions[o] = vertical ? 0 : sign * hw;
+          positions[o + 1] = vertical ? sign * hw : 0;
+          positions[o + 2] = z;
+          colors[o] = r;
+          colors[o + 1] = g;
+          colors[o + 2] = b;
+        }
+        if (i < segments) {
+          const a = baseV + i * 2;
+          const b0 = a + 1;
+          const c = a + 2;
+          const d = a + 3;
+          indices.push(a, c, b0, b0, c, d);
+        }
+      }
+    };
+
+    writePlane(0, false);
+    writePlane(1, true);
+
+    const geo = new Geometry();
+    geo.setAttribute('position', positions, 3);
+    geo.setAttribute('color', colors, 3);
+    geo.setIndex(new Uint16Array(indices));
+    geo.computeNormals();
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    return geo;
+  };
+
+  const tailCoreGeo = buildTailGeo(78, 0.95, 10);
+  const tailCoreMat = new BasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    blending: 'additive',
+    side: 'double',
+    depthWrite: false,
+    fog: false,
+  });
+  const tailCoreMesh = new Mesh(tailCoreGeo, tailCoreMat);
+  tailCoreMesh.frustumCulled = false;
+  group.add(tailCoreMesh);
+
+  const tailGlowGeo = buildTailGeo(96, 2.55, 10);
+  const tailGlowMat = new BasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    blending: 'additive',
+    side: 'double',
+    depthWrite: false,
+    fog: false,
+  });
+  const tailGlowMesh = new Mesh(tailGlowGeo, tailGlowMat);
+  tailGlowMesh.frustumCulled = false;
+  group.add(tailGlowMesh);
+
+  const arcs = [
+    // Cycle 0: high across the distant northern ridge during the opening approach
+    { start: [-135, 146, -292], end: [95, 92, -304] },
+    // Cycle 1: sweeping across the left aurora curtain while rounding Monolith B
+    { start: [-225, 120, -238], end: [-24, 78, -308] },
+    // Cycle 2+: soaring cleanly above the moon & twin peaks in the Grand Sanctuary
+    { start: [-98, 92, -312], end: [82, 62, -316] },
+  ];
+
+  const update = (elapsedMs, fadeScale = 1) => {
+    const cycleMs = 9500;
+    const localMs = elapsedMs % cycleMs;
+    if (localMs <= 1800 || localMs >= 3100 || fadeScale <= 0.01) {
+      group.visible = false;
+      return;
+    }
+    const cycleIdx = Math.floor(elapsedMs / cycleMs);
+    const arc = arcs[Math.min(cycleIdx, arcs.length - 1)];
+    const st = (localMs - 1800) / 1300;
+    const fade = Math.sin(st * Math.PI) * fadeScale;
+
+    const px = lerp(arc.start[0], arc.end[0], st);
+    const py = lerp(arc.start[1], arc.end[1], st) - Math.sin(st * Math.PI) * 3.5;
+    const pz = lerp(arc.start[2], arc.end[2], st);
+
+    const dx = arc.end[0] - arc.start[0];
+    const dy = arc.end[1] - arc.start[1];
+    const dz = arc.end[2] - arc.start[2];
+
+    group.position.set(px, py, pz);
+    group.lookAt(px + dx, py + dy, pz + dz);
+    group.visible = true;
+
+    headMat.opacity = Math.min(1, fade * 0.96);
+    haloMat.opacity = Math.min(1, fade * 0.42);
+    tailCoreMat.opacity = Math.min(1, fade * 0.88);
+    tailGlowMat.opacity = Math.min(1, fade * 0.36);
+  };
+
+  const dispose = () => {
+    headGeo.dispose?.();
+    haloGeo.dispose?.();
+    tailCoreGeo.dispose?.();
+    tailGlowGeo.dispose?.();
+  };
+
+  return { group, update, dispose };
+}
+
 function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onLayout = null } = {}) {
   if (!canvas || typeof canvas.getContext !== 'function') return null;
 
@@ -1364,10 +1527,12 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
     /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
     (typeof win?.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches);
   const deviceMemGb = Number(nav?.deviceMemory) || 0;
+  const cpuCores = Number(nav?.hardwareConcurrency) || 0;
+  const saveData = Boolean(nav?.connection?.saveData);
   const rawDpr = Number(win?.devicePixelRatio) || 1;
   const initPixelRatio = isCoarseMobile
-    ? Math.min(rawDpr, deviceMemGb > 0 && deviceMemGb <= 4 ? 1.0 : 1.25)
-    : Math.min(2, rawDpr);
+    ? Math.min(rawDpr, deviceMemGb > 0 && deviceMemGb <= 4 ? 0.9 : 1.15)
+    : Math.min(1.75, rawDpr);
   try {
     renderer = new Renderer({
       canvas,
@@ -1389,54 +1554,103 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   }
 
   const isMobileDevice = Boolean(isCoarseMobile || renderer.isMobile || renderer.deviceTier === 'low' || renderer.deviceTier === 'ultra-low');
-  const isLowMemDevice = Boolean(
-    (deviceMemGb > 0 && deviceMemGb <= 4) ||
+  const isUltraLowDevice = Boolean(
     renderer.deviceTier === 'ultra-low' ||
-    (isCoarseMobile && renderer.deviceTier === 'low')
+    saveData ||
+    (deviceMemGb > 0 && deviceMemGb <= 2) ||
+    (cpuCores > 0 && cpuCores <= 2)
   );
-  const isUltraLowDevice = renderer.deviceTier === 'ultra-low';
-  if (isUltraLowDevice) {
+  const isLowMemDevice = Boolean(
+    isUltraLowDevice ||
+    (deviceMemGb > 0 && deviceMemGb <= 4) ||
+    (isCoarseMobile && (renderer.deviceTier === 'low' || (cpuCores > 0 && cpuCores <= 4)))
+  );
+  if (isLowMemDevice) {
     renderer.lowEndTextureCap = 512;
   }
   renderer.alwaysScreenCull = isLowMemDevice;
-  renderer.sharpUpscale = true;
-  renderer.superResolution = true;
-  // Keep cinematic pacing smooth without crushing resolution to ~140px on landscape phones!
+  renderer.sharpUpscale = !isUltraLowDevice;
+  renderer.superResolution = !isUltraLowDevice;
+  // Adaptive target FPS and internal resolution so every device runs smooth & sharp
   renderer.targetFps = isLowMemDevice ? 30 : (isMobileDevice ? 45 : 60);
   renderer._target = 1000 / renderer.targetFps;
-  const baseMinInternalHeight = isUltraLowDevice ? 240 : (isLowMemDevice ? 280 : 380);
+  const baseMinInternalHeight = isUltraLowDevice ? 260 : (isLowMemDevice ? 300 : 380);
   renderer.minInternalHeight = baseMinInternalHeight;
-  const cineMinRatio = isUltraLowDevice ? 0.58 : (isLowMemDevice ? 0.70 : 0.9);
-  const cineMaxRatio = isUltraLowDevice ? 1.0 : (isLowMemDevice ? 1.25 : Math.min(2.0, rawDpr));
+  const cineMinRatio = isUltraLowDevice ? 0.55 : (isLowMemDevice ? 0.68 : 0.85);
+  const cineMaxRatio = isUltraLowDevice ? 0.9 : (isLowMemDevice ? 1.15 : Math.min(1.75, rawDpr));
   renderer.maxPixelRatio = Math.min(rawDpr, cineMaxRatio);
   renderer.minPixelRatio = Math.min(renderer.maxPixelRatio, cineMinRatio);
-  renderer.pixelRatio = Math.min(renderer.maxPixelRatio, Math.max(renderer.minPixelRatio, isLowMemDevice ? 1.0 : 1.25));
+  renderer.pixelRatio = Math.min(renderer.maxPixelRatio, Math.max(renderer.minPixelRatio, isLowMemDevice ? 0.95 : 1.15));
 
   renderer.neutralLighting = false;
-  renderer.shadowsEnabled = !isUltraLowDevice;
+  renderer.shadowsEnabled = !isLowMemDevice;
 
-  // Procedural seamless PBR textures (rock/snow normal, roughness, micro-detail, cratered moon, volumetric mist, brushed metal)
-  const pbr = createCinematicPbrTextures();
+  let pbr = null;
+  let skyGeo = null;
+  let starsGeo = null;
+  let moonGeo = null;
+  let haloGeo = null;
+  let coronaGeo = null;
+  let auroraVeil = null;
+  let shootingStar3D = null;
+  let terrainChunked = null;
+  let waterGeo = null;
+  let foliageChunked = null;
+  let trunkChunked = null;
+  let mist = null;
+  let splashPhysics = null;
+  const splashBakeAbort = new AbortController();
+  let scene = null;
+  let disposed = false;
+
+  const disposePartial = () => {
+    disposed = true;
+    try {
+      splashBakeAbort.abort();
+      splashPhysics?.clearAllBakedFluids?.(scene);
+      splashPhysics?.reset?.(scene);
+      if (scene) renderer?.disposeObject?.(scene);
+      pbr?.dispose?.();
+      skyGeo?.dispose?.();
+      starsGeo?.dispose?.();
+      moonGeo?.dispose?.();
+      haloGeo?.dispose?.();
+      coronaGeo?.dispose?.();
+      auroraVeil?.geo?.dispose?.();
+      auroraVeil?.tex?.dispose?.();
+      shootingStar3D?.dispose?.();
+      terrainChunked?.dispose?.();
+      waterGeo?.dispose?.();
+      foliageChunked?.dispose?.();
+      trunkChunked?.dispose?.();
+      mist?.mistGeo?.dispose?.();
+      renderer?.dispose?.();
+    } catch (_) {}
+  };
+
+  try {
+  // Procedural seamless PBR textures (halved on mobile/low-mem for 4x faster build & 4x less VRAM)
+  pbr = createCinematicPbrTextures({ sizeScale: isLowMemDevice ? 0.5 : 1 });
 
   const anchors = buildCinematicAnchors();
   const act2Specs = buildCinematicShotSpecs(anchors).map((s) => ({ ...s, t: s.t + PRELUDE_DURATION }));
   const shotSpecs = [...buildCinematicPreludeShotSpecs(), ...act2Specs];
   const totalSec = PRELUDE_DURATION + 32.0;
-  const scene = new Scene();
+  scene = new Scene();
   scene.background = new Color('#0c0b1d');
   scene.fog = new FogExp2('#15112c', 0.0021);
 
   const camera = new PerspectiveCamera(shotSpecs[0].fov, 16 / 9, 0.5, 1300);
 
   // Sky, multi-temperature stars, cratered moon & layered atmospheric glow halo
-  const skyGeo = buildCinematicSkyDomeGeometry();
+  skyGeo = buildCinematicSkyDomeGeometry();
   const skyMesh = new Mesh(skyGeo, new BasicMaterial({ vertexColors: true, side: 'back', fog: false, depthWrite: false }));
   skyMesh.position.set(0, 0, 80);
   skyMesh.scale.set(1.6, 1.6, 1.6);
   skyMesh.frustumCulled = false;
   scene.add(skyMesh);
 
-  const starsGeo = buildCinematicStarfieldGeometry();
+  starsGeo = buildCinematicStarfieldGeometry();
   const starsMat = new BasicMaterial({
     vertexColors: true,
     side: 'double',
@@ -1451,7 +1665,7 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   starsMesh.frustumCulled = false;
   scene.add(starsMesh);
 
-  const moonGeo = new SphereGeometry(24, 32, 24);
+  moonGeo = new SphereGeometry(24, isLowMemDevice ? 20 : 28, isLowMemDevice ? 14 : 20);
   const moonMesh = new Mesh(
     moonGeo,
     new BasicMaterial({
@@ -1465,7 +1679,7 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   moonMesh.frustumCulled = false;
   scene.add(moonMesh);
 
-  const haloGeo = new SphereGeometry(50, 24, 18);
+  haloGeo = new SphereGeometry(50, isLowMemDevice ? 16 : 22, isLowMemDevice ? 12 : 16);
   const haloMat = new BasicMaterial({
     color: 0xb7a8ff,
     transparent: true,
@@ -1480,7 +1694,7 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   scene.add(haloMesh);
 
   // Outer soft lunar corona for natural atmospheric scattering with compositor bloom
-  const coronaGeo = new SphereGeometry(92, 22, 16);
+  coronaGeo = new SphereGeometry(92, isLowMemDevice ? 14 : 20, isLowMemDevice ? 10 : 14);
   const coronaMat = new BasicMaterial({
     color: 0x5952b8,
     transparent: true,
@@ -1495,11 +1709,15 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   scene.add(coronaMesh);
 
   // Dreamy translucent 3D aurora veil tucked naturally behind the alpine peaks
-  const auroraVeil = createCinematicAuroraVeil(doc, anchors);
+  auroraVeil = createCinematicAuroraVeil(doc, anchors);
   if (auroraVeil?.mesh) scene.add(auroraVeil.mesh);
 
-  // Detailed 640×700 alpine labyrinth terrain split into spatial frustum-culled chunks
-  const rawTerrainGeo = buildCinematicTerrainGeometry();
+  // Real 3D shooting star soaring through the twilight sky with genuine depth & parallax
+  shootingStar3D = createCinematicShootingStar3D();
+  scene.add(shootingStar3D.group);
+
+  // Detailed 640×700 alpine labyrinth terrain split into spatial frustum-culled chunks (adaptive density)
+  const rawTerrainGeo = buildCinematicTerrainGeometry({ isLowMem: isLowMemDevice, isMobile: isMobileDevice });
   const terrainMat = new StandardMaterial({
     vertexColors: true,
     map: pbr?.terrainDetailTex || null,
@@ -1511,11 +1729,11 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
     shininess: 28,
     specular: 0.35,
   });
-  const terrainChunked = createChunkedMeshGroup(rawTerrainGeo, terrainMat, {
+  terrainChunked = createChunkedMeshGroup(rawTerrainGeo, terrainMat, {
     name: 'Montañas (Terreno)',
     chunkSize: 96,
     castShadow: false,
-    receiveShadow: !isUltraLowDevice,
+    receiveShadow: !isLowMemDevice,
     tagTerrainOccluders: true,
   });
   scene.add(terrainChunked.group);
@@ -1533,22 +1751,22 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
     waterRoughnessTex: pbr?.waterRoughnessTex || null,
     normalScale: 0.65,
   });
-  const waterGeo = waterMesh.geometry;
+  waterGeo = waterMesh.geometry;
   scene.add(waterMesh);
 
-  // Dense 540-tree sub-alpine spruce forest split into spatial frustum-culled chunks
-  const forest = buildCinematicForestMeshes(anchors);
-  const foliageChunked = createChunkedMeshGroup(forest.foliageGeo, forest.foliageMesh.material, {
+  // Sub-alpine spruce forest split into spatial frustum-culled chunks (adaptive density)
+  const forest = buildCinematicForestMeshes(anchors, { isLowMem: isLowMemDevice, isMobile: isMobileDevice });
+  foliageChunked = createChunkedMeshGroup(forest.foliageGeo, forest.foliageMesh.material, {
     name: 'Follaje Pinos',
     chunkSize: 80,
-    castShadow: true,
-    receiveShadow: true,
+    castShadow: !isLowMemDevice,
+    receiveShadow: !isLowMemDevice,
   });
-  const trunkChunked = createChunkedMeshGroup(forest.trunkGeo, forest.trunkMesh.material, {
+  trunkChunked = createChunkedMeshGroup(forest.trunkGeo, forest.trunkMesh.material, {
     name: 'Troncos Pinos',
     chunkSize: 80,
-    castShadow: !isLowMemDevice,
-    receiveShadow: true,
+    castShadow: !isMobileDevice && !isLowMemDevice,
+    receiveShadow: !isLowMemDevice,
   });
   scene.add(foliageChunked.group);
   scene.add(trunkChunked.group);
@@ -1556,12 +1774,17 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   forest.trunkGeo?.dispose?.();
 
   // Feathered volumetric valley mist banks
-  const mist = buildCinematicMistRibbons(pbr?.mistTex || null);
+  mist = buildCinematicMistRibbons(pbr?.mistTex || null);
   for (const m of mist.meshes) scene.add(m);
 
   // Act I forest river canyon, wooden footbridge, pines, rocks & roaring waterfall (shared Act II PBR!)
   // Titles are rendered as a crisp 2D screen-space overlay for sharp readability and fast low-RAM performance.
-  const preludeFolder = buildCinematicPrelude({ sampleCoreHeight: sampleCinematicTerrainHeight, pbr, isLowMem: isLowMemDevice });
+  const preludeFolder = buildCinematicPrelude({
+    sampleCoreHeight: sampleCinematicTerrainHeight,
+    pbr,
+    isLowMem: isLowMemDevice,
+    isMobile: isMobileDevice,
+  });
   const riverWaterMesh = preludeFolder.getObjectByName('Río del Bosque') || null;
   const waterfallCollarMesh = preludeFolder.getObjectByName('Espuma Base Cascada') || null;
   const waterfallSprayMesh = preludeFolder.getObjectByName('Rocío Base Cascada') || null;
@@ -1579,12 +1802,10 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   scene.add(preludeFolder);
 
   // Real-time baked 3D volumetric liquid covering the ENTIRE cinematic animation (zero flat water planes or quads!)
-  const splashPhysics = new PhysicsSystem();
+  splashPhysics = new PhysicsSystem();
   splashPhysics.floorEnabled = false;
   splashPhysics.setQuality(isLowMemDevice ? 'low' : (isMobileDevice ? 'medium' : 'high'));
   let splashBakeMounted = false;
-
-  const splashBakeAbort = new AbortController();
   const inflowNode = preludeFolder.getObjectByName('Nacimiento Río (Inflow)');
   const fallbackCoveredFlows = inflowNode ? [inflowNode] : [];
   const startLiveWaterfallBake = () => {
@@ -1629,32 +1850,43 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
 
   // Mount a pre-baked 3D waterfall cache styled identically to the upper lake water
   const mountPrebakedWaterfall = (bakeData) => {
-    if (disposed || splashBakeAbort.signal.aborted) return;
-    bakeData.owner = preludeFolder.getObjectByName('Dominio Cascada') || null;
-    bakeData.coveredFlows = fallbackCoveredFlows;
-    recolorBakedFluidToUpperWater(bakeData);
-    attachBakedFluidFlowUvs(bakeData);
-    splashBakeMounted = true;
-    const entry = splashPhysics.setBakedFluid(bakeData, scene);
-    applyUpperWaterMaterial(entry?.material, {
-      isLowMem: isLowMemDevice,
-      waterNormalTex: pbr?.waterNormalTex || null,
-      waterRoughnessTex: pbr?.waterRoughnessTex || null,
-      normalScale: 0.72,
-    });
-    splashPhysics.start(scene);
+    if (disposed || splashBakeAbort.signal.aborted || !bakeData) return;
+    try {
+      bakeData.owner = preludeFolder.getObjectByName('Dominio Cascada') || null;
+      bakeData.coveredFlows = fallbackCoveredFlows;
+      recolorBakedFluidToUpperWater(bakeData);
+      attachBakedFluidFlowUvs(bakeData);
+      splashBakeMounted = true;
+      const entry = splashPhysics.setBakedFluid(bakeData, scene);
+      applyUpperWaterMaterial(entry?.material, {
+        isLowMem: isLowMemDevice,
+        waterNormalTex: pbr?.waterNormalTex || null,
+        waterRoughnessTex: pbr?.waterRoughnessTex || null,
+        normalScale: 0.72,
+      });
+      splashPhysics.start(scene);
+    } catch (err) {
+      console.warn('[Made3D] No se pudo montar la cascada 3D:', err);
+    }
   };
 
-  // Prefer the ultra-light seamless 4.8s high-detail loop (742 KB, res 38, +74% tris!)
+  // Always load the ultra-light seamless loop (742 KB / 4,240 tris) on EVERY device so the waterfall is always visible.
+  // Only skip the heavy 4.8 MB bake & main-thread fluid simulation on mobile/low-mem/saveData.
+  const waterfallLoopFallbackUrl = './assets/waterfall_loop.m3dfluid.gz';
   loadPrebakedFluid(PREBAKED_WATERFALL_LOOP_URL, { signal: splashBakeAbort.signal })
     .then(mountPrebakedWaterfall)
     .catch(() => {
       if (disposed || splashBakeAbort.signal.aborted) return;
-      loadPrebakedFluid(PREBAKED_WATERFALL_URL, { signal: splashBakeAbort.signal })
+      loadPrebakedFluid(waterfallLoopFallbackUrl, { signal: splashBakeAbort.signal })
         .then(mountPrebakedWaterfall)
         .catch(() => {
-          if (disposed || splashBakeAbort.signal.aborted) return;
-          startLiveWaterfallBake();
+          if (disposed || splashBakeAbort.signal.aborted || isLowMemDevice || isMobileDevice || saveData) return;
+          loadPrebakedFluid(PREBAKED_WATERFALL_URL, { signal: splashBakeAbort.signal })
+            .then(mountPrebakedWaterfall)
+            .catch(() => {
+              if (disposed || splashBakeAbort.signal.aborted || renderer.deviceTier !== 'high') return;
+              startLiveWaterfallBake();
+            });
         });
     });
 
@@ -1671,14 +1903,14 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   const moonLight = new DirectionalLight(0xe3e8ff, 1.88);
   moonLight.position.set(anchors.moonPos.x + 18, 118, -280);
   moonLight.target.set(anchors.passX, 0, -40);
-  moonLight.castShadow = true;
+  moonLight.castShadow = !isLowMemDevice;
   moonLight.shadow = {
-    mapSize: isMobileDevice ? 1024 : 2048,
+    mapSize: isMobileDevice ? 512 : 1024,
     autoQuality: false,
     camera: { left: -175, right: 175, top: 155, bottom: -155, near: 20, far: 640 },
     bias: 0.0022,
-    radius: isMobileDevice ? 1.5 : 2.0,
-    strength: 0.78,
+    radius: isMobileDevice ? 1.25 : 1.75,
+    strength: 0.76,
   };
 
   const rimLight = new DirectionalLight(0x8d7ae6, 0.96);
@@ -1692,7 +1924,7 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
 
   // Real-time WebGL2 compositor post-processing: soft pearl-lavender bloom, depth mist, subtle DOF, light vignette & fine grain
   renderer.compositorParams = {
-    enabled: !isUltraLowDevice,
+    enabled: !isLowMemDevice,
     exposure: 1.09,
     gamma: 1.0,
     brightness: 1.0,
@@ -1701,7 +1933,7 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
     saturation: 1.12,
     value: 1.0,
     warmth: 0.02,
-    bloomStrength: isUltraLowDevice ? 0.0 : (isLowMemDevice ? 0.22 : 0.36),
+    bloomStrength: isLowMemDevice ? 0.0 : (isMobileDevice ? 0.24 : 0.36),
     bloomThreshold: 0.68,
     bloomRadius: isMobileDevice ? 1.08 : 1.32,
     bloomTint: [0.88, 0.80, 1.0],
@@ -1726,12 +1958,18 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   let lastRawH = 0;
   let activeLayout = null;
   let shadowBaked = false;
-  let disposed = false;
+  let consecutiveErrors = 0;
+  let slowFrames = 0;
+  let frameCount = 0;
+  let compDisabledByPerf = !renderer.compositorParams?.enabled;
 
   return {
     mode: 'made3d-expanded',
     render(elapsedMs, splashTimeline) {
       if (disposed) return null;
+      if (renderer.isContextLost?.()) {
+        return { failed: true };
+      }
       const vp = resolveCinematicViewportSize(win, doc);
       const layout = computeCinematicViewportLayout(vp.width, vp.height);
       if (
@@ -1784,6 +2022,10 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
         auroraVeil.mat.opacity = lerp(0.32, 0.56, darken) + 0.06 * Math.sin(tSec * 0.55);
         auroraVeil.mesh.position.x = anchors.passX - 6 + Math.sin(tSec * 0.18) * 18;
       }
+      if (shootingStar3D) {
+        const starFade = clamp01((durMs - elapsedMs) / 2400);
+        shootingStar3D.update(elapsedMs, starFade);
+      }
 
       // Update compositor grading & velvet atmospheric depth mist smoothly over the flight
       if (renderer.compositorParams) {
@@ -1792,9 +2034,9 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
         renderer.compositorParams.mistColor[1] = lerp(0.095, 0.038, darken);
         renderer.compositorParams.mistColor[2] = lerp(0.220, 0.125, darken);
         renderer.compositorParams.mistStrength = lerp(0.30, 0.40, darken);
-        renderer.compositorParams.bloomStrength = isUltraLowDevice
+        renderer.compositorParams.bloomStrength = compDisabledByPerf || isLowMemDevice
           ? 0.0
-          : (isLowMemDevice ? lerp(0.16, 0.24, darken) : lerp(0.30, 0.42, darken));
+          : (isMobileDevice ? lerp(0.18, 0.28, darken) : lerp(0.30, 0.42, darken));
         renderer.compositorParams.vignetteAmount = activeLayout?.isPortrait
           ? lerp(0.18, 0.30, darken)
           : lerp(0.22, 0.34, darken);
@@ -1828,6 +2070,7 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
       }
       if (waterMesh) updateVolumetricWater(waterMesh, tSec);
 
+      const renderStartMs = typeof win?.performance?.now === 'function' ? win.performance.now() : Date.now();
       try {
         const reuseShadow = shadowBaked && Boolean(renderer._lastShadowInfo);
         renderer.render(scene, camera, {
@@ -1837,9 +2080,44 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
           reuseShadowMap: reuseShadow,
         });
         if (renderer._lastShadowInfo) shadowBaked = true;
+        consecutiveErrors = 0;
       } catch (err) {
         console.warn('[Made3D] Error en cinematográfica 3D:', err);
-        return null;
+        consecutiveErrors++;
+        // First degrade compositor & shadows and retry directly to screen before falling back to 2D
+        if (renderer.compositorParams?.enabled || renderer.shadowsEnabled) {
+          compDisabledByPerf = true;
+          if (renderer.compositorParams) renderer.compositorParams.enabled = false;
+          renderer.shadowsEnabled = false;
+          try {
+            renderer.render(scene, camera, { skipAdapt: true, time: tSec, reflectionShadows: false });
+            consecutiveErrors = 0;
+          } catch (_) {
+            return { failed: true };
+          }
+        } else if (consecutiveErrors >= 2) {
+          return { failed: true };
+        } else {
+          return null;
+        }
+      }
+      frameCount++;
+      const renderCostMs = (typeof win?.performance?.now === 'function' ? win.performance.now() : Date.now()) - renderStartMs;
+      if (frameCount > 3) {
+        if (renderCostMs > 68) {
+          slowFrames++;
+          if (slowFrames >= 5) {
+            slowFrames = 0;
+            if (!compDisabledByPerf && renderer.compositorParams?.enabled) {
+              compDisabledByPerf = true;
+              renderer.compositorParams.enabled = false;
+            } else if (renderer.shadowsEnabled) {
+              renderer.shadowsEnabled = false;
+            }
+          }
+        } else {
+          slowFrames = Math.max(0, slowFrames - 1);
+        }
       }
 
       const fp = clamp01(elapsedMs / durMs);
@@ -1858,37 +2136,24 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
       };
     },
     dispose() {
-      disposed = true;
+      disposePartial();
       try {
-        splashBakeAbort.abort();
-        splashPhysics?.clearAllBakedFluids?.(scene);
-        splashPhysics?.reset?.(scene);
-        renderer?.disposeObject?.(scene);
-        pbr?.dispose?.();
-        skyGeo?.dispose?.();
-        starsGeo?.dispose?.();
-        moonGeo?.dispose?.();
-        haloGeo?.dispose?.();
-        coronaGeo?.dispose?.();
-        auroraVeil?.geo?.dispose?.();
-        auroraVeil?.tex?.dispose?.();
-        terrainChunked?.dispose?.();
-        waterGeo?.dispose?.();
-        foliageChunked?.dispose?.();
-        trunkChunked?.dispose?.();
-        mist.mistGeo?.dispose?.();
-        renderer?.dispose?.();
         gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
       } catch (_) {}
     },
   };
+  } catch (err) {
+    console.warn('[Made3D] No se pudo inicializar la escena 3D, usando respaldo aesthetic 2D:', err);
+    disposePartial();
+    return null;
+  }
 }
 
 // ============================================================
 // CANVAS2D FALLBACK (No-WebGL environments only)
 // ============================================================
 
-function createFallback2DRenderer(canvas, win, { doc = null, onLayout = null } = {}) {
+function createFallback2DRenderer(canvas, win, { doc = null, onLayout = null, drawTitles = true } = {}) {
   let ctx = null;
   try {
     ctx = typeof canvas?.getContext === 'function' ? canvas.getContext('2d') : null;
@@ -1959,17 +2224,35 @@ function createFallback2DRenderer(canvas, win, { doc = null, onLayout = null } =
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h * 0.68);
 
-      // Soft dreamy aurora ribbon behind mountains in 2D fallback
+      // Layered shimmering Velvet Twilight Aurora ribbons behind mountains in 2D mode
+      const tSec = elapsedMs * 0.001;
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      const auGrad = ctx.createLinearGradient(0, h * 0.14, w, h * 0.52);
-      auGrad.addColorStop(0, 'rgba(110, 231, 196, 0)');
-      auGrad.addColorStop(0.3, `rgba(110, 231, 196, ${(0.18 + 0.06 * darken).toFixed(3)})`);
-      auGrad.addColorStop(0.62, `rgba(167, 139, 250, ${(0.22 + 0.05 * darken).toFixed(3)})`);
-      auGrad.addColorStop(0.86, `rgba(244, 114, 182, ${(0.14 + 0.04 * darken).toFixed(3)})`);
-      auGrad.addColorStop(1, 'rgba(244, 114, 182, 0)');
-      ctx.fillStyle = auGrad;
-      ctx.fillRect(0, h * 0.06, w, h * 0.52);
+      const drawAuroraWave = (yCenter, bandH, phase, alpha, colA, colB, colC) => {
+        ctx.beginPath();
+        const steps = 18;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const x = u * w;
+          const y = yCenter + Math.sin(u * Math.PI * 2.4 + tSec * 0.42 + phase) * h * 0.042
+            + Math.cos(u * Math.PI * 4.1 - tSec * 0.25 + phase) * h * 0.016;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, yCenter + bandH);
+        ctx.lineTo(0, yCenter + bandH);
+        ctx.closePath();
+        const ag = ctx.createLinearGradient(0, yCenter - bandH * 0.35, w, yCenter + bandH * 0.65);
+        ag.addColorStop(0, `rgba(${colA}, 0)`);
+        ag.addColorStop(0.24, `rgba(${colA}, ${(alpha * 0.85).toFixed(3)})`);
+        ag.addColorStop(0.56, `rgba(${colB}, ${alpha.toFixed(3)})`);
+        ag.addColorStop(0.82, `rgba(${colC}, ${(alpha * 0.62).toFixed(3)})`);
+        ag.addColorStop(1, `rgba(${colC}, 0)`);
+        ctx.fillStyle = ag;
+        ctx.fill();
+      };
+      drawAuroraWave(h * 0.24, h * 0.28, 0.2, 0.16 + 0.08 * darken, '110,231,196', '167,139,250', '244,114,182');
+      drawAuroraWave(h * 0.31, h * 0.22, 1.9, 0.12 + 0.06 * darken, '125,211,252', '196,181,253', '249,168,212');
       ctx.restore();
 
       ctx.fillStyle = 'rgba(242, 236, 255, 0.85)';
@@ -2019,29 +2302,53 @@ function createFallback2DRenderer(canvas, win, { doc = null, onLayout = null } =
       drawRidge(h * 0.58, 125 * ridgeScale, 0.0046 * freqScale, adv * 0.25 + driftX * 0.2, '#1f1938');
       drawRidge(h * 0.61, 95 * ridgeScale, 0.0068 * freqScale, adv * 0.55 + driftX * 0.45, '#120f24');
 
+      // Soft drifting mist hugging the mountain base
+      const mistG = ctx.createLinearGradient(0, h * 0.50, 0, h * 0.66);
+      mistG.addColorStop(0, 'rgba(186, 168, 255, 0)');
+      mistG.addColorStop(0.55, 'rgba(186, 168, 255, 0.16)');
+      mistG.addColorStop(1, 'rgba(24, 18, 48, 0)');
+      ctx.fillStyle = mistG;
+      ctx.fillRect(0, h * 0.50, w, h * 0.16);
+
       const lake = ctx.createLinearGradient(0, h * 0.6, 0, h);
-      lake.addColorStop(0, '#191430');
+      lake.addColorStop(0, '#21193f');
+      lake.addColorStop(0.45, '#120e28');
       lake.addColorStop(1, '#060510');
       ctx.fillStyle = lake;
       ctx.fillRect(0, h * 0.6, w, h * 0.4);
 
-      const alphaOf = (spec) => {
-        if (elapsedMs < spec.startMs || elapsedMs > spec.endMs) return 0;
-        if (elapsedMs < spec.peakInMs) return smoothstep(spec.startMs, spec.peakInMs, elapsedMs);
-        if (elapsedMs > spec.fadeOutStartMs) return 1 - smoothstep(spec.fadeOutStartMs, spec.endMs, elapsedMs);
-        return 1;
-      };
-      const titleFontPx = Math.round(Math.min(w * (layout.isPortrait ? 0.056 : 0.052), 52));
-      const brandFontPx = Math.round(Math.min(w * (layout.isPortrait ? 0.095 : 0.085), 86));
-      const verFontPx = Math.round(Math.min(w * (layout.isPortrait ? 0.042 : 0.036), 36));
-      for (const pSpec of timeline.preludeTitles || []) {
-        drawExtruded2DText(pSpec.text, w * 0.5, h * 0.48, `700 ${titleFontPx}px "Plus Jakarta Sans", sans-serif`, alphaOf(pSpec), 1);
+      // Shimmering pearl-lavender moonlight reflection column across the lake
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let ri = 0; ri < 14; ri++) {
+        const rt = ri / 13;
+        const ry = h * (0.62 + rt * 0.32);
+        const rw = Math.max(18, moonR * (0.48 + rt * 1.15) * (0.8 + 0.2 * Math.sin(tSec * 1.9 + ri * 1.3)));
+        const rx = moonX + Math.sin(tSec * 1.4 + ri * 0.9) * (6 + rt * 14);
+        ctx.fillStyle = `rgba(232, 224, 255, ${((1 - rt * 0.65) * 0.14).toFixed(3)})`;
+        ctx.fillRect(rx - rw * 0.5, ry, rw, 2.2 + rt * 1.6);
       }
-      drawExtruded2DText(timeline.titles[0].text, w * 0.5, h * 0.48, `700 ${titleFontPx}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[0]), 1);
-      drawExtruded2DText(timeline.titles[1].text, w * 0.5, h * 0.48, `700 ${titleFontPx}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[1]), 1);
-      const aBrd = alphaOf(timeline.titles[2]);
-      drawExtruded2DText(timeline.titles[2].brandLine, w * 0.5, h * 0.44, `700 ${brandFontPx}px "Chakra Petch", sans-serif`, aBrd, 1);
-      drawExtruded2DText(timeline.titles[2].versionLine, w * 0.5, h * 0.54, `700 ${verFontPx}px "JetBrains Mono", monospace`, aBrd, 1);
+      ctx.restore();
+
+      if (drawTitles) {
+        const alphaOf = (spec) => {
+          if (elapsedMs < spec.startMs || elapsedMs > spec.endMs) return 0;
+          if (elapsedMs < spec.peakInMs) return smoothstep(spec.startMs, spec.peakInMs, elapsedMs);
+          if (elapsedMs > spec.fadeOutStartMs) return 1 - smoothstep(spec.fadeOutStartMs, spec.endMs, elapsedMs);
+          return 1;
+        };
+        const titleFontPx = Math.round(Math.min(w * (layout.isPortrait ? 0.056 : 0.052), 52));
+        const brandFontPx = Math.round(Math.min(w * (layout.isPortrait ? 0.095 : 0.085), 86));
+        const verFontPx = Math.round(Math.min(w * (layout.isPortrait ? 0.042 : 0.036), 36));
+        for (const pSpec of timeline.preludeTitles || []) {
+          drawExtruded2DText(pSpec.text, w * 0.5, h * 0.48, `700 ${titleFontPx}px "Plus Jakarta Sans", sans-serif`, alphaOf(pSpec), 1);
+        }
+        drawExtruded2DText(timeline.titles[0].text, w * 0.5, h * 0.48, `700 ${titleFontPx}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[0]), 1);
+        drawExtruded2DText(timeline.titles[1].text, w * 0.5, h * 0.48, `700 ${titleFontPx}px "Plus Jakarta Sans", sans-serif`, alphaOf(timeline.titles[1]), 1);
+        const aBrd = alphaOf(timeline.titles[2]);
+        drawExtruded2DText(timeline.titles[2].brandLine, w * 0.5, h * 0.44, `700 ${brandFontPx}px "Chakra Petch", sans-serif`, aBrd, 1);
+        drawExtruded2DText(timeline.titles[2].versionLine, w * 0.5, h * 0.54, `700 ${verFontPx}px "JetBrains Mono", monospace`, aBrd, 1);
+      }
       ctx.restore();
 
       return { flightProgress: fp, roll: 0, fov: computeCinematicFov(52, layout.aspect), zoomT };
@@ -2065,7 +2372,8 @@ function createAtmosphereOverlay(canvas, win, { doc = null } = {}) {
 
   const rng = mulberry32(202609);
   const palette = ['244,238,255', '196,181,253', '167,243,208', '253,230,185'];
-  const motes = Array.from({ length: 42 }, (_, idx) => ({
+  const isFxMobile = Boolean(win?.matchMedia?.('(pointer: coarse)')?.matches || /Android|iPhone|iPad|iPod|Mobile/i.test(String(win?.navigator?.userAgent || '')));
+  const motes = Array.from({ length: isFxMobile ? 24 : 42 }, (_, idx) => ({
     x: rng(),
     y: rng(),
     vx: (rng() - 0.5) * 0.012,
@@ -2099,8 +2407,10 @@ function createAtmosphereOverlay(canvas, win, { doc = null } = {}) {
     render(elapsedMs, state) {
       const vp = resolveCinematicViewportSize(win, doc);
       const layout = computeCinematicViewportLayout(vp.width, vp.height);
-      const w = layout.stageW;
-      const h = layout.stageH;
+      const maxFxW = isFxMobile ? 720 : 1280;
+      const fxScale = layout.stageW > maxFxW ? maxFxW / layout.stageW : 1;
+      const w = Math.max(1, Math.round(layout.stageW * fxScale));
+      const h = Math.max(1, Math.round(layout.stageH * fxScale));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -2133,30 +2443,6 @@ function createAtmosphereOverlay(canvas, win, { doc = null } = {}) {
           }
         }
 
-        // Occasional delicate shooting star gliding across the upper twilight sky
-        const cycleMs = 9500;
-        const localMs = elapsedMs % cycleMs;
-        if (localMs > 1800 && localMs < 3100) {
-          const st = (localMs - 1800) / 1300;
-          const fade = Math.sin(st * Math.PI);
-          const sx = w * (0.18 + st * 0.36);
-          const sy = h * (0.12 + st * 0.14);
-          const tailLen = Math.min(w, h) * 0.14;
-          const tx = sx - tailLen;
-          const ty = sy - tailLen * 0.38;
-          const sg = ctx.createLinearGradient(sx, sy, tx, ty);
-          sg.addColorStop(0, `rgba(255, 248, 255, ${(fade * 0.72 * zFade).toFixed(3)})`);
-          sg.addColorStop(0.35, `rgba(196, 181, 253, ${(fade * 0.34 * zFade).toFixed(3)})`);
-          sg.addColorStop(1, 'rgba(196, 181, 253, 0)');
-          ctx.globalAlpha = 1;
-          ctx.strokeStyle = sg;
-          ctx.lineWidth = 1.4;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.lineTo(tx, ty);
-          ctx.stroke();
-        }
         ctx.restore();
       }
 
@@ -2196,7 +2482,7 @@ function injectSplashStyles(doc) {
       inset: 0;
       z-index: 2147482000;
       overflow: hidden;
-      background: #000000;
+      background: radial-gradient(ellipse at 50% 38%, #1d1538 0%, #0d0a1f 58%, #04030a 100%);
       color: #f2f5fb;
       opacity: 1;
       transition: opacity 620ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -2631,16 +2917,35 @@ export function playVersionSplash({
   const initialVp = resolveCinematicViewportSize(win, doc);
   applyLayout(computeCinematicViewportLayout(initialVp.width, initialVp.height));
 
+  const createSafe2DFallback = () => {
+    try {
+      sceneRenderer?.dispose?.();
+    } catch (_) {}
+    return createFallback2DRenderer(sceneCanvas, win, { doc, onLayout: applyLayout, drawTitles: false });
+  };
   let sceneRenderer = null;
   if (!reducedMotion) {
-    sceneRenderer = createExpandedCinematicRenderer(sceneCanvas, win, timeline.version, { doc, onLayout: applyLayout });
+    try {
+      sceneRenderer = createExpandedCinematicRenderer(sceneCanvas, win, timeline.version, { doc, onLayout: applyLayout });
+    } catch (err) {
+      console.warn('[Made3D] Fallo al iniciar escena 3D, cambiando a respaldo 2D:', err);
+      sceneRenderer = null;
+    }
     if (!sceneRenderer) {
-      sceneRenderer = createFallback2DRenderer(sceneCanvas, win, { doc, onLayout: applyLayout });
+      sceneRenderer = createSafe2DFallback();
     }
   } else {
-    sceneRenderer = createFallback2DRenderer(sceneCanvas, win, { doc, onLayout: applyLayout });
+    sceneRenderer = createSafe2DFallback();
     sceneRenderer?.render(timeline.titles[2].peakInMs, timeline);
   }
+  const onContextLost = (ev) => {
+    ev?.preventDefault?.();
+    if (closed || closing) return;
+    if (sceneRenderer && sceneRenderer.mode !== '2d') {
+      sceneRenderer = createSafe2DFallback();
+    }
+  };
+  sceneCanvas.addEventListener?.('webglcontextlost', onContextLost);
   const fxOverlay = reducedMotion ? null : createAtmosphereOverlay(fxCanvas, win, { doc });
 
   let closed = false;
@@ -2684,6 +2989,7 @@ export function playVersionSplash({
       if (closed) return;
       closed = true;
       try {
+        sceneCanvas.removeEventListener?.('webglcontextlost', onContextLost);
         sceneRenderer?.dispose?.();
       } catch (_) {}
       sceneRenderer = null;
@@ -2764,16 +3070,27 @@ export function playVersionSplash({
 
   if (typeof win.requestAnimationFrame === 'function') {
     const getNow = () => (typeof win.performance?.now === 'function' ? win.performance.now() : Date.now());
-    const startTs = getNow();
+    let startTs = getNow();
+    let firstFrameDone = false;
 
     const tick = () => {
       if (closed || closing) return;
-      const elapsed = Math.max(0, getNow() - startTs);
+      const now = getNow();
+      const elapsed = Math.max(0, now - startTs);
       currentElapsedMs = elapsed;
       audioEngine?.update?.(elapsed);
       if (sceneRenderer) {
-        const state = sceneRenderer.render(elapsed, timeline);
-        if (fxOverlay && state) fxOverlay.render(elapsed, state);
+        let state = sceneRenderer.render(elapsed, timeline);
+        if (state?.failed && sceneRenderer.mode !== '2d') {
+          sceneRenderer = createSafe2DFallback();
+          state = sceneRenderer?.render(elapsed, timeline) || null;
+        }
+        if (fxOverlay && state && !state.failed) fxOverlay.render(elapsed, state);
+      }
+      if (!firstFrameDone) {
+        firstFrameDone = true;
+        // Anchor opening fade-in to the first painted frame so slow devices never miss the intro
+        startTs = getNow();
       }
       applyOverlayTitle(elapsed);
       applyBlackout(elapsed);

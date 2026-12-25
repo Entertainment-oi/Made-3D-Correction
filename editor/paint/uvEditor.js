@@ -540,7 +540,7 @@ export function renderUvEditor3dOverlay(camera) {
 
 function attach3dUvPicker() {
   _detach3d?.();
-  const targetEl = dom.canvas || dom.glCanvas;
+  const targetEl = dom.canvas;
   if (!targetEl) return;
 
   const activePointers = new Set();

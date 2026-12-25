@@ -804,13 +804,13 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   align-items: center;
   justify-content: center;
   padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
-  background: rgba(8, 10, 14, 0.78);
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
   backdrop-filter: blur(8px);
 }
 
 #render-preview-modal {
   backdrop-filter: none;
-  background: rgba(8, 10, 14, 0.9);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
 }
 
 .studio-modal-card {
@@ -841,7 +841,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 8px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: #090b0f;
+  background: var(--bg);
 }
 
 .paint-uv-large-canvas {
@@ -1021,7 +1021,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   min-height: 0;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: #090b0f;
+  background: var(--bg);
   overflow: hidden;
 }
 
@@ -1357,7 +1357,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   bottom: 8px;
   padding: 3px 7px;
   border-radius: 6px;
-  background: rgba(12, 14, 18, 0.78);
+  background: color-mix(in srgb, var(--panel-solid) 82%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.14);
   font-size: 10px;
   color: var(--text-dim);

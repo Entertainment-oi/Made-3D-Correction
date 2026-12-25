@@ -57,12 +57,14 @@ function clampByte(v) {
  * Generates seamless procedural PBR textures for the Beta 0.2.6 realistic alpine cinematic.
  * Returns null cleanly in non-DOM environments (Node unit tests / SSR).
  */
-export function createCinematicPbrTextures() {
+export function createCinematicPbrTextures({ sizeScale = 1 } = {}) {
   const probe = makeCanvas(2, 2);
   if (!probe) return null;
+  const scale = Math.max(0.25, Math.min(1, Number(sizeScale) || 1));
+  const scaled = (n, min = 32) => Math.max(min, Math.round(n * scale));
 
   // 1) Terrain granite/snow heightfield -> seamless normal map, roughness map & subtle detail albedo
-  const tSize = 256;
+  const tSize = scaled(256, 64);
   const heights = new Float32Array(tSize * tSize);
   for (let y = 0; y < tSize; y++) {
     const v = y / tSize;
@@ -154,7 +156,7 @@ export function createCinematicPbrTextures() {
   terrainDetailTex.repeat.set(16, 18);
 
   // 2) Realistic cratered full moon albedo texture (Maria seas + highlands + impact craters)
-  const mSize = 256;
+  const mSize = scaled(256, 64);
   const moonCanvas = makeCanvas(mSize, mSize);
   const mCtx = moonCanvas.getContext('2d');
   const mImg = mCtx.createImageData(mSize, mSize);
@@ -211,8 +213,8 @@ export function createCinematicPbrTextures() {
   });
 
   // 3) Soft feathered volumetric valley mist texture (eliminates hard plane borders!)
-  const fW = 256;
-  const fH = 128;
+  const fW = scaled(256, 64);
+  const fH = scaled(128, 32);
   const mistCanvas = makeCanvas(fW, fH);
   const fCtx = mistCanvas.getContext('2d');
   const fImg = fCtx.createImageData(fW, fH);
@@ -271,8 +273,8 @@ export function createCinematicPbrTextures() {
   metalNormalTex.repeat.set(3, 1);
 
   // 5) Seamless vertically-tileable waterfall ribbon texture (GPU UV-scrolled, feathered side edges)
-  const wfW = 256;
-  const wfH = 256;
+  const wfW = scaled(256, 64);
+  const wfH = scaled(256, 64);
   const wfCanvas = makeCanvas(wfW, wfH);
   const wfCtx = wfCanvas.getContext('2d');
   const wfImg = wfCtx.createImageData(wfW, wfH);
@@ -308,8 +310,8 @@ export function createCinematicPbrTextures() {
   });
 
   // 5b) Seamless upper river current ribbon texture (flows toward the waterfall crest)
-  const rcW = 128;
-  const rcH = 256;
+  const rcW = scaled(128, 32);
+  const rcH = scaled(256, 64);
   const rcCanvas = makeCanvas(rcW, rcH);
   const rcCtx = rcCanvas.getContext('2d');
   const rcImg = rcCtx.createImageData(rcW, rcH);
@@ -337,7 +339,7 @@ export function createCinematicPbrTextures() {
   });
 
   // 6) Feathered radial plunge-pool foam texture (eliminates polygon disc edge)
-  const fmSize = 256;
+  const fmSize = scaled(256, 64);
   const fmCanvas = makeCanvas(fmSize, fmSize);
   const fmCtx = fmCanvas.getContext('2d');
   const fmImg = fmCtx.createImageData(fmSize, fmSize);
@@ -367,8 +369,8 @@ export function createCinematicPbrTextures() {
   });
 
   // 7) Ultra-soft feathered dark radial backdrop halo for floating 3D title contrast
-  const bdW = 256;
-  const bdH = 128;
+  const bdW = scaled(256, 64);
+  const bdH = scaled(128, 32);
   const bdCanvas = makeCanvas(bdW, bdH);
   const bdCtx = bdCanvas.getContext('2d');
   const bdImg = bdCtx.createImageData(bdW, bdH);
@@ -394,7 +396,7 @@ export function createCinematicPbrTextures() {
   });
 
   // 8) Ultra-light seamless 128x128 water micro-ripple normal & glint roughness maps (shared across lake, river & waterfall)
-  const wSize = 128;
+  const wSize = scaled(128, 64);
   const wHeights = new Float32Array(wSize * wSize);
   for (let y = 0; y < wSize; y++) {
     const v = y / wSize;

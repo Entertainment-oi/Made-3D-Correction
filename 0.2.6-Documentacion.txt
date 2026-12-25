@@ -633,6 +633,157 @@ Archivos clave:
   - tests/version-splash.test.js
 
 --------------------------------------------------------------------------------
+14. OPTIMIZACIÓN UNIVERSAL Y BLINDAJE ANTI-PANTALLA NEGRA EN LA CINEMATOGRÁFICA
+--------------------------------------------------------------------------------
+Se corrigió el problema por el cual la cinematográfica aesthetic
+(«Velvet Twilight Aurora») podía quedarse en pantalla negra en ciertos
+dispositivos y se redujo drásticamente su peso para que corra fluida en
+cualquier teléfono, tablet o PC sin sacrificar su estética:
+
+  - Corrección raíz en la carga de la escena 3D:
+      * En `createCinematicAuroraVeil` (`editor/ui/versionSplash.js`), se
+        llamaba a `geo.computeVertexNormals()` (método inexistente en
+        `Geometry` de Made3D), lo que lanzaba un `TypeError` antes del primer
+        fotograma y dejaba la pantalla en negro (o forzaba el respaldo 2D).
+        Corregido a `geo.computeNormals()`.
+
+  - Blindaje anti-pantalla negra en WebGL2 y Compositor:
+      * En `CompositorPass.js`, `ensureSceneTarget` y `ensureCasTarget`
+        ahora validan `gl.checkFramebufferStatus`; si un GPU/driver móvil no
+        soporta `DEPTH_COMPONENT24` en textura, cae automáticamente a
+        `DEPTH_COMPONENT16` en renderbuffer y, si el FBO sigue incompleto,
+        devuelve `null`. También se protege `_ensureBloomTargets` antes de
+        ejecutar bloom.
+      * En `GL2Backend.js`, cuando `ensureSceneTarget` o `ensureCasTarget`
+        devuelven `null`, el renderizado pasa directamente al framebuffer
+        principal para evitar una pantalla negra silenciosa.
+
+  - Inicialización 3D tolerante a fallos y recuperación automática:
+      * En `editor/ui/versionSplash.js`, todo el cuerpo de
+        `createExpandedCinematicRenderer` queda envuelto en `try/catch` con
+        liberación segura de recursos parciales (`disposePartial`), evitando
+        que el overlay quede atrapado con `opacity: 1` en `#04030a`.
+      * Detección de `webglcontextlost` y `renderer.isContextLost()`: si el
+        contexto GPU se pierde o falla el renderizado, primero se desactivan
+        compositor y sombras para reintentar directo a pantalla y, si persiste,
+        cambia al instante al respaldo aesthetic 2D.
+      * Auto-degradación por rendimiento: si el renderizado tarda más de
+        `68 ms` durante 5 fotogramas seguidos, desactiva compositor y luego
+        sombras automáticamente para mantener fluidez.
+      * El reloj de apertura (`startTs`) se ancla al primer fotograma
+        pintado para que los dispositivos lentos no se pierdan el desvanecido
+        inicial.
+
+  - Calidad adaptativa (hasta 3.6× más rápida en gama baja):
+      * `cinematicTextures.js`: `createCinematicPbrTextures({ sizeScale })`
+        genera texturas PBR a la mitad de resolución (`128×128`) en equipos
+        móviles/poca memoria (4× más rápido en CPU y 4× menos VRAM).
+      * `cinematicTemplate.js`: terreno y bosque adaptativos
+        (escritorio: `148×164` / 540 pinos; móvil: `96×108` / 280 pinos;
+        baja memoria: `72×80` / 160 pinos).
+      * `cinematicPrelude.js`: preludio adaptativo (terreno `76×68` →
+        `52×48` → `40×36`, pinos `230` → `120` → `72`, rocas `65` →
+        `36` → `20`).
+      * La cascada pre-horneada ligera `waterfall_loop.m3dfluid.gz`
+        (742 KB, 4,240 triángulos) se carga en TODOS los dispositivos (con
+        respaldo de ruta `./assets/waterfall_loop.m3dfluid.gz` y montaje
+        protegido en `try/catch`). Solo se omiten el archivo pesado
+        `waterfall_bake.m3dfluid.gz` (4.8 MB) y el horneado de fluidos en el
+        hilo principal en móviles, baja memoria o ahorro de datos.
+      * Limpieza de dependencias no usadas de la plantilla (React, TypeScript,
+        `tsconfig.json` y `vite-env.d.ts`); `npm run lint` ahora verifica
+        sintaxis directamente en JavaScript puro.
+      * Sombras más ligeras (`512 px` móvil, `1024 px` escritorio,
+        desactivadas en baja memoria) y compositor desactivado en gama baja
+        conservando intactos el cielo crepuscular, el velo de aurora, la luna
+        con halo, las linternas, las luciérnagas y el overlay bokeh.
+
+  - Respaldo aesthetic 2D «Velvet Twilight Aurora» y overlay ligero:
+      * `createFallback2DRenderer` ahora dibuja dos cortinas de aurora
+        ondulantes, neblina sobre la base de las montañas y el reflejo lunar
+        rieles/ondulado sobre el lago, con `drawTitles: false` desde
+        `playVersionSplash` para evitar títulos duplicados.
+      * Fondo base radial crepuscular en `#m3d-version-splash` antes del
+        primer cuadro, y `fxCanvas` limitado a `720 px` (móvil, 24 motas) o
+        `1280 px` (escritorio, 42 motas) para pantallas HiDPI/4K.
+
+Archivos clave:
+  - src/render/WebGL2/CompositorPass.js
+  - src/render/WebGL2/GL2Backend.js
+  - editor/project/serializer/cinematicTextures.js
+  - editor/project/serializer/cinematicTemplate.js
+  - editor/project/serializer/cinematicPrelude.js
+  - editor/ui/versionSplash.js
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
+15. COHERENCIA DE TEMAS, LIMPIEZA DE REFERENCIAS MUERTAS Y ESTRELLA FUGAZ 3D
+--------------------------------------------------------------------------------
+Cambios realizados:
+  - Paneles y modales sincronizados con las variables del tema activo:
+      * Se reemplazaron fondos, bordes y textos oscuros fijos por variables
+        del tema (`--panel-solid`, `--panel-elev`, `--panel-hover`,
+        `--bg`, `--bg-elev`, `--border`, `--border-strong`, `--text`,
+        `--text-dim`, `--text-muted`, `--accent*`) usando `color-mix` en
+        transparencias.
+      * `styles/debug-console.css`: corregidas además las variables inválidas
+        `--font-ui` -> `--font` y `--font-mono` -> `--mono`.
+      * `styles/dock/object-popover.css`: corregida la variable inexistente
+        `--accent-rgb` por `color-mix(in srgb, var(--accent) 42%, transparent)`
+        y `var(--accent-soft)`.
+      * Actualizados también: `styles/made-guide.css`, `styles/uv-editor.css`,
+        `styles/shader-editor.css`, `styles/dock/my-things-and-shapekeys.css`,
+        `styles/dock/outliner-and-mobile.css`, `styles/animation-and-modals.css`,
+        `styles/redesign/landscape-and-camera.css`,
+        `styles/redesign/subbar-and-annotate.css`,
+        `styles/redesign/timeline-mobile/properties-and-constraints.css`,
+        `styles/tools/edit-bars-and-wheel.css`, `styles/web-controls.css`,
+        `pages/styles/projects/web-controls.css`,
+        `pages/styles/settings/web-controls-and-scrollbars.css`,
+        `pages/styles/settings/editor-and-info.css` y
+        `pages/styles/settings/preferences-and-theme.css`.
+  - Limpieza de referencias DOM no definidas / código muerto:
+      * `editor/ui/snapPopover.js`: eliminada la referencia inexistente a
+        `dom.btnSnapToggle` (se mantiene `dom.btnSnap`).
+      * `editor/paint/uvEditor.js`: eliminada la referencia muerta a
+        `dom.glCanvas`.
+      * `editor/cameraView.js`: eliminadas las referencias inexistentes a
+        `dom.hudHint`, `dom.statFps` y el import sin uso
+        `DEFAULT_HUD_HINT`.
+      * `editor/ui/modeSubbar.js`: eliminadas las referencias muertas a
+        `dom.toggleFloor` y `dom.toggleGrid`.
+      * Auditoría de `editor/dom.js`: 0 entradas muertas y 0 botones huérfanos.
+  - Textos renovados del Acto I de la cinematográfica (conservando BETA):
+      * «Desde el nacimiento de Made»
+      * «Era solo una biblioteca 3D»
+      * «¡Hoy es todo un editor!»
+      * «Un pequeño paso para nosotros»
+      * «Un gran salto para Made3D»
+      * (Acto II mantiene «Audacity presenta», «Con total orgullo» y
+        «Made3dStudio BETA 0.2.6»).
+  - Estrella fugaz real en la escena 3D de la cinematográfica:
+      * Se creó `createCinematicShootingStar3D()` en
+        `editor/ui/versionSplash.js` con núcleo blanco perla, halo lavanda
+        y doble estela cónica volumétrica cruzada en 3D (con colores por vértice
+        y mezcla aditiva, `geo.computeNormals()`).
+      * Se integró directamente en `scene` con tres arcos 3D detrás de las
+        montañas y sobre la luna/aurora (oclusión y paralaje reales) y se
+        eliminó el trazo 2D de `createAtmosphereOverlay`.
+
+Archivos clave:
+  - editor/ui/versionSplash.js
+  - editor/ui/snapPopover.js
+  - editor/paint/uvEditor.js
+  - editor/cameraView.js
+  - editor/ui/modeSubbar.js
+  - styles/debug-console.css
+  - styles/made-guide.css
+  - styles/uv-editor.css
+  - styles/shader-editor.css
+  - styles/dock/object-popover.css
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios

@@ -36,10 +36,10 @@ test('createBlankProjectSceneData("cinematic_026") builds an editable alpine sce
   // Editable 3D text nodes preserved with kind: 'text'
   const expectedTexts = [
     'Desde el nacimiento de Made',
-    'Audacity la mejoró',
-    'Hice cambios',
-    'Hice arreglos',
-    '¡Un gran cambio!',
+    'Era solo una biblioteca 3D',
+    '¡Hoy es todo un editor!',
+    'Un pequeño paso para nosotros',
+    'Un gran salto para Made3D',
     'Audacity presenta',
     'Con total orgullo',
     'Made3dStudio',

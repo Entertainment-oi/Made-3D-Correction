@@ -83,7 +83,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #131620;
+  background: var(--bg-elev);
   cursor: col-resize;
   touch-action: none;
   user-select: none;
@@ -112,7 +112,7 @@
 
 .shader-split-resizer:hover,
 .shader-split-resizer:active {
-  background: #1a2030;
+  background: var(--panel-hover);
 }
 
 .shader-split-resizer:hover .shader-split-grip,
@@ -132,7 +132,7 @@
   padding: 0 11px;
   border-radius: 8px;
   border: 1px solid var(--accent-border);
-  background: rgba(15, 18, 26, 0.92);
+  background: color-mix(in srgb, var(--panel-solid) 92%, transparent);
   color: var(--accent-ink);
   font-size: 11.5px;
   font-weight: 700;
@@ -262,7 +262,7 @@ html.is-mobile-landscape-90 .workspace.is-comp-mode.is-comp-panel-collapsed .vie
   max-width: 100%;
   display: flex;
   flex-direction: column;
-  background: #101218;
+  background: var(--bg);
   overflow: hidden;
   z-index: 10;
   transition: opacity 150ms ease;
@@ -445,7 +445,7 @@ html.is-mobile-landscape-90 .shader-editor-panel {
   justify-content: space-between;
   gap: 5px;
   padding: 5px 10px;
-  background: rgba(18, 20, 27, 0.96);
+  background: color-mix(in srgb, var(--panel-solid) 96%, transparent);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -956,7 +956,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   height: 100%;
   overflow: hidden;
   touch-action: none;
-  background-color: #0e1015;
+  background-color: var(--bg);
   background-image: radial-gradient(rgba(255, 255, 255, 0.11) 1px, transparent 1px);
   background-size: 24px 24px;
   cursor: grab;
@@ -1031,7 +1031,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   z-index: 15;
   padding: 6px 12px;
   border-radius: 9px;
-  background: rgba(15, 23, 42, 0.94);
+  background: color-mix(in srgb, var(--panel-solid) 94%, transparent);
   border: 1px solid var(--accent-border);
   color: var(--accent-ink);
   font-size: 11.5px;
@@ -1051,7 +1051,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   position: absolute;
   width: 210px;
   border-radius: 10px;
-  background: rgba(24, 27, 35, 0.95);
+  background: color-mix(in srgb, var(--panel-elev) 96%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
   color: var(--text);
@@ -1076,7 +1076,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   gap: 6px;
   padding: 5px 8px;
   border-radius: 9px 9px 0 0;
-  background: linear-gradient(135deg, var(--sn-head-bg, #334155), rgba(15, 18, 24, 0.92));
+  background: linear-gradient(135deg, var(--sn-head-bg, var(--panel-elev)), color-mix(in srgb, var(--panel-solid) 92%, transparent));
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   cursor: grab;
   touch-action: none;
@@ -1187,7 +1187,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   height: 14px;
   border-radius: 999px;
   background: var(--sock-col, #94a3b8);
-  border: 2px solid #0e1015;
+  border: 2px solid var(--bg);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3);
   cursor: crosshair;
   touch-action: none;
@@ -1609,8 +1609,8 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   padding: 10px 12px;
   border-radius: 9px;
   border: 1px solid var(--border);
-  background: #090b0f;
-  color: #cbd5e1;
+  background: var(--bg);
+  color: var(--text-dim);
   font-family: var(--mono);
   font-size: 11px;
   line-height: 1.45;

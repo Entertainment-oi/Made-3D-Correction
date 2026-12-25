@@ -177,10 +177,10 @@ test('versionSplash persistence triggers automatically for 0.2.6 with extended ~
     tl.preludeTitles.map((t) => t.text),
     [
       'Desde el nacimiento de Made',
-      'Audacity la mejoró',
-      'Hice cambios',
-      'Hice arreglos',
-      '¡Un gran cambio!',
+      'Era solo una biblioteca 3D',
+      '¡Hoy es todo un editor!',
+      'Un pequeño paso para nosotros',
+      'Un gran salto para Made3D',
     ]
   );
   assert.ok(tl.preludeTitles.at(-1).endMs < tl.titles[0].startMs);
@@ -362,6 +362,8 @@ test('la cinematográfica aplica la estética Velvet Twilight Aurora sin alterar
 
   // Source markers for aurora veil, bokeh sprites, shooting star, and pearl-lavender grading
   assert.match(splashSrc, /function createCinematicAuroraVeil\(/);
+  assert.doesNotMatch(splashSrc, /computeVertexNormals/);
+  assert.match(splashSrc, /geo\.computeNormals\(\);/);
   assert.match(splashSrc, /bokehSprites/);
   assert.match(splashSrc, /bloomTint:\s*\[0\.88,\s*0\.80,\s*1\.0\]/);
   assert.match(splashSrc, /const cycleMs = 9500;/);

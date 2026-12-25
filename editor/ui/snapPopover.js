@@ -191,10 +191,6 @@ export function applySnapToEngine() {
     dom.btnSnap.textContent = state.enabled ? 'Snap: On' : 'Snap: Off';
     dom.btnSnap.classList.toggle('is-active', Boolean(state.enabled));
   }
-  if (dom.btnSnapToggle) {
-    dom.btnSnapToggle.classList.toggle('is-active', Boolean(state.enabled));
-    dom.btnSnapToggle.setAttribute('aria-pressed', state.enabled ? 'true' : 'false');
-  }
   syncButtonUI();
 }
 

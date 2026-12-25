@@ -385,7 +385,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(10, 11, 15, 0.86);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
   backdrop-filter: blur(8px);
   padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
 }

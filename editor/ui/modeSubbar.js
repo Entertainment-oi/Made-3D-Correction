@@ -321,7 +321,6 @@ export function initModeSubbar() {
           active: floorOn,
           onClick: () => {
             if (sceneStore.floor) sceneStore.floor.visible = !floorOn;
-            if (dom.toggleFloor) dom.toggleFloor.checked = !floorOn;
             markViewportDirty(3);
           },
         },
@@ -331,7 +330,6 @@ export function initModeSubbar() {
           active: gridOn,
           onClick: () => {
             if (sceneStore.grid) sceneStore.grid.visible = !gridOn;
-            if (dom.toggleGrid) dom.toggleGrid.checked = !gridOn;
             markViewportDirty(3);
           },
         },

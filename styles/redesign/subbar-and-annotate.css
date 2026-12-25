@@ -623,8 +623,8 @@ html.is-layout-editor .viewport-shading-bar,
 }
 
 .sh-select option {
-  background: #141824;
-  color: #eef0f4;
+  background: var(--panel-solid);
+  color: var(--text);
 }
 
 .sh-hdri-actions {

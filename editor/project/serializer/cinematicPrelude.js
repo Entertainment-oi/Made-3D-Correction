@@ -83,9 +83,9 @@ export function samplePreludeTerrainHeight(x, z, sampleCoreHeight) {
   return lerp(edgeH, carvedLower, cliffT);
 }
 
-function buildPreludeTerrainGeometry(sampleCoreHeight) {
-  const segX = 76;
-  const segZ = 68;
+function buildPreludeTerrainGeometry(sampleCoreHeight, { isLowMem = false, isMobile = false } = {}) {
+  const segX = isLowMem ? 40 : (isMobile ? 52 : 76);
+  const segZ = isLowMem ? 36 : (isMobile ? 48 : 68);
   const minX = -160;
   const width = 320;
   const minZ = 290;
@@ -445,14 +445,14 @@ function pushSculptedPine(fPos, fNorm, fCol, tPos, tNorm, tCol, x, y, z, scale, 
  * Builds the Act I Forest River & Waterfall Prelude seamlessly attached to the
  * southern edge (z = 290) of the existing alpine labyrinth valley.
  */
-export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem = false }) {
+export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem = false, isMobile = false }) {
   const folder = new Object3D();
   folder.name = 'Bosque del Río y Cascada';
   folder.isFolder = true;
   folder.selectChildrenAsGroup = false;
 
   // 1) Lower forest canyon terrain stitched vertex-for-vertex onto z = 290 using identical Act II PBR material
-  const rawGeo = buildPreludeTerrainGeometry(sampleCoreHeight);
+  const rawGeo = buildPreludeTerrainGeometry(sampleCoreHeight, { isLowMem, isMobile });
   const terrainMat = new StandardMaterial({
     vertexColors: true,
     map: pbr?.terrainDetailTex || null,
@@ -596,9 +596,11 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem =
   const gPos = [], gNorm = [], gCol = [];
   const mPos = [], mNorm = [], mCol = [];
 
+  const targetPreludeTrees = isLowMem ? 72 : (isMobile ? 120 : 230);
+  const maxPreludeTries = isLowMem ? 1100 : (isMobile ? 1600 : 2600);
   let treesPlaced = 0;
   let tries = 0;
-  while (treesPlaced < 230 && tries < 2600) {
+  while (treesPlaced < targetPreludeTrees && tries < maxPreludeTries) {
     tries++;
     const x = -135 + rng() * 270;
     const z = 316 + rng() * 204;
@@ -628,7 +630,8 @@ export function buildCinematicPrelude({ sampleCoreHeight, pbr = null, isLowMem =
     const gs = 1.6 + rng() * 1.8;
     pushOutBoulder(rPos, rNorm, rCol, gx, Math.min(gy, 0.3) - gs * 0.25, gz, gs * 1.15, gs * 0.72, gs, rng() * Math.PI * 2, rng, [0.13, 0.16, 0.20]);
   }
-  for (let i = 0; i < 65; i++) {
+  const rockCount = isLowMem ? 20 : (isMobile ? 36 : 65);
+  for (let i = 0; i < rockCount; i++) {
     const z = 320 + rng() * 195;
     const side = rng() > 0.5 ? 1 : -1;
     const x = samplePreludeRiverCenterX(z) + side * (11.5 + rng() * 24);
@@ -1019,8 +1022,8 @@ export function buildCinematicPreludeTexts() {
       start: 0.8, peakIn: 2.0, fadeOutStart: 4.1, end: 5.2, rise: 1.8, minScale: 0.9,
     },
     {
-      text: 'Audacity la mejoró',
-      size: 2.55,
+      text: 'Era solo una biblioteca 3D',
+      size: 2.35,
       depth: 0.66,
       color: 0xe6f1ff,
       emissive: 0x264b84,
@@ -1029,8 +1032,8 @@ export function buildCinematicPreludeTexts() {
       start: 6.0, peakIn: 7.2, fadeOutStart: 9.2, end: 10.4, rise: 1.8, minScale: 0.9,
     },
     {
-      text: 'Hice cambios',
-      size: 2.75,
+      text: '¡Hoy es todo un editor!',
+      size: 2.5,
       depth: 0.72,
       color: 0xeef5ff,
       emissive: 0x2a528f,
@@ -1039,8 +1042,8 @@ export function buildCinematicPreludeTexts() {
       start: 11.2, peakIn: 12.2, fadeOutStart: 13.9, end: 15.0, rise: 1.8, minScale: 0.9,
     },
     {
-      text: 'Hice arreglos',
-      size: 2.75,
+      text: 'Un pequeño paso para nosotros',
+      size: 2.25,
       depth: 0.72,
       color: 0xeef5ff,
       emissive: 0x2a528f,
@@ -1049,8 +1052,8 @@ export function buildCinematicPreludeTexts() {
       start: 15.8, peakIn: 16.8, fadeOutStart: 18.5, end: 19.6, rise: 1.8, minScale: 0.9,
     },
     {
-      text: '¡Un gran cambio!',
-      size: 2.7,
+      text: 'Un gran salto para Made3D',
+      size: 2.4,
       depth: 0.75,
       color: 0xf2f8ff,
       emissive: 0x2d5898,

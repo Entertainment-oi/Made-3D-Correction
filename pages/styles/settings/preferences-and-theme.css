@@ -603,7 +603,7 @@ input[type='range'].paint-value-range::-moz-range-thumb {
   padding: 0 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: rgba(10, 11, 15, 0.85);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
   color: var(--text);
   font-size: 13px;
 }

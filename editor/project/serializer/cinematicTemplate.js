@@ -340,9 +340,9 @@ export function evaluateCinematicCameraPose(specs, tSec) {
 // MESH BUILDERS (terrain, lake, forest, sky, stars, mist)
 // ============================================================
 
-export function buildCinematicTerrainGeometry() {
-  const segX = 148;
-  const segZ = 164;
+export function buildCinematicTerrainGeometry({ isLowMem = false, isMobile = false } = {}) {
+  const segX = isLowMem ? 72 : (isMobile ? 96 : 148);
+  const segZ = isLowMem ? 80 : (isMobile ? 108 : 164);
   const width = 640;
   const depth = 700;
   const minX = -width * 0.5;
@@ -727,7 +727,7 @@ function pushBoughWhorl(posOut, normOut, colOut, opts) {
   }
 }
 
-export function buildCinematicForestMeshes(anchors) {
+export function buildCinematicForestMeshes(anchors, { isLowMem = false, isMobile = false } = {}) {
   const rng = mulberry32(20260999);
   const fPos = [];
   const fNorm = [];
@@ -742,9 +742,11 @@ export function buildCinematicForestMeshes(anchors) {
     anchors.brand,
   ];
 
+  const targetTrees = isLowMem ? 160 : (isMobile ? 280 : 540);
+  const maxAttempts = isLowMem ? 2200 : (isMobile ? 3400 : 5600);
   let placed = 0;
   let attempts = 0;
-  while (placed < 540 && attempts < 5600) {
+  while (placed < targetTrees && attempts < maxAttempts) {
     attempts++;
     const x = -180 + rng() * 360;
     const z = -270 + rng() * 470;

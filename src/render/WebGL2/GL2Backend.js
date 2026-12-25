@@ -508,12 +508,24 @@ export class GL2Backend {
       gl.viewport(0, 0, cap.w, cap.h);
     } else if (useLiveComp) {
       const fbo = this.compositor.ensureSceneTarget(gl, rw, rh);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.viewport(0, 0, rw, rh);
+      if (fbo) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.viewport(0, 0, rw, rh);
+      } else {
+        this._compActiveInPass = false;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, dw, dh);
+      }
     } else if (useCasOnly) {
       const fbo = this.compositor.ensureCasTarget(gl, rw, rh);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.viewport(0, 0, rw, rh);
+      if (fbo) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.viewport(0, 0, rw, rh);
+      } else {
+        this._casOnlyActiveInPass = false;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, dw, dh);
+      }
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, dw, dh);

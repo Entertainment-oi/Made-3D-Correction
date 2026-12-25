@@ -228,7 +228,7 @@
   border-radius: 7px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  background: #12151e;
+  background: var(--bg-elev);
   cursor: pointer;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -253,7 +253,7 @@
   bottom: 5px;
   padding: 2px 5px;
   border-radius: 5px;
-  background: rgba(12, 14, 20, 0.84);
+  background: color-mix(in srgb, var(--panel-solid) 86%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--accent-ink);
   font-size: 9.5px;
@@ -357,7 +357,7 @@
   height: 68px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
-  background: #12151e;
+  background: var(--bg-elev);
   object-fit: cover;
   flex-shrink: 0;
   pointer-events: none;

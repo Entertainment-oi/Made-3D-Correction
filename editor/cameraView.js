@@ -1,7 +1,7 @@
 import { PerspectiveCamera, HistoryManager } from '../made3d.module.js';
 import { CameraHelper } from '../src/modules/helpers.js';
 import { evaluateSceneModifiersForRender, restoreSceneModifiersAfterRender } from '../src/modules/modeling.js';
-import { dom, DEFAULT_HUD_HINT, setStatus } from './dom.js';
+import { dom, setStatus } from './dom.js';
 import {
   clock,
   viewport,
@@ -714,7 +714,6 @@ export function enterCameraView(cam) {
   closeAllPopovers();
   closeTimelineSubpopovers();
   if (dom.viewportWrap) dom.viewportWrap.classList.add('is-camera-view');
-  if (dom.hudHint) dom.hudHint.textContent = '';
   updateViewfinderOverlay();
   syncViewCameraQuickBtn();
   syncSelectedUI();
@@ -774,7 +773,6 @@ export function exitCameraView({ restoreSnapshot = true } = {}) {
   }
   if (dom.viewportWrap) dom.viewportWrap.classList.remove('is-camera-view', 'is-vf-anim-visible', 'is-rendering');
   _lastVfFrame = null;
-  if (dom.hudHint) dom.hudHint.textContent = DEFAULT_HUD_HINT;
   syncCameraHelperSelection();
   syncViewCameraQuickBtn();
   syncSelectedUI();
@@ -1135,9 +1133,6 @@ async function runFixedVideoLoop(rec, duration) {
       },
       onFrame: () => {
         updateVideoRecordingUI();
-        if (dom.statFps && viewport.renderer?.info) {
-          dom.statFps.textContent = `${rec.fps} FPS (fijo)`;
-        }
       },
     });
     if (res?.completed && recorder.instance === rec && !recorder.stopping) {
