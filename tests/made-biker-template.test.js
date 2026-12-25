@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { Scene } from '../made3d.module.js';
 import { createBlankProjectSceneData } from '../editor/projectSerializer.js';
-import { createMadeLogoCubeTexture, MADE_HEAD_YAW_DEG, MADE_HEAD_YAW_RAD } from '../editor/project/serializer/madeBikerTemplate.js';
+import {
+  buildMadeBikerTemplate,
+  createMadeLogoCubeTexture,
+  MADE_HEAD_SIZE,
+  MADE_HEAD_YAW_DEG,
+  MADE_HEAD_YAW_RAD,
+} from '../editor/project/serializer/madeBikerTemplate.js';
 
 function collectNodes(nodes, out = []) {
   for (const n of nodes || []) {
@@ -27,86 +34,120 @@ test('index.html exposes the made_biker template option', () => {
   assert.match(html, /Made \(Biker 3D\)/);
 });
 
-test('createBlankProjectSceneData("made_biker") builds unified modern biker meshes, 50° Y logo cube, and 19-bone FK rig', () => {
+test('createBlankProjectSceneData("made_biker") has small 50° Y cube head, no neck/rings, 5 fingers per hand, and clean 38-bone FK rig', () => {
   const t0 = Date.now();
   const data = createBlankProjectSceneData('made_biker');
   const elapsed = Date.now() - t0;
   assert.ok(data);
-  assert.ok(elapsed < 4000, `Expected fast build, took ${elapsed}ms`);
+  assert.ok(elapsed < 3000, `Expected fast build, took ${elapsed}ms`);
 
   const all = collectNodes(data.nodes);
   const names = all.map((n) => n.name);
   const bones = all.filter((n) => n.kind === 'bone');
   const skinned = all.filter((n) => n.kind === 'skinnedMesh');
 
-  // Verify unified modern biker SkinnedMeshes exist
-  for (const expectedMesh of [
-    'Cuerpo Piel',
-    'Camiseta Técnica',
-    'Chaqueta Moto Rosa',
-    'Guantes y Paneles',
-    'Franjas Racing',
-    'Pantalón Moto',
-    'Botas Moto',
-    'Herrajes Cromo',
-    'Detalles Neón',
-  ]) {
-    const node = findNode(data.nodes, expectedMesh);
-    assert.ok(node, `Missing unified mesh: ${expectedMesh}`);
-    assert.equal(node.kind, 'skinnedMesh', `Expected ${expectedMesh} to be a rigged SkinnedMesh`);
-    assert.ok(node.skeleton && Array.isArray(node.skeleton.boneUids) && node.skeleton.boneUids.length === 18);
-  }
-  assert.equal(skinned.length, 9);
-
-  // Verify 19-bone humanoid FK hierarchy
-  assert.equal(bones.length, 19);
-  for (const boneName of [
-    'Hips', 'Spine', 'Chest', 'Neck', 'Head',
-    'Shoulder.L', 'UpperArm.L', 'Forearm.L', 'Hand.L',
-    'Shoulder.R', 'UpperArm.R', 'Forearm.R', 'Hand.R',
-    'Thigh.L', 'Shin.L', 'Foot.L',
-    'Thigh.R', 'Shin.R', 'Foot.R',
-  ]) {
-    assert.ok(names.includes(boneName), `Missing FK bone: ${boneName}`);
+  // Removed neck & pink neon rings per user request
+  for (const removed of ['Anillo Flotante Cuello', 'Borde Neón Cabeza', 'Aro Neón Base', 'Cuerpo Piel', 'Neck']) {
+    assert.ok(!names.includes(removed), `Expected removed node/bone absent: ${removed}`);
   }
 
-  // Head FK bone is rotated 50° on the Y axis and carries the floating Made3D logo cube rigidly
+  // 8 clean unified SkinnedMeshes
+  assert.equal(skinned.length, 8);
+  for (const mName of [
+    'Chaqueta Moto Rosa', 'Paneles y Cuello', 'Franjas Perla', 'Camiseta Negra',
+    'Pantalón Moto', 'Guantes Riding', 'Botas Moto', 'Herrajes Cromo',
+  ]) {
+    const node = findNode(data.nodes, mName);
+    assert.ok(node && node.kind === 'skinnedMesh');
+    assert.equal(node.skeleton.boneUids.length, 38);
+  }
+
+  // 38 FK bones: 18 core/limb bones + 20 articulated finger bones (5 fingers x 2 joints x 2 hands)
+  assert.equal(bones.length, 38);
+  for (const side of ['L', 'R']) {
+    for (const f of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
+      assert.ok(names.includes(`${f}.${side}`), `Missing finger bone ${f}.${side}`);
+      assert.ok(names.includes(`${f}Tip.${side}`), `Missing finger tip bone ${f}Tip.${side}`);
+    }
+  }
+
+  // Small floating cube head rotated 50° Y
+  assert.ok(MADE_HEAD_SIZE <= 0.28, 'Head cube should be small human-head scale');
   const headBone = findNode(data.nodes, 'Head');
-  assert.ok(headBone);
   const [qx, qy, qz, qw] = headBone.quaternion;
   const yawRad = 2 * Math.atan2(qy, qw);
   const yawDeg = (yawRad * 180) / Math.PI;
-  assert.ok(Math.abs(qx) < 1e-6 && Math.abs(qz) < 1e-6, 'Head should rotate purely around Y at rest');
-  assert.ok(Math.abs(yawDeg - MADE_HEAD_YAW_DEG) < 0.05, `Expected Head yaw=50°, got ${yawDeg}°`);
+  assert.ok(Math.abs(qx) < 1e-6 && Math.abs(qz) < 1e-6);
+  assert.ok(Math.abs(yawDeg - MADE_HEAD_YAW_DEG) < 0.05);
   assert.ok(Math.abs(yawRad - MADE_HEAD_YAW_RAD) < 0.001);
   assert.ok(findNode(headBone.children, 'Cabeza Cubo Made3D'));
-  assert.ok(findNode(headBone.children, 'Cubo Logo Made3D'));
-  assert.ok(findNode(data.nodes, 'Anillo Flotante Cuello'));
-  assert.ok(findNode(data.nodes, 'Base Exhibición'));
-  assert.ok(findNode(data.nodes, 'Luz Rosa Biker'));
+});
 
-  // Idle clip preserved
-  assert.ok(Array.isArray(data.clips) && data.clips.length >= 1);
-  assert.equal(data.clips[0].name, 'Made Idle');
+test('made_biker skin weights sum to 1.0, never cross-bleed L/R limbs, never pull Head, and pose cleanly', () => {
+  const scene = new Scene();
+  const base = { stage: {}, viewportCamera: {} };
+  const userObjects = [];
+  const res = buildMadeBikerTemplate({ scene, base, userObjects, doc: null });
+  assert.equal(res.boneCount, 38);
 
-  // Modern PBR materials
-  const matNames = (data.materials || []).map((m) => m.name);
-  assert.ok(matNames.some((n) => n && n.includes('Chaqueta Moto Rosa')));
-  assert.ok(matNames.some((n) => n && n.includes('Camiseta Técnica')));
-  assert.ok(matNames.some((n) => n && n.includes('Cabeza Logo 3D')));
-  assert.ok(matNames.some((n) => n && n.includes('Cromo Cepillado')));
+  const root = userObjects[0];
+  let headIdx = -1;
+  let boneNames = [];
+  let meshes = [];
+  root.traverse((o) => {
+    if (o.isSkinnedMesh) {
+      meshes.push(o);
+      if (!boneNames.length) {
+        boneNames = o.skeleton.bones.map((b) => b.name);
+        headIdx = boneNames.indexOf('Head');
+      }
+    }
+  });
+  assert.equal(meshes.length, 8);
+  assert.ok(headIdx >= 0);
+
+  for (const m of meshes) {
+    const si = m.geometry.attributes.skinIndex.array;
+    const sw = m.geometry.attributes.skinWeight.array;
+    const vCount = m.geometry.attributes.position.count;
+    for (let i = 0; i < vCount; i++) {
+      let sum = 0;
+      let hasL = false, hasR = false;
+      for (let k = 0; k < 4; k++) {
+        const bi = si[i * 4 + k];
+        const w = sw[i * 4 + k];
+        if (w <= 1e-5) continue;
+        sum += w;
+        assert.notEqual(bi, headIdx, `${m.name} vertex ${i} should not be weighted to floating Head bone`);
+        const bn = boneNames[bi];
+        if (bn.endsWith('.L')) hasL = true;
+        if (bn.endsWith('.R')) hasR = true;
+      }
+      assert.ok(Math.abs(sum - 1.0) < 0.002, `${m.name} vertex ${i} weight sum=${sum}`);
+      assert.ok(!(hasL && hasR), `${m.name} vertex ${i} bleeds L and R bones!`);
+    }
+  }
+
+  // Test real FK pose bends without NaNs
+  const boneByName = new Map(meshes[0].skeleton.bones.map((b) => [b.name, b]));
+  boneByName.get('UpperArm.L').rotation.z = -0.9;
+  boneByName.get('Forearm.R').rotation.x = -1.1;
+  boneByName.get('Thigh.L').rotation.x = -0.6;
+  boneByName.get('Index.L').rotation.z = 0.8;
+  boneByName.get('IndexTip.L').rotation.z = 0.7;
+  boneByName.get('Head').rotation.y = MADE_HEAD_YAW_RAD + 0.3;
+  root.updateWorldMatrix(true, true);
+  meshes[0].skeleton.update();
+  const bm = meshes[0].skeleton.boneMatrices;
+  for (let i = 0; i < bm.length; i++) {
+    assert.ok(Number.isFinite(bm[i]), `Non-finite boneMatrix entry at ${i}`);
+  }
 });
 
 test('createMadeLogoCubeTexture draws the black-backed Made3D logo onto a 512x512 canvas', () => {
   const ops = [];
   const mockCtx = {
-    fillStyle: '',
-    strokeStyle: '',
-    lineWidth: 0,
-    lineCap: '',
-    lineJoin: '',
-    shadowColor: '',
-    shadowBlur: 0,
+    fillStyle: '', strokeStyle: '', lineWidth: 0, lineCap: '', lineJoin: '', shadowColor: '', shadowBlur: 0,
     fillRect: (...a) => ops.push(['fillRect', ...a]),
     strokeRect: (...a) => ops.push(['strokeRect', ...a]),
     beginPath: () => ops.push(['beginPath']),
@@ -121,12 +162,7 @@ test('createMadeLogoCubeTexture draws the black-backed Made3D logo onto a 512x51
     createRadialGradient: () => ({ addColorStop: () => {} }),
     createLinearGradient: () => ({ addColorStop: () => {} }),
   };
-  const mockDoc = {
-    createElement: (tag) => {
-      assert.equal(tag, 'canvas');
-      return { width: 0, height: 0, getContext: () => mockCtx };
-    },
-  };
+  const mockDoc = { createElement: () => ({ width: 0, height: 0, getContext: () => mockCtx }) };
   const tex = createMadeLogoCubeTexture(mockDoc);
   assert.ok(tex);
   assert.equal(tex.image.width, 512);

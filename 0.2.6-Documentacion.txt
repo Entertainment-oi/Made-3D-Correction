@@ -787,29 +787,26 @@ Archivos clave:
 16. NUEVA PLANTILLA EDITABLE: MADE (BIKER 3D)
 --------------------------------------------------------------------------------
 Cambios realizados:
-  - Nueva plantilla editable `made_biker` («Made (Biker 3D)») en el modal de
-    nuevo proyecto (`index.html`) con vista previa y resplandor rosa neón.
+  - Nueva plantilla editable `made_biker` («Made (Biker 3D)») en `index.html`.
   - Módulo `editor/project/serializer/madeBikerTemplate.js`:
-      * Anatomía humana estilizada y atlética con loft orgánico (torso en V,
-        pectorales sutiles, hombros anchos, cintura definida, brazos/piernas
-        perfiladas y postura natural).
-      * Estilo biker moderno: chaqueta moto rosa satinada recortada con
-        cuello mandarín, franjas racing blanco-rosa, paneles acanalados,
-        cremallera asimétrica cromada y hombreras esculpidas sobre camiseta
-        técnica oscura; pantalón slim moto con rodilleras elásticas y bolsillos
-        cargo; botas moto high-top apoyadas a ras de suelo (`y = 0`) y guantes
-        de riding con protector de nudillos.
-      * Mallas unificadas por material PBR mediante `mergeObjectMeshes()`
-        nativo de Made3D (9 mallas limpias en lugar de decenas de piezas sueltas).
-      * Cabeza cubo flotante en negro con textura procedural `512x512` del
-        logo real de Made3D (`public/icon.svg`) girada exactamente **50° en
-        el eje Y**, esquineras metálicas y anillo neón de levitación.
-      * Esqueleto humanoide **FK de 19 huesos** (`Hips`, `Spine`, `Chest`,
-        `Neck`, `Head`, `Shoulder/UpperArm/Forearm/Hand.L-R`,
-        `Thigh/Shin/Foot.L-R`) vinculado con `bindMeshesToSkeleton()` en
-        `SkinnedMesh` reales y cubo rígido emparentado al hueso `Head`.
-      * Clip de animación `Made Idle` (3.6 s) con levitación suave alrededor
-        de 50° Y, base circular de estudio y luz de acento rosa.
+      * Proporciones humanas atléticas reales (~1.80 m) en **pose A natural**
+        con anatomía loft suave (hombros, pecho, cintura, caderas, pantorrillas)
+        y **sin cuello ni aros/detalles neón rosados**.
+      * Estilo biker moderno limpio: chaqueta moto rosa satinada con cuello
+        mandarín bajo, franjas perla, cremalleras cromadas y camiseta técnica
+        oscura; pantalón slim moto con costuras en rodillas y bolsillos cargo;
+        botas moto negras a ras de suelo (`y = 0`) y guantes de riding con
+        **5 dedos reales articulados en cada mano** (pulgar, índice, medio,
+        anular y meñique con 2 falanges cada uno).
+      * Cabeza cubo flotante **pequeña** (`0.27 m`) en negro con el logo real
+        de Made3D (`public/icon.svg`) girada exactamente **50° en el eje Y**,
+        sin cuello ni anillo flotante.
+      * **Rigging FK de 38 huesos** (18 huesos de cuerpo/extremidades + 20 de
+        dedos) con **pesos anatómicos exactos por región**: suma estricta 1.0,
+        0% de fuga entre izquierda/derecha, 0% de estiramiento hacia el cubo
+        flotante y herrajes cromados/botas completamente rígidos.
+      * 8 `SkinnedMesh` unificados por material PBR y animación `Made Idle`
+        suave alrededor de 50° Y.
 
 Archivos clave:
   - editor/project/serializer/madeBikerTemplate.js
