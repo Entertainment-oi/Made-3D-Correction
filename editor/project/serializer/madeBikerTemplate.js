@@ -1123,12 +1123,12 @@ function buildJacketSleeveGeo(aj, side, radialSegs = 32) {
 /**
  * Smooth rounded-bevel 3D leather belt strap wrapping tightly around the slimmer hips.
  */
-function buildBeltStrapGeo(yCenter, rx, rz, zOff, halfH = 0.021, thickness = 0.011, radialSegs = 48, rAtTheta = null) {
+function buildBeltStrapGeo(yCenter, rx, rz, zOff, halfH = 0.017, thickness = 0.0065, radialSegs = 72, rAtThetaY = null) {
   const profile = [
     [-halfH,         0.000, 0.72],
     [-halfH,         thickness * 0.65, 0.88],
     [-halfH * 0.62,  thickness, 1.00],
-    [ 0,             thickness * 1.12, 1.12], // subtle rounded convex strap crown!
+    [ 0,             thickness * 1.15, 1.12], // subtle rounded convex strap crown!
     [ halfH * 0.62,  thickness, 1.02],
     [ halfH,         thickness * 0.65, 0.90],
     [ halfH,         0.000, 0.72],
@@ -1143,13 +1143,14 @@ function buildBeltStrapGeo(yCenter, rx, rz, zOff, halfH = 0.021, thickness = 0.0
     const u = s / radialSegs;
     const th = u * Math.PI * 2;
     const ct = Math.cos(th), st = Math.sin(th);
-    const baseR = rAtTheta ? rAtTheta(th) : null;
     for (let p = 0; p < pCount; p++) {
       const [dy, dr, sh] = profile[p];
+      const y = yCenter + dy;
+      const baseR = rAtThetaY ? rAtThetaY(th, y) : null;
       const rr = baseR !== null ? baseR + dr : null;
       positions.push(
         rr !== null ? ct * rr : ct * (rx + dr),
-        yCenter + dy,
+        y,
         zOff + (rr !== null ? st * rr : st * (rz + dr))
       );
       uvs.push(u, p / (pCount - 1));
@@ -1183,22 +1184,30 @@ function buildBeltStrapGeo(yCenter, rx, rz, zOff, halfH = 0.021, thickness = 0.0
 /**
  * Smooth 3D rounded-rectangle chrome belt buckle frame curved gently along the waist!
  */
-function buildBeltBuckleFrameGeo(yCenter, rx, rz, zOff, halfW = 0.036, halfH = 0.025, tubeR = 0.0068, pathSegs = 32, tubeSegs = 12) {
-  const cornerR = 0.0085;
+function buildBeltBuckleFrameGeo(yCenter, rx, rz, zOff, halfW = 0.036, halfH = 0.021, tubeR = 0.0056, pathSegs = 32, tubeSegs = 12, rAtThetaY = null, strapOffset = 0.0075) {
+  const cornerR = Math.min(0.0065, halfW * 0.45, halfH * 0.45);
   const ix = halfW - cornerR;
   const iy = halfH - cornerR;
   const pts = [];
   const corners = [
-    [ ix,  iy,  0,           Math.PI * 0.5],
-    [-ix,  iy,  Math.PI * 0.5, Math.PI],
-    [-ix, -iy,  Math.PI,       Math.PI * 1.5],
-    [ ix, -iy,  Math.PI * 1.5, Math.PI * 2],
+    [ ix,  iy,  0,             Math.PI * 0.5, -ix,  iy, 8], // top bar right->left
+    [-ix,  iy,  Math.PI * 0.5, Math.PI,       -ix, -iy, 4], // left bar top->bottom
+    [-ix, -iy,  Math.PI,       Math.PI * 1.5,  ix, -iy, 8], // bottom bar left->right
+    [ ix, -iy,  Math.PI * 1.5, Math.PI * 2,    ix,  iy, 4], // right bar bottom->top
   ];
   const perCorner = Math.max(4, Math.floor(pathSegs / 4));
-  for (const [cx, cy, a0, a1] of corners) {
+  for (const [cx, cy, a0, a1, nx, ny, edgeSegs] of corners) {
     for (let i = 0; i < perCorner; i++) {
       const a = lerp(a0, a1, i / perCorner);
       pts.push([cx + Math.cos(a) * cornerR, cy + Math.sin(a) * cornerR]);
+    }
+    const ex0 = cx + Math.cos(a1) * cornerR;
+    const ey0 = cy + Math.sin(a1) * cornerR;
+    const ex1 = nx + Math.cos(a1) * cornerR;
+    const ey1 = ny + Math.sin(a1) * cornerR;
+    for (let k = 1; k < edgeSegs; k++) {
+      const t = k / edgeSegs;
+      pts.push([lerp(ex0, ex1, t), lerp(ey0, ey1, t)]);
     }
   }
 
@@ -1215,12 +1224,26 @@ function buildBeltBuckleFrameGeo(yCenter, rx, rz, zOff, halfW = 0.036, halfH = 0
     const tLen = Math.hypot(tX, tY) || 1;
     const radX = tY / tLen, radY = -tX / tLen;
 
-    // Curve the buckle smoothly onto the front waist ellipse!
-    const theta = Math.PI * 0.5 - uX / Math.max(0.05, rx);
-    const basePt = [Math.cos(theta) * (rx + 0.015), yCenter + uY, zOff + Math.sin(theta) * (rz + 0.015)];
-    const outDir = vNorm([Math.cos(theta), 0, Math.sin(theta)]);
-    const tanX = Math.sin(theta), tanZ = -Math.cos(theta);
-    const inPlane = [radX * tanX, radY, radX * tanZ];
+    // Place the buckle cleanly along the exact front (x, y) surface of the belt (never dives backward!)
+    const y = yCenter + uY;
+    let basePt, outDir, tanDir;
+    if (rAtThetaY && rAtThetaY.isFrontZ) {
+      const z0 = rAtThetaY(uX, y) + strapOffset;
+      const dx = 0.003;
+      const dzdx = (rAtThetaY(uX + dx, y) - rAtThetaY(uX - dx, y)) / (2 * dx);
+      basePt = [uX, y, z0];
+      outDir = vNorm([-dzdx, 0, 1]);
+      tanDir = vNorm([1, 0, dzdx]);
+    } else {
+      const theta = Math.PI * 0.5 - uX / Math.max(0.05, rz);
+      const ct = Math.cos(theta), st = Math.sin(theta);
+      basePt = rAtThetaY
+        ? [ct * (rAtThetaY(theta, y) + strapOffset), y, zOff + st * (rAtThetaY(theta, y) + strapOffset)]
+        : [ct * (rx + 0.015), y, zOff + st * (rz + 0.015)];
+      outDir = vNorm([ct, 0, st]);
+      tanDir = [st, 0, -ct];
+    }
+    const inPlane = [radX * tanDir[0], radY, radX * tanDir[2]];
 
     for (let j = 0; j < tubeSegs; j++) {
       const phi = (j / tubeSegs) * Math.PI * 2;
@@ -1256,25 +1279,28 @@ function buildBeltBuckleFrameGeo(yCenter, rx, rz, zOff, halfW = 0.036, halfH = 0
 /**
  * Smooth contoured rounded-arch belt keeper loop hugging tightly around the belt strap.
  */
-function buildBeltKeeperLoopGeo(yCenter, rx, rz, zOff, angleRad, halfH = 0.029, halfW = 0.0085, lift = 0.0155) {
+function buildBeltKeeperLoopGeo(yCenter, rx, rz, zOff, angleRad, halfH = 0.0165, halfW = 0.0072, lift = 0.0092, rAtThetaY = null) {
   const stations = [
-    { dy: -halfH, dr: 0.001, wx: halfW * 0.92 },
-    { dy: -halfH * 0.80, dr: lift * 0.85, wx: halfW },
+    { dy: -halfH,        dr: -0.0008,     wx: halfW * 0.90 },
+    { dy: -halfH * 0.84, dr: lift * 0.88, wx: halfW },
     { dy:  0,            dr: lift,        wx: halfW * 1.04 },
-    { dy:  halfH * 0.80, dr: lift * 0.85, wx: halfW },
-    { dy:  halfH,        dr: 0.001,       wx: halfW * 0.92 },
+    { dy:  halfH * 0.84, dr: lift * 0.88, wx: halfW },
+    { dy:  halfH,        dr: -0.0008,     wx: halfW * 0.90 },
   ];
   const th = angleRad;
   const ct = Math.cos(th), st = Math.sin(th);
-  const out = vNorm([ct, 0, st]);
   const tan = [-st, 0, ct];
-  const loftPts = stations.map((s) => ({
-    x: ct * (rx + s.dr),
-    y: yCenter + s.dy,
-    z: zOff + st * (rz + s.dr),
-    rx: s.wx,
-    rz: 0.0055,
-  }));
+  const loftPts = stations.map((s) => {
+    const y = yCenter + s.dy;
+    const baseR = rAtThetaY ? rAtThetaY(th, y) : null;
+    return {
+      x: baseR !== null ? ct * (baseR + s.dr) : ct * (rx + s.dr),
+      y,
+      z: zOff + (baseR !== null ? st * (baseR + s.dr) : st * (rz + s.dr)),
+      rx: s.wx,
+      rz: 0.0026,
+    };
+  });
   return buildOrganicLoft(loftPts, 10, { baseAxis: tan, capBottom: true, capTop: true });
 }
 
@@ -3484,96 +3510,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   boxerBand({ lo: 0.916, hi: 0.944, gap: 0.0081, color: dark, arc: 0.17 });
   boxerBand({ lo: 0.923, hi: 0.937, gap: 0.0093, color: hexToRgb(0xf59e0b), arc: 0.065 });
 
-  // --- B. SMOOTH 3D CONTOURED BELT (fitted tightly to ACTUAL outer jeans contour around 360°!) ---
-  const beltY = 0.936;
-  const beltR = evalInnerTorsoRadii(beltY);
-  const bZOff = beltR.zOff;
-  const beltSamples = [];
-  const pPos = pants.data.positions;
-  const pSI = pants.data.skinIdx;
-  const pSW = pants.data.skinWt;
-  for (let i = 0; i < pPos.length / 3; i++) {
-    const px = pPos[i * 3], py = pPos[i * 3 + 1], pz = pPos[i * 3 + 2];
-    if (py < beltY - 0.028 || py > beltY + 0.028) continue;
-    const dz = pz - bZOff;
-    beltSamples.push({ x: px, y: py, z: pz, a: Math.atan2(dz, px), r: Math.hypot(px, dz), i });
-  }
-  const BINS = 72;
-  const rawBeltR = new Float32Array(BINS);
-  for (let b = 0; b < BINS; b++) {
-    const th = (b / BINS) * Math.PI * 2;
-    let rMax = 0;
-    for (let k = 0; k < beltSamples.length; k++) {
-      const s = beltSamples[k];
-      const d = Math.abs(Math.atan2(Math.sin(s.a - th), Math.cos(s.a - th)));
-      if (d < 0.105 && s.r > rMax) rMax = s.r;
-    }
-    rawBeltR[b] = rMax > 0.06 ? rMax : Math.hypot(Math.cos(th) * beltR.rx, Math.sin(th) * beltR.rz) + 0.008;
-  }
-  // Gentle smoothing pass while clamping >= rawBeltR so ZERO jeans vertices can ever poke through the belt!
-  const smoothBeltR = new Float32Array(BINS);
-  for (let b = 0; b < BINS; b++) {
-    let sum = 0;
-    for (let o = -1; o <= 1; o++) sum += rawBeltR[(b + o + BINS) % BINS];
-    smoothBeltR[b] = Math.max(rawBeltR[b], sum / 3) + 0.0035;
-  }
-  const beltRAt = (th) => {
-    const u = (((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * BINS;
-    const i0 = Math.floor(u) % BINS;
-    const i1 = (i0 + 1) % BINS;
-    return lerp(smoothBeltR[i0], smoothBeltR[i1], u - Math.floor(u));
-  };
-  const bRx = Math.max(beltR.rx + 0.008, 0.5 * (beltRAt(0) + beltRAt(Math.PI)));
-  const bRz = Math.max(beltR.rz + 0.008, 0.5 * (beltRAt(Math.PI * 0.5) + beltRAt(-Math.PI * 0.5)));
-  const bFrontR = beltRAt(Math.PI * 0.5);
-
-  // Copy nearest jeans waistband vertex weights so the belt moves seamlessly with the jeans during poses!
-  const boneNameList = [];
-  for (const [bn, bi] of boneIndexMap.entries()) boneNameList[bi] = bn;
-  const wBelt = (x, y, z) => {
-    if (!beltSamples.length) return wRigid('Hips')(x, y, z);
-    let bestD = Infinity, bestI = -1;
-    for (let k = 0; k < beltSamples.length; k++) {
-      const s = beltSamples[k];
-      const d = (s.x - x) ** 2 + (s.y - y) ** 2 + (s.z - z) ** 2;
-      if (d < bestD) { bestD = d; bestI = s.i; }
-    }
-    if (bestI < 0) return wRigid('Hips')(x, y, z);
-    const out = [];
-    for (let k = 0; k < 4; k++) {
-      const w = pSW[bestI * 4 + k];
-      if (w > 1e-4) {
-        const bn = boneNameList[pSI[bestI * 4 + k]];
-        if (bn) out.push([bn, w]);
-      }
-    }
-    return out.length ? out : wRigid('Hips')(x, y, z);
-  };
-
-  // Start the inner face 0.001 m inside the outer clearance and raise outer strap face to +0.009 m
-  const beltInnerRAt = (th) => beltRAt(th) - 0.001;
-  pants.add(buildBeltStrapGeo(beltY, bRx, bRz, bZOff, 0.022, 0.009, 72, beltInnerRAt), COL_PLUM, {}, wBelt);
-  pants.add(buildBeltBuckleFrameGeo(beltY, bFrontR + 0.001, bFrontR + 0.001, bZOff, 0.036, 0.025, 0.0066, 32, 12), COL_CHROME, {}, wBelt);
-  pants.add(buildOrganicLoft([
-    { x: 0, y: beltY - 0.015, z: bZOff + bFrontR + 0.009, rx: 0.022, rz: 0.0055, shade: 0.92 },
-    { x: 0, y: beltY + 0.015, z: bZOff + bFrontR + 0.009, rx: 0.022, rz: 0.0055, shade: 1.04 },
-  ], 14, { capBottom: true, capTop: true }), COL_PLUM, {}, wBelt);
-  pants.add(new CylinderGeometry(0.0038, 0.0038, 0.028, 10), COL_CHROME, {
-    pos: [0, beltY, bZOff + bFrontR + 0.018],
-  }, wBelt);
-  for (const eAngle of [Math.PI * 0.5 + 0.34, Math.PI * 0.5 + 0.48, Math.PI * 0.5 + 0.62]) {
-    const er = beltRAt(eAngle) + 0.0095;
-    const ex = Math.cos(eAngle) * er;
-    const ez = bZOff + Math.sin(eAngle) * er;
-    pants.add(new CylinderGeometry(0.0046, 0.0046, 0.005, 10), COL_CHROME, {
-      pos: [ex, beltY, ez],
-      rot: [Math.PI * 0.5, 0, eAngle - Math.PI * 0.5],
-    }, wBelt);
-  }
-  for (const lAngle of [Math.PI * 0.5 - 0.42, Math.PI * 0.5 + 0.42, 0.02, Math.PI - 0.02, -Math.PI * 0.5]) {
-    const lr = beltRAt(lAngle);
-    pants.add(buildBeltKeeperLoopGeo(beltY, lr, lr, bZOff, lAngle, 0.028, 0.0085, 0.0125), COL_PLUM, {}, wBelt);
-  }
+  // (Belt is attached right after the clothing-vs-skin push-out pass so it hugs the FINAL jeans surface cleanly!)
 
   // Dark neck-hole depth recess on inner black shirt (matches COL_TEE so no stray pink slit peeks through!)
   longShirt.add(buildOrganicLoft([
@@ -4022,6 +3959,150 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         }
         for (let k = 0; k < 3; k++) P[v + k] += n[k] * push;
       }
+    }
+  }
+
+  // --- B. TAILORED 3D CONICAL BELT (built AFTER clothing push-out so it hugs the FINAL jeans surface cleanly!) ---
+  {
+    const beltY = 0.928;
+    const beltHalfH = 0.0155; // y = 0.9125 .. 0.9435 (cleanly BELOW the ~0.953 jeans waistband hem!)
+    const bZOff = -0.001;
+    const pPos = pants.data.positions;
+    const pIdx = pants.data.indices;
+    const pSI = pants.data.skinIdx;
+    const pSW = pants.data.skinWt;
+
+    const beltSamples = [];
+    for (let i = 0; i < pPos.length / 3; i++) {
+      const px = pPos[i * 3], py = pPos[i * 3 + 1], pz = pPos[i * 3 + 2];
+      if (py < beltY - 0.028 || py > beltY + 0.028) continue;
+      beltSamples.push({ x: px, y: py, z: pz, i });
+    }
+
+    // Build exact horizontal triangle-slice rings at 7 heights spanning the final pushed-out jeans waistband
+    const BINS = 72;
+    const sliceYs = [beltY - 0.020, beltY - 0.013, beltY - 0.0065, beltY, beltY + 0.0065, beltY + 0.013, beltY + 0.020];
+    const sliceRings = sliceYs.map((yS) => {
+      const ring = new Float32Array(BINS);
+      for (let t = 0; t < pIdx.length; t += 3) {
+        const ia = pIdx[t], ib = pIdx[t + 1], ic = pIdx[t + 2];
+        const edges = [[ia, ib], [ib, ic], [ic, ia]];
+        for (let e = 0; e < 3; e++) {
+          const a = edges[e][0] * 3, b = edges[e][1] * 3;
+          const ya = pPos[a + 1], yb = pPos[b + 1];
+          if ((ya <= yS && yb >= yS) || (yb <= yS && ya >= yS)) {
+            const dy = yb - ya;
+            const u = Math.abs(dy) > 1e-6 ? (yS - ya) / dy : 0.5;
+            const x = pPos[a] + (pPos[b] - pPos[a]) * u;
+            const z = pPos[a + 2] + (pPos[b + 2] - pPos[a + 2]) * u - bZOff;
+            const r = Math.hypot(x, z);
+            if (r < 0.06) continue;
+            const th = Math.atan2(z, x);
+            const bi = Math.floor((((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * BINS) % BINS;
+            if (r > ring[bi]) ring[bi] = r;
+          }
+        }
+      }
+      for (let b = 0; b < BINS; b++) {
+        if (ring[b] > 0.06) continue;
+        for (let d = 1; d < 8; d++) {
+          const l = ring[(b - d + BINS) % BINS], r = ring[(b + d) % BINS];
+          if (l > 0.06 && r > 0.06) { ring[b] = 0.5 * (l + r); break; }
+          if (l > 0.06) { ring[b] = l; break; }
+          if (r > 0.06) { ring[b] = r; break; }
+        }
+      }
+      // Max-preserving 3-tap smooth + tiny 2.0mm clearance so ZERO triangles clip anywhere around 360°
+      const smooth = new Float32Array(BINS);
+      for (let b = 0; b < BINS; b++) {
+        const avg = (ring[(b - 1 + BINS) % BINS] + ring[b] * 2 + ring[(b + 1) % BINS]) * 0.25;
+        smooth[b] = Math.max(ring[b], avg) + 0.0020;
+      }
+      return smooth;
+    });
+
+    // Bilinear (angle, height) contour evaluator hugging the exact conical jeans slope
+    const jeansRAt = (th, y) => {
+      const yf = clamp((y - sliceYs[0]) / (sliceYs[sliceYs.length - 1] - sliceYs[0]), 0, 1) * (sliceYs.length - 1);
+      const r0 = Math.min(sliceYs.length - 1, Math.floor(yf));
+      const r1 = Math.min(sliceYs.length - 1, r0 + 1);
+      const ty = yf - r0;
+      const u = ((((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * BINS;
+      const i0 = Math.floor(u) % BINS;
+      const i1 = (i0 + 1) % BINS;
+      const tx = u - Math.floor(u);
+      const v0 = lerp(sliceRings[r0][i0], sliceRings[r0][i1], tx);
+      const v1 = lerp(sliceRings[r1][i0], sliceRings[r1][i1], tx);
+      return lerp(v0, v1, ty);
+    };
+
+    // Solve exact front surface Z(x, y) directly on the SAME smooth belt contour (zero jitter, zero diving!)
+    const frontZAtXY = (x, y) => {
+      let lo = 0.08, hi = Math.PI - 0.08;
+      for (let it = 0; it < 16; it++) {
+        const mid = 0.5 * (lo + hi);
+        const mx = Math.cos(mid) * jeansRAt(mid, y);
+        if (mx > x) lo = mid; else hi = mid;
+      }
+      const th = 0.5 * (lo + hi);
+      return bZOff + Math.sin(th) * jeansRAt(th, y);
+    };
+    frontZAtXY.isFrontZ = true;
+
+    const beltInnerRAt = (th, y) => jeansRAt(th, y) - 0.0006; // inner edge seats snugly into jeans fabric
+    const bRx = 0.5 * (jeansRAt(0, beltY) + jeansRAt(Math.PI, beltY));
+    const bRz = 0.5 * (jeansRAt(Math.PI * 0.5, beltY) + jeansRAt(-Math.PI * 0.5, beltY));
+    const bFrontZ = frontZAtXY(0, beltY);
+
+    // Copy nearest jeans waistband vertex weights so the belt moves seamlessly with the jeans during poses
+    const boneNameList = [];
+    for (const [bn, bi] of boneIndexMap.entries()) boneNameList[bi] = bn;
+    const wBelt = (x, y, z) => {
+      if (!beltSamples.length) return wRigid('Hips')(x, y, z);
+      let bestD = Infinity, bestI = -1;
+      for (let k = 0; k < beltSamples.length; k++) {
+        const s = beltSamples[k];
+        const d = (s.x - x) ** 2 + (s.y - y) ** 2 + (s.z - z) ** 2;
+        if (d < bestD) { bestD = d; bestI = s.i; }
+      }
+      if (bestI < 0) return wRigid('Hips')(x, y, z);
+      const out = [];
+      for (let k = 0; k < 4; k++) {
+        const w = pSW[bestI * 4 + k];
+        if (w > 1e-4) {
+          const bn = boneNameList[pSI[bestI * 4 + k]];
+          if (bn) out.push([bn, w]);
+        }
+      }
+      return out.length ? out : wRigid('Hips')(x, y, z);
+    };
+
+    // Sleek 7.5 mm leather strap hugging the final tapered jeans waistband seamlessly around 360°
+    pants.add(buildBeltStrapGeo(beltY, bRx, bRz, bZOff, beltHalfH, 0.0075, 72, beltInnerRAt), COL_PLUM, {}, wBelt);
+    // Chrome buckle frame hugging the exact smooth front contour (subdivided bars, stays strictly inside hem!)
+    pants.add(buildBeltBuckleFrameGeo(beltY, bRx, bRz, bZOff, 0.031, 0.0155, 0.0038, 32, 12, frontZAtXY, 0.0102), COL_CHROME, {}, wBelt);
+    // Inner leather buckle tab seated cleanly behind the chrome frame
+    pants.add(buildOrganicLoft([
+      { x: 0, y: beltY - 0.010, z: frontZAtXY(0, beltY - 0.010) + 0.0068, rx: 0.017, rz: 0.0032, shade: 0.92 },
+      { x: 0, y: beltY + 0.010, z: frontZAtXY(0, beltY + 0.010) + 0.0068, rx: 0.017, rz: 0.0032, shade: 1.04 },
+    ], 14, { capBottom: true, capTop: true }), COL_PLUM, {}, wBelt);
+    // Chrome prong/pin centered cleanly in front of the leather tab
+    pants.add(new CylinderGeometry(0.0028, 0.0028, 0.018, 10), COL_CHROME, {
+      pos: [0, beltY, bFrontZ + 0.0124],
+    }, wBelt);
+    // 3 chrome eyelets seated cleanly on the outer face of the leather strap
+    for (const eAngle of [Math.PI * 0.5 + 0.34, Math.PI * 0.5 + 0.48, Math.PI * 0.5 + 0.62]) {
+      const er = jeansRAt(eAngle, beltY) + 0.0078;
+      const ex = Math.cos(eAngle) * er;
+      const ez = bZOff + Math.sin(eAngle) * er;
+      pants.add(new CylinderGeometry(0.0038, 0.0038, 0.0034, 10), COL_CHROME, {
+        pos: [ex, beltY, ez],
+        rot: [Math.PI * 0.5, 0, eAngle - Math.PI * 0.5],
+      }, wBelt);
+    }
+    // 5 slim tailored belt keeper loops spanning flush inside the jeans waistband (strictly < hem!)
+    for (const lAngle of [Math.PI * 0.5 - 0.42, Math.PI * 0.5 + 0.42, 0.02, Math.PI - 0.02, -Math.PI * 0.5]) {
+      pants.add(buildBeltKeeperLoopGeo(beltY, bRx, bRz, bZOff, lAngle, 0.0165, 0.0072, 0.0092, jeansRAt), COL_PLUM, {}, wBelt);
     }
   }
 
