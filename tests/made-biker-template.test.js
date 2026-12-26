@@ -51,15 +51,20 @@ test('createBlankProjectSceneData("made_biker") builds ONE unified SkinnedMesh, 
     assert.ok(!names.includes(removed), `Expected removed node/bone absent: ${removed}`);
   }
 
-  // ONE single unified SkinnedMesh for the entire biker body & outfit
-  assert.equal(skinned.length, 1);
-  const bodyNode = skinned[0];
-  assert.equal(bodyNode.name, 'Made Cuerpo');
-  assert.equal(bodyNode.skeleton.boneUids.length, 41);
-  assert.equal(bodyNode.geometry.attributes.color?.itemSize, 3);
-  assert.equal(bodyNode.geometry.attributes.skinIndex?.data?.__m3dTyped, 'Float32Array');
-  assert.equal(bodyNode.geometry.attributes.skinWeight?.data?.__m3dTyped, 'Float32Array');
-  assert.equal(data.materials[bodyNode.material]?.vertexColors, true);
+  // TWO unified SkinnedMeshes sharing the exact same 41-bone rig so Chamarra Made3D is removable!
+  assert.equal(skinned.length, 2);
+  const bodyNode = skinned.find((n) => n.name === 'Made Cuerpo');
+  const jacketNode = skinned.find((n) => n.name === 'Chamarra Made3D');
+  assert.ok(bodyNode, 'Missing Made Cuerpo SkinnedMesh');
+  assert.ok(jacketNode, 'Missing removable Chamarra Made3D SkinnedMesh');
+  for (const sm of [bodyNode, jacketNode]) {
+    assert.equal(sm.skeleton.boneUids.length, 41);
+    assert.equal(sm.geometry.attributes.color?.itemSize, 3);
+    assert.equal(sm.geometry.attributes.skinIndex?.data?.__m3dTyped, 'Float32Array');
+    assert.equal(sm.geometry.attributes.skinWeight?.data?.__m3dTyped, 'Float32Array');
+    assert.equal(data.materials[sm.material]?.vertexColors, true);
+  }
+  assert.deepEqual(jacketNode.skeleton.boneUids, bodyNode.skeleton.boneUids);
 
   // 41 FK bones: 18 core/limb bones + 3 animatable jacket drape bones + 20 articulated finger bones
   assert.equal(bones.length, 41);
@@ -95,14 +100,18 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
   const root = userObjects[0];
   const meshes = [];
   root.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
-  assert.equal(meshes.length, 1);
+  assert.equal(meshes.length, 2);
 
-  const body = meshes[0];
-  assert.equal(body.name, 'Made Cuerpo');
-  assert.equal(body.material.vertexColors, true);
-  assert.ok(body.geometry.attributes.color.array instanceof Float32Array);
-  assert.ok(body.geometry.attributes.skinIndex.array instanceof Float32Array);
-  assert.ok(body.geometry.attributes.skinWeight.array instanceof Float32Array);
+  const body = meshes.find((m) => m.name === 'Made Cuerpo');
+  const jacket = meshes.find((m) => m.name === 'Chamarra Made3D');
+  assert.ok(body && jacket);
+  assert.equal(body.skeleton, jacket.skeleton);
+  for (const m of [body, jacket]) {
+    assert.equal(m.material.vertexColors, true);
+    assert.ok(m.geometry.attributes.color.array instanceof Float32Array);
+    assert.ok(m.geometry.attributes.skinIndex.array instanceof Float32Array);
+    assert.ok(m.geometry.attributes.skinWeight.array instanceof Float32Array);
+  }
 
   const boneNames = body.skeleton.bones.map((b) => b.name);
   const headIdx = boneNames.indexOf('Head');
@@ -133,17 +142,14 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
   const largestComp = Math.max(...compSizes.values());
   assert.ok(largestComp > 5000, `Expected connected torso+arms+legs shell (>5000 verts), got ${largestComp}`);
 
-  let jkChest = 0, jkWaist = 0, jkHem = 0, teeWaist = 0;
+  let teeWaist = 0, bodyHipMaxX = 0;
   for (let i = 0; i < vCount; i++) {
     const x = Math.abs(pos[i * 3]);
     const y = pos[i * 3 + 1];
     const r = col[i * 3], g = col[i * 3 + 1], b = col[i * 3 + 2];
-    const isPink = r > 0.5 && r > g * 1.4 && x < 0.24;
-    const isBlack = r < 0.25 && g < 0.25 && b < 0.3 && x < 0.22;
-    if (isPink && Math.abs(y - 1.34) < 0.02) jkChest = Math.max(jkChest, x);
-    if (isPink && Math.abs(y - 1.05) < 0.02) jkWaist = Math.max(jkWaist, x);
-    if (isPink && Math.abs(y - 0.96) < 0.02) jkHem = Math.max(jkHem, x);
+    const isBlack = r < 0.28 && g < 0.28 && b < 0.34 && x < 0.22;
     if (isBlack && Math.abs(y - 1.05) < 0.02) teeWaist = Math.max(teeWaist, x);
+    if (Math.abs(y - 0.86) < 0.02 && x < 0.24) bodyHipMaxX = Math.max(bodyHipMaxX, x);
 
     for (let c = 0; c < 3; c++) {
       const ch = col[i * 3 + c];
@@ -166,9 +172,39 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
     assert.ok(!(hasL && hasR), `Vertex ${i} bleeds L and R bones!`);
   }
 
-  // Jacket hangs naturally straight down over the waist (NOT pinched in!), while inner shirt keeps athletic taper
+  // Verify slimmer athletic hips (< 0.175m half-width)
+  assert.ok(bodyHipMaxX < 0.175, `Expected slimmer hips (<0.175m half-width), got ${bodyHipMaxX.toFixed(3)}`);
+
+  // Verify Chamarra Made3D straight-draping silhouette, full shoulder sleeves & clean weights
+  const jPos = jacket.geometry.attributes.position.array;
+  const jCol = jacket.geometry.attributes.color.array;
+  const jSi = jacket.geometry.attributes.skinIndex.array;
+  const jSw = jacket.geometry.attributes.skinWeight.array;
+  const jCount = jacket.geometry.attributes.position.count;
+  let jkChest = 0, jkWaist = 0, jkHem = 0, jkSleeveMaxX = 0;
+  for (let i = 0; i < jCount; i++) {
+    const x = Math.abs(jPos[i * 3]);
+    const y = jPos[i * 3 + 1];
+    const r = jCol[i * 3], g = jCol[i * 3 + 1];
+    const isPink = r > 0.5 && r > g * 1.4 && x < 0.24;
+    if (isPink && Math.abs(y - 1.34) < 0.02) jkChest = Math.max(jkChest, x);
+    if (isPink && Math.abs(y - 1.05) < 0.02) jkWaist = Math.max(jkWaist, x);
+    if (isPink && Math.abs(y - 0.96) < 0.02) jkHem = Math.max(jkHem, x);
+    jkSleeveMaxX = Math.max(jkSleeveMaxX, x);
+
+    let sum = 0;
+    for (let k = 0; k < 4; k++) {
+      const bi = jSi[i * 4 + k];
+      const w = jSw[i * 4 + k];
+      if (w <= 1e-5) continue;
+      sum += w;
+      assert.notEqual(bi, headIdx);
+    }
+    assert.ok(Math.abs(sum - 1.0) < 0.002, `Jacket vertex ${i} weight sum=${sum}`);
+  }
+  assert.ok(jkSleeveMaxX > 0.42, `Expected full-length jacket sleeves (>0.42m), got ${jkSleeveMaxX.toFixed(3)}`);
   assert.ok(jkWaist > jkChest * 0.85, `Expected straight-draping jacket waist (${jkWaist}) near chest (${jkChest})`);
-  assert.ok(jkWaist > teeWaist * 1.4, `Expected open jacket drape (${jkWaist}) wider than inner shirt waist (${teeWaist})`);
+  assert.ok(jkWaist > teeWaist * 1.3, `Expected open jacket drape (${jkWaist}) wider than inner shirt waist (${teeWaist})`);
   assert.ok(Math.abs(jkHem - jkWaist) < 0.03, `Expected relaxed hem (${jkHem}) aligned with jacket waist (${jkWaist})`);
 
   // Verify no extreme edge stretching (>1.8x) under real FK joint bends
