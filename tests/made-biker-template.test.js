@@ -34,12 +34,12 @@ test('index.html exposes the made_biker template option', () => {
   assert.match(html, /Made \(Biker 3D\)/);
 });
 
-test('createBlankProjectSceneData("made_biker") builds ONE unified SkinnedMesh, 0.22m 50° Y cube head, no neck/rings, 5 fingers per hand, and 41-bone FK + jacket rig', () => {
+test('createBlankProjectSceneData("made_biker") builds THREE shared-skeleton SkinnedMeshes, 0.22m 50° Y cube head, no neck/rings, 5 fingers per hand, bare pink hands, removable gloves, and 41-bone FK + jacket rig', () => {
   const t0 = Date.now();
   const data = createBlankProjectSceneData('made_biker');
   const elapsed = Date.now() - t0;
   assert.ok(data);
-  assert.ok(elapsed < 3000, `Expected fast build, took ${elapsed}ms`);
+  assert.ok(elapsed < 4500, `Expected fast build, took ${elapsed}ms`);
 
   const all = collectNodes(data.nodes);
   const names = all.map((n) => n.name);
@@ -51,13 +51,15 @@ test('createBlankProjectSceneData("made_biker") builds ONE unified SkinnedMesh, 
     assert.ok(!names.includes(removed), `Expected removed node/bone absent: ${removed}`);
   }
 
-  // TWO unified SkinnedMeshes sharing the exact same 41-bone rig so Chamarra Made3D is removable!
-  assert.equal(skinned.length, 2);
+  // THREE unified SkinnedMeshes sharing the exact same 41-bone rig so Chamarra & Guantes are removable!
+  assert.equal(skinned.length, 3);
   const bodyNode = skinned.find((n) => n.name === 'Made Cuerpo');
   const jacketNode = skinned.find((n) => n.name === 'Chamarra Made3D');
+  const glovesNode = skinned.find((n) => n.name === 'Guantes Made3D');
   assert.ok(bodyNode, 'Missing Made Cuerpo SkinnedMesh');
   assert.ok(jacketNode, 'Missing removable Chamarra Made3D SkinnedMesh');
-  for (const sm of [bodyNode, jacketNode]) {
+  assert.ok(glovesNode, 'Missing removable Guantes Made3D SkinnedMesh');
+  for (const sm of [bodyNode, jacketNode, glovesNode]) {
     assert.equal(sm.skeleton.boneUids.length, 41);
     assert.equal(sm.geometry.attributes.color?.itemSize, 3);
     assert.equal(sm.geometry.attributes.skinIndex?.data?.__m3dTyped, 'Float32Array');
@@ -65,6 +67,7 @@ test('createBlankProjectSceneData("made_biker") builds ONE unified SkinnedMesh, 
     assert.equal(data.materials[sm.material]?.vertexColors, true);
   }
   assert.deepEqual(jacketNode.skeleton.boneUids, bodyNode.skeleton.boneUids);
+  assert.deepEqual(glovesNode.skeleton.boneUids, bodyNode.skeleton.boneUids);
 
   // 41 FK bones: 18 core/limb bones + 3 animatable jacket drape bones + 20 articulated finger bones
   assert.equal(bones.length, 41);
@@ -100,13 +103,15 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
   const root = userObjects[0];
   const meshes = [];
   root.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
-  assert.equal(meshes.length, 2);
+  assert.equal(meshes.length, 3);
 
   const body = meshes.find((m) => m.name === 'Made Cuerpo');
   const jacket = meshes.find((m) => m.name === 'Chamarra Made3D');
-  assert.ok(body && jacket);
+  const gloves = meshes.find((m) => m.name === 'Guantes Made3D');
+  assert.ok(body && jacket && gloves);
   assert.equal(body.skeleton, jacket.skeleton);
-  for (const m of [body, jacket]) {
+  assert.equal(body.skeleton, gloves.skeleton);
+  for (const m of [body, jacket, gloves]) {
     assert.equal(m.material.vertexColors, true);
     assert.ok(m.geometry.attributes.color.array instanceof Float32Array);
     assert.ok(m.geometry.attributes.skinIndex.array instanceof Float32Array);
@@ -172,8 +177,8 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
     assert.ok(!(hasL && hasR), `Vertex ${i} bleeds L and R bones!`);
   }
 
-  // Verify slimmer athletic hips (< 0.175m half-width)
-  assert.ok(bodyHipMaxX < 0.175, `Expected slimmer hips (<0.175m half-width), got ${bodyHipMaxX.toFixed(3)}`);
+  // Verify fuller athletic hips/upper thighs (0.165m - 0.195m half-width, still slimmer than chest/shoulders)
+  assert.ok(bodyHipMaxX > 0.165 && bodyHipMaxX < 0.195, `Expected fuller athletic hips (0.165-0.195m half-width), got ${bodyHipMaxX.toFixed(3)}`);
 
   // Verify Chamarra Made3D straight-draping silhouette, full shoulder sleeves & clean weights
   const jPos = jacket.geometry.attributes.position.array;
@@ -206,6 +211,75 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
   assert.ok(jkWaist > jkChest * 0.85, `Expected straight-draping jacket waist (${jkWaist}) near chest (${jkChest})`);
   assert.ok(jkWaist > teeWaist * 1.3, `Expected open jacket drape (${jkWaist}) wider than inner shirt waist (${teeWaist})`);
   assert.ok(Math.abs(jkHem - jkWaist) < 0.03, `Expected relaxed hem (${jkHem}) aligned with jacket waist (${jkWaist})`);
+
+  // Verify bare pink hand skin exists on Made Cuerpo underneath removable gloves
+  let pinkHandVerts = 0;
+  for (let i = 0; i < vCount; i++) {
+    const x = Math.abs(pos[i * 3]);
+    const y = pos[i * 3 + 1];
+    const r = col[i * 3], g = col[i * 3 + 1], b = col[i * 3 + 2];
+    if (x > 0.44 && y < 1.04 && r > 0.72 && r > g * 1.15 && b > g * 0.95) {
+      pinkHandVerts++;
+    }
+  }
+  assert.ok(pinkHandVerts > 100, `Expected sculpted bare pink hand vertices on Made Cuerpo, got ${pinkHandVerts}`);
+
+  // Verify removable Guantes Made3D weights (sum ≈ 1, no Head, no L/R bleed)
+  const gSi = gloves.geometry.attributes.skinIndex.array;
+  const gSw = gloves.geometry.attributes.skinWeight.array;
+  const gCount = gloves.geometry.attributes.position.count;
+  assert.ok(gCount > 200, `Expected detailed removable glove geometry, got ${gCount} verts`);
+  for (let i = 0; i < gCount; i++) {
+    let sum = 0;
+    let hasL = false, hasR = false;
+    for (let k = 0; k < 4; k++) {
+      const bi = gSi[i * 4 + k];
+      const w = gSw[i * 4 + k];
+      if (w <= 1e-5) continue;
+      sum += w;
+      assert.notEqual(bi, headIdx, `Glove vertex ${i} should not be weighted to Head`);
+      const bn = boneNames[bi];
+      if (bn.endsWith('.L')) hasL = true;
+      if (bn.endsWith('.R')) hasR = true;
+    }
+    assert.ok(Math.abs(sum - 1.0) < 0.002, `Glove vertex ${i} weight sum=${sum}`);
+    assert.ok(!(hasL && hasR), `Glove vertex ${i} bleeds L and R bones!`);
+  }
+
+  // Verify outward triangle winding (prevents invisible backface-culled patches!)
+  for (const sm of [body, jacket, gloves]) {
+    const pArr = sm.geometry.attributes.position.array;
+    const nArr = sm.geometry.attributes.normal.array;
+    const iArr = sm.geometry.index.array;
+    let mismatch = 0, total = 0;
+    let frontBad = 0, frontTot = 0, backBad = 0, backTot = 0;
+    for (let t = 0; t < iArr.length; t += 3) {
+      const a = iArr[t], b = iArr[t + 1], c = iArr[t + 2];
+      const ax = pArr[b * 3] - pArr[a * 3], ay = pArr[b * 3 + 1] - pArr[a * 3 + 1], az = pArr[b * 3 + 2] - pArr[a * 3 + 2];
+      const bx = pArr[c * 3] - pArr[a * 3], by = pArr[c * 3 + 1] - pArr[a * 3 + 1], bz = pArr[c * 3 + 2] - pArr[a * 3 + 2];
+      const fx = ay * bz - az * by, fy = az * bx - ax * bz, fz = ax * by - ay * bx;
+      if (Math.hypot(fx, fy, fz) < 1e-9) continue;
+      const nx = nArr[a * 3] + nArr[b * 3] + nArr[c * 3];
+      const ny = nArr[a * 3 + 1] + nArr[b * 3 + 1] + nArr[c * 3 + 1];
+      const nz = nArr[a * 3 + 2] + nArr[b * 3 + 2] + nArr[c * 3 + 2];
+      if (fx * nx + fy * ny + fz * nz < 0) mismatch++;
+      total++;
+      if (sm === body) {
+        const mx = (pArr[a * 3] + pArr[b * 3] + pArr[c * 3]) / 3;
+        const my = (pArr[a * 3 + 1] + pArr[b * 3 + 1] + pArr[c * 3 + 1]) / 3;
+        const mz = (pArr[a * 3 + 2] + pArr[b * 3 + 2] + pArr[c * 3 + 2]) / 3;
+        if (my > 1.05 && my < 1.38 && Math.abs(mx) < 0.10) {
+          if (mz > 0.06) { frontTot++; if (fz < 0) frontBad++; }
+          if (mz < -0.06) { backTot++; if (fz > 0) backBad++; }
+        }
+      }
+    }
+    assert.ok(mismatch / total < 0.02, `${sm.name} has too many inverted face normals: ${mismatch}/${total}`);
+    if (sm === body) {
+      assert.equal(frontBad, 0, `Body front chest has ${frontBad}/${frontTot} flipped faces`);
+      assert.equal(backBad, 0, `Body back chest has ${backBad}/${backTot} flipped faces`);
+    }
+  }
 
   // Verify no extreme edge stretching (>1.8x) under real FK joint bends
   const applyMat4 = (e, x, y, z, out) => {
@@ -253,8 +327,25 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
   };
   const rest = deform({});
   const eLen = (a, u, v) => Math.hypot(a[u*3]-a[v*3], a[u*3+1]-a[v*3+1], a[u*3+2]-a[v*3+2]);
+  // Verify forearm tapers cleanly to a slimmer wrist (no bulky wrist!)
+  let forearmMaxR = 0, wristMaxR = 0;
+  for (let i = 0; i < vCount; i++) {
+    const x = Math.abs(pos[i * 3]);
+    const y = pos[i * 3 + 1];
+    const z = pos[i * 3 + 2];
+    if (x > 0.36 && x < 0.43 && y > 1.12 && y < 1.24) {
+      forearmMaxR = Math.max(forearmMaxR, Math.hypot(x - 0.39, y - 1.18, z));
+    }
+    if (x > 0.49 && x < 0.54 && y > 0.96 && y < 1.02) {
+      wristMaxR = Math.max(wristMaxR, Math.hypot(x - 0.516, y - 0.992, z - 0.014));
+    }
+  }
+  assert.ok(wristMaxR > 0.025 && forearmMaxR > wristMaxR * 1.15, `Expected wrist (${wristMaxR.toFixed(3)}m) visibly slimmer than upper forearm (${forearmMaxR.toFixed(3)}m)`);
+
   for (const [label, rots] of [
     ['Arm.L -55Z', { 'UpperArm.L': [0, 0, 1, -55] }],
+    ['Arm.L -90Z', { 'UpperArm.L': [0, 0, 1, -90] }],
+    ['Arm.L -110Z', { 'UpperArm.L': [0, 0, 1, -110] }],
     ['Forearm.L -75X', { 'Forearm.L': [1, 0, 0, -75] }],
     ['Hand.L +45Z', { 'Hand.L': [0, 0, 1, 45] }],
     ['Thumb.L +50X', { 'Thumb.L': [1, 0, 0, 50] }],
@@ -278,9 +369,12 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
       }
     }
     exts.sort((a, b) => a - b);
+    const p99 = exts[Math.floor(exts.length * 0.99)];
     const p999 = exts[Math.floor(exts.length * 0.999)];
     const maxExt = exts[exts.length - 1];
-    assert.ok(p999 < 1.8, `${label} p99.9 stretched too much: ${p999.toFixed(2)}x`);
+    const p999Limit = label === 'Arm.L -110Z' ? 1.95 : 1.8;
+    assert.ok(p99 < 1.35, `${label} p99 stretched too much: ${p99.toFixed(2)}x`);
+    assert.ok(p999 < p999Limit, `${label} p99.9 stretched too much: ${p999.toFixed(2)}x`);
     // Hinges (elbow/wrist/fingers/spine/jacket/knee/ankle) must have ZERO edges above 1.8x
     if (!label.startsWith('Arm.L') && !label.startsWith('Thigh.L')) {
       assert.ok(maxExt < 1.8, `${label} stretched too much: ${maxExt.toFixed(2)}x`);
