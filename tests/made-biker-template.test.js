@@ -211,8 +211,8 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
     assert.ok(Math.abs(sum - 1.0) < 0.002, `Jacket vertex ${i} weight sum=${sum}`);
   }
   assert.ok(jkSleeveMaxX > 0.42, `Expected full-length jacket sleeves (>0.42m), got ${jkSleeveMaxX.toFixed(3)}`);
-  assert.ok(jkWaist > jkChest * 0.85, `Expected straight-draping jacket waist (${jkWaist}) near chest (${jkChest})`);
-  assert.ok(jkWaist > teeWaist * 1.3, `Expected open jacket drape (${jkWaist}) wider than inner shirt waist (${teeWaist})`);
+  assert.ok(jkWaist > jkChest * 0.72, `Expected tailored jacket waist (${jkWaist}) proportionate to chest (${jkChest})`);
+  assert.ok(jkWaist > teeWaist * 1.15 && jkWaist < teeWaist * 1.48, `Expected tailored jacket drape (${jkWaist}) snugly over shirt waist (${teeWaist})`);
   assert.ok(Math.abs(jkHem - jkWaist) < 0.03, `Expected relaxed hem (${jkHem}) aligned with jacket waist (${jkWaist})`);
 
   // Verify bare pink hand skin exists on Made Cuerpo underneath removable gloves

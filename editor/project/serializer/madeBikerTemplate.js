@@ -656,26 +656,26 @@ function evalJacketGap(v) {
 }
 
 function evalJacketBackCurve(theta, v) {
-  return Math.max(0, -Math.sin(theta)) * (1 - v) * 0.020;
+  return Math.max(0, -Math.sin(theta)) * (1 - v) * 0.016;
 }
 
 /**
- * Evaluates a point on the NATURAL STRAIGHT-DRAPING open-front biker jacket
- * with realistic subtle gravity drape folds, tailored shoulder yoke & diagonal leather wrinkles!
+ * Evaluates a point on the TAILORED open-front biker jacket
+ * hugging cleanly around the chest, shoulders, waist, and hips with subtle leather drape folds!
  */
 function evalJacketDrapePoint(y, theta, offsetOut = 0) {
   const ct = Math.cos(theta);
   const st = Math.sin(theta);
 
   const knots = [
-    [0.955, 0.194, 0.141,  0.002], // relaxed hip hem — hangs naturally straight down!
-    [1.025, 0.193, 0.141,  0.003],
-    [1.095, 0.194, 0.142,  0.004], // straight past waist!
-    [1.175, 0.199, 0.144,  0.005],
-    [1.260, 0.208, 0.147,  0.007],
-    [1.345, 0.216, 0.149,  0.008],
-    [1.420, 0.230, 0.146,  0.004], // wide full shoulder drape wrapping over deltoid top!
-    [1.484, 0.172, 0.116, -0.004], // blankets top of shoulders & collarbone cleanly!
+    [0.955, 0.166, 0.114,  0.000], // fitted hip hem — no boxy flare!
+    [1.025, 0.158, 0.109,  0.002], // tailored waist hugs closer to body
+    [1.095, 0.162, 0.112,  0.005],
+    [1.175, 0.178, 0.123,  0.007],
+    [1.260, 0.200, 0.138,  0.008],
+    [1.345, 0.214, 0.146,  0.008],
+    [1.420, 0.218, 0.142,  0.001], // clean shoulder wrap over rear & front deltoid
+    [1.482, 0.162, 0.114, -0.004], // snug collarbone & shoulder yoke seam
   ];
 
   let i = 0;
@@ -687,16 +687,16 @@ function evalJacketDrapePoint(y, theta, offsetOut = 0) {
   const rz = lerp(k0[2], k1[2], t);
   const zOff = lerp(k0[3], k1[3], t);
 
-  // Rich soft leather gravity folds & subtle diagonal waist/back wrinkles!
+  // Subtle tailored leather gravity folds & diagonal waist/back wrinkles
   const vDrop = smoothstep(1.38, 0.96, y);
   const drapeVert =
-    0.0044 * Math.sin(theta * 3.0) * vDrop +
-    0.0022 * Math.cos(theta * 5.0 + 0.5) * vDrop;
+    0.0026 * Math.sin(theta * 3.0) * vDrop +
+    0.0014 * Math.cos(theta * 5.0 + 0.5) * vDrop;
   const diagWrinkle =
-    0.0022 * Math.sin(y * 54 + Math.abs(ct) * 3.2) * vDrop * (0.4 + 0.6 * Math.abs(st));
-  const hemCurl = gauss(y, 0.962, 0.018) * 0.0030; // slight thick rolled leather hem lip!
+    0.0016 * Math.sin(y * 54 + Math.abs(ct) * 3.2) * vDrop * (0.4 + 0.6 * Math.abs(st));
+  const hemCurl = gauss(y, 0.962, 0.018) * 0.0022;
 
-  const squircle = 1 + 0.024 * Math.cos(4 * theta) * smoothstep(1.00, 1.32, y);
+  const squircle = 1 + 0.022 * Math.cos(4 * theta) * smoothstep(1.00, 1.32, y);
   const totalOff = offsetOut + drapeVert + diagWrinkle + hemCurl;
 
   const fx = ct * (rx * squircle + totalOff);
@@ -715,9 +715,9 @@ function evalJacketDrapePoint(y, theta, offsetOut = 0) {
  * Uses higher mesh density, rounded front lapel edge bevel, and consistent BFS manifold winding
  * so there are ZERO open seams, cracks, or flipped faces!
  */
-function buildDrapeJacketGeo(thickness = 0.018, arcSegs = 56, ySteps = 32) {
+function buildDrapeJacketGeo(thickness = 0.014, arcSegs = 56, ySteps = 32) {
   const yMin = 0.955;
-  const yMax = 1.484;
+  const yMax = 1.482;
   const cols = arcSegs + 1;
   const positions = [];
   const uvs = [];
@@ -850,12 +850,12 @@ function buildJacketRibbonGeo(samples, { offsetOut = 0.015, halfWidthRad = 0.052
  * Tailored mandarin biker collar seated deeply inside the jacket neckline (y = 1.428..1.490)
  * using the exact same evalJacketGap curve so there is ZERO gap or step around the collar!
  */
-function buildMandarinCollarGeo(thickness = 0.018, arcSegs = 40) {
+function buildMandarinCollarGeo(thickness = 0.015, arcSegs = 40) {
   const rings = [
-    { y: 1.440, rx: 0.150, rz: 0.113, z: -0.002, gap: evalJacketGap(0.95) },
-    { y: 1.464, rx: 0.132, rz: 0.100, z: -0.004, gap: evalJacketGap(1.00) },
-    { y: 1.484, rx: 0.120, rz: 0.094, z: -0.004, gap: evalJacketGap(1.00) + 0.02 },
-    { y: 1.500, rx: 0.113, rz: 0.090, z: -0.004, gap: evalJacketGap(1.00) + 0.04 },
+    { y: 1.440, rx: 0.146, rz: 0.111, z: -0.002, gap: evalJacketGap(0.95) },
+    { y: 1.464, rx: 0.128, rz: 0.098, z: -0.004, gap: evalJacketGap(1.00) },
+    { y: 1.482, rx: 0.116, rz: 0.092, z: -0.004, gap: evalJacketGap(1.00) + 0.02 },
+    { y: 1.498, rx: 0.110, rz: 0.088, z: -0.004, gap: evalJacketGap(1.00) + 0.04 },
   ];
   const nRings = rings.length;
   const cols = arcSegs + 1;
@@ -918,7 +918,7 @@ function buildMandarinCollarGeo(thickness = 0.018, arcSegs = 40) {
  * and tapers smoothly from athletic forearm down to a realistic SLENDER wrist cuff!
  */
 function buildJacketSleeveGeo(aj, side, radialSegs = 32) {
-  const sAnchor = [side * 0.104, 1.440, aj.shoulder[2]]; // raised deep over top of shoulder & collarbone!
+  const sAnchor = [side * 0.118, 1.404, aj.shoulder[2]]; // anchored smoothly inside torso shoulder yoke
   const sh = aj.shoulder;
   const el = aj.elbow;
   const wr = aj.wrist;
@@ -927,34 +927,42 @@ function buildJacketSleeveGeo(aj, side, radialSegs = 32) {
   const fDir = vNorm(vSub(wr, el));
   const shSpan = vNorm(vSub(sh, sAnchor));
 
-  // Build smooth spine stations from raised shoulder yoke over deltoid dome down to tailored wrist cuff
+  // Build smooth spine stations from shoulder yoke over rounded deltoid dome down to tailored wrist cuff
   const stations = [];
   const addSt = (p, axis, rx, rz, kind = 'arm', extraShade = 1.0) => {
     stations.push({ p, axis: vNorm(axis), rx, rz, kind, extraShade });
   };
 
-  // Seamless raised raglan shoulder dome blanketing top of shoulder completely!
-  addSt(vAdd(sAnchor, [0, -0.004, 0]), [side * 0.92, -0.39, 0], 0.108, 0.120, 'cap', 0.90);
-  addSt(lerpP(sAnchor, sh, 0.34), [side * 0.85, -0.52, 0], 0.110, 0.118, 'cap', 0.98);
-  addSt(lerpP(sAnchor, sh, 0.68), [side * 0.76, -0.65, 0], 0.110, 0.114, 'cap', 1.03);
-  addSt(sh, vAdd(vScale(shSpan, 0.28), vScale(upDir, 0.72)), 0.106, 0.106, 'shoulder', 1.05);
+  // Smooth 7-station shoulder dome hugging the real deltoid contour (zero football hump, zero top/front/back holes!)
+  const capArc = [
+    { t: 0.00, yOff: -0.004, ax: [side * 0.99, -0.14, 0], rx: 0.090, rz: 0.112, sh: 0.90 },
+    { t: 0.22, yOff:  0.002, ax: [side * 0.96, -0.26, 0], rx: 0.091, rz: 0.114, sh: 0.95 },
+    { t: 0.44, yOff:  0.006, ax: [side * 0.92, -0.38, 0], rx: 0.092, rz: 0.115, sh: 0.99 },
+    { t: 0.66, yOff:  0.008, ax: [side * 0.87, -0.49, 0], rx: 0.094, rz: 0.114, sh: 1.02 },
+    { t: 0.84, yOff:  0.006, ax: [side * 0.81, -0.58, 0], rx: 0.096, rz: 0.110, sh: 1.04 },
+  ];
+  for (const c of capArc) {
+    const p = lerpP(sAnchor, sh, c.t);
+    addSt([p[0], p[1] + c.yOff, p[2]], c.ax, c.rx, c.rz, 'cap', c.sh);
+  }
+  addSt([sh[0], sh[1] + 0.002, sh[2]], vAdd(vScale(shSpan, 0.30), vScale(upDir, 0.70)), 0.096, 0.104, 'shoulder', 1.05);
 
-  // Upper arm + muscular bicep/tricep contour clearing inner black arm cleanly!
+  // Upper arm + tailored athletic contour clearing inner black arm cleanly!
   for (let i = 1; i <= 7; i++) {
     const t = i / 7;
     const p = lerpP(sh, el, t);
-    const bicep = gauss(t, 0.44, 0.22) * 0.009;
-    const baseR = lerp(0.100, 0.080, t);
-    const armWrinkle = Math.sin(t * 24.0) * 0.0018 * smoothstep(0.10, 0.60, t);
+    const bicep = gauss(t, 0.44, 0.22) * 0.008;
+    const baseR = lerp(0.092, 0.078, t);
+    const armWrinkle = Math.sin(t * 24.0) * 0.0016 * smoothstep(0.10, 0.60, t);
     const r = baseR + bicep + armWrinkle;
-    addSt(p, upDir, r * 1.02, r * 0.99, 'upper', 1.0 + Math.sin(t * 24.0) * 0.038 * smoothstep(0.10, 0.60, t));
+    addSt(p, upDir, r * 1.02, r * 0.99, 'upper', 1.0 + Math.sin(t * 24.0) * 0.036 * smoothstep(0.10, 0.60, t));
   }
 
   // Clean non-self-intersecting elbow bend with generous radial clearance over inner arm!
   const elMidAxis = vNorm(vAdd(upDir, fDir));
-  addSt(vAdd(el, vScale(upDir, -0.028)), vNorm(lerpP(upDir, elMidAxis, 0.4)), 0.081, 0.080, 'elbow', 0.96);
-  addSt(el, elMidAxis, 0.084, 0.083, 'elbow', 1.05);
-  addSt(vAdd(el, vScale(fDir, 0.028)), vNorm(lerpP(elMidAxis, fDir, 0.6)), 0.081, 0.080, 'elbow', 0.96);
+  addSt(vAdd(el, vScale(upDir, -0.028)), vNorm(lerpP(upDir, elMidAxis, 0.4)), 0.080, 0.079, 'elbow', 0.96);
+  addSt(el, elMidAxis, 0.083, 0.082, 'elbow', 1.05);
+  addSt(vAdd(el, vScale(fDir, 0.028)), vNorm(lerpP(elMidAxis, fDir, 0.6)), 0.080, 0.079, 'elbow', 0.96);
 
   // Forearm tapering realistically from strong upper forearm DOWN TO A SLENDER WRIST CUFF!
   const cuffEnd = vAdd(wr, vScale(fDir, -0.022)); // tailored cuff ends cleanly at wrist crease!
@@ -1711,14 +1719,14 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   regBone(headBone);
 
   // Expanded 8-bone jacket drape rig: upper/lower front lapels, side flanks, and upper/lower back tail!
-  const jkFrontL = regBone(createOrientedBone('JacketFront.L',    chest,    [-0.135, 1.325,  0.105], [-0.04, -0.99,  0.04], 0.19, [0, 0, 1]));
-  regBone(createOrientedBone('JacketFrontLow.L', jkFrontL, [-0.142, 1.135,  0.112], [-0.04, -0.99,  0.04], 0.18, [0, 0, 1]));
-  const jkFrontR = regBone(createOrientedBone('JacketFront.R',    chest,    [ 0.135, 1.325,  0.105], [ 0.04, -0.99,  0.04], 0.19, [0, 0, 1]));
-  regBone(createOrientedBone('JacketFrontLow.R', jkFrontR, [ 0.142, 1.135,  0.112], [ 0.04, -0.99,  0.04], 0.18, [0, 0, 1]));
-  regBone(createOrientedBone('JacketSide.L',     chest,    [-0.196, 1.260, -0.004], [-0.06, -0.99,  0.00], 0.28, [0, 0, 1]));
-  regBone(createOrientedBone('JacketSide.R',     chest,    [ 0.196, 1.260, -0.004], [ 0.06, -0.99,  0.00], 0.28, [0, 0, 1]));
-  const jkBack   = regBone(createOrientedBone('JacketBack',       chest,    [ 0.000, 1.315, -0.130], [ 0.00, -0.99, -0.04], 0.19, [0, 0, 1]));
-  regBone(createOrientedBone('JacketBackLow',    jkBack,   [ 0.000, 1.125, -0.136], [ 0.00, -0.99, -0.04], 0.18, [0, 0, 1]));
+  const jkFrontL = regBone(createOrientedBone('JacketFront.L',    chest,    [-0.122, 1.325,  0.098], [-0.04, -0.99,  0.02], 0.19, [0, 0, 1]));
+  regBone(createOrientedBone('JacketFrontLow.L', jkFrontL, [-0.118, 1.135,  0.096], [-0.04, -0.99,  0.02], 0.18, [0, 0, 1]));
+  const jkFrontR = regBone(createOrientedBone('JacketFront.R',    chest,    [ 0.122, 1.325,  0.098], [ 0.04, -0.99,  0.02], 0.19, [0, 0, 1]));
+  regBone(createOrientedBone('JacketFrontLow.R', jkFrontR, [ 0.118, 1.135,  0.096], [ 0.04, -0.99,  0.02], 0.18, [0, 0, 1]));
+  regBone(createOrientedBone('JacketSide.L',     chest,    [-0.172, 1.260, -0.002], [-0.06, -0.99,  0.00], 0.28, [0, 0, 1]));
+  regBone(createOrientedBone('JacketSide.R',     chest,    [ 0.172, 1.260, -0.002], [ 0.06, -0.99,  0.00], 0.28, [0, 0, 1]));
+  const jkBack   = regBone(createOrientedBone('JacketBack',       chest,    [ 0.000, 1.315, -0.118], [ 0.00, -0.99, -0.03], 0.19, [0, 0, 1]));
+  regBone(createOrientedBone('JacketBackLow',    jkBack,   [ 0.000, 1.125, -0.112], [ 0.00, -0.99, -0.03], 0.18, [0, 0, 1]));
 
   // Relaxed ~40° rigging A-pose so arms raise overhead (-90°..-120°) AND lower cleanly with zero armpit collapse!
   const armJoints = {
@@ -1732,13 +1740,13 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   };
 
   // Middle listed first so Hand.getWorldTail() points straight down palm center!
-  // Thicker sculpted fingers with generous Z spacing & natural fan so GLOVE fingers NEVER fuse together!
+  // Natural anatomical finger alignment with Pinky (meñique) seated cleanly on palm edge & zero glove fusion!
   const fingerDefs = [
-    { key: 'Middle', base: [-0.002, -0.086,  0.008], dir1: [-0.08, -0.99,  0.02], dir2: [-0.15, -0.98,  0.02], len1: 0.052, len2: 0.044, r1: 0.0104, r2: 0.0087 },
-    { key: 'Thumb',  base: [-0.016, -0.028,  0.048], dir1: [-0.36, -0.63,  0.70], dir2: [-0.24, -0.74,  0.63], len1: 0.041, len2: 0.033, r1: 0.0122, r2: 0.0101 },
-    { key: 'Index',  base: [-0.002, -0.080,  0.044], dir1: [-0.08, -0.93,  0.32], dir2: [-0.15, -0.93,  0.32], len1: 0.046, len2: 0.040, r1: 0.0100, r2: 0.0084 },
-    { key: 'Ring',   base: [-0.003, -0.081, -0.028], dir1: [-0.10, -0.94, -0.28], dir2: [-0.16, -0.93, -0.28], len1: 0.049, len2: 0.041, r1: 0.0098, r2: 0.0082 },
-    { key: 'Pinky',  base: [-0.002, -0.075, -0.060], dir1: [-0.12, -0.87, -0.46], dir2: [-0.18, -0.86, -0.46], len1: 0.039, len2: 0.032, r1: 0.0088, r2: 0.0074 },
+    { key: 'Middle', base: [-0.002, -0.086,  0.008], dir1: [-0.08, -0.996,  0.02], dir2: [-0.15, -0.988,  0.02], len1: 0.052, len2: 0.044, r1: 0.0090, r2: 0.0075 },
+    { key: 'Thumb',  base: [-0.016, -0.030,  0.042], dir1: [-0.34, -0.66,   0.65], dir2: [-0.22, -0.76,   0.60], len1: 0.041, len2: 0.033, r1: 0.0114, r2: 0.0094 },
+    { key: 'Index',  base: [-0.002, -0.081,  0.037], dir1: [-0.08, -0.978,  0.18], dir2: [-0.15, -0.972,  0.17], len1: 0.046, len2: 0.040, r1: 0.0088, r2: 0.0073 },
+    { key: 'Ring',   base: [-0.003, -0.082, -0.021], dir1: [-0.10, -0.982, -0.14], dir2: [-0.16, -0.975, -0.13], len1: 0.049, len2: 0.041, r1: 0.0086, r2: 0.0072 },
+    { key: 'Pinky',  base: [-0.002, -0.075, -0.047], dir1: [-0.12, -0.950, -0.26], dir2: [-0.18, -0.945, -0.24], len1: 0.039, len2: 0.032, r1: 0.0076, r2: 0.0064 },
   ];
 
   const handBoneFrames = {};
@@ -1939,8 +1947,8 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const dWristTrim = smax(dWrist, ly - 0.050, 0.006);
 
     // Smooth contoured anatomical palm flaring naturally into separated finger bases
-    const dPalm1 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.045, 0.000, 0.0185, 0.044, 0.047);
-    const dPalm2 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.072, -0.004, 0.0145, 0.020, 0.054);
+    const dPalm1 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.045, 0.000, 0.0180, 0.044, 0.045);
+    const dPalm2 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.072, -0.005, 0.0140, 0.020, 0.049);
     const dThenar = sdEllipsoid(lx, ly, lz, -side * 0.010, -0.032, 0.029, 0.0140, 0.022, 0.019);
     const dHypo   = sdEllipsoid(lx, ly, lz, -side * 0.008, -0.046, -0.031, 0.0125, 0.025, 0.015);
 
@@ -1965,9 +1973,9 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     return buildWatertightSurfaceNet(
       (lx, ly, lz) => evalBareHandSDF(hf, side, lx, ly, lz),
       {
-        min: [-0.092, -0.232, -0.155],
-        max: [ 0.092,  0.072,  0.155],
-        step: 0.0062,
+        min: [-0.090, -0.232, -0.140],
+        max: [ 0.090,  0.072,  0.145],
+        step: 0.0058,
         projectSteps: 2,
         smoothIters: 3,
       }
@@ -1977,8 +1985,8 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   const buildRemovableGloveGeo = (s, side) => {
     const hf = handBoneFrames[s];
     const evalGloveSDF = (lx, ly, lz) => {
-      // Snug outward wrap (-0.0026) around generously spaced fingers -> ZERO fused fingers & ZERO clipping!
-      const dBase = evalBareHandSDF(hf, side, lx, ly, lz) - 0.0026;
+      // Snug outward wrap (-0.0020) around naturally aligned fingers -> ZERO fused fingers & ZERO clipping!
+      const dBase = evalBareHandSDF(hf, side, lx, ly, lz) - 0.0020;
       const dCuffRaw = sdEllipsoid(lx, ly, lz, 0, 0.017, 0.001, 0.0285, 0.030, 0.033);
       const dCuff = smax(dCuffRaw, ly - 0.035, 0.005);
       const strapRing = gauss(ly, 0.015, 0.0055) * 0.0022;
@@ -1995,9 +2003,9 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       return smax(d, ly - 0.035, 0.0045);
     };
     return buildWatertightSurfaceNet(evalGloveSDF, {
-      min: [-0.096, -0.238, -0.162],
-      max: [ 0.096,  0.076,  0.162],
-      step: 0.0064,
+      min: [-0.094, -0.238, -0.145],
+      max: [ 0.094,  0.076,  0.150],
+      step: 0.0056,
       projectSteps: 2,
       smoothIters: 3,
     });
@@ -2644,7 +2652,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     side: 'front',
   });
 
-  const jacketGeo = buildDrapeJacketGeo(0.018, 56, 32);
+  const jacketGeo = buildDrapeJacketGeo(0.014, 56, 32);
   // Subtle pebble satin-leather micro-grain + tailored side panel stitch shading!
   jacket.add(jacketGeo, COL_JACKET, {
     colorFn: (x, y, z, base, sh) => {
@@ -2655,7 +2663,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       return col;
     },
   }, wJacket);
-  jacket.add(buildMandarinCollarGeo(0.018, 40), COL_PLUM, {}, wRigid('Chest'));
+  jacket.add(buildMandarinCollarGeo(0.015, 40), COL_PLUM, {}, wRigid('Chest'));
 
   for (const side of [-1, 1]) {
     const s = side < 0 ? 'L' : 'R';
@@ -2677,15 +2685,15 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       stripeSamples.push({ y: yStripe, theta: edgeTheta + side * 0.18, hw: 0.050 });
       zipSamples.push({ y: yEdge, theta: edgeTheta - side * 0.014, hw: 0.020 });
     }
-    jacket.add(buildJacketRibbonGeo(gapSamples, { offsetOut: 0.014, thickness: 0.012 }), COL_PLUM, {}, wJacket);
-    jacket.add(buildJacketRibbonGeo(stripeSamples.slice(3, nFront - 3), { offsetOut: 0.016, thickness: 0.006 }), COL_PEARL, {}, wJacket);
-    jacket.add(buildJacketRibbonGeo(zipSamples, { offsetOut: 0.019, thickness: 0.006 }), COL_CHROME, {}, wJacket);
+    jacket.add(buildJacketRibbonGeo(gapSamples, { offsetOut: 0.010, thickness: 0.011 }), COL_PLUM, {}, wJacket);
+    jacket.add(buildJacketRibbonGeo(stripeSamples.slice(3, nFront - 3), { offsetOut: 0.012, thickness: 0.006 }), COL_PEARL, {}, wJacket);
+    jacket.add(buildJacketRibbonGeo(zipSamples, { offsetOut: 0.015, thickness: 0.006 }), COL_CHROME, {}, wJacket);
 
     if (side < 0) {
       const vZip = 0.82;
       const thZip = Math.PI * 0.5 - jacketGeo._evalGap(vZip);
       const yZip = lerp(jacketGeo._yMin, jacketGeo._yMax, vZip) - evalJacketBackCurve(thZip, vZip);
-      const zp = evalJacketDrapePoint(yZip, thZip, 0.027);
+      const zp = evalJacketDrapePoint(yZip, thZip, 0.023);
       jacket.add(new BoxGeometry(0.012, 0.026, 0.008), COL_CHROME, { pos: [zp.x, zp.y, zp.z], rot: [0.1, -0.5, 0] }, wRigid('Chest'));
     }
 
@@ -2697,15 +2705,15 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       const vEst = clamp01((yRaw - jacketGeo._yMin) / (jacketGeo._yMax - jacketGeo._yMin));
       backSamples.push({ y: yRaw - evalJacketBackCurve(th, vEst), theta: th, hw: 0.046 });
     }
-    jacket.add(buildJacketRibbonGeo(backSamples, { offsetOut: 0.016, thickness: 0.006 }), COL_PEARL, {}, wJacket);
+    jacket.add(buildJacketRibbonGeo(backSamples, { offsetOut: 0.012, thickness: 0.006 }), COL_PEARL, {}, wJacket);
 
     const epauletSamples = [];
     for (let i = 0; i <= 10; i++) {
       const t = i / 10;
-      epauletSamples.push({ y: lerp(1.418, 1.448, Math.sin(t * Math.PI)), theta: Math.PI * 0.5 + side * lerp(0.95, 1.56, t), hw: 0.14 });
+      epauletSamples.push({ y: lerp(1.424, 1.454, Math.sin(t * Math.PI)), theta: Math.PI * 0.5 + side * lerp(0.95, 1.56, t), hw: 0.13 });
     }
-    jacket.add(buildJacketRibbonGeo(epauletSamples, { offsetOut: 0.016, thickness: 0.008 }), COL_PLUM, {}, wJacket);
-    const sp = evalJacketDrapePoint(1.434, Math.PI * 0.5 + side * 1.12, 0.028);
+    jacket.add(buildJacketRibbonGeo(epauletSamples, { offsetOut: 0.013, thickness: 0.008 }), COL_PLUM, {}, wJacket);
+    const sp = evalJacketDrapePoint(1.440, Math.PI * 0.5 + side * 1.12, 0.024);
     jacket.add(new CylinderGeometry(0.007, 0.007, 0.006, 10), COL_CHROME, { pos: [sp.x, sp.y, sp.z], rot: [0, 0, side * 0.5] }, wJacket);
 
     // FULL shoulder-coverage sculpted jacket sleeve (aligned to ~40° A-pose arm axis & tapered slender wrist!)
