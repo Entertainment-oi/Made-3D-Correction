@@ -1764,7 +1764,7 @@ export function createBlankProjectSceneData(template = 'empty') {
       lightCounter: cinematicResult?.counts?.lightCounter ?? madeBikerResult?.counts?.lightCounter ?? 0,
       grid: { visible: base.stage.gridVisible !== false },
       floor: { visible: base.stage.floorVisible !== false },
-      animations: templateClip ? [templateClip] : [],
+      animations: templateClip ? [templateClip, ...(madeBikerResult?.extraClips || [])] : [],
     },
     lighting: cinematicResult?.lighting || madeBikerResult?.lighting || (isShowcase
       ? { fogColorHex: '#0d1117', fogEnabled: true, fogFar: 45, neutralMode: false, orbitLight: false, ambientLight: { intensity: 0.2 }, dirLight: null, pointLight: null }
@@ -1778,7 +1778,7 @@ export function createBlankProjectSceneData(template = 'empty') {
       snap: true,
       currentTime: 0,
       currentClip: templateClip,
-      getAllClips: () => [templateClip],
+      getAllClips: () => [templateClip, ...(madeBikerResult?.extraClips || [])],
       getClipOwner: () => templateClipOwner,
     } : null,
     getCameraMeta: null,

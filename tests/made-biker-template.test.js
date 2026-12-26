@@ -34,7 +34,7 @@ test('index.html exposes the made_biker template option', () => {
   assert.match(html, /Made \(Biker 3D\)/);
 });
 
-test('createBlankProjectSceneData("made_biker") builds THREE shared-skeleton SkinnedMeshes, 0.22m 50° Y cube head, no neck/rings, 5 fingers per hand, bare pink hands, removable gloves, and 41-bone FK + jacket rig', () => {
+test('createBlankProjectSceneData("made_biker") builds NINE shared-skeleton SkinnedMeshes, 0.22m 50° Y cube head, no neck mesh/rings, 5 fingers per hand, bare pink hands, removable gloves, and 140-bone FK + jacket rig', () => {
   const t0 = Date.now();
   const data = createBlankProjectSceneData('made_biker');
   const elapsed = Date.now() - t0;
@@ -47,12 +47,12 @@ test('createBlankProjectSceneData("made_biker") builds THREE shared-skeleton Ski
   const skinned = all.filter((n) => n.kind === 'skinnedMesh');
 
   // Removed neck & pink neon rings per user request
-  for (const removed of ['Anillo Flotante Cuello', 'Borde Neón Cabeza', 'Aro Neón Base', 'Cuerpo Piel', 'Neck']) {
+  for (const removed of ['Anillo Flotante Cuello', 'Borde Neón Cabeza', 'Aro Neón Base', 'Cuerpo Piel']) {
     assert.ok(!names.includes(removed), `Expected removed node/bone absent: ${removed}`);
   }
 
-  // THREE unified SkinnedMeshes sharing the exact same 41-bone rig so Chamarra & Guantes are removable!
-  assert.equal(skinned.length, 3);
+  // THREE unified SkinnedMeshes sharing the exact same 140-bone rig so Chamarra & Guantes are removable!
+  assert.equal(skinned.length, 9);
   const bodyNode = skinned.find((n) => n.name === 'Made Cuerpo');
   const jacketNode = skinned.find((n) => n.name === 'Chamarra Made3D');
   const glovesNode = skinned.find((n) => n.name === 'Guantes Made3D');
@@ -60,7 +60,7 @@ test('createBlankProjectSceneData("made_biker") builds THREE shared-skeleton Ski
   assert.ok(jacketNode, 'Missing removable Chamarra Made3D SkinnedMesh');
   assert.ok(glovesNode, 'Missing removable Guantes Made3D SkinnedMesh');
   for (const sm of [bodyNode, jacketNode, glovesNode]) {
-    assert.equal(sm.skeleton.boneUids.length, 46);
+    assert.equal(sm.skeleton.boneUids.length, 140);
     assert.equal(sm.geometry.attributes.color?.itemSize, 3);
     assert.equal(sm.geometry.attributes.skinIndex?.data?.__m3dTyped, 'Float32Array');
     assert.equal(sm.geometry.attributes.skinWeight?.data?.__m3dTyped, 'Float32Array');
@@ -69,14 +69,15 @@ test('createBlankProjectSceneData("made_biker") builds THREE shared-skeleton Ski
   assert.deepEqual(jacketNode.skeleton.boneUids, bodyNode.skeleton.boneUids);
   assert.deepEqual(glovesNode.skeleton.boneUids, bodyNode.skeleton.boneUids);
 
-  // 46 FK bones: 18 core/limb bones + 8 animatable jacket drape bones + 20 articulated finger bones
-  assert.equal(bones.length, 46);
+  // 140 FK bones: 18 core/limb bones + 8 animatable jacket drape bones + 30 articulated finger bones
+  assert.equal(bones.length, 140);
   for (const jb of ['JacketFront.L', 'JacketFrontLow.L', 'JacketFront.R', 'JacketFrontLow.R', 'JacketSide.L', 'JacketSide.R', 'JacketBack', 'JacketBackLow']) {
     assert.ok(names.includes(jb), `Missing jacket bone ${jb}`);
   }
   for (const side of ['L', 'R']) {
     for (const f of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
       assert.ok(names.includes(`${f}.${side}`), `Missing finger bone ${f}.${side}`);
+      assert.ok(names.includes(`${f}Mid.${side}`), `Missing finger mid bone ${f}Mid.${side}`);
       assert.ok(names.includes(`${f}Tip.${side}`), `Missing finger tip bone ${f}Tip.${side}`);
     }
   }
@@ -101,12 +102,12 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
   const base = { stage: {}, viewportCamera: {} };
   const userObjects = [];
   const res = buildMadeBikerTemplate({ scene, base, userObjects, doc: null });
-  assert.equal(res.boneCount, 46);
+  assert.equal(res.boneCount, 140);
 
   const root = userObjects[0];
   const meshes = [];
   root.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
-  assert.equal(meshes.length, 3);
+  assert.equal(meshes.length, 9);
 
   const body = meshes.find((m) => m.name === 'Made Cuerpo');
   const jacket = meshes.find((m) => m.name === 'Chamarra Made3D');
@@ -151,12 +152,15 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
   assert.ok(largestComp > 5000, `Expected connected torso+arms+legs shell (>5000 verts), got ${largestComp}`);
 
   let teeWaist = 0, bodyHipMaxX = 0;
+  // la playera manga larga ahora es una prenda aparte
+  const sp = meshes.find((m) => m.name === 'Playera Manga Larga').geometry.attributes.position.array;
+  for (let i = 0; i < sp.length; i += 3) {
+    if (Math.abs(sp[i + 1] - 1.05) < 0.02 && Math.abs(sp[i]) < 0.22) teeWaist = Math.max(teeWaist, Math.abs(sp[i]));
+  }
   for (let i = 0; i < vCount; i++) {
     const x = Math.abs(pos[i * 3]);
     const y = pos[i * 3 + 1];
     const r = col[i * 3], g = col[i * 3 + 1], b = col[i * 3 + 2];
-    const isBlack = r < 0.28 && g < 0.28 && b < 0.34 && x < 0.22;
-    if (isBlack && Math.abs(y - 1.05) < 0.02) teeWaist = Math.max(teeWaist, x);
     if (Math.abs(y - 0.86) < 0.02 && x < 0.24) bodyHipMaxX = Math.max(bodyHipMaxX, x);
 
     for (let c = 0; c < 3; c++) {

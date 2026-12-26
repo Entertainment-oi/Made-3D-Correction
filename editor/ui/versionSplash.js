@@ -39,6 +39,7 @@ import {
   minDistToCorridor,
 } from '../project/serializer/cinematicTemplate.js';
 import { buildCinematicHiddenDetails } from '../project/serializer/cinematicDetails.js';
+import { buildCinematicMadeAction } from '../project/serializer/cinematicMadeAction.js';
 import {
   PRELUDE_DURATION,
   buildCinematicPrelude,
@@ -1898,6 +1899,14 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
   });
   scene.add(hiddenDetailsFolder);
 
+  // Made + rigged black Kawasaki Ninja ZX-10R (bridge wheelie, alpine ramp cliff jump & riverbank finale)
+  const madeAction = buildCinematicMadeAction({
+    sampleCoreHeight: sampleCinematicTerrainHeight,
+    totalDuration: totalSec,
+    doc,
+  });
+  scene.add(madeAction.folder);
+
   // Dramatic fixed moonlight with crisp baked static PCF shadow map (zero flicker/swimming) + velvet twilight rim & glow
   const ambient = new AmbientLight(0x8e90d8, 0.54);
   const moonLight = new DirectionalLight(0xe3e8ff, 1.88);
@@ -2057,6 +2066,9 @@ function createExpandedCinematicRenderer(canvas, win, version, { doc = null, onL
       if (bridgeLight) {
         bridgeLight.intensity = bridgeLightBaseIntensity + Math.sin(tSec * 3.4) * 2.2 + Math.cos(tSec * 5.7) * 1.1;
       }
+
+      // Animate Made + Kawasaki bridge wheelie, mountain ramp jump & riverbank campfire finale in sync with timeline
+      madeAction?.updateAt?.(tSec);
 
       // Drive full-animation baked 3D volumetric liquid synced directly to cinematic timeline (zero lag on slow devices!)
       if (splashPhysics && splashBakeMounted) {

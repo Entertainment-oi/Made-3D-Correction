@@ -23,6 +23,7 @@ import {
   buildCinematicPreludeTexts,
 } from './cinematicPrelude.js';
 import { buildVolumetricAlpineLake } from './cinematicWater.js';
+import { buildCinematicMadeAction } from './cinematicMadeAction.js';
 import {
   AnimationClip,
   VectorKeyframeTrack,
@@ -1435,6 +1436,15 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
   scene.add(preludeFolder);
   userObjects.push(preludeFolder);
 
+  // 9) Made + rigged Kawasaki Ninja ZX-10R action sequences (bridge wheelie, cliff ramp jump, riverbank finale)
+  const madeAction = buildCinematicMadeAction({
+    clip,
+    sampleCoreHeight: sampleCinematicTerrainHeight,
+    totalDuration,
+  });
+  scene.add(madeAction.folder);
+  userObjects.push(madeAction.folder);
+
   base.viewportCamera.fov = shotSpecs[0].fov;
   base.viewportCamera.position = [posValues[0], posValues[1], posValues[2]];
   base.viewportCamera.target = [...shotSpecs[0].target];
@@ -1455,9 +1465,9 @@ export function buildCinematic026Template({ scene, base, userObjects }) {
     },
     counts: {
       objectCounter: 28,
-      folderCounter: 7,
+      folderCounter: 8,
       cameraCounter: 1,
-      lightCounter: 9,
+      lightCounter: 12,
     },
   };
 }

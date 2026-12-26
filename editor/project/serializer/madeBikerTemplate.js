@@ -13,6 +13,8 @@ import {
 } from '../../../made3d.module.js';
 import { AnimationClip } from '../../../src/modules/animation.js';
 import { Bone, Skeleton, SkinnedMesh } from '../../../src/modules/rigging.js';
+import { buildUndressClip } from './madeBikerClips.js';
+import { buildKawasakiNinja } from './kawasakiBike.js';
 
 export const MADE_HEAD_YAW_DEG = 50;
 export const MADE_HEAD_YAW_RAD = (MADE_HEAD_YAW_DEG * Math.PI) / 180;
@@ -200,6 +202,58 @@ export function createMadeLogoCubeTexture(doc = typeof document !== 'undefined' 
   tex.flipY = true;
   tex.needsUpdate = true;
   return tex;
+}
+
+/** Normal maps procedurales: se calcula un relieve h(px, py) y de él salen las normales. */
+function createMadeNormalTexture(doc, name, width, height, heightFn) {
+  const cv = doc?.createElement?.('canvas');
+  if (!cv) return null;
+  cv.width = width;
+  cv.height = height;
+  const ctx = cv.getContext?.('2d');
+  if (!ctx?.createImageData) return null;
+  const h = new Float32Array(width * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) h[y * width + x] = heightFn(x, y);
+  const img = ctx.createImageData(width, height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const dx = h[y * width + (x + 1) % width] - h[y * width + (x + width - 1) % width];
+      const dy = h[((y + 1) % height) * width + x] - h[((y + height - 1) % height) * width + x];
+      const len = Math.hypot(dx, dy, 1);
+      img.data.set([127.5 - 127.5 * dx / len, 127.5 - 127.5 * dy / len, 127.5 + 127.5 / len, 255], (y * width + x) * 4);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new Texture(cv, { colorSpace: 'linear', flipY: false });
+  tex.name = name;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// granos de cuero: celdas irregulares que se repiten sin costura (n celdas por lado)
+function leatherHeight(x, y, size, n, depth) {
+  const c = size / n;
+  let f1 = 1e9, f2 = 1e9;
+  for (let j = -1; j <= 1; j++) {
+    for (let i = -1; i <= 1; i++) {
+      const gx = Math.floor(x / c) + i, gy = Math.floor(y / c) + j;
+      const k = ((gx + n) % n) * 127.1 + ((gy + n) % n) * 311.7;
+      const rx = Math.abs(Math.sin(k) * 43758.5) % 1, ry = Math.abs(Math.sin(k + 9.2) * 24634.6) % 1;
+      const d = Math.hypot(x - (gx + rx) * c, y - (gy + ry) * c) / c;
+      if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+    }
+  }
+  return depth * Math.min(1, (f2 - f1) * 2.2);
+}
+
+// cuerpo: 256 px = 0.5 m de ancho; en vertical 512 px = 1 unidad de V (4 unidades en total)
+function bodyFabricHeight(x, y) {
+  const v = y / 512;
+  const tau = Math.PI * 2;
+  if (v < 0.245) return 0;                                                        // botas: liso
+  if (v < 0.93) return 0.32 * Math.sin(tau * (x + y) / 8) + 0.10 * Math.sin(tau * x / 4); // pantalón: sarga diagonal
+  if (v < 1.8) return 0.13 * Math.sin((Math.PI * 2 * x) / 4) + 0.07 * Math.sin((Math.PI * 2 * y) / 4) * Math.sin((Math.PI * 2 * x) / 8); // manga larga: punto fino
+  return leatherHeight(x, y, 256, 32, 0.55);                                      // manos: poros de piel
 }
 
 function ensureOutwardWinding(positions, indices) {
@@ -673,9 +727,9 @@ function evalJacketDrapePoint(y, theta, offsetOut = 0) {
     [1.095, 0.162, 0.112,  0.005],
     [1.175, 0.178, 0.123,  0.007],
     [1.260, 0.200, 0.138,  0.008],
-    [1.345, 0.214, 0.146,  0.008],
-    [1.420, 0.218, 0.142,  0.001], // clean shoulder wrap over rear & front deltoid
-    [1.482, 0.170, 0.116, -0.004], // snug collarbone & shoulder yoke meeting sleeve cap seamlessly
+    [1.345, 0.204, 0.146,  0.008],
+    [1.420, 0.196, 0.136,  0.001], // clean shoulder wrap over rear & front deltoid
+    [1.482, 0.152, 0.112, -0.004], // snug collarbone & shoulder yoke meeting sleeve cap seamlessly
   ];
 
   let i = 0;
@@ -936,17 +990,17 @@ function buildJacketSleeveGeo(aj, side, radialSegs = 32) {
 
   // Smooth rounded shoulder cap with generous front/back/underarm clearance + gradual axis transition into upper arm
   const capArc = [
-    { t: 0.00, yOff:  0.002, ax: [side * 0.97, -0.20, 0], rx: 0.103, rz: 0.111, sh: 0.92 },
-    { t: 0.25, yOff:  0.005, ax: [side * 0.93, -0.34, 0], rx: 0.107, rz: 0.115, sh: 0.96 },
-    { t: 0.50, yOff:  0.005, ax: [side * 0.88, -0.46, 0], rx: 0.109, rz: 0.117, sh: 1.00 },
-    { t: 0.76, yOff:  0.003, ax: [side * 0.82, -0.57, 0], rx: 0.108, rz: 0.115, sh: 1.03 },
+    { t: 0.00, yOff: -0.004, ax: [side * 0.97, -0.20, 0], rx: 0.084, rz: 0.098, sh: 0.92 },
+    { t: 0.25, yOff: -0.010, ax: [side * 0.93, -0.34, 0], rx: 0.080, rz: 0.100, sh: 0.96 },
+    { t: 0.50, yOff: -0.013, ax: [side * 0.88, -0.46, 0], rx: 0.079, rz: 0.101, sh: 1.00 },
+    { t: 0.76, yOff: -0.018, ax: [side * 0.82, -0.57, 0], rx: 0.079, rz: 0.100, sh: 1.03 },
   ];
   for (const c of capArc) {
     const p = lerpP(sAnchor, sh, c.t);
     addSt([p[0], p[1] + c.yOff, p[2]], c.ax, c.rx, c.rz, 'cap', c.sh);
   }
   const shBlendAx = vNorm(vAdd(vScale(shSpan, 0.40), vScale(upDir, 0.60)));
-  addSt([sh[0], sh[1] + 0.001, sh[2]], shBlendAx, 0.106, 0.113, 'shoulder', 1.04);
+  addSt([sh[0], sh[1] - 0.016, sh[2]], shBlendAx, 0.079, 0.096, 'shoulder', 1.04);
 
   // Smooth upper arm tube (monotonic t=0.06..0.80 stops BEFORE elbow-0.032 so rings NEVER fold backward!)
   const upEndT = 0.80;
@@ -955,7 +1009,7 @@ function buildJacketSleeveGeo(aj, side, radialSegs = 32) {
     const t = lerp(0.06, upEndT, u);
     const p = lerpP(sh, el, t);
     const bicep = gauss(t, 0.44, 0.24) * 0.0065;
-    const r = lerp(0.103, 0.080, t) + bicep;
+    const r = lerp(0.078, 0.077, t) + bicep;
     const axBlend = vNorm(lerpP(shBlendAx, upDir, smoothstep(0.0, 0.55, t)));
     addSt(p, axBlend, r * 1.01, r * 1.01, 'upper', 1.0 + 0.04 * gauss(t, 0.44, 0.24));
   }
@@ -1027,6 +1081,19 @@ function buildJacketSleeveGeo(aj, side, radialSegs = 32) {
       indices.push(a, c, b, b, c, d);
     }
   }
+  // Línea de hombro continua: la parte alta de la manga sigue una sola pendiente (sin piquito ni bajada)
+  for (let r = 0; r < stations.length; r++) {
+    const cy = stations[r].p[1];
+    for (let s = 0; s < cols; s++) {
+      const k = (r * cols + s) * 3;
+      const axAbs = Math.abs(positions[k]);
+      const up = (positions[k + 1] - cy) / Math.max(1e-5, stations[r].rx);
+      const w = smoothstep(0.30, 0.75, up) * smoothstep(0.30, 0.25, axAbs);
+      const line = 1.472 - 0.40 * Math.max(0, axAbs - 0.16);
+      positions[k + 1] = lerp(positions[k + 1], line, w);
+    }
+  }
+
   const topCenter = positions.length / 3;
   positions.push(stations[0].p[0], stations[0].p[1], stations[0].p[2]);
   uvs.push(0.5, 0);
@@ -1370,6 +1437,191 @@ function buildWatertightSurfaceNet(evalSDF, {
   return geo;
 }
 
+/**
+ * Chamarra en UNA sola malla: torso y mangas se funden en un mismo campo de distancia,
+ * con arrugas y con holgura sobre el cuerpo para que la malla de abajo no traspase.
+ */
+function buildUnifiedJacket(armJoints, bodySDF, thickness = 0.014) {
+  const smin = (a, b, k) => { const h = clamp01(0.5 + 0.5 * (b - a) / k); return lerp(b, a, h) - k * h * (1 - h); };
+  const arms = [-1, 1].map((side) => {
+    const aj = armJoints[side < 0 ? 'L' : 'R'];
+    const sh = aj.shoulder, el = aj.elbow, wr = aj.wrist;
+    const fDir = vNorm(vSub(wr, el));
+    const cuff = vAdd(wr, vScale(fDir, -0.022));
+    const chain = [
+      [[side * 0.130, 1.386, sh[2]], 0.078],
+      [[sh[0], sh[1] - 0.008, sh[2]], 0.078],
+      [lerpP(sh, el, 0.55), 0.078],
+      [el, 0.074],
+      [lerpP(el, cuff, 0.30), 0.072],
+      [lerpP(el, cuff, 0.75), 0.052],
+      [vAdd(cuff, vScale(fDir, 0.02)), 0.043],
+    ];
+    return { side, aj, sh, el, wr, fDir, cuff, chain };
+  });
+
+  // distancia a la manga y posición a lo largo del brazo
+  const armDist = (a, x, y, z) => {
+    let best = 1e9, along = 0, acc = 0;
+    for (let i = 0; i < a.chain.length - 1; i++) {
+      const [p0, r0] = a.chain[i], [p1, r1] = a.chain[i + 1];
+      const d = vSub(p1, p0), len = vLen(d);
+      const t = clamp01(vDot(vSub([x, y, z], p0), d) / Math.max(1e-6, len * len));
+      const q = lerpP(p0, p1, t);
+      const dist = vLen(vSub([x, y, z], q)) - lerp(r0, r1, t);
+      if (dist < best) { best = dist; along = acc + t * len; }
+      acc += len;
+    }
+    return { d: best, along, total: acc };
+  };
+
+  const cache = new Map();
+  const torsoDist = (x, y, z) => {
+    const yc = clamp(y, 0.955, 1.482);
+    const key = Math.round(yc * 2000);
+    let k = cache.get(key);
+    if (!k) {
+      const zf = evalJacketDrapePoint(yc, Math.PI * 0.5, thickness).z;
+      const zb = evalJacketDrapePoint(yc, -Math.PI * 0.5, thickness).z;
+      k = { rx: evalJacketDrapePoint(yc, 0, thickness).x, rz: (zf - zb) * 0.5, zc: (zf + zb) * 0.5 };
+      cache.set(key, k);
+    }
+    // descarte rápido lejos de la superficie
+    const rough = Math.hypot(x / k.rx, (z - k.zc) / k.rz);
+    if (rough > 1.45 || rough < 0.60) return Math.max((rough - 1) * k.rz, y - 1.482);
+    const pt = evalJacketDrapePoint(yc, Math.atan2((z - k.zc) / k.rz, x / k.rx), thickness);
+    const d = Math.hypot(x, z - k.zc) - Math.hypot(pt.x, pt.z - k.zc);
+    return Math.max(d, y - 1.482);
+  };
+
+  const solid = (x, y, z) => {
+    const side = x < 0 ? 0 : 1;
+    const a = arms[side];
+    const arm = armDist(a, x, y, z);
+    // línea del hombro continua (sin piquito ni bajada)
+    const shoulderLine = y - (1.474 - 0.40 * Math.max(0, Math.abs(x) - 0.16));
+    let sleeve = -smin(-arm.d, -shoulderLine, 0.03);
+    let d = smin(torsoDist(x, y, z), sleeve, 0.028);
+    // holgura garantizada sobre el cuerpo (no traspasa)
+    if (y > 0.95 && y < 1.5 && d < 0.035 && d > -0.05) d = Math.min(d, bodySDF(x, y, z) - thickness - 0.006);
+    return d;
+  };
+
+  const shell = (x, y, z) => {
+    const d = solid(x, y, z);
+    let f = Math.max(d, -(d + thickness + 0.003)); // pared > 2 vóxeles: sin agujeros
+    f = Math.max(f, 0.955 - y); // dobladillo
+    // cuello
+    const neck = 1 - Math.hypot(x / 0.100, (z + 0.004) / 0.078);
+    f = Math.max(f, Math.min(neck * 0.078, y - 1.43));
+    // abertura frontal
+    if (y > 0.94 && z > 0) {
+      const yc = clamp(y, 0.955, 1.482);
+      const v = (yc - 0.955) / (1.482 - 0.955);
+      const edge = evalJacketDrapePoint(yc, Math.PI * 0.5 - evalJacketGap(v), thickness).x;
+      f = Math.max(f, Math.min(edge - Math.abs(x), z - 0.02));
+    }
+    // puños abiertos
+    const a = arms[x < 0 ? 0 : 1];
+    const past = vDot(vSub([x, y, z], a.cuff), a.fDir);
+    if (Math.abs(x) > 0.36) f = Math.max(f, past);
+    return f;
+  };
+
+  // ---- Pliegues de tela gruesa: diagonales, de largo limitado, valle marcado y lomo suave ----
+  // manga: [posición en el brazo (m), ángulo alrededor, inclinación, largo angular, profundidad, ancho]
+  const SLEEVE_FOLDS = [
+    [0.125,  0.3,  0.040, 0.9, 0.0070, 0.016], // tirón desde la axila
+    [0.165, -0.6, -0.035, 0.8, 0.0055, 0.014],
+    [0.215,  2.6,  0.030, 0.9, 0.0045, 0.016],
+    [0.305,  0.5, -0.034, 1.1, 0.0080, 0.014], // abanico en el codo
+    [0.345,  0.1,  0.006, 1.2, 0.0090, 0.013],
+    [0.385,  0.6,  0.032, 1.0, 0.0075, 0.014],
+    [0.350,  3.0, -0.028, 0.8, 0.0050, 0.015],
+    [0.490, -0.2,  0.022, 1.3, 0.0065, 0.012], // tela amontonada sobre el puño
+    [0.525,  1.6, -0.024, 1.3, 0.0070, 0.012],
+    [0.505, -2.2,  0.018, 1.1, 0.0055, 0.012],
+  ];
+  // torso: [x0, y0, x1, y1, profundidad, ancho] (se reflejan a ambos lados)
+  const TORSO_FOLDS = [
+    [0.175, 1.305, 0.105, 1.205, 0.0065, 0.016],
+    [0.185, 1.245, 0.095, 1.150, 0.0050, 0.014],
+    [0.175, 1.085, 0.085, 1.055, 0.0060, 0.013],
+    [0.150, 1.040, 0.060, 1.050, 0.0045, 0.012],
+    [0.140, 1.300, 0.040, 1.180, 0.0040, 0.018],
+  ];
+  const profile = (d, w) => 0.6 * Math.exp(-(((Math.abs(d) - 1.3 * w) / w) ** 2)) - Math.exp(-((d / (0.65 * w)) ** 2));
+  const foldAt = (x, y, z) => {
+    const a = arms[x < 0 ? 0 : 1];
+    const arm = armDist(a, x, y, z);
+    if (Math.abs(x) > 0.13 && arm.d < torsoDist(x, y, z)) {
+      const q = vSub([x, y, z], a.sh);
+      const axis = arm.along < vLen(vSub(a.el, a.sh)) + 0.085 ? vNorm(vSub(a.el, a.sh)) : a.fDir;
+      const rad = vSub(q, vScale(axis, vDot(q, axis)));
+      const out = vNorm(vCross([0, 0, 1], axis));
+      const phi = Math.atan2(vDot(rad, out) * (out[0] * a.side < 0 ? -1 : 1), rad[2]);
+      let v = 0;
+      for (const [s0, p0, slope, len, depth, w] of SLEEVE_FOLDS) {
+        const dp = Math.atan2(Math.sin(phi - p0), Math.cos(phi - p0));
+        v += depth * Math.exp(-((dp / len) ** 4)) * profile(arm.along - s0 - slope * dp, w);
+      }
+      return { v, n: vNorm(rad) };
+    }
+    const ax = Math.abs(x);
+    let v = 0;
+    for (const [x0, y0, x1, y1, depth, w] of TORSO_FOLDS) {
+      const dx = x1 - x0, dy = y1 - y0;
+      const t = clamp01(((ax - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy));
+      const d = Math.hypot(ax - x0 - t * dx, y - y0 - t * dy);
+      v += depth * Math.sin(Math.PI * (0.12 + 0.76 * t)) * profile(d, w);
+    }
+    return { v, n: vNorm([x, 0, z]) };
+  };
+
+  const geo = buildWatertightSurfaceNet(shell, {
+    min: [-0.60, 0.93, -0.21], max: [0.60, 1.53, 0.21], step: 0.0083, projectSteps: 1, smoothIters: 4,
+  });
+  // se desplazan por igual las dos caras de la tela, y nunca más de 3 mm hacia el cuerpo
+  const pos = geo.attributes.position.array;
+  const shadeByVertex = new Float32Array(pos.length / 3);
+  for (let i = 0; i < pos.length; i += 3) {
+    const { v, n } = foldAt(pos[i], pos[i + 1], pos[i + 2]);
+    const off = Math.max(-0.003, v + 0.0015);
+    for (let c = 0; c < 3; c++) pos[i + c] += n[c] * off;
+    shadeByVertex[i / 3] = clamp(1 + v * 24, 0.78, 1.12);
+  }
+  geo._m3dShades = shadeByVertex; // sombra suave dentro de cada pliegue
+  geo.computeNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  const isSleeve = (x, y, z) => Math.abs(x) > 0.13 && armDist(arms[x < 0 ? 0 : 1], x, y, z).d < torsoDist(x, y, z);
+  // franjas y cierres siguen los mismos pliegues para no quedar flotando
+  const follow = (g, lift) => {
+    const a = g.attributes.position.array;
+    const e = 0.002;
+    for (let i = 0; i < a.length; i += 3) {
+      const p = [a[i], a[i + 1], a[i + 2]];
+      const target = lift + (torsoDist(p[0], p[1], p[2]) > 0.004 ? 0.0025 : 0);
+      for (let it = 0; it < 4; it++) {
+        const d = solid(p[0], p[1], p[2]);
+        const n = vNorm([
+          solid(p[0] + e, p[1], p[2]) - solid(p[0] - e, p[1], p[2]),
+          solid(p[0], p[1] + e, p[2]) - solid(p[0], p[1] - e, p[2]),
+          solid(p[0], p[1], p[2] + e) - solid(p[0], p[1], p[2] - e),
+        ]);
+        const step = clamp(d - target, -0.012, 0.012);
+        for (let c = 0; c < 3; c++) p[c] -= n[c] * step;
+      }
+      const { v, n } = foldAt(p[0], p[1], p[2]);
+      const off = Math.max(-0.003, v + 0.0015);
+      for (let c = 0; c < 3; c++) a[i + c] = p[c] + n[c] * off;
+    }
+    g.computeNormals();
+    return g;
+  };
+  return { geo, isSleeve, follow };
+}
+
 function createUnifiedBodyBuilder(name, boneIndexMap) {
   const positions = [];
   const uvs = [];
@@ -1521,15 +1773,304 @@ function createUnifiedBodyBuilder(name, boneIndexMap) {
       }
     },
     getVertexCount() { return vOff; },
-    buildSkinned(skeleton, material) {
+    /** Suma otra pieza a esta malla. */
+    append(other) {
+      const d = other.data;
+      for (const i of d.indices) indices.push(i + vOff);
+      for (const v of d.positions) positions.push(v);
+      for (const v of d.colors) colors.push(v);
+      for (const v of d.skinIdx) skinIdx.push(v);
+      for (const v of d.skinWt) skinWt.push(v);
+      for (let i = 0; i < d.positions.length / 3; i++) uvs.push(0, 0);
+      vOff += d.positions.length / 3;
+    },
+    /** Crea una prenda copiando los triángulos elegidos de otra malla, separados de la piel y con los mismos pesos. */
+    copyFrom(src, count, normals, keep, offset, colorFn, hem) {
+      const s = src.data, map = new Map();
+      const take = (i) => {
+        if (map.has(i)) return map.get(i);
+        const p = [0, 1, 2].map((k) => s.positions[i * 3 + k] + normals[i * 3 + k] * offset);
+        if (hem && !keep(i)) hem(i, p);
+        positions.push(...p);
+        const c = [s.colors[i * 3], s.colors[i * 3 + 1], s.colors[i * 3 + 2]];
+        colors.push(...(colorFn ? colorFn(c, p) : c));
+        uvs.push(0, 0);
+        for (let k = 0; k < 4; k++) { skinIdx.push(s.skinIdx[i * 4 + k]); skinWt.push(s.skinWt[i * 4 + k]); }
+        map.set(i, vOff);
+        return vOff++;
+      };
+      for (let t = 0; t < s.indices.length; t += 3) {
+        const tri = [s.indices[t], s.indices[t + 1], s.indices[t + 2]];
+        if (tri.every((i) => i < count) && tri.some(keep)) indices.push(...tri.map(take));
+      }
+    },
+    get data() { return { positions, colors, skinIdx, skinWt, indices }; },
+    /** Une dos partes (antebrazo y mano) en una sola superficie: las corta por el mismo plano y cose los bordes. */
+    stitch(inA, inB, point, dir, fore, hand) {
+      const height = (i) => [0, 1, 2].reduce((sum, k) => sum + (positions[i * 3 + k] - point[k]) * dir[k], 0);
+      const near = (i) => Math.hypot(...[0, 1, 2].map((k) => positions[i * 3 + k] - point[k])) < (fore === undefined ? 0.11 : 0.19); // el tobillo no debe alcanzar la otra pierna
+      // quita los triángulos que tocan la franja de unión y devuelve el borde limpio que queda
+      const cut = (inside, sign) => {
+        // recorta los triángulos justo en el plano (no solo los borra), así el borde queda cerrado y parejo
+        const out = [], split = new Map(), nextOf = new Map();
+        const dist = (i) => height(i) * sign + 0.009;
+        const onPlane = (a, b) => {
+          const key = a < b ? a + ':' + b : b + ':' + a;
+          if (!split.has(key)) {
+            const t = dist(a) / (dist(a) - dist(b)), src = t < 0.5 ? a : b;
+            positions.push(...[0, 1, 2].map((k) => lerp(positions[a * 3 + k], positions[b * 3 + k], t)));
+            for (let k = 0; k < 3; k++) colors.push(colors[src * 3 + k]);
+            uvs.push(uvs[src * 2], uvs[src * 2 + 1]);
+            for (let k = 0; k < 4; k++) { skinIdx.push(skinIdx[src * 4 + k]); skinWt.push(skinWt[src * 4 + k]); }
+            split.set(key, vOff++);
+          }
+          return split.get(key);
+        };
+        for (let t = 0; t < indices.length; t += 3) {
+          const tri = [indices[t], indices[t + 1], indices[t + 2]];
+          if (!tri.every((i) => inside(i) && near(i)) || tri.every((i) => dist(i) <= 0)) { out.push(...tri); continue; }
+          const poly = [];
+          let exit = -1, enter = -1;
+          for (let k = 0; k < 3; k++) {
+            const a = tri[k], b = tri[(k + 1) % 3];
+            const inA0 = dist(a) <= 0, inB0 = dist(b) <= 0;
+            if (inA0) poly.push(a);
+            if (inA0 !== inB0) {
+              const m = onPlane(a, b);
+              poly.push(m);
+              if (inA0) exit = m; else enter = m;
+            }
+          }
+          if (exit >= 0 && enter >= 0) nextOf.set(exit, enter);
+          for (let k = 1; k + 1 < poly.length; k++) out.push(poly[0], poly[k], poly[k + 1]);
+        }
+        indices.length = 0;
+        for (const i of out) indices.push(i);
+        // el borde en su orden real: se sigue arista por arista y se queda el lazo más largo
+        let best = [];
+        const seen = new Set();
+        for (const first of nextOf.keys()) {
+          const loop = [];
+          for (let i = first; i !== undefined && !seen.has(i); i = nextOf.get(i)) { seen.add(i); loop.push(i); }
+          if (loop.length > best.length) best = loop;
+        }
+        return best;
+      };
+      const ringA = cut(inA, 1), ringB = cut(inB, -1);
+      if (ringA.length < 3 || ringB.length < 3) return false;
+      // el antebrazo se afina poco a poco hasta el grosor de la muñeca (sin escalón)
+      const centerOf = (ring) => [0, 1, 2].map((k) => ring.reduce((sum, i) => sum + positions[i * 3 + k], 0) / ring.length);
+      const radial = (i, c) => {
+        const d = [0, 1, 2].map((k) => positions[i * 3 + k] - c[k]);
+        const along = vDot(d, dir);
+        return d.map((value, k) => value - dir[k] * along);
+      };
+      const cB = centerOf(ringB);
+      const span = fore === undefined ? 0.06 : 0.17; // largo de la transición
+      // en cada dirección el antebrazo toma el radio que tiene la muñeca justo ahí
+      const side1 = vNorm(vSub([0, 0, 1], vScale(dir, dir[2])));
+      const side2 = vCross(dir, side1);
+      const turn = (r) => Math.atan2(vDot(r, side2), vDot(r, side1));
+      const profile = ringB.map((i) => { const r = radial(i, cB); return [turn(r), Math.hypot(...r)]; }).sort((p, q) => p[0] - q[0]);
+      const radiusAt = (ang) => {
+        let n = profile.findIndex((e) => e[0] >= ang);
+        if (n < 0) n = 0;
+        const hi = profile[n], lo = profile[(n + profile.length - 1) % profile.length];
+        const span = (hi[0] - lo[0] + Math.PI * 2) % (Math.PI * 2) || 1;
+        return lerp(lo[1], hi[1], clamp01(((ang - lo[0] + Math.PI * 2) % (Math.PI * 2)) / span));
+      };
+      for (const i of new Set(indices)) {
+        const h = height(i);
+        if (!(inA(i) || ringA.includes(i)) || !near(i) || h < -span || h > -0.0085) continue;
+        const t = clamp01((h + span) / (span - 0.009));
+        const w = t * t * (3 - 2 * t);
+        const r = radial(i, cB);
+        const len = Math.hypot(...r) || 1;
+        const scale = radiusAt(turn(r)) / len - 1;
+        for (let k = 0; k < 3; k++) positions[i * 3 + k] += r[k] * scale * w;
+      }
+      // puente de varios anillos entre los dos bordes (queda cerrado y con vértices para suavizar)
+      const all = [...ringA, ...ringB];
+      const mid = [0, 1, 2].map((k) => all.reduce((sum, i) => sum + positions[i * 3 + k], 0) / all.length);
+      const u = vNorm(vSub([0, 0, 1], vScale(dir, dir[2])));
+      const v = [dir[1] * u[2] - dir[2] * u[1], dir[2] * u[0] - dir[0] * u[2], dir[0] * u[1] - dir[1] * u[0]];
+      const point3 = (i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]];
+      const angleOf = (i) => Math.atan2(vDot(vSub(point3(i), mid), v), vDot(vSub(point3(i), mid), u));
+      // cada borde se mide por longitud de arco, empezando en el mismo lado
+      const measure = (loop) => {
+        let first = 0;
+        loop.forEach((i, n) => { if (Math.abs(angleOf(i)) < Math.abs(angleOf(loop[first]))) first = n; });
+        const ids = [...loop.slice(first), ...loop.slice(0, first)];
+        const acc = [0];
+        for (let n = 0; n < ids.length; n++) acc.push(acc[n] + vLen(vSub(point3(ids[(n + 1) % ids.length]), point3(ids[n]))));
+        const total = acc[ids.length] || 1;
+        return ids.map((i, n) => [acc[n] / total, i]);
+      };
+      // puente cerrado: cada arista del borde se usa en sentido contrario al de la piel
+      const zip = (A, B) => {
+        let ia = 0, ib = 0;
+        const id = (R, n) => R[n % R.length][1];
+        const t = (R, n) => (n >= R.length ? 1 + R[n % R.length][0] : R[n][0]);
+        while (ia < A.length || ib < B.length) {
+          const stepA = ib >= B.length || (ia < A.length && t(A, ia + 1) < t(B, ib + 1));
+          if (stepA) { indices.push(id(A, ia + 1), id(A, ia), id(B, ib)); ia++; }
+          else { indices.push(id(B, ib), id(B, ib + 1), id(A, ia)); ib++; }
+        }
+      };
+      const A = measure(ringA), B = measure([...ringB].reverse());
+      const sample = (R, at) => {
+        let n = R.findIndex((e) => e[0] > at);
+        if (n < 0) n = R.length;
+        const lo = R[n - 1], hi = R[n % R.length];
+        const end = n === R.length ? 1 : hi[0];
+        const f = clamp01((at - lo[0]) / ((end - lo[0]) || 1));
+        return { p: [0, 1, 2].map((k) => lerp(positions[lo[1] * 3 + k], positions[hi[1] * 3 + k], f)), i: f < 0.5 ? lo[1] : hi[1] };
+      };
+      const SEG = 48, LAYERS = 4;
+      let prevRing = A;
+      for (let l = 1; l <= LAYERS; l++) {
+        const ring = [];
+        for (let j = 0; j < SEG; j++) {
+          const a = sample(A, j / SEG), b = sample(B, j / SEG), w = l / (LAYERS + 1);
+          const src = w < 0.5 ? a.i : b.i;
+          positions.push(...[0, 1, 2].map((k) => lerp(a.p[k], b.p[k], w)));
+          for (let k = 0; k < 3; k++) colors.push(colors[src * 3 + k]);
+          uvs.push(uvs[src * 2], uvs[src * 2 + 1]);
+          for (let k = 0; k < 4; k++) { skinIdx.push(skinIdx[src * 4 + k]); skinWt.push(skinWt[src * 4 + k]); }
+          ring.push([j / SEG, vOff++]);
+        }
+        zip(prevRing, ring);
+        prevRing = ring;
+      }
+      zip(prevRing, B);
+      // se suavizan los pesos alrededor de la costura para que la muñeca se doble sin estirarse
+      const next = new Map();
+      for (let t = 0; t < indices.length; t += 3) {
+        for (let k = 0; k < 3; k++) {
+          const i = indices[t + k], j = indices[t + ((k + 1) % 3)];
+          if (!near(i) || !near(j)) continue;
+          if (!next.has(i)) next.set(i, new Set());
+          if (!next.has(j)) next.set(j, new Set());
+          next.get(i).add(j); next.get(j).add(i);
+        }
+      }
+      const read = (i) => new Map([0, 1, 2, 3].filter((k) => skinWt[i * 4 + k] > 0).map((k) => [skinIdx[i * 4 + k], skinWt[i * 4 + k]]));
+      let weights = new Map([...next.keys()].map((i) => [i, read(i)]));
+      const free = [...next.keys()].filter((i) => Math.abs(height(i)) < 0.075);
+      for (let it = 0; it < 40; it++) {
+        const out = new Map(weights);
+        for (const i of free) {
+          const m = new Map();
+          const addW = (src, f) => { for (const [b, w] of src) m.set(b, (m.get(b) || 0) + w * f); };
+          addW(weights.get(i), 0.4);
+          for (const j of next.get(i)) addW(weights.get(j), 0.6 / next.get(i).size);
+          out.set(i, m);
+        }
+        weights = out;
+      }
+      // se relaja la forma alrededor de la costura para borrar el escalón
+      for (let it = 0; it < 24; it++) {
+        const k0 = it % 2 ? -0.53 : 0.5;
+        const prev = positions.slice();
+        for (const i of free) {
+          const fall = 1 - Math.abs(height(i)) / 0.075;
+          for (let k = 0; k < 3; k++) {
+            let sum = 0;
+            for (const j of next.get(i)) sum += prev[j * 3 + k];
+            positions[i * 3 + k] += (sum / next.get(i).size - prev[i * 3 + k]) * k0 * Math.min(1, fall * 2);
+          }
+        }
+      }
+      for (const i of free) {
+        const top = [...weights.get(i)].sort((p, q) => q[1] - p[1]).slice(0, 4);
+        const sum = top.reduce((total, [, w]) => total + w, 0);
+        for (let k = 0; k < 4; k++) {
+          skinIdx[i * 4 + k] = top[k] ? top[k][0] : 0;
+          skinWt[i * 4 + k] = top[k] ? top[k][1] / sum : 0;
+        }
+      }
+      return true;
+    },
+    /** Alisa la tela para que no calque los músculos (sin hundirse en la piel) y dobla los bordes hacia dentro. */
+    tailor(offset, thickness, rounds = 14) {
+      const n = vOff;
+      const start = positions.slice();
+      const near = Array.from({ length: n }, () => new Set());
+      const edges = new Map();
+      for (let t = 0; t < indices.length; t += 3) {
+        for (let k = 0; k < 3; k++) {
+          const a = indices[t + k], b = indices[t + ((k + 1) % 3)];
+          near[a].add(b); near[b].add(a);
+          const key = a < b ? a * 1e6 + b : b * 1e6 + a;
+          edges.set(key, edges.has(key) ? null : [a, b]);
+        }
+      }
+      const border = [...edges.values()].filter(Boolean);
+      const fixed = new Set(border.flat());
+      const normalOf = () => {
+        const g = new Geometry();
+        g.setAttribute('position', new Float32Array(positions), 3);
+        g.setIndex(new Uint32Array(indices));
+        g.computeNormals();
+        return g.attributes.normal.array;
+      };
+      const skinNormal = normalOf();
+      for (let r = 0; r < rounds; r++) {
+        const prev = positions.slice();
+        for (let i = 0; i < n; i++) {
+          if (fixed.has(i) || !near[i].size) continue;
+          for (let k = 0; k < 3; k++) {
+            let sum = 0;
+            for (const j of near[i]) sum += prev[j * 3 + k];
+            positions[i * 3 + k] = prev[i * 3 + k] * 0.4 + (sum / near[i].size) * 0.6;
+          }
+          // nunca más cerca de la piel que al empezar
+          let out = 0;
+          for (let k = 0; k < 3; k++) out += (positions[i * 3 + k] - start[i * 3 + k]) * skinNormal[i * 3 + k];
+          if (out < 0) for (let k = 0; k < 3; k++) positions[i * 3 + k] -= skinNormal[i * 3 + k] * out;
+        }
+      }
+      const normal = normalOf();
+      const fold = new Map();
+      const folded = (i) => {
+        if (!fold.has(i)) {
+          for (let k = 0; k < 3; k++) positions.push(positions[i * 3 + k] - normal[i * 3 + k] * thickness);
+          for (let k = 0; k < 3; k++) colors.push(colors[i * 3 + k] * 0.72);
+          uvs.push(0, 0);
+          for (let k = 0; k < 4; k++) { skinIdx.push(skinIdx[i * 4 + k]); skinWt.push(skinWt[i * 4 + k]); }
+          fold.set(i, vOff++);
+        }
+        return fold.get(i);
+      };
+      for (const [a, b] of border) {
+        const c = folded(a), d = folded(b);
+        indices.push(b, a, c, b, c, d);
+      }
+    },
+    remapBones(map) {
+      for (let i = 0; i < skinIdx.length; i++) if (map.has(skinIdx[i])) skinIdx[i] = map.get(skinIdx[i]);
+    },
+    buildSkinned(skeleton, material, uvFn = null, inflate = 0) {
       const geo = new Geometry();
       geo.setAttribute('position', new Float32Array(positions), 3);
+      if (uvFn) {
+        for (let i = 0; i < positions.length / 3; i++) {
+          const [u, v] = uvFn(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]);
+          uvs[i * 2] = u;
+          uvs[i * 2 + 1] = v;
+        }
+      }
       geo.setAttribute('uv', new Float32Array(uvs), 2);
       geo.setAttribute('color', new Float32Array(colors), 3);
       geo.setAttribute('skinIndex', new Float32Array(skinIdx), 4);
       geo.setAttribute('skinWeight', new Float32Array(skinWt), 4);
       geo.setIndex(indices.length > 65535 ? new Uint32Array(indices) : new Uint16Array(indices));
       geo.computeNormals();
+      if (inflate) { // engrosa la prenda para que lo de abajo no asome
+        const p = geo.attributes.position.array, n = geo.attributes.normal.array;
+        for (let i = 0; i < p.length; i++) p[i] += n[i] * inflate;
+        geo.computeNormals();
+      }
       geo.computeBoundingBox();
       geo.computeBoundingSphere();
 
@@ -1543,6 +2084,39 @@ function createUnifiedBodyBuilder(name, boneIndexMap) {
       return mesh;
     },
   };
+}
+
+/** Banda de sandalia: sigue la altura del empeine de un lado al otro de la suela. */
+function buildSlipperBandGeo(toWorld, z0, z1, lift = 0, arcSegs = 40, zSegs = 10) {
+  const pos = [], idx = [];
+  const rows = arcSegs + 1, cols = zSegs + 1;
+  const top = (z) => lerp(0.086, 0.058, smoothstep(0.045, 0.115, z));
+  for (const off of [0.0055 + lift, lift]) {
+    for (let i = 0; i < rows; i++) {
+      const a = (i / arcSegs) * Math.PI;
+      for (let j = 0; j < cols; j++) {
+        const z = z0 + (z1 - z0) * (j / zSegs);
+        const c = Math.cos(a);
+        const x = Math.sign(c) * Math.abs(c) ** 0.75 * (0.054 + off);
+        pos.push(...toWorld(x, 0.012 + Math.sin(a) ** 0.7 * (top(z) - 0.012 + off), z));
+      }
+    }
+  }
+  const id = (layer, i, j) => layer * rows * cols + i * cols + j;
+  const quad = (a, b, c, d) => idx.push(a, b, c, a, c, d);
+  for (let i = 0; i < arcSegs; i++) {
+    for (let j = 0; j < zSegs; j++) {
+      quad(id(0, i, j), id(0, i + 1, j), id(0, i + 1, j + 1), id(0, i, j + 1));
+      quad(id(1, i, j), id(1, i, j + 1), id(1, i + 1, j + 1), id(1, i + 1, j));
+    }
+    quad(id(0, i, 0), id(1, i, 0), id(1, i + 1, 0), id(0, i + 1, 0));
+    quad(id(0, i, zSegs), id(0, i + 1, zSegs), id(1, i + 1, zSegs), id(1, i, zSegs));
+  }
+  const geo = new Geometry();
+  geo.setAttribute('position', new Float32Array(pos), 3);
+  geo.setIndex(new Uint16Array(idx));
+  geo.computeNormals();
+  return geo;
 }
 
 function createOrientedBone(name, parent, worldHead, worldDir, length, hintZ = [0, 0, 1]) {
@@ -1619,8 +2193,8 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     type: 'perspective',
     fov: 38,
     orthoHalfH: 2.25,
-    position: [0.72, 1.24, 3.32],
-    target: [0, 0.94, 0],
+    position: [1.42, 1.38, 4.35],
+    target: [0.46, 0.78, -0.12],
     activeSceneCameraUid: null,
   };
 
@@ -1629,6 +2203,18 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.78,
+    metalness: 0.02,
+    shininess: 10,
+    transparent: false,
+    opacity: 1,
+    depthWrite: true,
+    side: 'front',
+  });
+  const matSkin = new StandardMaterial({
+    name: 'Made · Piel',
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.62,
     metalness: 0.02,
     shininess: 10,
     transparent: false,
@@ -1706,10 +2292,20 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   const headBone = new Bone();
   headBone.name = 'Head';
   headBone.length = 0.14;
-  chest.add(headBone);
+  // hueso de cuello entre el pecho y la cabeza (solo rig, la cabeza sigue flotando)
+  const neckBone = new Bone();
+  neckBone.name = 'Neck';
+  neckBone.length = 0.08;
+  chest.add(neckBone);
+  chest.updateMatrixWorld(true, true);
+  const neckPos = new Vec3(0, 1.49, 0).applyMatrix4(new Mat4().copyInverse(chest.matrixWorld));
+  neckBone.position.copy(neckPos);
+  neckBone.updateMatrixWorld(true, false);
+  regBone(neckBone);
+  neckBone.add(headBone);
   chest.updateWorldMatrix(true, false);
-  const chestInv = new Mat4().copyInverse(chest.matrixWorld);
-  headBone.position.copy(new Vec3(headPos[0], headPos[1], headPos[2]).applyMatrix4(chestInv));
+  const neckInv = new Mat4().copyInverse(neckBone.matrixWorld);
+  headBone.position.copy(new Vec3(headPos[0], headPos[1], headPos[2]).applyMatrix4(neckInv));
   headBone.rotation.set(0, 0, 0);
   headBone.updateMatrixWorld(true, false);
   regBone(headBone);
@@ -1737,11 +2333,11 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
 
   // Close, natural parallel finger layout with straight ulnar pinky edge aligned flush to palm!
   const fingerDefs = [
-    { key: 'Middle', base: [-0.002, -0.082,  0.0065], dir1: [-0.08, -0.996,  0.01], dir2: [-0.15, -0.988,  0.01], len1: 0.054, len2: 0.045, r1: 0.0080, r2: 0.0068 },
-    { key: 'Thumb',  base: [-0.015, -0.028,  0.037],  dir1: [-0.34, -0.66,   0.64], dir2: [-0.22, -0.76,   0.60], len1: 0.042, len2: 0.034, r1: 0.0112, r2: 0.0095 },
-    { key: 'Index',  base: [-0.002, -0.077,  0.029],  dir1: [-0.08, -0.996,  0.02], dir2: [-0.15, -0.988,  0.02], len1: 0.048, len2: 0.041, r1: 0.0078, r2: 0.0066 },
-    { key: 'Ring',   base: [-0.003, -0.078, -0.0160], dir1: [-0.10, -0.995,  0.00], dir2: [-0.16, -0.987,  0.00], len1: 0.051, len2: 0.042, r1: 0.0076, r2: 0.0065 },
-    { key: 'Pinky',  base: [-0.002, -0.073, -0.0375], dir1: [-0.12, -0.993,  0.00], dir2: [-0.18, -0.984,  0.00], len1: 0.041, len2: 0.034, r1: 0.0072, r2: 0.0061 },
+    { key: 'Middle', base: [-0.002, -0.082,  0.0072], dir1: [-0.08, -0.997,  0.0040], dir2: [-0.14, -0.990,  0.0032], dir3: [-0.21, -0.978,  0.0024], len1: 0.045, len2: 0.029, len3: 0.022, r1: 0.0118, r2: 0.009 },
+    { key: 'Thumb',  base: [-0.015, -0.028,  0.034],  dir1: [-0.28, -0.70,   0.66],  dir2: [-0.24, -0.81,   0.53],  dir3: [-0.22, -0.89,   0.40],  len1: 0.031, len2: 0.024, len3: 0.019, r1: 0.0150, r2: 0.0110 },
+    { key: 'Index',  base: [-0.002, -0.078,  0.0272], dir1: [-0.07, -0.995,  0.0180], dir2: [-0.12, -0.991,  0.0144], dir3: [-0.19, -0.981,  0.0108], len1: 0.041, len2: 0.026, len3: 0.021, r1: 0.0116, r2: 0.0089 },
+    { key: 'Ring',   base: [-0.003, -0.079, -0.0138], dir1: [-0.09, -0.995, -0.0140], dir2: [-0.16, -0.986, -0.0112], dir3: [-0.24, -0.970, -0.0084], len1: 0.043, len2: 0.027, len3: 0.021, r1: 0.0113, r2: 0.0087 },
+    { key: 'Pinky',  base: [-0.003, -0.072, -0.033], dir1: [-0.11, -0.990, -0.0420], dir2: [-0.18, -0.980, -0.0336], dir3: [-0.27, -0.960, -0.0252], len1: 0.034, len2: 0.022, len3: 0.020, r1: 0.0101, r2: 0.0079 },
   ];
 
   const handBoneFrames = {};
@@ -1787,21 +2383,26 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       const ld2 = vNorm([side * f.dir2[0], f.dir2[1], f.dir2[2]]);
       const lp1 = vAdd(lBase, vScale(ld1, f.len1));
       const lp2 = vAdd(lp1, vScale(ld2, f.len2));
+      const ld3 = vNorm([side * f.dir3[0], f.dir3[1], f.dir3[2]]);
+      const lp3 = vAdd(lp2, vScale(ld3, f.len3));
 
       const p0 = toHandWorld(lBase[0], lBase[1], lBase[2]);
       const d1 = dirToHandWorld(ld1[0], ld1[1], ld1[2]);
       const d2 = dirToHandWorld(ld2[0], ld2[1], ld2[2]);
       const p1 = vAdd(p0, vScale(d1, f.len1));
       const p2 = vAdd(p1, vScale(d2, f.len2));
+      const d3 = dirToHandWorld(ld3[0], ld3[1], ld3[2]);
 
       const fHintZ = f.key === 'Thumb' ? dirToHandWorld(side * 0.55, 0.16, 0.82) : hFwd;
       const f1 = regBone(createOrientedBone(f.key + '.' + s, hand, p0, d1, f.len1, fHintZ));
-      const f2 = regBone(createOrientedBone(f.key + 'Tip.' + s, f1, p1, d2, f.len2, fHintZ));
+      const fm = regBone(createOrientedBone(f.key + 'Mid.' + s, f1, p1, d2, f.len2, fHintZ));
+      const f2 = regBone(createOrientedBone(f.key + 'Tip.' + s, fm, p2, d3, f.len3, fHintZ));
 
       fFrames.push({
-        ...f, lBase, lp1, lp2, ld1, ld2,
+        ...f, lBase, lp1, lp2, lp3, ld1, ld2, ld3,
         p0, p1, p2, d1, d2,
         b1: boneIndexMap.get(f1.name),
+        bm: boneIndexMap.get(fm.name),
         b2: boneIndexMap.get(f2.name),
       });
     }
@@ -1815,6 +2416,64 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const shin  = regBone(createOrientedBone('Shin.' + s, thigh, lj.knee, vSub(lj.ankle, lj.knee), vLen(vSub(lj.ankle, lj.knee)), [0, 0, 1]));
     regBone(createOrientedBone('Foot.' + s, shin, lj.ankle, vSub(lj.toe, lj.ankle), vLen(vSub(lj.toe, lj.ankle)), [0, 1, 0]));
   }
+
+  // Huesos propios de la chamarra: cada uno es hijo del hueso del cuerpo que copia,
+  // así la sigue al posar a Made y además se puede mover por separado para quitársela.
+  const jacketMap = new Map();
+  for (const name of ['Hips', 'Spine', 'Chest', 'Shoulder.L', 'UpperArm.L', 'Forearm.L', 'Shoulder.R', 'UpperArm.R', 'Forearm.R']) {
+    const parent = bones[boneIndexMap.get(name)];
+    const b = new Bone();
+    b.name = 'Jacket' + name;
+    b.length = parent.length;
+    parent.add(b);
+    jacketMap.set(boneIndexMap.get(name), bones.length);
+    regBone(b);
+  }
+  for (const s of ['L', 'R']) jacketMap.set(boneIndexMap.get('Hand.' + s), boneIndexMap.get('JacketForearm.' + s));
+
+  // las solapas y la espalda cuelgan del pecho de la chamarra para moverse con él
+  for (const name of ['JacketFront.L', 'JacketFront.R', 'JacketSide.L', 'JacketSide.R', 'JacketBack']) {
+    bones[boneIndexMap.get('JacketChest')].add(bones[boneIndexMap.get(name)]);
+  }
+
+  // Huesos propios de los guantes: copian antebrazo, mano y los tres huesos de cada dedo
+  const gloveMap = new Map();
+  for (const s of ['L', 'R']) {
+    const fingers = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'].flatMap((f) => [f, f + 'Mid', f + 'Tip']);
+    for (const name of ['Forearm', 'Hand', ...fingers].map((n) => n + '.' + s)) {
+      const parent = bones[boneIndexMap.get(name)];
+      const b = new Bone();
+      b.name = 'Glove' + name;
+      b.length = parent.length;
+      parent.add(b);
+      gloveMap.set(boneIndexMap.get(name), bones.length);
+      regBone(b);
+    }
+  }
+
+  // Huesos propios del resto de la ropa (cada uno sigue a su hueso del cuerpo)
+  const sides = (names) => names.flatMap((n) => [n + '.L', n + '.R']);
+  const garmentRig = (prefix, names) => {
+    const map = new Map();
+    for (const name of names) {
+      const parent = bones[boneIndexMap.get(name)];
+      const b = new Bone();
+      b.name = prefix + name;
+      b.length = parent.length;
+      parent.add(b);
+      map.set(boneIndexMap.get(name), bones.length);
+      regBone(b);
+    }
+    return map;
+  };
+  const wardrobeRigs = [
+    garmentRig('Shirt', ['Hips', 'Spine', 'Chest', ...sides(['Shoulder', 'UpperArm', 'Forearm', 'Hand'])]),
+    garmentRig('Pants', ['Hips', 'Spine', ...sides(['Thigh', 'Shin', 'Foot'])]),
+    garmentRig('Tee', ['Hips', 'Spine', 'Chest', ...sides(['Shoulder', 'UpperArm', 'Forearm'])]),
+    garmentRig('Short', ['Hips', 'Spine', ...sides(['Thigh', 'Shin'])]),
+    garmentRig('Boot', sides(['Shin', 'Foot'])),
+    garmentRig('Slipper', sides(['Foot'])),
+  ];
 
   root.updateWorldMatrix(true, true);
   const skeleton = new Skeleton(bones);
@@ -1857,7 +2516,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     // FULLER, strong athletic legs (NO chicken legs! Strong quads, outer sweep, hamstrings, double-headed calves!)
     const ljR = legJoints.R;
     const dThigh = sdTaperedCapsule(ax, y, z, ljR.hip[0], ljR.hip[1], ljR.hip[2], ljR.knee[0], ljR.knee[1], ljR.knee[2], 0.092, 0.071);
-    const dShin  = sdTaperedCapsule(ax, y, z, ljR.knee[0], ljR.knee[1], ljR.knee[2], ljR.ankle[0], ljR.ankle[1], ljR.ankle[2], 0.070, 0.050);
+    const dShin  = sdTaperedCapsule(ax, y, z, ljR.knee[0], ljR.knee[1], ljR.knee[2], ljR.ankle[0], ljR.ankle[1], ljR.ankle[2], 0.069, 0.043);
 
     // Sculpted muscle volume: vastus lateralis sweep, rectus femoris quad, teardrop vastus medialis, hamstrings, gastrocnemius!
     const quadBulge   = gauss(y, 0.678, 0.098) * smoothstep(-0.01, 0.085, z) * smoothstep(0.115, 0.01, Math.abs(ax - ljR.hip[0]));
@@ -1866,6 +2525,9 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const hamBulge    = gauss(y, 0.668, 0.086) * smoothstep(0.0, -0.072, z) * smoothstep(0.105, 0.01, Math.abs(ax - ljR.hip[0]));
     const calfBulge   = gauss(y, 0.354, 0.078) * smoothstep(0.01, -0.062, z) * smoothstep(0.095, 0.01, Math.abs(ax - ljR.ankle[0]));
     const calfWidth   = gauss(y, 0.358, 0.074) * smoothstep(0.02, 0.085, Math.abs(ax - ljR.ankle[0])) * smoothstep(0.05, -0.05, z);
+    const innerCalf   = gauss(y, 0.388, 0.050) * smoothstep(0.005, 0.050, ljR.ankle[0] - ax) * smoothstep(0.03, -0.04, z);
+    const shinCrest   = gauss(y, 0.330, 0.110) * smoothstep(0.02, 0.06, z) * Math.exp(-Math.pow((ax - ljR.ankle[0] + 0.004) / 0.014, 2));
+    const aboveKnee   = gauss(y, 0.552, 0.030) * smoothstep(0.0, -0.05, z);
     const patella     = gauss(y, 0.495, 0.036) * smoothstep(0.02, 0.082, z) * smoothstep(0.066, 0.005, Math.abs(ax - ljR.knee[0]));
 
     // Rich denim fabric wrinkles
@@ -1883,6 +2545,9 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       - 0.021 * calfBulge
       - 0.009 * calfWidth
       - 0.0085 * patella
+      - 0.007 * innerCalf
+      - 0.0035 * shinCrest
+      + 0.005 * aboveKnee
       - 0.0032 * hipWhisker
       - 0.0022 * thighFold
       - 0.0038 * kneeWrinkle
@@ -1899,8 +2564,8 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     // Sculpted athletic arms under skin-tight fitted black compression long sleeve (~40° A-pose!)
     // Softened deltoid top transition eliminates sharp shoulder ridge; sleeve ends cleanly INSIDE smooth radial cuff ring!
     const ajR = armJoints.R;
-    const dDelt  = sdEllipsoid(ax, y, z, ajR.shoulder[0] - 0.006, ajR.shoulder[1] - 0.004, ajR.shoulder[2], 0.082, 0.079, 0.078);
-    const dUpArm = sdTaperedCapsule(ax, y, z, ajR.shoulder[0], ajR.shoulder[1], ajR.shoulder[2], ajR.elbow[0], ajR.elbow[1], ajR.elbow[2], 0.071, 0.054);
+    const dDelt  = sdEllipsoid(ax, y, z, ajR.shoulder[0] - 0.006, ajR.shoulder[1] - 0.008, ajR.shoulder[2], 0.074, 0.068, 0.072);
+    const dUpArm = sdTaperedCapsule(ax, y, z, ajR.shoulder[0], ajR.shoulder[1], ajR.shoulder[2], ajR.elbow[0], ajR.elbow[1], ajR.elbow[2], 0.064, 0.052);
     const dFore  = sdTaperedCapsule(ax, y, z, ajR.elbow[0], ajR.elbow[1], ajR.elbow[2], ajR.wrist[0], ajR.wrist[1], ajR.wrist[2], 0.056, 0.0315);
 
     const sUp = (ax - ajR.shoulder[0]) * armRUpDir[0] + (y - ajR.shoulder[1]) * armRUpDir[1] + (z - ajR.shoulder[2]) * armRUpDir[2];
@@ -1917,13 +2582,17 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const foreGroove   = gauss(tFore, 0.38, 0.22) * Math.exp(-Math.pow((z + 0.004) / 0.012, 2));
 
     let dArm = smin(smin(dDelt, dUpArm, 0.028), dFore, 0.036)
-      - 0.0080 * deltCap
+      - 0.0070 * deltCap
       + 0.0006 * deltSplit
       - 0.0105 * bicepPeak
       - 0.0095 * tricepBack
       + 0.0028 * armGroove
       - 0.0075 * forearmPeak
-      + 0.0014 * foreGroove;
+      + 0.0014 * foreGroove
+      + 0.0055 * gauss(tUp, 0.34, 0.055) * smoothstep(0.20, 0.27, ax)   // separa hombro y bíceps
+      + 0.0040 * armGroove / 1.0                                           // separa bíceps y tríceps
+      + 0.0045 * gauss(tUp, 0.90, 0.070)                                   // antes del codo
+      + 0.0035 * foreGroove / 1.0;
 
     // Tuck coarse voxel sleeve end deeply inside the crisp 32-seg smooth radial cuff collar (ZERO jagged cut!)
     const dAlongForeFromWrist = (ax - ajR.wrist[0]) * armRForeDir[0] + (y - ajR.wrist[1]) * armRForeDir[1] + (z - ajR.wrist[2]) * armRForeDir[2];
@@ -1936,15 +2605,15 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   // =========================================================================
   // 3. BARE PINK HAND SDF + SNUG REMOVABLE BIKER GLOVE SDF (ZERO FUSED FINGERS!)
   // =========================================================================
-  const evalBareHandSDF = (hf, side, lx, ly, lz) => {
+  const evalBareHandSDF = (hf, side, lx, ly, lz, palmOnly = false) => {
     // Sleek anatomical OVAL wrist (flatter front-to-back, wider side-to-side — zero lump/tumor above hand!)
-    const dWrist = sdEllipsoid(lx, ly, lz, 0, 0.020, 0.000, 0.0208, 0.046, 0.0274);
-    const dWristTrim = smax(dWrist, ly - 0.050, 0.005);
+    const dWrist = sdEllipsoid(lx, ly, lz, 0, 0.032, 0.000, 0.0315, 0.064, 0.0405);
+    const dWristTrim = smax(dWrist, ly - 0.072, 0.005);
 
     // Compact anatomical palm with outer (ulnar) edge leveled flush to straight pinky outer edge
-    const dPalm1 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.045, -0.002, 0.0156, 0.042, 0.0385);
-    const dPalm2 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.068, -0.005, 0.0126, 0.017, 0.0390);
-    const dThenar = sdEllipsoid(lx, ly, lz, -side * 0.008, -0.032, 0.023, 0.0116, 0.019, 0.014);
+    const dPalm1 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.047, -0.003, 0.0178, 0.044, 0.0385);
+    const dPalm2 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.068, -0.004, 0.0150, 0.018, 0.0385);
+    const dThenar = sdEllipsoid(lx, ly, lz, -side * 0.008, -0.038, 0.024, 0.0145, 0.030, 0.0165);
     const dHypo   = sdEllipsoid(lx, ly, lz, -side * 0.006, -0.050, -0.029, 0.0108, 0.032, 0.0155);
 
     let d = smin(dWristTrim, dPalm1, 0.018);
@@ -1952,25 +2621,56 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     d = smin(d, dThenar, 0.009);
     d = smin(d, dHypo, 0.009);
 
-    // All 5 continuous sculpted fingers sitting cleanly closer together with crisp web separation!
+    // Dedos carnosos: tres falanges con adelgazamiento suave y yemas redondeadas
     for (const f of hf.fingers) {
-      const { lBase, lp1, lp2, r1, r2 } = f;
-      const dP = sdTaperedCapsule(lx, ly, lz, lBase[0], lBase[1], lBase[2], lp1[0], lp1[1], lp1[2], r1 * 1.00, r1 * 0.94);
-      const dD = sdTaperedCapsule(lx, ly, lz, lp1[0], lp1[1], lp1[2], lp2[0], lp2[1], lp2[2], r1 * 0.92, r2 * 0.89);
-      const dF = smin(dP, dD, 0.003);
-      d = smin(d, dF, f.key === 'Thumb' ? 0.0085 : 0.0018);
+      const { lBase, lp1, lp2, lp3, r1, r2 } = f;
+      const cap = (a, b, ra, rb) => sdTaperedCapsule(lx, ly, lz, a[0], a[1], a[2], b[0], b[1], b[2], ra, rb);
+      const ra = lerp(r1, r2, 0.40);
+      const rb = lerp(r1, r2, 0.72);
+      let dF = cap(lBase, lp1, r1, ra);
+      dF = smin(dF, cap(lp1, lp2, ra, rb), 0.002);
+      dF = smin(dF, cap(lp2, lp3, rb, r2), 0.002);
+      if (palmOnly && f.key !== 'Thumb') dF = cap(lBase, lerpP(lBase, lp1, 0.22), r1 * 0.88, r1 * 0.84);
+      d = smin(d, dF, f.key === 'Thumb' ? 0.010 : 0.0018);
     }
+    // membrana entre pulgar e índice
+    d = smin(d, sdTaperedCapsule(lx, ly, lz, -side * 0.008, -0.040, 0.030, -side * 0.002, -0.074, 0.028, 0.0095, 0.0075), 0.012);
+    // hueco de la palma
+    d = smax(d, -sdEllipsoid(lx, ly, lz, -side * 0.0280, -0.052, 0.002, 0.010, 0.022, 0.018), 0.008);
     return d;
+  };
+
+  // color de uña natural: media luna clara en la base y borde libre muy corto (u = base→punta, v = ancho)
+  const nailColor = (u, v) => {
+    let col = mixRgb(rgbSkin, rgbSkinNail, 0.38);
+    col = mixRgb(col, [1, 0.91, 0.89], 0.35 * smoothstep(1.15, 0.75, Math.hypot((u + 0.95) / 0.50, v / 0.65)));
+    return mixRgb(col, [0.97, 0.89, 0.84], 0.55 * smoothstep(0.66, 0.84, u));
+  };
+
+  // un dedo suelto (sin pulgar): la misma forma sirve para la piel y, un poco más gruesa, para el guante
+  const buildFingerGeo = (f, grow = 0) => {
+    const { lBase, lp1, lp2, lp3, r1, r2 } = f;
+    const ra = lerp(r1, r2, 0.40), rb = lerp(r1, r2, 0.72);
+    const cap = (x, y, z, a, b, r0, rr) => sdTaperedCapsule(x, y, z, a[0], a[1], a[2], b[0], b[1], b[2], r0, rr);
+    const pts = [lBase, lp1, lp2, lp3];
+    return buildWatertightSurfaceNet((x, y, z) => smin(smin(
+      cap(x, y, z, lBase, lp1, r1 * 0.94, ra * 0.95),
+      cap(x, y, z, lp1, lp2, ra * 0.95, rb * 0.96), 0.002),
+    cap(x, y, z, lp2, lp3, rb * 0.96, r2 * 0.97), 0.002) - grow, {
+      min: [0, 1, 2].map((k) => Math.min(...pts.map((q) => q[k])) - 0.016),
+      max: [0, 1, 2].map((k) => Math.max(...pts.map((q) => q[k])) + 0.016),
+      step: 0.0024, projectSteps: 2, smoothIters: 3,
+    });
   };
 
   const buildBareHandGeo = (s, side) => {
     const hf = handBoneFrames[s];
     return buildWatertightSurfaceNet(
-      (lx, ly, lz) => evalBareHandSDF(hf, side, lx, ly, lz),
+      (lx, ly, lz) => evalBareHandSDF(hf, side, lx, ly, lz, true),
       {
         min: [-0.090, -0.232, -0.140],
-        max: [ 0.090,  0.072,  0.145],
-        step: 0.0056,
+        max: [ 0.090,  0.094,  0.145],
+        step: 0.0031,
         projectSteps: 2,
         smoothIters: 3,
       }
@@ -1981,9 +2681,9 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const hf = handBoneFrames[s];
     const evalGloveSDF = (lx, ly, lz) => {
       // Sleek 0.5mm fitted leather wrap so closer fingers stay separate with ZERO fused webs!
-      const dBase = evalBareHandSDF(hf, side, lx, ly, lz) - 0.0005;
+      const dBase = evalBareHandSDF(hf, side, lx, ly, lz, true) - 0.0009;
       // Sleek fitted oval glove cuff (~2.5mm over oval wrist — ZERO balloon bulge/tumor!)
-      const dCuffRaw = sdEllipsoid(lx, ly, lz, 0, 0.016, 0.000, 0.0234, 0.036, 0.0298);
+      const dCuffRaw = sdEllipsoid(lx, ly, lz, 0, 0.016, 0.000, 0.0340, 0.040, 0.0430);
       const dCuff = smax(dCuffRaw, ly - 0.035, 0.005);
       const strapRing = gauss(ly, 0.015, 0.0055) * 0.0012;
       const cuffLip = gauss(ly, 0.030, 0.004) * 0.0008;
@@ -1992,7 +2692,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         lx, ly, lz,
         side * 0.014, -0.056, -0.034,
         side * 0.015, -0.056,  0.028,
-        0.0042, 0.0042
+        0.0030, 0.0030
       );
       let d = smin(dBase, dCuff - strapRing - cuffLip, 0.010);
       d = smin(d, dKnuckle, 0.007);
@@ -2001,7 +2701,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     return buildWatertightSurfaceNet(evalGloveSDF, {
       min: [-0.094, -0.238, -0.145],
       max: [ 0.094,  0.076,  0.150],
-      step: 0.0055,
+      step: 0.0037,
       projectSteps: 2,
       smoothIters: 3,
     });
@@ -2044,7 +2744,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       const toClav = (1 - toArm) * shoulderMask * sideSafe * 0.58;
       // Slightly wider outer-elbow bisector keeps hard 90-125° flexes rounded instead of pinching flat!
       const dElbowBisect = 0.5 * ((dUp - uLen) + dFore);
-      const elSpan = z < 0 ? 0.102 : 0.086;
+      const elSpan = z < 0 ? 0.042 : 0.026;
       const toFore = smoothstep(-elSpan, elSpan * 0.94, dElbowBisect);
       const toHand = smoothstep(fLen - 0.048, fLen + 0.016, dFore);
 
@@ -2067,7 +2767,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       const pelvisMidGuard = lerp(1.0, smoothstep(0.024, 0.102, ax), smoothstep(0.58, 0.84, y));
       const toThigh = toThighRaw * pelvisMidGuard;
       // Wider patella/knee hinge arc for smoother deep knee flexion without collapsing back of knee
-      const kneeSpan = z < 0 ? 0.112 : 0.132;
+      const kneeSpan = z < 0 ? 0.040 : 0.060;
       const toShin = smoothstep(lj.knee[1] + kneeSpan, lj.knee[1] - kneeSpan, y);
       const toFoot = smoothstep(lj.ankle[1] + 0.080, lj.ankle[1] - 0.036, y);
 
@@ -2148,7 +2848,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       const dFore = vDot(vSub(p, aj.elbow), fDir);
       const toArm = smoothstep(-0.155, 0.135, dUp);
       const dElbowBisect = 0.5 * ((dUp - uLen) + dFore);
-      const elSpan = z < 0 ? 0.102 : 0.086;
+      const elSpan = z < 0 ? 0.042 : 0.026;
       const toFore = smoothstep(-elSpan, elSpan * 0.94, dElbowBisect);
       const toHand = smoothstep(fLen - 0.048, fLen + 0.016, dFore);
       const torsoW = 1 - toArm;
@@ -2162,8 +2862,9 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     };
   };
 
-  const makeHandWeightFn = (s) => {
-    const hf = handBoneFrames[s];
+  const makeHandWeightFn = (s, only = null) => {
+    const all = handBoneFrames[s];
+    const hf = only ? { ...all, fingers: all.fingers.filter((f) => f.key === only) } : all;
     const bHand = bi('Hand.' + s);
     const bFore = bi('Forearm.' + s);
     return (_wx, _wy, _wz, lx, ly, lz) => {
@@ -2176,7 +2877,8 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       for (const f of hf.fingers) {
         const d1 = sdTaperedCapsule(lx, ly, lz, f.lBase[0], f.lBase[1], f.lBase[2], f.lp1[0], f.lp1[1], f.lp1[2], f.r1, f.r1);
         const d2 = sdTaperedCapsule(lx, ly, lz, f.lp1[0], f.lp1[1], f.lp1[2], f.lp2[0], f.lp2[1], f.lp2[2], f.r2, f.r2);
-        const d = Math.min(d1, d2);
+        const d3 = sdTaperedCapsule(lx, ly, lz, f.lp2[0], f.lp2[1], f.lp2[2], f.lp3[0], f.lp3[1], f.lp3[2], f.r2, f.r2);
+        const d = Math.min(d1, d2, d3);
         if (f.key === 'Thumb') thumbDist = d;
         if (d < dMin) dMin = d;
         fEntries.push({ f, d });
@@ -2214,12 +2916,14 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         const s0 = vDot(vSub(lp, f.lBase), f.ld1);
         const s1 = vDot(vSub(lp, f.lp1), f.ld1);
         const toF1 = smoothstep(-f.r1 * (isThumb ? 4.8 : 2.25), f.r1 * (isThumb ? 3.8 : 1.65), s0) * owner * share;
-        const toTip = smoothstep(-f.r1 * 1.1, f.r1 * 1.2, s1);
+        const toMid = smoothstep(-f.r1 * (isThumb ? 1.7 : 0.9), f.r1 * (isThumb ? 1.7 : 0.9), s1);
+        const toTip = smoothstep(-f.r2 * (isThumb ? 1.7 : 0.9), f.r2 * (isThumb ? 1.7 : 0.9), vDot(vSub(lp, f.lp2), f.ld2));
         const wf = wBase * toF1;
         wF1Sum += toF1;
         if (wf > 1e-4) {
-          out.push([f.b1, wf * (1 - toTip)]);
-          out.push([f.b2, wf * toTip]);
+          out.push([f.b1, wf * (1 - toMid)]);
+          out.push([f.bm, wf * toMid * (1 - toTip)]);
+          out.push([f.b2, wf * toMid * toTip]);
         }
       }
 
@@ -2278,10 +2982,14 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   const connectedBodyGeo = buildWatertightSurfaceNet(evalBodySDF, {
     min: [-0.56, 0.020, -0.205],
     max: [ 0.56, 1.505,  0.205],
-    step: 0.0195,
+    step: 0.0125,
     projectSteps: 3,
-    smoothIters: 6,
+    smoothIters: 16,
   });
+
+  // borra los grumos de la rejilla sin encoger el volumen
+  taubinSmooth(connectedBodyGeo.attributes.position.array, connectedBodyGeo.index.array, 60, 0.5, -0.52);
+  connectedBodyGeo.computeNormals();
 
   const rgbTee = hexToRgb(COL_TEE);
   const rgbJacket = hexToRgb(COL_JACKET);
@@ -2320,8 +3028,88 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     return mixRgb(lit, coolHi, tHi * 0.52);
   };
 
+  // ---- Pliegues del pantalón: [altura, ángulo (0 = frente), inclinación, largo angular, profundidad, ancho] ----
+  const PANT_FOLDS = [
+    [0.785,  0.7,  0.050, 0.9, 0.0045, 0.022], // tirones de la ingle
+    [0.535,  0.1,  0.018, 1.2, 0.0045, 0.022], // rodilla
+    [0.505,  3.0,  0.018, 1.0, 0.0050, 0.020], // corva
+    [0.325,  0.4,  0.028, 1.6, 0.0055, 0.019], // tela amontonada sobre la bota
+    [0.280, -0.9, -0.025, 1.7, 0.0065, 0.018],
+  ];
+  const foldDelta = []; // pliegues de tela: solo los conserva el pantalón, no la piel
+  const pantFold = (x, y, z) => {
+    if (y > 0.86 || y < 0.235) return { v: 0, nx: 0, nz: 0 };
+    const side = x < 0 ? -1 : 1;
+    const lj = legJoints[x < 0 ? 'L' : 'R'];
+    const [a, b] = y >= lj.knee[1] ? [lj.knee, lj.hip] : [lj.ankle, lj.knee];
+    const t = clamp01((y - a[1]) / (b[1] - a[1]));
+    const rx = x - lerp(a[0], b[0], t), rz = z - lerp(a[2], b[2], t);
+    const len = Math.max(1e-5, Math.hypot(rx, rz));
+    const phi = Math.atan2(rx * side, rz);
+    let v = 0;
+    for (const [y0, p0, slope, arc, depth, w] of PANT_FOLDS) {
+      const dp = Math.atan2(Math.sin(phi - p0), Math.cos(phi - p0));
+      const d = y - y0 - slope * dp;
+      const prof = 0.6 * Math.exp(-(((Math.abs(d) - 1.3 * w) / w) ** 2)) - Math.exp(-((d / (0.65 * w)) ** 2));
+      v += depth * Math.exp(-((dp / arc) ** 4)) * prof;
+    }
+    v *= smoothstep(0.860, 0.815, y) * smoothstep(0.235, 0.265, y);
+    return { v, nx: rx / len, nz: rz / len };
+  };
+  // Pierna: un solo perfil continuo [altura, frente, atrás, interior, exterior]
+  const LEG_PROFILE = [
+    [0.090, 0.034, 0.040, 0.037, 0.037], [0.125, 0.033, 0.037, 0.035, 0.035], [0.170, 0.031, 0.033, 0.032, 0.032],
+    [0.230, 0.033, 0.040, 0.036, 0.037], [0.300, 0.038, 0.057, 0.049, 0.049], [0.355, 0.042, 0.070, 0.059, 0.057],
+    [0.400, 0.043, 0.065, 0.055, 0.058], [0.450, 0.045, 0.045, 0.044, 0.047], [0.495, 0.056, 0.043, 0.049, 0.049],
+    [0.545, 0.052, 0.049, 0.056, 0.051], [0.610, 0.066, 0.065, 0.061, 0.068], [0.690, 0.077, 0.079, 0.069, 0.081],
+    [0.780, 0.085, 0.088, 0.078, 0.090],
+  ];
+  {
+    const a = connectedBodyGeo.attributes.position.array;
+    for (let k = 0; k < a.length; k += 3) {
+      const x = a[k], y = a[k + 1], z = a[k + 2];
+      if (y > 0.76 || Math.abs(x) > 0.24) continue;
+      const lj = legJoints[x < 0 ? 'L' : 'R'];
+      const [lo, hi] = y >= lj.knee[1] ? [lj.knee, lj.hip] : [lj.ankle, lj.knee];
+      const t = clamp01((y - lo[1]) / (hi[1] - lo[1]));
+      const cx = lerp(lo[0], hi[0], t), cz = lerp(lo[2], hi[2], t);
+      const dx = x - cx, dz = z - cz, len = Math.hypot(dx, dz);
+      if (len < 0.004 || len > 0.14) continue;
+      let n = 1;
+      while (n < LEG_PROFILE.length - 1 && LEG_PROFILE[n][0] < y) n++;
+      const p = LEG_PROFILE[n - 1], q = LEG_PROFILE[n];
+      const f = clamp01((y - p[0]) / (q[0] - p[0]));
+      const c = dz / len, sn = (dx * (x < 0 ? -1 : 1)) / len;
+      const rz = lerp(p[c > 0 ? 1 : 2], q[c > 0 ? 1 : 2], f);
+      const rx = lerp(p[sn > 0 ? 4 : 3], q[sn > 0 ? 4 : 3], f);
+      const w = smoothstep(0.76, 0.66, y);
+      const scale = 1 + (1 / Math.hypot(c / rz, sn / rx) / len - 1) * w;
+      a[k] = cx + dx * scale;
+      a[k + 2] = cz + dz * scale;
+    }
+    for (let k = 0; k < a.length; k += 3) {
+      const { v, nx, nz } = pantFold(a[k], a[k + 1], a[k + 2]);
+      a[k] += nx * v;
+      a[k + 2] += nz * v;
+      foldDelta.push([k, nx * v, nz * v]);
+    }
+    connectedBodyGeo.computeNormals();
+    connectedBodyGeo.computeBoundingBox();
+    connectedBodyGeo.computeBoundingSphere();
+  }
+
+  const withSeams = (colorFn) => (x, y, z, ...rest) => {
+    const col = colorFn(x, y, z, ...rest);
+    const ax = Math.abs(x);
+    if (y < 0.975 || ax > 0.30) return col;
+    const t = clamp01(((ax - 0.075) * 0.13 + (y - 1.47) * -0.22) / (0.13 * 0.13 + 0.22 * 0.22));
+    const raglan = Math.hypot(ax - 0.075 - 0.13 * t, y - 1.47 + 0.22 * t); // del cuello a la axila
+    const side = y < 1.25 && ax > 0.09 && ax < 0.20 ? Math.abs(z + 0.004) : 1;
+    const d = Math.min(raglan, side);
+    return mulRgb(col, 1 + 0.45 * gauss(d, 0.007, 0.003) - 0.45 * gauss(d, 0, 0.003));
+  };
   body.add(connectedBodyGeo, COL_TEE, {
-    colorFn: (x, y, z) => {
+    colorFn: withSeams((x, y, z) => {
       const ax = Math.abs(x);
       const s = x < 0 ? 'L' : 'R';
       const aj = armJoints[s];
@@ -2334,7 +3122,11 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       // Skin-tight fitted BLACK long-sleeve compression shirt with crisp rolled wrist cuff hem!
       const isArmZone = smoothstep(0.165, 0.225, ax) * smoothstep(1.16, 1.29, y + (ax - 0.19) * 1.25);
       if (isArmZone > 0.01 && y > 0.86) {
-        const armCol = shadeArmShirt(x, y, z, aj, uDir, uLen, fDir, fLen);
+        const tU = vDot(vSub([x, y, z], aj.shoulder), uDir) / uLen;
+        const cut = gauss(tU, 0.34, 0.06) + 0.8 * gauss(tU, 0.90, 0.08)
+          + 0.8 * gauss(tU, 0.60, 0.20) * Math.exp(-(((z + 0.006) / 0.016) ** 2));
+        const peak = gauss(tU, 0.13, 0.11) + gauss(tU, 0.55, 0.13) * smoothstep(0.0, 0.045, z);
+        const armCol = mulRgb(shadeArmShirt(x, y, z, aj, uDir, uLen, fDir, fLen), clamp(1 - 0.28 * cut + 0.20 * peak, 0.65, 1.3));
         const sFore = vDot(vSub([x, y, z], aj.elbow), fDir);
         const dFromWrist = fLen - sFore; // positive upstream toward elbow
         // Voxel sleeve end is tucked inside the smooth 32-seg radial cuff collar: fade gently into dark inner shadow
@@ -2355,7 +3147,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         const th = Math.atan2((z - zOff) / Math.max(0.02, rz), x / Math.max(0.02, rx));
         const anat = evalTorsoAnatomy(clamp(y, 0.880, 1.472), th);
         const hemAO = 0.84 + 0.16 * smoothstep(0.945, 0.995, y);
-        const lit = mulRgb(rgbTee, clamp(anat.shade * hemAO, 0.50, 1.42));
+        const lit = mulRgb(rgbTee, clamp((1 + (anat.shade - 1) * 1.35) * hemAO, 0.45, 1.5));
         const coolHi = [0.25, 0.25, 0.34];
         const tHi = clamp01((anat.shade - 1.0) * 1.45);
         const teeCol = mixRgb(lit, coolHi, tHi * 0.48);
@@ -2377,14 +3169,10 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       const gluteShade   = z < -0.02 ? 0.07 * gauss(y, 0.834, 0.068) * smoothstep(0.01, 0.078, ax) : 0;
       const cleftAO      = z < -0.04 ? 0.12 * gauss(y, 0.834, 0.062) * Math.exp(-Math.pow(ax / 0.024, 2)) : 0;
       const underGluteAO = z < -0.04 ? 0.10 * gauss(y, 0.742, 0.018) * smoothstep(0.02, 0.080, ax) : 0;
-      const hipWhisker   = 0.12 * Math.sin((y + ax * 0.72) * 112) * gauss(y, 0.790, 0.044) * smoothstep(0.025, 0.095, z);
-      const thighFold    = 0.08 * Math.sin((y - ax * 0.55) * 90)  * gauss(y, 0.640, 0.065) * smoothstep(-0.02, 0.06, z);
-      const kneeWrinkle  = 0.14 * Math.sin((y - lj.knee[1]) * 188) * gauss(y, lj.knee[1] + 0.008, 0.052) * smoothstep(0.02, 0.07, z);
-      const backKneeFold = 0.10 * Math.sin((y - lj.knee[1]) * 175) * gauss(y, lj.knee[1] + 0.004, 0.044) * smoothstep(-0.02, -0.06, z);
-      const ankleStack   = 0.12 * Math.sin(y * 175) * gauss(y, 0.292, 0.050);
+      const foldShade    = clamp(pantFold(x, y, z).v * 26, -0.16, 0.12);
 
       const pantsShade = clamp(
-        0.95 + twill + frontSheen + quadHi + calfHi + gluteShade - cleftAO - underGluteAO + hipWhisker + thighFold + kneeWrinkle + backKneeFold + ankleStack,
+        0.95 + twill + frontSheen + quadHi + calfHi + gluteShade - cleftAO - underGluteAO + foldShade,
         0.52, 1.34
       );
       let col = mulRgb(rgbPants, pantsShade);
@@ -2395,15 +3183,300 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         const cx = Math.abs(y >= lj.knee[1] ? lerp(lj.knee[0], lj.hip[0], tX) : lerp(lj.ankle[0], lj.knee[0], tX));
         if (ax > cx + 0.042) col = mixRgb(col, rgbJacket, smoothstep(0.015, 0.006, Math.abs(z - 0.004)) * 0.90);
       }
-      if (z > 0.046 && Math.abs(y - lj.knee[1]) < 0.052 && Math.abs(ax - Math.abs(lj.knee[0])) < 0.058) {
-        const rib = Math.pow(Math.max(0, Math.cos(((y - lj.knee[1]) / 0.020) * Math.PI * 2)), 4);
-        col = mixRgb(col, rgbJacket, rib * 0.56);
-      }
       return col;
-    },
+    }),
   }, wBodyConnected);
 
-  body.smoothRange(0, body.getVertexCount(), boneNames, 16, 0.36);
+  body.smoothRange(0, body.getVertexCount(), boneNames, 6, 0.4);
+
+  // --- Guardarropa: cada prenda sale de la malla del cuerpo y debajo queda la piel ---
+  const bodyCount = body.getVertexCount();
+  const nrm = connectedBodyGeo.attributes.normal.array;
+  const data = body.data;
+  const dominant = (i) => {
+    let best = 0;
+    for (let k = 1; k < 4; k++) if (data.skinWt[i * 4 + k] > data.skinWt[i * 4 + best]) best = k;
+    return boneNames[data.skinIdx[i * 4 + best]];
+  };
+  const yOf = (i) => data.positions[i * 3 + 1];
+  const isArm = (i) => /^(Shoulder|UpperArm|Forearm|Hand)\./.test(dominant(i));
+  const isUpperArm = (i) => {
+    const s = data.positions[i * 3] < 0 ? 'L' : 'R', aj = armJoints[s];
+    const p = [data.positions[i * 3], yOf(i), data.positions[i * 3 + 2]];
+    return vDot(vSub(p, aj.shoulder), vNorm(vSub(aj.elbow, aj.shoulder))) < 0.56 * vLen(vSub(aj.elbow, aj.shoulder));
+  };
+  const longShirt = createUnifiedBodyBuilder('Playera Manga Larga', boneIndexMap);
+  const pants = createUnifiedBodyBuilder('Pantalón Biker', boneIndexMap);
+  const tee = createUnifiedBodyBuilder('Playera Manga Corta', boneIndexMap);
+  const shorts = createUnifiedBodyBuilder('Short', boneIndexMap);
+  const rgbTeeShirt = hexToRgb(0xd9d3f2), rgbShorts = hexToRgb(0x54618f);
+  // los vértices que sobresalen del corte se llevan a la línea exacta del dobladillo
+  const atY = (y) => (i, p) => { if (!isArm(i)) p[1] = y; };
+  const sleeveHem = (i, p) => {
+    if (!isArm(i)) { p[1] = 0.93; return; }
+    const s = data.positions[i * 3] < 0 ? 'L' : 'R', aj = armJoints[s];
+    const d = vNorm(vSub(aj.elbow, aj.shoulder));
+    const extra = vDot(vSub(p, aj.shoulder), d) - 0.56 * vLen(vSub(aj.elbow, aj.shoulder));
+    for (let k = 0; k < 3; k++) p[k] -= d[k] * Math.max(0, extra);
+  };
+  const shortsHem = (i, p) => { if (!isArm(i)) p[1] = clamp(p[1], 0.60, 0.955); };
+  const tint = (rgb) => () => rgb;
+  longShirt.copyFrom(body, bodyCount, nrm, (i) => isArm(i) || yOf(i) >= 0.945, 0.0035, null, atY(0.945));
+  pants.copyFrom(body, bodyCount, nrm, (i) => !isArm(i) && yOf(i) < 0.95, 0.0075, null, atY(0.95));
+  tee.copyFrom(body, bodyCount, nrm, (i) => (isArm(i) ? isUpperArm(i) : yOf(i) >= 0.93), 0.012, tint(rgbTeeShirt), sleeveHem);
+  shorts.copyFrom(body, bodyCount, nrm, (i) => !isArm(i) && yOf(i) < 0.955 && yOf(i) > 0.60, 0.015, tint(rgbShorts), shortsHem);
+  longShirt.tailor(0.0035, 0.003, 4);
+  pants.tailor(0.0075, 0.006, 30);
+  tee.tailor(0.012, 0.008, 80);
+  shorts.tailor(0.015, 0.010, 60);
+  for (const [k, dx, dz] of foldDelta) {
+    data.positions[k] -= dx;
+    data.positions[k + 2] -= dz;
+  }
+  // el cuerpo queda con piel rosa y un bóxer de base
+  for (let i = 0; i < bodyCount; i++) {
+    const y = yOf(i);
+    for (let k = 0; k < 3; k++) data.colors[i * 3 + k] = rgbSkin[k];
+  }
+  // Piel: primero se quitan los bultos y luego se esculpe una anatomía suave y limpia
+  {
+    // Alisado Taubin con vecinos precalculados (rápido); piernas y brazos llevan más pasadas
+    const P = data.positions, I = data.indices;
+    const sets = Array.from({ length: bodyCount }, () => new Set());
+    for (let t = 0; t < I.length; t += 3) {
+      const [u, v, w] = [I[t], I[t + 1], I[t + 2]];
+      sets[u].add(v).add(w); sets[v].add(u).add(w); sets[w].add(u).add(v);
+    }
+    const near = sets.map((set) => Int32Array.from(set));
+    const move = (ids, f) => {
+      const next = new Float64Array(ids.length * 3);
+      ids.forEach((i, j) => {
+        const nb = near[i];
+        for (let c = 0; c < 3; c++) {
+          let sum = 0;
+          for (const n of nb) sum += P[n * 3 + c];
+          next[j * 3 + c] = P[i * 3 + c] + (nb.length ? f * (sum / nb.length - P[i * 3 + c]) : 0);
+        }
+      });
+      ids.forEach((i, j) => { for (let c = 0; c < 3; c++) P[i * 3 + c] = next[j * 3 + c]; });
+    };
+    const smooth = (ids, rounds) => { for (let n = 0; n < rounds; n++) { move(ids, 0.6); move(ids, -0.61); } };
+    const all = [], limbs = [];
+    for (let i = 0; i < bodyCount; i++) {
+      const y = P[i * 3 + 1];
+      all.push(i);
+      if (isArm(i) || (y > 0.18 && y < 0.80)) limbs.push(i);
+    }
+    smooth(all, 24);
+    smooth(limbs, 100);
+    // Piernas: el radio se promedia por altura y ángulo para borrar las ondas anchas
+    const Y0 = 0.17, DY = 0.02, NY = 34, NA = 24;
+    for (const side of [-1, 1]) {
+      const lj = legJoints[side < 0 ? 'L' : 'R'];
+      const cells = new Float64Array(NY * NA), count = new Float64Array(NY * NA), verts = [];
+      for (let i = 0; i < bodyCount; i++) {
+        const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+        if (x * side <= 0 || y < Y0 || y > 0.82 || isArm(i)) continue;
+        const [a, b] = y >= lj.knee[1] ? [lj.knee, lj.hip] : [lj.ankle, lj.knee];
+        const t = clamp01((y - a[1]) / (b[1] - a[1]));
+        const cx = lerp(a[0], b[0], t), cz = lerp(a[2], b[2], t);
+        const r = Math.hypot(x - cx, z - cz);
+        const fa = ((Math.atan2(z - cz, x - cx) / (2 * Math.PI) + 1) % 1) * NA;
+        const fy = (y - Y0) / DY;
+        verts.push([i, cx, cz, r, fa, fy]);
+        const cell = Math.min(NY - 1, Math.floor(fy)) * NA + (Math.floor(fa) % NA);
+        cells[cell] += r; count[cell]++;
+      }
+      const grid = new Float64Array(NY * NA);
+      for (let row = 0; row < NY; row++) for (let col = 0; col < NA; col++) {
+        let sum = 0, wsum = 0;
+        for (let dr = -4; dr <= 4; dr++) for (let dc = -2; dc <= 2; dc++) {
+          const rr = row + dr, cc = (col + dc + NA) % NA, n = rr >= 0 && rr < NY ? count[rr * NA + cc] : 0;
+          if (!n) continue;
+          const w = Math.exp(-((dr / 2.2) ** 2) - (dc / 1.3) ** 2);
+          sum += w * cells[rr * NA + cc] / n; wsum += w;
+        }
+        grid[row * NA + col] = wsum ? sum / wsum : 0;
+      }
+      for (const [i, cx, cz, r, fa, fy] of verts) {
+        const u = fa - 0.5, v = clamp(fy - 0.5, 0, NY - 1.001);
+        const c0 = Math.floor(u), r0 = Math.floor(v);
+        const at = (rr, cc) => grid[rr * NA + ((cc % NA) + NA) % NA] || r;
+        const target = lerp(lerp(at(r0, c0), at(r0, c0 + 1), u - c0), lerp(at(r0 + 1, c0), at(r0 + 1, c0 + 1), u - c0), v - r0);
+        const y = P[i * 3 + 1];
+        const k = 1 + (target / Math.max(r, 1e-5) - 1) * smoothstep(0.19, 0.27, y) * smoothstep(0.80, 0.72, y);
+        P[i * 3] = cx + (P[i * 3] - cx) * k;
+        P[i * 3 + 2] = cz + (P[i * 3 + 2] - cz) * k;
+      }
+    }
+    smooth(limbs, 8);
+  }
+  const skinNormals = () => {
+    const P = data.positions, I = data.indices, N = new Float64Array(bodyCount * 3);
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+      const n = vCross([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]);
+      for (const v of [a, b, c]) for (let k = 0; k < 3; k++) N[v + k] += n[k];
+    }
+    for (let v = 0; v < N.length; v += 3) {
+      const n = vNorm([N[v], N[v + 1], N[v + 2]]);
+      for (let k = 0; k < 3; k++) N[v + k] = n[k];
+    }
+    return N;
+  };
+  const g = (d, w) => Math.exp(-((d / w) ** 2));
+  const band = (v, a, b, f = 0.02) => smoothstep(a - f, a + f, v) * smoothstep(b + f, b - f, v);
+  // relieve en metros: positivo = músculo, negativo = surco
+  const skinRelief = (i, x, y, z, nz) => {
+    const ax = Math.abs(x), front = smoothstep(0.1, 0.6, nz), back = smoothstep(0.1, 0.6, -nz);
+    const s = x < 0 ? 'L' : 'R';
+    let r = 0;
+    if (isArm(i)) {
+      const aj = armJoints[s];
+      const along = (a, b) => vDot(vSub([x, y, z], a), vSub(b, a)) / vDot(vSub(b, a), vSub(b, a));
+      const u = along(aj.shoulder, aj.elbow), f = along(aj.elbow, aj.wrist);
+      r += 0.0030 * g(u - 0.12, 0.16) - 0.0024 * g(u - 0.31, 0.055);
+      r += 0.0030 * g(u - 0.60, 0.17) * (front + back);
+      r += 0.0022 * g(f - 0.22, 0.16);
+      return r;
+    }
+    if (y > 0.94) {
+      // pecho, clavículas y abdomen
+      const pecLine = 1.262 + 1.9 * (ax - 0.075) ** 2;
+      r += front * (0.0042 * g(ax - 0.072, 0.050) * g(y - 1.325, 0.045)
+        - 0.0042 * g(y - pecLine, 0.009) * band(ax, 0.018, 0.135, 0.015)
+        - 0.0034 * g(ax, 0.009) * band(y, 1.265, 1.385)
+        + 0.0032 * g(y - (1.405 + 0.10 * ax), 0.008) * band(ax, 0.028, 0.135, 0.012)
+        - 0.0028 * g(ax, 0.007) * band(y, 0.985, 1.215)
+        - 0.0022 * (g(y - 1.170, 0.008) + g(y - 1.112, 0.008) + g(y - 1.052, 0.008)) * band(ax, 0.008, 0.052, 0.010)
+        + 0.0016 * (g(y - 1.198, 0.018) + g(y - 1.141, 0.018) + g(y - 1.082, 0.018)) * g(ax - 0.030, 0.020)
+        - 0.0030 * g(ax - 0.066, 0.009) * band(y, 1.030, 1.195)
+        - 0.0026 * g(ax - (0.040 + 0.55 * (y - 0.955)), 0.010) * band(y, 0.950, 1.050)
+        - 0.0050 * g(ax, 0.008) * g(y - 1.018, 0.008));
+      // columna, omóplatos y zona lumbar
+      r += back * (-0.0040 * g(ax, 0.011) * band(y, 0.970, 1.390)
+        + 0.0022 * g(ax - 0.032, 0.018) * band(y, 0.980, 1.200)
+        + 0.0030 * g(ax - 0.082, 0.042) * g(y - 1.325, 0.048)
+        - 0.0020 * g(y - (1.270 + 0.45 * (ax - 0.08)), 0.010) * band(ax, 0.040, 0.130));
+      return r;
+    }
+    const lj = legJoints[s];
+    const [a, b] = y >= lj.knee[1] ? [lj.knee, lj.hip] : [lj.ankle, lj.knee];
+    const t = clamp01((y - a[1]) / (b[1] - a[1]));
+    const lx = (x - lerp(a[0], b[0], t)) * (x < 0 ? -1 : 1); // + hacia fuera
+    // muslo, rótula y pantorrilla
+    r += front * (-0.0022 * g(lx - 0.004, 0.011) * band(y, 0.575, 0.740, 0.04)
+      + 0.0026 * g(lx + 0.030, 0.024) * g(y - 0.565, 0.040)
+      + 0.0032 * g(lx, 0.024) * g(y - 0.500, 0.024)
+      - 0.0016 * g(y - 0.462, 0.012) * g(lx, 0.035)
+      + 0.0014 * g(lx, 0.010) * band(y, 0.180, 0.430, 0.04));
+    r += back * (-0.0022 * g(lx, 0.011) * band(y, 0.560, 0.730, 0.04)
+      + 0.0034 * (g(lx - 0.022, 0.018) + g(lx + 0.022, 0.018)) * g(y - 0.375, 0.050)
+      - 0.0022 * g(lx, 0.008) * band(y, 0.320, 0.420, 0.03));
+    return r;
+  };
+  {
+    const n0 = skinNormals();
+    const deep = hexToRgb(0xc85f8c), light = hexToRgb(0xf4a9c4);
+    for (let i = 0; i < bodyCount; i++) {
+      const k = i * 3, P = data.positions;
+      const r = skinRelief(i, P[k], P[k + 1], P[k + 2], n0[k + 2]);
+      for (let c = 0; c < 3; c++) P[k + c] += n0[k + c] * r;
+      // sombra rosada (nunca gris) en los surcos y un brillo leve en los volúmenes
+      const tint = r < 0 ? deep : light;
+      const w = clamp01(Math.abs(r) / 0.0045) * (r < 0 ? 0.42 : 0.35);
+      for (let c = 0; c < 3; c++) data.colors[k + c] = lerp(rgbSkin[c], tint[c], w);
+    }
+    nrm.set(skinNormals());
+  }
+  // bóxer en 3D: prenda con grosor, pretina y dobladillos rectos
+  // cada detalle es una pieza propia, así los bordes entre colores quedan rectos
+  const boxerPart = ({ lo, hi, gap, color, thick = 0.0035, rounds = 6, x = null, z = null }) => {
+    const part = createUnifiedBodyBuilder('Bóxer', boneIndexMap);
+    const P = data.positions;
+    const inside = (i) => !isArm(i) && yOf(i) > lo && yOf(i) < hi
+      && (!x || (Math.abs(P[i * 3]) >= x[0] && Math.abs(P[i * 3]) <= x[1]))
+      && (!z || (P[i * 3 + 2] >= z[0] && P[i * 3 + 2] <= z[1]));
+    // las franjas verticales toman también los vecinos y los recortan a la línea exacta
+    const near = (i) => !isArm(i) && yOf(i) > lo && yOf(i) < hi
+      && (!x || (Math.abs(P[i * 3]) >= x[0] - 0.003 && Math.abs(P[i * 3]) <= x[1] + 0.003))
+      && (!z || (P[i * 3 + 2] >= z[0] - 0.003 && P[i * 3 + 2] <= z[1] + 0.003));
+    part.copyFrom(body, bodyCount, nrm, near, gap, () => color, (i, p) => { p[1] = clamp(p[1], lo, hi); });
+    const Q = part.data.positions;
+    for (let k = 0; k < Q.length; k += 3) {
+      Q[k + 1] = clamp(Q[k + 1], lo, hi);
+      if (x) Q[k] = (Q[k] < 0 ? -1 : 1) * clamp(Math.abs(Q[k]), x[0], x[1]);
+      if (z) Q[k + 2] = clamp(Q[k + 2], z[0], z[1]);
+    }
+    part.tailor(gap, thick, rounds);
+    body.append(part);
+  };
+  const cloth = mulRgb(rgbPlum, 0.75), dark = mulRgb(rgbPlum, 0.45);
+  const pink = hexToRgb(COL_JACKET), white = [0.93, 0.89, 0.92];
+  boxerPart({ lo: 0.755, hi: 0.920, gap: 0.004, color: cloth });          // tela
+  boxerPart({ lo: 0.776, hi: 0.915, gap: 0.0052, color: pink, thick: 0.001, x: [0.10, 0.30], z: [-0.016, 0.006] });  // franjas laterales
+  boxerPart({ lo: 0.800, hi: 0.913, gap: 0.0047, color: dark, thick: 0.001, x: [0, 0.0025], z: [-0.2, 0.2] });       // costura central
+  // pretina, líneas, dobladillos y logo: bandas lisas que siguen el contorno de la piel
+  // (side 0 = cintura; -1/1 = cada pierna; arc limita la banda a un parche frontal)
+  const boxerBand = ({ lo, hi, gap, color, side = 0, arc = null }) => {
+    const part = createUnifiedBodyBuilder('Bóxer', boneIndexMap);
+    const out = part.data, P = data.positions;
+    const SEG = arc ? 8 : 72, cx = side * 0.093, cz = -0.004;
+    const angleOf = (j) => (arc ? Math.PI * 0.5 + arc - (2 * arc * j) / SEG : (-2 * Math.PI * j) / SEG);
+    const ringAt = (y) => {
+      const pts = [];
+      for (let i = 0; i < bodyCount; i++) {
+        const x = P[i * 3];
+        if (isArm(i) || Math.abs(P[i * 3 + 1] - y) > 0.007 || (side && x * side <= 0)) continue;
+        const dx = x - cx, dz = P[i * 3 + 2] - cz;
+        pts.push([Math.atan2(dz, dx), Math.hypot(dx, dz), i]);
+      }
+      const raw = Array.from({ length: SEG + 1 }, (_, j) => {
+        const th = angleOf(j);
+        let r = 0, id = pts.length ? pts[0][2] : 0, best = 9;
+        for (const [a, d, i] of pts) {
+          const off = Math.abs(Math.atan2(Math.sin(a - th), Math.cos(a - th)));
+          if (off < 0.09) r = Math.max(r, d);
+          if (off < best) { best = off; id = i; }
+        }
+        return [r, id];
+      });
+      return raw.map(([r, id], j) => {
+        let sum = 0, n = 0;
+        for (let d = -3; d <= 3; d++) {
+          const q = arc ? clamp(j + d, 0, SEG) : (j + d + SEG) % SEG;
+          if (raw[q][0] > 0) { sum += raw[q][0]; n++; }
+        }
+        return [Math.max(r, n ? sum / n : 0), id];
+      });
+    };
+    const rows = [[lo, -0.004], [lo, 0], [(lo + hi) / 2, 0], [hi, 0], [hi, -0.004]];
+    for (const [y, inset] of rows) {
+      ringAt(y).forEach(([r, id], j) => {
+        const th = angleOf(j), rr = r + gap + inset;
+        out.positions.push(cx + Math.cos(th) * rr, y, cz + Math.sin(th) * rr);
+        out.colors.push(...color);
+        for (let k = 0; k < 4; k++) { out.skinIdx.push(data.skinIdx[id * 4 + k]); out.skinWt.push(data.skinWt[id * 4 + k]); }
+      });
+    }
+    for (let row = 0; row < rows.length - 1; row++) {
+      for (let j = 0; j < SEG; j++) {
+        const q = row * (SEG + 1) + j, up = q + SEG + 1;
+        // el ángulo decrece con j: así las caras miran hacia fuera
+        out.indices.push(q, q + 1, up, q + 1, up + 1, up);
+      }
+    }
+    body.append(part);
+  };
+  boxerBand({ lo: 0.912, hi: 0.948, gap: 0.005, color: white });
+  boxerBand({ lo: 0.920, hi: 0.925, gap: 0.0071, color: pink });
+  boxerBand({ lo: 0.933, hi: 0.937, gap: 0.0071, color: dark });
+  for (const side of [-1, 1]) {
+    boxerBand({ lo: 0.753, hi: 0.774, gap: 0.0058, color: pink, side });
+    boxerBand({ lo: 0.774, hi: 0.779, gap: 0.0054, color: white, side });
+  }
+  boxerBand({ lo: 0.916, hi: 0.944, gap: 0.0081, color: dark, arc: 0.17 });
+  boxerBand({ lo: 0.923, hi: 0.937, gap: 0.0093, color: hexToRgb(0xf59e0b), arc: 0.065 });
 
   // --- B. SMOOTH 3D CONTOURED BELT ---
   const beltY = 0.936;
@@ -2412,29 +3485,29 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   const bRz = beltR.rz - 0.002;
   const bZOff = beltR.zOff;
 
-  body.add(buildBeltStrapGeo(beltY, bRx, bRz, bZOff, 0.021, 0.012, 48), COL_PLUM, {}, wRigid('Hips'));
-  body.add(buildBeltBuckleFrameGeo(beltY, bRx, bRz, bZOff, 0.036, 0.025, 0.0066, 32, 12), COL_CHROME, {}, wRigid('Hips'));
-  body.add(buildOrganicLoft([
+  pants.add(buildBeltStrapGeo(beltY, bRx, bRz, bZOff, 0.021, 0.012, 48), COL_PLUM, {}, wRigid('Hips'));
+  pants.add(buildBeltBuckleFrameGeo(beltY, bRx, bRz, bZOff, 0.036, 0.025, 0.0066, 32, 12), COL_CHROME, {}, wRigid('Hips'));
+  pants.add(buildOrganicLoft([
     { x: 0, y: beltY - 0.015, z: bZOff + bRz + 0.011, rx: 0.022, rz: 0.006, shade: 0.92 },
     { x: 0, y: beltY + 0.015, z: bZOff + bRz + 0.011, rx: 0.022, rz: 0.006, shade: 1.04 },
   ], 14, { capBottom: true, capTop: true }), COL_PLUM, {}, wRigid('Hips'));
-  body.add(new CylinderGeometry(0.0038, 0.0038, 0.028, 10), COL_CHROME, {
+  pants.add(new CylinderGeometry(0.0038, 0.0038, 0.028, 10), COL_CHROME, {
     pos: [0, beltY, bZOff + bRz + 0.019],
   }, wRigid('Hips'));
   for (const eAngle of [Math.PI * 0.5 + 0.34, Math.PI * 0.5 + 0.48, Math.PI * 0.5 + 0.62]) {
     const ex = Math.cos(eAngle) * (bRx + 0.012);
     const ez = bZOff + Math.sin(eAngle) * (bRz + 0.012);
-    body.add(new CylinderGeometry(0.0046, 0.0046, 0.005, 10), COL_CHROME, {
+    pants.add(new CylinderGeometry(0.0046, 0.0046, 0.005, 10), COL_CHROME, {
       pos: [ex, beltY, ez],
       rot: [Math.PI * 0.5, 0, eAngle - Math.PI * 0.5],
     }, wRigid('Hips'));
   }
   for (const lAngle of [Math.PI * 0.5 - 0.42, Math.PI * 0.5 + 0.42, 0.02, Math.PI - 0.02, -Math.PI * 0.5]) {
-    body.add(buildBeltKeeperLoopGeo(beltY, bRx, bRz, bZOff, lAngle, 0.028, 0.0085, 0.0165), COL_PLUM, {}, wRigid('Hips'));
+    pants.add(buildBeltKeeperLoopGeo(beltY, bRx, bRz, bZOff, lAngle, 0.028, 0.0085, 0.0165), COL_PLUM, {}, wRigid('Hips'));
   }
 
   // Dark neck-hole depth recess on inner black shirt (matches COL_TEE so no stray pink slit peeks through!)
-  body.add(buildOrganicLoft([
+  longShirt.add(buildOrganicLoft([
     { y: 1.448, rx: 0.094, rz: 0.074, z: -0.005, shade: 0.44 },
     { y: 1.462, rx: 0.094, rz: 0.074, z: -0.005, shade: 0.34 },
   ], 24), COL_TEE, {}, wRigid('Chest'));
@@ -2451,11 +3524,11 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const cuffMid = vAdd(aj.wrist, vScale(fDir, -0.040));
     const cuffEnd = vAdd(aj.wrist, vScale(fDir, -0.020));
     const cuffIn  = vAdd(aj.wrist, vScale(fDir, -0.034));
-    body.add(buildOrganicLoft([
-      { ...vecToObj(cuffTop), axis: fDir, rx: 0.0355, rz: 0.0380, shade: 0.92 },
-      { ...vecToObj(cuffMid), axis: fDir, rx: 0.0322, rz: 0.0360, shade: 1.03 },
-      { ...vecToObj(cuffEnd), axis: fDir, rx: 0.0294, rz: 0.0334, shade: 0.94 },
-      { ...vecToObj(cuffIn),  axis: fDir, rx: 0.0228, rz: 0.0282, shade: 0.38 },
+    longShirt.add(buildOrganicLoft([
+      { ...vecToObj(cuffTop), axis: fDir, rx: 0.0480, rz: 0.0530, shade: 0.92 },
+      { ...vecToObj(cuffMid), axis: fDir, rx: 0.0445, rz: 0.0505, shade: 1.03 },
+      { ...vecToObj(cuffEnd), axis: fDir, rx: 0.0410, rz: 0.0475, shade: 0.94 },
+      { ...vecToObj(cuffIn),  axis: fDir, rx: 0.0330, rz: 0.0410, shade: 0.38 },
     ], 32), COL_PLUM, {
       colorFn: (x, y, z, base, sh) => {
         const sFromWr = vDot(vSub([x, y, z], aj.wrist), fDir);
@@ -2474,27 +3547,130 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         // Soft warm pink skin with gentle rosy blush near fingertips (matte-natural finish!)
         let col = base.slice();
         const isDorsal = side * lx > 0.005;
-        const knuckleBand = gauss(ly, -0.072, 0.015) * (isDorsal ? 0.28 : 0.06);
+        const knuckleBand = gauss(ly, -0.072, 0.015) * (isDorsal ? 0.12 : 0.0);
         col = mixRgb(col, rgbSkinBlush, knuckleBand);
 
         for (const f of hf.fingers) {
-          const dTip = Math.hypot(lx - f.lp2[0], ly - f.lp2[1], lz - f.lp2[2]);
+          const dTip = Math.hypot(lx - f.lp3[0], ly - f.lp3[1], lz - f.lp3[2]);
           if (dTip < f.r2 * 2.2) {
             const blush = smoothstep(f.r2 * 2.2, f.r2 * 0.6, dTip);
-            col = mixRgb(col, rgbSkinBlush, blush * 0.26);
-            if (isDorsal && dTip < f.r2 * 1.15) {
-              col = mixRgb(col, rgbSkinNail, smoothstep(f.r2 * 1.15, f.r2 * 0.45, dTip) * 0.46);
-            }
+            col = mixRgb(col, rgbSkinBlush, blush * 0.12);
           }
         }
-        const wristShade = 0.88 + 0.12 * smoothstep(0.036, 0.006, ly);
-        const palmAO = side * lx < -0.008 ? -0.06 : 0.03;
-        return mulRgb(col, clamp(wristShade + palmAO, 0.82, 1.06));
+        return col; // mismo tono base que el resto de la piel
       },
     }, makeHandWeightFn(s));
-    body.smoothRange(hStart, body.getVertexCount(), boneNames, 5, 0.56);
+    body.smoothRange(hStart, body.getVertexCount(), boneNames, 2, 0.4);
+    const wj = armJoints[s];
+    const wristDir = vNorm(vSub(wj.wrist, wj.elbow));
+    const hEnd = body.getVertexCount();
+    body.stitch((i) => i < bodyCount, (i) => i >= hStart && i < hEnd, vSub(wj.wrist, vScale(wristDir, 0.056)), wristDir,
+      boneIndexMap.get('Forearm.' + s), boneIndexMap.get('Hand.' + s));
+
+    const hf2 = handBoneFrames[s];
+    for (const f of hf2.fingers) {
+      const { lBase, lp1, lp2, lp3, ld3, r1, r2 } = f;
+      const ra = lerp(r1, r2, 0.40), rb = lerp(r1, r2, 0.72);
+      const cap = (x, y, z, a, b, r0, rr) => sdTaperedCapsule(x, y, z, a[0], a[1], a[2], b[0], b[1], b[2], r0, rr);
+      const box = (pts, m) => ({
+        min: [0, 1, 2].map((k) => Math.min(...pts.map((q) => q[k])) - m),
+        max: [0, 1, 2].map((k) => Math.max(...pts.map((q) => q[k])) + m),
+      });
+      if (f.key !== 'Thumb') {
+        // cada dedo es su propia superficie: se tocan sin fusionarse
+        body.add(buildFingerGeo(f), COL_SKIN, { matrix: hf2.gloveMatrix }, makeHandWeightFn(s, f.key));
+      }
+      // uña en relieve, curvada sobre la última falange
+      const hint = f.key === 'Thumb' ? [side * 0.5, 0.1, 0.85] : [side, 0, 0];
+      const n = vNorm(vSub(hint, vScale(ld3, vDot(hint, ld3))));
+      const w = vCross(ld3, n);
+      const c = lerpP(lp2, lp3, 0.68);
+      const k = f.key === 'Thumb' ? 1 : 0.965;
+      body.add(buildWatertightSurfaceNet((x, y, z) => {
+        const v = vSub([x, y, z], c);
+        const tip = cap(x, y, z, lp2, lp3, rb * k, r2 * k);
+        const u = vDot(v, ld3) / (f.len3 * 0.44), q = vDot(v, w) / (r2 * 0.76);
+        const area = ((Math.abs(u) ** 2.8 + Math.abs(q) ** 2.8) ** (1 / 2.8) - 1) * r2 * 0.7;
+        const lift = 0.0001 + 0.0006 * smoothstep(-1.0, -0.3, u); // la base entra bajo la cutícula
+        return Math.max(tip - lift, -tip - 0.0012, area, -vDot(v, n));
+      }, { ...box([c], 0.016), step: 0.0007, projectSteps: 2, smoothIters: 1 }),
+      0xf2c4c4, {
+        matrix: hf2.gloveMatrix,
+        colorFn: (_x, _y, _z, _b, _s, x, y, z) => {
+          const v = vSub([x, y, z], c);
+          return nailColor(vDot(v, ld3) / (f.len3 * 0.44), vDot(v, w) / (r2 * 0.76));
+        },
+      }, () => [[f.b2, 1]]);
+    }
   }
 
+  // Brazo: una sola curva continua desde medio brazo, pasando por el codo, hasta la muñeca
+  // [metros desde el codo (negativo = hacia el hombro), radio delgado, radio ancho]
+  const ARM_PROFILE = [
+    [-0.180, 0.067, 0.067], [-0.130, 0.061, 0.061], [-0.080, 0.051, 0.052], [-0.040, 0.045, 0.046],
+    [0.000, 0.043, 0.045], [0.050, 0.045, 0.049], [0.095, 0.042, 0.046], [0.145, 0.034, 0.039],
+    [0.190, 0.028, 0.035], [0.228, 0.027, 0.035], [0.280, 0.028, 0.040],
+  ];
+  const shapeForearm = (builder, grow) => {
+    const { positions: P, colors: C } = builder.data;
+    for (const s of ['L', 'R']) {
+      const aj = armJoints[s];
+      const dirUp = vNorm(vSub(aj.elbow, aj.shoulder)), dirFore = vNorm(vSub(aj.wrist, aj.elbow));
+      const upLen = vLen(vSub(aj.elbow, aj.shoulder)), foreLen = vLen(vSub(aj.wrist, aj.elbow));
+      // eje con el codo redondeado, muestreado cada 4 mm aprox.
+      const bendA = vSub(aj.elbow, vScale(dirUp, 0.06)), bendB = vAdd(aj.elbow, vScale(dirFore, 0.06));
+      const path = [];
+      for (let d = -0.200; d <= 0.3001; d += 0.004) {
+        let p;
+        if (d < -0.06) p = vAdd(aj.elbow, vScale(dirUp, Math.max(d, -upLen)));
+        else if (d > 0.06) p = vAdd(aj.elbow, vScale(dirFore, d));
+        else {
+          const t = (d + 0.06) / 0.12;
+          p = lerpP(lerpP(bendA, aj.elbow, t), lerpP(aj.elbow, bendB, t), t);
+        }
+        path.push([d, p]);
+      }
+      const u = vNorm(vSub([0, 0, 1], vScale(dirFore, dirFore[2])));
+      for (let k = 0; k < P.length; k += 3) {
+        const q = [P[k], P[k + 1], P[k + 2]];
+        if (q[0] * aj.wrist[0] <= 0 || Math.abs(q[0]) < 0.19 || vLen(vSub(q, aj.elbow)) > 0.36) continue;
+        let best = 1, bi = 0;
+        for (let i = 0; i < path.length; i++) {
+          const c = path[i][1];
+          const dd = (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2 + (q[2] - c[2]) ** 2;
+          if (dd < best) { best = dd; bi = i; }
+        }
+        // proyección exacta sobre los segmentos vecinos, para que no queden escalones
+        let d = path[bi][0], c = path[bi][1], r2 = best;
+        for (const j of [bi - 1, bi]) {
+          if (j < 0 || j + 1 >= path.length) continue;
+          const [d0, p0] = path[j], [d1, p1] = path[j + 1];
+          const seg = vSub(p1, p0), t = clamp01(vDot(vSub(q, p0), seg) / vDot(seg, seg));
+          const pt = lerpP(p0, p1, t), dist = vDot(vSub(q, pt), vSub(q, pt));
+          if (dist <= r2) { r2 = dist; c = pt; d = lerp(d0, d1, t); }
+        }
+        const rad = vSub(q, c), r = vLen(rad);
+        if (d < -0.175 || d > foreLen + 0.034 || r < 0.004 || r > 0.095) continue;
+        let n = 1;
+        while (n < ARM_PROFILE.length - 1 && ARM_PROFILE[n][0] < d) n++;
+        const a = ARM_PROFILE[n - 1], b = ARM_PROFILE[n];
+        const f = clamp01((d - a[0]) / (b[0] - a[0]));
+        const thin = lerp(a[1], b[1], f) + grow, wide = lerp(a[2], b[2], f) + grow;
+        const side = vCross(dirFore, u);
+        const target = 1 / Math.hypot(vDot(rad, u) / r / wide, vDot(rad, side) / r / thin);
+        const w = smoothstep(-0.175, -0.095, d) * smoothstep(foreLen + 0.034, foreLen - 0.005, d);
+        const scale = 1 + (target / r - 1) * w;
+        for (let j = 0; j < 3; j++) P[k + j] = c[j] + rad[j] * scale;
+        // sin manchas de sombra heredadas del bulto anterior
+        if (builder === body) for (let j = 0; j < 3; j++) C[k + j] = lerp(C[k + j], rgbSkin[j], w);
+      }
+    }
+  };
+  shapeForearm(body, 0);
+  shapeForearm(longShirt, 0.0035);
+
+  const boots = createUnifiedBodyBuilder('Botas Biker', boneIndexMap);
+  const slippers = createUnifiedBodyBuilder('Pantuflas Blancas', boneIndexMap);
   // --- D. UPGRADED SCULPTED MOTO BOOTS (lugged sole, welt rim, curved 3D buckles, tongue & speed hooks!) ---
   for (const side of [-1, 1]) {
     const s = side < 0 ? 'L' : 'R';
@@ -2508,6 +3684,94 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const toBootWorld = (lx, ly, lz) => [bx + lx * fCos + lz * fSin, ly, lj.ankle[2] + (-lx * fSin + lz * fCos)];
     const bootAxis = [-fCos, 0, fSin];
 
+    // Pie descalzo de una sola superficie: talón, arco, empeine, tobillo y cinco dedos
+    const TOES = [[0.0275, 0.0138, 0.176], [0.0035, 0.0090, 0.171], [-0.013, 0.0086, 0.163], [-0.029, 0.0082, 0.154], [-0.0435, 0.0077, 0.145]];
+    // cortes del pie de talón a dedos: [largo, medio ancho, altura]
+    const SHAPE = [[-0.062, 0.020, 0.050], [-0.045, 0.031, 0.072], [-0.015, 0.035, 0.084], [0.025, 0.037, 0.068], [0.065, 0.041, 0.050], [0.100, 0.044, 0.039], [0.124, 0.044, 0.033]];
+    const footSDF = (x, y, z) => {
+      const dx = x - bx, dz = z - lj.ankle[2];
+      const lx = dx * fCos - dz * fSin, lz = dx * fSin + dz * fCos;
+      const cap = (a, b, ra, rb) => sdTaperedCapsule(lx, y, lz, a[0], a[1], a[2], b[0], b[1], b[2], ra, rb);
+      let n = 0;
+      while (n < SHAPE.length - 2 && lz > SHAPE[n + 1][0]) n++;
+      const p0 = SHAPE[n], p1 = SHAPE[n + 1];
+      const t = clamp01((lz - p0[0]) / (p1[0] - p0[0]));
+      const hw = lerp(p0[1], p1[1], t), hh = (lerp(p0[2], p1[2], t) - 0.015) / 2;
+      const q = (Math.abs(lx / hw) ** 2.4 + Math.abs((y - 0.015 - hh) / hh) ** 2.4) ** (1 / 2.4);
+      let d = (q - 1) * Math.min(hw, hh);
+      d = smax(d, Math.max(SHAPE[0][0] - lz, lz - 0.124), 0.014); // talón y base de los dedos redondeados
+      d = smin(d, cap([0, 0.060, -0.006], [0, 0.175, 0], 0.033, 0.036), 0.038); // tobillo
+      // en el pie solo queda el arranque de cada dedo; el resto es una malla aparte
+      for (const [off, r] of TOES) {
+        const tx = -side * off;
+        d = smin(d, cap([tx * 0.92, 0.015 + r, 0.108], [tx * 0.94, 0.015 + r, 0.123], r * 0.88, r * 0.84), 0.006);
+      }
+      // tobillos (maléolos), talón de Aquiles y tendones del empeine
+      d = smin(d, Math.hypot(lx + side * 0.024, y - 0.095, lz + 0.008) - 0.0125, 0.014);
+      d = smin(d, Math.hypot(lx - side * 0.025, y - 0.082, lz + 0.014) - 0.0120, 0.014);
+      d = smin(d, cap([0, 0.050, -0.040], [0, 0.150, -0.026], 0.011, 0.009), 0.016);
+      for (const [off] of TOES.slice(0, 3)) {
+        d = smin(d, cap([0, 0.066, 0.012], [-side * off, 0.029, 0.108], 0.0026, 0.0024), 0.010);
+      }
+      // arco del lado interno
+      d = smax(d, -sdEllipsoid(lx, y, lz, -side * 0.040, 0.015, 0.022, 0.022, 0.017, 0.042), 0.008);
+      return smax(d, 0.015 - y, 0.005); // planta plana
+    };
+    const footStart = body.getVertexCount();
+    body.add(buildWatertightSurfaceNet(footSDF, {
+      min: [bx - 0.14, 0.005, lj.ankle[2] - 0.14],
+      max: [bx + 0.14, 0.190, lj.ankle[2] + 0.22],
+      step: 0.0029,
+      projectSteps: 3,
+      smoothIters: 4,
+    }), COL_SKIN, {}, wBoot);
+    const toeNails = TOES.map(([off, rr, tip]) => {
+      const tx = -side * off;
+      const a = [tx * 0.98, 0.015 + rr * 1.06, (0.112 + tip) / 2 + 0.002], b = [tx, 0.015 + rr * 0.92, tip - rr];
+      const c = [tx, 0.015 + rr * 1.7, tip - rr * 1.05];
+      const [wx, wy, wz] = toBootWorld(c[0], c[1], c[2]);
+      const geo = buildWatertightSurfaceNet((x, y, z) => {
+        const dx = x - bx, dz = z - lj.ankle[2];
+        const lx = dx * fCos - dz * fSin, lz = dx * fSin + dz * fCos;
+        const toe = sdTaperedCapsule(lx, y, lz, a[0], a[1], a[2], b[0], b[1], b[2], rr * 0.90, rr * 0.96);
+        const area = ((Math.abs((lx - tx) / (rr * 0.76)) ** 2.8 + Math.abs((lz - c[2]) / (rr * 0.86)) ** 2.8) ** (1 / 2.8) - 1) * rr * 0.7;
+        const lift = 0.0002 + 0.0007 * smoothstep(-1.0, -0.3, (lz - c[2]) / (rr * 0.86));
+        return Math.max(toe - lift, -toe - 0.0012, area, b[1] - y);
+      }, { min: [wx - 0.016, wy - 0.014, wz - 0.016], max: [wx + 0.016, wy + 0.010, wz + 0.016], step: 0.0007, projectSteps: 2, smoothIters: 1 });
+      const colorFn = (x, _y, z) => {
+        const dx = x - bx, dz = z - lj.ankle[2];
+        return nailColor((dx * fSin + dz * fCos - c[2]) / (rr * 0.86), (dx * fCos - dz * fSin - tx) / (rr * 0.76));
+      };
+      return { geo, colorFn };
+    });
+    const toeGeos = TOES.map(([off, rr, tip]) => {
+      const tx = -side * off;
+      const a = [tx * 0.92, 0.015 + rr * 0.82, 0.110], m = [tx * 0.98, 0.015 + rr * 1.06, (0.112 + tip) / 2 + 0.002];
+      const b = [tx, 0.015 + rr * 0.92, tip - rr];
+      const [wx, , wz] = toBootWorld(tx, 0, (0.112 + tip) / 2);
+      return buildWatertightSurfaceNet((x, y, z) => {
+        const dx = x - bx, dz = z - lj.ankle[2];
+        const lx = dx * fCos - dz * fSin, lz = dx * fSin + dz * fCos;
+        const cap = (p, q, ra, rb) => sdTaperedCapsule(lx, y, lz, p[0], p[1], p[2], q[0], q[1], q[2], ra, rb);
+        return smax(smin(cap(a, m, rr * 0.82, rr * 0.90), cap(m, b, rr * 0.90, rr * 0.96), 0.003), 0.015 - y, 0.004);
+      }, { min: [wx - 0.045, 0.008, wz - 0.050], max: [wx + 0.045, 0.060, wz + 0.050], step: 0.0018, projectSteps: 2, smoothIters: 2 });
+    });
+    // pierna y pie quedan cosidos en una sola piel, sin piezas encimadas
+    const footEnd = body.getVertexCount();
+    body.stitch((i) => i < bodyCount, (i) => i >= footStart && i < footEnd, [bx, 0.125, lj.ankle[2]], [0, -1, 0]);
+    for (const geo of toeGeos) body.add(geo, COL_SKIN, {}, wBoot);
+    for (const { geo, colorFn } of toeNails) body.add(geo, 0xf2c4c4, { colorFn }, wBoot);
+
+    // Sandalia: suela oscura, plantilla crema acolchada y banda ceñida al empeine
+    const sole = (y, hh, grow, color) => slippers.add(buildOrganicLoft([[-0.084, 0.030], [-0.070, 0.046], [-0.035, 0.050], [0.020, 0.047], [0.085, 0.058], [0.135, 0.062], [0.170, 0.055], [0.190, 0.038], [0.198, 0.018]].map(([lz, hw]) => {
+      const [wx, , wz] = toBootWorld(0, y, lz);
+      return { x: wx, y, z: wz, rx: hw + grow, rz: hh };
+    }), 40, { baseAxis: bootAxis, capBottom: true, capTop: true }), color, {}, wBoot);
+    sole(0.0045, 0.0045, 0.002, 0x272736);
+    sole(0.0120, 0.0035, 0.000, 0xf3ede4);
+    slippers.add(buildSlipperBandGeo(toBootWorld, 0.048, 0.112), 0xfbf7f2, {}, wBoot);
+    slippers.add(buildSlipperBandGeo(toBootWorld, 0.071, 0.089, 0.0012), 0xdb4789, {}, wBoot);
+
     // Sculpted chunky lugged sole with raised heel block, midfoot arch shank & rounded toe cap!
     const solePts = [
       [-0.084, 0.042, 0.002, 0.042],
@@ -2518,7 +3782,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       [ 0.174, 0.044, 0.006, 0.026],
       [ 0.194, 0.022, 0.012, 0.021],
     ];
-    body.add(buildOrganicLoft(
+    boots.add(buildOrganicLoft(
       solePts.map(([lz, hw, hb, ht], idx) => {
         const [wx, wy, wz] = toBootWorld(0, (hb + ht) * 0.5, lz);
         return { x: wx, y: wy, z: wz, rx: hw, rz: (ht - hb) * 0.5, shade: idx === 2 ? 0.78 : 1.0 };
@@ -2541,7 +3805,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       [ 0.172, 0.046, 0.025],
       [ 0.190, 0.024, 0.021],
     ];
-    body.add(buildOrganicLoft(
+    boots.add(buildOrganicLoft(
       weltPts.map(([lz, hw, wy]) => {
         const [wx, _, wz] = toBootWorld(0, wy, lz);
         return { x: wx, y: wy, z: wz, rx: hw, rz: 0.006, shade: 0.94 };
@@ -2559,7 +3823,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       [ 0.170, 0.038, 0.042, 0.018],
       [ 0.188, 0.020, 0.033, 0.011],
     ];
-    body.add(buildOrganicLoft(
+    boots.add(buildOrganicLoft(
       upperPts.map(([lz, hw, yc, hh], idx) => {
         const [wx, wy, wz] = toBootWorld(0, yc, lz);
         return { x: wx, y: wy, z: wz, rx: hw, rz: hh, shade: idx === 2 ? 0.86 : (idx === 4 ? 1.12 : 1.0) };
@@ -2569,7 +3833,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
 
     // Protective moto shifter pad across top of toe box / instep
     const [spX, spY, spZ] = toBootWorld(0, 0.076, 0.106);
-    body.add(buildOrganicLoft([
+    boots.add(buildOrganicLoft([
       { x: spX, y: spY - 0.006, z: spZ - 0.018, rx: 0.044, rz: 0.012, shade: 0.88 },
       { x: spX, y: spY + 0.002, z: spZ + 0.016, rx: 0.038, rz: 0.010, shade: 1.08 },
     ], 16, { baseAxis: bootAxis }), COL_PLUM, {}, wBoot);
@@ -2583,10 +3847,10 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       { x: bx, y: 0.226, z: lj.ankle[2] + 0.002, rx: 0.067, rz: 0.074, shade: 1.05 },
       { x: bx, y: 0.270, z: lj.ankle[2] + 0.002, rx: 0.071, rz: 0.077, shade: 1.12 }, // padded cuff lip!
     ];
-    body.add(buildOrganicLoft(shaftRings, 30, { capBottom: true, capTop: true }), COL_BOOTS, {}, wBoot);
+    boots.add(buildOrganicLoft(shaftRings, 30, { capBottom: true, capTop: true }), COL_BOOTS, {}, wBoot);
 
     // Padded plum top cuff collar ring
-    body.add(buildOrganicLoft([
+    boots.add(buildOrganicLoft([
       { x: bx, y: 0.252, z: lj.ankle[2] + 0.002, rx: 0.072, rz: 0.078, shade: 0.90 },
       { x: bx, y: 0.265, z: lj.ankle[2] + 0.002, rx: 0.075, rz: 0.081, shade: 1.06 },
       { x: bx, y: 0.278, z: lj.ankle[2] + 0.002, rx: 0.072, rz: 0.078, shade: 0.96 },
@@ -2594,7 +3858,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
 
     // Metallic heel counter guard
     const [hcX, hcY, hcZ] = toBootWorld(0, 0.074, -0.074);
-    body.add(buildOrganicLoft([
+    boots.add(buildOrganicLoft([
       { x: hcX, y: hcY - 0.022, z: hcZ, rx: 0.036, rz: 0.012, shade: 0.90 },
       { x: hcX, y: hcY + 0.022, z: hcZ, rx: 0.030, rz: 0.010, shade: 1.12 },
     ], 14, { baseAxis: bootAxis }), COL_CHROME, {}, wBoot);
@@ -2603,7 +3867,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     for (const sy of [0.156, 0.218]) {
       const sRx = sy > 0.2 ? 0.067 : 0.063;
       const sRz = sy > 0.2 ? 0.074 : 0.070;
-      body.add(buildOrganicLoft([
+      boots.add(buildOrganicLoft([
         { x: bx, y: sy - 0.011, z: lj.ankle[2] + 0.002, rx: sRx, rz: sRz, shade: 0.92 },
         { x: bx, y: sy + 0.011, z: lj.ankle[2] + 0.002, rx: sRx + 0.001, rz: sRz + 0.001, shade: 1.08 },
       ], 30, { capBottom: true, capTop: true }), COL_PLUM, {}, wBoot);
@@ -2612,23 +3876,23 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       const bkX = bx + side * (sRx + 0.004);
       const bkZ = lj.ankle[2] + 0.008;
       const wShaft = wRigid('Shin.' + s);
-      body.add(buildOrganicLoft([
+      boots.add(buildOrganicLoft([
         { x: bkX, y: sy - 0.014, z: bkZ - 0.010, rx: 0.0045, rz: 0.004 },
         { x: bkX, y: sy + 0.014, z: bkZ - 0.010, rx: 0.0045, rz: 0.004 },
       ], 8), COL_CHROME, {}, wShaft);
-      body.add(buildOrganicLoft([
+      boots.add(buildOrganicLoft([
         { x: bkX, y: sy - 0.014, z: bkZ + 0.010, rx: 0.0045, rz: 0.004 },
         { x: bkX, y: sy + 0.014, z: bkZ + 0.010, rx: 0.0045, rz: 0.004 },
       ], 8), COL_CHROME, {}, wShaft);
-      body.add(buildOrganicLoft([
+      boots.add(buildOrganicLoft([
         { x: bkX, y: sy - 0.014, z: bkZ - 0.011, rx: 0.0045, rz: 0.004 },
         { x: bkX, y: sy - 0.014, z: bkZ + 0.011, rx: 0.0045, rz: 0.004 },
       ], 8), COL_CHROME, {}, wShaft);
-      body.add(buildOrganicLoft([
+      boots.add(buildOrganicLoft([
         { x: bkX, y: sy + 0.014, z: bkZ - 0.011, rx: 0.0045, rz: 0.004 },
         { x: bkX, y: sy + 0.014, z: bkZ + 0.011, rx: 0.0045, rz: 0.004 },
       ], 8), COL_CHROME, {}, wShaft);
-      body.add(new CylinderGeometry(0.0028, 0.0028, 0.024, 8), COL_CHROME, {
+      boots.add(new CylinderGeometry(0.0028, 0.0028, 0.024, 8), COL_CHROME, {
         pos: [bkX + side * 0.002, sy, bkZ],
         rot: [Math.PI * 0.5, 0, 0],
       }, wShaft);
@@ -2639,7 +3903,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     for (const ly of [0.146, 0.172, 0.198, 0.224, 0.244]) {
       for (const ls of [-0.016, 0.016]) {
         const [lx, _, lz] = toBootWorld(ls, ly, 0.071);
-        body.add(new CylinderGeometry(0.0038, 0.0038, 0.005, 8), COL_CHROME, {
+        boots.add(new CylinderGeometry(0.0038, 0.0038, 0.005, 8), COL_CHROME, {
           pos: [lx, ly, lz],
           rot: [Math.PI * 0.5, footYaw, 0],
         }, wShaft);
@@ -2647,15 +3911,65 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     }
 
     // Plum moto thigh cargo pocket/accent hugging fuller thigh
-    body.add(buildOrganicLoft([
+    pants.add(buildOrganicLoft([
       { x: lj.hip[0] + side * 0.098, y: 0.625, z: 0.008, rx: 0.010, rz: 0.042 },
       { x: lj.hip[0] + side * 0.104, y: 0.675, z: 0.008, rx: 0.012, rz: 0.046 },
       { x: lj.hip[0] + side * 0.106, y: 0.725, z: 0.008, rx: 0.010, rz: 0.042 },
     ], 14), COL_PLUM, {}, wLegPart);
   }
 
-  const unifiedBody = body.buildSkinned(skeleton, matUnifiedBody);
+  // La ropa siempre por encima: se empuja hacia fuera donde la piel o el bóxer la atraviesan
+  {
+    const normalsOf = ({ positions: P, indices: I }) => {
+      const N = new Float64Array(P.length);
+      for (let t = 0; t < I.length; t += 3) {
+        const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+        const n = vCross([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]);
+        for (const v of [a, b, c]) for (let k = 0; k < 3; k++) N[v + k] += n[k];
+      }
+      return N;
+    };
+    const skin = body.data.positions, skinN = normalsOf(body.data), CELL = 0.014, grid = new Map();
+    const key = (i, j, k) => (i + 512) * 1048576 + (j + 512) * 1024 + (k + 512);
+    for (let v = 0; v < skin.length; v += 3) {
+      const id = key(Math.floor(skin[v] / CELL), Math.floor(skin[v + 1] / CELL), Math.floor(skin[v + 2] / CELL));
+      if (!grid.has(id)) grid.set(id, []);
+      grid.get(id).push(v);
+    }
+    for (const garment of [longShirt, pants, tee, shorts]) {
+      const P = garment.data.positions, N = normalsOf(garment.data);
+      for (let v = 0; v < P.length; v += 3) {
+        const n = vNorm([N[v], N[v + 1], N[v + 2]]);
+        const cell = [0, 1, 2].map((k) => Math.floor(P[v + k] / CELL));
+        let push = 0;
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+          for (const q of grid.get(key(cell[0] + i, cell[1] + j, cell[2] + k)) || []) {
+            const d = [skin[q] - P[v], skin[q + 1] - P[v + 1], skin[q + 2] - P[v + 2]];
+            const h = vDot(d, n);
+            if (h < -0.002 || h > 0.012 || vLen(vSub(d, vScale(n, h))) > 0.008) continue;
+            if (vDot(n, vNorm([skinN[q], skinN[q + 1], skinN[q + 2]])) < 0.5) continue;
+            push = Math.max(push, h + 0.0022);
+          }
+        }
+        for (let k = 0; k < 3; k++) P[v + k] += n[k] * push;
+      }
+    }
+  }
+
+  matUnifiedBody.normalMap = createMadeNormalTexture(doc, 'Normal · Tela y piel', 256, 2048, bodyFabricHeight);
+  const bodyUv = (x, y, z) => {
+    const isHand = Math.abs(x) > 0.44 && y < 1.08;
+    return [(x + 0.9 * z) / 0.5, ((isHand ? y + 1.6 : y) + 0) / 4];
+  };
+  const wardrobe = [longShirt, pants, tee, shorts, boots, slippers].map((g, i) => {
+    g.remapBones(wardrobeRigs[i]);
+    const m = g.buildSkinned(skeleton, matUnifiedBody, bodyUv);
+    m.visible = i < 2 || g === boots; // playera corta, short y pantuflas empiezan guardados
+    return m;
+  });
+  const unifiedBody = body.buildSkinned(skeleton, matSkin, (x, y, z) => [(x + 0.9 * z) / 0.08, (y + 0.35 * z) / 0.08]);
   root.add(unifiedBody);
+  wardrobe.forEach((m) => root.add(m));
 
   // =========================================================================
   // 5B. REMOVABLE "Chamarra Made3D" (toggle eye icon in Outliner to remove!)
@@ -2674,80 +3988,15 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   });
 
   const jacketGeo = buildDrapeJacketGeo(0.014, 56, 32);
-  // Subtle pebble satin-leather micro-grain + tailored side panel stitch shading!
-  jacket.add(jacketGeo, COL_JACKET, {
-    colorFn: (x, y, z, base, sh) => {
-      const grain = 0.026 * Math.sin(y * 230 + x * 190) * Math.cos(z * 210 - y * 170);
-      const sideSeam = 1.0 - 0.16 * gauss(Math.abs(z), 0.012, 0.008) * smoothstep(0.14, 0.18, Math.abs(x));
-      const hemRoll = gauss(y, 0.968, 0.014) * 0.10;
-      const col = mulRgb(base, clamp((sh + grain + hemRoll) * sideSeam, 0.48, 1.24));
-      return col;
-    },
-  }, wJacket);
-  jacket.smoothRange(0, jacket.getVertexCount(), boneNames, 10, 0.38);
-  jacket.add(buildMandarinCollarGeo(0.015, 40), COL_PLUM, {}, wRigid('Chest'));
-
-  for (const side of [-1, 1]) {
-    const s = side < 0 ? 'L' : 'R';
-    const aj = armJoints[s];
-    const hf = handBoneFrames[s];
-    const wArmPart = makeArmPartWeightFn(s);
-
-    // Conformed high-density front facing, pearl racing stripe & zipper welded snugly onto exact jacket curve!
-    const gapSamples = [], stripeSamples = [], zipSamples = [];
-    const nFront = 24;
-    for (let i = 0; i <= nFront; i++) {
-      const v = i / nFront;
-      const gap = jacketGeo._evalGap(v);
-      const edgeTheta = Math.PI * 0.5 + side * gap;
-      const yBase = lerp(jacketGeo._yMin + 0.004, jacketGeo._yMax - 0.004, v);
-      const yEdge = yBase - evalJacketBackCurve(edgeTheta, v);
-      const yStripe = yBase - evalJacketBackCurve(edgeTheta + side * 0.18, v);
-      gapSamples.push({ y: yEdge, theta: edgeTheta, hw: 0.078 });
-      stripeSamples.push({ y: yStripe, theta: edgeTheta + side * 0.18, hw: 0.050 });
-      zipSamples.push({ y: yEdge, theta: edgeTheta - side * 0.014, hw: 0.020 });
-    }
-    jacket.add(buildJacketRibbonGeo(gapSamples.slice(0, nFront - 1), { offsetOut: 0.010, thickness: 0.010 }), COL_PLUM, {}, wJacket);
-    jacket.add(buildJacketRibbonGeo(stripeSamples.slice(3, nFront - 4), { offsetOut: 0.012, thickness: 0.006 }), COL_PEARL, {}, wJacket);
-    jacket.add(buildJacketRibbonGeo(zipSamples.slice(0, nFront - 2), { offsetOut: 0.015, thickness: 0.006 }), COL_CHROME, {}, wJacket);
-
-    if (side < 0) {
-      const vZip = 0.78;
-      const thZip = Math.PI * 0.5 - jacketGeo._evalGap(vZip) + 0.014;
-      const yZip = lerp(jacketGeo._yMin + 0.004, jacketGeo._yMax - 0.004, vZip) - evalJacketBackCurve(thZip - 0.014, vZip);
-      const zp = evalJacketDrapePoint(yZip, thZip, 0.018);
-      jacket.add(new BoxGeometry(0.009, 0.018, 0.005), COL_CHROME, { pos: [zp.x, zp.y, zp.z], rot: [0.08, -0.22, 0] }, wJacket);
-    }
-
-    const backSamples = [];
-    for (let i = 0; i <= 16; i++) {
-      const t = i / 16;
-      const th = -Math.PI * 0.5 + side * lerp(0.04, 0.72, t);
-      const yRaw = lerp(1.275, 1.375, t);
-      const vEst = clamp01((yRaw - jacketGeo._yMin) / (jacketGeo._yMax - jacketGeo._yMin));
-      backSamples.push({ y: yRaw - evalJacketBackCurve(th, vEst), theta: th, hw: 0.046 });
-    }
-    jacket.add(buildJacketRibbonGeo(backSamples, { offsetOut: 0.012, thickness: 0.006 }), COL_PEARL, {}, wJacket);
-
-    const epauletSamples = [];
-    for (let i = 0; i <= 10; i++) {
-      const t = i / 10;
-      epauletSamples.push({ y: lerp(1.428, 1.454, Math.sin(t * Math.PI)), theta: Math.PI * 0.5 + side * lerp(1.06, 1.50, t), hw: 0.11 });
-    }
-    jacket.add(buildJacketRibbonGeo(epauletSamples, { offsetOut: 0.012, thickness: 0.006 }), COL_PLUM, {}, wJacket);
-    const sp = evalJacketDrapePoint(1.442, Math.PI * 0.5 + side * 1.18, 0.020);
-    jacket.add(new CylinderGeometry(0.006, 0.006, 0.004, 10), COL_CHROME, { pos: [sp.x, sp.y, sp.z], rot: [0, 0, side * 0.45] }, wJacket);
-
-    // FULL shoulder-coverage sculpted jacket sleeve (aligned to ~40° A-pose arm axis & tapered slender wrist!)
-    const sStart = jacket.getVertexCount();
+  const unified = buildUnifiedJacket(armJoints, evalBodySDF, 0.014);
+  const armData = [-1, 1].map((side) => {
+    const aj = armJoints[side < 0 ? 'L' : 'R'];
     const uDir = vNorm(vSub(aj.elbow, aj.shoulder));
     const uLen = vLen(vSub(aj.elbow, aj.shoulder));
     const fDir = vNorm(vSub(aj.wrist, aj.elbow));
     const fLen = vLen(vSub(aj.wrist, aj.elbow));
-
-    const sleeveGeo = buildJacketSleeveGeo(aj, side, 32);
-    jacket.add(sleeveGeo, COL_JACKET, {
-      colorFn: (x, y, z, base, sh) => {
+    const wArm = makeArmPartWeightFn(side < 0 ? 'L' : 'R');
+          const sleeveColor = (x, y, z, base, sh) => {
         let col = mulRgb(base, sh);
         const sUp = vDot(vSub([x, y, z], aj.shoulder), uDir);
         const sFore = vDot(vSub([x, y, z], aj.elbow), fDir);
@@ -2775,8 +4024,69 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
           col = mixRgb(col, rgbPlum, smoothstep(0.050, 0.034, dFromWrist) * 0.94);
         }
         return col;
-      },
-    }, wArmPart);
+      };
+    return { wArm, sleeveColor };
+  });
+  const uStart = jacket.getVertexCount();
+  jacket.add(unified.geo, COL_JACKET, {
+    colorFn: (x, y, z, base, fs) => {
+      const grain = 1 + 0.026 * Math.sin(y * 230 + x * 190) * Math.cos(z * 210 - y * 170);
+      if (unified.isSleeve(x, y, z)) return armData[x < 0 ? 0 : 1].sleeveColor(x, y, z, base, 0.98 * grain * fs);
+      return mulRgb(base, clamp((0.90 + 0.12 * smoothstep(0.955, 1.33, y)) * grain * fs, 0.6, 1.15));
+    },
+  }, (x, y, z) => (unified.isSleeve(x, y, z) ? armData[x < 0 ? 0 : 1].wArm(x, y, z) : wJacket(x, y, z)));
+  jacket.smoothRange(uStart, jacket.getVertexCount(), boneNames, 6, 0.40);
+
+  jacket.add(buildMandarinCollarGeo(0.015, 40), COL_PLUM, {}, wRigid('Chest'));
+
+  for (const side of [-1, 1]) {
+    const s = side < 0 ? 'L' : 'R';
+    const aj = armJoints[s];
+    const hf = handBoneFrames[s];
+    const wArmPart = makeArmPartWeightFn(s);
+
+    // Conformed high-density front facing, pearl racing stripe & zipper welded snugly onto exact jacket curve!
+    const gapSamples = [], stripeSamples = [], zipSamples = [];
+    const nFront = 24;
+    for (let i = 0; i <= nFront; i++) {
+      const v = i / nFront;
+      const gap = evalJacketGap(v);
+      const edgeTheta = Math.PI * 0.5 + side * gap;
+      const yBase = lerp(0.955 + 0.004, 1.482 - 0.004, v);
+      const yEdge = yBase - evalJacketBackCurve(edgeTheta, v);
+      const yStripe = yBase - evalJacketBackCurve(edgeTheta + side * 0.18, v);
+      gapSamples.push({ y: yEdge, theta: edgeTheta, hw: 0.078 });
+      stripeSamples.push({ y: yStripe, theta: edgeTheta + side * 0.18, hw: 0.050 });
+      zipSamples.push({ y: yEdge, theta: edgeTheta - side * 0.014, hw: 0.020 });
+    }
+    jacket.add(unified.follow(buildJacketRibbonGeo(gapSamples.slice(0, nFront - 1), { offsetOut: 0.017, thickness: 0.010 }), 0.003), COL_PLUM, {}, wJacket);
+    jacket.add(unified.follow(buildJacketRibbonGeo(stripeSamples.slice(3, nFront - 4), { offsetOut: 0.020, thickness: 0.006 }), 0.004), COL_PEARL, {}, wJacket);
+    jacket.add(unified.follow(buildJacketRibbonGeo(zipSamples.slice(0, nFront - 2), { offsetOut: 0.023, thickness: 0.006 }), 0.006), COL_CHROME, {}, wJacket);
+
+    if (side < 0) {
+      const vZip = 0.78;
+      const thZip = Math.PI * 0.5 - evalJacketGap(vZip) + 0.014;
+      const yZip = lerp(0.955 + 0.004, 1.482 - 0.004, vZip) - evalJacketBackCurve(thZip - 0.014, vZip);
+      const zp = evalJacketDrapePoint(yZip, thZip, 0.018);
+      jacket.add(new BoxGeometry(0.009, 0.018, 0.005), COL_CHROME, { pos: [zp.x, zp.y, zp.z], rot: [0.08, -0.22, 0] }, wJacket);
+    }
+
+    const backSamples = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      const th = -Math.PI * 0.5 + side * lerp(0.04, 0.72, t);
+      const yRaw = lerp(1.275, 1.375, t);
+      const vEst = clamp01((yRaw - 0.955) / (1.482 - 0.955));
+      backSamples.push({ y: yRaw - evalJacketBackCurve(th, vEst), theta: th, hw: 0.046 });
+    }
+    jacket.add(unified.follow(buildJacketRibbonGeo(backSamples, { offsetOut: 0.022, thickness: 0.006 }), 0.004), COL_PEARL, {}, wJacket);
+
+    // FULL shoulder-coverage sculpted jacket sleeve (aligned to ~40° A-pose arm axis & tapered slender wrist!)
+    const uDir = vNorm(vSub(aj.elbow, aj.shoulder));
+    const uLen = vLen(vSub(aj.elbow, aj.shoulder));
+    const fDir = vNorm(vSub(aj.wrist, aj.elbow));
+    const fLen = vLen(vSub(aj.wrist, aj.elbow));
+
 
     // Chrome wrist cuff zip + tiny cuff snap stud snugly hugging the outer tapered sleeve cuff
     const fLat = vNorm(vCross([0, 0, 1], fDir));
@@ -2792,10 +4102,11 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       rot: [0, 0, side * Math.PI * 0.5],
     }, wArmPart);
 
-    jacket.smoothRange(sStart, jacket.getVertexCount(), boneNames, 12, 0.40);
   }
 
-  const jacketMesh = jacket.buildSkinned(skeleton, matJacket);
+  matJacket.normalMap = createMadeNormalTexture(doc, 'Normal · Cuero chamarra', 256, 256, (x, y) => leatherHeight(x, y, 256, 24, 0.6));
+  jacket.remapBones(jacketMap);
+  const jacketMesh = jacket.buildSkinned(skeleton, matJacket, (x, y, z) => [(x + 0.9 * z) / 0.14, (y + 0.35 * z) / 0.14]);
   root.add(jacketMesh);
 
   // =========================================================================
@@ -2853,10 +4164,18 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       rot: [0, 0, side * Math.PI * 0.5],
     }, wRigid('Hand.' + s));
 
-    gloves.smoothRange(gStart, gloves.getVertexCount(), boneNames, 5, 0.56);
+    gloves.smoothRange(gStart, gloves.getVertexCount(), boneNames, 2, 0.4);
+
+    // dedos del guante: dentro de la misma malla, pero sin soldarse entre sí
+    for (const f of hf.fingers) {
+      if (f.key === 'Thumb') continue;
+      gloves.add(buildFingerGeo(f, 0.0009), COL_GLOVES, { matrix: hf.gloveMatrix }, makeHandWeightFn(s, f.key));
+    }
   }
 
-  const glovesMesh = gloves.buildSkinned(skeleton, matGloves);
+  matGloves.normalMap = createMadeNormalTexture(doc, 'Normal · Cuero guantes', 256, 256, (x, y) => leatherHeight(x, y, 256, 32, 0.8));
+  gloves.remapBones(gloveMap);
+  const glovesMesh = gloves.buildSkinned(skeleton, matGloves, (x, y, z) => [(x + 0.9 * z) / 0.07, (y + 0.35 * z) / 0.07], 0.0005);
   root.add(glovesMesh);
 
   // =========================================================================
@@ -2875,21 +4194,33 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   headGroup.add(headCube);
 
   // =========================================================================
-  // 7. STUDIO BASE & RIM LIGHT
+  // 7. KAWASAKI NINJA ZX-10R, STUDIO BASE & RIM LIGHTS
   // =========================================================================
-  const pedestal = new Mesh(new CylinderGeometry(0.68, 0.72, 0.05, 40), matPedestal);
+  const kawasaki = buildKawasakiNinja({ doc, name: 'Kawasaki Ninja ZX-10R', leanDeg: -6 });
+  kawasaki.root.position.set(0.98, 0, -0.32);
+  kawasaki.root.rotation.y = -0.58;
+  scene.add(kawasaki.root);
+  userObjects.push(kawasaki.root);
+
+  const pedestal = new Mesh(new CylinderGeometry(1.75, 1.82, 0.05, 56), matPedestal);
   pedestal.name = 'Base Exhibición';
-  pedestal.position.set(0, -0.025, 0);
+  pedestal.position.set(0.48, -0.025, -0.14);
   pedestal.castShadow = false;
   pedestal.receiveShadow = true;
   scene.add(pedestal);
   userObjects.push(pedestal);
 
-  const rimLight = new PointLight(0xdbeafe, 4.4, 8.5, 2);
+  const rimLight = new PointLight(0xdbeafe, 4.4, 9.5, 2);
   rimLight.name = 'Luz Contorno';
   rimLight.position.set(1.75, 2.05, -1.55);
   scene.add(rimLight);
   userObjects.push(rimLight);
+
+  const bikeKeyLight = new PointLight(0xeef6ff, 3.8, 9.0, 2);
+  bikeKeyLight.name = 'Luz Brillo Kawasaki';
+  bikeKeyLight.position.set(2.45, 1.85, 1.55);
+  scene.add(bikeKeyLight);
+  userObjects.push(bikeKeyLight);
 
   const idleClip = new AnimationClip('Made Idle', 3.6);
   const restHX = headBone.position.x, restHY = headBone.position.y, restHZ = headBone.position.z;
@@ -2905,8 +4236,11 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   headBone.rotation.set(0, 0, 0);
   idleClip.setObjectKeyframe(headBone, 3.6, ['position', 'rotation']);
 
+  const takeOffClips = [buildUndressClip(root, bones), ...(kawasaki.clips || [])];
+
   return {
     clip: idleClip,
+    extraClips: takeOffClips,
     owner: root,
     skeletonBound: true,
     boneCount: bones.length,
@@ -2924,7 +4258,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       objectCounter: userObjects.length,
       folderCounter: 0,
       cameraCounter: 0,
-      lightCounter: 1,
+      lightCounter: 2,
     },
   };
 }
