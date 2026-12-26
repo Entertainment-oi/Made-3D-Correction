@@ -308,18 +308,36 @@ function enhanceKawasakiNightVisibility(bikePack, { addHeadlightBeam = false } =
     const tailOrb = new Mesh(new SphereGeometry(0.24, 10, 8), tailGlowMat);
     tailOrb.position.set(0, 0.88, -1.04);
     bikePack.rig.chassisPivot.add(tailOrb);
+
+    // Exhaust backfire pop orb that flares bright orange-blue when releasing the clutch for launch
+    const popMat = new BasicMaterial({
+      name: 'Llama Escape Kawasaki',
+      color: 0xffa638,
+      transparent: true,
+      opacity: 0.9,
+      blending: 'additive',
+      depthWrite: false,
+    });
+    const exhaustFlame = new Mesh(new SphereGeometry(0.26, 10, 8), popMat);
+    exhaustFlame.name = 'Llama Escape Acción';
+    exhaustFlame.position.set(0.26, 0.50, -1.02);
+    exhaustFlame.scale.set(0.01, 0.01, 0.01);
+    exhaustFlame.visible = false;
+    bikePack.rig.chassisPivot.add(exhaustFlame);
+    bikePack.exhaustFlame = exhaustFlame;
   }
 }
 
 // -----------------------------------------------------------------------------
-// Alpine Cliff Stunt Ramp & Landing Slope (Act II Basin 1 over the lake!)
+// Mountain-to-Mountain River Jump (East cliff bank -> River/Lake -> West cliff bank)
 // -----------------------------------------------------------------------------
 
-const RAMP_LAUNCH_START = [34.0, 8.8, 56.0];
-const RAMP_LAUNCH_LIP = [24.0, 11.8, 52.0];
-const RAMP_APEX = [15.5, 14.9, 48.5];
-const RAMP_LAND_LIP = [7.0, 11.2, 45.0];
-const RAMP_LAND_END = [-6.0, 8.0, 39.8];
+const RAMP_RUN_START    = [58.0, 17.5, 52.0];   // Solidly on East mountain ridge (terrain ~17.0)
+const RAMP_KICK_BASE    = [46.0, 12.2, 52.2];   // Bottom transition above East shoreline (terrain ~5.3)
+const RAMP_LAUNCH_LIP   = [33.0, 15.6, 52.8];   // Launch lip over East edge of river (water y=0)
+const RAMP_APEX_Y       = 22.2;                 // High dramatic peak right over center water between peaks
+const RAMP_LAND_LIP     = [-33.0, 14.2, 55.5];  // Receiving lip over West edge of river (water y=0)
+const RAMP_LAND_END     = [-52.0, 10.6, 56.2];  // Grounded onto West mountain bank (terrain ~9.1)
 
 function makeOrientedDeck(name, pA, pB, width, thickness, mat) {
   const va = new Vec3(...pA), vb = new Vec3(...pB);
@@ -367,39 +385,40 @@ function buildStuntRamps() {
     color: 0xffb338,
   });
 
-  const deckW = 3.2;
-  const launch = makeOrientedDeck('Rampa Despegue', RAMP_LAUNCH_START, RAMP_LAUNCH_LIP, deckW, 0.55, matWood);
+  const deckW = 3.6;
+  const approach = makeOrientedDeck('Rampa Aproximación Este', RAMP_RUN_START, RAMP_KICK_BASE, deckW, 0.55, matWood);
+  const launch = makeOrientedDeck('Rampa Despegue', RAMP_KICK_BASE, RAMP_LAUNCH_LIP, deckW, 0.55, matWood);
   const landing = makeOrientedDeck('Rampa Aterrizaje', RAMP_LAND_LIP, RAMP_LAND_END, deckW + 0.6, 0.55, matWood);
-  group.add(launch.mesh, landing.mesh);
+  group.add(approach.mesh, launch.mesh, landing.mesh);
 
-  // Full-length LED edge rails + painted deck stripes so the jump ramp reads clearly from 60m away in moonlight
+  // Full-length LED edge rails + painted deck stripes so the jump ramps read clearly from both mountains in moonlight
   const addDeckDetails = (deck, pA, pB, sideW, railMat, label) => {
     const va = new Vec3(...pA), vb = new Vec3(...pB);
     const mid = va.clone().add(vb).multiplyScalar(0.5);
     const q = quatAxis(0, 1, 0, deck.yaw).multiply(quatAxis(1, 0, 0, deck.pitch));
     for (const s of [-1, 1]) {
-      const rail = new Mesh(new BoxGeometry(0.14, 0.14, deck.len + 0.15), railMat);
+      const rail = new Mesh(new BoxGeometry(0.16, 0.16, deck.len + 0.18), railMat);
       rail.name = `Riel LED ${label} ${s < 0 ? 'L' : 'R'}`;
-      const offset = new Vec3(s * (sideW * 0.5 + 0.04), 0.12, 0).applyQuaternion(q);
+      const offset = new Vec3(s * (sideW * 0.5 + 0.05), 0.13, 0).applyQuaternion(q);
       rail.position.copy(mid).add(offset);
       rail.quaternion.copy(q);
       group.add(rail);
     }
     // Center glowing chevron guide dashes along the wood deck
-    for (const u of [0.22, 0.48, 0.74, 0.92]) {
+    for (const u of [0.20, 0.46, 0.72, 0.92]) {
       const p = new Vec3(lerp(pA[0], pB[0], u), lerp(pA[1], pB[1], u), lerp(pA[2], pB[2], u));
-      const dash = new Mesh(new BoxGeometry(1.15, 0.06, 0.42), railMat);
+      const dash = new Mesh(new BoxGeometry(1.25, 0.06, 0.46), railMat);
       dash.position.copy(p).add(new Vec3(0, 0.04, 0).applyQuaternion(q));
       dash.quaternion.copy(q);
       group.add(dash);
     }
-    // Support piers going deep into the lakebed
+    // Support piers going deep into the mountain rock / riverbed
     for (const u of [0.08, 0.5, 0.94]) {
       const px = lerp(pA[0], pB[0], u);
       const py = lerp(pA[1], pB[1], u) - 0.35;
       const pz = lerp(pA[2], pB[2], u);
       const pierH = py - (-5.2);
-      const pier = new Mesh(new BoxGeometry(0.75, pierH, 0.75), matSteel);
+      const pier = new Mesh(new BoxGeometry(0.85, pierH, 0.85), matSteel);
       pier.name = `Pilar ${label} ${Math.round(u * 100)}`;
       pier.position.set(px, -5.2 + pierH * 0.5, pz);
       pier.castShadow = true;
@@ -411,22 +430,23 @@ function buildStuntRamps() {
       const dl = Math.hypot(dx, dz) || 1;
       const nx = -dz / dl, nz = dx / dl;
       for (const s of [-1, 1]) {
-        const lamp = new Mesh(new BoxGeometry(0.24, 0.24, 0.42), railMat);
-        lamp.position.set(px + nx * s * (sideW * 0.5 + 0.14), py + 0.62, pz + nz * s * (sideW * 0.5 + 0.14));
+        const lamp = new Mesh(new BoxGeometry(0.28, 0.28, 0.46), railMat);
+        lamp.position.set(px + nx * s * (sideW * 0.5 + 0.16), py + 0.65, pz + nz * s * (sideW * 0.5 + 0.16));
         group.add(lamp);
       }
     }
   };
-  addDeckDetails(launch, RAMP_LAUNCH_START, RAMP_LAUNCH_LIP, deckW, matBeacon, 'Despegue');
+  addDeckDetails(approach, RAMP_RUN_START, RAMP_KICK_BASE, deckW, matBeacon, 'Aproximación');
+  addDeckDetails(launch, RAMP_KICK_BASE, RAMP_LAUNCH_LIP, deckW, matBeacon, 'Despegue');
   addDeckDetails(landing, RAMP_LAND_LIP, RAMP_LAND_END, deckW + 0.6, matAmber, 'Aterrizaje');
 
-  // Rim light illuminating the ramp lip for the dramatic airborne silhouette (active when light slots allow)
+  // Rim light illuminating the launch lip (active when light slots allow)
   const jumpGlow = new PointLight(0x88f25a, 34, 42, 1.5);
   jumpGlow.name = 'Luz Rampa Salto';
   jumpGlow.position.set(RAMP_LAUNCH_LIP[0], RAMP_LAUNCH_LIP[1] + 2.4, RAMP_LAUNCH_LIP[2]);
   group.add(jumpGlow);
 
-  return { group, launch, landing };
+  return { group, approach, launch, landing };
 }
 
 // -----------------------------------------------------------------------------
@@ -586,18 +606,33 @@ export function buildCinematicMadeAction({
   const archRise = Math.max(2.6, (PRELUDE_RIVER_Y + 4.9) - midBaseY);
   const sampleBridgeTopY = (u) => lerp(endYLeft, endYRight, (u + 1) * 0.5) + Math.cos(u * Math.PI * 0.5) * archRise + 0.12;
 
+  // Capture steering pivot rest orientation so handlebars stay aligned with exact ~26.4° fork rake
+  const steerRest = bikePack.rig.steeringPivot.quaternion.clone();
+
   // Timing calibrated against the exact camera flight:
   //   Scene 1 (Bridge Wheelie): bike visible from t=0 on west approach, rides across t=1.2..7.2s,
   //     peaking dead-center on the glowing bridge arch at t=4.0s!
-  //   Scene 2 (Mountain Cliff Jump): t=35.4..42.2s in Basin 1 over the alpine lake!
+  //   Scene 2 (Mountain-to-Mountain River Jump): t=32.6..39.6s!
+  //     - t=32.6..34.6s: accelerating down East mountain bank, fishtailing left/right + pulling clutch
+  //     - t=34.6..35.4s: CLUTCH DUMP (exhaust backfire burst, rear squat, nose lift!) blasting up East kicker
+  //     - t=35.4..37.6s: 66m parabolic flight soaring RIGHT OVER the moonlit river between both mountains
+  //     - t=37.6..39.6s: heavy suspension landing & rollout onto the West mountain bank!
   //   Scene 3 (Riverbank Finale): always visible at [-9.2, 10.6, -198.0], gently animated at t=50..totalDuration!
   const BRIDGE_START = 1.2;
-  const BRIDGE_END = 7.2;
-  const JUMP_START = 35.4;
-  const JUMP_LAUNCH = 37.5;
-  const JUMP_LAND = 39.85;
-  const JUMP_END = 42.2;
-  const jYaw = Math.atan2(RAMP_LAUNCH_LIP[0] - RAMP_LAUNCH_START[0], RAMP_LAUNCH_LIP[2] - RAMP_LAUNCH_START[2]);
+  const BRIDGE_END   = 7.2;
+  const JUMP_START   = 32.6;
+  const JUMP_KICK    = 34.6;
+  const JUMP_LAUNCH  = 35.4;
+  const JUMP_LAND    = 37.6;
+  const JUMP_END     = 39.6;
+
+  const jDirX = RAMP_LAUNCH_LIP[0] - RAMP_RUN_START[0];
+  const jDirZ = RAMP_LAUNCH_LIP[2] - RAMP_RUN_START[2];
+  const jDirLen = Math.hypot(jDirX, jDirZ) || 1;
+  // Horizontal perpendicular normal for left/right fishtail weave
+  const jNormX = -jDirZ / jDirLen;
+  const jNormZ =  jDirX / jDirLen;
+  const jYaw = Math.atan2(jDirX, jDirZ);
 
   const evalBridgePose = (t) => {
     const f = clamp01((t - BRIDGE_START) / (BRIDGE_END - BRIDGE_START));
@@ -618,6 +653,11 @@ export function buildCinematicMadeAction({
       worldYaw: Math.PI * 0.5,
       pitchX,
       rollZ: 0,
+      steerY: 0,
+      clutch: 0,
+      throttle: 0.45 + 0.35 * wheelie,
+      shift: 0,
+      backfire: 0,
       wheelSpin: f * TAU * 14,
       forkTravel: landDip * 0.065,
       swingRotX: -landDip * 0.08 - wheelie * 0.04,
@@ -627,54 +667,108 @@ export function buildCinematicMadeAction({
 
   const evalJumpPose = (t) => {
     const f = clamp01((t - JUMP_START) / (JUMP_END - JUMP_START));
-    let worldPos, pitchX = 0, rollZ = 0, forkTravel = 0, swingRotX = 0, riderLean = 0.62;
-    if (t < JUMP_LAUNCH) {
-      const u = clamp01((t - JUMP_START) / (JUMP_LAUNCH - JUMP_START));
+    let worldPos, pitchX = 0, rollZ = 0, steerY = 0, forkTravel = 0, swingRotX = 0, riderLean = 0.64;
+    let clutch = 0, throttle = 0.9, shift = 0, backfire = 0;
+
+    if (t < JUMP_KICK) {
+      // Phase A: High-speed acceleration down East mountain ridge with left/right speed wobble + clutch pull/rev!
+      const u = clamp01((t - JUMP_START) / (JUMP_KICK - JUMP_START));
+      const wobbleEnv = Math.sin(clamp01(u / 0.92) * Math.PI);
+      const wobbleOsc = Math.sin(u * Math.PI * 7.0); // ~3.5 full sharp L/R fishtail swings!
+      const weave = wobbleOsc * wobbleEnv * 0.55;
       worldPos = [
-        lerp(RAMP_LAUNCH_START[0], RAMP_LAUNCH_LIP[0], u),
-        lerp(RAMP_LAUNCH_START[1], RAMP_LAUNCH_LIP[1], u),
-        lerp(RAMP_LAUNCH_START[2], RAMP_LAUNCH_LIP[2], u),
+        lerp(RAMP_RUN_START[0], RAMP_KICK_BASE[0], u) + jNormX * weave,
+        lerp(RAMP_RUN_START[1], RAMP_KICK_BASE[1], u),
+        lerp(RAMP_RUN_START[2], RAMP_KICK_BASE[2], u) + jNormZ * weave,
+      ];
+      pitchX = Math.atan2(
+        RAMP_RUN_START[1] - RAMP_KICK_BASE[1],
+        Math.hypot(RAMP_RUN_START[0] - RAMP_KICK_BASE[0], RAMP_RUN_START[2] - RAMP_KICK_BASE[2])
+      );
+      rollZ = wobbleOsc * wobbleEnv * (15 * DEG);   // Dramatic left/right lean shake
+      steerY = -wobbleOsc * wobbleEnv * (11 * DEG); // Counter-steer bar wobble
+
+      // Pull clutch in around mid-run to rev up, then SNAP RELEASE right at the end (u = 0.85..1.0)!
+      const pullIn = smoothstep((u - 0.36) / 0.14);
+      const dump = smoothstep((u - 0.78) / 0.08);
+      clutch = pullIn * (1 - dump);
+      throttle = 0.65 + 0.35 * Math.sin(clamp01(u) * Math.PI);
+      shift = Math.sin(clamp01((u - 0.68) / 0.14) * Math.PI);
+      // Instant rear squat + wheelie tug + bright exhaust pop right when releasing clutch!
+      const popEnv = Math.sin(clamp01((u - 0.80) / 0.20) * Math.PI);
+      backfire = popEnv;
+      pitchX -= popEnv * (8 * DEG);
+      swingRotX = -popEnv * 0.07;
+      forkTravel = 0.02 + wobbleEnv * 0.015;
+    } else if (t < JUMP_LAUNCH) {
+      // Phase B: Explosive post-clutch-dump climb up the kicker ramp overhanging the East riverbank!
+      const u = clamp01((t - JUMP_KICK) / (JUMP_LAUNCH - JUMP_KICK));
+      const settle = (1 - u);
+      const wobbleRes = Math.sin(u * Math.PI * 2.0) * settle * 0.25;
+      worldPos = [
+        lerp(RAMP_KICK_BASE[0], RAMP_LAUNCH_LIP[0], u) + jNormX * wobbleRes,
+        lerp(RAMP_KICK_BASE[1], RAMP_LAUNCH_LIP[1], u),
+        lerp(RAMP_KICK_BASE[2], RAMP_LAUNCH_LIP[2], u) + jNormZ * wobbleRes,
       ];
       pitchX = -Math.atan2(
-        RAMP_LAUNCH_LIP[1] - RAMP_LAUNCH_START[1],
-        Math.hypot(RAMP_LAUNCH_LIP[0] - RAMP_LAUNCH_START[0], RAMP_LAUNCH_LIP[2] - RAMP_LAUNCH_START[2])
-      );
-      forkTravel = u > 0.7 ? 0.025 : 0;
+        RAMP_LAUNCH_LIP[1] - RAMP_KICK_BASE[1],
+        Math.hypot(RAMP_LAUNCH_LIP[0] - RAMP_KICK_BASE[0], RAMP_LAUNCH_LIP[2] - RAMP_KICK_BASE[2])
+      ) - Math.sin(u * Math.PI) * (5 * DEG);
+      rollZ = wobbleRes * 0.18;
+      steerY = -wobbleRes * 0.14;
+      throttle = 1.0;
+      backfire = Math.max(0, 1 - u * 2.4); // Trailing orange exhaust flame pop from clutch dump!
+      forkTravel = u > 0.65 ? 0.035 : 0.01;
+      swingRotX = -0.055 * (1 - u * 0.5);
     } else if (t < JUMP_LAND) {
+      // Phase C: Massive 66m parabolic flight across the river between the two mountain ranges!
       const u = clamp01((t - JUMP_LAUNCH) / (JUMP_LAND - JUMP_LAUNCH));
       const baseH = lerp(RAMP_LAUNCH_LIP[1], RAMP_LAND_LIP[1], u);
-      const arc = 4 * u * (1 - u) * (RAMP_APEX[1] - 0.5 * (RAMP_LAUNCH_LIP[1] + RAMP_LAND_LIP[1]));
+      const arc = 4 * u * (1 - u) * (RAMP_APEX_Y - 0.5 * (RAMP_LAUNCH_LIP[1] + RAMP_LAND_LIP[1]));
       worldPos = [
         lerp(RAMP_LAUNCH_LIP[0], RAMP_LAND_LIP[0], u),
         baseH + arc,
         lerp(RAMP_LAUNCH_LIP[2], RAMP_LAND_LIP[2], u),
       ];
-      pitchX = lerp(-0.34, 0.24, smoothstep(u));
-      rollZ = Math.sin(u * Math.PI) * 0.22;
+      pitchX = lerp(-0.36, 0.25, smoothstep(u));
+      rollZ = Math.sin(u * Math.PI) * 0.20;
+      steerY = Math.sin(u * Math.PI) * -0.10;
       forkTravel = -0.025;
-      riderLean = 0.42;
+      riderLean = 0.40;
+      throttle = 0.85;
     } else {
+      // Phase D: Heavy suspension landing & rollout onto the West mountain bank!
       const u = clamp01((t - JUMP_LAND) / (JUMP_END - JUMP_LAND));
+      const landShake = Math.sin(u * Math.PI * 5.0) * (1 - u) * 0.35;
       worldPos = [
-        lerp(RAMP_LAND_LIP[0], RAMP_LAND_END[0], u),
+        lerp(RAMP_LAND_LIP[0], RAMP_LAND_END[0], u) + jNormX * landShake * 0.45,
         lerp(RAMP_LAND_LIP[1], RAMP_LAND_END[1], u),
-        lerp(RAMP_LAND_LIP[2], RAMP_LAND_END[2], u),
+        lerp(RAMP_LAND_LIP[2], RAMP_LAND_END[2], u) + jNormZ * landShake * 0.45,
       ];
       pitchX = Math.atan2(
         RAMP_LAND_LIP[1] - RAMP_LAND_END[1],
         Math.hypot(RAMP_LAND_LIP[0] - RAMP_LAND_END[0], RAMP_LAND_LIP[2] - RAMP_LAND_END[2])
       );
-      const slam = Math.sin(clamp01(u / 0.35) * Math.PI);
-      forkTravel = slam * 0.088;
-      swingRotX = -slam * 0.11;
+      rollZ = landShake * (8 * DEG);
+      steerY = -landShake * (6 * DEG);
+      const slam = Math.sin(clamp01(u / 0.32) * Math.PI);
+      forkTravel = slam * 0.092;
+      swingRotX = -slam * 0.115;
+      backfire = slam * 0.55;
+      throttle = 0.55 * (1 - u);
     }
     return {
-      visible: t >= JUMP_START - 0.4 && t <= JUMP_END + 0.4,
+      visible: t >= JUMP_START - 0.35 && t <= JUMP_END + 0.35,
       worldPos,
       worldYaw: jYaw,
       pitchX,
       rollZ,
-      wheelSpin: TAU * 14 + f * TAU * 20,
+      steerY,
+      clutch,
+      throttle,
+      shift,
+      backfire,
+      wheelSpin: TAU * 14 + f * TAU * 28,
       forkTravel,
       swingRotX,
       riderLean,
@@ -691,11 +785,22 @@ export function buildCinematicMadeAction({
     bikePack.rig.chassisPivot.quaternion.copy(
       quatAxis(1, 0, 0, s.pitchX).multiply(quatAxis(0, 0, 1, s.rollZ))
     );
+    bikePack.rig.steeringPivot.quaternion.copy(steerRest).multiply(quatAxis(0, 1, 0, s.steerY));
+    bikePack.rig.clutchLeverPivot.quaternion.copy(quatAxis(0, 1, 0, s.clutch * 0.28));
+    bikePack.rig.throttleGripPivot.quaternion.copy(quatAxis(1, 0, 0, -s.throttle * 0.65));
+    bikePack.rig.shiftPedalPivot.quaternion.copy(quatAxis(1, 0, 0, s.shift * 0.24));
     bikePack.rig.frontWheelSpin.quaternion.copy(quatAxis(1, 0, 0, s.wheelSpin));
     bikePack.rig.rearWheelSpin.quaternion.copy(quatAxis(1, 0, 0, s.wheelSpin * 1.15));
     bikePack.rig.frontForkTravel.position.set(0, s.forkTravel, 0);
     bikePack.rig.swingarmPivot.quaternion.copy(quatAxis(1, 0, 0, s.swingRotX));
     madeRider.torso.quaternion.copy(quatAxis(1, 0, 0, s.riderLean));
+
+    if (bikePack.exhaustFlame) {
+      const bf = s.backfire || 0;
+      bikePack.exhaustFlame.visible = bf > 0.04;
+      const sc = 0.01 + bf * 1.65;
+      bikePack.exhaustFlame.scale.set(sc * 0.85, sc * 0.85, sc * 1.85);
+    }
   };
 
   /** Real-time evaluator driven directly by versionSplash.js every frame. */
@@ -703,7 +808,7 @@ export function buildCinematicMadeAction({
     const t = Math.max(0, Number(tSec) || 0);
     if (t <= 7.8) {
       applySampleToNodes(evalBridgePose(t));
-    } else if (t >= JUMP_START - 0.4 && t <= JUMP_END + 0.4) {
+    } else if (t >= JUMP_START - 0.35 && t <= JUMP_END + 0.35) {
       applySampleToNodes(evalJumpPose(t));
     } else {
       heroGroup.visible = false;
@@ -726,8 +831,9 @@ export function buildCinematicMadeAction({
   // If a clip is provided (cinematic_026 editable template), bake strictly-increasing keyframe tracks into it.
   if (clip) {
     const heroTimes = [];
-    const heroPos = [], heroQuat = [], chPos = [], chQuat = [], fSpin = [], rSpin = [], forkP = [], swingQ = [], torsoQ = [];
-    const sHero = {}, sCh = {}, sFS = {}, sRS = {}, sSw = {}, sTo = {};
+    const heroPos = [], heroQuat = [], chPos = [], chQuat = [], steerQ = [], clutchQ = [], throtQ = [], shiftQ = [];
+    const fSpin = [], rSpin = [], forkP = [], swingQ = [], torsoQ = [], popVis = [], popScale = [];
+    const sHero = {}, sCh = {}, sSt = {}, sCl = {}, sTh = {}, sSh = {}, sFS = {}, sRS = {}, sSw = {}, sTo = {};
 
     const pushSample = (t, s) => {
       heroTimes.push(t);
@@ -737,12 +843,21 @@ export function buildCinematicMadeAction({
       const yLift = s.pitchX < 0 ? Math.sin(Math.abs(s.pitchX)) * 0.725 : 0;
       chPos.push(0, yLift, 0);
       appendQuat(chQuat, quatAxis(1, 0, 0, s.pitchX).multiply(quatAxis(0, 0, 1, s.rollZ)), sCh);
+      appendQuat(steerQ, steerRest.clone().multiply(quatAxis(0, 1, 0, s.steerY)), sSt);
+      appendQuat(clutchQ, quatAxis(0, 1, 0, s.clutch * 0.28), sCl);
+      appendQuat(throtQ, quatAxis(1, 0, 0, -s.throttle * 0.65), sTh);
+      appendQuat(shiftQ, quatAxis(1, 0, 0, s.shift * 0.24), sSh);
 
       appendQuat(fSpin, quatAxis(1, 0, 0, s.wheelSpin), sFS);
       appendQuat(rSpin, quatAxis(1, 0, 0, s.wheelSpin * 1.15), sRS);
       forkP.push(0, s.forkTravel, 0);
       appendQuat(swingQ, quatAxis(1, 0, 0, s.swingRotX), sSw);
       appendQuat(torsoQ, quatAxis(1, 0, 0, s.riderLean), sTo);
+
+      const bf = s.backfire || 0;
+      popVis.push(bf > 0.04 ? 1 : 0);
+      const sc = 0.01 + bf * 1.65;
+      popScale.push(sc * 0.85, sc * 0.85, sc * 1.85);
     };
 
     // Bridge approach hold + wheelie ride (t = 0.0 .. 7.2s)
@@ -753,8 +868,8 @@ export function buildCinematicMadeAction({
       pushSample(t, evalBridgePose(t));
     }
 
-    // High-speed mountain ramp & cliff jump (t = 35.4 .. 42.2s)
-    const jSteps = 30;
+    // High-speed mountain wobble + clutch dump + river jump (higher sample density for crisp fishtail & clutch snap!)
+    const jSteps = 56;
     for (let i = 0; i <= jSteps; i++) {
       const t = lerp(JUMP_START, JUMP_END, i / jSteps);
       pushSample(t, evalJumpPose(t));
@@ -776,11 +891,19 @@ export function buildCinematicMadeAction({
     clip.addTrack(makeTrack(QuaternionKeyframeTrack, 'KawasakiAccion.quaternion', heroGroup, 'quaternion', heroTimes, heroQuat, 'smooth'));
     clip.addTrack(makeTrack(VectorKeyframeTrack, 'KawasakiChasis.position', bikePack.rig.chassisPivot, 'position', heroTimes, chPos, 'smooth'));
     clip.addTrack(makeTrack(QuaternionKeyframeTrack, 'KawasakiChasis.quaternion', bikePack.rig.chassisPivot, 'quaternion', heroTimes, chQuat, 'smooth'));
+    clip.addTrack(makeTrack(QuaternionKeyframeTrack, 'KawasakiManillar.quaternion', bikePack.rig.steeringPivot, 'quaternion', heroTimes, steerQ, 'smooth'));
+    clip.addTrack(makeTrack(QuaternionKeyframeTrack, 'KawasakiClutch.quaternion', bikePack.rig.clutchLeverPivot, 'quaternion', heroTimes, clutchQ, 'smooth'));
+    clip.addTrack(makeTrack(QuaternionKeyframeTrack, 'KawasakiAcelerador.quaternion', bikePack.rig.throttleGripPivot, 'quaternion', heroTimes, throtQ, 'smooth'));
+    clip.addTrack(makeTrack(QuaternionKeyframeTrack, 'KawasakiCambios.quaternion', bikePack.rig.shiftPedalPivot, 'quaternion', heroTimes, shiftQ, 'smooth'));
     clip.addTrack(makeTrack(QuaternionKeyframeTrack, 'KawasakiRuedaDel.quaternion', bikePack.rig.frontWheelSpin, 'quaternion', heroTimes, fSpin, 'smooth'));
     clip.addTrack(makeTrack(QuaternionKeyframeTrack, 'KawasakiRuedaTras.quaternion', bikePack.rig.rearWheelSpin, 'quaternion', heroTimes, rSpin, 'smooth'));
     clip.addTrack(makeTrack(VectorKeyframeTrack, 'KawasakiHorquilla.position', bikePack.rig.frontForkTravel, 'position', heroTimes, forkP, 'smooth'));
     clip.addTrack(makeTrack(QuaternionKeyframeTrack, 'KawasakiBasculante.quaternion', bikePack.rig.swingarmPivot, 'quaternion', heroTimes, swingQ, 'smooth'));
     clip.addTrack(makeTrack(QuaternionKeyframeTrack, 'MadeTorso.quaternion', madeRider.torso, 'quaternion', heroTimes, torsoQ, 'smooth'));
+    if (bikePack.exhaustFlame) {
+      clip.addTrack(makeTrack(BooleanKeyframeTrack, 'KawasakiLlama.visible', bikePack.exhaustFlame, 'visible', heroTimes, popVis, 'step'));
+      clip.addTrack(makeTrack(VectorKeyframeTrack, 'KawasakiLlama.scale', bikePack.exhaustFlame, 'scale', heroTimes, popScale, 'smooth'));
+    }
 
     const seatTimes = [0, 50.0, 53.0, 56.0, 59.0, totalDuration];
     const seatHeadQ = [];

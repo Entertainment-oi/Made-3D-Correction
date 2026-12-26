@@ -457,6 +457,13 @@ function bindEvents() {
       });
   });
 
+  const btnHubExportGlb = document.getElementById('btn-hub-export-glb');
+  btnHubExportGlb?.addEventListener('click', () => {
+    void import('../editor/hub/tempGlbExport.js')
+      .then((mod) => mod.openTempGlbExportModal())
+      .catch(() => showToast('No se pudo abrir el exportador GLB.'));
+  });
+
   const syncInitialPrompts = () => {
     if (!canShowInitialPrompts()) return;
     const cornersModal = ensureScreenCornersPrompt({
