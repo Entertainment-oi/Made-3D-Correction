@@ -60,7 +60,7 @@ test('createBlankProjectSceneData("made_biker") builds THREE shared-skeleton Ski
   assert.ok(jacketNode, 'Missing removable Chamarra Made3D SkinnedMesh');
   assert.ok(glovesNode, 'Missing removable Guantes Made3D SkinnedMesh');
   for (const sm of [bodyNode, jacketNode, glovesNode]) {
-    assert.equal(sm.skeleton.boneUids.length, 41);
+    assert.equal(sm.skeleton.boneUids.length, 46);
     assert.equal(sm.geometry.attributes.color?.itemSize, 3);
     assert.equal(sm.geometry.attributes.skinIndex?.data?.__m3dTyped, 'Float32Array');
     assert.equal(sm.geometry.attributes.skinWeight?.data?.__m3dTyped, 'Float32Array');
@@ -69,9 +69,9 @@ test('createBlankProjectSceneData("made_biker") builds THREE shared-skeleton Ski
   assert.deepEqual(jacketNode.skeleton.boneUids, bodyNode.skeleton.boneUids);
   assert.deepEqual(glovesNode.skeleton.boneUids, bodyNode.skeleton.boneUids);
 
-  // 41 FK bones: 18 core/limb bones + 3 animatable jacket drape bones + 20 articulated finger bones
-  assert.equal(bones.length, 41);
-  for (const jb of ['JacketFront.L', 'JacketFront.R', 'JacketBack']) {
+  // 46 FK bones: 18 core/limb bones + 8 animatable jacket drape bones + 20 articulated finger bones
+  assert.equal(bones.length, 46);
+  for (const jb of ['JacketFront.L', 'JacketFrontLow.L', 'JacketFront.R', 'JacketFrontLow.R', 'JacketSide.L', 'JacketSide.R', 'JacketBack', 'JacketBackLow']) {
     assert.ok(names.includes(jb), `Missing jacket bone ${jb}`);
   }
   for (const side of ['L', 'R']) {
@@ -81,16 +81,19 @@ test('createBlankProjectSceneData("made_biker") builds THREE shared-skeleton Ski
     }
   }
 
-  // Smaller floating cube head (0.22 m) rotated 50° Y
+  // Head bone stays neutral (identity rotation); 50° Y yaw is on child Cabeza Cubo Made3D object!
   assert.equal(MADE_HEAD_SIZE, 0.22);
   const headBone = findNode(data.nodes, 'Head');
-  const [qx, qy, qz, qw] = headBone.quaternion;
+  const [hqx, hqy, hqz] = headBone.quaternion;
+  assert.ok(Math.abs(hqx) < 1e-6 && Math.abs(hqy) < 1e-6 && Math.abs(hqz) < 1e-6, 'Head bone must be neutral');
+  const headObj = findNode(headBone.children, 'Cabeza Cubo Made3D');
+  assert.ok(headObj);
+  const [qx, qy, qz, qw] = headObj.quaternion;
   const yawRad = 2 * Math.atan2(qy, qw);
   const yawDeg = (yawRad * 180) / Math.PI;
   assert.ok(Math.abs(qx) < 1e-6 && Math.abs(qz) < 1e-6);
   assert.ok(Math.abs(yawDeg - MADE_HEAD_YAW_DEG) < 0.05);
   assert.ok(Math.abs(yawRad - MADE_HEAD_YAW_RAD) < 0.001);
-  assert.ok(findNode(headBone.children, 'Cabeza Cubo Made3D'));
 });
 
 test('made_biker connected body has Float32 skinIndex, vertex colors, straight-draping jacket, clean weights, and smooth FK poses', () => {
@@ -98,7 +101,7 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
   const base = { stage: {}, viewportCamera: {} };
   const userObjects = [];
   const res = buildMadeBikerTemplate({ scene, base, userObjects, doc: null });
-  assert.equal(res.boneCount, 41);
+  assert.equal(res.boneCount, 46);
 
   const root = userObjects[0];
   const meshes = [];
@@ -352,7 +355,10 @@ test('made_biker connected body has Float32 skinIndex, vertex colors, straight-d
     ['Index.L +70Z', { 'Index.L': [0, 0, 1, 70] }],
     ['Spine +30Z', { 'Spine': [0, 0, 1, 30] }],
     ['JacketFront.L +25Z', { 'JacketFront.L': [0, 0, 1, 25] }],
+    ['JacketFrontLow.L +25Z', { 'JacketFrontLow.L': [0, 0, 1, 25] }],
+    ['JacketSide.L +20Z', { 'JacketSide.L': [0, 0, 1, 20] }],
     ['JacketBack +25X', { 'JacketBack': [1, 0, 0, 25] }],
+    ['JacketBackLow +25X', { 'JacketBackLow': [1, 0, 0, 25] }],
     ['Thigh.L -60X', { 'Thigh.L': [1, 0, 0, -60] }],
     ['Shin.L +70X', { 'Shin.L': [1, 0, 0, 70] }],
     ['Shin.L +90X', { 'Shin.L': [1, 0, 0, 90] }],
@@ -405,6 +411,6 @@ test('createMadeLogoCubeTexture draws the black-backed Made3D logo onto a 512x51
   assert.ok(tex);
   assert.equal(tex.image.width, 512);
   assert.equal(tex.image.height, 512);
-  assert.equal(tex.flipY, false);
+  assert.equal(tex.flipY, true);
   assert.ok(ops.filter((o) => o[0] === 'stroke').length >= 4);
 });
