@@ -1735,14 +1735,13 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     R: { hip: [ 0.088, 0.865, -0.002], knee: [ 0.098, 0.492, 0.004], ankle: [ 0.108, 0.090, -0.014], toe: [ 0.100, 0.032, 0.152] },
   };
 
-  // Nearly parallel relaxed finger axes so curling into a fist closes all 4 fingers cleanly together
-  // (no Index/Pinky fanning apart!) while uniform base pitch keeps all 5 fingers clearly separate!
+  // Close, natural parallel finger layout (compact 6.8cm Index-to-Pinky span with ~5mm clean gaps!)
   const fingerDefs = [
-    { key: 'Middle', base: [-0.002, -0.082,  0.007], dir1: [-0.08, -0.996,  0.01], dir2: [-0.15, -0.988,  0.01], len1: 0.054, len2: 0.045, r1: 0.0104, r2: 0.0088 },
-    { key: 'Thumb',  base: [-0.015, -0.028,  0.039], dir1: [-0.34, -0.66,   0.64], dir2: [-0.22, -0.76,   0.60], len1: 0.042, len2: 0.034, r1: 0.0124, r2: 0.0103 },
-    { key: 'Index',  base: [-0.002, -0.077,  0.032], dir1: [-0.08, -0.995,  0.05], dir2: [-0.15, -0.988,  0.04], len1: 0.048, len2: 0.041, r1: 0.0100, r2: 0.0085 },
-    { key: 'Ring',   base: [-0.003, -0.078, -0.017], dir1: [-0.10, -0.994, -0.04], dir2: [-0.16, -0.987, -0.03], len1: 0.051, len2: 0.042, r1: 0.0098, r2: 0.0083 },
-    { key: 'Pinky',  base: [-0.002, -0.073, -0.042], dir1: [-0.12, -0.989, -0.09], dir2: [-0.18, -0.982, -0.08], len1: 0.041, len2: 0.034, r1: 0.0088, r2: 0.0074 },
+    { key: 'Middle', base: [-0.002, -0.082,  0.006], dir1: [-0.08, -0.996,  0.01], dir2: [-0.15, -0.988,  0.01], len1: 0.054, len2: 0.045, r1: 0.0092, r2: 0.0078 },
+    { key: 'Thumb',  base: [-0.015, -0.028,  0.037], dir1: [-0.34, -0.66,   0.64], dir2: [-0.22, -0.76,   0.60], len1: 0.042, len2: 0.034, r1: 0.0114, r2: 0.0096 },
+    { key: 'Index',  base: [-0.002, -0.077,  0.029], dir1: [-0.08, -0.996,  0.03], dir2: [-0.15, -0.988,  0.02], len1: 0.048, len2: 0.041, r1: 0.0088, r2: 0.0075 },
+    { key: 'Ring',   base: [-0.003, -0.078, -0.017], dir1: [-0.10, -0.995, -0.02], dir2: [-0.16, -0.987, -0.02], len1: 0.051, len2: 0.042, r1: 0.0087, r2: 0.0074 },
+    { key: 'Pinky',  base: [-0.002, -0.073, -0.039], dir1: [-0.12, -0.992, -0.04], dir2: [-0.18, -0.984, -0.04], len1: 0.041, len2: 0.034, r1: 0.0079, r2: 0.0067 },
   ];
 
   const handBoneFrames = {};
@@ -1938,28 +1937,28 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   // 3. BARE PINK HAND SDF + SNUG REMOVABLE BIKER GLOVE SDF (ZERO FUSED FINGERS!)
   // =========================================================================
   const evalBareHandSDF = (hf, side, lx, ly, lz) => {
-    // Stronger, anatomical pink wrist matching snug radial cuff (no toothpick wrist / hollow mug gap!)
-    const dWrist = sdTaperedCapsule(lx, ly, lz, 0, 0.058, 0, 0, -0.008, 0, 0.0278, 0.0268);
-    const dWristTrim = smax(dWrist, ly - 0.052, 0.006);
+    // Sleek anatomical OVAL wrist (flatter front-to-back, wider side-to-side — zero lump/tumor above hand!)
+    const dWrist = sdEllipsoid(lx, ly, lz, 0, 0.020, 0.000, 0.0208, 0.046, 0.0274);
+    const dWristTrim = smax(dWrist, ly - 0.050, 0.005);
 
-    // Compact sculpted anatomical palm proportioned to fuller fingers (zero pancake palm or pinky knuckle step!)
-    const dPalm1 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.044, 0.000, 0.0158, 0.041, 0.038);
-    const dPalm2 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.068, -0.005, 0.0128, 0.017, 0.041);
-    const dThenar = sdEllipsoid(lx, ly, lz, -side * 0.009, -0.032, 0.025, 0.0122, 0.020, 0.016);
-    const dHypo   = sdEllipsoid(lx, ly, lz, -side * 0.007, -0.047, -0.025, 0.0110, 0.025, 0.014);
+    // Compact anatomical palm matched tightly to closer parallel fingers
+    const dPalm1 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.044, -0.001, 0.0156, 0.041, 0.036);
+    const dPalm2 = sdEllipsoid(lx, ly, lz, -side * 0.002, -0.068, -0.004, 0.0126, 0.017, 0.037);
+    const dThenar = sdEllipsoid(lx, ly, lz, -side * 0.008, -0.032, 0.023, 0.0116, 0.019, 0.014);
+    const dHypo   = sdEllipsoid(lx, ly, lz, -side * 0.006, -0.047, -0.023, 0.0106, 0.024, 0.013);
 
-    let d = smin(dWristTrim, dPalm1, 0.015);
-    d = smin(d, dPalm2, 0.012);
-    d = smin(d, dThenar, 0.010);
-    d = smin(d, dHypo, 0.010);
+    let d = smin(dWristTrim, dPalm1, 0.018);
+    d = smin(d, dPalm2, 0.011);
+    d = smin(d, dThenar, 0.009);
+    d = smin(d, dHypo, 0.009);
 
-    // All 5 continuous sculpted fingers with clean open web separation!
+    // All 5 continuous sculpted fingers sitting cleanly closer together with crisp web separation!
     for (const f of hf.fingers) {
       const { lBase, lp1, lp2, r1, r2 } = f;
       const dP = sdTaperedCapsule(lx, ly, lz, lBase[0], lBase[1], lBase[2], lp1[0], lp1[1], lp1[2], r1 * 1.00, r1 * 0.94);
       const dD = sdTaperedCapsule(lx, ly, lz, lp1[0], lp1[1], lp1[2], lp2[0], lp2[1], lp2[2], r1 * 0.92, r2 * 0.89);
       const dF = smin(dP, dD, 0.003);
-      d = smin(d, dF, f.key === 'Thumb' ? 0.0090 : f.key === 'Pinky' ? 0.0038 : 0.0030);
+      d = smin(d, dF, f.key === 'Thumb' ? 0.0085 : 0.0024);
     }
     return d;
   };
@@ -1981,20 +1980,21 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   const buildRemovableGloveGeo = (s, side) => {
     const hf = handBoneFrames[s];
     const evalGloveSDF = (lx, ly, lz) => {
-      // Snug outward wrap (-0.0010) around fuller parallel fingers -> ZERO fused fingers & clean fist closure!
-      const dBase = evalBareHandSDF(hf, side, lx, ly, lz) - 0.0010;
-      const dCuffRaw = sdEllipsoid(lx, ly, lz, 0, 0.017, 0.001, 0.0315, 0.030, 0.035);
+      // Sleek 0.8mm fitted leather wrap so closer fingers stay separate with ZERO fused webs!
+      const dBase = evalBareHandSDF(hf, side, lx, ly, lz) - 0.0008;
+      // Sleek fitted oval glove cuff (~2.5mm over oval wrist — ZERO balloon bulge/tumor!)
+      const dCuffRaw = sdEllipsoid(lx, ly, lz, 0, 0.016, 0.000, 0.0234, 0.036, 0.0298);
       const dCuff = smax(dCuffRaw, ly - 0.035, 0.005);
-      const strapRing = gauss(ly, 0.015, 0.0055) * 0.0020;
-      const cuffLip = gauss(ly, 0.030, 0.004) * 0.0013;
+      const strapRing = gauss(ly, 0.015, 0.0055) * 0.0012;
+      const cuffLip = gauss(ly, 0.030, 0.004) * 0.0008;
       // Sleek integrated knuckle armor plate seated squarely on metacarpals (stays flush in a tight fist!)
       const dKnuckle = sdTaperedCapsule(
         lx, ly, lz,
-        side * 0.014, -0.056, -0.038,
-        side * 0.015, -0.056,  0.030,
-        0.0044, 0.0044
+        side * 0.014, -0.056, -0.036,
+        side * 0.015, -0.056,  0.028,
+        0.0042, 0.0042
       );
-      let d = smin(dBase, dCuff - strapRing - cuffLip, 0.008);
+      let d = smin(dBase, dCuff - strapRing - cuffLip, 0.010);
       d = smin(d, dKnuckle, 0.007);
       return smax(d, ly - 0.035, 0.0045);
     };
@@ -2198,7 +2198,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         const ownerInner = isThumb ? 0.002 : 0.008;
         const owner = smoothstep(ownerOuter, ownerInner, d);
         if (owner <= 1e-4) continue;
-        const aff = owner * Math.exp(-Math.max(0, d - dMin) / (isThumb ? 0.024 : 0.0052));
+        const aff = owner * Math.exp(-Math.max(0, d - dMin) / (isThumb ? 0.024 : 0.0062));
         affinitySum += aff;
         rawWeights.push({ f, owner, aff });
       }
@@ -2213,7 +2213,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         const isThumb = f.key === 'Thumb';
         const s0 = vDot(vSub(lp, f.lBase), f.ld1);
         const s1 = vDot(vSub(lp, f.lp1), f.ld1);
-        const toF1 = smoothstep(-f.r1 * (isThumb ? 4.8 : 1.5), f.r1 * (isThumb ? 3.8 : 1.1), s0) * owner * share;
+        const toF1 = smoothstep(-f.r1 * (isThumb ? 4.8 : 1.9), f.r1 * (isThumb ? 3.8 : 1.4), s0) * owner * share;
         const toTip = smoothstep(-f.r1 * 1.1, f.r1 * 1.2, s1);
         const wf = wBase * toF1;
         wF1Sum += toF1;
@@ -2452,10 +2452,10 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const cuffEnd = vAdd(aj.wrist, vScale(fDir, -0.020));
     const cuffIn  = vAdd(aj.wrist, vScale(fDir, -0.034));
     body.add(buildOrganicLoft([
-      { ...vecToObj(cuffTop), axis: fDir, rx: 0.0365, rz: 0.0385, shade: 0.92 },
-      { ...vecToObj(cuffMid), axis: fDir, rx: 0.0344, rz: 0.0368, shade: 1.03 },
-      { ...vecToObj(cuffEnd), axis: fDir, rx: 0.0322, rz: 0.0346, shade: 0.94 },
-      { ...vecToObj(cuffIn),  axis: fDir, rx: 0.0278, rz: 0.0304, shade: 0.38 },
+      { ...vecToObj(cuffTop), axis: fDir, rx: 0.0355, rz: 0.0380, shade: 0.92 },
+      { ...vecToObj(cuffMid), axis: fDir, rx: 0.0322, rz: 0.0360, shade: 1.03 },
+      { ...vecToObj(cuffEnd), axis: fDir, rx: 0.0294, rz: 0.0334, shade: 0.94 },
+      { ...vecToObj(cuffIn),  axis: fDir, rx: 0.0228, rz: 0.0282, shade: 0.38 },
     ], 32), COL_PLUM, {
       colorFn: (x, y, z, base, sh) => {
         const sFromWr = vDot(vSub([x, y, z], aj.wrist), fDir);
@@ -2833,7 +2833,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         }
         // Rose-pink armored knuckle guard seated squarely on back of metacarpals (stays flush in a fist!)
         const backDist = Math.abs(lx - side * 0.017);
-        if (backDist < 0.014 && Math.abs(ly + 0.056) < 0.011 && Math.abs(lz) < 0.036) {
+        if (backDist < 0.014 && Math.abs(ly + 0.056) < 0.011 && Math.abs(lz + 0.004) < 0.032) {
           const kMask = smoothstep(0.014, 0.005, backDist) * smoothstep(0.011, 0.005, Math.abs(ly + 0.056));
           return mixRgb(base, rgbJacket, kMask * 0.94);
         }
@@ -2843,10 +2843,10 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       },
     }, makeHandWeightFn(s));
 
-    // Tiny chrome snap button on back of glove wrist strap
+    // Tiny chrome snap button flush on back of sleek glove wrist strap
     const snapPos = vAdd(
       hf.wrist,
-      vAdd(vScale(hf.hUp, 0.018), vScale(hf.hRight, side * 0.032))
+      vAdd(vScale(hf.hUp, 0.016), vScale(hf.hRight, side * 0.0245))
     );
     gloves.add(new CylinderGeometry(0.0052, 0.0052, 0.004, 10), COL_CHROME, {
       pos: snapPos,
