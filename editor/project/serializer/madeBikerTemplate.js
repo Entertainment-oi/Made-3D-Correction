@@ -1735,14 +1735,14 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     R: { hip: [ 0.088, 0.865, -0.002], knee: [ 0.098, 0.492, 0.004], ankle: [ 0.108, 0.090, -0.014], toe: [ 0.100, 0.032, 0.152] },
   };
 
-  // Middle listed first so Hand.getWorldTail() points straight down palm center!
-  // Natural anatomical proportions: fuller sculpted fingers matched to a compact palm (zero twig fingers!)
+  // Nearly parallel relaxed finger axes so curling into a fist closes all 4 fingers cleanly together
+  // (no Index/Pinky fanning apart!) while uniform base pitch keeps all 5 fingers clearly separate!
   const fingerDefs = [
-    { key: 'Middle', base: [-0.002, -0.082,  0.007], dir1: [-0.08, -0.996,  0.02], dir2: [-0.15, -0.988,  0.02], len1: 0.054, len2: 0.045, r1: 0.0104, r2: 0.0088 },
+    { key: 'Middle', base: [-0.002, -0.082,  0.007], dir1: [-0.08, -0.996,  0.01], dir2: [-0.15, -0.988,  0.01], len1: 0.054, len2: 0.045, r1: 0.0104, r2: 0.0088 },
     { key: 'Thumb',  base: [-0.015, -0.028,  0.039], dir1: [-0.34, -0.66,   0.64], dir2: [-0.22, -0.76,   0.60], len1: 0.042, len2: 0.034, r1: 0.0124, r2: 0.0103 },
-    { key: 'Index',  base: [-0.002, -0.077,  0.032], dir1: [-0.08, -0.986,  0.14], dir2: [-0.15, -0.980,  0.13], len1: 0.048, len2: 0.041, r1: 0.0100, r2: 0.0085 },
-    { key: 'Ring',   base: [-0.003, -0.078, -0.017], dir1: [-0.10, -0.992, -0.07], dir2: [-0.16, -0.985, -0.06], len1: 0.051, len2: 0.042, r1: 0.0098, r2: 0.0083 },
-    { key: 'Pinky',  base: [-0.002, -0.073, -0.042], dir1: [-0.12, -0.968, -0.20], dir2: [-0.18, -0.962, -0.18], len1: 0.041, len2: 0.034, r1: 0.0088, r2: 0.0074 },
+    { key: 'Index',  base: [-0.002, -0.077,  0.032], dir1: [-0.08, -0.995,  0.05], dir2: [-0.15, -0.988,  0.04], len1: 0.048, len2: 0.041, r1: 0.0100, r2: 0.0085 },
+    { key: 'Ring',   base: [-0.003, -0.078, -0.017], dir1: [-0.10, -0.994, -0.04], dir2: [-0.16, -0.987, -0.03], len1: 0.051, len2: 0.042, r1: 0.0098, r2: 0.0083 },
+    { key: 'Pinky',  base: [-0.002, -0.073, -0.042], dir1: [-0.12, -0.989, -0.09], dir2: [-0.18, -0.982, -0.08], len1: 0.041, len2: 0.034, r1: 0.0088, r2: 0.0074 },
   ];
 
   const handBoneFrames = {};
@@ -1981,21 +1981,21 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
   const buildRemovableGloveGeo = (s, side) => {
     const hf = handBoneFrames[s];
     const evalGloveSDF = (lx, ly, lz) => {
-      // Snug outward wrap (-0.0011) around fuller fingers -> ZERO fused fingers & ZERO clipping!
-      const dBase = evalBareHandSDF(hf, side, lx, ly, lz) - 0.0011;
+      // Snug outward wrap (-0.0010) around fuller parallel fingers -> ZERO fused fingers & clean fist closure!
+      const dBase = evalBareHandSDF(hf, side, lx, ly, lz) - 0.0010;
       const dCuffRaw = sdEllipsoid(lx, ly, lz, 0, 0.017, 0.001, 0.0315, 0.030, 0.035);
       const dCuff = smax(dCuffRaw, ly - 0.035, 0.005);
       const strapRing = gauss(ly, 0.015, 0.0055) * 0.0020;
       const cuffLip = gauss(ly, 0.030, 0.004) * 0.0013;
-      // Armored knuckle guard ridge EXCLUSIVELY on the removable glove!
+      // Sleek integrated knuckle armor plate seated squarely on metacarpals (stays flush in a tight fist!)
       const dKnuckle = sdTaperedCapsule(
         lx, ly, lz,
-        side * 0.015, -0.066, -0.041,
-        side * 0.016, -0.066,  0.032,
-        0.0070, 0.0070
+        side * 0.014, -0.056, -0.038,
+        side * 0.015, -0.056,  0.030,
+        0.0044, 0.0044
       );
       let d = smin(dBase, dCuff - strapRing - cuffLip, 0.008);
-      d = smin(d, dKnuckle, 0.005);
+      d = smin(d, dKnuckle, 0.007);
       return smax(d, ly - 0.035, 0.0045);
     };
     return buildWatertightSurfaceNet(evalGloveSDF, {
@@ -2032,19 +2032,20 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const wSpine = tSpine * (1 - tChest);
     const wChest = tChest;
 
-    if (y > 0.86 && dArmSeg < 0.165 && ax > 0.105) {
+    if (y > 0.86 && dArmSeg < 0.175 && ax > 0.095) {
       const p = [x, y, z];
       const dUp = vDot(vSub(p, aj.shoulder), uDir);
       const dFore = vDot(vSub(p, aj.elbow), fDir);
-      // Wide, overhead-ready armpit gusset blend: never create a sharp weight cliff in the armpit crease!
-      const freeArm = smoothstep(0.205, 0.305, ax) * smoothstep(1.28, 1.15, y - (ax - 0.22) * 0.50);
-      const shoulderMask = smoothstep(0.175, 0.085, dArmSeg) * smoothstep(0.095, 0.255, ax) * smoothstep(1.14, 1.32, y + (ax - 0.18) * 0.80);
+      // Wide clavicle+upper-arm armpit gusset so rotating BOTH Shoulder & UpperArm overhead stays smooth!
+      const freeArm = smoothstep(0.195, 0.305, ax) * smoothstep(1.26, 1.12, y - (ax - 0.21) * 0.48);
+      const shoulderMask = smoothstep(0.185, 0.080, dArmSeg) * smoothstep(0.085, 0.245, ax) * smoothstep(1.09, 1.32, y + (ax - 0.17) * 0.72);
       const armMask = Math.max(freeArm, shoulderMask);
-      const toArm = Math.max(freeArm, smoothstep(-0.130, 0.170, dUp) * armMask * smoothstep(0.05, 0.21, ax));
-      const toClav = (1 - toArm) * shoulderMask * sideSafe * 0.48;
-      // Symmetrical anatomical elbow bisector plane keeps flexed inner elbow & bicep rounded!
+      const toArm = Math.max(freeArm, smoothstep(-0.145, 0.175, dUp) * armMask * smoothstep(0.04, 0.21, ax));
+      const toClav = (1 - toArm) * shoulderMask * sideSafe * 0.56;
+      // Slightly wider outer-elbow bisector keeps hard 90-125° flexes rounded instead of pinching flat!
       const dElbowBisect = 0.5 * ((dUp - uLen) + dFore);
-      const toFore = smoothstep(-0.084, 0.080, dElbowBisect);
+      const elSpan = z < 0 ? 0.102 : 0.086;
+      const toFore = smoothstep(-elSpan, elSpan * 0.94, dElbowBisect);
       const toHand = smoothstep(fLen - 0.048, fLen + 0.016, dFore);
 
       const rem = clamp01(1 - toArm - toClav);
@@ -2081,7 +2082,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     return [[bi('Hips'), wHips], [bi('Spine'), wSpine], [bi('Chest'), wChest]];
   };
 
-  // Unified 8-bone jacket drape weights + shared shoulder/armpit follow so Chamarra Made3D covers the lifted armpit!
+  // Unified jacket drape weights sharing the exact same wide clavicle+armpit progression as the sleeves!
   const wJacket = (x, y, z) => {
     const s = x < 0 ? 'L' : 'R';
     const ax = Math.abs(x);
@@ -2089,16 +2090,19 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const uDir = vNorm(vSub(aj.elbow, aj.shoulder));
     const dUp = vDot(vSub([x, y, z], aj.shoulder), uDir);
 
-    // Wide smooth outer armhole/armpit weight lets the pink flank move gently with the lifted arm
-    // while keeping front lapels, zipper & racing stripes unaffected and stretch minimal!
+    // Wide smooth clavicle + armpit follow so rotating BOTH Shoulder & UpperArm upward keeps torso & sleeve welded!
     const armFlank = smoothstep(0.095, 0.235, ax)
       * smoothstep(1.06, 1.36, y)
-      * smoothstep(0.115, 0.025, z)
-      * smoothstep(-0.160, 0.120, dUp);
-    const wArm = armFlank * 0.48;
-    const shoulderYoke = (1 - wArm) * smoothstep(1.33, 1.44, y) * smoothstep(0.125, 0.215, ax) * 0.56;
+      * smoothstep(0.115, 0.020, z)
+      * smoothstep(-0.180, 0.120, dUp);
+    const wArm = armFlank * 0.56;
+    const shoulderYoke = (1 - wArm)
+      * smoothstep(1.10, 1.42, y)
+      * smoothstep(0.085, 0.225, ax)
+      * smoothstep(0.118, 0.030, z)
+      * 0.56;
 
-    const swing = smoothstep(1.405, 0.96, y) * 0.68 * (1 - wArm);
+    const swing = smoothstep(1.405, 0.96, y) * 0.68 * (1 - wArm - shoulderYoke * 0.65);
     const lowBlend = smoothstep(1.22, 0.99, y);
     if (swing <= 1e-4) {
       const wC = Math.max(0, 1 - shoulderYoke - wArm);
@@ -2142,9 +2146,10 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       const p = [x, y, z];
       const dUp = vDot(vSub(p, aj.shoulder), uDir);
       const dFore = vDot(vSub(p, aj.elbow), fDir);
-      const toArm = smoothstep(-0.115, 0.145, dUp);
+      const toArm = smoothstep(-0.140, 0.165, dUp);
       const dElbowBisect = 0.5 * ((dUp - uLen) + dFore);
-      const toFore = smoothstep(-0.084, 0.080, dElbowBisect);
+      const elSpan = z < 0 ? 0.102 : 0.086;
+      const toFore = smoothstep(-elSpan, elSpan * 0.94, dElbowBisect);
       const toHand = smoothstep(fLen - 0.048, fLen + 0.016, dFore);
       const torsoW = 1 - toArm;
       return [
@@ -2193,7 +2198,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         const ownerInner = isThumb ? 0.002 : 0.008;
         const owner = smoothstep(ownerOuter, ownerInner, d);
         if (owner <= 1e-4) continue;
-        const aff = owner * Math.exp(-Math.max(0, d - dMin) / (isThumb ? 0.026 : 0.0078));
+        const aff = owner * Math.exp(-Math.max(0, d - dMin) / (isThumb ? 0.024 : 0.0052));
         affinitySum += aff;
         rawWeights.push({ f, owner, aff });
       }
@@ -2208,8 +2213,8 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         const isThumb = f.key === 'Thumb';
         const s0 = vDot(vSub(lp, f.lBase), f.ld1);
         const s1 = vDot(vSub(lp, f.lp1), f.ld1);
-        const toF1 = smoothstep(-f.r1 * (isThumb ? 5.2 : 2.1), f.r1 * (isThumb ? 4.0 : 1.5), s0) * owner * share;
-        const toTip = smoothstep(-f.r1 * 1.2, f.r1 * 1.3, s1);
+        const toF1 = smoothstep(-f.r1 * (isThumb ? 4.8 : 1.5), f.r1 * (isThumb ? 3.8 : 1.1), s0) * owner * share;
+        const toTip = smoothstep(-f.r1 * 1.1, f.r1 * 1.2, s1);
         const wf = wBase * toF1;
         wF1Sum += toF1;
         if (wf > 1e-4) {
@@ -2503,14 +2508,15 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
     const toBootWorld = (lx, ly, lz) => [bx + lx * fCos + lz * fSin, ly, lj.ankle[2] + (-lx * fSin + lz * fCos)];
     const bootAxis = [-fCos, 0, fSin];
 
-    // Sculpted chunky lugged sole with raised heel block, midfoot arch shank & slight toe spring!
+    // Sculpted chunky lugged sole with raised heel block, midfoot arch shank & rounded toe cap!
     const solePts = [
-      [-0.080, 0.046, 0.000, 0.044],
-      [-0.034, 0.058, 0.000, 0.044],
-      [ 0.018, 0.050, 0.012, 0.035],
-      [ 0.076, 0.062, 0.000, 0.035],
-      [ 0.136, 0.059, 0.001, 0.032],
-      [ 0.184, 0.041, 0.008, 0.026],
+      [-0.084, 0.042, 0.002, 0.042],
+      [-0.036, 0.058, 0.000, 0.043],
+      [ 0.018, 0.051, 0.010, 0.034],
+      [ 0.076, 0.063, 0.000, 0.033],
+      [ 0.136, 0.059, 0.001, 0.030],
+      [ 0.174, 0.044, 0.006, 0.026],
+      [ 0.194, 0.022, 0.012, 0.021],
     ];
     body.add(buildOrganicLoft(
       solePts.map(([lz, hw, hb, ht], idx) => {
@@ -2525,31 +2531,33 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       },
     }, wBoot);
 
-    // Molded plum/steel welt stitch rim wrapping between sole and upper leather
+    // Molded plum welt rim seated cleanly BETWEEN sole & upper (wider than upper so ZERO pink slits clip through!)
     const weltPts = [
-      [-0.077, 0.048, 0.043],
-      [-0.030, 0.059, 0.043],
-      [ 0.022, 0.054, 0.037],
-      [ 0.078, 0.062, 0.035],
-      [ 0.135, 0.057, 0.031],
-      [ 0.180, 0.039, 0.026],
+      [-0.082, 0.046, 0.041],
+      [-0.034, 0.061, 0.041],
+      [ 0.020, 0.055, 0.033],
+      [ 0.078, 0.066, 0.031],
+      [ 0.136, 0.061, 0.028],
+      [ 0.172, 0.046, 0.025],
+      [ 0.190, 0.024, 0.021],
     ];
     body.add(buildOrganicLoft(
       weltPts.map(([lz, hw, wy]) => {
         const [wx, _, wz] = toBootWorld(0, wy, lz);
-        return { x: wx, y: wy, z: wz, rx: hw, rz: 0.0065, shade: 0.94 };
+        return { x: wx, y: wy, z: wz, rx: hw, rz: 0.006, shade: 0.94 };
       }),
       28, { baseAxis: bootAxis }
     ), COL_PLUM, {}, wBoot);
 
-    // Contoured leather upper + reinforced toe box + sculpted heel counter
+    // Contoured leather upper + smooth rounded toe box + sculpted heel counter (no flat cut-off front cap!)
     const upperPts = [
-      [-0.076, 0.049, 0.080, 0.044],
-      [-0.030, 0.059, 0.090, 0.053],
-      [ 0.026, 0.058, 0.082, 0.047],
-      [ 0.084, 0.059, 0.067, 0.036],
-      [ 0.138, 0.053, 0.052, 0.027],
-      [ 0.178, 0.035, 0.040, 0.019],
+      [-0.080, 0.044, 0.082, 0.041],
+      [-0.032, 0.058, 0.091, 0.050],
+      [ 0.026, 0.056, 0.081, 0.047],
+      [ 0.084, 0.058, 0.067, 0.036],
+      [ 0.138, 0.052, 0.052, 0.026],
+      [ 0.170, 0.038, 0.042, 0.018],
+      [ 0.188, 0.020, 0.033, 0.011],
     ];
     body.add(buildOrganicLoft(
       upperPts.map(([lz, hw, yc, hh], idx) => {
@@ -2575,7 +2583,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       { x: bx, y: 0.226, z: lj.ankle[2] + 0.002, rx: 0.067, rz: 0.074, shade: 1.05 },
       { x: bx, y: 0.270, z: lj.ankle[2] + 0.002, rx: 0.071, rz: 0.077, shade: 1.12 }, // padded cuff lip!
     ];
-    body.add(buildOrganicLoft(shaftRings, 30), COL_BOOTS, {}, wBoot);
+    body.add(buildOrganicLoft(shaftRings, 30, { capBottom: true, capTop: true }), COL_BOOTS, {}, wBoot);
 
     // Padded plum top cuff collar ring
     body.add(buildOrganicLoft([
@@ -2676,6 +2684,7 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
       return col;
     },
   }, wJacket);
+  jacket.smoothRange(0, jacket.getVertexCount(), boneNames, 10, 0.38);
   jacket.add(buildMandarinCollarGeo(0.015, 40), COL_PLUM, {}, wRigid('Chest'));
 
   for (const side of [-1, 1]) {
@@ -2822,11 +2831,11 @@ export function buildMadeBikerTemplate({ scene, base, userObjects, doc = typeof 
         if (ly > 0.036) {
           return mixRgb(base, rgbPlum, smoothstep(0.036, 0.043, ly) * 0.72);
         }
-        // Rose-pink armored knuckle guard across back of metacarpals
-        const backDist = Math.abs(lx - side * 0.019);
-        if (backDist < 0.015 && Math.abs(ly + 0.072) < 0.013 && Math.abs(lz) < 0.038) {
-          const kMask = smoothstep(0.015, 0.006, backDist) * smoothstep(0.013, 0.006, Math.abs(ly + 0.072));
-          return mixRgb(base, rgbJacket, kMask * 0.96);
+        // Rose-pink armored knuckle guard seated squarely on back of metacarpals (stays flush in a fist!)
+        const backDist = Math.abs(lx - side * 0.017);
+        if (backDist < 0.014 && Math.abs(ly + 0.056) < 0.011 && Math.abs(lz) < 0.036) {
+          const kMask = smoothstep(0.014, 0.005, backDist) * smoothstep(0.011, 0.005, Math.abs(ly + 0.056));
+          return mixRgb(base, rgbJacket, kMask * 0.94);
         }
         const crease = 0.068 * Math.sin(ly * 220) * smoothstep(-0.16, -0.02, ly);
         const palmAO = side * lx < -0.01 ? -0.10 : 0.06;
