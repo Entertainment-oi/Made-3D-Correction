@@ -115,7 +115,7 @@ function makeMeshBuilder() {
         const b = r0[ix + 1];
         const c = r1[ix + 1];
         const d = r1[ix];
-        idx.push(a, d, c, a, c, b);
+        idx.push(a, b, c, a, c, d);
       }
     }
   };
@@ -396,7 +396,7 @@ function makeMeshBuilder() {
         const b = r0[ix + 1];
         const c = r1[ix + 1];
         const d = r1[ix];
-        idx.push(a, b, c, a, c, d);
+        idx.push(a, d, c, a, c, b);
       }
     }
   };
@@ -427,7 +427,7 @@ function buildBasisAlong(a, b) {
   else dir.normalize();
   const upRef = Math.abs(dir.y) < 0.9 ? new Vec3(0, 1, 0) : new Vec3(0, 0, 1);
   const right = new Vec3().crossVectors(upRef, dir).normalize();
-  const up = new Vec3().crossVectors(dir, right).normalize();
+  const up = new Vec3().crossVectors(right, dir).normalize();
   return {
     ex: [right.x, right.y, right.z],
     ey: [dir.x, dir.y, dir.z],
@@ -712,16 +712,16 @@ export function createSampleIkModel({ color = 0x38bdf8, shininess = 48, position
       ey,
       ez
     );
-    // Pulgar articulado estilizado
+    // Pulgar articulado estilizado en el borde frontal de la palma
     const thumbBase = [
-      pW[0] + ey[0] * 0.036 + ez[0] * 0.034 * -sideSign,
-      pW[1] + ey[1] * 0.036 + ez[1] * 0.034 * -sideSign,
-      pW[2] + ey[2] * 0.036 + ez[2] * 0.034 * -sideSign,
+      pW[0] + ey[0] * 0.036 + ex[0] * 0.036 * -sideSign,
+      pW[1] + ey[1] * 0.036 + ex[1] * 0.036 * -sideSign,
+      pW[2] + ey[2] * 0.036 + ex[2] * 0.036 * -sideSign,
     ];
     const thumbTip = [
-      thumbBase[0] + ey[0] * 0.042 + ez[0] * 0.026 * -sideSign,
-      thumbBase[1] + ey[1] * 0.042 + ez[1] * 0.026 * -sideSign,
-      thumbBase[2] + ey[2] * 0.042 + ez[2] * 0.026 * -sideSign,
+      thumbBase[0] + ey[0] * 0.042 + ex[0] * 0.024 * -sideSign,
+      thumbBase[1] + ey[1] * 0.042 + ex[1] * 0.024 * -sideSign,
+      thumbBase[2] + ey[2] * 0.042 + ex[2] * 0.024 * -sideSign,
     ];
     mb.addProfileLimb(
       thumbBase,

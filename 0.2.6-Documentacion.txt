@@ -1069,39 +1069,41 @@ Archivos clave:
 19. MEJORA DEL PERSONAJE IK Y FLECHAS / HUESOS ESTILO BLENDER
 --------------------------------------------------------------------------------
 Qué cambió:
-  - Personaje IK renovado (`src/objects/rigging/ikSampleModel.js`):
+  - Personaje IK renovado y 100 % sólido (`src/objects/rigging/ikSampleModel.js`):
       * Se reemplazó la silueta básica por un maniquí de estudio articulado en
         dos tonos usando colores por vértice (`vertexColors: true`) con material
-        `StandardMaterial` satinado (`color: 0xffffff`, `roughness: 0.44`,
-        `metalness: 0.12`).
+        `StandardMaterial` satinado opaco (`color: 0xffffff`,
+        `transparent: false`, `depthWrite: true`, `side: 'front'`,
+        `roughness: 0.44`, `metalness: 0.12`).
+      * Se corrigió la orientación de caras (*winding order*) en
+        `addGridTriangles` (brazos, antebrazos, pulgares, muslos y
+        pantorrillas), `addTorsoProfile` (pelvis, cintura, pecho y cuello) y la
+        base ortonormal derecha de `buildBasisAlong` (palmas), logrando **0
+        triángulos invertidos** en los 11 632 triángulos del modelo para que no
+        se vea transparente ni se traspasen objetos o caras internas.
       * Paleta generada a partir del color base recibido (`armor`, `armorShade`,
-        `joint`, `jointMid`, `accent`, `accentSoft`, `visor`, `sole`).
-      * Torso esculpido (cintura, pecho, cuello segmentado, hebilla de cinturón,
-        emblema pectoral y placa dorsal), cabeza con visor frontal oscuro,
-        franja luminosa de acento, mandíbula sombreada, cresta y discos
-        auriculares laterales.
-      * Brazos y piernas perfilados con esferas articulares oscuras (hombros,
-        codos, caderas, rodillas y tobillos), hombreras, puños y rodilleras de
-        acento, manos con palma y pulgar en ángulo, y botas de suela plana
+        `joint`, `jointMid`, `accent`, `accentSoft`, `visor`, `sole`), pulgares
+        simétricos orientados al frente de la palma y botas de suela plana
         apoyadas al ras en `Y = 0` con ribete de acento.
       * Se actualizó la vista previa SVG de la tarjeta «Personaje IK»
         (`data-template="rig"`) en `index.html` para reflejar el nuevo maniquí
         de estudio junto con un indicador de hueso octaédrico.
-  - Flechas, manejadores y ayudas de transformación estilo Blender:
-      * `src/gizmo/GizmoClassic.js`: proporciones nítidas en una sola
-        dirección estilo Blender (`blenderStyle: true`), flechas más estilizadas,
-        planos `quad` con relleno translúcido, anillo central hueco y aro de
-        vista externo suave.
-      * `src/gizmo/GizmoMade3d.js`: diseño `blenderStyle: true` conservando las
-        flechas bidireccionales características de Made3D.
-      * `src/gizmo/GizmoRenderer2D.js`: paleta estilo Blender (`X: #f73c56`,
-        `Y: #82d600`, `Z: #2c8fff`, pistón `#ffd43b`), bordes oscuros de
-        contraste para legibilidad sobre cualquier fondo, puntas cónicas
-        sombreadas de dos facetas en flechas de mover, cubos 3D sombreados y
-        orientados al eje en escala, aros con respaldo oscuro en el hemisferio
-        frontal, anillo hueco con punto central y etiqueta numérica monoespaciada
-        mejorada al arrastrar. El área de *picking* se ajustó a la nueva forma
-        cónica.
+  - Flechas, manejadores y ayudas de transformación fieles a Blender:
+      * `src/gizmo/GizmoClassic.js` y `src/gizmo/GizmoMade3d.js`: ambos usan
+        ahora flechas nítidas de una sola dirección estilo Blender
+        (`bothSides: false`, orientadas hacia la cámara para acceso cómodo),
+        proporciones esbeltas, planos pequeños translúcidos y anillo central
+        blanco hueco.
+      * `src/gizmo/GizmoRenderer2D.js`: paleta oficial de ejes de Blender
+        (`X: #ff3352`, `Y: #8bdc00`, `Z: #2890ff`, pistón `#ffd43b`, resaltado
+        `#ffffff`), ejes finos con sombra mínima sin contornos negros gruesos,
+        puntas cónicas esbeltas y limpias con reflejo suave, cubos sólidos de
+        escala alineados al eje, cuadros de plano `XY/YZ/XZ` de trazo limpio,
+        aro central blanco hueco (sin punto en mover/escalar), arcos de
+        rotación finos con parte trasera tenue (`0.14`) y disco suave al
+        resaltar el aro exterior de vista, además de guía punteada y etiqueta
+        numérica compacta al arrastrar. El área de *picking* coincide con la
+        nueva punta cónica.
   - Huesos octaédricos estilo Blender (`src/objects/SkeletonHelper.js`):
       * En `draw2D()`, los huesos se dibujan con doble faceta (lado iluminado y
         lado sombreado), arista central sutil y contorno oscuro definido

@@ -2,11 +2,9 @@ import { Vec3 as Vector3 } from '../math/Vec3.js';
 import { Quat as Quaternion } from '../math/Quat.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-// Paleta de ejes estilo Blender (coral X, verde lima Y, azul Z, amarillo pistón)
-export const COL = { x: '#f73c56', y: '#82d600', z: '#2c8fff', p: '#ffd43b' };
-const COL_DARK = { x: '#b81d38', y: '#518c00', z: '#175ec4', p: '#c79300' };
-const COL_HOT_DARK = '#c78c00';
-export const HOT = '#ffe066';
+// Paleta de ejes oficial de Blender (rojo coral X, verde lima Y, azul Z, amarillo pistón)
+export const COL = { x: '#ff3352', y: '#8bdc00', z: '#2890ff', p: '#ffd43b' };
+export const HOT = '#ffffff';
 export const PAIRS = { xy: ['x', 'y', 'z'], yz: ['y', 'z', 'x'], xz: ['x', 'z', 'y'] }; // [u, v, normal]
 export const PCOL = { xy: COL.z, yz: COL.x, xz: COL.y };
 export const ORANGE = '#f15800';
@@ -356,9 +354,9 @@ export class GizmoRenderer2D {
       if (l > 1e-3 && h > 0) {
         const ux = dx / l;
         const uy = dy / l;
-        const tipExt = h * 1.12;
-        const backOff = h * 0.14;
-        const halfW = h * 0.44;
+        const tipExt = h * 1.24;
+        const backOff = h * 0.12;
+        const halfW = h * 0.36;
         const tx = s.b.x + ux * tipExt;
         const ty = s.b.y + uy * tipExt;
         const bx1 = s.b.x - ux * backOff - uy * halfW;
@@ -836,10 +834,8 @@ export class GizmoRenderer2D {
   drawShape(c, gizmo, s, hot, d) {
     if (d && d.type === 'rotate' && !hot) return;
     const k = gizmo.look;
-    const axisId = s.key ? s.key[0] : '';
     const col = hot ? HOT : s.c;
-    const colDark = hot ? COL_HOT_DARK : (COL_DARK[axisId] || s.c);
-    const ga = s.f * (d && !hot ? 0.16 : 1);
+    const ga = s.f * (d && !hot ? 0.18 : 1);
     c.globalAlpha = ga;
     c.shadowBlur = 0;
 
@@ -852,24 +848,13 @@ export class GizmoRenderer2D {
       const uy = dy / l;
       const h = s.head ?? k.head;
 
-      // Halo oscuro de contraste estilo Blender para que el eje se distinga sobre fondos claros u oscuros
+      // Sombra mínima para legibilidad en fondos blancos sin efecto caricatura
       c.beginPath();
       c.moveTo(s.a.x, s.a.y);
       c.lineTo(s.b.x, s.b.y);
-      c.strokeStyle = 'rgba(10, 12, 18, 0.56)';
-      c.lineWidth = lw + 2.2;
+      c.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+      c.lineWidth = lw + 1.0;
       c.stroke();
-
-      if (hot) {
-        c.beginPath();
-        c.moveTo(s.a.x, s.a.y);
-        c.lineTo(s.b.x, s.b.y);
-        c.strokeStyle = col;
-        c.globalAlpha = ga * 0.28;
-        c.lineWidth = lw + 5.5;
-        c.stroke();
-        c.globalAlpha = ga;
-      }
 
       c.beginPath();
       c.moveTo(s.a.x, s.a.y);
@@ -879,10 +864,10 @@ export class GizmoRenderer2D {
       c.stroke();
 
       if (s.kind === 'arrow') {
-        // Punta cónica estilizada tipo Blender (dos facetas para sensación 3D limpia)
-        const tipExt = h * 1.12;
-        const backOff = h * 0.14;
-        const halfW = h * 0.44;
+        // Punta cónica limpia y esbelta estilo Blender (sin contorno negro grueso)
+        const tipExt = h * 1.24;
+        const backOff = h * 0.12;
+        const halfW = h * 0.36;
         const tx = s.b.x + ux * tipExt;
         const ty = s.b.y + uy * tipExt;
         const cx = s.b.x - ux * backOff;
@@ -892,47 +877,27 @@ export class GizmoRenderer2D {
         const bx2 = cx + uy * halfW;
         const by2 = cy - ux * halfW;
 
-        // Faceta luminosa
         c.fillStyle = col;
         c.beginPath();
         c.moveTo(tx, ty);
         c.lineTo(bx1, by1);
-        c.lineTo(cx, cy);
-        c.closePath();
-        c.fill();
-
-        // Faceta sombreada (sutil volumen cónico)
-        c.fillStyle = colDark;
-        c.beginPath();
-        c.moveTo(tx, ty);
-        c.lineTo(cx, cy);
         c.lineTo(bx2, by2);
         c.closePath();
         c.fill();
 
-        // Contorno sutil nítido
-        c.beginPath();
-        c.moveTo(tx, ty);
-        c.lineTo(bx1, by1);
-        c.lineTo(bx2, by2);
-        c.closePath();
-        c.lineWidth = hot ? 1.5 : 1.1;
-        c.strokeStyle = hot ? '#ffffff' : 'rgba(10, 12, 18, 0.72)';
-        c.stroke();
-
-        // Brillo central sutil en la base si está activo
-        if (hot) {
-          c.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        // Reflejo sutil tipo cono 3D en una sola franja suave (conserva lectura limpia Blender)
+        if (!hot) {
+          c.fillStyle = 'rgba(255, 255, 255, 0.20)';
           c.beginPath();
           c.moveTo(tx, ty);
-          c.lineTo(bx1 * 0.6 + cx * 0.4, by1 * 0.6 + cy * 0.4);
+          c.lineTo(bx1, by1);
           c.lineTo(cx, cy);
           c.closePath();
           c.fill();
         }
       } else {
-        // Cubo de escala estilo Blender con facetas y contorno oscuro
-        const bs = (s.box ?? k.box) * (hot ? 1.12 : 1);
+        // Cubo sólido limpio estilo Blender alineado al eje
+        const bs = (s.box ?? k.box) * (hot ? 1.15 : 1);
         const px = -uy;
         const py = ux;
         const c1x = s.b.x - ux * bs + px * bs;
@@ -953,84 +918,71 @@ export class GizmoRenderer2D {
         c.closePath();
         c.fill();
 
-        // Mitad inferior sutilmente sombreada
-        c.fillStyle = colDark;
-        c.beginPath();
-        c.moveTo(c1x, c1y);
-        c.lineTo(c3x, c3y);
-        c.lineTo(c4x, c4y);
-        c.closePath();
-        c.fill();
-
-        c.lineWidth = hot ? 1.6 : 1.15;
-        c.strokeStyle = hot ? '#ffffff' : 'rgba(10, 12, 18, 0.8)';
-        c.beginPath();
-        c.moveTo(c1x, c1y);
-        c.lineTo(c2x, c2y);
-        c.lineTo(c3x, c3y);
-        c.lineTo(c4x, c4y);
-        c.closePath();
-        c.stroke();
+        if (!hot) {
+          c.fillStyle = 'rgba(255, 255, 255, 0.16)';
+          c.beginPath();
+          c.moveTo(c1x, c1y);
+          c.lineTo(c2x, c2y);
+          c.lineTo(s.b.x, s.b.y);
+          c.closePath();
+          c.fill();
+        }
       }
     } else if (s.kind === 'quad') {
       c.fillStyle = col;
-      c.strokeStyle = col;
       c.beginPath();
       s.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
       c.closePath();
-      c.globalAlpha = ga * (hot ? Math.max(k.quadFill, 0.42) : k.quadFill);
+      c.globalAlpha = ga * (hot ? 0.52 : k.quadFill);
       c.fill();
       c.globalAlpha = ga;
-      c.lineWidth = hot ? 2.4 : 2.2;
-      c.strokeStyle = 'rgba(10, 12, 18, 0.5)';
-      c.stroke();
-      c.lineWidth = hot ? 1.7 : 1.35;
+      c.lineWidth = hot ? 1.8 : 1.3;
       c.strokeStyle = col;
       c.stroke();
     } else if (s.kind === 'dot') {
-      c.strokeStyle = col;
-      c.fillStyle = col;
       if (k.dotRing || gizmo.editPivot) {
-        const rr = Math.max(4, s.r - 3);
+        const rr = gizmo.editPivot ? Math.max(5, s.r - 2) : Math.max(6, s.r - 1);
+        const ringCol = gizmo.editPivot ? (hot ? HOT : PIVOT_ACCENT) : (hot ? '#ffffff' : 'rgba(255, 255, 255, 0.92)');
         if (hot) {
+          c.fillStyle = ringCol;
           c.globalAlpha = ga * 0.22;
           c.beginPath();
-          c.arc(s.a.x, s.a.y, rr + 2, 0, 7);
+          c.arc(s.a.x, s.a.y, rr, 0, Math.PI * 2);
           c.fill();
           c.globalAlpha = ga;
         }
-        // Contorno oscuro para lectura tipo Blender
-        c.lineWidth = 3.8;
-        c.strokeStyle = 'rgba(10, 12, 18, 0.62)';
+        c.lineWidth = hot ? 2.2 : 1.6;
+        c.strokeStyle = 'rgba(0, 0, 0, 0.25)';
         c.beginPath();
-        c.arc(s.a.x, s.a.y, rr, 0, 7);
+        c.arc(s.a.x, s.a.y, rr, 0, Math.PI * 2);
         c.stroke();
-        c.lineWidth = 2.0;
-        c.strokeStyle = col;
+
+        c.lineWidth = hot ? 2.0 : 1.5;
+        c.strokeStyle = ringCol;
         c.beginPath();
-        c.arc(s.a.x, s.a.y, rr, 0, 7);
+        c.arc(s.a.x, s.a.y, rr, 0, Math.PI * 2);
         c.stroke();
+
         if (gizmo.editPivot) {
+          c.fillStyle = ringCol;
           c.beginPath();
-          c.arc(s.a.x, s.a.y, 3.0, 0, 7);
-          c.fill();
-        } else {
-          c.beginPath();
-          c.arc(s.a.x, s.a.y, 2.1, 0, 7);
+          c.arc(s.a.x, s.a.y, 2.8, 0, Math.PI * 2);
           c.fill();
         }
       } else if (gizmo._mode === 'scale') {
         const r = s.r * 0.48;
+        c.fillStyle = col;
         c.fillRect(s.a.x - r, s.a.y - r, r * 2, r * 2);
       } else {
+        c.fillStyle = col;
         c.beginPath();
-        c.arc(s.a.x, s.a.y, s.r * 0.48, 0, 7);
+        c.arc(s.a.x, s.a.y, s.r * 0.48, 0, Math.PI * 2);
         c.fill();
       }
     } else {
       const rw = hot ? k.ringHot : k.ring;
       for (const front of [false, true]) {
-        const passAlpha = ga * (front ? 1 : 0.22);
+        const passAlpha = ga * (front ? 1 : 0.14);
         c.beginPath();
         for (let i = 0; i < s.pts.length - 1; i++) {
           const a = s.pts[i];
@@ -1041,17 +993,23 @@ export class GizmoRenderer2D {
             c.lineTo(b.x, b.y);
           }
         }
-        if (front && s.key !== 'view') {
-          c.globalAlpha = passAlpha * 0.56;
-          c.lineWidth = rw + 2.0;
-          c.strokeStyle = 'rgba(10, 12, 18, 0.85)';
-          c.stroke();
-        }
-        if (hot && front) {
-          c.globalAlpha = passAlpha * 0.28;
-          c.lineWidth = rw + 5.5;
-          c.strokeStyle = col;
-          c.stroke();
+        if (hot && s.key === 'view' && front) {
+          c.fillStyle = 'rgba(255, 255, 255, 0.08)';
+          c.beginPath();
+          s.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+          c.closePath();
+          c.globalAlpha = ga;
+          c.fill();
+          c.beginPath();
+          for (let i = 0; i < s.pts.length - 1; i++) {
+            const a = s.pts[i];
+            const b = s.pts[i + 1];
+            const isFront = s.segFront ? s.segFront[i] : a.front;
+            if (a.w > 0.01 && b.w > 0.01 && isFront === front) {
+              c.moveTo(a.x, a.y);
+              c.lineTo(b.x, b.y);
+            }
+          }
         }
         c.globalAlpha = passAlpha;
         c.lineWidth = rw;
@@ -1081,70 +1039,58 @@ export class GizmoRenderer2D {
       c.beginPath();
       pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
       c.closePath();
-      c.fillStyle = 'rgba(255, 224, 102, 0.20)';
+      c.fillStyle = 'rgba(255, 255, 255, 0.14)';
       c.fill();
-      c.strokeStyle = 'rgba(10, 12, 18, 0.55)';
-      c.lineWidth = 2.6;
-      c.stroke();
-      c.strokeStyle = HOT;
-      c.lineWidth = 1.4;
+      c.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      c.lineWidth = 1.2;
       c.stroke();
     } else if (d.type === 'boneTail' && d.st[0]?.o?.getWorldTail) {
       const tCur = d.st[0].o.getWorldTail(_tmpVec);
       const pt = this.project(gizmo.camera, tCur, gizmo.W, gizmo.H);
       if (pt.w > 0.01) {
         c.setLineDash([4, 4]);
-        c.strokeStyle = 'rgba(10, 12, 18, 0.65)';
-        c.lineWidth = 3.0;
+        c.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        c.lineWidth = 1.4;
         c.beginPath();
         c.moveTo(p0.x, p0.y);
         c.lineTo(pt.x, pt.y);
         c.stroke();
-        c.strokeStyle = HOT;
-        c.lineWidth = 1.6;
-        c.stroke();
         c.setLineDash([]);
-        c.fillStyle = HOT;
+        c.fillStyle = '#ffffff';
         c.beginPath();
-        c.arc(pt.x, pt.y, 4.2, 0, 7);
+        c.arc(pt.x, pt.y, 3.8, 0, Math.PI * 2);
         c.fill();
       }
     } else if (d.type === 'translate' || d.type === 'pivot') {
       const o0 = this.project(gizmo.camera, d.P0, gizmo.W, gizmo.H);
-      const accent = d.type === 'pivot' ? PIVOT_ACCENT : HOT;
+      const accent = d.type === 'pivot' ? PIVOT_ACCENT : 'rgba(255, 255, 255, 0.82)';
       c.setLineDash([4, 4]);
-      c.strokeStyle = 'rgba(10, 12, 18, 0.65)';
-      c.lineWidth = 2.8;
+      c.strokeStyle = accent;
+      c.lineWidth = 1.3;
       c.beginPath();
       c.moveTo(o0.x, o0.y);
       c.lineTo(p0.x, p0.y);
       c.stroke();
-      c.strokeStyle = accent;
-      c.lineWidth = 1.4;
-      c.stroke();
       c.setLineDash([]);
       c.fillStyle = accent;
-      c.strokeStyle = 'rgba(10, 12, 18, 0.85)';
-      c.lineWidth = 1.2;
       c.beginPath();
-      c.arc(o0.x, o0.y, 3.6, 0, 7);
+      c.arc(o0.x, o0.y, 3.0, 0, Math.PI * 2);
       c.fill();
-      c.stroke();
     }
-    c.font = '600 12px "JetBrains Mono", ui-monospace, system-ui, sans-serif';
+    c.font = '500 11px "JetBrains Mono", ui-monospace, system-ui, sans-serif';
     c.textBaseline = 'middle';
-    const w = c.measureText(d.text).width + 20;
-    const x = clamp(p0.x + 26, 4, gizmo.W - w - 4);
-    const y = clamp(p0.y - 50, 4, gizmo.H - 30);
-    c.fillStyle = 'rgba(18, 21, 28, 0.92)';
-    c.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    const w = c.measureText(d.text).width + 18;
+    const x = clamp(p0.x + 24, 4, gizmo.W - w - 4);
+    const y = clamp(p0.y - 46, 4, gizmo.H - 28);
+    c.fillStyle = 'rgba(24, 24, 27, 0.88)';
+    c.strokeStyle = 'rgba(255, 255, 255, 0.14)';
     c.lineWidth = 1;
     c.beginPath();
-    if (c.roundRect) c.roundRect(x, y, w, 26, 7);
-    else c.rect(x, y, w, 26);
+    if (c.roundRect) c.roundRect(x, y, w, 24, 5);
+    else c.rect(x, y, w, 24);
     c.fill();
     c.stroke();
-    c.fillStyle = '#f8fafc';
-    c.fillText(d.text, x + 10, y + 13.5);
+    c.fillStyle = '#f4f4f5';
+    c.fillText(d.text, x + 9, y + 12.5);
   }
 }
