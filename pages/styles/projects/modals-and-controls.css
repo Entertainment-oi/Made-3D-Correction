@@ -1370,12 +1370,14 @@ html.is-mobile-landscape-90 .hub-settings-popover {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: max(24px, env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(24px, env(safe-area-inset-left, 0px));
   background:
-    radial-gradient(640px 320px at 50% 42%, var(--accent-soft), transparent 70%),
+    radial-gradient(ellipse 72% 48% at 50% 28%, color-mix(in srgb, var(--accent) 18%, transparent) 0%, transparent 72%),
+    radial-gradient(ellipse 68% 44% at 50% 78%, var(--accent-soft) 0%, transparent 74%),
+    radial-gradient(ellipse 100% 60% at 50% 100%, color-mix(in srgb, var(--accent) 7%, transparent) 0%, transparent 66%),
     var(--bg);
   opacity: 1;
-  transition: opacity 180ms ease;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .app-boot-loader.is-leaving {
@@ -1383,46 +1385,209 @@ html.is-mobile-landscape-90 .hub-settings-popover {
   pointer-events: none;
 }
 
+.boot-loader-shell {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr;
+  justify-items: center;
+  align-items: center;
+  width: min(100%, 420px);
+  max-height: 100%;
+}
+
 .boot-loader-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   text-align: center;
+  min-width: 0;
 }
 
 .boot-loader-brand {
   position: relative;
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .boot-loader-logo {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
 }
 
 .boot-loader-spinner {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2px solid var(--ui-border);
+  border: 2px solid color-mix(in srgb, var(--ui-border) 75%, transparent);
   border-top-color: var(--accent);
   animation: bootSpin 780ms linear infinite;
 }
 
 .boot-loader-title {
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--text);
+  white-space: nowrap;
 }
 
 .boot-loader-text {
   font-size: 12.5px;
   color: var(--text-dim);
+  line-height: 1.45;
+  max-width: 28ch;
+}
+
+.boot-loader-divider {
+  width: min(210px, 68%);
+  height: 1px;
+  margin: 24px 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent) 34%, var(--border-strong, var(--ui-border))) 50%,
+    transparent 100%
+  );
+  opacity: 0.78;
+}
+
+.boot-loader-tips {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 34ch;
+  min-width: 0;
+  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.boot-loader-tips.is-tip-swapping {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.boot-loader-tip-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  color: var(--accent-ink, var(--accent));
+}
+
+.boot-loader-tip-sep {
+  color: var(--text-muted, var(--text-dim));
+  opacity: 0.55;
+}
+
+.boot-loader-tip-count {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted, var(--text-dim));
+}
+
+.boot-loader-tip-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.58;
+  color: color-mix(in srgb, var(--text) 90%, var(--text-dim));
+  text-wrap: balance;
+}
+
+.boot-loader-tip-next {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  margin-top: 2px;
+  min-height: 36px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-dim);
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: 6px;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.boot-loader-tip-next:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .boot-loader-tip-next:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 560px) {
+  .app-boot-loader {
+    background:
+      radial-gradient(ellipse 56% 74% at 24% 48%, color-mix(in srgb, var(--accent) 18%, transparent) 0%, transparent 72%),
+      radial-gradient(ellipse 54% 68% at 78% 52%, var(--accent-soft) 0%, transparent 74%),
+      radial-gradient(ellipse 90% 56% at 50% 100%, color-mix(in srgb, var(--accent) 7%, transparent) 0%, transparent 66%),
+      var(--bg);
+  }
+
+  .boot-loader-shell {
+    grid-template-columns: minmax(210px, 0.9fr) 1px minmax(260px, 1.1fr);
+    width: min(100%, 880px);
+    padding: 0 clamp(8px, 2vw, 24px);
+  }
+
+  .boot-loader-card {
+    padding-right: clamp(28px, 4.5vw, 60px);
+    justify-self: center;
+  }
+
+  .boot-loader-divider {
+    width: 1px;
+    height: clamp(128px, 34vh, 210px);
+    margin: 0;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--accent) 34%, var(--border-strong, var(--ui-border))) 50%,
+      transparent 100%
+    );
+  }
+
+  .boot-loader-tips {
+    align-items: flex-start;
+    text-align: left;
+    padding-left: clamp(28px, 4.5vw, 60px);
+    max-width: 440px;
+    justify-self: start;
+  }
+
+  .boot-loader-tip-text {
+    font-size: 14.5px;
+    text-wrap: pretty;
+  }
+
+  .boot-loader-tip-next {
+    margin-left: -10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-loader-tips {
+    transition: none;
+  }
 }

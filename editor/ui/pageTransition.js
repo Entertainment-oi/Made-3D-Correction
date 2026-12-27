@@ -26,6 +26,151 @@ let _shellDeactivateHandler = null;
 let _shellListenerBound = false;
 let _shellActiveFrame = null;
 let _shellNavSeq = 0;
+let _tipRotateTimer = 0;
+let _tipSwapTimer = 0;
+let _tipIndex = -1;
+let _tipButtonBound = null;
+
+const LAST_TIP_SESSION_KEY = 'made3d_last_boot_tip_idx';
+const BOOT_TIP_INTERVAL_MS = 5200;
+
+export const BOOT_LOADER_TIPS = Object.freeze([
+  { kind: 'Consejo', text: 'Mantén pulsada una fila de la jerarquía durante 1.5 s en táctil, o arrastra con clic izquierdo en ratón, para reordenarla o sacarla directo a la raíz.' },
+  { kind: 'Truco', text: 'Toca dos veces Mover, Rotar o Escalar para abrir el panel numérico XYZ y escribir medidas exactas.' },
+  { kind: 'Atajo', text: 'Usa Q, W, E y R en teclado para cambiar rápido entre Cursor, Mover, Rotar y Escalar.' },
+  { kind: 'Consejo', text: 'Al elegir Cursor dentro de Esculpido o Pintar solo pausas el pincel; puedes seleccionar otra pieza sin salir del modo.' },
+  { kind: 'Curiosidad', text: 'Made3D incluye tres diseños de interfaz distintos (Clásico, Intermedio y Futurista) que se guardan automáticamente.' },
+  { kind: 'Truco', text: 'Los modificadores no son destructivos; puedes reordenarlos, ocultar su vista previa o apagarlos antes de aplicarlos.' },
+  { kind: 'Consejo', text: 'En el modificador Matriz, activar «Unir primero y último» cierra un anillo uniendo solo la primera copia con la última.' },
+  { kind: 'Atajo', text: 'Pulsa [ y ] en Esculpido para ajustar el radio del pincel, o { y } para variar su fuerza al instante.' },
+  { kind: 'Curiosidad', text: 'El horneado de fluidos se acelera con WebAssembly para reproducir agua a una sola llamada de dibujo por cuadro.' },
+  { kind: 'Truco', text: 'La Aceleración inteligente combina acumulación temporal, renderizado foveado y caché de sombras para mantener fluidez en móviles modestos.' },
+  { kind: 'Consejo', text: 'Puedes renombrar cualquier objeto directamente en la jerarquía tocando su nombre sin perder el foco ni salir de la escena.' },
+  { kind: 'Curiosidad', text: 'Los entornos HDRI «Noche» y «Aurora» renderizan la luna con cráteres y cortinas polares en resolución nativa.' },
+  { kind: 'Truco', text: 'En el modificador Biselar, un perfil mayor a 0.5 abomba el borde hacia afuera y menor a 0.5 lo ahueca hacia adentro.' },
+  { kind: 'Consejo', text: 'Los fluidos con «Dominio adaptativo» ajustan automáticamente los límites activos alrededor de las partículas simuladas.' },
+  { kind: 'Atajo', text: 'Usa la tecla F para centrar la cámara en el objeto seleccionado y P para alternar la edición del pivote.' },
+  { kind: 'Curiosidad', text: 'El suavizado en Esculpido usa un algoritmo Taubin que reduce el relieve sin encoger el volumen del modelo.' },
+  { kind: 'Truco', text: 'Puedes arrastrar un objeto de la jerarquía sobre el botón Agregar para guardarlo al instante en «Mis cosas».' },
+  { kind: 'Consejo', text: 'En el modificador Simetría puedes usar un objeto de referencia o el origen mundial para reflejar varias piezas alrededor del mismo centro.' },
+]);
+
+function formatTipCount(idx) {
+  const num = String(idx + 1).padStart(2, '0');
+  const total = String(BOOT_LOADER_TIPS.length).padStart(2, '0');
+  return `${num} / ${total}`;
+}
+
+function getBootTipEls() {
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return null;
+  const loader = document.getElementById('app-boot-loader');
+  const textEl = document.getElementById('boot-loader-tip-text');
+  if (!loader || !textEl) return null;
+  return {
+    loader,
+    kindEl: document.getElementById('boot-loader-tip-kind'),
+    countEl: document.getElementById('boot-loader-tip-count'),
+    textEl,
+    nextBtn: document.getElementById('boot-loader-tip-next'),
+    wrap: textEl.closest?.('.boot-loader-tips') || null,
+  };
+}
+
+function applyBootTip(els, idx, { animate = false } = {}) {
+  const total = BOOT_LOADER_TIPS.length;
+  if (!total || !els) return;
+  const safeIdx = ((idx % total) + total) % total;
+  _tipIndex = safeIdx;
+  try {
+    sessionStorage.setItem(LAST_TIP_SESSION_KEY, String(safeIdx));
+  } catch (_) {}
+  const tip = BOOT_LOADER_TIPS[safeIdx];
+  const write = () => {
+    if (els.kindEl) els.kindEl.textContent = tip.kind;
+    if (els.countEl) els.countEl.textContent = formatTipCount(safeIdx);
+    els.textEl.textContent = tip.text;
+    els.wrap?.classList?.remove('is-tip-swapping');
+  };
+  if (_tipSwapTimer) {
+    clearTimeout(_tipSwapTimer);
+    _tipSwapTimer = 0;
+  }
+  if (!animate || !els.wrap?.classList) {
+    write();
+    return;
+  }
+  els.wrap.classList.add('is-tip-swapping');
+  _tipSwapTimer = setTimeout(() => {
+    _tipSwapTimer = 0;
+    write();
+  }, 160);
+}
+
+function pickInitialTipIndex() {
+  const total = BOOT_LOADER_TIPS.length;
+  let last = -1;
+  try {
+    const raw = sessionStorage.getItem(LAST_TIP_SESSION_KEY);
+    if (raw !== null && raw !== '') last = parseInt(raw, 10);
+  } catch (_) {}
+  let next = Math.floor(Math.random() * total);
+  if (total > 1 && next === last) next = (next + 1 + Math.floor(Math.random() * (total - 1))) % total;
+  return next;
+}
+
+export function stopBootLoaderTips() {
+  if (_tipRotateTimer) {
+    clearInterval(_tipRotateTimer);
+    _tipRotateTimer = 0;
+  }
+  if (_tipSwapTimer) {
+    clearTimeout(_tipSwapTimer);
+    _tipSwapTimer = 0;
+  }
+}
+
+export function initBootLoaderTips({ forceRotate = false } = {}) {
+  const els = getBootTipEls();
+  if (!els) return;
+  if (els.loader.hidden) {
+    stopBootLoaderTips();
+    return;
+  }
+  if (els.nextBtn && _tipButtonBound !== els.nextBtn && typeof els.nextBtn.addEventListener === 'function') {
+    _tipButtonBound = els.nextBtn;
+    els.nextBtn.addEventListener('click', (e) => {
+      e?.stopPropagation?.();
+      const cur = getBootTipEls();
+      if (!cur || cur.loader.hidden) return;
+      applyBootTip(cur, _tipIndex + 1, { animate: true });
+      if (_tipRotateTimer) {
+        clearInterval(_tipRotateTimer);
+        _tipRotateTimer = 0;
+      }
+      _tipRotateTimer = setInterval(() => {
+        const live = getBootTipEls();
+        if (!live || live.loader.hidden) {
+          stopBootLoaderTips();
+          return;
+        }
+        applyBootTip(live, _tipIndex + 1, { animate: true });
+      }, BOOT_TIP_INTERVAL_MS);
+    });
+  }
+  if (_tipIndex < 0 || forceRotate) {
+    applyBootTip(els, _tipIndex < 0 ? pickInitialTipIndex() : _tipIndex + 1, { animate: false });
+  }
+  if (!_tipRotateTimer) {
+    _tipRotateTimer = setInterval(() => {
+      const live = getBootTipEls();
+      if (!live || live.loader.hidden) {
+        stopBootLoaderTips();
+        return;
+      }
+      applyBootTip(live, _tipIndex + 1, { animate: true });
+    }, BOOT_TIP_INTERVAL_MS);
+  }
+}
 
 function syncSessionFullscreenBeforeUnload() {
   if (typeof window !== 'undefined') {
@@ -147,14 +292,19 @@ export function showBootLoader(message = 'Cargando...') {
     loader.classList.remove('is-leaving');
     loader.hidden = false;
     initFuturisticAurora('#app-boot-loader');
+    initBootLoaderTips({ forceRotate: true });
   }
 }
 
 if (typeof document !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => initFuturisticAurora('#app-boot-loader'), { once: true });
-  } else {
+  const bootVisuals = () => {
     initFuturisticAurora('#app-boot-loader');
+    initBootLoaderTips();
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootVisuals, { once: true });
+  } else {
+    bootVisuals();
   }
 }
 
@@ -178,6 +328,7 @@ export function finishPageBoot({ immediate = false } = {}) {
   if (typeof document === 'undefined') return;
   const loader = document.getElementById('app-boot-loader');
   document.documentElement?.classList.remove('is-booting');
+  stopBootLoaderTips();
 
   const inShellChild = typeof window !== 'undefined' && isShellChildWindow(window);
   if (inShellChild) {

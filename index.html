@@ -413,13 +413,25 @@
   </head>
   <body>
     <div id="app-boot-loader" class="app-boot-loader" role="status" aria-live="polite" aria-label="Cargando gestor de proyectos">
-      <div class="boot-loader-card">
-        <div class="boot-loader-brand">
-          <img src="./public/icon.svg" alt="Made3D Studio Beta" class="boot-loader-logo" />
-          <div class="boot-loader-spinner" aria-hidden="true"></div>
+      <div class="boot-loader-shell">
+        <div class="boot-loader-card">
+          <div class="boot-loader-brand">
+            <img src="./public/icon.svg" alt="Made3D Studio Beta" class="boot-loader-logo" />
+            <div class="boot-loader-spinner" aria-hidden="true"></div>
+          </div>
+          <div class="boot-loader-title">Made3D Studio <span class="brand-beta-badge">Beta</span></div>
+          <div id="app-boot-loader-text" class="boot-loader-text">Cargando proyectos...</div>
         </div>
-        <div class="boot-loader-title">Made3D Studio <span class="brand-beta-badge">Beta</span></div>
-        <div id="app-boot-loader-text" class="boot-loader-text">Cargando proyectos...</div>
+        <div class="boot-loader-divider" aria-hidden="true"></div>
+        <aside class="boot-loader-tips" aria-label="Consejos y curiosidades" aria-live="off">
+          <div class="boot-loader-tip-meta">
+            <span id="boot-loader-tip-kind" class="boot-loader-tip-kind">Consejo</span>
+            <span class="boot-loader-tip-sep" aria-hidden="true">·</span>
+            <span id="boot-loader-tip-count" class="boot-loader-tip-count">01 / 18</span>
+          </div>
+          <p id="boot-loader-tip-text" class="boot-loader-tip-text">Mantén pulsada una fila de la jerarquía durante 1.5 s en táctil, o arrastra con clic izquierdo en ratón, para reordenarla o sacarla directo a la raíz.</p>
+          <button type="button" id="boot-loader-tip-next" class="boot-loader-tip-next" aria-label="Siguiente consejo">Siguiente</button>
+        </aside>
       </div>
     </div>
     <script>

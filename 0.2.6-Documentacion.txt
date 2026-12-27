@@ -1373,6 +1373,147 @@ Archivos clave:
   - 0.2.6-Documentacion.txt
 
 --------------------------------------------------------------------------------
+24. CORRECCIÓN DEL RENOMBRADO EN LÍNEA EN LA JERARQUÍA (OUTLINER)
+--------------------------------------------------------------------------------
+Qué cambió:
+  - Problema detectado: al intentar renombrar un objeto desde la jerarquía, los
+    manejadores de arrastre y selección de la fila interceptaban el toque o clic
+    sobre el campo de texto e impedían escribir o enfocar correctamente el
+    nombre (también afectaba la selección de texto en dispositivos táctiles).
+  - Correcciones aplicadas:
+      * En `editor/ui/outliner.js`, los eventos `pointerdown` y `click` de la
+        fila (`.object-item-main`) ahora ignoran cualquier interacción cuyo
+        origen sea un `<input>` o `<button>`.
+      * Dentro de `startInlineRename`, se detiene la propagación de
+        `pointerdown`, `mousedown`, `touchstart`, `click` y `keydown`, y se
+        aplica `input.setSelectionRange(...)` antes de `focus()`, evitando
+        conflictos con la protección de desenfoque de `typingPreview.js`.
+      * En `styles/dock/outliner-and-mobile.css`, `.object-rename-input`
+        habilita explícitamente `user-select: text`, `-webkit-user-select: text`,
+        `-webkit-touch-callout: default` y `pointer-events: auto`.
+      * En `editor/ui/typingPreview.js`, `openComposerFor(source)` vuelve a
+        enfocar el editor flotante si ya estaba abierto para ese mismo origen y
+        perdió el foco.
+
+Compatibilidad conservada:
+  - El arrastre en la jerarquía (hold de 1.5 s en táctil y clic izquierdo en
+    ratón), la selección de objetos y el compositor móvil `typingPreview.js`
+    mantienen su funcionamiento normal.
+
+Archivos clave:
+  - editor/ui/outliner.js
+  - styles/dock/outliner-and-mobile.css
+  - editor/ui/typingPreview.js
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
+25. MEJORAS DE PARIDAD CON BLENDER EN MODIFICADORES Y FÍSICAS
+--------------------------------------------------------------------------------
+Qué cambió:
+  - Modificadores en vivo y mayor fidelidad geométrica:
+      * Seguimiento de objetos de referencia (`hasObjectDependentModifiers` en
+        `src/modeling/modifiers.js` y `getObjectDepsSignature` en
+        `src/modeling/subsurf/subsurfState.js`): ahora detecta y actualiza en
+        tiempo real todas las referencias de cada modificador, incluyendo
+        `originObject`/`controlObject` en `simpleDeform`, `axisObject` en
+        `screw`, `controlObject` en `cast`, `objectOffset` en `array`,
+        `mirrorObject`/`useWorldOrigin` en `mirror` y `targetObject` en
+        `boolean`/`shrinkwrap`.
+      * `Array` (`mergeFirstLast`): cuando `merge` está desactivado y
+        `mergeFirstLast` está activo (`count >= 2`), suelda únicamente los
+        vértices coincidentes entre la copia `0` y la última copia dentro de
+        `mergeDistance`, sin fusionar las copias intermedias.
+      * `Boolean` (`applyBooleanOp` en `src/modeling/modifierOps.js`): usa las
+        transformaciones mundiales relativas entre objeto anfitrión y cortador,
+        mantiene `performOrganicSdfUnion` como ruta prioritaria para `union`, y
+        ejecuta CSG por envolvente con subdivisión de caras cruzadas y prueba de
+        interior por votación de rayos (3 direcciones Möller–Trumbore) para
+        `difference`, `intersect` y `union` en mallas cerradas de hasta 2400
+        triángulos, con compactación de vértices sin uso y respaldo seguro.
+      * `Bevel` (`applyProfileShape` en `src/modeling/modifierOps.js`):
+        reemplaza el escalado respecto al centroide del objeto por
+        desplazamiento local alineado con la normal según la distancia al
+        vértice original más cercano (`profile = 0.5` neutro, `> 0.5` convexo,
+        `< 0.5` cóncavo).
+  - Físicas más realistas en `src/physics/PhysicsSystem.js`:
+      * Límite de vértices deformables ampliado de `2000` a `4500`.
+      * Impulso angular de fricción y amortiguación de asentamiento para cajas
+        al apoyar sobre el suelo, además de torque por brazo de palanca al
+        chocar con obstáculos colisionadores.
+      * Colisión exacta caja-contra-esfera (punto más cercano del AABB al
+        centro de la esfera) e impulsos angulares `r × J / I` usando tensores
+        de inercia en colisiones entre cuerpos rígidos.
+      * Seguimiento en vivo de `adaptiveDomain`: calcula y guarda
+        `node.userData.adaptiveBounds` acotado a los límites del dominio con
+        margen `adaptiveMargin`.
+  - Aproximaciones ligeras que se conservan por rendimiento móvil:
+      * Los cuerpos rígidos emplean envolventes de caja/esfera en lugar de
+        mallas cóncavas arbitrarias.
+      * `Boolean` utiliza subdivisión CSG por envolvente en lugar de recorte
+        exacto plano-triángulo arbitrario.
+      * Los indicadores `showOnCage`/`optimalDisplay` siguen guardándose sin
+        alterar el picking ni la jaula base en Modo Edición.
+
+Compatibilidad conservada:
+  - API pública de modificadores, serialización de proyectos y propiedades de
+    físicas intactas.
+  - Cobertura ampliada con pruebas de regresión en `tests/modifiers.test.js` y
+    `tests/physics-system.test.js` (35/35 en modificadores, físicas y fluidos).
+
+Archivos clave:
+  - src/modeling/modifiers.js
+  - src/modeling/modifierOps.js
+  - src/modeling/subsurf/subsurfState.js
+  - src/physics/PhysicsSystem.js
+  - tests/modifiers.test.js
+  - tests/physics-system.test.js
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
+26. HERRAMIENTA CURSOR Y GIZMO SIN SALIR DEL MODO ACTIVO
+--------------------------------------------------------------------------------
+Qué cambió:
+  - Problema detectado: al tocar Cursor (`Q` / `[data-mode="select"]`) o las
+    herramientas Mover/Rotar/Escalar (`W`/`E`/`R`) mientras se estaba en
+    Esculpido o Pintar, `setGizmoMode` llamaba a `setSculptMode(false)` o
+    `setPaintMode(false)` y expulsaba al usuario de vuelta al modo Objeto.
+  - Comportamiento corregido:
+      * En **Esculpido** (`sculpt.active`), `setGizmoMode` pausa únicamente el
+        pincel mediante `setSculptToolActive(false)` (oculta el overlay y quita
+        el cursor de esculpido), desmarca los pinceles activos y habilita el
+        gizmo/cursor para seleccionar o transformar **sin salir del modo
+        Esculpido**. Al volver a tocar cualquier pincel `[data-sculpt-tool]`,
+        `setSculptToolActive(true)` reactiva el esculpido y oculta el gizmo.
+      * En **Pintar** (`paint.active`), `setGizmoMode` pausa el pincel de
+        forma simétrica (ocultando el overlay y el cursor de pintura) y habilita
+        el gizmo/cursor **sin salir del modo Pintar**. Al tocar cualquier
+        herramienta `[data-paint-tool]` o preset `[data-paint-brush-preset]`,
+        `setPaintToolActive(true)` reanuda la pintura (y en el botón Pincel
+        evita abrir el submenú en el primer toque tras regresar del cursor).
+      * `selectObject`, el evento `select` del gizmo, `buildGizmo` y el panel
+        numérico XYZ (`editor/ui/gizmoPanel.js`) ahora comprueban si el pincel
+        está realmente habilitado (`sculpt.sculptor?.enabled` /
+        `paint.painter?.enabled`) en lugar de solo `sculpt.active` /
+        `paint.active`, permitiendo seleccionar otros objetos y abrir el panel
+        XYZ sin ocultar el gizmo ni abandonar el modo.
+      * Al re-habilitar el gizmo en `setGizmoMode`, se respeta también
+        `isIkSetupActive()` para no interferir con la configuración IK.
+
+Compatibilidad conservada:
+  - Los modos Edición, Esqueleto, Shaders y Compositor siguen conservando el
+    modo activo al usar Cursor/gizmo.
+  - Salir explícitamente desde el menú de modos a «Objeto» continúa cerrando
+    Esculpido, Pintar, Edición y Esqueleto como antes.
+
+Archivos clave:
+  - editor/viewport.js
+  - editor/sculptController.js
+  - editor/paintController.js
+  - editor/ui/shortcuts.js
+  - editor/ui/gizmoPanel.js
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios

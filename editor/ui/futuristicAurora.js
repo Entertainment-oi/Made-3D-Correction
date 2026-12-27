@@ -260,7 +260,7 @@ const LOW_BEAM_SPECS = [
  * Returns a cleanup function.
  */
 export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell') {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+  if (typeof window === 'undefined' || typeof document === 'undefined' || typeof document.querySelector !== 'function') return () => {};
   const host = document.querySelector(hostSelector);
   if (!host) return () => {};
   if (host.querySelector(`:scope > .${CANVAS_CLASS}`)) return () => {};

@@ -1154,7 +1154,9 @@ html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader {
   background: var(--ft-bg);
 }
 
+html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-shell,
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-card {
+  position: relative;
   z-index: 1;
 }
 
@@ -1998,7 +2000,7 @@ html[data-interface-mode][data-theme-preset] .app-boot-loader .boot-loader-card 
   box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  padding: 8px 16px 22px;
+  padding: 8px 16px 24px;
   gap: 12px;
 }
 
@@ -2007,26 +2009,37 @@ html[data-interface-mode][data-theme-preset] .app-boot-loader .boot-loader-card:
   position: absolute;
   left: 50%;
   bottom: 0;
-  width: 148px;
+  width: 152px;
   height: 2px;
   transform: translateX(-50%);
   border-radius: 999px;
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: color-mix(in srgb, var(--text) 12%, transparent);
   background-image: linear-gradient(
     90deg,
     transparent 0%,
-    var(--accent, #4772b3) 42%,
-    var(--accent, #4772b3) 58%,
+    color-mix(in srgb, var(--accent, #4772b3) 55%, transparent) 22%,
+    var(--accent, #4772b3) 50%,
+    color-mix(in srgb, var(--accent, #4772b3) 55%, transparent) 78%,
     transparent 100%
   );
-  background-size: 46% 100%;
+  background-size: 52% 100%;
   background-repeat: no-repeat;
-  animation: m3dBootLine 1.15s cubic-bezier(0.42, 0, 0.28, 1) infinite;
+  animation: m3dBootLine 1.2s cubic-bezier(0.42, 0, 0.28, 1) infinite;
+}
+
+@media (orientation: landscape) and (min-width: 560px) {
+  html[data-interface-mode][data-theme-preset] .app-boot-loader .boot-loader-card {
+    padding: 8px clamp(28px, 4.5vw, 60px) 24px 12px;
+  }
+
+  html[data-interface-mode][data-theme-preset] .app-boot-loader .boot-loader-card::after {
+    left: calc(50% - clamp(14px, 2.25vw, 30px) + 6px);
+  }
 }
 
 html[data-interface-mode][data-theme-preset] .app-boot-loader .boot-loader-brand {
-  width: 62px;
-  height: 62px;
+  width: 64px;
+  height: 64px;
 }
 
 html[data-interface-mode][data-theme-preset] .app-boot-loader .boot-loader-logo {
@@ -2036,47 +2049,113 @@ html[data-interface-mode][data-theme-preset] .app-boot-loader .boot-loader-logo 
 
 html[data-interface-mode][data-theme-preset] .app-boot-loader .boot-loader-spinner {
   border-width: 1.5px;
-  border-color: rgba(255, 255, 255, 0.09);
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
   border-top-color: var(--accent, #4772b3);
 }
 
 html[data-interface-mode][data-theme-preset] .app-boot-loader .boot-loader-title {
-  font-size: 16px;
-  letter-spacing: -0.01em;
+  font-size: 16.5px;
+  letter-spacing: -0.015em;
 }
 
 html[data-interface-mode][data-theme-preset] .app-boot-loader .boot-loader-text {
   font-size: 12.5px;
   letter-spacing: 0.01em;
-  opacity: 0.86;
+  opacity: 0.88;
 }
 
-/* Mode-specific open backdrop atmosphere */
+/* Mode-specific refined open backdrop gradients */
 html[data-interface-mode='classic'][data-theme-preset='blender'] .app-boot-loader {
   background:
-    radial-gradient(520px 280px at 50% 44%, var(--accent-soft), transparent 72%),
+    radial-gradient(ellipse 66% 48% at 50% 26%, color-mix(in srgb, var(--accent) 14%, transparent) 0%, transparent 72%),
+    radial-gradient(ellipse 62% 46% at 50% 78%, color-mix(in srgb, var(--accent) 8%, transparent) 0%, transparent 74%),
+    radial-gradient(ellipse 110% 80% at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.24) 100%),
     var(--bg) !important;
 }
 
 html[data-interface-mode='intermediate'][data-theme-preset] .app-boot-loader {
   background:
-    radial-gradient(620px 340px at 50% 44%, var(--accent-soft), transparent 72%),
+    radial-gradient(ellipse 72% 52% at 50% 26%, color-mix(in srgb, var(--accent) 20%, transparent) 0%, color-mix(in srgb, var(--accent) 7%, transparent) 42%, transparent 74%),
+    radial-gradient(ellipse 68% 48% at 50% 80%, var(--accent-soft) 0%, transparent 76%),
+    radial-gradient(ellipse 90% 42% at 50% 0%, color-mix(in srgb, var(--text) 6%, transparent) 0%, transparent 70%),
     var(--bg) !important;
 }
 
+@media (orientation: landscape) and (min-width: 560px) {
+  html[data-interface-mode='classic'][data-theme-preset='blender'] .app-boot-loader {
+    background:
+      radial-gradient(ellipse 52% 72% at 22% 46%, color-mix(in srgb, var(--accent) 14%, transparent) 0%, transparent 72%),
+      radial-gradient(ellipse 50% 66% at 78% 54%, color-mix(in srgb, var(--accent) 8%, transparent) 0%, transparent 74%),
+      radial-gradient(ellipse 105% 95% at 50% 50%, transparent 46%, rgba(0, 0, 0, 0.24) 100%),
+      var(--bg) !important;
+  }
+
+  html[data-interface-mode='intermediate'][data-theme-preset] .app-boot-loader {
+    background:
+      radial-gradient(ellipse 56% 78% at 24% 46%, color-mix(in srgb, var(--accent) 20%, transparent) 0%, color-mix(in srgb, var(--accent) 7%, transparent) 42%, transparent 74%),
+      radial-gradient(ellipse 54% 72% at 78% 54%, var(--accent-soft) 0%, transparent 76%),
+      radial-gradient(ellipse 90% 46% at 50% 0%, color-mix(in srgb, var(--text) 6%, transparent) 0%, transparent 70%),
+      var(--bg) !important;
+  }
+}
+
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader {
-  background: var(--ft-bg, #030207) !important;
+  background:
+    radial-gradient(ellipse 74% 52% at 26% 32%, rgba(59, 130, 246, 0.16) 0%, rgba(109, 40, 217, 0.08) 44%, transparent 76%),
+    radial-gradient(ellipse 70% 50% at 76% 72%, rgba(217, 70, 239, 0.13) 0%, rgba(212, 46, 86, 0.06) 46%, transparent 76%),
+    var(--ft-bg, #030207) !important;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-card::after {
-  background-color: rgba(255, 255, 255, 0.16);
-  background-image: var(--ft-aurora-gradient);
+  background-color: rgba(255, 255, 255, 0.14);
+  background-image: linear-gradient(90deg, transparent 0%, #3b82f6 28%, #a855f7 52%, #ec4899 76%, transparent 100%);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-divider {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(96, 165, 250, 0.34) 30%,
+    rgba(192, 132, 252, 0.42) 50%,
+    rgba(244, 114, 182, 0.3) 70%,
+    transparent 100%
+  );
+}
+
+@media (orientation: landscape) and (min-width: 560px) {
+  html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-divider {
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(96, 165, 250, 0.34) 30%,
+      rgba(192, 132, 252, 0.42) 50%,
+      rgba(244, 114, 182, 0.3) 70%,
+      transparent 100%
+    );
+  }
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-spinner {
   border-color: var(--ft-edge);
   border-top-color: #d946ef;
   border-right-color: #3b82f6;
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-tip-kind {
+  color: #c4b5fd;
+}
+
+@media (prefers-color-scheme: light) {
+  html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader {
+    background:
+      radial-gradient(ellipse 74% 52% at 26% 32%, rgba(59, 130, 246, 0.12) 0%, rgba(124, 58, 237, 0.06) 44%, transparent 76%),
+      radial-gradient(ellipse 70% 50% at 76% 72%, rgba(217, 70, 239, 0.1) 0%, rgba(212, 46, 86, 0.04) 46%, transparent 76%),
+      var(--ft-bg, #f4f1fa) !important;
+  }
+
+  html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot-loader-tip-kind {
+    color: #6d28d9;
+  }
 }
 
 /* ============================================================
