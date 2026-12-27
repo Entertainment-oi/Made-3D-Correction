@@ -12,6 +12,8 @@
 /* Shared smooth settling transitions (respects motion preference & reduced motion) */
 :is(html[data-interface-mode='intermediate'], html[data-interface-mode='futuristic']) :is(
   .topbar, .studio-subbar, .studio-right-dock, .bottom-dock, .mode-dock-toggle-btn,
+  .side-flyout, .merge-hub-card, .merge-back-btn, .merge-pick-btn, .merge-accordion-btn,
+  .merge-preset-chip, .merge-seg-btn, .merge-apply-btn, .stepper-btn, .mini-accent-btn,
   .top-menu-btn, .top-icon-btn, .mode-dropdown-btn, .dock-btn, .cube-mode-btn,
   .brush-btn, .tool-cube-btn, .action-btn, .mini-btn, .chip-tab, .hub-btn,
   .project-card, .settings-card, .settings-nav-item, .settings-mode-btn,
@@ -479,7 +481,7 @@ html[data-interface-mode='intermediate'][data-theme-preset] :is(
   .edit-sel-bar, .undo-redo-bar, .cut-subbar, .gizmo-xyz-panel, .gizmo-readout,
   .vslider-group, .modal-card, .studio-modal-card, .hub-modal-card, .shader-topbar,
   .shader-subbar, .shader-manager-popover, .uv-topbar, .uv-subbar, .uv-status-bar,
-  .paint-color-flyout, .paint-manager-popover, .made-guide-card, .hub-header,
+  .paint-color-flyout, .paint-manager-popover, .side-flyout, .made-guide-card, .hub-header,
   .project-card, .hub-empty, .drop-card, .hub-folder-bar, .hub-add-submenu,
   .settings-header, .settings-sidebar, .settings-card, .settings-toast,
   .hub-toast, .status-toast, .render-progress
@@ -664,7 +666,7 @@ html[data-interface-mode='intermediate'][data-theme-preset] :is(
 html[data-interface-mode='intermediate'][data-theme-preset] :is(
   .top-popover, .bm-popover, .bm-submenu, .shading-popover, .annotate-popover,
   .anim-manager-popover, .anim-kf-menu, .shader-manager-popover, .paint-color-flyout,
-  .paint-manager-popover, .modal-card, .studio-modal-card, .hub-modal-card,
+  .paint-manager-popover, .side-flyout, .modal-card, .studio-modal-card, .hub-modal-card,
   .hub-add-submenu, .made-guide-card, .status-toast,
   .render-progress, .hub-toast
 ) {
@@ -672,6 +674,100 @@ html[data-interface-mode='intermediate'][data-theme-preset] :is(
   border: 1px solid var(--im-border-strong);
   border-radius: 13px;
   box-shadow: var(--im-highlight), 0 20px 46px rgba(0, 0, 0, 0.46);
+  color: var(--text);
+}
+
+/* Intermedio: Hide-bar toggle & Edit/Mode flyout controls */
+html[data-interface-mode='intermediate'][data-theme-preset] .mode-dock-toggle-btn {
+  border-radius: 10px;
+  border-color: var(--im-border-strong);
+  background: color-mix(in srgb, var(--panel-solid) 78%, var(--accent) 18%);
+  color: var(--text);
+  box-shadow: var(--im-highlight), 0 4px 12px rgba(0, 0, 0, 0.24);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .mode-dock-toggle-btn:not(.is-collapsed)::before {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-solid) 88%, transparent), color-mix(in srgb, var(--bg) 92%, transparent));
+  border-left: 1px solid var(--im-border-strong);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .merge-hub-card, .merge-options-card, .merge-targets-list, .merge-seg
+) {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--im-border);
+  border-radius: 11px;
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(.merge-targets-list, .merge-seg) {
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .merge-panel-header {
+  border-bottom-color: var(--im-border);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .flyout-close-btn, .merge-back-btn, .merge-accordion-btn,
+  .merge-preset-chip, .stepper-btn
+) {
+  border-radius: 8px;
+  border-color: var(--im-border);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text);
+  box-shadow: var(--im-highlight);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(.flyout-close-btn, .merge-seg-btn) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .merge-seg-btn {
+  border-radius: 8px;
+  color: var(--text-dim);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .merge-hub-card, .merge-back-btn, .merge-accordion-btn,
+  .merge-preset-chip, .stepper-btn, .flyout-close-btn
+):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.095);
+  border-color: var(--im-border-strong);
+  color: var(--text);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(
+  .merge-seg-btn.is-active, .merge-preset-chip.is-active, .merge-pick-btn
+) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] .merge-pick-btn {
+  border-radius: 10px;
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(.mini-accent-btn, .merge-apply-btn) {
+  border-radius: 9px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0, 0, 0, 0.24);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(.flyout-badge, .merge-hub-badge) {
+  border-radius: 999px;
+  border: 1px solid var(--im-border);
+}
+
+html[data-interface-mode='intermediate'][data-theme-preset] :is(.num-mini, .input-select-compact) {
+  border-radius: 8px;
+  border-color: var(--im-border);
+  background: color-mix(in srgb, var(--bg) 68%, transparent);
   color: var(--text);
 }
 
@@ -1023,7 +1119,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
     .topbar, .hub-header, .settings-header, .studio-right-dock, .bottom-dock,
     .anim-timeline, .modal-card, .studio-modal-card, .hub-modal-card,
     .top-popover, .bm-popover, .shading-popover, .annotate-popover,
-    .made-guide-card
+    .side-flyout, .made-guide-card
   ) {
     backdrop-filter: blur(8px) !important;
     -webkit-backdrop-filter: blur(8px) !important;
@@ -1036,7 +1132,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
     .anim-timeline, .project-card, .settings-card, .hub-empty, .drop-card,
     .hub-folder-bar, .modal-card, .studio-modal-card, .hub-modal-card,
     .top-popover, .bm-popover, .shading-popover, .annotate-popover,
-    .made-guide-card, .settings-toast, .hub-toast, .status-toast
+    .side-flyout, .made-guide-card, .settings-toast, .hub-toast, .status-toast
   ) {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -1361,7 +1457,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .top-popover, .bm-popover, .bm-submenu, .shading-popover, .annotate-popover,
   .anim-manager-popover, .anim-kf-menu, .shader-manager-popover, .paint-color-flyout,
-  .paint-manager-popover, .modal-card, .studio-modal-card, .hub-modal-card,
+  .paint-manager-popover, .side-flyout, .modal-card, .studio-modal-card, .hub-modal-card,
   .hub-add-submenu, .made-guide-card, .status-toast,
   .render-progress, .hub-toast
 ) {
@@ -1369,6 +1465,118 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   border: 1px solid var(--ft-edge);
   border-radius: 20px;
   box-shadow: var(--ft-sheen), var(--ft-shadow);
+  color: var(--text);
+}
+
+/* Futurista: Hide-bar toggle & Edit/Mode flyout controls */
+html[data-interface-mode='futuristic'][data-theme-preset] .mode-dock-toggle-btn {
+  border-radius: 12px;
+  border: 1px solid var(--ft-edge-bright);
+  background: var(--ft-btn-bg);
+  color: var(--ft-btn-text);
+  box-shadow: var(--ft-sheen);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .mode-dock-toggle-btn:not(.is-collapsed)::before {
+  background: var(--ft-glass-strong);
+  border-left: 1px solid var(--ft-edge);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .mode-dock-toggle-btn.is-collapsed {
+  border-radius: 999px;
+  border-color: var(--ft-edge-bright);
+  background: var(--ft-glass-strong);
+  color: var(--text);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .merge-hub-card, .merge-options-card, .merge-targets-list, .merge-seg
+) {
+  background: var(--ft-glass);
+  border: 1px solid var(--ft-edge);
+  border-radius: 14px;
+  box-shadow: var(--ft-sheen);
+  color: var(--text);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.merge-targets-list, .merge-seg) {
+  background: var(--ft-well);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .merge-panel-header {
+  border-bottom-color: var(--ft-edge);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .flyout-close-btn, .merge-back-btn, .merge-accordion-btn,
+  .merge-preset-chip, .stepper-btn
+) {
+  border-radius: 11px;
+  border: 1px solid var(--ft-edge);
+  background: var(--ft-btn-bg);
+  color: var(--ft-btn-text);
+  box-shadow: var(--ft-sheen);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.flyout-close-btn, .merge-seg-btn) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .merge-seg-btn {
+  border-radius: 10px;
+  color: var(--text-dim);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .merge-hub-card, .merge-back-btn, .merge-accordion-btn,
+  .merge-preset-chip, .stepper-btn, .flyout-close-btn
+):hover:not(:disabled) {
+  background: var(--ft-btn-hover);
+  border-color: var(--ft-edge-bright);
+  color: var(--text);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(
+  .merge-seg-btn.is-active, .merge-preset-chip.is-active, .merge-pick-btn
+) {
+  background: var(--ft-selected-bg);
+  border-color: var(--ft-edge-bright);
+  color: var(--text);
+  box-shadow: var(--ft-sheen);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .merge-pick-btn {
+  border-radius: 12px;
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.mini-accent-btn, .merge-apply-btn) {
+  border-radius: 999px;
+  background: var(--ft-aurora-gradient);
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  color: #ffffff;
+  box-shadow: 0 6px 18px var(--ft-aurora-glow), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.flyout-badge, .merge-hub-badge) {
+  border-radius: 999px;
+  background: var(--ft-chip-bg);
+  border: 1px solid var(--ft-edge);
+  color: var(--ft-chip-text);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .merge-hub-icon {
+  border-radius: 11px;
+  background: var(--ft-chip-bg);
+  border-color: var(--ft-edge);
+  color: var(--ft-chip-text);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.num-mini, .input-select-compact) {
+  border-radius: 10px;
+  border: 1px solid var(--ft-edge);
+  background: var(--ft-well);
   color: var(--text);
 }
 

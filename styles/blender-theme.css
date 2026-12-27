@@ -81,6 +81,7 @@ html[data-theme-preset='blender'] :is(
   .gizmo-readout,
   .vslider-group,
   .mode-dock-toggle-btn,
+  .side-flyout,
   .status-toast,
   .render-progress,
   .modal-card,
@@ -645,6 +646,7 @@ html[data-theme-preset='blender'] :is(
   .annotate-popover,
   .anim-manager-popover,
   .shader-manager-popover,
+  .side-flyout,
   .modal-card
 ) {
   background: color-mix(in srgb, var(--bg) 35%, var(--panel-solid));
@@ -652,6 +654,131 @@ html[data-theme-preset='blender'] :is(
   border-radius: 4px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58), inset 0 1px 0 var(--bl-inner-top);
   color: var(--text);
+}
+
+/* Hide-bar toggle backdrop matched seamlessly to Classic bottom dock (--bl-header) */
+html[data-theme-preset='blender'] .mode-dock-toggle-btn:not(.is-collapsed)::before {
+  background: var(--bl-header);
+  border-left: 1px solid var(--bl-seam-strong);
+}
+
+html[data-theme-preset='blender'] .mode-dock-toggle-btn.is-collapsed {
+  background: var(--bl-header);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+
+/* Flyout menus (Alisar, Fusionar, Extruir, Dividir, ..., Pinceles, etc.) */
+html[data-theme-preset='blender'] :is(
+  .merge-hub-card,
+  .merge-options-card,
+  .merge-targets-list,
+  .merge-seg
+) {
+  background: var(--bl-box);
+  border: 1px solid var(--bl-seam);
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 var(--bl-inner-top);
+}
+
+html[data-theme-preset='blender'] :is(
+  .merge-targets-list,
+  .merge-seg
+) {
+  background: var(--bl-well);
+}
+
+html[data-theme-preset='blender'] .merge-panel-header {
+  border-bottom-color: var(--bl-seam);
+}
+
+html[data-theme-preset='blender'] :is(
+  .flyout-close-btn,
+  .merge-back-btn,
+  .merge-accordion-btn,
+  .merge-preset-chip,
+  .merge-seg-btn,
+  .stepper-btn,
+  .mini-btn
+) {
+  border-radius: 3px;
+  border: 1px solid var(--bl-seam);
+  background: color-mix(in srgb, var(--panel-hover) 55%, var(--panel-elev));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--bl-inner-top);
+}
+
+html[data-theme-preset='blender'] .flyout-close-btn {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-dim);
+}
+
+html[data-theme-preset='blender'] .merge-seg-btn {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-dim);
+}
+
+html[data-theme-preset='blender'] :is(
+  .merge-hub-card,
+  .merge-back-btn,
+  .merge-accordion-btn,
+  .merge-preset-chip,
+  .stepper-btn,
+  .mini-btn,
+  .flyout-close-btn
+):hover:not(:disabled) {
+  background: var(--bl-btn-hover);
+  border-color: var(--bl-seam-strong);
+  color: var(--text);
+}
+
+html[data-theme-preset='blender'] :is(
+  .merge-seg-btn.is-active,
+  .merge-preset-chip.is-active,
+  .mini-btn.is-active,
+  .merge-pick-btn
+) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+html[data-theme-preset='blender'] .merge-pick-btn {
+  border-radius: 3px;
+  border-style: dashed;
+}
+
+html[data-theme-preset='blender'] .merge-pick-btn:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-style: solid;
+}
+
+html[data-theme-preset='blender'] :is(.mini-accent-btn, .merge-apply-btn) {
+  border-radius: 3px;
+  border: 1px solid var(--bl-seam-strong);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+html[data-theme-preset='blender'] :is(.flyout-badge, .merge-hub-badge) {
+  border-radius: 3px;
+  background: var(--bl-well);
+  border: 1px solid var(--bl-seam);
+  color: var(--text-dim);
+}
+
+html[data-theme-preset='blender'] .flyout-badge {
+  color: var(--accent-ink);
+}
+
+html[data-theme-preset='blender'] .merge-hub-icon {
+  border-radius: 3px;
 }
 
 html[data-theme-preset='blender'] .bm-submenu-head,
