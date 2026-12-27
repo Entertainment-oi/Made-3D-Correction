@@ -206,6 +206,10 @@ const _nodeToFolderGroup = new WeakMap();
 let _dragNode = null;
 let _dragRow = null;
 let _dropTargetEl = null;
+let _dropMode = null;
+let _pendingDropPlan = null;
+let _dropRootListHighlight = false;
+const _rowMeta = new WeakMap();
 let _pointerDragging = false;
 let _suppressNextClick = false;
 let _outlinerDirty = false;
@@ -276,21 +280,38 @@ function canDropOnto(dragNode, targetParent) {
   return true;
 }
 
-function setDropTargetHighlight(el) {
+function setDropTargetHighlight(el, mode = 'inside', depth = -1) {
   if (_dropTargetEl && _dropTargetEl !== el) {
-    _dropTargetEl.classList.remove('is-drop-target');
+    _dropTargetEl.classList.remove('is-drop-target', 'is-drop-before', 'is-drop-after');
+    _dropTargetEl.style.removeProperty('--drop-depth');
+  } else if (_dropTargetEl && _dropMode !== mode) {
+    _dropTargetEl.classList.remove('is-drop-target', 'is-drop-before', 'is-drop-after');
   }
   _dropTargetEl = el || null;
+  _dropMode = el ? mode : null;
   if (_dropTargetEl) {
-    _dropTargetEl.classList.add('is-drop-target');
+    if (mode === 'before') _dropTargetEl.classList.add('is-drop-before');
+    else if (mode === 'after') _dropTargetEl.classList.add('is-drop-after');
+    else _dropTargetEl.classList.add('is-drop-target');
+    if (depth >= 0) {
+      _dropTargetEl.style.setProperty('--drop-depth', String(Math.min(8, depth)));
+    } else {
+      _dropTargetEl.style.removeProperty('--drop-depth');
+    }
   }
 }
 
-function updateRootDropBar(show) {
+function setRootListHighlight(active) {
+  const next = Boolean(active);
+  if (_dropRootListHighlight === next) return;
+  _dropRootListHighlight = next;
+  dom.objectList?.classList.toggle('is-drop-root-end', next);
+}
+
+function updateRootDropBar() {
   if (!dom.outlinerRootDrop) return;
-  const canDropRoot = Boolean(show && _dragNode && _dragNode.parent && _dragNode.parent !== viewport.scene);
-  dom.outlinerRootDrop.hidden = !canDropRoot;
-  if (!canDropRoot) dom.outlinerRootDrop.classList.remove('is-drop-target');
+  dom.outlinerRootDrop.hidden = true;
+  dom.outlinerRootDrop.classList.remove('is-drop-target');
 }
 
 function clearDragState() {
@@ -299,10 +320,217 @@ function clearDragState() {
     _dragRow = null;
   }
   setDropTargetHighlight(null);
+  setRootListHighlight(false);
   endFloatingDragGhost();
   _dragNode = null;
+  _pendingDropPlan = null;
   _pointerDragging = false;
   updateRootDropBar(false);
+}
+
+function computeRowDropMode(relY, canDropInside) {
+  if (!canDropInside) {
+    return relY < 0.5 ? 'before' : 'after';
+  }
+  if (relY < 0.28) return 'before';
+  if (relY > 0.72) return 'after';
+  return 'inside';
+}
+
+function buildSiblingDropPlan(moving, targetParent, rawIndex, { mode, targetNode, depth = 0, expand = false } = {}) {
+  if (!moving || !targetParent) return null;
+  if (targetParent === moving || isDescendantOrSelf(targetParent, moving)) return null;
+  const children = Array.isArray(targetParent.children) ? targetParent.children : [];
+  const oldParent = moving.parent || viewport.scene;
+  const oldIdx = oldParent === targetParent ? children.indexOf(moving) : -1;
+  let index = Math.max(0, Math.min(rawIndex, children.length));
+  if (oldParent === targetParent && oldIdx >= 0) {
+    if (oldIdx < index) index -= 1;
+    if (index === oldIdx) return null;
+  }
+  return {
+    parent: targetParent,
+    index,
+    mode,
+    targetNode,
+    depth,
+    expand,
+  };
+}
+
+function buildRowDropPlan(moving, targetNode, mode, { targetDepth = 0, hasVisibleChildren = false, isGroupBottom = false } = {}) {
+  if (!moving || !targetNode || !viewport.scene) return null;
+  if (moving === targetNode) return null;
+  if (isDescendantOrSelf(targetNode, moving)) return null;
+
+  if (mode === 'inside') {
+    if (!canDropOnto(moving, targetNode)) return null;
+    return {
+      parent: targetNode,
+      index: -1,
+      mode: 'inside',
+      targetNode,
+      depth: targetDepth,
+      expand: true,
+    };
+  }
+
+  // Al soltar debajo de un nodo padre expandido (fila, no borde inferior de la carpeta),
+  // entra como primer hijo en lugar de saltar afuera (estilo Blender).
+  if (mode === 'after' && hasVisibleChildren && !isGroupBottom) {
+    if (!isDescendantOrSelf(targetNode, moving)) {
+      return buildSiblingDropPlan(moving, targetNode, 0, {
+        mode: 'after',
+        targetNode,
+        depth: targetDepth + 1,
+        expand: true,
+      });
+    }
+  }
+
+  const targetParent = targetNode.parent || viewport.scene;
+  const siblings = Array.isArray(targetParent.children) ? targetParent.children : [];
+  const idx = siblings.indexOf(targetNode);
+  if (idx < 0) return null;
+  const rawIdx = mode === 'before' ? idx : idx + 1;
+  return buildSiblingDropPlan(moving, targetParent, rawIdx, {
+    mode,
+    targetNode,
+    depth: targetDepth,
+    expand: false,
+  });
+}
+
+function describeDropHint(moving, plan) {
+  if (!moving || !plan) return '';
+  const oldParent = moving.parent || viewport.scene;
+  const nextParent = plan.parent || viewport.scene;
+  const targetName = plan.targetNode?.name || 'destino';
+  const parentName = nextParent?.name || 'carpeta';
+
+  if (plan.mode === 'inside') {
+    return `Meter en ${targetName}`;
+  }
+  if (plan.mode === 'root') {
+    return 'Sacar a la raíz';
+  }
+  if (oldParent !== nextParent) {
+    if (nextParent === viewport.scene) {
+      return 'Sacar a la raíz';
+    }
+    if (oldParent?.parent === nextParent) {
+      return `Sacar a ${parentName}`;
+    }
+    return `Meter en ${parentName}`;
+  }
+  return plan.mode === 'before' ? `Mover arriba de ${targetName}` : `Mover debajo de ${targetName}`;
+}
+
+function applyDropPlan(moving, plan) {
+  if (!moving || !plan) return false;
+  if (plan.expand && plan.parent) {
+    _collapsedNodes.set(plan.parent, false);
+  }
+  return reparentObject(moving, plan.parent, {
+    keepWorld: true,
+    index: typeof plan.index === 'number' ? plan.index : -1,
+  });
+}
+
+function evaluateOutlinerPointerDrop(moving, clientX, clientY, sourceFolderGroup, sourceParentFolder) {
+  const hitEl = document.elementFromPoint(clientX, clientY);
+  const rowHit = hitEl?.closest?.('.object-item');
+  const targetNode = rowHit ? _rowToNode.get(rowHit) : null;
+
+  if (rowHit && targetNode && targetNode !== moving && !isDescendantOrSelf(targetNode, moving)) {
+    const rect = rowHit.getBoundingClientRect();
+    const relY = rect.height > 0 ? (clientY - rect.top) / rect.height : 0.5;
+    const targetDepth = Number(rowHit.style.getPropertyValue('--tree-depth')) || 0;
+    const hasVisibleChildren = Boolean(_rowMeta.get(rowHit)?.hasVisibleChildren);
+    const canDropInside = canDropOnto(moving, targetNode);
+    const mode = computeRowDropMode(relY, canDropInside);
+    const plan = buildRowDropPlan(moving, targetNode, mode, {
+      targetDepth,
+      hasVisibleChildren,
+      isGroupBottom: false,
+    });
+    if (plan) {
+      return { el: rowHit, plan, hint: describeDropHint(moving, plan), exitSource: false, rootEnd: false };
+    }
+  }
+
+  const groupHit = hitEl?.closest?.('.outliner-folder-group');
+  const groupFolder = groupHit ? _groupToFolder.get(groupHit) : null;
+  if (groupHit && groupFolder && groupFolder !== moving && !isDescendantOrSelf(groupFolder, moving)) {
+    const gRect = groupHit.getBoundingClientRect();
+    const distFromBottom = gRect.bottom - clientY;
+    const distFromTop = clientY - gRect.top;
+    const groupRow = groupHit.querySelector(':scope > .object-item');
+    const targetDepth = groupRow ? Number(groupRow.style.getPropertyValue('--tree-depth')) || 0 : 0;
+
+    if (distFromTop >= 0 && distFromTop <= 8) {
+      const plan = buildRowDropPlan(moving, groupFolder, 'before', { targetDepth, isGroupBottom: true });
+      if (plan) {
+        return { el: groupHit, plan, hint: describeDropHint(moving, plan), exitSource: false, rootEnd: false };
+      }
+    } else if (distFromBottom >= 0 && distFromBottom <= 10) {
+      const plan = buildRowDropPlan(moving, groupFolder, 'after', { targetDepth, isGroupBottom: true });
+      if (plan) {
+        return { el: groupHit, plan, hint: describeDropHint(moving, plan), exitSource: false, rootEnd: false };
+      }
+    } else if (canDropOnto(moving, groupFolder)) {
+      const plan = buildRowDropPlan(moving, groupFolder, 'inside', { targetDepth });
+      if (plan) {
+        return { el: groupHit, plan, hint: describeDropHint(moving, plan), exitSource: false, rootEnd: false };
+      }
+    }
+  }
+
+  // Arrastrar al espacio vacío de la lista (debajo/al lado de las filas) saca el elemento a la raíz
+  const listHit = dom.objectList && hitEl?.closest?.('#object-list');
+  const isOverOwnGroup = Boolean(
+    sourceFolderGroup && groupHit && (groupHit === sourceFolderGroup || sourceFolderGroup.contains(groupHit))
+  );
+  if (listHit && !isOverOwnGroup && moving.parent && moving.parent !== viewport.scene) {
+    const rootChildren = Array.isArray(viewport.scene?.children) ? viewport.scene.children : [];
+    const plan = {
+      parent: viewport.scene,
+      index: rootChildren.length,
+      mode: 'root',
+      targetNode: null,
+      depth: 0,
+      expand: false,
+    };
+    return { el: null, plan, hint: 'Sacar a la raíz', exitSource: false, rootEnd: true };
+  }
+
+  // Arrastrar fuera de los límites de la carpeta origen la saca a la carpeta padre (o raíz)
+  if (
+    sourceFolderGroup &&
+    sourceParentFolder &&
+    moving.parent === sourceParentFolder &&
+    isPointOutsideElementBounds(sourceFolderGroup, { clientX, clientY }, 2)
+  ) {
+    const nextParent = sourceParentFolder.parent || viewport.scene;
+    const exitsToParentFolder = Boolean(nextParent && nextParent !== viewport.scene);
+    const plan = {
+      parent: nextParent,
+      index: -1,
+      mode: 'exit-parent',
+      targetNode: nextParent,
+      depth: 0,
+      expand: false,
+    };
+    return {
+      el: null,
+      plan,
+      hint: exitsToParentFolder ? 'Soltar para sacar a carpeta padre' : 'Soltar para sacar de carpeta',
+      exitSource: true,
+      rootEnd: false,
+    };
+  }
+
+  return { el: null, plan: null, hint: '', exitSource: false, rootEnd: false };
 }
 
 function beginPointerDrag(obj, li, pointerId, startClientX = 0, startClientY = 0) {
@@ -348,6 +576,8 @@ function beginPointerDrag(obj, li, pointerId, startClientX = 0, startClientY = 0
     if (overScene) {
       sourceFolderGroup?.classList.remove('is-exit-warning');
       setDropTargetHighlight(null);
+      setRootListHighlight(false);
+      _pendingDropPlan = null;
       updateFloatingDragGhost(clientX, clientY, {
         hintText: 'Guardar en Agregar › Mis cosas',
         hintTone: 'scene',
@@ -355,62 +585,14 @@ function beginPointerDrag(obj, li, pointerId, startClientX = 0, startClientY = 0
       return;
     }
 
-    const hitEl = document.elementFromPoint(clientX, clientY);
-    const rootHit = dom.outlinerRootDrop && !dom.outlinerRootDrop.hidden && hitEl?.closest?.('#outliner-root-drop');
-    if (rootHit) {
-      sourceFolderGroup?.classList.remove('is-exit-warning');
-      setDropTargetHighlight(dom.outlinerRootDrop);
-      updateFloatingDragGhost(clientX, clientY, {
-        hintText: 'Sacar a la raíz',
-        hintTone: 'reparent',
-      });
-      return;
-    }
-
-    const rowHit = hitEl?.closest?.('.object-item');
-    const targetNode = rowHit ? _rowToNode.get(rowHit) : null;
-    if (rowHit && targetNode && canDropOnto(_dragNode, targetNode)) {
-      sourceFolderGroup?.classList.remove('is-exit-warning');
-      setDropTargetHighlight(rowHit);
-      updateFloatingDragGhost(clientX, clientY, {
-        hintText: `Meter en ${targetNode.name || 'destino'}`,
-        hintTone: 'reparent',
-      });
-      return;
-    }
-
-    const groupHit = hitEl?.closest?.('.outliner-folder-group');
-    const groupFolder = groupHit ? _groupToFolder.get(groupHit) : null;
-    if (groupHit && groupFolder && canDropOnto(_dragNode, groupFolder)) {
-      sourceFolderGroup?.classList.remove('is-exit-warning');
-      setDropTargetHighlight(groupHit);
-      updateFloatingDragGhost(clientX, clientY, {
-        hintText: `Meter en ${groupFolder.name || 'carpeta'}`,
-        hintTone: 'reparent',
-      });
-      return;
-    }
-
-    if (
-      sourceFolderGroup &&
-      sourceParentFolder &&
-      isPointOutsideElementBounds(sourceFolderGroup, { clientX, clientY }, 2)
-    ) {
-      setDropTargetHighlight(null);
-      sourceFolderGroup.classList.add('is-exit-warning');
-      const exitsToParentFolder = Boolean(sourceParentFolder.parent && sourceParentFolder.parent !== viewport.scene);
-      updateFloatingDragGhost(clientX, clientY, {
-        hintText: exitsToParentFolder ? 'Soltar para sacar a carpeta padre' : 'Soltar para sacar de carpeta',
-        hintTone: 'reparent',
-      });
-      return;
-    }
-
-    sourceFolderGroup?.classList.remove('is-exit-warning');
-    setDropTargetHighlight(null);
+    const res = evaluateOutlinerPointerDrop(_dragNode, clientX, clientY, sourceFolderGroup, sourceParentFolder);
+    _pendingDropPlan = res.plan;
+    sourceFolderGroup?.classList.toggle('is-exit-warning', Boolean(res.exitSource));
+    setDropTargetHighlight(res.el, res.plan?.mode || 'inside', res.plan ? res.plan.depth : -1);
+    setRootListHighlight(res.rootEnd);
     updateFloatingDragGhost(clientX, clientY, {
-      hintText: '',
-      hintTone: '',
+      hintText: res.hint,
+      hintTone: res.plan ? 'reparent' : '',
     });
   };
 
@@ -440,20 +622,13 @@ function beginPointerDrag(obj, li, pointerId, startClientX = 0, startClientY = 0
 
   const onUp = (ev) => {
     if (pointerId != null && ev.pointerId !== pointerId) return;
-    const exitedSourceFolder = Boolean(
-      sourceFolderGroup &&
-      sourceParentFolder &&
-      isPointOutsideElementBounds(sourceFolderGroup, ev, 2)
-    );
-    cleanup();
     const sceneDropHit = isPointOverSceneSaveDrop(ev.clientX, ev.clientY);
-    const hitEl = document.elementFromPoint(ev.clientX, ev.clientY);
-    const rootHit = dom.outlinerRootDrop && !dom.outlinerRootDrop.hidden && hitEl?.closest?.('#outliner-root-drop');
-    const rowHit = hitEl?.closest?.('.object-item');
-    const targetNode = rowHit ? _rowToNode.get(rowHit) : null;
-    const groupHit = hitEl?.closest?.('.outliner-folder-group');
-    const groupFolder = groupHit ? _groupToFolder.get(groupHit) : null;
+    const dropRes = !sceneDropHit
+      ? evaluateOutlinerPointerDrop(_dragNode, ev.clientX, ev.clientY, sourceFolderGroup, sourceParentFolder)
+      : null;
     const moving = _dragNode;
+    const plan = dropRes?.plan || _pendingDropPlan;
+    cleanup();
     clearDragState();
 
     if (!moving) return;
@@ -461,16 +636,8 @@ function beginPointerDrag(obj, li, pointerId, startClientX = 0, startClientY = 0
       void openSaveMyThingModal(moving);
       return;
     }
-    if (rootHit && moving.parent && moving.parent !== viewport.scene) {
-      reparentObject(moving, viewport.scene, { keepWorld: true });
-    } else if (targetNode && canDropOnto(moving, targetNode)) {
-      _collapsedNodes.set(targetNode, false);
-      reparentObject(moving, targetNode, { keepWorld: true });
-    } else if (groupFolder && canDropOnto(moving, groupFolder)) {
-      _collapsedNodes.set(groupFolder, false);
-      reparentObject(moving, groupFolder, { keepWorld: true });
-    } else if (exitedSourceFolder && sourceParentFolder && moving.parent === sourceParentFolder) {
-      reparentObject(moving, sourceParentFolder.parent || viewport.scene, { keepWorld: true });
+    if (plan) {
+      applyDropPlan(moving, plan);
     }
   };
 
@@ -581,6 +748,7 @@ export function renderObjectList() {
       (isSel ? (isMulti ? ' is-multi' : ' is-selected') : '') +
       (!isVisible ? ' is-hidden-obj' : '');
     li.style.setProperty('--tree-depth', String(Math.min(8, depth)));
+    _rowMeta.set(li, { depth, hasVisibleChildren: Boolean(expanded && children.length) });
     li.draggable = false;
     _rowToNode.set(li, obj);
 
@@ -803,17 +971,26 @@ export function renderObjectList() {
     });
     li.addEventListener('dragend', () => clearDragState());
     li.addEventListener('dragenter', (e) => {
-      if (!_dragNode) return;
+      if (!_dragNode || _dragNode === obj || isDescendantOrSelf(obj, _dragNode)) return;
       e.stopPropagation();
-      if (canDropOnto(_dragNode, obj)) e.preventDefault();
+      e.preventDefault();
     });
     li.addEventListener('dragover', (e) => {
-      if (!_dragNode) return;
+      if (!_dragNode || _dragNode === obj || isDescendantOrSelf(obj, _dragNode)) return;
       e.stopPropagation();
-      if (!canDropOnto(_dragNode, obj)) return;
+      const rect = li.getBoundingClientRect();
+      const relY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+      const mode = computeRowDropMode(relY, canDropOnto(_dragNode, obj));
+      const plan = buildRowDropPlan(_dragNode, obj, mode, {
+        targetDepth: depth,
+        hasVisibleChildren: Boolean(expanded && children.length),
+      });
+      if (!plan) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-      setDropTargetHighlight(li);
+      _pendingDropPlan = plan;
+      setRootListHighlight(false);
+      setDropTargetHighlight(li, plan.mode, plan.depth);
     });
     li.addEventListener('dragleave', (e) => {
       if (_dragNode) e.stopPropagation();
@@ -826,11 +1003,15 @@ export function renderObjectList() {
       e.preventDefault();
       e.stopPropagation();
       const moving = _dragNode;
+      const rect = li.getBoundingClientRect();
+      const relY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+      const mode = computeRowDropMode(relY, canDropOnto(moving, obj));
+      const plan = buildRowDropPlan(moving, obj, mode, {
+        targetDepth: depth,
+        hasVisibleChildren: Boolean(expanded && children.length),
+      }) || _pendingDropPlan;
       clearDragState();
-      if (moving && canDropOnto(moving, obj)) {
-        _collapsedNodes.set(obj, false);
-        reparentObject(moving, obj, { keepWorld: true });
-      }
+      if (moving && plan) applyDropPlan(moving, plan);
     });
 
     if (isFolderWrapper) {
@@ -848,11 +1029,22 @@ export function renderObjectList() {
         if (canDropOnto(_dragNode, obj)) e.preventDefault();
       });
       folderGroup.addEventListener('dragover', (e) => {
-        if (!_dragNode || !canDropOnto(_dragNode, obj)) return;
+        if (!_dragNode || _dragNode === obj || isDescendantOrSelf(obj, _dragNode)) return;
+        const gRect = folderGroup.getBoundingClientRect();
+        let mode = 'inside';
+        if (e.clientY - gRect.top <= 8) mode = 'before';
+        else if (gRect.bottom - e.clientY <= 10) mode = 'after';
+        const plan = buildRowDropPlan(_dragNode, obj, mode, {
+          targetDepth: depth,
+          isGroupBottom: mode !== 'inside',
+        });
+        if (!plan) return;
         e.stopPropagation();
         e.preventDefault();
         if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-        setDropTargetHighlight(folderGroup);
+        _pendingDropPlan = plan;
+        setRootListHighlight(false);
+        setDropTargetHighlight(folderGroup, plan.mode, plan.depth);
       });
       folderGroup.addEventListener('dragleave', (e) => {
         if (_dragNode) e.stopPropagation();
@@ -865,11 +1057,16 @@ export function renderObjectList() {
         e.preventDefault();
         e.stopPropagation();
         const moving = _dragNode;
+        const gRect = folderGroup.getBoundingClientRect();
+        let mode = 'inside';
+        if (e.clientY - gRect.top <= 8) mode = 'before';
+        else if (gRect.bottom - e.clientY <= 10) mode = 'after';
+        const plan = buildRowDropPlan(moving, obj, mode, {
+          targetDepth: depth,
+          isGroupBottom: mode !== 'inside',
+        }) || _pendingDropPlan;
         clearDragState();
-        if (moving && canDropOnto(moving, obj)) {
-          _collapsedNodes.set(obj, false);
-          reparentObject(moving, obj, { keepWorld: true });
-        }
+        if (moving && plan) applyDropPlan(moving, plan);
       });
 
       folderGroup.appendChild(li);
@@ -906,6 +1103,42 @@ export function bindOutlinerActions() {
       recordHistory: true,
     });
   });
+
+  if (dom.objectList) {
+    dom.objectList.addEventListener('dragover', (e) => {
+      if (!_dragNode || !_dragNode.parent || _dragNode.parent === viewport.scene) return;
+      if (e.target !== dom.objectList) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      _pendingDropPlan = {
+        parent: viewport.scene,
+        index: -1,
+        mode: 'root',
+        targetNode: null,
+        depth: 0,
+        expand: false,
+      };
+      setDropTargetHighlight(null);
+      setRootListHighlight(true);
+    });
+    dom.objectList.addEventListener('dragleave', (e) => {
+      if (e.target === dom.objectList && !dom.objectList.contains(e.relatedTarget)) {
+        setRootListHighlight(false);
+      }
+    });
+    dom.objectList.addEventListener('drop', (e) => {
+      if (!_dragNode) return;
+      if (e.target !== dom.objectList) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const moving = _dragNode;
+      clearDragState();
+      if (moving && moving.parent && moving.parent !== viewport.scene) {
+        reparentObject(moving, viewport.scene, { keepWorld: true });
+      }
+    });
+  }
 
   if (dom.menuOutliner) {
     dom.menuOutliner.addEventListener('dragenter', (e) => {
