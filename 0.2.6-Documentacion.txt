@@ -1089,9 +1089,10 @@ Qué cambió:
         transparente ni se traspasen objetos o caras internas.
       * Paleta generada a partir del color base recibido (`armor`, `armorShade`,
         `joint`, `jointMid`, `accent`, `accentSoft`, `visor`, `sole`).
-      * Se actualizó la vista previa SVG de la tarjeta «Personaje IK»
-        (`data-template="rig"`) en `index.html` para reflejar el nuevo maniquí
-        de estudio junto con un indicador de hueso octaédrico.
+      * La vista previa SVG de la tarjeta «Personaje IK» (`data-template="rig"`)
+        en `index.html` se restauró al estilo minimalista clásico con silueta
+        translúcida y las 16 articulaciones IK codificadas por color (azul,
+        naranja y rojo).
   - Flechas, manejadores y ayudas de transformación (dos estilos diferenciados):
       * `src/gizmo/GizmoMade3d.js` («Made3D (moderno)»): se restauró su diseño
         original bidireccional (`bothSides: true`, `blenderStyle: false`) con
