@@ -473,7 +473,7 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
         const nB = fNormals[edgeFacesB[i]];
         if (!nA || !nB) { dihedralOk = false; break; }
         const dt = dot3(nA, nB);
-        if (dt > 0.95 || dt < -0.92) { dihedralOk = false; break; }
+        if (dt > 0.985 || dt < -0.995) { dihedralOk = false; break; }
       }
       if (!dihedralOk) continue;
     }

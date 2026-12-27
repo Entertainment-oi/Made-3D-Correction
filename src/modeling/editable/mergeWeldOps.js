@@ -443,7 +443,9 @@ export function weldShellsImpl(mesh, {
       }
     }
 
-    // 3b. Coincidencia geométrica aproximada dentro de tol (opuestas o duplicadas superpuestas)
+    // 3b. Coincidencia geométrica aproximada dentro de tol (solo cuando no hubo unión booleana exacta,
+    // para no borrar triángulos vecinos estrechos de la costura y abrir poros en el bucle)
+    if (!didUnion) {
     for (let i = 0; i < mesh.faces.length; i++) {
       if (removed[i]) continue;
       const ci = centroids[i];
@@ -485,6 +487,7 @@ export function weldShellsImpl(mesh, {
           }
         }
       }
+    }
     }
 
     if (removedHere > 0) {

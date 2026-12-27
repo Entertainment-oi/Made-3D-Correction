@@ -1722,3 +1722,77 @@ test('mergeMeshes no orgánico sella poros de corte 4+ aristas y aplica fillet d
   );
 });
 
+test('mergeMeshes no orgánico aplica fillet de quads limpio en unión tangente en la orilla (Nudo_6) y no abre poros en multi-bucle', () => {
+  const tx = (x, y, z) => {
+    const m = new Mat4();
+    m.elements[12] = x;
+    m.elements[13] = y;
+    m.elements[14] = z;
+    return m;
+  };
+  const maxTriAspect = (mesh) => {
+    let maxAsp = 0;
+    const vs = mesh.verts;
+    for (const f of mesh.faces) {
+      if (f.length !== 3) continue;
+      const p0 = vs[f[0]], p1 = vs[f[1]], p2 = vs[f[2]];
+      const a = Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
+      const b = Math.hypot(p2.x - p1.x, p2.y - p1.y, p2.z - p1.z);
+      const c = Math.hypot(p0.x - p2.x, p0.y - p2.y, p0.z - p2.z);
+      const mx = Math.max(a, b, c);
+      const s = (a + b + c) * 0.5;
+      const area = Math.sqrt(Math.max(0, s * (s - a) * (s - b) * (s - c)));
+      const asp = area > 1e-12 ? mx / ((2 * area) / mx) : 9999;
+      if (asp > maxAsp) maxAsp = asp;
+    }
+    return maxAsp;
+  };
+  const minDihedral = (mesh) => {
+    const topo = mesh.getTopology();
+    const vs = mesh.verts;
+    const fNorm = (f) => {
+      let nx = 0, ny = 0, nz = 0;
+      for (let i = 0; i < f.length; i++) {
+        const p = vs[f[i]], q = vs[f[(i + 1) % f.length]];
+        nx += (p.y - q.y) * (p.z + q.z);
+        ny += (p.z - q.z) * (p.x + q.x);
+        nz += (p.x - q.x) * (p.y + q.y);
+      }
+      const l = Math.hypot(nx, ny, nz);
+      return l > 1e-12 ? { x: nx / l, y: ny / l, z: nz / l } : null;
+    };
+    const fns = mesh.faces.map(fNorm);
+    let minD = 1;
+    for (const e of topo.edges) {
+      if (e.faces.length !== 2) continue;
+      const n0 = fns[e.faces[0]], n1 = fns[e.faces[1]];
+      if (n0 && n1) {
+        const d = n0.x * n1.x + n0.y * n1.y + n0.z * n1.z;
+        if (d < minD) minD = d;
+      }
+    }
+    return minD;
+  };
+
+  // Caso exacto Nudo_6: TorusKnot rozando la esquina/orilla -Z y -X de un cubo
+  const nudo6 = EditableMesh.mergeMeshes([
+    { geometry: new TorusKnotGeometry(0.52, 0.16, 80, 14, 2, 3), matrixWorld: tx(0, 0.7617, 0) },
+    { geometry: new BoxGeometry(0.615518, 0.500093, 0.597185), matrixWorld: tx(0.414365, 1.204654, 0.629236) },
+  ], { targetMatrixWorld: new Mat4(), remeshOrganic: false, seamSmooth: 0.5, solidity: 0.8 });
+  assert.equal(countNonFlatEdges(nudo6.mesh), 0, 'Nudo_6 debe ser 2-manifold cerrada');
+  const q6 = nudo6.mesh.faces.filter((f) => f.length === 4).length;
+  const t6 = nudo6.mesh.faces.filter((f) => f.length === 3).length;
+  assert.ok(q6 > t6, `Nudo_6 debe usar fillet de quads limpio (quads=${q6}, tris=${t6})`);
+  assert.ok(maxTriAspect(nudo6.mesh) < 15, `Nudo_6 no debe generar esquirlas (maxAsp=${maxTriAspect(nudo6.mesh).toFixed(1)})`);
+  assert.ok(minDihedral(nudo6.mesh) > -0.4, `Nudo_6 no debe dejar pliegues agudos (minDot=${minDihedral(nudo6.mesh).toFixed(3)})`);
+
+  // Caso multi-bucle donde el paso 3b borraba triángulos adyacentes válidos tras el booleano
+  const multi = EditableMesh.mergeMeshes([
+    { geometry: new TorusKnotGeometry(0.65, 0.22, 64, 10, 2, 3), matrixWorld: tx(0, 0, 0) },
+    { geometry: new BoxGeometry(0.6, 0.53, 0.49), matrixWorld: tx(0.45, 0.2, 0) },
+  ], { targetMatrixWorld: new Mat4(), remeshOrganic: false, seamSmooth: 0.5, solidity: 0.8 });
+  assert.equal(countNonFlatEdges(multi.mesh), 0, 'Multi-bucle no debe abrir poros tras el booleano');
+  const qm = multi.mesh.faces.filter((f) => f.length === 4).length;
+  const tm = multi.mesh.faces.filter((f) => f.length === 3).length;
+  assert.ok(qm > tm, `Multi-bucle debe aplicar fillet de quads (quads=${qm}, tris=${tm})`);
+});
