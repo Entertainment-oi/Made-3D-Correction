@@ -447,7 +447,8 @@ export class Renderer {
     const tris = Number(stats?.totalTriangles) || 0;
     if (tris > 0) this._lastSceneTriangles = tris;
     const snap = this.governor ? this.governor.notifySceneLoad(stats, fileBytes) : null;
-    if (this.governor && this.adaptive && !this._ratioOverride && typeof this.governor.getInitialScenePixelRatio === 'function') {
+    const canAdjustRatio = Boolean(this.adaptive || this._quality === 'low');
+    if (this.governor && canAdjustRatio && !this._ratioOverride && typeof this.governor.getInitialScenePixelRatio === 'function') {
       const targetR = this.governor.getInitialScenePixelRatio(this.maxPixelRatio || 1, this.minPixelRatio || 0.35);
       if (targetR < this.pixelRatio - 1e-4) {
         this.pixelRatio = targetR;
@@ -1192,6 +1193,7 @@ export class Renderer {
     info.instances = 0;
     this._frameUploads = 0;
     if (isMainFrame) {
+      this._hadPendingGeoStream = Boolean(this._pendingGeoStream);
       this._frameGeoUploads = 0;
       this._frameGeoUploadBytes = 0;
       this._pendingGeoStream = false;
@@ -1228,6 +1230,7 @@ export class Renderer {
       this._upscaling &&
       !this._rt &&
       !isCapturing &&
+      !this._hadPendingGeoStream &&
       this.isWebGL2 &&
       !opts.skipTemporal &&
       shadingMode !== 'wireframe' &&
@@ -1339,7 +1342,8 @@ export class Renderer {
           if (estTris >= 350_000) break;
         }
       }
-      if (estTris >= 180_000) {
+      const heavyTrig = (this.deviceTier === 'ultra-low' || this.deviceTier === 'low' || this.isMobile) ? 45_000 : 90_000;
+      if (estTris >= heavyTrig) {
         if (estTris >= 350_000 && !this.megaMode) {
           this.enableMegaModelMode({ totalTriangles: estTris, uniqueTriangles: estTris });
         }

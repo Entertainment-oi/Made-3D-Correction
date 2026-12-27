@@ -291,6 +291,7 @@ export async function initStudioProject({ preload = false } = {}) {
           selectObject,
           enterCameraView,
           history,
+          projectSizeBytes: Number(loaded.sizeBytes) || 0,
         });
       } catch (restoreErr) {
         console.error('[projectController] Error restaurando proyecto guardado:', restoreErr);

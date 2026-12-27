@@ -927,6 +927,14 @@ Qué cambió:
         normal 3×3 en mallas estáticas (`_nmKey`/`_nmVal`) y omisión temporal
         del pase extra de contorno (`renderOutline`) mientras se orbita una
         escena pesada en nivel `>= 2`.
+      * Arranque sin destello en alta resolución: `projectController.js` pasa
+        `projectSizeBytes` y `sceneGraph.js` suma también los bytes de
+        texturas (`approxTexBytes`); `AdaptiveGovernor` detecta escenas pesadas
+        desde `45K` triángulos o `6 MB` en móvil/gama ultra baja (`90K`/`12 MB`
+        en PC), `applySceneLoadBudget` también ajusta `pixelRatio` en modo
+        `low`, la resolución inicial arranca baja y sube solo con margen libre,
+        y se difiere la compilación/asignación de TAA mientras haya mallas
+        pendientes de subir (`_hadPendingGeoStream`).
 
 Compatibilidad conservada:
   - Se mantienen intactos los controles de edición, esculpido, rig, animación,

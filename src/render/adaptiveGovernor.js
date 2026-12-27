@@ -149,8 +149,11 @@ export class AdaptiveGovernor {
     const uniqueTris = Number(stats?.uniqueTriangles) || tris;
     this.sceneBytesHint = bytes;
 
-    const isHuge = bytes >= 48 * 1024 * 1024 || uniqueTris >= 450_000 || tris >= 750_000;
-    const isHeavy = bytes >= 20 * 1024 * 1024 || uniqueTris >= 180_000 || tris >= 300_000;
+    const mobileOrLow = this.deviceTier === 'ultra-low' || this.deviceTier === 'low' || this.isMobile;
+    const isHuge = bytes >= 40 * 1024 * 1024 || uniqueTris >= 400_000 || tris >= 650_000;
+    const isHeavy = mobileOrLow
+      ? (bytes >= 6 * 1024 * 1024 || uniqueTris >= 45_000 || tris >= 75_000)
+      : (bytes >= 12 * 1024 * 1024 || uniqueTris >= 90_000 || tris >= 140_000);
     this.heavyScene = isHeavy || isHuge;
 
     if (this.deviceTier === 'ultra-low') {
@@ -444,13 +447,16 @@ export class AdaptiveGovernor {
   getInitialScenePixelRatio(maxRatio = 1, minRatio = 0.35) {
     const maxR = Math.max(0.25, Number(maxRatio) || 1);
     const minR = Math.min(maxR, Math.max(0.25, Number(minRatio) || 0.35));
-    if (!this.heavyScene) return maxR;
+    if (!this.heavyScene) {
+      if (this.deviceTier === 'ultra-low') return clamp(Math.min(maxR * 0.62, 0.78), minR, maxR);
+      return maxR;
+    }
     const lv = this.level;
-    if (lv >= TIER_SURVIVAL) return clamp(Math.min(maxR * 0.45, 0.55), minR, maxR);
-    if (lv === TIER_ULTRA) return clamp(Math.min(maxR * 0.56, 0.72), minR, maxR);
-    if (lv === TIER_FAST) return clamp(Math.min(maxR * 0.68, 0.95), minR, maxR);
-    if (lv === TIER_BALANCED) return clamp(maxR * 0.82, minR, maxR);
-    return maxR;
+    if (lv >= TIER_SURVIVAL) return clamp(Math.min(maxR * 0.40, 0.50), minR, maxR);
+    if (lv === TIER_ULTRA) return clamp(Math.min(maxR * 0.48, 0.62), minR, maxR);
+    if (lv === TIER_FAST) return clamp(Math.min(maxR * 0.58, 0.78), minR, maxR);
+    if (lv === TIER_BALANCED) return clamp(Math.min(maxR * 0.72, 1.05), minR, maxR);
+    return clamp(Math.min(maxR * 0.80, 1.15), minR, maxR);
   }
 
   getSnapshot() {

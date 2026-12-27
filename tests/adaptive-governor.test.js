@@ -644,3 +644,58 @@ test('restoreProjectSceneData pre-budgets renderer BEFORE applyEnvironmentPreset
   assert.ok(order[0][1] >= 180_000);
   assert.equal(order[1][0], 'env');
 });
+
+test('Texture-heavy projects and quality=low immediately lower internal pixelRatio before frame 1 (no high-res flash)', async () => {
+  const { restoreProjectSceneData } = await import('../editor/project/serializer/sceneGraph.js');
+  const prevWin = globalThis.window;
+  globalThis.window = { devicePixelRatio: 2.0 };
+  try {
+    const r = new Renderer({ _deferBackend: true, canvas: { width: 0, height: 0, style: {} } });
+    r.deviceTier = 'low';
+    r.isMobile = true;
+    r._quality = 'low';
+    r.adaptive = false; // even when user picked explicit 'low', heavy load must not flash high-res
+    r.maxPixelRatio = 1.5;
+    r.minPixelRatio = 0.35;
+    r.minInteractionPixelRatio = 0.25;
+    r.pixelRatio = 1.5;
+    r._w = 400;
+    r._h = 800;
+    r._style = false;
+    r.governor = new AdaptiveGovernor({ deviceTier: 'low', isMobile: true, deviceMemoryGB: 3, targetFps: 30 });
+    r.backend = { type: 'webgl2', compositor: {} };
+
+    const smallGeo = new Float32Array(300 * 3); // only 300 tris, but projectSizeBytes is 18 MB (textures!)
+    const scene = new Scene();
+    const ok = await restoreProjectSceneData(
+      {
+        textures: [],
+        materials: [{ type: 'standard', color: 0xffffff }],
+        nodes: [
+          {
+            kind: 'mesh',
+            name: 'TexHeavyMesh',
+            material: 0,
+            geometry: { kind: 'buffer', attributes: { position: { itemSize: 3, normalized: false, data: smallGeo } } },
+            children: [],
+          },
+        ],
+        environment: { preset: 'none' },
+      },
+      {
+        viewport: { scene, renderer: r },
+        sceneStore: { userObjects: [], spinObjects: new Set() },
+        lighting: {},
+        projectSizeBytes: 18 * 1024 * 1024,
+      }
+    );
+    assert.equal(ok, true);
+    assert.equal(r.governor.heavyScene, true, '18 MB texture-heavy project must mark heavyScene');
+    assert.ok(r.pixelRatio <= 0.78, `expected low initial pixelRatio without high-res flash, got ${r.pixelRatio}`);
+    assert.equal(r.getInternalRenderSize().upscaling, true, 'upscaler must be active on frame 1');
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+  }
+});
+

@@ -624,6 +624,7 @@ export async function restoreProjectSceneData(sceneData, {
   selectObject,
   enterCameraView,
   history,
+  projectSizeBytes = 0,
 } = {}) {
   if (!sceneData || !viewport?.scene) return false;
 
@@ -646,6 +647,11 @@ export async function restoreProjectSceneData(sceneData, {
   };
 
   const texEntries = sceneData.textures || [];
+  let approxTexBytes = 0;
+  for (let i = 0; i < texEntries.length; i++) {
+    const du = texEntries[i]?.dataUrl;
+    if (typeof du === 'string') approxTexBytes += (du.length * 0.75) | 0;
+  }
   const textures = new Array(texEntries.length);
   const TEX_BATCH = 4;
   for (let i = 0; i < texEntries.length; i += TEX_BATCH) {
@@ -1116,21 +1122,28 @@ export async function restoreProjectSceneData(sceneData, {
 
   // Pre-condition renderer & governor BEFORE environment synthesis and frame 1
   // so reopening a heavy saved project never renders frame 1 at full resolution.
+  const effectiveBytes = Math.max(approxGeoBytes + approxTexBytes, Number(projectSizeBytes) || 0);
+  const texCount = textures.filter(Boolean).length;
   const sceneStats = {
     totalTriangles,
     uniqueTriangles: totalTriangles,
     totalVertices,
     meshCount,
-    textureCount: textures.filter(Boolean).length,
-    estimatedBytes: approxGeoBytes,
+    textureCount: texCount,
+    estimatedBytes: effectiveBytes,
   };
-  const isHeavyProject = totalTriangles >= 180_000 || approxGeoBytes >= 16 * 1024 * 1024;
+  const isUltraLowDevice = viewport.renderer?.deviceTier === 'ultra-low';
+  const isHeavyProject =
+    totalTriangles >= 45_000 ||
+    effectiveBytes >= 6 * 1024 * 1024 ||
+    texCount >= 8 ||
+    isUltraLowDevice;
   if (viewport.renderer) {
-    if (totalTriangles >= 350_000 || approxGeoBytes >= 35 * 1024 * 1024) {
+    if (totalTriangles >= 350_000 || effectiveBytes >= 35 * 1024 * 1024) {
       viewport.renderer.enableMegaModelMode?.(sceneStats);
     }
     if (isHeavyProject) {
-      viewport.renderer.applySceneLoadBudget?.(sceneStats, approxGeoBytes);
+      viewport.renderer.applySceneLoadBudget?.(sceneStats, effectiveBytes);
     }
   }
   if (isHeavyProject) await maybeYield(0);
