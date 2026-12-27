@@ -49,9 +49,40 @@ function pauseAnimationsForRig() {
 
 let _bound = false;
 let _pendingRigRoot = null;
+let _pendingHasExistingRig = false;
+
+function showRigMainStep() {
+  if (dom.rigModeChoiceTitle) {
+    dom.rigModeChoiceTitle.textContent = _pendingHasExistingRig ? 'Editar rigging' : 'Tipo de esqueleto';
+  }
+  if (dom.rigModeChoiceSub) {
+    dom.rigModeChoiceSub.textContent = _pendingHasExistingRig
+      ? '¿Deseas editar el rigging de este modelo?'
+      : 'Elige cómo deseas crear el esqueleto de este modelo:';
+  }
+  if (dom.rigChoiceStepMain) dom.rigChoiceStepMain.hidden = false;
+  if (dom.rigChoiceStepIk) dom.rigChoiceStepIk.hidden = true;
+  if (dom.btnRigChoiceBack) dom.btnRigChoiceBack.hidden = true;
+}
+
+function showRigIkTemplateStep() {
+  if (dom.rigModeChoiceTitle) {
+    dom.rigModeChoiceTitle.textContent = 'Forma de IK';
+  }
+  if (dom.rigModeChoiceSub) {
+    dom.rigModeChoiceSub.textContent = 'Elige la plantilla o arma tu propio esqueleto con el lápiz:';
+  }
+  if (dom.rigChoiceStepMain) dom.rigChoiceStepMain.hidden = true;
+  if (dom.rigChoiceStepIk) dom.rigChoiceStepIk.hidden = false;
+  if (dom.btnRigChoiceBack) dom.btnRigChoiceBack.hidden = false;
+}
 
 export function closeRigModeChoiceModal() {
   _pendingRigRoot = null;
+  _pendingHasExistingRig = false;
+  if (dom.rigChoiceStepMain) dom.rigChoiceStepMain.hidden = false;
+  if (dom.rigChoiceStepIk) dom.rigChoiceStepIk.hidden = true;
+  if (dom.btnRigChoiceBack) dom.btnRigChoiceBack.hidden = true;
   if (dom.rigModeChoiceModal) {
     dom.rigModeChoiceModal.hidden = true;
   }
@@ -59,14 +90,8 @@ export function closeRigModeChoiceModal() {
 
 function showRigModeChoiceModalNow(root, hasExistingRig) {
   _pendingRigRoot = root;
-  if (dom.rigModeChoiceTitle) {
-    dom.rigModeChoiceTitle.textContent = hasExistingRig ? 'Editar rigging' : 'Tipo de esqueleto';
-  }
-  if (dom.rigModeChoiceSub) {
-    dom.rigModeChoiceSub.textContent = hasExistingRig
-      ? '¿Deseas editar el rigging de este modelo?'
-      : 'Elige cómo deseas crear el esqueleto de este modelo:';
-  }
+  _pendingHasExistingRig = Boolean(hasExistingRig);
+  showRigMainStep();
   if (dom.rigModeChoiceModal) {
     dom.rigModeChoiceModal.hidden = false;
   }
@@ -620,11 +645,12 @@ export function setRigMode(enabled, options = {}) {
   }
 
   if (options.rigKind === 'ik') {
+    const ikOpts = { template: options.ikTemplate || 'humanoid' };
     if (!dom.rigIkBar && typeof document !== 'undefined' && document.getElementById('viewport-wrap')) {
-      void ensureLazyPanel('rig').then(() => enterIkSetupMode(ctx.root || null));
+      void ensureLazyPanel('rig').then(() => enterIkSetupMode(ctx.root || null, ikOpts));
       return;
     }
-    enterIkSetupMode(ctx.root || null);
+    enterIkSetupMode(ctx.root || null, ikOpts);
     return;
   }
 
@@ -705,10 +731,24 @@ function bindRigModeDom() {
   });
 
   dom.btnRigChoiceIk?.addEventListener('click', () => {
+    if (dom.rigChoiceStepIk) {
+      showRigIkTemplateStep();
+      return;
+    }
     const target = _pendingRigRoot || getRigContext().root;
     closeRigModeChoiceModal();
     if (target || viewport.isLayoutEditor) enterIkSetupMode(target || null);
   });
+
+  const chooseIkTemplate = (template) => {
+    const target = _pendingRigRoot || getRigContext().root;
+    closeRigModeChoiceModal();
+    if (target || viewport.isLayoutEditor) enterIkSetupMode(target || null, { template });
+  };
+  dom.btnRigIkHumanoid?.addEventListener('click', () => chooseIkTemplate('humanoid'));
+  dom.btnRigIkChain?.addEventListener('click', () => chooseIkTemplate('chain'));
+  dom.btnRigIkCustom?.addEventListener('click', () => chooseIkTemplate('custom'));
+  dom.btnRigChoiceBack?.addEventListener('click', showRigMainStep);
 
   dom.btnRigChoiceCancel?.addEventListener('click', closeRigModeChoiceModal);
   dom.btnRigChoiceX?.addEventListener('click', closeRigModeChoiceModal);

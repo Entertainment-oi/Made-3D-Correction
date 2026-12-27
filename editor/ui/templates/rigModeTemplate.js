@@ -140,6 +140,40 @@ export const RIG_MODE_HTML = `
 
           <!-- ========================== MODO IK 2D: BARRA IZQUIERDA Y FLECHAS 3D ========================== -->
           <div id="rig-ik-bar" class="float-bar float-bar-left" role="toolbar" aria-label="Herramientas de configuración IK" hidden>
+            <button type="button" id="btn-ik-move" class="brush-btn" aria-pressed="false" title="Mover puntos IK" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="5 9 2 12 5 15" />
+                <polyline points="9 5 12 2 15 5" />
+                <polyline points="15 19 12 22 9 19" />
+                <polyline points="19 9 22 12 19 15" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <line x1="12" y1="2" x2="12" y2="22" />
+              </svg>
+              <span>Mover</span>
+            </button>
+            <button type="button" id="btn-ik-add" class="brush-btn" aria-pressed="false" title="Toca la pantalla para agregar un punto de hueso" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="10" cy="12" r="4" />
+                <line x1="19" y1="6" x2="19" y2="14" />
+                <line x1="15" y1="10" x2="23" y2="10" />
+              </svg>
+              <span>Hueso</span>
+            </button>
+            <button type="button" id="btn-ik-pencil" class="brush-btn" aria-pressed="false" title="Lápiz: toca dos huesos para conectarlos en cadena IK" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              <span>Lápiz</span>
+            </button>
+            <button type="button" id="btn-ik-delete" class="brush-btn is-ik-delete" title="Eliminar el hueso seleccionado" hidden disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 6h18" />
+                <path d="M8 6V4h8v2" />
+                <path d="M19 6l-1 14H6L5 6" />
+              </svg>
+              <span>Quitar</span>
+            </button>
             <button type="button" id="btn-ik-mirror" class="brush-btn is-active" aria-pressed="true" title="Espejo simétrico para extremidades (no afecta espalda ni cabeza)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 3v18" stroke-dasharray="2.5 2.5" />
@@ -167,7 +201,7 @@ export const RIG_MODE_HTML = `
 `;
 
 export const RIG_MODALS_HTML = `
-          <!-- Modal de selección FK / IK al entrar en Esqueleto -->
+          <!-- Modal de selección FK / IK y forma de IK al entrar en Esqueleto -->
           <div id="rig-mode-choice-modal" class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="rig-mode-choice-title" hidden>
             <div class="studio-modal-card rig-choice-card">
               <div class="studio-modal-head">
@@ -177,7 +211,7 @@ export const RIG_MODALS_HTML = `
                 </div>
                 <button type="button" id="btn-rig-choice-x" class="xyz-panel-close" aria-label="Cerrar">×</button>
               </div>
-              <div class="rig-choice-grid">
+              <div id="rig-choice-step-main" class="rig-choice-grid">
                 <button type="button" id="btn-rig-choice-fk" class="rig-choice-btn">
                   <span class="rig-choice-badge">FK</span>
                   <strong>Cinemática directa (FK)</strong>
@@ -186,10 +220,28 @@ export const RIG_MODALS_HTML = `
                 <button type="button" id="btn-rig-choice-ik" class="rig-choice-btn is-ik">
                   <span class="rig-choice-badge is-ik">IK</span>
                   <strong>Cinemática inversa (IK)</strong>
-                  <small>Vista 2D aislada con puntos de cuerpo completo, espejo e imán.</small>
+                  <small>Humanoide o personalizado con lápiz para conectar cadenas.</small>
                 </button>
               </div>
-              <div class="studio-modal-foot">
+              <div id="rig-choice-step-ik" class="rig-choice-grid rig-choice-grid-ik" hidden>
+                <button type="button" id="btn-rig-ik-humanoid" class="rig-choice-btn is-ik">
+                  <span class="rig-choice-badge is-ik">16</span>
+                  <strong>Humanoide</strong>
+                  <small>Cuerpo completo con brazos, piernas, columna y espejo.</small>
+                </button>
+                <button type="button" id="btn-rig-ik-chain" class="rig-choice-btn is-ik">
+                  <span class="rig-choice-badge is-chain">5</span>
+                  <strong>Cadena / Cola</strong>
+                  <small>Empieza con 5 huesos conectados para colas, cuellos o tentáculos.</small>
+                </button>
+                <button type="button" id="btn-rig-ik-custom" class="rig-choice-btn is-custom rig-choice-span2">
+                  <span class="rig-choice-badge is-custom">✎</span>
+                  <strong>Personalizado</strong>
+                  <small>Agrega huesos libres y usa el lápiz para conectarlos a tu gusto.</small>
+                </button>
+              </div>
+              <div class="studio-modal-foot rig-choice-foot">
+                <button type="button" id="btn-rig-choice-back" class="action-btn" hidden>Volver</button>
                 <button type="button" id="btn-rig-choice-cancel" class="action-btn">Cancelar</button>
               </div>
             </div>

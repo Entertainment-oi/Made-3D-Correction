@@ -1326,6 +1326,33 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   color: var(--ui-btn-soft-text);
 }
 
+.rig-choice-badge.is-chain {
+  background: rgba(249, 115, 22, 0.16);
+  border-color: rgba(249, 115, 22, 0.45);
+  color: #fdba74;
+}
+
+.rig-choice-badge.is-custom {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+}
+
+.rig-choice-span2 {
+  grid-column: 1 / -1;
+}
+
+.rig-choice-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rig-choice-foot #btn-rig-choice-back {
+  margin-right: auto;
+}
+
 /* ============================================================
    MINI-EDITOR DE IMAGEN / VIDEO (CHROMA + OPACIDAD) & VIDEO TOOLS
    ============================================================ */

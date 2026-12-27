@@ -42,9 +42,18 @@ function collectIkChainMap(target, bones, sceneRoot) {
         if (!ch || seenChain.has(ch)) continue;
         seenChain.add(ch);
         chains.push({ chain: ch, root: r });
-        if (ch.upper) byBone.set(ch.upper, { chain: ch, root: r, role: 'upper' });
-        if (ch.mid) byBone.set(ch.mid, { chain: ch, root: r, role: 'pole' });
-        if (ch.end) byBone.set(ch.end, { chain: ch, root: r, role: 'effector' });
+        if (ch.type === 'fabrik' && Array.isArray(ch.bones)) {
+          for (let bi = 0; bi < ch.bones.length; bi++) {
+            const cb = ch.bones[bi];
+            if (!cb) continue;
+            const role = bi === ch.bones.length - 1 ? 'effector' : bi === 0 ? 'customRoot' : 'customMid';
+            byBone.set(cb, { chain: ch, root: r, role, boneIndex: bi });
+          }
+        } else {
+          if (ch.upper) byBone.set(ch.upper, { chain: ch, root: r, role: 'upper' });
+          if (ch.mid) byBone.set(ch.mid, { chain: ch, root: r, role: 'pole' });
+          if (ch.end) byBone.set(ch.end, { chain: ch, root: r, role: 'effector' });
+        }
       }
     }
   };
@@ -87,6 +96,10 @@ function getRigifyColor(bone, active = false, hovered = false, fallback = '#f5a6
   const side = String(bone.userData?.ikSide || '').toUpperCase();
   if (side === 'L') return '#48b4ff';
   if (side === 'R') return '#f46b60';
+  const role = bone.userData?.ikRole || '';
+  if (role === 'customRoot') return '#48b4ff';
+  if (role === 'customMid') return '#f46b60';
+  if (role === 'customBone') return '#94a3b8';
   return '#f5a623';
 }
 
@@ -426,6 +439,36 @@ function buildIkControllerWidget3D(bone, chainEntry, rigScale, headMap) {
     return { edges, polePoint: null };
   }
 
+  // Cadenas personalizadas (cola / tentáculo / multi-hueso): controles compactos de aro/rombo
+  if (ikRole === 'customRoot') {
+    const r = 0.068 * s;
+    pushCircleLoop(edges, cx, cy, cz, r, r, 16, pt, 0);
+    pushCircleLoop(edges, cx, cy, cz, r * 0.62, r * 0.62, 12, pt, 0);
+    return { edges, polePoint: null };
+  }
+  if (ikRole === 'customMid') {
+    const r = 0.044 * s;
+    pushCircleLoop(edges, cx, cy, cz, r, r, 12, pt, 0);
+    return { edges, polePoint: null };
+  }
+  if (ikRole === 'customBone') {
+    return { edges, polePoint: null };
+  }
+
+  // Punta de cadena personalizada multi-hueso (fabrik): rombo/anillo compacto en vez de puño humanoide
+  if (ikRole === 'effector' && chainEntry?.chain?.type === 'fabrik') {
+    const r = 0.062 * s;
+    const dPts = [pt(r, 0, 0), pt(0, 0, r), pt(-r, 0, 0), pt(0, 0, -r)];
+    pushLoopEdges(edges, dPts, true);
+    const vTop = pt(0, r * 0.9, 0);
+    const vBot = pt(0, -r * 0.9, 0);
+    for (let i = 0; i < 4; i++) {
+      edges.push([vTop[0], vTop[1], vTop[2], dPts[i][0], dPts[i][1], dPts[i][2]]);
+      edges.push([vBot[0], vBot[1], vBot[2], dPts[i][0], dPts[i][1], dPts[i][2]]);
+    }
+    return { edges, polePoint: null };
+  }
+
   // Muñecas / Manos (efector de brazo): puño octagonal Rigify + caja orientada + flecha palmar
   if (ikRole === 'effector') {
     const hw = 0.058 * s;
@@ -448,7 +491,7 @@ function buildIkControllerWidget3D(bone, chainEntry, rigScale, headMap) {
   }
 
   // Codos y Rodillas (polo): esfera de 3 aros ortogonales con mira interna (icónico Rigify Pole Target)
-  if (ikRole === 'pole' && chainEntry?.chain) {
+  if (ikRole === 'pole' && chainEntry?.chain && chainEntry.chain.type !== 'fabrik') {
     const polePos = getChainPoleWorldPosition(chainEntry.chain, chainEntry.root, new Vec3());
     const pr = 0.048 * s;
     const px = polePos.x, py = polePos.y, pz = polePos.z;
@@ -1089,7 +1132,7 @@ export class SkeletonHelper extends Object3D {
     }
     for (let ci = 0; ci < ikChainList.length; ci++) {
       const ch = ikChainList[ci].chain;
-      if (!ch || !ch.upper || !ch.end) continue;
+      if (!ch || ch.type === 'fabrik' || !ch.upper || !ch.end) continue;
       const hu = heads.get(ch.upper);
       const he = heads.get(ch.end);
       if (hu && he) {
@@ -1347,7 +1390,7 @@ export class SkeletonHelper extends Object3D {
     // Líneas de relación IK (hombro -> muñeca / cadera -> pie estilo Blender)
     for (let ci = 0; ci < ikChainList.length; ci++) {
       const ch = ikChainList[ci].chain;
-      if (!ch || !ch.upper || !ch.end) continue;
+      if (!ch || ch.type === 'fabrik' || !ch.upper || !ch.end) continue;
       if (!boneSet.has(ch.upper) || !boneSet.has(ch.end)) continue;
       const hu = heads.get(ch.upper);
       const he = heads.get(ch.end);

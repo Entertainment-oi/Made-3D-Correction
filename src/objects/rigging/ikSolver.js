@@ -211,6 +211,13 @@ export function findIkConfigForBone(bone, sceneOrRoot = null) {
     for (let i = 0; i < chains.length; i++) {
       const chain = chains[i];
       if (!chain) continue;
+      if (chain.type === 'fabrik' && Array.isArray(chain.bones)) {
+        const idx = chain.bones.indexOf(bone);
+        if (idx === chain.bones.length - 1 && idx > 0) return { root, chain, role: 'effector', boneIndex: idx };
+        if (idx > 0) return { root, chain, role: 'chainMid', boneIndex: idx };
+        if (idx === 0) return { root, chain, role: 'chainRoot', boneIndex: 0 };
+        continue;
+      }
       if (chain.end === bone) return { root, chain, role: 'effector' };
       if (chain.mid === bone) return { root, chain, role: 'pole' };
       if (chain.upper === bone) return { root, chain, role: 'upper' };
@@ -500,6 +507,112 @@ export function updateChainPoleFromMidWorld(chain, desiredMidWorld, rootNode = n
 }
 
 /**
+ * Crea una cadena IK personalizada de N huesos (3, 4, 5+ segmentos: colas, tentáculos, cuellos, etc.).
+ * El hueso base (`bones[0]`) actúa como raíz anclada y el último (`bones[n-1]`) como efector arrastrable.
+ */
+export function createMultiBoneChainData(id, bones, rootNode = null) {
+  const valid = Array.isArray(bones) ? bones.filter((b) => b && b.isBone) : [];
+  if (valid.length < 3) return null;
+  for (let i = 0; i < valid.length; i++) {
+    valid[i].updateWorldMatrix(true, false);
+  }
+  const lengths = [];
+  for (let i = 0; i < valid.length - 1; i++) {
+    const a = getWorldPositionOfBone(valid[i], _p0);
+    const b = getWorldPositionOfBone(valid[i + 1], _p1);
+    lengths.push(Math.max(1e-4, a.distanceTo(b)));
+  }
+  const bindScale = getChainWorldScale(valid[0], rootNode);
+  return {
+    id,
+    type: 'fabrik',
+    bones: valid,
+    upper: valid[0],
+    mid: valid[Math.floor(valid.length * 0.5)],
+    end: valid[valid.length - 1],
+    lengths,
+    bindScale,
+  };
+}
+
+/**
+ * Resuelve una cadena IK de N huesos usando CCD (Cyclic Coordinate Descent) en espacio mundial.
+ * Preserva exactamente las longitudes de los huesos y curva suavemente toda la cadena (ideal para colas y tentáculos).
+ */
+export function solveMultiBoneChain(chain, targetWorldPos, rootNode = null, opts = {}) {
+  if (!chain || !Array.isArray(chain.bones) || chain.bones.length < 2 || !targetWorldPos) return false;
+  const fullBones = chain.bones;
+  const activeIdx = Number.isInteger(opts.activeBoneIndex)
+    ? clamp(opts.activeBoneIndex, 1, fullBones.length - 1)
+    : fullBones.length - 1;
+  const endBone = fullBones[activeIdx];
+  if (!endBone) return false;
+
+  const keepEndWorldRot = opts.keepEndWorldRot === true;
+  if (keepEndWorldRot) {
+    getWorldQuatOfBone(endBone, _qEndW);
+  }
+
+  if (Array.isArray(opts.initialQuats)) {
+    for (let i = 0; i <= activeIdx; i++) {
+      if (fullBones[i] && opts.initialQuats[i]) {
+        fullBones[i].quaternion.copy(opts.initialQuats[i]);
+      }
+    }
+    fullBones[0].updateMatrixWorld(true, true);
+  }
+
+  const iterations = Math.max(1, opts.iterations ?? 10);
+  const maxStepRad = Number.isFinite(opts.maxStepRad) ? opts.maxStepRad : 0.65;
+  const toleranceSq = 1e-6;
+
+  for (let it = 0; it < iterations; it++) {
+    getWorldPositionOfBone(endBone, _spCurW);
+    if (_spCurW.distanceToSquared(targetWorldPos) <= toleranceSq) break;
+
+    for (let i = activeIdx - 1; i >= 0; i--) {
+      const joint = fullBones[i];
+      if (!joint) continue;
+      getWorldPositionOfBone(joint, _spPivotW);
+      getWorldPositionOfBone(endBone, _spCurW);
+      _spToEnd.subVectors(_spCurW, _spPivotW);
+      _spToTarget.subVectors(targetWorldPos, _spPivotW);
+
+      const lenA = _spToEnd.length();
+      const lenB = _spToTarget.length();
+      if (lenA < 1e-4 || lenB < 1e-4) continue;
+      _spToEnd.multiplyScalar(1 / lenA);
+      _spToTarget.multiplyScalar(1 / lenB);
+
+      const dot = clamp(_spToEnd.dot(_spToTarget), -1, 1);
+      let angle = Math.acos(dot);
+      if (angle < 1e-4) continue;
+      // Las articulaciones cercanas a la base participan un poco más suavemente que la punta
+      const frac = activeIdx > 1 ? 0.55 + 0.45 * (i / (activeIdx - 1)) : 1;
+      angle = Math.min(angle * frac, maxStepRad);
+
+      _spAxis.crossVectors(_spToEnd, _spToTarget);
+      if (_spAxis.lengthSq() < 1e-8) continue;
+      _spAxis.normalize();
+
+      _spDeltaQ.setFromAxisAngle(_spAxis, angle);
+      applyWorldDeltaRotationToBone(joint, _spDeltaQ);
+    }
+  }
+
+  if (keepEndWorldRot) {
+    restoreEndWorldQuat(endBone, _qEndW);
+  } else {
+    endBone.updateMatrixWorld(true, true);
+  }
+
+  if (opts.refreshSkin !== false && rootNode) {
+    refreshSkeletonsForRoot(rootNode);
+  }
+  return true;
+}
+
+/**
  * Calcula la posición mundial visual del objetivo de polo (estilo Blender) flotando por fuera del codo o rodilla.
  */
 export function getChainPoleWorldPosition(chain, rootNode = null, out = new Vec3(), customOffset = null) {
@@ -594,6 +707,27 @@ export function findIkBodyControlContext(bone, sceneOrRoot = null) {
   const armChains = chains.filter((c) => c && String(c.id || '').startsWith('arm'));
   const ikId = bone.userData?.ikId || '';
   const role = direct?.role || bone.userData?.ikRole || '';
+
+  if (direct && direct.chain?.type === 'fabrik') {
+    if (role === 'effector' || role === 'chainMid') {
+      const activeBoneIndex = Number.isInteger(direct.boneIndex)
+        ? direct.boneIndex
+        : direct.chain.bones.indexOf(bone);
+      const bones = direct.chain.bones.slice(0, Math.max(1, activeBoneIndex + 1));
+      return {
+        type: 'fabrik',
+        role: role === 'effector' ? 'effector' : 'chainMid',
+        root,
+        bone,
+        chain: direct.chain,
+        activeBoneIndex,
+        legChains,
+        armChains,
+        bones,
+      };
+    }
+    return null;
+  }
 
   if (direct && (role === 'effector' || role === 'pole')) {
     const bones = [];
@@ -1075,11 +1209,39 @@ export function refreshSkeletonsForRoot(rootNode) {
   });
 }
 
+function cloneMarkerEntry(m) {
+  const out = {
+    id: m.id,
+    localPos: Array.isArray(m.localPos) ? m.localPos.slice() : [0, 0, 0],
+  };
+  if (m.name !== undefined) out.name = m.name;
+  if (m.label !== undefined) out.label = m.label;
+  if (m.parentId !== undefined) out.parentId = m.parentId;
+  if (m.mirrorId !== undefined) out.mirrorId = m.mirrorId;
+  if (m.mirrorable !== undefined) out.mirrorable = Boolean(m.mirrorable);
+  if (m.color !== undefined) out.color = m.color;
+  return out;
+}
+
 export function cloneIkRigData(ikRig, boneMap) {
   if (!ikRig || typeof ikRig !== 'object') return null;
   const chains = Array.isArray(ikRig.chains)
     ? ikRig.chains.map((ch) => {
         if (!ch) return null;
+        if (ch.type === 'fabrik' && Array.isArray(ch.bones)) {
+          const bones = ch.bones.map((b) => boneMap?.get(b) || b).filter(Boolean);
+          if (bones.length < 2) return null;
+          return {
+            id: ch.id,
+            type: 'fabrik',
+            bones,
+            upper: bones[0],
+            mid: bones[Math.floor(bones.length * 0.5)],
+            end: bones[bones.length - 1],
+            lengths: Array.isArray(ch.lengths) ? ch.lengths.slice() : [],
+            ...(Number.isFinite(ch.bindScale) && ch.bindScale > 0 ? { bindScale: ch.bindScale } : {}),
+          };
+        }
         const upper = boneMap?.get(ch.upper) || ch.upper;
         const mid = boneMap?.get(ch.mid) || ch.mid;
         const end = boneMap?.get(ch.end) || ch.end;
@@ -1100,10 +1262,7 @@ export function cloneIkRigData(ikRig, boneMap) {
     : [];
 
   const markers = Array.isArray(ikRig.markers)
-    ? ikRig.markers.map((m) => ({
-        id: m.id,
-        localPos: Array.isArray(m.localPos) ? m.localPos.slice() : [0, 0, 0],
-      }))
+    ? ikRig.markers.map(cloneMarkerEntry)
     : [];
 
   const twistConstraints = Array.isArray(ikRig.twistConstraints)
@@ -1142,6 +1301,7 @@ export function cloneIkRigData(ikRig, boneMap) {
 
   return {
     version: ikRig.version || 1,
+    ...(ikRig.kind ? { kind: ikRig.kind } : {}),
     mirror: ikRig.mirror !== false,
     chains,
     markers,
@@ -1155,6 +1315,17 @@ export function serializeIkRigData(ikRig, getUid) {
   const chains = Array.isArray(ikRig.chains)
     ? ikRig.chains.map((ch) => {
         if (!ch) return null;
+        if (ch.type === 'fabrik' && Array.isArray(ch.bones)) {
+          const boneUids = ch.bones.map((b) => (b ? getUid(b) : null)).filter(Boolean);
+          if (boneUids.length < 2) return null;
+          return {
+            id: ch.id,
+            type: 'fabrik',
+            boneUids,
+            lengths: Array.isArray(ch.lengths) ? ch.lengths.slice() : [],
+            ...(Number.isFinite(ch.bindScale) && ch.bindScale > 0 ? { bindScale: ch.bindScale } : {}),
+          };
+        }
         const upperUid = ch.upper ? getUid(ch.upper) : null;
         const midUid = ch.mid ? getUid(ch.mid) : null;
         const endUid = ch.end ? getUid(ch.end) : null;
@@ -1175,10 +1346,7 @@ export function serializeIkRigData(ikRig, getUid) {
     : [];
 
   const markers = Array.isArray(ikRig.markers)
-    ? ikRig.markers.map((m) => ({
-        id: m.id,
-        localPos: Array.isArray(m.localPos) ? m.localPos.slice() : [0, 0, 0],
-      }))
+    ? ikRig.markers.map(cloneMarkerEntry)
     : [];
 
   const twistConstraints = Array.isArray(ikRig.twistConstraints)
@@ -1215,6 +1383,7 @@ export function serializeIkRigData(ikRig, getUid) {
 
   return {
     version: ikRig.version || 1,
+    ...(ikRig.kind ? { kind: ikRig.kind } : {}),
     mirror: ikRig.mirror !== false,
     chains,
     markers,
@@ -1228,6 +1397,20 @@ export function deserializeIkRigData(raw, byUid) {
   const chains = Array.isArray(raw.chains)
     ? raw.chains.map((ch) => {
         if (!ch) return null;
+        if (ch.type === 'fabrik' && Array.isArray(ch.boneUids)) {
+          const bones = ch.boneUids.map((uid) => byUid.get(uid)).filter(Boolean);
+          if (bones.length < 2) return null;
+          return {
+            id: ch.id,
+            type: 'fabrik',
+            bones,
+            upper: bones[0],
+            mid: bones[Math.floor(bones.length * 0.5)],
+            end: bones[bones.length - 1],
+            lengths: Array.isArray(ch.lengths) ? ch.lengths.slice() : [],
+            ...(Number.isFinite(ch.bindScale) && ch.bindScale > 0 ? { bindScale: ch.bindScale } : {}),
+          };
+        }
         const upper = byUid.get(ch.upperUid);
         const mid = byUid.get(ch.midUid);
         const end = byUid.get(ch.endUid);
@@ -1251,10 +1434,7 @@ export function deserializeIkRigData(raw, byUid) {
     : [];
 
   const markers = Array.isArray(raw.markers)
-    ? raw.markers.map((m) => ({
-        id: m.id,
-        localPos: Array.isArray(m.localPos) ? m.localPos.slice() : [0, 0, 0],
-      }))
+    ? raw.markers.map(cloneMarkerEntry)
     : [];
 
   const twistConstraints = Array.isArray(raw.twistConstraints)
@@ -1291,6 +1471,7 @@ export function deserializeIkRigData(raw, byUid) {
 
   return {
     version: raw.version || 1,
+    ...(raw.kind ? { kind: raw.kind } : {}),
     mirror: raw.mirror !== false,
     chains,
     markers,

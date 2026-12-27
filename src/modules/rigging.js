@@ -41,6 +41,8 @@ export {
   solveSocketDrag,
   createTwoBoneChainData,
   solveTwoBoneChain,
+  createMultiBoneChainData,
+  solveMultiBoneChain,
   updateChainPoleFromMidWorld,
   refreshSkeletonsForRoot,
   updateSecondaryIkConstraints,

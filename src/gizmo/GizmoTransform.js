@@ -9,6 +9,7 @@ import {
   solveSpineBendTarget,
   solveSocketDrag,
   solveTwoBoneChain,
+  solveMultiBoneChain,
   updateChainPoleFromMidWorld,
 } from '../objects/rigging/ikSolver.js';
 import { evalProportionalWeight } from '../modeling/meshEditor/transform.js';
@@ -517,6 +518,8 @@ export function beginDrag(gizmo, key, F, ray, x, y, e) {
         }
         if (ctx.type === 'spine' && ctx.spineChain?.length) {
           ikSpineInitQuats = ctx.spineChain.map((b) => b.quaternion.clone());
+        } else if (ctx.type === 'fabrik' && ctx.bones?.length) {
+          ikSpineInitQuats = ctx.bones.map((b) => b.quaternion.clone());
         } else if (ctx.type === 'socket') {
           ikSpineInitQuats = (ctx.spineChain || []).map((b) => b.quaternion.clone());
           const extra = ctx.bone?.userData?.ikId?.startsWith('hip') ? ctx.legChains : [];
@@ -823,6 +826,13 @@ export function updateDrag(gizmo, d, ray, x, y) {
           solveSpineBendTarget(d.ikBodyCtx, _tmpTarget, {
             initialQuats: d.ikSpineInitQuats,
             anchoredLegs: d.ikAnchoredLegs || [],
+            refreshSkin: true,
+          });
+        } else if (d.ikBodyCtx.type === 'fabrik') {
+          solveMultiBoneChain(d.ikBodyCtx.chain, _tmpTarget, d.ikBodyCtx.root, {
+            activeBoneIndex: d.ikBodyCtx.activeBoneIndex,
+            initialQuats: d.ikSpineInitQuats,
+            keepEndWorldRot: false,
             refreshSkin: true,
           });
         } else if (d.ikBodyCtx.type === 'socket') {

@@ -7,6 +7,7 @@ import {
   solveSpineBendTarget,
   solveSocketDrag,
   solveTwoBoneChain,
+  solveMultiBoneChain,
   updateChainPoleFromMidWorld,
   collectIkRootNodes,
   refreshSkeletonsForRoot,
@@ -322,7 +323,11 @@ export function bindGizmoControls() {
             ? { ...ikCtx.chain.poleLocal }
             : null;
           xyzIkAnchoredLegs = ikCtx.legChains?.length ? captureChainTargets(ikCtx.legChains) : null;
-          xyzIkInitQuats = ikCtx.spineChain?.length ? ikCtx.spineChain.map((b) => b.quaternion.clone()) : null;
+          xyzIkInitQuats = ikCtx.type === 'fabrik' && ikCtx.bones?.length
+            ? ikCtx.bones.map((b) => b.quaternion.clone())
+            : ikCtx.spineChain?.length
+            ? ikCtx.spineChain.map((b) => b.quaternion.clone())
+            : null;
           if (ikCtx.type === 'socket') {
             const extra = ikCtx.bone?.userData?.ikId?.startsWith('hip') ? ikCtx.legChains : [];
             const uniq = [];
@@ -392,7 +397,14 @@ export function bindGizmoControls() {
           o.updateWorldMatrix(true, false);
           o.getWorldPosition(_ikWorldPos);
           _ikWorldPos[axes[idx]] = val;
-          if (ikCtx.role === 'effector') {
+          if (ikCtx.type === 'fabrik') {
+            solveMultiBoneChain(ikCtx.chain, _ikWorldPos, ikCtx.root, {
+              activeBoneIndex: ikCtx.activeBoneIndex,
+              initialQuats: xyzIkInitQuats,
+              keepEndWorldRot: false,
+              refreshSkin: true,
+            });
+          } else if (ikCtx.role === 'effector') {
             solveTwoBoneChain(ikCtx.chain, _ikWorldPos, ikCtx.root, {
               keepEndWorldRot: true,
               refreshSkin: true,

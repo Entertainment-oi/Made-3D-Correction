@@ -754,6 +754,27 @@ html.is-mobile-landscape-90 body #pop-edit-merge .merge-apply-btn {
   display: none !important;
 }
 
+#rig-ik-bar .brush-btn.is-ik-delete {
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.28);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+#rig-ik-bar .brush-btn.is-ik-delete:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fef3c7;
+}
+
+#rig-ik-bar .brush-btn.is-ik-delete:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.viewport-wrap.is-ik-setup.is-ik-tool-add canvas#gl-canvas,
+.viewport-wrap.is-ik-setup.is-ik-tool-pencil canvas#gl-canvas {
+  cursor: crosshair;
+}
+
 #rig-ik-bar .brush-btn.is-ik-accept {
   color: var(--accent-ink);
   border-color: var(--accent-border);

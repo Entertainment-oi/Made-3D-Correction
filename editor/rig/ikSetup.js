@@ -22,6 +22,7 @@ import {
   IK_TEMPLATE_JOINTS,
   IK_TEMPLATE_LINKS,
   createTwoBoneChainData,
+  createMultiBoneChainData,
   isIkBone,
   refreshSkeletonsForRoot,
 } from '../../src/objects/rigging/ikSolver.js';
@@ -61,11 +62,16 @@ const _qA = new Quat();
 
 export const ikSetupState = {
   active: false,
+  mode: 'humanoid', // 'humanoid' | 'custom'
+  tool: 'move', // 'move' | 'add' | 'pencil'
   targetRoot: null,
   mirror: true,
   markers: [],
   dragMarkerId: null,
   hoverMarkerId: null,
+  selectedMarkerId: null,
+  connectFromId: null,
+  cursorScreen: null,
   userEditedMarkers: false,
   symmetryOrigin: new Vec3(0, 1, 0),
   symmetryNormal: new Vec3(1, 0, 0),
@@ -75,6 +81,10 @@ export const ikSetupState = {
   snapshot: null,
   _bound: false,
   _dragPointerId: null,
+  _pencilPointerId: null,
+  _pencilDragStartId: null,
+  _pencilMoved: false,
+  _nextCustomSeq: 1,
   _gizmoPtrId: null,
   _gizmoStartX: 0,
   _gizmoStartY: 0,
@@ -264,6 +274,304 @@ function loadMarkersFromExistingRig(root) {
   return null;
 }
 
+function getMarkerById(id) {
+  if (!id) return null;
+  return ikSetupState.markers.find((m) => m.id === id) || null;
+}
+
+function getMarkerChildren(id) {
+  if (!id) return [];
+  return ikSetupState.markers.filter((m) => m.parentId === id);
+}
+
+function wouldCreateCycle(parentId, childId) {
+  if (!parentId || !childId) return false;
+  if (parentId === childId) return true;
+  const visited = new Set([childId]);
+  let cur = getMarkerById(parentId);
+  while (cur) {
+    if (visited.has(cur.id)) return true;
+    visited.add(cur.id);
+    cur = cur.parentId ? getMarkerById(cur.parentId) : null;
+  }
+  return false;
+}
+
+function getCustomMarkerRole(m) {
+  if (!m) return 'standalone';
+  const hasParent = Boolean(m.parentId && getMarkerById(m.parentId));
+  const hasChildren = getMarkerChildren(m.id).length > 0;
+  if (!hasParent && !hasChildren) return 'standalone';
+  if (!hasParent && hasChildren) return 'root';
+  if (hasParent && hasChildren) return 'mid';
+  return 'effector';
+}
+
+function getCustomMarkerHex(role) {
+  if (role === 'root') return IK_COLOR_HEX.blue;
+  if (role === 'mid') return IK_COLOR_HEX.red;
+  if (role === 'effector') return IK_COLOR_HEX.orange;
+  return '#94a3b8';
+}
+
+function buildChainStarterMarkersInCurrentView() {
+  const root = ikSetupState.targetRoot;
+  const bounds = getTargetMeshBounds(root);
+  const right = ikSetupState.camRight;
+  const up = ikSetupState.camUp;
+  const { spanU, spanV } = measureProjectedSpan(bounds, right, up);
+  const count = 5;
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const id = `custom_${i + 1}`;
+    const curveX = Math.sin(t * Math.PI * 0.85) * 0.14 * Math.max(spanU, spanV * 0.6);
+    const wp = bounds.center
+      .clone()
+      .addScaledVector(right, curveX)
+      .addScaledVector(up, (t - 0.5) * spanV * 0.78);
+    list.push({
+      id,
+      name: `Hueso_${i + 1}`,
+      label: `Hueso ${i + 1}`,
+      parentId: i > 0 ? `custom_${i}` : null,
+      mirrorId: null,
+      mirrorable: false,
+      color: i === 0 ? 'blue' : i === count - 1 ? 'orange' : 'red',
+      worldPos: wp,
+    });
+  }
+  ikSetupState._nextCustomSeq = count + 1;
+  return list;
+}
+
+function loadCustomMarkersFromExistingRig(root) {
+  const saved = root?.userData?.ikRig;
+  if (!saved || saved.kind !== 'custom' || !Array.isArray(saved.markers) || !saved.markers.length) {
+    return null;
+  }
+  let maxSeq = 0;
+  const list = saved.markers.map((rec, idx) => {
+    const id = rec.id || `custom_${idx + 1}`;
+    const match = String(id).match(/(\d+)$/);
+    if (match) maxSeq = Math.max(maxSeq, Number.parseInt(match[1], 10) || 0);
+    const lp = Array.isArray(rec.localPos)
+      ? new Vec3(rec.localPos[0] || 0, rec.localPos[1] || 0, rec.localPos[2] || 0)
+      : new Vec3();
+    return {
+      id,
+      name: rec.name || `Hueso_${idx + 1}`,
+      label: rec.label || rec.name || `Hueso ${idx + 1}`,
+      parentId: rec.parentId || null,
+      mirrorId: rec.mirrorId || null,
+      mirrorable: Boolean(rec.mirrorable && rec.mirrorId),
+      color: rec.color || 'blue',
+      worldPos: rootLocalToWorld(root, lp, new Vec3()),
+    };
+  });
+  ikSetupState._nextCustomSeq = Math.max(maxSeq + 1, list.length + 1);
+  return list;
+}
+
+function addCustomMarkerAtWorldPos(worldPt) {
+  const bounds = getTargetMeshBounds(ikSetupState.targetRoot);
+  const { spanU, spanV } = measureProjectedSpan(bounds, ikSetupState.camRight, ikSetupState.camUp);
+  const centerDist = worldPt.clone().sub(ikSetupState.symmetryOrigin).dot(ikSetupState.symmetryNormal);
+  const snapCenter = Math.max(0.025, Math.min(spanU, spanV) * 0.035);
+  const shouldMirror = Boolean(ikSetupState.mirror && Math.abs(centerDist) > snapCenter);
+
+  const seq = ikSetupState._nextCustomSeq++;
+  const basePos = worldPt.clone();
+  if (ikSetupState.mirror && !shouldMirror) {
+    basePos.addScaledVector(ikSetupState.symmetryNormal, -centerDist);
+  }
+
+  const m = {
+    id: `custom_${seq}`,
+    name: shouldMirror ? `Hueso_${seq}_L` : `Hueso_${seq}`,
+    label: shouldMirror ? `Hueso ${seq}` : `Hueso ${seq}`,
+    side: shouldMirror ? 'L' : undefined,
+    parentId: null,
+    mirrorId: null,
+    mirrorable: shouldMirror,
+    color: 'blue',
+    worldPos: basePos,
+  };
+  ikSetupState.markers.push(m);
+
+  if (shouldMirror) {
+    const seqR = ikSetupState._nextCustomSeq++;
+    const pairPos = mirrorPointAcrossPlane(
+      basePos,
+      ikSetupState.symmetryOrigin,
+      ikSetupState.symmetryNormal,
+      new Vec3()
+    );
+    const pair = {
+      id: `custom_${seqR}`,
+      name: `Hueso_${seq}_R`,
+      label: `Hueso ${seq}`,
+      side: 'R',
+      parentId: null,
+      mirrorId: m.id,
+      mirrorable: true,
+      color: 'blue',
+      worldPos: pairPos,
+    };
+    m.mirrorId = pair.id;
+    ikSetupState.markers.push(pair);
+  }
+
+  ikSetupState.selectedMarkerId = m.id;
+  ikSetupState.userEditedMarkers = true;
+  syncIkSetupUI();
+  setStatus(
+    shouldMirror
+      ? `Hueso "${m.label}" agregado con espejo. Usa Lápiz para conectar.`
+      : `Hueso "${m.label}" agregado. Usa Lápiz para conectar.`
+  );
+  return m;
+}
+
+function connectOrToggleCustomMarkers(fromId, toId) {
+  const fromM = getMarkerById(fromId);
+  const toM = getMarkerById(toId);
+  if (!fromM || !toM || fromId === toId) return { ok: false, reason: 'invalid' };
+
+  const applyMirrorLink = (a, b, connect) => {
+    if (!ikSetupState.mirror || !a.mirrorable || !a.mirrorId || !b.mirrorable || !b.mirrorId) return;
+    const ma = getMarkerById(a.mirrorId);
+    const mb = getMarkerById(b.mirrorId);
+    if (!ma || !mb || ma.id === mb.id) return;
+    if (!connect) {
+      if (mb.parentId === ma.id) mb.parentId = null;
+    } else if (!wouldCreateCycle(ma.id, mb.id)) {
+      mb.parentId = ma.id;
+    }
+  };
+
+  if (toM.parentId === fromM.id) {
+    toM.parentId = null;
+    applyMirrorLink(fromM, toM, false);
+    ikSetupState.userEditedMarkers = true;
+    setStatus(`Conexión quitada entre ${fromM.label} y ${toM.label}.`);
+    return { ok: true, action: 'disconnect' };
+  }
+
+  if (wouldCreateCycle(fromM.id, toM.id)) {
+    setStatus('No se puede crear un ciclo entre esos huesos.', true);
+    return { ok: false, reason: 'cycle' };
+  }
+
+  toM.parentId = fromM.id;
+  applyMirrorLink(fromM, toM, true);
+  ikSetupState.userEditedMarkers = true;
+  setStatus(`Conectado: ${fromM.label} → ${toM.label}. Toca otro hueso para seguir la cadena.`);
+  return { ok: true, action: 'connect' };
+}
+
+export function deleteSelectedCustomMarker() {
+  if (!ikSetupState.active || ikSetupState.mode !== 'custom') return false;
+  const id = ikSetupState.selectedMarkerId;
+  const target = getMarkerById(id);
+  if (!target) {
+    setStatus('Selecciona primero un hueso para quitar.', true);
+    return false;
+  }
+
+  const removeIds = new Set([target.id]);
+  if (ikSetupState.mirror && target.mirrorable && target.mirrorId) {
+    removeIds.add(target.mirrorId);
+  } else if (target.mirrorId) {
+    const partner = getMarkerById(target.mirrorId);
+    if (partner) {
+      partner.mirrorId = null;
+      partner.mirrorable = false;
+    }
+  }
+
+  for (const m of ikSetupState.markers) {
+    if (m.parentId && removeIds.has(m.parentId)) {
+      m.parentId = null;
+    }
+  }
+  ikSetupState.markers = ikSetupState.markers.filter((m) => !removeIds.has(m.id));
+  ikSetupState.selectedMarkerId = null;
+  if (ikSetupState.connectFromId && removeIds.has(ikSetupState.connectFromId)) {
+    ikSetupState.connectFromId = null;
+  }
+  ikSetupState.userEditedMarkers = true;
+  syncIkSetupUI();
+  setStatus(`Hueso "${target.label}" eliminado.`);
+  return true;
+}
+
+export function setIkSetupTool(nextTool) {
+  const valid = nextTool === 'add' || nextTool === 'pencil' ? nextTool : 'move';
+  ikSetupState.tool = ikSetupState.mode === 'custom' ? valid : 'move';
+  if (ikSetupState.tool !== 'pencil') {
+    ikSetupState.connectFromId = null;
+    ikSetupState.cursorScreen = null;
+  }
+  if (ikSetupState.active) {
+    if (ikSetupState.tool === 'add') {
+      setStatus('Agregar hueso: toca en cualquier parte del personaje para colocar un punto.');
+    } else if (ikSetupState.tool === 'pencil') {
+      setStatus('Lápiz: toca o arrastra de un hueso a otro para conectarlos en cadena IK.');
+    } else if (ikSetupState.mode === 'custom') {
+      setStatus('Mover: arrastra cualquier hueso para acomodarlo o tócalo para seleccionarlo.');
+    }
+  }
+  syncIkSetupUI();
+  return ikSetupState.tool;
+}
+
+function extractCustomChains(markers) {
+  const byId = new Map(markers.map((m) => [m.id, m]));
+  const childrenMap = new Map();
+  for (const m of markers) childrenMap.set(m.id, []);
+  for (const m of markers) {
+    if (m.parentId && byId.has(m.parentId)) {
+      childrenMap.get(m.parentId).push(m.id);
+    }
+  }
+
+  const leaves = markers.filter((m) => (childrenMap.get(m.id)?.length || 0) === 0 && m.parentId && byId.has(m.parentId));
+  const chains = [];
+  const usedIds = new Set();
+
+  for (let i = 0; i < leaves.length; i++) {
+    const leaf = leaves[i];
+    const path = [];
+    let cur = leaf;
+    const guard = new Set();
+    while (cur && !guard.has(cur.id)) {
+      guard.add(cur.id);
+      path.unshift(cur.id);
+      const pId = cur.parentId;
+      if (!pId || !byId.has(pId)) break;
+      const pChildren = childrenMap.get(pId) || [];
+      if (pChildren.length > 1) {
+        // Incluir el nodo de unión como base fija de esta rama
+        path.unshift(pId);
+        break;
+      }
+      cur = byId.get(pId);
+    }
+    if (path.length >= 3) {
+      const key = path.join('>');
+      if (usedIds.has(key)) continue;
+      usedIds.add(key);
+      chains.push({
+        id: `custom_chain_${chains.length + 1}`,
+        type: path.length >= 4 ? 'fabrik' : 'twoBone',
+        ids: path,
+      });
+    }
+  }
+  return { chains, childrenMap };
+}
+
 function resetSkinnedMeshesToBindPoseForSetup(root) {
   ikSetupState._savedSkinnedPoses.clear();
   if (!root) return;
@@ -450,13 +758,37 @@ export function isIkSetupActive() {
 
 export function syncIkSetupUI() {
   const on = Boolean(ikSetupState.active);
+  const isCustom = on && ikSetupState.mode === 'custom';
   const shell = typeof document !== 'undefined' ? document.querySelector('.app-shell') : null;
   shell?.classList.toggle('is-ik-setup', on);
   dom.viewportWrap?.classList.toggle('is-ik-setup', on);
+  dom.viewportWrap?.classList.toggle('is-ik-tool-add', isCustom && ikSetupState.tool === 'add');
+  dom.viewportWrap?.classList.toggle('is-ik-tool-pencil', isCustom && ikSetupState.tool === 'pencil');
 
   if (dom.rigIkBar) dom.rigIkBar.hidden = !on;
   if (dom.ikViewGizmo) dom.ikViewGizmo.hidden = !on;
   if (on && dom.viewportViewGizmo) dom.viewportViewGizmo.hidden = true;
+
+  if (dom.btnIkMove) {
+    dom.btnIkMove.hidden = !isCustom;
+    dom.btnIkMove.classList.toggle('is-active', isCustom && ikSetupState.tool === 'move');
+    dom.btnIkMove.setAttribute('aria-pressed', isCustom && ikSetupState.tool === 'move' ? 'true' : 'false');
+  }
+  if (dom.btnIkAdd) {
+    dom.btnIkAdd.hidden = !isCustom;
+    dom.btnIkAdd.classList.toggle('is-active', isCustom && ikSetupState.tool === 'add');
+    dom.btnIkAdd.setAttribute('aria-pressed', isCustom && ikSetupState.tool === 'add' ? 'true' : 'false');
+  }
+  if (dom.btnIkPencil) {
+    dom.btnIkPencil.hidden = !isCustom;
+    dom.btnIkPencil.classList.toggle('is-active', isCustom && ikSetupState.tool === 'pencil');
+    dom.btnIkPencil.setAttribute('aria-pressed', isCustom && ikSetupState.tool === 'pencil' ? 'true' : 'false');
+  }
+  if (dom.btnIkDelete) {
+    dom.btnIkDelete.hidden = !isCustom;
+    dom.btnIkDelete.disabled = !isCustom || !getMarkerById(ikSetupState.selectedMarkerId);
+  }
+
   if (dom.btnIkMirror) {
     dom.btnIkMirror.classList.toggle('is-active', Boolean(ikSetupState.mirror));
     dom.btnIkMirror.setAttribute('aria-pressed', ikSetupState.mirror ? 'true' : 'false');
@@ -477,7 +809,11 @@ export function toggleIkSetupMirror() {
   ikSetupState.mirror = !ikSetupState.mirror;
   if (ikSetupState.mirror && ikSetupState.active) {
     // Re-sincronizar puntos reflejables respecto al eje actual si no estaban emparejados
-    setStatus('Espejo IK activado (no afecta a espalda ni cabeza).');
+    setStatus(
+      ikSetupState.mode === 'custom'
+        ? 'Espejo IK activado: los huesos nuevos y conectados se reflejarán.'
+        : 'Espejo IK activado (no afecta a espalda ni cabeza).'
+    );
   } else if (ikSetupState.active) {
     setStatus('Espejo IK desactivado.');
   }
@@ -485,7 +821,10 @@ export function toggleIkSetupMirror() {
   return ikSetupState.mirror;
 }
 
-export function enterIkSetupMode(targetRoot) {
+export function enterIkSetupMode(targetRoot, opts = {}) {
+  const template = opts?.template === 'custom' || opts?.template === 'chain' ? opts.template : 'humanoid';
+  const mode = template === 'humanoid' ? 'humanoid' : 'custom';
+
   const meshes = targetRoot ? collectRigMeshes(targetRoot) : [];
   if ((!targetRoot || !meshes.length) && !viewport.isLayoutEditor) {
     setStatus(
@@ -527,11 +866,24 @@ export function enterIkSetupMode(targetRoot) {
   };
 
   ikSetupState.active = true;
+  ikSetupState.mode = mode;
+  ikSetupState.tool = template === 'custom' ? 'add' : 'move';
   ikSetupState.targetRoot = meshes.length ? targetRoot : null;
   ikSetupState.dragMarkerId = null;
   ikSetupState.hoverMarkerId = null;
+  ikSetupState.selectedMarkerId = null;
+  ikSetupState.connectFromId = null;
+  ikSetupState.cursorScreen = null;
+  ikSetupState._pencilPointerId = null;
+  ikSetupState._pencilDragStartId = null;
+  ikSetupState._pencilMoved = false;
+  ikSetupState._nextCustomSeq = 1;
   ikSetupState.userEditedMarkers = false;
-  ikSetupState.mirror = targetRoot?.userData?.ikRig?.mirror !== false;
+  ikSetupState.mirror = mode === 'custom'
+    ? targetRoot?.userData?.ikRig?.kind === 'custom'
+      ? targetRoot.userData.ikRig.mirror !== false
+      : false
+    : targetRoot?.userData?.ikRig?.mirror !== false;
   viewport._leRigSubmode = 'ik';
 
   if (ikSetupState.targetRoot && !viewport.isLayoutEditor) {
@@ -553,9 +905,26 @@ export function enterIkSetupMode(targetRoot) {
     if (viewport.gizmo) {
       viewport.gizmo.camera = viewport.orthoCam;
     }
-    const loaded = loadMarkersFromExistingRig(ikSetupState.targetRoot);
-    ikSetupState.markers = loaded || buildTemplateMarkersInCurrentView();
-    ikSetupState.userEditedMarkers = Boolean(loaded);
+    if (mode === 'custom') {
+      const loadedCustom = template === 'custom' ? loadCustomMarkersFromExistingRig(ikSetupState.targetRoot) : null;
+      if (loadedCustom) {
+        ikSetupState.markers = loadedCustom;
+        ikSetupState.tool = 'move';
+        ikSetupState.userEditedMarkers = true;
+      } else if (template === 'chain') {
+        ikSetupState.markers = buildChainStarterMarkersInCurrentView();
+        ikSetupState.tool = 'move';
+        ikSetupState.userEditedMarkers = false;
+      } else {
+        ikSetupState.markers = [];
+        ikSetupState.tool = 'add';
+        ikSetupState.userEditedMarkers = false;
+      }
+    } else {
+      const loaded = loadMarkersFromExistingRig(ikSetupState.targetRoot);
+      ikSetupState.markers = loaded || buildTemplateMarkersInCurrentView();
+      ikSetupState.userEditedMarkers = Boolean(loaded);
+    }
   } else {
     ikSetupState.markers = [];
   }
@@ -567,7 +936,15 @@ export function enterIkSetupMode(targetRoot) {
   resizeRenderer();
 
   if (!viewport.isLayoutEditor) {
-    setStatus('Modo IK 2D: acomoda los puntos sobre tu personaje y pulsa Aceptar.');
+    if (mode === 'custom') {
+      setStatus(
+        template === 'chain'
+          ? 'Cadena IK lista: acomoda los huesos, agrega más con Hueso o conéctalos con Lápiz.'
+          : 'IK personalizado: toca la malla para agregar huesos y usa Lápiz para conectarlos.'
+      );
+    } else {
+      setStatus('Modo IK 2D: acomoda los puntos sobre tu personaje y pulsa Aceptar.');
+    }
   }
   return true;
 }
@@ -584,9 +961,17 @@ function exitIkSetupCommon({ restorePose = false } = {}) {
   setSceneIsolation(root, false);
 
   ikSetupState.active = false;
+  ikSetupState.mode = 'humanoid';
+  ikSetupState.tool = 'move';
   ikSetupState.dragMarkerId = null;
   ikSetupState.hoverMarkerId = null;
+  ikSetupState.selectedMarkerId = null;
+  ikSetupState.connectFromId = null;
+  ikSetupState.cursorScreen = null;
   ikSetupState._dragPointerId = null;
+  ikSetupState._pencilPointerId = null;
+  ikSetupState._pencilDragStartId = null;
+  ikSetupState._pencilMoved = false;
   ikSetupState._gizmoPtrId = null;
 
   if (s) {
@@ -766,6 +1151,12 @@ export function acceptIkSetupMode() {
   const { right, up, forward } = getCameraBasis(cam);
   const towardCam = forward.clone().multiplyScalar(-1).normalize();
 
+  const isCustom = ikSetupState.mode === 'custom';
+  if (isCustom && !ikSetupState.markers.length) {
+    setStatus('Agrega al menos un hueso antes de aceptar.', true);
+    return false;
+  }
+
   // 1) Calcular profundidad con Imán para centrar cada hueso dentro de la malla
   const worldPts = new Map();
   const ptScreen = { x: 0, y: 0, w: 1 };
@@ -790,7 +1181,7 @@ export function acceptIkSetupMode() {
           ? targetRoot.userData.ikRig.chains.map((c) => ({ ...c }))
           : [],
         markers: Array.isArray(targetRoot.userData.ikRig.markers)
-          ? targetRoot.userData.ikRig.markers.map((m) => ({ id: m.id, localPos: m.localPos.slice() }))
+          ? targetRoot.userData.ikRig.markers.map((m) => ({ ...m, localPos: Array.isArray(m.localPos) ? m.localPos.slice() : [0, 0, 0] }))
           : [],
       }
     : null;
@@ -820,95 +1211,196 @@ export function acceptIkSetupMode() {
     }
   }
 
-  // 3) Construir jerarquía de 15 huesos IK limpia
+  // 3) Construir jerarquía de huesos (Personalizado vs Humanoide)
   const boneById = new Map();
   const boneByName = new Map();
   const ikBones = [];
-  for (const def of IK_TEMPLATE_JOINTS) {
-    const bone = new Bone();
-    bone.name = def.name;
-    bone.userData = {
-      rigType: 'ik',
-      ikRole: def.role,
-      ikSide: def.side || null,
-      ikChainId: def.chainId || null,
-      ikColor: def.color,
-    };
-    boneById.set(def.id, bone);
-    boneByName.set(def.name, bone);
-    ikBones.push(bone);
-  }
+  let chains = [];
+  let fallbackFkParent = null;
 
-  const pelvis = boneById.get('pelvis');
-  const spine = boneById.get('spine');
-  const chest = boneById.get('chest');
-  const head = boneById.get('head');
-  const shoulderL = boneById.get('shoulder_L');
-  const elbowL = boneById.get('elbow_L');
-  const wristL = boneById.get('wrist_L');
-  const shoulderR = boneById.get('shoulder_R');
-  const elbowR = boneById.get('elbow_R');
-  const wristR = boneById.get('wrist_R');
-  const hipL = boneById.get('hip_L');
-  const kneeL = boneById.get('knee_L');
-  const footL = boneById.get('foot_L');
-  const hipR = boneById.get('hip_R');
-  const kneeR = boneById.get('knee_R');
-  const footR = boneById.get('foot_R');
+  if (isCustom) {
+    const markerById = new Map(ikSetupState.markers.map((m) => [m.id, m]));
+    const { chains: rawChains, childrenMap } = extractCustomChains(ikSetupState.markers);
 
-  targetRoot.add(pelvis);
-  pelvis.add(spine);
-  spine.add(chest);
-  chest.add(head);
-  chest.add(shoulderL);
-  shoulderL.add(elbowL);
-  elbowL.add(wristL);
-  chest.add(shoulderR);
-  shoulderR.add(elbowR);
-  elbowR.add(wristR);
-  pelvis.add(hipL);
-  hipL.add(kneeL);
-  kneeL.add(footL);
-  pelvis.add(hipR);
-  hipR.add(kneeR);
-  kneeR.add(footR);
-
-  const pOf = (id) => worldPts.get(id);
-
-  // Orientar padres antes que hijos
-  orientBoneWorld(pelvis, pOf('pelvis'), pOf('spine'));
-  orientBoneWorld(spine, pOf('spine'), pOf('chest'));
-  orientBoneWorld(chest, pOf('chest'), pOf('head'));
-
-  const torsoSpan = Math.max(0.12, pOf('chest').distanceTo(pOf('head')));
-  const headTip = pOf('head').clone().addScaledVector(up, torsoSpan * 0.55);
-  orientBoneWorld(head, pOf('head'), headTip);
-
-  const orientLimb = (upperB, midB, endB, uPos, mPos, ePos, isFoot = false) => {
-    orientBoneWorld(upperB, uPos, mPos);
-    orientBoneWorld(midB, mPos, ePos);
-    const forearmLen = Math.max(0.08, mPos.distanceTo(ePos));
-    if (isFoot) {
-      const fTip = ePos.clone().addScaledVector(towardCam, forearmLen * 0.35);
-      orientBoneWorld(endB, ePos, fTip);
-    } else {
-      const dir = ePos.clone().sub(mPos);
-      if (dir.lengthSq() < 1e-6) dir.copy(right);
-      else dir.normalize();
-      const hTip = ePos.clone().addScaledVector(dir, forearmLen * 0.32);
-      orientBoneWorld(endB, ePos, hTip);
+    for (const m of ikSetupState.markers) {
+      const bone = new Bone();
+      bone.name = m.name || m.label || m.id;
+      const role = getCustomMarkerRole(m);
+      bone.userData = {
+        rigType: 'ik',
+        ikId: m.id,
+        ikRole: role === 'effector' ? 'effector' : role === 'root' ? 'customRoot' : role === 'mid' ? 'customMid' : 'customBone',
+        ikSide: m.side || null,
+        ikChainId: null,
+        ikColor: role === 'effector' ? 'orange' : role === 'mid' ? 'red' : 'blue',
+      };
+      boneById.set(m.id, bone);
+      boneByName.set(bone.name, bone);
+      ikBones.push(bone);
     }
-  };
 
-  orientLimb(shoulderL, elbowL, wristL, pOf('shoulder_L'), pOf('elbow_L'), pOf('wrist_L'), false);
-  orientLimb(shoulderR, elbowR, wristR, pOf('shoulder_R'), pOf('elbow_R'), pOf('wrist_R'), false);
-  orientLimb(hipL, kneeL, footL, pOf('hip_L'), pOf('knee_L'), pOf('foot_L'), true);
-  orientLimb(hipR, kneeR, footR, pOf('hip_R'), pOf('knee_R'), pOf('foot_R'), true);
+    for (const m of ikSetupState.markers) {
+      const bone = boneById.get(m.id);
+      if (m.parentId && boneById.has(m.parentId)) {
+        boneById.get(m.parentId).add(bone);
+      } else {
+        targetRoot.add(bone);
+      }
+    }
+
+    // Asignar roles de cadena detectada (priorizar sin pisar el rol de nodos unión con varias ramas)
+    for (const rc of rawChains) {
+      const isMulti = rc.type === 'fabrik';
+      for (let i = 0; i < rc.ids.length; i++) {
+        const mid = rc.ids[i];
+        const b = boneById.get(mid);
+        if (!b) continue;
+        const isHub = (childrenMap.get(mid)?.length || 0) > 1;
+        if (!b.userData.ikChainId) b.userData.ikChainId = rc.id;
+        if (i === rc.ids.length - 1) {
+          b.userData.ikRole = 'effector';
+          b.userData.ikColor = 'orange';
+        } else if (!isHub) {
+          if (isMulti) {
+            b.userData.ikRole = i === 0 ? 'customRoot' : 'customMid';
+            b.userData.ikColor = i === 0 ? 'blue' : 'red';
+          } else {
+            b.userData.ikRole = i === 0 ? 'upper' : 'pole';
+            b.userData.ikColor = i === 0 ? 'orange' : 'red';
+          }
+        }
+      }
+    }
+
+    // Orientar padres antes que hijos
+    const getDepth = (m) => {
+      let d = 0;
+      let cur = m;
+      const seen = new Set();
+      while (cur && cur.parentId && markerById.has(cur.parentId) && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        d++;
+        cur = markerById.get(cur.parentId);
+      }
+      return d;
+    };
+    const orderedMarkers = ikSetupState.markers.slice().sort((a, b) => getDepth(a) - getDepth(b));
+    for (const m of orderedMarkers) {
+      const bone = boneById.get(m.id);
+      const pos = worldPts.get(m.id) || m.worldPos;
+      const kids = childrenMap.get(m.id) || [];
+      let tip = null;
+      if (kids.length > 0) {
+        const firstKidPos = worldPts.get(kids[0]);
+        if (firstKidPos && firstKidPos.distanceToSquared(pos) > 1e-6) {
+          tip = firstKidPos;
+        }
+      } else if (m.parentId && worldPts.has(m.parentId)) {
+        const pPos = worldPts.get(m.parentId);
+        const dir = pos.clone().sub(pPos);
+        const len = dir.length();
+        if (len > 1e-4) {
+          tip = pos.clone().addScaledVector(dir.normalize(), Math.max(0.08, len * 0.45));
+        }
+      }
+      if (!tip) {
+        tip = pos.clone().addScaledVector(up, 0.16);
+      }
+      orientBoneWorld(bone, pos, tip);
+    }
+
+    fallbackFkParent = ikBones[0] || null;
+  } else {
+    for (const def of IK_TEMPLATE_JOINTS) {
+      const bone = new Bone();
+      bone.name = def.name;
+      bone.userData = {
+        rigType: 'ik',
+        ikId: def.id,
+        ikRole: def.role,
+        ikSide: def.side || null,
+        ikChainId: def.chainId || null,
+        ikColor: def.color,
+      };
+      boneById.set(def.id, bone);
+      boneByName.set(def.name, bone);
+      ikBones.push(bone);
+    }
+
+    const pelvis = boneById.get('pelvis');
+    const spine = boneById.get('spine');
+    const chest = boneById.get('chest');
+    const head = boneById.get('head');
+    const shoulderL = boneById.get('shoulder_L');
+    const elbowL = boneById.get('elbow_L');
+    const wristL = boneById.get('wrist_L');
+    const shoulderR = boneById.get('shoulder_R');
+    const elbowR = boneById.get('elbow_R');
+    const wristR = boneById.get('wrist_R');
+    const hipL = boneById.get('hip_L');
+    const kneeL = boneById.get('knee_L');
+    const footL = boneById.get('foot_L');
+    const hipR = boneById.get('hip_R');
+    const kneeR = boneById.get('knee_R');
+    const footR = boneById.get('foot_R');
+
+    targetRoot.add(pelvis);
+    pelvis.add(spine);
+    spine.add(chest);
+    chest.add(head);
+    chest.add(shoulderL);
+    shoulderL.add(elbowL);
+    elbowL.add(wristL);
+    chest.add(shoulderR);
+    shoulderR.add(elbowR);
+    elbowR.add(wristR);
+    pelvis.add(hipL);
+    hipL.add(kneeL);
+    kneeL.add(footL);
+    pelvis.add(hipR);
+    hipR.add(kneeR);
+    kneeR.add(footR);
+
+    const pOf = (id) => worldPts.get(id);
+
+    // Orientar padres antes que hijos
+    orientBoneWorld(pelvis, pOf('pelvis'), pOf('spine'));
+    orientBoneWorld(spine, pOf('spine'), pOf('chest'));
+    orientBoneWorld(chest, pOf('chest'), pOf('head'));
+
+    const torsoSpan = Math.max(0.12, pOf('chest').distanceTo(pOf('head')));
+    const headTip = pOf('head').clone().addScaledVector(up, torsoSpan * 0.55);
+    orientBoneWorld(head, pOf('head'), headTip);
+
+    const orientLimb = (upperB, midB, endB, uPos, mPos, ePos, isFoot = false) => {
+      orientBoneWorld(upperB, uPos, mPos);
+      orientBoneWorld(midB, mPos, ePos);
+      const forearmLen = Math.max(0.08, mPos.distanceTo(ePos));
+      if (isFoot) {
+        const fTip = ePos.clone().addScaledVector(towardCam, forearmLen * 0.35);
+        orientBoneWorld(endB, ePos, fTip);
+      } else {
+        const dir = ePos.clone().sub(mPos);
+        if (dir.lengthSq() < 1e-6) dir.copy(right);
+        else dir.normalize();
+        const hTip = ePos.clone().addScaledVector(dir, forearmLen * 0.32);
+        orientBoneWorld(endB, ePos, hTip);
+      }
+    };
+
+    orientLimb(shoulderL, elbowL, wristL, pOf('shoulder_L'), pOf('elbow_L'), pOf('wrist_L'), false);
+    orientLimb(shoulderR, elbowR, wristR, pOf('shoulder_R'), pOf('elbow_R'), pOf('wrist_R'), false);
+    orientLimb(hipL, kneeL, footL, pOf('hip_L'), pOf('knee_L'), pOf('foot_L'), true);
+    orientLimb(hipR, kneeR, footR, pOf('hip_R'), pOf('knee_R'), pOf('foot_R'), true);
+
+    fallbackFkParent = wristL;
+  }
 
   // Re-conectar huesos FK hijos preservados (ej. dedos)
   const extraFkBones = [];
   for (const entry of preservedFkChildren) {
-    const newParent = boneByName.get(entry.parentIkName) || wristL;
+    const newParent = boneByName.get(entry.parentIkName) || fallbackFkParent;
+    if (!newParent) continue;
     newParent.add(entry.bone);
     newParent.updateWorldMatrix(true, false);
     const invP = _invMat.copyInverse(newParent.matrixWorld);
@@ -939,31 +1431,60 @@ export function acceptIkSetupMode() {
   const finalRoot = bindRes.replaceMap.get(targetRoot) || targetRoot;
   markUserNode(finalRoot);
 
-  // 5) Construir las 4 cadenas IK analíticas y guardar marcadores en espacio local
-  const armPoleDir = towardCam.clone().multiplyScalar(-1).normalize();
-  const legPoleDir = towardCam.clone().normalize();
-  const chains = IK_CHAIN_DEFS.map((cDef) => {
-    const upper = boneById.get(cDef.upperId);
-    const mid = boneById.get(cDef.midId);
-    const end = boneById.get(cDef.endId);
-    const defaultPoleDir = cDef.id.startsWith('leg') ? legPoleDir : armPoleDir;
-    return createTwoBoneChainData(cDef.id, upper, mid, end, finalRoot, {
-      defaultPoleZ: cDef.defaultPoleZ,
-      defaultPoleDir,
+  // 5) Construir las cadenas IK y guardar marcadores en espacio local
+  if (isCustom) {
+    const { chains: rawChains } = extractCustomChains(ikSetupState.markers);
+    chains = [];
+    for (const rc of rawChains) {
+      const cBones = rc.ids.map((id) => boneById.get(id)).filter(Boolean);
+      if (cBones.length < 3) continue;
+      if (rc.type === 'fabrik') {
+        const ch = createMultiBoneChainData(rc.id, cBones, finalRoot);
+        if (ch) chains.push(ch);
+      } else {
+        chains.push(
+          createTwoBoneChainData(rc.id, cBones[0], cBones[1], cBones[2], finalRoot, {
+            defaultPoleDir: towardCam.clone().normalize(),
+          })
+        );
+      }
+    }
+  } else {
+    const armPoleDir = towardCam.clone().multiplyScalar(-1).normalize();
+    const legPoleDir = towardCam.clone().normalize();
+    chains = IK_CHAIN_DEFS.map((cDef) => {
+      const upper = boneById.get(cDef.upperId);
+      const mid = boneById.get(cDef.midId);
+      const end = boneById.get(cDef.endId);
+      const defaultPoleDir = cDef.id.startsWith('leg') ? legPoleDir : armPoleDir;
+      return createTwoBoneChainData(cDef.id, upper, mid, end, finalRoot, {
+        defaultPoleZ: cDef.defaultPoleZ,
+        defaultPoleDir,
+      });
     });
-  });
+  }
 
   const markersLocal = ikSetupState.markers.map((m) => {
     const finalW = worldPts.get(m.id) || m.worldPos;
     const lp = worldToRootLocal(finalRoot, finalW, new Vec3());
-    return {
+    const entry = {
       id: m.id,
       localPos: [lp.x, lp.y, lp.z],
     };
+    if (isCustom) {
+      entry.name = m.name;
+      entry.label = m.label;
+      entry.parentId = m.parentId || null;
+      entry.mirrorId = m.mirrorId || null;
+      entry.mirrorable = Boolean(m.mirrorable);
+      entry.color = m.color || 'blue';
+    }
+    return entry;
   });
 
   const nextIkRig = {
-    version: 1,
+    version: isCustom ? 2 : 1,
+    ...(isCustom ? { kind: 'custom' } : {}),
     mirror: Boolean(ikSetupState.mirror),
     chains,
     markers: markersLocal,
@@ -1065,7 +1586,13 @@ export function acceptIkSetupMode() {
   syncSelectedUI();
   syncGizmoXyzPanel();
   renderObjectList();
-  setStatus('Esqueleto IK fijado a la malla. Toca muñecas, pies, codos o rodillas para posar.');
+  setStatus(
+    isCustom
+      ? (chains.length
+          ? `Esqueleto IK personalizado fijado (${chains.length} cadena${chains.length === 1 ? '' : 's'}). Mueve la punta para doblar.`
+          : 'Esqueleto personalizado fijado a la malla.')
+      : 'Esqueleto IK fijado a la malla. Toca muñecas, pies, codos o rodillas para posar.'
+  );
   return true;
 }
 
@@ -1127,32 +1654,131 @@ export function renderIkSetupOverlay(camera) {
     projById.set(m.id, out);
   }
 
-  // Guías sutiles de conectividad para que se entienda hombro-codo-muñeca, pierna y espalda
-  c.save();
-  c.setLineDash([4, 4]);
-  c.lineWidth = 1.4;
-  c.strokeStyle = 'rgba(255, 255, 255, 0.34)';
-  for (const [aId, bId] of IK_TEMPLATE_LINKS) {
-    const a = projById.get(aId);
-    const b = projById.get(bId);
-    if (!a || !b) continue;
-    c.beginPath();
-    c.moveTo(a.x, a.y);
-    c.lineTo(b.x, b.y);
-    c.stroke();
-  }
-  c.restore();
+  // Guías de conectividad (humanoide o personalizado con flechas direccionales)
+  const isCustom = ikSetupState.mode === 'custom';
+  if (isCustom) {
+    c.save();
+    for (const m of ikSetupState.markers) {
+      if (!m.parentId) continue;
+      const a = projById.get(m.parentId);
+      const b = projById.get(m.id);
+      if (!a || !b) continue;
+      c.beginPath();
+      c.lineWidth = 2.4;
+      c.strokeStyle = 'rgba(226, 232, 240, 0.72)';
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+      c.stroke();
 
-  // 3) Puntos de colores (Naranja, Rojo, Azul)
+      // Pequeña flecha de dirección padre -> hijo
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 22) {
+        const ux = dx / len;
+        const uy = dy / len;
+        const tipX = a.x + dx * 0.62;
+        const tipY = a.y + dy * 0.62;
+        c.beginPath();
+        c.fillStyle = 'rgba(56, 189, 248, 0.92)';
+        c.moveTo(tipX + ux * 5, tipY + uy * 5);
+        c.lineTo(tipX - ux * 4 - uy * 4.2, tipY - uy * 4 + ux * 4.2);
+        c.lineTo(tipX - ux * 4 + uy * 4.2, tipY - uy * 4 - ux * 4.2);
+        c.closePath();
+        c.fill();
+      }
+    }
+
+    // Vista previa elástica al conectar con Lápiz
+    if (ikSetupState.tool === 'pencil' && ikSetupState.connectFromId && ikSetupState.cursorScreen) {
+      const fromPt = projById.get(ikSetupState.connectFromId);
+      const hoverTarget = ikSetupState.hoverMarkerId && ikSetupState.hoverMarkerId !== ikSetupState.connectFromId
+        ? projById.get(ikSetupState.hoverMarkerId)
+        : null;
+      const endPt = hoverTarget || ikSetupState.cursorScreen;
+      if (fromPt && endPt) {
+        c.beginPath();
+        c.setLineDash([6, 5]);
+        c.lineWidth = 2.2;
+        c.strokeStyle = hoverTarget ? '#38bdf8' : 'rgba(250, 204, 21, 0.88)';
+        c.moveTo(fromPt.x, fromPt.y);
+        c.lineTo(endPt.x, endPt.y);
+        c.stroke();
+      }
+    }
+    c.restore();
+
+    if (!ikSetupState.markers.length) {
+      c.save();
+      c.font = '600 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      const msg = 'Toca la malla para agregar huesos y usa Lápiz para conectarlos';
+      const tw = c.measureText(msg).width;
+      const bw = Math.min(W - 24, tw + 28);
+      const bh = 36;
+      const bx = (W - bw) * 0.5;
+      const by = H * 0.5 - bh * 0.5;
+      c.fillStyle = 'rgba(10, 14, 22, 0.82)';
+      c.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      c.lineWidth = 1.2;
+      c.beginPath();
+      if (typeof c.roundRect === 'function') c.roundRect(bx, by, bw, bh, 10);
+      else c.rect(bx, by, bw, bh);
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#e2e8f0';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(msg, W * 0.5, by + bh * 0.5 + 0.5, bw - 16);
+      c.restore();
+    }
+  } else {
+    c.save();
+    c.setLineDash([4, 4]);
+    c.lineWidth = 1.4;
+    c.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+    for (const [aId, bId] of IK_TEMPLATE_LINKS) {
+      const a = projById.get(aId);
+      const b = projById.get(bId);
+      if (!a || !b) continue;
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  // 3) Puntos de colores (Naranja, Rojo, Azul o Pizarra si está suelto en modo personalizado)
   for (const m of ikSetupState.markers) {
     const pt = projById.get(m.id);
     if (!pt) continue;
-    const hex = IK_COLOR_HEX[m.color] || IK_COLOR_HEX.blue;
+    const customRole = isCustom ? getCustomMarkerRole(m) : null;
+    const hex = isCustom
+      ? getCustomMarkerHex(customRole)
+      : (IK_COLOR_HEX[m.color] || IK_COLOR_HEX.blue);
     const isDrag = ikSetupState.dragMarkerId === m.id;
     const isHover = ikSetupState.hoverMarkerId === m.id;
-    const r = isDrag ? 11 : isHover ? 9.5 : 8;
+    const isSel = isCustom && ikSetupState.selectedMarkerId === m.id;
+    const isConnectFrom = isCustom && ikSetupState.connectFromId === m.id;
+    const r = isDrag ? 11 : (isHover || isSel || isConnectFrom) ? 9.5 : 8;
 
     c.save();
+    if (isSel || isConnectFrom) {
+      c.beginPath();
+      c.arc(pt.x, pt.y, r + 6.5, 0, Math.PI * 2);
+      c.strokeStyle = isConnectFrom ? '#facc15' : '#38bdf8';
+      c.lineWidth = 2;
+      c.setLineDash(isConnectFrom ? [3, 3] : []);
+      c.stroke();
+      c.setLineDash([]);
+    } else if (isCustom && customRole === 'root') {
+      c.beginPath();
+      c.arc(pt.x, pt.y, r + 5, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      c.lineWidth = 1.4;
+      c.stroke();
+    }
+
     c.beginPath();
     c.arc(pt.x, pt.y, r + 2.5, 0, Math.PI * 2);
     c.fillStyle = 'rgba(8, 10, 14, 0.85)';
@@ -1163,7 +1789,7 @@ export function renderIkSetupOverlay(camera) {
     c.fillStyle = hex;
     c.fill();
 
-    c.lineWidth = isDrag || isHover ? 2.4 : 1.7;
+    c.lineWidth = isDrag || isHover || isSel ? 2.4 : 1.7;
     c.strokeStyle = isDrag ? '#ffffff' : 'rgba(255, 255, 255, 0.88)';
     c.stroke();
 
@@ -1172,16 +1798,20 @@ export function renderIkSetupOverlay(camera) {
     c.fillStyle = '#ffffff';
     c.fill();
 
-    if (isDrag || isHover) {
-      const label = m.side ? `${m.label} (${m.side})` : m.label;
+    if (isDrag || isHover || isSel || isConnectFrom) {
+      let label = m.side ? `${m.label} (${m.side})` : m.label;
+      if (isCustom) {
+        const roleTag = customRole === 'root' ? 'Raíz' : customRole === 'effector' ? 'Punta IK' : customRole === 'mid' ? 'Centro' : 'Libre';
+        label = `${label} · ${roleTag}`;
+      }
       c.font = '600 11px "Plus Jakarta Sans", system-ui, sans-serif';
       const tw = c.measureText(label).width;
       const bw = tw + 14;
       const bh = 22;
       const bx = clamp(pt.x - bw * 0.5, 6, W - bw - 6);
-      const by = pt.y - r - bh - 8 < 6 ? pt.y + r + 8 : pt.y - r - bh - 8;
+      const by = pt.y - r - bh - 10 < 6 ? pt.y + r + 10 : pt.y - r - bh - 10;
       c.fillStyle = 'rgba(15, 18, 25, 0.92)';
-      c.strokeStyle = hex;
+      c.strokeStyle = isConnectFrom ? '#facc15' : hex;
       c.lineWidth = 1.2;
       c.beginPath();
       if (typeof c.roundRect === 'function') {
@@ -1216,6 +1846,18 @@ export function bindIkSetupEvents() {
   ikSetupState._bound = true;
 
   // Botones barra izquierda
+  dom.btnIkMove?.addEventListener('click', () => {
+    setIkSetupTool('move');
+  });
+  dom.btnIkAdd?.addEventListener('click', () => {
+    setIkSetupTool(ikSetupState.tool === 'add' ? 'move' : 'add');
+  });
+  dom.btnIkPencil?.addEventListener('click', () => {
+    setIkSetupTool(ikSetupState.tool === 'pencil' ? 'move' : 'pencil');
+  });
+  dom.btnIkDelete?.addEventListener('click', () => {
+    deleteSelectedCustomMarker();
+  });
   dom.btnIkMirror?.addEventListener('click', () => {
     toggleIkSetupMirror();
   });
@@ -1226,19 +1868,100 @@ export function bindIkSetupEvents() {
     cancelIkSetupMode();
   });
 
-  // Eventos de arrastre de puntos IK sobre el visor (fase de captura para prioridad sobre OrbitControls)
+  // Eventos de arrastre, creación y conexión con lápiz sobre el visor
   const onViewportDown = (e) => {
     if (!ikSetupState.active) return;
     if (e.target !== dom.canvas) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
     const [lx, ly] = clientToLocalPoint(dom.viewportWrap, e);
-    const hit = pickSetupMarker2D(lx, ly, e.pointerType !== 'mouse');
-    if (!hit) return;
+    const isTouch = e.pointerType !== 'mouse';
+    const hit = pickSetupMarker2D(lx, ly, isTouch);
+    const isCustom = ikSetupState.mode === 'custom';
+
+    // Modo Lápiz: seleccionar hueso origen y conectar por toque o arrastre
+    if (isCustom && ikSetupState.tool === 'pencil') {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      ikSetupState.cursorScreen = { x: lx, y: ly };
+      if (!hit) {
+        ikSetupState.connectFromId = null;
+        ikSetupState.selectedMarkerId = null;
+        ikSetupState._pencilPointerId = null;
+        ikSetupState._pencilDragStartId = null;
+        syncIkSetupUI();
+        setStatus('Lápiz: toca un hueso para iniciar una conexión.');
+        return;
+      }
+      ikSetupState._pencilPointerId = e.pointerId;
+      ikSetupState._pencilDragStartId = hit.id;
+      ikSetupState._pencilMoved = false;
+      ikSetupState.selectedMarkerId = hit.id;
+      if (viewport.controls) {
+        viewport.controls.cancelPointer?.(e.pointerId);
+        viewport.controls.enabled = false;
+      }
+      try {
+        dom.viewportWrap?.setPointerCapture?.(e.pointerId);
+      } catch (_) {}
+      if (!ikSetupState.connectFromId) {
+        ikSetupState.connectFromId = hit.id;
+        syncIkSetupUI();
+        setStatus(`Lápiz: ahora toca o arrastra hacia el siguiente hueso desde "${hit.label}".`);
+      } else if (ikSetupState.connectFromId === hit.id) {
+        ikSetupState.connectFromId = null;
+        ikSetupState._pencilDragStartId = null;
+        syncIkSetupUI();
+        setStatus('Conexión cancelada.');
+      } else {
+        const res = connectOrToggleCustomMarkers(ikSetupState.connectFromId, hit.id);
+        ikSetupState.connectFromId = res.ok && res.action === 'connect' ? hit.id : null;
+        ikSetupState._pencilDragStartId = null;
+        syncIkSetupUI();
+      }
+      return;
+    }
+
+    // Modo Agregar hueso: colocar nuevo punto en la posición tocada
+    if (isCustom && ikSetupState.tool === 'add') {
+      if (hit) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        ikSetupState.selectedMarkerId = hit.id;
+        ikSetupState.dragMarkerId = hit.id;
+        ikSetupState._dragPointerId = e.pointerId;
+        if (viewport.controls) {
+          viewport.controls.cancelPointer?.(e.pointerId);
+          viewport.controls.enabled = false;
+        }
+        try {
+          dom.viewportWrap?.setPointerCapture?.(e.pointerId);
+        } catch (_) {}
+        syncIkSetupUI();
+        return;
+      }
+      const planeOrigin = ikSetupState.symmetryOrigin;
+      const wp = unprojectToMarkerPlane(lx, ly, planeOrigin);
+      if (wp) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        addCustomMarkerAtWorldPos(wp);
+      }
+      return;
+    }
+
+    if (!hit) {
+      if (isCustom && ikSetupState.selectedMarkerId) {
+        ikSetupState.selectedMarkerId = null;
+        syncIkSetupUI();
+      }
+      return;
+    }
 
     e.stopImmediatePropagation();
     e.preventDefault();
 
+    ikSetupState.selectedMarkerId = hit.id;
     ikSetupState.dragMarkerId = hit.id;
     ikSetupState._dragPointerId = e.pointerId;
     if (viewport.controls) {
@@ -1248,11 +1971,25 @@ export function bindIkSetupEvents() {
     try {
       dom.viewportWrap?.setPointerCapture?.(e.pointerId);
     } catch (_) {}
+    if (isCustom) syncIkSetupUI();
   };
 
   const onWindowMove = (e) => {
     if (!ikSetupState.active) return;
     const [lx, ly] = clientToLocalPoint(dom.viewportWrap, e);
+    const isCustom = ikSetupState.mode === 'custom';
+
+    if (isCustom && ikSetupState.tool === 'pencil') {
+      ikSetupState.cursorScreen = { x: lx, y: ly };
+      const hovered = pickSetupMarker2D(lx, ly, e.pointerType !== 'mouse');
+      ikSetupState.hoverMarkerId = hovered ? hovered.id : null;
+      if (ikSetupState._pencilPointerId === e.pointerId && ikSetupState._pencilDragStartId) {
+        if (!hovered || hovered.id !== ikSetupState._pencilDragStartId) {
+          ikSetupState._pencilMoved = true;
+        }
+      }
+      return;
+    }
 
     if (ikSetupState.dragMarkerId && ikSetupState._dragPointerId === e.pointerId) {
       const marker = ikSetupState.markers.find((m) => m.id === ikSetupState.dragMarkerId);
@@ -1285,6 +2022,32 @@ export function bindIkSetupEvents() {
 
   const onWindowUp = (e) => {
     if (!ikSetupState.active) return;
+    if (ikSetupState._pencilPointerId === e.pointerId) {
+      const startId = ikSetupState._pencilDragStartId;
+      const moved = ikSetupState._pencilMoved;
+      ikSetupState._pencilPointerId = null;
+      ikSetupState._pencilDragStartId = null;
+      ikSetupState._pencilMoved = false;
+      try {
+        if (dom.viewportWrap?.hasPointerCapture?.(e.pointerId)) {
+          dom.viewportWrap.releasePointerCapture(e.pointerId);
+        }
+      } catch (_) {}
+      if (viewport.controls) {
+        viewport.controls.enabled = true;
+      }
+      if (startId && moved) {
+        const [lx, ly] = clientToLocalPoint(dom.viewportWrap, e);
+        const endHit = pickSetupMarker2D(lx, ly, e.pointerType !== 'mouse');
+        if (endHit && endHit.id !== startId) {
+          const res = connectOrToggleCustomMarkers(startId, endHit.id);
+          ikSetupState.connectFromId = res.ok && res.action === 'connect' ? endHit.id : null;
+          ikSetupState.selectedMarkerId = endHit.id;
+          syncIkSetupUI();
+        }
+      }
+      return;
+    }
     if (ikSetupState._dragPointerId === e.pointerId) {
       ikSetupState.dragMarkerId = null;
       ikSetupState._dragPointerId = null;
@@ -1299,11 +2062,29 @@ export function bindIkSetupEvents() {
     }
   };
 
+  const onKeyDown = (e) => {
+    if (!ikSetupState.active || ikSetupState.mode !== 'custom') return;
+    const tag = String(e.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (ikSetupState.selectedMarkerId) {
+        e.preventDefault();
+        deleteSelectedCustomMarker();
+      }
+    } else if (e.key === 'Escape' && ikSetupState.connectFromId) {
+      e.preventDefault();
+      ikSetupState.connectFromId = null;
+      syncIkSetupUI();
+      setStatus('Conexión de lápiz cancelada.');
+    }
+  };
+
   dom.viewportWrap?.addEventListener('pointerdown', onViewportDown, true);
   if (typeof window !== 'undefined') {
     window.addEventListener('pointermove', onWindowMove);
     window.addEventListener('pointerup', onWindowUp);
     window.addEventListener('pointercancel', onWindowUp);
+    window.addEventListener('keydown', onKeyDown);
   }
 
   // Eventos del widget 3D de flechas en esquina superior derecha
@@ -1368,7 +2149,7 @@ export function bindIkSetupEvents() {
         const hit = hitTestViewGizmo(lx, ly);
         if (hit) {
           frameOrthoCameraToTarget(hit.theta, hit.phi);
-          if (!ikSetupState.userEditedMarkers) {
+          if (!ikSetupState.userEditedMarkers && ikSetupState.mode !== 'custom') {
             ikSetupState.markers = buildTemplateMarkersInCurrentView();
           }
           setStatus(`Vista ajustada (${hit.label}).`);
