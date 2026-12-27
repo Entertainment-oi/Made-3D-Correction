@@ -598,7 +598,7 @@
 
 @media (max-width: 480px) {
   html:not(.is-mobile-landscape-90) .side-flyout.flyout-right.paint-color-flyout {
-    width: min(264px, calc(var(--app-vw) - 18px - var(--safe-left) - var(--safe-right)));
+    width: min(312px, calc(var(--app-vw) - 18px - var(--safe-left) - var(--safe-right)));
     max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - 28px - var(--mode-dock-h, 60px) - var(--safe-bottom) - 70px);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -610,6 +610,7 @@
     gap: 8px;
   }
 
+  html:not(.is-mobile-landscape-90) .side-flyout.flyout-right.paint-color-flyout.is-horizontal .paint-color-wheel-col,
   html:not(.is-mobile-landscape-90) .side-flyout.flyout-right.paint-color-flyout.is-horizontal .paint-color-controls {
     width: 100%;
     min-width: 0;

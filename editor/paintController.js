@@ -7,6 +7,7 @@ import {
 } from '../src/modules/paint.js';
 import { isCssLandscape90 } from '../made3d.module.js';
 import { rectToLogicalRect } from './ui/webControls.js';
+import { recordColorHistory } from './paint/colorPaletteStore.js';
 import { dom, setStatus, syncMeshTargetSelect, escapeHtml } from './dom.js';
 import {
   viewport,
@@ -1063,6 +1064,7 @@ export function bindPaintControls() {
     },
     onColorPick: (pickedHex) => {
       updateColorControls(pickedHex);
+      recordColorHistory(pickedHex);
       paint.painter.tool = 'brush';
       syncPaintUI();
       setStatus(`Color capturado: ${pickedHex.toUpperCase()}`);
@@ -1073,6 +1075,9 @@ export function bindPaintControls() {
     onStrokeEnd: (res) => {
       clearPendingUvTimerOnly();
       if (res && res.diff) {
+        if (paint.painter.tool !== 'eraser' && paint.painter.tool !== 'picker') {
+          recordColorHistory(paint.painter.color);
+        }
         if (res.texture) registerPaintTexture(res.texture, getPaintSpaceOwnerForMesh(res.mesh));
         history.push({
           type: 'paint',

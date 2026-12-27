@@ -17,11 +17,13 @@ import {
 import { dom } from '../dom.js';
 import { paint } from '../store.js';
 import { rectToLogicalRect } from '../ui/webControls.js';
+import { createColorTabsWidget, recordColorHistory } from './colorPaletteStore.js';
 
 const _wheelHsv = { h: 0, s: 0.71, v: 0.94 };
 let _baseWheelCanvas = null;
 let _baseWheelSize = 0;
 let _paintWheelResizeBound = false;
+let _colorTabsWidget = null;
 
 function ensureBaseColorWheel(pxSize) {
   if (typeof document === 'undefined') return null;
@@ -56,18 +58,20 @@ export function computePaintColorFlyoutLayout({
   let wheelSize;
   let flyoutW;
   if (isHorizontal) {
-    const maxWheelByH = Math.max(76, safeH - (isCompact ? 46 : 56));
-    const maxWheelByW = Math.max(76, Math.floor((safeW - (isCompact ? 26 : 34)) * 0.44));
+    const maxWheelByH = Math.max(76, safeH - (isCompact ? 104 : 122));
+    const maxWheelByW = Math.max(76, Math.floor((safeW - (isCompact ? 32 : 40)) * 0.44));
     wheelSize = Math.round(Math.max(76, Math.min(168, maxWheelByH, maxWheelByW)));
-    const targetW = wheelSize + (isCompact ? 174 : 196);
-    flyoutW = Math.round(Math.min(safeW, Math.max(Math.min(safeW, 252), Math.min(364, targetW))));
+    const leftColW = Math.max(wheelSize, isCompact ? 162 : 178);
+    const targetW = leftColW + (isCompact ? 222 : 256);
+    flyoutW = Math.round(Math.min(safeW, Math.max(Math.min(safeW, 280), Math.min(456, targetW))));
   } else {
-    const fixedVerticalOverhead = isCompact ? 156 : 182;
+    const fixedVerticalOverhead = isCompact ? 218 : 256;
     const maxWheelByH = Math.max(80, safeH - fixedVerticalOverhead);
     const maxWheelByW = Math.max(80, safeW - (isCompact ? 26 : 36));
-    wheelSize = Math.round(Math.max(80, Math.min(176, maxWheelByH, maxWheelByW)));
-    const targetW = Math.max(210, wheelSize + (isCompact ? 42 : 52));
-    flyoutW = Math.round(Math.min(safeW, Math.min(246, targetW)));
+    wheelSize = Math.round(Math.max(80, Math.min(172, maxWheelByH, maxWheelByW)));
+    const verticalMaxW = safeW <= 300 ? 246 : 316;
+    const targetW = Math.max(safeW <= 300 ? 232 : 288, wheelSize + (isCompact ? 54 : 84));
+    flyoutW = Math.round(Math.min(safeW, Math.min(verticalMaxW, targetW)));
   }
 
   return {
@@ -145,10 +149,21 @@ export function layoutPaintColorFlyout() {
   flyout.style.maxHeight = '';
   flyout.style.width = `${layout.flyoutW}px`;
   flyout.style.setProperty('--paint-wheel-size', `${layout.wheelSize}px`);
+  if (layout.isHorizontal) {
+    const tabBarH = layout.isCompact ? 28 : 32;
+    const wheelColEl = flyout.querySelector('.paint-color-wheel-col');
+    const leftH = wheelColEl?.offsetHeight || (layout.wheelSize + (layout.isCompact ? 54 : 62));
+    const maxPanelByAvail = availH - (layout.isCompact ? 46 : 56) - tabBarH;
+    const tabPanelH = Math.max(88, Math.min(maxPanelByAvail, Math.max(leftH - tabBarH, 128)));
+    flyout.style.setProperty('--cp-panel-max-h', `${Math.round(tabPanelH)}px`);
+  } else {
+    const maxPanelH = Math.max(108, Math.min(184, availH - layout.wheelSize - (layout.isCompact ? 156 : 186)));
+    flyout.style.setProperty('--cp-panel-max-h', `${Math.round(maxPanelH)}px`);
+  }
   flyout.style.setProperty('--paint-flyout-shift-x', '0px');
   flyout.style.setProperty('--paint-flyout-shift-y', '0px');
 
-  let curH = flyout.offsetHeight || (layout.isHorizontal ? 210 : 320);
+  let curH = flyout.offsetHeight || (layout.isHorizontal ? 228 : 360);
   if (curH > availH) {
     const shrunk = Math.max(72, layout.wheelSize - Math.ceil(curH - availH) - 2);
     if (shrunk < layout.wheelSize) {
@@ -248,33 +263,44 @@ export function updateColorControls(hex, { syncHsvFromHex = true } = {}) {
   if (dom.popPaintColor && !dom.popPaintColor.hidden) {
     renderColorWheel();
   }
-  dom.paintPaletteGrid?.querySelectorAll('[data-paint-swatch]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.paintSwatch.toLowerCase() === normalized.toLowerCase());
-  });
+  if (_colorTabsWidget) {
+    _colorTabsWidget.syncActive(normalized);
+  } else {
+    dom.paintPaletteGrid?.querySelectorAll('[data-paint-swatch]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.paintSwatch.toLowerCase() === normalized.toLowerCase());
+    });
+  }
 }
 
 export function renderPaletteSwatches(syncPaintUI) {
-  const grid = dom.paintPaletteGrid;
-  if (!grid) return;
-  grid.innerHTML = '';
-  const colors = paint.painter.palette || PAINT_DEFAULT_PALETTE;
-  for (const hex of colors) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'paint-palette-swatch';
-    btn.dataset.paintSwatch = hex;
-    btn.style.background = hex;
-    btn.title = hex.toUpperCase();
-    btn.setAttribute('aria-label', `Color ${hex.toUpperCase()}`);
-    btn.addEventListener('click', () => {
+  if (_colorTabsWidget && _colorTabsWidget.root.isConnected) {
+    _colorTabsWidget.render();
+    _colorTabsWidget.syncActive(paint.painter.color);
+    return;
+  }
+  const placeholder = dom.paintPaletteGrid;
+  if (!placeholder || !placeholder.parentNode) return;
+  _colorTabsWidget?.destroy?.();
+  _colorTabsWidget = createColorTabsWidget({
+    quickColorsProvider: () => paint.painter.palette || PAINT_DEFAULT_PALETTE,
+    getCurrentHex: () => paint.painter.color,
+    swatchDataAttr: 'data-paint-swatch',
+    gridId: 'paint-palette-grid',
+    onSelectHex: (hex) => {
       updateColorControls(hex);
+      recordColorHistory(hex);
       if (paint.painter.tool === 'eraser' || paint.painter.tool === 'picker') {
         paint.painter.tool = 'brush';
-        syncPaintUI();
+        syncPaintUI?.();
       }
-    });
-    grid.appendChild(btn);
-  }
+    },
+    onLayoutChange: () => {
+      if (dom.popPaintColor && !dom.popPaintColor.hidden) {
+        layoutPaintColorFlyout();
+      }
+    },
+  });
+  placeholder.replaceWith(_colorTabsWidget.root);
 }
 
 export function bindPaintColorControls(syncPaintUI) {
@@ -328,6 +354,9 @@ export function bindPaintColorControls(syncPaintUI) {
     const endWheelDrag = (e) => {
       if (wheelPointerId !== e.pointerId) return;
       wheelPointerId = null;
+      if (e.type === 'pointerup') {
+        recordColorHistory(paint.painter.color);
+      }
       try {
         if (dom.paintColorWheelWrap.hasPointerCapture?.(e.pointerId)) {
           dom.paintColorWheelWrap.releasePointerCapture(e.pointerId);
@@ -348,6 +377,9 @@ export function bindPaintColorControls(syncPaintUI) {
       syncPaintUI();
     }
   });
+  dom.paintColorValue?.addEventListener('change', () => {
+    recordColorHistory(paint.painter.color);
+  });
 
   dom.paintColor?.addEventListener('input', (e) => {
     updateColorControls(e.target.value);
@@ -356,13 +388,18 @@ export function bindPaintColorControls(syncPaintUI) {
       syncPaintUI();
     }
   });
+  dom.paintColor?.addEventListener('change', (e) => {
+    recordColorHistory(e.target.value);
+  });
 
   dom.paintHexInput?.addEventListener('change', (e) => {
     const raw = String(e.target.value || '').trim();
     const cleaned = raw.startsWith('#') ? raw : `#${raw}`;
     if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(cleaned)) {
       const [r, g, b] = parseHexColor(cleaned);
-      updateColorControls(rgbToHex(r, g, b));
+      const nextHex = rgbToHex(r, g, b);
+      updateColorControls(nextHex);
+      recordColorHistory(nextHex);
     } else {
       e.target.value = paint.painter.color.toUpperCase();
     }

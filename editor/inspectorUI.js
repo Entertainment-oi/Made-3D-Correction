@@ -24,6 +24,7 @@ import { bindViewportContextMenu, syncViewportContextMenu } from './ui/viewportM
 import { bindShortcutsAndModes } from './ui/shortcuts.js';
 import { bindRangeControls } from './ui/rangeControls.js';
 import { bindWebControls } from './ui/webControls.js';
+import { bindDraggableWindows } from './ui/draggableWindows.js';
 import { bindScrollbars } from './ui/scrollbars.js';
 import { bindRigControls } from './rigController.js';
 import { bindPaintControls } from './paintController.js';
@@ -57,6 +58,7 @@ export function bindUI() {
   bindShortcutsAndModes();
   bindRangeControls();
   bindWebControls();
+  bindDraggableWindows();
   bindScrollbars(
     [
       '.top-popover.popover-mode .menu-stack',

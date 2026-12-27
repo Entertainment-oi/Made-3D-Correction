@@ -737,7 +737,7 @@
   width: 228px;
   max-height: none;
   overflow: visible;
-  translate: var(--paint-flyout-shift-x, 0px) var(--paint-flyout-shift-y, 0px);
+  translate: calc(var(--paint-flyout-shift-x, 0px) + var(--m3d-drag-x, 0px)) calc(var(--paint-flyout-shift-y, 0px) + var(--m3d-drag-y, 0px));
 }
 
 .side-flyout.flyout-right.paint-color-flyout.is-scroll-fallback {
@@ -748,8 +748,28 @@
 .paint-color-body {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
+}
+
+.paint-color-wheel-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+}
+
+.paint-color-adjust {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.paint-color-adjust .flyout-slider-row {
+  gap: 5px;
 }
 
 .paint-color-controls {
@@ -782,26 +802,44 @@
 }
 
 .side-flyout.flyout-right.paint-color-flyout.is-horizontal {
-  width: min(356px, calc(var(--app-vw) - 72px - var(--safe-left) - var(--safe-right)));
+  width: min(456px, calc(var(--app-vw) - 72px - var(--safe-left) - var(--safe-right)));
   padding: 8px 10px 9px;
   gap: 6px;
 }
 
 .paint-color-flyout.is-horizontal .paint-color-body {
   flex-direction: row;
-  align-items: center;
-  gap: 10px;
+  align-items: stretch;
+  gap: 11px;
+}
+
+.paint-color-flyout.is-horizontal .paint-color-wheel-col {
+  width: max(var(--paint-wheel-size, 148px), 178px);
+  flex-shrink: 0;
+  gap: 6px;
+  justify-content: flex-start;
 }
 
 .paint-color-flyout.is-horizontal .paint-color-wheel-wrap {
-  margin: 0;
+  margin: 0 auto;
 }
 
 .paint-color-flyout.is-horizontal .paint-color-controls {
   flex: 1;
   width: auto;
-  min-width: 144px;
+  min-width: 0;
+  justify-content: flex-start;
   gap: 6px;
+}
+
+.paint-color-flyout.is-horizontal .m3d-cp-tabs-wrap {
+  flex: 1;
+  min-height: 0;
+}
+
+.paint-color-flyout.is-horizontal .m3d-cp-tabpanel {
+  flex: 1;
+  min-height: 0;
 }
 
 .side-flyout.flyout-right.paint-color-flyout.is-compact {
@@ -810,7 +848,16 @@
 }
 
 .paint-color-flyout.is-compact .paint-color-body {
-  gap: 7px;
+  gap: 8px;
+}
+
+.paint-color-flyout.is-compact.is-horizontal .paint-color-wheel-col {
+  width: max(var(--paint-wheel-size, 112px), 162px);
+  gap: 5px;
+}
+
+.paint-color-flyout.is-compact .paint-color-adjust {
+  gap: 5px;
 }
 
 .paint-color-flyout.is-compact .paint-color-controls {

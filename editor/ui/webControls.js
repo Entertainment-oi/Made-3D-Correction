@@ -16,6 +16,7 @@ import {
 } from '../../src/paint/colorUtils.js';
 import { syncRangeVisual } from './rangeControls.js';
 import { bindScrollbar } from './scrollbars.js';
+import { createColorTabsWidget, recordColorHistory } from '../paint/colorPaletteStore.js';
 
 const PORTAL_ID = 'm3d-portal-layer';
 
@@ -198,18 +199,19 @@ export function computeColorPanelLayout({
   let wheelSize;
   let panelW;
   if (isHorizontal) {
-    const maxWheelByH = Math.max(76, availH - (isCompact ? 46 : 58));
-    const maxWheelByW = Math.max(76, Math.floor((availW - (isCompact ? 26 : 34)) * 0.42));
-    wheelSize = Math.round(Math.max(76, Math.min(164, maxWheelByH, maxWheelByW)));
-    const targetW = wheelSize + (isCompact ? 186 : 212);
-    panelW = Math.round(Math.min(availW, Math.max(Math.min(availW, 256), Math.min(384, targetW))));
+    const maxWheelByH = Math.max(76, availH - (isCompact ? 108 : 126));
+    const maxWheelByW = Math.max(76, Math.floor((availW - (isCompact ? 32 : 40)) * 0.42));
+    wheelSize = Math.round(Math.max(76, Math.min(168, maxWheelByH, maxWheelByW)));
+    const leftColW = Math.max(wheelSize, isCompact ? 162 : 178);
+    const targetW = leftColW + (isCompact ? 228 : 264);
+    panelW = Math.round(Math.min(availW, Math.max(Math.min(availW, 280), Math.min(476, targetW))));
   } else {
-    const fixedVerticalOverhead = isCompact ? 194 : 222;
+    const fixedVerticalOverhead = isCompact ? 250 : 286;
     const maxWheelByH = Math.max(80, availH - fixedVerticalOverhead);
     const maxWheelByW = Math.max(80, availW - (isCompact ? 30 : 42));
-    wheelSize = Math.round(Math.max(80, Math.min(168, maxWheelByH, maxWheelByW)));
-    const targetW = Math.max(246, wheelSize + (isCompact ? 82 : 104));
-    panelW = Math.round(Math.min(availW, Math.min(276, targetW)));
+    wheelSize = Math.round(Math.max(80, Math.min(164, maxWheelByH, maxWheelByW)));
+    const targetW = Math.max(296, wheelSize + (isCompact ? 104 : 132));
+    panelW = Math.round(Math.min(availW, Math.min(328, targetW)));
   }
 
   return {
@@ -482,7 +484,9 @@ function openSelectMenu(select) {
     return;
   }
 
-  closeColorOverlay(false);
+  if (!select.closest?.('#m3d-color-overlay')) {
+    closeColorOverlay(false);
+  }
 
   // Dispara listeners que pueblan opciones bajo demanda (ej. ensureVideoFormatsPopulated)
   dispatchControlEvents(select, ['pointerdown', 'focus']);
@@ -672,9 +676,7 @@ function renderColorOverlayVisuals() {
   syncRangeVisual(overlay.valueRange);
   overlay.valueNum.textContent = `${vPct}%`;
 
-  overlay.swatches.querySelectorAll('[data-web-swatch]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.webSwatch.toLowerCase() === hex.toLowerCase());
-  });
+  overlay.tabsWidget?.syncActive(hex);
 }
 
 function applyColorSessionHex(nextHex, { syncHsv = true } = {}) {
@@ -730,6 +732,17 @@ function positionColorOverlayPanel() {
   panel.style.maxHeight = '';
   panel.style.width = `${layout.panelW}px`;
   panel.style.setProperty('--m3d-wheel-size', `${layout.wheelSize}px`);
+  if (layout.isHorizontal) {
+    const tabAndFootH = layout.isCompact ? 60 : 68;
+    const wheelColEl = panel.querySelector('.m3d-color-wheel-col');
+    const leftH = wheelColEl?.offsetHeight || (layout.wheelSize + (layout.isCompact ? 56 : 64));
+    const maxPanelByAvail = layout.availH - (layout.isCompact ? 48 : 58) - tabAndFootH;
+    const tabPanelH = Math.max(80, Math.min(maxPanelByAvail, Math.max(leftH - tabAndFootH, 108)));
+    panel.style.setProperty('--cp-panel-max-h', `${Math.round(tabPanelH)}px`);
+  } else {
+    const maxPanelH = Math.max(108, Math.min(184, layout.availH - layout.wheelSize - (layout.isCompact ? 188 : 220)));
+    panel.style.setProperty('--cp-panel-max-h', `${Math.round(maxPanelH)}px`);
+  }
 
   let cardW = panel.offsetWidth || layout.panelW;
   let cardH = panel.offsetHeight || (layout.isHorizontal ? 228 : 346);
@@ -877,19 +890,20 @@ function ensureColorOverlay() {
   hexInput.setAttribute('aria-label', 'Código hexadecimal');
   hexRow.append(previewSwatch, hexInput);
 
-  const swatches = document.createElement('div');
-  swatches.className = 'm3d-color-swatches';
-  for (const hex of PAINT_DEFAULT_PALETTE) {
-    const swBtn = document.createElement('button');
-    swBtn.type = 'button';
-    swBtn.className = 'm3d-color-swatch-btn';
-    swBtn.dataset.webSwatch = hex;
-    swBtn.style.background = hex;
-    swBtn.title = hex.toUpperCase();
-    swBtn.setAttribute('aria-label', `Color ${hex.toUpperCase()}`);
-    swBtn.addEventListener('click', () => applyColorSessionHex(hex, { syncHsv: true }));
-    swatches.appendChild(swBtn);
-  }
+  const tabsWidget = createColorTabsWidget({
+    quickColorsProvider: () => PAINT_DEFAULT_PALETTE,
+    getCurrentHex: () => _activeColorSession?.hex || '#ffffff',
+    swatchDataAttr: 'data-web-swatch',
+    onSelectHex: (hex) => {
+      applyColorSessionHex(hex, { syncHsv: true });
+      recordColorHistory(hex);
+    },
+    onLayoutChange: () => {
+      if (_activeColorSession && _colorOverlay && !_colorOverlay.root.hidden) {
+        positionColorOverlayPanel();
+      }
+    },
+  });
 
   const foot = document.createElement('div');
   foot.className = 'm3d-color-foot';
@@ -905,8 +919,15 @@ function ensureColorOverlay() {
   okBtn.addEventListener('click', () => closeColorOverlay(true));
   foot.append(cancelBtn, okBtn);
 
-  side.append(sliderRow, hexRow, swatches, foot);
-  body.append(wheelWrap, side);
+  const wheelCol = document.createElement('div');
+  wheelCol.className = 'm3d-color-wheel-col';
+  const adjust = document.createElement('div');
+  adjust.className = 'm3d-color-adjust';
+  adjust.append(sliderRow, hexRow);
+  wheelCol.append(wheelWrap, adjust);
+
+  side.append(tabsWidget.root, foot);
+  body.append(wheelCol, side);
   panel.append(head, body);
   root.append(backdrop, panel);
   portal.appendChild(root);
@@ -980,7 +1001,7 @@ function ensureColorOverlay() {
     valueNum,
     previewSwatch,
     hexInput,
-    swatches,
+    tabsWidget,
   };
   return _colorOverlay;
 }
@@ -1002,6 +1023,7 @@ export function closeColorOverlay(commit = true) {
     }
   }
   if (input.value !== initialHex) {
+    if (commit) recordColorHistory(input.value);
     dispatchControlEvents(input, ['change', 'blur']);
   } else {
     dispatchControlEvents(input, ['blur']);
