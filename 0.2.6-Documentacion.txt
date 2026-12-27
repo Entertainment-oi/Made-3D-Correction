@@ -1074,17 +1074,21 @@ Qué cambió:
         dos tonos usando colores por vértice (`vertexColors: true`) con material
         `StandardMaterial` satinado opaco (`color: 0xffffff`,
         `transparent: false`, `depthWrite: true`, `side: 'front'`,
-        `roughness: 0.44`, `metalness: 0.12`).
+        `roughness: 0.40`, `metalness: 0.16`).
+      * Se añadió cabeza esculpida (`addSculptedHead`) con mandíbula afinada,
+        arco superciliar, sienes suaves, visor frontal oscuro con doble franja
+        luminosa, respiradero de mentón y discos auriculares con reborde de
+        acento; collarín mecánico entre pecho y cuello; **4 dedos curvados
+        esculpidos + pulgar simétrico por mano** (ligados al hueso de muñeca
+        sin añadir huesos extra) y botas con talonera y suela plana en `Y = 0`.
       * Se corrigió la orientación de caras (*winding order*) en
-        `addGridTriangles` (brazos, antebrazos, pulgares, muslos y
+        `addGridTriangles` (brazos, antebrazos, dedos, pulgares, muslos y
         pantorrillas), `addTorsoProfile` (pelvis, cintura, pecho y cuello) y la
         base ortonormal derecha de `buildBasisAlong` (palmas), logrando **0
-        triángulos invertidos** en los 11 632 triángulos del modelo para que no
-        se vea transparente ni se traspasen objetos o caras internas.
+        triángulos invertidos** en todo el modelo para que no se vea
+        transparente ni se traspasen objetos o caras internas.
       * Paleta generada a partir del color base recibido (`armor`, `armorShade`,
-        `joint`, `jointMid`, `accent`, `accentSoft`, `visor`, `sole`), pulgares
-        simétricos orientados al frente de la palma y botas de suela plana
-        apoyadas al ras en `Y = 0` con ribete de acento.
+        `joint`, `jointMid`, `accent`, `accentSoft`, `visor`, `sole`).
       * Se actualizó la vista previa SVG de la tarjeta «Personaje IK»
         (`data-template="rig"`) en `index.html` para reflejar el nuevo maniquí
         de estudio junto con un indicador de hueso octaédrico.
@@ -1106,21 +1110,39 @@ Qué cambió:
         *picking* de las puntas según `blenderStyle` para que ambos estilos se
         mantengan fieles y diferenciados.
   - Controladores IK estilo Blender Rigify y huesos octaédricos (`src/objects/SkeletonHelper.js`):
-      * Se rediseñaron las formas 3D/2D de `buildIkControllerWidget3D` en
-        naranja ámbar estilo Rigify (`#fb923c`, `#ffd60a` al pasar el cursor y
-        `#ffaa40` activo) con contornos más finos y limpios:
-          · Controlador raíz en el suelo: gran anillo circular con **4 flechas
-            ensanchadas** (`+X, -X, +Z, -Z`) al ras de la base.
-          · Pelvis: jaula/bloque de cadera con flecha frontal.
-          · Espalda y pecho: cinturón redondeado, aro torácico ancho y contorno
-            superior pectoral con indicador frontal.
-          · Cabeza: halo craneal flotante sobre la coronilla + aro de base.
-          · Hombros y caderas: aros musculares con arco superior de hombrera.
-          · Muñecas y manos: caja compacta + aro de puño.
-          · Pies: caja envolvente sobre la bota, suela anatómica y aro de
-            tobillo orientado al piso.
-          · Polos (codos y rodillas): esfera de 3 aros ortogonales con mira
-            conectada mediante línea discontinua.
+      * Se implementó código de color por simetría fiel a Blender Rigify
+        (`getRigifyColor`): centro/raíz/torso/cabeza en dorado ámbar
+        (`#f5a623`), lado izquierdo (`_L`) en azul cielo (`#48b4ff`), lado
+        derecho (`_R`) en rojo coral (`#f46b60`), *hover* en amarillo luminoso
+        (`#ffd60a`) y hueso seleccionado en **cian eléctrico (`#38f2ff`) con
+        realce central blanco** para contraste inmediato.
+      * Se refinaron las formas 3D/2D de `buildIkControllerWidget3D`:
+          · Controlador raíz en el suelo: gran anillo circular de 24 segmentos
+            con **4 flechas ensanchadas**, anillo interior de brújula y muesca
+            frontal (`+Z`).
+          · Pelvis: silla pélvica redondeada con inclinación ergonómica, dos
+            flechas laterales hacia abajo y puntero frontal.
+          · Espalda y pecho: cinturón de 20 segmentos con asas laterales, aro
+            torácico ancho, yugo pectoral curvado con costillas verticales y
+            puntero esternal.
+          · Cabeza: halo craneal flotante sobre la coronilla, arcos laterales
+            de sien, aro de base y mira binocular de mirada flotante frente al
+            visor.
+          · Hombros y caderas: hombrera de doble arco sobre el deltoides y aro
+            muscular con arco lateral.
+          · Muñecas y manos: puño octagonal redondeado + aro de muñeca + flecha
+            palmar direccional.
+          · Pies: control *foot-roll* completo con suela anatómica, línea de
+            flexión del metatarso, puntera direccional, caja envolvente, aro de
+            tobillo y espolón trasero de talón.
+          · Polos (codos y rodillas): esfera de 3 aros ortogonales de 16
+            segmentos con mira interna y anillo central hueco (sin rombo rojo
+            pesado que tape el control).
+      * Las guías estructurales internas (`ikGuides`) son ahora líneas
+        punteadas finas (`1.05 px`) para no recargar el maniquí sólido, y los
+        puntos articulares IK en reposo se redujeron (`2.4 px`) para dejar
+        protagonismo a los contornos Rigify, ampliándose con doble halo al
+        pasar el cursor o seleccionar.
       * En `draw2D()`, los huesos FK octaédricos se dibujan con doble faceta
         (lado iluminado y lado sombreado), arista central sutil y contorno
         oscuro definido, usando únicamente primitivas estándar de Canvas 2D

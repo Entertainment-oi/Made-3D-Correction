@@ -80,25 +80,62 @@ function pushLoopEdges(edges, pts, closed = true) {
   }
 }
 
-function pushCircleLoop(edges, cx, cy, cz, rx, rz, segs, ptFn, yOff = 0) {
-  const ring = [];
-  for (let i = 0; i < segs; i++) {
-    const a = (i / segs) * Math.PI * 2;
-    ring.push(ptFn(Math.cos(a) * rx, yOff, Math.sin(a) * rz));
+function getRigifyColor(bone, active = false, hovered = false, fallback = '#f5a623') {
+  if (active) return '#38f2ff';
+  if (hovered) return _HOT;
+  if (!isIkBone(bone)) return fallback;
+  const side = String(bone.userData?.ikSide || '').toUpperCase();
+  if (side === 'L') return '#48b4ff';
+  if (side === 'R') return '#f46b60';
+  return '#f5a623';
+}
+
+function pushEllipseArc(edges, rx, rz, segs, aStart, aEnd, ptFn, yOff = 0, closed = false) {
+  const pts = [];
+  const count = closed ? segs : segs + 1;
+  for (let i = 0; i < count; i++) {
+    const t = closed ? i / segs : i / Math.max(1, segs);
+    const a = aStart + (aEnd - aStart) * t;
+    pts.push(ptFn(Math.cos(a) * rx, yOff, Math.sin(a) * rz));
   }
-  pushLoopEdges(edges, ring, true);
-  return ring;
+  pushLoopEdges(edges, pts, closed);
+  return pts;
+}
+
+function pushCircleLoop(edges, cx, cy, cz, rx, rz, segs, ptFn, yOff = 0) {
+  return pushEllipseArc(edges, rx, rz, segs, 0, Math.PI * 2, ptFn, yOff, true);
+}
+
+function pushRoundedRectLoop(edges, hw, hd, rad, ptFn, yOff = 0, cornerSegs = 4) {
+  const r = Math.min(rad, hw * 0.85, hd * 0.85);
+  const cx = hw - r;
+  const cz = hd - r;
+  const corners = [
+    [cx, cz, 0, Math.PI * 0.5],
+    [-cx, cz, Math.PI * 0.5, Math.PI],
+    [-cx, -cz, Math.PI, Math.PI * 1.5],
+    [cx, -cz, Math.PI * 1.5, Math.PI * 2],
+  ];
+  const pts = [];
+  for (const [ox, oz, a0, a1] of corners) {
+    for (let i = 0; i <= cornerSegs; i++) {
+      const a = a0 + ((a1 - a0) * i) / cornerSegs;
+      pts.push(ptFn(ox + Math.cos(a) * r, yOff, oz + Math.sin(a) * r));
+    }
+  }
+  pushLoopEdges(edges, pts, true);
+  return pts;
 }
 
 function pushRootArrowRing(edges, ptFn, yOff, s) {
-  const rInner = 0.36 * s;
-  const rNeck = 0.48 * s;
-  const rWing = 0.46 * s;
-  const rTip = 0.62 * s;
-  const halfNeck = 0.055 * s;
-  const halfWing = 0.125 * s;
+  const rInner = 0.38 * s;
+  const rNeck = 0.49 * s;
+  const rWing = 0.47 * s;
+  const rTip = 0.65 * s;
+  const halfNeck = 0.052 * s;
+  const halfWing = 0.128 * s;
   const gapAng = Math.asin(Math.min(0.95, halfNeck / rInner));
-  const arcSegs = 6;
+  const arcSegs = 8;
   const outline = [];
   for (let dir = 0; dir < 4; dir++) {
     const base = dir * (Math.PI * 0.5);
@@ -106,13 +143,11 @@ function pushRootArrowRing(edges, ptFn, yOff, s) {
     const fz = Math.sin(base);
     const rx = -fz;
     const rz = fx;
-    // Cuello -> ala -> punta -> ala -> cuello
     outline.push(ptFn(fx * rNeck - rx * halfNeck, yOff, fz * rNeck - rz * halfNeck));
     outline.push(ptFn(fx * rWing - rx * halfWing, yOff, fz * rWing - rz * halfWing));
     outline.push(ptFn(fx * rTip, yOff, fz * rTip));
     outline.push(ptFn(fx * rWing + rx * halfWing, yOff, fz * rWing + rz * halfWing));
     outline.push(ptFn(fx * rNeck + rx * halfNeck, yOff, fz * rNeck + rz * halfNeck));
-    // Arco del anillo entre esta flecha y la siguiente
     const a0 = base + gapAng;
     const a1 = base + Math.PI * 0.5 - gapAng;
     for (let i = 0; i <= arcSegs; i++) {
@@ -121,6 +156,17 @@ function pushRootArrowRing(edges, ptFn, yOff, s) {
     }
   }
   pushLoopEdges(edges, outline, true);
+
+  // Anillo interior de brújula + muesca frontal (+Z) para leer la orientación en el piso
+  pushCircleLoop(edges, 0, 0, 0, rInner * 0.72, rInner * 0.72, 24, ptFn, yOff);
+  const fzTip = rInner * 0.90;
+  const fzBase = rInner * 0.72;
+  const fSpread = 0.055 * s;
+  const pL = ptFn(-fSpread, yOff, fzBase);
+  const pT = ptFn(0, yOff, fzTip);
+  const pR = ptFn(fSpread, yOff, fzBase);
+  edges.push([pL[0], pL[1], pL[2], pT[0], pT[1], pT[2]]);
+  edges.push([pR[0], pR[1], pR[2], pT[0], pT[1], pT[2]]);
 }
 
 function buildIkControllerWidget3D(bone, chainEntry, rigScale, headMap) {
@@ -146,13 +192,13 @@ function buildIkControllerWidget3D(bone, chainEntry, rigScale, headMap) {
     cz + bx.z * dx + by.z * dy + bz.z * dz,
   ];
 
-  // Pelvis / Espalda / Pecho: formas estilo Blender Rigify (caja pélvica + flechas de piso, cinturones y aro pectoral)
+  // Pelvis / Espalda / Pecho: contornos curvos estilo Blender Rigify
   if (ikRole === 'spine') {
     const isPelvis = ikId === 'pelvis' || !(bone.parent && isIkBone(bone.parent));
     const isChest = ikId === 'chest';
 
     if (isPelvis) {
-      // 1) Gran controlador de raíz en el suelo (anillo + 4 flechas ensanchadas tipo Rigify)
+      // 1) Gran controlador de raíz en el suelo (anillo + brújula + 4 flechas ensanchadas tipo Rigify)
       const rootQuat = _wQuat;
       let rootY = 0.008;
       if (chainEntry?.root) {
@@ -173,84 +219,133 @@ function buildIkControllerWidget3D(bone, chainEntry, rigScale, headMap) {
       ];
       pushRootArrowRing(edges, rPt, 0, s);
 
-      // 2) Jaula / bloque de pelvis estilo Blender Rigify alrededor de la cadera
-      const hw = 0.195 * s;
-      const hd = 0.135 * s;
-      const topY = 0.045 * s;
+      // 2) Jaula/silla pélvica redondeada con inclinación ergonómica y flechas laterales
+      const hw = 0.205 * s;
+      const hd = 0.142 * s;
+      const topY = 0.048 * s;
       const botY = -0.105 * s;
-      const topLoop = [
-        pt(-hw, topY, -hd),
-        pt(hw, topY, -hd),
-        pt(hw, topY, hd),
-        pt(-hw, topY, hd),
-      ];
-      const botLoop = [
-        pt(-hw * 1.04, botY, -hd * 1.04),
-        pt(hw * 1.04, botY, -hd * 1.04),
-        pt(hw * 1.04, botY, hd * 1.04),
-        pt(-hw * 1.04, botY, hd * 1.04),
-      ];
+      const segs = 20;
+      const topLoop = [];
+      const botLoop = [];
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const sq = 1 + 0.08 * Math.cos(a * 4);
+        const dip = -0.018 * s * Math.cos(a * 2);
+        topLoop.push(pt(ca * hw * sq, topY + dip, sa * hd * sq));
+        botLoop.push(pt(ca * hw * 1.05 * sq, botY - dip * 0.65, sa * hd * 1.04 * sq));
+      }
       pushLoopEdges(edges, topLoop, true);
       pushLoopEdges(edges, botLoop, true);
-      for (let i = 0; i < 4; i++) {
-        edges.push([topLoop[i][0], topLoop[i][1], topLoop[i][2], botLoop[i][0], botLoop[i][1], botLoop[i][2]]);
+      for (const idx of [0, 5, 10, 15]) {
+        edges.push([topLoop[idx][0], topLoop[idx][1], topLoop[idx][2], botLoop[idx][0], botLoop[idx][1], botLoop[idx][2]]);
       }
-      // Triángulo frontal pequeño para distinguir el frente
-      const fTip = pt(0, (topY + botY) * 0.5, hd * 1.24);
-      edges.push([topLoop[2][0], topLoop[2][1], topLoop[2][2], fTip[0], fTip[1], fTip[2]]);
-      edges.push([topLoop[3][0], topLoop[3][1], topLoop[3][2], fTip[0], fTip[1], fTip[2]]);
-      return { edges, polePoint: null };
-    }
-
-    if (isChest) {
-      // Aro torácico ancho + contorno superior del pecho estilo Rigify
-      const rx = 0.205 * s;
-      const rz = 0.132 * s;
-      pushCircleLoop(edges, cx, cy, cz, rx, rz, 14, pt, -0.02 * s);
-      const collarPts = [
-        pt(-rx * 0.85, 0.085 * s, -rz * 0.68),
-        pt(rx * 0.85, 0.085 * s, -rz * 0.68),
-        pt(rx * 0.92, 0.065 * s, rz * 0.72),
-        pt(-rx * 0.92, 0.065 * s, rz * 0.72),
-      ];
-      pushLoopEdges(edges, collarPts, true);
-      const f0 = pt(-rx * 0.16, -0.02 * s, rz * 0.98);
-      const fTip = pt(0, -0.02 * s, rz * 1.32);
-      const f1 = pt(rx * 0.16, -0.02 * s, rz * 0.98);
+      // Pequeñas flechas hacia abajo en los costados (estilo Rigify Hips)
+      for (const side of [-1, 1]) {
+        const sx = side * hw * 1.06;
+        const sTop = pt(sx, botY * 0.92, 0);
+        const sTip = pt(sx, botY - 0.072 * s, 0);
+        const sW1 = pt(sx, botY - 0.032 * s, -0.028 * s);
+        const sW2 = pt(sx, botY - 0.032 * s, 0.028 * s);
+        edges.push([sTop[0], sTop[1], sTop[2], sTip[0], sTip[1], sTip[2]]);
+        edges.push([sW1[0], sW1[1], sW1[2], sTip[0], sTip[1], sTip[2]]);
+        edges.push([sW2[0], sW2[1], sW2[2], sTip[0], sTip[1], sTip[2]]);
+      }
+      // Puntero frontal
+      const f0 = pt(-0.045 * s, (topY + botY) * 0.48, hd * 1.06);
+      const f1 = pt(0.045 * s, (topY + botY) * 0.48, hd * 1.06);
+      const fTip = pt(0, (topY + botY) * 0.48, hd * 1.34);
       edges.push([f0[0], f0[1], f0[2], fTip[0], fTip[1], fTip[2]]);
       edges.push([f1[0], f1[1], f1[2], fTip[0], fTip[1], fTip[2]]);
       return { edges, polePoint: null };
     }
 
-    // Cintura / espalda media: cinturón redondeado Rigify
-    const rx = 0.155 * s;
-    const rz = 0.110 * s;
-    pushCircleLoop(edges, cx, cy, cz, rx, rz, 14, pt, 0);
+    if (isChest) {
+      // Aro torácico ancho + yugo pectoral curvado estilo Rigify
+      const rx = 0.215 * s;
+      const rz = 0.142 * s;
+      const lowLoop = pushCircleLoop(edges, cx, cy, cz, rx, rz, 20, pt, -0.035 * s);
+      const highLoop = [];
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        const arch = 0.022 * s * Math.sin(a);
+        highLoop.push(pt(Math.cos(a) * rx * 0.90, 0.082 * s + Math.abs(Math.cos(a)) * 0.016 * s - arch * 0.35, Math.sin(a) * rz * 0.80));
+      }
+      pushLoopEdges(edges, highLoop, true);
+      // Costillas verticales frontal, trasera y laterales
+      for (const idx of [0, 5, 10, 15]) {
+        edges.push([lowLoop[idx][0], lowLoop[idx][1], lowLoop[idx][2], highLoop[idx][0], highLoop[idx][1], highLoop[idx][2]]);
+      }
+      // Puntero esternal frontal
+      const f0 = pt(-rx * 0.16, -0.035 * s, rz * 0.98);
+      const fTip = pt(0, -0.035 * s, rz * 1.34);
+      const f1 = pt(rx * 0.16, -0.035 * s, rz * 0.98);
+      edges.push([f0[0], f0[1], f0[2], fTip[0], fTip[1], fTip[2]]);
+      edges.push([f1[0], f1[1], f1[2], fTip[0], fTip[1], fTip[2]]);
+      return { edges, polePoint: null };
+    }
+
+    // Cintura / espalda media: cinturón redondeado con asas laterales y rombo frontal
+    const rx = 0.165 * s;
+    const rz = 0.118 * s;
+    pushCircleLoop(edges, cx, cy, cz, rx, rz, 20, pt, 0);
+    for (const side of [-1, 1]) {
+      const a = pt(side * rx, 0, 0);
+      const b = pt(side * rx * 1.18, 0, 0);
+      edges.push([a[0], a[1], a[2], b[0], b[1], b[2]]);
+    }
     const f0 = pt(-rx * 0.18, 0, rz * 0.98);
-    const fTip = pt(0, 0, rz * 1.34);
+    const fTip = pt(0, 0, rz * 1.36);
     const f1 = pt(rx * 0.18, 0, rz * 0.98);
     edges.push([f0[0], f0[1], f0[2], fTip[0], fTip[1], fTip[2]]);
     edges.push([f1[0], f1[1], f1[2], fTip[0], fTip[1], fTip[2]]);
     return { edges, polePoint: null };
   }
 
-  // Cabeza: halo flotante estilo Blender Rigify encima de la coronilla + aro de base craneal
+  // Cabeza: halo flotante estilo Blender Rigify encima de la coronilla + collarín + mira de mirada frontal
   if (ikRole === 'head') {
-    const offY = 0.255 * s;
-    const rx = 0.112 * s;
-    const rz = 0.122 * s;
-    pushCircleLoop(edges, cx, cy, cz, rx, rz, 14, pt, offY);
-    pushCircleLoop(edges, cx, cy, cz, 0.080 * s, 0.086 * s, 12, pt, -0.01 * s);
+    const offY = 0.258 * s;
+    const rx = 0.118 * s;
+    const rz = 0.128 * s;
+    pushCircleLoop(edges, cx, cy, cz, rx, rz, 20, pt, offY);
+    pushCircleLoop(edges, cx, cy, cz, 0.078 * s, 0.084 * s, 16, pt, -0.014 * s);
+    // Arcos laterales de las sienes conectando base y halo
+    for (const side of [-1, 1]) {
+      const arc = [];
+      for (let i = 0; i <= 6; i++) {
+        const t = i / 6;
+        const a = t * Math.PI * 0.5;
+        arc.push(pt(side * (0.078 + Math.sin(a) * 0.068) * s, (-0.01 + t * 0.268) * s, 0.008 * s));
+      }
+      pushLoopEdges(edges, arc, false);
+    }
     // Flecha frontal del halo de cabeza
     const v0 = pt(-rx * 0.24, offY, rz * 0.97);
-    const vTip = pt(0, offY, rz * 1.38);
+    const vTip = pt(0, offY, rz * 1.40);
     const v1 = pt(rx * 0.24, offY, rz * 0.97);
     edges.push([v0[0], v0[1], v0[2], vTip[0], vTip[1], vTip[2]]);
     edges.push([v1[0], v1[1], v1[2], vTip[0], vTip[1], vTip[2]]);
+    // Pequeña mira binocular de mirada flotante frente al visor (estilo Rigify gaze target)
+    const gz = 0.275 * s;
+    const gy = 0.118 * s;
+    const gx = 0.036 * s;
+    const er = 0.019 * s;
+    for (const side of [-1, 1]) {
+      const eyeRing = [];
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        eyeRing.push(pt(side * gx + Math.cos(a) * er, gy + Math.sin(a) * er, gz));
+      }
+      pushLoopEdges(edges, eyeRing, true);
+    }
+    const bridgeL = pt(-gx + er, gy, gz);
+    const bridgeR = pt(gx - er, gy, gz);
+    edges.push([bridgeL[0], bridgeL[1], bridgeL[2], bridgeR[0], bridgeR[1], bridgeR[2]]);
     return { edges, polePoint: null };
   }
 
-  // Pies (efector de pierna): caja + suela anatómica estilo Blender Rigify orientada al piso
+  // Pies (efector de pierna): control foot-roll completo estilo Blender Rigify orientado al piso
   if (ikRole === 'effector' && isLeg) {
     const rootQuat = _wQuat;
     if (chainEntry?.root) {
@@ -277,26 +372,36 @@ function buildIkControllerWidget3D(bone, chainEntry, rigScale, headMap) {
     ];
     const hw = 0.068 * s;
     const tw = 0.082 * s;
-    const heelZ = -0.072 * s;
-    const toeZ = 0.165 * s;
-    const soleY = -0.065 * s;
-    const topY = 0.042 * s;
+    const heelZ = -0.076 * s;
+    const ballZ = 0.092 * s;
+    const toeZ = 0.172 * s;
+    const soleY = -0.066 * s;
+    const topY = 0.044 * s;
 
     const sole = [
-      fPt(-hw, soleY, heelZ),
-      fPt(hw, soleY, heelZ),
-      fPt(tw, soleY, toeZ * 0.72),
+      fPt(-hw * 0.85, soleY, heelZ),
+      fPt(hw * 0.85, soleY, heelZ),
+      fPt(tw, soleY, ballZ),
       fPt(tw * 0.72, soleY, toeZ),
       fPt(-tw * 0.72, soleY, toeZ),
-      fPt(-tw, soleY, toeZ * 0.72),
+      fPt(-tw, soleY, ballZ),
     ];
     pushLoopEdges(edges, sole, true);
-    // Caja superior alrededor de la bota
+    // Línea de flexión del metatarso (ball roll crease)
+    edges.push([sole[2][0], sole[2][1], sole[2][2], sole[5][0], sole[5][1], sole[5][2]]);
+    // Punta frontal de dirección en la suela
+    const tL = fPt(-0.026 * s, soleY, toeZ);
+    const tR = fPt(0.026 * s, soleY, toeZ);
+    const tTip = fPt(0, soleY, toeZ + 0.048 * s);
+    edges.push([tL[0], tL[1], tL[2], tTip[0], tTip[1], tTip[2]]);
+    edges.push([tR[0], tR[1], tR[2], tTip[0], tTip[1], tTip[2]]);
+
+    // Caja envolvente redondeada sobre el empeine
     const cageTop = [
-      fPt(-hw, topY, heelZ),
-      fPt(hw, topY, heelZ),
-      fPt(hw * 1.04, topY, toeZ * 0.56),
-      fPt(-hw * 1.04, topY, toeZ * 0.56),
+      fPt(-hw * 0.90, topY, heelZ * 0.92),
+      fPt(hw * 0.90, topY, heelZ * 0.92),
+      fPt(hw * 1.02, topY * 0.92, ballZ),
+      fPt(-hw * 1.02, topY * 0.92, ballZ),
     ];
     pushLoopEdges(edges, cageTop, true);
     edges.push([sole[0][0], sole[0][1], sole[0][2], cageTop[0][0], cageTop[0][1], cageTop[0][2]]);
@@ -305,36 +410,49 @@ function buildIkControllerWidget3D(bone, chainEntry, rigScale, headMap) {
     edges.push([sole[5][0], sole[5][1], sole[5][2], cageTop[3][0], cageTop[3][1], cageTop[3][2]]);
     // Aro de tobillo estilo Rigify
     const ankleRing = [];
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      ankleRing.push(fPt(Math.cos(a) * 0.062 * s, 0.015 * s, Math.sin(a) * 0.062 * s));
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      ankleRing.push(fPt(Math.cos(a) * 0.062 * s, 0.014 * s, Math.sin(a) * 0.062 * s));
     }
     pushLoopEdges(edges, ankleRing, true);
+    // Espolón trasero de control de talón (heel-roll loop)
+    const heelLoop = [
+      fPt(-0.042 * s, soleY + 0.028 * s, heelZ),
+      fPt(-0.036 * s, soleY + 0.038 * s, heelZ - 0.048 * s),
+      fPt(0.036 * s, soleY + 0.038 * s, heelZ - 0.048 * s),
+      fPt(0.042 * s, soleY + 0.028 * s, heelZ),
+    ];
+    pushLoopEdges(edges, heelLoop, false);
     return { edges, polePoint: null };
   }
 
-  // Muñecas / Manos (efector de brazo): puño Rigify + caja compacta orientada al hueso
+  // Muñecas / Manos (efector de brazo): puño octagonal Rigify + caja orientada + flecha palmar
   if (ikRole === 'effector') {
-    const hw = 0.056 * s;
-    const hh = 0.044 * s;
-    const hd = 0.056 * s;
-    const b0 = [pt(-hw, -hh, -hd), pt(hw, -hh, -hd), pt(hw, -hh, hd), pt(-hw, -hh, hd)];
-    const b1 = [pt(-hw, hh, -hd), pt(hw, hh, -hd), pt(hw, hh, hd), pt(-hw, hh, hd)];
-    pushLoopEdges(edges, b0, true);
-    pushLoopEdges(edges, b1, true);
+    const hw = 0.058 * s;
+    const hd = 0.054 * s;
+    pushRoundedRectLoop(edges, hw, hd, 0.02 * s, pt, -0.040 * s, 2);
+    pushRoundedRectLoop(edges, hw, hd, 0.02 * s, pt, 0.040 * s, 2);
+    const c0 = [pt(-hw * 0.72, -0.040 * s, -hd), pt(hw * 0.72, -0.040 * s, -hd), pt(hw * 0.72, -0.040 * s, hd), pt(-hw * 0.72, -0.040 * s, hd)];
+    const c1 = [pt(-hw * 0.72, 0.040 * s, -hd), pt(hw * 0.72, 0.040 * s, -hd), pt(hw * 0.72, 0.040 * s, hd), pt(-hw * 0.72, 0.040 * s, hd)];
     for (let i = 0; i < 4; i++) {
-      edges.push([b0[i][0], b0[i][1], b0[i][2], b1[i][0], b1[i][1], b1[i][2]]);
+      edges.push([c0[i][0], c0[i][1], c0[i][2], c1[i][0], c1[i][1], c1[i][2]]);
     }
-    pushCircleLoop(edges, cx, cy, cz, 0.062 * s, 0.062 * s, 10, pt, 0);
+    pushCircleLoop(edges, cx, cy, cz, 0.068 * s, 0.068 * s, 14, pt, 0);
+    // Flecha frontal indicando el dorso/dirección de la mano
+    const pL = pt(-0.025 * s, 0.040 * s, hd * 1.0);
+    const pR = pt(0.025 * s, 0.040 * s, hd * 1.0);
+    const pTip = pt(0, 0.040 * s, hd * 1.55);
+    edges.push([pL[0], pL[1], pL[2], pTip[0], pTip[1], pTip[2]]);
+    edges.push([pR[0], pR[1], pR[2], pTip[0], pTip[1], pTip[2]]);
     return { edges, polePoint: null };
   }
 
-  // Codos y Rodillas (polo): esfera de 3 aros ortogonales con mira (icónico Rigify Pole Target)
+  // Codos y Rodillas (polo): esfera de 3 aros ortogonales con mira interna (icónico Rigify Pole Target)
   if (ikRole === 'pole' && chainEntry?.chain) {
     const polePos = getChainPoleWorldPosition(chainEntry.chain, chainEntry.root, new Vec3());
-    const pr = 0.042 * s;
+    const pr = 0.048 * s;
     const px = polePos.x, py = polePos.y, pz = polePos.z;
-    const segs = 12;
+    const segs = 16;
     const ringXY = [], ringXZ = [], ringYZ = [];
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2;
@@ -347,30 +465,41 @@ function buildIkControllerWidget3D(bone, chainEntry, rigScale, headMap) {
     pushLoopEdges(edges, ringXY, true);
     pushLoopEdges(edges, ringXZ, true);
     pushLoopEdges(edges, ringYZ, true);
-    edges.push([px - pr * 1.25, py, pz, px + pr * 1.25, py, pz]);
-    edges.push([px, py - pr * 1.25, pz, px, py + pr * 1.25, pz]);
-    edges.push([px, py, pz - pr * 1.25, px, py, pz + pr * 1.25]);
+    const tick = pr * 1.32;
+    edges.push([px - tick, py, pz, px + tick, py, pz]);
+    edges.push([px, py - tick, pz, px, py + tick, pz]);
+    edges.push([px, py, pz - tick, px, py, pz + tick]);
     return { edges, polePoint: [px, py, pz] };
   }
 
-  // Hombros y Caderas (pegues superiores): arcos de hombrera / anillos musculares estilo Rigify
+  // Hombros y Caderas (pegues superiores): hombrera de doble arco / aro muscular estilo Rigify
   if (ikRole === 'upper') {
     const isShoulder = String(chainId).startsWith('arm');
+    const sideSign = String(bone.userData?.ikSide || '').toUpperCase() === 'R' ? 1 : -1;
     if (isShoulder) {
-      const r = 0.088 * s;
-      // Aro circular principal alrededor del hombro
-      pushCircleLoop(edges, cx, cy, cz, r, r * 0.92, 12, pt, 0);
-      // Arco superior de hombrera Rigify
-      const sideSign = String(bone.userData?.ikSide || '').toLowerCase() === 'r' ? 1 : -1;
+      const r = 0.092 * s;
+      pushCircleLoop(edges, cx, cy, cz, r, r * 0.92, 16, pt, 0);
+      // Doble arco de hombrera Rigify sobre el deltoides
+      const archOuter = [];
+      const archInner = [];
+      for (let i = 0; i <= 10; i++) {
+        const a = (i / 10) * Math.PI;
+        archOuter.push(pt(sideSign * Math.sin(a) * r * 0.52, Math.sin(a) * r * 0.78, Math.cos(a) * r));
+        archInner.push(pt(sideSign * Math.sin(a) * r * 0.22, Math.sin(a) * r * 0.62, Math.cos(a) * r * 0.88));
+      }
+      pushLoopEdges(edges, archOuter, false);
+      pushLoopEdges(edges, archInner, false);
+      edges.push([archOuter[5][0], archOuter[5][1], archOuter[5][2], archInner[5][0], archInner[5][1], archInner[5][2]]);
+    } else {
+      // Cadera: aro circular con doble arco lateral estilo Rigify
+      const r = 0.098 * s;
+      pushCircleLoop(edges, cx, cy, cz, r, r, 16, pt, 0);
       const arch = [];
       for (let i = 0; i <= 8; i++) {
         const a = (i / 8) * Math.PI;
-        arch.push(pt(sideSign * Math.sin(a) * r * 0.45, Math.sin(a) * r * 0.72, Math.cos(a) * r));
+        arch.push(pt(sideSign * r * 0.95, Math.sin(a) * r * 0.42 - 0.02 * s, Math.cos(a) * r * 0.78));
       }
       pushLoopEdges(edges, arch, false);
-    } else {
-      // Cadera: aro circular limpio alrededor del muslo
-      pushCircleLoop(edges, cx, cy, cz, 0.095 * s, 0.095 * s, 12, pt, 0);
     }
     return { edges, polePoint: null };
   }
@@ -936,14 +1065,14 @@ export class SkeletonHelper extends Object3D {
       if (p && p.isBone && boneSet.has(p) && bIsIk && pIsIk) {
         const hp = heads.get(p);
         const active = activeSet.has(p) || activeSet.has(b);
-        const col = active ? _ORANGE_ACTIVE : (getIkBoneColor(b) || '#38bdf8');
+        const col = getRigifyColor(b, active, false);
         extraLineSegs.push({ ax: hp[0], ay: hp[1], az: hp[2], bx: hb[0], by: hb[1], bz: hb[2], hex: col, active });
       }
       if (bIsIk) {
         const entry = ikChainByBone.get(b) || null;
         const { edges, polePoint } = buildIkControllerWidget3D(b, entry, rigScale, heads);
         const active = activeSet.has(b);
-        const col = active ? _ORANGE_ACTIVE : (getIkBoneColor(b) || '#38bdf8');
+        const col = getRigifyColor(b, active, false);
         for (let ei = 0; ei < edges.length; ei++) {
           const e = edges[ei];
           extraLineSegs.push({ ax: e[0], ay: e[1], az: e[2], bx: e[3], by: e[4], bz: e[5], hex: col, active });
@@ -952,7 +1081,7 @@ export class SkeletonHelper extends Object3D {
           extraLineSegs.push({
             ax: hb[0], ay: hb[1], az: hb[2],
             bx: polePoint[0], by: polePoint[1], bz: polePoint[2],
-            hex: active ? _ORANGE_ACTIVE : '#ef4444',
+            hex: active ? '#38f2ff' : getRigifyColor(b, false, false),
             active,
           });
         }
@@ -1126,11 +1255,11 @@ export class SkeletonHelper extends Object3D {
             });
           }
         } else if (projectSegment(hp[0], hp[1], hp[2], hb[0], hb[1], hb[2], camera, W, H, this._projA, this._projB)) {
-          // Línea estructural IK limpia entre articulaciones conectadas
+          // Línea estructural IK fina y limpia entre articulaciones conectadas
           const ikRole = b.userData?.ikRole || '';
           const pRole = p.userData?.ikRole || '';
           const isSpineLink = (ikRole === 'spine' || ikRole === 'head') && (pRole === 'spine' || pRole === 'head');
-          const color = active ? _ORANGE_ACTIVE : hovered ? _HOT : (isSpineLink ? 'rgba(56, 189, 248, 0.72)' : (getIkBoneColor(b) || '#38bdf8'));
+          const color = getRigifyColor(b, active, hovered);
           ikGuides.push({
             bone: p,
             child: b,
@@ -1174,7 +1303,7 @@ export class SkeletonHelper extends Object3D {
         const entry = ikChainByBone.get(b) || null;
         const active = selectedBones.has(b) || this.selected === b;
         const hovered = hoverBone === b;
-        const color = active ? _ORANGE_ACTIVE : hovered ? _HOT : '#fb923c';
+        const color = getRigifyColor(b, active, hovered);
         const { edges, polePoint } = buildIkControllerWidget3D(b, entry, rigScale, heads);
         const projEdges = [];
         for (let ei = 0; ei < edges.length; ei++) {
@@ -1192,7 +1321,7 @@ export class SkeletonHelper extends Object3D {
               bone: b,
               ax: this._projA.x, ay: this._projA.y,
               bx: this._projB.x, by: this._projB.y,
-              color: active ? _ORANGE_ACTIVE : hovered ? _HOT : 'rgba(239, 68, 68, 0.85)',
+              color: active ? 'rgba(56, 242, 255, 0.92)' : hovered ? 'rgba(255, 224, 102, 0.92)' : color,
               active,
               hovered,
             });
@@ -1244,29 +1373,28 @@ export class SkeletonHelper extends Object3D {
     c.setLineDash([]);
     c.shadowBlur = 0;
 
-    // 0) Guías estructurales y líneas de relación IK (detrás de formas y articulaciones)
+    // 0) Guías estructurales y líneas de relación IK (discretas y limpias estilo Blender)
     if (ikGuides.length) {
+      c.setLineDash([3, 3]);
       for (let i = 0; i < ikGuides.length; i++) {
         const g = ikGuides[i];
         c.beginPath();
         c.moveTo(g.ax, g.ay);
         c.lineTo(g.bx, g.by);
-        c.lineWidth = g.active || g.hovered ? 3.8 : (g.isSpineLink ? 3.2 : 2.8);
-        c.strokeStyle = 'rgba(10, 14, 20, 0.65)';
-        c.stroke();
-        c.lineWidth = g.active || g.hovered ? 2.0 : (g.isSpineLink ? 1.7 : 1.35);
-        c.strokeStyle = g.color;
+        c.lineWidth = g.active || g.hovered ? 2.1 : 1.05;
+        c.strokeStyle = g.active || g.hovered ? g.color : 'rgba(255, 220, 165, 0.34)';
         c.stroke();
       }
+      c.setLineDash([]);
     }
     if (ikRelations.length) {
-      c.setLineDash([5, 4]);
+      c.setLineDash([4, 4]);
       for (let i = 0; i < ikRelations.length; i++) {
         const r = ikRelations[i];
         c.beginPath();
         c.moveTo(r.ax, r.ay);
         c.lineTo(r.bx, r.by);
-        c.lineWidth = r.active || r.hovered ? 1.8 : 1.3;
+        c.lineWidth = r.active || r.hovered ? 1.85 : 1.15;
         c.strokeStyle = r.color;
         c.stroke();
       }
@@ -1281,29 +1409,33 @@ export class SkeletonHelper extends Object3D {
           c.moveTo(e.ax, e.ay);
           c.lineTo(e.bx, e.by);
         }
-        c.lineWidth = w.active ? 3.2 : w.hovered ? 2.8 : 2.3;
-        c.strokeStyle = 'rgba(10, 12, 18, 0.44)';
+        // Sombra fina de contraste para leer igual en fondos claros u oscuros
+        c.lineWidth = w.active ? 4.2 : w.hovered ? 3.2 : 2.3;
+        c.strokeStyle = w.active ? 'rgba(6, 20, 28, 0.72)' : 'rgba(10, 12, 18, 0.42)';
         c.stroke();
-        c.lineWidth = w.active ? 2.0 : w.hovered ? 1.7 : 1.35;
+        c.lineWidth = w.active ? 2.3 : w.hovered ? 1.85 : 1.35;
         c.strokeStyle = w.color;
         c.stroke();
+        if (w.active) {
+          c.lineWidth = 0.85;
+          c.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+          c.stroke();
+        }
       }
     }
     if (ikPoleTargets.length) {
       for (let i = 0; i < ikPoleTargets.length; i++) {
         const pt = ikPoleTargets[i];
-        const sz = pt.active ? 6.5 : pt.hovered ? 5.8 : 4.8;
+        const r = pt.active ? 5.2 : pt.hovered ? 4.5 : 3.2;
         c.beginPath();
-        c.moveTo(pt.x, pt.y - sz);
-        c.lineTo(pt.x + sz, pt.y);
-        c.lineTo(pt.x, pt.y + sz);
-        c.lineTo(pt.x - sz, pt.y);
-        c.closePath();
-        c.fillStyle = pt.active ? _ORANGE_ACTIVE : pt.hovered ? _HOT : '#ef4444';
-        c.fill();
-        c.lineWidth = 1.6;
-        c.strokeStyle = 'rgba(10, 14, 20, 0.9)';
+        c.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        c.lineWidth = pt.active ? 2.1 : 1.5;
+        c.strokeStyle = pt.color;
         c.stroke();
+        c.beginPath();
+        c.arc(pt.x, pt.y, 1.4, 0, Math.PI * 2);
+        c.fillStyle = pt.active ? '#ffffff' : pt.color;
+        c.fill();
       }
     }
 
@@ -1461,7 +1593,7 @@ export class SkeletonHelper extends Object3D {
       c.stroke();
     }
 
-    // Articulaciones (joints): lote único para huesos normales, por color para IK base, y resaltados encima
+    // Articulaciones (joints): puntos refinados para IK para no tapar las formas Rigify, destacados al seleccionar/hover
     const jointsNormal = [];
     const jointsIkByCol = new Map();
     const jointsSpecial = [];
@@ -1469,9 +1601,10 @@ export class SkeletonHelper extends Object3D {
       const j = joints[i];
       if (j.w <= 0.01) continue;
       const isHover = hoverBone === j.bone;
-      const ikHex = getIkBoneColor(j.bone);
+      const isIk = isIkBone(j.bone);
+      const ikHex = isIk ? getIkBoneColor(j.bone) : null;
       if (j.selected || isHover) {
-        jointsSpecial.push({ j, isHover, ikHex });
+        jointsSpecial.push({ j, isHover, isIk, ikHex: j.selected ? '#38f2ff' : _HOT });
       } else if (ikHex) {
         let bucket = jointsIkByCol.get(ikHex);
         if (!bucket) { bucket = []; jointsIkByCol.set(ikHex, bucket); }
@@ -1497,35 +1630,35 @@ export class SkeletonHelper extends Object3D {
       c.beginPath();
       for (let i = 0; i < list.length; i++) {
         const j = list[i];
-        c.moveTo(j.x + 5.0, j.y);
-        c.arc(j.x, j.y, 5.0, 0, Math.PI * 2);
+        c.moveTo(j.x + 2.4, j.y);
+        c.arc(j.x, j.y, 2.4, 0, Math.PI * 2);
       }
       c.fillStyle = ikHex;
-      c.strokeStyle = 'rgba(10, 14, 20, 0.92)';
-      c.lineWidth = 1.8;
+      c.strokeStyle = 'rgba(10, 12, 18, 0.72)';
+      c.lineWidth = 1.1;
       c.fill();
       c.stroke();
     }
     for (let i = 0; i < jointsSpecial.length; i++) {
-      const { j, isHover, ikHex } = jointsSpecial[i];
-      const r = ikHex ? (j.selected ? 6.8 : 6.0) : (j.selected ? 5.8 : 5.0);
-      if (ikHex) {
+      const { j, isIk, ikHex } = jointsSpecial[i];
+      const r = isIk ? (j.selected ? 5.8 : 4.8) : (j.selected ? 5.8 : 5.0);
+      if (isIk) {
         c.beginPath();
-        c.arc(j.x, j.y, r + 3.4, 0, Math.PI * 2);
-        c.strokeStyle = j.selected ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 214, 10, 0.85)';
-        c.lineWidth = 1.6;
+        c.arc(j.x, j.y, r + 3.6, 0, Math.PI * 2);
+        c.strokeStyle = j.selected ? 'rgba(56, 242, 255, 0.72)' : 'rgba(255, 224, 102, 0.72)';
+        c.lineWidth = 1.4;
         c.stroke();
       }
       c.beginPath();
       c.arc(j.x, j.y, r, 0, Math.PI * 2);
       c.fillStyle = ikHex || (j.selected ? _ORANGE_ACTIVE : _HOT);
       c.strokeStyle = 'rgba(10, 14, 20, 0.92)';
-      c.lineWidth = ikHex ? 1.8 : 1.6;
+      c.lineWidth = 1.6;
       c.fill();
       c.stroke();
       if (j.selected) {
         c.beginPath();
-        c.arc(j.x, j.y, 2.0, 0, Math.PI * 2);
+        c.arc(j.x, j.y, 2.1, 0, Math.PI * 2);
         c.fillStyle = '#ffffff';
         c.fill();
       }

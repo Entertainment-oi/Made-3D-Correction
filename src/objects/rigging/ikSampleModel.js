@@ -401,9 +401,58 @@ function makeMeshBuilder() {
     }
   };
 
+  /**
+   * Genera una cabeza de maniquí de estudio esculpida (mandíbula definida, arco superciliar y sienes suaves).
+   */
+  const addSculptedHead = (cx, cy, cz, rx, ry, rz, wSeg, hSeg, getWeight, getColor) => {
+    const grid = [];
+    for (let iy = 0; iy <= hSeg; iy++) {
+      const v = iy / hSeg;
+      const phi = v * Math.PI;
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+      const row = [];
+      for (let ix = 0; ix <= wSeg; ix++) {
+        const u = ix / wSeg;
+        const theta = u * Math.PI * 2;
+        const lx = -Math.cos(theta) * sinP;
+        const ly = cosP;
+        const lz = Math.sin(theta) * sinP;
+
+        // Afinar la mandíbula y proyectar ligeramente el mentón y el arco de la frente
+        const jawTaper = ly < 0 ? 1 + ly * 0.28 : 1 - Math.max(0, ly - 0.5) * 0.06;
+        const templeFlat = Math.abs(lx) > 0.72 && ly > -0.25 && ly < 0.45 ? 0.94 : 1;
+        const chinPush = ly < -0.35 && lz > 0.25 ? (0.016 * (-ly - 0.35) * lz) : 0;
+        const browPush = ly > 0.14 && ly < 0.46 && lz > 0.4 ? (0.010 * Math.sin(((ly - 0.14) / 0.32) * Math.PI) * lz) : 0;
+        const occiput = ly > 0.05 && lz < -0.3 ? (-0.014 * Math.sin(Math.min(1, ly * 1.3) * Math.PI) * (-lz)) : 0;
+
+        const px = cx + lx * rx * jawTaper * templeFlat;
+        const py = cy + ly * ry;
+        const pz = cz + lz * rz + chinPush + browPush + occiput;
+        const nLx = lx / (rx * Math.max(0.5, jawTaper));
+        const nLy = ly / ry;
+        const nLz = lz / rz;
+        const [b0, w0, b1, w1] = getWeight(v, ly, lz);
+        row.push(pushVert(px, py, pz, nLx, nLy, nLz, u, 1 - v, getColor(lx, ly, lz, v), b0, w0, b1, w1));
+      }
+      grid.push(row);
+    }
+    for (let iy = 0; iy < hSeg; iy++) {
+      for (let ix = 0; ix < wSeg; ix++) {
+        const a = grid[iy][ix + 1];
+        const b = grid[iy][ix];
+        const c = grid[iy + 1][ix];
+        const d = grid[iy + 1][ix + 1];
+        if (iy !== 0) idx.push(a, b, d);
+        if (iy !== hSeg - 1) idx.push(b, c, d);
+      }
+    }
+  };
+
   return {
     addProfileLimb,
     addEllipsoid,
+    addSculptedHead,
     addFlatBoot,
     addTorsoProfile,
     toGeometry() {
@@ -546,29 +595,50 @@ export function createSampleIkModel({ color = 0x38bdf8, shininess = 48, position
     }
   );
 
-  // 2. Cabeza estilizada tipo maniquí Blender/sci-fi con visor frontal y audífonos laterales
+  // Collarín mecánico asentado entre el pecho y el cuello para disimular el giro de cabeza
   mb.addEllipsoid(
+    0,
+    1.535,
+    0.004,
+    0.106,
+    0.032,
+    0.094,
+    20,
+    10,
+    () => [iChest, 0.78, iHead, 0.22],
+    (_lx, ly, lz) => (ly > 0.25 && lz > 0.15 ? pal.accent : pal.joint)
+  );
+
+  // 2. Cabeza estilizada esculpida tipo maniquí Blender/sci-fi con visor frontal y audífonos laterales
+  mb.addSculptedHead(
     0,
     1.775,
     0.015,
-    0.136,
-    0.168,
-    0.152,
-    24,
-    18,
+    0.138,
+    0.170,
+    0.154,
+    28,
+    20,
     () => [iHead, 1, iChest, 0],
     (lx, ly, lz) => {
       // Visor oscuro frontal con franja de acento en los ojos (indica claramente el frente)
-      if (lz > 0.42 && ly > -0.22 && ly < 0.34 && Math.abs(lx) < 0.80) {
-        if (ly > 0.02 && ly < 0.14 && Math.abs(lx) < 0.62) return pal.accent;
+      if (lz > 0.36 && ly > -0.24 && ly < 0.34 && Math.abs(lx) < 0.84) {
+        if (ly > 0.03 && ly < 0.13 && Math.abs(lx) < 0.64) return pal.accent;
+        if (ly > 0.13 && ly < 0.18 && Math.abs(lx) < 0.56) return pal.accentSoft;
         return pal.visor;
       }
       // Línea guía superior central (cresta de orientación)
-      if (ly > 0.38 && Math.abs(lx) < 0.11 && lz > -0.78) {
+      if (ly > 0.36 && Math.abs(lx) < 0.10 && lz > -0.78) {
+        return Math.abs(lx) < 0.035 && ly > 0.55 ? pal.accentSoft : pal.armorShade;
+      }
+      // Mentón/respiradero frontal
+      if (ly < -0.52 && lz > 0.22) {
+        return Math.abs(lx) < 0.24 && ly > -0.72 ? pal.joint : pal.armorShade;
+      }
+      // Sienes / paneles laterales sutiles
+      if (Math.abs(lx) > 0.72 && ly > -0.22 && ly < 0.38 && lz < 0.25 && lz > -0.45) {
         return pal.armorShade;
       }
-      // Mentón/mandíbula ligeramente más oscura
-      if (ly < -0.58 && lz > 0.1) return pal.armorShade;
       return pal.armor;
     }
   );
@@ -576,16 +646,16 @@ export function createSampleIkModel({ color = 0x38bdf8, shininess = 48, position
   // Discos laterales (orejas mecánicas que marcan claramente el eje X y perfil de cabeza)
   for (const side of [-1, 1]) {
     mb.addEllipsoid(
-      side * 0.134,
+      side * 0.132,
       1.775,
-      0.010,
-      0.026,
-      0.046,
-      0.046,
-      14,
+      0.008,
+      0.028,
+      0.050,
+      0.050,
+      16,
       10,
       () => [iHead, 1, iChest, 0],
-      (lx) => (lx * side > 0.55 ? pal.accent : pal.joint)
+      (lx, _ly, lz) => (lx * side > 0.58 ? (Math.hypot(_ly, lz) < 0.45 ? pal.joint : pal.accent) : pal.joint)
     );
   }
 
@@ -690,28 +760,70 @@ export function createSampleIkModel({ color = 0x38bdf8, shininess = 48, position
       }
     );
 
-    // Mano esculpida (palma plana + pulgar orientado hacia adelante para lectura inmediata)
+    // Mano esculpida (palma plana + 4 dedos curvados + pulgar simétrico)
     const { ex, ey, ez } = buildBasisAlong(pE, pW);
     const palmCenter = [
-      pW[0] + ey[0] * 0.064,
-      pW[1] + ey[1] * 0.064,
-      pW[2] + ey[2] * 0.064,
+      pW[0] + ey[0] * 0.056,
+      pW[1] + ey[1] * 0.056,
+      pW[2] + ey[2] * 0.056,
     ];
     mb.addEllipsoid(
       palmCenter[0],
       palmCenter[1],
       palmCenter[2],
       0.044,
-      0.074,
-      0.026,
+      0.060,
+      0.022,
       14,
       10,
       () => [iW, 1, iE, 0],
-      (_lx, ly) => (ly < -0.35 ? pal.armorShade : pal.jointMid),
+      (_lx, ly) => (ly < -0.25 ? pal.armor : pal.jointMid),
       ex,
       ey,
       ez
     );
+    // 4 dedos estilizados con curvatura natural (ligados a la muñeca, sin huesos extra)
+    const fingerSpecs = [
+      { lat: -0.028, len: 0.056, r: 0.0105, curl: 0.016 }, // índice
+      { lat: -0.009, len: 0.064, r: 0.0108, curl: 0.018 }, // medio
+      { lat: 0.010, len: 0.059, r: 0.0102, curl: 0.017 },  // anular
+      { lat: 0.028, len: 0.047, r: 0.0092, curl: 0.015 },  // meñique
+    ];
+    for (const f of fingerSpecs) {
+      const fBase = [
+        pW[0] + ey[0] * 0.104 + ex[0] * f.lat * sideSign,
+        pW[1] + ey[1] * 0.104 + ex[1] * f.lat * sideSign,
+        pW[2] + ey[2] * 0.104 + ex[2] * f.lat * sideSign,
+      ];
+      const fMid = [
+        fBase[0] + ey[0] * (f.len * 0.56) + ez[0] * (f.curl * 0.35),
+        fBase[1] + ey[1] * (f.len * 0.56) + ez[1] * (f.curl * 0.35),
+        fBase[2] + ey[2] * (f.len * 0.56) + ez[2] * (f.curl * 0.35),
+      ];
+      const fTip = [
+        fBase[0] + ey[0] * f.len + ez[0] * f.curl,
+        fBase[1] + ey[1] * f.len + ez[1] * f.curl,
+        fBase[2] + ey[2] * f.len + ez[2] * f.curl,
+      ];
+      mb.addProfileLimb(
+        fBase,
+        fMid,
+        (t) => f.r * (1 - 0.10 * t),
+        8,
+        2,
+        () => [iW, 1, iE, 0],
+        () => pal.armorShade
+      );
+      mb.addProfileLimb(
+        fMid,
+        fTip,
+        (t) => f.r * (0.90 - 0.22 * t),
+        8,
+        2,
+        () => [iW, 1, iE, 0],
+        (t) => (t > 0.65 ? pal.jointMid : pal.armor)
+      );
+    }
     // Pulgar articulado estilizado en el borde frontal de la palma
     const thumbBase = [
       pW[0] + ey[0] * 0.036 + ex[0] * 0.036 * -sideSign,
@@ -719,14 +831,14 @@ export function createSampleIkModel({ color = 0x38bdf8, shininess = 48, position
       pW[2] + ey[2] * 0.036 + ex[2] * 0.036 * -sideSign,
     ];
     const thumbTip = [
-      thumbBase[0] + ey[0] * 0.042 + ex[0] * 0.024 * -sideSign,
-      thumbBase[1] + ey[1] * 0.042 + ex[1] * 0.024 * -sideSign,
-      thumbBase[2] + ey[2] * 0.042 + ex[2] * 0.024 * -sideSign,
+      thumbBase[0] + ey[0] * 0.044 + ex[0] * 0.024 * -sideSign,
+      thumbBase[1] + ey[1] * 0.044 + ex[1] * 0.024 * -sideSign,
+      thumbBase[2] + ey[2] * 0.044 + ex[2] * 0.024 * -sideSign,
     ];
     mb.addProfileLimb(
       thumbBase,
       thumbTip,
-      (t) => 0.017 - 0.004 * t,
+      (t) => 0.0155 - 0.0038 * t,
       8,
       3,
       () => [iW, 1, iE, 0],
@@ -852,7 +964,7 @@ export function createSampleIkModel({ color = 0x38bdf8, shininess = 48, position
       () => pal.joint
     );
 
-    // Bota plana firmemente apoyada en Y = 0 con suela grafito y franja de acento
+    // Bota plana firmemente apoyada en Y = 0 con suela grafito, talonera y franja de acento
     mb.addFlatBoot(
       pF[0],
       pF[1],
@@ -860,13 +972,14 @@ export function createSampleIkModel({ color = 0x38bdf8, shininess = 48, position
       0.070,
       0.132,
       0.104,
-      18,
+      20,
       12,
       () => [iF, 1, iK, 0],
       (_lx, py, lz) => {
         if (py < 0.026) return pal.sole;
         if (py >= 0.026 && py < 0.044) return pal.accent;
-        if (lz > 0.55) return pal.armorShade;
+        if (lz < -0.52 && py > 0.044) return pal.jointMid;
+        if (lz > 0.56) return pal.armorShade;
         return pal.armor;
       }
     );
@@ -879,8 +992,8 @@ export function createSampleIkModel({ color = 0x38bdf8, shininess = 48, position
   const mat = new StandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.44,
-    metalness: 0.12,
+    roughness: 0.40,
+    metalness: 0.16,
     shininess,
   });
   const skinned = new SkinnedMesh(geo, mat);
