@@ -110,22 +110,22 @@
 }
 
 .snap-circle-btn.is-active {
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.18);
-  border-color: rgba(56, 189, 248, 0.65);
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+  color: var(--accent-ink, #dbeafe);
+  background: var(--accent-soft, rgba(71, 114, 179, 0.2));
+  border-color: var(--accent-border, rgba(71, 114, 179, 0.65));
+  box-shadow: 0 0 0 1px var(--accent-border, rgba(71, 114, 179, 0.35));
 }
 
 .snap-circle-btn.is-prop-only,
 .snap-circle-btn.is-prop-only.is-active {
-  color: #fde68a;
-  background: rgba(245, 158, 11, 0.2);
-  border-color: rgba(251, 191, 36, 0.72);
-  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35);
+  color: var(--accent-ink, #dbeafe);
+  background: var(--accent-soft, rgba(71, 114, 179, 0.2));
+  border-color: var(--accent-border, rgba(71, 114, 179, 0.72));
+  box-shadow: 0 0 0 1px var(--accent-border, rgba(71, 114, 179, 0.35));
 }
 
 .snap-circle-btn.has-open-pop {
-  box-shadow: 0 0 0 1.5px var(--accent, #f59e0b);
+  box-shadow: 0 0 0 1.5px var(--accent, #4772b3);
 }
 
 .snap-prop-dot {
@@ -135,8 +135,8 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  border: 1px solid rgba(10, 13, 20, 0.9);
-  background: #fbbf24;
+  border: 1px solid color-mix(in srgb, var(--bg, #0a0d14) 90%, transparent);
+  background: var(--accent, #4772b3);
   pointer-events: none;
 }
 
@@ -343,9 +343,9 @@
 }
 
 .snap-chip-btn.is-active {
-  color: #e0f2fe;
-  background: rgba(56, 189, 248, 0.2);
-  border-color: rgba(56, 189, 248, 0.55);
+  color: var(--accent-ink, #dbeafe);
+  background: var(--accent-soft, rgba(71, 114, 179, 0.2));
+  border-color: var(--accent-border, rgba(71, 114, 179, 0.55));
 }
 
 .snap-chip-btn:disabled {
@@ -415,9 +415,9 @@
   width: 100%;
   padding: 0 8px;
   border-radius: 7px;
-  border: 1px solid rgba(251, 191, 36, 0.42);
-  background: rgba(245, 158, 11, 0.14);
-  color: #fde68a;
+  border: 1px solid var(--accent-border, rgba(71, 114, 179, 0.48));
+  background: var(--accent-soft, rgba(71, 114, 179, 0.16));
+  color: var(--accent-ink, #dbeafe);
   font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
@@ -425,8 +425,8 @@
 }
 
 .snap-action-btn:hover {
-  background: rgba(245, 158, 11, 0.24);
-  border-color: rgba(251, 191, 36, 0.68);
+  background: color-mix(in srgb, var(--accent, #4772b3) 26%, transparent);
+  border-color: var(--accent, #4772b3);
 }
 
 .subbar-sep-circles {

@@ -302,6 +302,7 @@ const DOM_IDS = {
   btnIkAccept: 'btn-ik-accept',
   btnIkCancel: 'btn-ik-cancel',
   ikViewGizmo: 'ik-view-gizmo',
+  viewportViewGizmo: 'viewport-view-gizmo',
   rigModeChoiceModal: 'rig-mode-choice-modal',
   rigModeChoiceTitle: 'rig-mode-choice-title',
   rigModeChoiceSub: 'rig-mode-choice-sub',

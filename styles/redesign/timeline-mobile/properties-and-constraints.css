@@ -286,9 +286,9 @@
   height: 24px;
   padding: 0 8px;
   border-radius: 6px;
-  border: 1px solid rgba(74, 222, 128, 0.48);
-  background: rgba(34, 197, 94, 0.14);
-  color: #bbf7d0;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-size: 9.5px;
   font-weight: 700;
   white-space: nowrap;
@@ -297,25 +297,25 @@
 }
 
 .hyd-arrange-btn:hover {
-  background: rgba(34, 197, 94, 0.25);
-  border-color: rgba(134, 239, 172, 0.72);
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  border-color: var(--accent);
 }
 
 .hyd-arrange-btn.is-on {
-  border-color: rgba(56, 189, 248, 0.65);
-  background: rgba(56, 189, 248, 0.2);
-  color: #e0f2fe;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .constraint-type-badge.is-green {
-  background: rgba(34, 197, 94, 0.16);
-  border-color: rgba(74, 222, 128, 0.45);
-  color: #86efac;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 
 .action-btn.hyd-green-action {
-  border-color: rgba(74, 222, 128, 0.35);
-  color: #86efac;
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 
 .hyd-summary-chain {
@@ -387,9 +387,9 @@
 }
 
 .physics-type-badge {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.42);
-  color: #bae6fd;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 
 .physics-sim-bar {
@@ -399,13 +399,13 @@
 }
 
 .physics-sim-btn.is-running {
-  background: rgba(34, 197, 94, 0.2);
-  border-color: rgba(74, 222, 128, 0.55);
-  color: #bbf7d0;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 
 #physics-sim-status.is-running {
-  color: #86efac;
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -439,8 +439,8 @@
   gap: 6px;
   padding: 7px;
   border-radius: 8px;
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  background: rgba(14, 165, 233, 0.06);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .physics-bake-options {
@@ -490,8 +490,8 @@
 }
 
 .physics-bake-card.is-domain-context {
-  border-color: rgba(56, 189, 248, 0.62);
-  background: rgba(14, 165, 233, 0.11);
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
 }
 
 .physics-enable-block {
@@ -566,7 +566,7 @@ details[open] > .physics-subsection-summary::before {
 .physics-subsection {
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(0, 0, 0, 0.14);
+  background: color-mix(in srgb, var(--bg) 28%, transparent);
   margin-top: 4px;
   overflow: hidden;
 }
@@ -602,14 +602,14 @@ details[open] > .physics-subsection-summary::before {
   gap: 5px;
   padding: 6px;
   border-radius: 6px;
-  border: 1px dashed rgba(56, 189, 248, 0.36);
-  background: rgba(14, 165, 233, 0.05);
+  border: 1px dashed var(--accent-border);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .physics-domain-controls .action-btn.is-confirm {
-  background: rgba(34, 197, 94, 0.22);
-  border-color: rgba(74, 222, 128, 0.62);
-  color: #bbf7d0;
+  background: var(--accent);
+  border-color: var(--accent-border);
+  color: var(--accent-contrast);
   font-weight: 600;
 }
 
@@ -654,9 +654,9 @@ details[open] > .physics-subsection-summary::before {
 }
 
 .physics-btn-confirm {
-  background: rgba(34, 197, 94, 0.22);
-  border-color: rgba(74, 222, 128, 0.62);
-  color: #bbf7d0;
+  background: var(--accent);
+  border-color: var(--accent-border);
+  color: var(--accent-contrast);
   font-weight: 600;
 }
 
@@ -802,15 +802,15 @@ details[open] > .physics-subsection-summary::before {
   justify-content: center;
   width: 16px;
   height: 16px;
-  color: #60a5fa;
+  color: var(--accent-ink);
 }
 
 .mod-type-icon.is-deform {
-  color: #4ade80;
+  color: var(--accent-ink);
 }
 
 .mod-type-icon.is-edit {
-  color: #fbbf24;
+  color: var(--accent);
 }
 
 .mod-svg {
@@ -837,7 +837,7 @@ details[open] > .physics-subsection-summary::before {
   padding: 0 4px;
   border-radius: 4px;
   border: 1px solid var(--accent-border);
-  background: rgba(0, 0, 0, 0.5);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
   color: var(--text);
   font-size: 11px;
   font-weight: 600;
@@ -850,7 +850,7 @@ details[open] > .physics-subsection-summary::before {
   flex: 0 0 auto;
   border-radius: 5px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.25);
+  background: color-mix(in srgb, var(--bg) 42%, transparent);
   padding: 1px;
 }
 
@@ -1041,7 +1041,7 @@ details[open] > .physics-subsection-summary::before {
   padding: 1px;
   border-radius: 6px;
   border: 1px solid var(--border-strong);
-  background: rgba(0, 0, 0, 0.28);
+  background: color-mix(in srgb, var(--bg) 42%, transparent);
   min-width: 0;
 }
 
@@ -1085,7 +1085,7 @@ details[open] > .physics-subsection-summary::before {
 .mod-subpanel {
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(0, 0, 0, 0.16);
+  background: color-mix(in srgb, var(--bg) 28%, transparent);
   margin-top: 2px;
 }
 

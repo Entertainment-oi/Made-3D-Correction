@@ -424,9 +424,9 @@
 }
 
 .tl-play-btn.is-playing {
-  background: rgba(59, 130, 246, 0.22);
-  border-color: rgba(59, 130, 246, 0.55);
-  color: #93c5fd;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 
 .tl-sep {
@@ -1330,7 +1330,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 8px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background-color: #16181d;
+  background-color: color-mix(in srgb, var(--bg) 88%, #000000);
   background-image:
     linear-gradient(45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
     linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
@@ -1433,7 +1433,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
 }
 
 .media-swatch.is-checker {
-  background-color: #272a34;
+  background-color: color-mix(in srgb, var(--bg) 80%, var(--panel-solid));
   background-image:
     linear-gradient(45deg, #cbd5e1 25%, transparent 25%),
     linear-gradient(-45deg, #cbd5e1 25%, transparent 25%),

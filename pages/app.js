@@ -147,6 +147,7 @@ import { ensureAllModePanels, ensureLazyPanel, prefetchModePanels } from '../edi
 import { initRightDock, syncRightDockState, syncStudioLayoutMetrics } from '../editor/ui/rightDock.js';
 import { initShadingBar, placeViewportShadingBar } from '../editor/ui/shadingBar.js';
 import { initAnnotateTool, renderAnnotateOverlay } from '../editor/ui/annotateTool.js';
+import { initViewportViewGizmo, renderViewportViewGizmo } from '../editor/ui/viewGizmo.js';
 import { initSnapPopover } from '../editor/ui/snapPopover.js';
 import { initModeSubbar } from '../editor/ui/modeSubbar.js';
 import { initMadeGuide } from '../editor/guide/madeGuide.js';
@@ -782,6 +783,10 @@ scheduler.register('annotateOverlay', (_dt, ctx) => {
   renderAnnotateOverlay(ctx.activeViewportCam);
 });
 
+scheduler.register('viewportViewGizmo', (dt, ctx) => {
+  renderViewportViewGizmo(ctx.activeViewportCam || viewport.camera, dt);
+});
+
 const _preload = isPreloadMode();
 if (!_preload) {
   initZoomGuard();
@@ -1176,6 +1181,7 @@ if (engineReady) {
         syncAppModeUI(viewport.appMode || 'pose');
         initShadingBar();
         initAnnotateTool();
+        initViewportViewGizmo();
         initSnapPopover();
         initModeSubbar();
         initMadeGuide();

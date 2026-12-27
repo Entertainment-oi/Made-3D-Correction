@@ -45,6 +45,11 @@ import {
   renderObjectList,
 } from '../inspectorUI.js';
 
+import {
+  drawViewGizmoCanvas,
+  hitTestViewGizmoCanvas,
+} from '../ui/viewGizmo.js';
+
 const _raycaster = new Raycaster();
 const _vA = new Vec3();
 const _vB = new Vec3();
@@ -53,15 +58,6 @@ const _vD = new Vec3();
 const _mat = new Mat4();
 const _invMat = new Mat4();
 const _qA = new Quat();
-
-const VIEW_GIZMO_AXES = [
-  { id: '+x', label: '+X', dir: [1, 0, 0], color: '#ef4444', theta: Math.PI * 0.5, phi: Math.PI * 0.5 },
-  { id: '-x', label: '-X', dir: [-1, 0, 0], color: '#b91c1c', theta: -Math.PI * 0.5, phi: Math.PI * 0.5 },
-  { id: '+y', label: '+Y', dir: [0, 1, 0], color: '#22c55e', theta: 0, phi: 0.02 },
-  { id: '-y', label: '-Y', dir: [0, -1, 0], color: '#15803d', theta: 0, phi: Math.PI - 0.02 },
-  { id: '+z', label: '+Z', dir: [0, 0, 1], color: '#38bdf8', theta: 0, phi: Math.PI * 0.5 },
-  { id: '-z', label: '-Z', dir: [0, 0, -1], color: '#0369a1', theta: Math.PI, phi: Math.PI * 0.5 },
-];
 
 export const ikSetupState = {
   active: false,
@@ -460,6 +456,7 @@ export function syncIkSetupUI() {
 
   if (dom.rigIkBar) dom.rigIkBar.hidden = !on;
   if (dom.ikViewGizmo) dom.ikViewGizmo.hidden = !on;
+  if (on && dom.viewportViewGizmo) dom.viewportViewGizmo.hidden = true;
   if (dom.btnIkMirror) {
     dom.btnIkMirror.classList.toggle('is-active', Boolean(ikSetupState.mirror));
     dom.btnIkMirror.setAttribute('aria-pressed', ikSetupState.mirror ? 'true' : 'false');
@@ -1207,150 +1204,11 @@ export function renderIkSetupOverlay(camera) {
 }
 
 export function renderIkViewGizmo() {
-  const canvas = dom.ikViewGizmo;
-  const cam = viewport.camera;
-  if (!canvas || canvas.hidden || !cam) return false;
-
-  const size = Math.max(88, canvas.clientWidth || 104);
-  const dpr = Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
-  const pxW = Math.round(size * dpr);
-  if (canvas.width !== pxW || canvas.height !== pxW) {
-    canvas.width = pxW;
-    canvas.height = pxW;
-  }
-
-  const c = canvas.getContext('2d');
-  if (!c) return false;
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.clearRect(0, 0, size, size);
-
-  const half = size * 0.5;
-  const radius = size * 0.34;
-  cam.updateMatrixWorld(true, false);
-  const e = cam.matrixWorldInverse.elements;
-
-  // Fondo esférico sutil del gizmo 3D
-  c.save();
-  c.beginPath();
-  c.arc(half, half, half - 4, 0, Math.PI * 2);
-  c.fillStyle = 'rgba(16, 18, 25, 0.72)';
-  c.fill();
-  c.lineWidth = 1.2;
-  c.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-  c.stroke();
-  c.restore();
-
-  const projected = VIEW_GIZMO_AXES.map((ax) => {
-    const vx = ax.dir[0];
-    const vy = ax.dir[1];
-    const vz = ax.dir[2];
-    const cx = e[0] * vx + e[4] * vy + e[8] * vz;
-    const cy = e[1] * vx + e[5] * vy + e[9] * vz;
-    const cz = e[2] * vx + e[6] * vy + e[10] * vz;
-    return {
-      ...ax,
-      cx,
-      cy,
-      cz,
-      sx: half + cx * radius,
-      sy: half - cy * radius,
-    };
-  }).sort((a, b) => a.cz - b.cz);
-
-  for (const ax of projected) {
-    const isPos = ax.id.startsWith('+');
-    const isHover = ikSetupState._gizmoHoverId === ax.id;
-    const alpha = ax.cz >= -0.15 ? 1 : 0.55;
-    const dx = ax.sx - half;
-    const dy = ax.sy - half;
-    const len = Math.hypot(dx, dy);
-
-    c.save();
-    c.globalAlpha = alpha;
-
-    // Tallo de la flecha
-    if (len > 4) {
-      const ux = dx / len;
-      const uy = dy / len;
-      const tipInset = Math.max(0, len - 8);
-      c.beginPath();
-      c.moveTo(half, half);
-      c.lineTo(half + ux * tipInset, half + uy * tipInset);
-      c.lineWidth = isPos ? 2.4 : 1.7;
-      c.strokeStyle = ax.color;
-      if (!isPos) c.setLineDash([3, 3]);
-      c.stroke();
-      c.setLineDash([]);
-
-      // Punta cónica 3D cuando sobresale del centro
-      if (len > 14) {
-        const px = -uy;
-        const py = ux;
-        const baseD = Math.max(2, len - 13);
-        c.beginPath();
-        c.moveTo(half + ux * (len - 2), half + uy * (len - 2));
-        c.lineTo(half + ux * baseD + px * 4.2, half + uy * baseD + py * 4.2);
-        c.lineTo(half + ux * baseD - px * 4.2, half + uy * baseD - py * 4.2);
-        c.closePath();
-        c.fillStyle = ax.color;
-        c.fill();
-      }
-    }
-
-    // Esfera/etiqueta clicable en la punta de cada flecha
-    const nodeR = isHover ? 11.5 : isPos ? 10 : 8.5;
-    c.beginPath();
-    c.arc(ax.sx, ax.sy, nodeR, 0, Math.PI * 2);
-    c.fillStyle = isPos ? ax.color : 'rgba(20, 23, 31, 0.94)';
-    c.fill();
-    c.lineWidth = isHover ? 2 : 1.5;
-    c.strokeStyle = isHover ? '#ffffff' : ax.color;
-    c.stroke();
-
-    c.fillStyle = isPos ? '#0b0e14' : '#e2e8f0';
-    c.font = `${isPos ? 700 : 600} ${isPos ? 9.5 : 8.5}px "JetBrains Mono", monospace`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(ax.label, ax.sx, ax.sy + 0.5);
-    c.restore();
-  }
-
-  // Punto central
-  c.beginPath();
-  c.arc(half, half, 3, 0, Math.PI * 2);
-  c.fillStyle = 'rgba(255, 255, 255, 0.72)';
-  c.fill();
-  return true;
+  return drawViewGizmoCanvas(dom.ikViewGizmo, viewport.camera, ikSetupState._gizmoHoverId);
 }
 
 function hitTestViewGizmo(lx, ly) {
-  const canvas = dom.ikViewGizmo;
-  const cam = viewport.camera;
-  if (!canvas || !cam) return null;
-  const size = Math.max(88, canvas.clientWidth || 104);
-  const half = size * 0.5;
-  const radius = size * 0.34;
-  cam.updateMatrixWorld(true, false);
-  const e = cam.matrixWorldInverse.elements;
-
-  let best = null;
-  let bestCz = -Infinity;
-  for (const ax of VIEW_GIZMO_AXES) {
-    const vx = ax.dir[0];
-    const vy = ax.dir[1];
-    const vz = ax.dir[2];
-    const cx = e[0] * vx + e[4] * vy + e[8] * vz;
-    const cy = e[1] * vx + e[5] * vy + e[9] * vz;
-    const cz = e[2] * vx + e[6] * vy + e[10] * vz;
-    const sx = half + cx * radius;
-    const sy = half - cy * radius;
-    const dist = Math.hypot(sx - lx, sy - ly);
-    if (dist <= 15 && cz > bestCz) {
-      bestCz = cz;
-      best = ax;
-    }
-  }
-  return best;
+  return hitTestViewGizmoCanvas(dom.ikViewGizmo, viewport.camera, lx, ly);
 }
 
 export function bindIkSetupEvents() {

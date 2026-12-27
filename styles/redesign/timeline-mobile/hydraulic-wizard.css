@@ -54,8 +54,8 @@
   width: 8px;
   height: 8px;
   border-radius: 99px;
-  background: #22c55e;
-  box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+  background: var(--accent, #4772b3);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent, #4772b3) 70%, transparent);
   flex: 0 0 auto;
 }
 
@@ -127,9 +127,9 @@
 }
 
 .hyd-green-btn {
-  border-color: rgba(74, 222, 128, 0.45) !important;
-  background: rgba(34, 197, 94, 0.14) !important;
-  color: #86efac !important;
+  border-color: var(--accent-border) !important;
+  background: var(--accent-soft) !important;
+  color: var(--accent-ink) !important;
 }
 
 .hyd-slot-row {
@@ -251,8 +251,8 @@
 }
 
 .hyd-joint-card.is-active {
-  border-color: rgba(74, 222, 128, 0.55);
-  background: rgba(34, 197, 94, 0.08);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .hyd-joint-top {
@@ -265,9 +265,9 @@
 .hyd-joint-badge {
   flex: 0 0 auto;
   appearance: none;
-  border: 1px solid rgba(74, 222, 128, 0.5);
-  background: rgba(34, 197, 94, 0.22);
-  color: #bbf7d0;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   border-radius: 5px;
   padding: 1px 6px;
   font-size: 9.5px;
@@ -294,9 +294,9 @@
 }
 
 .hyd-snap-btn.is-on {
-  border-color: rgba(74, 222, 128, 0.55);
-  background: rgba(34, 197, 94, 0.24);
-  color: #bbf7d0;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .hyd-joint-sub {
@@ -321,7 +321,7 @@
 .hyd-live-dist {
   font-family: var(--mono);
   font-weight: 700;
-  color: #86efac;
+  color: var(--accent-ink);
 }
 
 .hyd-foot {
@@ -351,14 +351,14 @@
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-  border: 1px solid rgba(74, 222, 128, 0.45);
-  background: rgba(34, 197, 94, 0.16);
-  color: #bbf7d0;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   cursor: pointer;
 }
 
 .hyd-plus-btn:hover {
-  background: rgba(34, 197, 94, 0.28);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .hyd-dropdown {
@@ -422,8 +422,8 @@
 }
 
 .hyd-row-card.is-active {
-  border-color: var(--accent-border, rgba(56, 189, 248, 0.6));
-  background: rgba(56, 189, 248, 0.08);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .hyd-row-card.is-dragging {
@@ -432,11 +432,11 @@
 }
 
 .hyd-row-card.is-drop-above {
-  box-shadow: 0 -2px 0 #4ade80;
+  box-shadow: 0 -2px 0 var(--accent);
 }
 
 .hyd-row-card.is-drop-below {
-  box-shadow: 0 2px 0 #4ade80;
+  box-shadow: 0 2px 0 var(--accent);
 }
 
 .hyd-row-main {
@@ -503,9 +503,9 @@
 
 .hyd-wp-select-btn {
   width: 100%;
-  border-color: rgba(45, 212, 191, 0.48);
-  background: rgba(20, 184, 166, 0.16);
-  color: #ccfbf1;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .hyd-expand-btn {
@@ -527,9 +527,9 @@
 }
 
 .hyd-expand-btn.is-open {
-  background: rgba(56, 189, 248, 0.18);
-  border-color: rgba(56, 189, 248, 0.5);
-  color: #bae6fd;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
   transform: rotate(180deg);
 }
 
@@ -561,8 +561,8 @@
 }
 
 .hyd-menu-btn.is-on {
-  border-color: var(--accent-border, rgba(56, 189, 248, 0.55));
-  background: var(--accent-soft, rgba(56, 189, 248, 0.16));
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .hyd-row-submenu {
@@ -624,8 +624,8 @@
 }
 
 .hyd-mode-btn.is-on {
-  background: rgba(34, 197, 94, 0.24);
-  color: #bbf7d0;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .hyd-xyz-grid {
@@ -646,7 +646,7 @@
 .hyd-xyz-lbl {
   font-weight: 700;
   text-align: center;
-  color: #86efac;
+  color: var(--accent-ink);
 }
 
 .hyd-xyz-num {
@@ -667,9 +667,9 @@
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 99px;
-  background: rgba(34, 197, 94, 0.22);
-  color: #bbf7d0;
-  border: 1px solid rgba(74, 222, 128, 0.45);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent-border);
 }
 
 .hyd-lim-num-inline {
@@ -690,10 +690,10 @@
   justify-content: space-between;
   gap: 6px;
   padding: 5px 10px;
-  border-top: 1px solid rgba(251, 191, 36, 0.35);
-  background: rgba(251, 191, 36, 0.12);
+  border-top: 1px solid var(--accent-border);
+  background: var(--accent-soft);
   font-size: 10px;
-  color: #fde68a;
+  color: var(--accent-ink);
 }
 
 .hyd-dirty-bar[hidden] {
@@ -733,9 +733,9 @@
 }
 
 .hyd-save-btn {
-  border: 1px solid rgba(74, 222, 128, 0.65);
-  background: #22c55e;
-  color: #052e14;
+  border: 1px solid var(--accent-border);
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .hyd-save-btn:hover {
@@ -754,9 +754,9 @@
   height: 22px;
   padding: 0 8px;
   border-radius: 6px;
-  border: 1px solid rgba(56, 189, 248, 0.5);
-  background: rgba(56, 189, 248, 0.14);
-  color: #bae6fd;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-size: 9.5px;
   font-weight: 700;
   line-height: 1;
@@ -766,18 +766,18 @@
 }
 
 .hyd-auto-btn:hover {
-  background: rgba(56, 189, 248, 0.24);
-  border-color: rgba(125, 211, 252, 0.72);
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  border-color: var(--accent);
 }
 
 .hyd-safe-range {
   font-size: 9.5px;
   font-family: var(--mono);
-  color: color-mix(in srgb, var(--text) 68%, transparent);
+  color: color-mix(in srgb, var(--text) 72%, transparent);
   padding: 3px 6px;
   border-radius: 5px;
-  background: rgba(56, 189, 248, 0.08);
-  border: 1px solid rgba(56, 189, 248, 0.2);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
 }
 
 /* Asistente hidráulico: debajo de las barras */
@@ -821,14 +821,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-color: rgba(74, 222, 128, 0.42);
-    color: #bbf7d0;
-    background: rgba(34, 197, 94, 0.14);
+    border-color: var(--accent-border);
+    color: var(--accent-ink);
+    background: var(--accent-soft);
   }
   .hyd-side-toggle.is-limits {
-    border-color: rgba(56, 189, 248, 0.55);
-    color: #bae6fd;
-    background: rgba(56, 189, 248, 0.18);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+    background: var(--accent);
   }
   .hyd-pane-tabs {
     display: grid;
@@ -852,9 +852,9 @@
     transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
   }
   .hyd-pane-tab.is-active {
-    border-color: rgba(74, 222, 128, 0.55);
-    background: rgba(34, 197, 94, 0.18);
-    color: #bbf7d0;
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
   }
   .hyd-body {
     display: flex;

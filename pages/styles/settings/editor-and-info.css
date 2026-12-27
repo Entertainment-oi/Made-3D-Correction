@@ -68,8 +68,8 @@
   width: 100%;
   aspect-ratio: 16 / 9;
   background:
-    radial-gradient(120% 90% at 50% 45%, rgba(56, 72, 108, 0.22), transparent 70%),
-    linear-gradient(180deg, #12151f 0%, #0b0d13 100%);
+    radial-gradient(120% 90% at 50% 45%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, var(--panel-solid)) 0%, color-mix(in srgb, var(--bg) 78%, #000000) 100%);
   overflow: hidden;
   pointer-events: none;
 }

@@ -709,10 +709,10 @@ html.is-layout-editor .viewport-shading-bar,
 }
 
 .annotate-btn.is-erasing {
-  color: #fde68a;
-  background: rgba(245, 158, 11, 0.2);
-  border-color: rgba(251, 191, 36, 0.55);
-  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45);
+  color: var(--accent-ink, #dbeafe);
+  background: var(--accent-soft, rgba(71, 114, 179, 0.2));
+  border-color: var(--accent-border, rgba(71, 114, 179, 0.55));
+  box-shadow: 0 0 0 1px var(--accent-border, rgba(71, 114, 179, 0.45));
 }
 
 .annotate-color-dot {
@@ -722,8 +722,8 @@ html.is-layout-editor .viewport-shading-bar,
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  border: 1px solid rgba(10, 13, 20, 0.85);
-  background: #ff4d6d;
+  border: 1px solid color-mix(in srgb, var(--bg, #0a0d14) 85%, transparent);
+  background: var(--accent, #4772b3);
   pointer-events: none;
 }
 
@@ -792,10 +792,10 @@ html.is-layout-editor .viewport-shading-bar,
 }
 
 .annotate-tool-btn.is-eraser.is-active {
-  color: #fde68a;
-  background: rgba(245, 158, 11, 0.22);
-  border-color: rgba(251, 191, 36, 0.55);
-  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.4);
+  color: var(--accent-ink, #dbeafe);
+  background: var(--accent-soft, rgba(71, 114, 179, 0.22));
+  border-color: var(--accent-border, rgba(71, 114, 179, 0.55));
+  box-shadow: 0 0 0 1px var(--accent-border, rgba(71, 114, 179, 0.4));
 }
 
 .annotate-tool-btn.is-nav.is-active {
@@ -936,7 +936,7 @@ html.is-layout-editor .viewport-shading-bar,
 }
 
 .ann-swatch-btn.is-active {
-  box-shadow: 0 0 0 2px #0f172a, 0 0 0 3.5px var(--accent-ink, #93c5fd);
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent-ink);
   transform: scale(1.06);
 }
 

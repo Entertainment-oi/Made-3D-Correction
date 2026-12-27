@@ -266,10 +266,10 @@
   justify-content: center;
   border-bottom: 1px solid var(--border);
   background:
-    radial-gradient(circle at 50% 44%, rgba(148, 163, 184, 0.2), transparent 68%),
+    radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 68%),
     linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    #101218;
+    color-mix(in srgb, var(--bg) 82%, #000000);
   background-size: 100% 100%, 20px 20px, 20px 20px, auto;
   overflow: hidden;
 }
@@ -332,9 +332,9 @@
 }
 
 .template-category--mythings .template-category-icon {
-  color: #fbbf24;
-  border-color: rgba(245, 158, 11, 0.36);
-  background: rgba(245, 158, 11, 0.14);
+  color: var(--accent-ink);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .template-category-meta {

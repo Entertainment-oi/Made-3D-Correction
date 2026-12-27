@@ -599,7 +599,7 @@ html[data-hub-gradient='on'] .project-card:hover {
   background:
     linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    #101218;
+    color-mix(in srgb, var(--bg) 82%, #000000);
   background-size: 24px 24px;
 }
 

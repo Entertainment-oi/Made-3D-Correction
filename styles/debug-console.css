@@ -207,7 +207,7 @@
 }
 
 .dbg-row.is-info {
-  color: #93c5fd;
+  color: var(--accent-ink, #93c5fd);
 }
 
 .dbg-row.is-debug {

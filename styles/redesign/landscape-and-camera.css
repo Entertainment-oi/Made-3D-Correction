@@ -252,6 +252,10 @@ html.is-studio-horizontal:not(.is-layout-editor) .float-bar-right:not([data-le-b
   right: calc(10px + max(var(--safe-right), var(--studio-right-occupied-w, 0px)));
 }
 
+html.is-studio-horizontal:not(.is-layout-editor) .viewport-view-gizmo {
+  right: calc(12px + max(var(--safe-right), var(--studio-right-occupied-w, 0px)));
+}
+
 
 
 /* ============================================================

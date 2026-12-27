@@ -116,6 +116,7 @@ const OBSTACLE_SELECTORS = [
   '#rig-weights-bar',
   '#rig-ik-bar',
   '#ik-view-gizmo',
+  '#viewport-view-gizmo',
   '#gizmo-xyz-panel',
   '#vf-res',
   '.vf-top-hud',

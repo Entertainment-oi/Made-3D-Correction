@@ -743,14 +743,14 @@ html.is-mobile-landscape-90 body #pop-edit-merge .merge-apply-btn {
 }
 
 #rig-ik-bar .brush-btn.is-ik-accept {
-  color: #86efac;
-  border-color: rgba(34, 197, 94, 0.35);
-  background: rgba(34, 197, 94, 0.14);
+  color: var(--accent-ink);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 #rig-ik-bar .brush-btn.is-ik-accept:hover {
-  background: rgba(34, 197, 94, 0.24);
-  color: #dcfce7;
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--text);
 }
 
 #rig-ik-bar .brush-btn.is-ik-cancel {
