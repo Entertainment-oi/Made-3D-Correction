@@ -108,7 +108,7 @@ export class Renderer {
     this.gpuGeometryCompression = opts.gpuGeometryCompression !== undefined ? Boolean(opts.gpuGeometryCompression) : true;
     this.sharpness = typeof opts.sharpness === 'number' ? opts.sharpness : null;
     this._temporalSampleIdx = 0;
-    this._temporalMaxSamples = 4;
+    this._temporalMaxSamples = 6;
     this._temporalActiveInFrame = false;
     this._motionTemporalInFrame = false;
     this._lastTemporalCamSig = '';
@@ -437,6 +437,28 @@ export class Renderer {
     this._lodOptions = null;
     this._maxTexDimCache = 0;
     return { stats, budgets: this.megaManager.budgets };
+  }
+
+  /**
+   * Pre-conditions governor level, internal pixelRatio, and interaction scale BEFORE
+   * the very first frame of a newly opened/imported heavy model renders.
+   */
+  applySceneLoadBudget(stats = null, fileBytes = 0) {
+    const tris = Number(stats?.totalTriangles) || 0;
+    if (tris > 0) this._lastSceneTriangles = tris;
+    const snap = this.governor ? this.governor.notifySceneLoad(stats, fileBytes) : null;
+    if (this.governor && this.adaptive && !this._ratioOverride && typeof this.governor.getInitialScenePixelRatio === 'function') {
+      const targetR = this.governor.getInitialScenePixelRatio(this.maxPixelRatio || 1, this.minPixelRatio || 0.35);
+      if (targetR < this.pixelRatio - 1e-4) {
+        this.pixelRatio = targetR;
+      }
+      this._interactionScale = this._computeInteractionScale(0, this._target);
+      this._qemLodOptions = null;
+      this._lodOptions = null;
+    }
+    this.resetTemporal();
+    this._resize();
+    return snap;
   }
 
   disableMegaModelMode() {
@@ -856,7 +878,7 @@ export class Renderer {
     }
     const effRatio = this._effectivePixelRatio();
     const minH = this.minInternalHeight > 0 ? this.minInternalHeight : 0;
-    const floorScale = (minH > 0 && this._h > 0 && !this._rt && !this.interacting)
+    const floorScale = (minH > 0 && this._h > 0 && !this._rt && !this.interacting && !this.governor?.heavyScene)
       ? Math.min(this.maxPixelRatio || 1, minH / this._h)
       : 0;
     const activeRatio = Math.max(effRatio, floorScale);
@@ -1178,9 +1200,11 @@ export class Renderer {
     if (isMainFrame && this.megaMode && this.megaManager) {
       this.megaManager.beginFrame();
     }
-    // Auto-enable mega protection for heavy scenes even if not loaded via ioActions.
+    // Auto-enable mega protection & lower initial internal resolution for heavy scenes even outside ioActions.
     if (isMainFrame && !this.megaMode && this._lastSceneTriangles >= 350_000) {
-      this.enableMegaModelMode({ totalTriangles: this._lastSceneTriangles, uniqueTriangles: this._lastSceneTriangles });
+      const autoStats = { totalTriangles: this._lastSceneTriangles, uniqueTriangles: this._lastSceneTriangles };
+      this.enableMegaModelMode(autoStats);
+      this.applySceneLoadBudget(autoStats, 0);
     }
 
     this._viewProj.multiplyMatrices(camera.projectionMatrix, camera.viewMatrix);
@@ -1290,6 +1314,37 @@ export class Renderer {
     this._shadowLight = null;
     this._sceneHasOccluders = false;
     this._collect(scene);
+    if (isMainFrame && !this._rt && !isCapturing && this.governor && !this.governor.heavyScene) {
+      let estTris = 0;
+      const opq = this._opaque;
+      for (let i = 0; i < opq.length; i++) {
+        const m = opq[i]?.mesh;
+        const gObj = m?.geometry;
+        if (!gObj) continue;
+        const n = gObj.index ? gObj.index.count : (gObj.attributes?.position?.count || 0);
+        const inst = m.isInstancedMesh ? Math.max(1, m.count | 0) : 1;
+        estTris += ((n / 3) | 0) * inst;
+        if (estTris >= 350_000) break;
+      }
+      if (estTris < 350_000) {
+        const trp = this._transparent;
+        for (let i = 0; i < trp.length; i++) {
+          const m = trp[i]?.mesh;
+          const gObj = m?.geometry;
+          if (!gObj) continue;
+          const n = gObj.index ? gObj.index.count : (gObj.attributes?.position?.count || 0);
+          const inst = m.isInstancedMesh ? Math.max(1, m.count | 0) : 1;
+          estTris += ((n / 3) | 0) * inst;
+          if (estTris >= 350_000) break;
+        }
+      }
+      if (estTris >= 180_000) {
+        if (estTris >= 350_000 && !this.megaMode) {
+          this.enableMegaModelMode({ totalTriangles: estTris, uniqueTriangles: estTris });
+        }
+        this.applySceneLoadBudget({ totalTriangles: estTris, uniqueTriangles: estTris }, 0);
+      }
+    }
     g.uShadeParams0[0] = solidLightingIdx;
     g.uShadeParams0[1] = solidColorIdx;
     g.uShadeParams0[2] = matcapIdx;

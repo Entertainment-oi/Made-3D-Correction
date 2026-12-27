@@ -687,7 +687,7 @@ export class GL2Backend {
         srcH: this._srcHInPass || dh,
         w: dw,
         h: dh,
-        sharpness: this._casSharpnessInPass || (fastMode ? 0.72 : 0),
+        sharpness: this._casSharpnessInPass || (fastMode ? 0.80 : 0),
         foveated: this._foveatedInPass || 0,
         fastMode,
         temporal: Boolean(this._temporalInPass),

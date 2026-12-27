@@ -101,6 +101,35 @@ void main() {
   vec3 recon = c;
   bool allowEdgeAA = uUpscale > 0.5 && !(uFoveated > 0.35 && radialDist > 0.72);
   if (allowEdgeAA) {
+    // True sub-pixel 2x2 edge-directed reconstruction (replaces blurry bilinear upscale before AA/CAS)
+    vec2 srcSize = vec2(1.0) / max(uTexelSize, vec2(1e-6));
+    vec2 halfT = uTexelSize * 0.5;
+    vec2 lo = halfT;
+    vec2 hi = vec2(1.0) - halfT;
+    vec2 pos = cUv * srcSize - 0.5;
+    vec2 base = floor(pos);
+    vec2 f = clamp(pos - base, 0.0, 1.0);
+    vec2 tc = (base + 0.5) * uTexelSize;
+    vec3 tl = fetchPerceptual(clamp(tc, lo, hi));
+    vec3 tr = fetchPerceptual(clamp(tc + vec2(uTexelSize.x, 0.0), lo, hi));
+    vec3 bl = fetchPerceptual(clamp(tc + vec2(0.0, uTexelSize.y), lo, hi));
+    vec3 br = fetchPerceptual(clamp(tc + uTexelSize, lo, hi));
+    float lTL = luma(tl), lTR = luma(tr), lBL = luma(bl), lBR = luma(br);
+    float gx = (lTR + lBR) - (lTL + lBL);
+    float gy = (lBL + lBR) - (lTL + lTR);
+    float gLen = sqrt(gx * gx + gy * gy);
+    float edgeConf = smoothstep(0.03, 0.22, gLen) * (1.0 - foveaMask * 0.45);
+    if (edgeConf > 0.001) {
+      vec2 gradDir = vec2(gx, gy) / max(gLen, 1e-4);
+      float proj = dot(f - 0.5, gradDir);
+      vec2 fw = clamp(f + gradDir * (proj * 1.65 * edgeConf), 0.0, 1.0);
+      vec3 qMin = min(min(tl, tr), min(bl, br));
+      vec3 qMax = max(max(tl, tr), max(bl, br));
+      recon = clamp(mix(mix(tl, tr, fw.x), mix(bl, br, fw.x), fw.y), qMin, qMax);
+      mn = min(mn, qMin);
+      mx = max(mx, qMax);
+    }
+
     // Fast cross-contrast gate: skip 8 extra taps + pow() on flat sky/floor/background pixels
     vec3 crossSpan = mx - mn;
     float crossContrast = max(crossSpan.r, max(crossSpan.g, crossSpan.b));
@@ -143,9 +172,9 @@ void main() {
   float sh = clamp(uSharpness * mix(1.0, 0.40, foveaMask), 0.0, 1.0);
   if (sh > 0.01) {
     vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
-    float peak = -1.0 / mix(8.5, 5.2, sh);
+    float peak = -1.0 / mix(7.2, 4.4, sh);
     vec3 weight = amp * peak;
-    vec3 sharp = (recon + (n + s + e + w) * weight) / max(1.0 + 4.0 * weight, vec3(1e-4));
+    vec3 sharp = (recon + (n + s + e + w) * weight) / max(1.0 + 4.0 * weight, vec3(0.18));
     recon = clamp(sharp, mn, mx);
   }
 
@@ -153,16 +182,18 @@ void main() {
 }
 `;
 
-// Ultra-lightweight single-pass spatial upscaler (Snapdragon GSR1-inspired).
-// Only 5 texture fetches, mediump ALU, ZERO pow() per pixel, ZERO blocky artifacts.
-// Safe to run even during fast camera orbit on low-end / ultra-low mobile GPUs.
+// Fast Edge-Directed Sub-Pixel Spatial Reconstructor (Snapdragon GSR1 + FSR1 EASU/RCAS-lite).
+// Performs exact 2x2 cell gradient reconstruction aligned perpendicular to edges (eliminating
+// blurry diagonal staircases) followed by normalized anti-ringing RCAS micro-contrast.
+// Flat pixels early-out after only 4 fetches; runs in a single pass straight to backbuffer.
 const GSR_FAST_FRAG = `#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 vUv;
 uniform sampler2D uTex;
 uniform vec2 uTexelSize;
 uniform float uSharpness;
 uniform float uFoveated;
+uniform float uDoEdgeRecon;
 out vec4 fragColor;
 
 float fastLuma(vec3 c) {
@@ -171,40 +202,92 @@ float fastLuma(vec3 c) {
 
 void main() {
   vec2 uv = clamp(vUv, vec2(0.001), vec2(0.999));
-  vec3 c = texture(uTex, uv).rgb;
   vec2 t = uTexelSize;
-  vec3 n = texture(uTex, clamp(uv + vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
-  vec3 s = texture(uTex, clamp(uv - vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
-  vec3 e = texture(uTex, clamp(uv + vec2(t.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
-  vec3 w = texture(uTex, clamp(uv - vec2(t.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+  vec2 halfT = t * 0.5;
+  vec2 lo = halfT;
+  vec2 hi = vec2(1.0) - halfT;
 
-  vec3 mn = min(min(min(n, s), min(e, w)), c);
-  vec3 mx = max(max(max(n, s), max(e, w)), c);
-
-  // Subtle foveated peripheral relaxation keeps center razor-sharp
   vec2 dc = uv - 0.5;
   float r2 = dot(dc, dc) * 4.0;
-  float fovea = clamp(uFoveated, 0.0, 1.0) * smoothstep(0.25, 1.15, r2);
-  float sh = clamp(uSharpness * (1.0 - fovea * 0.6), 0.0, 1.0);
+  float fovea = clamp(uFoveated, 0.0, 1.0) * smoothstep(0.28, 1.15, r2);
+  float sh = clamp(uSharpness * (1.0 - fovea * 0.55), 0.0, 1.0);
 
-  // Normalized RCAS-inspired adaptive edge reconstruction (no pow, no branches, zero halos).
-  // Negative neighbor weight peak guarantees sharpening; clamping to [mn, mx] prevents ringing.
-  float lC = fastLuma(c);
+  vec3 baseCol;
+  vec3 mn;
+  vec3 mx;
+  if (uDoEdgeRecon > 0.5) {
+    vec2 srcSize = vec2(1.0) / max(t, vec2(1e-6));
+    vec2 pos = uv * srcSize - 0.5;
+    vec2 base = floor(pos);
+    vec2 f = clamp(pos - base, 0.0, 1.0);
+    vec2 tc = (base + 0.5) * t;
+
+    vec3 tl = texture(uTex, clamp(tc, lo, hi)).rgb;
+    vec3 tr = texture(uTex, clamp(tc + vec2(t.x, 0.0), lo, hi)).rgb;
+    vec3 bl = texture(uTex, clamp(tc + vec2(0.0, t.y), lo, hi)).rgb;
+    vec3 br = texture(uTex, clamp(tc + t, lo, hi)).rgb;
+
+    mn = min(min(tl, tr), min(bl, br));
+    mx = max(max(tl, tr), max(bl, br));
+
+    float lTL = fastLuma(tl), lTR = fastLuma(tr), lBL = fastLuma(bl), lBR = fastLuma(br);
+    float gx = (lTR + lBR) - (lTL + lBL);
+    float gy = (lBL + lBR) - (lTL + lTR);
+    float gLen = sqrt(gx * gx + gy * gy);
+    float edgeConf = smoothstep(0.025, 0.20, gLen) * (1.0 - fovea * 0.50);
+
+    vec2 fw = f;
+    if (edgeConf > 0.001) {
+      // Warp sub-pixel phase perpendicular to the edge normal so diagonals become razor-smooth
+      vec2 gradDir = vec2(gx, gy) / max(gLen, 1e-4);
+      float proj = dot(f - 0.5, gradDir);
+      fw = clamp(f + gradDir * (proj * (1.75 * edgeConf)), 0.0, 1.0);
+    }
+    baseCol = clamp(mix(mix(tl, tr, fw.x), mix(bl, br, fw.x), fw.y), mn, mx);
+
+    // Flat background/sky early-out: only 4 fetches paid!
+    float qRange = max(mx.r - mn.r, max(mx.g - mn.g, mx.b - mn.b));
+    if (qRange < 0.015 || sh <= 0.01) {
+      fragColor = vec4(baseCol, 1.0);
+      return;
+    }
+  } else {
+    baseCol = texture(uTex, uv).rgb;
+    mn = baseCol;
+    mx = baseCol;
+    if (sh <= 0.01) {
+      fragColor = vec4(baseCol, 1.0);
+      return;
+    }
+  }
+
+  // Normalized RCAS-inspired anti-ringing sharpening across outer cross neighbors
+  vec3 n = texture(uTex, clamp(uv + vec2(0.0,  t.y), lo, hi)).rgb;
+  vec3 s = texture(uTex, clamp(uv - vec2(0.0,  t.y), lo, hi)).rgb;
+  vec3 e = texture(uTex, clamp(uv + vec2(t.x,  0.0), lo, hi)).rgb;
+  vec3 w = texture(uTex, clamp(uv - vec2(t.x,  0.0), lo, hi)).rgb;
+
+  mn = min(mn, min(min(n, s), min(e, w)));
+  mx = max(mx, max(max(n, s), max(e, w)));
+
+  float lC = fastLuma(baseCol);
   float lMin = min(min(min(fastLuma(n), fastLuma(s)), min(fastLuma(e), fastLuma(w))), lC);
   float lMax = max(max(max(fastLuma(n), fastLuma(s)), max(fastLuma(e), fastLuma(w))), lC);
   float lRange = lMax - lMin;
-  float edgeGain = smoothstep(0.015, 0.16, lRange);
-  float peak = -(0.08 + 0.11 * sh) * edgeGain;
-  float denom = max(1.0 + 4.0 * peak, 0.25);
-  vec3 sharp = (c + (n + s + e + w) * peak) / denom;
+  float edgeGain = smoothstep(0.012, 0.14, lRange);
+  float peak = -(0.10 + 0.11 * sh) * edgeGain;
+  float denom = max(1.0 + 4.0 * peak, 0.22);
+  vec3 sharp = (baseCol + (n + s + e + w) * peak) / denom;
 
   fragColor = vec4(clamp(sharp, mn, mx), 1.0);
 }
 `;
 
-// Lightweight temporal super-resolution accumulation shader with optional camera motion reprojection.
-// Reprojects the previous display-res history frame using uReprojMatrix (prevVP * invCurVP) + depth buffer,
-// rejecting off-screen / high-velocity regions and clamping to the current 5-tap neighborhood to avoid ghosting.
+// Temporal Super-Resolution accumulation shader (FSR2 / TSR-lite).
+// 1) Reconstructs current low-res frame with sub-pixel edge-directed interpolation.
+// 2) Reprojects display-res history via uReprojMatrix + depth buffer using a 5-tap sharpened
+//    Catmull-Rom filter (eliminates cumulative bilinear TAA blur during camera orbit!).
+// 3) Velocity weighting + 5-tap neighborhood clamping prevent ghosting/smearing.
 const TAA_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -212,15 +295,80 @@ uniform sampler2D uCurTex;
 uniform sampler2D uHistTex;
 uniform sampler2D uDepthTex;
 uniform vec2 uCurTexelSize;
+uniform vec2 uHistTexelSize;
 uniform mat4 uReprojMatrix;
 uniform float uBlend;
 uniform float uHasDepth;
 uniform float uReprojValid;
+uniform float uCurIsLowRes;
 out vec4 fragColor;
+
+float fastLuma(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+vec3 sampleEdgeRecon(sampler2D tex, vec2 uv, vec2 t) {
+  vec2 halfT = t * 0.5;
+  vec2 lo = halfT;
+  vec2 hi = vec2(1.0) - halfT;
+  vec2 srcSize = vec2(1.0) / max(t, vec2(1e-6));
+  vec2 pos = uv * srcSize - 0.5;
+  vec2 base = floor(pos);
+  vec2 f = clamp(pos - base, 0.0, 1.0);
+  vec2 tc = (base + 0.5) * t;
+  vec3 tl = texture(tex, clamp(tc, lo, hi)).rgb;
+  vec3 tr = texture(tex, clamp(tc + vec2(t.x, 0.0), lo, hi)).rgb;
+  vec3 bl = texture(tex, clamp(tc + vec2(0.0, t.y), lo, hi)).rgb;
+  vec3 br = texture(tex, clamp(tc + t, lo, hi)).rgb;
+  float lTL = fastLuma(tl), lTR = fastLuma(tr), lBL = fastLuma(bl), lBR = fastLuma(br);
+  float gx = (lTR + lBR) - (lTL + lBL);
+  float gy = (lBL + lBR) - (lTL + lTR);
+  float gLen = sqrt(gx * gx + gy * gy);
+  float edgeConf = smoothstep(0.03, 0.20, gLen);
+  vec2 fw = f;
+  if (edgeConf > 0.001) {
+    vec2 gradDir = vec2(gx, gy) / max(gLen, 1e-4);
+    float proj = dot(f - 0.5, gradDir);
+    fw = clamp(f + gradDir * (proj * 1.55 * edgeConf), 0.0, 1.0);
+  }
+  vec3 qMin = min(min(tl, tr), min(bl, br));
+  vec3 qMax = max(max(tl, tr), max(bl, br));
+  return clamp(mix(mix(tl, tr, fw.x), mix(bl, br, fw.x), fw.y), qMin, qMax);
+}
+
+vec3 sampleCatmullRom5(sampler2D tex, vec2 uv, vec2 t) {
+  vec2 invT = vec2(1.0) / max(t, vec2(1e-6));
+  vec2 p = uv * invT;
+  vec2 tc1 = floor(p - 0.5) + 0.5;
+  vec2 f = p - tc1;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+  vec2 w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2;
+  vec2 offset12 = w2 / max(w12, vec2(1e-5));
+  vec2 tc0 = (tc1 - 1.0) * t;
+  vec2 tc3 = (tc1 + 2.0) * t;
+  vec2 tc12 = (tc1 + offset12) * t;
+  vec2 lo = t * 0.5;
+  vec2 hi = vec2(1.0) - lo;
+  float c0 = w12.x * w0.y;
+  float c1 = w0.x * w12.y;
+  float c2 = w12.x * w12.y;
+  float c3 = w3.x * w12.y;
+  float c4 = w12.x * w3.y;
+  float norm = c0 + c1 + c2 + c3 + c4;
+  vec3 s = texture(tex, clamp(vec2(tc12.x, tc0.y), lo, hi)).rgb * c0
+         + texture(tex, clamp(vec2(tc0.x, tc12.y), lo, hi)).rgb * c1
+         + texture(tex, clamp(vec2(tc12.x, tc12.y), lo, hi)).rgb * c2
+         + texture(tex, clamp(vec2(tc3.x, tc12.y), lo, hi)).rgb * c3
+         + texture(tex, clamp(vec2(tc12.x, tc3.y), lo, hi)).rgb * c4;
+  return max(s / max(norm, 1e-4), vec3(0.0));
+}
 
 void main() {
   vec2 uv = clamp(vUv, vec2(0.001), vec2(0.999));
-  vec3 cur = texture(uCurTex, uv).rgb;
+  vec3 cur = uCurIsLowRes > 0.5 ? sampleEdgeRecon(uCurTex, uv, uCurTexelSize) : texture(uCurTex, uv).rgb;
   if (uBlend >= 0.999) {
     fragColor = vec4(cur, 1.0);
     return;
@@ -228,6 +376,7 @@ void main() {
 
   vec2 histUv = uv;
   float blend = uBlend;
+  bool useCatmull = false;
   if (uReprojValid > 0.5 && uHasDepth > 0.5) {
     float rawD = texture(uDepthTex, uv).r;
     float z = rawD >= 0.9999 ? 0.9995 : rawD;
@@ -242,8 +391,8 @@ void main() {
       return;
     }
     float speed = length(uv - histUv);
-    // High camera velocity smoothly shifts weight to current frame to eliminate smearing/ghosting
-    blend = clamp(uBlend + speed * 4.5, uBlend, 0.86);
+    blend = clamp(uBlend + speed * 4.5, uBlend, 0.85);
+    useCatmull = true;
   }
 
   vec2 t = uCurTexelSize;
@@ -253,7 +402,10 @@ void main() {
   vec3 w = texture(uCurTex, clamp(uv - vec2(t.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
   vec3 mn = min(cur, min(min(n, s), min(e, w)));
   vec3 mx = max(cur, max(max(n, s), max(e, w)));
-  vec3 hist = clamp(texture(uHistTex, histUv).rgb, mn, mx);
+  vec3 histRaw = useCatmull
+    ? sampleCatmullRom5(uHistTex, histUv, uHistTexelSize)
+    : texture(uHistTex, histUv).rgb;
+  vec3 hist = clamp(histRaw, mn, mx);
   fragColor = vec4(mix(hist, cur, clamp(blend, 0.05, 1.0)), 1.0);
 }
 `;
@@ -809,9 +961,11 @@ export class GL2CompositorPass {
     gl.bindTexture(gl.TEXTURE_2D, this._casDepthTex || curTex);
     if (tp.byName.uDepthTex) gl.uniform1i(tp.byName.uDepthTex.loc, 2);
     if (tp.byName.uCurTexelSize) gl.uniform2f(tp.byName.uCurTexelSize.loc, 1 / Math.max(1, srcW), 1 / Math.max(1, srcH));
+    if (tp.byName.uHistTexelSize) gl.uniform2f(tp.byName.uHistTexelSize.loc, 1 / Math.max(1, dstW), 1 / Math.max(1, dstH));
     if (tp.byName.uBlend) gl.uniform1f(tp.byName.uBlend.loc, blend);
     if (tp.byName.uHasDepth) gl.uniform1f(tp.byName.uHasDepth.loc, this._casDepthTex ? 1.0 : 0.0);
     if (tp.byName.uReprojValid) gl.uniform1f(tp.byName.uReprojValid.loc, useReproj ? 1.0 : 0.0);
+    if (tp.byName.uCurIsLowRes) gl.uniform1f(tp.byName.uCurIsLowRes.loc, (dstW > srcW || dstH > srcH) ? 1.0 : 0.0);
     if (tp.byName.uReprojMatrix && reprojMatrix) gl.uniformMatrix4fv(tp.byName.uReprojMatrix.loc, false, reprojMatrix);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -854,6 +1008,7 @@ export class GL2CompositorPass {
     let inputTex = this._casColorTex;
     let effSw = sw;
     let effSh = sh;
+    const didTemporalRecon = Boolean(temporal);
     if (temporal) {
       inputTex = this._resolveTemporal(backend, inputTex, sw, sh, w, h, temporalSample, reprojMatrix, motionBlend);
       effSw = w;
@@ -873,6 +1028,7 @@ export class GL2CompositorPass {
       if (gp.byName.uTexelSize) gl.uniform2f(gp.byName.uTexelSize.loc, 1 / effSw, 1 / effSh);
       if (gp.byName.uSharpness) gl.uniform1f(gp.byName.uSharpness.loc, sharpness);
       if (gp.byName.uFoveated) gl.uniform1f(gp.byName.uFoveated.loc, foveated);
+      if (gp.byName.uDoEdgeRecon) gl.uniform1f(gp.byName.uDoEdgeRecon.loc, (!didTemporalRecon && isUpscaling) ? 1.0 : 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     } else {
       if (!this._casProg) this._casProg = new Program(gl, COMP_VERT, CAS_FRAG);
@@ -883,7 +1039,7 @@ export class GL2CompositorPass {
       if (cp.byName.uTex) gl.uniform1i(cp.byName.uTex.loc, 0);
       if (cp.byName.uTexelSize) gl.uniform2f(cp.byName.uTexelSize.loc, 1 / effSw, 1 / effSh);
       if (cp.byName.uSharpness) gl.uniform1f(cp.byName.uSharpness.loc, sharpness);
-      if (cp.byName.uUpscale) gl.uniform1f(cp.byName.uUpscale.loc, isUpscaling ? 1.0 : 0.0);
+      if (cp.byName.uUpscale) gl.uniform1f(cp.byName.uUpscale.loc, (!didTemporalRecon && isUpscaling) ? 1.0 : 0.0);
       if (cp.byName.uFoveated) gl.uniform1f(cp.byName.uFoveated.loc, foveated);
       if (cp.byName.uIsSrgb) gl.uniform1f(cp.byName.uIsSrgb.loc, isSrgb ? 1.0 : 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -437,6 +437,22 @@ export class AdaptiveGovernor {
     return tris > 400_000 ? 0.75 : 1.0;
   }
 
+  /**
+   * Returns a safe starting internal pixelRatio when opening a scene so heavy models
+   * do NOT stall frame 1 at full high resolution before adaptive warmup completes.
+   */
+  getInitialScenePixelRatio(maxRatio = 1, minRatio = 0.35) {
+    const maxR = Math.max(0.25, Number(maxRatio) || 1);
+    const minR = Math.min(maxR, Math.max(0.25, Number(minRatio) || 0.35));
+    if (!this.heavyScene) return maxR;
+    const lv = this.level;
+    if (lv >= TIER_SURVIVAL) return clamp(Math.min(maxR * 0.45, 0.55), minR, maxR);
+    if (lv === TIER_ULTRA) return clamp(Math.min(maxR * 0.56, 0.72), minR, maxR);
+    if (lv === TIER_FAST) return clamp(Math.min(maxR * 0.68, 0.95), minR, maxR);
+    if (lv === TIER_BALANCED) return clamp(maxR * 0.82, minR, maxR);
+    return maxR;
+  }
+
   getSnapshot() {
     return {
       level: this.level,

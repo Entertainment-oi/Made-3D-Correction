@@ -1145,15 +1145,19 @@ async function handleModelFilesInternal(files, opts = {}) {
     const sceneStats = estimateSceneStats(root);
     const importFileBytes = Number(mainModel?.size) || 0;
     const megaActive = isMegaModel(sceneStats, importFileBytes);
-    if (viewport.renderer?.governor) {
-      viewport.renderer.governor.notifySceneLoad(sceneStats, importFileBytes);
-    }
     if (megaActive && typeof viewport.renderer?.enableMegaModelMode === 'function') {
       viewport.renderer.enableMegaModelMode(sceneStats);
       root.userData = { ...(root.userData || {}), megaModelStats: sceneStats };
     }
-    viewport.renderer?.resetTemporal?.();
-    viewport.renderer?._resize?.();
+    if (typeof viewport.renderer?.applySceneLoadBudget === 'function') {
+      viewport.renderer.applySceneLoadBudget(sceneStats, importFileBytes);
+    } else {
+      if (viewport.renderer?.governor) {
+        viewport.renderer.governor.notifySceneLoad(sceneStats, importFileBytes);
+      }
+      viewport.renderer?.resetTemporal?.();
+      viewport.renderer?._resize?.();
+    }
 
     // Non-destructive scene optimizations for modest mobile GPUs:
     // Collect any objects referenced by animation tracks so they remain untouched.

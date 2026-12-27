@@ -452,3 +452,35 @@ test('AdaptiveGovernor keeps displayRatioCap crisp across tiers for Turbo GSR up
   desk.level = TIER_SURVIVAL;
   assert.ok(desk.displayRatioCap >= 1.5);
 });
+
+test('Renderer.applySceneLoadBudget lowers internal pixelRatio immediately before frame 1 on heavy models', () => {
+  const prevWin = globalThis.window;
+  globalThis.window = { devicePixelRatio: 2.0 };
+  try {
+    const r = new Renderer({ _deferBackend: true, canvas: { width: 0, height: 0, style: {} } });
+    r.deviceTier = 'low';
+    r.isMobile = true;
+    r.adaptive = true;
+    r.maxPixelRatio = 1.5;
+    r.minPixelRatio = 0.45;
+    r.minInteractionPixelRatio = 0.32;
+    r.pixelRatio = 1.5;
+    r._w = 400;
+    r._h = 800;
+    r._style = false;
+    r.governor = new AdaptiveGovernor({ deviceTier: 'low', isMobile: true, deviceMemoryGB: 3, targetFps: 30 });
+    r.backend = { type: 'webgl2', compositor: {} };
+
+    // Simulate opening a 65 MB heavy model
+    r.applySceneLoadBudget({ totalTriangles: 850_000, uniqueTriangles: 600_000 }, 65 * 1024 * 1024);
+    assert.equal(r.governor.level, TIER_ULTRA);
+    assert.ok(r.pixelRatio <= 0.75, `heavy model must open at low internal pixelRatio, got ${r.pixelRatio}`);
+    const sz = r.getInternalRenderSize();
+    assert.ok(sz.rw < sz.dw, `expected internal width (${sz.rw}) smaller than crisp display (${sz.dw})`);
+    assert.equal(sz.upscaling, true, 'edge-directed reconstructor must activate immediately on frame 1');
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+  }
+});
+

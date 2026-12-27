@@ -865,30 +865,30 @@ Qué cambió:
       * Caché del signo del determinante en `resolveEffectiveSide()`
         (`src/render/rendererHelpers.js`) para mallas instanciadas.
   - Super-resolución en tiempo real incluso al mover la cámara:
-      * Upscaler espacial ultra ligero `GSR_FAST_FRAG` (estilo Snapdragon GSR1
-        / RCAS normalizado de 5 lecturas en `mediump`, sin `pow()` ni halos):
-        se mantiene activo incluso en niveles `fast`, `ultra`, `survival` y
-        gama ultra baja (`allowFastUpscale`), con pisos más altos de
-        `displayRatioCap` (`1.25–1.75` en `ultra-low`, `1.35–2.0` en móvil,
-        `1.5–2.0` en escritorio) y mayor nitidez por defecto para que el
-        reescalado se vea visiblemente más nítido mientras el 3D interno corre
-        rápido en baja resolución.
-      * Reproyección temporal con movimiento de cámara (`TAA_FRAG` estilo
-        FSR2/TSR ligero): cuando el GPU tiene margen (`full`/`balanced`),
-        proyecta el historial de alta resolución usando la matriz de la cámara
-        del cuadro anterior (`uReprojMatrix = prevVP * invCurVP`) y un búfer de
-        profundidad muestreable opcional en `ensureCasTarget` (con fallback
-        automático a renderbuffer si el controlador no lo soporta). Aplica
-        jitter sub-píxel de 8 muestras al orbitar, rechazo por velocidad y
-        recorte de vecindario para evitar estelas o ghosting.
+      * Reconstructor espacial direccional por sub-píxel (`GSR_FAST_FRAG` y
+        `CAS_FRAG`): analiza los gradientes de cada celda 2×2 y alinea la
+        interpolación perpendicular al borde para eliminar el escalonado
+        diagonal (con salida temprana en fondos planos), seguido de nitidez
+        RCAS normalizada sin halos; se mantiene activo incluso en `fast`,
+        `ultra`, `survival` y gama ultra baja (`allowFastUpscale`).
+      * Reproyección temporal con historial Catmull-Rom de 5 lecturas
+        (`TAA_FRAG`): reconstruye el cuadro actual con bordes direccionales,
+        remuestrea el historial en alta resolución con Catmull-Rom (evitando el
+        desenfoque acumulativo bilineal al orbitar) y converge hasta 6 muestras
+        sub-píxel en reposo (`_temporalMaxSamples = 6`).
       * Refinamiento temporal al detenerse habilitado hasta nivel `ultra`
         (`allowIdleTemporal`).
-  - Apertura fluida de modelos pesados (sin congelamiento inicial de ~1 s):
-      * En `editor/ioActions.js`, `notifySceneLoad`, `enableMegaModelMode`,
-        `resetTemporal` y `_resize()` se ejecutan antes de registrar,
-        seleccionar y enfocar el objeto; además se cede el hilo (`yieldFrame`)
-        antes de `autoInstanceScene` y `autoChunkScene` y se omite el chunking
-        síncrono bloqueante en mallas gigantes.
+  - Apertura fluida de modelos pesados desde el primer cuadro:
+      * Nuevo `AdaptiveGovernor.getInitialScenePixelRatio` y
+        `Renderer.applySceneLoadBudget`: al abrir o importar modelos pesados
+        (incluso al cargar proyectos guardados tras `_collect()`), la resolución
+        interna 3D se reduce **antes** del primer cuadro y antes de calcular
+        sombras, activando el reconstructor desde el inicio en lugar de trabar
+        la GPU en resolución nativa alta.
+      * En `editor/ioActions.js`, `applySceneLoadBudget` y `enableMegaModelMode`
+        se aplican antes de registrar/enfocar el objeto, cediendo el hilo entre
+        optimizaciones y omitiendo el chunking síncrono bloqueante en mallas
+        gigantes.
       * En `GL2Resources` / `GL2Backend` / `Renderer`, el empaquetado de
         índices `Uint16` respeta `govAllowsPack` y la subida inicial de
         geometrías nuevas en modelos pesados se reparte entre cuadros
