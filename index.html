@@ -940,228 +940,364 @@
           />
         </div>
         <div class="modal-field">
-          <span class="modal-label">Plantilla inicial</span>
-          <div class="template-grid" id="template-grid" role="radiogroup" aria-label="Plantilla inicial">
-            <button type="button" class="template-option is-active" data-template="cube" role="radio" aria-checked="true">
-              <span class="template-preview" aria-hidden="true">
-                <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
-                  <polygon points="80,18 112,35 80,52 48,35" fill="rgba(148,163,184,0.34)" stroke="rgba(226,232,240,0.85)" stroke-width="1.8" stroke-linejoin="round" />
-                  <polygon points="48,35 80,52 80,76 48,59" fill="rgba(71,85,105,0.48)" stroke="rgba(203,213,225,0.7)" stroke-width="1.6" stroke-linejoin="round" />
-                  <polygon points="112,35 80,52 80,76 112,59" fill="rgba(51,65,85,0.62)" stroke="rgba(203,213,225,0.7)" stroke-width="1.6" stroke-linejoin="round" />
-                </svg>
-                <span class="template-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                </span>
-              </span>
-              <span class="template-body">
-                <strong>Cubo inicial</strong>
-                <small>Cubo con iluminación de estudio</small>
-              </span>
+          <div class="template-section-head">
+            <span class="modal-label">Plantilla inicial</span>
+            <span id="template-selected-label" class="template-selected-label">Cubo inicial</span>
+          </div>
+          <div class="template-drill-bar" id="template-drill-bar" hidden>
+            <button type="button" class="template-back-btn" id="btn-template-back" aria-label="Volver a categorías" title="Volver a categorías">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
             </button>
-            <button type="button" class="template-option" data-template="cinematic_026" role="radio" aria-checked="false">
-              <span class="template-preview" aria-hidden="true">
-                <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
-                  <circle cx="80" cy="24" r="10" fill="rgba(191,219,254,0.88)" />
-                  <circle cx="80" cy="24" r="18" fill="rgba(96,165,250,0.22)" />
-                  <path d="M0 72L32 38L58 58L82 32L108 54L134 36L160 66V90H0Z" fill="rgba(22,36,58,0.9)" stroke="rgba(147,197,253,0.45)" stroke-width="1.2" stroke-linejoin="round" />
-                  <path d="M22 90C48 76 74 70 80 56C86 70 112 76 138 90Z" fill="rgba(14,34,62,0.92)" stroke="rgba(125,211,252,0.5)" stroke-width="1" />
-                  <path d="M18 72L24 54L30 72Z M130 72L136 56L142 72Z" fill="rgba(20,58,64,0.95)" />
-                  <rect x="44" y="42" width="72" height="2" rx="1" fill="rgba(226,239,255,0.68)" />
-                </svg>
-                <span class="template-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+            <div class="template-drill-meta">
+              <strong id="template-drill-title">Categoría</strong>
+              <span id="template-drill-count" class="template-category-count">0</span>
+            </div>
+          </div>
+          <div class="template-grid template-categories" id="template-grid" role="radiogroup" aria-label="Plantilla inicial">
+            <!-- Categoría: Básicas -->
+            <section class="template-category has-selected" data-category="basic">
+              <button type="button" class="template-category-toggle" aria-expanded="false" aria-controls="tpl-cat-basic-panel">
+                <span class="template-category-cover" aria-hidden="true">
+                  <span class="template-category-active-tag">Cubo inicial</span>
+                  <span class="template-category-count">2</span>
+                  <span class="template-category-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                      <path d="m3.3 7 8.7 5 8.7-5" />
+                      <path d="M12 22V12" />
+                    </svg>
+                  </span>
                 </span>
-              </span>
-              <span class="template-body">
-                <strong>Cinematográfica 0.2.6</strong>
-                <small>Mapa, textos 3D y cámara editable</small>
-              </span>
-            </button>
-            <button type="button" class="template-option" data-template="made_biker" role="radio" aria-checked="false">
-              <span class="template-preview" aria-hidden="true">
-                <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
-                  <ellipse cx="80" cy="79" rx="28" ry="5" fill="rgba(24,21,32,0.9)" stroke="#ec4899" stroke-width="1.4" />
-                  <path d="M58 43 L68 37 L92 37 L102 43 L92 55 L96 63 L64 63 L68 55 Z" fill="#d64586" stroke="#f9a8d4" stroke-width="1.1" />
-                  <rect x="68" y="61" width="9" height="16" rx="2.5" fill="#171820" stroke="#9d174d" stroke-width="0.9" />
-                  <rect x="83" y="61" width="9" height="16" rx="2.5" fill="#171820" stroke="#9d174d" stroke-width="0.9" />
-                  <rect x="52" y="42" width="10" height="20" rx="5" fill="#d64586" stroke="#8e1f54" stroke-width="1.1" />
-                  <rect x="98" y="42" width="10" height="20" rx="5" fill="#d64586" stroke="#8e1f54" stroke-width="1.1" />
-                  <rect x="69" y="10" width="22" height="20" rx="2.5" fill="#07080b" stroke="#dce1ec" stroke-width="1.2" />
-                  <polygon points="80,12.5 86.5,16 86.5,24 80,27.5 73.5,24 73.5,16" stroke="#5b78bd" stroke-width="1.1" fill="none" />
-                  <polygon points="80,16.5 83.8,18.7 83.8,22.3 80,24.5 76.2,22.3 76.2,18.7" stroke="#f59e0b" stroke-width="1.1" fill="none" />
-                </svg>
-                <span class="template-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+                <span class="template-category-meta">
+                  <strong>Básicas</strong>
+                  <small>Cubo inicial y escena vacía</small>
                 </span>
-              </span>
-              <span class="template-body">
-                <strong>Made (Biker 3D)</strong>
-                <small>1 malla, cintura estrecha, cubo 50° Y y rig FK</small>
-              </span>
-            </button>
-            <button type="button" class="template-option" data-template="made_biker_mom" role="radio" aria-checked="false">
-              <span class="template-preview" aria-hidden="true">
-                <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
-                  <ellipse cx="80" cy="79" rx="28" ry="5" fill="rgba(24,21,32,0.9)" stroke="#a78bfa" stroke-width="1.4" />
-                  <path d="M58 43 L68 37 L92 37 L102 43 L92 55 L96 63 L64 63 L68 55 Z" fill="#7c4bd1" stroke="#f9a8d4" stroke-width="1.1" />
-                  <rect x="68" y="61" width="9" height="16" rx="2.5" fill="#171820" stroke="#9d174d" stroke-width="0.9" />
-                  <rect x="83" y="61" width="9" height="16" rx="2.5" fill="#171820" stroke="#9d174d" stroke-width="0.9" />
-                  <rect x="52" y="42" width="10" height="20" rx="5" fill="#7c4bd1" stroke="#8e1f54" stroke-width="1.1" />
-                  <rect x="98" y="42" width="10" height="20" rx="5" fill="#7c4bd1" stroke="#8e1f54" stroke-width="1.1" />
-                  <rect x="69" y="10" width="22" height="20" rx="2.5" fill="#07080b" stroke="#dce1ec" stroke-width="1.2" />
-                  <polygon points="80,12.5 86.5,16 86.5,24 80,27.5 73.5,24 73.5,16" stroke="#5b78bd" stroke-width="1.1" fill="none" />
-                  <polygon points="80,16.5 83.8,18.7 83.8,22.3 80,24.5 76.2,22.3 76.2,18.7" stroke="#f59e0b" stroke-width="1.1" fill="none" />
-                </svg>
-                <span class="template-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+              </button>
+              <div class="template-category-panel" id="tpl-cat-basic-panel" hidden>
+                <div class="template-category-grid">
+                  <button type="button" class="template-option is-active" data-template="cube" role="radio" aria-checked="true">
+                    <span class="template-preview" aria-hidden="true">
+                      <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
+                        <polygon points="80,18 112,35 80,52 48,35" fill="rgba(148,163,184,0.34)" stroke="rgba(226,232,240,0.85)" stroke-width="1.8" stroke-linejoin="round" />
+                        <polygon points="48,35 80,52 80,76 48,59" fill="rgba(71,85,105,0.48)" stroke="rgba(203,213,225,0.7)" stroke-width="1.6" stroke-linejoin="round" />
+                        <polygon points="112,35 80,52 80,76 112,59" fill="rgba(51,65,85,0.62)" stroke="rgba(203,213,225,0.7)" stroke-width="1.6" stroke-linejoin="round" />
+                      </svg>
+                      <span class="template-check">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span class="template-body">
+                      <strong>Cubo inicial</strong>
+                      <small>Cubo con iluminación de estudio</small>
+                    </span>
+                  </button>
+                  <button type="button" class="template-option" data-template="empty" role="radio" aria-checked="false">
+                    <span class="template-preview" aria-hidden="true">
+                      <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
+                        <path d="M22 60L80 34L138 60L80 82Z" fill="rgba(30,41,59,0.55)" stroke="rgba(148,163,184,0.45)" stroke-width="1.4" />
+                        <path d="M40 52L98 74M59 43L118 68M120 52L62 74M101 43L42 68" stroke="rgba(148,163,184,0.35)" stroke-width="1.1" />
+                        <circle cx="80" cy="24" r="5" fill="rgba(250,204,21,0.85)" />
+                        <circle cx="80" cy="24" r="10" stroke="rgba(250,204,21,0.35)" stroke-width="1.4" />
+                      </svg>
+                      <span class="template-check">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span class="template-body">
+                      <strong>Escena vacía</strong>
+                      <small>Solo luces, suelo y rejilla</small>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Categoría: Personajes y Rig -->
+            <section class="template-category" data-category="characters">
+              <button type="button" class="template-category-toggle" aria-expanded="false" aria-controls="tpl-cat-characters-panel">
+                <span class="template-category-cover" aria-hidden="true">
+                  <span class="template-category-active-tag" hidden></span>
+                  <span class="template-category-count">3</span>
+                  <span class="template-category-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="5.5" r="3" />
+                      <path d="M12 8.5v6.5" />
+                      <path d="M6.5 11.5 12 10l5.5 1.5" />
+                      <path d="m8 21 4-6 4 6" />
+                    </svg>
+                  </span>
                 </span>
-              </span>
-              <span class="template-body">
-                <strong>Mamá Made (Biker 3D)</strong>
-                <small>Melena, moño y chamarra morada</small>
-              </span>
-            </button>
-            <button type="button" class="template-option" data-template="empty" role="radio" aria-checked="false">
-              <span class="template-preview" aria-hidden="true">
-                <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
-                  <path d="M22 60L80 34L138 60L80 82Z" fill="rgba(30,41,59,0.55)" stroke="rgba(148,163,184,0.45)" stroke-width="1.4" />
-                  <path d="M40 52L98 74M59 43L118 68M120 52L62 74M101 43L42 68" stroke="rgba(148,163,184,0.35)" stroke-width="1.1" />
-                  <circle cx="80" cy="24" r="5" fill="rgba(250,204,21,0.85)" />
-                  <circle cx="80" cy="24" r="10" stroke="rgba(250,204,21,0.35)" stroke-width="1.4" />
-                </svg>
-                <span class="template-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+                <span class="template-category-meta">
+                  <strong>Personajes y Rig</strong>
+                  <small>Made Biker, Mamá Made y Personaje IK</small>
                 </span>
-              </span>
-              <span class="template-body">
-                <strong>Escena vacía</strong>
-                <small>Solo luces, suelo y rejilla</small>
-              </span>
-            </button>
-            <button type="button" class="template-option" data-template="sculpt" role="radio" aria-checked="false">
-              <span class="template-preview" aria-hidden="true">
-                <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
-                  <defs>
-                    <radialGradient id="tpl-clay-grad" cx="38%" cy="32%" r="65%">
-                      <stop offset="0%" stop-color="#f5c6aa" />
-                      <stop offset="55%" stop-color="#c26e52" />
-                      <stop offset="100%" stop-color="#5c2d22" />
-                    </radialGradient>
-                  </defs>
-                  <circle cx="80" cy="46" r="26" fill="url(#tpl-clay-grad)" stroke="rgba(255,220,200,0.45)" stroke-width="1.4" />
-                  <ellipse cx="70" cy="34" rx="8" ry="4.5" transform="rotate(-24 70 34)" fill="rgba(255,244,235,0.42)" />
-                </svg>
-                <span class="template-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+              </button>
+              <div class="template-category-panel" id="tpl-cat-characters-panel" hidden>
+                <div class="template-category-grid">
+                  <button type="button" class="template-option" data-template="made_biker" role="radio" aria-checked="false">
+                    <span class="template-preview" aria-hidden="true">
+                      <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
+                        <ellipse cx="80" cy="79" rx="28" ry="5" fill="rgba(24,21,32,0.9)" stroke="#ec4899" stroke-width="1.4" />
+                        <path d="M58 43 L68 37 L92 37 L102 43 L92 55 L96 63 L64 63 L68 55 Z" fill="#d64586" stroke="#f9a8d4" stroke-width="1.1" />
+                        <rect x="68" y="61" width="9" height="16" rx="2.5" fill="#171820" stroke="#9d174d" stroke-width="0.9" />
+                        <rect x="83" y="61" width="9" height="16" rx="2.5" fill="#171820" stroke="#9d174d" stroke-width="0.9" />
+                        <rect x="52" y="42" width="10" height="20" rx="5" fill="#d64586" stroke="#8e1f54" stroke-width="1.1" />
+                        <rect x="98" y="42" width="10" height="20" rx="5" fill="#d64586" stroke="#8e1f54" stroke-width="1.1" />
+                        <rect x="69" y="10" width="22" height="20" rx="2.5" fill="#07080b" stroke="#dce1ec" stroke-width="1.2" />
+                        <polygon points="80,12.5 86.5,16 86.5,24 80,27.5 73.5,24 73.5,16" stroke="#5b78bd" stroke-width="1.1" fill="none" />
+                        <polygon points="80,16.5 83.8,18.7 83.8,22.3 80,24.5 76.2,22.3 76.2,18.7" stroke="#f59e0b" stroke-width="1.1" fill="none" />
+                      </svg>
+                      <span class="template-check">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span class="template-body">
+                      <strong>Made (Biker 3D)</strong>
+                      <small>1 malla, cintura estrecha, cubo 50° Y y rig FK</small>
+                    </span>
+                  </button>
+                  <button type="button" class="template-option" data-template="made_biker_mom" role="radio" aria-checked="false">
+                    <span class="template-preview" aria-hidden="true">
+                      <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
+                        <ellipse cx="80" cy="79" rx="28" ry="5" fill="rgba(24,21,32,0.9)" stroke="#a78bfa" stroke-width="1.4" />
+                        <path d="M58 43 L68 37 L92 37 L102 43 L92 55 L96 63 L64 63 L68 55 Z" fill="#7c4bd1" stroke="#f9a8d4" stroke-width="1.1" />
+                        <rect x="68" y="61" width="9" height="16" rx="2.5" fill="#171820" stroke="#9d174d" stroke-width="0.9" />
+                        <rect x="83" y="61" width="9" height="16" rx="2.5" fill="#171820" stroke="#9d174d" stroke-width="0.9" />
+                        <rect x="52" y="42" width="10" height="20" rx="5" fill="#7c4bd1" stroke="#8e1f54" stroke-width="1.1" />
+                        <rect x="98" y="42" width="10" height="20" rx="5" fill="#7c4bd1" stroke="#8e1f54" stroke-width="1.1" />
+                        <rect x="69" y="10" width="22" height="20" rx="2.5" fill="#07080b" stroke="#dce1ec" stroke-width="1.2" />
+                        <polygon points="80,12.5 86.5,16 86.5,24 80,27.5 73.5,24 73.5,16" stroke="#5b78bd" stroke-width="1.1" fill="none" />
+                        <polygon points="80,16.5 83.8,18.7 83.8,22.3 80,24.5 76.2,22.3 76.2,18.7" stroke="#f59e0b" stroke-width="1.1" fill="none" />
+                      </svg>
+                      <span class="template-check">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span class="template-body">
+                      <strong>Mamá Made (Biker 3D)</strong>
+                      <small>Melena, moño y chamarra morada</small>
+                    </span>
+                  </button>
+                  <button type="button" class="template-option" data-template="rig" role="radio" aria-checked="false">
+                    <span class="template-preview" aria-hidden="true">
+                      <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
+                        <circle cx="80" cy="20" r="7" stroke="rgba(96,165,250,0.9)" stroke-width="1.8" fill="rgba(59,130,246,0.22)" />
+                        <path d="M80 27V50M80 33L61 42L55 54M80 33L99 42L105 54M80 50L68 64L66 78M80 50L92 64L94 78" stroke="rgba(147,197,253,0.9)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+                        <circle cx="61" cy="42" r="2.6" fill="#60a5fa" />
+                        <circle cx="99" cy="42" r="2.6" fill="#60a5fa" />
+                        <circle cx="80" cy="50" r="2.6" fill="#60a5fa" />
+                        <circle cx="68" cy="64" r="2.6" fill="#60a5fa" />
+                        <circle cx="92" cy="64" r="2.6" fill="#60a5fa" />
+                        <circle cx="66" cy="78" r="2.6" fill="#fbbf24" />
+                        <circle cx="94" cy="78" r="2.6" fill="#fbbf24" />
+                      </svg>
+                      <span class="template-check">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span class="template-body">
+                      <strong>Personaje IK</strong>
+                      <small>Modelo humanoide con esqueleto IK de prueba</small>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Categoría: Escenas y Escultura -->
+            <section class="template-category" data-category="scenes">
+              <button type="button" class="template-category-toggle" aria-expanded="false" aria-controls="tpl-cat-scenes-panel">
+                <span class="template-category-cover" aria-hidden="true">
+                  <span class="template-category-active-tag" hidden></span>
+                  <span class="template-category-count">3</span>
+                  <span class="template-category-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="m8 3 4 8 5-5 5 15H2L8 3z" />
+                    </svg>
+                  </span>
                 </span>
-              </span>
-              <span class="template-body">
-                <strong>Arcilla escultura</strong>
-                <small>Esfera matcap lista para esculpir</small>
-              </span>
-            </button>
-            <button type="button" class="template-option" data-template="rig" role="radio" aria-checked="false">
-              <span class="template-preview" aria-hidden="true">
-                <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
-                  <circle cx="80" cy="20" r="7" stroke="rgba(96,165,250,0.9)" stroke-width="1.8" fill="rgba(59,130,246,0.22)" />
-                  <path d="M80 27V50M80 33L61 42L55 54M80 33L99 42L105 54M80 50L68 64L66 78M80 50L92 64L94 78" stroke="rgba(147,197,253,0.9)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
-                  <circle cx="61" cy="42" r="2.6" fill="#60a5fa" />
-                  <circle cx="99" cy="42" r="2.6" fill="#60a5fa" />
-                  <circle cx="80" cy="50" r="2.6" fill="#60a5fa" />
-                  <circle cx="68" cy="64" r="2.6" fill="#60a5fa" />
-                  <circle cx="92" cy="64" r="2.6" fill="#60a5fa" />
-                  <circle cx="66" cy="78" r="2.6" fill="#fbbf24" />
-                  <circle cx="94" cy="78" r="2.6" fill="#fbbf24" />
-                </svg>
-                <span class="template-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+                <span class="template-category-meta">
+                  <strong>Escenas y Escultura</strong>
+                  <small>Cinematográfica, Showcase y Arcilla</small>
                 </span>
-              </span>
-              <span class="template-body">
-                <strong>Personaje IK</strong>
-                <small>Modelo humanoide con esqueleto IK de prueba</small>
-              </span>
-            </button>
-            <button type="button" class="template-option" data-template="showcase" role="radio" aria-checked="false">
-              <span class="template-preview" aria-hidden="true">
-                <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
-                  <circle cx="80" cy="46" r="21" stroke="rgba(167,139,250,0.85)" stroke-width="1.8" />
-                  <ellipse cx="80" cy="46" rx="34" ry="12" transform="rotate(-18 80 46)" stroke="rgba(56,189,248,0.8)" stroke-width="1.6" />
-                  <polygon points="80,26 95,46 80,66 65,46" fill="rgba(139,92,246,0.38)" stroke="rgba(216,180,254,0.9)" stroke-width="1.6" stroke-linejoin="round" />
-                  <circle cx="44" cy="30" r="2.4" fill="#38bdf8" />
-                  <circle cx="118" cy="28" r="2" fill="#c084fc" />
-                  <circle cx="114" cy="64" r="2.4" fill="#f472b6" />
-                  <circle cx="48" cy="65" r="1.8" fill="#67e8f9" />
-                </svg>
-                <span class="template-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+              </button>
+              <div class="template-category-panel" id="tpl-cat-scenes-panel" hidden>
+                <div class="template-category-grid">
+                  <button type="button" class="template-option" data-template="cinematic_026" role="radio" aria-checked="false">
+                    <span class="template-preview" aria-hidden="true">
+                      <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
+                        <circle cx="80" cy="24" r="10" fill="rgba(191,219,254,0.88)" />
+                        <circle cx="80" cy="24" r="18" fill="rgba(96,165,250,0.22)" />
+                        <path d="M0 72L32 38L58 58L82 32L108 54L134 36L160 66V90H0Z" fill="rgba(22,36,58,0.9)" stroke="rgba(147,197,253,0.45)" stroke-width="1.2" stroke-linejoin="round" />
+                        <path d="M22 90C48 76 74 70 80 56C86 70 112 76 138 90Z" fill="rgba(14,34,62,0.92)" stroke="rgba(125,211,252,0.5)" stroke-width="1" />
+                        <path d="M18 72L24 54L30 72Z M130 72L136 56L142 72Z" fill="rgba(20,58,64,0.95)" />
+                        <rect x="44" y="42" width="72" height="2" rx="1" fill="rgba(226,239,255,0.68)" />
+                      </svg>
+                      <span class="template-check">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span class="template-body">
+                      <strong>Cinematográfica 0.2.6</strong>
+                      <small>Mapa, textos 3D y cámara editable</small>
+                    </span>
+                  </button>
+                  <button type="button" class="template-option" data-template="showcase" role="radio" aria-checked="false">
+                    <span class="template-preview" aria-hidden="true">
+                      <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
+                        <circle cx="80" cy="46" r="21" stroke="rgba(167,139,250,0.85)" stroke-width="1.8" />
+                        <ellipse cx="80" cy="46" rx="34" ry="12" transform="rotate(-18 80 46)" stroke="rgba(56,189,248,0.8)" stroke-width="1.6" />
+                        <polygon points="80,26 95,46 80,66 65,46" fill="rgba(139,92,246,0.38)" stroke="rgba(216,180,254,0.9)" stroke-width="1.6" stroke-linejoin="round" />
+                        <circle cx="44" cy="30" r="2.4" fill="#38bdf8" />
+                        <circle cx="118" cy="28" r="2" fill="#c084fc" />
+                        <circle cx="114" cy="64" r="2.4" fill="#f472b6" />
+                        <circle cx="48" cy="65" r="1.8" fill="#67e8f9" />
+                      </svg>
+                      <span class="template-check">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span class="template-body">
+                      <strong>Showcase Made3D</strong>
+                      <small>Mallas, Shaders, IK, Partículas, Luces y Animación</small>
+                    </span>
+                  </button>
+                  <button type="button" class="template-option" data-template="sculpt" role="radio" aria-checked="false">
+                    <span class="template-preview" aria-hidden="true">
+                      <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
+                        <defs>
+                          <radialGradient id="tpl-clay-grad" cx="38%" cy="32%" r="65%">
+                            <stop offset="0%" stop-color="#f5c6aa" />
+                            <stop offset="55%" stop-color="#c26e52" />
+                            <stop offset="100%" stop-color="#5c2d22" />
+                          </radialGradient>
+                        </defs>
+                        <circle cx="80" cy="46" r="26" fill="url(#tpl-clay-grad)" stroke="rgba(255,220,200,0.45)" stroke-width="1.4" />
+                        <ellipse cx="70" cy="34" rx="8" ry="4.5" transform="rotate(-24 70 34)" fill="rgba(255,244,235,0.42)" />
+                      </svg>
+                      <span class="template-check">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span class="template-body">
+                      <strong>Arcilla escultura</strong>
+                      <small>Esfera matcap lista para esculpir</small>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Categoría: Pruebas y Simulación -->
+            <section class="template-category" data-category="labs">
+              <button type="button" class="template-category-toggle" aria-expanded="false" aria-controls="tpl-cat-labs-panel">
+                <span class="template-category-cover" aria-hidden="true">
+                  <span class="template-category-active-tag" hidden></span>
+                  <span class="template-category-count">2</span>
+                  <span class="template-category-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M10 2v6l-5.2 9.4A2 2 0 0 0 6.5 20h11a2 2 0 0 0 1.7-2.6L14 8V2" />
+                      <path d="M8.5 2h7" />
+                      <path d="M7 15h10" />
+                    </svg>
+                  </span>
                 </span>
-              </span>
-              <span class="template-body">
-                <strong>Showcase Made3D</strong>
-                <small>Mallas, Shaders, IK, Partículas, Luces y Animación</small>
-              </span>
-            </button>
-            <button type="button" class="template-option" data-template="hydraulic" role="radio" aria-checked="false">
-              <span class="template-preview" aria-hidden="true">
-                <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
-                  <rect x="34" y="54" width="92" height="16" rx="4" fill="rgba(71,85,105,0.55)" stroke="rgba(148,163,184,0.65)" stroke-width="1.5" />
-                  <rect x="48" y="34" width="16" height="24" rx="2" fill="rgba(245,158,11,0.35)" stroke="rgba(251,191,36,0.85)" stroke-width="1.6" />
-                  <line x1="56" y1="20" x2="56" y2="34" stroke="rgba(226,232,240,0.9)" stroke-width="4" stroke-linecap="round" />
-                  <rect x="96" y="28" width="16" height="30" rx="2" fill="rgba(56,189,248,0.28)" stroke="rgba(125,211,252,0.85)" stroke-width="1.6" />
-                  <line x1="104" y1="16" x2="104" y2="28" stroke="rgba(226,232,240,0.9)" stroke-width="4" stroke-linecap="round" />
-                  <line x1="56" y1="20" x2="104" y2="16" stroke="rgba(203,213,225,0.85)" stroke-width="3" stroke-linecap="round" />
-                  <circle cx="56" cy="20" r="3" fill="#fbbf24" />
-                  <circle cx="104" cy="16" r="3" fill="#38bdf8" />
-                </svg>
-                <span class="template-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+                <span class="template-category-meta">
+                  <strong>Pruebas y Simulación</strong>
+                  <small>Hidráulica y fluidos Mantaflow</small>
                 </span>
-              </span>
-              <span class="template-body">
-                <strong>Prueba hidráulica</strong>
-                <small>Pistones con R y R2 + motor animado (temporal)</small>
-              </span>
-            </button>
-            <button type="button" class="template-option" data-template="fluid_lab" role="radio" aria-checked="false">
-              <span class="template-preview" aria-hidden="true">
-                <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
-                  <rect x="34" y="16" width="92" height="58" rx="3" stroke="rgba(56,189,248,0.85)" stroke-width="1.5" stroke-dasharray="5 3" />
-                  <path d="M44 28 C58 26, 66 36, 74 44 C82 52, 92 58, 114 58 L114 68 L44 68 Z" fill="rgba(56,189,248,0.28)" stroke="rgba(125,211,252,0.88)" stroke-width="1.5" />
-                  <circle cx="86" cy="48" r="9" fill="rgba(51,65,85,0.9)" stroke="rgba(148,163,184,0.8)" stroke-width="1.4" />
-                  <circle cx="72" cy="40" r="2.2" fill="#e0f2fe" />
-                  <circle cx="96" cy="40" r="1.8" fill="#bae6fd" />
-                  <circle cx="64" cy="30" r="2" fill="#7dd3fc" />
-                </svg>
-                <span class="template-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+              </button>
+              <div class="template-category-panel" id="tpl-cat-labs-panel" hidden>
+                <div class="template-category-grid">
+                  <button type="button" class="template-option" data-template="hydraulic" role="radio" aria-checked="false">
+                    <span class="template-preview" aria-hidden="true">
+                      <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
+                        <rect x="34" y="54" width="92" height="16" rx="4" fill="rgba(71,85,105,0.55)" stroke="rgba(148,163,184,0.65)" stroke-width="1.5" />
+                        <rect x="48" y="34" width="16" height="24" rx="2" fill="rgba(245,158,11,0.35)" stroke="rgba(251,191,36,0.85)" stroke-width="1.6" />
+                        <line x1="56" y1="20" x2="56" y2="34" stroke="rgba(226,232,240,0.9)" stroke-width="4" stroke-linecap="round" />
+                        <rect x="96" y="28" width="16" height="30" rx="2" fill="rgba(56,189,248,0.28)" stroke="rgba(125,211,252,0.85)" stroke-width="1.6" />
+                        <line x1="104" y1="16" x2="104" y2="28" stroke="rgba(226,232,240,0.9)" stroke-width="4" stroke-linecap="round" />
+                        <line x1="56" y1="20" x2="104" y2="16" stroke="rgba(203,213,225,0.85)" stroke-width="3" stroke-linecap="round" />
+                        <circle cx="56" cy="20" r="3" fill="#fbbf24" />
+                        <circle cx="104" cy="16" r="3" fill="#38bdf8" />
+                      </svg>
+                      <span class="template-check">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span class="template-body">
+                      <strong>Prueba hidráulica</strong>
+                      <small>Pistones con R y R2 + motor animado (temporal)</small>
+                    </span>
+                  </button>
+                  <button type="button" class="template-option" data-template="fluid_lab" role="radio" aria-checked="false">
+                    <span class="template-preview" aria-hidden="true">
+                      <svg class="template-preview-svg" viewBox="0 0 160 90" fill="none">
+                        <rect x="34" y="16" width="92" height="58" rx="3" stroke="rgba(56,189,248,0.85)" stroke-width="1.5" stroke-dasharray="5 3" />
+                        <path d="M44 28 C58 26, 66 36, 74 44 C82 52, 92 58, 114 58 L114 68 L44 68 Z" fill="rgba(56,189,248,0.28)" stroke="rgba(125,211,252,0.88)" stroke-width="1.5" />
+                        <circle cx="86" cy="48" r="9" fill="rgba(51,65,85,0.9)" stroke="rgba(148,163,184,0.8)" stroke-width="1.4" />
+                        <circle cx="72" cy="40" r="2.2" fill="#e0f2fe" />
+                        <circle cx="96" cy="40" r="1.8" fill="#bae6fd" />
+                        <circle cx="64" cy="30" r="2" fill="#7dd3fc" />
+                      </svg>
+                      <span class="template-check">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span class="template-body">
+                      <strong>Prueba de agua</strong>
+                      <small>Mantaflow: FLIP/APIC, espuma, bordes y desagüe</small>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Categoría: Mis Cosas (modelos guardados desde la escena) -->
+            <section class="template-category template-category--mythings" data-category="my_things">
+              <button type="button" class="template-category-toggle" aria-expanded="false" aria-controls="tpl-cat-my-things-panel">
+                <span class="template-category-cover" aria-hidden="true">
+                  <span class="template-category-active-tag" hidden></span>
+                  <span class="template-category-count">0</span>
+                  <span class="template-category-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                      <path d="M12 11v6M9 14h6" />
+                    </svg>
+                  </span>
                 </span>
-              </span>
-              <span class="template-body">
-                <strong>Prueba de agua</strong>
-                <small>Mantaflow: FLIP/APIC, espuma, bordes y desagüe</small>
-              </span>
-            </button>
+                <span class="template-category-meta">
+                  <strong>Mis Cosas</strong>
+                  <small>Modelos que guardes desde la escena</small>
+                </span>
+              </button>
+              <div class="template-category-panel" id="tpl-cat-my-things-panel" hidden>
+                <div class="template-mythings-filters" id="tpl-my-things-filters" hidden></div>
+                <div class="template-category-grid" id="tpl-cat-my-things-grid"></div>
+              </div>
+            </section>
           </div>
         </div>
         <label class="check-inline">

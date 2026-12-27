@@ -968,6 +968,104 @@ Archivos clave:
   - 0.2.6-Documentacion.txt
 
 --------------------------------------------------------------------------------
+18. PLANTILLAS POR CATEGORÍAS Y BIBLIOTECA «MIS COSAS» EN NUEVO PROYECTO
+--------------------------------------------------------------------------------
+Qué cambió:
+  - El selector de plantillas del modal **Nuevo proyecto** (`index.html`) se
+    organiza en **5 recuadros horizontales por categoría** con navegación tipo
+    carpeta: al hacer clic en una categoría se abre su contenido también en
+    horizontal y aparece una barra con el botón **`<`** para volver a las
+    categorías:
+      * **Básicas** (`basic`): Cubo inicial (`cube`) y Escena vacía (`empty`).
+      * **Personajes y Rig** (`characters`): Made Biker (`made_biker`), Mamá
+        Made (`made_biker_mom`) y Personaje IK (`rig`).
+      * **Escenas y Escultura** (`scenes`): Cinematográfica (`cinematic_026`),
+        Showcase (`showcase`) y Arcilla / Escultura (`sculpt`).
+      * **Pruebas y Simulación** (`labs`): Prueba hidráulica (`hydraulic`) y
+        Laboratorio de fluidos (`fluid_lab`).
+      * **Mis Cosas** (`my_things`): biblioteca con los modelos 3D que el
+        usuario guardó previamente desde la escena.
+  - Navegación horizontal y retroalimentación visual:
+      * En la vista principal, `#template-grid` muestra las 5 categorías como
+        tarjetas horizontales desplazables con portada 16:9
+        (`.template-category-cover`), icono con resplandor propio, contador y
+        etiqueta de la plantilla elegida cuando pertenece a esa categoría.
+      * Al entrar en una categoría (`#template-grid.is-drilled`), se muestra
+        la barra `#template-drill-bar` con el botón **`<`**
+        (`#btn-template-back`), el nombre y el contador de la categoría, y las
+        plantillas internas en una fila horizontal desplazable
+        (`.template-category-grid`).
+      * Se restauró el desplazamiento horizontal con rueda del ratón (`deltaY`
+        → `scrollLeft`) tanto en la vista de categorías como dentro de cada
+        categoría.
+      * Se mantiene `#template-selected-label` en `.template-section-head`
+        para saber siempre qué plantilla está seleccionada aunque se esté en
+        otra categoría.
+      * Se conservaron intactos todos los atributos `data-template="..."` y
+        previsualizaciones SVG existentes para mantener compatibilidad con el
+        proyecto y las pruebas automáticas.
+  - Integración completa de **Mis Cosas** como categoría de plantillas:
+      * Nuevo módulo `editor/hub/templateCategories.js` que filtra los
+        registros de `my_things` con `payload.type === 'sceneNodes'` y al menos
+        un nodo (excluyendo texturas sueltas).
+      * Sincronización silenciosa en segundo plano con la carpeta del
+        dispositivo mediante `hydrateMyThingsFromDeviceFolder({ requestPermission: false })`
+        al abrir el modal **Nuevo proyecto**.
+      * Chips de filtro por tipo en fila horizontal (`Todos`, `Objetos`,
+        `Carpetas`, `Huesos`, `Luces`, `Cámaras`, `Partículas`) cuando existen
+        2 o más tipos distintos.
+      * Tarjetas con miniatura real (o SVG de respaldo por tipo), badge de
+        tipo, marca de selección, **renombrado en línea** (`Enter` para
+        guardar, `Escape` para cancelar), botón para **eliminar de Mis Cosas**
+        y estado vacío explicativo.
+      * Creación directa de proyectos desde `mything:<id>`: `buildSceneDataFromMyThing`
+        clona `nodes`, `textures`, `materials`, `clips`, `paintTextureEntries`,
+        `textureSpaces` y `shaderLibrary` sobre una escena vacía, recalcula
+        contadores (`objectCounter`, `folderCounter`, `cameraCounter`,
+        `lightCounter`), encuadra la cámara inicial en el nodo principal y
+        reutiliza el nombre y la miniatura del modelo si no se escribió nombre.
+  - Rendimiento de vistas previas y cableado:
+      * En `editor/hub/modals.js`, la generación WebGL de miniaturas pendientes
+        (`ensureTemplatePreviews` / `scheduleTemplatePreviews`) ahora solo se
+        ejecuta para la categoría integrada que el usuario abrió, omitiendo
+        `my_things` y las plantillas `made_biker*`.
+      * Se exportaron `renderMyThingsTemplates`, `refreshMyThingsTemplates`,
+        `handleToggleTemplateCategory`, `handleCloseTemplateCategory` y
+        `handleSelectTemplate`.
+      * En `editor/hub/state.js` se añadieron `ui.templateSelectedLabel`,
+        `ui.templateDrillBar`, `ui.btnTemplateBack`, `ui.templateDrillTitle`,
+        `ui.templateDrillCount` y los campos de estado `openTemplateCategory`,
+        `myThingsTemplateItems`, `myThingsTemplateFilter` y `myThingsEditingId`.
+      * En `pages/projects.js` se conectaron el botón `<`, la delegación de
+        clics sobre `.template-category-toggle` y `.template-option`, y la
+        rueda horizontal en ambas tiras.
+      * En `pages/styles/projects/modals-and-controls.css` se añadieron los
+        estilos de portadas horizontales, barra `<`, chips, estado vacío,
+        acciones de tarjeta, degradado para `made_biker_mom` y ajustes
+        responsivos (`max-width: 640px` y `html.is-mobile-landscape-90`).
+      * En `editor/ui/i18nDictionary.js` se añadieron las traducciones al
+        inglés de los nombres, subtítulos y textos vacíos de las categorías.
+
+Compatibilidad conservada:
+  - Los modelos de **Mis Cosas** guardados desde el estudio reutilizan el
+    almacenamiento existente (`made3d_assets_db` / respaldo en `localStorage`)
+    y `projectStorage.js` guarda `template: "mything:<id>"` sin cambios de
+    esquema.
+  - Compatibilidad con el teclado (`role="radio"`, `aria-checked`, `Enter` y
+    `Espacio`) y con los temas y vistas móviles de Made3D Studio.
+  - No se usan `window.alert`, `window.confirm` ni `window.open`.
+
+Archivos clave:
+  - editor/hub/templateCategories.js (nuevo)
+  - index.html
+  - pages/styles/projects/modals-and-controls.css
+  - editor/hub/state.js
+  - editor/hub/modals.js
+  - pages/projects.js
+  - editor/ui/i18nDictionary.js
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios

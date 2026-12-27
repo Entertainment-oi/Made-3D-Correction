@@ -66,6 +66,19 @@ import {
 } from './state.js';
 import { refreshProjects } from './cards.js';
 import { openTransferProgress } from '../ui/transferProgress.js';
+import {
+  isMyThingTemplateKey,
+  makeMyThingTemplateKey,
+  buildSceneDataFromMyThing,
+  loadMyThingByTemplateKey,
+  loadMyThingTemplateItems,
+  syncMyThingsFromDeviceSilently,
+  syncTemplateCategoryUI,
+  setTemplateCategoryOpen,
+  renderMyThingsTemplateSection,
+  renameMyThing,
+  deleteMyThing,
+} from './templateCategories.js';
 
 function setNewProjectBtnBusy(busy) {
   const btn = ui.btnConfirmNew || (typeof document !== 'undefined' ? document.getElementById('btn-confirm-new-project') : null);
@@ -168,13 +181,18 @@ function applyTemplatePreview(templateKey, dataUrl) {
   }
 }
 
-async function ensureTemplatePreviews() {
+async function ensureTemplatePreviews(categoryId = null) {
   if (!ui.templateGrid || typeof document === 'undefined') return;
   hydrateTemplatePreviewCache();
 
-  const keys = Array.from(ui.templateGrid.querySelectorAll('.template-option'))
+  const scopeEl = categoryId
+    ? ui.templateGrid.querySelector(`.template-category[data-category="${categoryId}"]`)
+    : ui.templateGrid.querySelector('.template-category.is-open');
+  if (!scopeEl || scopeEl.dataset.category === 'my_things') return;
+
+  const keys = Array.from(scopeEl.querySelectorAll('.template-option'))
     .map((btn) => btn.dataset.template)
-    .filter(Boolean);
+    .filter((key) => key && !isMyThingTemplateKey(key));
 
   for (const key of keys) {
     const cached = _templatePreviewCache.get(key);
@@ -245,7 +263,7 @@ function cancelTemplatePreviews() {
   }
 }
 
-function scheduleTemplatePreviews(delayMs = 260) {
+function scheduleTemplatePreviews(delayMs = 180, categoryId = null) {
   if (_templatePreviewStartTimer) {
     clearTimeout(_templatePreviewStartTimer);
     _templatePreviewStartTimer = 0;
@@ -254,15 +272,137 @@ function scheduleTemplatePreviews(delayMs = 260) {
   if (ui.templateGrid) {
     for (const btn of ui.templateGrid.querySelectorAll('.template-option')) {
       const key = btn.dataset.template;
-      const cached = key ? _templatePreviewCache.get(key) : null;
+      if (!key || isMyThingTemplateKey(key)) continue;
+      const cached = _templatePreviewCache.get(key);
       if (cached) applyTemplatePreview(key, cached);
     }
   }
+  const targetCat = categoryId || state.openTemplateCategory;
+  if (!targetCat || targetCat === 'my_things') return;
   _templatePreviewStartTimer = setTimeout(() => {
     _templatePreviewStartTimer = 0;
     if (!isNewProjectModalOpen()) return;
-    void ensureTemplatePreviews();
+    void ensureTemplatePreviews(targetCat);
   }, delayMs);
+}
+
+function syncTemplateCategories(openCategoryId = state.openTemplateCategory) {
+  syncTemplateCategoryUI(ui.templateGrid, {
+    openCategoryId,
+    selectedTemplate: state.selectedTemplate,
+    selectedLabelEl: ui.templateSelectedLabel,
+    drillBarEl: ui.templateDrillBar,
+    drillTitleEl: ui.templateDrillTitle,
+    drillCountEl: ui.templateDrillCount,
+  });
+}
+
+export function renderMyThingsTemplates() {
+  if (!ui.templateGrid) return;
+  renderMyThingsTemplateSection({
+    container: ui.templateGrid,
+    items: state.myThingsTemplateItems,
+    selectedTemplate: state.selectedTemplate,
+    activeFilter: state.myThingsTemplateFilter,
+    editingId: state.myThingsEditingId,
+    onFilterChange: (nextFilter) => {
+      state.myThingsTemplateFilter = nextFilter || 'all';
+      renderMyThingsTemplates();
+    },
+    onRename: async (item, nextName, startEdit = false) => {
+      if (startEdit) {
+        state.myThingsEditingId = item.id;
+        renderMyThingsTemplates();
+        return;
+      }
+      state.myThingsEditingId = null;
+      if (nextName && nextName !== item.name) {
+        const updated = await renameMyThing(item.id, nextName).catch(() => null);
+        if (updated) {
+          state.myThingsTemplateItems = state.myThingsTemplateItems.map((it) =>
+            it.id === item.id ? { ...it, name: updated.name, updatedAt: updated.updatedAt } : it
+          );
+          showToast(`Renombrado a "${updated.name}"`);
+        }
+      }
+      renderMyThingsTemplates();
+      syncTemplateCategories();
+    },
+    onDelete: async (item) => {
+      const ok = await deleteMyThing(item.id).catch(() => false);
+      if (!ok) {
+        showToast('No se pudo eliminar de Mis Cosas.', true);
+        return;
+      }
+      state.myThingsTemplateItems = state.myThingsTemplateItems.filter((it) => it.id !== item.id);
+      if (state.selectedTemplate === makeMyThingTemplateKey(item.id)) {
+        state.selectedTemplate = 'cube';
+      }
+      renderMyThingsTemplates();
+      syncTemplateCategories();
+      showToast(`"${item.name}" eliminado de Mis Cosas`);
+    },
+    onSelectTemplate: (tplKey, cardEl) => handleSelectTemplate(tplKey, cardEl),
+  });
+}
+
+export async function refreshMyThingsTemplates({ syncDevice = false } = {}) {
+  const items = await loadMyThingTemplateItems();
+  state.myThingsTemplateItems = items;
+  if (isNewProjectModalOpen()) {
+    renderMyThingsTemplates();
+    syncTemplateCategories();
+  }
+  if (syncDevice) {
+    const imported = await syncMyThingsFromDeviceSilently();
+    if (imported && isNewProjectModalOpen()) {
+      state.myThingsTemplateItems = await loadMyThingTemplateItems();
+      renderMyThingsTemplates();
+      syncTemplateCategories();
+    }
+  }
+}
+
+export function handleToggleTemplateCategory(catId) {
+  if (!ui.templateGrid || !catId) return;
+  const nextOpen = setTemplateCategoryOpen(ui.templateGrid, catId, {
+    selectedTemplate: state.selectedTemplate,
+    selectedLabelEl: ui.templateSelectedLabel,
+    drillBarEl: ui.templateDrillBar,
+    drillTitleEl: ui.templateDrillTitle,
+    drillCountEl: ui.templateDrillCount,
+  });
+  state.openTemplateCategory = nextOpen;
+  if (nextOpen === 'my_things') {
+    void refreshMyThingsTemplates({ syncDevice: true });
+  } else if (nextOpen) {
+    scheduleTemplatePreviews(140, nextOpen);
+  }
+}
+
+export function handleCloseTemplateCategory() {
+  if (!ui.templateGrid) return;
+  cancelTemplatePreviews();
+  state.myThingsEditingId = null;
+  state.openTemplateCategory = setTemplateCategoryOpen(ui.templateGrid, null, {
+    selectedTemplate: state.selectedTemplate,
+    selectedLabelEl: ui.templateSelectedLabel,
+    drillBarEl: ui.templateDrillBar,
+    drillTitleEl: ui.templateDrillTitle,
+    drillCountEl: ui.templateDrillCount,
+  });
+}
+
+export function handleSelectTemplate(templateKey, btnEl = null) {
+  if (!ui.templateGrid || !templateKey) return;
+  state.selectedTemplate = templateKey;
+  syncTemplateCategories();
+  if (isMyThingTemplateKey(templateKey) && ui.newName && !ui.newName.value.trim()) {
+    const label = btnEl?.querySelector('.template-body strong')?.textContent?.trim() || '';
+    if (label) ui.newName.placeholder = label;
+  } else if (ui.newName) {
+    ui.newName.placeholder = 'Ej. Personaje sci-fi';
+  }
 }
 
 export function openNewProjectModal() {
@@ -286,20 +426,26 @@ export function openNewProjectModal() {
     ui.newOpenNowLabel.textContent = 'Abrir en el estudio al crear';
   }
   state.selectedTemplate = 'cube';
+  state.openTemplateCategory = null;
+  state.myThingsTemplateFilter = 'all';
+  state.myThingsEditingId = null;
 
   if (ui.templateGrid) {
     ui.templateGrid.hidden = false;
-    ui.templateGrid.scrollLeft = 0;
+    hydrateTemplatePreviewCache();
     for (const btn of ui.templateGrid.querySelectorAll('.template-option')) {
-      const active = btn.dataset.template === 'cube';
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      const key = btn.dataset.template;
+      if (!key || isMyThingTemplateKey(key)) continue;
+      const cached = _templatePreviewCache.get(key);
+      if (cached) applyTemplatePreview(key, cached);
     }
+    renderMyThingsTemplates();
+    syncTemplateCategories(null);
   }
   setNewProjectBtnBusy(false);
   void loadProjectSerializer().catch(() => null);
   openModal(ui.modalNew);
-  scheduleTemplatePreviews(260);
+  void refreshMyThingsTemplates({ syncDevice: true });
   _newProjectFocusTimer = setTimeout(() => {
     _newProjectFocusTimer = 0;
     if (!isNewProjectModalOpen() || document.hidden) return;
@@ -318,7 +464,7 @@ export async function handleCreateNewProject(e) {
   setNewProjectBtnBusy(true);
   cancelTemplatePreviews();
   try {
-    const customName = ui.newName?.value.trim() || '';
+    let customName = ui.newName?.value.trim() || '';
     const openNow = ui.newOpenNow ? ui.newOpenNow.checked : true;
     const activeTpl = ui.templateGrid?.querySelector?.('.template-option.is-active')?.dataset?.template || '';
     const template = state.selectedTemplate || activeTpl || 'cube';
@@ -328,10 +474,26 @@ export async function handleCreateNewProject(e) {
       createBlankProjectSceneData,
       renderThumbnailFromSceneData,
     } = await loadProjectSerializer();
-    const sceneData = await getTemplateData(template, createBlankProjectSceneData);
+
+    let sceneData;
+    let thumbnail = null;
+    if (isMyThingTemplateKey(template)) {
+      const myThing = await loadMyThingByTemplateKey(template);
+      if (!myThing) {
+        throw new Error('No se encontró ese modelo en Mis Cosas.');
+      }
+      sceneData = buildSceneDataFromMyThing(myThing, createBlankProjectSceneData);
+      if (!customName) {
+        customName = myThing.name || '';
+      }
+      thumbnail = myThing.previewDataUrl || null;
+    } else {
+      sceneData = await getTemplateData(template, createBlankProjectSceneData);
+      thumbnail = _templatePreviewCache.get(template) || null;
+    }
+
     const objectCount = (sceneData.nodes || []).length;
     const clipCount = (sceneData.clips || []).length;
-    let thumbnail = _templatePreviewCache.get(template) || null;
     if (!thumbnail) {
       // Avoid opening a second WebGL2 context while background template previews are still disposing.
       if (_templatePreviewsPromise) {

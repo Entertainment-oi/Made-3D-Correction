@@ -101,6 +101,9 @@ import {
   setDeleteFolderAction,
   handleDuplicateFolder,
   updateDeleteCodeValidation,
+  handleToggleTemplateCategory,
+  handleCloseTemplateCategory,
+  handleSelectTemplate,
 } from '../editor/hub/modals.js';
 import { handleImportFiles } from '../editor/hub/importExport.js';
 
@@ -221,76 +224,41 @@ function bindEvents() {
     }
   });
 
-  if (ui.templateGrid) {
-    let tplDragActive = false;
-    let tplDragMoved = false;
-    let tplDragStartX = 0;
-    let tplDragStartScroll = 0;
-    let tplSuppressClick = false;
+  ui.btnTemplateBack?.addEventListener('click', () => {
+    handleCloseTemplateCategory();
+  });
 
+  if (ui.templateGrid) {
     ui.templateGrid.addEventListener('click', (e) => {
-      if (tplSuppressClick) {
-        tplSuppressClick = false;
-        e.preventDefault();
+      const toggleBtn = e.target.closest('.template-category-toggle');
+      if (toggleBtn) {
+        const section = toggleBtn.closest('.template-category');
+        const catId = section?.dataset?.category || '';
+        if (catId) handleToggleTemplateCategory(catId);
+        return;
+      }
+      if (e.target.closest('.template-mything-btn, .template-inline-rename, .template-filter-chip')) {
         return;
       }
       const btn = e.target.closest('.template-option');
       if (!btn) return;
-      state.selectedTemplate = btn.dataset.template || 'cube';
-      for (const item of ui.templateGrid.querySelectorAll('.template-option')) {
-        const active = item === btn;
-        item.classList.toggle('is-active', active);
-        item.setAttribute('aria-checked', active ? 'true' : 'false');
-      }
-      btn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+      handleSelectTemplate(btn.dataset.template || 'cube', btn);
     });
 
     ui.templateGrid.addEventListener(
       'wheel',
       (e) => {
-        if (ui.templateGrid.scrollWidth <= ui.templateGrid.clientWidth + 1) return;
-        if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
-          e.preventDefault();
-          ui.templateGrid.scrollLeft += e.deltaY;
-        }
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        const scroller = ui.templateGrid.classList.contains('is-drilled')
+          ? e.target.closest('.template-category-grid') ||
+            ui.templateGrid.querySelector('.template-category.is-open .template-category-grid')
+          : ui.templateGrid;
+        if (!scroller || scroller.scrollWidth <= scroller.clientWidth + 1) return;
+        e.preventDefault();
+        scroller.scrollLeft += e.deltaY;
       },
       { passive: false }
     );
-
-    ui.templateGrid.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'mouse' || e.button !== 0) return;
-      tplDragActive = true;
-      tplDragMoved = false;
-      tplDragStartX = e.clientX;
-      tplDragStartScroll = ui.templateGrid.scrollLeft;
-    });
-
-    window.addEventListener('pointermove', (e) => {
-      if (!tplDragActive || !ui.templateGrid) return;
-      const dx = e.clientX - tplDragStartX;
-      if (!tplDragMoved && Math.abs(dx) > 6) {
-        tplDragMoved = true;
-        ui.templateGrid.classList.add('is-dragging');
-      }
-      if (tplDragMoved) {
-        ui.templateGrid.scrollLeft = tplDragStartScroll - dx;
-      }
-    });
-
-    const endTplDrag = () => {
-      if (!tplDragActive) return;
-      tplDragActive = false;
-      if (tplDragMoved) {
-        tplSuppressClick = true;
-        setTimeout(() => {
-          tplSuppressClick = false;
-        }, 0);
-      }
-      tplDragMoved = false;
-      ui.templateGrid?.classList.remove('is-dragging');
-    };
-    window.addEventListener('pointerup', endTplDrag);
-    window.addEventListener('pointercancel', endTplDrag);
   }
 
   ui.newName?.addEventListener('keydown', (e) => {
