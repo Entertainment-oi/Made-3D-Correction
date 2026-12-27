@@ -1,5 +1,10 @@
 import { getTemplateData } from '../project/templateCache.js';
 import {
+  applySecretTemplatesVisibility,
+  isSecretTemplateKey,
+  isSecretTemplatesUnlocked,
+} from '../secretTemplates.js';
+import {
   getProject,
   createProject,
   renameProject,
@@ -287,6 +292,9 @@ function scheduleTemplatePreviews(delayMs = 180, categoryId = null) {
 }
 
 function syncTemplateCategories(openCategoryId = state.openTemplateCategory) {
+  if (!isSecretTemplatesUnlocked() && isSecretTemplateKey(state.selectedTemplate)) {
+    state.selectedTemplate = 'cube';
+  }
   syncTemplateCategoryUI(ui.templateGrid, {
     openCategoryId,
     selectedTemplate: state.selectedTemplate,
@@ -432,6 +440,7 @@ export function openNewProjectModal() {
 
   if (ui.templateGrid) {
     ui.templateGrid.hidden = false;
+    applySecretTemplatesVisibility(ui.templateGrid);
     hydrateTemplatePreviewCache();
     for (const btn of ui.templateGrid.querySelectorAll('.template-option')) {
       const key = btn.dataset.template;
@@ -467,7 +476,8 @@ export async function handleCreateNewProject(e) {
     let customName = ui.newName?.value.trim() || '';
     const openNow = ui.newOpenNow ? ui.newOpenNow.checked : true;
     const activeTpl = ui.templateGrid?.querySelector?.('.template-option.is-active')?.dataset?.template || '';
-    const template = state.selectedTemplate || activeTpl || 'cube';
+    const rawTemplate = state.selectedTemplate || activeTpl || 'cube';
+    const template = !isSecretTemplatesUnlocked() && isSecretTemplateKey(rawTemplate) ? 'cube' : rawTemplate;
     const targetFolderId = state.currentFolderId || null;
     const targetFolder = targetFolderId ? getFolderById(targetFolderId, state.hubStore) : null;
     const {

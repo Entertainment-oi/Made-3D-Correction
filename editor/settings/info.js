@@ -2,6 +2,14 @@ import { VERSION } from '../../made3d.module.js';
 import { showToast } from './state.js';
 import { tSettings } from '../ui/languagePreferences.js';
 import { getShellHostWindow } from '../ui/pwa.js';
+import {
+  SECRET_TEMPLATES_TAP_TARGET,
+  SECRET_TEMPLATES_RESET_MS,
+  SECRET_TEMPLATES_STORAGE_KEY,
+  isSecretTemplatesUnlocked,
+  setSecretTemplatesUnlocked,
+  verifySecretTemplatesPasscode,
+} from '../secretTemplates.js';
 
 export function initInfoSection() {
   const versionText = `v${VERSION || '0.2.6'} Beta`;
@@ -38,6 +46,126 @@ export function initInfoSection() {
   });
 
   initNativeUpdateButton();
+  initSecretModeTrigger();
+}
+
+function initSecretModeTrigger() {
+  const versionEl = document.getElementById('info-detail-version');
+  const secretRowEl = document.getElementById('info-secret-mode-item');
+  const secretToggleBtn = document.getElementById('btn-info-secret-mode-toggle');
+  const modal = document.getElementById('secret-mode-modal');
+  const form = document.getElementById('secret-mode-form');
+  const input = document.getElementById('secret-mode-password');
+  const errorEl = document.getElementById('secret-mode-error');
+  const cancelBtn = document.getElementById('btn-secret-mode-cancel');
+
+  if (!versionEl) return;
+
+  let tapCount = 0;
+  let resetTimer = 0;
+
+  const clearTapState = () => {
+    tapCount = 0;
+    if (resetTimer) {
+      clearTimeout(resetTimer);
+      resetTimer = 0;
+    }
+  };
+
+  const syncSecretUI = () => {
+    const unlocked = isSecretTemplatesUnlocked();
+    if (secretRowEl) secretRowEl.hidden = !unlocked;
+    if (unlocked) clearTapState();
+  };
+
+  const closeModal = () => {
+    if (!modal) return;
+    modal.hidden = true;
+    if (input) input.value = '';
+    if (errorEl) errorEl.hidden = true;
+  };
+
+  const openModal = () => {
+    if (!modal) return;
+    if (input) input.value = '';
+    if (errorEl) errorEl.hidden = true;
+    modal.hidden = false;
+    requestAnimationFrame(() => {
+      try {
+        input?.focus({ preventScroll: true });
+      } catch (_) {
+        input?.focus?.();
+      }
+    });
+  };
+
+  versionEl.addEventListener('click', () => {
+    if (isSecretTemplatesUnlocked()) return;
+    tapCount += 1;
+    if (resetTimer) clearTimeout(resetTimer);
+    if (tapCount >= SECRET_TEMPLATES_TAP_TARGET) {
+      clearTapState();
+      openModal();
+      return;
+    }
+    resetTimer = setTimeout(() => {
+      tapCount = 0;
+      resetTimer = 0;
+    }, SECRET_TEMPLATES_RESET_MS);
+  });
+
+  secretToggleBtn?.addEventListener('click', () => {
+    if (!isSecretTemplatesUnlocked()) return;
+    setSecretTemplatesUnlocked(false);
+    syncSecretUI();
+    showToast('Modo secreto desactivado.');
+  });
+
+  cancelBtn?.addEventListener('click', closeModal);
+  modal?.addEventListener('click', (ev) => {
+    if (ev.target === modal) closeModal();
+  });
+  modal?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      closeModal();
+    }
+  });
+
+  input?.addEventListener('input', () => {
+    if (errorEl && !errorEl.hidden) errorEl.hidden = true;
+  });
+
+  form?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const raw = input?.value ?? '';
+    if (verifySecretTemplatesPasscode(raw)) {
+      setSecretTemplatesUnlocked(true);
+      closeModal();
+      syncSecretUI();
+      showToast('Modo secreto activado. Plantillas de Made desbloqueadas.');
+      return;
+    }
+    if (errorEl) errorEl.hidden = false;
+    if (input) {
+      input.value = '';
+      try {
+        input.focus({ preventScroll: true });
+      } catch (_) {
+        input.focus?.();
+      }
+    }
+  });
+
+  window.addEventListener('storage', (ev) => {
+    if (!ev.key || ev.key === SECRET_TEMPLATES_STORAGE_KEY) {
+      syncSecretUI();
+    }
+  });
+  window.addEventListener('pageshow', syncSecretUI);
+  window.addEventListener('pagehide', clearTapState);
+
+  syncSecretUI();
 }
 
 /**

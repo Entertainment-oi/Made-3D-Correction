@@ -5,6 +5,7 @@ import {
   deleteMyThing,
   hydrateMyThingsFromDeviceFolder,
 } from '../myThingsStorage.js';
+import { applySecretTemplatesVisibility } from '../secretTemplates.js';
 
 export const MY_THING_TEMPLATE_PREFIX = 'mything:';
 
@@ -164,6 +165,7 @@ export function syncTemplateCategoryUI(
   } = {}
 ) {
   if (!container) return;
+  applySecretTemplatesVisibility(container);
   const sections = Array.from(container.querySelectorAll('.template-category'));
   let selectedTitle = '';
   let activeSection = null;
@@ -185,9 +187,10 @@ export function syncTemplateCategoryUI(
     if (panel) panel.hidden = !isOpen;
 
     const cards = Array.from(section.querySelectorAll('.template-option'));
+    const visibleCards = cards.filter((card) => !card.hidden);
     let hasSelected = false;
     for (const card of cards) {
-      const active = card.dataset.template === selectedTemplate;
+      const active = !card.hidden && card.dataset.template === selectedTemplate;
       card.classList.toggle('is-active', active);
       card.setAttribute('aria-checked', active ? 'true' : 'false');
       if (active) {
@@ -199,7 +202,7 @@ export function syncTemplateCategoryUI(
 
     const badge = section.querySelector('.template-category-count');
     if (badge && catId !== 'my_things') {
-      badge.textContent = String(cards.length);
+      badge.textContent = String(visibleCards.length);
     }
 
     const activePill = section.querySelector('.template-category-active-tag');
@@ -213,7 +216,7 @@ export function syncTemplateCategoryUI(
     if (isOpen) {
       activeSection = section;
       activeTitle = section.querySelector('.template-category-meta strong')?.textContent?.trim() || catId;
-      activeCountText = badge?.textContent?.trim() || String(cards.length);
+      activeCountText = badge?.textContent?.trim() || String(visibleCards.length);
     }
   }
 

@@ -1700,6 +1700,11 @@
                   <div class="info-meta-item">
                     <span class="info-meta-label" data-i18n="info.meta.version">Versión</span>
                     <strong id="info-detail-version" class="info-meta-value is-mono">v0.2.6 Beta</strong>
+                    <div id="info-secret-mode-item" class="info-secret-mode-row" hidden>
+                      <button type="button" id="btn-info-secret-mode-toggle" class="info-secret-mode-btn">
+                        Modo secreto activo · Toca para desactivar
+                      </button>
+                    </div>
                   </div>
                   <div class="info-meta-item">
                     <span class="info-meta-label" data-i18n="info.meta.engine">Motor gráfico</span>
@@ -1905,6 +1910,34 @@
           <button type="button" id="btn-editor-reset-cancel" class="hub-btn">Cancelar</button>
           <button type="button" id="btn-editor-reset-confirm" class="hub-btn is-danger">Restablecer selección</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Modal: Contraseña de modo secreto -->
+    <div id="secret-mode-modal" class="hub-modal" role="dialog" aria-modal="true" aria-labelledby="secret-mode-title" hidden>
+      <div class="hub-modal-card">
+        <h2 id="secret-mode-title" class="editor-modal-title">Modo secreto</h2>
+        <p class="editor-modal-desc">Introduce la contraseña para mostrar las plantillas ocultas de Made.</p>
+        <form id="secret-mode-form" class="secret-mode-form" novalidate>
+          <input
+            type="password"
+            id="secret-mode-password"
+            class="modal-input secret-mode-input"
+            maxlength="64"
+            placeholder="Contraseña"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            writingsuggestions="false"
+            data-vk-label="Contraseña"
+          />
+          <p id="secret-mode-error" class="editor-modal-error" hidden>Contraseña incorrecta.</p>
+          <div class="hub-modal-foot">
+            <button type="button" id="btn-secret-mode-cancel" class="hub-btn">Cancelar</button>
+            <button type="submit" id="btn-secret-mode-submit" class="hub-btn is-primary">Desbloquear</button>
+          </div>
+        </form>
       </div>
     </div>
 
