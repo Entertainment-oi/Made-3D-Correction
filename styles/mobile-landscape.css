@@ -358,8 +358,10 @@ html.is-mobile-landscape-90 .paint-manager-popover {
 }
 
 html.is-mobile-landscape-90 .tl-popover {
-  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 105px);
+  max-height: var(--tl-pop-max-h, calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--anim-tl-height, 90px) - var(--safe-bottom) - 36px));
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .obj-visibility-bar {

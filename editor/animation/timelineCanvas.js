@@ -1950,6 +1950,7 @@ export function closeKeyframeContextMenu() {
   if (dom.animKfMenu) {
     dom.animKfMenu.hidden = true;
     dom.animKfMenu.innerHTML = '';
+    dom.animKfMenu.style.maxHeight = '';
   }
   syncTimelineLayering();
 }
@@ -2034,16 +2035,91 @@ export function openKeyframeContextMenu({ x, y, hit, clip }) {
   const maxLeft = Math.max(6, wrap.clientWidth - menuW - 6);
   const left = Math.max(6, Math.min(maxLeft, x - menuW * 0.5));
   const rawTop = y - menuH - 8;
-  const minTop = -(wrap.offsetTop + 140);
+  const vpWrap = dom.viewportWrap;
+  const vpH = vpWrap?.clientHeight || 0;
+  let wrapTopInVp = wrap.offsetTop;
+  if (vpWrap) {
+    let node = wrap;
+    let sum = 0;
+    while (node && node !== vpWrap) {
+      sum += node.offsetTop || 0;
+      node = node.offsetParent;
+    }
+    wrapTopInVp = node === vpWrap ? sum : wrap.offsetTop;
+  }
+  const minTop = vpWrap ? -(wrapTopInVp - 8) : -(wrap.offsetTop + 140);
   const maxTop = Math.max(minTop, wrap.clientHeight - menuH - 4);
   menu.style.left = `${left}px`;
   menu.style.top = `${Math.max(minTop, Math.min(maxTop, rawTop))}px`;
+  menu.style.maxHeight = vpH > 0 ? `${Math.max(88, vpH - 16)}px` : '';
+}
+
+export function syncTimelinePopoverBounds(popover = null) {
+  const targets = popover
+    ? [popover]
+    : [dom.animCurvePopover, dom.animSettingsPopover];
+  const vpWrap = dom.viewportWrap;
+  for (const pop of targets) {
+    if (!pop || pop.hidden) continue;
+    const anchor = pop.parentElement;
+    if (!vpWrap || !anchor) {
+      pop.style.top = '';
+      pop.style.bottom = '';
+      pop.style.maxHeight = '';
+      continue;
+    }
+    const vpH = vpWrap.clientHeight || 0;
+    if (vpH <= 0) continue;
+    let anchorTop = 0;
+    let node = anchor;
+    while (node && node !== vpWrap) {
+      anchorTop += node.offsetTop || 0;
+      node = node.offsetParent;
+    }
+    if (node !== vpWrap) {
+      pop.style.top = '';
+      pop.style.bottom = '';
+      pop.style.maxHeight = `${Math.max(96, vpH - 24)}px`;
+      continue;
+    }
+    const margin = 8;
+    const gap = 8;
+    const isTopTimeline = Boolean(dom.animTimeline?.dataset?.leBarPos?.startsWith('top-'));
+    if (isTopTimeline) {
+      const availBelow = Math.floor(vpH - (anchorTop + (anchor.offsetHeight || 0)) - margin - gap);
+      pop.style.top = '';
+      pop.style.bottom = '';
+      pop.style.maxHeight = `${Math.max(96, availBelow)}px`;
+      continue;
+    }
+    const availAbove = Math.floor(anchorTop - margin - gap);
+    if (availAbove >= 140) {
+      pop.style.top = '';
+      pop.style.bottom = '';
+      pop.style.maxHeight = `${availAbove}px`;
+    } else {
+      // Timeline is very tall relative to the viewport: anchor near top of viewport-wrap so the panel stays readable without clipping
+      pop.style.top = `${-(anchorTop - margin)}px`;
+      pop.style.bottom = 'auto';
+      pop.style.maxHeight = `${Math.max(96, vpH - margin * 2)}px`;
+    }
+  }
 }
 
 export function closeTimelineSubpopovers(exceptId = null) {
   closeKeyframeContextMenu();
-  if (dom.animCurvePopover && exceptId !== 'anim-curve-popover') dom.animCurvePopover.hidden = true;
-  if (dom.animSettingsPopover && exceptId !== 'anim-settings-popover') dom.animSettingsPopover.hidden = true;
+  if (dom.animCurvePopover && exceptId !== 'anim-curve-popover') {
+    dom.animCurvePopover.hidden = true;
+    dom.animCurvePopover.style.top = '';
+    dom.animCurvePopover.style.bottom = '';
+    dom.animCurvePopover.style.maxHeight = '';
+  }
+  if (dom.animSettingsPopover && exceptId !== 'anim-settings-popover') {
+    dom.animSettingsPopover.hidden = true;
+    dom.animSettingsPopover.style.top = '';
+    dom.animSettingsPopover.style.bottom = '';
+    dom.animSettingsPopover.style.maxHeight = '';
+  }
   if (dom.animManagerPopover && exceptId !== 'anim-manager-popover') {
     dom.animManagerPopover.hidden = true;
     dom.btnAnimMenu?.classList.remove('is-active');

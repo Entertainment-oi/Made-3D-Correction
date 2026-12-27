@@ -253,7 +253,21 @@ html.is-studio-horizontal:not(.is-layout-editor) .float-bar-right:not([data-le-b
 }
 
 html.is-studio-horizontal:not(.is-layout-editor) .viewport-view-gizmo {
-  right: calc(12px + max(var(--safe-right), var(--studio-right-occupied-w, 0px)));
+  right: calc(12px + var(--safe-right));
+  transition: opacity 140ms ease;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .tl-popover {
+  max-height: var(--tl-pop-max-h, calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--anim-tl-height, 148px) - var(--safe-bottom) - 36px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) .anim-kf-menu {
+  max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 

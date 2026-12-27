@@ -447,6 +447,10 @@
   bottom: calc(100% + 8px);
   width: 210px;
   max-width: calc(var(--app-vw) - 28px);
+  max-height: var(--tl-pop-max-h, calc(var(--app-vh) - 200px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 8px;
   border-radius: var(--ui-r-panel);
   background: var(--ui-panel-bg);
@@ -531,6 +535,9 @@
   position: absolute;
   z-index: 48;
   min-width: 170px;
+  max-height: calc(var(--app-vh) - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   border-radius: var(--ui-r-panel);
   background: var(--ui-panel-bg);

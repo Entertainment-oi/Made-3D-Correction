@@ -69,6 +69,7 @@ import {
   closeKeyframeContextMenu,
   openKeyframeContextMenu,
   closeTimelineSubpopovers,
+  syncTimelinePopoverBounds,
   syncTimelineLayering,
   resetAllKeysAutoScroll,
 } from './timelineCanvas.js';
@@ -360,6 +361,7 @@ function bindAnimationModeDom() {
     dom.animCurvePopover.hidden = !willOpen;
     dom.btnTlCurve.classList.toggle('is-active', willOpen);
     syncTimelineLayering();
+    if (willOpen) syncTimelinePopoverBounds(dom.animCurvePopover);
   });
 
   document.querySelectorAll('#anim-curve-popover [data-anim-interp]').forEach((btn) => {
@@ -377,6 +379,7 @@ function bindAnimationModeDom() {
     dom.animSettingsPopover.hidden = !willOpen;
     dom.btnTlMore.classList.toggle('is-active', willOpen);
     syncTimelineLayering();
+    if (willOpen) syncTimelinePopoverBounds(dom.animSettingsPopover);
   });
 
   dom.animSetSpeed?.addEventListener('input', (e) => {
@@ -609,6 +612,7 @@ function bindAnimationModeDom() {
       dom.animTimeline.style.setProperty('--anim-tl-height', `${nextH}px`);
       dom.animTimeline.classList.toggle('is-tl-compact', nextH <= 104);
       drawTimelineCanvas();
+      syncTimelinePopoverBounds();
     });
     const endResize = (e) => {
       if (resizeDrag && e.pointerId === resizeDrag.pointerId) {
@@ -1199,7 +1203,10 @@ function bindAnimationModeDom() {
       if (viewport.appMode !== 'pose' || animState.timelineCollapsed || roRaf) return;
       roRaf = requestAnimationFrame(() => {
         roRaf = 0;
-        if (viewport.appMode === 'pose' && !animState.timelineCollapsed) drawTimelineCanvas();
+        if (viewport.appMode === 'pose' && !animState.timelineCollapsed) {
+          drawTimelineCanvas();
+          syncTimelinePopoverBounds();
+        }
       });
     });
     _ro.observe(dom.animTlTrackWrap);

@@ -593,11 +593,16 @@ html.is-studio-horizontal:not(.is-layout-editor) body :is(#sculpt-params-bar, #p
 }
 
 html.is-studio-horizontal:not(.is-layout-editor) body :is(#edit-sel-bar, #paint-top-left)[data-le-bar-pos="top-right"] {
-  right: calc(10px + var(--dock-r));
+  right: max(calc(112px + var(--safe-right)), calc(10px + var(--dock-r)));
+}
+
+html.is-studio-horizontal:not(.is-layout-editor) body #paint-top-left[data-le-bar-pos="top-right"] .paint-manager-popover {
+  max-width: min(338px, calc(var(--app-vw) - var(--studio-left-section-w, 0px) - max(calc(124px + var(--safe-right)), calc(22px + var(--dock-r))) - var(--safe-left)));
 }
 
 html.is-studio-horizontal:not(.is-layout-editor) body #paint-uv-card[data-le-bar-pos="top-right"] {
-  right: calc(56px + var(--dock-r));
+  top: 12px;
+  right: max(calc(158px + var(--safe-right)), calc(56px + var(--dock-r)));
 }
 
 /* Celulares muy angostos (≤ 390 px): sliders más cortos */
