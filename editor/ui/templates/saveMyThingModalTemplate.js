@@ -3,7 +3,7 @@
 export const SAVE_MY_THING_MODAL_HTML = `
           <!-- Modal de confirmación para guardar en Escena > Mis Cosas -->
           <div id="save-my-thing-modal" class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="save-my-thing-title" hidden>
-            <div class="studio-modal-card save-mything-card">
+            <div class="studio-modal-card save-mything-card" data-no-drag>
               <div class="studio-modal-head">
                 <h2 id="save-my-thing-title" class="group-title">Guardar en Mis Cosas</h2>
                 <button type="button" id="btn-save-mything-x" class="xyz-panel-close" aria-label="Cerrar">×</button>

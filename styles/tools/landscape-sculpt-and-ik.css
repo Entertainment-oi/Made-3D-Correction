@@ -754,6 +754,82 @@ html.is-mobile-landscape-90 body #pop-edit-merge .merge-apply-btn {
   display: none !important;
 }
 
+#rig-ik-bar {
+  max-height: calc(var(--app-vh) - 20px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  box-sizing: border-box;
+}
+
+#rig-ik-bar::-webkit-scrollbar {
+  display: none;
+}
+
+#rig-ik-bar .brush-btn {
+  width: 58px;
+  min-width: 58px;
+  min-height: 42px;
+  padding: 4px 3px;
+  flex-shrink: 0;
+}
+
+#rig-ik-bar .brush-btn span {
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  #rig-ik-bar {
+    padding: 4px;
+    gap: 3px;
+  }
+
+  #rig-ik-bar .brush-btn {
+    width: 54px;
+    min-width: 54px;
+    min-height: 36px;
+    padding: 3px 2px;
+    gap: 1px;
+  }
+
+  #rig-ik-bar .brush-btn svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  #rig-ik-bar .brush-btn span {
+    font-size: 8.5px;
+  }
+}
+
+html.is-mobile-landscape-90 #rig-ik-bar:not([data-le-bar-pos]) {
+  top: 50%;
+}
+
+html.is-mobile-landscape-90 #rig-ik-bar {
+  padding: 4px;
+  gap: 3px;
+}
+
+html.is-mobile-landscape-90 #rig-ik-bar .brush-btn {
+  width: 54px;
+  min-width: 54px;
+  min-height: 36px;
+  padding: 3px 2px;
+  gap: 1px;
+}
+
+html.is-mobile-landscape-90 #rig-ik-bar .brush-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+html.is-mobile-landscape-90 #rig-ik-bar .brush-btn span {
+  font-size: 8.5px;
+}
+
 #rig-ik-bar .brush-btn.is-ik-delete {
   color: #fcd34d;
   border-color: rgba(245, 158, 11, 0.28);

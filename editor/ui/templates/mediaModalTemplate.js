@@ -3,7 +3,7 @@
 export const MEDIA_MODAL_HTML = `
           <!-- Mini-editor de Imagen / Video (Chroma Key + Opacidad) -->
           <div id="media-editor-modal" class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="media-editor-title" hidden>
-            <div class="studio-modal-card media-editor-card">
+            <div class="studio-modal-card media-editor-card" data-no-drag>
               <div class="studio-modal-head">
                 <h2 id="media-editor-title" class="group-title">Importar imagen / video</h2>
                 <button type="button" id="btn-media-x" class="xyz-panel-close" aria-label="Cerrar">×</button>

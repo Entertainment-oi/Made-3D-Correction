@@ -353,7 +353,7 @@ export const PAINT_MODALS_HTML = `
 
           <!-- Modal de Configuración Inicial de Textura (si el modelo aún no tiene textura o al crear una nueva) -->
           <div id="paint-tex-setup-modal" class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="paint-tex-setup-title" hidden>
-            <div class="studio-modal-card paint-tex-setup-card">
+            <div class="studio-modal-card paint-tex-setup-card" data-no-drag>
               <div class="studio-modal-head">
                 <div>
                   <h2 id="paint-tex-setup-title" class="group-title">Crear textura</h2>

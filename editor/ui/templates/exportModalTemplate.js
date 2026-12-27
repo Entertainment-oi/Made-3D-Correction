@@ -3,7 +3,7 @@
 export const EXPORT_MODAL_HTML = `
           <!-- Modal de Opciones de Exportación -->
           <div id="export-options-modal" class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="export-opt-title" hidden>
-            <div class="studio-modal-card export-options-card">
+            <div class="studio-modal-card export-options-card" data-no-drag>
               <div class="studio-modal-head">
                 <h2 id="export-opt-title" class="group-title">Opciones de exportación</h2>
                 <button type="button" id="btn-export-opt-x" class="xyz-panel-close" aria-label="Cancelar exportación">×</button>

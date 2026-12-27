@@ -58,7 +58,7 @@ export const UV_EDITOR_HTML = `
 export const UV_MODALS_HTML = `
           <!-- Modal de elección de modo para Editar UV -->
           <div id="uv-mode-choice-modal" class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="uv-mode-choice-title" hidden>
-            <div class="studio-modal-card rig-choice-card">
+            <div class="studio-modal-card rig-choice-card" data-no-drag>
               <div class="studio-modal-head">
                 <div>
                   <h2 id="uv-mode-choice-title" class="group-title">Editar UV</h2>
@@ -86,7 +86,7 @@ export const UV_MODALS_HTML = `
 
           <!-- Modal de reubicación automática dentro del Editor UV -->
           <div id="uv-repack-modal" class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="uv-repack-title" hidden>
-            <div class="studio-modal-card rig-choice-card">
+            <div class="studio-modal-card rig-choice-card" data-no-drag>
               <div class="studio-modal-head">
                 <div>
                   <h2 id="uv-repack-title" class="group-title">Reubicar UVs automáticamente</h2>

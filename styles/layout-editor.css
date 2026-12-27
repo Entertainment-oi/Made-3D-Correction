@@ -1364,9 +1364,13 @@ html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-b
   padding: 6px 2px;
 }
 
-html body :is(#sculpt-brush-bar, #paint-brush-bar)[data-le-bar-orient="vertical"] {
+html body :is(#sculpt-brush-bar, #paint-brush-bar, #rig-ik-bar)[data-le-bar-orient="vertical"] {
   overflow-y: auto;
   overflow-x: hidden;
+}
+
+html body #rig-ik-bar[data-le-bar-orient="vertical"] {
+  max-height: calc(var(--app-vh) - 20px - var(--safe-top) - var(--safe-bottom));
 }
 
 /* Flyouts y popovers abren hacia adentro según el anclaje de su barra */

@@ -1345,8 +1345,8 @@ html.is-mobile-landscape-90 .m3d-has-scrollbar,
 .tl-popover,
 .paint-manager-popover,
 #anim-manager-popover,
-.studio-modal-card,
-[data-drag-window] {
+.studio-modal-card:not([data-no-drag]),
+[data-drag-window]:not([data-no-drag]) {
   translate: var(--m3d-drag-x, 0px) var(--m3d-drag-y, 0px);
 }
 
@@ -1354,7 +1354,7 @@ html.is-mobile-landscape-90 .m3d-has-scrollbar,
 .flyout-header,
 .tl-pop-title,
 .anim-mgr-head,
-.studio-modal-head,
+.studio-modal-card:not([data-no-drag]) .studio-modal-head,
 .m3d-window-drag-handle {
   cursor: grab;
   user-select: none;
@@ -1366,13 +1366,13 @@ html.is-mobile-landscape-90 .m3d-has-scrollbar,
 .flyout-header:active,
 .tl-pop-title:active,
 .anim-mgr-head:active,
-.studio-modal-head:active,
+.studio-modal-card:not([data-no-drag]) .studio-modal-head:active,
 .m3d-window-drag-handle:active,
 .is-dragging-window .m3d-color-head,
 .is-dragging-window .flyout-header,
 .is-dragging-window .tl-pop-title,
 .is-dragging-window .anim-mgr-head,
-.is-dragging-window .studio-modal-head,
+.is-dragging-window .studio-modal-card:not([data-no-drag]) .studio-modal-head,
 .is-dragging-window .m3d-window-drag-handle {
   cursor: grabbing;
 }
@@ -1380,7 +1380,7 @@ html.is-mobile-landscape-90 .m3d-has-scrollbar,
 .m3d-color-head::before,
 .flyout-header::before,
 .anim-mgr-head::before,
-.studio-modal-head::before {
+.studio-modal-card:not([data-no-drag]) .studio-modal-head::before {
   content: "";
   width: 12px;
   height: 10px;
@@ -1405,11 +1405,11 @@ html.is-mobile-landscape-90 .m3d-has-scrollbar,
 .m3d-color-head:hover::before,
 .flyout-header:hover::before,
 .anim-mgr-head:hover::before,
-.studio-modal-head:hover::before,
+.studio-modal-card:not([data-no-drag]) .studio-modal-head:hover::before,
 .is-dragging-window .m3d-color-head::before,
 .is-dragging-window .flyout-header::before,
 .is-dragging-window .anim-mgr-head::before,
-.is-dragging-window .studio-modal-head::before {
+.is-dragging-window .studio-modal-card:not([data-no-drag]) .studio-modal-head::before {
   opacity: 0.72;
 }
 

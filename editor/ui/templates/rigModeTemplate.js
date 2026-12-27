@@ -203,7 +203,7 @@ export const RIG_MODE_HTML = `
 export const RIG_MODALS_HTML = `
           <!-- Modal de selección FK / IK y forma de IK al entrar en Esqueleto -->
           <div id="rig-mode-choice-modal" class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="rig-mode-choice-title" hidden>
-            <div class="studio-modal-card rig-choice-card">
+            <div class="studio-modal-card rig-choice-card" data-no-drag>
               <div class="studio-modal-head">
                 <div>
                   <h2 id="rig-mode-choice-title" class="group-title">Modo Esqueleto</h2>

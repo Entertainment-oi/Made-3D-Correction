@@ -43,6 +43,9 @@ function findDragPair(target) {
     if (!handle.matches(spec.handle)) continue;
     const panel = handle.closest(spec.panel);
     if (!panel || panel.hidden) return null;
+    if (panel.hasAttribute('data-no-drag') || panel.closest?.('[data-no-drag]') || handle.closest?.('[data-no-drag]')) {
+      return null;
+    }
     if (spec.panel === '.studio-modal-card') {
       const rect = panel.getBoundingClientRect();
       const { width: vpW, height: vpH } = getLogicalViewportSize();
