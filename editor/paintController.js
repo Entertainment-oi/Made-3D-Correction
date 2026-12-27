@@ -468,8 +468,9 @@ export function syncPaintUI() {
     syncPaintFlyoutLayering();
   }
 
+  const toolActive = Boolean(paint.active && painter.enabled);
   document.querySelectorAll('[data-paint-tool]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.paintTool === painter.tool);
+    btn.classList.toggle('is-active', toolActive && btn.dataset.paintTool === painter.tool);
   });
 
   const activePreset = PAINT_BRUSH_PRESETS.includes(painter.brushPreset) ? painter.brushPreset : 'round';
@@ -642,6 +643,12 @@ export function setPaintMode(enabled) {
       if (paint.active || viewport.isLayoutEditor) syncPaintUI();
     });
   }
+  if (next) {
+    document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
+      btn.classList.remove('is-active');
+      btn.setAttribute('aria-pressed', 'false');
+    });
+  }
   syncPaintUI();
   syncGizmoXyzPanel();
 
@@ -651,6 +658,45 @@ export function setPaintMode(enabled) {
       openPaintTextureSetupModal(primary);
     }
   }
+}
+
+export function setPaintToolActive(enabled) {
+  if (!paint.active) return false;
+  const next = Boolean(enabled);
+  paint.painter.setEnabled(next && !viewport.isLayoutEditor);
+  if (next) {
+    paint.painter.previewHoverAtCenter?.(viewport.camera, getPaintTargets());
+  }
+  if (dom.paintOverlay) {
+    dom.paintOverlay.hidden = !next;
+    if (!next) {
+      const ctx = dom.paintOverlay.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, dom.paintOverlay.width, dom.paintOverlay.height);
+    }
+  }
+  dom.viewportWrap?.classList.toggle('is-paint-cursor', next);
+  if (viewport.gizmo) {
+    const rigHidingGizmo = rig.active && (rig.rigger.boneTool || rig.rigger.weightPaint);
+    viewport.gizmo.enabled = !viewport.isLayoutEditor && !next && !sculpt.active && !edit.active && !rigHidingGizmo;
+    viewport.gizmo.visible =
+      !next &&
+      !sculpt.active &&
+      !edit.active &&
+      !rigHidingGizmo &&
+      !sceneStore.selected?.isAudio &&
+      !sceneStore.selected?.userData?.audioMedia &&
+      !(cameraView.activeSceneCam && sceneStore.selected === cameraView.activeSceneCam);
+  }
+  if (next) {
+    viewport.gizmoXyzOpen = false;
+    document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
+      btn.classList.remove('is-active');
+      btn.setAttribute('aria-pressed', 'false');
+    });
+  }
+  syncPaintUI();
+  syncGizmoXyzPanel();
+  return next;
 }
 
 export function renderPaintOverlay(camera) {
@@ -832,12 +878,17 @@ function bindPaintModeDom() {
       btn.addEventListener('click', () => {
         const now = Date.now();
         const isSecondTap = now - lastBrushTapAt < 340;
-        const alreadyBrush = paint.active && paint.painter.tool === 'brush';
+        const alreadyBrush = paint.active && paint.painter.enabled && paint.painter.tool === 'brush';
         lastBrushTapAt = now;
         clearTimeout(brushSecondTapTimer);
         if (!paint.active) {
           paint.painter.tool = 'brush';
           setPaintMode(true);
+          return;
+        }
+        if (!paint.painter.enabled) {
+          paint.painter.tool = 'brush';
+          setPaintToolActive(true);
           return;
         }
         if (isSecondTap || (alreadyBrush && dom.popPaintBrushes?.hidden)) {
@@ -861,6 +912,7 @@ function bindPaintModeDom() {
         if (dom.popPaintBrushes) dom.popPaintBrushes.hidden = true;
         paint.painter.tool = tool;
         if (!paint.active) setPaintMode(true);
+        else if (!paint.painter.enabled) setPaintToolActive(true);
         else syncPaintUI();
       });
     }
@@ -873,6 +925,7 @@ function bindPaintModeDom() {
       paint.painter.tool = 'brush';
       closePaintFlyouts();
       if (!paint.active) setPaintMode(true);
+      else if (!paint.painter.enabled) setPaintToolActive(true);
       else syncPaintUI();
       setStatus(`Pincel: ${PRESET_LABELS[paint.painter.brushPreset] || paint.painter.brushPreset}`);
     });

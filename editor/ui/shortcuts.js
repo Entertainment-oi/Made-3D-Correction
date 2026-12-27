@@ -8,6 +8,7 @@ import { exitCameraView } from '../cameraView.js';
 import {
   syncSculptUI,
   setSculptMode,
+  setSculptToolActive,
   addClaySphere,
   subdivideSelectedMesh,
   simplifySelectedMesh,
@@ -533,6 +534,7 @@ function bindSculptModeDom() {
     btn.addEventListener('click', () => {
       sculpt.sculptor.tool = btn.dataset.sculptTool;
       if (!sculpt.active) setSculptMode(true);
+      else if (!sculpt.sculptor.enabled) setSculptToolActive(true);
       else syncSculptUI();
     });
   });

@@ -130,8 +130,8 @@ export function syncGizmoXyzPanel() {
   if (
     !viewport.gizmoXyzOpen ||
     !activeTransform ||
-    sculpt.active ||
-    paint.active ||
+    (sculpt.active && sculpt.sculptor?.enabled) ||
+    (paint.active && paint.painter?.enabled) ||
     shaderEditor.active ||
     compositorEditor.active ||
     isIkSetupActive() ||

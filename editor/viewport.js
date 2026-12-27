@@ -45,7 +45,7 @@ import {
 } from './store.js';
 import { history } from './history.js';
 import { updateViewfinderOverlay, exitCameraView, bindCameraViewControls } from './cameraView.js';
-import { syncSculptUI, setSculptMode } from './sculptController.js';
+import { syncSculptUI, setSculptMode, setSculptToolActive } from './sculptController.js';
 import { setEditMode, syncEditUI } from './editController.js';
 import { syncSelectedUI, syncGizmoXyzPanel, syncViewCameraQuickBtn, renderObjectList } from './inspectorUI.js';
 import { recordAutoKeyframeIfNeeded, syncAnimationUI, syncAnimationHeader } from './animationController.js';
@@ -170,7 +170,9 @@ export function selectObject(obj) {
     const rigHidingGizmo = isIkSetupActive() || (rig.active && (rig.rigger.boneTool || (rig.rigger.weightPaint && !rig.rigger.posePreview)));
     viewport.gizmo.setMultiSelectMode?.(false);
     viewport.gizmo.attach(targetArg);
-    viewport.gizmo.visible = !obj?.isAudio && !obj?.userData?.audioMedia && !sculpt.active && !edit.active && !paint.active && !rigHidingGizmo && !(cameraView.activeSceneCam && obj === cameraView.activeSceneCam);
+    const sculptToolOn = Boolean(sculpt.active && sculpt.sculptor?.enabled);
+    const paintToolOn = Boolean(paint.active && paint.painter?.enabled);
+    viewport.gizmo.visible = !obj?.isAudio && !obj?.userData?.audioMedia && !sculptToolOn && !edit.active && !paintToolOn && !rigHidingGizmo && !(cameraView.activeSceneCam && obj === cameraView.activeSceneCam);
     syncedByGizmo = !same;
   }
   if (!syncedByGizmo) {
@@ -530,7 +532,9 @@ export function buildGizmo(style) {
     sceneStore.selectedList = list;
     sceneStore.selected = e.object || (list.length ? list[list.length - 1] : null);
     const rigHidingGizmo = isIkSetupActive() || (rig.active && (rig.rigger.boneTool || (rig.rigger.weightPaint && !rig.rigger.posePreview)));
-    if (rigHidingGizmo || sculpt.active || edit.active || paint.active) {
+    const sculptToolOn = Boolean(sculpt.active && sculpt.sculptor?.enabled);
+    const paintToolOn = Boolean(paint.active && paint.painter?.enabled);
+    if (rigHidingGizmo || sculptToolOn || edit.active || paintToolOn) {
       gizmo.visible = false;
     } else if (cameraView.activeSceneCam) {
       gizmo.visible = sceneStore.selected !== cameraView.activeSceneCam;
@@ -646,7 +650,9 @@ export function buildGizmo(style) {
   if (viewport.isLayoutEditor) {
     gizmo.enabled = false;
   }
-  if (sculpt.active || edit.active || paint.active || isIkSetupActive() || (rig.active && (rig.rigger.boneTool || (rig.rigger.weightPaint && !rig.rigger.posePreview)))) {
+  const sculptToolOn = Boolean(sculpt.active && sculpt.sculptor?.enabled);
+  const paintToolOn = Boolean(paint.active && paint.painter?.enabled);
+  if (sculptToolOn || edit.active || paintToolOn || isIkSetupActive() || (rig.active && (rig.rigger.boneTool || (rig.rigger.weightPaint && !rig.rigger.posePreview)))) {
     gizmo.enabled = false;
     gizmo.visible = false;
   }
@@ -672,8 +678,19 @@ export function setGizmoStyle(style) {
 }
 
 export function setGizmoMode(mode) {
-  if (sculpt.active) setSculptMode(false);
-  if (paint.active) history._hooks.setPaintMode?.(false);
+  if (sculpt.active) {
+    setSculptToolActive(false);
+  }
+  if (paint.active) {
+    paint.painter?.setEnabled?.(false);
+    if (dom.paintOverlay) {
+      dom.paintOverlay.hidden = true;
+      const ctx = dom.paintOverlay.getContext?.('2d');
+      if (ctx) ctx.clearRect(0, 0, dom.paintOverlay.width, dom.paintOverlay.height);
+    }
+    dom.viewportWrap?.classList.remove('is-paint-cursor');
+    history._hooks.syncPaintUI?.();
+  }
   if (rig.active && (rig.rigger.boneTool || (rig.rigger.weightPaint && !rig.rigger.posePreview))) {
     rig.rigger.flushActiveWeightStroke?.();
     rig.rigger.boneTool = false;
@@ -699,6 +716,13 @@ export function setGizmoMode(mode) {
     return;
   }
   if (viewport.gizmo) {
+    const ikBlocking = isIkSetupActive();
+    viewport.gizmo.enabled = !viewport.isLayoutEditor && !ikBlocking;
+    viewport.gizmo.visible =
+      !ikBlocking &&
+      !sceneStore.selected?.isAudio &&
+      !sceneStore.selected?.userData?.audioMedia &&
+      !(cameraView.activeSceneCam && sceneStore.selected === cameraView.activeSceneCam);
     if (viewport.gizmo.editPivot) viewport.gizmo.setEditPivot(false);
     viewport.gizmo.setMode(mode);
   }

@@ -80,8 +80,9 @@ export function syncSculptUI() {
   if (!active) closeSculptFlyouts();
   dom.sculptParamsBar?.classList.toggle('has-open-flyout', Boolean(dom.popSculptMore && !dom.popSculptMore.hidden));
 
+  const toolActive = Boolean(sculpt.active && sculpt.sculptor.enabled);
   document.querySelectorAll('[data-sculpt-tool]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.sculptTool === sculpt.sculptor.tool);
+    btn.classList.toggle('is-active', toolActive && btn.dataset.sculptTool === sculpt.sculptor.tool);
   });
 
   if (dom.sculptRadius) {
@@ -197,8 +198,50 @@ export function setSculptMode(enabled) {
       if (sculpt.active || viewport.isLayoutEditor) syncSculptUI();
     });
   }
+  if (next) {
+    document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
+      btn.classList.remove('is-active');
+      btn.setAttribute('aria-pressed', 'false');
+    });
+  }
   syncSculptUI();
   syncGizmoXyzPanel();
+}
+
+export function setSculptToolActive(enabled) {
+  if (!sculpt.active) return false;
+  const next = Boolean(enabled);
+  sculpt.sculptor.setEnabled(next && !viewport.isLayoutEditor);
+  if (dom.sculptOverlay) {
+    dom.sculptOverlay.hidden = !next;
+    if (!next) {
+      const ctx = dom.sculptOverlay.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, dom.sculptOverlay.width, dom.sculptOverlay.height);
+    }
+  }
+  dom.viewportWrap?.classList.toggle('is-sculpt-cursor', next);
+  if (viewport.gizmo) {
+    const rigHidingGizmo = rig.active && (rig.rigger.boneTool || rig.rigger.weightPaint);
+    viewport.gizmo.enabled = !viewport.isLayoutEditor && !next && !edit.active && !paint.active && !rigHidingGizmo;
+    viewport.gizmo.visible =
+      !next &&
+      !edit.active &&
+      !paint.active &&
+      !rigHidingGizmo &&
+      !sceneStore.selected?.isAudio &&
+      !sceneStore.selected?.userData?.audioMedia &&
+      !(cameraView.activeSceneCam && sceneStore.selected === cameraView.activeSceneCam);
+  }
+  if (next) {
+    viewport.gizmoXyzOpen = false;
+    document.querySelectorAll('.seg-btn[data-mode]').forEach((btn) => {
+      btn.classList.remove('is-active');
+      btn.setAttribute('aria-pressed', 'false');
+    });
+  }
+  syncSculptUI();
+  syncGizmoXyzPanel();
+  return next;
 }
 
 export function addClaySphere(opts = {}) {
