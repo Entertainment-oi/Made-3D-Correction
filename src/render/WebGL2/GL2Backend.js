@@ -72,7 +72,7 @@ export class GL2Backend {
   constructor(renderer, opts = {}) {
     this.type = 'webgl2';
     this.renderer = renderer;
-    const aa = opts.antialias ?? (renderer._quality === 'high' || (renderer._quality === 'auto' && !renderer.isMobile));
+    const aa = opts.antialias ?? (renderer._quality === 'high' || (renderer._quality === 'auto' && !renderer.isMobile && renderer.deviceTier !== 'ultra-low'));
     this._alpha = Boolean(opts.alpha);
     const gl = renderer.domElement.getContext('webgl2', {
       antialias: aa,
@@ -356,6 +356,19 @@ export class GL2Backend {
           if (effSide === 'double') gl.disable(gl.CULL_FACE);
           else { gl.enable(gl.CULL_FACE); gl.cullFace(effSide === 'back' ? gl.FRONT : gl.BACK); }
           this._st.side = effSide;
+        }
+        // Respect progressive first-frame geometry streaming on heavy/mega models so the shadow pass
+        // never bypasses pacing and freezes frame 1 with synchronous GPU uploads.
+        if (
+          !r._rt &&
+          !r._lockedCaptureSize &&
+          !this._glCapture &&
+          (r.megaMode || r.governor?.heavyScene) &&
+          typeof res.hasGeometry === 'function' &&
+          !res.hasGeometry(mesh.geometry)
+        ) {
+          r._pendingGeoStream = true;
+          continue;
         }
         const gg = res.getGeometry(mesh.geometry);
         res.applyPositionQuantUniforms(p, gg);

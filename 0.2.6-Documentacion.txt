@@ -891,9 +891,21 @@ Qué cambió:
         gigantes.
       * En `GL2Resources` / `GL2Backend` / `Renderer`, el empaquetado de
         índices `Uint16` respeta `govAllowsPack` y la subida inicial de
-        geometrías nuevas en modelos pesados se reparte entre cuadros
-        (`hasGeometry`, `_frameGeoUploads`, `_pendingGeoStream`) manteniendo el
-        refresco automático hasta completar el 100 % de las mallas.
+        geometrías nuevas en modelos pesados se reparte entre cuadros tanto en
+        el pase principal como en `renderShadowMap` (`hasGeometry`,
+        `_frameGeoUploads`, `_pendingGeoStream`) manteniendo el refresco
+        automático hasta completar el 100 % de las mallas.
+  - Optimizaciones adicionales para gama ultra baja (`ultra-low` / GPUs TBDR):
+      * En `GSR_FAST_FRAG`, el cálculo de color y gradientes corre en `mediump`
+        (FP16 seguro con piso `1e-4`), sustituye `sqrt` + división por
+        `inversesqrt` y aplica salida temprana de 4 lecturas en fondos planos y
+        esquinas periféricas (`fovea > 0.58`).
+      * En `CompositorPass.applyCasOnly`, se llama a
+        `gl.invalidateFramebuffer` sobre `DEPTH_ATTACHMENT` cuando la
+        reproyección temporal no necesita la profundidad, evitando escribir el
+        búfer de profundidad de vuelta a RAM en GPUs móviles Mali/Adreno/PowerVR.
+      * Se desactiva el MSAA del backbuffer por defecto cuando
+        `deviceTier === 'ultra-low'` (incluso en PCs/Chromebooks antiguos).
 
 Compatibilidad conservada:
   - Se mantienen intactos los controles de edición, esculpido, rig, animación,

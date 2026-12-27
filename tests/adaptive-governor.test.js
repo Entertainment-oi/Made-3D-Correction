@@ -484,3 +484,27 @@ test('Renderer.applySceneLoadBudget lowers internal pixelRatio immediately befor
   }
 });
 
+test('CompositorPass.applyCasOnly discards unused depth buffer via invalidateFramebuffer for mobile TBDR speed', async () => {
+  const { GL2CompositorPass } = await import('../src/render/WebGL2/CompositorPass.js');
+  const comp = new GL2CompositorPass();
+  comp._casFbo = { id: 'cas' };
+  comp._casColorTex = { id: 'col' };
+  comp._casW = 320;
+  comp._casH = 640;
+  comp._gsrProg = { program: {}, byName: {} };
+
+  let invalidated = null;
+  const gl = {
+    SCISSOR_TEST: 1, DEPTH_TEST: 2, BLEND: 3, CULL_FACE: 4, BACK: 5,
+    FRAMEBUFFER: 6, DEPTH_ATTACHMENT: 7, TEXTURE0: 8, TEXTURE_2D: 9, TRIANGLES: 10,
+    disable: () => {}, enable: () => {}, depthMask: () => {}, colorMask: () => {}, cullFace: () => {},
+    bindFramebuffer: () => {}, viewport: () => {}, useProgram: () => {}, activeTexture: () => {},
+    bindTexture: () => {}, drawArrays: () => {},
+    invalidateFramebuffer: (_target, attachments) => { invalidated = attachments; },
+  };
+  const backend = { gl, _skyVao: {}, res: { bindVAO: () => {} }, resetState: () => {} };
+  comp.applyCasOnly(backend, { dstFbo: null, srcW: 320, srcH: 640, w: 640, h: 1280, fastMode: true, temporal: false });
+  assert.deepEqual(invalidated, [7], 'unused _casFbo DEPTH_ATTACHMENT must be invalidated on mobile TBDR GPUs');
+});
+
+

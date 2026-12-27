@@ -187,10 +187,10 @@ void main() {
 // blurry diagonal staircases) followed by normalized anti-ringing RCAS micro-contrast.
 // Flat pixels early-out after only 4 fetches; runs in a single pass straight to backbuffer.
 const GSR_FAST_FRAG = `#version 300 es
-precision highp float;
-in vec2 vUv;
+precision mediump float;
+in highp vec2 vUv;
 uniform sampler2D uTex;
-uniform vec2 uTexelSize;
+uniform highp vec2 uTexelSize;
 uniform float uSharpness;
 uniform float uFoveated;
 uniform float uDoEdgeRecon;
@@ -201,11 +201,11 @@ float fastLuma(vec3 c) {
 }
 
 void main() {
-  vec2 uv = clamp(vUv, vec2(0.001), vec2(0.999));
-  vec2 t = uTexelSize;
-  vec2 halfT = t * 0.5;
-  vec2 lo = halfT;
-  vec2 hi = vec2(1.0) - halfT;
+  highp vec2 uv = clamp(vUv, vec2(0.001), vec2(0.999));
+  highp vec2 t = uTexelSize;
+  highp vec2 halfT = t * 0.5;
+  highp vec2 lo = halfT;
+  highp vec2 hi = vec2(1.0) - halfT;
 
   vec2 dc = uv - 0.5;
   float r2 = dot(dc, dc) * 4.0;
@@ -216,11 +216,11 @@ void main() {
   vec3 mn;
   vec3 mx;
   if (uDoEdgeRecon > 0.5) {
-    vec2 srcSize = vec2(1.0) / max(t, vec2(1e-6));
-    vec2 pos = uv * srcSize - 0.5;
-    vec2 base = floor(pos);
+    highp vec2 srcSize = vec2(1.0) / max(t, vec2(1e-6));
+    highp vec2 pos = uv * srcSize - 0.5;
+    highp vec2 base = floor(pos);
     vec2 f = clamp(pos - base, 0.0, 1.0);
-    vec2 tc = (base + 0.5) * t;
+    highp vec2 tc = (base + 0.5) * t;
 
     vec3 tl = texture(uTex, clamp(tc, lo, hi)).rgb;
     vec3 tr = texture(uTex, clamp(tc + vec2(t.x, 0.0), lo, hi)).rgb;
@@ -233,21 +233,21 @@ void main() {
     float lTL = fastLuma(tl), lTR = fastLuma(tr), lBL = fastLuma(bl), lBR = fastLuma(br);
     float gx = (lTR + lBR) - (lTL + lBL);
     float gy = (lBL + lBR) - (lTL + lTR);
-    float gLen = sqrt(gx * gx + gy * gy);
-    float edgeConf = smoothstep(0.025, 0.20, gLen) * (1.0 - fovea * 0.50);
+    float gLen2 = gx * gx + gy * gy;
+    float edgeConf = smoothstep(0.000625, 0.04, gLen2) * (1.0 - fovea * 0.50);
 
     vec2 fw = f;
     if (edgeConf > 0.001) {
-      // Warp sub-pixel phase perpendicular to the edge normal so diagonals become razor-smooth
-      vec2 gradDir = vec2(gx, gy) / max(gLen, 1e-4);
+      // inversesqrt avoids a slow scalar sqrt+div per pixel on low-end Mali/Adreno/PowerVR GPUs
+      vec2 gradDir = vec2(gx, gy) * inversesqrt(max(gLen2, 1e-4));
       float proj = dot(f - 0.5, gradDir);
       fw = clamp(f + gradDir * (proj * (1.75 * edgeConf)), 0.0, 1.0);
     }
     baseCol = clamp(mix(mix(tl, tr, fw.x), mix(bl, br, fw.x), fw.y), mn, mx);
 
-    // Flat background/sky early-out: only 4 fetches paid!
+    // Early-out at 4 fetches on flat areas AND far foveated outer corners (huge mobile bandwidth win!)
     float qRange = max(mx.r - mn.r, max(mx.g - mn.g, mx.b - mn.b));
-    if (qRange < 0.015 || sh <= 0.01) {
+    if (qRange < 0.015 || sh <= 0.01 || fovea > 0.58) {
       fragColor = vec4(baseCol, 1.0);
       return;
     }
@@ -255,7 +255,7 @@ void main() {
     baseCol = texture(uTex, uv).rgb;
     mn = baseCol;
     mx = baseCol;
-    if (sh <= 0.01) {
+    if (sh <= 0.01 || fovea > 0.58) {
       fragColor = vec4(baseCol, 1.0);
       return;
     }
@@ -1009,6 +1009,15 @@ export class GL2CompositorPass {
     let effSw = sw;
     let effSh = sh;
     const didTemporalRecon = Boolean(temporal);
+    const keepDepth = Boolean(temporal && reprojMatrix && this._casDepthTex);
+    // Tell mobile TBDR GPUs (Mali/Adreno/PowerVR) they can discard the temporary depth buffer on-chip
+    // instead of flushing it back to RAM before reading _casColorTex.
+    if (!keepDepth && this._casFbo && typeof gl.invalidateFramebuffer === 'function' && gl.DEPTH_ATTACHMENT) {
+      try {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this._casFbo);
+        gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+      } catch (_) { /* ignore on exotic drivers */ }
+    }
     if (temporal) {
       inputTex = this._resolveTemporal(backend, inputTex, sw, sh, w, h, temporalSample, reprojMatrix, motionBlend);
       effSw = w;
