@@ -2,8 +2,11 @@ import { Vec3 as Vector3 } from '../math/Vec3.js';
 import { Quat as Quaternion } from '../math/Quat.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const COL = { x: '#ff5d5d', y: '#3ddc84', z: '#4d9bff', p: '#ffd23f' };
-export const HOT = '#ffd60a';
+// Paleta de ejes estilo Blender (coral X, verde lima Y, azul Z, amarillo pistón)
+export const COL = { x: '#f73c56', y: '#82d600', z: '#2c8fff', p: '#ffd43b' };
+const COL_DARK = { x: '#b81d38', y: '#518c00', z: '#175ec4', p: '#c79300' };
+const COL_HOT_DARK = '#c78c00';
+export const HOT = '#ffe066';
 export const PAIRS = { xy: ['x', 'y', 'z'], yz: ['y', 'z', 'x'], xz: ['x', 'z', 'y'] }; // [u, v, normal]
 export const PCOL = { xy: COL.z, yz: COL.x, xz: COL.y };
 export const ORANGE = '#f15800';
@@ -349,16 +352,19 @@ export class GizmoRenderer2D {
       const dx = s.b.x - s.a.x;
       const dy = s.b.y - s.a.y;
       const l = Math.hypot(dx, dy);
-      const h = s.head ?? 12;
+      const h = s.head ?? 13;
       if (l > 1e-3 && h > 0) {
         const ux = dx / l;
         const uy = dy / l;
-        const tx = s.b.x + ux * h;
-        const ty = s.b.y + uy * h;
-        const bx1 = s.b.x - ux * h * 0.25 - uy * h * 0.58;
-        const by1 = s.b.y - uy * h * 0.25 + ux * h * 0.58;
-        const bx2 = s.b.x - ux * h * 0.25 + uy * h * 0.58;
-        const by2 = s.b.y - uy * h * 0.25 - ux * h * 0.58;
+        const tipExt = h * 1.12;
+        const backOff = h * 0.14;
+        const halfW = h * 0.44;
+        const tx = s.b.x + ux * tipExt;
+        const ty = s.b.y + uy * tipExt;
+        const bx1 = s.b.x - ux * backOff - uy * halfW;
+        const by1 = s.b.y - uy * backOff + ux * halfW;
+        const bx2 = s.b.x - ux * backOff + uy * halfW;
+        const by2 = s.b.y - uy * backOff - ux * halfW;
         if (pointInTri(tx, ty, bx1, by1, bx2, by2)) return 0;
         return Math.min(
           dShaft,
@@ -830,71 +836,201 @@ export class GizmoRenderer2D {
   drawShape(c, gizmo, s, hot, d) {
     if (d && d.type === 'rotate' && !hot) return;
     const k = gizmo.look;
+    const axisId = s.key ? s.key[0] : '';
     const col = hot ? HOT : s.c;
+    const colDark = hot ? COL_HOT_DARK : (COL_DARK[axisId] || s.c);
     const ga = s.f * (d && !hot ? 0.16 : 1);
     c.globalAlpha = ga;
-    c.strokeStyle = c.fillStyle = col;
     c.shadowBlur = 0;
 
     if (s.kind === 'arrow' || s.kind === 'sbox') {
       const lw = hot ? k.lineHot : k.line;
-      c.beginPath();
-      c.moveTo(s.a.x, s.a.y);
-      c.lineTo(s.b.x, s.b.y);
-      if (hot) {
-        c.globalAlpha = ga * 0.28;
-        c.lineWidth = lw + 5;
-        c.stroke();
-        c.globalAlpha = ga;
-      }
-      c.lineWidth = lw;
-      c.stroke();
       const dx = s.b.x - s.a.x;
       const dy = s.b.y - s.a.y;
       const l = Math.hypot(dx, dy) || 1;
       const ux = dx / l;
       const uy = dy / l;
-      const h = k.head;
-      if (s.kind === 'arrow') {
+      const h = s.head ?? k.head;
+
+      // Halo oscuro de contraste estilo Blender para que el eje se distinga sobre fondos claros u oscuros
+      c.beginPath();
+      c.moveTo(s.a.x, s.a.y);
+      c.lineTo(s.b.x, s.b.y);
+      c.strokeStyle = 'rgba(10, 12, 18, 0.56)';
+      c.lineWidth = lw + 2.2;
+      c.stroke();
+
+      if (hot) {
         c.beginPath();
-        c.moveTo(s.b.x + ux * h, s.b.y + uy * h);
-        c.lineTo(s.b.x - ux * h * 0.25 - uy * h * 0.58, s.b.y - uy * h * 0.25 + ux * h * 0.58);
-        c.lineTo(s.b.x - ux * h * 0.25 + uy * h * 0.58, s.b.y - uy * h * 0.25 - ux * h * 0.58);
+        c.moveTo(s.a.x, s.a.y);
+        c.lineTo(s.b.x, s.b.y);
+        c.strokeStyle = col;
+        c.globalAlpha = ga * 0.28;
+        c.lineWidth = lw + 5.5;
+        c.stroke();
+        c.globalAlpha = ga;
+      }
+
+      c.beginPath();
+      c.moveTo(s.a.x, s.a.y);
+      c.lineTo(s.b.x, s.b.y);
+      c.strokeStyle = col;
+      c.lineWidth = lw;
+      c.stroke();
+
+      if (s.kind === 'arrow') {
+        // Punta cónica estilizada tipo Blender (dos facetas para sensación 3D limpia)
+        const tipExt = h * 1.12;
+        const backOff = h * 0.14;
+        const halfW = h * 0.44;
+        const tx = s.b.x + ux * tipExt;
+        const ty = s.b.y + uy * tipExt;
+        const cx = s.b.x - ux * backOff;
+        const cy = s.b.y - uy * backOff;
+        const bx1 = cx - uy * halfW;
+        const by1 = cy + ux * halfW;
+        const bx2 = cx + uy * halfW;
+        const by2 = cy - ux * halfW;
+
+        // Faceta luminosa
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(tx, ty);
+        c.lineTo(bx1, by1);
+        c.lineTo(cx, cy);
         c.closePath();
         c.fill();
+
+        // Faceta sombreada (sutil volumen cónico)
+        c.fillStyle = colDark;
+        c.beginPath();
+        c.moveTo(tx, ty);
+        c.lineTo(cx, cy);
+        c.lineTo(bx2, by2);
+        c.closePath();
+        c.fill();
+
+        // Contorno sutil nítido
+        c.beginPath();
+        c.moveTo(tx, ty);
+        c.lineTo(bx1, by1);
+        c.lineTo(bx2, by2);
+        c.closePath();
+        c.lineWidth = hot ? 1.5 : 1.1;
+        c.strokeStyle = hot ? '#ffffff' : 'rgba(10, 12, 18, 0.72)';
+        c.stroke();
+
+        // Brillo central sutil en la base si está activo
+        if (hot) {
+          c.fillStyle = 'rgba(255, 255, 255, 0.45)';
+          c.beginPath();
+          c.moveTo(tx, ty);
+          c.lineTo(bx1 * 0.6 + cx * 0.4, by1 * 0.6 + cy * 0.4);
+          c.lineTo(cx, cy);
+          c.closePath();
+          c.fill();
+        }
       } else {
-        c.fillRect(s.b.x - k.box, s.b.y - k.box, k.box * 2, k.box * 2);
+        // Cubo de escala estilo Blender con facetas y contorno oscuro
+        const bs = (s.box ?? k.box) * (hot ? 1.12 : 1);
+        const px = -uy;
+        const py = ux;
+        const c1x = s.b.x - ux * bs + px * bs;
+        const c1y = s.b.y - uy * bs + py * bs;
+        const c2x = s.b.x + ux * bs + px * bs;
+        const c2y = s.b.y + uy * bs + py * bs;
+        const c3x = s.b.x + ux * bs - px * bs;
+        const c3y = s.b.y + uy * bs - py * bs;
+        const c4x = s.b.x - ux * bs - px * bs;
+        const c4y = s.b.y - uy * bs - py * bs;
+
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(c1x, c1y);
+        c.lineTo(c2x, c2y);
+        c.lineTo(c3x, c3y);
+        c.lineTo(c4x, c4y);
+        c.closePath();
+        c.fill();
+
+        // Mitad inferior sutilmente sombreada
+        c.fillStyle = colDark;
+        c.beginPath();
+        c.moveTo(c1x, c1y);
+        c.lineTo(c3x, c3y);
+        c.lineTo(c4x, c4y);
+        c.closePath();
+        c.fill();
+
+        c.lineWidth = hot ? 1.6 : 1.15;
+        c.strokeStyle = hot ? '#ffffff' : 'rgba(10, 12, 18, 0.8)';
+        c.beginPath();
+        c.moveTo(c1x, c1y);
+        c.lineTo(c2x, c2y);
+        c.lineTo(c3x, c3y);
+        c.lineTo(c4x, c4y);
+        c.closePath();
+        c.stroke();
       }
     } else if (s.kind === 'quad') {
+      c.fillStyle = col;
+      c.strokeStyle = col;
       c.beginPath();
       s.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
       c.closePath();
-      c.globalAlpha = ga * k.quadFill;
+      c.globalAlpha = ga * (hot ? Math.max(k.quadFill, 0.42) : k.quadFill);
       c.fill();
       c.globalAlpha = ga;
-      c.lineWidth = 1.5;
+      c.lineWidth = hot ? 2.4 : 2.2;
+      c.strokeStyle = 'rgba(10, 12, 18, 0.5)';
+      c.stroke();
+      c.lineWidth = hot ? 1.7 : 1.35;
+      c.strokeStyle = col;
       c.stroke();
     } else if (s.kind === 'dot') {
+      c.strokeStyle = col;
+      c.fillStyle = col;
       if (k.dotRing || gizmo.editPivot) {
-        c.lineWidth = 2.5;
+        const rr = Math.max(4, s.r - 3);
+        if (hot) {
+          c.globalAlpha = ga * 0.22;
+          c.beginPath();
+          c.arc(s.a.x, s.a.y, rr + 2, 0, 7);
+          c.fill();
+          c.globalAlpha = ga;
+        }
+        // Contorno oscuro para lectura tipo Blender
+        c.lineWidth = 3.8;
+        c.strokeStyle = 'rgba(10, 12, 18, 0.62)';
         c.beginPath();
-        c.arc(s.a.x, s.a.y, s.r - 3, 0, 7);
+        c.arc(s.a.x, s.a.y, rr, 0, 7);
         c.stroke();
+        c.lineWidth = 2.0;
+        c.strokeStyle = col;
         c.beginPath();
-        c.arc(s.a.x, s.a.y, 3.5, 0, 7);
-        c.fill();
+        c.arc(s.a.x, s.a.y, rr, 0, 7);
+        c.stroke();
+        if (gizmo.editPivot) {
+          c.beginPath();
+          c.arc(s.a.x, s.a.y, 3.0, 0, 7);
+          c.fill();
+        } else {
+          c.beginPath();
+          c.arc(s.a.x, s.a.y, 2.1, 0, 7);
+          c.fill();
+        }
       } else if (gizmo._mode === 'scale') {
-        const r = s.r * 0.5;
+        const r = s.r * 0.48;
         c.fillRect(s.a.x - r, s.a.y - r, r * 2, r * 2);
       } else {
         c.beginPath();
-        c.arc(s.a.x, s.a.y, s.r * 0.5, 0, 7);
+        c.arc(s.a.x, s.a.y, s.r * 0.48, 0, 7);
         c.fill();
       }
     } else {
       const rw = hot ? k.ringHot : k.ring;
       for (const front of [false, true]) {
-        const passAlpha = ga * (front ? 1 : 0.25);
+        const passAlpha = ga * (front ? 1 : 0.22);
         c.beginPath();
         for (let i = 0; i < s.pts.length - 1; i++) {
           const a = s.pts[i];
@@ -905,13 +1041,21 @@ export class GizmoRenderer2D {
             c.lineTo(b.x, b.y);
           }
         }
+        if (front && s.key !== 'view') {
+          c.globalAlpha = passAlpha * 0.56;
+          c.lineWidth = rw + 2.0;
+          c.strokeStyle = 'rgba(10, 12, 18, 0.85)';
+          c.stroke();
+        }
         if (hot && front) {
           c.globalAlpha = passAlpha * 0.28;
-          c.lineWidth = rw + 5;
+          c.lineWidth = rw + 5.5;
+          c.strokeStyle = col;
           c.stroke();
         }
         c.globalAlpha = passAlpha;
         c.lineWidth = rw;
+        c.strokeStyle = col;
         c.stroke();
       }
     }
@@ -937,21 +1081,27 @@ export class GizmoRenderer2D {
       c.beginPath();
       pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
       c.closePath();
-      c.fillStyle = 'rgba(255,214,10,.22)';
+      c.fillStyle = 'rgba(255, 224, 102, 0.20)';
       c.fill();
+      c.strokeStyle = 'rgba(10, 12, 18, 0.55)';
+      c.lineWidth = 2.6;
+      c.stroke();
       c.strokeStyle = HOT;
-      c.lineWidth = 1.5;
+      c.lineWidth = 1.4;
       c.stroke();
     } else if (d.type === 'boneTail' && d.st[0]?.o?.getWorldTail) {
       const tCur = d.st[0].o.getWorldTail(_tmpVec);
       const pt = this.project(gizmo.camera, tCur, gizmo.W, gizmo.H);
       if (pt.w > 0.01) {
         c.setLineDash([4, 4]);
-        c.strokeStyle = HOT;
-        c.lineWidth = 1.6;
+        c.strokeStyle = 'rgba(10, 12, 18, 0.65)';
+        c.lineWidth = 3.0;
         c.beginPath();
         c.moveTo(p0.x, p0.y);
         c.lineTo(pt.x, pt.y);
+        c.stroke();
+        c.strokeStyle = HOT;
+        c.lineWidth = 1.6;
         c.stroke();
         c.setLineDash([]);
         c.fillStyle = HOT;
@@ -962,30 +1112,39 @@ export class GizmoRenderer2D {
     } else if (d.type === 'translate' || d.type === 'pivot') {
       const o0 = this.project(gizmo.camera, d.P0, gizmo.W, gizmo.H);
       const accent = d.type === 'pivot' ? PIVOT_ACCENT : HOT;
-      c.setLineDash([4, 5]);
-      c.strokeStyle = accent;
-      c.lineWidth = 1.5;
+      c.setLineDash([4, 4]);
+      c.strokeStyle = 'rgba(10, 12, 18, 0.65)';
+      c.lineWidth = 2.8;
       c.beginPath();
       c.moveTo(o0.x, o0.y);
       c.lineTo(p0.x, p0.y);
       c.stroke();
+      c.strokeStyle = accent;
+      c.lineWidth = 1.4;
+      c.stroke();
       c.setLineDash([]);
       c.fillStyle = accent;
+      c.strokeStyle = 'rgba(10, 12, 18, 0.85)';
+      c.lineWidth = 1.2;
       c.beginPath();
-      c.arc(o0.x, o0.y, 3.5, 0, 7);
+      c.arc(o0.x, o0.y, 3.6, 0, 7);
       c.fill();
+      c.stroke();
     }
-    c.font = '600 13px system-ui, sans-serif';
+    c.font = '600 12px "JetBrains Mono", ui-monospace, system-ui, sans-serif';
     c.textBaseline = 'middle';
     const w = c.measureText(d.text).width + 20;
     const x = clamp(p0.x + 26, 4, gizmo.W - w - 4);
-    const y = clamp(p0.y - 52, 4, gizmo.H - 32);
-    c.fillStyle = 'rgba(16,20,28,.9)';
+    const y = clamp(p0.y - 50, 4, gizmo.H - 30);
+    c.fillStyle = 'rgba(18, 21, 28, 0.92)';
+    c.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    c.lineWidth = 1;
     c.beginPath();
-    if (c.roundRect) c.roundRect(x, y, w, 28, 14);
-    else c.rect(x, y, w, 28);
+    if (c.roundRect) c.roundRect(x, y, w, 26, 7);
+    else c.rect(x, y, w, 26);
     c.fill();
-    c.fillStyle = '#fff';
-    c.fillText(d.text, x + 10, y + 14.5);
+    c.stroke();
+    c.fillStyle = '#f8fafc';
+    c.fillText(d.text, x + 10, y + 13.5);
   }
 }

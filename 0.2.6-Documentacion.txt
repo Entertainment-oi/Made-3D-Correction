@@ -1066,6 +1066,67 @@ Archivos clave:
   - 0.2.6-Documentacion.txt
 
 --------------------------------------------------------------------------------
+19. MEJORA DEL PERSONAJE IK Y FLECHAS / HUESOS ESTILO BLENDER
+--------------------------------------------------------------------------------
+Qué cambió:
+  - Personaje IK renovado (`src/objects/rigging/ikSampleModel.js`):
+      * Se reemplazó la silueta básica por un maniquí de estudio articulado en
+        dos tonos usando colores por vértice (`vertexColors: true`) con material
+        `StandardMaterial` satinado (`color: 0xffffff`, `roughness: 0.44`,
+        `metalness: 0.12`).
+      * Paleta generada a partir del color base recibido (`armor`, `armorShade`,
+        `joint`, `jointMid`, `accent`, `accentSoft`, `visor`, `sole`).
+      * Torso esculpido (cintura, pecho, cuello segmentado, hebilla de cinturón,
+        emblema pectoral y placa dorsal), cabeza con visor frontal oscuro,
+        franja luminosa de acento, mandíbula sombreada, cresta y discos
+        auriculares laterales.
+      * Brazos y piernas perfilados con esferas articulares oscuras (hombros,
+        codos, caderas, rodillas y tobillos), hombreras, puños y rodilleras de
+        acento, manos con palma y pulgar en ángulo, y botas de suela plana
+        apoyadas al ras en `Y = 0` con ribete de acento.
+      * Se actualizó la vista previa SVG de la tarjeta «Personaje IK»
+        (`data-template="rig"`) en `index.html` para reflejar el nuevo maniquí
+        de estudio junto con un indicador de hueso octaédrico.
+  - Flechas, manejadores y ayudas de transformación estilo Blender:
+      * `src/gizmo/GizmoClassic.js`: proporciones nítidas en una sola
+        dirección estilo Blender (`blenderStyle: true`), flechas más estilizadas,
+        planos `quad` con relleno translúcido, anillo central hueco y aro de
+        vista externo suave.
+      * `src/gizmo/GizmoMade3d.js`: diseño `blenderStyle: true` conservando las
+        flechas bidireccionales características de Made3D.
+      * `src/gizmo/GizmoRenderer2D.js`: paleta estilo Blender (`X: #f73c56`,
+        `Y: #82d600`, `Z: #2c8fff`, pistón `#ffd43b`), bordes oscuros de
+        contraste para legibilidad sobre cualquier fondo, puntas cónicas
+        sombreadas de dos facetas en flechas de mover, cubos 3D sombreados y
+        orientados al eje en escala, aros con respaldo oscuro en el hemisferio
+        frontal, anillo hueco con punto central y etiqueta numérica monoespaciada
+        mejorada al arrastrar. El área de *picking* se ajustó a la nueva forma
+        cónica.
+  - Huesos octaédricos estilo Blender (`src/objects/SkeletonHelper.js`):
+      * En `draw2D()`, los huesos se dibujan con doble faceta (lado iluminado y
+        lado sombreado), arista central sutil y contorno oscuro definido
+        (`#7dd3fc` normal, `#ffd60a` al pasar el cursor y `#ffaa40` activo),
+        usando únicamente primitivas estándar de Canvas 2D compatibles con el
+        entorno de pruebas.
+
+Compatibilidad conservada:
+  - El contrato completo del rig IK permanece intacto: 16 huesos,
+    `JOINT_POSITIONS`, `JOINT_PARENT`, `IK_CHAIN_DEFS`, `markers` y
+    `userData.ikRig`, con pesos `skinWeight` normalizados a 1.0 y preservación
+    de los colores por vértice al guardar y restaurar proyectos.
+  - Modos de gizmo, atajos y compatibilidad con los modos de interfaz y
+    móviles sin cambios.
+
+Archivos clave:
+  - src/objects/rigging/ikSampleModel.js
+  - src/gizmo/GizmoClassic.js
+  - src/gizmo/GizmoMade3d.js
+  - src/gizmo/GizmoRenderer2D.js
+  - src/objects/SkeletonHelper.js
+  - index.html
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios

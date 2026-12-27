@@ -1208,25 +1208,71 @@ export class SkeletonHelper extends Object3D {
       }
     }
 
-    const drawDiamondBatch = (list, strokeCol, fillCol, outerW, innerW, maxK) => {
+    const drawDiamondBatch = (list, strokeCol, fillLight, fillShade, outerW, innerW, maxK) => {
       if (!list.length) return;
+      // Faceta iluminada (mitad superior/izquierda del octaedro estilo Blender)
       c.beginPath();
       for (let i = 0; i < list.length; i++) {
         const s = list[i];
         const len = s._len, dx = s._dx, dy = s._dy;
         const nx = -dy / len, ny = dx / len;
-        const k = _clamp(len * 0.075, 2.4, maxK);
-        const mx = s.ax + dx * 0.2, my = s.ay + dy * 0.2;
+        const k = _clamp(len * 0.088, 2.8, maxK);
+        const mx = s.ax + dx * 0.19, my = s.ay + dy * 0.19;
+        c.moveTo(s.ax, s.ay);
+        c.lineTo(mx + nx * k, my + ny * k);
+        c.lineTo(s.bx, s.by);
+        c.closePath();
+      }
+      c.fillStyle = fillLight;
+      c.fill();
+
+      // Faceta sombreada (mitad inferior/derecha del octaedro estilo Blender)
+      c.beginPath();
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        const len = s._len, dx = s._dx, dy = s._dy;
+        const nx = -dy / len, ny = dx / len;
+        const k = _clamp(len * 0.088, 2.8, maxK);
+        const mx = s.ax + dx * 0.19, my = s.ay + dy * 0.19;
+        c.moveTo(s.ax, s.ay);
+        c.lineTo(s.bx, s.by);
+        c.lineTo(mx - nx * k, my - ny * k);
+        c.closePath();
+      }
+      c.fillStyle = fillShade;
+      c.fill();
+
+      // Arista central sutil para lectura volumétrica
+      c.beginPath();
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        const len = s._len, dx = s._dx, dy = s._dy;
+        const nx = -dy / len, ny = dx / len;
+        const k = _clamp(len * 0.088, 2.8, maxK);
+        const mx = s.ax + dx * 0.19, my = s.ay + dy * 0.19;
+        c.moveTo(mx + nx * k, my + ny * k);
+        c.lineTo(mx - nx * k, my - ny * k);
+      }
+      c.lineWidth = 0.85;
+      c.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      c.stroke();
+
+      // Contorno exterior oscuro + trazo principal nítido
+      c.beginPath();
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        const len = s._len, dx = s._dx, dy = s._dy;
+        const nx = -dy / len, ny = dx / len;
+        const k = _clamp(len * 0.088, 2.8, maxK);
+        const mx = s.ax + dx * 0.19, my = s.ay + dy * 0.19;
         c.moveTo(s.ax, s.ay);
         c.lineTo(mx + nx * k, my + ny * k);
         c.lineTo(s.bx, s.by);
         c.lineTo(mx - nx * k, my - ny * k);
         c.closePath();
       }
-      c.fillStyle = fillCol;
-      c.fill();
       c.lineWidth = outerW;
-      c.strokeStyle = 'rgba(10, 14, 20, 0.72)';
+      c.strokeStyle = 'rgba(10, 12, 18, 0.82)';
       c.stroke();
       c.lineWidth = innerW;
       c.strokeStyle = strokeCol;
@@ -1242,18 +1288,18 @@ export class SkeletonHelper extends Object3D {
         c.lineTo(s.bx, s.by);
       }
       c.lineWidth = 3.2;
-      c.strokeStyle = 'rgba(10, 14, 20, 0.72)';
+      c.strokeStyle = 'rgba(10, 12, 18, 0.8)';
       c.stroke();
       c.lineWidth = 1.6;
       c.strokeStyle = strokeCol;
       c.stroke();
     };
 
-    drawDiamondBatch(diaNormal, '#5eead4', 'rgba(94, 234, 212, 0.16)', 3.0, 1.45, 3.8);
-    drawLineBatch(linNormal, '#5eead4');
-    drawDiamondBatch(diaHover, _HOT, 'rgba(255, 214, 10, 0.22)', 3.0, 1.45, 3.8);
+    drawDiamondBatch(diaNormal, '#7dd3fc', 'rgba(186, 230, 253, 0.34)', 'rgba(14, 116, 144, 0.36)', 3.0, 1.3, 5.2);
+    drawLineBatch(linNormal, '#7dd3fc');
+    drawDiamondBatch(diaHover, _HOT, 'rgba(255, 243, 191, 0.42)', 'rgba(217, 119, 6, 0.36)', 3.2, 1.5, 5.6);
     drawLineBatch(linHover, _HOT);
-    drawDiamondBatch(diaActive, _ORANGE_ACTIVE, 'rgba(255, 170, 64, 0.24)', 3.8, 2.0, 5.2);
+    drawDiamondBatch(diaActive, _ORANGE_ACTIVE, 'rgba(255, 216, 168, 0.44)', 'rgba(234, 88, 12, 0.38)', 3.8, 1.9, 6.2);
     drawLineBatch(linActive, _ORANGE_ACTIVE);
 
     // Puntas terminales (tails): lote único para normales y resaltadas encima

@@ -1,19 +1,19 @@
 import { GizmoBase } from './GizmoBase.js';
 
 /**
- * GizmoMade3d — el gizmo de la librería. Dibujado en un canvas 2D (no son modelos 3D):
- * líneas finas con brillo, flechas en los dos sentidos (±), anillos con arco de ángulo y lectura numérica.
- * Oculta las flechas que apuntan hacia atrás o directo a la cámara. Admite varios objetos y huesos.
- * Ver GizmoBase para la API completa (attach, setMode, setSnap, eventos, boneHelper...).
+ * GizmoMade3d — el gizmo bidireccional de Made3D con estética limpia estilo Blender:
+ * flechas cónicas sombreadas en ambos sentidos (±), anillos nítidos con contorno de contraste,
+ * arco de ángulo y lectura numérica. Admite varios objetos y huesos.
  */
 export class GizmoMade3d extends GizmoBase {
   static SIZE = 120;   // píxeles
   static LOOK = {
-    bothSides: true, arrowA: 0.22, arrowB: 1, scaleB: 0.85,
-    dotT: 12, dotS: 15, dotRing: true,
-    quad: [0.3, 0.6], squad: [0.3, 0.55], quadFill: 0.3,
-    line: 3, lineHot: 4.5, ring: 2.6, ringHot: 4, head: 12, box: 6,
-    glow: 4, glowHot: 14,
-    ringR: 0.85, viewR: 1.08, viewC: '#cfd6e4', viewF: 1,
+    blenderStyle: true,
+    bothSides: true, arrowA: 0.22, arrowB: 0.96, scaleB: 0.85,
+    dotT: 12, dotS: 14, dotRing: true,
+    quad: [0.3, 0.56], squad: [0.28, 0.52], quadFill: 0.24,
+    line: 2.4, lineHot: 3.4, ring: 2.3, ringHot: 3.6, head: 13, box: 5.5,
+    glow: 0, glowHot: 10,
+    ringR: 0.86, viewR: 1.09, viewC: '#e6edf5', viewF: 0.88,
   };
 }
