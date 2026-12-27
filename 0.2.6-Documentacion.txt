@@ -1261,6 +1261,66 @@ Archivos clave:
   - 0.2.6-Documentacion.txt
 
 --------------------------------------------------------------------------------
+22. UNIÓN LIMPIA DE MALLAS COMPLEJAS Y EN LA ORILLA (FILLET DE QUADS Y SDF)
+--------------------------------------------------------------------------------
+Qué cambió:
+  - Bisel / fillet limpio en `applyPlanarLoopQuadFillet`
+    (`src/modeling/union/hardSurfaceFillet.js`) para uniones no orgánicas
+    (`remeshOrganic: false`) entre superficies curvas complejas y cajas (como
+    `TorusKnot + Box`, incluso rozando aristas o en la orilla):
+      * Cuando un bucle sobre una cara plana contiene voladizos o ángulos
+        agudos (`dt > 0.82 || dt < -0.55`), cambia a la ruta general por
+        vértice (`computeSideMiters`) en lugar de abortar el bucle hacia la
+        subdivisión triangular.
+      * Se amplió el rango diedral aceptado en la ruta general (`[-0.995, 0.985]`)
+        para alinearlo con `collectSeamData` (`0.985`) y cubrir encuentros
+        tangentes muy cerrados sin caer en triángulos aguja ni pliegues.
+      * Soporte para múltiples bucles disjuntos que comparten caras del mismo
+        cubo, ejecutando `tryCleanPlanarHostAnnulus` únicamente cuando las
+        caras planas pertenecen de forma exclusiva a un solo bucle.
+  - Protección de la costura booleana en `weldShellsImpl`
+    (`src/modeling/editable/mergeWeldOps.js`):
+      * Tras una unión booleana exacta (`didUnion === true`), se omite el paso
+        aproximado `3b` de eliminación de caras por similitud de centroide,
+        evitando que borre triángulos vecinos válidos de la costura y abra
+        poros o rompa bucles en uniones multi-bucle.
+  - Sellado de poros, cierre de bucles y respaldo en `smoothUnionSeam` y
+    `pruneNonManifoldFlaps`:
+      * `pruneNonManifoldFlaps` (`src/modeling/union/topologyCleanup.js`)
+        amplía el sellado de poros (`sealPinholes`) desde triángulos de 3
+        aristas hasta bucles cerrados coplanares de `3..12` aristas.
+      * `collectSeamData` (`src/modeling/union/seamSmooth.js`) reconecta
+        extremos abiertos de grado 1 mediante aristas multi-shell no
+        coplanares y refuerza el suavizado HC en pliegues agudos (`dot < -0.45`)
+        cuando un caso realmente requiere la ruta de respaldo.
+  - Unión orgánica sin caras *saddle* (`src/modeling/union/organicSdfUnion.js`):
+      * En `performOrganicSdfUnion`, se pre-muestrean las 8 esquinas de todas
+        las celdas activas y se rompen configuraciones en tablero de ajedrez
+        (*saddle/checkerboard*, hasta 8 pasadas con `tryBreakFace`),
+        eliminando aristas no-manifold de 4 caras al unir formas densas o con
+        curvas cerradas.
+
+Compatibilidad conservada:
+  - Las uniones limpias previas (como `Box + Sphere`, `Box + Cylinder`,
+    `Box + Torus` y `Box + Box`) conservan exactamente el mismo bisel en quads
+    concéntricos sin añadir ruido ni cortes en las caras planas.
+  - Se mantienen intactos la API pública de `EditableMesh.mergeMeshes`,
+    `mergeObjectMeshes`, `weldObjectMesh`, las opciones de la UI
+    (`remeshOrganic`, `seamSmooth`, `solidity`, `threshold`) y las tolerancias.
+  - Cobertura verificada en pruebas automáticas (34/34 en
+    `tests/modeling.test.js`, incluyendo casos `TorusKnot + Box` orgánico,
+    multi-bucle y tangente en la orilla `Nudo_6`).
+
+Archivos clave:
+  - src/modeling/union/hardSurfaceFillet.js
+  - src/modeling/editable/mergeWeldOps.js
+  - src/modeling/union/seamSmooth.js
+  - src/modeling/union/topologyCleanup.js
+  - src/modeling/union/organicSdfUnion.js
+  - tests/modeling.test.js
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios
