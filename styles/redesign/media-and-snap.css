@@ -485,6 +485,13 @@
   color: var(--text-dim);
 }
 
+.msp-section {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  font-size: 9px;
+  opacity: 0.82;
+}
+
 .msp-divider {
   height: 1px;
   margin: 3px 4px;
@@ -511,12 +518,12 @@
 }
 
 .msp-item:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--panel-hover, rgba(255, 255, 255, 0.09));
 }
 
 .msp-item.is-active {
-  background: rgba(56, 189, 248, 0.16);
-  color: #e0f2fe;
+  background: var(--accent-soft, rgba(71, 114, 179, 0.18));
+  color: var(--accent-ink, #dbeafe);
 }
 
 .msp-item:disabled {
@@ -527,7 +534,7 @@
 .msp-check {
   font-size: 11px;
   font-weight: 700;
-  color: #38bdf8;
+  color: var(--accent-ink, var(--accent, #4772b3));
   min-width: 12px;
   text-align: center;
 }
