@@ -3,8 +3,8 @@
   position: fixed;
   inset: 0;
   z-index: 70;
-  background: rgba(8, 10, 14, 0.72);
-  backdrop-filter: blur(6px);
+  background: var(--ui-panel-bg);
+  backdrop-filter: var(--ui-backdrop-sm);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -52,7 +52,7 @@
 }
 
 .modal-close-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
   color: var(--text);
 }
 
@@ -115,7 +115,7 @@
   height: 30px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--ui-surface-soft);
   color: var(--text);
   display: inline-flex;
   align-items: center;
@@ -131,7 +131,7 @@
 }
 
 .template-back-btn:hover {
-  background: rgba(255, 255, 255, 0.11);
+  background: var(--ui-surface-hover);
   border-color: var(--accent-border);
   transform: translateX(-1px);
 }
@@ -267,9 +267,9 @@
   border-bottom: 1px solid var(--border);
   background:
     radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 68%),
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    color-mix(in srgb, var(--bg) 82%, #000000);
+    linear-gradient(var(--ui-surface-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ui-surface-subtle) 1px, transparent 1px),
+    var(--ui-well-bg);
   background-size: 100% 100%, 20px 20px, 20px 20px, auto;
   overflow: hidden;
 }
@@ -309,10 +309,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--ui-border-strong);
   background: color-mix(in srgb, var(--bg) 58%, transparent);
   color: var(--text);
-  backdrop-filter: blur(4px);
+  backdrop-filter: var(--ui-backdrop-sm);
   transition: transform 200ms ease, color 140ms ease, border-color 140ms ease, background 140ms ease;
 }
 
@@ -388,9 +388,9 @@
   right: 7px;
   z-index: 2;
   background: color-mix(in srgb, var(--bg) 74%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--ui-border-strong);
   color: var(--text);
-  backdrop-filter: blur(4px);
+  backdrop-filter: var(--ui-backdrop-sm);
 }
 
 .template-category-count {
@@ -402,7 +402,7 @@
   height: 20px;
   padding: 0 6px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--ui-surface-hover);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -465,7 +465,7 @@
   padding: 0 9px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
   color: var(--text-dim);
   font-size: 11px;
   font-weight: 600;
@@ -476,7 +476,7 @@
 }
 
 .template-filter-chip:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
   color: var(--text);
 }
 
@@ -492,7 +492,7 @@
   padding: 18px 14px;
   border-radius: var(--radius-sm);
   border: 1px dashed var(--border-strong);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--ui-surface-subtle);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -546,8 +546,8 @@
   overflow: hidden;
   border-bottom: 1px solid var(--border);
   background:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(var(--ui-surface-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ui-surface-subtle) 1px, transparent 1px),
     var(--bg);
   background-size: 20px 20px;
 }
@@ -669,10 +669,10 @@
   letter-spacing: 0.02em;
   color: var(--chip-color, #fbbf24);
   background: color-mix(in srgb, var(--bg) 78%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--ui-border-strong);
   padding: 2px 6px;
   border-radius: 5px;
-  backdrop-filter: blur(4px);
+  backdrop-filter: var(--ui-backdrop-sm);
 }
 
 .template-check {
@@ -684,12 +684,12 @@
   height: 20px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--bg) 64%, transparent);
-  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  border: 1.5px solid var(--ui-border-strong);
   color: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(4px);
+  backdrop-filter: var(--ui-backdrop-sm);
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
 }
 
@@ -763,7 +763,7 @@
   height: 24px;
   border-radius: 5px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface-soft);
   color: var(--text-dim);
   display: inline-flex;
   align-items: center;
@@ -778,7 +778,7 @@
 }
 
 .template-mything-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--ui-surface-hover);
   color: var(--text);
   border-color: var(--border-strong);
 }
@@ -824,7 +824,7 @@
   padding: 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
   text-align: left;
   display: flex;
   align-items: center;
@@ -854,7 +854,7 @@
   font-size: 11px;
   padding: 3px 7px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
   color: var(--accent-ink);
   flex-shrink: 0;
 }
@@ -1230,7 +1230,7 @@ html.is-mobile-landscape-90 .export-choice-btn {
   position: fixed;
   inset: 0;
   z-index: 44;
-  background: rgba(0, 0, 0, 0.28);
+  background: var(--ui-scrim-soft);
 }
 
 .hub-settings-popover {
@@ -1245,7 +1245,7 @@ html.is-mobile-landscape-90 .export-choice-btn {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(16px);
+  backdrop-filter: var(--ui-backdrop);
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -1313,7 +1313,7 @@ html.is-mobile-landscape-90 .hub-settings-popover {
   padding: 0 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface-soft);
   color: var(--text-dim);
   font-size: 12px;
   font-weight: 600;
@@ -1328,7 +1328,7 @@ html.is-mobile-landscape-90 .hub-settings-popover {
 }
 
 .hub-orient-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--ui-surface-hover);
   color: var(--text);
 }
 
@@ -1408,7 +1408,7 @@ html.is-mobile-landscape-90 .hub-settings-popover {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.12);
+  border: 2px solid var(--ui-border);
   border-top-color: var(--accent);
   animation: bootSpin 780ms linear infinite;
 }

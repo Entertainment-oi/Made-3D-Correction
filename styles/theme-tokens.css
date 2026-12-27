@@ -13,8 +13,15 @@
   --ui-card-bg: rgba(255, 255, 255, 0.04);
   --ui-card-hover: rgba(255, 255, 255, 0.08);
   --ui-well-bg: color-mix(in srgb, var(--bg) 72%, transparent);
+  --ui-surface-subtle: rgba(255, 255, 255, 0.025);
+  --ui-surface-soft: rgba(255, 255, 255, 0.045);
+  --ui-surface-hover: rgba(255, 255, 255, 0.095);
+  --ui-scrim: rgba(0, 0, 0, 0.48);
+  --ui-scrim-soft: rgba(0, 0, 0, 0.25);
+  --ui-grip: rgba(255, 255, 255, 0.24);
   --ui-dock-bg: var(--panel);
   --ui-backdrop: blur(14px);
+  --ui-backdrop-sm: blur(6px);
 
   /* Borders, highlights & shadows */
   --ui-border: var(--border);
@@ -74,8 +81,15 @@ html[data-interface-mode='classic'] {
   --ui-card-bg: var(--panel-hover);
   --ui-card-hover: color-mix(in srgb, var(--panel-elev) 76%, var(--text));
   --ui-well-bg: color-mix(in srgb, var(--bg) 80%, #000000);
+  --ui-surface-subtle: color-mix(in srgb, var(--panel-hover) 45%, var(--panel-solid));
+  --ui-surface-soft: var(--panel-hover);
+  --ui-surface-hover: color-mix(in srgb, var(--panel-elev) 76%, var(--text));
+  --ui-scrim: rgba(0, 0, 0, 0.56);
+  --ui-scrim-soft: rgba(0, 0, 0, 0.3);
+  --ui-grip: color-mix(in srgb, var(--text-dim) 45%, transparent);
   --ui-dock-bg: color-mix(in srgb, var(--bg) 35%, var(--panel-solid));
   --ui-backdrop: none;
+  --ui-backdrop-sm: none;
 
   --ui-border: color-mix(in srgb, var(--bg) 72%, #000000);
   --ui-border-strong: color-mix(in srgb, var(--bg) 50%, #000000);
@@ -121,12 +135,19 @@ html[data-interface-mode='intermediate'] {
   --ui-card-bg: rgba(255, 255, 255, 0.04);
   --ui-card-hover: rgba(255, 255, 255, 0.095);
   --ui-well-bg: color-mix(in srgb, var(--bg) 62%, transparent);
+  --ui-surface-subtle: rgba(255, 255, 255, 0.025);
+  --ui-surface-soft: rgba(255, 255, 255, 0.045);
+  --ui-surface-hover: rgba(255, 255, 255, 0.1);
+  --ui-scrim: rgba(0, 0, 0, 0.48);
+  --ui-scrim-soft: rgba(0, 0, 0, 0.25);
+  --ui-grip: rgba(255, 255, 255, 0.24);
   --ui-dock-bg: linear-gradient(
     180deg,
     color-mix(in srgb, var(--panel-solid) 88%, transparent),
     color-mix(in srgb, var(--bg) 92%, transparent)
   );
   --ui-backdrop: blur(12px) saturate(1.18);
+  --ui-backdrop-sm: blur(6px);
 
   --ui-border: rgba(255, 255, 255, 0.1);
   --ui-border-strong: rgba(255, 255, 255, 0.18);
@@ -172,8 +193,15 @@ html[data-interface-mode='futuristic'] {
   --ui-card-bg: var(--ft-glass, rgba(255, 255, 255, 0.065));
   --ui-card-hover: var(--ft-glass-hover, rgba(255, 255, 255, 0.105));
   --ui-well-bg: var(--ft-well, rgba(255, 255, 255, 0.06));
+  --ui-surface-subtle: color-mix(in srgb, var(--ft-glass, rgba(255, 255, 255, 0.065)) 55%, transparent);
+  --ui-surface-soft: var(--ft-glass, rgba(255, 255, 255, 0.065));
+  --ui-surface-hover: var(--ft-glass-hover, rgba(255, 255, 255, 0.105));
+  --ui-scrim: rgba(3, 2, 7, 0.54);
+  --ui-scrim-soft: rgba(3, 2, 7, 0.28);
+  --ui-grip: var(--ft-edge-bright, rgba(255, 255, 255, 0.38));
   --ui-dock-bg: var(--ft-glass-strong, rgba(15, 11, 25, 0.8));
   --ui-backdrop: blur(8px);
+  --ui-backdrop-sm: blur(6px);
 
   --ui-border: var(--ft-edge, rgba(255, 255, 255, 0.2));
   --ui-border-strong: var(--ft-edge-bright, rgba(255, 255, 255, 0.38));
@@ -215,6 +243,7 @@ html[data-interface-mode='futuristic'] {
   html[data-interface-mode='futuristic'][data-theme-preset],
   html[data-interface-mode='futuristic'] {
     --ui-backdrop: none;
+    --ui-backdrop-sm: none;
   }
 }
 

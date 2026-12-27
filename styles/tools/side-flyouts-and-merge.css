@@ -186,7 +186,7 @@
 }
 
 .merge-target-item:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--ui-surface-soft);
   color: var(--text);
 }
 
@@ -551,7 +551,7 @@
   flex-direction: column;
   gap: 4px;
   padding-top: 2px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--ui-border);
 }
 
 .merge-sel-status {

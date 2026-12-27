@@ -325,7 +325,7 @@ html:not([data-theme-preset]) .hub-shell {
   padding: calc(12px + var(--safe-top)) calc(24px + var(--safe-right)) 12px calc(24px + var(--safe-left));
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(14px);
+  backdrop-filter: var(--ui-backdrop);
   touch-action: none;
   overscroll-behavior: none;
 }
@@ -399,7 +399,7 @@ html:not([data-theme-preset]) .hub-shell {
   padding: 0 13px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.045);
+  background: var(--ui-surface-soft);
   color: var(--text);
   font-size: 12.5px;
   font-weight: 600;
@@ -415,7 +415,7 @@ html:not([data-theme-preset]) .hub-shell {
 }
 
 .hub-btn:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--ui-surface-hover);
   border-color: var(--border-strong);
 }
 
@@ -597,9 +597,9 @@ html[data-hub-gradient='on'] .project-card:hover {
   gap: 6px;
   color: var(--text-muted);
   background:
-    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    color-mix(in srgb, var(--bg) 82%, #000000);
+    linear-gradient(var(--ui-surface-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ui-surface-subtle) 1px, transparent 1px),
+    var(--ui-well-bg);
   background-size: 24px 24px;
 }
 
@@ -619,7 +619,7 @@ html[data-hub-gradient='on'] .project-card:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(10, 12, 16, 0.48);
+  background: var(--ui-well-bg);
   opacity: 0;
   transition: opacity 160ms ease;
 }
@@ -718,7 +718,7 @@ html[data-hub-gradient='on'] .project-card:hover {
   height: 30px;
   border-radius: 7px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--ui-surface-subtle);
   color: var(--text-dim);
   display: inline-flex;
   align-items: center;
@@ -732,7 +732,7 @@ html[data-hub-gradient='on'] .project-card:hover {
 }
 
 .card-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--ui-surface-hover);
   border-color: var(--border-strong);
   color: var(--text);
 }
@@ -783,7 +783,7 @@ html[data-hub-gradient='on'] .project-card:hover {
   inset: 0;
   z-index: 80;
   background: color-mix(in srgb, var(--bg) 78%, transparent);
-  backdrop-filter: blur(6px);
+  backdrop-filter: var(--ui-backdrop-sm);
   display: flex;
   align-items: center;
   justify-content: center;

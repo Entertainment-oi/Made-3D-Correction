@@ -34,7 +34,7 @@
   font-size: 12px;
   font-weight: 500;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
-  backdrop-filter: blur(12px);
+  backdrop-filter: var(--ui-backdrop);
   transition: transform 140ms var(--ease-out), background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
@@ -96,7 +96,7 @@
   width: 34px;
   height: 34px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--ui-border-strong);
   flex-shrink: 0;
   object-fit: cover;
 }
@@ -207,13 +207,13 @@
   padding: 6px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--ui-surface-subtle);
   transition: transform 130ms var(--ease-out), border-color 130ms ease, background 130ms ease;
 }
 
 .mything-card:hover {
   border-color: var(--accent-border);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--ui-surface-soft);
 }
 
 .mything-card.is-dragging {
@@ -227,7 +227,7 @@
   aspect-ratio: 1 / 1;
   border-radius: 7px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--ui-border);
   background: var(--bg-elev);
   cursor: pointer;
   -webkit-touch-callout: none;
@@ -254,7 +254,7 @@
   padding: 2px 5px;
   border-radius: 5px;
   background: color-mix(in srgb, var(--panel-solid) 86%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--ui-border-strong);
   color: var(--accent-ink);
   font-size: 9.5px;
   font-weight: 700;
@@ -310,7 +310,7 @@
   height: 26px;
   border-radius: 7px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--ui-surface-soft);
   color: var(--text-dim);
   display: inline-flex;
   align-items: center;
@@ -320,7 +320,7 @@
 }
 
 .mything-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--ui-surface-hover);
   color: var(--text);
 }
 
@@ -349,7 +349,7 @@
   padding: 10px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
 }
 
 .save-mything-preview-img {
@@ -429,8 +429,8 @@
   padding: 10px;
   margin-bottom: 8px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-soft);
 }
 
 .shape-name-input {
@@ -451,8 +451,8 @@
   padding: 7px 10px;
   margin-bottom: 6px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-border);
 }
 
 .shape-base-name {
@@ -465,7 +465,7 @@
   font-size: 10.5px;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
   color: var(--text-dim);
 }
 
@@ -487,8 +487,8 @@
   gap: 6px;
   padding: 7px 9px;
   border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-subtle);
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 
@@ -574,15 +574,15 @@
   gap: 8px;
   padding: 10px 12px;
   flex-shrink: 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--ui-border);
 }
 
 .shape-detail-back-btn {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-soft);
   color: var(--text);
   display: inline-flex;
   align-items: center;
@@ -592,8 +592,8 @@
 }
 
 .shape-detail-back-btn:hover {
-  background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--ui-surface-hover);
+  border-color: var(--ui-border-strong);
 }
 
 .shape-detail-back-btn svg {
@@ -609,7 +609,7 @@
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--ui-surface-soft);
   color: var(--text);
   font-size: 13.5px;
   font-weight: 600;
@@ -626,7 +626,7 @@
   font-weight: 600;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
   color: var(--text-dim);
   flex-shrink: 0;
 }
@@ -680,8 +680,8 @@
   gap: 8px;
   padding: 10px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-subtle);
 }
 
 .shape-detail-card.is-disabled {

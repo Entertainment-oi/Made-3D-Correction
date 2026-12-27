@@ -121,7 +121,7 @@
   padding: 10px 8px;
   border-radius: 9px;
   border: 1px dashed var(--border-strong);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--ui-surface-subtle);
   color: color-mix(in srgb, var(--text) 72%, transparent);
   font-size: 11px;
   line-height: 1.38;
@@ -136,7 +136,7 @@
 .constraint-card {
   border: 1px solid var(--border);
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
   overflow: hidden;
 }
 
@@ -150,7 +150,7 @@
   gap: 6px;
   padding: 6px 7px;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--ui-surface-subtle);
 }
 
 .constraint-card-head input[type="checkbox"] {
@@ -243,7 +243,7 @@
   padding: 2px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
 }
 
 .constraints-mode-tabs .chip-tab {
@@ -416,7 +416,7 @@
   padding: 6px 7px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--ui-surface-subtle);
 }
 
 .physics-world-controls .range-with-val {
@@ -477,7 +477,7 @@
   width: 100%;
   height: 5px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
   overflow: hidden;
 }
 
@@ -511,7 +511,7 @@
 .physics-section {
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--ui-surface-subtle);
   overflow: hidden;
 }
 
@@ -565,7 +565,7 @@ details[open] > .physics-subsection-summary::before {
 
 .physics-subsection {
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--ui-border);
   background: color-mix(in srgb, var(--bg) 28%, transparent);
   margin-top: 4px;
   overflow: hidden;
@@ -583,7 +583,7 @@ details[open] > .physics-subsection-summary::before {
   flex-direction: column;
   gap: 6px;
   padding: 6px 7px 7px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--ui-border);
 }
 
 .physics-check-row {
@@ -716,7 +716,7 @@ details[open] > .physics-subsection-summary::before {
   padding: 0 9px;
   border-radius: 6px;
   border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--ui-surface-soft);
   color: var(--text);
   font-size: 11px;
   outline: none;
@@ -787,12 +787,12 @@ details[open] > .physics-subsection-summary::before {
   gap: 3px;
   padding: 5px 5px 5px 4px;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface-soft);
   border-radius: 8px 8px 0 0;
 }
 
 .modifier-card.is-disabled .mod-card-head {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--ui-surface-subtle);
 }
 
 .mod-type-icon {
@@ -871,7 +871,7 @@ details[open] > .physics-subsection-summary::before {
 
 .mod-toggle-btn:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--ui-surface-soft);
 }
 
 .mod-toggle-btn.is-on {
@@ -908,7 +908,7 @@ details[open] > .physics-subsection-summary::before {
 
 .mod-icon-btn:hover:not(:disabled),
 .mod-icon-btn.is-active {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--ui-surface-hover);
   border-color: var(--border);
   color: var(--text);
 }
@@ -1065,7 +1065,7 @@ details[open] > .physics-subsection-summary::before {
 
 .mod-seg-btn:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--ui-surface-soft);
 }
 
 .mod-seg-btn.is-on {
@@ -1084,7 +1084,7 @@ details[open] > .physics-subsection-summary::before {
 
 .mod-subpanel {
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--ui-border);
   background: color-mix(in srgb, var(--bg) 28%, transparent);
   margin-top: 2px;
 }
@@ -1126,7 +1126,7 @@ details[open] > .mod-subpanel-summary::before {
   flex-direction: column;
   gap: 5px;
   padding: 5px 6px 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--ui-border);
 }
 
 .mod-warning-msg {
@@ -1142,7 +1142,7 @@ details[open] > .mod-subpanel-summary::before {
 .mod-stats-foot {
   margin-top: 2px;
   padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--ui-border);
   text-align: right;
   font-family: var(--mono);
   font-size: 9.5px;
@@ -1152,7 +1152,7 @@ details[open] > .mod-subpanel-summary::before {
 .mod-legacy-section {
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--ui-surface-subtle);
   overflow: hidden;
 }
 

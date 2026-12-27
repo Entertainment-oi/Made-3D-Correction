@@ -8,7 +8,7 @@
   padding: 8px;
   border-radius: 9px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--ui-surface-subtle);
 }
 
 .cam-section-title {
@@ -99,7 +99,7 @@
   background: var(--panel);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(14px);
+  backdrop-filter: var(--ui-backdrop);
   color: var(--text);
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
@@ -146,7 +146,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(16px);
+  backdrop-filter: var(--ui-backdrop);
   overflow: hidden;
   z-index: 42;
 }
@@ -211,11 +211,11 @@
   padding: 6px 8px;
   border-radius: 8px;
   border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
 }
 
 .anim-mgr-item:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--ui-surface-hover);
 }
 
 .anim-mgr-item.is-active {
@@ -271,7 +271,7 @@
   background: var(--panel);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(16px);
+  backdrop-filter: var(--ui-backdrop);
   overflow: visible;
 }
 
@@ -309,7 +309,7 @@
   width: 42px;
   height: 3.5px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--ui-grip);
   transition: background 140ms ease;
 }
 
@@ -374,7 +374,7 @@
 }
 
 .tl-icon-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--ui-surface-hover);
   color: var(--text);
 }
 
@@ -492,7 +492,7 @@
 }
 
 .tl-pop-option:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
 }
 
 .tl-pop-option.is-active {
@@ -562,7 +562,7 @@
 }
 
 .anim-kf-menu-btn:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--ui-surface-hover);
 }
 
 .anim-kf-menu-btn.is-danger {
@@ -583,7 +583,7 @@
   background: var(--panel-solid);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(14px);
+  backdrop-filter: var(--ui-backdrop);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -627,7 +627,7 @@
 }
 
 .vp-ctx-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
 }
 
 .vp-ctx-btn.is-active {
@@ -665,7 +665,7 @@
   flex-shrink: 0;
   padding: 2px 6px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--ui-surface-hover);
   color: var(--text-muted);
   font-family: var(--mono);
   font-size: 10px;
@@ -805,7 +805,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   justify-content: center;
   padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
   background: color-mix(in srgb, var(--bg) 80%, transparent);
-  backdrop-filter: blur(8px);
+  backdrop-filter: var(--ui-backdrop);
 }
 
 #render-preview-modal {
@@ -878,7 +878,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   gap: 8px;
   padding: 5px 8px;
   border-radius: 7px;
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--ui-well-bg);
   border: 1px solid var(--border);
 }
 
@@ -915,7 +915,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   height: 24px;
   padding: 1px;
   border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid var(--ui-border-strong);
   background: transparent;
   cursor: pointer;
   flex-shrink: 0;
@@ -928,14 +928,14 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 8px 9px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--ui-well-bg);
   cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease;
 }
 
 .tex-bg-choice:hover {
   border-color: var(--border-strong);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface-soft);
 }
 
 .tex-bg-choice:has(input:checked) {
@@ -980,7 +980,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 10px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--ui-surface-subtle);
 }
 
 .export-opt-subtitle {
@@ -1065,7 +1065,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 6px;
   border-radius: 9px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--ui-well-bg);
 }
 
 .export-anim-item {
@@ -1078,7 +1078,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
 }
 
 .export-anim-item:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--ui-surface-soft);
 }
 
 .export-anim-item input {
@@ -1330,7 +1330,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 8px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background-color: color-mix(in srgb, var(--bg) 88%, #000000);
+  background-color: var(--ui-well-bg);
   background-image:
     linear-gradient(45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
     linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
@@ -1358,7 +1358,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 3px 7px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--panel-solid) 82%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--ui-border-strong);
   font-size: 10px;
   color: var(--text-dim);
   pointer-events: none;
@@ -1372,7 +1372,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 6px 8px;
   border-radius: 9px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
 }
 
 .media-editor-section {
@@ -1382,7 +1382,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 10px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--ui-surface-subtle);
 }
 
 .media-editor-subhead {
@@ -1406,7 +1406,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 6px 8px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
   color: var(--text);
   font-size: 11.5px;
   font-weight: 600;
@@ -1415,7 +1415,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
 }
 
 .media-preset-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
 }
 
 .media-preset-btn.is-active {
@@ -1460,7 +1460,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   padding: 8px 10px;
   border-radius: 9px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--ui-surface-subtle);
 }
 
 .anim-video-tools {

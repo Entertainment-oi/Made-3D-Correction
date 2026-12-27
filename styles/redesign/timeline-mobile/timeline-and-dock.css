@@ -34,8 +34,8 @@ html .viewport-wrap.is-anim-mode:not(.has-tl-collapsed) #bottom-dock[data-dock-p
   width: 9px;
   height: 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.34);
-  border: 1.5px solid rgba(255, 255, 255, 0.52);
+  background: var(--ui-surface-hover);
+  border: 1.5px solid var(--ui-border-strong);
   display: inline-block;
   transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
 }
@@ -68,7 +68,7 @@ html .viewport-wrap.is-anim-mode:not(.has-tl-collapsed) #bottom-dock[data-dock-p
   background: var(--panel);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(16px);
+  backdrop-filter: var(--ui-backdrop);
   max-width: calc(100% - 24px - var(--safe-left) - var(--safe-right));
 }
 
@@ -88,7 +88,7 @@ html .viewport-wrap.is-anim-mode:not(.has-tl-collapsed) #bottom-dock[data-dock-p
   padding: 0 9px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--ui-surface-soft);
   color: var(--text);
   font-size: 11px;
   font-weight: 600;
@@ -128,7 +128,7 @@ html .viewport-wrap.is-anim-mode:not(.has-tl-collapsed) #bottom-dock[data-dock-p
 }
 
 .tl-mini-time:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--ui-surface-soft);
 }
 
 /* Keep XYZ & gizmo readout clear above expanded vs collapsed timeline */
@@ -431,10 +431,10 @@ html body #anim-timeline .anim-video-tools .mini-btn {
 #right-dock-head { cursor: default; }
 #btn-right-dock-collapse { flex: 0 0 34px; width: 34px; height: 34px; margin-right: 6px; border-radius: 9px; border: 1.5px solid var(--border-strong); background: var(--accent-soft); }
 #right-dock-bottom { position: relative; }
-#dock-rail { position: absolute; left: 14px; top: 0; bottom: 0; width: 36px; overflow-y: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 0; border-right: 1px solid var(--border); background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0.005)); }
+#dock-rail { position: absolute; left: 14px; top: 0; bottom: 0; width: 36px; overflow-y: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 0; border-right: 1px solid var(--border); background: var(--ui-surface-subtle); }
 #dock-rail::-webkit-scrollbar { display: none; }
 #dock-rail button { position: relative; flex: 0 0 auto; width: 28px; height: 28px; padding: 5px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: color-mix(in srgb, var(--text) 72%, transparent); cursor: pointer; display: grid; place-items: center; transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 160ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1); }
-#dock-rail button:hover { background: rgba(255, 255, 255, 0.06); color: var(--text); }
+#dock-rail button:hover { background: var(--ui-surface-soft); color: var(--text); }
 #dock-rail button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #dock-rail button.is-active { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-ink); box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 22%, transparent); }
 #dock-rail button.is-active::before { content: ''; position: absolute; left: -3px; top: 6px; bottom: 6px; width: 2.5px; border-radius: 99px; background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent); }
@@ -446,14 +446,14 @@ html body #anim-timeline .anim-video-tools .mini-btn {
 #dock-settings .dock-set-head-icon { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-ink); }
 #dock-settings .dock-set-head-icon svg { width: 13px; height: 13px; display: block; }
 #dock-settings h3 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; color: var(--text); line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#dock-settings .dock-set-row { box-sizing: border-box; position: relative; flex: 0 0 auto; width: 100%; min-width: 0; height: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.032); transition: border-color 140ms ease, background 140ms ease; }
-#dock-settings .dock-set-row:hover { border-color: var(--border-strong); background: rgba(255, 255, 255, 0.052); }
+#dock-settings .dock-set-row { box-sizing: border-box; position: relative; flex: 0 0 auto; width: 100%; min-width: 0; height: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--border); background: var(--ui-surface-subtle); transition: border-color 140ms ease, background 140ms ease; }
+#dock-settings .dock-set-row:hover { border-color: var(--border-strong); background: var(--ui-surface-soft); }
 #dock-settings .dock-set-row.is-check { cursor: pointer; }
 #dock-settings .dock-set-row.is-check.is-on { border-color: var(--accent-border); background: color-mix(in srgb, var(--accent-soft) 58%, transparent); }
 #dock-settings .dock-set-label { flex: 1 1 auto; font-size: 11px; font-weight: 500; line-height: 1.25; color: var(--text); min-width: 0; white-space: normal; overflow-wrap: break-word; }
-#dock-settings .dock-switch { box-sizing: border-box; position: relative; display: inline-block; flex: 0 0 32px; width: 32px; min-width: 32px; height: 18px; min-height: 18px; max-height: 18px; border-radius: 99px; border: 1px solid var(--border-strong); background: rgba(255, 255, 255, 0.09); transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
+#dock-settings .dock-switch { box-sizing: border-box; position: relative; display: inline-block; flex: 0 0 32px; width: 32px; min-width: 32px; height: 18px; min-height: 18px; max-height: 18px; border-radius: 99px; border: 1px solid var(--border-strong); background: var(--ui-surface-hover); transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
 #dock-settings .dock-switch input[type="checkbox"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; appearance: none; -webkit-appearance: none; opacity: 0; cursor: pointer; z-index: 2; }
-#dock-settings .dock-switch-thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: rgba(255, 255, 255, 0.88); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); pointer-events: none; transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease; }
+#dock-settings .dock-switch-thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--ui-grip); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); pointer-events: none; transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease; }
 #dock-settings .dock-set-row.is-check.is-on .dock-switch,
 #dock-settings .dock-switch:has(input:checked) { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
 #dock-settings .dock-set-row.is-check.is-on .dock-switch .dock-switch-thumb,
@@ -466,7 +466,7 @@ html body #anim-timeline .anim-video-tools .mini-btn {
 #dock-settings .dock-set-select { flex: 0 1 54%; min-width: 0; max-width: 58%; height: 24px; padding: 0 7px; font-size: 10.5px; font-weight: 500; border-radius: 7px; border: 1px solid var(--border-strong); background: color-mix(in srgb, var(--bg) 62%, transparent); color: var(--text); cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
 #dock-settings .dock-set-select:hover { border-color: var(--accent-border); background: color-mix(in srgb, var(--panel-hover) 78%, transparent); }
 #dock-settings .dock-color-wrap { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
-#dock-settings .dock-hex-chip { padding: 1.5px 5px; border-radius: 6px; border: 1px solid var(--border); background: rgba(0, 0, 0, 0.28); color: color-mix(in srgb, var(--text) 82%, transparent); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0.03em; line-height: 1.3; }
+#dock-settings .dock-hex-chip { padding: 1.5px 5px; border-radius: 6px; border: 1px solid var(--border); background: var(--ui-well-bg); color: color-mix(in srgb, var(--text) 82%, transparent); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0.03em; line-height: 1.3; }
 #dock-settings .dock-set-color { width: 28px; height: 21px; padding: 1px; border-radius: 6px; border: 1px solid var(--border-strong); background: transparent; flex: 0 0 auto; cursor: pointer; }
 
 /* Panel lateral: ancho ajustable y agarradero delgado con zona táctil amplia */
@@ -492,7 +492,7 @@ html body #anim-timeline .anim-video-tools .mini-btn {
 
 /* Los ajustes reemplazan a Objeto */
 #right-dock-bottom.is-settings > :not(#dock-settings) { display: none !important; }
-#dock-settings .dock-reset { flex: 0 0 auto; width: 100%; height: 31px; margin-top: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9px; border: 1px solid var(--border-strong); background: rgba(255, 255, 255, 0.045); color: var(--text); font-size: 11px; font-weight: 600; cursor: pointer; transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1); }
+#dock-settings .dock-reset { flex: 0 0 auto; width: 100%; height: 31px; margin-top: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--ui-surface-soft); color: var(--text); font-size: 11px; font-weight: 600; cursor: pointer; transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1); }
 #dock-settings .dock-reset svg { width: 12.5px; height: 12.5px; flex-shrink: 0; }
 #dock-settings .dock-reset:hover { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-ink); }
 
@@ -529,7 +529,7 @@ html body #anim-timeline .anim-video-tools .mini-btn {
   justify-content: space-between;
   padding: 5px 9px 4px;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--ui-surface-subtle);
   flex-shrink: 0;
 }
 
@@ -590,7 +590,7 @@ html body #anim-timeline .anim-video-tools .mini-btn {
 }
 
 .bm-popover .menu-item-btn:hover {
-  background: rgba(255, 255, 255, 0.085);
+  background: var(--ui-surface-hover);
   border-color: var(--border-strong);
 }
 

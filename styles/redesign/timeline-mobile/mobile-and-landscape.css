@@ -377,7 +377,7 @@ html:not(.is-layout-editor) .m3d-select-option {
     min-height: 24px;
     gap: 3px;
     border-bottom: 1px solid var(--border);
-    background: rgba(255, 255, 255, 0.02);
+    background: var(--ui-surface-subtle);
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-parent-label {
@@ -752,7 +752,7 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
   min-height: 24px;
   gap: 3px;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--ui-surface-subtle);
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-parent-label {

@@ -33,7 +33,7 @@
   flex-direction: column;
   background: var(--panel);
   border-left: 1px solid var(--border-strong);
-  backdrop-filter: blur(18px);
+  backdrop-filter: var(--ui-backdrop);
   z-index: 32;
   overflow: hidden;
 }
@@ -114,7 +114,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
   gap: 6px;
   padding: 4px 7px;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--ui-surface-subtle);
 }
 
 .right-dock-view-switch {
@@ -124,7 +124,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
   padding: 2px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--ui-well-bg);
   min-width: 0;
 }
 
@@ -145,7 +145,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
 
 .right-dock-view-btn:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--ui-surface-soft);
 }
 
 .right-dock-view-btn.is-active {
@@ -159,7 +159,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
   height: 28px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface-soft);
   color: var(--text-dim);
   display: inline-flex;
   align-items: center;
@@ -223,7 +223,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
   touch-action: none;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
   transition: background 140ms ease, border-color 140ms ease;
   z-index: 4;
 }
@@ -245,7 +245,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
   width: 34px;
   height: 2.5px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--ui-grip);
   transition: background 140ms ease, width 140ms ease, box-shadow 140ms ease;
 }
 
@@ -258,7 +258,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
 .right-dock-splitter.is-snapped-center {
   border-top-color: var(--accent-border);
   border-bottom-color: var(--accent-border);
-  background: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.03));
+  background: color-mix(in srgb, var(--accent) 16%, var(--ui-surface-subtle));
 }
 
 .right-dock-splitter.is-snapped-center .right-dock-splitter-grip {
@@ -413,7 +413,7 @@ html:not(.is-layout-editor) .studio-right-dock #menu-object #obj-parent-row:not(
   gap: 4px;
   padding: 4px 8px;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--ui-surface-subtle);
   flex-shrink: 0;
   min-width: 0;
 }
@@ -454,7 +454,7 @@ html:not(.is-layout-editor) .studio-right-dock #menu-object .obj-parent-select {
   height: 24px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.055);
+  background: var(--ui-surface-soft);
   color: var(--text);
   display: inline-flex;
   align-items: center;
@@ -471,14 +471,14 @@ html:not(.is-layout-editor) .studio-right-dock #menu-object .obj-parent-select {
 }
 
 .obj-action-icon-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--ui-surface-hover);
   border-color: var(--border-strong);
 }
 
 .obj-action-icon-btn.is-hidden-state {
   color: var(--text-muted);
   opacity: 0.62;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--ui-surface-subtle);
 }
 
 .obj-action-icon-btn.is-danger {
@@ -532,7 +532,7 @@ html:not(.is-layout-editor) .studio-right-dock #menu-object .obj-parent-select {
   background: var(--panel);
   color: var(--text);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(14px);
+  backdrop-filter: var(--ui-backdrop);
   display: inline-flex;
   align-items: center;
   justify-content: center;

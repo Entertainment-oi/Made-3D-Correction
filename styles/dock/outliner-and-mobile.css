@@ -14,7 +14,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(16px);
+  backdrop-filter: var(--ui-backdrop);
   overflow: hidden;
   overflow: clip;
 }
@@ -93,13 +93,13 @@
   padding: 5px 7px 5px calc(7px + var(--tree-depth, 0) * 14px);
   border-radius: 8px;
   border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
   user-select: none;
   transition: background 110ms ease, border-color 110ms ease, opacity 110ms ease;
 }
 
 .object-item:hover {
-  background: rgba(255, 255, 255, 0.065);
+  background: var(--ui-surface-soft);
 }
 
 .object-item.is-selected {
@@ -113,16 +113,16 @@
 }
 
 .object-item.is-child {
-  background: rgba(255, 255, 255, 0.018);
+  background: var(--ui-surface-subtle);
 }
 
 .object-item.is-folder {
-  background: rgba(255, 255, 255, 0.045);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: var(--ui-surface-soft);
+  border-color: var(--ui-border-strong);
 }
 
 .object-item.is-folder:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
 }
 
 .object-item.is-folder.is-selected {
@@ -141,9 +141,9 @@
   gap: 3px;
   padding: 3px;
   border-radius: 10px;
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
-  border-left: 3px solid rgba(255, 255, 255, 0.34);
-  background: rgba(255, 255, 255, 0.02);
+  border: 1.5px solid var(--ui-border-strong);
+  border-left: 3px solid var(--ui-border-strong);
+  background: var(--ui-surface-subtle);
   transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
 }
 
@@ -196,7 +196,7 @@
   opacity: 0.34;
   border-style: dashed;
   border-color: var(--accent-border);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--ui-surface-subtle);
 }
 
 .object-item.is-drop-target {
@@ -223,7 +223,7 @@
 }
 
 .outliner-toggle-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--ui-surface-hover);
   color: var(--text);
 }
 
@@ -251,7 +251,7 @@
 
 .outliner-drag-handle:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
 }
 
 .outliner-drag-handle:active {
@@ -365,7 +365,7 @@
 }
 
 .outliner-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--ui-surface-hover);
   color: var(--text);
 }
 
@@ -386,7 +386,7 @@
   align-items: center;
   justify-content: center;
   background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(8px);
+  backdrop-filter: var(--ui-backdrop);
   padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
 }
 

@@ -10,8 +10,8 @@
   background: color-mix(in srgb, var(--panel-solid) 90%, transparent);
   color: var(--text);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -89,8 +89,8 @@
   background: color-mix(in srgb, var(--panel-solid) 96%, transparent);
   color: var(--text);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.68);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   overflow: hidden;
   font-family: var(--font);
 }
@@ -104,7 +104,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface-soft);
   border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
   flex-shrink: 0;
@@ -126,7 +126,7 @@
   font-size: 10px;
   font-weight: 500;
   color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--ui-surface-hover);
   padding: 1px 6px;
   border-radius: 6px;
 }
@@ -140,7 +140,7 @@
 
 .dbg-btn {
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--ui-surface-soft);
   color: var(--text-dim);
   border-radius: 7px;
   padding: 4px 8px;
@@ -152,7 +152,7 @@
 }
 
 .dbg-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--ui-surface-hover);
   color: #ffffff;
 }
 
@@ -242,7 +242,7 @@
   text-transform: uppercase;
   padding: 1px 4px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
   color: inherit;
   min-width: 38px;
   text-align: center;

@@ -16,8 +16,8 @@
   gap: 8px;
   background: color-mix(in srgb, var(--panel) 58%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   touch-action: manipulation;
   overscroll-behavior: none;
 }
@@ -63,8 +63,8 @@
   height: 20px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-subtle);
   color: var(--text-dim);
   display: inline-flex;
   align-items: center;
@@ -87,8 +87,8 @@
 
 .shading-circle-btn:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.3);
+  background: var(--ui-surface-hover);
+  border-color: var(--ui-border-strong);
 }
 
 .shading-circle-btn:active {
@@ -319,7 +319,7 @@ html.is-layout-editor .viewport-shading-bar,
 
 .shading-chevron-btn:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--ui-surface-hover);
 }
 
 .shading-chevron-btn.is-active {
@@ -357,8 +357,8 @@ html.is-layout-editor .viewport-shading-bar,
   background: var(--panel-solid, #161b26);
   border: 1px solid var(--border-strong);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.56);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   color: var(--text);
   font-size: 11.5px;
   display: flex;
@@ -415,7 +415,7 @@ html.is-layout-editor .viewport-shading-bar,
 .sh-seg-row {
   display: flex;
   gap: 3px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface-soft);
   padding: 2px;
   border-radius: 7px;
   border: 1px solid var(--border);
@@ -441,7 +441,7 @@ html.is-layout-editor .viewport-shading-bar,
 
 .sh-seg-btn:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--ui-surface-hover);
 }
 
 .sh-seg-btn.is-active {
@@ -512,7 +512,7 @@ html.is-layout-editor .viewport-shading-bar,
   padding: 5px 3px;
   border-radius: 7px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ui-surface-subtle);
   color: var(--text-dim);
   font-size: 9.5px;
   cursor: pointer;
@@ -520,7 +520,7 @@ html.is-layout-editor .viewport-shading-bar,
 }
 
 .sh-sphere-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
   color: var(--text);
 }
 
@@ -534,7 +534,7 @@ html.is-layout-editor .viewport-shading-bar,
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid var(--ui-border-strong);
   box-shadow: inset -3px -4px 8px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
@@ -546,7 +546,7 @@ html.is-layout-editor .viewport-shading-bar,
   padding: 6px 8px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface-soft);
   color: var(--text);
   cursor: pointer;
   text-align: left;
@@ -554,7 +554,7 @@ html.is-layout-editor .viewport-shading-bar,
 }
 
 .sh-hdri-trigger:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ui-surface-hover);
 }
 
 .sh-hdri-trigger .sh-sphere-orb {
@@ -616,7 +616,7 @@ html.is-layout-editor .viewport-shading-bar,
   padding: 0 7px;
   border-radius: 6px;
   border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--ui-surface-soft);
   color: var(--text);
   font-size: 11px;
   cursor: pointer;
@@ -674,8 +674,8 @@ html.is-layout-editor .viewport-shading-bar,
   height: 20px;
   padding: 0;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-soft);
   color: var(--text-dim);
   display: inline-flex;
   align-items: center;
@@ -693,8 +693,8 @@ html.is-layout-editor .viewport-shading-bar,
 
 .annotate-btn:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.28);
+  background: var(--ui-surface-hover);
+  border-color: var(--ui-border-strong);
 }
 
 .annotate-btn:active {
@@ -758,8 +758,8 @@ html.is-layout-editor .viewport-shading-bar,
   height: 20px;
   padding: 0 6px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-soft);
   color: var(--text-dim);
   display: inline-flex;
   align-items: center;
@@ -783,8 +783,8 @@ html.is-layout-editor .viewport-shading-bar,
 
 .annotate-tool-btn:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.28);
+  background: var(--ui-surface-hover);
+  border-color: var(--ui-border-strong);
 }
 
 .annotate-tool-btn:active {
@@ -885,8 +885,8 @@ html.is-layout-editor .viewport-shading-bar,
   background: var(--panel-solid, #161b26);
   border: 1px solid var(--border-strong);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.56);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   color: var(--text);
   font-size: 11.5px;
   display: flex;
@@ -902,7 +902,7 @@ html.is-layout-editor .viewport-shading-bar,
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface-soft);
   padding: 3px;
   border-radius: 7px;
   border: 1px solid var(--border);
@@ -949,7 +949,7 @@ html.is-layout-editor .viewport-shading-bar,
 .ann-size-preview {
   display: inline-block;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: 1px solid var(--ui-border-strong);
   flex: 0 0 auto;
 }
 
@@ -993,7 +993,7 @@ html.is-layout-editor .viewport-shading-bar,
   gap: 6px;
   align-items: center;
   padding: 2px 0 6px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--ui-border);
   margin-bottom: 6px;
 }
 

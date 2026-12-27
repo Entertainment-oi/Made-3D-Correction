@@ -53,7 +53,7 @@
   border-radius: var(--radius-md);
   background: var(--panel);
   border: 1px solid var(--border-strong);
-  backdrop-filter: blur(12px);
+  backdrop-filter: var(--ui-backdrop);
 }
 
 .hub-folder-bar-head {
@@ -109,7 +109,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.055);
+  background: var(--ui-surface-soft);
   border: 1px solid var(--border-strong);
   color: var(--accent-ink);
   flex-shrink: 0;
@@ -242,13 +242,13 @@
 }
 
 .hub-crumb-btn:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--ui-surface-soft);
   color: var(--text);
   border-color: var(--border);
 }
 
 .hub-crumb-btn:active {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--ui-surface-hover);
   color: var(--text);
 }
 
@@ -389,7 +389,7 @@
   height: 48px;
   border-radius: 14px;
   border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--ui-surface-soft);
   color: var(--accent-ink);
   display: inline-flex;
   align-items: center;
@@ -437,7 +437,7 @@
   background: color-mix(in srgb, var(--panel-solid) 96%, transparent);
   border: 1px solid var(--accent-border);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(18px);
+  backdrop-filter: var(--ui-backdrop);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -473,7 +473,7 @@
   padding: 6px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface-soft);
   color: var(--text);
   text-align: left;
   overflow: hidden;
@@ -552,7 +552,7 @@
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--ui-surface-soft);
   color: var(--accent-ink);
   display: inline-flex;
   align-items: center;
@@ -604,7 +604,7 @@
   position: relative;
   background:
     radial-gradient(180px 120px at 50% 48%, color-mix(in srgb, var(--folder-tint, var(--accent)) 24%, transparent), transparent 72%),
-    linear-gradient(155deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.25)),
+    linear-gradient(155deg, var(--ui-surface-subtle), var(--ui-scrim-soft)),
     var(--bg);
 }
 
@@ -711,7 +711,7 @@
   display: none;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--accent) 32%, rgba(9, 12, 20, 0.72));
+  background: color-mix(in srgb, var(--accent) 32%, var(--ui-scrim));
   border: 2px dashed var(--accent-ink);
   color: #fff;
   font-size: 12.5px;
@@ -741,7 +741,7 @@
   min-height: 34px;
   border-radius: 8px;
   border: 1px dashed var(--accent-border);
-  background: color-mix(in srgb, var(--accent-soft) 72%, rgba(255, 255, 255, 0.03));
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--ui-surface-subtle));
   color: var(--accent-ink);
   align-items: center;
   justify-content: center;
@@ -794,7 +794,7 @@
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  border: 2px solid rgba(255, 255, 255, 0.72);
+  border: 2px solid var(--ui-border-strong);
   background: color-mix(in srgb, var(--bg) 68%, transparent);
   color: var(--accent-contrast);
   align-items: center;
@@ -937,7 +937,7 @@ html.is-hub-dragging * {
   aspect-ratio: 1;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--ui-surface-subtle);
   color: var(--text-dim);
   display: inline-flex;
   align-items: center;
@@ -951,7 +951,7 @@ html.is-hub-dragging * {
 }
 
 .folder-icon-option:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--ui-surface-hover);
   border-color: var(--border-strong);
   color: var(--text);
 }
@@ -1090,7 +1090,7 @@ html.is-hub-dragging * {
   padding: 9px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--ui-surface-subtle);
   color: var(--text);
   text-align: left;
   font-size: 13px;
