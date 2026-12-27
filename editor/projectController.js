@@ -319,10 +319,24 @@ export async function initStudioProject({ preload = false } = {}) {
         /* ignore */
       }
     }
-    if (!preload && !loaded.thumbnail && (Number(loaded.sizeBytes) || 0) < 25 * 1024 * 1024) {
-      requestAnimationFrame(() => {
-        void saveCurrentProject({ silent: true });
-      });
+    if (!preload && !loaded.thumbnail && (Number(loaded.sizeBytes) || 0) < 8 * 1024 * 1024) {
+      const openedId = loaded.id;
+      setTimeout(() => {
+        if (projectState.currentProject?.id !== openedId) return;
+        if (projectState.currentProject?.thumbnail || projectState.saving || projectState.dirty) return;
+        if (isUserActivelyInteracting()) return;
+        const runThumbSave = () => {
+          if (projectState.currentProject?.id !== openedId) return;
+          if (projectState.currentProject?.thumbnail || projectState.saving || projectState.dirty) return;
+          if (isUserActivelyInteracting()) return;
+          void saveCurrentProject({ silent: true });
+        };
+        if (typeof requestIdleCallback === 'function') {
+          requestIdleCallback(runThumbSave, { timeout: 2000 });
+        } else {
+          runThumbSave();
+        }
+      }, 4500);
     }
   } else {
     initDefaultScene();

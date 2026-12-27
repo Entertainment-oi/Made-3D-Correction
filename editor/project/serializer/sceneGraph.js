@@ -632,14 +632,38 @@ export async function restoreProjectSceneData(sceneData, {
   history?.clear?.();
   restoreShaderLibraryData(sceneData.shaderLibrary || null);
 
-  const textures = [];
-  for (const tEntry of sceneData.textures || []) {
-    try {
-      textures.push(await deserializeTextureEntry(tEntry));
-    } catch (texErr) {
-      console.warn('[restoreProjectSceneData] Textura omitida por error:', texErr);
-      textures.push(null);
+  const nowMs = () =>
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  let lastYield = nowMs();
+  const maybeYield = async (budgetMs = 10) => {
+    const t = nowMs();
+    if (t - lastYield >= budgetMs && typeof setTimeout === 'function') {
+      await new Promise((r) => setTimeout(r, 0));
+      lastYield = nowMs();
     }
+  };
+
+  const texEntries = sceneData.textures || [];
+  const textures = new Array(texEntries.length);
+  const TEX_BATCH = 4;
+  for (let i = 0; i < texEntries.length; i += TEX_BATCH) {
+    const end = Math.min(i + TEX_BATCH, texEntries.length);
+    const jobs = [];
+    for (let j = i; j < end; j++) {
+      jobs.push(
+        Promise.resolve()
+          .then(() => deserializeTextureEntry(texEntries[j]))
+          .catch((texErr) => {
+            console.warn('[restoreProjectSceneData] Textura omitida por error:', texErr);
+            return null;
+          })
+      );
+    }
+    const batch = await Promise.all(jobs);
+    for (let k = 0; k < batch.length; k++) textures[i + k] = batch[k];
+    if (end < texEntries.length) await maybeYield(8);
   }
   const materials = (sceneData.materials || []).map((mEntry) => {
     try {
@@ -668,12 +692,30 @@ export async function restoreProjectSceneData(sceneData, {
   const ikRigRestores = [];
   const constraintRestores = [];
   const mediaRestores = [];
+  let totalTriangles = 0;
+  let totalVertices = 0;
+  let meshCount = 0;
+  let approxGeoBytes = 0;
 
   const buildNode = async (nd) => {
     if (!nd) return null;
     let obj;
     if (nd.kind === 'mesh' || nd.kind === 'skinnedMesh') {
       const geo = nd.geometry ? await deserializeGeometry(nd.geometry) : null;
+      if (geo) {
+        meshCount++;
+        const posAttr = geo.attributes?.position;
+        const vCount = posAttr?.count || (posAttr?.array ? ((posAttr.array.length / (posAttr.itemSize || 3)) | 0) : 0);
+        const iCount = geo.index ? (geo.index.count || geo.index.array?.length || 0) : 0;
+        totalVertices += vCount;
+        totalTriangles += ((iCount > 0 ? iCount : vCount) / 3) | 0;
+        if (geo.attributes) {
+          for (const aKey in geo.attributes) {
+            approxGeoBytes += geo.attributes[aKey]?.array?.byteLength || 0;
+          }
+        }
+        if (geo.index?.array) approxGeoBytes += geo.index.array.byteLength || 0;
+      }
       const mat = resolveMaterial(nd.material);
       obj = nd.kind === 'skinnedMesh' ? new SkinnedMesh(geo, mat) : new Mesh(geo, mat);
       if (Array.isArray(nd.modifiers) && nd.modifiers.length > 0) {
@@ -701,6 +743,7 @@ export async function restoreProjectSceneData(sceneData, {
         obj.gpuSkinning = nd.gpuSkinning !== false;
         skinnedBindings.push({ mesh: obj, skeletonData: nd.skeleton });
       }
+      await maybeYield(10);
     } else if (nd.kind === 'bone') {
       obj = new Bone();
       obj.length = nd.length || 0;
@@ -988,6 +1031,7 @@ export async function restoreProjectSceneData(sceneData, {
     } catch (skErr) {
       console.warn('[restoreProjectSceneData] Esqueleto omitido por error:', skErr);
     }
+    await maybeYield(10);
   }
   for (const { node, rawIkRig } of ikRigRestores) {
     const ikData = deserializeIkRigData(rawIkRig, uidToNode);
@@ -1069,6 +1113,27 @@ export async function restoreProjectSceneData(sceneData, {
     }
   }
   syncMaterialLibraryFromScene();
+
+  // Pre-condition renderer & governor BEFORE environment synthesis and frame 1
+  // so reopening a heavy saved project never renders frame 1 at full resolution.
+  const sceneStats = {
+    totalTriangles,
+    uniqueTriangles: totalTriangles,
+    totalVertices,
+    meshCount,
+    textureCount: textures.filter(Boolean).length,
+    estimatedBytes: approxGeoBytes,
+  };
+  const isHeavyProject = totalTriangles >= 180_000 || approxGeoBytes >= 16 * 1024 * 1024;
+  if (viewport.renderer) {
+    if (totalTriangles >= 350_000 || approxGeoBytes >= 35 * 1024 * 1024) {
+      viewport.renderer.enableMegaModelMode?.(sceneStats);
+    }
+    if (isHeavyProject) {
+      viewport.renderer.applySceneLoadBudget?.(sceneStats, approxGeoBytes);
+    }
+  }
+  if (isHeavyProject) await maybeYield(0);
 
   // Entorno
   const env = sceneData.environment || {};
@@ -1435,6 +1500,7 @@ export async function restoreProjectSceneData(sceneData, {
     }
   }
 
+  if (isHeavyProject) await maybeYield(0);
   selectObject?.(null);
   syncSelectedUI?.();
   syncAnimationUI?.();

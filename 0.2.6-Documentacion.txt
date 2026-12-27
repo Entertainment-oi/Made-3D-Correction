@@ -906,6 +906,27 @@ Qué cambió:
         búfer de profundidad de vuelta a RAM en GPUs móviles Mali/Adreno/PowerVR.
       * Se desactiva el MSAA del backbuffer por defecto cuando
         `deviceTier === 'ultra-low'` (incluso en PCs/Chromebooks antiguos).
+  - Eliminación del congelamiento al abrir proyectos guardados y mayor fluidez:
+      * En `editor/project/serializer/sceneGraph.js`, `restoreProjectSceneData`
+        cede el hilo de forma cooperativa (`maybeYield`) al restaurar texturas
+        (en lotes concurrentes de 4), geometrías, subsurf y esqueletos, y mide
+        triángulos/bytes al vuelo para invocar `enableMegaModelMode` y
+        `applySceneLoadBudget` **antes** de sintetizar el entorno HDRI y antes
+        del primer cuadro.
+      * En `editor/projectController.js`, el auto-guardado para generar
+        miniaturas faltantes al abrir se retrasa 4.5 s en tiempo libre
+        (`requestIdleCallback`) y se limita a proyectos `< 8 MB`, evitando
+        re-serializar el proyecto completo en el primer frame.
+      * En `editor/scene/environment.js`, se reutiliza el mapa de entorno
+        procedural si el preset no cambió y se sintetiza a `256×128` en escenas
+        pesadas o `ultra-low` (4× menos costo de CPU/VRAM).
+      * En `src/render/WebGL2/GL2Backend.js` y `src/render/Renderer.js`:
+        streaming progresivo de geometría con presupuesto por **bytes**
+        (`uploadByteBudget` / `_frameGeoUploadBytes`, garantizando al menos 1
+        malla por frame para no bloquear mallas gigantes), caché de la matriz
+        normal 3×3 en mallas estáticas (`_nmKey`/`_nmVal`) y omisión temporal
+        del pase extra de contorno (`renderOutline`) mientras se orbita una
+        escena pesada en nivel `>= 2`.
 
 Compatibilidad conservada:
   - Se mantienen intactos los controles de edición, esculpido, rig, animación,
@@ -930,6 +951,9 @@ Archivos clave:
   - editor/loop.js
   - editor/viewport.js
   - editor/ioActions.js
+  - editor/projectController.js
+  - editor/project/serializer/sceneGraph.js
+  - editor/scene/environment.js
   - pages/app.js
   - made3d.module.js
   - tests/adaptive-governor.test.js

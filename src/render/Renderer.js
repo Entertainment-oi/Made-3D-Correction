@@ -1193,6 +1193,7 @@ export class Renderer {
     this._frameUploads = 0;
     if (isMainFrame) {
       this._frameGeoUploads = 0;
+      this._frameGeoUploadBytes = 0;
       this._pendingGeoStream = false;
     }
     this._frame++;
@@ -1706,7 +1707,8 @@ export class Renderer {
     }
     for (let i = 0; i < this._transparent.length; i++) this.backend.drawItem(this._transparent[i]);
     this.backend.endMainPass();
-    if (isMainFrame && !this._rt && useOutline && this._outlineMeshes.length && typeof this.backend.renderOutline === 'function') {
+    const skipHeavyInteractOutline = Boolean(this.interacting && this.governor?.heavyScene && this.governor.level >= 2);
+    if (isMainFrame && !this._rt && useOutline && !skipHeavyInteractOutline && this._outlineMeshes.length && typeof this.backend.renderOutline === 'function') {
       const W = this.domElement.width || 1;
       const H = this.domElement.height || 1;
       const mw = Math.max(1, Math.round(W * 0.5));

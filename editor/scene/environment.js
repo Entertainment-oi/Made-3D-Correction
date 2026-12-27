@@ -39,9 +39,20 @@ export function applyEnvironmentPreset(preset = 'none', opts = {}) {
     }
   } else {
     lighting.lastEnvPreset = preset;
-    const tex = createProceduralEnvironment(preset, 512, 256);
-    scene.environment = tex;
-    scene.environmentPreset = preset;
+    if (prev && prevPreset === preset) {
+      scene.environment = prev;
+      scene.environmentPreset = preset;
+    } else {
+      const isHeavyOrUltra = Boolean(
+        viewport.renderer?.deviceTier === 'ultra-low' ||
+        viewport.renderer?.governor?.heavyScene
+      );
+      const tex = isHeavyOrUltra
+        ? createProceduralEnvironment(preset, 256, 128)
+        : createProceduralEnvironment(preset, 512, 256);
+      scene.environment = tex;
+      scene.environmentPreset = preset;
+    }
     scene.environmentIntensity =
       opts.intensity ?? (scene.environmentIntensity > 0 ? scene.environmentIntensity : 0.65);
     if (!opts.preserveNeutral && lighting.neutralMode) {

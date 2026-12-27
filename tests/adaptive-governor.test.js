@@ -507,4 +507,140 @@ test('CompositorPass.applyCasOnly discards unused depth buffer via invalidateFra
   assert.deepEqual(invalidated, [7], 'unused _casFbo DEPTH_ATTACHMENT must be invalidated on mobile TBDR GPUs');
 });
 
+test('GL2Backend.drawItem enforces byte-budgeted geometry streaming and caches static normal matrices', async () => {
+  const { GL2Backend } = await import('../src/render/WebGL2/GL2Backend.js');
 
+  const bigGeo1 = new Geometry();
+  bigGeo1.setAttribute('position', new Float32Array(900_000), 3); // ~3.6 MB
+  const bigGeo2 = new Geometry();
+  bigGeo2.setAttribute('position', new Float32Array(900_000), 3); // ~3.6 MB
+  const bigGeo3 = new Geometry();
+  bigGeo3.setAttribute('position', new Float32Array(900_000), 3); // ~3.6 MB
+
+  const uploaded = new Set();
+  const mat = new StandardMaterial({ color: 0xffffff });
+  const m1 = new Mesh(bigGeo1, mat);
+  const m2 = new Mesh(bigGeo2, mat);
+  const m3 = new Mesh(bigGeo3, mat);
+  m1.updateMatrixWorld();
+  m2.updateMatrixWorld();
+  m3.updateMatrixWorld();
+
+  let nmCalls = 0;
+  const origNm = m1.matrixWorld.normalMatrix.bind(m1.matrixWorld);
+  m1.matrixWorld.normalMatrix = (out) => { nmCalls++; return origNm(out); };
+
+  const gl = {
+    TRIANGLES: 4,
+    UNSIGNED_SHORT: 5123,
+    useProgram: () => {},
+    uniformMatrix4fv: () => {},
+    uniformMatrix3fv: () => {},
+    drawArrays: () => {},
+  };
+  const prog = {
+    program: {},
+    frame: 1,
+    uModel: {},
+    uNormalMatrix: {},
+    byName: {},
+  };
+  const renderer = {
+    _frame: 1,
+    _rt: null,
+    _lockedCaptureSize: null,
+    _frameGeoUploads: 0,
+    _frameGeoUploadBytes: 0,
+    _pendingGeoStream: false,
+    _globals: {},
+    megaMode: false,
+    governor: new AdaptiveGovernor({ deviceTier: 'ultra-low', isMobile: true, deviceMemoryGB: 2 }),
+    _isGpuSkin: () => false,
+    _hasMorph: () => false,
+    resolveRenderGeometry: (mesh) => mesh.geometry,
+  };
+  renderer.governor.heavyScene = true;
+  renderer.governor.uploadCapPerFrame = 4;
+  renderer.governor.uploadByteBudget = 3 * 1024 * 1024; // smaller than a single 3.6 MB mesh
+
+  const fakeBackend = Object.create(GL2Backend.prototype);
+  fakeBackend.gl = gl;
+  fakeBackend.renderer = renderer;
+  fakeBackend._glCapture = null;
+  fakeBackend._cur = prog;
+  fakeBackend._lastMat = mat;
+  fakeBackend._lastMatProg = prog;
+  fakeBackend._nm = new Float32Array(9);
+  fakeBackend.res = {
+    hasGeometry: (g) => uploaded.has(g),
+    getGeometry: (g) => { uploaded.add(g); return { vao: {}, indexed: false, count: 3 }; },
+    applyPositionQuantUniforms: () => {},
+    setMorphUniforms: () => {},
+    setSkinUniforms: () => {},
+  };
+  fakeBackend._getProgram = () => prog;
+  fakeBackend._upload = () => {};
+  fakeBackend._uploadSamplers = () => {};
+  fakeBackend._setState = () => {};
+  fakeBackend._issue = () => {};
+
+  // First oversized mesh (>3 MB budget) must STILL upload so streaming never deadlocks
+  fakeBackend.drawItem({ mesh: m1, material: mat, alphaPass: 'all', screenPx: 100 });
+  assert.equal(uploaded.has(bigGeo1), true, 'first oversized mesh must upload even if > byteBudget');
+  assert.equal(nmCalls, 1, 'normalMatrix computed on first draw');
+
+  // Second mesh exceeds byteBudget in the same frame -> must defer
+  fakeBackend.drawItem({ mesh: m2, material: mat, alphaPass: 'all', screenPx: 100 });
+  assert.equal(uploaded.has(bigGeo2), false, 'second heavy mesh must defer when byteBudget is exceeded');
+  assert.equal(renderer._pendingGeoStream, true);
+
+  // Redrawing unchanged static m1 must reuse cached normalMatrix (no redundant 3x3 inverse)
+  fakeBackend.drawItem({ mesh: m1, material: mat, alphaPass: 'all', screenPx: 100 });
+  assert.equal(nmCalls, 1, 'static mesh must reuse cached normalMatrix');
+
+  // Mutating m1 world rotation invalidates cached normalMatrix
+  m1.matrixWorld.elements[0] = 0.5;
+  fakeBackend.drawItem({ mesh: m1, material: mat, alphaPass: 'all', screenPx: 100 });
+  assert.equal(nmCalls, 2, 'changed matrixWorld must recompute normalMatrix');
+});
+
+test('restoreProjectSceneData pre-budgets renderer BEFORE applyEnvironmentPreset on heavy projects', async () => {
+  const { restoreProjectSceneData } = await import('../editor/project/serializer/sceneGraph.js');
+  const order = [];
+  const scene = new Scene();
+  const renderer = {
+    enableMegaModelMode: (stats) => order.push(['mega', stats.totalTriangles]),
+    applySceneLoadBudget: (stats, bytes) => order.push(['budget', stats.totalTriangles, bytes]),
+  };
+  const vertCount = 180_000 * 3; // 180K unindexed tris
+  const pos = new Float32Array(vertCount * 3);
+  const sceneData = {
+    textures: [],
+    materials: [{ type: 'standard', color: 0xffffff }],
+    nodes: [
+      {
+        kind: 'mesh',
+        name: 'HeavySavedMesh',
+        material: 0,
+        geometry: {
+          kind: 'buffer',
+          attributes: {
+            position: { itemSize: 3, normalized: false, data: pos },
+          },
+        },
+        children: [],
+      },
+    ],
+    environment: { preset: 'studio', intensity: 0.7 },
+  };
+  const ok = await restoreProjectSceneData(sceneData, {
+    viewport: { scene, renderer },
+    sceneStore: { userObjects: [], spinObjects: new Set() },
+    lighting: {},
+    applyEnvironmentPreset: (preset) => order.push(['env', preset]),
+  });
+  assert.equal(ok, true);
+  assert.equal(order[0][0], 'budget', 'applySceneLoadBudget must run BEFORE applyEnvironmentPreset');
+  assert.ok(order[0][1] >= 180_000);
+  assert.equal(order[1][0], 'env');
+});

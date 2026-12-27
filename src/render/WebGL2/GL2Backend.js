@@ -10,6 +10,23 @@ import { Frustum } from '../Frustum.js';
 import { isTransformedBoxInFrustum } from '../spatialChunks.js';
 
 const PROG_SLOT_COUNT = 8192;
+
+function estimateGeometryBytes(geo) {
+  if (!geo) return 0;
+  let bytes = 0;
+  const attrs = geo.attributes;
+  if (attrs) {
+    for (const k in attrs) {
+      const a = attrs[k];
+      if (a && a.array && a.array.byteLength) bytes += a.array.byteLength;
+    }
+  }
+  if (geo.index && geo.index.array && geo.index.array.byteLength) {
+    bytes += geo.index.array.byteLength;
+  }
+  return bytes;
+}
+
 const s2l = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
 const l2s = (v) => {
   const c = Math.max(0, Math.min(1, v));
@@ -1171,11 +1188,17 @@ export class GL2Backend {
     );
     if (isLiveHeavy) {
       const cap = Math.max(2, r.governor?.uploadCapPerFrame || 4);
-      if ((r._frameGeoUploads || 0) >= cap) {
+      const byteBudget = Math.max(2 * 1024 * 1024, r.governor?.uploadByteBudget || 3 * 1024 * 1024);
+      const estBytes = estimateGeometryBytes(drawGeo);
+      const uploads = r._frameGeoUploads || 0;
+      const usedBytes = r._frameGeoUploadBytes || 0;
+      // Always allow at least 1 mesh per frame so an oversized mesh never deadlocks streaming.
+      if (uploads > 0 && (uploads >= cap || usedBytes + estBytes > byteBudget)) {
         r._pendingGeoStream = true;
         return;
       }
-      r._frameGeoUploads = (r._frameGeoUploads || 0) + 1;
+      r._frameGeoUploads = uploads + 1;
+      r._frameGeoUploadBytes = usedBytes + estBytes;
     }
     const gg = res.getGeometry(drawGeo);
     const alphaPass = item.alphaPass || 'all';
@@ -1246,8 +1269,28 @@ export class GL2Backend {
     else res.applyPositionQuantUniforms(p, gg);
     if (skin) res.setSkinUniforms(p, mesh);
     else {
-      if (p.uModel !== null) gl.uniformMatrix4fv(p.uModel, false, mesh.matrixWorld.elements);
-      if (p.uNormalMatrix !== null && !instanced) gl.uniformMatrix3fv(p.uNormalMatrix, false, mesh.matrixWorld.normalMatrix(this._nm));
+      const mw = mesh.matrixWorld.elements;
+      if (p.uModel !== null) gl.uniformMatrix4fv(p.uModel, false, mw);
+      if (p.uNormalMatrix !== null && !instanced) {
+        let key = mesh._nmKey;
+        let val = mesh._nmVal;
+        if (!key || !val) {
+          key = mesh._nmKey = new Float32Array(9);
+          val = mesh._nmVal = new Float32Array(9);
+          key[0] = NaN;
+        }
+        if (
+          key[0] !== mw[0] || key[1] !== mw[1] || key[2] !== mw[2] ||
+          key[3] !== mw[4] || key[4] !== mw[5] || key[5] !== mw[6] ||
+          key[6] !== mw[8] || key[7] !== mw[9] || key[8] !== mw[10]
+        ) {
+          key[0] = mw[0]; key[1] = mw[1]; key[2] = mw[2];
+          key[3] = mw[4]; key[4] = mw[5]; key[5] = mw[6];
+          key[6] = mw[8]; key[7] = mw[9]; key[8] = mw[10];
+          mesh.matrixWorld.normalMatrix(val);
+        }
+        gl.uniformMatrix3fv(p.uNormalMatrix, false, val);
+      }
     }
 
     const mode = wireframeMode ? 'wireframe' : (mesh.drawMode || (m.wireframe ? 'wireframe' : 'triangles'));
