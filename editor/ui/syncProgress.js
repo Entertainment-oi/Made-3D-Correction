@@ -39,7 +39,7 @@ export function openSyncProgress({ title = 'Vinculando carpeta…' } = {}) {
     const root = el(
       'div',
       'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;' +
-        'background:rgba(8,9,12,.76);padding:16px;box-sizing:border-box;'
+        'background:color-mix(in srgb,var(--bg,#08090c) 76%,transparent);padding:16px;box-sizing:border-box;'
     );
     root.id = OVERLAY_ID;
     root.setAttribute('role', 'alertdialog');
@@ -48,19 +48,19 @@ export function openSyncProgress({ title = 'Vinculando carpeta…' } = {}) {
     const card = el(
       'div',
       'width:min(440px,100%);box-sizing:border-box;padding:18px 20px;border-radius:16px;' +
-        'background:#181a21;color:#f2f3f7;border:1px solid rgba(255,255,255,.12);' +
-        'font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.5);'
+        'background:var(--panel-solid,#181a21);color:var(--text,#f2f3f7);border:1px solid var(--border-strong,rgba(255,255,255,.12));' +
+        'font:14px/1.4 var(--font,system-ui,-apple-system,Segoe UI,Roboto,sans-serif);box-shadow:var(--shadow,0 18px 50px rgba(0,0,0,.5));'
     );
 
     const headRow = el('div', 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;');
     const titleEl = el('div', 'font-weight:700;font-size:16px;', title);
-    const pctBadge = el('div', 'font-weight:700;font-size:14.5px;color:#5aa2ff;font-variant-numeric:tabular-nums;', '0%');
+    const pctBadge = el('div', 'font-weight:700;font-size:14.5px;color:var(--accent-ink,#93c5fd);font-variant-numeric:tabular-nums;', '0%');
     headRow.append(titleEl, pctBadge);
 
     const stepEl = el('div', 'opacity:.72;font-size:12px;margin-bottom:8px;', '');
     const labelEl = el('div', 'margin-bottom:10px;word-break:break-word;font-size:13px;', 'Preparando…');
-    const track = el('div', 'height:11px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;');
-    const fill = el('div', 'height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#5aa2ff,#7dc3ff);transition:width .08s linear;');
+    const track = el('div', 'height:11px;border-radius:999px;background:color-mix(in srgb,var(--text,#f2f3f7) 14%,transparent);overflow:hidden;');
+    const fill = el('div', 'height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,var(--accent-strong,#365e9c),var(--accent,#4772b3));transition:width .08s linear;');
     track.appendChild(fill);
 
     const metaRow = el(

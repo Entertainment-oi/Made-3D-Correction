@@ -61,7 +61,7 @@ test('DEFAULT_RESET_SELECTION keeps projects unchecked by default and normalizeR
 
 test('performEditorReset resets only selected categories and leaves unselected data intact', async () => {
   const storage = createMemoryStorage({
-    [THEME_STORAGE_KEY]: JSON.stringify({ presetId: 'ocean', customHex: '#38bdf8' }),
+    [THEME_STORAGE_KEY]: JSON.stringify({ presetId: 'custom', customHex: '#38bdf8' }),
     [EDITOR_LAYOUT_MODE_KEY]: 'vertical',
     [TUTORIAL_STORAGE_KEY]: JSON.stringify({ welcomeAsked: true, completed: { studio: true } }),
     [SCREEN_CORNERS_STORAGE_KEY]: 'rounded',
@@ -122,7 +122,7 @@ test('performEditorReset resets only selected categories and leaves unselected d
 
 test('performEditorReset deletes projects before clearing device folder handle when both are selected', async () => {
   const storage = createMemoryStorage({
-    [THEME_STORAGE_KEY]: JSON.stringify({ presetId: 'violet', customHex: '#a78bfa' }),
+    [THEME_STORAGE_KEY]: JSON.stringify({ presetId: 'custom', customHex: '#a78bfa' }),
     [TUTORIAL_STORAGE_KEY]: JSON.stringify({ welcomeAsked: true }),
     made3d_display_mode_v1: 'fullscreen',
     [SCREEN_CORNERS_STORAGE_KEY]: 'square',

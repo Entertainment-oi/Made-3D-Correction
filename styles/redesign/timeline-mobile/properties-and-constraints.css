@@ -485,7 +485,7 @@
   height: 100%;
   width: 0%;
   border-radius: 99px;
-  background: linear-gradient(90deg, #0ea5e9, #7dd3fc);
+  background: linear-gradient(90deg, var(--accent-strong, var(--accent)), var(--accent-ink, var(--accent)));
   transition: width 90ms linear;
 }
 

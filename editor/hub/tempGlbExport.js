@@ -35,28 +35,28 @@ export function openTempGlbExportModal() {
   const overlay = document.createElement('div');
   overlay.id = MODAL_ID;
   overlay.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4';
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(8,8,14,0.72);backdrop-filter:blur(8px);padding:16px;';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg,#08080e) 72%,transparent);backdrop-filter:blur(8px);padding:16px;';
 
   const card = document.createElement('div');
-  card.style.cssText = 'width:100%;max-width:420px;border-radius:16px;background:#161722;border:1px solid rgba(255,255,255,0.12);box-shadow:0 24px 60px rgba(0,0,0,0.55);padding:22px;color:#f1f5f9;font-family:inherit;';
+  card.style.cssText = 'width:100%;max-width:420px;border-radius:16px;background:var(--panel-solid,#161722);border:1px solid var(--border-strong,rgba(255,255,255,0.14));box-shadow:var(--shadow,0 24px 60px rgba(0,0,0,0.55));padding:22px;color:var(--text,#f1f5f9);font-family:inherit;';
 
   card.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
-      <h3 style="margin:0;font-size:17px;font-weight:700;color:#fff;">Exportar modelos (.GLB)</h3>
-      <button type="button" data-close style="background:transparent;border:none;color:#94a3b8;font-size:22px;line-height:1;cursor:pointer;padding:2px 6px;" aria-label="Cerrar">&times;</button>
+      <h3 style="margin:0;font-size:17px;font-weight:700;color:var(--text,#fff);">Exportar modelos (.GLB)</h3>
+      <button type="button" data-close style="background:transparent;border:none;color:var(--text-dim,#94a3b8);font-size:22px;line-height:1;cursor:pointer;padding:2px 6px;" aria-label="Cerrar">&times;</button>
     </div>
-    <p style="margin:0 0 16px;font-size:13px;line-height:1.45;color:#cbd5e1;">
+    <p style="margin:0 0 16px;font-size:13px;line-height:1.45;color:var(--text-dim,#cbd5e1);">
       Descarga cada modelo por separado con su esqueleto/rig, animaciones y todas sus texturas incrustadas.
     </p>
     <div style="display:flex;flex-direction:column;gap:10px;">
-      <button type="button" data-export="made" class="hub-btn" style="width:100%;justify-content:center;padding:11px 14px;border-radius:10px;background:#2563eb;color:#fff;border:1px solid rgba(255,255,255,0.16);font-weight:600;cursor:pointer;">
+      <button type="button" data-export="made" class="hub-btn" style="width:100%;justify-content:center;padding:11px 14px;border-radius:10px;background:var(--accent,#4772b3);color:var(--accent-contrast,#fff);border:1px solid var(--accent-border,rgba(255,255,255,0.16));font-weight:600;cursor:pointer;">
         Descargar Made original (.glb)
       </button>
-      <button type="button" data-export="kawasaki" class="hub-btn" style="width:100%;justify-content:center;padding:11px 14px;border-radius:10px;background:#16a34a;color:#fff;border:1px solid rgba(255,255,255,0.16);font-weight:600;cursor:pointer;">
+      <button type="button" data-export="kawasaki" class="hub-btn" style="width:100%;justify-content:center;padding:11px 14px;border-radius:10px;background:var(--panel-hover,rgba(255,255,255,0.08));color:var(--text,#fff);border:1px solid var(--border-strong,rgba(255,255,255,0.16));font-weight:600;cursor:pointer;">
         Descargar Kawasaki Ninja ZX-10R (.glb)
       </button>
     </div>
-    <p data-status style="margin:14px 0 0;font-size:12.5px;min-height:18px;color:#93c5fd;text-align:center;"></p>
+    <p data-status style="margin:14px 0 0;font-size:12.5px;min-height:18px;color:var(--accent-ink,#93c5fd);text-align:center;"></p>
   `;
 
   overlay.appendChild(card);

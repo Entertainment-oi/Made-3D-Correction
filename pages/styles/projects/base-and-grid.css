@@ -435,18 +435,6 @@ html:not([data-theme-preset]) .hub-shell {
   color: var(--accent-contrast);
 }
 
-html[data-theme-preset='glassmorphism'] .hub-btn.is-primary {
-  background: linear-gradient(135deg, #5673b8 0%, #745ca3 100%);
-  border-color: rgba(164, 184, 236, 0.34);
-  color: #f8fafc;
-}
-
-html[data-theme-preset='glassmorphism'] .hub-btn.is-primary:hover {
-  background: linear-gradient(135deg, #6482c9 0%, #8369b5 100%);
-  border-color: rgba(188, 204, 245, 0.5);
-  color: #f8fafc;
-}
-
 html[data-hub-gradient='on'] .hub-btn.is-primary {
   box-shadow: 0 6px 18px -6px var(--hub-card-glow, transparent);
 }
@@ -761,7 +749,7 @@ html[data-hub-gradient='on'] .project-card:hover {
   padding: 46px 24px;
   border-radius: var(--radius-lg);
   border: 1px dashed var(--border-strong);
-  background: rgba(22, 24, 31, 0.55);
+  background: color-mix(in srgb, var(--panel-solid) 58%, transparent);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -794,7 +782,7 @@ html[data-hub-gradient='on'] .project-card:hover {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgba(10, 12, 16, 0.78);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
   backdrop-filter: blur(6px);
   display: flex;
   align-items: center;

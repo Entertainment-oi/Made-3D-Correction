@@ -148,10 +148,6 @@ export function initThemeSection() {
       if (preset.fontDisplay || preset.font) {
         title.style.fontFamily = preset.fontDisplay || preset.font;
       }
-      if (preset.id === 'gta6') {
-        title.style.fontWeight = '400';
-        title.style.letterSpacing = '0.03em';
-      }
       const desc = document.createElement('small');
       desc.textContent = preset.description;
       if (preset.font) {
@@ -181,7 +177,7 @@ export function initThemeSection() {
 
     const createIconOptionCard = ({
       mode,
-      presetId = 'amber',
+      presetId = 'blender',
       titleText,
       descText,
       palette,
@@ -240,7 +236,7 @@ export function initThemeSection() {
     iconGrid.appendChild(
       createIconOptionCard({
         mode: 'theme',
-        presetId: applied?.presetId || 'amber',
+        presetId: applied?.presetId || 'blender',
         titleText: tSettings('theme.icon.auto'),
         descText: `${tSettings('theme.icon.autoDesc')} (${activeThemeName})`,
         palette: themePalette,

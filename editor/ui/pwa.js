@@ -1235,19 +1235,19 @@ export function initPWA({ onInstalled } = {}) {
       const box = document.createElement('div');
       box.setAttribute('role', 'status');
       box.style.cssText =
-        'position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;background:#1a1c23;color:#fff;border:1px solid rgba(255,255,255,.18);font:600 13px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:92vw';
+        'position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;background:var(--panel-solid,#1a1c23);color:var(--text,#fff);border:1px solid var(--border-strong,rgba(255,255,255,.18));font:600 13px var(--font,system-ui,sans-serif);box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.4));max-width:92vw';
       const label = document.createElement('span');
       label.textContent = en ? 'A new version of Made3D is available' : 'Hay una versión nueva de Made3D';
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = en ? 'Update' : 'Actualizar';
       btn.style.cssText =
-        'padding:6px 12px;border-radius:8px;border:0;background:#f59e0b;color:#111215;font:700 13px system-ui,sans-serif;cursor:pointer';
+        'padding:6px 12px;border-radius:8px;border:0;background:var(--accent,#4772b3);color:var(--accent-contrast,#f8fafc);font:700 13px var(--font,system-ui,sans-serif);cursor:pointer';
       const close = document.createElement('button');
       close.type = 'button';
       close.textContent = '✕';
       close.setAttribute('aria-label', en ? 'Close' : 'Cerrar');
-      close.style.cssText = 'border:0;background:transparent;color:#fff;font-size:14px;cursor:pointer;padding:4px';
+      close.style.cssText = 'border:0;background:transparent;color:var(--text,#fff);font-size:14px;cursor:pointer;padding:4px';
       btn.addEventListener('click', () => {
         btn.disabled = true;
         btn.textContent = en ? 'Updating…' : 'Actualizando…';

@@ -104,7 +104,7 @@ export function openTransferProgress({
   label = 'Preparando…',
   initialPct = 0,
   note = 'No cierres la app mientras termina el proceso.',
-  accent = '#5aa2ff',
+  accent = 'var(--accent,#4772b3)',
 } = {}) {
   if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') {
     return createNoopController();
@@ -120,7 +120,7 @@ export function openTransferProgress({
     const root = el(
       'div',
       'position:fixed;inset:0;z-index:2147483100;display:flex;align-items:center;justify-content:center;' +
-        'background:rgba(8,9,12,.76);padding:16px;box-sizing:border-box;'
+        'background:color-mix(in srgb,var(--bg,#08090c) 76%,transparent);padding:16px;box-sizing:border-box;'
     );
     root.id = OVERLAY_ID;
     root.setAttribute('role', 'alertdialog');
@@ -129,8 +129,8 @@ export function openTransferProgress({
     const card = el(
       'div',
       'width:min(440px,100%);box-sizing:border-box;padding:20px 22px;border-radius:16px;' +
-        'background:#181a21;color:#f2f3f7;border:1px solid rgba(255,255,255,.14);' +
-        'font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 20px 56px rgba(0,0,0,.55);'
+        'background:var(--panel-solid,#181a21);color:var(--text,#f2f3f7);border:1px solid var(--border-strong,rgba(255,255,255,.14));' +
+        'font:14px/1.4 var(--font,system-ui,-apple-system,Segoe UI,Roboto,sans-serif);box-shadow:var(--shadow,0 20px 56px rgba(0,0,0,.55));'
     );
 
     const headerRow = el(
@@ -154,11 +154,11 @@ export function openTransferProgress({
 
     const track = el(
       'div',
-      'height:12px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;position:relative;'
+      'height:12px;border-radius:999px;background:color-mix(in srgb,var(--text,#f2f3f7) 14%,transparent);overflow:hidden;position:relative;'
     );
     const fill = el(
       'div',
-      `height:100%;width:${startPct}%;border-radius:999px;background:linear-gradient(90deg,${accent},#7dc3ff);` +
+      `height:100%;width:${startPct}%;border-radius:999px;background:linear-gradient(90deg,${accent},var(--accent-ink,#93c5fd));` +
         'transition:width .06s linear;'
     );
     track.appendChild(fill);

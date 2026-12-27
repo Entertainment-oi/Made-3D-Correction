@@ -607,7 +607,7 @@ html.is-layout-editor [data-layout-id].is-le-dragging-src {
   inset: 0;
   z-index: 90;
   pointer-events: none;
-  background: rgba(8, 10, 14, 0.42);
+  background: color-mix(in srgb, var(--bg) 44%, transparent);
   backdrop-filter: blur(2px);
 }
 
@@ -1563,7 +1563,7 @@ html.is-layout-editor :is(#paint-top-left, #paint-uv-card, #ik-view-gizmo, #anim
 }
 
 html.is-layout-editor #ik-view-gizmo {
-  background: rgba(18, 22, 30, 0.42);
+  background: color-mix(in srgb, var(--panel-solid) 44%, transparent);
 }
 
 html.is-layout-editor [data-mode-item-id] {

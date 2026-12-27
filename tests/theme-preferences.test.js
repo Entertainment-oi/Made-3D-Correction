@@ -77,13 +77,11 @@ test('normalizeHexColor validates and normalizes 3/6 digit hex colors', () => {
   assert.equal(normalizeHexColor('invalid', '#f59e0b'), '#f59e0b');
 });
 
-test('normalizeThemeConfig falls back cleanly on invalid inputs', () => {
+test('normalizeThemeConfig falls back cleanly on invalid or removed preset inputs', () => {
   assert.deepEqual(normalizeThemeConfig(null), DEFAULT_THEME_CONFIG);
   assert.deepEqual(normalizeThemeConfig({ presetId: 'unknown' }), DEFAULT_THEME_CONFIG);
-  assert.deepEqual(
-    normalizeThemeConfig({ presetId: 'ocean', customHex: '#123456' }),
-    { presetId: 'ocean', customHex: '#123456' }
-  );
+  assert.deepEqual(normalizeThemeConfig({ presetId: 'ocean', customHex: '#123456' }), DEFAULT_THEME_CONFIG);
+  assert.deepEqual(normalizeThemeConfig({ presetId: 'violet', customHex: '#a78bfa' }), DEFAULT_THEME_CONFIG);
   assert.deepEqual(
     normalizeThemeConfig({ presetId: 'custom', customHex: '#4f46e5' }),
     { presetId: 'custom', customHex: '#4f46e5' }
@@ -124,11 +122,11 @@ test('applyThemeToDocument writes CSS variables to documentElement.style', () =>
     },
   };
 
-  const res = applyThemeToDocument({ presetId: 'violet' }, fakeDoc);
-  assert.equal(res.presetId, 'violet');
-  assert.equal(fakeDoc.documentElement.dataset.themePreset, 'violet');
+  const res = applyThemeToDocument({ presetId: 'custom', customHex: '#a78bfa' }, fakeDoc);
+  assert.equal(res.presetId, 'custom');
+  assert.equal(fakeDoc.documentElement.dataset.themePreset, 'custom');
   assert.equal(props.get('--accent'), '#a78bfa');
-  assert.equal(props.get('--accent-strong'), '#7c3aed');
+  assert.match(props.get('--accent-strong'), /^#[0-9a-f]{6}$/);
 });
 
 test('inline <head> theme bootstrap in index.html, studio.html, and settings.html matches buildThemeCssVars', () => {
@@ -198,14 +196,18 @@ test('stylesheets do not hardcode amber tint or #fde68a outside :root token defa
   }
 });
 
-test('app icon adapts SVG 4 to active theme or selected preset and updates icon/logo DOM nodes', () => {
+test('app icon adapts SVG 4 to active theme or blender preset and updates icon/logo DOM nodes', () => {
   assert.deepEqual(normalizeAppIconConfig(null), DEFAULT_APP_ICON_CONFIG);
   assert.deepEqual(
-    normalizeAppIconConfig({ mode: 'preset', presetId: 'ocean' }),
-    { mode: 'preset', presetId: 'ocean' }
+    normalizeAppIconConfig({ mode: 'preset', presetId: 'blender' }),
+    { mode: 'preset', presetId: 'blender' }
   );
   assert.deepEqual(
     normalizeAppIconConfig({ mode: 'preset', presetId: 'invalid' }),
+    DEFAULT_APP_ICON_CONFIG
+  );
+  assert.deepEqual(
+    normalizeAppIconConfig({ mode: 'preset', presetId: 'ocean' }),
     DEFAULT_APP_ICON_CONFIG
   );
 
@@ -215,10 +217,10 @@ test('app icon adapts SVG 4 to active theme or selected preset and updates icon/
   assert.equal(autoPalette.accent, '#22d3ee');
   assert.equal(autoPalette.bg, customTheme.vars['--bg']);
 
-  const presetPalette = resolveAppIconPalette(customTheme, { mode: 'preset', presetId: 'crimson' });
+  const presetPalette = resolveAppIconPalette(customTheme, { mode: 'preset', presetId: 'blender' });
   assert.equal(presetPalette.mode, 'preset');
-  assert.equal(presetPalette.presetId, 'crimson');
-  assert.equal(presetPalette.accent, '#fb7185');
+  assert.equal(presetPalette.presetId, 'blender');
+  assert.equal(presetPalette.accent, '#4772b3');
 
   const themePalette = {
     bg: customTheme.vars['--bg'],
@@ -230,7 +232,7 @@ test('app icon adapts SVG 4 to active theme or selected preset and updates icon/
   assert.ok(svg.includes('points="32,7 53.65,19.5 53.65,44.5 32,57 10.35,44.5 10.35,19.5"'));
   assert.ok(svg.includes('points="21.61,26 32,32 32,44 21.61,38"'));
   assert.ok(svg.includes('stop-color="#22d3ee"')); // outer hexagon = active theme
-  assert.ok(svg.includes('stop-color="#fb7185"')); // inner cube = selected icon color
+  assert.ok(svg.includes('stop-color="#4772b3"')); // inner cube = selected icon color
   assert.ok(svg.includes(`fill="${customTheme.vars['--bg']}"`));
 
   const iconLink = { href: './public/icon.svg', setAttribute: (k, v) => { if (k === 'href') iconLink.href = v; } };
@@ -246,41 +248,35 @@ test('app icon adapts SVG 4 to active theme or selected preset and updates icon/
     querySelector: (sel) => (sel === 'meta[name="theme-color"]' ? themeMeta : null),
   };
 
-  const applied = applyAppIconToDocument(customTheme, { mode: 'preset', presetId: 'emerald' }, fakeDoc);
+  const applied = applyAppIconToDocument(customTheme, { mode: 'preset', presetId: 'blender' }, fakeDoc);
   assert.equal(fakeDoc.documentElement.dataset.appIconMode, 'preset');
-  assert.equal(fakeDoc.documentElement.dataset.appIconPreset, 'emerald');
+  assert.equal(fakeDoc.documentElement.dataset.appIconPreset, 'blender');
   assert.ok(iconLink.href.startsWith('data:image/svg+xml;charset=utf-8,'));
   const decodedHref = decodeURIComponent(iconLink.href);
   assert.ok(decodedHref.includes('#22d3ee'));
-  assert.ok(decodedHref.includes('#34d399'));
+  assert.ok(decodedHref.includes('#4772b3'));
   assert.equal(logoImg.src, applied.dataUri);
   assert.equal(themeMeta.content, customTheme.vars['--bg']);
 });
 
-test('christmas and gta6 presets configure custom UI and display fonts', () => {
-  const christmas = buildThemeCssVars({ presetId: 'christmas' });
-  assert.equal(christmas.presetId, 'christmas');
-  assert.match(christmas.vars['--font'], /Lora/);
-  assert.match(christmas.vars['--font-display'], /Mountains of Christmas/);
-
-  const gta6 = buildThemeCssVars({ presetId: 'gta6' });
-  assert.equal(gta6.presetId, 'gta6');
-  assert.match(gta6.vars['--font'], /Chakra Petch/);
-  assert.match(gta6.vars['--font-display'], /Anton/);
-
-  const amber = buildThemeCssVars({ presetId: 'amber' });
-  assert.match(amber.vars['--font'], /Plus Jakarta Sans/);
-  assert.match(amber.vars['--font-display'], /Plus Jakarta Sans/);
+test('THEME_PRESETS keeps only the base blender preset and configures default UI fonts', () => {
+  assert.deepEqual(THEME_PRESETS.map((p) => p.id), ['blender']);
+  const blender = buildThemeCssVars({ presetId: 'blender' });
+  assert.equal(blender.presetId, 'blender');
+  assert.match(blender.vars['--font'], /Plus Jakarta Sans/);
+  assert.match(blender.vars['--font-display'], /Plus Jakarta Sans/);
 });
 
-test('switching from glassmorphism to another preset or custom theme clears hub gradient overrides', () => {
+test('applying blender or custom clears legacy glassmorphism hub gradient overrides', () => {
   assert.equal(THEME_PRESETS.some((p) => p.id === 'sueno-cyber'), false);
+  assert.equal(THEME_PRESETS.some((p) => p.id === 'glassmorphism'), false);
   assert.equal(normalizeThemeConfig({ presetId: 'sueno-cyber' }).presetId, 'blender');
+  assert.equal(normalizeThemeConfig({ presetId: 'glassmorphism' }).presetId, 'blender');
 
-  const props = new Map();
+  const props = new Map([['--hub-bg-gradient', 'linear-gradient(135deg, #2b4570, #58427a)']]);
   const fakeDoc = {
     documentElement: {
-      dataset: {},
+      dataset: { hubGradient: 'on' },
       style: {
         setProperty: (k, v) => props.set(k, v),
         removeProperty: (k) => props.delete(k),
@@ -309,14 +305,8 @@ test('switching from glassmorphism to another preset or custom theme clears hub 
   };
 
   try {
-    applyThemeToDocument({ presetId: 'glassmorphism' }, fakeDoc);
-    assert.equal(fakeDoc.documentElement.dataset.themePreset, 'glassmorphism');
-    assert.equal(fakeDoc.documentElement.dataset.hubGradient, 'on');
-    assert.ok(props.has('--hub-bg-gradient'));
-
     for (const nextCfg of [
-      { presetId: 'amber' },
-      { presetId: 'christmas' },
+      { presetId: 'blender' },
       { presetId: 'custom', customHex: '#22c55e' },
     ]) {
       applyThemeToDocument(nextCfg, fakeDoc);

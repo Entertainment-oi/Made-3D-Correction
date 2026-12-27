@@ -310,7 +310,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(10, 12, 18, 0.56);
+  background: color-mix(in srgb, var(--bg) 58%, transparent);
   color: var(--text);
   backdrop-filter: blur(4px);
   transition: transform 200ms ease, color 140ms ease, border-color 140ms ease, background 140ms ease;
@@ -387,7 +387,7 @@
   top: 7px;
   right: 7px;
   z-index: 2;
-  background: rgba(10, 12, 18, 0.72);
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--text);
   backdrop-filter: blur(4px);
@@ -548,7 +548,7 @@
   background:
     linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    #101218;
+    var(--bg);
   background-size: 20px 20px;
 }
 
@@ -668,7 +668,7 @@
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--chip-color, #fbbf24);
-  background: rgba(10, 12, 18, 0.78);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.14);
   padding: 2px 6px;
   border-radius: 5px;
@@ -683,7 +683,7 @@
   width: 20px;
   height: 20px;
   border-radius: 999px;
-  background: rgba(10, 12, 18, 0.62);
+  background: color-mix(in srgb, var(--bg) 64%, transparent);
   border: 1.5px solid rgba(255, 255, 255, 0.32);
   color: transparent;
   display: inline-flex;

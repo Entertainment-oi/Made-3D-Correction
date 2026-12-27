@@ -806,7 +806,7 @@ export const ES_TO_EN = Object.freeze({
   'Interfaz en inglés (English)': 'Interface in English (Inglés)',
   'El idioma seleccionado se guarda automáticamente en este dispositivo. Por ahora están disponibles Español e Inglés.': 'Your selected language is saved automatically on this device. Spanish and English are currently available.',
   'Tema': 'Theme',
-  'Elige una paleta predefinida para el editor o crea tu propio color con el círculo cromático.': 'Pick a preset palette for the editor or create your own accent color with the color wheel.',
+  'Elige uno de los 3 temas de interfaz o personaliza el color de acento con el círculo cromático.': 'Choose one of the 3 interface themes or customize the accent color with the color wheel.',
   'Temas para el editor': 'Editor themes',
   'Se aplican al instante en el gestor, estudio y configuración.': 'Applied instantly across Projects, Studio, and Settings.',
   'Glassmorphism': 'Glassmorphism',
