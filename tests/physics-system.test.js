@@ -471,3 +471,77 @@ test('Blender-style cloth has zero phantom wind, classifies shear/bending edges,
   assert.ok(sep >= 0.099, `self-collision should separate overlapping vertices to >= selfDist (got ${sep.toFixed(4)})`);
 });
 
+test('box-vs-sphere off-center impact applies angular impulse and adaptiveDomain tracks fluid bounds', () => {
+  // 1) Off-center box-vs-sphere collision transfers torque (non-zero angular velocity)
+  const scene = new Scene();
+  const sys = new PhysicsSystem();
+  const box = makeMesh(new BoxGeometry(1, 1, 1), 0, 2, 0);
+  box.userData.physics = [{
+    type: 'rigidbody',
+    enabled: true,
+    mode: 'dynamic',
+    mass: 1,
+    friction: 0.6,
+    restitution: 0.4,
+    shape: 'box',
+    gravityScale: 0,
+  }];
+  const sphere = makeMesh(new SphereGeometry(0.45, 12, 8), 0.55, 2.35, 0.35);
+  sphere.userData.physics = [{
+    type: 'rigidbody',
+    enabled: true,
+    mode: 'dynamic',
+    mass: 1,
+    friction: 0.6,
+    restitution: 0.4,
+    shape: 'sphere',
+    gravityScale: 0,
+  }];
+  scene.add(box, sphere);
+  sys.start(scene);
+  sys.step(scene, 1 / 60);
+  const bState = sys._rigidStates.get(box);
+  const sState = sys._rigidStates.get(sphere);
+  // Move sphere diagonally into the corner of the box
+  sState.vx = -3;
+  sState.vy = -1.5;
+  sState.vz = -1.2;
+
+  for (let i = 0; i < 30; i++) sys.step(scene, 1 / 60);
+  const bAng = Math.hypot(bState.wx, bState.wy, bState.wz);
+  assert.ok(bAng > 1e-3, `off-center box-vs-sphere collision should induce torque on box (got |w|=${bAng})`);
+  assert.ok(Number.isFinite(box.position.x) && Number.isFinite(sphere.position.x));
+
+  // 2) adaptiveDomain writes clamped adaptiveBounds onto the domain node
+  const fScene = new Scene();
+  const fSys = new PhysicsSystem();
+  const domain = makeMesh(new BoxGeometry(6, 6, 6), 0, 3, 0);
+  domain.userData.physics = [{
+    type: 'fluid',
+    enabled: true,
+    role: 'domain',
+    domainType: 'liquid',
+    adaptiveDomain: true,
+    adaptiveMargin: 2,
+    useFlow: true,
+  }];
+  const flow = makeMesh(new SphereGeometry(0.4, 8, 6), 0, 4.5, 0);
+  flow.userData.physics = [{
+    type: 'fluid',
+    enabled: true,
+    role: 'flow',
+    flowType: 'liquid',
+    flowBehavior: 'inflow',
+    rate: 80,
+  }];
+  fScene.add(domain, flow);
+  fSys.start(fScene);
+  for (let i = 0; i < 20; i++) fSys.step(fScene, 1 / 60);
+
+  const ab = domain.userData.adaptiveBounds;
+  assert.ok(ab, 'adaptiveDomain should populate domain.userData.adaptiveBounds');
+  assert.ok(ab.minX >= -3 - 1e-5 && ab.maxX <= 3 + 1e-5, 'adaptiveBounds X must stay clamped to domain');
+  assert.ok(ab.minY >= 0 - 1e-5 && ab.maxY <= 6 + 1e-5, 'adaptiveBounds Y must stay clamped to domain');
+  assert.ok(ab.minX < ab.maxX && ab.minY < ab.maxY && ab.minZ < ab.maxZ, 'adaptiveBounds must have positive volume');
+});
+

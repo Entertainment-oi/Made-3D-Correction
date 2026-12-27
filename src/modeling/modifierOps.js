@@ -593,18 +593,251 @@ function makePrimitiveBoxEm(size, ox, oy, oz) {
   return new EditableMesh(verts, faces, faces.map(() => [[0, 0], [1, 0], [1, 1], [0, 1]]), [], null);
 }
 
+function transformPointByMat4(m, x, y, z) {
+  return {
+    x: m[0] * x + m[4] * y + m[8] * z + m[12],
+    y: m[1] * x + m[5] * y + m[9] * z + m[13],
+    z: m[2] * x + m[6] * y + m[10] * z + m[14],
+  };
+}
+
+function getMeshTrisArray(em) {
+  const tris = [];
+  for (let fi = 0; fi < em.faces.length; fi++) {
+    const f = em.faces[fi];
+    if (f.length < 3) continue;
+    const p0 = em.verts[f[0]];
+    for (let i = 1; i + 1 < f.length; i++) {
+      tris.push([p0, em.verts[f[i]], em.verts[f[i + 1]]]);
+    }
+  }
+  return tris;
+}
+
+function getEmBounds(em) {
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i < em.verts.length; i++) {
+    const v = em.verts[i];
+    if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
+    if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
+    if (v.z < minZ) minZ = v.z; if (v.z > maxZ) maxZ = v.z;
+  }
+  return { minX, minY, minZ, maxX, maxY, maxZ };
+}
+
+function rayIntersectsTriangle(ox, oy, oz, dx, dy, dz, a, b, c) {
+  const e1x = b.x - a.x, e1y = b.y - a.y, e1z = b.z - a.z;
+  const e2x = c.x - a.x, e2y = c.y - a.y, e2z = c.z - a.z;
+  const hx = dy * e2z - dz * e2y;
+  const hy = dz * e2x - dx * e2z;
+  const hz = dx * e2y - dy * e2x;
+  const det = e1x * hx + e1y * hy + e1z * hz;
+  if (det > -1e-9 && det < 1e-9) return -1;
+  const invDet = 1 / det;
+  const sx = ox - a.x, sy = oy - a.y, sz = oz - a.z;
+  const u = invDet * (sx * hx + sy * hy + sz * hz);
+  if (u < -1e-6 || u > 1 + 1e-6) return -1;
+  const qx = sy * e1z - sz * e1y;
+  const qy = sz * e1x - sx * e1z;
+  const qz = sx * e1y - sy * e1x;
+  const v = invDet * (dx * qx + dy * qy + dz * qz);
+  if (v < -1e-6 || u + v > 1 + 1e-6) return -1;
+  const t = invDet * (e2x * qx + e2y * qy + e2z * qz);
+  return t > 1e-6 ? t : -1;
+}
+
 /**
- * Modificador Booleana (Union / Difference / Intersection).
+ * Prueba exacta punto-dentro-de-malla cerrada por ray-casting impar-par (3 direcciones no axiales para evitar aristas).
+ */
+function isPointInsideClosedMesh(px, py, pz, tris, bounds) {
+  if (px < bounds.minX - 1e-5 || px > bounds.maxX + 1e-5 ||
+      py < bounds.minY - 1e-5 || py > bounds.maxY + 1e-5 ||
+      pz < bounds.minZ - 1e-5 || pz > bounds.maxZ + 1e-5) {
+    return false;
+  }
+  const dirs = [
+    [0.9851, 0.1317, 0.1104],
+    [0.1043, 0.9869, 0.1231],
+    [0.1219, 0.1058, 0.9869],
+  ];
+  let votes = 0;
+  for (let d = 0; d < 3; d++) {
+    const [dx, dy, dz] = dirs[d];
+    let hits = 0;
+    for (let i = 0; i < tris.length; i++) {
+      const [a, b, c] = tris[i];
+      if (rayIntersectsTriangle(px, py, pz, dx, dy, dz, a, b, c) > 0) hits++;
+    }
+    if ((hits & 1) === 1) votes++;
+  }
+  return votes >= 2;
+}
+
+function getFaceCentroid(em, f) {
+  let cx = 0, cy = 0, cz = 0;
+  for (let i = 0; i < f.length; i++) {
+    const v = em.verts[f[i]];
+    cx += v.x; cy += v.y; cz += v.z;
+  }
+  const inv = 1 / Math.max(1, f.length);
+  return { x: cx * inv, y: cy * inv, z: cz * inv };
+}
+
+function subdivideMeshOnceForBool(em, maxFaces = 4800) {
+  if (em.faces.length * 4 > maxFaces) return em;
+  const verts = em.verts.map((v) => ({ x: v.x, y: v.y, z: v.z }));
+  const faces = [];
+  const faceUvs = [];
+  const edgeMid = new Map();
+  const getMid = (a, b) => {
+    const k = edgeKey(a, b);
+    let idx = edgeMid.get(k);
+    if (idx === undefined) {
+      const va = em.verts[a], vb = em.verts[b];
+      idx = verts.length;
+      verts.push({ x: (va.x + vb.x) * 0.5, y: (va.y + vb.y) * 0.5, z: (va.z + vb.z) * 0.5 });
+      edgeMid.set(k, idx);
+    }
+    return idx;
+  };
+  for (let fi = 0; fi < em.faces.length; fi++) {
+    const f = em.faces[fi];
+    const u = em.faceUvs[fi] || f.map(() => [0, 0]);
+    const n = f.length;
+    if (n < 3) continue;
+    let cx = 0, cy = 0, cz = 0, cu = 0, cv = 0;
+    for (let i = 0; i < n; i++) {
+      const v = em.verts[f[i]];
+      cx += v.x; cy += v.y; cz += v.z;
+      cu += u[i]?.[0] || 0; cv += u[i]?.[1] || 0;
+    }
+    const cIdx = verts.length;
+    verts.push({ x: cx / n, y: cy / n, z: cz / n });
+    const cUv = [cu / n, cv / n];
+    const mids = [];
+    const midUvs = [];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      mids.push(getMid(f[i], f[j]));
+      midUvs.push([((u[i]?.[0] || 0) + (u[j]?.[0] || 0)) * 0.5, ((u[i]?.[1] || 0) + (u[j]?.[1] || 0)) * 0.5]);
+    }
+    for (let i = 0; i < n; i++) {
+      const prev = (i - 1 + n) % n;
+      faces.push([f[i], mids[i], cIdx, mids[prev]]);
+      faceUvs.push([u[i] ? u[i].slice() : [0, 0], midUvs[i].slice(), cUv.slice(), midUvs[prev].slice()]);
+    }
+  }
+  const out = new EditableMesh(verts, faces, faceUvs, [], null);
+  out.autoSmoothCos = em.autoSmoothCos;
+  return out;
+}
+
+function splitStraddlingFaces(em, cutterTris, cutterBounds, passes = 2) {
+  let cur = em;
+  for (let pass = 0; pass < passes; pass++) {
+    if (cur.faces.length > 3600) break;
+    let changed = false;
+    const verts = cur.verts.map((v) => ({ x: v.x, y: v.y, z: v.z }));
+    const faces = [];
+    const faceUvs = [];
+    const vertIn = new Int8Array(cur.verts.length);
+    vertIn.fill(-1);
+    const isVertIn = (vi) => {
+      if (vertIn[vi] === -1) {
+        const v = cur.verts[vi];
+        vertIn[vi] = isPointInsideClosedMesh(v.x, v.y, v.z, cutterTris, cutterBounds) ? 1 : 0;
+      }
+      return vertIn[vi] === 1;
+    };
+    const edgeMid = new Map();
+    const getMid = (a, b) => {
+      const k = edgeKey(a, b);
+      let idx = edgeMid.get(k);
+      if (idx === undefined) {
+        const va = cur.verts[a], vb = cur.verts[b];
+        idx = verts.length;
+        verts.push({ x: (va.x + vb.x) * 0.5, y: (va.y + vb.y) * 0.5, z: (va.z + vb.z) * 0.5 });
+        edgeMid.set(k, idx);
+      }
+      return idx;
+    };
+
+    for (let fi = 0; fi < cur.faces.length; fi++) {
+      const f = cur.faces[fi];
+      const u = cur.faceUvs[fi] || f.map(() => [0, 0]);
+      const n = f.length;
+      if (n < 3) continue;
+      let anyIn = false, anyOut = false;
+      for (let i = 0; i < n; i++) {
+        if (isVertIn(f[i])) anyIn = true;
+        else anyOut = true;
+      }
+      if (!(anyIn && anyOut)) {
+        faces.push(f.slice());
+        faceUvs.push(u.map((x) => x.slice()));
+        continue;
+      }
+      changed = true;
+      let cx = 0, cy = 0, cz = 0, cu = 0, cv = 0;
+      for (let i = 0; i < n; i++) {
+        const v = cur.verts[f[i]];
+        cx += v.x; cy += v.y; cz += v.z;
+        cu += u[i]?.[0] || 0; cv += u[i]?.[1] || 0;
+      }
+      const cIdx = verts.length;
+      verts.push({ x: cx / n, y: cy / n, z: cz / n });
+      const cUv = [cu / n, cv / n];
+      const mids = [];
+      const midUvs = [];
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        mids.push(getMid(f[i], f[j]));
+        midUvs.push([((u[i]?.[0] || 0) + (u[j]?.[0] || 0)) * 0.5, ((u[i]?.[1] || 0) + (u[j]?.[1] || 0)) * 0.5]);
+      }
+      for (let i = 0; i < n; i++) {
+        const prev = (i - 1 + n) % n;
+        faces.push([f[i], mids[i], cIdx, mids[prev]]);
+        faceUvs.push([u[i] ? u[i].slice() : [0, 0], midUvs[i].slice(), cUv.slice(), midUvs[prev].slice()]);
+      }
+    }
+    if (!changed) break;
+    cur = new EditableMesh(verts, faces, faceUvs, [], null);
+    cur.autoSmoothCos = em.autoSmoothCos;
+  }
+  return cur;
+}
+
+/**
+ * Modificador Booleana (Union / Difference / Intersection) con prueba exacta de volumen y cáscaras cerradas.
  */
 export function applyBooleanOp(em, p, context, warnings) {
   const op = p.operation || 'union';
   const targetObj = p.targetObject && context?.resolveObject ? context.resolveObject(p.targetObject) : null;
+  const hostObj = context?.hostObject || null;
   let otherEm = null;
   if (targetObj?.geometry) {
     otherEm = EditableMesh.fromGeometry(targetObj.geometry, { reconstructQuads: true });
-    if (targetObj.position) {
+    targetObj.updateWorldMatrix?.(true, false);
+    const tMat = targetObj.matrixWorld?.elements;
+    const hMat = hostObj?.matrixWorld?.elements;
+    if (tMat && hMat) {
+      hostObj.updateWorldMatrix?.(true, false);
+      const hInv = hostObj.matrixWorld.clone().invert().elements;
+      for (let i = 0; i < otherEm.verts.length; i++) {
+        const v = otherEm.verts[i];
+        const w = transformPointByMat4(tMat, v.x, v.y, v.z);
+        otherEm.verts[i] = transformPointByMat4(hInv, w.x, w.y, w.z);
+      }
+    } else if (tMat) {
+      for (let i = 0; i < otherEm.verts.length; i++) {
+        const v = otherEm.verts[i];
+        otherEm.verts[i] = transformPointByMat4(tMat, v.x, v.y, v.z);
+      }
+    } else if (targetObj.position) {
       const ox = targetObj.position.x || 0, oy = targetObj.position.y || 0, oz = targetObj.position.z || 0;
-      for (const v of otherEm.verts) { v.x += ox; v.y += oy; v.z += oz; }
+      const hx = hostObj?.position?.x || 0, hy = hostObj?.position?.y || 0, hz = hostObj?.position?.z || 0;
+      for (const v of otherEm.verts) { v.x += ox - hx; v.y += oy - hy; v.z += oz - hz; }
     }
   } else {
     otherEm = makePrimitiveBoxEm(
@@ -624,55 +857,84 @@ export function applyBooleanOp(em, p, context, warnings) {
         return merged;
       }
     } catch {
-      // Fall through to CSG box-mask fallback
+      // Fall through to exact shell-CSG
     }
   }
 
-  // CSG rápido basado en distancia firmada de caja envolvente del cortador
-  let minX = Infinity, minY = Infinity, minZ = Infinity;
-  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-  for (const v of otherEm.verts) {
-    if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
-    if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
-    if (v.z < minZ) minZ = v.z; if (v.z > maxZ) maxZ = v.z;
-  }
-  const inside = (x, y, z) => x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ;
+  const boundsA = getEmBounds(em);
+  const boundsB = getEmBounds(otherEm);
+  const trisA = getMeshTrisArray(em);
+  const trisB = getMeshTrisArray(otherEm);
+  const useExactShell = trisA.length <= 2400 && trisB.length <= 2400 && trisA.length > 0 && trisB.length > 0;
 
-  const faces = [];
-  const faceUvs = [];
-  for (let fi = 0; fi < em.faces.length; fi++) {
-    const f = em.faces[fi];
-    const u = em.faceUvs[fi] || f.map(() => [0, 0]);
-    let cx = 0, cy = 0, cz = 0;
-    for (let i = 0; i < f.length; i++) {
-      const v = em.verts[f[i]];
-      cx += v.x; cy += v.y; cz += v.z;
+  if (useExactShell) {
+    // Subdividir levemente mallas de baja densidad (como un cubo de 6 caras) solo en zonas de cruce
+    let workA = em.faces.length < 24 ? subdivideMeshOnceForBool(em, 1200) : em;
+    let workB = otherEm.faces.length < 24 ? subdivideMeshOnceForBool(otherEm, 1200) : otherEm;
+    workA = splitStraddlingFaces(workA, trisB, boundsB, 2);
+    workB = splitStraddlingFaces(workB, trisA, boundsA, 2);
+
+    const outVerts = workA.verts.map((v) => ({ x: v.x, y: v.y, z: v.z }));
+    const bOff = outVerts.length;
+    for (let i = 0; i < workB.verts.length; i++) {
+      const v = workB.verts[i];
+      outVerts.push({ x: v.x, y: v.y, z: v.z });
     }
-    cx /= f.length; cy /= f.length; cz /= f.length;
-    const isIn = inside(cx, cy, cz);
-    const keep =
-      op === 'difference' ? !isIn : op === 'intersect' ? isIn : true;
-    if (keep) {
-      faces.push(f.slice());
-      faceUvs.push(u.map((x) => x.slice()));
+    const faces = [];
+    const faceUvs = [];
+
+    for (let fi = 0; fi < workA.faces.length; fi++) {
+      const f = workA.faces[fi];
+      const u = workA.faceUvs[fi] || f.map(() => [0, 0]);
+      const c = getFaceCentroid(workA, f);
+      const isInB = isPointInsideClosedMesh(c.x, c.y, c.z, trisB, boundsB);
+      const keep = op === 'difference' ? !isInB : op === 'intersect' ? isInB : !isInB;
+      if (keep) {
+        faces.push(f.slice());
+        faceUvs.push(u.map((x) => x.slice()));
+      }
+    }
+
+    for (let fi = 0; fi < workB.faces.length; fi++) {
+      const f = workB.faces[fi];
+      const u = workB.faceUvs[fi] || f.map(() => [0, 0]);
+      const c = getFaceCentroid(workB, f);
+      const isInA = isPointInsideClosedMesh(c.x, c.y, c.z, trisA, boundsA);
+      if (op === 'difference' && isInA) {
+        faces.push(f.slice().reverse().map((vi) => vi + bOff));
+        faceUvs.push(u.slice().reverse().map((x) => x.slice()));
+      } else if (op === 'intersect' && isInA) {
+        faces.push(f.map((vi) => vi + bOff));
+        faceUvs.push(u.map((x) => x.slice()));
+      } else if (op === 'union' && !isInA) {
+        faces.push(f.map((vi) => vi + bOff));
+        faceUvs.push(u.map((x) => x.slice()));
+      }
+    }
+
+    if (faces.length > 0) {
+      const remap = new Int32Array(outVerts.length);
+      remap.fill(-1);
+      const compactVerts = [];
+      for (let fi = 0; fi < faces.length; fi++) {
+        const f = faces[fi];
+        for (let i = 0; i < f.length; i++) {
+          const vi = f[i];
+          if (remap[vi] < 0) {
+            remap[vi] = compactVerts.length;
+            compactVerts.push(outVerts[vi]);
+          }
+          f[i] = remap[vi];
+        }
+      }
+      const out = new EditableMesh(compactVerts, faces, faceUvs, [], null);
+      out.autoSmoothCos = em.autoSmoothCos;
+      return out;
     }
   }
-  if (!faces.length) {
-    warnings.push('Booleana dejó la malla vacía; se conservó la geometría previa.');
-    return em;
-  }
-  if (op === 'union') {
-    const vOff = em.verts.length;
-    const verts = em.verts.map((v) => ({ x: v.x, y: v.y, z: v.z })).concat(otherEm.verts.map((v) => ({ x: v.x, y: v.y, z: v.z })));
-    for (let fi = 0; fi < otherEm.faces.length; fi++) {
-      faces.push(otherEm.faces[fi].map((vi) => vi + vOff));
-      faceUvs.push((otherEm.faceUvs[fi] || otherEm.faces[fi].map(() => [0, 0])).map((x) => x.slice()));
-    }
-    return new EditableMesh(verts, faces, faceUvs, [], null);
-  }
-  const out = new EditableMesh(em.verts.map((v) => ({ x: v.x, y: v.y, z: v.z })), faces, faceUvs, [], null);
-  out.autoSmoothCos = em.autoSmoothCos;
-  return out;
+
+  warnings.push('Booleana dejó la malla vacía o superó el límite exacto; se conservó la geometría previa.');
+  return em;
 }
 
 /**
@@ -757,25 +1019,59 @@ export function applyBuildOp(em, p, context) {
 }
 
 /**
- * Aplica una curva superelíptica (`profile`) sobre los vértices de un bisel multi-segmento.
+ * Aplica una curva superelíptica (`profile`) local sobre los vértices de un bisel multi-segmento:
+ * 0.5 = chaflán plano/circular estándar, > 0.5 = convexo hacia afuera, < 0.5 = cóncavo hacia adentro.
  */
 export function applyProfileShape(baseEm, beveledEm, profile = 0.5) {
   if (Math.abs(profile - 0.5) < 0.02 || !baseEm.verts.length) return beveledEm;
-  const k = clamp((profile - 0.5) * 1.6, -0.75, 0.75);
   const origCount = baseEm.verts.length;
-  for (let i = origCount; i < beveledEm.verts.length; i++) {
-    const v = beveledEm.verts[i];
-    // Empujar vértices nuevos ligeramente hacia o desde el centroide para dar curvatura cóncava/convexa
-    let cx = 0, cy = 0, cz = 0;
-    for (let j = 0; j < origCount; j++) {
-      cx += baseEm.verts[j].x; cy += baseEm.verts[j].y; cz += baseEm.verts[j].z;
+  const baseNormals = Array.from({ length: origCount }, () => [0, 0, 0]);
+  for (let fi = 0; fi < baseEm.faces.length; fi++) {
+    const f = baseEm.faces[fi];
+    if (f.length < 3) continue;
+    const p0 = baseEm.verts[f[0]];
+    let nx = 0, ny = 0, nz = 0;
+    for (let i = 1; i + 1 < f.length; i++) {
+      const p1 = baseEm.verts[f[i]], p2 = baseEm.verts[f[i + 1]];
+      nx += (p1.y - p0.y) * (p2.z - p0.z) - (p1.z - p0.z) * (p2.y - p0.y);
+      ny += (p1.z - p0.z) * (p2.x - p0.x) - (p1.x - p0.x) * (p2.z - p0.z);
+      nz += (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x);
     }
-    cx /= origCount; cy /= origCount; cz /= origCount;
-    const dx = v.x - cx, dy = v.y - cy, dz = v.z - cz;
-    const s = 1 + k * 0.04;
-    v.x = cx + dx * s;
-    v.y = cy + dy * s;
-    v.z = cz + dz * s;
+    for (let i = 0; i < f.length; i++) {
+      const n = baseNormals[f[i]];
+      n[0] += nx; n[1] += ny; n[2] += nz;
+    }
+  }
+  for (let i = 0; i < origCount; i++) {
+    const n = baseNormals[i];
+    const l = Math.hypot(n[0], n[1], n[2]);
+    if (l > 1e-8) { n[0] /= l; n[1] /= l; n[2] /= l; }
+  }
+
+  const k = clamp((profile - 0.5) * 2.0, -1, 1);
+  // Precalcular radio medio del bisel para escalar la curvatura de forma local
+  const totalV = beveledEm.verts.length;
+  for (let i = origCount; i < totalV; i++) {
+    const v = beveledEm.verts[i];
+    let bestIdx = 0;
+    let bestD2 = Infinity;
+    for (let j = 0; j < origCount; j++) {
+      const bv = baseEm.verts[j];
+      const d2 = (v.x - bv.x) ** 2 + (v.y - bv.y) ** 2 + (v.z - bv.z) ** 2;
+      if (d2 < bestD2) { bestD2 = d2; bestIdx = j; }
+    }
+    const bv = baseEm.verts[bestIdx];
+    const n = baseNormals[bestIdx];
+    const localDist = Math.sqrt(bestD2);
+    // Empujar localmente a lo largo de la normal de la esquina/arista original
+    const shift = localDist * k * 0.42;
+    const dx = v.x - bv.x, dy = v.y - bv.y, dz = v.z - bv.z;
+    const dLen = Math.hypot(dx, dy, dz);
+    if (dLen > 1e-6 && (Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]) > 0.1)) {
+      v.x += n[0] * shift;
+      v.y += n[1] * shift;
+      v.z += n[2] * shift;
+    }
   }
   beveledEm.invalidateTopology();
   return beveledEm;

@@ -84,10 +84,22 @@ function getObjectDepsSignature(hostMesh) {
     const m = mods[i];
     if (!m || m.enabled === false) continue;
     const p = m.params || {};
-    const refId = p.mirrorObject || p.objectOffset || p.controlObject || p.targetObject || '';
-    if (refId) {
+    const refs = [
+      p.mirrorObject,
+      p.objectOffset,
+      p.originObject,
+      p.axisObject,
+      p.controlObject,
+      p.targetObject,
+    ];
+    let hasRef = false;
+    for (let r = 0; r < refs.length; r++) {
+      const refId = refs[r];
+      if (!refId) continue;
+      hasRef = true;
       parts.push(`${m.id}:${refId}:${getTransformSig(resolveModifierObjectRef(refId))}`);
-    } else if (m.type === 'mirror' && p.useWorldOrigin) {
+    }
+    if (!hasRef && m.type === 'mirror' && p.useWorldOrigin) {
       parts.push(`${m.id}:world`);
     }
   }

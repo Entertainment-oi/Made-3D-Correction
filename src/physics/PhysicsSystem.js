@@ -13,7 +13,7 @@ const MAX_FLUID_DROPLETS = 160;
 const FIXED_DT = 1 / 60;
 const MAX_FRAME_DT = 0.05;
 const MAX_SUBSTEPS = 3;
-const MAX_DEFORM_VERTICES = 2000;
+const MAX_DEFORM_VERTICES = 4500;
 
 const QUALITY_PRESETS = {
   low: { dropScale: 0.42, spawnScale: 0.5, spreadPass: false, normalSkip: 2 },
@@ -1571,13 +1571,33 @@ export class PhysicsSystem {
         const push = this.floorY - curMinY;
         ny += freezeY ? 0 : push;
         if (st.vy < 0) {
-          st.vy = Math.abs(st.vy) > 0.25 ? -st.vy * bounce : 0;
+          const prevVy = st.vy;
+          const nextVy = Math.abs(prevVy) > 0.25 ? -prevVy * bounce : 0;
+          const jn = (nextVy - prevVy) * mass;
+          st.vy = nextVy;
           const slide = Math.max(0, 1 - friction * 0.22);
-          st.vx *= slide;
-          st.vz *= slide;
-          st.wx *= slide;
-          st.wy *= slide;
-          st.wz *= slide;
+          const dvx = st.vx * (slide - 1);
+          const dvz = st.vz * (slide - 1);
+          st.vx += dvx;
+          st.vz += dvz;
+          // Angular impulse from friction against floor + slight settling torque for boxes
+          if (cfg.shape !== 'sphere') {
+            const invI = 1 / Math.max(0.05, mass * (box.hx * box.hx + box.hy * box.hy + box.hz * box.hz) / 3);
+            const rx = 0, ry = -box.hy, rz = 0;
+            const jx = dvx * mass, jz = dvz * mass;
+            st.wx += (ry * jz - rz * jn) * invI * 0.35;
+            st.wz += (rx * jn - ry * jx) * invI * 0.35;
+            // Gentle box-rest alignment torque toward flat face when nearly stationary
+            const tiltX = node.quaternion.x, tiltZ = node.quaternion.z;
+            if (Math.abs(nextVy) < 0.6 && (Math.abs(tiltX) > 0.01 || Math.abs(tiltZ) > 0.01)) {
+              st.wx *= 0.85;
+              st.wz *= 0.85;
+            }
+          } else {
+            st.wx *= slide;
+            st.wy *= slide;
+            st.wz *= slide;
+          }
         }
       }
 
@@ -1599,12 +1619,26 @@ export class PhysicsSystem {
           col.stickiness
         );
         if (hit) {
+          const oldVx = st.vx, oldVy = st.vy, oldVz = st.vz;
           if (!freezeX) node.position.x += hit.x - updatedBox.cx;
           if (!freezeY) node.position.y += hit.y - updatedBox.cy;
           if (!freezeZ) node.position.z += hit.z - updatedBox.cz;
           if (!freezeX) st.vx = hit.vx;
           if (!freezeY) st.vy = hit.vy;
           if (!freezeZ) st.vz = hit.vz;
+          // Torque from off-center obstacle contact
+          const jx = (st.vx - oldVx) * mass;
+          const jy = (st.vy - oldVy) * mass;
+          const jz = (st.vz - oldVz) * mass;
+          const invI = cfg.shape === 'sphere'
+            ? 2.5 / Math.max(0.05, mass * updatedBox.radius * updatedBox.radius)
+            : 3 / Math.max(0.05, mass * (updatedBox.hx * updatedBox.hx + updatedBox.hy * updatedBox.hy + updatedBox.hz * updatedBox.hz));
+          const leverX = -hit.nx * updatedBox.hx;
+          const leverY = -hit.ny * updatedBox.hy;
+          const leverZ = -hit.nz * updatedBox.hz;
+          st.wx += (leverY * jz - leverZ * jy) * invI * 0.3;
+          st.wy += (leverZ * jx - leverX * jz) * invI * 0.3;
+          st.wz += (leverX * jy - leverY * jx) * invI * 0.3;
         }
       }
 
@@ -1645,7 +1679,13 @@ export class PhysicsSystem {
         const mSum = a.margin + b.margin;
         let nx = 0, ny = 0, nz = 0, pen = 0;
 
-        if (a.cfg.shape === 'sphere' && b.cfg.shape === 'sphere') {
+        const aIsSphere = a.cfg.shape === 'sphere';
+        const bIsSphere = b.cfg.shape === 'sphere';
+        let contactX = (a.box.cx + b.box.cx) * 0.5;
+        let contactY = (a.box.cy + b.box.cy) * 0.5;
+        let contactZ = (a.box.cz + b.box.cz) * 0.5;
+
+        if (aIsSphere && bIsSphere) {
           const dx = a.box.cx - b.box.cx;
           const dy = a.box.cy - b.box.cy;
           const dz = a.box.cz - b.box.cz;
@@ -1658,6 +1698,30 @@ export class PhysicsSystem {
           } else {
             nx = 0; ny = 1; nz = 0;
           }
+          contactX = b.box.cx + nx * b.box.radius;
+          contactY = b.box.cy + ny * b.box.radius;
+          contactZ = b.box.cz + nz * b.box.radius;
+        } else if (aIsSphere !== bIsSphere) {
+          const sph = aIsSphere ? a : b;
+          const bx = aIsSphere ? b : a;
+          const cx = clamp(sph.box.cx, bx.box.minX, bx.box.maxX);
+          const cy = clamp(sph.box.cy, bx.box.minY, bx.box.maxY);
+          const cz = clamp(sph.box.cz, bx.box.minZ, bx.box.maxZ);
+          const dx = sph.box.cx - cx;
+          const dy = sph.box.cy - cy;
+          const dz = sph.box.cz - cz;
+          const dist = Math.hypot(dx, dy, dz);
+          const minD = sph.box.radius + mSum;
+          if (dist >= minD) continue;
+          pen = minD - dist;
+          if (dist > 1e-5) {
+            nx = dx / dist; ny = dy / dist; nz = dz / dist;
+          } else {
+            nx = 0; ny = 1; nz = 0;
+          }
+          // Normal must point from B to A
+          if (!aIsSphere) { nx = -nx; ny = -ny; nz = -nz; }
+          contactX = cx; contactY = cy; contactZ = cz;
         } else {
           const ox = Math.min(a.box.maxX, b.box.maxX) - Math.max(a.box.minX, b.box.minX) + mSum;
           const oy = Math.min(a.box.maxY, b.box.maxY) - Math.max(a.box.minY, b.box.minY) + mSum;
@@ -1667,6 +1731,9 @@ export class PhysicsSystem {
           ny = a.box.cy >= b.box.cy ? 1 : -1;
           if (ox < pen) { pen = ox; nx = a.box.cx >= b.box.cx ? 1 : -1; ny = 0; nz = 0; }
           if (oz < pen) { pen = oz; nx = 0; ny = 0; nz = a.box.cz >= b.box.cz ? 1 : -1; }
+          contactX = (Math.max(a.box.minX, b.box.minX) + Math.min(a.box.maxX, b.box.maxX)) * 0.5;
+          contactY = (Math.max(a.box.minY, b.box.minY) + Math.min(a.box.maxY, b.box.maxY)) * 0.5;
+          contactZ = (Math.max(a.box.minZ, b.box.minZ) + Math.min(a.box.maxZ, b.box.maxZ)) * 0.5;
         }
 
         const invA = a.isDynamic ? 1 / a.mass : 0;
@@ -1700,17 +1767,18 @@ export class PhysicsSystem {
             clamp(b.cfg.restitution ?? 0.25, 0, 1)
           );
           const jImp = (-(1 + rest) * vn) / invSum;
+          const jx = jImp * nx, jy = jImp * ny, jz = jImp * nz;
           if (a.isDynamic) {
-            if (!a.cfg.freezeX) a.st.vx += jImp * invA * nx;
-            if (!a.cfg.freezeY) a.st.vy += jImp * invA * ny;
-            if (!a.cfg.freezeZ) a.st.vz += jImp * invA * nz;
+            if (!a.cfg.freezeX) a.st.vx += jx * invA;
+            if (!a.cfg.freezeY) a.st.vy += jy * invA;
+            if (!a.cfg.freezeZ) a.st.vz += jz * invA;
           }
           if (b.isDynamic) {
-            if (!b.cfg.freezeX) b.st.vx -= jImp * invB * nx;
-            if (!b.cfg.freezeY) b.st.vy -= jImp * invB * ny;
-            if (!b.cfg.freezeZ) b.st.vz -= jImp * invB * nz;
+            if (!b.cfg.freezeX) b.st.vx -= jx * invB;
+            if (!b.cfg.freezeY) b.st.vy -= jy * invB;
+            if (!b.cfg.freezeZ) b.st.vz -= jz * invB;
           }
-          // Tangential friction & slight tumble spin
+          // Lever-arm angular impulse (r × J / I) + tangential friction
           const fric = Math.max(clamp(a.cfg.friction ?? 0.5, 0, 1), clamp(b.cfg.friction ?? 0.5, 0, 1));
           const tx = rvx - vn * nx;
           const ty = rvy - vn * ny;
@@ -1720,17 +1788,27 @@ export class PhysicsSystem {
             if (!a.cfg.freezeX) a.st.vx -= tx * tDrag * (invA / invSum);
             if (!a.cfg.freezeY) a.st.vy -= ty * tDrag * (invA / invSum);
             if (!a.cfg.freezeZ) a.st.vz -= tz * tDrag * (invA / invSum);
-            a.st.wx += (ny * tz - nz * ty) * 0.18 * invA;
-            a.st.wy += (nz * tx - nx * tz) * 0.18 * invA;
-            a.st.wz += (nx * ty - ny * tx) * 0.18 * invA;
+            const invIA = aIsSphere
+              ? 2.5 / Math.max(0.05, a.mass * a.box.radius * a.box.radius)
+              : 3 / Math.max(0.05, a.mass * (a.box.hx * a.box.hx + a.box.hy * a.box.hy + a.box.hz * a.box.hz));
+            const rAx = contactX - a.box.cx, rAy = contactY - a.box.cy, rAz = contactZ - a.box.cz;
+            const fjx = jx - tx * tDrag * 0.5, fjy = jy - ty * tDrag * 0.5, fjz = jz - tz * tDrag * 0.5;
+            a.st.wx += (rAy * fjz - rAz * fjy) * invIA * 0.45;
+            a.st.wy += (rAz * fjx - rAx * fjz) * invIA * 0.45;
+            a.st.wz += (rAx * fjy - rAy * fjx) * invIA * 0.45;
           }
           if (b.isDynamic) {
             if (!b.cfg.freezeX) b.st.vx += tx * tDrag * (invB / invSum);
             if (!b.cfg.freezeY) b.st.vy += ty * tDrag * (invB / invSum);
             if (!b.cfg.freezeZ) b.st.vz += tz * tDrag * (invB / invSum);
-            b.st.wx -= (ny * tz - nz * ty) * 0.18 * invB;
-            b.st.wy -= (nz * tx - nx * tz) * 0.18 * invB;
-            b.st.wz -= (nx * ty - ny * tx) * 0.18 * invB;
+            const invIB = bIsSphere
+              ? 2.5 / Math.max(0.05, b.mass * b.box.radius * b.box.radius)
+              : 3 / Math.max(0.05, b.mass * (b.box.hx * b.box.hx + b.box.hy * b.box.hy + b.box.hz * b.box.hz));
+            const rBx = contactX - b.box.cx, rBy = contactY - b.box.cy, rBz = contactZ - b.box.cz;
+            const fjx = -jx + tx * tDrag * 0.5, fjy = -jy + ty * tDrag * 0.5, fjz = -jz + tz * tDrag * 0.5;
+            b.st.wx += (rBy * fjz - rBz * fjy) * invIB * 0.45;
+            b.st.wy += (rBz * fjx - rBx * fjz) * invIB * 0.45;
+            b.st.wz += (rBx * fjy - rBy * fjx) * invIB * 0.45;
           }
         }
       }
@@ -2028,6 +2106,31 @@ export class PhysicsSystem {
           pool.px[i] = x; pool.py[i] = y; pool.pz[i] = z;
           pool.vx[i] = vx; pool.vy[i] = vy; pool.vz[i] = vz;
         }
+      }
+
+      // Track live adaptive domain bounds around active particles when enabled
+      if (primaryDomainCfg?.adaptiveDomain && fluidDomains.length > 0 && pool.count > 0) {
+        const dEntry = fluidDomains[0];
+        const db = dEntry.box;
+        const marginCells = clamp(primaryDomainCfg.adaptiveMargin ?? 4, 1, 16);
+        const padW = Math.max(0.25, marginCells * 0.12);
+        let aMinX = Infinity, aMinY = Infinity, aMinZ = Infinity;
+        let aMaxX = -Infinity, aMaxY = -Infinity, aMaxZ = -Infinity;
+        for (let i = 0; i < pool.count; i++) {
+          const px = pool.px[i], py = pool.py[i], pz = pool.pz[i];
+          if (px < aMinX) aMinX = px; if (px > aMaxX) aMaxX = px;
+          if (py < aMinY) aMinY = py; if (py > aMaxY) aMaxY = py;
+          if (pz < aMinZ) aMinZ = pz; if (pz > aMaxZ) aMaxZ = pz;
+        }
+        dEntry.node.userData = dEntry.node.userData || {};
+        dEntry.node.userData.adaptiveBounds = {
+          minX: Math.max(db.minX, aMinX - padW),
+          minY: Math.max(db.minY, aMinY - padW),
+          minZ: Math.max(db.minZ, aMinZ - padW),
+          maxX: Math.min(db.maxX, aMaxX + padW),
+          maxY: Math.min(db.maxY, aMaxY + padW),
+          maxZ: Math.min(db.maxZ, aMaxZ + padW),
+        };
       }
 
       // Upload quad transforms (1 single draw call!)

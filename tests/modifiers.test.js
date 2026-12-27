@@ -633,4 +633,127 @@ test('Mirror opciones de visor: ocultar recuadro (showMirrorPlane) y mostrar tod
   assert.equal(getActiveMirrorSideSteps(worldMesh, worldMesh._subsurf.baseMesh, 0), null);
 });
 
+test('Paridad Blender: originObject/axisObject en vivo, Array mergeFirstLast, Boolean CSG y Bevel profile local', () => {
+  // 1) simpleDeform (originObject) y screw (axisObject) reaccionan al mover el objeto referencia
+  const scene = new Scene();
+  const originObj = new Mesh(new BoxGeometry(0.1, 0.1, 0.1), new StandardMaterial());
+  originObj.name = 'OriginRef';
+  originObj.position.set(0, 0, 0);
+  originObj.updateWorldMatrix(true, false);
+
+  const axisObj = new Mesh(new BoxGeometry(0.1, 0.1, 0.1), new StandardMaterial());
+  axisObj.name = 'AxisRef';
+  axisObj.position.set(1, 0, 0);
+  axisObj.updateWorldMatrix(true, false);
+
+  const deformMesh = makeBoxMesh();
+  deformMesh.position.set(0, 0, 0);
+  deformMesh.updateWorldMatrix(true, false);
+  addMeshModifier(deformMesh, 'simpleDeform', {
+    mode: 'twist',
+    angle: 90,
+    axis: 'y',
+    originObject: originObj.name,
+  });
+
+  const screwMesh = new Mesh(new PlaneGeometry(0.5, 0.5, 1, 1), new StandardMaterial());
+  screwMesh.updateWorldMatrix(true, false);
+  addMeshModifier(screwMesh, 'screw', {
+    axis: 'y',
+    angle: 180,
+    steps: 6,
+    offset: 0.4,
+    axisObject: axisObj.name,
+  });
+
+  scene.add(originObj, axisObj, deformMesh, screwMesh);
+  registerModifierObjectResolver((id) => [originObj, axisObj, deformMesh, screwMesh].find((o) => o.id === id || o.name === id) || null);
+  try {
+    syncObjectDependentModifiers(scene);
+    const beforeDeform = Array.from(deformMesh.geometry.attributes.position.array);
+    const beforeScrew = Array.from(screwMesh.geometry.attributes.position.array);
+
+    originObj.position.set(1.5, 0.4, 0);
+    originObj.updateWorldMatrix(true, false);
+    axisObj.position.set(2.5, 0, 0);
+    axisObj.updateWorldMatrix(true, false);
+
+    const updated = syncObjectDependentModifiers(scene);
+    assert.ok(updated >= 2, `Deben actualizarse ambos modificadores dependientes (obtuvo ${updated})`);
+    const afterDeform = deformMesh.geometry.attributes.position.array;
+    const afterScrew = screwMesh.geometry.attributes.position.array;
+    assert.ok(beforeDeform.some((v, i) => Math.abs(v - afterDeform[i]) > 1e-4), 'simpleDeform debe actualizarse al mover originObject');
+    assert.ok(beforeScrew.some((v, i) => Math.abs(v - afterScrew[i]) > 1e-4), 'screw debe actualizarse al mover axisObject');
+
+    // 2) Array mergeFirstLast sin merge general suelda únicamente la copia 0 con la última
+    const baseBox = EditableMesh.fromGeometry(new BoxGeometry(1, 1, 1));
+    const closedArr = evaluateModifierStack(baseBox, [{
+      id: 'arr1',
+      type: 'array',
+      enabled: true,
+      params: {
+        count: 4,
+        useRelative: false,
+        useConstant: true,
+        constantOffset: [0, 0, 0],
+        useObjectOffset: false,
+        merge: false,
+        mergeFirstLast: true,
+        mergeDistance: 0.05,
+        rotationDeg: [0, 90, 0],
+      },
+    }]);
+    const rawCount = baseBox.verts.length * 4;
+    assert.ok(closedArr.mesh.verts.length < rawCount, 'mergeFirstLast debe soldar al menos la costura entre copia 0 y la última');
+    assert.ok(closedArr.mesh.verts.length > baseBox.verts.length * 2, 'mergeFirstLast no debe soldar todas las copias intermedias entre sí');
+
+    // 3) Boolean difference / intersect con objeto cortador desplazado
+    const host = makeBoxMesh();
+    host.position.set(0, 0, 0);
+    host.updateWorldMatrix(true, false);
+    const cutter = new Mesh(new BoxGeometry(1, 1, 1), new StandardMaterial());
+    cutter.name = 'CutterBox';
+    cutter.position.set(0.45, 0.05, 0);
+    cutter.rotation.set(0, 0.25, 0);
+    cutter.updateWorldMatrix(true, false);
+
+    registerModifierObjectResolver((id) => (id === cutter.id || id === cutter.name ? cutter : null));
+    const hostEm = EditableMesh.fromGeometry(host.geometry);
+    const diffRes = evaluateModifierStack(hostEm, [{
+      id: 'bool_diff',
+      type: 'boolean',
+      enabled: true,
+      params: { operation: 'difference', targetObject: cutter.name },
+    }], { hostObject: host });
+    assert.ok(diffRes.mesh.verts.length > 0 && diffRes.mesh.faces.length > 0, 'Boolean difference debe devolver geometría no vacía');
+    assert.ok(!diffRes.mesh.verts.some((v) => !Number.isFinite(v.x) || !Number.isFinite(v.y) || !Number.isFinite(v.z)));
+
+    const intRes = evaluateModifierStack(hostEm, [{
+      id: 'bool_int',
+      type: 'boolean',
+      enabled: true,
+      params: { operation: 'intersect', targetObject: cutter.name },
+    }], { hostObject: host });
+    assert.ok(intRes.mesh.verts.length > 0 && intRes.mesh.faces.length > 0, 'Boolean intersect debe devolver geometría no vacía');
+    assert.ok(!intRes.mesh.verts.some((v) => !Number.isFinite(v.x) || !Number.isFinite(v.y) || !Number.isFinite(v.z)));
+
+    // 4) Bevel profile desplaza localmente hacia afuera (> 0.5) vs hacia adentro (< 0.5)
+    const bevelBase = EditableMesh.fromGeometry(new BoxGeometry(1, 1, 1));
+    const profMid = evaluateModifierStack(bevelBase, [{
+      id: 'bev_mid', type: 'bevel', enabled: true, params: { width: 0.15, segments: 2, profile: 0.5 },
+    }]).mesh;
+    const profHigh = evaluateModifierStack(bevelBase, [{
+      id: 'bev_hi', type: 'bevel', enabled: true, params: { width: 0.15, segments: 2, profile: 0.9 },
+    }]).mesh;
+    const profLow = evaluateModifierStack(bevelBase, [{
+      id: 'bev_lo', type: 'bevel', enabled: true, params: { width: 0.15, segments: 2, profile: 0.1 },
+    }]).mesh;
+    const avgRadius = (m) => m.verts.reduce((s, v) => s + Math.hypot(v.x, v.y, v.z), 0) / m.verts.length;
+    assert.ok(avgRadius(profHigh) > avgRadius(profMid), 'Bevel profile > 0.5 debe abombar hacia afuera');
+    assert.ok(avgRadius(profLow) < avgRadius(profMid), 'Bevel profile < 0.5 debe ahuecar hacia adentro');
+  } finally {
+    registerModifierObjectResolver(null);
+  }
+});
+
 

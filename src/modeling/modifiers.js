@@ -1342,7 +1342,9 @@ export function hasObjectDependentModifiers(modifiers) {
     const p = m.params || {};
     if (m.type === 'mirror') return Boolean(p.mirrorObject || p.useWorldOrigin);
     if (m.type === 'array') return Boolean(p.objectOffset);
-    if (m.type === 'simpleDeform' || m.type === 'cast') return Boolean(p.controlObject);
+    if (m.type === 'simpleDeform') return Boolean(p.originObject || p.controlObject);
+    if (m.type === 'screw') return Boolean(p.axisObject);
+    if (m.type === 'cast') return Boolean(p.controlObject);
     if (m.type === 'boolean' || m.type === 'shrinkwrap') return Boolean(p.targetObject);
     return false;
   });
@@ -1578,8 +1580,61 @@ function applyArray(em, p, warnings, context) {
 
   let out = new EditableMesh(verts, faces, faceUvs, [], null);
   out.autoSmoothCos = em.autoSmoothCos;
-  if (p.merge || p.mergeFirstLast) {
+  if (p.merge) {
     out = weldByDistance(out, Number(p.mergeDistance ?? 0.01));
+  } else if (p.mergeFirstLast && count >= 2) {
+    const dist = Math.max(0, Number(p.mergeDistance ?? 0.01));
+    if (dist > 0) {
+      const d2Max = dist * dist;
+      const remap = new Int32Array(out.verts.length);
+      for (let i = 0; i < remap.length; i++) remap[i] = i;
+      const lastBase = (count - 1) * vCount;
+      let mergedAny = false;
+      for (let i = 0; i < vCount; i++) {
+        const vl = out.verts[lastBase + i];
+        let best = -1;
+        let bestD2 = d2Max;
+        for (let j = 0; j < vCount; j++) {
+          const vf = out.verts[j];
+          const d2 = (vl.x - vf.x) ** 2 + (vl.y - vf.y) ** 2 + (vl.z - vf.z) ** 2;
+          if (d2 <= bestD2) {
+            bestD2 = d2;
+            best = j;
+          }
+        }
+        if (best >= 0) {
+          remap[lastBase + i] = best;
+          mergedAny = true;
+        }
+      }
+      if (mergedAny) {
+        const newFaces = [];
+        const newUvs = [];
+        for (let fi = 0; fi < out.faces.length; fi++) {
+          const f = out.faces[fi];
+          const u = out.faceUvs[fi] || f.map(() => [0, 0]);
+          const nf = [];
+          const nu = [];
+          for (let i = 0; i < f.length; i++) {
+            const idx = remap[f[i]];
+            if (!nf.length || nf[nf.length - 1] !== idx) {
+              nf.push(idx);
+              nu.push(u[i] ? u[i].slice() : [0, 0]);
+            }
+          }
+          if (nf.length > 1 && nf[0] === nf[nf.length - 1]) {
+            nf.pop();
+            nu.pop();
+          }
+          if (nf.length >= 3) {
+            newFaces.push(nf);
+            newUvs.push(nu);
+          }
+        }
+        out = compactUnusedVerts(out.verts, newFaces, newUvs);
+        out.autoSmoothCos = em.autoSmoothCos;
+      }
+    }
   }
   return out;
 }
