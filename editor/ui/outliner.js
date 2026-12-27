@@ -214,6 +214,9 @@ let _pointerDragging = false;
 let _suppressNextClick = false;
 let _outlinerDirty = false;
 
+const TOUCH_DRAG_HOLD_MS = 1500;
+const TOUCH_DRAG_PRIME_MS = 180;
+
 function isInternalHelper(node) {
   if (!node) return true;
   if (typeof node.isHelper === 'function' && node.isHelper()) return true;
@@ -486,48 +489,41 @@ function evaluateOutlinerPointerDrop(moving, clientX, clientY, sourceFolderGroup
     }
   }
 
-  // Arrastrar al espacio vacío de la lista (debajo/al lado de las filas) saca el elemento a la raíz
-  const listHit = dom.objectList && hitEl?.closest?.('#object-list');
-  const isOverOwnGroup = Boolean(
-    sourceFolderGroup && groupHit && (groupHit === sourceFolderGroup || sourceFolderGroup.contains(groupHit))
-  );
-  if (listHit && !isOverOwnGroup && moving.parent && moving.parent !== viewport.scene) {
-    const rootChildren = Array.isArray(viewport.scene?.children) ? viewport.scene.children : [];
-    const plan = {
-      parent: viewport.scene,
-      index: rootChildren.length,
-      mode: 'root',
-      targetNode: null,
-      depth: 0,
-      expand: false,
-    };
-    return { el: null, plan, hint: 'Sacar a la raíz', exitSource: false, rootEnd: true };
-  }
+  // Sacar fuera de la jerarquía (o al espacio vacío / fuera de la carpeta origen) lo envía directo a la raíz
+  if (moving.parent && moving.parent !== viewport.scene) {
+    const hierarchyEl = dom.menuOutliner || dom.objectList;
+    const outsideHierarchy = hierarchyEl
+      ? isPointOutsideElementBounds(hierarchyEl, { clientX, clientY }, 2)
+      : false;
+    const listHit = dom.objectList && hitEl?.closest?.('#object-list');
+    const isOverOwnGroup = Boolean(
+      sourceFolderGroup && groupHit && (groupHit === sourceFolderGroup || sourceFolderGroup.contains(groupHit))
+    );
+    const outsideSourceFolder = Boolean(
+      sourceFolderGroup &&
+      sourceParentFolder &&
+      moving.parent === sourceParentFolder &&
+      isPointOutsideElementBounds(sourceFolderGroup, { clientX, clientY }, 2)
+    );
 
-  // Arrastrar fuera de los límites de la carpeta origen la saca a la carpeta padre (o raíz)
-  if (
-    sourceFolderGroup &&
-    sourceParentFolder &&
-    moving.parent === sourceParentFolder &&
-    isPointOutsideElementBounds(sourceFolderGroup, { clientX, clientY }, 2)
-  ) {
-    const nextParent = sourceParentFolder.parent || viewport.scene;
-    const exitsToParentFolder = Boolean(nextParent && nextParent !== viewport.scene);
-    const plan = {
-      parent: nextParent,
-      index: -1,
-      mode: 'exit-parent',
-      targetNode: nextParent,
-      depth: 0,
-      expand: false,
-    };
-    return {
-      el: null,
-      plan,
-      hint: exitsToParentFolder ? 'Soltar para sacar a carpeta padre' : 'Soltar para sacar de carpeta',
-      exitSource: true,
-      rootEnd: false,
-    };
+    if (outsideHierarchy || (listHit && !isOverOwnGroup) || outsideSourceFolder) {
+      const rootChildren = Array.isArray(viewport.scene?.children) ? viewport.scene.children : [];
+      const plan = {
+        parent: viewport.scene,
+        index: rootChildren.length,
+        mode: 'root',
+        targetNode: null,
+        depth: 0,
+        expand: false,
+      };
+      return {
+        el: null,
+        plan,
+        hint: outsideHierarchy ? 'Soltar para sacar a la raíz' : 'Sacar a la raíz',
+        exitSource: Boolean(sourceFolderGroup),
+        rootEnd: true,
+      };
+    }
   }
 
   return { el: null, plan: null, hint: '', exitSource: false, rootEnd: false };
@@ -679,8 +675,13 @@ function startInlineRename(obj, nameSpan) {
   input.className = 'object-rename-input';
   input.value = obj.name || `Objeto #${obj.id}`;
   nameSpan.replaceWith(input);
+  try {
+    input.setSelectionRange?.(0, input.value.length);
+  } catch {}
   input.focus();
-  input.select();
+  if (!isTypingPreviewProtectingBlur(input)) {
+    input.select();
+  }
 
   let done = false;
   const commit = (save) => {
@@ -694,8 +695,13 @@ function startInlineRename(obj, nameSpan) {
     syncAnimationUI();
     renderObjectList();
   };
-  input.addEventListener('click', (e) => e.stopPropagation());
+  const stopBubble = (e) => e.stopPropagation();
+  input.addEventListener('pointerdown', stopBubble);
+  input.addEventListener('mousedown', stopBubble);
+  input.addEventListener('touchstart', stopBubble);
+  input.addEventListener('click', stopBubble);
   input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
     if (e.key === 'Enter') { e.preventDefault(); commit(true); }
     else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
   });
@@ -770,29 +776,24 @@ export function renderObjectList() {
       li.appendChild(spacer);
     }
 
-    const dragHandle = document.createElement('span');
-    dragHandle.className = 'outliner-drag-handle';
-    dragHandle.title = 'Arrastra para emparentar, mover o guardar en Escena';
-    dragHandle.textContent = '⋮⋮';
-    dragHandle.addEventListener('click', (e) => e.stopPropagation());
-    dragHandle.addEventListener('pointerdown', (e) => {
-      if (e.button && e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      beginPointerDrag(obj, li, e.pointerId, e.clientX, e.clientY);
-    });
-
     const mainBtn = document.createElement('div');
     mainBtn.className = 'object-item-main';
+    mainBtn.title = 'Clic izquierdo y arrastra (o mantén 1.5 s en táctil) para mover';
 
     mainBtn.addEventListener('pointerdown', (e) => {
+      if (e.target?.closest?.('input, button')) return;
       if (e.button && e.button !== 0) return;
+      _suppressNextClick = false;
       const startX = e.clientX;
       const startY = e.clientY;
       const pid = e.pointerId;
       const isMouse = e.pointerType === 'mouse';
       let holdTimer = null;
       let primeTimer = null;
+
+      const preventContextMenu = (cv) => {
+        if (cv.cancelable) cv.preventDefault();
+      };
 
       const abortHold = () => {
         if (holdTimer) {
@@ -807,6 +808,7 @@ export function renderObjectList() {
         window.removeEventListener('pointermove', onWatchMove, true);
         window.removeEventListener('pointerup', abortHold, true);
         window.removeEventListener('pointercancel', abortHold, true);
+        window.removeEventListener('contextmenu', preventContextMenu, true);
       };
 
       const onWatchMove = (mv) => {
@@ -829,14 +831,15 @@ export function renderObjectList() {
         primeTimer = setTimeout(() => {
           primeTimer = null;
           li.classList.add('is-drag-primed');
-        }, 90);
+        }, TOUCH_DRAG_PRIME_MS);
         holdTimer = setTimeout(() => {
           holdTimer = null;
           abortHold();
           _suppressNextClick = true;
           try { navigator.vibrate?.(15); } catch {}
           beginPointerDrag(obj, li, pid, startX, startY);
-        }, 195);
+        }, TOUCH_DRAG_HOLD_MS);
+        window.addEventListener('contextmenu', preventContextMenu, true);
       }
 
       window.addEventListener('pointermove', onWatchMove, true);
@@ -855,7 +858,8 @@ export function renderObjectList() {
     nameSpan.textContent = obj.name || (obj.isFolder ? `Carpeta #${obj.id}` : obj.isBone ? `Hueso #${obj.id}` : `Objeto #${obj.id}`);
 
     mainBtn.append(dot, nameSpan);
-    mainBtn.addEventListener('click', () => {
+    mainBtn.addEventListener('click', (e) => {
+      if (e.target?.closest?.('input, button')) return;
       if (_suppressNextClick) {
         _suppressNextClick = false;
         return;
@@ -951,11 +955,11 @@ export function renderObjectList() {
     });
     meta.appendChild(delBtn);
 
-    li.append(dragHandle, mainBtn, meta);
+    li.append(mainBtn, meta);
 
     // Drag & Drop HTML5 (escritorio cuando se arrastra desde el cuerpo de la fila)
     li.addEventListener('dragstart', (e) => {
-      if (_pointerDragging || e.target?.closest?.('input, button, .outliner-drag-handle')) {
+      if (_pointerDragging || e.target?.closest?.('input, button')) {
         e.preventDefault();
         return;
       }

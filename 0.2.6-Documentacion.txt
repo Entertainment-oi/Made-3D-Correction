@@ -2,7 +2,7 @@
 MADE3D STUDIO — DOCUMENTACIÓN DE CAMBIOS v0.2.6
 ================================================================================
 Versión: 0.2.6 (ES Modules · WebGPU + WebGL2 · Vite · PWA)
-Fecha de actualización: 2026-12-26
+Fecha de actualización: 2026-12-27
 
 Propósito de este archivo:
   Registrar de forma clara y resumida las novedades incorporadas en la versión
@@ -1318,6 +1318,58 @@ Archivos clave:
   - src/modeling/union/topologyCleanup.js
   - src/modeling/union/organicSdfUnion.js
   - tests/modeling.test.js
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
+23. ARRASTRE EN LA JERARQUÍA (OUTLINER): SACAR A RAÍZ, SIN 6 PUNTOS Y HOLD 1.5 s
+--------------------------------------------------------------------------------
+Qué cambió:
+  - Eliminación del botón de 6 puntos (`⋮⋮` / `.outliner-drag-handle`):
+      * Se quitó el agarradero lateral de cada fila en la jerarquía para
+        dejar las filas más limpias y usar todo el cuerpo de la fila
+        (`.object-item-main`) como zona de arrastre.
+      * Se eliminaron los estilos asociados (`.outliner-drag-handle`) en
+        `styles/dock/outliner-and-mobile.css`.
+  - Nuevo gesto de arrastre unificado:
+      * En **táctil**, ahora hay que mantener pulsada la fila durante **1.5 s**
+        (`TOUCH_DRAG_HOLD_MS = 1500`) para activar el arrastre (evitando
+        activaciones accidentales al hacer scroll). A los `180 ms` aparece la
+        señal visual `.is-drag-primed` con una barra de progreso inferior de
+        `1320 ms` hasta completar los `1.5 s`, junto con vibración háptica y
+        bloqueo temporal de `contextmenu` / `touch-callout` nativo.
+      * En **ratón**, se arrastra directamente con **clic izquierdo**
+        (`button === 0`) al mover más de `5 px`, sin necesidad de esperar.
+      * Se reinicia `_suppressNextClick` al iniciar cada `pointerdown` para
+        evitar que un toque posterior se pierda si el arrastre anterior se
+        soltó fuera de la fila.
+      * Se añadió `touch-action: none` en `.object-item.is-dragging` y
+        `body.is-m3d-item-dragging .object-list` para que el desplazamiento
+        nativo no interfiera durante el arrastre.
+  - Sacar fuera de la jerarquía directamente a la raíz:
+      * Al arrastrar cualquier nodo hijo (esté dentro de una carpeta o
+        emparentado a otro objeto/hueso/malla) **fuera** del panel de la
+        jerarquía (`#menu-outliner` / `#object-list`), o al espacio vacío de
+        la lista / fuera de su carpeta origen sin apuntar a otro destino, el
+        plan pasa directamente a `viewport.scene` (raíz de la escena) en lugar
+        de subir solo un nivel o cancelar el gesto.
+      * Muestra el aviso flotante «Soltar para sacar a la raíz» (o «Sacar a la
+        raíz»), resalta el contorno del árbol (`.is-drop-root-end`) y marca la
+        carpeta de origen (`.is-exit-warning`).
+
+Compatibilidad conservada:
+  - El arrastre hacia carpetas o filas específicas sigue reordenando y
+    emparentando con precisión (`before` / `after` / `inside`), incluyendo
+    conservar la transformación mundial (`keepWorld: true`) e historial
+    deshacer/rehacer mediante `reparentObject`.
+  - Soltar sobre el botón «Agregar» (`#btn-nav-add` / `#scene-save-drop-zone`)
+    para guardar en «Mis cosas» sigue teniendo prioridad antes de evaluar la
+    salida a la raíz.
+  - Los botones de expandir/contraer, ojo (visibilidad), renombrar, eliminar y
+    vista de cámara siguen excluidos del arrastre y funcionan igual.
+
+Archivos clave:
+  - editor/ui/outliner.js
+  - styles/dock/outliner-and-mobile.css
   - 0.2.6-Documentacion.txt
 
 --------------------------------------------------------------------------------

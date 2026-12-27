@@ -95,7 +95,7 @@ test('outliner muestra el botón del ojo en huesos y oculta/muestra hueso e hijo
 
     const boneRow = dom.objectList.children[0];
     assert.equal(boneRow.className.includes('is-hidden-obj'), false);
-    const meta = boneRow.children[3];
+    const meta = boneRow.children.find((ch) => ch.className === 'object-item-meta');
     const eyeBtn = meta.children[0];
     assert.equal(eyeBtn.title, 'Ocultar');
 
@@ -106,7 +106,8 @@ test('outliner muestra el botón del ojo en huesos y oculta/muestra hueso e hijo
 
     const hiddenBoneRow = dom.objectList.children[0];
     assert.equal(hiddenBoneRow.className.includes('is-hidden-obj'), true);
-    const showBtn = hiddenBoneRow.children[3].children[0];
+    const hiddenMeta = hiddenBoneRow.children.find((ch) => ch.className === 'object-item-meta');
+    const showBtn = hiddenMeta.children[0];
     assert.equal(showBtn.title, 'Mostrar');
 
     for (const fn of showBtn.listeners.get('click') || []) {

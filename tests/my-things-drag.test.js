@@ -563,6 +563,11 @@ test('cableado de studio.html, outliner.js, paintController.js y sw.js para Mis 
   assert.match(outlinerSrc, /outliner-folder-group/);
   assert.match(outlinerSrc, /isPointOutsideElementBounds/);
   assert.match(outlinerSrc, /createDragEdgeAutoScroller/);
+  assert.equal(outlinerSrc.includes('outliner-drag-handle'), false);
+  assert.equal(outlinerSrc.includes('⋮⋮'), false);
+  assert.match(outlinerSrc, /TOUCH_DRAG_HOLD_MS\s*=\s*1500/);
+  assert.match(outlinerSrc, /outsideHierarchy/);
+  assert.match(outlinerSrc, /Soltar para sacar a la raíz/);
 
   const paintSrc = readRoot('editor/paint/textureManager.js');
   assert.match(paintSrc, /saveTextureDirectlyToMyThings\(movingTex\)/);

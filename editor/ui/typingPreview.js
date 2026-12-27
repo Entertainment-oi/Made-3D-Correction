@@ -925,6 +925,13 @@ export function initTypingPreview(
   const openComposerFor = (source) => {
     if (!source || !ensureComposerShell()) return false;
     if (sourceEl === source && editorEl) {
+      if (doc.activeElement !== editorEl && typeof editorEl.focus === 'function') {
+        try {
+          editorEl.focus({ preventScroll: true });
+        } catch (_) {
+          try { editorEl.focus(); } catch (_) {}
+        }
+      }
       positionComposer();
       return true;
     }

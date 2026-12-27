@@ -95,7 +95,9 @@
   border: 1px solid transparent;
   background: var(--ui-surface-subtle);
   user-select: none;
-  transition: background 110ms ease, border-color 110ms ease, opacity 110ms ease;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: background 110ms ease, border-color 110ms ease, opacity 110ms ease, transform 120ms ease;
 }
 
 .object-item:hover {
@@ -186,10 +188,30 @@
 }
 
 .object-item.is-drag-primed {
-  transform: scale(1.02);
+  position: relative;
+  overflow: hidden;
+  transform: scale(1.015);
   background: var(--accent-soft);
   border-color: var(--accent-border);
   box-shadow: var(--ui-shadow-sm);
+}
+
+.object-item.is-drag-primed::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left center;
+  animation: outlinerHoldProgress 1320ms linear forwards;
+  pointer-events: none;
+}
+
+@keyframes outlinerHoldProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 .object-item.is-dragging {
@@ -197,6 +219,11 @@
   border-style: dashed;
   border-color: var(--accent-border);
   background: var(--ui-surface-subtle);
+  touch-action: none;
+}
+
+body.is-m3d-item-dragging .object-list {
+  touch-action: none;
 }
 
 .object-item.is-drop-target {
@@ -298,35 +325,10 @@
   flex-shrink: 0;
 }
 
-.outliner-drag-handle {
-  width: 22px;
-  height: 24px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  letter-spacing: -1px;
-  color: var(--text-muted);
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  border-radius: 5px;
-}
-
-.outliner-drag-handle:hover {
-  color: var(--text);
-  background: var(--ui-surface-hover);
-}
-
-.outliner-drag-handle:active {
-  cursor: grabbing;
-}
-
 .object-item-main {
   flex: 1;
   min-width: 0;
+  align-self: stretch;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -334,6 +336,7 @@
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .object-item-dot {
@@ -390,6 +393,10 @@
   border: 1px solid var(--accent);
   background: var(--ui-well-bg);
   font-size: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+  pointer-events: auto;
 }
 
 .object-item-meta {
