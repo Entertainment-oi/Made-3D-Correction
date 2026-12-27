@@ -2,7 +2,7 @@
 MADE3D STUDIO — DOCUMENTACIÓN DE CAMBIOS v0.2.6
 ================================================================================
 Versión: 0.2.6 (ES Modules · WebGPU + WebGL2 · Vite · PWA)
-Fecha de actualización: 2026-12-25
+Fecha de actualización: 2026-12-26
 
 Propósito de este archivo:
   Registrar de forma clara y resumida las novedades incorporadas en la versión
@@ -816,6 +816,80 @@ Archivos clave:
   - index.html
   - pages/styles/projects/modals-and-controls.css
   - tests/made-biker-template.test.js
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
+17. MOTOR INTELIGENTE ADAPTATIVO (ADAPTIVE GOVERNOR) Y ELIMINACIÓN DE TIRONES
+--------------------------------------------------------------------------------
+Qué cambió:
+  - Se incorporó el motor de control en lazo cerrado `AdaptiveGovernor`
+    ("SmartFlow") con 5 niveles de rendimiento (`full`, `balanced`, `fast`,
+    `ultra`, `survival`) y sin asignaciones de memoria por cuadro:
+      * Pre-acondicionamiento antes del primer frame pesado en modelos de
+        50–100 MB+ (`notifySceneLoad`), ajustando el nivel inicial según el
+        tier del dispositivo y memoria disponible.
+      * Bypass automático del pase offscreen CAS/Edge-AA, TAA y reflejos de
+        espejo cuando falta margen de GPU, además de espaciado/pausa dinámica
+        de sombras, descarte agresivo de objetos diminutos en pantalla y sesgo
+        de LOD por distancia.
+      * Protección contra congelamientos y picos de RAM en teléfonos gama baja:
+        bloqueo de compresión síncrona de geometría en CPU para mallas grandes,
+        tope seguro de clonación para el worker QEM y reinicio garantizado de
+        presupuestos de `megaManager.beginFrame()` en cada frame (incluso sin
+        sombras).
+      * Salto O(1) del occlusion culler cuando la escena no tiene oclusores
+        etiquetados.
+  - Eliminación de tirones intermitentes ("hitches") durante navegación y uso:
+      * Amortiguación de picos aislados de GC/sistema operativo y backoff
+        exponencial anti-oscilación en `AdaptiveGovernor` (hasta 8x) para
+        evitar subidas y bajadas continuas de resolución/nivel.
+      * Reutilización de memoria y menor churn de WebGL2: se evitan
+        reasignaciones del backbuffer por variaciones mínimas (`<= 4px`) fuera
+        de capturas/render targets, se alinea la escala de interacción del
+        renderer con el nivel activo del gobernador y se reutiliza `WHITE_1PX`
+        al inicializar texturas.
+      * Ritmo progresivo de subidas y mipmaps en `GL2Resources` / `GL2Backend`:
+        límite por frame para subidas de texturas nuevas reveladas al girar la
+        cámara, máximo 1 generación síncrona de mipmaps por frame en viewport
+        en vivo (el resto se difiere a `flushDeferredMipmaps` cuando hay
+        descanso y sin acumularse con subidas nuevas en el mismo cuadro).
+      * Eliminación de recorridos completos del árbol de escena cada frame en
+        `pages/app.js`: caché de emisores de partículas (en vez de `traverse`
+        por frame), detección cacheada de constraints y modificadores
+        dependientes de objetos (evitando los recorridos recursivos cuando la
+        escena no los usa), escaneo menos frecuente de agua animada y mejora
+        de `pureCameraOrbit` para no invalidar la reutilización de sombras al
+        iniciar el gesto de órbita.
+      * Reutilización del objeto de contexto en `SystemScheduler.step()`
+        (`editor/loop.js`) para evitar asignaciones en cada `requestAnimationFrame`.
+      * Caché del signo del determinante en `resolveEffectiveSide()`
+        (`src/render/rendererHelpers.js`) para mallas instanciadas.
+
+Compatibilidad conservada:
+  - Se mantienen intactos los controles de edición, esculpido, rig, animación,
+    picking, guardado, exportación y las claves/preferencias existentes.
+  - En capturas offscreen, render targets y modo de pintura/entorno se omite
+    el diferimiento de texturas y el bloqueo de reescalado exacto para
+    preservar fidelidad.
+  - Compatibilidad verificada con los modos de calidad y la suite de pruebas
+    de rendimiento y modelos pesados.
+
+Archivos clave:
+  - src/render/adaptiveGovernor.js
+  - src/render/Renderer.js
+  - src/render/rendererHelpers.js
+  - src/render/WebGL2/GL2Backend.js
+  - src/render/WebGL2/GL2Resources.js
+  - src/render/WebGPU/GPUBackend.js
+  - src/render/occlusionCuller.js
+  - src/render/interactionLod.js
+  - src/render/qemLod.js
+  - editor/loop.js
+  - editor/viewport.js
+  - editor/ioActions.js
+  - pages/app.js
+  - made3d.module.js
+  - tests/adaptive-governor.test.js
   - 0.2.6-Documentacion.txt
 
 --------------------------------------------------------------------------------

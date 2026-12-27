@@ -186,3 +186,141 @@ test('GL2Resources skips synchronous CPU quantization for massive meshes above s
   assert.equal(gg.posScale, null, 'ultra-low must skip sync CPU quantization on giant mesh to avoid multi-second freeze');
   assert.ok(uploads.every((u) => u.ctor === 'Float32Array'), 'expected zero-copy direct Float32Array upload');
 });
+
+test('AdaptiveGovernor damps isolated GC spikes and backs off recovery on oscillation', () => {
+  const gov = new AdaptiveGovernor({ deviceTier: 'medium', isMobile: false, deviceMemoryGB: 8, targetFps: 60 });
+  // Establish steady healthy baseline (~10ms)
+  for (let i = 1; i <= 12; i++) {
+    gov.recordFrame(i * 100, 10, 6, 40_000, 20, 10 * 1024 * 1024, false, 1.5, 0.35, 1.5);
+  }
+  const emaBefore = gov.emaFrameMs;
+  // Single isolated 180ms GC/OS hiccup must be clamped, not instantly tank level
+  const spikeRes = gov.recordFrame(1500, 180, 140, 40_000, 20, 10 * 1024 * 1024, false, 1.5, 0.35, 1.5);
+  assert.equal(spikeRes.levelChanged, false);
+  assert.ok(gov.emaFrameMs < emaBefore + 15, `expected damped EMA after isolated spike, got ${gov.emaFrameMs}`);
+
+  // Simulate drop -> quick recovery -> immediate choke -> backoff increases
+  gov.level = TIER_FAST;
+  gov._lastRecoverAt = 2000;
+  gov._lastChangeAt = 1000;
+  for (let i = 0; i < 6; i++) {
+    gov.recordFrame(2200 + i * 250, 70, 55, 400_000, 120, 60 * 1024 * 1024, true, 0.6, 0.35, 1.5);
+  }
+  assert.ok(gov._backoffLevel >= 1, `expected oscillation backoff to increase, got ${gov._backoffLevel}`);
+});
+
+test('GL2Resources paces first-time texture uploads and caps synchronous generateMipmap per frame', () => {
+  let mipCalls = 0;
+  let texImageCalls = 0;
+  const gl = {
+    TEXTURE_2D: 0x0de1,
+    TEXTURE0: 0x84c0,
+    RGBA: 0x1908,
+    RGBA8: 0x8058,
+    SRGB8_ALPHA8: 0x8c43,
+    UNSIGNED_BYTE: 0x1401,
+    LINEAR: 0x2601,
+    NEAREST: 0x2600,
+    LINEAR_MIPMAP_LINEAR: 0x2703,
+    LINEAR_MIPMAP_NEAREST: 0x2701,
+    REPEAT: 0x2901,
+    CLAMP_TO_EDGE: 0x812f,
+    MIRRORED_REPEAT: 0x8370,
+    TEXTURE_WRAP_S: 0x2802,
+    TEXTURE_WRAP_T: 0x2803,
+    TEXTURE_MIN_FILTER: 0x2801,
+    TEXTURE_MAG_FILTER: 0x2800,
+    TEXTURE_BASE_LEVEL: 0x813c,
+    TEXTURE_MAX_LEVEL: 0x813d,
+    UNPACK_FLIP_Y_WEBGL: 0x9240,
+    UNPACK_PREMULTIPLY_ALPHA_WEBGL: 0x9241,
+    createTexture: () => ({}),
+    activeTexture: () => {},
+    bindTexture: () => {},
+    texParameteri: () => {},
+    pixelStorei: () => {},
+    texImage2D: () => { texImageCalls++; },
+    generateMipmap: () => { mipCalls++; },
+  };
+  let uploads = 0;
+  const renderer = {
+    _frame: 10,
+    _colorSpace: 'srgb',
+    _quality: 'auto',
+    deviceTier: 'medium',
+    isMobile: false,
+    interacting: false,
+    _rt: null,
+    _lockedCaptureSize: null,
+    governor: new AdaptiveGovernor({ deviceTier: 'medium', isMobile: false }),
+    info: { memory: { textures: 0 } },
+    canUploadThisFrame: () => uploads < 2,
+    recordFrameUpload: () => { uploads++; },
+  };
+  const makeTex = () => ({
+    version: 1,
+    colorSpace: 'linear',
+    flipY: false,
+    wrapS: 'repeat',
+    wrapT: 'repeat',
+    minFilter: 'linear-mipmap',
+    magFilter: 'linear',
+    mipmaps: [{ width: 4, height: 4, data: new Uint8Array(64) }],
+    isReady: () => true,
+    on: () => {},
+    off: () => {},
+  });
+  const res = new GL2Resources({ gl, renderer, _maxAniso: 1, _aniso: null });
+  res.bindTexture(makeTex(), 0);
+  res.bindTexture(makeTex(), 1);
+  res.bindTexture(makeTex(), 2); // 3rd texture in same frame must be deferred!
+
+  assert.equal(uploads, 2, 'only 2 brand-new textures may upload in this frame');
+  assert.equal(mipCalls, 1, 'at most 1 synchronous generateMipmap call per frame');
+  assert.equal(res._deferredMipQueue.length, 1, '2nd texture mipmap should be queued for idle flush');
+  assert.ok(texImageCalls >= 3, 'placeholder 1x1 must be created cleanly for deferred textures');
+});
+
+test('Renderer._resize skips tiny <=4px backbuffer reallocations outside capture/RT', () => {
+  const prevWin = globalThis.window;
+  globalThis.window = { devicePixelRatio: 1.0 };
+  try {
+    let widthSets = 0;
+    let _w = 800;
+    let _h = 600;
+    const canvas = {
+      style: {},
+      get width() { return _w; },
+      set width(v) { widthSets++; _w = v; },
+      get height() { return _h; },
+      set height(v) { _h = v; },
+    };
+    const r = Object.create(Renderer.prototype);
+    r.domElement = canvas;
+    r.info = {};
+    r.deviceTier = 'medium';
+    r.isMobile = false;
+    r.sharpUpscale = false;
+    r.superResolution = false;
+    r.pixelateOnRotate = false;
+    r.interacting = false;
+    r._rt = null;
+    r._lockedCaptureSize = null;
+    r._interactionScale = 1;
+    r.pixelRatio = 1.0;
+    r.minPixelRatio = 0.5;
+    r.minInteractionPixelRatio = 0.4;
+    r._w = 802; // 2px jitter
+    r._h = 601; // 1px jitter
+    r._style = false;
+    r.backend = { type: 'webgl2' };
+
+    r._resize();
+    assert.equal(widthSets, 0, 'tiny <=4px settled jitter must NOT reallocate WebGL backbuffer');
+    assert.equal(canvas.width, 800);
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+  }
+});
+

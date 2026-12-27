@@ -76,6 +76,9 @@ export class AdaptiveGovernor {
     this._headroomFrames = 0;
     this._severeSpikeCount = 0;
     this._maxRecoverLevel = TIER_FULL;
+    this._backoffLevel = 0;
+    this._lastDropAt = 0;
+    this._oscillationStableFrames = 0;
 
     // Derived live policy flags (read directly by Renderer / GL2Backend / GL2Resources)
     this.allowCasPostPass = true;
@@ -127,6 +130,9 @@ export class AdaptiveGovernor {
     this._severeSpikeCount = 0;
     this.level = this._initialLevel();
     this._maxRecoverLevel = TIER_FULL;
+    this._backoffLevel = 0;
+    this._lastDropAt = 0;
+    this._oscillationStableFrames = 0;
     this._applyLevel();
   }
 
@@ -178,11 +184,18 @@ export class AdaptiveGovernor {
     result.needResize = false;
 
     if (dtMs > 0 && dtMs < 300) {
-      this.emaFrameMs = this.emaFrameMs ? this.emaFrameMs * 0.8 + dtMs * 0.2 : dtMs;
+      // Damp isolated single-frame GC/OS spikes after warmup so one hiccup doesn't trigger a cascade.
+      const clampedDt = (this.frameCount >= 10 && this.emaFrameMs > 0)
+        ? Math.min(dtMs, this.emaFrameMs * 2.8 + 18)
+        : dtMs;
+      this.emaFrameMs = this.emaFrameMs ? this.emaFrameMs * 0.82 + clampedDt * 0.18 : clampedDt;
       this.frameCount++;
     }
     if (renderMs > 0 && renderMs < 600) {
-      this.emaRenderMs = this.emaRenderMs ? this.emaRenderMs * 0.78 + renderMs * 0.22 : renderMs;
+      const clampedRender = (this.frameCount >= 10 && this.emaRenderMs > 0)
+        ? Math.min(renderMs, this.emaRenderMs * 2.8 + 14)
+        : renderMs;
+      this.emaRenderMs = this.emaRenderMs ? this.emaRenderMs * 0.8 + clampedRender * 0.2 : clampedRender;
     }
     this.lastTriangles = triangles || 0;
     this.lastCalls = calls || 0;
@@ -208,18 +221,23 @@ export class AdaptiveGovernor {
     const hasHeadroom = load < target * 0.86 && (!this.emaRenderMs || this.emaRenderMs < target * 0.65);
 
     const sinceChange = nowMs - (this._lastChangeAt || 0);
-    const minDropCooldown = severe ? 160 : 320;
-    const minRecoverCooldown = interacting ? 1400 : 850;
+    const minDropCooldown = severe ? 180 : 340;
+    // Exponential backoff stops resolution/tier ping-pong (which repeatedly reallocates WebGL backbuffers).
+    const backoffMult = Math.min(8, 1 << Math.min(3, this._backoffLevel || 0));
+    const minRecoverCooldown = (interacting ? 1600 : 900) * backoffMult;
 
     if (overBudget) {
       this._headroomFrames = 0;
+      this._oscillationStableFrames = 0;
       this._pressureFrames++;
       if (severe) this._severeSpikeCount++;
       else this._severeSpikeCount = 0;
 
       if (sinceChange >= minDropCooldown) {
-        // Priority order: drop internal pixelRatio first while it has room,
-        // AND escalate governor tier quickly if frame time is still severe.
+        // If we recently recovered and immediately choked again, increase backoff to lock into the smooth sweet spot.
+        if (this._lastRecoverAt && nowMs - this._lastRecoverAt < 6000) {
+          this._backoffLevel = Math.min(3, (this._backoffLevel || 0) + 1);
+        }
         const atLowRatio = curRatio <= minRatio + 0.02;
         if (curRatio > minRatio + 1e-4) {
           result.ratioStep = severe ? -0.18 : -0.1;
@@ -237,14 +255,20 @@ export class AdaptiveGovernor {
           result.level = this.level;
           result.needResize = true;
         }
+        this._lastDropAt = nowMs;
         this._lastChangeAt = nowMs;
       }
     } else if (hasHeadroom) {
       this._pressureFrames = 0;
       this._severeSpikeCount = 0;
       this._headroomFrames++;
+      this._oscillationStableFrames++;
+      if (this._oscillationStableFrames >= 120 && this._backoffLevel > 0) {
+        this._backoffLevel--;
+        this._oscillationStableFrames = 0;
+      }
 
-      if (sinceChange >= minRecoverCooldown && this._headroomFrames >= (interacting ? 10 : 5)) {
+      if (sinceChange >= minRecoverCooldown && this._headroomFrames >= (interacting ? 12 : 5)) {
         // Recovery priority: restore readable internal resolution first (up to ~60% of max),
         // then interleave lifting governor tier (restoring shadows/sharpness) with full resolution recovery.
         const ratioHealthy = curRatio >= Math.min(maxRatio, Math.max(minRatio, maxRatio * 0.6));
@@ -252,6 +276,7 @@ export class AdaptiveGovernor {
           result.ratioStep = interacting ? 0.05 : (ratioHealthy ? 0.08 : 0.12);
           result.needResize = true;
           this._headroomFrames = 0;
+          this._lastRecoverAt = nowMs;
           this._lastChangeAt = nowMs;
         } else if (this.level > this._maxRecoverLevel) {
           this.level = Math.max(this._maxRecoverLevel, this.level - 1);
@@ -260,11 +285,13 @@ export class AdaptiveGovernor {
           result.level = this.level;
           result.needResize = true;
           this._headroomFrames = 0;
+          this._lastRecoverAt = nowMs;
           this._lastChangeAt = nowMs;
         } else if (curRatio < maxRatio - 1e-4) {
           result.ratioStep = 0.06;
           result.needResize = true;
           this._headroomFrames = 0;
+          this._lastRecoverAt = nowMs;
           this._lastChangeAt = nowMs;
         }
       }
@@ -272,6 +299,7 @@ export class AdaptiveGovernor {
       // In deadband: gently decay counters to prevent oscillation
       this._pressureFrames = Math.max(0, this._pressureFrames - 1);
       this._headroomFrames = Math.max(0, this._headroomFrames - 1);
+      this._oscillationStableFrames++;
       this._severeSpikeCount = 0;
     }
 

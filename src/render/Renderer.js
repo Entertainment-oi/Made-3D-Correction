@@ -873,8 +873,24 @@ export class Renderer {
     this._displayH = dh;
     this._upscaling = upscaling;
 
-    if (c.width !== dw) c.width = dw;
-    if (c.height !== dh) c.height = dh;
+    // Avoid reallocating the entire WebGL2 backbuffer for tiny <=4px jitter during adaptive nudges or dragging.
+    const wDiff = Math.abs((c.width || 0) - dw);
+    const hDiff = Math.abs((c.height || 0) - dh);
+    const allowSkipAlloc = Boolean(
+      !this._rt &&
+      !this._lockedCaptureSize &&
+      c.width > 0 &&
+      c.height > 0 &&
+      wDiff <= 4 &&
+      hDiff <= 4
+    );
+    if (!allowSkipAlloc) {
+      if (c.width !== dw) c.width = dw;
+      if (c.height !== dh) c.height = dh;
+    } else {
+      this._displayW = c.width;
+      this._displayH = c.height;
+    }
     if (c.style) {
       const nextRendering = wantPixelated ? 'pixelated' : '';
       if (c.style.imageRendering !== nextRendering) {
@@ -895,19 +911,24 @@ export class Renderer {
     const tris = this._lastSceneTriangles || 0;
     const ms = this._renderMsEma || 0;
     const tier = this.deviceTier || 'medium';
+    let base = 1;
     if (tier === 'ultra-low') {
-      if (tris > 80000 || ms > 26 || load > target * 1.45) return 0.32;
-      if (tris > 12000 || ms > 12 || load > target * 1.1) return 0.44;
-      return 0.65;
+      if (tris > 80000 || ms > 26 || load > target * 1.45) base = 0.32;
+      else if (tris > 12000 || ms > 12 || load > target * 1.1) base = 0.44;
+      else base = 0.65;
+    } else if (tier === 'low' || this.isMobile) {
+      if (tris > 150000 || ms > 28 || load > target * 1.45) base = 0.36;
+      else if (tris > 35000 || ms > 14 || load > target * 1.15) base = 0.52;
+      else base = 0.85;
+    } else if (tris > 350000 || ms > 28 || load > target * 1.5) {
+      base = 0.44;
+    } else if (tris > 100000 || ms > 16 || load > target * 1.2) {
+      base = 0.62;
     }
-    if (tier === 'low' || this.isMobile) {
-      if (tris > 150000 || ms > 28 || load > target * 1.45) return 0.36;
-      if (tris > 35000 || ms > 14 || load > target * 1.15) return 0.52;
-      return 0.85;
+    if (this.governor && typeof this.governor.getInteractionScale === 'function') {
+      return Math.min(base, this.governor.getInteractionScale(tris));
     }
-    if (tris > 350000 || ms > 28 || load > target * 1.5) return 0.44;
-    if (tris > 100000 || ms > 16 || load > target * 1.2) return 0.62;
-    return 1;
+    return base;
   }
 
   _adapt(nowArg, forceInteractionCheck = false) {
@@ -1373,13 +1394,14 @@ export class Renderer {
         ? (heavyUltraLow ? 20 : (this.deviceTier === 'ultra-low' ? 10 : (this.isMobile ? 6 : 3)))
         : (heavyUltraLow ? 14 : (this.deviceTier === 'ultra-low' ? 6 : 4));
       const shadowGap = this.governor ? Math.max(baseGap, this.governor.shadowRefreshGap) : baseGap;
+      const govFreezeDragShadow = Boolean(this.governor && this.governor.level >= 2 && this.interacting && !this._rt);
       const interactionThrottleShadow = Boolean(
         canAutoReuse &&
         this.interacting &&
         this.adaptive &&
         !this._rt &&
-        (govSkipInteractShadows || isPointShadow || this.deviceTier === 'ultra-low' || this._renderMsEma > 22 || (this.isMobile && this._lastSceneTriangles > 60000)) &&
-        (govSkipInteractShadows || (this._frame - prevShadow.frame) <= shadowGap)
+        (govFreezeDragShadow || govSkipInteractShadows || isPointShadow || this.deviceTier === 'ultra-low' || this._renderMsEma > 22 || (this.isMobile && this._lastSceneTriangles > 60000)) &&
+        (govFreezeDragShadow || govSkipInteractShadows || (this._frame - prevShadow.frame) <= shadowGap)
       );
       const staticShadowSig = this.staticShadowCache && !opts._reflectionPass && !interactionThrottleShadow
         ? this._computeStaticShadowSig(scene, this._shadowLight, this._casters)
@@ -1613,7 +1635,10 @@ export class Renderer {
       const renderMs = performance.now() - renderStartAt;
       this.info.renderMs = renderMs;
       if (renderMs > 0 && renderMs < 1000) {
-        this._renderMsEma = this._renderMsEma ? this._renderMsEma * 0.8 + renderMs * 0.2 : renderMs;
+        const clampedMs = (this._n >= 10 && this._renderMsEma > 0)
+          ? Math.min(renderMs, this._renderMsEma * 2.8 + 14)
+          : renderMs;
+        this._renderMsEma = this._renderMsEma ? this._renderMsEma * 0.8 + clampedMs * 0.2 : clampedMs;
       }
     }
 

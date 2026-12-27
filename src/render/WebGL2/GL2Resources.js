@@ -9,6 +9,7 @@ import {
 
 export const LOC = { position: 0, normal: 1, uv: 2, color: 7, skinIndex: 8, skinWeight: 9, uv1: 10 };
 export const INST = 3; // aInstance ocupa las ubicaciones 3..6
+const WHITE_1PX = new Uint8Array([255, 255, 255, 255]);
 
 export class ShadowTexture {
   constructor(map) {
@@ -42,6 +43,8 @@ export class GL2Resources {
     this._unitTex = [];
     this._vao = null;
     this._cap = null;
+    this._mipGenFrame = -1;
+    this._mipGensInFrame = 0;
   }
 
   bindVAO(v) {
@@ -868,16 +871,34 @@ export class GL2Resources {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t.tex);
       this._unitTex[unit] = t.tex;
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, WHITE_1PX);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       tex.on('dispose', onDispose);
     }
     const srgb = r._colorSpace === 'srgb' && tex.colorSpace === 'srgb';
     if ((t.version !== tex.version || !t.loaded || t.srgb !== srgb) && tex.isReady()) {
+      const canDeferUpload = Boolean(
+        !t.loaded &&
+        !r._rt &&
+        !r._lockedCaptureSize &&
+        !(this.b && this.b._glCapture) &&
+        (r._frame || 0) > 3 &&
+        !tex.isEnvironment &&
+        !tex._dirtyRect &&
+        !tex.userData?.isPaintTexture &&
+        typeof r.canUploadThisFrame === 'function'
+      );
+      if (canDeferUpload && !r.canUploadThisFrame()) {
+        this.bindTex2D(unit, t.tex);
+        return;
+      }
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t.tex);
       this._unitTex[unit] = t.tex;
       this.uploadTexture(tex, t, srgb);
+      if (canDeferUpload && typeof r.recordFrameUpload === 'function') {
+        r.recordFrameUpload();
+      }
     } else {
       this.bindTex2D(unit, t.tex);
     }
@@ -1008,9 +1029,26 @@ export class GL2Resources {
         gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, uploadedMips - 1);
         min = tex.minFilter === 'nearest' ? gl.NEAREST : tex.minFilter === 'linear' ? gl.LINEAR : mipFilter;
       } else if (!tex.compressed && !tex._deferMipmaps && tex.minFilter === 'linear-mipmap') {
-        gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 1000);
-        gl.generateMipmap(T);
-        min = mipFilter;
+        if (this._mipGenFrame !== r._frame) {
+          this._mipGenFrame = r._frame;
+          this._mipGensInFrame = 0;
+        }
+        const isLive = !r._rt && !r._lockedCaptureSize && !(this.b && this.b._glCapture);
+        const deferNow = Boolean(
+          isLive &&
+          ((r.interacting && (r.isMobile || r.deviceTier === 'low' || r.deviceTier === 'ultra-low' || (r.governor && r.governor.level >= 2))) ||
+           this._mipGensInFrame >= 1)
+        );
+        if (deferNow) {
+          gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 0);
+          min = gl.LINEAR;
+          this._queueDeferredMip(tex, t, mipFilter);
+        } else {
+          gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 1000);
+          gl.generateMipmap(T);
+          this._mipGensInFrame++;
+          min = mipFilter;
+        }
       } else {
         gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 0);
         min = tex.minFilter === 'nearest' ? gl.NEAREST : gl.LINEAR;
@@ -1035,11 +1073,35 @@ export class GL2Resources {
       }
       gl.texImage2D(T, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uploadSource);
       gl.texParameteri(T, gl.TEXTURE_BASE_LEVEL, 0);
-      gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 1000);
       const lowTierMip = r._quality === 'low' || r.deviceTier === 'ultra-low';
       const mipFilter = (lowTierMip && gl.LINEAR_MIPMAP_NEAREST) ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR;
-      if (tex.minFilter === 'nearest') min = gl.NEAREST;
-      else if (tex.minFilter === 'linear-mipmap') { gl.generateMipmap(T); min = mipFilter; }
+      if (tex.minFilter === 'nearest') {
+        gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 0);
+        min = gl.NEAREST;
+      } else if (tex.minFilter === 'linear-mipmap') {
+        if (this._mipGenFrame !== r._frame) {
+          this._mipGenFrame = r._frame;
+          this._mipGensInFrame = 0;
+        }
+        const isLive = !r._rt && !r._lockedCaptureSize && !(this.b && this.b._glCapture);
+        const deferNow = Boolean(
+          isLive &&
+          ((r.interacting && (r.isMobile || r.deviceTier === 'low' || r.deviceTier === 'ultra-low' || (r.governor && r.governor.level >= 2))) ||
+           this._mipGensInFrame >= 1)
+        );
+        if (deferNow) {
+          gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 0);
+          min = gl.LINEAR;
+          this._queueDeferredMip(tex, t, mipFilter);
+        } else {
+          gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 1000);
+          gl.generateMipmap(T);
+          this._mipGensInFrame++;
+          min = mipFilter;
+        }
+      } else {
+        gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 0);
+      }
       t.w = upW;
       t.h = upH;
       t.compressed = false;
@@ -1057,9 +1119,45 @@ export class GL2Resources {
     tex._dirtyRect = null;
   }
 
+  _queueDeferredMip(tex, t, mipFilter) {
+    if (!this._deferredMipQueue) this._deferredMipQueue = [];
+    if (t._mipQueued) return;
+    t._mipQueued = true;
+    this._deferredMipQueue.push({ tex, t, mipFilter });
+  }
+
+  flushDeferredMipmaps(budgetCount = 2) {
+    const q = this._deferredMipQueue;
+    if (!q || q.length === 0) return 0;
+    const gl = this.b.gl;
+    const r = this.b.renderer;
+    const T = gl.TEXTURE_2D;
+    const lowTier = r._quality === 'low' || r.deviceTier === 'ultra-low';
+    const anisoVal = !lowTier && this.b._maxAniso > 1 ? this.b._maxAniso : 0;
+    let done = 0;
+    while (q.length > 0 && done < budgetCount) {
+      const entry = q.shift();
+      const { tex, t, mipFilter } = entry;
+      t._mipQueued = false;
+      if (this._tex.get(tex) !== t || !t.loaded || !t.tex || t.compressed || tex._deferMipmaps) continue;
+      if (tex.minFilter !== 'linear-mipmap') continue;
+      this.bindTex2D(0, t.tex);
+      gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, 1000);
+      gl.generateMipmap(T);
+      gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, mipFilter);
+      t.minFilterMode = 'mipmap';
+      if (this.b._aniso && mipFilter === gl.LINEAR_MIPMAP_LINEAR && anisoVal > 1) {
+        gl.texParameterf(T, this.b._aniso.TEXTURE_MAX_ANISOTROPY_EXT, anisoVal);
+      }
+      done++;
+    }
+    return done;
+  }
+
   disposeAll() {
     const gl = this.b.gl;
     this.disposeCaptureBuffers();
+    if (this._deferredMipQueue) this._deferredMipQueue.length = 0;
     if (this._white) { gl.deleteTexture(this._white); this._white = null; }
     for (const rt of [...this._targetList]) this.disposeTarget(rt);
     for (const l of [...this._shadows.keys()]) this.disposeShadowMap(l);

@@ -7,6 +7,7 @@ export class SystemScheduler {
     this.running = false;
     this.minFrameIntervalMs = 0;
     this._lastTickAt = 0;
+    this._frameContext = { dt: 0, elapsed: 0, alreadyRenderedViewport: false };
     this._tick = this._tick.bind(this);
   }
 
@@ -65,8 +66,15 @@ export class SystemScheduler {
     return out;
   }
 
-  step(dt, elapsed, ctx = {}) {
-    const frameContext = { dt, elapsed, alreadyRenderedViewport: false, ...ctx };
+  step(dt, elapsed, ctx = null) {
+    const frameContext = this._frameContext;
+    for (const k in frameContext) delete frameContext[k];
+    frameContext.dt = dt;
+    frameContext.elapsed = elapsed;
+    frameContext.alreadyRenderedViewport = false;
+    if (ctx) {
+      for (const k in ctx) frameContext[k] = ctx[k];
+    }
     for (let i = 0; i < this.systems.length; i++) {
       const sys = this.systems[i];
       const timer = this.debug.timers[sys.name];

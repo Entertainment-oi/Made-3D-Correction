@@ -580,21 +580,38 @@ export class GL2Backend {
     const ssaaCount = gc && gc.ssaaCount > 1 ? gc.ssaaCount : 1;
     const ssaaPass = ssaaCount > 1 ? (gc.passIdx || 0) : 0;
 
-    this._upload(p, {
-      uView: r._globals.uView,
-      uProjection: r._globals.uProjection,
-      uEnvMap: skyEnv || r._dummyBlackTex,
-      uSkyHasEnv: skyEnv ? 1 : 0,
-      uSkyGain: skyGain,
-      uSkyNight: skyNight,
-      uSkyRotation: sh ? (sh.skyRotationRad || 0) : 0,
-      uSkyOpacity: sh ? (sh.skyOpacity ?? 1) : 1,
-      uSkyBlur: sh ? (sh.skyBlur ?? 0) : 0,
-      uSkyMaxMip: skyMaxMip,
-      uSkyBgColor: skyBg,
-      uSkySsaaPass: ssaaPass,
-      uSkySsaaCount: ssaaCount,
-    });
+    let u = this._skyUniforms;
+    if (!u) {
+      u = this._skyUniforms = {
+        uView: null,
+        uProjection: null,
+        uEnvMap: null,
+        uSkyHasEnv: 0,
+        uSkyGain: 1,
+        uSkyNight: 0,
+        uSkyRotation: 0,
+        uSkyOpacity: 1,
+        uSkyBlur: 0,
+        uSkyMaxMip: 6,
+        uSkyBgColor: null,
+        uSkySsaaPass: 0,
+        uSkySsaaCount: 1,
+      };
+    }
+    u.uView = r._globals.uView;
+    u.uProjection = r._globals.uProjection;
+    u.uEnvMap = skyEnv || r._dummyBlackTex;
+    u.uSkyHasEnv = skyEnv ? 1 : 0;
+    u.uSkyGain = skyGain;
+    u.uSkyNight = skyNight;
+    u.uSkyRotation = sh ? (sh.skyRotationRad || 0) : 0;
+    u.uSkyOpacity = sh ? (sh.skyOpacity ?? 1) : 1;
+    u.uSkyBlur = sh ? (sh.skyBlur ?? 0) : 0;
+    u.uSkyMaxMip = skyMaxMip;
+    u.uSkyBgColor = skyBg;
+    u.uSkySsaaPass = ssaaPass;
+    u.uSkySsaaCount = ssaaCount;
+    this._upload(p, u);
 
     res.bindVAO(this._skyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -611,6 +628,10 @@ export class GL2Backend {
     this._lastMatProg = null;
     const gc = this._glCapture;
     const r = this.renderer;
+    if (!r.interacting && !this._activeRt && (!gc || !gc.cap) && !r._frameUploads) {
+      const mipBudget = (r.deviceTier === 'ultra-low' || (r.governor && r.governor.level >= 2)) ? 1 : 2;
+      this.res.flushDeferredMipmaps?.(mipBudget);
+    }
     if (this._compActiveInPass && !this._activeRt && (!gc || !gc.cap)) {
       this._compActiveInPass = false;
       const dw = gl.drawingBufferWidth || r.domElement.width || 1;

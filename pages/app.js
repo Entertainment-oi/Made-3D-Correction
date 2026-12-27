@@ -341,32 +341,45 @@ scheduler.register('cameraViewfinder', (_dt, ctx) => {
 });
 
 let _lastParticleScanAt = -Infinity;
-let _sceneHasParticles = true;
+let _lastParticleUserCount = -1;
+let _sceneTopologyDirty = true;
+const _particleEmitters = [];
+
+function refreshParticleEmitters(root) {
+  _particleEmitters.length = 0;
+  if (!root) return;
+  root.traverse((n) => {
+    if (n?.isParticleEmitter) _particleEmitters.push(n);
+  });
+}
 
 scheduler.register('particles', (dt, ctx) => {
   ctx.hasActiveParticles = false;
   if (!viewport.scene) return;
   const now = performance.now();
-  const dirty = Boolean(viewport._dirtyFrames && viewport._dirtyFrames > 0);
-  if (!_sceneHasParticles && !dirty && !recorder.instance?.recording && now - _lastParticleScanAt < 500) {
-    return;
+  const objCount = sceneStore.userObjects.length;
+  const needScan =
+    _sceneTopologyDirty ||
+    objCount !== _lastParticleUserCount ||
+    (!_wasInteracting && now - _lastParticleScanAt >= 2500);
+  if (needScan) {
+    refreshParticleEmitters(viewport.scene);
+    _lastParticleScanAt = now;
+    _lastParticleUserCount = objCount;
   }
-  _lastParticleScanAt = now;
-  let foundEmitter = false;
+  if (_particleEmitters.length === 0) return;
   const billboardCam =
     recorder.instance && recorder.instance.recording && !recorder.stopping && recorder.camera
       ? recorder.camera
       : (ctx.activeViewportCam || viewport.camera);
-  viewport.scene.traverse((n) => {
-    if (n?.isParticleEmitter) {
-      foundEmitter = true;
-      n.step(dt, billboardCam);
-      if (n.visible !== false && ((n.enabled && n.rate > 0) || (n._particles && n._particles.length > 0))) {
-        ctx.hasActiveParticles = true;
-      }
+  for (let i = 0; i < _particleEmitters.length; i++) {
+    const n = _particleEmitters[i];
+    if (!n) continue;
+    n.step(dt, billboardCam);
+    if (n.visible !== false && ((n.enabled && n.rate > 0) || (n._particles && n._particles.length > 0))) {
+      ctx.hasActiveParticles = true;
     }
-  });
-  _sceneHasParticles = foundEmitter;
+  }
 });
 
 scheduler.register('videoRecorder', (dt, ctx) => {
@@ -483,21 +496,25 @@ const IDLE_HEARTBEAT_MS = 480;
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   const wakeViewport = () => markViewportDirty(4);
+  const wakeMutate = () => {
+    _sceneTopologyDirty = true;
+    markViewportDirty(4);
+  };
   const wakeMove = (e) => {
     if ((e && e.buttons) || sculpt.active || paint.active || edit.active || rig.active || viewport.gizmo?.drag) {
       markViewportDirty(3);
     }
   };
   window.addEventListener('pointerdown', wakeViewport, { passive: true, capture: true });
-  window.addEventListener('pointerup', wakeViewport, { passive: true, capture: true });
+  window.addEventListener('pointerup', wakeMutate, { passive: true, capture: true });
   window.addEventListener('pointercancel', wakeViewport, { passive: true, capture: true });
   window.addEventListener('pointermove', wakeMove, { passive: true, capture: true });
   window.addEventListener('wheel', wakeViewport, { passive: true, capture: true });
-  window.addEventListener('keydown', wakeViewport, { passive: true, capture: true });
+  window.addEventListener('keydown', wakeMutate, { passive: true, capture: true });
   window.addEventListener('keyup', wakeViewport, { passive: true, capture: true });
   document.addEventListener('input', wakeViewport, { passive: true, capture: true });
-  document.addEventListener('change', wakeViewport, { passive: true, capture: true });
-  window.addEventListener('drop', wakeViewport, { passive: true, capture: true });
+  document.addEventListener('change', wakeMutate, { passive: true, capture: true });
+  window.addEventListener('drop', wakeMutate, { passive: true, capture: true });
 }
 
 scheduler.register('physics', (dt, ctx) => {
@@ -515,29 +532,73 @@ scheduler.register('physics', (dt, ctx) => {
   }
 });
 
+let _cachedHasConstraints = false;
+let _cachedHasObjModifiers = false;
+let _lastTopologyScanAt = -Infinity;
+let _lastTopologyUserCount = -1;
+
+function scanConstraintsAndModifiers(root) {
+  let hasC = false;
+  let hasM = false;
+  if (!root || typeof root.traverse !== 'function') return { hasC, hasM };
+  root.traverse((obj) => {
+    if (hasC && hasM) return;
+    if (!hasC) {
+      const cs = obj?.userData?.constraints;
+      if (Array.isArray(cs) && cs.length > 0) hasC = true;
+    }
+    if (!hasM && obj?.isMesh && obj._subsurf?.baseMesh && Array.isArray(obj._modifiers) && obj._modifiers.length > 0) {
+      hasM = true;
+    }
+  });
+  return { hasC, hasM };
+}
+
 scheduler.register('constraints', () => {
-  if (viewport.scene) {
-    const gDrag = viewport.gizmo?.drag || null;
+  if (!viewport.scene) return;
+  const gDrag = viewport.gizmo?.drag || null;
+  const now = performance.now();
+  const objCount = sceneStore.userObjects.length;
+  const needScan =
+    _sceneTopologyDirty ||
+    objCount !== _lastTopologyUserCount ||
+    (!_wasInteracting && now - _lastTopologyScanAt >= 3000);
+  if (needScan) {
+    const res = scanConstraintsAndModifiers(viewport.scene);
+    _cachedHasConstraints = res.hasC;
+    _cachedHasObjModifiers = res.hasM;
+    _lastTopologyScanAt = now;
+    _lastTopologyUserCount = objCount;
+    _sceneTopologyDirty = false;
+  }
+  const activeInteraction = Boolean(gDrag || timeline.playing || sceneStore.animPlaying || sceneStore.spinObjects.size > 0 || rig.active);
+  if (_cachedHasConstraints || activeInteraction) {
     const gizmoDragAxis =
       gDrag && gDrag.type === 'translate' && gDrag.A
         ? [gDrag.A.x, gDrag.A.y, gDrag.A.z]
         : null;
-    evaluateSceneConstraints(viewport.scene, {
-      selected: sceneStore.selected,
-      selectedList: sceneStore.selectedList,
-      gizmoDragging: Boolean(gDrag),
-      gizmoDragAxis,
-      ignoreRigId: getConstraintPreviewDraft()?.rigId || null,
-    });
-    if (syncObjectDependentModifiers(viewport.scene, { isEditMode: Boolean(edit.active) }) > 0) {
-      markViewportDirty(2);
+    if (_cachedHasConstraints) {
+      evaluateSceneConstraints(viewport.scene, {
+        selected: sceneStore.selected,
+        selectedList: sceneStore.selectedList,
+        gizmoDragging: Boolean(gDrag),
+        gizmoDragAxis,
+        ignoreRigId: getConstraintPreviewDraft()?.rigId || null,
+      });
     }
+  }
+  if (_cachedHasObjModifiers && syncObjectDependentModifiers(viewport.scene, { isEditMode: Boolean(edit.active) }) > 0) {
+    markViewportDirty(2);
   }
 });
 
 let _lastWaterAnimAt = 0;
 let _lastWaterScanAt = -Infinity;
+let _lastWaterUserCount = -1;
+let _lastShadowUserCount = -1;
 let _cachedHasWater = false;
+const _liveEditsBuf = [];
+const _prevLiveEdits = [];
 
 function sceneHasAnimatedWater(root) {
   if (!root || root.visible === false) return false;
@@ -574,9 +635,14 @@ scheduler.register('render', (_dt, ctx) => {
     const tier = viewport.renderer?.deviceTier || 'medium';
     const isUltraLow = tier === 'ultra-low';
     const waterIntervalMs = isUltraLow ? 66 : 33;
-    if ((viewport._dirtyFrames && viewport._dirtyFrames > 0) || now - _lastWaterScanAt >= 500) {
+    const objCount = sceneStore.userObjects.length;
+    if (
+      (!isInteracting && (objCount !== _lastWaterUserCount || now - _lastWaterScanAt >= 5000)) ||
+      (isInteracting && _lastWaterScanAt < 0)
+    ) {
       _cachedHasWater = sceneHasAnimatedWater(viewport.scene);
       _lastWaterScanAt = now;
+      _lastWaterUserCount = objCount;
     }
     const waterTick =
       !isInteractiveStroke &&
@@ -588,22 +654,35 @@ scheduler.register('render', (_dt, ctx) => {
       viewport.renderer?.needsTemporalFrames?.()
     );
     const smartBake = viewport.smartBake;
-    if (smartBake && smartBake.enabled && viewport.scene) {
-      const liveEdits = [];
+    const isHeavyGov = Boolean(viewport.renderer?.governor?.heavyScene);
+    if (smartBake && smartBake.enabled && viewport.scene && !isHeavyGov) {
+      let liveLen = 0;
+      const buf = _liveEditsBuf;
       if ((edit.active || sculpt.active || paint.active || rig.active || gizmoInteracting) && sceneStore.selected) {
-        liveEdits.push(sceneStore.selected);
+        buf[liveLen++] = sceneStore.selected;
       }
       if (gizmoInteracting && Array.isArray(sceneStore.selectedList) && sceneStore.selectedList.length > 0) {
-        for (let i = 0; i < sceneStore.selectedList.length; i++) liveEdits.push(sceneStore.selectedList[i]);
+        for (let i = 0; i < sceneStore.selectedList.length; i++) buf[liveLen++] = sceneStore.selectedList[i];
       }
-      smartBake.setEditingObjects(liveEdits);
-      if (!isInteracting && !isInteractiveStroke && ((viewport._dirtyFrames && viewport._dirtyFrames > 0) || now - (smartBake._lastSyncAt || 0) >= 450)) {
+      buf.length = liveLen;
+      let changed = liveLen !== _prevLiveEdits.length;
+      if (!changed) {
+        for (let i = 0; i < liveLen; i++) {
+          if (buf[i] !== _prevLiveEdits[i]) { changed = true; break; }
+        }
+      }
+      if (changed) {
+        _prevLiveEdits.length = liveLen;
+        for (let i = 0; i < liveLen; i++) _prevLiveEdits[i] = buf[i];
+        smartBake.setEditingObjects(buf);
+      }
+      if (!isInteracting && !isInteractiveStroke && ((viewport._dirtyFrames && viewport._dirtyFrames > 0) || now - (smartBake._lastSyncAt || 0) >= 1500)) {
         smartBake._lastSyncAt = now;
         const syncRes = smartBake.syncScene(viewport.scene);
         if (syncRes.shadowDirty) viewport.renderer?.invalidateShadowCache?.();
       }
     }
-    const hasPendingBake = Boolean(smartBake && smartBake.enabled && !isInteracting && !isInteractiveStroke && smartBake._queue?.length > 0);
+    const hasPendingBake = Boolean(smartBake && smartBake.enabled && !isHeavyGov && !isInteracting && !isInteractiveStroke && smartBake._queue?.length > 0);
     const hasLiveMotion = Boolean(
       camMoving ||
       settledNow ||
@@ -652,9 +731,21 @@ scheduler.register('render', (_dt, ctx) => {
       !timeline.playing &&
       !sceneStore.animPlaying &&
       sceneStore.spinObjects.size === 0;
-    const shadowSig = getShadowSceneSignature();
-    const canReuseShadow = Boolean(shadowSig && shadowSig === _lastShadowSceneSig);
+    const pureCameraOrbit =
+      camMoving &&
+      !gizmoInteracting &&
+      !lighting.orbitLight &&
+      !timeline.playing &&
+      !sceneStore.animPlaying &&
+      sceneStore.spinObjects.size === 0 &&
+      !ctx.hasActivePhysics &&
+      !isInteractiveStroke &&
+      objCount === _lastShadowUserCount &&
+      Boolean(_lastShadowSceneSig);
+    const shadowSig = pureCameraOrbit ? _lastShadowSceneSig : getShadowSceneSignature();
+    const canReuseShadow = pureCameraOrbit || Boolean(shadowSig && shadowSig === _lastShadowSceneSig);
     _lastShadowSceneSig = shadowSig;
+    _lastShadowUserCount = objCount;
     viewport.renderer.render(viewport.scene, ctx.activeViewportCam, {
       shadingMode: viewport.shadingMode || 'rendered',
       reuseShadowMap: Boolean(ctx.didCaptureFrame || reuseDuringPaint || canReuseShadow),

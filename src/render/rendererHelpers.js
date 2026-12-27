@@ -97,16 +97,19 @@ export function downscaleRgbaMip0(data, w, h, maxDim) {
   const out = new Uint8Array(nw * nh * 4);
   const stepX = w / nw;
   const stepY = h / nh;
+  const large = w * h > 512 * 512;
   for (let y = 0; y < nh; y++) {
     const sy0 = Math.min(h - 1, Math.floor(y * stepY));
     const sy1 = Math.min(h - 1, Math.max(sy0, Math.floor((y + 1) * stepY - 1e-4)));
+    const ky = large ? Math.max(1, Math.ceil((sy1 - sy0 + 1) / 2)) : 1;
     for (let x = 0; x < nw; x++) {
       const sx0 = Math.min(w - 1, Math.floor(x * stepX));
       const sx1 = Math.min(w - 1, Math.max(sx0, Math.floor((x + 1) * stepX - 1e-4)));
+      const kx = large ? Math.max(1, Math.ceil((sx1 - sx0 + 1) / 2)) : 1;
       let r = 0, g = 0, b = 0, a = 0, cnt = 0;
-      for (let py = sy0; py <= sy1; py++) {
+      for (let py = sy0; py <= sy1; py += ky) {
         const row = py * w;
-        for (let px = sx0; px <= sx1; px++) {
+        for (let px = sx0; px <= sx1; px += kx) {
           const o = (row + px) * 4;
           r += data[o];
           g += data[o + 1];
