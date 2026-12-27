@@ -103,19 +103,19 @@
 }
 
 .shading-circle-btn[data-shading="wireframe"].is-active {
-  color: #7dd3fc;
+  color: var(--accent-ink);
 }
 
 .shading-circle-btn[data-shading="solid"].is-active {
-  color: #e5e7eb;
+  color: var(--text);
 }
 
 .shading-circle-btn[data-shading="material"].is-active {
-  color: #fde68a;
+  color: var(--accent-ink);
 }
 
 .shading-circle-btn[data-shading="rendered"].is-active {
-  color: #ffffff;
+  color: var(--text);
 }
 
 @media (pointer: coarse) {

@@ -155,7 +155,7 @@ html[data-theme-preset='blender'] .top-icon-btn:hover,
 html[data-theme-preset='blender'] .mode-dropdown-btn:hover {
   background: var(--bl-btn);
   border-color: rgba(0, 0, 0, 0.55);
-  color: #ffffff;
+  color: var(--text);
 }
 
 html[data-theme-preset='blender'] .top-menu-btn.is-active,
@@ -166,7 +166,7 @@ html[data-theme-preset='blender'] .mode-dropdown-btn.is-active,
 html[data-theme-preset='blender'] .mode-dropdown-btn[aria-expanded='true'] {
   background: var(--accent);
   border-color: var(--bl-seam-strong);
-  color: #ffffff;
+  color: var(--accent-contrast);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
@@ -197,7 +197,7 @@ html[data-theme-preset='blender'] .annotate-btn:hover,
 html[data-theme-preset='blender'] .annotate-tool-btn:hover,
 html[data-theme-preset='blender'] .snap-circle-btn:hover {
   background: var(--bl-btn-hover);
-  color: #ffffff;
+  color: var(--text);
 }
 
 html[data-theme-preset='blender'] .shading-circle-btn.is-active,
@@ -207,7 +207,7 @@ html[data-theme-preset='blender'] .annotate-tool-btn.is-active,
 html[data-theme-preset='blender'] .snap-circle-btn.is-active {
   background: var(--accent) !important;
   border-color: var(--bl-seam-strong) !important;
-  color: #ffffff !important;
+  color: var(--accent-contrast) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
@@ -286,7 +286,7 @@ html[data-theme-preset='blender'] .right-dock-edge-btn {
 
 html[data-theme-preset='blender'] .right-dock-edge-btn:hover {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-contrast);
 }
 
 /* Outliner rows following active theme accent */
@@ -389,7 +389,7 @@ html[data-theme-preset='blender'] .mat-section-header {
   background: var(--bl-box-head);
   border-bottom: 1px solid var(--bl-seam);
   border-radius: 3px 3px 0 0;
-  color: #ececec;
+  color: var(--text);
 }
 
 html[data-theme-preset='blender'] .dock-set-row {
@@ -413,7 +413,7 @@ html[data-theme-preset='blender'] :is(
   background: var(--bl-well);
   border: 1px solid var(--bl-seam);
   border-radius: 3px;
-  color: #e6e6e6;
+  color: var(--text);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32);
 }
 
@@ -487,7 +487,7 @@ html[data-theme-preset='blender'] .dock-reset {
 html[data-theme-preset='blender'] .obj-action-icon-btn:hover:not(:disabled),
 html[data-theme-preset='blender'] .dock-reset:hover {
   background: var(--bl-btn-hover);
-  color: #ffffff;
+  color: var(--text);
 }
 
 html[data-theme-preset='blender'] .obj-action-icon-btn.is-danger:hover:not(:disabled) {
@@ -542,7 +542,7 @@ html[data-theme-preset='blender'] :is(
     .mode-dock-toggle-btn
   ):hover {
     background: var(--bl-btn-hover);
-    color: #ffffff;
+    color: var(--text);
   }
 }
 
@@ -560,14 +560,14 @@ html[data-theme-preset='blender'] :is(
 ) {
   background: var(--accent) !important;
   border-color: var(--bl-seam-strong) !important;
-  color: #ffffff !important;
+  color: var(--accent-contrast) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
 html[data-theme-preset='blender'] .gizmo-readout {
   font-family: var(--mono);
   font-size: 11px;
-  color: #e6e6e6;
+  color: var(--text);
 }
 
 /* ============================================================

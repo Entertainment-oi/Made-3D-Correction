@@ -393,9 +393,9 @@ html.is-mobile-landscape-90 .shader-editor-panel {
 }
 
 .shader-btn.is-assigned {
-  background: rgba(34, 197, 94, 0.18);
-  border-color: rgba(34, 197, 94, 0.48);
-  color: #86efac;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 
 .shader-btn.is-active {
@@ -476,9 +476,9 @@ html.is-mobile-landscape-90 .shader-editor-panel {
 }
 
 .shader-obj-pill.is-assigned {
-  background: rgba(34, 197, 94, 0.16);
-  border-color: rgba(34, 197, 94, 0.48);
-  color: #86efac;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 
 /* En teléfonos, pantallas angostas y horizontal compacto: ajuste con flex-wrap para que ningún botón se salga */
@@ -675,7 +675,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 }
 
 .shader-mgr-target.is-assigned {
-  color: #86efac;
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -715,12 +715,12 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 
 .shader-mgr-item-wrap.is-assigned,
 .shader-mgr-item-wrap.is-active.is-assigned {
-  background: rgba(34, 197, 94, 0.14);
-  border-color: rgba(34, 197, 94, 0.55);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
 }
 
 .shader-mgr-item-wrap.is-assigned .shader-mgr-item-name {
-  color: #86efac;
+  color: var(--accent-ink);
 }
 
 .shader-assigned-badge {
@@ -729,9 +729,9 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   font-size: 9.5px;
   font-weight: 700;
   line-height: 1.25;
-  background: rgba(34, 197, 94, 0.22);
-  border: 1px solid rgba(34, 197, 94, 0.45);
-  color: #86efac;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-ink);
   flex-shrink: 0;
 }
 
@@ -877,9 +877,9 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 }
 
 .shader-mgr-opt-btn.is-assigned {
-  background: rgba(34, 197, 94, 0.18);
-  border-color: rgba(34, 197, 94, 0.45);
-  color: #86efac;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 
 .shader-mgr-opt-btn:disabled {
@@ -1634,8 +1634,8 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 }
 
 .mat-node-status-bar.is-assigned {
-  border-color: rgba(34, 197, 94, 0.48);
-  background: rgba(34, 197, 94, 0.14);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .mat-node-status-text {
@@ -1648,7 +1648,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 }
 
 .mat-node-status-bar.is-assigned .mat-node-status-text {
-  color: #86efac;
+  color: var(--accent-ink);
 }
 
 .mat-node-status-bar .mini-btn:disabled,

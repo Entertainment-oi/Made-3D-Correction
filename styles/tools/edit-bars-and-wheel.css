@@ -42,6 +42,74 @@
   border-color: var(--accent-border);
 }
 
+.edit-ico-base {
+  stroke: currentColor;
+  stroke-opacity: 0.62;
+  fill: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.edit-ico-base-dim {
+  stroke: currentColor;
+  stroke-opacity: 0.44;
+  fill: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.edit-ico-base-strong {
+  stroke: currentColor;
+  stroke-opacity: 0.84;
+  fill: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.edit-ico-accent {
+  stroke: var(--accent);
+}
+
+.edit-ico-accent-fill {
+  fill: var(--accent);
+  fill-opacity: 0.82;
+  stroke: var(--accent-ink);
+}
+
+.edit-ico-hi {
+  stroke: var(--accent-ink);
+}
+
+.edit-ico-hi-fill {
+  fill: var(--accent-ink);
+  stroke: var(--bg);
+}
+
+.edit-ico-soft {
+  fill: var(--accent-soft);
+}
+
+:is(.cube-mode-btn.is-active, .tool-cube-btn.is-active) .edit-ico-base,
+:is(.cube-mode-btn.is-active, .tool-cube-btn.is-active) .edit-ico-base-dim,
+:is(.cube-mode-btn.is-active, .tool-cube-btn.is-active) .edit-ico-base-strong {
+  stroke: currentColor;
+  stroke-opacity: 0.72;
+}
+
+:is(.cube-mode-btn.is-active, .tool-cube-btn.is-active) .edit-ico-accent,
+:is(.cube-mode-btn.is-active, .tool-cube-btn.is-active) .edit-ico-hi {
+  stroke: currentColor;
+}
+
+:is(.cube-mode-btn.is-active, .tool-cube-btn.is-active) .edit-ico-accent-fill {
+  fill: currentColor;
+  fill-opacity: 0.34;
+  stroke: currentColor;
+}
+
+:is(.cube-mode-btn.is-active, .tool-cube-btn.is-active) .edit-ico-hi-fill {
+  fill: currentColor;
+  stroke: var(--accent-strong);
+}
+
+:is(.cube-mode-btn.is-active, .tool-cube-btn.is-active) .edit-ico-soft {
+  fill: color-mix(in srgb, currentColor 22%, transparent);
+}
+
 .float-bar {
   position: absolute;
   top: 50%;
@@ -201,7 +269,7 @@
 .paint-tex-root-drop.is-drop-target {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--text);
 }
 
 .paint-mgr-icon-btn {
@@ -941,14 +1009,14 @@
 
 .brush-btn.rig-right-btn.is-weight-save {
   min-width: 42px;
-  color: #86efac;
-  border-color: rgba(34, 197, 94, 0.35);
-  background: rgba(34, 197, 94, 0.14);
+  color: var(--accent-ink);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .brush-btn.rig-right-btn.is-weight-save:hover:not(:disabled) {
-  background: rgba(34, 197, 94, 0.24);
-  color: #dcfce7;
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--text);
 }
 
 .tool-mini-label,

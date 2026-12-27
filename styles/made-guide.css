@@ -32,7 +32,7 @@
 }
 
 .mg-mascot:hover {
-  filter: drop-shadow(0 10px 22px rgba(251, 191, 36, 0.38));
+  filter: drop-shadow(0 10px 22px color-mix(in srgb, var(--accent) 42%, transparent));
 }
 
 .mg-mascot.is-big {
@@ -74,7 +74,7 @@
   cursor: grabbing;
   opacity: 1;
   transition: none !important;
-  filter: drop-shadow(0 14px 26px rgba(99, 102, 241, 0.45));
+  filter: drop-shadow(0 14px 26px color-mix(in srgb, var(--accent) 48%, transparent));
 }
 
 .mg-mascot .mg-svg {
@@ -89,7 +89,7 @@
 .mg-option:focus-visible,
 .mg-portrait-btn:focus-visible,
 .mg-win-btn:focus-visible {
-  outline: 2px solid #fde68a;
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 
@@ -203,8 +203,8 @@
   top: 50%;
   font-size: 14px;
   font-weight: 700;
-  color: #fde047;
-  text-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+  color: var(--accent-ink);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--accent) 85%, transparent);
   pointer-events: none;
   animation: mg-burst-pop 860ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -223,7 +223,7 @@
   z-index: 4;
   background: linear-gradient(180deg, color-mix(in srgb, var(--panel-elev) 96%, transparent), color-mix(in srgb, var(--panel-solid) 98%, transparent));
   color: var(--text);
-  border: 1.5px solid rgba(251, 191, 36, 0.72);
+  border: 1.5px solid var(--accent-border);
   border-radius: 15px;
   font-size: 12.6px;
   line-height: 1.48;
@@ -237,7 +237,7 @@
 
 .mg-bubble.is-dragging {
   cursor: grabbing;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(251, 191, 36, 0.45);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--accent-border);
 }
 
 .mg-bubble[hidden],
@@ -271,9 +271,9 @@
   height: 44px;
   padding: 2px;
   border-radius: 11px;
-  border: 1.5px solid rgba(251, 191, 36, 0.58);
+  border: 1.5px solid var(--accent-border);
   background:
-    radial-gradient(circle at 50% 35%, rgba(251, 191, 36, 0.22), transparent 62%),
+    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 62%),
     linear-gradient(160deg, var(--panel-elev) 0%, var(--bg) 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
@@ -287,7 +287,7 @@
 }
 
 .mg-portrait-btn:hover {
-  border-color: #fde68a;
+  border-color: var(--accent);
   filter: brightness(1.08);
   transform: scale(1.04);
 }
@@ -317,7 +317,7 @@
   font-weight: 800;
   font-size: 13px;
   line-height: 1.15;
-  color: #fde68a;
+  color: var(--accent-ink);
   letter-spacing: 0.01em;
 }
 
@@ -361,8 +361,8 @@
 
 .mg-win-btn.is-min:hover {
   background: rgba(255, 255, 255, 0.15);
-  border-color: rgba(251, 191, 36, 0.6);
-  color: #fde68a;
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 
 .mg-win-btn.is-close:hover {
@@ -421,8 +421,8 @@
 }
 
 .mg-search-input:focus {
-  border-color: #fde68a;
-  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.22);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .mg-search-input::-webkit-search-cancel-button {
@@ -454,14 +454,14 @@
 }
 
 .mg-search-clear:hover {
-  background: rgba(251, 191, 36, 0.3);
-  color: #fffbeb;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--accent-ink);
 }
 
 .mg-search-meta {
   font-size: 10px;
   font-weight: 700;
-  color: #fde68a;
+  color: var(--accent-ink);
   white-space: nowrap;
   opacity: 0.88;
   padding-left: 2px;
@@ -522,13 +522,13 @@
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 5px;
-  color: #fde68a;
-  background: rgba(251, 191, 36, 0.16);
-  border: 1px solid rgba(251, 191, 36, 0.32);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
 }
 
 .mg-option:hover {
-  border-color: #fde68a;
+  border-color: var(--accent);
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 55%, var(--panel-elev)), var(--panel-hover));
   transform: translateY(-1px);
 }
@@ -543,12 +543,12 @@
 
 /* Resaltado pegado directamente al botón/panel (0 desfase al mover o hacer scroll) */
 .mg-target-highlight {
-  outline: 2.5px solid #fde68a !important;
+  outline: 2.5px solid var(--accent-ink) !important;
   outline-offset: -1px !important;
   box-shadow:
-    0 0 0 2px #d97706,
-    0 0 12px 2px rgba(245, 158, 11, 0.75),
-    inset 0 0 0 1px rgba(254, 240, 138, 0.5) !important;
+    0 0 0 2px var(--accent-strong),
+    0 0 12px 2px color-mix(in srgb, var(--accent) 75%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent-ink) 50%, transparent) !important;
   animation: mg-target-glow 0.95s ease-in-out infinite alternate !important;
 }
 

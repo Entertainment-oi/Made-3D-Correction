@@ -637,8 +637,8 @@
 }
 
 .shape-detail-badge.is-saved {
-  background: rgba(16, 185, 129, 0.18);
-  color: #34d399;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .shape-detail-body {

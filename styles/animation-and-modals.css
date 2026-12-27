@@ -1277,8 +1277,8 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
 }
 
 .rig-choice-btn.is-ik:hover {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.55);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
 }
 
 .rig-choice-btn strong {
@@ -1307,9 +1307,9 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
 }
 
 .rig-choice-badge.is-ik {
-  background: rgba(56, 189, 248, 0.16);
-  border-color: rgba(56, 189, 248, 0.52);
-  color: #bae6fd;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 
 /* ============================================================
@@ -1477,16 +1477,16 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
 }
 
 .anim-video-tools .mini-btn.anim-media-track-badge {
-  border-color: rgba(56, 189, 248, 0.45);
-  background: rgba(56, 189, 248, 0.14);
-  color: #bae6fd;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 
 .anim-video-tools .mini-btn.anim-media-track-badge.is-audio {
-  border-color: rgba(16, 185, 129, 0.5);
-  background: rgba(16, 185, 129, 0.18);
-  color: #a7f3d0;
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent-ink);
 }
 
 .anim-video-tools .mini-btn.is-muted {

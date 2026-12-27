@@ -5,26 +5,26 @@ export const EDIT_MODE_HTML = `
           <div id="edit-sel-bar" class="edit-sel-bar" role="toolbar" aria-label="Modo de selección de malla" hidden>
             <button type="button" class="cube-mode-btn is-active" data-edit-sel="face" title="Seleccionar Caras (3)">
               <svg viewBox="0 0 28 28" fill="none">
-                <polygon points="14,3 24,8.5 14,14 4,8.5" fill="var(--accent, #f59e0b)" fill-opacity="0.82" stroke="var(--accent-ink, #fde68a)" stroke-width="1.4" />
-                <polygon points="4,8.5 14,14 14,25 4,19.5" fill="rgba(255,255,255,0.06)" stroke="#9ca3af" stroke-width="1.3" />
-                <polygon points="24,8.5 14,14 14,25 24,19.5" fill="rgba(255,255,255,0.04)" stroke="#9ca3af" stroke-width="1.3" />
+                <polygon class="edit-ico-accent-fill" points="14,3 24,8.5 14,14 4,8.5" stroke-width="1.4" />
+                <polygon class="edit-ico-base" points="4,8.5 14,14 14,25 4,19.5" stroke-width="1.3" />
+                <polygon class="edit-ico-base" points="24,8.5 14,14 14,25 24,19.5" stroke-width="1.3" />
               </svg>
             </button>
             <button type="button" class="cube-mode-btn" data-edit-sel="edge" title="Seleccionar Aristas (2)">
               <svg viewBox="0 0 28 28" fill="none">
-                <polygon points="14,3 24,8.5 14,14 4,8.5" fill="rgba(255,255,255,0.04)" stroke="#71717a" stroke-width="1.2" />
-                <polygon points="4,8.5 14,14 14,25 4,19.5" fill="rgba(255,255,255,0.04)" stroke="#71717a" stroke-width="1.2" />
-                <polygon points="24,8.5 14,14 14,25 24,19.5" fill="rgba(255,255,255,0.04)" stroke="#71717a" stroke-width="1.2" />
-                <line x1="14" y1="14" x2="14" y2="25" stroke="#facc15" stroke-width="2.8" stroke-linecap="round" />
-                <line x1="4" y1="8.5" x2="14" y2="14" stroke="var(--accent, #f59e0b)" stroke-width="2.4" stroke-linecap="round" />
+                <polygon class="edit-ico-base-dim" points="14,3 24,8.5 14,14 4,8.5" stroke-width="1.2" />
+                <polygon class="edit-ico-base-dim" points="4,8.5 14,14 14,25 4,19.5" stroke-width="1.2" />
+                <polygon class="edit-ico-base-dim" points="24,8.5 14,14 14,25 24,19.5" stroke-width="1.2" />
+                <line class="edit-ico-hi" x1="14" y1="14" x2="14" y2="25" stroke-width="2.8" stroke-linecap="round" />
+                <line class="edit-ico-accent" x1="4" y1="8.5" x2="14" y2="14" stroke-width="2.4" stroke-linecap="round" />
               </svg>
             </button>
             <button type="button" class="cube-mode-btn" data-edit-sel="vertex" title="Seleccionar Vértices (1)">
               <svg viewBox="0 0 28 28" fill="none">
-                <polygon points="14,3 24,8.5 14,14 4,8.5" fill="rgba(255,255,255,0.04)" stroke="#71717a" stroke-width="1.2" />
-                <polygon points="4,8.5 14,14 14,25 4,19.5" fill="rgba(255,255,255,0.04)" stroke="#71717a" stroke-width="1.2" />
-                <polygon points="24,8.5 14,14 14,25 24,19.5" fill="rgba(255,255,255,0.04)" stroke="#71717a" stroke-width="1.2" />
-                <circle cx="14" cy="14" r="3.4" fill="#facc15" stroke="#18181b" stroke-width="1.2" />
+                <polygon class="edit-ico-base-dim" points="14,3 24,8.5 14,14 4,8.5" stroke-width="1.2" />
+                <polygon class="edit-ico-base-dim" points="4,8.5 14,14 14,25 4,19.5" stroke-width="1.2" />
+                <polygon class="edit-ico-base-dim" points="24,8.5 14,14 14,25 24,19.5" stroke-width="1.2" />
+                <circle class="edit-ico-hi-fill" cx="14" cy="14" r="3.4" stroke-width="1.2" />
               </svg>
             </button>
           </div>
@@ -35,9 +35,9 @@ export const EDIT_MODE_HTML = `
             <div class="tool-slot">
               <button type="button" id="btn-edit-extrude" class="tool-cube-btn" title="Extruir selección (2× clic para ajustar distancia)">
                 <svg viewBox="0 0 28 28" fill="none">
-                  <path d="M6 12l8-4 8 4v8l-8 4-8-4v-8z" stroke="#9ca3af" stroke-width="1.3" fill="rgba(255,255,255,0.04)" />
-                  <path d="M9 9V4l5-2.2L19 4v5" stroke="var(--accent, #f59e0b)" stroke-width="1.6" fill="var(--accent-soft, rgba(245,158,11,0.22))" />
-                  <path d="M14 2v9" stroke="var(--accent-ink, #fde68a)" stroke-width="1.4" />
+                  <path class="edit-ico-base" d="M6 12l8-4 8 4v8l-8 4-8-4v-8z" stroke-width="1.3" />
+                  <path class="edit-ico-accent edit-ico-soft" d="M9 9V4l5-2.2L19 4v5" stroke-width="1.6" />
+                  <path class="edit-ico-hi" d="M14 2v9" stroke-width="1.4" />
                 </svg>
                 <span class="tool-mini-label">Extruir</span>
               </button>
@@ -47,31 +47,31 @@ export const EDIT_MODE_HTML = `
             <div id="cut-tool-slot" class="tool-slot">
               <button type="button" id="btn-edit-cut-toggle" class="tool-cube-btn" title="Activar/desactivar división de caras (K)">
                 <svg viewBox="0 0 28 28" fill="none">
-                  <polygon points="14,3 23,8 23,19 14,24 5,19 5,8" stroke="#9ca3af" stroke-width="1.3" fill="rgba(255,255,255,0.04)" />
-                  <line x1="5" y1="13.5" x2="23" y2="13.5" stroke="var(--accent, #f59e0b)" stroke-width="2" stroke-dasharray="3 2" />
+                  <polygon class="edit-ico-base" points="14,3 23,8 23,19 14,24 5,19 5,8" stroke-width="1.3" />
+                  <line class="edit-ico-accent" x1="5" y1="13.5" x2="23" y2="13.5" stroke-width="2" stroke-dasharray="3 2" />
                 </svg>
                 <span class="tool-mini-label">Dividir</span>
               </button>
               <div id="edit-cut-subbar" class="cut-subbar" hidden>
                 <button type="button" class="tool-cube-btn is-sub" data-edit-cut-mode="knife" title="Dividir trazando línea libre (Cuchillo)">
                   <svg viewBox="0 0 28 28" fill="none">
-                    <polygon points="14,3 23,8 23,19 14,24 5,19 5,8" stroke="#9ca3af" stroke-width="1.2" fill="rgba(255,255,255,0.04)" />
-                    <path d="M6.5 11.5C10 8.5 16 14 21.5 9.5" stroke="#facc15" stroke-width="2.1" stroke-linecap="round" />
+                    <polygon class="edit-ico-base" points="14,3 23,8 23,19 14,24 5,19 5,8" stroke-width="1.2" />
+                    <path class="edit-ico-hi" d="M6.5 11.5C10 8.5 16 14 21.5 9.5" stroke-width="2.1" stroke-linecap="round" />
                   </svg>
                   <span class="tool-mini-label">Línea</span>
                 </button>
                 <button type="button" class="tool-cube-btn is-sub" data-edit-cut-mode="loop" title="División completa 360° alrededor (Bucle)">
                   <svg viewBox="0 0 28 28" fill="none">
-                    <polygon points="14,3 23,8 23,19 14,24 5,19 5,8" stroke="#9ca3af" stroke-width="1.2" fill="rgba(255,255,255,0.04)" />
-                    <path d="M5 13.5L14 18.5L23 13.5" stroke="#38bdf8" stroke-width="2.1" stroke-linejoin="round" />
-                    <path d="M5 13.5L14 8.5L23 13.5" stroke="#38bdf8" stroke-width="1.3" stroke-dasharray="2.5 2" />
+                    <polygon class="edit-ico-base" points="14,3 23,8 23,19 14,24 5,19 5,8" stroke-width="1.2" />
+                    <path class="edit-ico-accent" d="M5 13.5L14 18.5L23 13.5" stroke-width="2.1" stroke-linejoin="round" />
+                    <path class="edit-ico-accent" d="M5 13.5L14 8.5L23 13.5" stroke-width="1.3" stroke-dasharray="2.5 2" />
                   </svg>
                   <span class="tool-mini-label">360°</span>
                 </button>
                 <button type="button" class="tool-cube-btn is-sub" data-edit-cut-mode="scissors" title="Trazo: coloca 2 puntos en aristas o vértices (con imán) para cortar limpio">
-                  <svg viewBox="0 0 28 28" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="7" cy="21" r="3" fill="rgba(52,211,153,0.28)" />
-                    <circle cx="21" cy="7" r="3" fill="rgba(52,211,153,0.28)" />
+                  <svg class="edit-ico-accent" viewBox="0 0 28 28" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle class="edit-ico-soft" cx="7" cy="21" r="3" />
+                    <circle class="edit-ico-soft" cx="21" cy="7" r="3" />
                     <line x1="9.2" y1="18.8" x2="18.8" y2="9.2" stroke-dasharray="3 2.4" />
                   </svg>
                   <span class="tool-mini-label">Trazo</span>
@@ -83,9 +83,9 @@ export const EDIT_MODE_HTML = `
             <div class="tool-slot">
               <button type="button" id="btn-edit-subdivide" class="tool-cube-btn" title="Dividir selección en 4 (2× clic para cambiar cortes)">
                 <svg viewBox="0 0 28 28" fill="none">
-                  <rect x="5" y="5" width="18" height="18" rx="1.5" stroke="#d4d4d8" stroke-width="1.5" fill="rgba(255,255,255,0.04)" />
-                  <line x1="14" y1="5" x2="14" y2="23" stroke="var(--accent, #f59e0b)" stroke-width="1.6" />
-                  <line x1="5" y1="14" x2="23" y2="14" stroke="var(--accent, #f59e0b)" stroke-width="1.6" />
+                  <rect class="edit-ico-base-strong" x="5" y="5" width="18" height="18" rx="1.5" stroke-width="1.5" />
+                  <line class="edit-ico-accent" x1="14" y1="5" x2="14" y2="23" stroke-width="1.6" />
+                  <line class="edit-ico-accent" x1="5" y1="14" x2="23" y2="14" stroke-width="1.6" />
                 </svg>
                 <span class="tool-mini-label">Div. ÷4</span>
               </button>
@@ -95,8 +95,8 @@ export const EDIT_MODE_HTML = `
             <div class="tool-slot">
               <button type="button" id="btn-edit-smooth-toggle" class="tool-cube-btn" title="Alisar geometría (Subdivisión Suave)">
                 <svg viewBox="0 0 28 28" fill="none">
-                  <rect x="5" y="5" width="18" height="18" rx="6.5" stroke="#e4e4e7" stroke-width="1.7" fill="var(--accent-soft, rgba(245,158,11,0.12))" />
-                  <circle cx="14" cy="14" r="3" stroke="var(--accent, #f59e0b)" stroke-width="1.2" />
+                  <rect class="edit-ico-base-strong edit-ico-soft" x="5" y="5" width="18" height="18" rx="6.5" stroke-width="1.7" />
+                  <circle class="edit-ico-accent" cx="14" cy="14" r="3" stroke-width="1.2" />
                 </svg>
                 <span class="tool-mini-label">Alisar</span>
               </button>
@@ -106,8 +106,8 @@ export const EDIT_MODE_HTML = `
             <div class="tool-slot">
               <button type="button" id="btn-edit-merge-toggle" class="tool-cube-btn" title="Fusionar vértices o soldar mallas">
                 <svg viewBox="0 0 28 28" fill="none">
-                  <rect x="4" y="9" width="11" height="11" rx="1.2" stroke="#d4d4d8" stroke-width="1.4" fill="rgba(255,255,255,0.06)" />
-                  <rect x="13" y="6" width="11" height="11" rx="1.2" stroke="var(--accent, #f59e0b)" stroke-width="1.5" fill="var(--accent-soft, rgba(245,158,11,0.18))" />
+                  <rect class="edit-ico-base-strong" x="4" y="9" width="11" height="11" rx="1.2" stroke-width="1.4" />
+                  <rect class="edit-ico-accent edit-ico-soft" x="13" y="6" width="11" height="11" rx="1.2" stroke-width="1.5" />
                 </svg>
                 <span class="tool-mini-label">Fusionar</span>
               </button>
