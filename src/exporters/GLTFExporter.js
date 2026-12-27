@@ -19,8 +19,6 @@ import {
   approxRoughness,
   encodeGLB,
   encodeGLBBlob,
-  computeAccessorMinMax,
-  resolveSingleMaterial,
 } from './gltfHelpers.js';
 
 /**

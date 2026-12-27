@@ -1,7 +1,6 @@
 import { dom } from '../dom.js';
 import { sceneStore, viewport } from '../store.js';
 import { syncSubsurfUI } from '../editController.js';
-import { isLightEnabled } from '../sceneActions.js';
 import { syncViewCameraQuickBtn, syncAppModeUI, syncShapeModeLocks } from './popovers.js';
 import { syncGizmoXyzPanel } from './gizmoPanel.js';
 import { syncAllRanges, syncRangeVisual } from './rangeControls.js';

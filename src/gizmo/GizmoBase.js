@@ -16,7 +16,6 @@ import {
 } from './GizmoRenderer2D.js';
 import {
   SNAP_DEFAULT,
-  LABEL,
   screenRay,
   closestT,
   planeHit,

@@ -1,3 +1,4 @@
+import { getTemplateData } from '../project/templateCache.js';
 import {
   getProject,
   createProject,
@@ -193,6 +194,7 @@ async function ensureTemplatePreviews() {
       } = await loadProjectSerializer();
 
       for (const key of missing) {
+        if (/^made_biker/.test(key)) continue; // usa el dibujo: construirlos congelaba la app
         if (runId !== _templatePreviewRunId || !isNewProjectModalOpen()) break;
         while (isTypingComposerOpen()) {
           if (runId !== _templatePreviewRunId || !isNewProjectModalOpen()) return;
@@ -326,7 +328,7 @@ export async function handleCreateNewProject(e) {
       createBlankProjectSceneData,
       renderThumbnailFromSceneData,
     } = await loadProjectSerializer();
-    const sceneData = createBlankProjectSceneData(template);
+    const sceneData = await getTemplateData(template, createBlankProjectSceneData);
     const objectCount = (sceneData.nodes || []).length;
     const clipCount = (sceneData.clips || []).length;
     let thumbnail = _templatePreviewCache.get(template) || null;

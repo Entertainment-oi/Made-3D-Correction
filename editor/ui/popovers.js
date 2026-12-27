@@ -22,7 +22,6 @@ import { exportSceneFormat, handleModelFiles } from '../ioActions.js';
 import {
   setTimelinePlaying,
   syncAnimationUI,
-  setTimelineCollapsed,
   drawTimelineCanvas,
 } from '../animationController.js';
 import { syncGizmoXyzPanel } from './gizmoPanel.js';

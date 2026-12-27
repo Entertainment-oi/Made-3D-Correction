@@ -1,5 +1,6 @@
 import { solveCranks } from '../objects/rigging/constraints.js';
 import { AnimationClip } from './AnimationClip.js';
+import { readObjectPropertyValues } from './KeyframeTracks.js';
 
 function isDescendantOrSelf(node, ancestor) {
   let cur = node;
@@ -89,6 +90,9 @@ export class AnimationTimeline {
     this.objectClips = new WeakMap();
     this.activeClipByObject = new WeakMap();
     this.clipOwners = new WeakMap();
+    // Pose original de cada nodo, tomada antes de crear su primera animación
+    this.restPoses = new WeakMap();
+    this.lastRestored = [];
     this.allClips = [];
     this.currentClip = null;
     this.currentTime = 0;
@@ -325,6 +329,57 @@ export class AnimationTimeline {
     return this.defaultDuration || 1.0;
   }
 
+  captureRestPose(owner) {
+    if (!owner || typeof owner.traverse !== 'function') return;
+    owner.traverse((node) => {
+      const pose = new Map();
+      for (const prop of ['position', 'quaternion', 'scale', 'visible', 'morphTargetInfluences']) {
+        const values =
+          prop === 'morphTargetInfluences'
+            ? node[prop] && Array.from(node[prop])
+            : node[prop] && readObjectPropertyValues(node, prop);
+        if (values) pose.set(prop, values);
+      }
+      this.restPoses.set(node, pose);
+    });
+  }
+
+  /**
+   * Devuelve a su pose original todo lo que las animaciones de `owner` hayan movido.
+   * Solo toca propiedades con keyframes. Si no hay pose guardada (proyecto recién
+   * cargado), usa el primer keyframe.
+   */
+  restoreRestPose(owner) {
+    if (!owner) return [];
+    const restTracks = new Map();
+    for (const clip of this._getClipListRef(owner)) {
+      for (const track of clip.tracks) {
+        if (!track.times?.length) continue;
+        const resolved = AnimationClip.resolveTrackTarget(track, owner);
+        if (!resolved?.object || resolved.property === 'parent') continue;
+        const { object } = resolved;
+        const property = resolved.property === 'weights' ? 'morphTargetInfluences' : resolved.property;
+        if (!restTracks.has(object)) restTracks.set(object, new Map());
+        const byProp = restTracks.get(object);
+        if (byProp.has(property)) continue;
+
+        const rest = track.clone();
+        const values = this.restPoses.get(object)?.get(property) || track.values.slice(0, track.valueSize);
+        rest.times = Float32Array.from([0]);
+        rest.values = track.isObjectTrack ? Array.from(values) : Float32Array.from(values);
+        rest.axisHints = null;
+        rest.target = object;
+        rest.property = property;
+        byProp.set(property, rest);
+      }
+    }
+    const tracks = [...restTracks.values()].flatMap((byProp) => [...byProp.values()]);
+    if (!tracks.length) return [];
+    const updated = new AnimationClip('__rest__', 0, tracks).evaluateAt(0, owner);
+    solveCranks(owner);
+    return updated;
+  }
+
   createClip(obj, name = '', { duration = this.defaultDuration || 1.0, select = true } = {}) {
     const owner = obj ? this.resolveClipOwner(obj) : null;
     const list = owner ? this._getClipListRef(owner) : [];
@@ -332,7 +387,11 @@ export class AnimationTimeline {
     const clipName = String(name || '').trim() || `Animación ${nextIndex}`;
     const clip = new AnimationClip(clipName, Math.max(0.2, Number(duration) || 3.0));
 
+    this.lastRestored = [];
     if (owner) {
+      // Primera animación: guardar la pose original. Siguientes: volver a ella.
+      if (!list.length) this.captureRestPose(owner);
+      else if (select) this.lastRestored = this.restoreRestPose(owner);
       list.push(clip);
       this.activeClipByObject.set(owner, clip);
       this.clipOwners.set(clip, owner);
@@ -352,12 +411,16 @@ export class AnimationTimeline {
     }
     this.currentClip = clip;
     const owner = this.getClipOwner(clip);
+    let restored = [];
     if (owner) {
+      // Que lo que movió otra animación no se quede pegado en esta
+      if (this.getActiveClipForObject(owner) !== clip) restored = this.restoreRestPose(owner);
       this.activeClipByObject.set(owner, clip);
     }
     const dur = Math.max(0.2, clip.duration > 0 ? clip.duration : (this.defaultDuration || 1.0));
     if (this.currentTime > dur) this.currentTime = dur;
-    this.evaluateAt(this.currentTime, roots, fallbackRoot);
+    const evaluated = this.evaluateAt(this.currentTime, roots, fallbackRoot);
+    this.lastRestored = [...new Set([...restored, ...evaluated])];
     return clip;
   }
 
@@ -369,9 +432,12 @@ export class AnimationTimeline {
     return true;
   }
 
-  deleteClip(clip, selected = null) {
+  deleteClip(clip, selected = null, { restore = true } = {}) {
     if (!clip) return false;
     const owner = this.clipOwners.get(clip);
+    // Al borrar la animación activa, el modelo vuelve a su pose original
+    this.lastRestored =
+      restore && owner && this.getActiveClipForObject(owner) === clip ? this.restoreRestPose(owner) : [];
     if (owner) {
       const list = this._getClipListRef(owner).filter((c) => c !== clip);
       this.objectClips.set(owner, list);
@@ -401,7 +467,7 @@ export class AnimationTimeline {
       }
     }
     for (const clip of toDelete) {
-      this.deleteClip(clip, selected);
+      this.deleteClip(clip, selected, { restore: false });
     }
     return toDelete.length;
   }
@@ -555,7 +621,8 @@ export class AnimationTimeline {
   }
 
   getPlaybackDuration(roots = [], extraClips = []) {
-    if (!this.playAll && this.currentClip && this.currentClip.duration > 0) {
+    const currentHasKeys = this.currentClip?.tracks.some((tr) => tr.times?.length);
+    if (!this.playAll && currentHasKeys && this.currentClip.duration > 0) {
       return this.currentClip.duration;
     }
     const selVideoEnd = getNodeVideoMediaEnd(this.activeSelection);

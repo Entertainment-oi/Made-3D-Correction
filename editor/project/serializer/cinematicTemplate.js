@@ -13,7 +13,6 @@ import {
   createChunkedMeshGroup,
 } from '../../../made3d.module.js';
 import { TextGeometry } from '../../../src/modules/text.js';
-import { MirrorMaterial } from '../../../src/modules/stylized.js';
 import { buildCinematicHiddenDetails } from './cinematicDetails.js';
 import { createCinematicPbrTextures } from './cinematicTextures.js';
 import {

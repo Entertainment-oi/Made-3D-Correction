@@ -151,10 +151,6 @@ export class SoftwareOcclusionCuller {
     const e = worldElements || _MAT_IDENTITY;
     const vp = this._vp;
 
-    const xs = [min.x, max.x];
-    const ys = [min.y, max.y];
-    const zs = [min.z, max.z];
-
     let k = 0;
     let minSx = Infinity;
     let maxSx = -Infinity;
@@ -165,13 +161,16 @@ export class SoftwareOcclusionCuller {
 
     const w = this.width;
     const h = this.height;
+    const minX = min.x, maxX = max.x;
+    const minY = min.y, maxY = max.y;
+    const minZ0 = min.z, maxZ0 = max.z;
 
     for (let iz = 0; iz < 2; iz++) {
-      const lz = zs[iz];
+      const lz = iz === 0 ? minZ0 : maxZ0;
       for (let iy = 0; iy < 2; iy++) {
-        const ly = ys[iy];
+        const ly = iy === 0 ? minY : maxY;
         for (let ix = 0; ix < 2; ix++) {
-          const lx = xs[ix];
+          const lx = ix === 0 ? minX : maxX;
           const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12];
           const wy = e[1] * lx + e[5] * ly + e[9] * lz + e[13];
           const wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];

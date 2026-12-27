@@ -1,5 +1,4 @@
 import { Vec3 } from '../../../math/Vec3.js';
-import { Quat } from '../../../math/Quat.js';
 import { CONSTRAINT_AXES, normalizeWaypointRole } from './constants.js';
 import { nextConstraintSeq, clamp, toVec3Array, toQuatArray, normalizeArr3, getWorldPos, ensureRestSlideDirs } from './mathAndState.js';
 import { getNodeConstraints, addNodeConstraint } from './records.js';

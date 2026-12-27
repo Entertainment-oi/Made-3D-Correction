@@ -2,7 +2,6 @@ import {
   VERSION,
   Scene,
   PerspectiveCamera,
-  OrthographicCamera,
   Renderer,
   FogExp2,
   AmbientLight,
@@ -22,7 +21,6 @@ import {
   createChunkedMeshGroup,
 } from '../../made3d.module.js';
 import { TextGeometry } from '../../src/modules/text.js';
-import { MirrorMaterial } from '../../src/materials/StylizedMaterials.js';
 import { readMotionPreference } from './motionPreferences.js';
 import { createCinematicAudioEngine } from './cinematicAudio.js';
 import { createCinematicPbrTextures } from '../project/serializer/cinematicTextures.js';

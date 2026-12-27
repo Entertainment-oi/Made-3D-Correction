@@ -51,7 +51,6 @@ import {
 } from './paint/textureManager.js';
 import {
   layoutPaintColorFlyout,
-  renderColorWheel,
   updateColorControls,
   bindPaintColorControls,
 } from './paint/colorWheel.js';

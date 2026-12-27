@@ -1,10 +1,9 @@
 import {
-  clientToLocalPoint,
   clientToViewportPoint,
   getLogicalViewportSize,
   getLogicalSafeAreaInsets,
 } from '../../made3d.module.js';
-import { dom, setStatus, escapeHtml } from '../dom.js';
+import { dom, setStatus } from '../dom.js';
 import { viewport, sceneStore, sculpt, edit, rig, paint } from '../store.js';
 import { setSculptMode } from '../sculptController.js';
 import { setEditMode } from '../editController.js';
@@ -26,7 +25,6 @@ import {
   APP_WORKSPACES,
   APP_WORKSPACE_LABELS,
   RIG_SUBMODES,
-  RIG_SUBMODE_LABELS,
   MODE_LAYOUT_BAR_META,
   MODE_LAYOUT_ITEM_META,
   createDefaultItemStyle,
@@ -68,12 +66,9 @@ import {
 import {
   LONG_PRESS_MS,
   DRAG_THRESHOLD_PX,
-  SNAP_GRID_CELLS,
-  WORKSPACE_SHORT_LABELS,
   RIG_SUB_SHORT_LABELS,
   getLayoutEditorParams,
   getLayoutEditorMode,
-  getLogicalPointInContainer,
   measureLogicalRect,
 } from './layoutEditor/constants.js';
 import { buildFabPanelHtml } from './layoutEditor/fabPanelTemplate.js';

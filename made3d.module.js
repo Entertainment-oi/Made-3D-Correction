@@ -102,6 +102,7 @@ export {
   SmartBakeManager,
   computeBakedVertexAo,
 } from './src/render/smartBake.js';
+export { AdaptiveGovernor } from './src/render/adaptiveGovernor.js';
 export { RenderTarget, RenderTargetTexture } from './src/render/RenderTarget.js';
 
 // controles y picking

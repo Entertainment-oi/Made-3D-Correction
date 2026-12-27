@@ -1,7 +1,7 @@
 import { BufferAttribute } from '../../../src/geometry/BufferAttribute.js';
 import { syncEditableBaseFromGeometry } from '../../../src/modeling/subsurf/subsurfState.js';
 import { dom, setStatus } from '../../dom.js';
-import { sceneStore, viewport, sculpt, edit, paint, rig, timeline } from '../../store.js';
+import { sceneStore, sculpt, edit, paint, rig, timeline } from '../../store.js';
 import { history } from '../../history.js';
 import { setSculptMode } from '../../sculptController.js';
 import { setEditMode } from '../../editController.js';

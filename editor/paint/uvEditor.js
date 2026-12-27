@@ -5,7 +5,7 @@ import {
   isCssLandscape90,
 } from '../../made3d.module.js';
 import { dom, setStatus } from '../dom.js';
-import { viewport, sceneStore, paint, uvEditor } from '../store.js';
+import { viewport, paint, uvEditor } from '../store.js';
 import { history } from '../history.js';
 import { resizeRenderer, selectObject } from '../viewport.js';
 import {
@@ -15,7 +15,7 @@ import {
   registerUvEditorHooks,
 } from '../paintController.js';
 import { ensureLazyPanel, registerLazyPanelBinder } from '../ui/lazyPanels.js';
-import { getPaintTriData, getMeshPrimaryMaterial } from '../../src/paint/uvAtlas.js';
+import { getPaintTriData } from '../../src/paint/uvAtlas.js';
 import { drawTextureToCanvas } from '../../src/paint/uvPreview.js';
 import {
   createUvEditSession,

@@ -37,7 +37,7 @@ import {
 import { MatcapMaterial, HologramMaterial, ToonMaterial } from '../../../src/modules/stylized.js';
 import { NodeShaderMaterial } from '../../../src/materials/NodeShaderMaterial.js';
 import { createDefaultShaderGraph } from '../../../src/shaders/ShaderNodeRegistry.js';
-import { AnimationClip, NumberKeyframeTrack } from '../../../src/modules/animation.js';
+import { AnimationClip } from '../../../src/modules/animation.js';
 import { addNodeConstraint, solveCranks, evaluateSceneConstraints, Rigger, applyHydraulicAssembly } from '../../../src/modules/rigging.js';
 import { createProceduralEnvironment } from '../../../src/modules/environment.js';
 import {
@@ -183,8 +183,8 @@ export function createBlankProjectSceneData(template = 'empty') {
 
   if (template === 'cinematic_026') {
     cinematicResult = buildCinematic026Template({ scene, base, userObjects });
-  } else if (template === 'made_biker') {
-    madeBikerResult = buildMadeBikerTemplate({ scene, base, userObjects });
+  } else if (template === 'made_biker' || template === 'made_biker_mom') {
+    madeBikerResult = buildMadeBikerTemplate({ scene, base, userObjects, mom: template === 'made_biker_mom' });
   } else if (template === 'cube') {
     const mesh = new Mesh(
       new BoxGeometry(1.4, 1.4, 1.4),

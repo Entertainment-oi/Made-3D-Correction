@@ -731,34 +731,35 @@ export function applyDeviceTierDefaults(renderer, quality = renderer?.quality) {
   if (usePotato) {
     renderer.alwaysScreenCull = true;
     renderer.occlusionCulling = true;
-    renderer.interactionMeshLod = true;
-    renderer.qemInteractionLod = true;
+    renderer.interactionMeshLod = false;
+    renderer.qemInteractionLod = !isUltraLow;
     renderer.distanceLod = true;
     renderer.sharpUpscale = true;
     renderer.superResolution = true;
-    renderer.minInternalHeight = isUltraLow ? 240 : 280;
+    // Allow governor to drop resolution smoothly down to real safe floors when heavy 50-100MB models need FPS.
+    renderer.minInternalHeight = isUltraLow ? 160 : 220;
     const maxR = Number(renderer.maxPixelRatio) || 1;
-    const minFloor = Math.min(maxR, isUltraLow ? 0.55 : 0.62);
-    if ((Number(renderer.minPixelRatio) || 0) < minFloor) {
-      renderer.minPixelRatio = minFloor;
-    }
-    const interactFloor = Math.min(renderer.minPixelRatio || maxR, isUltraLow ? 0.45 : 0.52);
-    if ((Number(renderer.minInteractionPixelRatio) || 0) < interactFloor) {
-      renderer.minInteractionPixelRatio = interactFloor;
-    }
+    renderer.minPixelRatio = Math.min(maxR, isUltraLow ? 0.35 : 0.45);
+    renderer.minInteractionPixelRatio = Math.min(renderer.minPixelRatio, isUltraLow ? 0.25 : 0.35);
     renderer.targetFps = 30;
     renderer._target = 1000 / 30;
-    renderer._maxFrameUploads = isUltraLow ? 2 : 4;
+    renderer._maxFrameUploads = isUltraLow ? 2 : 3;
     renderer.lowEndTextureCap = isUltraLow ? 512 : 1024;
     renderer._maxTexDimCache = 0;
     renderer._lodOptions = null;
     renderer._qemLodOptions = null;
+    renderer.governor?.configure({
+      deviceTier: renderer.deviceTier || 'low',
+      isMobile: Boolean(renderer.isMobile),
+      targetFps: 30,
+    });
     if (viewport.scheduler && typeof viewport.scheduler.setMaxFps === 'function') {
       viewport.scheduler.setMaxFps(30);
     }
   } else {
     renderer.alwaysScreenCull = undefined;
     renderer.interactionMeshLod = false;
+    renderer.qemInteractionLod = true;
     renderer.minInternalHeight = 0;
     renderer.targetFps = 60;
     renderer._target = 1000 / 60;
@@ -767,6 +768,11 @@ export function applyDeviceTierDefaults(renderer, quality = renderer?.quality) {
     renderer._maxTexDimCache = 0;
     renderer._lodOptions = null;
     renderer._qemLodOptions = null;
+    renderer.governor?.configure({
+      deviceTier: renderer.deviceTier || 'medium',
+      isMobile: Boolean(renderer.isMobile),
+      targetFps: 60,
+    });
     if (viewport.scheduler && typeof viewport.scheduler.setMaxFps === 'function') {
       viewport.scheduler.setMaxFps(0);
     }

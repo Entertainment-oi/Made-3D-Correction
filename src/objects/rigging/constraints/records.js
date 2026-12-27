@@ -1,4 +1,4 @@
-import { CONSTRAINT_TYPES, CONSTRAINT_AXES, normalizeWaypointRole } from './constants.js';
+import { CONSTRAINT_TYPES, CONSTRAINT_AXES } from './constants.js';
 import { nextConstraintSeq, clamp, toVec3Array, toQuatArray, normalizeArr3 } from './mathAndState.js';
 
 export function createConstraintRecord(type = 'aim', opts = {}) {

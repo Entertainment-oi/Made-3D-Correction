@@ -5,17 +5,14 @@ import { isTransformedBoxInFrustum } from './spatialChunks.js';
 import { SoftwareOcclusionCuller } from './occlusionCuller.js';
 import { Texture } from '../textures/Texture.js';
 import { createProceduralEnvironment } from '../textures/EnvironmentLoader.js';
-import { PerspectiveCamera } from '../cameras/Camera.js';
-import { RenderTarget } from './RenderTarget.js';
 import { GL2Backend } from './WebGL2/GL2Backend.js';
-import { drawMade3dWatermark } from './watermark.js';
 import { getQemLodGeometry } from './qemLod.js';
 import { MegaModelManager } from './megaModel.js';
+import { AdaptiveGovernor } from './adaptiveGovernor.js';
 import {
   MAX_DIR,
   MAX_POINT,
   MAX_SPOT,
-  _POINT_SHADOW_FACES,
   cmpOpaque,
   cmpOpaqueFrontToBack,
   cmpTransparent,
@@ -131,6 +128,12 @@ export class Renderer {
     this._uploadedProxies = new WeakSet();
     this.megaMode = Boolean(opts.megaMode);
     this.megaManager = opts.megaManager || null;
+    this.governor = new AdaptiveGovernor({
+      deviceTier: this.deviceTier,
+      isMobile: this.isMobile,
+      targetFps: this.targetFps,
+    });
+    this._sceneHasOccluders = false;
     this._cool = 0;
     this._ceil = Infinity;
     this._n = 0;
@@ -465,19 +468,28 @@ export class Renderer {
 
   _getQemLodOptions() {
     if (!this.qemInteractionLod) return null;
+    if (this.governor && !this.governor.allowQemWorker) return null;
     if (this._qemLodOptions) return this._qemLodOptions;
     const tier = this.deviceTier || 'medium';
     const isMobile = Boolean(this.isMobile);
+    const maxCloneBytes = tier === 'ultra-low'
+      ? 16 * 1024 * 1024
+      : (isMobile ? 32 * 1024 * 1024 : 64 * 1024 * 1024);
     this._qemLodOptions = {
       isMobile,
       minTriangles: tier === 'ultra-low' ? 6000 : (isMobile ? 24000 : 48000),
       ratio: tier === 'ultra-low' ? 0.22 : (isMobile ? 0.28 : 0.35),
       targetTriangles: tier === 'ultra-low' ? 5000 : (isMobile ? 20000 : 36000),
+      maxCloneBytes,
       onReady: () => {
         if (typeof this._onLodReady === 'function') this._onLodReady();
       },
     };
     return this._qemLodOptions;
+  }
+
+  getGovernorState() {
+    return this.governor ? this.governor.getSnapshot() : null;
   }
 
   canUploadThisFrame() {
@@ -494,15 +506,19 @@ export class Renderer {
   resolveRenderGeometry(mesh, screenPx = Infinity) {
     const base = mesh && mesh.geometry;
     if (!base || !this.qemInteractionLod || this._rt || this._skipQemLod) return base;
+    if (this.governor && !this.governor.allowQemWorker) return base;
     if (this._shadingMode === 'wireframe') return base;
     const tier = this.deviceTier || 'medium';
     const heavyScene = (tier === 'ultra-low' && this._lastSceneTriangles > 100000)
       || (this.isMobile && this._lastSceneTriangles > 220000);
-    const baseThreshold = tier === 'ultra-low' ? 170 : (this.isMobile || tier === 'low' ? 120 : 80);
+    const bias = this.governor ? this.governor.distanceLodBias : 1.0;
+    const baseThreshold = (tier === 'ultra-low' ? 170 : (this.isMobile || tier === 'low' ? 120 : 80)) * bias;
     const distThreshold = heavyScene ? baseThreshold * 1.45 : baseThreshold;
     const useDistLod = this.distanceLod && Number.isFinite(screenPx) && screenPx < distThreshold;
     if (!this.interacting && !useDistLod) return base;
-    const proxy = getQemLodGeometry(mesh, this._getQemLodOptions());
+    const qOpts = this._getQemLodOptions();
+    if (!qOpts) return base;
+    const proxy = getQemLodGeometry(mesh, qOpts);
     if (!proxy) return base;
     // Throttle brand-new proxy GPU uploads across frames to prevent frame-time spikes
     if (!this._uploadedProxies.has(proxy)) {
@@ -655,7 +671,8 @@ export class Renderer {
         1
     );
     const tier = this.deviceTier || 'medium';
-    const cap = tier === 'ultra-low' ? 1.75 : 2.0;
+    const defaultCap = tier === 'ultra-low' ? 1.75 : 2.0;
+    const cap = this.governor ? Math.min(defaultCap, this.governor.displayRatioCap) : defaultCap;
     return Math.min(rawDpr, cap);
   }
 
@@ -834,9 +851,11 @@ export class Renderer {
       !this._rt &&
       effRatio < this.pixelRatio * 0.92
     );
+    const govAllowsCas = !this.governor || this.governor.allowCasPostPass !== false;
     const canSuperRes = Boolean(
       this.superResolution &&
       this.sharpUpscale &&
+      govAllowsCas &&
       !wantPixelated &&
       !this._rt &&
       this.isWebGL2 &&
@@ -927,7 +946,34 @@ export class Renderer {
       resized = true;
     }
 
-    if (dt > 0 && dt < 250) {
+    if (this.governor) {
+      const govRes = this.governor.recordFrame(
+        now,
+        dt,
+        this._renderMsEma || 0,
+        this._lastSceneTriangles || 0,
+        this.info?.calls || 0,
+        this.info?.memory?.geometryBytesGpu || 0,
+        Boolean(this.interacting),
+        this.pixelRatio,
+        this.minPixelRatio,
+        this.maxPixelRatio
+      );
+      if (govRes.ratioStep !== 0) {
+        const nextR = Math.max(this.minPixelRatio, Math.min(this.maxPixelRatio, this.pixelRatio + govRes.ratioStep));
+        if (Math.abs(nextR - this.pixelRatio) > 1e-4) {
+          this.pixelRatio = nextR;
+          resized = true;
+        }
+      }
+      if (govRes.needResize || govRes.levelChanged) {
+        resized = true;
+        if (govRes.levelChanged) {
+          this._qemLodOptions = null;
+          this._lodOptions = null;
+        }
+      }
+    } else if (dt > 0 && dt < 250) {
       // Ignore the very first startup frames (shader compile / first upload) so they don't permanently crush resolution.
       const warmedUp = this._n >= 8;
       const heavySpike = warmedUp && (this._renderMsEma > 48 || load > target * 2.3);
@@ -1056,7 +1102,13 @@ export class Renderer {
         if (!camera.parent) camera.updateMatrixWorld();
         camera.updateViewMatrix();
       }
-      if (!this._renderingReflection && opts.renderReflections !== false && !isWireframeShading && !isSolidShading) {
+      if (
+        !this._renderingReflection &&
+        opts.renderReflections !== false &&
+        !isWireframeShading &&
+        !isSolidShading &&
+        (!this.governor || this.governor.allowReflections(this.interacting))
+      ) {
         this._renderMirrorReflections(scene, camera, opts);
       }
     } else {
@@ -1078,6 +1130,14 @@ export class Renderer {
     info.instances = 0;
     this._frameUploads = 0;
     this._frame++;
+    // Always reset megaManager upload budgets once per frame (previously only reset inside shadow pass!)
+    if (isMainFrame && this.megaMode && this.megaManager) {
+      this.megaManager.beginFrame();
+    }
+    // Auto-enable mega protection for heavy scenes even if not loaded via ioActions.
+    if (isMainFrame && !this.megaMode && this._lastSceneTriangles >= 350_000) {
+      this.enableMegaModelMode({ totalTriangles: this._lastSceneTriangles, uniqueTriangles: this._lastSceneTriangles });
+    }
 
     this._viewProj.multiplyMatrices(camera.projectionMatrix, camera.viewMatrix);
     this._frustum.setFromMatrix(this._viewProj);
@@ -1087,9 +1147,11 @@ export class Renderer {
     this._temporalActiveInFrame = false;
     this._projJittered = false;
     const isCapturing = Boolean(this._lockedCaptureSize || (this.backend && this.backend._glCapture));
+    const govAllowsTemporal = !this.governor || this.governor.allowTemporalUpscale !== false;
     const canTemporal = Boolean(
       isMainFrame &&
       this.temporalUpscale &&
+      govAllowsTemporal &&
       this._upscaling &&
       !this.interacting &&
       !this._rt &&
@@ -1149,6 +1211,7 @@ export class Renderer {
     this._nSpot = 0;
     this._shadowLightIndex = -1;
     this._shadowLight = null;
+    this._sceneHasOccluders = false;
     this._collect(scene);
     g.uShadeParams0[0] = solidLightingIdx;
     g.uShadeParams0[1] = solidColorIdx;
@@ -1287,7 +1350,9 @@ export class Renderer {
 
     this._shadowOn = false;
     info.shadowMapSize = 0;
-    const runShadowPass = allowShadows && (
+    const govAllowShadows = !this.governor || this.governor.allowShadowUpdates !== false;
+    const govSkipInteractShadows = Boolean(this.governor && this.governor.skipShadowsWhileInteracting && this.interacting && !this._rt);
+    const runShadowPass = allowShadows && govAllowShadows && (
       (useSolidShadow && this._shadowLightIndex >= 0 && this._shadowLight)
       || (useDetailMaps && allowRealLights && !(isMaterialPreview && !mpUseSceneLights) && this._shadowLightIndex >= 0 && this._shadowLight)
     );
@@ -1304,18 +1369,19 @@ export class Renderer {
         typeof this.backend.reuseShadowMap === 'function'
       );
       const heavyUltraLow = this.deviceTier === 'ultra-low' && (this._renderMsEma > 36 || this._lastSceneTriangles > 100000);
-      const shadowGap = isPointShadow
+      const baseGap = isPointShadow
         ? (heavyUltraLow ? 20 : (this.deviceTier === 'ultra-low' ? 10 : (this.isMobile ? 6 : 3)))
         : (heavyUltraLow ? 14 : (this.deviceTier === 'ultra-low' ? 6 : 4));
+      const shadowGap = this.governor ? Math.max(baseGap, this.governor.shadowRefreshGap) : baseGap;
       const interactionThrottleShadow = Boolean(
         canAutoReuse &&
         this.interacting &&
         this.adaptive &&
         !this._rt &&
-        (isPointShadow || this.deviceTier === 'ultra-low' || this._renderMsEma > 22 || (this.isMobile && this._lastSceneTriangles > 60000)) &&
-        (this._frame - prevShadow.frame) <= shadowGap
+        (govSkipInteractShadows || isPointShadow || this.deviceTier === 'ultra-low' || this._renderMsEma > 22 || (this.isMobile && this._lastSceneTriangles > 60000)) &&
+        (govSkipInteractShadows || (this._frame - prevShadow.frame) <= shadowGap)
       );
-      const staticShadowSig = this.staticShadowCache && !opts._reflectionPass
+      const staticShadowSig = this.staticShadowCache && !opts._reflectionPass && !interactionThrottleShadow
         ? this._computeStaticShadowSig(scene, this._shadowLight, this._casters)
         : '';
       const staticCacheHit = Boolean(
@@ -1339,10 +1405,9 @@ export class Renderer {
           if (opts.reuseShadowMap || staticCacheHit) prevShadow.frame = this._frame;
           if (this.info) this.info.shadowReused = true;
         }
+      } else if (govSkipInteractShadows) {
+        sm = null;
       } else {
-        if (this.megaMode && this.megaManager) {
-          this.megaManager.beginFrame();
-        }
         const activeCasters = (this.megaMode && this.megaManager)
           ? this.megaManager.filterShadowCasters(this._casters, {
               interacting: Boolean(this.interacting),
@@ -1473,10 +1538,11 @@ export class Renderer {
     this._opaque.sort(useEarlyZSort ? cmpOpaqueFrontToBack : cmpOpaque);
     this._transparent.sort(cmpTransparent);
 
-    // Lightweight software occlusion culling (Hi-Z CPU buffer, zero GPU readback stalls)
+    // Lightweight software occlusion culling (Hi-Z CPU buffer, zero GPU readback stalls).
+    // Instant O(1) skip when the scene has zero explicitly tagged occluders.
     const occ = this._occlusionCuller;
     let useOcc = false;
-    if (this.occlusionCulling && !this._rt && this._opaque.length >= 4 && occ) {
+    if (this.occlusionCulling && this._sceneHasOccluders && !this._rt && this._opaque.length >= 4 && occ) {
       occ.reset(this._viewProj.elements);
       const maxOcc = this.deviceTier === 'ultra-low' ? 6 : (this.isMobile ? 8 : 12);
       useOcc = occ.buildFromOpaqueQueue(this._opaque, maxOcc) > 0;
@@ -1701,6 +1767,9 @@ export class Renderer {
     if (this._shadingMode === 'wireframe' && mesh.isFloor) return;
     const geo = mesh.geometry, mat = mesh.material;
     if (!geo || !mat || mat.visible === false || !geo.attributes.position) return;
+    if (mesh.userData && (mesh.userData.isOccluder || mesh.userData.occluderBox)) {
+      this._sceneHasOccluders = true;
+    }
     const instanced = !!mesh.isInstancedMesh, e = mesh.matrixWorld.elements;
     let x = e[12], y = e[13], z = e[14];
     const bs = mesh.boundingSphere || (instanced ? null : geo.getBoundingSphere());
@@ -1759,9 +1828,11 @@ export class Renderer {
       if (projY > 0 && depth > wr * 1.2) {
         screenPx = (wr * projY * 0.5 * (this._h || 300)) / depth;
         if (allowSmallCull) {
-          const pxThresh = this.interacting
+          const baseThresh = this.interacting
             ? (this.deviceTier === 'ultra-low' ? 2.4 : (this.isMobile ? 1.4 : 0.75))
             : (this.deviceTier === 'ultra-low' ? 2.0 : (this.isMobile || this.deviceTier === 'low' ? 1.15 : 0.5));
+          const govThresh = this.governor ? this.governor.getScreenCullThreshold(Boolean(this.interacting)) : 0;
+          const pxThresh = Math.max(baseThresh, govThresh);
           if (screenPx < pxThresh) {
             this.info.culled++;
             return;

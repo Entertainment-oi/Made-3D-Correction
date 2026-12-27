@@ -1,39 +1,27 @@
 import { Vec3 } from '../../math/Vec3.js';
 import { Quat } from '../../math/Quat.js';
-import { Mat4 } from '../../math/Mat4.js';
 import {
   CONSTRAINT_TYPES,
   CONSTRAINT_AXES,
-  ALIGN_STRAIGHT_DOT,
-  ALIGN_MAGNET_DOT,
-  JOINT_STRAIGHT_SNAP_DOT,
-  QUAT_MAGNET_DOT,
   normalizeWaypointRole,
 } from './constraints/constants.js';
 import {
-  nextConstraintSeq,
-  _posA, _posB, _curPos, _dir, _up, _colX, _colY,
-  _qParent, _qTarget, _qLocal, _qDelta,
-  _scale, _pPos, _pScale, _mat, _invMat, _localPos,
-  _tmpV1, _tmpV2, _tmpV3,
-  _restQuatParentMap, _anchorRestParentMap, _ownerRestParentMap, _ownerAnchorMap,
-  _posRefLocalOnAMap, _posRefLocalOnBMap, _wpLastPosMap, _wpLastQuatMap,
+  _posA, _posB, _curPos, _dir, _qTarget,
+  _scale, _anchorRestParentMap, _wpLastPosMap, _wpLastQuatMap,
   _wpPrevDistMap, _wpNextDistMap, _sepLowerRestDistMap, _wpExtendedMap,
   _wpPrevNodeLastPosMap, _wpLastDirMap, _wpNextDirMap, _wpBendLatchMap,
-  _wpLastEndBMap, _chainLastEndBMap, _chainLastTargetBMap, _chainCursorMap, _chainLastPoseMap,
-  axisVec, clamp, toVec3Array, toQuatArray, normalizeArr3,
-  getWorldPos, setNodeWorldPos, getNodeWorldQuat, setNodeWorldQuat, ensureRestSlideDirs,
-  transformWorldVec, transformWorldDir, findCommonAncestor, extractTwistAroundAxis, buildAimWorldQuat,
+  _wpLastEndBMap, _chainLastEndBMap, _chainLastTargetBMap, _chainLastPoseMap, clamp, normalizeArr3,
+  getWorldPos, setNodeWorldPos, getNodeWorldQuat, setNodeWorldQuat, ensureRestSlideDirs, transformWorldDir, buildAimWorldQuat,
 } from './constraints/mathAndState.js';
 import {
   createConstraintRecord, getNodeConstraints, addNodeConstraint, removeNodeConstraint,
-  isNodeAliveInScene, nodeHasJoint,
+  isNodeAliveInScene,
 } from './constraints/records.js';
 import {
   computeMagnetSnapPoints, estimateMeshLengthAlongAxis, estimateAutoStrokeLimits, computeStageFitRange,
 } from './constraints/hydraulicMath.js';
 import {
-  _crankContAngleMap, _crankLastRawMap, _crankSpinSignMap, _crankDrivenPosMap, _crankGearAngleMap,
+  _crankContAngleMap, _crankSpinSignMap, _crankDrivenPosMap, _crankGearAngleMap,
   _unwrapAngleDelta, _getNodeAngleAroundAxis, _setNodeAngleAroundAxis,
   _getCrankContinuousAngle, _setCrankContinuousAngle,
   _solveCrankAngleFromPistonDy, _solveCrankAngleFromRodDy,

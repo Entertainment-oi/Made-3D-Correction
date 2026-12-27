@@ -15,7 +15,7 @@ import { AnimationClip } from '../../../src/modules/animation.js';
 import { Bone, Skeleton } from '../../../src/modules/rigging.js';
 
 // =============================================================================
-// Kawasaki Ninja ZX-10R (Metallic Spark Black / Carbon / Lime Green Pinstripe)
+// Kawasaki Ninja ZX-10R (Metallic Spark Black / Carbon / Pinstripe rosa Made)
 // Coordinate frame: right-handed Y-up, facing +Z, tires grounded at y = 0.0
 // Real-world proportions (meters): wheelbase 1.45m, length ~2.08m, seat 0.835m
 // Includes full mechanical articulated rig + 2 ready-to-play AnimationClips:
@@ -33,7 +33,7 @@ const FRONT_RADIUS = 0.305;
 
 const SWINGARM_PIVOT = [0, 0.43, -0.16];
 const STEER_PIVOT = [0, 0.89, 0.435];
-const KICKSTAND_PIVOT = [-0.145, 0.25, -0.10];
+const KICKSTAND_PIVOT = [0.145, 0.25, -0.10];
 
 // -----------------------------------------------------------------------------
 // Math & procedural geometry helpers
@@ -388,6 +388,39 @@ function makeCanvas(doc, w, h) {
   return ctx ? { cv, ctx } : null;
 }
 
+// Normal map repetible a partir de un relieve h(x, y)
+function createReliefNormal(doc, name, repeat, heightFn, size = 128) {
+  const c = makeCanvas(doc, size, size);
+  if (!c?.ctx.createImageData) return null;
+  const h = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) h[y * size + x] = heightFn(x, y);
+  const img = c.ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = h[y * size + (x + 1) % size] - h[y * size + (x + size - 1) % size];
+      const dy = h[((y + 1) % size) * size + x] - h[((y + size - 1) % size) * size + x];
+      const len = Math.hypot(dx, dy, 1);
+      img.data.set([127.5 - 127.5 * dx / len, 127.5 - 127.5 * dy / len, 127.5 + 127.5 / len, 255], (y * size + x) * 4);
+    }
+  }
+  c.ctx.putImageData(img, 0, 0);
+  const tex = new Texture(c.cv, { colorSpace: 'linear', flipY: false, wrapS: 'repeat', wrapT: 'repeat' });
+  tex.name = name;
+  tex.repeat.set(repeat[0], repeat[1]);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// ruido suave que se repite sin costura (celdas de `cell` px en un mosaico de 128)
+function tileNoise(x, y, cell, seed = 0) {
+  const n = 128 / cell;
+  const r = (i, j) => Math.abs(Math.sin(((i % n) * 127.1 + (j % n) * 311.7 + seed) + 1.3) * 43758.5453) % 1;
+  const i = Math.floor(x / cell), j = Math.floor(y / cell);
+  const fx = x / cell - i, fy = y / cell - j;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  return lerp(lerp(r(i, j), r(i + 1, j), u), lerp(r(i, j + 1), r(i + 1, j + 1), u), v);
+}
+
 function createCarbonTextures(doc) {
   const c = makeCanvas(doc, 128, 128);
   const n = makeCanvas(doc, 128, 128);
@@ -533,12 +566,12 @@ function createTFTDashTexture(doc) {
   const { cv, ctx } = c;
   ctx.fillStyle = '#070a0d';
   ctx.fillRect(0, 0, 256, 128);
-  ctx.strokeStyle = '#4be018';
+  ctx.strokeStyle = '#db4789';
   ctx.lineWidth = 3;
   ctx.strokeRect(4, 4, 248, 120);
   for (let i = 0; i < 24; i++) {
     const x = 16 + i * 9.4, h = 10 + Math.min(18, i * 1.1);
-    ctx.fillStyle = i >= 19 ? '#ff2c2c' : i >= 14 ? '#a6ff24' : '#52eb17';
+    ctx.fillStyle = i >= 19 ? '#ff2c2c' : i >= 14 ? '#ff9ac4' : '#db4789';
     ctx.globalAlpha = i < 6 ? 1 : 0.25;
     ctx.fillRect(x, 40 - h, 6.5, h);
   }
@@ -550,16 +583,16 @@ function createTFTDashTexture(doc) {
   ctx.font = 'bold 12px sans-serif';
   ctx.fillStyle = '#89a3b5';
   ctx.fillText('km/h', 112, 114);
-  ctx.fillStyle = '#122214';
+  ctx.fillStyle = '#24121a';
   ctx.fillRect(184, 52, 52, 58);
-  ctx.strokeStyle = '#62f21d';
+  ctx.strokeStyle = '#db4789';
   ctx.lineWidth = 2;
   ctx.strokeRect(184, 52, 52, 58);
-  ctx.fillStyle = '#6eff2b';
+  ctx.fillStyle = '#ff6aa8';
   ctx.font = 'bold 40px sans-serif';
   ctx.fillText('N', 210, 95);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#5ee81d';
+  ctx.fillStyle = '#db4789';
   ctx.font = 'bold 12px sans-serif';
   ctx.fillText('SPORT  KTRC 1', 16, 114);
   const tex = new Texture(cv, { colorSpace: 'srgb', flipY: true });
@@ -568,7 +601,7 @@ function createTFTDashTexture(doc) {
   return tex;
 }
 
-function createBadgeTexture(doc, label, sublabel = '', accent = '#62ec1b') {
+function createBadgeTexture(doc, label, sublabel = '', accent = '#db4789') {
   const c = makeCanvas(doc, 256, 64);
   if (!c) return null;
   const { cv, ctx } = c;
@@ -598,10 +631,10 @@ function createPlateTexture(doc) {
   const { cv, ctx } = c;
   ctx.fillStyle = '#0f1216';
   ctx.fillRect(0, 0, 256, 140);
-  ctx.strokeStyle = '#62ec1b';
+  ctx.strokeStyle = '#db4789';
   ctx.lineWidth = 6;
   ctx.strokeRect(5, 5, 246, 130);
-  ctx.fillStyle = '#62ec1b';
+  ctx.fillStyle = '#db4789';
   ctx.font = 'bold 20px sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('KAWASAKI · NINJA', 128, 36);
@@ -703,7 +736,7 @@ function buildWheelAssembly(name, {
   spinPivot.add(makeRod(`${name} Válvula`, [0, -(rimInnerR - 0.006), 0], [0, -(rimInnerR - 0.028), 0], 0.004, 0.004, mats.gold, 8, false));
 
   // Floating drilled brake discs
-  const discSides = dualDisc ? [-1, 1] : [1];
+  const discSides = dualDisc ? [-1, 1] : [-1];
   for (const side of discSides) {
     const dx = side * (rw * 0.85 + 0.016);
     const outerRing = [
@@ -783,6 +816,28 @@ function buildSeatGeo() {
   }));
 }
 
+// Tapas bajo el asiento: cierran el hueco entre chasis, asiento y colín
+function buildUnderSeatGeo() {
+  const stations = [
+    [-0.08, 0.56, 0.82, 0.118],
+    [-0.28, 0.58, 0.82, 0.134],
+    [-0.45, 0.65, 0.85, 0.124],
+    [-0.62, 0.71, 0.93, 0.104],
+    [-0.80, 0.83, 1.00, 0.066],
+  ];
+  const nS = 18;
+  return buildClosedLoft(stations.map(([z, yB, yT, hw]) => {
+    const ring = [];
+    for (let s = 0; s < nS; s++) {
+      const th = (s / nS) * TAU, sx = Math.sin(th), cy = Math.cos(th);
+      const x = Math.sign(sx) * Math.pow(Math.abs(sx), 0.6) * hw;
+      const y = lerp(yB, yT, 0.5 + 0.5 * Math.sign(cy) * Math.pow(Math.abs(cy), 0.6));
+      ring.push([x, y, z]);
+    }
+    return ring;
+  }));
+}
+
 function buildTailCowlGeo() {
   const stations = [
     [-0.40, 0.79, 0.90, 0.132],
@@ -805,13 +860,31 @@ function buildTailCowlGeo() {
   }));
 }
 
+const NOSE_ROWS = [
+  [[0.00, 0.70, 0.88], [0.055, 0.70, 0.86], [0.130, 0.71, 0.79], [0.200, 0.73, 0.64], [0.228, 0.74, 0.45]],
+  [[0.00, 0.775, 0.985], [0.062, 0.775, 0.945], [0.155, 0.785, 0.84], [0.218, 0.81, 0.66], [0.240, 0.84, 0.46]],
+  [[0.00, 0.85, 0.955], [0.080, 0.865, 0.915], [0.172, 0.885, 0.805], [0.222, 0.895, 0.62], [0.232, 0.92, 0.44]],
+  [[0.00, 0.93, 0.80], [0.075, 0.94, 0.77], [0.143, 0.955, 0.69], [0.186, 0.96, 0.56], [0.195, 0.96, 0.43]],
+];
+
 function buildNoseCowlGrid(side = 1) {
-  const rows = [
-    [[0.00, 0.67, 0.86], [0.065, 0.68, 0.84], [0.145, 0.70, 0.77], [0.205, 0.73, 0.63], [0.228, 0.74, 0.45]],
-    [[0.00, 0.77, 0.93], [0.075, 0.775, 0.90], [0.165, 0.78, 0.80], [0.220, 0.81, 0.64], [0.240, 0.84, 0.46]],
-    [[0.00, 0.86, 0.89], [0.085, 0.86, 0.85], [0.175, 0.87, 0.75], [0.222, 0.89, 0.59], [0.232, 0.92, 0.44]],
-    [[0.00, 0.94, 0.76], [0.078, 0.945, 0.73], [0.145, 0.955, 0.66], [0.186, 0.96, 0.55], [0.195, 0.96, 0.43]],
-  ];
+  return side > 0 ? NOSE_ROWS : mirrorX(NOSE_ROWS);
+}
+
+// Parche pegado a la superficie de la nariz (u = columna, v = fila)
+function buildNosePatchGrid(side, corners, lift = 0.011) {
+  const at = (u, v) => {
+    const c = Math.min(3, Math.floor(u)), r = Math.min(2, Math.floor(v));
+    const tu = u - c, tv = v - r;
+    const p = [0, 1, 2].map((k) => lerp(
+      lerp(NOSE_ROWS[r][c][k], NOSE_ROWS[r][c + 1][k], tu),
+      lerp(NOSE_ROWS[r + 1][c][k], NOSE_ROWS[r + 1][c + 1][k], tu), tv));
+    return [p[0] + lift * 0.4, p[1], p[2] + lift];
+  };
+  const [a, b, c, d] = corners; // abajo-centro, abajo-lado, arriba-lado, arriba-centro
+  const rows = [0, 0.5, 1].map((tv) => [0, 0.25, 0.5, 0.75, 1].map((tu) => at(
+    lerp(lerp(a[0], b[0], tu), lerp(d[0], c[0], tu), tv),
+    lerp(lerp(a[1], b[1], tu), lerp(d[1], c[1], tu), tv))));
   return side > 0 ? rows : mirrorX(rows);
 }
 
@@ -889,7 +962,7 @@ function buildWingletGeo(side = 1) {
 
 function buildKawasakiClips(rig, leanDeg) {
   const leanRad = leanDeg * DEG;
-  const leanSign = leanDeg < 0 ? 1 : leanDeg > 0 ? -1 : 0;
+  const leanSign = leanDeg < 0 ? -1 : leanDeg > 0 ? 1 : 0;
   const baseRoll = leanSign * Math.abs(leanRad);
   const steerRest = rig.steerRestQuat.clone();
 
@@ -1023,17 +1096,24 @@ export function buildKawasakiNinja({
   const rotorTex = createBrakeRotorTexture(doc);
   const headerTex = createExhaustHeaderTexture(doc);
   const tftTex = createTFTDashTexture(doc);
-  const badgeKawa = createBadgeTexture(doc, 'Kawasaki', 'NINJA', '#62ec1b');
-  const badgeNinja = createBadgeTexture(doc, 'ZX-10R', 'KRT EDITION', '#62ec1b');
+  const badgeKawa = createBadgeTexture(doc, 'Kawasaki', 'NINJA', '#db4789');
+  const badgeNinja = createBadgeTexture(doc, 'ZX-10R', 'KRT EDITION', '#db4789');
   const plateTex = createPlateTexture(doc);
+
+  const nPaint = createReliefNormal(doc, 'Normal · Pintura', [3, 3], (x, y) => 0.35 * tileNoise(x, y, 8, 1));
+  const nPlastic = createReliefNormal(doc, 'Normal · Plástico', [4, 4], (x, y) => 0.7 * tileNoise(x, y, 2, 2));
+  const nCast = createReliefNormal(doc, 'Normal · Fundición', [3, 3], (x, y) => 0.9 * tileNoise(x, y, 4, 3) + 0.4 * tileNoise(x, y, 2, 4));
+  const nBrushed = createReliefNormal(doc, 'Normal · Metal cepillado', [2, 2], (x, y) => 0.55 * tileNoise(0, y, 2, 5));
+  const nSuede = createReliefNormal(doc, 'Normal · Alcántara', [5, 5], (x, y) => 1.1 * tileNoise(x, y, 2, 6) + 0.5 * tileNoise(x, y, 8, 7));
+  const nBraid = createReliefNormal(doc, 'Normal · Malla trenzada', [2, 8], (x, y) => 0.8 * Math.sin((x + y) * Math.PI / 8) * Math.sin((x - y) * Math.PI / 8));
 
   const mats = {
     glossBlack: new StandardMaterial({
-      name: 'Kawasaki Negro Brillante',
+      name: 'Kawasaki Negro Brillante', normalMap: nPaint, normalScale: 0.25,
       color: 0x101319, metalness: 0.55, roughness: 0.14, shininess: 140, specular: 0.95,
     }),
     satinBlack: new StandardMaterial({
-      name: 'Kawasaki Negro Satinado',
+      name: 'Kawasaki Negro Satinado', normalMap: nPlastic, normalScale: 0.45,
       color: 0x171a20, metalness: 0.35, roughness: 0.42, shininess: 48, specular: 0.45,
     }),
     carbon: new StandardMaterial({
@@ -1043,15 +1123,15 @@ export function buildKawasakiNinja({
       metalness: 0.25, roughness: 0.26, shininess: 85, specular: 0.72,
     }),
     frameMetal: new StandardMaterial({
-      name: 'Chasis Aluminio Oscuro',
+      name: 'Chasis Aluminio Oscuro', normalMap: nCast, normalScale: 0.5,
       color: 0x20242c, metalness: 0.78, roughness: 0.34, shininess: 72, specular: 0.7,
     }),
     engineDark: new StandardMaterial({
-      name: 'Motor Magnesio',
+      name: 'Motor Magnesio', normalMap: nCast, normalScale: 0.85,
       color: 0x1c2026, metalness: 0.65, roughness: 0.48, shininess: 42, specular: 0.5,
     }),
     rimBlack: new StandardMaterial({
-      name: 'Rines Negro Forjado',
+      name: 'Rines Negro Forjado', normalMap: nPaint, normalScale: 0.35,
       color: 0x12151a, metalness: 0.70, roughness: 0.24, shininess: 96, specular: 0.82,
     }),
     tire: new StandardMaterial({
@@ -1060,20 +1140,20 @@ export function buildKawasakiNinja({
       metalness: 0.0, roughness: 0.86, shininess: 12, specular: 0.16,
     }),
     seat: new StandardMaterial({
-      name: 'Asiento Alcántara',
+      name: 'Asiento Alcántara', normalMap: nSuede, normalScale: 0.9,
       color: 0x18191e, metalness: 0.0, roughness: 0.92, shininess: 6, specular: 0.10,
     }),
     limeAccent: new StandardMaterial({
-      name: 'Acento Verde Kawasaki',
-      color: 0x5be818, emissive: 0x0b2602,
+      name: 'Acento Rosa Made', normalMap: nPaint, normalScale: 0.25,
+      color: 0xdb4789, emissive: 0x260612,
       metalness: 0.28, roughness: 0.26, shininess: 90, specular: 0.7,
     }),
     gold: new StandardMaterial({
-      name: 'Horquilla Anodizada Dorada',
+      name: 'Horquilla Anodizada Dorada', normalMap: nBrushed, normalScale: 0.3,
       color: 0xc29b45, metalness: 0.90, roughness: 0.24, shininess: 120, specular: 0.92,
     }),
     darkGold: new StandardMaterial({
-      name: 'Anodizado Bronce Oscuro',
+      name: 'Anodizado Bronce Oscuro', normalMap: nBrushed, normalScale: 0.45,
       color: 0x4c4230, metalness: 0.85, roughness: 0.34, shininess: 80, specular: 0.7,
     }),
     chrome: new StandardMaterial({
@@ -1086,16 +1166,16 @@ export function buildKawasakiNinja({
       map: rotorTex, metalness: 0.92, roughness: 0.26, shininess: 120, specular: 0.88,
     }),
     titanium: new StandardMaterial({
-      name: 'Titanio Escape',
+      name: 'Titanio Escape', normalMap: nBrushed, normalScale: 0.55,
       color: headerTex ? 0xffffff : 0x8b867d,
       map: headerTex, metalness: 0.88, roughness: 0.30, shininess: 96, specular: 0.82,
     }),
     hoseBlack: new StandardMaterial({
-      name: 'Manguera Freno',
+      name: 'Manguera Freno', normalMap: nBraid, normalScale: 0.7,
       color: 0x13161b, metalness: 0.15, roughness: 0.55, shininess: 24, specular: 0.3,
     }),
     redCal: new StandardMaterial({
-      name: 'Detalle Brembo Rojo',
+      name: 'Detalle Brembo Rojo', normalMap: nPaint, normalScale: 0.3,
       color: 0xc92228, metalness: 0.35, roughness: 0.28, shininess: 80, specular: 0.7,
     }),
     windscreen: new StandardMaterial({
@@ -1111,7 +1191,7 @@ export function buildKawasakiNinja({
     drlLed: new BasicMaterial({ name: 'LED DRL Cejas', color: 0xd6efff }),
     tailLed: new BasicMaterial({ name: 'LED Stop Trasero', color: 0xff1e2d }),
     amberLed: new BasicMaterial({ name: 'Intermitente Ámbar', color: 0xff9914 }),
-    tftMat: new BasicMaterial({ name: 'Pantalla TFT', color: tftTex ? 0xffffff : 0x18261a, map: tftTex }),
+    tftMat: new BasicMaterial({ name: 'Pantalla TFT', color: tftTex ? 0xffffff : 0x26121a, map: tftTex }),
     badgeKawa: new StandardMaterial({
       name: 'Emblema Kawasaki', color: badgeKawa ? 0xffffff : 0x101319,
       map: badgeKawa, metalness: 0.45, roughness: 0.20, shininess: 100,
@@ -1144,13 +1224,13 @@ export function buildKawasakiNinja({
   const rearSprocket = new Mesh(new CylinderGeometry(0.112, 0.112, 0.009, 32), mats.darkGold);
   rearSprocket.name = 'Corona Trasera';
   rearSprocket.rotation.z = Math.PI / 2;
-  rearSprocket.position.set(-0.116, 0, 0);
+  rearSprocket.position.set(0.116, 0, 0);
   rearWheelSpin.add(rearSprocket);
 
   // Drive chain & swingarm beams
-  const frontSprocketPos = [-0.116, 0.385, -0.18];
-  swingContent.add(makeBeam('Cadena Superior', [-0.116, REAR_RADIUS + 0.104, REAR_AXLE_Z], [frontSprocketPos[0], frontSprocketPos[1] + 0.04, frontSprocketPos[2]], 0.014, 0.016, mats.titanium, false));
-  swingContent.add(makeBeam('Cadena Inferior', [-0.116, REAR_RADIUS - 0.104, REAR_AXLE_Z], [frontSprocketPos[0], frontSprocketPos[1] - 0.04, frontSprocketPos[2]], 0.014, 0.016, mats.titanium, false));
+  const frontSprocketPos = [0.116, 0.385, -0.18];
+  swingContent.add(makeBeam('Cadena Superior', [0.116, REAR_RADIUS + 0.104, REAR_AXLE_Z], [frontSprocketPos[0], frontSprocketPos[1] + 0.04, frontSprocketPos[2]], 0.014, 0.016, mats.titanium, false));
+  swingContent.add(makeBeam('Cadena Inferior', [0.116, REAR_RADIUS - 0.104, REAR_AXLE_Z], [frontSprocketPos[0], frontSprocketPos[1] - 0.04, frontSprocketPos[2]], 0.014, 0.016, mats.titanium, false));
 
   for (const side of [-1, 1]) {
     const sx = side * 0.128;
@@ -1169,15 +1249,15 @@ export function buildKawasakiNinja({
 
   const rearCal = new Mesh(new BoxGeometry(0.038, 0.048, 0.072), mats.satinBlack);
   rearCal.name = 'Caliper Trasero';
-  rearCal.position.set(0.118, REAR_RADIUS + 0.095, REAR_AXLE_Z + 0.065);
+  rearCal.position.set(-0.118, REAR_RADIUS + 0.095, REAR_AXLE_Z + 0.065);
   swingContent.add(rearCal);
 
   // Braided rear brake line routing along right swingarm
   swingContent.add(new Mesh(buildTubeGeo([
-    [0.120, REAR_RADIUS + 0.10, REAR_AXLE_Z + 0.09],
-    [0.132, 0.41, -0.50],
-    [0.132, 0.45, -0.30],
-    [0.122, 0.44, -0.17],
+    [-0.120, REAR_RADIUS + 0.10, REAR_AXLE_Z + 0.09],
+    [-0.132, 0.41, -0.50],
+    [-0.132, 0.45, -0.30],
+    [-0.122, 0.44, -0.17],
   ], 0.0045, 8, { capped: false }), mats.hoseBlack));
 
   // Carbon rear hugger (moves with swingarm!)
@@ -1187,7 +1267,7 @@ export function buildKawasakiNinja({
   hugger.receiveShadow = true;
   swingContent.add(hugger);
 
-  // Rear monoshock with lime coil spring (mounted on chassis)
+  // Rear monoshock with pink coil spring (mounted on chassis)
   const shockTop = [0, 0.66, -0.22], shockBot = [0, 0.38, -0.32];
   chassisPivot.add(makeRod('Monoshock Cuerpo', shockTop, shockBot, 0.022, 0.016, mats.gold, 12));
   for (let i = 0; i < 6; i++) {
@@ -1423,6 +1503,12 @@ export function buildKawasakiNinja({
   seat.receiveShadow = true;
   chassisPivot.add(seat);
 
+  const underSeat = new Mesh(buildUnderSeatGeo(), mats.glossBlack);
+  underSeat.name = 'Tapas Bajo Asiento';
+  underSeat.castShadow = true;
+  underSeat.receiveShadow = true;
+  chassisPivot.add(underSeat);
+
   const tail = new Mesh(buildTailCowlGeo(), mats.glossBlack);
   tail.name = 'Colín Trasero';
   tail.castShadow = true;
@@ -1493,25 +1579,17 @@ export function buildKawasakiNinja({
     }
   }
 
-  const ramAir = new Mesh(new BoxGeometry(0.118, 0.056, 0.095), mats.carbon);
-  ramAir.name = 'Toma Ram-Air';
-  ramAir.position.set(0, 0.795, 0.875);
-  chassisPivot.add(ramAir);
-  const ramAirRim = new Mesh(new BoxGeometry(0.130, 0.008, 0.018), mats.limeAccent);
-  ramAirRim.position.set(0, 0.766, 0.916);
-  chassisPivot.add(ramAirRim);
-
+  // Toma Ram-Air y faros afilados, pegados a la nariz
   for (const side of [-1, 1]) {
-    const lens = new Mesh(new BoxGeometry(0.068, 0.026, 0.020), mats.headlightLed);
-    lens.position.set(side * 0.105, 0.795, 0.862);
-    lens.rotation.y = side * -0.44;
-    lens.rotation.x = 0.08;
-    chassisPivot.add(lens);
-    const drl = new Mesh(new BoxGeometry(0.095, 0.008, 0.018), mats.drlLed);
-    drl.position.set(side * 0.108, 0.822, 0.860);
-    drl.rotation.y = side * -0.44;
-    drl.rotation.z = side * 0.18;
-    chassisPivot.add(drl);
+    const patch = (name, mat, corners, lift) => {
+      const m = new Mesh(buildSolidPanelGrid(buildNosePatchGrid(side, corners, lift), 0.004, { flip: side < 0 }), mat);
+      m.name = `${name} ${side < 0 ? 'L' : 'R'}`;
+      chassisPivot.add(m);
+    };
+    patch('Toma Ram-Air', mats.satinBlack, [[0, 0.55], [0.75, 0.75], [0.95, 1.45], [0, 1.25]], 0.010);
+    patch('Borde Ram-Air', mats.limeAccent, [[0, 0.45], [0.75, 0.66], [0.75, 0.75], [0, 0.55]], 0.012);
+    patch('Faro', mats.headlightLed, [[1.05, 1.15], [2.25, 1.35], [2.45, 1.95], [1.15, 1.55]], 0.012);
+    patch('Ceja DRL', mats.drlLed, [[1.1, 1.66], [2.5, 2.08], [2.55, 2.2], [1.1, 1.78]], 0.012);
   }
 
   const screen = new Mesh(buildSolidPanelGrid(buildWindscreenGrid(), 0.005), mats.windscreen);
@@ -1552,26 +1630,26 @@ export function buildKawasakiNinja({
   for (const hx of [-0.095, -0.032, 0.032, 0.095]) {
     const header = new Mesh(buildTubeGeo([
       [hx, 0.56, 0.25], [hx * 0.95, 0.36, 0.31], [hx * 0.85, 0.22, 0.16],
-      [hx * 0.35 + 0.07, 0.21, -0.08], [0.14, 0.22, -0.26],
+      [hx * 0.35 - 0.07, 0.21, -0.08], [-0.14, 0.22, -0.26],
     ], 0.017, 10), mats.titanium);
     header.castShadow = true;
     chassisPivot.add(header);
   }
 
   chassisPivot.add(new Mesh(buildTubeGeo([
-    [0.14, 0.22, -0.24], [0.175, 0.28, -0.38], [0.195, 0.39, -0.49],
+    [-0.14, 0.22, -0.24], [-0.175, 0.28, -0.38], [-0.195, 0.39, -0.49],
   ], [0.028, 0.030, 0.032], 12), mats.titanium));
 
-  const muffA = [0.195, 0.39, -0.49], muffB = [0.205, 0.58, -0.84];
+  const muffA = [-0.195, 0.39, -0.49], muffB = [-0.205, 0.58, -0.84];
   chassisPivot.add(makeRod('Escape Carbono', muffA, muffB, 0.048, 0.056, mats.carbon, 18));
   // Titanium mounting strap bands on muffler
-  chassisPivot.add(makeRod('Escape Abrazadera 1', [0.197, 0.425, -0.555], [0.198, 0.435, -0.573], 0.052, 0.053, mats.titanium, 18));
-  chassisPivot.add(makeRod('Escape Abrazadera 2', [0.203, 0.545, -0.775], [0.204, 0.555, -0.793], 0.057, 0.058, mats.titanium, 18));
-  chassisPivot.add(makeRod('Escape Punta Titanio', muffB, [0.207, 0.608, -0.892], 0.056, 0.044, mats.titanium, 18));
-  chassisPivot.add(makeRod('Escape Boca', [0.206, 0.602, -0.880], [0.208, 0.614, -0.900], 0.034, 0.032, mats.satinBlack, 14, false));
+  chassisPivot.add(makeRod('Escape Abrazadera 1', [-0.197, 0.425, -0.555], [-0.198, 0.435, -0.573], 0.052, 0.053, mats.titanium, 18));
+  chassisPivot.add(makeRod('Escape Abrazadera 2', [-0.203, 0.545, -0.775], [-0.204, 0.555, -0.793], 0.057, 0.058, mats.titanium, 18));
+  chassisPivot.add(makeRod('Escape Punta Titanio', muffB, [-0.207, 0.608, -0.892], 0.056, 0.044, mats.titanium, 18));
+  chassisPivot.add(makeRod('Escape Boca', [-0.206, 0.602, -0.880], [-0.208, 0.614, -0.900], 0.034, 0.032, mats.satinBlack, 14, false));
 
   // Exhaust hanger bracket from right passenger subframe down to muffler clamp
-  chassisPivot.add(makeBeam('Soporte Escape', [0.185, 0.66, -0.58], [0.204, 0.55, -0.78], 0.012, 0.024, mats.frameMetal));
+  chassisPivot.add(makeBeam('Soporte Escape', [-0.185, 0.66, -0.58], [-0.204, 0.55, -0.78], 0.012, 0.024, mats.frameMetal));
 
   // ===========================================================================
   // 6. REARSETS, CARBON HEEL GUARDS, SHIFT PEDAL & KICKSTAND RIG
@@ -1590,21 +1668,21 @@ export function buildKawasakiNinja({
     chassisPivot.add(heel);
   }
 
-  // Articulated gear shift pedal + linkage rod on left side (-X)
-  const shiftF = makePivotFrame('Rig Pedal Cambios', 'Pedal Cambios', [-0.162, 0.42, -0.24], null, useBones);
+  // Articulated gear shift pedal + linkage rod on left side (+X)
+  const shiftF = makePivotFrame('Rig Pedal Cambios', 'Pedal Cambios', [0.162, 0.42, -0.24], null, useBones);
   chassisPivot.add(shiftF.pivot);
-  shiftF.content.add(makeBeam('Palanca Cambios', [-0.185, 0.415, -0.23], [-0.195, 0.395, -0.10], 0.010, 0.012, mats.titanium, false));
-  shiftF.content.add(makeRod('Punta Cambios', [-0.195, 0.395, -0.10], [-0.232, 0.395, -0.10], 0.008, 0.008, mats.seat, 8, false));
-  chassisPivot.add(makeRod('Varilla Cambios', [-0.165, 0.415, -0.16], [-0.155, 0.44, -0.02], 0.004, 0.004, mats.limeAccent, 8, false));
+  shiftF.content.add(makeBeam('Palanca Cambios', [0.185, 0.415, -0.23], [0.195, 0.395, -0.10], 0.010, 0.012, mats.titanium, false));
+  shiftF.content.add(makeRod('Punta Cambios', [0.195, 0.395, -0.10], [0.232, 0.395, -0.10], 0.008, 0.008, mats.seat, 8, false));
+  chassisPivot.add(makeRod('Varilla Cambios', [0.165, 0.415, -0.16], [0.155, 0.44, -0.02], 0.004, 0.004, mats.limeAccent, 8, false));
   shiftPedalPivot = shiftF.pivot;
 
-  // Rear brake pedal on right side (+X)
-  chassisPivot.add(makeBeam('Pedal Freno Trasero', [0.185, 0.415, -0.23], [0.195, 0.395, -0.11], 0.010, 0.012, mats.titanium, false));
+  // Rear brake pedal on right side (-X)
+  chassisPivot.add(makeBeam('Pedal Freno Trasero', [-0.185, 0.415, -0.23], [-0.195, 0.395, -0.11], 0.010, 0.012, mats.titanium, false));
 
   // Kickstand pivot hinged at lower left frame mount
   const radLean = Math.abs(leanDeg) * DEG;
-  const leanSign = leanDeg < 0 ? 1 : leanDeg > 0 ? -1 : 0;
-  const ksFootX = -0.305;
+  const leanSign = leanDeg < 0 ? -1 : leanDeg > 0 ? 1 : 0;
+  const ksFootX = 0.305;
   const ksDrop = leanSign * ksFootX * Math.sin(radLean);
   const ksFoot = [ksFootX, 0.008 + Math.max(0, -ksDrop), -0.05];
 

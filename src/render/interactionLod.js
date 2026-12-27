@@ -372,7 +372,7 @@ function _pumpLodQueue() {
     }
     buildClusterIndexSliced(posArr, idxArr, ratioArg, {
       sliceMs,
-      allowSync: sliceMs >= 4,
+      allowSync: sliceMs >= 4 && ((idxArr ? idxArr.length : posArr.length / 3) / 3) <= 45000,
       isCancelled: () => cache.get(geo) !== entry,
       onDone: (result) => {
         if (cache.get(geo) === entry) {

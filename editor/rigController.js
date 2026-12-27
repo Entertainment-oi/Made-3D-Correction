@@ -22,10 +22,10 @@ import {
 import { history } from './history.js';
 import { exitCameraView } from './cameraView.js';
 import { setTimelinePlaying } from './animationController.js';
-import { setSculptMode, syncSculptUI } from './sculptController.js';
+import { setSculptMode } from './sculptController.js';
 import { ensureLazyPanel, registerLazyPanelBinder } from './ui/lazyPanels.js';
 import { registerModeDockCloseFlyouts } from './ui/modeDockBar.js';
-import { setEditMode, syncEditUI } from './editController.js';
+import { setEditMode } from './editController.js';
 import { syncSelectedUI, syncAppModeUI, syncGizmoXyzPanel, renderObjectList } from './inspectorUI.js';
 import { syncRangeVisual } from './ui/rangeControls.js';
 import {
@@ -833,7 +833,8 @@ function bindRigModeDom() {
   const selectBoneForWeights = (bone) => {
     if (!bone) return;
     const ctx = getRigContext();
-    ed.selectWeightBone(bone, ctx);
+    // syncRigUI() ya recalcula el mapa de pesos; evitar hacerlo dos veces
+    ed.selectWeightBone(bone, ed.weightPaint ? null : ctx);
     sceneStore.selected = bone;
     sceneStore.selectedList = [bone];
     if (viewport.gizmo && ed.posePreview) {

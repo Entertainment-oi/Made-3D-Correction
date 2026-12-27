@@ -521,9 +521,12 @@ export class GL2Resources {
     if (gg.frame === r._frame) return gg;
     gg.frame = r._frame;
     this.bindVAO(gg.vao);
-    const packEnabled = Boolean(r.gpuGeometryCompression) && isGeometryPackable(g);
+    const vCountHint = g.vertexCount || g.attributes.position?.count || 0;
+    const govAllowsPack = !r.governor || r.governor.canSyncPackGeometry(vCountHint);
+    const defaultVertCap = r.deviceTier === 'ultra-low' ? 20000 : (r.isMobile ? 48000 : 120000);
+    const packEnabled = Boolean(r.gpuGeometryCompression) && isGeometryPackable(g) && (r.forceSyncGeometryPack === true || (govAllowsPack && vCountHint <= defaultVertCap));
     const ultraLow = r.deviceTier === 'ultra-low';
-    let sig = '';
+    let anyChanged = !gg.attrSig;
     let totalRaw = 0;
     let totalGpu = 0;
     for (const name in g.attributes) {
@@ -533,6 +536,7 @@ export class GL2Resources {
       let b = gg.buffers[name];
       const attrChanged = !b || b.attr !== a || b.version !== a.version;
       if (attrChanged) {
+        anyChanged = true;
         const packed = packAttributeForGpu(name, a, g, { enabled: packEnabled, ultraLow });
         const uploadArr = packed ? packed.array : a.array;
         const glType = packed ? packed.glType : glTypeForTypedArray(a.array);
@@ -569,12 +573,12 @@ export class GL2Resources {
           }
         }
       }
-      sig += name + ':' + a.itemSize + ':' + b.glType + ':' + (b.normalized ? 1 : 0) + ';';
       totalRaw += b.rawBytes || 0;
       totalGpu += b.gpuBytes || 0;
     }
     for (const name in gg.buffers) {
       if (!g.attributes[name]) {
+        anyChanged = true;
         gl.disableVertexAttribArray(gg.buffers[name].loc);
         gl.deleteBuffer(gg.buffers[name].buf);
         delete gg.buffers[name];
@@ -589,8 +593,9 @@ export class GL2Resources {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gg.indexBuf);
       }
       if (gg.indexAttr !== ia || gg.indexVersion !== ia.version) {
+        anyChanged = true;
         const vCount = g.vertexCount || g.attributes.position?.count || 0;
-        const packedIdx = r.gpuGeometryCompression ? packIndexUint16(ia.array, vCount) : null;
+        const packedIdx = (r.gpuGeometryCompression && vCount <= 65535) ? packIndexUint16(ia.array, vCount) : null;
         const uploadIdx = packedIdx ? packedIdx.array : ia.array;
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, uploadIdx, gl.STATIC_DRAW);
         gg.indexAttr = ia;
@@ -599,11 +604,13 @@ export class GL2Resources {
         gg.indexRawBytes = ia.array?.byteLength || 0;
         gg.indexGpuBytes = uploadIdx?.byteLength || 0;
       }
+      if (!gg.indexed) anyChanged = true;
       gg.indexed = true; gg.count = ia.array.length;
       totalRaw += gg.indexRawBytes || 0;
       totalGpu += gg.indexGpuBytes || 0;
     } else {
       if (gg.indexBuf) {
+        anyChanged = true;
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
         gl.deleteBuffer(gg.indexBuf);
         gg.indexBuf = null;
@@ -612,16 +619,24 @@ export class GL2Resources {
         gg.indexRawBytes = 0;
         gg.indexGpuBytes = 0;
       }
+      if (gg.indexed) anyChanged = true;
       gg.indexed = false; gg.count = g.vertexCount;
     }
-    const mem = r.info.memory;
-    if (typeof mem.geometryBytesRaw === 'number') {
-      mem.geometryBytesRaw += totalRaw - (gg.rawBytes || 0);
-      mem.geometryBytesGpu += totalGpu - (gg.gpuBytes || 0);
+    if (anyChanged) {
+      let sig = '';
+      for (const name in gg.buffers) {
+        const b = gg.buffers[name];
+        sig += name + ':' + b.itemSize + ':' + b.glType + ':' + (b.normalized ? 1 : 0) + ';';
+      }
+      gg.attrSig = sig + '|' + (gg.indexed ? '1' : '0');
+      const mem = r.info.memory;
+      if (typeof mem.geometryBytesRaw === 'number') {
+        mem.geometryBytesRaw += totalRaw - (gg.rawBytes || 0);
+        mem.geometryBytesGpu += totalGpu - (gg.gpuBytes || 0);
+      }
+      gg.rawBytes = totalRaw;
+      gg.gpuBytes = totalGpu;
     }
-    gg.rawBytes = totalRaw;
-    gg.gpuBytes = totalGpu;
-    gg.attrSig = sig + '|' + (gg.indexed ? '1' : '0');
     return gg;
   }
 

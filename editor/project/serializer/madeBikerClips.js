@@ -222,3 +222,64 @@ export function buildUndressClip(root, bones) {
 }
 
 
+/** La moto llega rodando, se estaciona y Made la saluda (6 s). */
+export function greetPose(root, bones, rig) {
+  root.updateWorldMatrix(true, true);
+  const by = new Map(bones.map((b) => [b.name, b]));
+  const rest = new Map(bones.map((b) => [b.name, { p: worldPos(b), q: worldQuat(b).clone() }]));
+  const worn = bones.filter((b) => /^(Jacket|Glove)/.test(b.name) && by.has(b.name.replace(/^(Jacket|Glove)/, '')));
+  const depth = (b) => { let n = 0; for (let p = b; p; p = p.parent) n++; return n; };
+  worn.sort((a, b) => depth(a) - depth(b));
+  const bike = [rig.chassisPivot, rig.kickstandPivot, rig.frontWheelSpin, rig.rearWheelSpin];
+  const moving = [
+    ...['Neck', 'UpperArm.L', 'Forearm.L', 'Hand.L'].map((n) => by.get(n)), ...worn, ...bike,
+  ];
+  const ramp = (t, a, b) => smooth(Math.min(1, Math.max(0, (t - a) / (b - a))));
+  const lean = rig.chassisPivot.quaternion.clone();
+  const chassisY = rig.chassisPivot.position.y;
+
+  const aim = (bone, child, goal) => {
+    const q = between(sub(worldPos(child), worldPos(bone)), goal).clone().multiply(worldQuat(bone));
+    setWorld(bone, worldPos(bone), q);
+  };
+
+  const poseAt = (t) => {
+    // 1) la moto entra frenando; las llantas giran según la distancia recorrida
+    const u = Math.min(1, t / 3);
+    const z = -3.2 * (1 - u) ** 3;
+    const parked = ramp(t, 3.0, 3.8);
+    rig.chassisPivot.position.set(0, chassisY, z);
+    rig.chassisPivot.quaternion.copy(blendQuat(new Quat(), lean, parked));
+    rig.kickstandPivot.quaternion.copy(axisQuat([1, 0, 0], -1.48 * (1 - parked)));
+    for (const w of [rig.frontWheelSpin, rig.rearWheelSpin]) w.quaternion.copy(axisQuat([1, 0, 0], z / 0.315));
+
+    // 2) Made voltea hacia la moto y saluda con la mano izquierda
+    by.get('Neck').quaternion.copy(axisQuat([0, 1, 0], 0.45 * ramp(t, 0.6, 1.4) * (1 - ramp(t, 5.3, 6))));
+    by.get('Neck').updateMatrixWorld(true, true);
+    const up = ramp(t, 3.4, 4.1) * (1 - ramp(t, 5.3, 6));
+    if (up > 0) {
+      const arm = by.get('UpperArm.L'), fore = by.get('Forearm.L'), hand = by.get('Hand.L');
+      const now = (a, b) => norm(sub(worldPos(b), worldPos(a)));
+      aim(arm, fore, mix(now(arm, fore), norm([-1, 0.05, 0.25]), up));
+      const wave = 0.35 * Math.sin((t - 4.1) * Math.PI * 3);
+      aim(fore, hand, mix(now(fore, hand), norm([-0.15 + wave, 1, 0.2]), up));
+    }
+    root.updateWorldMatrix(true, true);
+
+    // la chamarra y los guantes siguen a los huesos del cuerpo
+    for (const b of worn) {
+      const name = b.name.replace(/^(Jacket|Glove)/, '');
+      const body = by.get(name), r0 = rest.get(name), r = rest.get(b.name);
+      const inv = r0.q.clone();
+      inv.invert();
+      const delta = worldQuat(body).clone().multiply(inv);
+      setWorld(b, add(worldPos(body), rotate(sub(r.p, r0.p), delta)), delta.clone().multiply(r.q));
+    }
+  };
+  return { moving, poseAt };
+}
+
+export function buildGreetClip(root, bones, rig) {
+  const { moving, poseAt } = greetPose(root, bones, rig);
+  return bake('Made saluda a su moto', 6, root, moving, poseAt);
+}

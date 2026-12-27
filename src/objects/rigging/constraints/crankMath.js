@@ -1,4 +1,3 @@
-import { Quat } from '../../../math/Quat.js';
 import { clamp, normalizeArr3 } from './mathAndState.js';
 
 export const _crankContAngleMap = new WeakMap(); // crank -> continuous unwrapped angle (rad)

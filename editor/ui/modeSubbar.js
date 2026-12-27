@@ -1,5 +1,5 @@
 import { dom } from '../dom.js';
-import { viewport, sceneStore, lighting, sculpt, edit, paint, rig } from '../store.js';
+import { viewport, sceneStore, lighting, sculpt, edit, paint } from '../store.js';
 import { history } from '../history.js';
 import { focusOnObject, resetCamera, syncShadowResolutionUI, syncGizmoSpaceUI, markViewportDirty } from '../viewport.js';
 import {

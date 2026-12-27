@@ -1,6 +1,6 @@
 import { Painter, rgbToHex } from '../../src/modules/paint.js';
 import { dom, setStatus, downloadBlob } from '../dom.js';
-import { viewport, sceneStore, paint, findOwningUserRoot } from '../store.js';
+import { viewport, sceneStore, findOwningUserRoot } from '../store.js';
 import { syncSelectedUI } from '../inspectorUI.js';
 import { bindScrollbar } from '../ui/scrollbars.js';
 import {

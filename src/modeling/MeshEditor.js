@@ -1,20 +1,13 @@
-import { Vec3 } from '../math/Vec3.js';
-import { Quat } from '../math/Quat.js';
 import { Mat4 } from '../math/Mat4.js';
-import { DEG2RAD } from '../math/utils.js';
 import { Raycaster } from '../core/Raycaster.js';
-import { clientToLocalPoint } from '../core/viewportCoords.js';
 import { GizmoMade3d } from '../gizmo/GizmoMade3d.js';
 import { GizmoRenderer2D } from '../gizmo/GizmoRenderer2D.js';
-import { screenRay, SNAP_DEFAULT, LABEL } from '../gizmo/GizmoTransform.js';
+import { SNAP_DEFAULT } from '../gizmo/GizmoTransform.js';
 import {
   ensureEditableBase,
-  syncMeshSubsurf,
-  snapshotMeshModelingState,
   restoreMeshModelingState,
   isSubsurfSupported,
   isUntouchedDefaultSubsurf,
-  adjustMeshVertexDensity,
 } from './SubdivisionSurface.js';
 import {
   pickGizmoImpl,

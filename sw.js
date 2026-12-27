@@ -1,4 +1,4 @@
-const CACHE_NAME = 'made3d-studio-static-v97';
+const CACHE_NAME = 'made3d-studio-static-v111';
 const NETWORK_FETCH_TIMEOUT_MS = 15000;
 const PRECACHE_FETCH_TIMEOUT_MS = 12000;
 
@@ -89,6 +89,8 @@ const CORE_PRECACHE_ASSETS = [
   './editor/paint/uvEditor.js',
   './editor/paint/uvPreview.js',
   './editor/paintController.js',
+  './editor/project/templateCache.js',
+  './editor/project/templateWorker.js',
   './editor/project/serializer/buffers.js',
   './editor/project/serializer/cinematicDetails.js',
   './editor/project/serializer/cinematicPrelude.js',

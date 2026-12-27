@@ -1,10 +1,7 @@
 import { Renderer, Fog, Color, SHADOW_RESOLUTIONS, SHADOW_QUALITY, isMobilePhoneDevice } from '../../made3d.module.js';
 import { initNativeLandscapeGuard } from './mobileLandscape.js';
-import {
-  applyLayoutConfigToDom,
-  readLayoutConfig,
-  getEffectiveStudioLayoutMode,
-} from './layoutConfig.js';
+
+
 import { dom, setStatus } from '../dom.js';
 import { viewport, sceneStore, lighting, cameraView } from '../store.js';
 import { history } from '../history.js';
@@ -31,10 +28,7 @@ import {
   hasAnyActiveShadowCaster,
   assignExclusiveShadowCaster,
 } from '../sceneActions.js';
-import { closeAllPopovers } from './popovers.js';
 import {
-  drawTimelineCanvas,
-  syncAnimationUI,
   bindAutoKeyframeControl,
   recordAutoKeyframeIfNeeded,
 } from '../animationController.js';

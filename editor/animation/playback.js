@@ -69,12 +69,22 @@ export function createClipForObject(obj, name = '', { duration = timeline.defaul
   const owner = rawTarget ? timeline.resolveClipOwner(rawTarget) : null;
   const clip = timeline.createClip(owner, name, { duration, select });
   syncSceneClipListToStore();
+  const restored = timeline.lastRestored;
+  if (restored.length) {
+    syncActiveCameraViewAfterEval(restored);
+    _animHooks.syncTransformInputs?.();
+    _animHooks.syncCameraHelperSelection?.();
+    _animHooks.syncAnimatedUI?.(restored);
+  }
   _uiHooks.syncAnimationUI?.();
   return clip;
 }
 
 export function selectClip(clip) {
-  const updatedObjects = timeline.selectClip(clip, { roots: sceneStore.userObjects, fallbackRoot: viewport.scene });
+  timeline.selectClip(clip, { roots: sceneStore.userObjects, fallbackRoot: viewport.scene });
+  const updatedObjects = timeline.lastRestored;
+  syncUserObjectsAfterEval(updatedObjects);
+  syncActiveCameraViewAfterEval(updatedObjects);
   _animHooks.syncTransformInputs?.();
   _animHooks.syncCameraHelperSelection?.();
   _animHooks.syncAnimatedUI?.(updatedObjects);
@@ -93,6 +103,10 @@ export function deleteClip(clip) {
     sceneStore.animations = sceneStore.animations.filter((c) => c !== clip);
   }
   syncSceneClipListToStore();
+  if (timeline.lastRestored.length) {
+    _animHooks.syncTransformInputs?.();
+    _animHooks.syncAnimatedUI?.(timeline.lastRestored);
+  }
   _uiHooks.syncAnimationUI?.();
 }
 

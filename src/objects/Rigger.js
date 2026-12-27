@@ -1,7 +1,4 @@
 import { Vec3 } from '../math/Vec3.js';
-import { Mat4 } from '../math/Mat4.js';
-import { clientToLocalPoint } from '../core/viewportCoords.js';
-import { BufferAttribute } from '../geometry/BufferAttribute.js';
 import { SphereGeometry } from '../geometry/primitives.js';
 import { StandardMaterial } from '../materials/BuiltinMaterials.js';
 import { Bone } from './Bone.js';
@@ -9,13 +6,9 @@ import { Skeleton } from './Skeleton.js';
 import { SkeletonHelper } from './SkeletonHelper.js';
 import { SkinnedMesh } from './SkinnedMesh.js';
 import {
-  _vC,
-  _vD,
-  clamp,
   collectRigBones,
   collectRigContext,
   collectRigMeshes,
-  computeModelSymmetryCenter,
   getBoneTipWorld,
   getMirrorCenterThreshold,
   hasChildBone,
@@ -25,7 +18,6 @@ import {
   mirrorWorldPoint,
   orientBoneWorld,
   pickRigSurface,
-  projectScreenToWorldPlane,
   rootLocalToWorld,
   setBoneWorldPosition,
   worldToRootLocal,
@@ -36,7 +28,6 @@ import {
   applyWeightBrushAt,
   bindMeshesToSkeleton,
   computeAutoSkinWeights,
-  findFirstWeightedBone,
   formatRigStrength,
   pruneMeshSkinWeights,
   rigSliderToStrength,

@@ -472,11 +472,14 @@ export class GL2Backend {
     const casSharp = !isOffscreenOrCapture && !useLiveComp && r.sharpUpscale && typeof r.getEffectiveSharpness === 'function'
       ? r.getEffectiveSharpness()
       : 0;
-    const useCasOnly = !isOffscreenOrCapture && !useLiveComp && (sizes.upscaling || casSharp >= 0.18);
+    const govAllowsCas = !r.governor || r.governor.allowCasPostPass !== false;
+    const govAllowsTemporal = !r.governor || r.governor.allowTemporalUpscale !== false;
+    const useCasOnly = !isOffscreenOrCapture && !useLiveComp && govAllowsCas && (sizes.upscaling || casSharp >= 0.18);
     const useTemporal = Boolean(
       !isOffscreenOrCapture &&
       !useLiveComp &&
       useCasOnly &&
+      govAllowsTemporal &&
       r._temporalActiveInFrame
     );
     this._compActiveInPass = useLiveComp;
@@ -1031,8 +1034,10 @@ export class GL2Backend {
     }
     res.bindVAO(gg.vao);
     if (mode === 'triangles') {
+      const govAllowsCluster = !r.governor || r.governor.allowClusterLod !== false;
       const wantClusterLod = Boolean(
         r.interacting &&
+        govAllowsCluster &&
         (r.interactionMeshLod || (r.megaMode && r.megaManager?.shouldUseClusterLod(mesh, { isMobile: Boolean(r.isMobile) })))
       );
       const lod = wantClusterLod
@@ -1123,9 +1128,14 @@ export class GL2Backend {
     if ((wireframeMode || solidMode) && sh && (sh.solidColor === 1 || sh.solidColor === 2)) {
       const uObjCol = p.byName && p.byName.uShadeObjColor;
       if (uObjCol) {
-        const key = String(mesh.uuid || mesh.id || mesh.name || 'obj');
-        let h = 2166136261;
-        for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+        let h = mesh._shadeObjHash;
+        if (h === undefined) {
+          const key = String(mesh.uuid || mesh.id || mesh.name || 'obj');
+          h = 2166136261;
+          for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+          h = h >>> 0;
+          mesh._shadeObjHash = h;
+        }
         const out = this._shadeObjCol;
         if (sh.solidColor === 1) {
           const t = ((h >>> 0) % 100) / 100;

@@ -1176,7 +1176,11 @@ async function handleModelFilesInternal(files, opts = {}) {
     }
 
     const sceneStats = estimateSceneStats(root);
-    const megaActive = isMegaModel(sceneStats, Number(mainModel?.size) || 0);
+    const importFileBytes = Number(mainModel?.size) || 0;
+    const megaActive = isMegaModel(sceneStats, importFileBytes);
+    if (viewport.renderer?.governor) {
+      viewport.renderer.governor.notifySceneLoad(sceneStats, importFileBytes);
+    }
     if (megaActive && typeof viewport.renderer?.enableMegaModelMode === 'function') {
       viewport.renderer.enableMegaModelMode(sceneStats);
       root.userData = { ...(root.userData || {}), megaModelStats: sceneStats };

@@ -11,7 +11,6 @@ import {
   setActiveMediaTrackKind,
   getVideoTimelineLayout,
   getTimelineAudioNodes,
-  setActiveAudioNode,
   getAllMediaTimelineEnd,
   drawTimelineCanvas,
   syncAnimationHeader,

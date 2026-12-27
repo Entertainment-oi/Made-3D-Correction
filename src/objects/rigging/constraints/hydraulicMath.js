@@ -1,6 +1,6 @@
 import {
   _posA, _posB, _tmpV1, _tmpV2, _tmpV3,
-  clamp, getWorldPos, transformWorldDir, transformWorldVec,
+  clamp, getWorldPos, transformWorldVec,
 } from './mathAndState.js';
 import { Vec3 } from '../../../math/Vec3.js';
 

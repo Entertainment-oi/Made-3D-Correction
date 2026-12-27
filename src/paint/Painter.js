@@ -1,7 +1,6 @@
 import { Vec3 } from '../math/Vec3.js';
 import { Mat4 } from '../math/Mat4.js';
 import { Raycaster } from '../core/Raycaster.js';
-import { clientToLocalPoint } from '../core/viewportCoords.js';
 import { BufferAttribute } from '../geometry/BufferAttribute.js';
 import { Texture } from '../textures/Texture.js';
 import {

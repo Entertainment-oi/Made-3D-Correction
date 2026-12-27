@@ -6,7 +6,6 @@ import {
   sceneStore,
   lighting,
   userNodeSet,
-  isDescendantOrSelf,
   snapshotLocal,
 } from '../../store.js';
 import { history } from '../../history.js';

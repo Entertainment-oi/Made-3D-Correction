@@ -1,9 +1,7 @@
 import { AnimationMixer } from '../../src/modules/animation.js';
 import {
-  isCssLandscape90,
   clientToLocalPoint,
   clientToViewportPoint,
-  getLogicalViewportSize,
 } from '../../made3d.module.js';
 import { dom, setStatus } from '../dom.js';
 import { viewport, sceneStore, cameraView, timeline, animState } from '../store.js';

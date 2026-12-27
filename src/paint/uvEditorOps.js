@@ -1,6 +1,6 @@
 import { HistoryManager } from '../core/HistoryManager.js';
 import { Texture } from '../textures/Texture.js';
-import { parseHexColor, rgbToHex, wrapUnit } from './colorUtils.js';
+import { parseHexColor, rgbToHex } from './colorUtils.js';
 import {
   GUTTER_RADIUS,
   _triCache,

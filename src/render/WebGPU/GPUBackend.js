@@ -372,10 +372,12 @@ export class GPUBackend {
       return;
     }
 
+    const govAllowsCluster = !r.governor || r.governor.allowClusterLod !== false;
     const wantClusterLod = Boolean(
       mode === 'triangles' &&
       !instBuf &&
       r.interacting &&
+      govAllowsCluster &&
       (r.interactionMeshLod || (r.megaMode && r.megaManager?.shouldUseClusterLodGeo(geo, { isMobile: Boolean(r.isMobile) })))
     );
     const lod = wantClusterLod

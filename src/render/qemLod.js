@@ -168,13 +168,26 @@ function pumpQueue() {
     Math.min(Math.floor(origTriangles * 0.65), job.targetTriangles > 0 ? Math.min(job.targetTriangles, Math.round(origTriangles * ratio)) : Math.round(origTriangles * ratio))
   );
 
+  const nAttr = geo.attributes.normal;
+  const uvAttr = geo.attributes.uv;
+  const cAttr = geo.attributes.color;
+  const estBytes =
+    (posAttr.array.byteLength || 0) +
+    (geo.index && geo.index.array ? geo.index.array.byteLength : 0) +
+    (nAttr && nAttr.array ? nAttr.array.byteLength : 0) +
+    (uvAttr && uvAttr.array ? uvAttr.array.byteLength : 0) +
+    (cAttr && cAttr.array ? cAttr.array.byteLength : 0);
+  const maxCloneBytes = job.maxCloneBytes > 0 ? job.maxCloneBytes : 32 * 1024 * 1024;
+  if (estBytes > maxCloneBytes) {
+    _cache.set(geo, { status: 'skipped', version, geometry: null });
+    pumpQueue();
+    return;
+  }
+
   const positions = posAttr.array instanceof Float32Array ? posAttr.array.slice() : Float32Array.from(posAttr.array);
   const indices = geo.index && geo.index.array
     ? (geo.index.array instanceof Uint32Array ? geo.index.array.slice() : Uint32Array.from(geo.index.array))
     : null;
-  const nAttr = geo.attributes.normal;
-  const uvAttr = geo.attributes.uv;
-  const cAttr = geo.attributes.color;
   const normals = nAttr && nAttr.array ? cloneTypedArray(nAttr.array) : null;
   const uvs = uvAttr && uvAttr.array ? cloneTypedArray(uvAttr.array) : null;
   const colors = cAttr && cAttr.array ? cloneTypedArray(cAttr.array) : null;
@@ -265,6 +278,7 @@ export function getQemLodGeometry(mesh, opts = null) {
     version,
     ratio: opts && opts.ratio ? opts.ratio : 0.3,
     targetTriangles: opts && opts.targetTriangles ? opts.targetTriangles : 0,
+    maxCloneBytes: opts && opts.maxCloneBytes > 0 ? opts.maxCloneBytes : 0,
     onReady: opts && typeof opts.onReady === 'function' ? opts.onReady : null,
   });
   pumpQueue();
