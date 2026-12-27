@@ -39,7 +39,7 @@
 .xyz-panel-close {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -269,7 +269,7 @@
   max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 96px);
   display: flex;
   flex-direction: column;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
@@ -450,7 +450,7 @@ html.is-mobile-landscape-90 .top-popover.popover-mode .menu-stack {
   min-height: 38px;
   flex-shrink: 0;
   padding: 8px 11px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   font-size: 12.5px;
@@ -530,7 +530,7 @@ html.is-mobile-landscape-90 .top-popover.popover-mode .menu-stack {
   gap: 6px;
   min-height: 34px;
   padding: 6px 9px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   font-size: 12px;

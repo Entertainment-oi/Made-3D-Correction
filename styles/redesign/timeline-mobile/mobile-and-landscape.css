@@ -30,7 +30,7 @@ html:not(.is-layout-editor) .top-popover:not(.bm-popover) {
   top: calc(var(--topbar-h) + var(--safe-bar-top) + 5px);
   width: min(278px, calc(var(--app-vw) - 18px - var(--safe-left) - var(--safe-right)));
   max-height: calc(var(--app-vh) - var(--topbar-h) - var(--safe-bar-top) - var(--safe-bottom) - 14px);
-  border-radius: 12px;
+  border-radius: var(--ui-r-card);
 }
 
 html:not(.is-layout-editor) .top-popover.popover-wide:not(.bm-popover) {
@@ -52,7 +52,7 @@ html:not(.is-layout-editor) .popover-body .menu-item-btn {
   min-height: 30px;
   padding: 5px 9px;
   font-size: 11.5px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
 }
 
 html:not(.is-layout-editor) .chip-tab {
@@ -99,7 +99,7 @@ html:not(.is-layout-editor) .input-select,
 html:not(.is-layout-editor) .input-textarea {
   padding: 3px 7px;
   font-size: 11px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
 }
 
 html:not(.is-layout-editor) .input-select {
@@ -115,7 +115,7 @@ html:not(.is-layout-editor) .action-btn {
   min-height: 27px;
   padding: 4px 7px;
   font-size: 11px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
 }
 
 html:not(.is-layout-editor) .mini-btn,
@@ -124,7 +124,7 @@ html:not(.is-layout-editor) .mini-accent-btn {
   min-height: 24px;
   padding: 0 7px;
   font-size: 10.5px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
 }
 
 html:not(.is-layout-editor) .check-row,
@@ -150,7 +150,7 @@ html:not(.is-layout-editor) .cam-section,
 html:not(.is-layout-editor) .mat-section-body {
   padding: 6px;
   gap: 5px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
 }
 
 html:not(.is-layout-editor) .mat-section-header {
@@ -222,7 +222,7 @@ html:not(.is-layout-editor) .m3d-select-option {
     width: 25px;
     height: 25px;
     padding: 4px;
-    border-radius: 6px;
+    border-radius: var(--ui-r-control);
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-head {
@@ -241,7 +241,7 @@ html:not(.is-layout-editor) .m3d-select-option {
     height: 22px;
     padding: 0 7px;
     font-size: 10.5px;
-    border-radius: 5px;
+    border-radius: var(--ui-r-control);
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] {
@@ -305,7 +305,7 @@ html:not(.is-layout-editor) .m3d-select-option {
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .object-item {
     min-height: 23px;
     padding: 2px 5px 2px calc(5px + var(--tree-depth, 0) * 10px);
-    border-radius: 5px;
+    border-radius: var(--ui-r-control);
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] .object-item-name {
@@ -390,7 +390,7 @@ html:not(.is-layout-editor) .m3d-select-option {
     height: 20px;
     padding: 0 3px;
     font-size: 9.5px;
-    border-radius: 5px;
+    border-radius: var(--ui-r-control);
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-quick-btns {
@@ -509,7 +509,7 @@ html:not(.is-layout-editor) .m3d-select-option {
     height: auto;
     min-height: 28px;
     padding: 4px 6px;
-    border-radius: 7px;
+    border-radius: var(--ui-r-control);
   }
 
   html:not(.is-layout-editor):not(.is-mobile-landscape-90) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-label {
@@ -561,7 +561,7 @@ html:not(.is-layout-editor) .m3d-select-option {
     height: 26px;
     margin-top: 4px;
     font-size: 10px;
-    border-radius: 7px;
+    border-radius: var(--ui-r-control);
   }
 
   @container (max-width: 215px) {
@@ -608,7 +608,7 @@ html.is-mobile-landscape-90:not(.is-layout-editor) .studio-right-dock.is-overlay
   width: 25px;
   height: 25px;
   padding: 4px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-head {
@@ -627,7 +627,7 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock .right-doc
   height: 22px;
   padding: 0 7px;
   font-size: 10.5px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] {
@@ -690,7 +690,7 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .object-item {
   min-height: 23px;
   padding: 2px 5px 2px calc(5px + var(--tree-depth, 0) * 10px);
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] .object-item-name {
@@ -765,7 +765,7 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
   height: 20px;
   padding: 0 3px;
   font-size: 9.5px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #menu-object .obj-quick-btns {
@@ -878,7 +878,7 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
   height: auto;
   min-height: 28px;
   padding: 4px 6px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
 }
 
 html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-dock-panes[data-dock-view="split"] #dock-settings .dock-set-label {
@@ -930,7 +930,7 @@ html.is-mobile-landscape-90:not(.is-layout-editor) #studio-right-dock #right-doc
   height: 26px;
   margin-top: 4px;
   font-size: 10px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
 }
 
 @container (max-width: 215px) {

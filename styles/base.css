@@ -360,7 +360,7 @@ html.is-bar-peek.is-shell-host #m3d-shell-frame {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border-bottom: 1px solid var(--border);
   backdrop-filter: var(--ui-backdrop);
   touch-action: none;
@@ -525,8 +525,8 @@ html.is-bar-peek.is-shell-host #m3d-shell-frame {
   z-index: 55;
   max-width: min(520px, calc(var(--app-vw) - 32px - var(--safe-left) - var(--safe-right)));
   padding: 7px 14px;
-  border-radius: 10px;
-  background: var(--panel);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   font-size: 12px;
@@ -541,8 +541,8 @@ html.is-bar-peek.is-shell-host #m3d-shell-frame {
   transform: translateX(-50%);
   z-index: 28;
   padding: 4px 10px;
-  border-radius: 8px;
-  background: var(--panel);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--accent-border);
   color: var(--accent-ink);
   font-family: var(--mono);
@@ -614,7 +614,7 @@ html.is-bar-peek.is-shell-host #m3d-shell-frame {
   overflow: hidden;
   padding: 9px 12px;
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   backdrop-filter: var(--ui-backdrop);
@@ -747,8 +747,8 @@ html.is-bar-peek.is-shell-host #m3d-shell-frame {
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--panel);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   font-family: var(--mono);
   font-size: 11px;
   color: var(--accent-ink);
@@ -762,8 +762,8 @@ html.is-bar-peek.is-shell-host #m3d-shell-frame {
   gap: 8px;
   max-width: 100%;
   padding: 4px 6px;
-  border-radius: 10px;
-  background: var(--panel);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border);
   backdrop-filter: var(--ui-backdrop);
   pointer-events: auto;
@@ -783,8 +783,8 @@ html.is-bar-peek.is-shell-host #m3d-shell-frame {
 
 .vf-btn {
   padding: 6px 11px;
-  border-radius: 8px;
-  background: var(--panel);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   font-size: 12px;
   font-weight: 500;

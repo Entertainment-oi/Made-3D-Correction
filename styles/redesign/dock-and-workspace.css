@@ -31,7 +31,7 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border-left: 1px solid var(--border-strong);
   backdrop-filter: var(--ui-backdrop);
   z-index: 32;
@@ -58,7 +58,7 @@
   width: min(296px, calc(100% - 34px));
   max-width: none;
   z-index: 54;
-  box-shadow: -14px 0 38px rgba(0, 0, 0, 0.56);
+  box-shadow: var(--ui-shadow-sm);
   transform: translateX(0);
   transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), visibility 190ms;
 }
@@ -132,7 +132,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
   height: 23px;
   padding: 0 7px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   background: transparent;
   color: var(--text-dim);
   font-size: 10.5px;
@@ -157,7 +157,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
 .right-dock-collapse-btn {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   color: var(--text-dim);
@@ -170,7 +170,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
 }
 
 .right-dock-collapse-btn:hover {
-  background: var(--panel-hover);
+  background: var(--ui-surface-hover);
   border-color: var(--border-strong);
   color: var(--text);
 }
@@ -350,7 +350,7 @@ html.is-studio-horizontal .studio-right-dock.is-overlay {
 
 .studio-right-dock .object-item {
   padding: 3.5px 6px 3.5px calc(6px + var(--tree-depth, 0) * 11px);
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
 }
 
 .studio-right-dock .object-item-name {
@@ -439,7 +439,7 @@ html:not(.is-layout-editor) .studio-right-dock #menu-object .obj-parent-select {
   height: 24px;
   padding: 0 5px;
   font-size: 10.5px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
 }
 
 .studio-right-dock #menu-object .obj-quick-btns {
@@ -526,10 +526,10 @@ html:not(.is-layout-editor) .studio-right-dock #menu-object .obj-parent-select {
   z-index: 31;
   width: 26px;
   height: 60px;
-  border-radius: 12px 0 0 12px;
+  border-radius: var(--ui-r-card) 0 0 var(--ui-r-card);
   border: 1px solid var(--border-strong);
   border-right: none;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   color: var(--text);
   box-shadow: var(--shadow);
   backdrop-filter: var(--ui-backdrop);

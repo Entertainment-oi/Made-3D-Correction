@@ -39,9 +39,9 @@ function injectStyles(doc = document) {
       align-items: center;
       justify-content: center;
       padding: calc(16px + var(--safe-top, 0px)) calc(16px + var(--safe-right, 0px)) calc(16px + var(--safe-bottom, 0px)) calc(16px + var(--safe-left, 0px));
-      background: rgba(6, 9, 15, 0.7);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      background: var(--ui-scrim);
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
       font-family: var(--font, -apple-system, BlinkMacSystemFont, sans-serif);
     }
     .m3d-ifmode-modal[hidden] {
@@ -56,10 +56,12 @@ function injectStyles(doc = document) {
       flex-direction: column;
       gap: 14px;
       padding: 20px 20px 18px;
-      border-radius: var(--radius-lg, 14px);
-      background: var(--panel-solid, #282828);
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
-      box-shadow: var(--shadow, 0 20px 48px rgba(0, 0, 0, 0.56));
+      border-radius: var(--ui-r-panel);
+      background: var(--ui-panel-bg);
+      border: 1px solid var(--ui-border-strong);
+      box-shadow: var(--ui-highlight), var(--ui-shadow);
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
       color: var(--text, #eef0f4);
       text-align: center;
     }
@@ -96,15 +98,15 @@ function injectStyles(doc = document) {
       padding: 9px;
       border-radius: var(--radius-md, 10px);
       border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-      background: rgba(255, 255, 255, 0.03);
+      background: var(--ui-surface-subtle);
       color: inherit;
       cursor: pointer;
       font-family: inherit;
       transition: transform 130ms ease, border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
     }
     .m3d-ifmode-opt:hover {
-      background: rgba(255, 255, 255, 0.07);
-      border-color: var(--border-strong, rgba(255, 255, 255, 0.28));
+      background: var(--ui-surface-hover);
+      border-color: var(--ui-border-strong);
     }
     .m3d-ifmode-opt:active {
       transform: scale(0.985);

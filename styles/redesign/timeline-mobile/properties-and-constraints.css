@@ -119,7 +119,7 @@
 .constraints-empty-msg {
   margin: 2px 0;
   padding: 10px 8px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px dashed var(--border-strong);
   background: var(--ui-surface-subtle);
   color: color-mix(in srgb, var(--text) 72%, transparent);
@@ -135,7 +135,7 @@
 
 .constraint-card {
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   background: var(--ui-surface-subtle);
   overflow: hidden;
 }
@@ -227,7 +227,7 @@
   min-width: 0;
   height: 24px;
   padding: 0 5px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border-strong);
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   color: var(--text);
@@ -241,7 +241,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
 }
@@ -285,7 +285,7 @@
   flex: 0 0 auto;
   height: 24px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -414,7 +414,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 6px 7px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
 }
@@ -438,7 +438,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 7px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
@@ -509,7 +509,7 @@
 }
 
 .physics-section {
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
   overflow: hidden;
@@ -564,7 +564,7 @@ details[open] > .physics-subsection-summary::before {
 }
 
 .physics-subsection {
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-border);
   background: color-mix(in srgb, var(--bg) 28%, transparent);
   margin-top: 4px;
@@ -601,7 +601,7 @@ details[open] > .physics-subsection-summary::before {
   flex-direction: column;
   gap: 5px;
   padding: 6px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px dashed var(--accent-border);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
@@ -705,16 +705,19 @@ details[open] > .physics-subsection-summary::before {
   flex-direction: column;
   gap: 7px;
   padding: 8px;
-  border-radius: 9px;
-  border: 1px solid var(--border-strong);
-  background: color-mix(in srgb, var(--panel-solid) 95%, transparent);
+  border-radius: var(--ui-r-control);
+  border: 1px solid var(--ui-border-strong);
+  background: var(--ui-panel-bg);
+  box-shadow: var(--ui-highlight), var(--ui-shadow-sm);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
 }
 
 .mod-picker-search {
   width: 100%;
   height: 28px;
   padding: 0 9px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border-strong);
   background: var(--ui-surface-soft);
   color: var(--text);
@@ -788,7 +791,7 @@ details[open] > .physics-subsection-summary::before {
   padding: 5px 5px 5px 4px;
   border-bottom: 1px solid var(--border);
   background: var(--ui-surface-soft);
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--ui-r-control) var(--ui-r-control) 0 0;
 }
 
 .modifier-card.is-disabled .mod-card-head {
@@ -939,10 +942,12 @@ details[open] > .physics-subsection-summary::before {
   flex-direction: column;
   gap: 1px;
   padding: 4px;
-  border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--panel-elev);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+  border-radius: var(--ui-r-control);
+  border: 1px solid var(--ui-border-strong);
+  background: var(--ui-panel-bg);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
 }
 
 .mod-menu-item {
@@ -951,7 +956,7 @@ details[open] > .physics-subsection-summary::before {
   text-align: left;
   padding: 5px 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   background: transparent;
   color: var(--text);
   font-size: 11px;
@@ -1039,7 +1044,7 @@ details[open] > .physics-subsection-summary::before {
   flex-wrap: nowrap;
   gap: 1px;
   padding: 1px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border-strong);
   background: color-mix(in srgb, var(--bg) 42%, transparent);
   min-width: 0;
@@ -1052,7 +1057,7 @@ details[open] > .physics-subsection-summary::before {
   height: 21px;
   padding: 0 5px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   background: transparent;
   color: color-mix(in srgb, var(--text) 76%, transparent);
   font-size: 10px;
@@ -1083,7 +1088,7 @@ details[open] > .physics-subsection-summary::before {
 }
 
 .mod-subpanel {
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-border);
   background: color-mix(in srgb, var(--bg) 28%, transparent);
   margin-top: 2px;
@@ -1131,10 +1136,10 @@ details[open] > .mod-subpanel-summary::before {
 
 .mod-warning-msg {
   padding: 5px 7px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid rgba(251, 191, 36, 0.4);
   background: rgba(251, 191, 36, 0.1);
-  color: #fde68a;
+  color: var(--multi);
   font-size: 10px;
   line-height: 1.3;
 }
@@ -1151,7 +1156,7 @@ details[open] > .mod-subpanel-summary::before {
 
 .mod-legacy-section {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   background: var(--ui-surface-subtle);
   overflow: hidden;
 }

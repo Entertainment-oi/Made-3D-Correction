@@ -659,10 +659,10 @@ function injectTutorialStyles(doc = document) {
   style.textContent = `
     @keyframes m3dTutPulse {
       0%, 100% {
-        box-shadow: 0 0 0 9999px rgba(7, 9, 13, 0.72), 0 0 0 3px var(--accent-soft, rgba(245, 158, 11, 0.25)), 0 0 18px var(--accent-soft, rgba(245, 158, 11, 0.32));
+        box-shadow: 0 0 0 9999px var(--ui-scrim), 0 0 0 3px var(--accent-soft), 0 0 18px var(--accent-soft);
       }
       50% {
-        box-shadow: 0 0 0 9999px rgba(7, 9, 13, 0.72), 0 0 0 7px var(--accent-soft, rgba(245, 158, 11, 0.36)), 0 0 28px var(--accent-border, rgba(245, 158, 11, 0.55));
+        box-shadow: 0 0 0 9999px var(--ui-scrim), 0 0 0 7px var(--accent-soft), 0 0 28px var(--accent-border);
       }
     }
     @keyframes m3dTutDotPulse {
@@ -696,8 +696,8 @@ function injectTutorialStyles(doc = document) {
       align-items: center;
       justify-content: center;
       padding: calc(14px + var(--safe-top, 0px)) calc(14px + var(--safe-right, 0px)) calc(14px + var(--safe-bottom, 0px)) calc(14px + var(--safe-left, 0px));
-      background: rgba(8, 10, 14, 0.74);
-      backdrop-filter: blur(8px);
+      background: var(--ui-scrim);
+      backdrop-filter: var(--ui-backdrop);
     }
     .m3d-tut-modal[hidden],
     .m3d-tut-overlay[hidden] {
@@ -712,10 +712,12 @@ function injectTutorialStyles(doc = document) {
       flex-direction: column;
       gap: 12px;
       padding: 18px;
-      border-radius: var(--radius-lg, 15px);
-      background: var(--panel-solid, #16181f);
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.17));
-      box-shadow: var(--shadow, 0 18px 44px rgba(0, 0, 0, 0.62));
+      border-radius: var(--ui-r-panel);
+      background: var(--ui-panel-bg);
+      border: 1px solid var(--ui-border-strong);
+      box-shadow: var(--ui-highlight), var(--ui-shadow);
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
     }
     .m3d-tut-welcome-head {
       display: flex;
@@ -765,9 +767,9 @@ function injectTutorialStyles(doc = document) {
       gap: 6px;
       height: 34px;
       padding: 0 13px;
-      border-radius: 9px;
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.17));
-      background: var(--panel-hover, #1c1f29);
+      border-radius: var(--ui-r-control);
+      border: 1px solid var(--ui-border-strong);
+      background: var(--ui-btn-bg);
       color: var(--text, #eef0f4);
       font-size: 12.5px;
       font-weight: 600;
@@ -776,7 +778,7 @@ function injectTutorialStyles(doc = document) {
     }
     .m3d-tut-btn:hover {
       border-color: var(--accent-border, rgba(245, 158, 11, 0.48));
-      background: rgba(255, 255, 255, 0.08);
+      background: var(--ui-surface-hover);
     }
     .m3d-tut-btn:active {
       transform: scale(0.98);
@@ -794,7 +796,7 @@ function injectTutorialStyles(doc = document) {
       height: 29px;
       padding: 0 10px;
       font-size: 11.5px;
-      border-radius: 8px;
+      border-radius: var(--ui-r-control);
     }
     .m3d-tut-btn:disabled {
       opacity: 0.45;
@@ -809,9 +811,9 @@ function injectTutorialStyles(doc = document) {
     .m3d-tut-close-x {
       width: 30px;
       height: 30px;
-      border-radius: 8px;
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
-      background: var(--panel-hover, #1c1f29);
+      border-radius: var(--ui-r-control);
+      border: 1px solid var(--ui-btn-border);
+      background: var(--ui-btn-bg);
       color: var(--text, #eef0f4);
       font-size: 18px;
       line-height: 1;
@@ -832,9 +834,9 @@ function injectTutorialStyles(doc = document) {
       align-items: flex-start;
       gap: 4px;
       padding: 10px 11px;
-      border-radius: 11px;
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
-      background: var(--panel-hover, #1c1f29);
+      border-radius: var(--ui-r-card);
+      border: 1px solid var(--ui-border-strong);
+      background: var(--ui-card-bg);
       color: var(--text, #eef0f4);
       text-align: left;
       cursor: pointer;
@@ -869,13 +871,13 @@ function injectTutorialStyles(doc = document) {
       font-weight: 700;
       border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
       color: var(--text-dim, #a0a7b5);
-      background: rgba(255, 255, 255, 0.04);
+      background: var(--ui-surface-soft);
       flex-shrink: 0;
     }
     .m3d-tut-sec-badge.is-done {
-      border-color: rgba(52, 211, 153, 0.48);
-      background: rgba(52, 211, 153, 0.14);
-      color: #a7f3d0;
+      border-color: color-mix(in srgb, var(--ok) 48%, transparent);
+      background: color-mix(in srgb, var(--ok) 16%, transparent);
+      color: var(--ok);
     }
     .m3d-tut-menu-foot {
       display: flex;
@@ -905,9 +907,9 @@ function injectTutorialStyles(doc = document) {
     }
     .m3d-tut-spotlight {
       position: absolute;
-      border-radius: 12px;
+      border-radius: var(--ui-r-card);
       border: 2px solid var(--accent, #f59e0b);
-      box-shadow: 0 0 0 9999px rgba(7, 9, 13, 0.72);
+      box-shadow: 0 0 0 9999px var(--ui-scrim);
       pointer-events: none;
       animation: m3dTutPulse 1.8s ease-in-out infinite;
       transition: left 200ms ease, top 200ms ease, width 200ms ease, height 200ms ease, border-radius 200ms ease;
@@ -937,10 +939,12 @@ function injectTutorialStyles(doc = document) {
       flex-direction: column;
       gap: 8px;
       padding: 13px 14px 12px;
-      border-radius: var(--radius-md, 13px);
-      background: var(--panel-solid, #16181f);
+      border-radius: var(--ui-r-panel);
+      background: var(--ui-panel-bg);
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
       border: 1.5px solid var(--accent-border, rgba(245, 158, 11, 0.55));
-      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68);
+      box-shadow: var(--ui-shadow);
       transition: left 200ms ease, top 200ms ease;
     }
     .m3d-tut-card-head {
@@ -984,7 +988,7 @@ function injectTutorialStyles(doc = document) {
       width: 6px;
       height: 6px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.22);
+      background: var(--ui-grip);
       transition: width 160ms ease, background 160ms ease;
     }
     .m3d-tut-dot.is-active {

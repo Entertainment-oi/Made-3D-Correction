@@ -238,7 +238,7 @@
 
 .mg-bubble.is-dragging {
   cursor: grabbing;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--accent-border);
+  box-shadow: var(--ui-shadow);
 }
 
 .mg-bubble[hidden],
@@ -252,7 +252,7 @@
   align-items: center;
   gap: 9px;
   padding: 8px 9px 8px 8px;
-  border-radius: 13px 13px 0 0;
+  border-radius: var(--ui-r-card) var(--ui-r-card) 0 0;
   border-bottom: 1px solid var(--border);
   background: linear-gradient(180deg, var(--ui-surface-soft), var(--ui-surface-subtle));
   cursor: grab;
@@ -271,14 +271,13 @@
   width: 44px;
   height: 44px;
   padding: 2px;
-  border-radius: 11px;
+  border-radius: var(--ui-r-card);
   border: 1.5px solid var(--accent-border);
   background:
     radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 62%),
-    linear-gradient(160deg, var(--panel-elev) 0%, var(--bg) 100%);
+    linear-gradient(160deg, var(--ui-card-hover) 0%, var(--bg) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 3px 10px rgba(0, 0, 0, 0.35);
+    var(--ui-highlight), var(--ui-shadow-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -346,7 +345,7 @@
   width: 25px;
   height: 25px;
   padding: 0;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   color: var(--text-dim);
@@ -407,7 +406,7 @@
   min-width: 0;
   height: 32px;
   padding: 0 28px 0 10px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--accent-border);
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   color: var(--text);
@@ -471,7 +470,7 @@
 .mg-search-empty {
   width: 100%;
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   background: var(--ui-surface-soft);
   border: 1px dashed var(--border-strong);
   color: var(--text-dim);
@@ -582,7 +581,7 @@
   line-height: 1.2;
   white-space: nowrap;
   border: 1.5px solid var(--accent-ink, #dbeafe);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent, #4772b3) 55%, transparent), 0 2px 6px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--ui-shadow-sm);
   animation: mg-beacon-bob 0.85s ease-in-out infinite alternate;
 }
 

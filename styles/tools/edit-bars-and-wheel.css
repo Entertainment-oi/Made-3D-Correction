@@ -11,7 +11,7 @@
   gap: 4px;
   padding: 4px;
   border-radius: var(--radius-md);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   backdrop-filter: var(--ui-backdrop);
@@ -20,7 +20,7 @@
 .cube-mode-btn {
   width: 40px;
   height: 36px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid transparent;
   display: inline-flex;
   align-items: center;
@@ -121,7 +121,7 @@
   gap: 4px;
   padding: 6px;
   border-radius: var(--radius-lg);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   backdrop-filter: var(--ui-backdrop);
@@ -219,7 +219,7 @@
   max-height: min(440px, calc(var(--app-vh) - 160px - var(--safe-bottom)));
   display: flex;
   flex-direction: column;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
@@ -256,7 +256,7 @@
 .paint-tex-root-drop {
   margin: 6px 8px 0;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1.5px dashed var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -361,7 +361,7 @@
   flex-direction: column;
   gap: 5px;
   padding: 6px 7px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1.5px solid var(--accent-border);
   border-left: 3px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 7%, transparent);
@@ -443,7 +443,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 7px 8px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
   transition: opacity 110ms ease, border-color 110ms ease, background 110ms ease;
@@ -457,7 +457,7 @@
   transform: scale(1.02);
   border-color: var(--accent-border);
   background: var(--accent-soft);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .paint-tex-item.is-dragging {
@@ -557,7 +557,7 @@
   max-width: 118px;
   padding: 1px 5px;
   font-size: 10.5px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   margin-left: auto;
 }
 
@@ -570,7 +570,7 @@
   height: 92px;
   padding: 4px;
   border-radius: var(--radius-md);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   backdrop-filter: var(--ui-backdrop);
@@ -605,7 +605,7 @@
   bottom: 7px;
   padding: 1px 5px;
   border-radius: 5px;
-  background: var(--panel-solid);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--ui-border-strong);
   font-family: var(--mono);
   font-size: 9px;
@@ -619,7 +619,7 @@
   position: relative;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   padding: 2px;
   border: 1px solid var(--border-strong);
   background: var(--ui-surface-hover);
@@ -644,7 +644,7 @@
 .paint-color-preview {
   width: 100%;
   height: 100%;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   background: #ef4444;
   border: 1px solid var(--ui-border-strong);
 }
@@ -699,7 +699,7 @@
   gap: 8px;
   min-height: 40px;
   padding: 6px 9px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   color: var(--text-dim);
@@ -869,7 +869,7 @@
   position: relative;
   width: 30px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   color: var(--text-dim);
@@ -923,9 +923,9 @@
   width: 96px;
   height: 28px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
-  background: var(--panel-solid);
+  background: var(--ui-well-bg);
   color: var(--text);
   font-family: var(--mono);
   font-size: 11.5px;
@@ -951,7 +951,7 @@
   width: 54px;
   min-height: 46px;
   padding: 5px 4px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid transparent;
   display: flex;
   flex-direction: column;
@@ -1033,10 +1033,10 @@
   align-items: center;
   gap: 3px;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   background: var(--ui-surface-soft);
   border: 1px solid var(--border);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--ui-shadow-sm);
   flex-shrink: 0;
 }
 

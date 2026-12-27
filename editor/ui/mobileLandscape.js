@@ -152,10 +152,12 @@ function injectPortraitOverlayStyles(doc = document) {
       align-items: center;
       gap: 14px;
       padding: 26px 22px 22px;
-      border-radius: 20px;
-      background: var(--panel-solid, #16181f);
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      border-radius: var(--ui-r-panel);
+      background: var(--ui-panel-bg);
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
+      border: 1px solid var(--ui-border-strong);
+      box-shadow: var(--ui-shadow);
     }
     .m3d-rotate-stage {
       width: 90px;
@@ -163,9 +165,9 @@ function injectPortraitOverlayStyles(doc = document) {
       display: flex;
       align-items: center;
       justify-content: center;
-      border-radius: 24px;
-      background: var(--accent-soft, rgba(245, 158, 11, 0.14));
-      border: 1px solid var(--accent-border, rgba(245, 158, 11, 0.35));
+      border-radius: var(--ui-r-panel);
+      background: var(--ui-btn-soft-bg);
+      border: 1px solid var(--ui-btn-soft-border);
       color: var(--accent, #f59e0b);
     }
     .m3d-rotate-phone-svg {
@@ -205,9 +207,9 @@ function injectPortraitOverlayStyles(doc = document) {
       line-height: 1.45;
       color: var(--text-dim, #8d95a6);
       padding: 10px 12px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: var(--ui-r-card);
+      background: var(--ui-surface-soft);
+      border: 1px solid var(--ui-border);
     }
     .m3d-rotate-actions {
       width: 100%;
@@ -220,9 +222,9 @@ function injectPortraitOverlayStyles(doc = document) {
       width: 100%;
       min-height: 42px;
       padding: 10px 16px;
-      border-radius: 12px;
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
-      background: var(--panel-hover, rgba(255, 255, 255, 0.08));
+      border-radius: var(--ui-r-control);
+      border: 1px solid var(--ui-border-strong);
+      background: var(--ui-btn-bg);
       color: var(--text, #eef0f4);
       font-family: inherit;
       font-size: 13.5px;

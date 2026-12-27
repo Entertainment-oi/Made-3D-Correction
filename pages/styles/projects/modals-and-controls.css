@@ -17,10 +17,12 @@
   max-width: 430px;
   max-height: calc(var(--app-vh) - 32px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
+  background: var(--ui-panel-bg);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-r-panel);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -43,7 +45,7 @@
 .modal-close-btn {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   font-size: 18px;
   color: var(--text-dim);
   display: inline-flex;
@@ -93,7 +95,7 @@
   font-weight: 600;
   color: var(--accent-ink);
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   white-space: nowrap;
@@ -113,7 +115,7 @@
 .template-back-btn {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border-strong);
   background: var(--ui-surface-soft);
   color: var(--text);
@@ -212,12 +214,12 @@
 .template-category:not(.is-open):hover {
   border-color: var(--border-strong);
   transform: translateY(-2px);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.36);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .template-category.has-selected:not(.is-open) {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), 0 8px 20px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .template-category--mythings:not(.is-open) {
@@ -375,7 +377,7 @@
   color: var(--accent-contrast);
   background: var(--accent);
   padding: 2px 6px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   white-space: nowrap;
   max-width: 118px;
   overflow: hidden;
@@ -401,7 +403,7 @@
   min-width: 22px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   background: var(--ui-surface-hover);
   display: inline-flex;
   align-items: center;
@@ -528,7 +530,7 @@
 .template-option:hover {
   border-color: var(--border-strong);
   transform: translateY(-2px);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.36);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .template-option:focus-visible {
@@ -761,7 +763,7 @@
 .template-mything-btn {
   width: 26px;
   height: 24px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   color: var(--text-dim);
@@ -792,7 +794,7 @@
 .template-option.is-active {
   border-color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: 0 0 0 1px var(--accent), 0 8px 20px rgba(0, 0, 0, 0.32);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .template-option.is-active .template-preview {
@@ -853,7 +855,7 @@
   font-family: var(--mono);
   font-size: 11px;
   padding: 3px 7px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   background: var(--ui-surface-hover);
   color: var(--accent-ink);
   flex-shrink: 0;
@@ -906,8 +908,8 @@
   z-index: 95;
   max-width: min(480px, calc(var(--app-vw) - 32px - var(--safe-left) - var(--safe-right)));
   padding: 9px 15px;
-  border-radius: 10px;
-  background: var(--panel);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   font-size: 12.5px;
@@ -983,7 +985,7 @@
   position: relative;
   width: 78px;
   height: 78px;
-  border-radius: 18px;
+  border-radius: var(--ui-r-panel);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   display: flex;
@@ -995,9 +997,9 @@
 .mobile-rotate-phone {
   width: 28px;
   height: 46px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 2px solid var(--accent-ink);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1241,7 +1243,7 @@ html.is-mobile-landscape-90 .export-choice-btn {
   width: min(320px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
   max-height: calc(var(--app-vh) - 72px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);

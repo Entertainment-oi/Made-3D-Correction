@@ -30,7 +30,7 @@ export async function getTemplateData(key, create) {
   if (busy) return busy;
   const note = document.createElement('div');
   note.textContent = 'Preparando a Made… solo tarda la primera vez';
-  note.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;background:var(--panel-solid,#222);color:var(--text,#fff);border:1px solid var(--border-strong,rgba(255,255,255,.18));box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.4));padding:10px 16px;border-radius:10px;font:14px var(--font,sans-serif)';
+  note.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;background:var(--ui-panel-bg);backdrop-filter:var(--ui-backdrop);-webkit-backdrop-filter:var(--ui-backdrop);color:var(--text,#fff);border:1px solid var(--ui-border-strong);box-shadow:var(--ui-highlight),var(--ui-shadow);padding:10px 16px;border-radius:var(--ui-r-panel);font:14px var(--font,sans-serif)';
   document.body.appendChild(note);
   busy = (async () => {
     const id = key + ':' + VERSION;

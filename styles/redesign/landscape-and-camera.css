@@ -28,7 +28,7 @@ html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-v
   border-radius: 0;
   border: none;
   border-right: 1px solid var(--border-strong);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   backdrop-filter: var(--ui-backdrop);
   box-shadow: none;
   overflow-x: hidden;
@@ -60,7 +60,7 @@ html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[dat
     max-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
     padding: 2px 5px;
     gap: 4px;
-    border-radius: 7px;
+    border-radius: var(--ui-r-control);
     font-size: 10.5px;
     line-height: 1;
   }
@@ -93,7 +93,7 @@ html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap #bottom-dock[dat
     min-height: 22px !important;
     max-height: 100% !important;
     padding: 0 !important;
-    border-radius: 7px;
+    border-radius: var(--ui-r-control);
     justify-content: center;
   }
 
@@ -121,7 +121,7 @@ html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewpor
   max-height: calc(30px * var(--le-bar-scale, 1) * var(--le-scale, 1) * var(--le-btn-len, 1));
   padding: 2px 5px;
   gap: 4px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   font-size: 10.5px;
   line-height: 1;
 }
@@ -154,7 +154,7 @@ html.is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewpor
   min-height: 22px !important;
   max-height: 100% !important;
   padding: 0 !important;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   justify-content: center;
 }
 
@@ -186,7 +186,7 @@ html.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:has(#bottom-dock
   border-right: none;
   border-bottom: none;
   border-top: 1px solid var(--border-strong);
-  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.36);
+  box-shadow: var(--ui-shadow);
   transition: right 190ms cubic-bezier(0.22, 1, 0.36, 1), left 140ms ease;
 }
 
@@ -313,7 +313,7 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   padding: 0;
   gap: 0;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--panel-solid) 84%, transparent);
+  background: var(--ui-panel-bg);
   justify-content: center;
 }
 
@@ -339,12 +339,12 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   box-sizing: border-box;
   font-size: 10px;
   line-height: 1;
-  color: #f8fafc;
+  color: var(--text);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
 }
 
 .viewport-wrap.is-camera-view.is-vf-anim-visible .render-progress-pct {
-  color: #fef3c7;
+  color: var(--multi);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
 }
 
@@ -364,9 +364,9 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
 .vf-anim-bar {
   position: absolute;
   height: 14px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   overflow: hidden;
-  background: color-mix(in srgb, var(--panel-solid) 76%, transparent);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-sizing: border-box;
   pointer-events: none;
@@ -393,7 +393,7 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   align-items: center;
   justify-content: center;
   font: 600 9px var(--mono);
-  color: #f1f5f9;
+  color: var(--text);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
@@ -422,10 +422,10 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   padding: 5px 10px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   backdrop-filter: var(--ui-backdrop);
   -webkit-backdrop-filter: var(--ui-backdrop);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--ui-shadow-sm);
   font-weight: 600;
   font-size: 11.5px;
   line-height: 1.2;
@@ -453,10 +453,10 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   padding: 4px 9px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   backdrop-filter: var(--ui-backdrop);
   -webkit-backdrop-filter: var(--ui-backdrop);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
+  box-shadow: var(--ui-shadow-sm);
   font-size: 10.5px;
   font-weight: 600;
   line-height: 1.2;
@@ -486,7 +486,7 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
 .vf-wm-toggle.is-active {
   border-color: var(--accent-border);
   color: var(--accent-ink);
-  background: color-mix(in srgb, var(--panel) 84%, var(--accent-soft));
+  background: color-mix(in srgb, var(--ui-panel-bg) 82%, var(--accent-soft));
 }
 
 .vf-wm-toggle.is-active .vf-wm-dot {
@@ -545,8 +545,8 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   overflow-y: auto;
   box-sizing: border-box;
   padding: 10px;
-  border-radius: 12px;
-  background: var(--panel);
+  border-radius: var(--ui-r-card);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   backdrop-filter: var(--ui-backdrop);
@@ -582,7 +582,7 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   align-items: flex-start;
   gap: 1px;
   padding: 5px 7px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   color: inherit;
@@ -625,9 +625,9 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   height: 26px;
   box-sizing: border-box;
   padding: 0 5px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border-strong);
-  background: var(--panel-solid);
+  background: var(--ui-well-bg);
   color: inherit;
   font: 500 11px var(--mono);
 }
@@ -636,7 +636,7 @@ html:has(.viewport-wrap.is-camera-view) .right-dock-edge-btn {
   flex: 0 0 auto;
   height: 26px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--accent);
   background: var(--accent);
   color: var(--accent-contrast);

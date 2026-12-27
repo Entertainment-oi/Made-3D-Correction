@@ -10,7 +10,7 @@
   width: min(326px, calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right)));
   display: flex;
   flex-direction: column;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
@@ -54,7 +54,7 @@
 .outliner-root-drop.is-drop-target {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 .link-btn {
@@ -91,7 +91,7 @@
   justify-content: space-between;
   gap: 5px;
   padding: 5px 7px 5px calc(7px + var(--tree-depth, 0) * 14px);
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid transparent;
   background: var(--ui-surface-subtle);
   user-select: none;
@@ -189,7 +189,7 @@
   transform: scale(1.02);
   background: var(--accent-soft);
   border-color: var(--accent-border);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.36);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .object-item.is-dragging {
@@ -320,9 +320,9 @@
   min-width: 0;
   height: 24px;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--accent);
-  background: var(--panel-solid);
+  background: var(--ui-well-bg);
   font-size: 12px;
 }
 
@@ -394,9 +394,12 @@
 .fallback-card {
   max-width: 380px;
   padding: 24px;
-  border-radius: var(--radius-lg);
-  background: var(--panel-solid);
+  border-radius: var(--ui-r-panel);
+  background: var(--ui-panel-bg);
   border: 1px dashed var(--accent);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   text-align: center;
 }
 
@@ -415,7 +418,7 @@
 
 .btn-primary {
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   background: var(--accent);
   color: var(--accent-contrast);
   font-weight: 600;

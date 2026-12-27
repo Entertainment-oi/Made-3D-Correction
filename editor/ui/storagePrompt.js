@@ -40,8 +40,8 @@ function injectStoragePromptStyles(doc = document) {
       align-items: center;
       justify-content: center;
       padding: calc(16px + var(--safe-top, 0px)) calc(16px + var(--safe-right, 0px)) calc(16px + var(--safe-bottom, 0px)) calc(16px + var(--safe-left, 0px));
-      background: rgba(8, 10, 14, 0.72);
-      backdrop-filter: blur(8px);
+      background: var(--ui-scrim);
+      backdrop-filter: var(--ui-backdrop);
       font-family: var(--font, -apple-system, BlinkMacSystemFont, sans-serif);
     }
     .m3d-storage-modal[hidden] {
@@ -56,10 +56,12 @@ function injectStoragePromptStyles(doc = document) {
       flex-direction: column;
       gap: 12px;
       padding: 18px 18px 16px;
-      border-radius: var(--radius-lg, 15px);
-      background: var(--panel-solid, #16181f);
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.17));
-      box-shadow: var(--shadow, 0 16px 40px rgba(0, 0, 0, 0.58));
+      border-radius: var(--ui-r-panel);
+      background: var(--ui-panel-bg);
+      border: 1px solid var(--ui-border-strong);
+      box-shadow: var(--ui-highlight), var(--ui-shadow);
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
       color: var(--text, #eef0f4);
       text-align: center;
     }
@@ -91,9 +93,9 @@ function injectStoragePromptStyles(doc = document) {
       justify-content: flex-start;
       gap: 8px;
       padding: 14px 11px;
-      border-radius: var(--radius-md, 12px);
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.17));
-      background: var(--panel-hover, #1c1f29);
+      border-radius: var(--ui-r-card);
+      border: 1px solid var(--ui-btn-border);
+      background: var(--ui-btn-bg);
       color: var(--text, #eef0f4);
       cursor: pointer;
       font-family: inherit;
@@ -102,7 +104,7 @@ function injectStoragePromptStyles(doc = document) {
     }
     .m3d-storage-btn.is-recommended {
       border-color: var(--accent-border, var(--accent, #f59e0b));
-      background: linear-gradient(180deg, var(--accent-soft, rgba(255, 255, 255, 0.08)) 0%, var(--panel-hover, #1c1f29) 100%);
+      background: linear-gradient(180deg, var(--accent-soft, rgba(255, 255, 255, 0.08)) 0%, var(--ui-card-bg) 100%);
     }
     .m3d-storage-btn:hover:not(:disabled),
     .m3d-storage-btn:focus-visible:not(:disabled) {
@@ -161,9 +163,9 @@ function injectStoragePromptStyles(doc = document) {
     .m3d-storage-status {
       margin: 0;
       padding: 8px 10px;
-      border-radius: var(--radius-sm, 9px);
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
-      background: var(--panel-hover, #1c1f29);
+      border-radius: var(--ui-r-control);
+      border: 1px solid var(--ui-btn-border);
+      background: var(--ui-btn-bg);
       color: var(--text, #eef0f4);
       font-size: 11.5px;
       line-height: 1.4;

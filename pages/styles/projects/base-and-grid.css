@@ -340,7 +340,7 @@ html:not([data-theme-preset]) .hub-shell {
 .hub-logo {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   flex-shrink: 0;
 }
 
@@ -541,7 +541,7 @@ html[data-hub-gradient='on'] .hub-btn.is-primary {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow: hidden;
@@ -551,14 +551,13 @@ html[data-hub-gradient='on'] .hub-btn.is-primary {
 .project-card:hover {
   border-color: var(--border-strong);
   transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.42);
+  box-shadow: var(--ui-shadow);
 }
 
 html[data-hub-gradient='on'] .project-card:hover {
   border-color: var(--accent-border);
   box-shadow:
-    0 14px 30px rgba(0, 0, 0, 0.48),
-    0 0 26px -8px var(--hub-card-glow, transparent);
+    var(--ui-shadow);
 }
 
 .project-card.is-active-project {
@@ -635,7 +634,7 @@ html[data-hub-gradient='on'] .project-card:hover {
   color: var(--accent-contrast);
   font-size: 12px;
   font-weight: 700;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .project-active-tag {
@@ -643,8 +642,8 @@ html[data-hub-gradient='on'] .project-card:hover {
   top: 8px;
   left: 8px;
   padding: 2px 7px;
-  border-radius: 5px;
-  background: var(--panel);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--accent-border);
   color: var(--accent-ink);
   font-size: 10.5px;
@@ -696,7 +695,7 @@ html[data-hub-gradient='on'] .project-card:hover {
   flex: 1;
   height: 30px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   color: var(--accent-ink);
@@ -749,7 +748,7 @@ html[data-hub-gradient='on'] .project-card:hover {
   padding: 46px 24px;
   border-radius: var(--radius-lg);
   border: 1px dashed var(--border-strong);
-  background: color-mix(in srgb, var(--panel-solid) 58%, transparent);
+  background: var(--ui-card-bg);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -796,7 +795,7 @@ html[data-hub-gradient='on'] .project-card:hover {
   padding: 32px 24px;
   border-radius: var(--radius-lg);
   border: 2px dashed var(--accent);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   text-align: center;
   box-shadow: var(--shadow);
 }

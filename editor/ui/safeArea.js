@@ -902,8 +902,8 @@ function injectScreenCornersPromptStyles(doc = document) {
       align-items: center;
       justify-content: center;
       padding: calc(16px + var(--safe-top, 0px)) calc(16px + var(--safe-right, 0px)) calc(16px + var(--safe-bottom, 0px)) calc(16px + var(--safe-left, 0px));
-      background: rgba(8, 10, 14, 0.72);
-      backdrop-filter: blur(8px);
+      background: var(--ui-scrim);
+      backdrop-filter: var(--ui-backdrop);
       font-family: var(--font, -apple-system, BlinkMacSystemFont, sans-serif);
     }
     .m3d-corners-modal[hidden] {
@@ -918,10 +918,12 @@ function injectScreenCornersPromptStyles(doc = document) {
       flex-direction: column;
       gap: 12px;
       padding: 18px 18px 16px;
-      border-radius: var(--radius-lg, 15px);
-      background: var(--panel-solid, #16181f);
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.17));
-      box-shadow: var(--shadow, 0 16px 40px rgba(0, 0, 0, 0.58));
+      border-radius: var(--ui-r-panel);
+      background: var(--ui-panel-bg);
+      border: 1px solid var(--ui-border-strong);
+      box-shadow: var(--ui-highlight), var(--ui-shadow);
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
       color: var(--text, #eef0f4);
       text-align: center;
     }
@@ -952,9 +954,9 @@ function injectScreenCornersPromptStyles(doc = document) {
       justify-content: flex-start;
       gap: 8px;
       padding: 13px 10px;
-      border-radius: var(--radius-md, 12px);
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.17));
-      background: var(--panel-hover, #1c1f29);
+      border-radius: var(--ui-r-card);
+      border: 1px solid var(--ui-btn-border);
+      background: var(--ui-btn-bg);
       color: var(--text, #eef0f4);
       cursor: pointer;
       font-family: inherit;

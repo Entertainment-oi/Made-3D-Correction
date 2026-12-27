@@ -14,7 +14,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: color-mix(in srgb, var(--panel) 58%, transparent);
+  background: var(--ui-header-bg);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
   backdrop-filter: var(--ui-backdrop);
   -webkit-backdrop-filter: var(--ui-backdrop);
@@ -159,7 +159,7 @@
     box-sizing: border-box;
     padding-left: calc(6px + var(--safe-left));
     border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
-    background: color-mix(in srgb, var(--panel) 32%, transparent);
+    background: var(--ui-card-bg);
   }
   html:not(.is-mobile-landscape-90) .subbar-global-tools {
     flex: 0 0 auto;
@@ -257,7 +257,7 @@
     padding: 0 5px;
     gap: 2.5px;
     font-size: 9.5px;
-    border-radius: 5px;
+    border-radius: var(--ui-r-control);
     touch-action: none;
   }
   html:not(.is-mobile-landscape-90) .annotate-tool-btn svg {
@@ -299,7 +299,7 @@ html.is-layout-editor .viewport-shading-bar,
   height: 20px;
   padding: 0;
   margin-left: 1px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-dim);
@@ -353,10 +353,10 @@ html.is-layout-editor .viewport-shading-bar,
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px;
-  border-radius: 11px;
-  background: var(--panel-solid, #161b26);
+  border-radius: var(--ui-r-card);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.56);
+  box-shadow: var(--ui-shadow);
   backdrop-filter: var(--ui-backdrop);
   -webkit-backdrop-filter: var(--ui-backdrop);
   color: var(--text);
@@ -417,7 +417,7 @@ html.is-layout-editor .viewport-shading-bar,
   gap: 3px;
   background: var(--ui-surface-soft);
   padding: 2px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
 }
 
@@ -427,7 +427,7 @@ html.is-layout-editor .viewport-shading-bar,
   height: 24px;
   padding: 0 5px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   background: transparent;
   color: var(--text-dim);
   font-size: 10.5px;
@@ -485,7 +485,7 @@ html.is-layout-editor .viewport-shading-bar,
   height: 22px;
   padding: 0;
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   background: transparent;
   cursor: pointer;
 }
@@ -510,7 +510,7 @@ html.is-layout-editor .viewport-shading-bar,
   align-items: center;
   gap: 3px;
   padding: 5px 3px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
   color: var(--text-dim);
@@ -535,7 +535,7 @@ html.is-layout-editor .viewport-shading-bar,
   height: 28px;
   border-radius: 50%;
   border: 1px solid var(--ui-border-strong);
-  box-shadow: inset -3px -4px 8px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .sh-hdri-trigger {
@@ -544,7 +544,7 @@ html.is-layout-editor .viewport-shading-bar,
   gap: 9px;
   width: 100%;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border-strong);
   background: var(--ui-surface-soft);
   color: var(--text);
@@ -614,7 +614,7 @@ html.is-layout-editor .viewport-shading-bar,
   width: 100%;
   height: 26px;
   padding: 0 7px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border-strong);
   background: var(--ui-surface-soft);
   color: var(--text);
@@ -623,7 +623,7 @@ html.is-layout-editor .viewport-shading-bar,
 }
 
 .sh-select option {
-  background: var(--panel-solid);
+  background: var(--bg);
   color: var(--text);
 }
 
@@ -637,7 +637,7 @@ html.is-layout-editor .viewport-shading-bar,
   flex: 1;
   height: 26px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -673,7 +673,7 @@ html.is-layout-editor .viewport-shading-bar,
   width: 22px;
   height: 20px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-border);
   background: var(--ui-surface-soft);
   color: var(--text-dim);
@@ -757,7 +757,7 @@ html.is-layout-editor .viewport-shading-bar,
 .annotate-tool-btn {
   height: 20px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-border);
   background: var(--ui-surface-soft);
   color: var(--text-dim);
@@ -814,7 +814,7 @@ html.is-layout-editor .viewport-shading-bar,
 .annotate-tool-btn.is-exit:hover {
   background: rgba(239, 68, 68, 0.3);
   border-color: rgba(248, 113, 113, 0.6);
-  color: #ffffff;
+  color: var(--accent-contrast);
 }
 
 @media (pointer: coarse) {
@@ -881,10 +881,10 @@ html.is-layout-editor .viewport-shading-bar,
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px;
-  border-radius: 11px;
-  background: var(--panel-solid, #161b26);
+  border-radius: var(--ui-r-card);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.56);
+  box-shadow: var(--ui-shadow);
   backdrop-filter: var(--ui-backdrop);
   -webkit-backdrop-filter: var(--ui-backdrop);
   color: var(--text);
@@ -904,7 +904,7 @@ html.is-layout-editor .viewport-shading-bar,
   gap: 4px;
   background: var(--ui-surface-soft);
   padding: 3px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
 }
 

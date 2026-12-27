@@ -179,7 +179,7 @@
   align-items: center;
   gap: 7px;
   padding: 4px 6px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   font-size: 11.5px;
   color: var(--text-dim);
   cursor: pointer;
@@ -495,7 +495,7 @@
 
 .merge-curve-box {
   padding: 7px 8px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--accent-border);
   background: var(--accent-soft);
 }
@@ -571,7 +571,7 @@
 .merge-link-btn {
   padding: 1px 6px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   background: transparent;
   color: var(--accent-ink);
   font-size: 10.5px;

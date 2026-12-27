@@ -28,6 +28,7 @@
   --ui-border-strong: var(--border-strong);
   --ui-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --ui-shadow: var(--shadow);
+  --ui-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.32);
 
   /* Radii */
   --ui-r-panel: var(--radius-md);
@@ -95,12 +96,21 @@ html[data-interface-mode='classic'] {
   --ui-border-strong: color-mix(in srgb, var(--bg) 50%, #000000);
   --ui-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --ui-shadow: 0 10px 28px rgba(0, 0, 0, 0.54);
+  --ui-shadow-sm: 0 3px 10px rgba(0, 0, 0, 0.42);
 
   --ui-r-panel: 4px;
   --ui-r-card: 4px;
   --ui-r-control: 3px;
   --ui-r-input: 3px;
   --ui-r-pill: 3px;
+
+  /* Sync legacy geometry/chrome vars to active mode (no circular refs) */
+  --border: var(--ui-border);
+  --border-strong: var(--ui-border-strong);
+  --shadow: var(--ui-shadow);
+  --radius-sm: var(--ui-r-control);
+  --radius-md: var(--ui-r-card);
+  --radius-lg: var(--ui-r-panel);
 
   --ui-btn-bg: color-mix(in srgb, var(--panel-hover) 55%, var(--panel-elev));
   --ui-btn-border: color-mix(in srgb, var(--bg) 72%, #000000);
@@ -153,12 +163,21 @@ html[data-interface-mode='intermediate'] {
   --ui-border-strong: rgba(255, 255, 255, 0.18);
   --ui-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --ui-shadow: 0 20px 46px rgba(0, 0, 0, 0.46);
+  --ui-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
 
   --ui-r-panel: 13px;
   --ui-r-card: 11px;
   --ui-r-control: 8px;
   --ui-r-input: 8px;
   --ui-r-pill: 999px;
+
+  /* Sync legacy geometry/chrome vars to active mode (no circular refs) */
+  --border: var(--ui-border);
+  --border-strong: var(--ui-border-strong);
+  --shadow: var(--ui-shadow);
+  --radius-sm: var(--ui-r-control);
+  --radius-md: var(--ui-r-card);
+  --radius-lg: var(--ui-r-panel);
 
   --ui-btn-bg: rgba(255, 255, 255, 0.055);
   --ui-btn-border: rgba(255, 255, 255, 0.1);
@@ -207,12 +226,21 @@ html[data-interface-mode='futuristic'] {
   --ui-border-strong: var(--ft-edge-bright, rgba(255, 255, 255, 0.38));
   --ui-highlight: var(--ft-sheen, inset 0 1px 0 rgba(255, 255, 255, 0.28));
   --ui-shadow: var(--ft-shadow, 0 10px 28px rgba(0, 0, 0, 0.34));
+  --ui-shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.26);
 
   --ui-r-panel: 20px;
   --ui-r-card: 14px;
   --ui-r-control: 11px;
   --ui-r-input: 10px;
   --ui-r-pill: 999px;
+
+  /* Sync legacy geometry/chrome vars to active mode (no circular refs) */
+  --border: var(--ui-border);
+  --border-strong: var(--ui-border-strong);
+  --shadow: var(--ui-shadow);
+  --radius-sm: var(--ui-r-control);
+  --radius-md: var(--ui-r-card);
+  --radius-lg: var(--ui-r-panel);
 
   --ui-btn-bg: var(--ft-btn-bg, rgba(255, 255, 255, 0.075));
   --ui-btn-border: var(--ft-edge, rgba(255, 255, 255, 0.2));

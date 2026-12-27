@@ -25,7 +25,7 @@
   position: relative;
   width: 78px;
   height: 78px;
-  border-radius: 18px;
+  border-radius: var(--ui-r-panel);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   display: flex;
@@ -37,9 +37,9 @@
 .mobile-rotate-phone {
   width: 28px;
   height: 46px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 2px solid var(--accent-ink);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -105,7 +105,7 @@ html.is-mobile-landscape-90 .bottom-dock {
   bottom: calc(10px + var(--safe-bottom));
   padding: 4px 6px;
   gap: 3px;
-  border-radius: 12px;
+  border-radius: var(--ui-r-card);
 }
 
 html.is-mobile-landscape-90 .bottom-dock .dock-btn {
@@ -241,7 +241,7 @@ html.is-mobile-landscape-90 .paint-uv-card {
   width: 58px;
   height: 58px;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
 }
 
 html.is-mobile-landscape-90 .paint-uv-card:not([data-le-bar-pos]) {
@@ -371,7 +371,7 @@ html.is-mobile-landscape-90 .tl-popover {
 
 .mat-texture-block {
   padding: 8px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
   display: flex;

@@ -65,7 +65,7 @@ html .viewport-wrap.is-anim-mode:not(.has-tl-collapsed) #bottom-dock[data-dock-p
   gap: 5px;
   padding: 4px 8px;
   border-radius: 999px;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   backdrop-filter: var(--ui-backdrop);
@@ -123,7 +123,7 @@ html .viewport-wrap.is-anim-mode:not(.has-tl-collapsed) #bottom-dock[data-dock-p
   font-size: 11.5px;
   font-weight: 600;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   cursor: pointer;
 }
 
@@ -284,7 +284,7 @@ html.is-layout-editor #btn-right-dock-edge {
 #anim-tl-scroll > .anim-tl-track-wrap { flex: 1 1 20px; min-height: 20px; }
 #anim-tl-filters { position: relative; flex: 0 0 auto; overflow: hidden; }
 #fx-tools { display: flex; flex: 0 0 auto; gap: 4px; padding: 3px 8px; }
-#fx-tools button { flex: 1; height: 26px; border: 0; border-radius: 7px; background: var(--accent-soft); color: var(--text); font-size: 11px; }
+#fx-tools button { flex: 1; height: 26px; border: 0; border-radius: var(--ui-r-control); background: var(--accent-soft); color: var(--text); font-size: 11px; }
 #fx-toggle { flex: 0 0 20px; align-self: flex-start; border: 0; background: none; color: var(--text); font-size: 10px; }
 .fx-bar { position: absolute; height: 34px; border-radius: 7px; overflow: hidden; background: color-mix(in srgb, var(--fx) 25%, transparent); border: 1px solid var(--fx); font-size: 9px; touch-action: none; cursor: grab; }
 .fx-bar.is-selected { border: 2px solid #fff; }
@@ -301,7 +301,7 @@ html.is-layout-editor #btn-right-dock-edge {
 .fx-bar i[data-d=start] { left: 0; }
 .fx-bar i[data-d=end] { right: 0; }
 .fx-bar b { position: absolute; top: 2px; width: 12px; height: 12px; margin-left: -6px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 2px solid #222; cursor: ew-resize; }
-#cam-filter-window { position: absolute; z-index: 60; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(300px, 92%); max-height: 75%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--border-strong); box-shadow: var(--shadow); color: var(--text); font-size: 12px; }
+#cam-filter-window { position: absolute; z-index: 60; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(300px, 92%); max-height: 75%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--ui-r-panel); background: var(--ui-panel-bg); border: 1px solid var(--ui-border-strong); box-shadow: var(--ui-highlight), var(--ui-shadow); backdrop-filter: var(--ui-backdrop); -webkit-backdrop-filter: var(--ui-backdrop); color: var(--text); font-size: 12px; }
 #cam-filter-window header { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
 #cam-filter-window header button { border: 0; background: none; color: inherit; font-size: 18px; }
 #cam-filter-window label { display: flex; flex-direction: column; gap: 4px; }
@@ -312,20 +312,20 @@ html.is-layout-editor #btn-right-dock-edge {
 #anim-tl-scroll > .anim-tl-track-wrap { position: relative; }
 #anim-tl-filters { position: absolute; left: 0; right: 0; z-index: 2; }
 #fx-toggle { position: absolute; left: 4px; height: 18px; z-index: 2; }
-#fx-tools { position: absolute; z-index: 40; transform: translateX(-50%); padding: 4px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border-strong); box-shadow: var(--shadow); }
+#fx-tools { position: absolute; z-index: 40; transform: translateX(-50%); padding: 4px; border-radius: var(--ui-r-control); background: var(--ui-panel-bg); border: 1px solid var(--ui-border-strong); box-shadow: var(--ui-highlight), var(--ui-shadow); backdrop-filter: var(--ui-backdrop); -webkit-backdrop-filter: var(--ui-backdrop); }
 #fx-tools button { flex: none; padding: 0 10px; }
 
 /* Pestañas Filtros / Keyframes */
 #tl-tabs { position: absolute; left: 4px; bottom: 4px; z-index: 3; display: flex; flex-direction: column; gap: 3px; }
-#tl-tabs button { height: 22px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--panel); color: var(--text); font-size: 10px; }
+#tl-tabs button { height: 22px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--ui-r-control); background: var(--ui-panel-bg); color: var(--text); font-size: 10px; }
 #tl-tabs button.is-active { background: var(--accent-soft); font-weight: 700; }
-#anim-tl-filters { bottom: 0; overflow-x: hidden; overflow-y: auto; background: var(--panel); }
+#anim-tl-filters { bottom: 0; overflow-x: hidden; overflow-y: auto; background: var(--ui-panel-bg); }
 #anim-tl-filters p { margin: 10px; text-align: center; font-size: 11px; opacity: 0.6; }
 .fx-head { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--text); opacity: 0.6; pointer-events: none; }
 
 /* Botones cuadrados para mostrar y ocultar la línea de tiempo */
-#btn-tl-expand { width: 34px !important; height: 34px !important; border-radius: 9px !important; border: 1.5px solid var(--border-strong) !important; background: var(--accent-soft) !important; opacity: 1 !important; }
-#btn-tl-collapse { width: 26px !important; height: 26px !important; border-radius: 7px !important; border: 1px solid var(--border-strong) !important; background: var(--accent-soft) !important; opacity: 1 !important; flex-shrink: 0; }
+#btn-tl-expand { width: 34px !important; height: 34px !important; border-radius: var(--ui-r-control) !important; border: 1.5px solid var(--border-strong) !important; background: var(--accent-soft) !important; opacity: 1 !important; }
+#btn-tl-collapse { width: 26px !important; height: 26px !important; border-radius: var(--ui-r-control) !important; border: 1px solid var(--border-strong) !important; background: var(--accent-soft) !important; opacity: 1 !important; flex-shrink: 0; }
 #btn-tl-expand svg { width: 19px; height: 19px; }
 #btn-tl-collapse svg { width: 15px; height: 15px; }
 
@@ -429,31 +429,31 @@ html body #anim-timeline .anim-video-tools .mini-btn {
 .studio-right-dock.is-overlay .right-dock-resizer { display: block; position: absolute; left: 0; top: 0; bottom: 0; width: 14px; z-index: 50; touch-action: none; cursor: ew-resize; }
 #right-dock-resizer::after { content: ''; position: absolute; left: 4px; top: 50%; width: 5px; height: 44px; margin-top: -22px; border-radius: 3px; background: var(--border-strong); opacity: 1; }
 #right-dock-head { cursor: default; }
-#btn-right-dock-collapse { flex: 0 0 34px; width: 34px; height: 34px; margin-right: 6px; border-radius: 9px; border: 1.5px solid var(--border-strong); background: var(--accent-soft); }
+#btn-right-dock-collapse { flex: 0 0 34px; width: 34px; height: 34px; margin-right: 6px; border-radius: var(--ui-r-control); border: 1.5px solid var(--border-strong); background: var(--accent-soft); }
 #right-dock-bottom { position: relative; }
 #dock-rail { position: absolute; left: 14px; top: 0; bottom: 0; width: 36px; overflow-y: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 0; border-right: 1px solid var(--border); background: var(--ui-surface-subtle); }
 #dock-rail::-webkit-scrollbar { display: none; }
-#dock-rail button { position: relative; flex: 0 0 auto; width: 28px; height: 28px; padding: 5px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: color-mix(in srgb, var(--text) 72%, transparent); cursor: pointer; display: grid; place-items: center; transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 160ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1); }
+#dock-rail button { position: relative; flex: 0 0 auto; width: 28px; height: 28px; padding: 5px; border: 1px solid transparent; border-radius: var(--ui-r-control); background: transparent; color: color-mix(in srgb, var(--text) 72%, transparent); cursor: pointer; display: grid; place-items: center; transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 160ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1); }
 #dock-rail button:hover { background: var(--ui-surface-soft); color: var(--text); }
 #dock-rail button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #dock-rail button.is-active { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-ink); box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 22%, transparent); }
 #dock-rail button.is-active::before { content: ''; position: absolute; left: -3px; top: 6px; bottom: 6px; width: 2.5px; border-radius: 99px; background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent); }
 #dock-rail button svg { width: 15px; height: 15px; display: block; }
-#dock-settings { box-sizing: border-box; position: absolute; inset: 0; z-index: 5; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 9px 14px; background: var(--panel); color: var(--text); font-size: 11px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; }
+#dock-settings { box-sizing: border-box; position: absolute; inset: 0; z-index: 5; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 9px 14px; background: var(--ui-panel-bg); color: var(--text); font-size: 11px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; }
 #dock-settings[hidden] { display: none; }
 #dock-settings > * { flex: 0 0 auto; flex-shrink: 0; box-sizing: border-box; }
 #dock-settings .dock-set-head { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; min-height: 28px; padding: 2px 1px 6px; margin-bottom: 1px; border-bottom: 1px solid var(--border); }
 #dock-settings .dock-set-head-icon { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-ink); }
 #dock-settings .dock-set-head-icon svg { width: 13px; height: 13px; display: block; }
 #dock-settings h3 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; color: var(--text); line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#dock-settings .dock-set-row { box-sizing: border-box; position: relative; flex: 0 0 auto; width: 100%; min-width: 0; height: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--border); background: var(--ui-surface-subtle); transition: border-color 140ms ease, background 140ms ease; }
+#dock-settings .dock-set-row { box-sizing: border-box; position: relative; flex: 0 0 auto; width: 100%; min-width: 0; height: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; padding: 6px 8px; border-radius: var(--ui-r-control); border: 1px solid var(--border); background: var(--ui-surface-subtle); transition: border-color 140ms ease, background 140ms ease; }
 #dock-settings .dock-set-row:hover { border-color: var(--border-strong); background: var(--ui-surface-soft); }
 #dock-settings .dock-set-row.is-check { cursor: pointer; }
 #dock-settings .dock-set-row.is-check.is-on { border-color: var(--accent-border); background: color-mix(in srgb, var(--accent-soft) 58%, transparent); }
 #dock-settings .dock-set-label { flex: 1 1 auto; font-size: 11px; font-weight: 500; line-height: 1.25; color: var(--text); min-width: 0; white-space: normal; overflow-wrap: break-word; }
 #dock-settings .dock-switch { box-sizing: border-box; position: relative; display: inline-block; flex: 0 0 32px; width: 32px; min-width: 32px; height: 18px; min-height: 18px; max-height: 18px; border-radius: 99px; border: 1px solid var(--border-strong); background: var(--ui-surface-hover); transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
 #dock-settings .dock-switch input[type="checkbox"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; appearance: none; -webkit-appearance: none; opacity: 0; cursor: pointer; z-index: 2; }
-#dock-settings .dock-switch-thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--ui-grip); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); pointer-events: none; transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease; }
+#dock-settings .dock-switch-thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--ui-grip); box-shadow: var(--ui-shadow-sm); pointer-events: none; transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease; }
 #dock-settings .dock-set-row.is-check.is-on .dock-switch,
 #dock-settings .dock-switch:has(input:checked) { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
 #dock-settings .dock-set-row.is-check.is-on .dock-switch .dock-switch-thumb,
@@ -463,11 +463,11 @@ html body #anim-timeline .anim-video-tools .mini-btn {
 #dock-settings .dock-set-range-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; flex: 0 0 auto; }
 #dock-settings .dock-val-chip { flex: 0 0 auto; padding: 1px 6px; border-radius: 99px; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-ink); font-family: var(--mono); font-size: 9.5px; font-weight: 600; line-height: 1.35; letter-spacing: 0.01em; }
 #dock-settings label.dock-set-row.is-range input[type="range"] { display: block; flex: 0 0 auto; width: 100%; min-width: 0; height: 20px; margin: 0; padding: 0; position: relative; z-index: 1; }
-#dock-settings .dock-set-select { flex: 0 1 54%; min-width: 0; max-width: 58%; height: 24px; padding: 0 7px; font-size: 10.5px; font-weight: 500; border-radius: 7px; border: 1px solid var(--border-strong); background: color-mix(in srgb, var(--bg) 62%, transparent); color: var(--text); cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
-#dock-settings .dock-set-select:hover { border-color: var(--accent-border); background: color-mix(in srgb, var(--panel-hover) 78%, transparent); }
+#dock-settings .dock-set-select { flex: 0 1 54%; min-width: 0; max-width: 58%; height: 24px; padding: 0 7px; font-size: 10.5px; font-weight: 500; border-radius: var(--ui-r-control); border: 1px solid var(--border-strong); background: color-mix(in srgb, var(--bg) 62%, transparent); color: var(--text); cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
+#dock-settings .dock-set-select:hover { border-color: var(--accent-border); background: var(--ui-btn-hover-bg); }
 #dock-settings .dock-color-wrap { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
 #dock-settings .dock-hex-chip { padding: 1.5px 5px; border-radius: 6px; border: 1px solid var(--border); background: var(--ui-well-bg); color: color-mix(in srgb, var(--text) 82%, transparent); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0.03em; line-height: 1.3; }
-#dock-settings .dock-set-color { width: 28px; height: 21px; padding: 1px; border-radius: 6px; border: 1px solid var(--border-strong); background: transparent; flex: 0 0 auto; cursor: pointer; }
+#dock-settings .dock-set-color { width: 28px; height: 21px; padding: 1px; border-radius: var(--ui-r-control); border: 1px solid var(--border-strong); background: transparent; flex: 0 0 auto; cursor: pointer; }
 
 /* Panel lateral: ancho ajustable y agarradero delgado con zona táctil amplia */
 .studio-right-dock.is-overlay { width: min(var(--right-dock-w, 338px), calc(100% - 34px)) !important; padding-left: 42px; overflow: visible; }
@@ -492,7 +492,7 @@ html body #anim-timeline .anim-video-tools .mini-btn {
 
 /* Los ajustes reemplazan a Objeto */
 #right-dock-bottom.is-settings > :not(#dock-settings) { display: none !important; }
-#dock-settings .dock-reset { flex: 0 0 auto; width: 100%; height: 31px; margin-top: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--ui-surface-soft); color: var(--text); font-size: 11px; font-weight: 600; cursor: pointer; transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1); }
+#dock-settings .dock-reset { flex: 0 0 auto; width: 100%; height: 31px; margin-top: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--ui-r-control); border: 1px solid var(--border-strong); background: var(--ui-surface-soft); color: var(--text); font-size: 11px; font-weight: 600; cursor: pointer; transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1); }
 #dock-settings .dock-reset svg { width: 12.5px; height: 12.5px; flex-shrink: 0; }
 #dock-settings .dock-reset:hover { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-ink); }
 
@@ -508,7 +508,7 @@ html body #anim-timeline .anim-video-tools .mini-btn {
   overflow: hidden;
   overflow: clip;
   z-index: 56;
-  border-radius: 12px;
+  border-radius: var(--ui-r-card);
 }
 
 .top-popover.bm-popover[hidden] {
@@ -564,7 +564,7 @@ html body #anim-timeline .anim-video-tools .mini-btn {
   min-height: 28px;
   padding: 4px 8px;
   font-size: 11px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
 }
 

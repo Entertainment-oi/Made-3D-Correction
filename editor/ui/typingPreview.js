@@ -341,7 +341,7 @@ function injectStyles(doc) {
       position: fixed;
       inset: 0;
       z-index: 2147482998;
-      background: rgba(4, 7, 15, 0.3);
+      background: var(--ui-scrim-soft);
       touch-action: manipulation;
     }
     #${BACKDROP_ID}[hidden] {
@@ -359,14 +359,12 @@ function injectStyles(doc) {
       padding: 6px 8px 7px;
       border-radius: calc(var(--radius-md, 12px) + 1px);
       border: 1.5px solid var(--accent-border, rgba(129, 140, 248, 0.56));
-      background: var(--panel-solid, var(--panel, rgba(17, 24, 39, 0.96)));
+      background: var(--ui-panel-bg, var(--panel-solid, rgba(17, 24, 39, 0.96)));
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
+      box-shadow: var(--ui-shadow), 0 0 0 1px var(--ui-border);
       color: var(--text, #f8fafc);
-      box-shadow:
-        0 12px 32px rgba(0, 0, 0, 0.56),
-        0 0 0 1px var(--border, rgba(255, 255, 255, 0.08)),
-        0 0 18px var(--accent-soft, rgba(129, 140, 248, 0.14));
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: var(--ui-backdrop);
       font-family: var(--font, inherit);
       box-sizing: border-box;
       pointer-events: auto;
@@ -468,7 +466,7 @@ function injectStyles(doc) {
       padding: 0 11px;
       border-radius: var(--radius-sm, 8px);
       border: 1px solid var(--border-strong, var(--border, rgba(255, 255, 255, 0.14)));
-      background: var(--panel-hover, rgba(255, 255, 255, 0.08));
+      background: var(--ui-btn-bg);
       color: var(--text, #f8fafc);
       font-family: var(--font, inherit);
       font-size: 12px;

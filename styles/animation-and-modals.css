@@ -6,7 +6,7 @@
   flex-direction: column;
   gap: 7px;
   padding: 8px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
 }
@@ -92,11 +92,11 @@
 .anim-hamburger-btn {
   width: 38px;
   height: 38px;
-  border-radius: 11px;
+  border-radius: var(--ui-r-card);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   backdrop-filter: var(--ui-backdrop);
@@ -142,7 +142,7 @@
   max-height: min(380px, calc(var(--app-vh) - 220px - var(--safe-bottom)));
   display: flex;
   flex-direction: column;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
@@ -209,7 +209,7 @@
   justify-content: space-between;
   gap: 6px;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid transparent;
   background: var(--ui-surface-subtle);
 }
@@ -268,7 +268,7 @@
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-lg);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   backdrop-filter: var(--ui-backdrop);
@@ -448,10 +448,12 @@
   width: 210px;
   max-width: calc(var(--app-vw) - 28px);
   padding: 8px;
-  border-radius: var(--radius-md);
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
+  border-radius: var(--ui-r-panel);
+  background: var(--ui-panel-bg);
+  border: 1px solid var(--ui-border-strong);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -477,7 +479,7 @@
   align-items: flex-start;
   gap: 1px;
   padding: 6px 8px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid transparent;
   text-align: left;
   font-size: 12px;
@@ -530,10 +532,12 @@
   z-index: 48;
   min-width: 170px;
   padding: 6px;
-  border-radius: var(--radius-md);
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
+  border-radius: var(--ui-r-panel);
+  background: var(--ui-panel-bg);
+  border: 1px solid var(--ui-border-strong);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -579,11 +583,12 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px;
-  border-radius: var(--radius-md);
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
+  border-radius: var(--ui-r-panel);
+  background: var(--ui-panel-bg);
+  border: 1px solid var(--ui-border-strong);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
   backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -617,7 +622,7 @@
   gap: 8px;
   width: 100%;
   padding: 7px 8px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid transparent;
   font-size: 12px;
   font-weight: 600;
@@ -820,10 +825,12 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  border-radius: var(--radius-lg);
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
+  border-radius: var(--ui-r-panel);
+  background: var(--ui-panel-bg);
+  border: 1px solid var(--ui-border-strong);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
 }
 
 .export-anim-card {
@@ -839,7 +846,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   align-items: center;
   justify-content: center;
   padding: 8px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--bg);
 }
@@ -877,7 +884,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   background: var(--ui-well-bg);
   border: 1px solid var(--border);
 }
@@ -914,7 +921,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   width: 28px;
   height: 24px;
   padding: 1px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-border-strong);
   background: transparent;
   cursor: pointer;
@@ -926,7 +933,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   align-items: flex-start;
   gap: 9px;
   padding: 8px 9px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-well-bg);
   cursor: pointer;
@@ -978,7 +985,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
 }
@@ -1019,7 +1026,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   /* No se encoge dentro de la tarjeta: así nunca recorta la imagen/video arriba y abajo. */
   flex: 0 0 auto;
   min-height: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--bg);
   overflow: hidden;
@@ -1063,7 +1070,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   max-height: 240px;
   overflow-y: auto;
   padding: 6px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-well-bg);
 }
@@ -1073,7 +1080,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   cursor: pointer;
 }
 
@@ -1190,7 +1197,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
     width: 68px;
     height: 68px;
     padding: 3px;
-    border-radius: 10px;
+    border-radius: var(--ui-r-control);
   }
 
   .paint-uv-card:not([data-le-bar-pos]) {
@@ -1221,7 +1228,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
     width: 64px;
     height: 64px;
     padding: 3px;
-    border-radius: 10px;
+    border-radius: var(--ui-r-control);
   }
 
   .paint-uv-card:not([data-le-bar-pos]) {
@@ -1328,7 +1335,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   min-height: 170px;
   max-height: min(38vh, 280px);
   padding: 8px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background-color: var(--ui-well-bg);
   background-image:
@@ -1356,8 +1363,8 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   right: 8px;
   bottom: 8px;
   padding: 3px 7px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--panel-solid) 82%, transparent);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--ui-border-strong);
   font-size: 10px;
   color: var(--text-dim);
@@ -1380,7 +1387,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
 }
@@ -1404,7 +1411,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
   color: var(--text);
@@ -1433,7 +1440,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
 }
 
 .media-swatch.is-checker {
-  background-color: color-mix(in srgb, var(--bg) 80%, var(--panel-solid));
+  background-color: var(--ui-well-bg);
   background-image:
     linear-gradient(45deg, #cbd5e1 25%, transparent 25%),
     linear-gradient(-45deg, #cbd5e1 25%, transparent 25%),
@@ -1458,7 +1465,7 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   flex-direction: column;
   gap: 5px;
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
 }

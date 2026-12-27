@@ -112,7 +112,7 @@
 
 .shader-split-resizer:hover,
 .shader-split-resizer:active {
-  background: var(--panel-hover);
+  background: var(--ui-surface-hover);
 }
 
 .shader-split-resizer:hover .shader-split-grip,
@@ -132,7 +132,7 @@
   padding: 0 11px;
   border-radius: 8px;
   border: 1px solid var(--accent-border);
-  background: color-mix(in srgb, var(--panel-solid) 92%, transparent);
+  background: var(--ui-panel-bg);
   color: var(--accent-ink);
   font-size: 11.5px;
   font-weight: 700;
@@ -298,7 +298,7 @@ html.is-mobile-landscape-90 .shader-editor-panel {
   justify-content: space-between;
   gap: 5px;
   padding: 5px 10px;
-  background: var(--panel-solid);
+  background: var(--ui-panel-bg);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -325,7 +325,7 @@ html.is-mobile-landscape-90 .shader-editor-panel {
   min-width: 0;
   max-width: 150px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   color: var(--text-dim);
@@ -357,7 +357,7 @@ html.is-mobile-landscape-90 .shader-editor-panel {
   gap: 4px;
   height: var(--shader-btn-h);
   padding: 0 9px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   color: var(--text);
@@ -415,7 +415,7 @@ html.is-mobile-landscape-90 .shader-editor-panel {
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-well-bg);
   flex-shrink: 0;
@@ -445,7 +445,7 @@ html.is-mobile-landscape-90 .shader-editor-panel {
   justify-content: space-between;
   gap: 5px;
   padding: 5px 10px;
-  background: color-mix(in srgb, var(--panel-solid) 96%, transparent);
+  background: var(--ui-panel-bg);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -570,7 +570,7 @@ html.is-mobile-landscape-90 .shader-topbar-group {
 html.is-mobile-landscape-90 .shader-btn {
   padding: 0 6px;
   font-size: 10.5px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
 }
 
 html.is-mobile-landscape-90 .shader-active-label {
@@ -606,7 +606,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   .shader-btn {
     padding: 0 6px;
     font-size: 10.5px;
-    border-radius: 6px;
+    border-radius: var(--ui-r-control);
   }
 
   .shader-active-label {
@@ -632,10 +632,12 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   max-height: min(350px, calc(100% - 48px));
   display: flex;
   flex-direction: column;
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow);
+  background: var(--ui-panel-bg);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-r-panel);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   overflow: hidden;
   animation: popDropIn 130ms ease;
 }
@@ -698,7 +700,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 .shader-mgr-item-wrap {
   display: flex;
   flex-direction: column;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid transparent;
   background: var(--ui-surface-subtle);
   transition: background 120ms ease, border-color 120ms ease;
@@ -853,7 +855,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 .shader-mgr-opt-btn {
   height: 26px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   color: var(--text);
@@ -908,7 +910,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   flex-direction: column;
   gap: 4px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   background: var(--ui-well-bg);
   border: 1px solid var(--border);
   font-size: 10.5px;
@@ -1030,8 +1032,8 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   transform: translateX(-50%);
   z-index: 15;
   padding: 6px 12px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--panel-solid) 94%, transparent);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--accent-border);
   color: var(--accent-ink);
   font-size: 11.5px;
@@ -1050,10 +1052,10 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 .sn-node {
   position: absolute;
   width: 210px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--panel-elev) 96%, transparent);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--ui-border-strong);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+  box-shadow: var(--ui-shadow);
   color: var(--text);
   overflow: visible;
   touch-action: none;
@@ -1066,7 +1068,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 
 .sn-node.is-selected {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft), 0 12px 28px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--ui-shadow);
 }
 
 .sn-node-head {
@@ -1075,8 +1077,8 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   justify-content: space-between;
   gap: 6px;
   padding: 5px 8px;
-  border-radius: 9px 9px 0 0;
-  background: linear-gradient(135deg, var(--sn-head-bg, var(--panel-elev)), color-mix(in srgb, var(--panel-solid) 92%, transparent));
+  border-radius: var(--ui-r-control) var(--ui-r-control) 0 0;
+  background: linear-gradient(135deg, var(--sn-head-bg, var(--ui-card-hover)), var(--ui-panel-bg));
   border-bottom: 1px solid var(--ui-border);
   cursor: grab;
   touch-action: none;
@@ -1098,18 +1100,18 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 .sn-node-del {
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 14px;
   line-height: 1;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--text-dim);
 }
 
 .sn-node-del:hover {
   background: rgba(239, 68, 68, 0.35);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 .sn-node-body {
@@ -1188,7 +1190,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   border-radius: 999px;
   background: var(--sock-col, #94a3b8);
   border: 2px solid var(--bg);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3);
+  box-shadow: var(--ui-shadow-sm);
   cursor: crosshair;
   touch-action: none;
   transition: transform 110ms ease, box-shadow 110ms ease;
@@ -1218,7 +1220,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 
 .sn-socket.is-pending {
   transform: scale(1.35);
-  box-shadow: 0 0 0 3px #ffffff, 0 0 14px var(--sock-col, var(--accent));
+  box-shadow: var(--ui-shadow-sm);
 }
 
 /* ============================================================
@@ -1241,7 +1243,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   width: 100%;
   height: 25px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border-strong);
   background: var(--ui-well-bg);
   color: var(--text);
@@ -1284,7 +1286,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   width: 50px;
   height: 23px;
   padding: 0 4px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-well-bg);
   color: var(--text);
@@ -1304,7 +1306,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   min-width: 34px;
   height: 23px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border-strong);
   background: transparent;
   cursor: pointer;
@@ -1386,7 +1388,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 .sn-ramp-bar {
   width: 100%;
   height: 16px;
-  border-radius: 5px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-border-strong);
 }
 
@@ -1446,10 +1448,12 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border-radius: var(--radius-md);
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
+  border-radius: var(--ui-r-panel);
+  background: var(--ui-panel-bg);
+  border: 1px solid var(--ui-border-strong);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   overflow: hidden;
   animation: popDropIn 130ms ease;
 }
@@ -1481,7 +1485,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 .sn-popover-close {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1493,14 +1497,14 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 
 .sn-popover-close:hover {
   background: rgba(239, 68, 68, 0.28);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 .sn-picker-search {
   width: 100%;
   height: 31px;
   padding: 0 9px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border-strong);
   background: var(--ui-well-bg);
   color: var(--text);
@@ -1540,7 +1544,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 .sn-picker-item {
   min-height: 30px;
   padding: 6px 8px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
   font-size: 11.5px;
@@ -1569,7 +1573,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   gap: 2px;
   width: 100%;
   padding: 8px 9px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
   text-align: left;
@@ -1607,7 +1611,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 .shader-code-pre {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text-dim);
@@ -1628,7 +1632,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   gap: 8px;
   padding: 6px 8px;
   margin-bottom: 6px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-soft);
 }
@@ -1662,7 +1666,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
   flex-direction: column;
   gap: 7px;
   padding: 8px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--accent-border);
   background: var(--accent-soft);
 }

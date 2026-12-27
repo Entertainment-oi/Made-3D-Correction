@@ -13,7 +13,7 @@
   background: var(--accent);
   color: var(--accent-contrast);
   transform: scale(1.05);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .scene-save-drop-zone {
@@ -27,13 +27,13 @@
   gap: 8px;
   padding: 8px 14px;
   max-width: calc(var(--app-vw) - 24px - var(--safe-left) - var(--safe-right));
-  border-radius: 12px;
+  border-radius: var(--ui-r-card);
   border: 1.5px dashed var(--accent-border);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   color: var(--accent-ink);
   font-size: 12px;
   font-weight: 500;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+  box-shadow: var(--ui-shadow);
   backdrop-filter: var(--ui-backdrop);
   transition: transform 140ms var(--ease-out), background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
@@ -63,10 +63,10 @@
   flex-direction: column;
   gap: 5px;
   padding: 8px 10px;
-  border-radius: 11px;
-  background: var(--panel-solid);
+  border-radius: var(--ui-r-card);
+  background: var(--ui-panel-bg);
   border: 1.5px solid var(--accent-border);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--ui-shadow-sm);
   transform: scale(0.98) translateY(0);
   opacity: 0.92;
   transition: transform 130ms var(--ease-out), box-shadow 130ms ease, border-color 130ms ease, opacity 130ms ease;
@@ -75,14 +75,14 @@
 
 .m3d-drag-ghost.is-lifted {
   transform: scale(1.045) translateY(-5px) rotate(-1deg);
-  box-shadow: 0 20px 38px rgba(0, 0, 0, 0.56);
+  box-shadow: var(--ui-shadow);
   border-color: var(--accent);
   opacity: 0.98;
 }
 
 .m3d-drag-ghost.is-over-scene {
   transform: scale(1.06) translateY(-6px) rotate(0deg);
-  box-shadow: 0 22px 44px rgba(0, 0, 0, 0.62), 0 0 0 2px var(--accent);
+  box-shadow: var(--ui-shadow);
 }
 
 .m3d-drag-ghost-body {
@@ -205,7 +205,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 6px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
   transition: transform 130ms var(--ease-out), border-color 130ms ease, background 130ms ease;
@@ -253,7 +253,7 @@
   bottom: 5px;
   padding: 2px 5px;
   border-radius: 5px;
-  background: color-mix(in srgb, var(--panel-solid) 86%, transparent);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--ui-border-strong);
   color: var(--accent-ink);
   font-size: 9.5px;
@@ -347,7 +347,7 @@
   align-items: center;
   gap: 12px;
   padding: 10px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
   background: var(--ui-surface-subtle);
 }
@@ -428,7 +428,7 @@
   gap: 8px;
   padding: 10px;
   margin-bottom: 8px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-border);
   background: var(--ui-surface-soft);
 }
@@ -437,9 +437,9 @@
   width: 100%;
   height: 32px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--border);
-  background: var(--panel-solid);
+  background: var(--ui-well-bg);
   color: var(--text);
   font-size: 12.5px;
 }
@@ -450,7 +450,7 @@
   justify-content: space-between;
   padding: 7px 10px;
   margin-bottom: 6px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   background: var(--ui-surface-subtle);
   border: 1px solid var(--ui-border);
 }
@@ -486,7 +486,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 7px 9px;
-  border-radius: 9px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-border);
   background: var(--ui-surface-subtle);
   transition: border-color 0.14s ease, background 0.14s ease;
@@ -580,7 +580,7 @@
 .shape-detail-back-btn {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-border);
   background: var(--ui-surface-soft);
   color: var(--text);
@@ -607,7 +607,7 @@
   min-width: 0;
   height: 32px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   border: 1px solid transparent;
   background: var(--ui-surface-soft);
   color: var(--text);
@@ -618,7 +618,7 @@
 .shape-detail-name-input:focus {
   outline: none;
   border-color: var(--accent);
-  background: var(--panel-solid);
+  background: var(--ui-well-bg);
 }
 
 .shape-detail-badge {
@@ -679,7 +679,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-border);
   background: var(--ui-surface-subtle);
 }
@@ -768,7 +768,7 @@
   gap: 8px;
   margin: 10px 12px 0;
   padding: 10px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
   border: 1px solid var(--accent-border);
   background: var(--accent-soft);
   flex-shrink: 0;

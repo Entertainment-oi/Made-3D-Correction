@@ -15,7 +15,7 @@
 
 /* Relieve compartido en barras superiores */
 html body [data-mode-bar-id][data-le-bar-orient="horizontal"]:not(#anim-timeline, #rig-ik-bar, #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar) {
-  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -2px 0 rgba(0, 0, 0, 0.28);
+  box-shadow: var(--ui-highlight), var(--ui-shadow-sm);
 }
 
 /* ============================================================
@@ -53,10 +53,11 @@ html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar
   border-left: none !important;
   border-right: none !important;
   border-bottom: none !important;
-  border-top: 1px solid var(--border-strong) !important;
-  background: var(--panel) !important;
-  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.36) !important;
+  border-top: 1px solid var(--ui-border-strong) !important;
+  background: var(--ui-dock-bg) !important;
+  box-shadow: var(--ui-shadow) !important;
   backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   z-index: 34;
   box-sizing: border-box;
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, right 190ms cubic-bezier(0.22, 1, 0.36, 1), left 140ms ease;
@@ -253,7 +254,7 @@ html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar
   max-height: 46px;
   padding: 4px 8px;
   gap: 2px;
-  border-radius: 10px;
+  border-radius: var(--ui-r-control);
 }
 
 @media (max-width: 600px) {
@@ -292,7 +293,7 @@ html body #edit-tool-bar:not([data-le-bar-pos]) .cut-subbar {
   border-radius: var(--ui-r-card);
   background: var(--ui-well-bg);
   border: 1px solid var(--ui-border);
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--ui-shadow-sm);
   flex-shrink: 0;
   box-sizing: border-box;
 }
@@ -305,7 +306,7 @@ html body #edit-tool-bar:not([data-le-bar-pos]) .tool-cube-btn.is-sub {
   min-height: 40px;
   max-height: 40px;
   padding: 2px 7px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   flex: 0 0 auto;
 }
 
@@ -483,10 +484,10 @@ html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-b
   row-gap: 0;
   min-width: calc(64px * var(--le-scale, 1) * var(--le-btn-len, 1));
   padding: 2px 5px 0;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   background: var(--ui-well-bg);
   border: 1px solid var(--border);
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 html body :is(#sculpt-params-bar, #paint-params-bar, #rig-weights-bar)[data-le-bar-orient="horizontal"] .vslider-wrap {

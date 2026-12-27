@@ -35,10 +35,10 @@ export function openTempGlbExportModal() {
   const overlay = document.createElement('div');
   overlay.id = MODAL_ID;
   overlay.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4';
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg,#08080e) 72%,transparent);backdrop-filter:blur(8px);padding:16px;';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:var(--ui-scrim);backdrop-filter:var(--ui-backdrop);padding:16px;';
 
   const card = document.createElement('div');
-  card.style.cssText = 'width:100%;max-width:420px;border-radius:16px;background:var(--panel-solid,#161722);border:1px solid var(--border-strong,rgba(255,255,255,0.14));box-shadow:var(--shadow,0 24px 60px rgba(0,0,0,0.55));padding:22px;color:var(--text,#f1f5f9);font-family:inherit;';
+  card.style.cssText = 'width:100%;max-width:420px;border-radius:var(--ui-r-panel);background:var(--ui-panel-bg);backdrop-filter:var(--ui-backdrop);-webkit-backdrop-filter:var(--ui-backdrop);border:1px solid var(--ui-border-strong);box-shadow:var(--ui-highlight),var(--ui-shadow);padding:22px;color:var(--text,#f1f5f9);font-family:inherit;';
 
   card.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
@@ -52,7 +52,7 @@ export function openTempGlbExportModal() {
       <button type="button" data-export="made" class="hub-btn" style="width:100%;justify-content:center;padding:11px 14px;border-radius:10px;background:var(--accent,#4772b3);color:var(--accent-contrast,#fff);border:1px solid var(--accent-border,rgba(255,255,255,0.16));font-weight:600;cursor:pointer;">
         Descargar Made original (.glb)
       </button>
-      <button type="button" data-export="kawasaki" class="hub-btn" style="width:100%;justify-content:center;padding:11px 14px;border-radius:10px;background:var(--panel-hover,rgba(255,255,255,0.08));color:var(--text,#fff);border:1px solid var(--border-strong,rgba(255,255,255,0.16));font-weight:600;cursor:pointer;">
+      <button type="button" data-export="kawasaki" class="hub-btn" style="width:100%;justify-content:center;padding:11px 14px;border-radius:var(--ui-r-control);background:var(--ui-btn-bg);color:var(--ui-btn-text);border:1px solid var(--ui-btn-border);font-weight:600;cursor:pointer;">
         Descargar Kawasaki Ninja ZX-10R (.glb)
       </button>
     </div>

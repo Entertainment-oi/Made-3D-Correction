@@ -51,7 +51,7 @@
   gap: 10px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   backdrop-filter: var(--ui-backdrop);
 }
@@ -231,7 +231,7 @@
   flex-shrink: 0;
   white-space: nowrap;
   padding: 3px 7px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-dim);
@@ -274,7 +274,7 @@
   gap: 10px;
   padding: 9px 13px;
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent-soft) 85%, var(--panel-solid));
+  background: color-mix(in srgb, var(--accent-soft) 85%, var(--ui-panel-bg));
   border: 1px solid var(--accent-border);
   color: var(--accent-ink);
   font-size: 12.5px;
@@ -318,7 +318,7 @@
   gap: 8px 12px;
   padding: 9px 13px;
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent-soft) 72%, var(--panel-solid));
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--ui-panel-bg));
   border: 1px solid var(--accent-border);
   color: var(--text);
   font-size: 12.5px;
@@ -365,7 +365,7 @@
   padding: 20px 16px;
   border-radius: var(--radius-md);
   border: 1.5px dashed var(--border-strong);
-  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  background: var(--ui-card-bg);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -380,14 +380,14 @@
 .hub-add-tile.is-menu-open {
   border-color: var(--accent);
   border-style: solid;
-  background: color-mix(in srgb, var(--accent-soft) 55%, var(--panel-solid));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--ui-panel-bg));
   color: var(--text);
 }
 
 .hub-add-plus {
   width: 48px;
   height: 48px;
-  border-radius: 14px;
+  border-radius: var(--ui-r-panel);
   border: 1px solid var(--border-strong);
   background: var(--ui-surface-soft);
   color: var(--accent-ink);
@@ -434,7 +434,7 @@
   overflow: hidden;
   padding: 8px;
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--panel-solid) 96%, transparent);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--accent-border);
   box-shadow: var(--shadow);
   backdrop-filter: var(--ui-backdrop);
@@ -662,9 +662,9 @@
   width: 60px;
   height: 60px;
   border-radius: 16px;
-  background: color-mix(in srgb, var(--panel-solid) 86%, transparent);
+  background: var(--ui-panel-bg);
   border: 1px solid color-mix(in srgb, var(--folder-tint, var(--accent)) 45%, var(--border-strong));
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+  box-shadow: var(--ui-shadow);
   color: var(--folder-tint, var(--accent-ink));
   display: flex;
   align-items: center;
@@ -696,7 +696,7 @@
   z-index: 3;
   padding: 2px 7px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--panel-solid) 88%, transparent);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   font-family: var(--mono);
   font-size: 10px;
@@ -793,13 +793,13 @@
   z-index: 4;
   width: 24px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: var(--ui-r-control);
   border: 2px solid var(--ui-border-strong);
   background: color-mix(in srgb, var(--bg) 68%, transparent);
   color: var(--accent-contrast);
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+  box-shadow: var(--ui-shadow-sm);
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 
@@ -838,7 +838,7 @@
 
 .project-card.is-selected {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent), 0 12px 26px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--ui-shadow);
 }
 
 .project-card.is-selected .card-select-check {
@@ -867,7 +867,7 @@ html.is-hub-dragging * {
 
 .project-card.is-drop-into {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent), 0 14px 30px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--ui-shadow);
   transform: scale(1.02);
 }
 
@@ -889,7 +889,7 @@ html.is-hub-dragging * {
   pointer-events: none;
   margin: 0;
   opacity: 0.94;
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65), 0 0 0 1.5px var(--accent);
+  box-shadow: var(--ui-shadow);
   will-change: transform;
 }
 
@@ -1273,7 +1273,7 @@ html.is-hub-dragging * {
   html:not(.is-mobile-landscape-90) .hub-add-plus {
     width: 38px;
     height: 38px;
-    border-radius: 11px;
+    border-radius: var(--ui-r-card);
   }
   html:not(.is-mobile-landscape-90) .hub-add-plus svg {
     width: 20px;

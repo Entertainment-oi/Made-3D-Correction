@@ -27,15 +27,17 @@ function injectPWAStyles() {
       align-items: center;
       justify-content: center;
       padding: calc(16px + var(--safe-top, 0px)) calc(16px + var(--safe-right, 0px)) calc(16px + var(--safe-bottom, 0px)) calc(16px + var(--safe-left, 0px));
-      background: rgba(0, 0, 0, 0.64);
-      backdrop-filter: blur(6px);
+      background: var(--ui-scrim);
+      backdrop-filter: var(--ui-backdrop-sm);
     }
     .pwa-ios-card {
       width: 100%;
       max-width: min(360px, calc(var(--app-vw, 100vw) - 32px - var(--safe-left, 0px) - var(--safe-right, 0px)));
-      border-radius: 14px;
-      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.17));
-      background: var(--panel-solid, #16181f);
+      border-radius: var(--ui-r-panel);
+      border: 1px solid var(--ui-border-strong);
+      background: var(--ui-panel-bg);
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
       color: var(--text, #eef0f4);
       padding: 18px 20px;
       box-shadow: var(--shadow, 0 16px 40px rgba(0, 0, 0, 0.58));
@@ -56,7 +58,7 @@ function injectPWAStyles() {
       margin-top: 14px;
       width: 100%;
       height: 36px;
-      border-radius: 8px;
+      border-radius: var(--ui-r-control);
       border: 1px solid var(--accent, #f59e0b);
       background: var(--accent, #f59e0b);
       color: var(--accent-contrast, #111215);
@@ -1235,7 +1237,7 @@ export function initPWA({ onInstalled } = {}) {
       const box = document.createElement('div');
       box.setAttribute('role', 'status');
       box.style.cssText =
-        'position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;background:var(--panel-solid,#1a1c23);color:var(--text,#fff);border:1px solid var(--border-strong,rgba(255,255,255,.18));font:600 13px var(--font,system-ui,sans-serif);box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.4));max-width:92vw';
+        'position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:var(--ui-r-panel);background:var(--ui-panel-bg);backdrop-filter:var(--ui-backdrop);-webkit-backdrop-filter:var(--ui-backdrop);color:var(--text,#fff);border:1px solid var(--ui-border-strong);font:600 13px var(--font,system-ui,sans-serif);box-shadow:var(--ui-highlight),var(--ui-shadow);max-width:92vw';
       const label = document.createElement('span');
       label.textContent = en ? 'A new version of Made3D is available' : 'Hay una versión nueva de Made3D';
       const btn = document.createElement('button');

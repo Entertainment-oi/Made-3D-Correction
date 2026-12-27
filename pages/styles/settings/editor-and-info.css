@@ -69,7 +69,7 @@
   aspect-ratio: 16 / 9;
   background:
     radial-gradient(120% 90% at 50% 45%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
-    linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, var(--panel-solid)) 0%, var(--ui-well-bg) 100%);
+    linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, var(--ui-panel-bg)) 0%, var(--ui-well-bg) 100%);
   overflow: hidden;
   pointer-events: none;
 }
@@ -81,7 +81,7 @@
   margin: 6px auto;
   border-radius: 9px;
   border: 1px solid var(--ui-border-strong);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .ep-prev-grid {
@@ -127,7 +127,7 @@
   gap: 2.5px;
   padding: 2.5px 3.5px;
   border-radius: 6px;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--ui-border-strong);
   min-height: 11px;
   max-width: 48%;
@@ -185,7 +185,7 @@
   gap: 2.5px;
   padding: 2.5px 3.5px;
   border-radius: 6px;
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--ui-border-strong);
   z-index: 2;
 }
@@ -197,9 +197,9 @@
   gap: 2.5px;
   padding: 3px 4px;
   border-radius: 7px;
-  background: var(--panel-solid);
+  background: var(--ui-panel-bg);
   border: 1px solid color-mix(in srgb, var(--accent-border) 75%, var(--ui-border-strong));
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--ui-shadow-sm);
   z-index: 3;
 }
 
@@ -382,7 +382,7 @@
 
 .editor-reset-card {
   border-color: rgba(239, 68, 68, 0.28);
-  background: linear-gradient(180deg, rgba(239, 68, 68, 0.05) 0%, var(--panel-solid) 100%);
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.05) 0%, var(--ui-panel-bg) 100%);
 }
 
 .editor-reset-head {
@@ -496,7 +496,7 @@
 .info-hero-card {
   background:
     radial-gradient(420px 180px at 0% 0%, var(--accent-soft), transparent 72%),
-    var(--panel-solid);
+    var(--ui-panel-bg);
 }
 
 .info-hero-row {
@@ -508,14 +508,14 @@
 .info-brand-mark {
   width: 54px;
   height: 54px;
-  border-radius: 14px;
+  border-radius: var(--ui-r-panel);
   border: 1px solid var(--accent-border);
   background: var(--accent-soft);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .info-brand-mark img {
@@ -635,10 +635,12 @@
   width: min(420px, 100%);
   max-height: calc(var(--app-vh) - 32px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
-  background: var(--panel-solid);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
+  background: var(--ui-panel-bg);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-r-panel);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -678,7 +680,7 @@ html.is-mobile-landscape-90 .hub-modal-card {
   position: relative;
   width: 78px;
   height: 78px;
-  border-radius: 18px;
+  border-radius: var(--ui-r-panel);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   display: flex;
@@ -690,9 +692,9 @@ html.is-mobile-landscape-90 .hub-modal-card {
 .mobile-rotate-phone {
   width: 28px;
   height: 46px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-control);
   border: 2px solid var(--accent-ink);
-  background: var(--panel);
+  background: var(--ui-panel-bg);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -761,8 +763,8 @@ html.is-mobile-landscape-90 .hub-modal-card {
   z-index: 95;
   max-width: min(480px, calc(var(--app-vw) - 32px - var(--safe-left) - var(--safe-right)));
   padding: 9px 15px;
-  border-radius: 10px;
-  background: var(--panel);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   font-size: 12.5px;

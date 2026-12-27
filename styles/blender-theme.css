@@ -1,6 +1,8 @@
 /* ============================================================
    Made3D Studio — Blender 4.x Dark Theme
-   Scoped strictly to html[data-theme-preset='blender'] so all
+   Palette vars scoped to html[data-theme-preset='blender']; chrome rules scoped to
+   html[data-interface-mode='classic'][data-theme-preset='blender'] so Intermedio,
+   Futurista, and all
    other built-in and custom themes remain completely untouched.
    ============================================================ */
 
@@ -49,19 +51,19 @@ html[data-theme-preset='blender'] {
 }
 
 /* Global chrome & typography polish */
-html[data-theme-preset='blender'] body {
+html[data-interface-mode='classic'][data-theme-preset='blender'] body {
   background: var(--bg);
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
-html[data-theme-preset='blender'] ::selection {
+html[data-interface-mode='classic'][data-theme-preset='blender'] ::selection {
   background: color-mix(in srgb, var(--accent) 45%, transparent);
   color: var(--accent-contrast);
 }
 
 /* Remove glassmorphism blur across solid Blender panels */
-html[data-theme-preset='blender'] :is(
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
   .topbar,
   .studio-subbar,
   .bottom-dock,
@@ -102,42 +104,42 @@ html[data-theme-preset='blender'] :is(
 }
 
 /* Crisp thin Blender scrollbars */
-html[data-theme-preset='blender'] *::-webkit-scrollbar {
+html[data-interface-mode='classic'][data-theme-preset='blender'] *::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
-html[data-theme-preset='blender'] *::-webkit-scrollbar-track {
+html[data-interface-mode='classic'][data-theme-preset='blender'] *::-webkit-scrollbar-track {
   background: var(--bl-well);
 }
 
-html[data-theme-preset='blender'] *::-webkit-scrollbar-thumb {
+html[data-interface-mode='classic'][data-theme-preset='blender'] *::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--panel-elev) 85%, var(--text-muted));
   border-radius: 4px;
   border: 2px solid var(--bl-well);
 }
 
-html[data-theme-preset='blender'] *::-webkit-scrollbar-thumb:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] *::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--panel-elev) 65%, var(--text-dim));
 }
 
 /* Boot loader & subtle viewport chrome */
-html[data-theme-preset='blender'] .app-boot-loader {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .app-boot-loader {
   background: var(--bg);
 }
 
 /* ============================================================
    TOPBAR (Blender Info / Top Menu Header)
    ============================================================ */
-html[data-theme-preset='blender'] .topbar {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .topbar {
   background: var(--bl-header);
   border-bottom: 1px solid var(--bl-seam-strong);
   box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.25);
 }
 
-html[data-theme-preset='blender'] .top-menu-btn,
-html[data-theme-preset='blender'] .top-icon-btn,
-html[data-theme-preset='blender'] .mode-dropdown-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .top-menu-btn,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .top-icon-btn,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .mode-dropdown-btn {
   border-radius: 3px;
   border: 1px solid transparent;
   background: transparent;
@@ -145,26 +147,26 @@ html[data-theme-preset='blender'] .mode-dropdown-btn {
   box-shadow: none;
 }
 
-html[data-theme-preset='blender'] .mode-dropdown-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .mode-dropdown-btn {
   background: var(--panel-hover);
   border-color: var(--bl-seam);
   box-shadow: inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] .top-menu-btn:hover,
-html[data-theme-preset='blender'] .top-icon-btn:hover,
-html[data-theme-preset='blender'] .mode-dropdown-btn:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .top-menu-btn:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .top-icon-btn:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .mode-dropdown-btn:hover {
   background: var(--bl-btn);
   border-color: rgba(0, 0, 0, 0.55);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .top-menu-btn.is-active,
-html[data-theme-preset='blender'] .top-menu-btn[aria-expanded='true'],
-html[data-theme-preset='blender'] .top-icon-btn.is-active,
-html[data-theme-preset='blender'] .top-icon-btn[aria-pressed='true'],
-html[data-theme-preset='blender'] .mode-dropdown-btn.is-active,
-html[data-theme-preset='blender'] .mode-dropdown-btn[aria-expanded='true'] {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .top-menu-btn.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .top-menu-btn[aria-expanded='true'],
+html[data-interface-mode='classic'][data-theme-preset='blender'] .top-icon-btn.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .top-icon-btn[aria-pressed='true'],
+html[data-interface-mode='classic'][data-theme-preset='blender'] .mode-dropdown-btn.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .mode-dropdown-btn[aria-expanded='true'] {
   background: var(--accent);
   border-color: var(--bl-seam-strong);
   color: var(--accent-contrast);
@@ -174,17 +176,17 @@ html[data-theme-preset='blender'] .mode-dropdown-btn[aria-expanded='true'] {
 /* ============================================================
    SUBBAR (3D Viewport Header Strip)
    ============================================================ */
-html[data-theme-preset='blender'] .studio-subbar {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .studio-subbar {
   background: var(--bl-region);
   border-bottom: 1px solid var(--bl-seam-strong);
   box-shadow: inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] .shading-circle-btn,
-html[data-theme-preset='blender'] .shading-chevron-btn,
-html[data-theme-preset='blender'] .annotate-btn,
-html[data-theme-preset='blender'] .annotate-tool-btn,
-html[data-theme-preset='blender'] .snap-circle-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shading-circle-btn,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shading-chevron-btn,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .annotate-btn,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .annotate-tool-btn,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .snap-circle-btn {
   border-radius: 3px;
   border: 1px solid var(--bl-seam);
   background: color-mix(in srgb, var(--panel-hover) 50%, var(--panel-elev));
@@ -192,34 +194,34 @@ html[data-theme-preset='blender'] .snap-circle-btn {
   box-shadow: inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] .shading-circle-btn:hover,
-html[data-theme-preset='blender'] .shading-chevron-btn:hover,
-html[data-theme-preset='blender'] .annotate-btn:hover,
-html[data-theme-preset='blender'] .annotate-tool-btn:hover,
-html[data-theme-preset='blender'] .snap-circle-btn:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shading-circle-btn:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shading-chevron-btn:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .annotate-btn:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .annotate-tool-btn:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .snap-circle-btn:hover {
   background: var(--bl-btn-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .shading-circle-btn.is-active,
-html[data-theme-preset='blender'] .shading-chevron-btn.is-active,
-html[data-theme-preset='blender'] .annotate-btn.is-active,
-html[data-theme-preset='blender'] .annotate-tool-btn.is-active,
-html[data-theme-preset='blender'] .snap-circle-btn.is-active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shading-circle-btn.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shading-chevron-btn.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .annotate-btn.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .annotate-tool-btn.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .snap-circle-btn.is-active {
   background: var(--accent) !important;
   border-color: var(--bl-seam-strong) !important;
   color: var(--accent-contrast) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
-html[data-theme-preset='blender'] .annotate-btn.is-erasing,
-html[data-theme-preset='blender'] .annotate-tool-btn.is-eraser.is-active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .annotate-btn.is-erasing,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .annotate-tool-btn.is-eraser.is-active {
   background: var(--bl-red) !important;
   border-color: var(--bl-seam-strong) !important;
   color: #ffffff !important;
 }
 
-html[data-theme-preset='blender'] .annotate-tool-btn.is-exit:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .annotate-tool-btn.is-exit:hover {
   background: var(--bl-red);
   color: #ffffff;
 }
@@ -227,56 +229,56 @@ html[data-theme-preset='blender'] .annotate-tool-btn.is-exit:hover {
 /* ============================================================
    RIGHT DOCK (Outliner + Properties Editor)
    ============================================================ */
-html[data-theme-preset='blender'] .studio-right-dock {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .studio-right-dock {
   background: var(--bl-region);
   border-left: 1px solid var(--bl-seam-strong);
   box-shadow: -2px 0 12px rgba(0, 0, 0, 0.35);
 }
 
-html[data-theme-preset='blender'] .right-dock-head,
-html[data-theme-preset='blender'] .studio-right-dock .outliner-head {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-head,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .studio-right-dock .outliner-head {
   background: var(--bl-header);
   border-bottom: 1px solid var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .right-dock-view-switch {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-view-switch {
   background: var(--bl-well);
   border: 1px solid var(--bl-seam);
   border-radius: 3px;
   padding: 2px;
 }
 
-html[data-theme-preset='blender'] .right-dock-view-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-view-btn {
   border-radius: 2px;
   color: var(--text-dim);
 }
 
-html[data-theme-preset='blender'] .right-dock-view-btn:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-view-btn:hover {
   background: var(--panel-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .right-dock-view-btn.is-active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-view-btn.is-active {
   background: var(--accent);
   color: var(--accent-contrast);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-html[data-theme-preset='blender'] .right-dock-splitter {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-splitter {
   background: var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .right-dock-splitter-grip {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-splitter-grip {
   background: color-mix(in srgb, var(--panel-elev) 85%, var(--text-muted));
   border-radius: 2px;
 }
 
-html[data-theme-preset='blender'] .right-dock-splitter:hover .right-dock-splitter-grip,
-html[data-theme-preset='blender'] .right-dock-panes.is-resizing .right-dock-splitter-grip {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-splitter:hover .right-dock-splitter-grip,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-panes.is-resizing .right-dock-splitter-grip {
   background: var(--accent);
 }
 
-html[data-theme-preset='blender'] .right-dock-edge-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-edge-btn {
   background: var(--bl-region);
   border: 1px solid var(--bl-seam-strong);
   border-right: none;
@@ -285,120 +287,120 @@ html[data-theme-preset='blender'] .right-dock-edge-btn {
   box-shadow: -2px 2px 10px rgba(0, 0, 0, 0.4);
 }
 
-html[data-theme-preset='blender'] .right-dock-edge-btn:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .right-dock-edge-btn:hover {
   background: var(--accent);
   color: var(--accent-contrast);
 }
 
 /* Outliner rows following active theme accent */
-html[data-theme-preset='blender'] .studio-right-dock .object-list,
-html[data-theme-preset='blender'] .object-list {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .studio-right-dock .object-list,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .object-list {
   background: var(--bl-header);
 }
 
-html[data-theme-preset='blender'] .object-item {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .object-item {
   border-radius: 2px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .object-item:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .object-item:hover {
   background: color-mix(in srgb, var(--panel-solid) 45%, var(--panel-hover));
 }
 
-html[data-theme-preset='blender'] .object-item.is-selected,
-html[data-theme-preset='blender'] .object-item.selected,
-html[data-theme-preset='blender'] .object-item[aria-selected='true'] {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .object-item.is-selected,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .object-item.selected,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .object-item[aria-selected='true'] {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   box-shadow: inset 2px 0 0 var(--accent);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .object-item.is-selected .object-item-name,
-html[data-theme-preset='blender'] .object-item.selected .object-item-name {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .object-item.is-selected .object-item-name,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .object-item.selected .object-item-name {
   color: var(--accent-ink);
   font-weight: 600;
 }
 
-html[data-theme-preset='blender'] .outliner-folder-group {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .outliner-folder-group {
   background: color-mix(in srgb, var(--bg) 82%, var(--panel-solid));
   border: 1px solid var(--bl-seam);
   border-radius: 3px;
 }
 
 /* Properties vertical icon rail & tabs */
-html[data-theme-preset='blender'] #dock-rail {
+html[data-interface-mode='classic'][data-theme-preset='blender'] #dock-rail {
   background: color-mix(in srgb, var(--bg) 85%, #000000);
   border-right: 1px solid var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] #dock-rail button {
+html[data-interface-mode='classic'][data-theme-preset='blender'] #dock-rail button {
   border-radius: 3px;
   color: var(--text-dim);
 }
 
-html[data-theme-preset='blender'] #dock-rail button:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] #dock-rail button:hover {
   background: var(--panel-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] #dock-rail button.is-active,
-html[data-theme-preset='blender'] #dock-rail button.active,
-html[data-theme-preset='blender'] #dock-rail button[aria-selected='true'],
-html[data-theme-preset='blender'] #dock-rail button[aria-pressed='true'] {
+html[data-interface-mode='classic'][data-theme-preset='blender'] #dock-rail button.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] #dock-rail button.active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] #dock-rail button[aria-selected='true'],
+html[data-interface-mode='classic'][data-theme-preset='blender'] #dock-rail button[aria-pressed='true'] {
   background: var(--accent);
   color: var(--accent-contrast);
   box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.35);
 }
 
-html[data-theme-preset='blender'] .dock-prop-tabs,
-html[data-theme-preset='blender'] .studio-right-dock #menu-object .popover-subtabs {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .dock-prop-tabs,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .studio-right-dock #menu-object .popover-subtabs {
   background: color-mix(in srgb, var(--bg) 65%, var(--panel-solid));
   border-bottom: 1px solid var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .dock-prop-tabs button,
-html[data-theme-preset='blender'] .studio-right-dock #menu-object .popover-subtabs button {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .dock-prop-tabs button,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .studio-right-dock #menu-object .popover-subtabs button {
   border-radius: 3px;
   color: var(--text-dim);
 }
 
-html[data-theme-preset='blender'] .dock-prop-tabs button:hover,
-html[data-theme-preset='blender'] .studio-right-dock #menu-object .popover-subtabs button:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .dock-prop-tabs button:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .studio-right-dock #menu-object .popover-subtabs button:hover {
   background: var(--panel-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .dock-prop-tabs button.is-active,
-html[data-theme-preset='blender'] .studio-right-dock #menu-object .popover-subtabs button.is-active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .dock-prop-tabs button.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .studio-right-dock #menu-object .popover-subtabs button.is-active {
   background: var(--accent);
   color: var(--accent-contrast);
 }
 
 /* Collapsible Properties boxes & cards */
-html[data-theme-preset='blender'] .mat-section,
-html[data-theme-preset='blender'] .constraint-card {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .mat-section,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .constraint-card {
   background: var(--bl-box);
   border: 1px solid var(--bl-seam);
   border-radius: 4px;
   box-shadow: inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] .mat-section-header {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .mat-section-header {
   background: var(--bl-box-head);
   border-bottom: 1px solid var(--bl-seam);
   border-radius: 3px 3px 0 0;
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .dock-set-row {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .dock-set-row {
   border-bottom-color: rgba(0, 0, 0, 0.25);
 }
 
 /* Inset Blender inputs, selects & switches */
-html[data-theme-preset='blender'] :is(
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
   .num-field,
   .input-select,
   .input-textarea,
@@ -418,7 +420,7 @@ html[data-theme-preset='blender'] :is(
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32);
 }
 
-html[data-theme-preset='blender'] :is(
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
   .num-field,
   .input-select,
   .input-textarea,
@@ -434,7 +436,7 @@ html[data-theme-preset='blender'] :is(
   border-color: var(--border-strong);
 }
 
-html[data-theme-preset='blender'] :is(
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
   .num-field,
   .input-select,
   .input-textarea,
@@ -446,7 +448,7 @@ html[data-theme-preset='blender'] :is(
   select,
   textarea
 ):focus,
-html[data-theme-preset='blender'] :is(
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
   .num-field,
   .input-select,
   .input-textarea,
@@ -464,20 +466,20 @@ html[data-theme-preset='blender'] :is(
   box-shadow: 0 0 0 1px var(--accent);
 }
 
-html[data-theme-preset='blender'] .dock-switch {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .dock-switch {
   border-radius: 3px;
   background: var(--bl-well);
   border: 1px solid var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .dock-switch.is-on,
-html[data-theme-preset='blender'] .dock-switch[aria-checked='true'] {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .dock-switch.is-on,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .dock-switch[aria-checked='true'] {
   background: var(--accent);
   border-color: var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .obj-action-icon-btn,
-html[data-theme-preset='blender'] .dock-reset {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .obj-action-icon-btn,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .dock-reset {
   background: var(--bl-btn);
   border: 1px solid var(--bl-seam);
   border-radius: 3px;
@@ -485,13 +487,13 @@ html[data-theme-preset='blender'] .dock-reset {
   box-shadow: inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] .obj-action-icon-btn:hover:not(:disabled),
-html[data-theme-preset='blender'] .dock-reset:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .obj-action-icon-btn:hover:not(:disabled),
+html[data-interface-mode='classic'][data-theme-preset='blender'] .dock-reset:hover {
   background: var(--bl-btn-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .obj-action-icon-btn.is-danger:hover:not(:disabled) {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .obj-action-icon-btn.is-danger:hover:not(:disabled) {
   background: var(--bl-red);
   border-color: var(--bl-seam-strong);
   color: #ffffff;
@@ -500,7 +502,7 @@ html[data-theme-preset='blender'] .obj-action-icon-btn.is-danger:hover:not(:disa
 /* ============================================================
    VIEWPORT TOOL DOCKS, GIZMOS & MODE BARS
    ============================================================ */
-html[data-theme-preset='blender'] :is(
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
   .bottom-dock,
   .undo-redo-bar,
   .edit-sel-bar,
@@ -520,7 +522,7 @@ html[data-theme-preset='blender'] :is(
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] :is(
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
   .dock-btn,
   .cube-mode-btn,
   .brush-btn,
@@ -534,7 +536,7 @@ html[data-theme-preset='blender'] :is(
 }
 
 @media (hover: hover) and (pointer: fine) {
-  html[data-theme-preset='blender'] :is(
+  html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
     .dock-btn,
     .cube-mode-btn,
     .brush-btn,
@@ -545,7 +547,7 @@ html[data-theme-preset='blender'] :is(
   }
 }
 
-html[data-theme-preset='blender'] :is(
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
   .dock-btn.is-active,
   .dock-btn.active,
   .dock-btn[aria-pressed='true'],
@@ -562,7 +564,7 @@ html[data-theme-preset='blender'] :is(
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
-html[data-theme-preset='blender'] .gizmo-readout {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .gizmo-readout {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--text);
@@ -571,28 +573,28 @@ html[data-theme-preset='blender'] .gizmo-readout {
 /* ============================================================
    TIMELINE & ANIMATION DOPESHEET
    ============================================================ */
-html[data-theme-preset='blender'] .anim-timeline {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .anim-timeline {
   background: color-mix(in srgb, var(--bg) 35%, var(--panel-solid));
   border-top: 1px solid var(--bl-seam-strong);
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
 }
 
-html[data-theme-preset='blender'] .anim-tl-header {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .anim-tl-header {
   background: var(--bl-header);
   border-bottom: 1px solid var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .anim-tl-collapsed-bar {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .anim-tl-collapsed-bar {
   background: color-mix(in srgb, var(--bg) 35%, var(--panel-solid));
   border: 1px solid var(--bl-seam-strong);
   border-radius: 4px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
-html[data-theme-preset='blender'] .tl-icon-btn,
-html[data-theme-preset='blender'] #tl-tabs button,
-html[data-theme-preset='blender'] #btn-tl-expand,
-html[data-theme-preset='blender'] #btn-tl-collapse {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .tl-icon-btn,
+html[data-interface-mode='classic'][data-theme-preset='blender'] #tl-tabs button,
+html[data-interface-mode='classic'][data-theme-preset='blender'] #btn-tl-expand,
+html[data-interface-mode='classic'][data-theme-preset='blender'] #btn-tl-collapse {
   border-radius: 3px;
   border: 1px solid var(--bl-seam);
   background: color-mix(in srgb, var(--panel-hover) 50%, var(--panel-elev));
@@ -600,43 +602,43 @@ html[data-theme-preset='blender'] #btn-tl-collapse {
   box-shadow: inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] .tl-icon-btn:hover,
-html[data-theme-preset='blender'] #tl-tabs button:hover,
-html[data-theme-preset='blender'] #btn-tl-expand:hover,
-html[data-theme-preset='blender'] #btn-tl-collapse:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .tl-icon-btn:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] #tl-tabs button:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] #btn-tl-expand:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] #btn-tl-collapse:hover {
   background: var(--bl-btn-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .tl-icon-btn.is-active,
-html[data-theme-preset='blender'] #tl-tabs button.is-active,
-html[data-theme-preset='blender'] #tl-tabs button.active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .tl-icon-btn.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] #tl-tabs button.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] #tl-tabs button.active {
   background: var(--accent);
   border-color: var(--bl-seam-strong);
   color: var(--accent-contrast);
 }
 
-html[data-theme-preset='blender'] .tl-autokey-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .tl-autokey-btn {
   border-radius: 3px;
   border: 1px solid var(--bl-seam);
   background: var(--panel-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .tl-autokey-btn.is-active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .tl-autokey-btn.is-active {
   background: var(--bl-red);
   border-color: var(--bl-seam-strong);
   color: #ffffff;
 }
 
-html[data-theme-preset='blender'] .fx-bar {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .fx-bar {
   border-radius: 3px;
 }
 
 /* ============================================================
    POPOVERS, BLENDER MENUS, MODALS & TOASTS
    ============================================================ */
-html[data-theme-preset='blender'] :is(
+html[data-interface-mode='classic'][data-theme-preset='blender'] :is(
   .top-popover,
   .bm-popover,
   .shading-popover,
@@ -652,7 +654,7 @@ html[data-theme-preset='blender'] :is(
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .mini-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .mini-btn {
   border-radius: var(--ui-r-control);
   border: 1px solid var(--ui-btn-border);
   background: var(--ui-btn-bg);
@@ -660,38 +662,38 @@ html[data-theme-preset='blender'] .mini-btn {
   box-shadow: var(--ui-highlight);
 }
 
-html[data-theme-preset='blender'] .mini-btn:hover:not(:disabled) {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .mini-btn:hover:not(:disabled) {
   background: var(--ui-btn-hover-bg);
   border-color: var(--ui-btn-hover-border);
   color: var(--ui-btn-hover-text);
 }
 
-html[data-theme-preset='blender'] .mini-btn.is-active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .mini-btn.is-active {
   background: var(--ui-btn-soft-bg);
   border-color: var(--ui-btn-soft-border);
   color: var(--ui-btn-soft-text);
   box-shadow: none;
 }
 
-html[data-theme-preset='blender'] .bm-submenu-head,
-html[data-theme-preset='blender'] .bm-submenu-title {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .bm-submenu-head,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .bm-submenu-title {
   color: var(--text-dim);
   border-bottom-color: var(--bl-seam);
 }
 
-html[data-theme-preset='blender'] .menu-item-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .menu-item-btn {
   border-radius: 3px;
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .menu-item-btn:hover,
-html[data-theme-preset='blender'] .menu-item-btn:focus-visible {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .menu-item-btn:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .menu-item-btn:focus-visible {
   background: var(--accent);
   color: var(--accent-contrast);
 }
 
-html[data-theme-preset='blender'] .status-toast,
-html[data-theme-preset='blender'] .render-progress {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .status-toast,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .render-progress {
   background: color-mix(in srgb, var(--panel-solid) 96%, transparent);
   border: 1px solid var(--bl-seam-strong);
   border-radius: 4px;
@@ -699,14 +701,14 @@ html[data-theme-preset='blender'] .render-progress {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
 }
 
-html[data-theme-preset='blender'] .vf-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .vf-btn {
   border-radius: 3px;
   border: 1px solid var(--bl-seam);
   background: var(--panel-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .vf-btn:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .vf-btn:hover {
   background: var(--accent);
   color: var(--accent-contrast);
 }
@@ -714,36 +716,36 @@ html[data-theme-preset='blender'] .vf-btn:hover {
 /* ============================================================
    SHADER EDITOR & UV EDITOR (Theme-Derived Grid & Nodes)
    ============================================================ */
-html[data-theme-preset='blender'] .shader-editor-panel,
-html[data-theme-preset='blender'] .uv-editor-panel {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shader-editor-panel,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .uv-editor-panel {
   background: var(--bl-well);
   border-color: var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .shader-topbar,
-html[data-theme-preset='blender'] .uv-topbar {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shader-topbar,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .uv-topbar {
   background: var(--bl-header);
   border-bottom: 1px solid var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .shader-subbar,
-html[data-theme-preset='blender'] .uv-subbar,
-html[data-theme-preset='blender'] .uv-status-bar {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shader-subbar,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .uv-subbar,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .uv-status-bar {
   background: color-mix(in srgb, var(--bg) 35%, var(--panel-solid));
   border-color: var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .shader-split-resizer,
-html[data-theme-preset='blender'] .uv-split-resizer {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shader-split-resizer,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .uv-split-resizer {
   background: var(--bl-seam);
 }
 
-html[data-theme-preset='blender'] .shader-split-resizer:hover,
-html[data-theme-preset='blender'] .uv-split-resizer:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shader-split-resizer:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .uv-split-resizer:hover {
   background: var(--accent);
 }
 
-html[data-theme-preset='blender'] .shader-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shader-btn {
   border-radius: 3px;
   border: 1px solid var(--bl-seam);
   background: var(--bl-btn);
@@ -751,27 +753,27 @@ html[data-theme-preset='blender'] .shader-btn {
   box-shadow: inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] .shader-btn:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shader-btn:hover {
   background: var(--bl-btn-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .shader-btn.is-active,
-html[data-theme-preset='blender'] .shader-btn.primary {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shader-btn.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shader-btn.primary {
   background: var(--accent);
   border-color: var(--bl-seam-strong);
   color: var(--accent-contrast);
 }
 
-html[data-theme-preset='blender'] .shader-status-pill {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .shader-status-pill {
   border-radius: 3px;
   background: var(--bl-well);
   border: 1px solid var(--bl-seam);
   color: var(--text-dim);
 }
 
-html[data-theme-preset='blender'] .sn-stage,
-html[data-theme-preset='blender'] .uv-stage-wrap {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .sn-stage,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .uv-stage-wrap {
   background-color: var(--bl-well);
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
@@ -781,37 +783,37 @@ html[data-theme-preset='blender'] .uv-stage-wrap {
   background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
 }
 
-html[data-theme-preset='blender'] .sn-node {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .sn-node {
   background: color-mix(in srgb, var(--panel-solid) 96%, transparent);
   border: 1px solid var(--bl-seam-strong);
   border-radius: 5px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.56);
 }
 
-html[data-theme-preset='blender'] .sn-node.is-selected {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .sn-node.is-selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent), 0 8px 22px rgba(0, 0, 0, 0.65);
 }
 
-html[data-theme-preset='blender'] .sn-node-head {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .sn-node-head {
   border-radius: 4px 4px 0 0;
   border-bottom: 1px solid rgba(0, 0, 0, 0.45);
 }
 
-html[data-theme-preset='blender'] .sn-select,
-html[data-theme-preset='blender'] .sn-num-input,
-html[data-theme-preset='blender'] .sn-vec-cell input {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .sn-select,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .sn-num-input,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .sn-vec-cell input {
   background: color-mix(in srgb, var(--bg) 88%, #000000);
   border: 1px solid var(--bl-seam-strong);
   border-radius: 3px;
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .sn-socket {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .sn-socket {
   border-color: var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .sn-connect-banner {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .sn-connect-banner {
   background: var(--bl-header);
   border: 1px solid var(--accent-border);
   border-radius: 3px;
@@ -820,18 +822,18 @@ html[data-theme-preset='blender'] .sn-connect-banner {
 /* ============================================================
    PROJECTS HUB (Blender File / Asset Browser)
    ============================================================ */
-html[data-theme-preset='blender'] .hub-shell {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .hub-shell {
   background: var(--bg);
   background-image: none;
 }
 
-html[data-theme-preset='blender'] .hub-header {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .hub-header {
   background: var(--bl-header);
   border-bottom: 1px solid var(--bl-seam-strong);
   box-shadow: none;
 }
 
-html[data-theme-preset='blender'] .hub-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .hub-btn {
   border-radius: 3px;
   border: 1px solid var(--bl-seam);
   background: var(--bl-btn);
@@ -839,13 +841,13 @@ html[data-theme-preset='blender'] .hub-btn {
   box-shadow: inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] .hub-btn:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .hub-btn:hover {
   background: var(--bl-btn-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .hub-btn.primary,
-html[data-theme-preset='blender'] .card-open-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .hub-btn.primary,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .card-open-btn {
   background: var(--accent);
   border: 1px solid var(--bl-seam-strong);
   border-radius: 3px;
@@ -853,38 +855,38 @@ html[data-theme-preset='blender'] .card-open-btn {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
-html[data-theme-preset='blender'] .hub-btn.primary:hover,
-html[data-theme-preset='blender'] .card-open-btn:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .hub-btn.primary:hover,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .card-open-btn:hover {
   background: color-mix(in srgb, var(--accent) 86%, #ffffff);
 }
 
-html[data-theme-preset='blender'] .hub-search-input,
-html[data-theme-preset='blender'] .hub-select {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .hub-search-input,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .hub-select {
   background: var(--bl-well);
   border: 1px solid var(--bl-seam);
   border-radius: 3px;
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .project-card {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .project-card {
   background: var(--panel-solid);
   border: 1px solid var(--bl-seam-strong);
   border-radius: 4px;
   box-shadow: inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] .project-card:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .project-card:hover {
   background: var(--panel-hover);
   border-color: var(--border-strong);
 }
 
-html[data-theme-preset='blender'] .project-card.is-active,
-html[data-theme-preset='blender'] .project-card.active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .project-card.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .project-card.active {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent-soft);
 }
 
-html[data-theme-preset='blender'] .project-thumb-placeholder {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .project-thumb-placeholder {
   background-color: var(--bl-well);
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
@@ -892,27 +894,27 @@ html[data-theme-preset='blender'] .project-thumb-placeholder {
   background-size: 24px 24px;
 }
 
-html[data-theme-preset='blender'] .project-active-tag {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .project-active-tag {
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   border-radius: 3px;
   color: var(--accent-ink);
 }
 
-html[data-theme-preset='blender'] .card-icon-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .card-icon-btn {
   border-radius: 3px;
   border: 1px solid var(--bl-seam);
   background: color-mix(in srgb, var(--panel-hover) 50%, var(--panel-elev));
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .card-icon-btn:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .card-icon-btn:hover {
   background: var(--bl-btn-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .hub-empty,
-html[data-theme-preset='blender'] .drop-card {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .hub-empty,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .drop-card {
   background: color-mix(in srgb, var(--bg) 35%, var(--panel-solid));
   border: 1px solid var(--bl-seam-strong);
   border-radius: 4px;
@@ -921,82 +923,82 @@ html[data-theme-preset='blender'] .drop-card {
 /* ============================================================
    SETTINGS / PREFERENCES (Classic Blender Preferences Window)
    ============================================================ */
-html[data-theme-preset='blender'] .settings-shell {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-shell {
   background: var(--bg);
   background-image: none;
 }
 
-html[data-theme-preset='blender'] .settings-header {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-header {
   background: var(--bl-header);
   border-bottom: 1px solid var(--bl-seam-strong);
   box-shadow: none;
 }
 
-html[data-theme-preset='blender'] .settings-sidebar {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-sidebar {
   background: var(--bl-header);
   border-right: 1px solid var(--bl-seam-strong);
 }
 
-html[data-theme-preset='blender'] .settings-nav-item {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-nav-item {
   border-radius: 3px;
   border: 1px solid transparent;
   color: var(--text-dim);
 }
 
-html[data-theme-preset='blender'] .settings-nav-item:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-nav-item:hover {
   background: var(--panel-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .settings-nav-item.is-active,
-html[data-theme-preset='blender'] .settings-nav-item.active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-nav-item.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-nav-item.active {
   background: var(--accent);
   border-color: var(--bl-seam-strong);
   color: var(--accent-contrast);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-html[data-theme-preset='blender'] .settings-card {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-card {
   background: var(--panel-solid);
   border: 1px solid var(--bl-seam-strong);
   border-radius: 4px;
   box-shadow: inset 0 1px 0 var(--bl-inner-top);
 }
 
-html[data-theme-preset='blender'] .settings-badge {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-badge {
   border-radius: 3px;
   background: var(--bl-well);
   border: 1px solid var(--bl-seam);
   color: var(--text-dim);
 }
 
-html[data-theme-preset='blender'] .settings-mode-btn {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-mode-btn {
   border-radius: 3px;
   border: 1px solid var(--bl-seam);
   background: color-mix(in srgb, var(--panel-hover) 50%, var(--panel-elev));
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .settings-mode-btn:hover {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-mode-btn:hover {
   background: var(--bl-btn-hover);
   color: var(--text);
 }
 
-html[data-theme-preset='blender'] .settings-mode-btn.is-active,
-html[data-theme-preset='blender'] .settings-mode-btn.active {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-mode-btn.is-active,
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-mode-btn.active {
   background: var(--accent);
   border-color: var(--bl-seam-strong);
   color: var(--accent-contrast);
 }
 
-html[data-theme-preset='blender'] .settings-hint {
+html[data-interface-mode='classic'][data-theme-preset='blender'] .settings-hint {
   color: var(--text-dim);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html[data-theme-preset='blender'] *,
-  html[data-theme-preset='blender'] *::before,
-  html[data-theme-preset='blender'] *::after {
+  html[data-interface-mode='classic'][data-theme-preset='blender'] *,
+  html[data-interface-mode='classic'][data-theme-preset='blender'] *::before,
+  html[data-interface-mode='classic'][data-theme-preset='blender'] *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }

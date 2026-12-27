@@ -289,7 +289,7 @@ html.is-bar-peek.is-shell-host #m3d-shell-frame {
 .settings-logo {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--ui-r-control);
   flex-shrink: 0;
 }
 
@@ -548,7 +548,7 @@ html.is-bar-peek.is-shell-host #m3d-shell-frame {
 }
 
 .settings-card {
-  background: var(--panel-solid);
+  background: var(--ui-panel-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 16px 18px;
