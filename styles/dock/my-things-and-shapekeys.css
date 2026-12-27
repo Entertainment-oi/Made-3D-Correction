@@ -632,13 +632,13 @@
 }
 
 .shape-detail-badge.is-editing {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--ui-badge-accent-bg);
+  color: var(--ui-badge-accent-text);
 }
 
 .shape-detail-badge.is-saved {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--ui-badge-accent-bg);
+  color: var(--ui-badge-accent-text);
 }
 
 .shape-detail-body {

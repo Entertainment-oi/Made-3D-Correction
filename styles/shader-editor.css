@@ -393,9 +393,9 @@ html.is-mobile-landscape-90 .shader-editor-panel {
 }
 
 .shader-btn.is-assigned {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  border-color: var(--accent-border);
-  color: var(--accent-ink);
+  background: var(--ui-badge-accent-bg);
+  border-color: var(--ui-badge-accent-border);
+  color: var(--ui-badge-accent-text);
 }
 
 .shader-btn.is-active {
@@ -476,9 +476,9 @@ html.is-mobile-landscape-90 .shader-editor-panel {
 }
 
 .shader-obj-pill.is-assigned {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-ink);
+  background: var(--ui-badge-accent-bg);
+  border-color: var(--ui-badge-accent-border);
+  color: var(--ui-badge-accent-text);
 }
 
 /* En teléfonos, pantallas angostas y horizontal compacto: ajuste con flex-wrap para que ningún botón se salga */
@@ -675,7 +675,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 }
 
 .shader-mgr-target.is-assigned {
-  color: var(--accent-ink);
+  color: var(--ui-badge-accent-text);
   font-weight: 600;
 }
 
@@ -715,23 +715,23 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 
 .shader-mgr-item-wrap.is-assigned,
 .shader-mgr-item-wrap.is-active.is-assigned {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+  background: var(--ui-badge-accent-bg);
+  border-color: var(--ui-badge-accent-border);
 }
 
 .shader-mgr-item-wrap.is-assigned .shader-mgr-item-name {
-  color: var(--accent-ink);
+  color: var(--ui-badge-accent-text);
 }
 
 .shader-assigned-badge {
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--ui-r-pill);
   font-size: 9.5px;
   font-weight: 700;
   line-height: 1.25;
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  border: 1px solid var(--accent-border);
-  color: var(--accent-ink);
+  background: var(--ui-badge-accent-bg);
+  border: 1px solid var(--ui-badge-accent-border);
+  color: var(--ui-badge-accent-text);
   flex-shrink: 0;
 }
 
@@ -877,9 +877,9 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 }
 
 .shader-mgr-opt-btn.is-assigned {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  border-color: var(--accent-border);
-  color: var(--accent-ink);
+  background: var(--ui-badge-accent-bg);
+  border-color: var(--ui-badge-accent-border);
+  color: var(--ui-badge-accent-text);
 }
 
 .shader-mgr-opt-btn:disabled {
@@ -1634,8 +1634,8 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 }
 
 .mat-node-status-bar.is-assigned {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
+  border-color: var(--ui-badge-accent-border);
+  background: var(--ui-badge-accent-bg);
 }
 
 .mat-node-status-text {
@@ -1648,7 +1648,7 @@ html.is-mobile-landscape-90 .shader-restore-pill {
 }
 
 .mat-node-status-bar.is-assigned .mat-node-status-text {
-  color: var(--accent-ink);
+  color: var(--ui-badge-accent-text);
 }
 
 .mat-node-status-bar .mini-btn:disabled,

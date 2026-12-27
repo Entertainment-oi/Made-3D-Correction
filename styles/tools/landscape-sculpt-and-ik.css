@@ -515,9 +515,10 @@ html.is-mobile-landscape-90 body #pop-edit-merge .merge-apply-btn {
   width: 68px;
   height: 28px;
   padding: 0 6px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--panel-solid);
+  border-radius: var(--ui-r-input);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-well-bg);
+  color: var(--text);
   font-family: var(--mono);
   font-size: 12px;
   text-align: right;
@@ -531,24 +532,27 @@ html.is-mobile-landscape-90 body #pop-edit-merge .merge-apply-btn {
   justify-content: center;
   height: 28px;
   padding: 0 9px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.055);
+  border-radius: var(--ui-r-control);
+  border: 1px solid var(--ui-btn-border);
+  background: var(--ui-btn-bg);
+  box-shadow: var(--ui-highlight);
   font-size: 11.5px;
   font-weight: 500;
-  color: var(--text);
-  transition: background 140ms ease, border-color 140ms ease;
+  color: var(--ui-btn-text);
+  transition: var(--ui-transition);
 }
 
 .mini-btn:hover:not(:disabled),
 .mini-accent-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.11);
+  background: var(--ui-btn-hover-bg);
+  border-color: var(--ui-btn-hover-border);
+  color: var(--ui-btn-hover-text);
 }
 
 .mini-btn.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-ink);
+  background: var(--ui-btn-soft-bg);
+  border-color: var(--ui-btn-soft-border);
+  color: var(--ui-btn-soft-text);
 }
 
 .mini-btn.is-yellow-active {
@@ -565,9 +569,11 @@ html.is-mobile-landscape-90 body #pop-edit-merge .merge-apply-btn {
 
 .mini-accent-btn,
 .mini-accent-btn.is-amber {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-contrast);
+  border-radius: var(--ui-r-pill);
+  background: var(--ui-btn-active-bg);
+  border-color: var(--ui-btn-active-border);
+  color: var(--ui-btn-active-text);
+  box-shadow: var(--ui-btn-active-shadow);
   font-weight: 600;
 }
 
@@ -592,15 +598,20 @@ html.is-mobile-landscape-90 body #pop-edit-merge .merge-apply-btn {
 .stepper-btn {
   width: 30px;
   height: 28px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--ui-r-control);
+  border: 1px solid var(--ui-btn-border);
+  background: var(--ui-btn-bg);
+  color: var(--ui-btn-text);
+  box-shadow: var(--ui-highlight);
   font-size: 15px;
   font-weight: 600;
+  transition: var(--ui-transition);
 }
 
 .stepper-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--ui-btn-hover-bg);
+  border-color: var(--ui-btn-hover-border);
+  color: var(--ui-btn-hover-text);
 }
 
 .stepper-btn:disabled {
@@ -637,9 +648,10 @@ html.is-mobile-landscape-90 body #pop-edit-merge .merge-apply-btn {
 .input-select-compact {
   height: 28px;
   padding: 0 7px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--panel-solid);
+  border-radius: var(--ui-r-input);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-well-bg);
+  color: var(--text);
   font-size: 11.5px;
 }
 

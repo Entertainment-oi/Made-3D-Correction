@@ -1,4 +1,5 @@
 /* Made3D Studio — Settings stylesheet (modularized into pages/styles/settings/) */
+@import "../styles/theme-tokens.css";
 @import "./styles/settings/base-and-layout.css";
 @import "./styles/settings/preferences-and-theme.css";
 @import "./styles/settings/editor-and-info.css";

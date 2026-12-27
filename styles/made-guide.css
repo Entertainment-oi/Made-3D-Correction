@@ -221,14 +221,15 @@
   padding: 0;
   pointer-events: auto;
   z-index: 4;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-elev) 96%, transparent), color-mix(in srgb, var(--panel-solid) 98%, transparent));
+  background: var(--ui-panel-bg);
   color: var(--text);
-  border: 1.5px solid var(--accent-border);
-  border-radius: 15px;
+  border: 1px solid var(--ui-btn-soft-border);
+  border-radius: var(--ui-r-panel);
   font-size: 12.6px;
   line-height: 1.48;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(10px);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
 }
 
 .mg-bubble.is-pop {
@@ -487,15 +488,15 @@
 .mg-option {
   min-height: 33px;
   padding: 6px 11px;
-  border-radius: 10px;
-  border: 1px solid var(--border-strong);
-  background: linear-gradient(180deg, var(--panel-elev), var(--panel-hover));
-  color: var(--text);
+  border-radius: var(--ui-r-control);
+  border: 1px solid var(--ui-btn-border);
+  background: var(--ui-btn-bg);
+  color: var(--ui-btn-text);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: transform 120ms ease, border-color 140ms ease, background 140ms ease;
+  transition: var(--ui-transition);
 }
 
 .mg-option.has-meta {
@@ -521,15 +522,16 @@
   font-size: 10px;
   font-weight: 700;
   padding: 1px 6px;
-  border-radius: 5px;
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
+  border-radius: var(--ui-r-pill);
+  color: var(--ui-badge-accent-text);
+  background: var(--ui-badge-accent-bg);
+  border: 1px solid var(--ui-badge-accent-border);
 }
 
 .mg-option:hover {
-  border-color: var(--accent);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 55%, var(--panel-elev)), var(--panel-hover));
+  border-color: var(--ui-btn-soft-border);
+  background: var(--ui-btn-soft-bg);
+  color: var(--ui-btn-soft-text);
   transform: translateY(-1px);
 }
 

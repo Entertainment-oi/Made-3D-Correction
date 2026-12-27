@@ -1262,23 +1262,23 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   align-items: flex-start;
   gap: 5px;
   padding: 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: var(--ui-r-card);
+  border: 1px solid var(--ui-border-strong);
+  background: var(--ui-card-bg);
   color: var(--text);
   text-align: left;
-  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+  transition: var(--ui-transition);
 }
 
 .rig-choice-btn:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+  background: var(--ui-btn-soft-bg);
+  border-color: var(--ui-btn-soft-border);
   transform: translateY(-1px);
 }
 
 .rig-choice-btn.is-ik:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+  background: var(--ui-btn-soft-bg);
+  border-color: var(--ui-btn-soft-border);
 }
 
 .rig-choice-btn strong {
@@ -1297,19 +1297,19 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
   align-items: center;
   justify-content: center;
   padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--accent-ink);
+  border-radius: var(--ui-r-pill);
+  background: var(--ui-badge-accent-bg);
+  border: 1px solid var(--ui-badge-accent-border);
+  color: var(--ui-badge-accent-text);
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 700;
 }
 
 .rig-choice-badge.is-ik {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  border-color: var(--accent-border);
-  color: var(--accent-ink);
+  background: var(--ui-btn-soft-bg);
+  border-color: var(--ui-btn-soft-border);
+  color: var(--ui-btn-soft-text);
 }
 
 /* ============================================================
@@ -1477,16 +1477,16 @@ html.is-mobile-landscape-90 .vp-context-menu .vp-ctx-badge {
 }
 
 .anim-video-tools .mini-btn.anim-media-track-badge {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  border-color: var(--ui-badge-accent-border);
+  background: var(--ui-badge-accent-bg);
+  color: var(--ui-badge-accent-text);
   font-weight: 700;
 }
 
 .anim-video-tools .mini-btn.anim-media-track-badge.is-audio {
-  border-color: var(--accent-border);
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  color: var(--accent-ink);
+  border-color: var(--ui-btn-soft-border);
+  background: var(--ui-btn-soft-bg);
+  color: var(--ui-btn-soft-text);
 }
 
 .anim-video-tools .mini-btn.is-muted {

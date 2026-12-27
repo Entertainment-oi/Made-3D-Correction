@@ -119,10 +119,11 @@ html body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: var(--panel);
-  border-top: 1px solid var(--border-strong);
-  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.36);
-  backdrop-filter: blur(16px);
+  background: var(--ui-dock-bg);
+  border-top: 1px solid var(--ui-border-strong);
+  box-shadow: var(--ui-highlight), 0 -10px 30px rgba(0, 0, 0, 0.34);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   z-index: 33;
   box-sizing: border-box;
   pointer-events: none;
@@ -288,10 +289,10 @@ html body #edit-tool-bar:not([data-le-bar-pos]) .cut-subbar {
   height: 46px;
   padding: 2px 3px;
   gap: 3px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid var(--border-strong);
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.32);
+  border-radius: var(--ui-r-card);
+  background: var(--ui-well-bg);
+  border: 1px solid var(--ui-border);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28);
   flex-shrink: 0;
   box-sizing: border-box;
 }
@@ -331,18 +332,19 @@ html body #edit-tool-bar[data-le-bar-orient="vertical"] .cut-subbar {
   height: 36px;
   min-width: 36px;
   padding: 0 8px;
-  border-radius: 9px;
-  border: 1.5px solid var(--border-strong);
-  background: color-mix(in srgb, var(--panel-solid) 86%, var(--accent) 14%);
-  color: var(--text);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(14px);
+  border-radius: var(--ui-r-control);
+  border: 1px solid var(--ui-btn-border);
+  background: var(--ui-btn-bg);
+  color: var(--ui-btn-text);
+  box-shadow: var(--ui-highlight), var(--ui-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, bottom 180ms ease, right 190ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: var(--ui-transition), bottom 180ms ease, right 190ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Fondo opaco continuo detrás del botón para que ningún botón de herramienta quede visible debajo al hacer scroll */
@@ -353,8 +355,8 @@ html body #edit-tool-bar[data-le-bar-orient="vertical"] .cut-subbar {
   bottom: calc(-1 * (var(--mode-dock-h, 64px) - 36px) * 0.5 - var(--safe-bottom) - 1.5px);
   right: calc(-11.5px - var(--safe-right));
   left: -9.5px;
-  background: var(--panel-solid);
-  border-left: 1px solid var(--border);
+  background: var(--ui-dock-bg);
+  border-left: 1px solid var(--ui-border-strong);
   z-index: -1;
   pointer-events: none;
 }
@@ -364,9 +366,9 @@ html body #edit-tool-bar[data-le-bar-orient="vertical"] .cut-subbar {
 }
 
 .mode-dock-toggle-btn:hover {
-  background: var(--panel-hover);
-  border-color: var(--accent-border);
-  color: var(--accent-ink);
+  background: var(--ui-btn-hover-bg);
+  border-color: var(--ui-btn-hover-border);
+  color: var(--ui-btn-hover-text);
 }
 
 .mode-dock-toggle-btn .mode-dock-toggle-icon {
@@ -390,8 +392,10 @@ html body #edit-tool-bar[data-le-bar-orient="vertical"] .cut-subbar {
 .mode-dock-toggle-btn.is-collapsed {
   bottom: calc(8px + var(--safe-bottom));
   padding: 0 11px 0 8px;
-  border-color: var(--accent-border);
-  color: var(--accent-ink);
+  border-radius: var(--ui-r-pill);
+  background: var(--ui-panel-bg);
+  border-color: var(--ui-btn-soft-border);
+  color: var(--ui-btn-soft-text);
 }
 
 .mode-dock-toggle-btn.is-collapsed .mode-dock-toggle-icon {
