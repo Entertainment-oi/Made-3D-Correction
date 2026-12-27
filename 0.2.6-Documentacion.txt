@@ -1088,22 +1088,23 @@ Qué cambió:
       * Se actualizó la vista previa SVG de la tarjeta «Personaje IK»
         (`data-template="rig"`) en `index.html` para reflejar el nuevo maniquí
         de estudio junto con un indicador de hueso octaédrico.
-  - Flechas, manejadores y ayudas de transformación fieles a Blender:
-      * `src/gizmo/GizmoClassic.js` y `src/gizmo/GizmoMade3d.js`: ambos usan
-        ahora flechas nítidas de una sola dirección estilo Blender
-        (`bothSides: false`, orientadas hacia la cámara para acceso cómodo),
-        proporciones esbeltas, planos pequeños translúcidos y anillo central
-        blanco hueco.
-      * `src/gizmo/GizmoRenderer2D.js`: paleta oficial de ejes de Blender
-        (`X: #ff3352`, `Y: #8bdc00`, `Z: #2890ff`, pistón `#ffd43b`, resaltado
-        `#ffffff`), ejes finos con sombra mínima sin contornos negros gruesos,
-        puntas cónicas esbeltas y limpias con reflejo suave, cubos sólidos de
-        escala alineados al eje, cuadros de plano `XY/YZ/XZ` de trazo limpio,
-        aro central blanco hueco (sin punto en mover/escalar), arcos de
-        rotación finos con parte trasera tenue (`0.14`) y disco suave al
-        resaltar el aro exterior de vista, además de guía punteada y etiqueta
-        numérica compacta al arrastrar. El área de *picking* coincide con la
-        nueva punta cónica.
+  - Flechas, manejadores y ayudas de transformación (dos estilos diferenciados):
+      * `src/gizmo/GizmoMade3d.js` («Made3D (moderno)»): se restauró su diseño
+        original bidireccional (`bothSides: true`, `blenderStyle: false`) con
+        ejes más gruesos, brillo suave (`glow`/`glowHot`), resaltado amarillo
+        (`#ffe066`), cubos de escala rellenos, punto central sólido y anillos
+        de rotación más visibles.
+      * `src/gizmo/GizmoClassic.js` («Clásico (flechas)»): conserva el diseño
+        limpio estilo Blender de una sola dirección (`bothSides: false`,
+        `blenderStyle: true`, paleta oficial `X: #ff3352`, `Y: #8bdc00`,
+        `Z: #2890ff`, resaltado `#ffffff`), ejes finos con sombra mínima,
+        puntas cónicas esbeltas con reflejo suave, cubos sólidos alineados al
+        eje, planos `XY/YZ/XZ` de trazo limpio, anillo central blanco hueco y
+        arcos de rotación finos con parte trasera tenue (`0.14`) y disco suave
+        al resaltar el aro exterior de vista.
+      * `src/gizmo/GizmoRenderer2D.js`: separa el renderizado y el área de
+        *picking* de las puntas según `blenderStyle` para que ambos estilos se
+        mantengan fieles y diferenciados.
   - Huesos octaédricos estilo Blender (`src/objects/SkeletonHelper.js`):
       * En `draw2D()`, los huesos se dibujan con doble faceta (lado iluminado y
         lado sombreado), arista central sutil y contorno oscuro definido

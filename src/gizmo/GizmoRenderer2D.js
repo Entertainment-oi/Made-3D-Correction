@@ -240,6 +240,7 @@ export class GizmoRenderer2D {
           b,
           head: k.head,
           box: k.box,
+          blenderStyle: Boolean(k.blenderStyle),
           z: b.w,
           f: end * (k.bothSides ? clamp((0.55 - away) / 0.35, 0, 1) : 1),
         });
@@ -354,9 +355,9 @@ export class GizmoRenderer2D {
       if (l > 1e-3 && h > 0) {
         const ux = dx / l;
         const uy = dy / l;
-        const tipExt = h * 1.24;
-        const backOff = h * 0.12;
-        const halfW = h * 0.36;
+        const tipExt = s.blenderStyle ? h * 1.24 : h * 0.92;
+        const backOff = s.blenderStyle ? h * 0.12 : h * 0.18;
+        const halfW = s.blenderStyle ? h * 0.36 : h * 0.50;
         const tx = s.b.x + ux * tipExt;
         const ty = s.b.y + uy * tipExt;
         const bx1 = s.b.x - ux * backOff - uy * halfW;
@@ -834,10 +835,13 @@ export class GizmoRenderer2D {
   drawShape(c, gizmo, s, hot, d) {
     if (d && d.type === 'rotate' && !hot) return;
     const k = gizmo.look;
-    const col = hot ? HOT : s.c;
-    const ga = s.f * (d && !hot ? 0.18 : 1);
+    const isBlender = Boolean(k.blenderStyle);
+    const hotCol = isBlender ? '#ffffff' : '#ffe066';
+    const col = hot ? hotCol : s.c;
+    const ga = s.f * (d && !hot ? (isBlender ? 0.18 : 0.16) : 1);
     c.globalAlpha = ga;
-    c.shadowBlur = 0;
+    c.shadowBlur = isBlender ? 0 : (hot ? (k.glowHot ?? 14) : (k.glow ?? 6));
+    c.shadowColor = isBlender ? 'transparent' : col;
 
     if (s.kind === 'arrow' || s.kind === 'sbox') {
       const lw = hot ? k.lineHot : k.line;
@@ -848,13 +852,15 @@ export class GizmoRenderer2D {
       const uy = dy / l;
       const h = s.head ?? k.head;
 
-      // Sombra mínima para legibilidad en fondos blancos sin efecto caricatura
-      c.beginPath();
-      c.moveTo(s.a.x, s.a.y);
-      c.lineTo(s.b.x, s.b.y);
-      c.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-      c.lineWidth = lw + 1.0;
-      c.stroke();
+      if (isBlender) {
+        // Sombra mínima para legibilidad en fondos blancos sin efecto caricatura
+        c.beginPath();
+        c.moveTo(s.a.x, s.a.y);
+        c.lineTo(s.b.x, s.b.y);
+        c.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+        c.lineWidth = lw + 1.0;
+        c.stroke();
+      }
 
       c.beginPath();
       c.moveTo(s.a.x, s.a.y);
@@ -864,10 +870,9 @@ export class GizmoRenderer2D {
       c.stroke();
 
       if (s.kind === 'arrow') {
-        // Punta cónica limpia y esbelta estilo Blender (sin contorno negro grueso)
-        const tipExt = h * 1.24;
-        const backOff = h * 0.12;
-        const halfW = h * 0.36;
+        const tipExt = isBlender ? h * 1.24 : h * 0.92;
+        const backOff = isBlender ? h * 0.12 : h * 0.18;
+        const halfW = isBlender ? h * 0.36 : h * 0.50;
         const tx = s.b.x + ux * tipExt;
         const ty = s.b.y + uy * tipExt;
         const cx = s.b.x - ux * backOff;
@@ -885,8 +890,7 @@ export class GizmoRenderer2D {
         c.closePath();
         c.fill();
 
-        // Reflejo sutil tipo cono 3D en una sola franja suave (conserva lectura limpia Blender)
-        if (!hot) {
+        if (isBlender && !hot) {
           c.fillStyle = 'rgba(255, 255, 255, 0.20)';
           c.beginPath();
           c.moveTo(tx, ty);
@@ -895,7 +899,7 @@ export class GizmoRenderer2D {
           c.closePath();
           c.fill();
         }
-      } else {
+      } else if (isBlender) {
         // Cubo sólido limpio estilo Blender alineado al eje
         const bs = (s.box ?? k.box) * (hot ? 1.15 : 1);
         const px = -uy;
@@ -927,22 +931,27 @@ export class GizmoRenderer2D {
           c.closePath();
           c.fill();
         }
+      } else {
+        // Cubo moderno Made3D (cuadrado relleno limpio con brillo)
+        const bs = (s.box ?? k.box) * (hot ? 1.2 : 1);
+        c.fillStyle = col;
+        c.fillRect(s.b.x - bs, s.b.y - bs, bs * 2, bs * 2);
       }
     } else if (s.kind === 'quad') {
       c.fillStyle = col;
       c.beginPath();
       s.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
       c.closePath();
-      c.globalAlpha = ga * (hot ? 0.52 : k.quadFill);
+      c.globalAlpha = ga * (hot ? (isBlender ? 0.52 : 0.44) : k.quadFill);
       c.fill();
       c.globalAlpha = ga;
-      c.lineWidth = hot ? 1.8 : 1.3;
+      c.lineWidth = hot ? (isBlender ? 1.8 : 2.0) : (isBlender ? 1.3 : 1.5);
       c.strokeStyle = col;
       c.stroke();
     } else if (s.kind === 'dot') {
-      if (k.dotRing || gizmo.editPivot) {
+      if (isBlender || k.dotRing || gizmo.editPivot) {
         const rr = gizmo.editPivot ? Math.max(5, s.r - 2) : Math.max(6, s.r - 1);
-        const ringCol = gizmo.editPivot ? (hot ? HOT : PIVOT_ACCENT) : (hot ? '#ffffff' : 'rgba(255, 255, 255, 0.92)');
+        const ringCol = gizmo.editPivot ? (hot ? hotCol : PIVOT_ACCENT) : (hot ? '#ffffff' : 'rgba(255, 255, 255, 0.92)');
         if (hot) {
           c.fillStyle = ringCol;
           c.globalAlpha = ga * 0.22;
@@ -951,12 +960,13 @@ export class GizmoRenderer2D {
           c.fill();
           c.globalAlpha = ga;
         }
-        c.lineWidth = hot ? 2.2 : 1.6;
-        c.strokeStyle = 'rgba(0, 0, 0, 0.25)';
-        c.beginPath();
-        c.arc(s.a.x, s.a.y, rr, 0, Math.PI * 2);
-        c.stroke();
-
+        if (isBlender) {
+          c.lineWidth = hot ? 2.2 : 1.6;
+          c.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+          c.beginPath();
+          c.arc(s.a.x, s.a.y, rr, 0, Math.PI * 2);
+          c.stroke();
+        }
         c.lineWidth = hot ? 2.0 : 1.5;
         c.strokeStyle = ringCol;
         c.beginPath();
@@ -982,7 +992,7 @@ export class GizmoRenderer2D {
     } else {
       const rw = hot ? k.ringHot : k.ring;
       for (const front of [false, true]) {
-        const passAlpha = ga * (front ? 1 : 0.14);
+        const passAlpha = ga * (front ? 1 : (isBlender ? 0.14 : 0.24));
         c.beginPath();
         for (let i = 0; i < s.pts.length - 1; i++) {
           const a = s.pts[i];
@@ -993,7 +1003,7 @@ export class GizmoRenderer2D {
             c.lineTo(b.x, b.y);
           }
         }
-        if (hot && s.key === 'view' && front) {
+        if (isBlender && hot && s.key === 'view' && front) {
           c.fillStyle = 'rgba(255, 255, 255, 0.08)';
           c.beginPath();
           s.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
@@ -1017,6 +1027,7 @@ export class GizmoRenderer2D {
         c.stroke();
       }
     }
+    c.shadowBlur = 0;
   }
 
   drawDrag(c, gizmo, d, p0) {
