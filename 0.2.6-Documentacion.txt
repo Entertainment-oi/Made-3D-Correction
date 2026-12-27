@@ -864,6 +864,36 @@ Qué cambió:
         (`editor/loop.js`) para evitar asignaciones en cada `requestAnimationFrame`.
       * Caché del signo del determinante en `resolveEffectiveSide()`
         (`src/render/rendererHelpers.js`) para mallas instanciadas.
+  - Super-resolución en tiempo real incluso al mover la cámara:
+      * Upscaler espacial ultra ligero `GSR_FAST_FRAG` (estilo Snapdragon GSR1
+        / RCAS normalizado de 5 lecturas en `mediump`, sin `pow()` ni halos):
+        se mantiene activo incluso en niveles `fast`, `ultra`, `survival` y
+        gama ultra baja (`allowFastUpscale`), con pisos más altos de
+        `displayRatioCap` (`1.25–1.75` en `ultra-low`, `1.35–2.0` en móvil,
+        `1.5–2.0` en escritorio) y mayor nitidez por defecto para que el
+        reescalado se vea visiblemente más nítido mientras el 3D interno corre
+        rápido en baja resolución.
+      * Reproyección temporal con movimiento de cámara (`TAA_FRAG` estilo
+        FSR2/TSR ligero): cuando el GPU tiene margen (`full`/`balanced`),
+        proyecta el historial de alta resolución usando la matriz de la cámara
+        del cuadro anterior (`uReprojMatrix = prevVP * invCurVP`) y un búfer de
+        profundidad muestreable opcional en `ensureCasTarget` (con fallback
+        automático a renderbuffer si el controlador no lo soporta). Aplica
+        jitter sub-píxel de 8 muestras al orbitar, rechazo por velocidad y
+        recorte de vecindario para evitar estelas o ghosting.
+      * Refinamiento temporal al detenerse habilitado hasta nivel `ultra`
+        (`allowIdleTemporal`).
+  - Apertura fluida de modelos pesados (sin congelamiento inicial de ~1 s):
+      * En `editor/ioActions.js`, `notifySceneLoad`, `enableMegaModelMode`,
+        `resetTemporal` y `_resize()` se ejecutan antes de registrar,
+        seleccionar y enfocar el objeto; además se cede el hilo (`yieldFrame`)
+        antes de `autoInstanceScene` y `autoChunkScene` y se omite el chunking
+        síncrono bloqueante en mallas gigantes.
+      * En `GL2Resources` / `GL2Backend` / `Renderer`, el empaquetado de
+        índices `Uint16` respeta `govAllowsPack` y la subida inicial de
+        geometrías nuevas en modelos pesados se reparte entre cuadros
+        (`hasGeometry`, `_frameGeoUploads`, `_pendingGeoStream`) manteniendo el
+        refresco automático hasta completar el 100 % de las mallas.
 
 Compatibilidad conservada:
   - Se mantienen intactos los controles de edición, esculpido, rig, animación,
@@ -878,6 +908,7 @@ Archivos clave:
   - src/render/adaptiveGovernor.js
   - src/render/Renderer.js
   - src/render/rendererHelpers.js
+  - src/render/WebGL2/CompositorPass.js
   - src/render/WebGL2/GL2Backend.js
   - src/render/WebGL2/GL2Resources.js
   - src/render/WebGPU/GPUBackend.js

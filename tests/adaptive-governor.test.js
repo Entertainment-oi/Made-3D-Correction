@@ -33,7 +33,7 @@ test('AdaptiveGovernor pre-conditions ultra-low devices before first frame on 60
   assert.equal(gov.allowSyncGeometryPack, false);
   assert.equal(gov.allowQemWorker, false);
   assert.equal(gov.allowClusterLod, false);
-  assert.equal(gov.displayRatioCap, 1.0);
+  assert.equal(gov.displayRatioCap, 1.25, 'output display ratio stays >=1.25 so Turbo GSR visibly sharpens low-res renders');
   assert.ok(gov.screenCullPxInteract >= 10);
 
   // Desktop workstation with 100MB model stays far richer while still protected
@@ -324,3 +324,131 @@ test('Renderer._resize skips tiny <=4px backbuffer reallocations outside capture
   }
 });
 
+test('AdaptiveGovernor keeps Turbo GSR fast upscaler active on low tiers and allows idle temporal refinement up to ULTRA', () => {
+  const ultra = new AdaptiveGovernor({ deviceTier: 'ultra-low', isMobile: true, deviceMemoryGB: 2 });
+  assert.equal(ultra.allowCasPostPass, false);
+  assert.equal(ultra.allowFastUpscale, true, 'Turbo GSR 5-tap upscaler must stay active even on ultra-low');
+  assert.equal(ultra.allowMotionTemporal, false, 'ultra-low skips fullscreen motion TAA bandwidth');
+  assert.equal(ultra.allowIdleTemporal, true, 'ultra-low can still refine crisp idle frames');
+
+  ultra.notifySceneLoad({ totalTriangles: 900_000, uniqueTriangles: 600_000 }, 65 * 1024 * 1024);
+  assert.equal(ultra.level, TIER_SURVIVAL);
+  assert.equal(ultra.allowFastUpscale, true, 'Turbo GSR stays available even in SURVIVAL');
+  assert.equal(ultra.allowIdleTemporal, false, 'SURVIVAL pauses idle temporal loop');
+
+  const med = new AdaptiveGovernor({ deviceTier: 'medium', isMobile: false, deviceMemoryGB: 8 });
+  assert.equal(med.allowCasPostPass, true);
+  assert.equal(med.allowMotionTemporal, true);
+});
+
+test('Renderer avoids pixelated fallback via Turbo GSR and computes motion reprojection matrix while orbiting', () => {
+  const prevWin = globalThis.window;
+  globalThis.window = { devicePixelRatio: 2.0 };
+  try {
+    const r = new Renderer({ _deferBackend: true, canvas: { width: 0, height: 0, style: {} } });
+    r.deviceTier = 'ultra-low';
+    r.isMobile = true;
+    r.governor = new AdaptiveGovernor({ deviceTier: 'ultra-low', isMobile: true, deviceMemoryGB: 2 });
+    r.pixelateOnRotate = true;
+    r.superResolution = true;
+    r.sharpUpscale = true;
+    r.fastSpatialUpscale = true;
+    r.interacting = true;
+    r.pixelRatio = 0.65;
+    r._interactionScale = 0.65;
+    r.minPixelRatio = 0.35;
+    r.minInteractionPixelRatio = 0.25;
+    r._w = 400;
+    r._h = 800;
+    r._style = false;
+    r.backend = {
+      type: 'webgl2',
+      compositor: {},
+      isContextLost: () => false,
+      getCapabilities: () => ({ maxTextureSize: 2048, maxRenderbufferSize: 2048, maxViewportWidth: 2048, maxViewportHeight: 2048 }),
+      getShadowMapSize: () => 0,
+      beginMainPass: () => {},
+      drawSky: () => {},
+      drawItem: () => {},
+      endMainPass: () => {},
+      dispose: () => {},
+    };
+
+    r._resize();
+    assert.equal(r.domElement.style.imageRendering, '', 'Turbo GSR eliminates pixelated blocks while orbiting');
+    assert.equal(r._upscaling, true, 'super-resolution stays active via Turbo GSR even when allowCasPostPass=false');
+
+    // Now test camera-reprojected motion temporal on a medium tier
+    r.deviceTier = 'medium';
+    r.isMobile = false;
+    r.governor = new AdaptiveGovernor({ deviceTier: 'medium', isMobile: false, deviceMemoryGB: 8 });
+    r._resize();
+    const scene = new Scene();
+    const cam = new PerspectiveCamera(50, 0.5, 0.1, 100);
+    cam.position.set(0, 1, 5);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    cam.updateViewMatrix();
+
+    // Frame 1 seeds prevUnjitteredVP
+    r.render(scene, cam, { interacting: true, skipAdapt: true });
+    assert.equal(r._hasPrevVP, true);
+
+    // Move camera slightly -> Frame 2 must compute a valid non-NaN reprojection matrix and restore projection
+    cam.position.set(0.3, 1.05, 4.9);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    cam.updateViewMatrix();
+    const origP8 = cam.projectionMatrix.elements[8];
+    const origP9 = cam.projectionMatrix.elements[9];
+
+    let sawMotionFlag = false;
+    r.backend.beginMainPass = () => { sawMotionFlag = r._motionTemporalInFrame; };
+    r.render(scene, cam, { interacting: true, skipAdapt: true });
+
+    assert.equal(sawMotionFlag, true, 'moving frame 2 must activate motion-reprojected temporal upscaling');
+    assert.equal(cam.projectionMatrix.elements[8], origP8, 'projection jitter X must be restored after render');
+    assert.equal(cam.projectionMatrix.elements[9], origP9, 'projection jitter Y must be restored after render');
+    assert.ok(Array.from(r._reprojMatrix.elements).every(Number.isFinite), 'reprojection matrix must be finite');
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+  }
+});
+
+test('GL2Resources.hasGeometry and Renderer._pendingGeoStream drive progressive heavy-model loading', () => {
+  const geo = new Geometry();
+  geo.setAttribute('position', new Float32Array(9), 3);
+  const res = new GL2Resources({ gl: null, renderer: null });
+  assert.equal(res.hasGeometry(geo), false);
+  res._geo.set(geo, { vao: {} });
+  assert.equal(res.hasGeometry(geo), true);
+
+  const r = Object.create(Renderer.prototype);
+  r._pendingGeoStream = true;
+  r._temporalAccumEnabled = false;
+  r._upscaling = false;
+  r._temporalFrames = 0;
+  r._temporalMaxFrames = 0;
+  r.interacting = false;
+  assert.equal(r.needsTemporalFrames(), true, 'pending deferred heavy mesh uploads must keep frames pumping while idle');
+  r._pendingGeoStream = false;
+  assert.equal(r.needsTemporalFrames(), false);
+});
+
+test('AdaptiveGovernor keeps displayRatioCap crisp across tiers for Turbo GSR upscaling', () => {
+  const ultra = new AdaptiveGovernor({ deviceTier: 'ultra-low', isMobile: true, deviceMemoryGB: 2 });
+  assert.ok(ultra.displayRatioCap >= 1.65, `ultra-low initial cap should stay crisp, got ${ultra.displayRatioCap}`);
+  ultra.level = TIER_ULTRA;
+  assert.ok(ultra.displayRatioCap >= 1.5);
+  ultra.level = TIER_SURVIVAL;
+  assert.ok(ultra.displayRatioCap >= 1.25);
+
+  const mobile = new AdaptiveGovernor({ deviceTier: 'low', isMobile: true, deviceMemoryGB: 3 });
+  mobile.level = TIER_SURVIVAL;
+  assert.ok(mobile.displayRatioCap >= 1.35);
+
+  const desk = new AdaptiveGovernor({ deviceTier: 'medium', isMobile: false, deviceMemoryGB: 8 });
+  desk.level = TIER_SURVIVAL;
+  assert.ok(desk.displayRatioCap >= 1.5);
+});

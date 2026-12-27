@@ -82,7 +82,10 @@ export class AdaptiveGovernor {
 
     // Derived live policy flags (read directly by Renderer / GL2Backend / GL2Resources)
     this.allowCasPostPass = true;
+    this.allowFastUpscale = true;
     this.allowTemporalUpscale = true;
+    this.allowMotionTemporal = true;
+    this.allowIdleTemporal = true;
     this.allowShadowUpdates = true;
     this.skipShadowsWhileInteracting = false;
     this.shadowRefreshGap = 4;
@@ -312,18 +315,22 @@ export class AdaptiveGovernor {
     const mobile = this.isMobile || this.deviceTier === 'low' || ultraLow;
 
     // 1. Offscreen CAS + 13-tap Edge-AA pass:
-    //    Only worth paying the extra FBO + fill-rate + ALU cost when the GPU has headroom (L0/L1).
-    //    On L2+ (or ultra-low under pressure), render directly to backbuffer!
+    //    Full quality CAS stays on L0/L1. On L2+ (or ultra-low), switch to the ultra-light
+    //    5-tap Snapdragon GSR-style spatial upscaler so moving frames stay sharp with ~zero ALU cost!
     this.allowCasPostPass = lv <= TIER_BALANCED;
+    this.allowFastUpscale = true;
     this.allowTemporalUpscale = lv <= TIER_BALANCED && !ultraLow;
+    this.allowMotionTemporal = lv <= TIER_BALANCED && !ultraLow;
+    this.allowIdleTemporal = lv <= TIER_ULTRA;
 
-    // 2. Display DPR cap: keep crisp when healthy, cut screen fill-rate aggressively when tight.
+    // 2. Display DPR cap: keep the OUTPUT canvas crisp so the ultra-light 5-tap Turbo GSR upscaler
+    //    can actually reconstruct sharp edges from a small, fast internal 3D render.
     if (ultraLow) {
-      this.displayRatioCap = lv <= TIER_BALANCED ? 1.5 : (lv === TIER_FAST ? 1.25 : 1.0);
+      this.displayRatioCap = lv <= TIER_BALANCED ? 1.75 : (lv === TIER_FAST ? 1.65 : (lv === TIER_ULTRA ? 1.5 : 1.25));
     } else if (mobile) {
-      this.displayRatioCap = lv === TIER_FULL ? 2.0 : (lv === TIER_BALANCED ? 1.75 : (lv === TIER_FAST ? 1.35 : 1.0));
+      this.displayRatioCap = lv <= TIER_BALANCED ? 2.0 : (lv === TIER_FAST ? 1.85 : (lv === TIER_ULTRA ? 1.65 : 1.35));
     } else {
-      this.displayRatioCap = lv <= TIER_BALANCED ? 2.0 : (lv === TIER_FAST ? 1.5 : 1.25);
+      this.displayRatioCap = lv <= TIER_FAST ? 2.0 : (lv === TIER_ULTRA ? 1.75 : 1.5);
     }
 
     // 3. Shadows: preserve when possible, throttle while moving, pause in survival.
@@ -440,7 +447,10 @@ export class AdaptiveGovernor {
       emaRenderMs: this.emaRenderMs,
       heavyScene: this.heavyScene,
       allowCasPostPass: this.allowCasPostPass,
+      allowFastUpscale: this.allowFastUpscale,
       allowTemporalUpscale: this.allowTemporalUpscale,
+      allowMotionTemporal: this.allowMotionTemporal,
+      allowIdleTemporal: this.allowIdleTemporal,
       allowShadowUpdates: this.allowShadowUpdates,
       skipShadowsWhileInteracting: this.skipShadowsWhileInteracting,
       displayRatioCap: this.displayRatioCap,

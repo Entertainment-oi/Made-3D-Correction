@@ -153,15 +153,69 @@ void main() {
 }
 `;
 
-// Lightweight temporal super-resolution accumulation shader with 3x3 neighborhood clamping.
-// Eliminates ghosting on motion/animation while converging sub-pixel jittered low-res frames to crisp detail.
+// Ultra-lightweight single-pass spatial upscaler (Snapdragon GSR1-inspired).
+// Only 5 texture fetches, mediump ALU, ZERO pow() per pixel, ZERO blocky artifacts.
+// Safe to run even during fast camera orbit on low-end / ultra-low mobile GPUs.
+const GSR_FAST_FRAG = `#version 300 es
+precision mediump float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uTexelSize;
+uniform float uSharpness;
+uniform float uFoveated;
+out vec4 fragColor;
+
+float fastLuma(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+void main() {
+  vec2 uv = clamp(vUv, vec2(0.001), vec2(0.999));
+  vec3 c = texture(uTex, uv).rgb;
+  vec2 t = uTexelSize;
+  vec3 n = texture(uTex, clamp(uv + vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
+  vec3 s = texture(uTex, clamp(uv - vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
+  vec3 e = texture(uTex, clamp(uv + vec2(t.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+  vec3 w = texture(uTex, clamp(uv - vec2(t.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
+
+  vec3 mn = min(min(min(n, s), min(e, w)), c);
+  vec3 mx = max(max(max(n, s), max(e, w)), c);
+
+  // Subtle foveated peripheral relaxation keeps center razor-sharp
+  vec2 dc = uv - 0.5;
+  float r2 = dot(dc, dc) * 4.0;
+  float fovea = clamp(uFoveated, 0.0, 1.0) * smoothstep(0.25, 1.15, r2);
+  float sh = clamp(uSharpness * (1.0 - fovea * 0.6), 0.0, 1.0);
+
+  // Normalized RCAS-inspired adaptive edge reconstruction (no pow, no branches, zero halos).
+  // Negative neighbor weight peak guarantees sharpening; clamping to [mn, mx] prevents ringing.
+  float lC = fastLuma(c);
+  float lMin = min(min(min(fastLuma(n), fastLuma(s)), min(fastLuma(e), fastLuma(w))), lC);
+  float lMax = max(max(max(fastLuma(n), fastLuma(s)), max(fastLuma(e), fastLuma(w))), lC);
+  float lRange = lMax - lMin;
+  float edgeGain = smoothstep(0.015, 0.16, lRange);
+  float peak = -(0.08 + 0.11 * sh) * edgeGain;
+  float denom = max(1.0 + 4.0 * peak, 0.25);
+  vec3 sharp = (c + (n + s + e + w) * peak) / denom;
+
+  fragColor = vec4(clamp(sharp, mn, mx), 1.0);
+}
+`;
+
+// Lightweight temporal super-resolution accumulation shader with optional camera motion reprojection.
+// Reprojects the previous display-res history frame using uReprojMatrix (prevVP * invCurVP) + depth buffer,
+// rejecting off-screen / high-velocity regions and clamping to the current 5-tap neighborhood to avoid ghosting.
 const TAA_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uCurTex;
 uniform sampler2D uHistTex;
+uniform sampler2D uDepthTex;
 uniform vec2 uCurTexelSize;
+uniform mat4 uReprojMatrix;
 uniform float uBlend;
+uniform float uHasDepth;
+uniform float uReprojValid;
 out vec4 fragColor;
 
 void main() {
@@ -171,6 +225,27 @@ void main() {
     fragColor = vec4(cur, 1.0);
     return;
   }
+
+  vec2 histUv = uv;
+  float blend = uBlend;
+  if (uReprojValid > 0.5 && uHasDepth > 0.5) {
+    float rawD = texture(uDepthTex, uv).r;
+    float z = rawD >= 0.9999 ? 0.9995 : rawD;
+    vec4 prevClip = uReprojMatrix * vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+    if (prevClip.w <= 1e-5) {
+      fragColor = vec4(cur, 1.0);
+      return;
+    }
+    histUv = (prevClip.xy / prevClip.w) * 0.5 + 0.5;
+    if (histUv.x < 0.002 || histUv.x > 0.998 || histUv.y < 0.002 || histUv.y > 0.998) {
+      fragColor = vec4(cur, 1.0);
+      return;
+    }
+    float speed = length(uv - histUv);
+    // High camera velocity smoothly shifts weight to current frame to eliminate smearing/ghosting
+    blend = clamp(uBlend + speed * 4.5, uBlend, 0.86);
+  }
+
   vec2 t = uCurTexelSize;
   vec3 n = texture(uCurTex, clamp(uv + vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
   vec3 s = texture(uCurTex, clamp(uv - vec2(0.0,  t.y), vec2(0.001), vec2(0.999))).rgb;
@@ -178,8 +253,8 @@ void main() {
   vec3 w = texture(uCurTex, clamp(uv - vec2(t.x,  0.0), vec2(0.001), vec2(0.999))).rgb;
   vec3 mn = min(cur, min(min(n, s), min(e, w)));
   vec3 mx = max(cur, max(max(n, s), max(e, w)));
-  vec3 hist = clamp(texture(uHistTex, uv).rgb, mn, mx);
-  fragColor = vec4(mix(hist, cur, clamp(uBlend, 0.05, 1.0)), 1.0);
+  vec3 hist = clamp(texture(uHistTex, histUv).rgb, mn, mx);
+  fragColor = vec4(mix(hist, cur, clamp(blend, 0.05, 1.0)), 1.0);
 }
 `;
 
@@ -530,13 +605,16 @@ export class GL2CompositorPass {
     this._blurProg = null;
     this._compProg = null;
     this._casProg = null;
+    this._gsrProg = null;
     this._taaProg = null;
 
     this._casFbo = null;
     this._casColorTex = null;
+    this._casDepthTex = null;
     this._casDepthRb = null;
     this._casW = 0;
     this._casH = 0;
+    this._casHasDepthTex = false;
 
     this._taaA = null;
     this._taaB = null;
@@ -624,33 +702,62 @@ export class GL2CompositorPass {
     if (!this._compProg) this._compProg = new Program(gl, COMP_VERT, COMP_FRAG);
   }
 
-  ensureCasTarget(gl, w, h) {
+  ensureCasTarget(gl, w, h, needDepthTex = false) {
     const tw = Math.max(1, w | 0);
     const th = Math.max(1, h | 0);
-    if (this._casFbo && this._casW === tw && this._casH === th) return this._casFbo;
+    const wantDepth = Boolean(needDepthTex);
+    if (
+      this._casFbo &&
+      this._casW === tw &&
+      this._casH === th &&
+      (!wantDepth || this._casHasDepthTex)
+    ) {
+      return this._casFbo;
+    }
     this._disposeCasTarget(gl);
 
     const colorTex = this._makeTex(gl, tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
-    const depthRb = gl.createRenderbuffer();
-    gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, tw, th);
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colorTex, 0);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
-    const status = gl.checkFramebufferStatus ? gl.checkFramebufferStatus(gl.FRAMEBUFFER) : gl.FRAMEBUFFER_COMPLETE;
+
+    let depthTex = null;
+    let depthRb = null;
+    let status = gl.FRAMEBUFFER_COMPLETE;
+
+    if (wantDepth && gl.DEPTH_COMPONENT24 && gl.DEPTH_COMPONENT && gl.UNSIGNED_INT) {
+      depthTex = this._makeTex(gl, tw, th, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex, 0);
+      status = gl.checkFramebufferStatus ? gl.checkFramebufferStatus(gl.FRAMEBUFFER) : gl.FRAMEBUFFER_COMPLETE;
+      if (status !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
+        gl.deleteTexture(depthTex);
+        depthTex = null;
+      }
+    }
+    if (!depthTex) {
+      depthRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, tw, th);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+      status = gl.checkFramebufferStatus ? gl.checkFramebufferStatus(gl.FRAMEBUFFER) : gl.FRAMEBUFFER_COMPLETE;
+    }
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
     if (status !== gl.FRAMEBUFFER_COMPLETE) {
       if (fbo) gl.deleteFramebuffer(fbo);
       if (colorTex) gl.deleteTexture(colorTex);
+      if (depthTex) gl.deleteTexture(depthTex);
       if (depthRb) gl.deleteRenderbuffer(depthRb);
       return null;
     }
 
     this._casFbo = fbo;
     this._casColorTex = colorTex;
+    this._casDepthTex = depthTex;
     this._casDepthRb = depthRb;
+    this._casHasDepthTex = Boolean(depthTex);
     this._casW = tw;
     this._casH = th;
     return fbo;
@@ -676,13 +783,18 @@ export class GL2CompositorPass {
     return true;
   }
 
-  _resolveTemporal(backend, curTex, srcW, srcH, dstW, dstH, sampleIdx) {
+  _resolveTemporal(backend, curTex, srcW, srcH, dstW, dstH, sampleIdx, reprojMatrix = null, motionBlend = 0) {
     const gl = backend.gl;
     if (!curTex) return curTex;
     const resized = this._ensureTaaTargets(gl, dstW, dstH);
     if (!this._taaProg) this._taaProg = new Program(gl, COMP_VERT, TAA_FRAG);
     const tp = this._taaProg;
-    const blend = (resized || sampleIdx <= 0) ? 1.0 : Math.max(0.2, 1.0 / (sampleIdx + 1));
+    const useReproj = Boolean(reprojMatrix && this._casDepthTex && !resized);
+    const blend = resized
+      ? 1.0
+      : (useReproj && motionBlend > 0
+          ? motionBlend
+          : (sampleIdx <= 0 ? 1.0 : Math.max(0.2, 1.0 / (sampleIdx + 1))));
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this._taaB.fbo);
     gl.viewport(0, 0, dstW, dstH);
@@ -693,8 +805,14 @@ export class GL2CompositorPass {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this._taaA.tex);
     if (tp.byName.uHistTex) gl.uniform1i(tp.byName.uHistTex.loc, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this._casDepthTex || curTex);
+    if (tp.byName.uDepthTex) gl.uniform1i(tp.byName.uDepthTex.loc, 2);
     if (tp.byName.uCurTexelSize) gl.uniform2f(tp.byName.uCurTexelSize.loc, 1 / Math.max(1, srcW), 1 / Math.max(1, srcH));
     if (tp.byName.uBlend) gl.uniform1f(tp.byName.uBlend.loc, blend);
+    if (tp.byName.uHasDepth) gl.uniform1f(tp.byName.uHasDepth.loc, this._casDepthTex ? 1.0 : 0.0);
+    if (tp.byName.uReprojValid) gl.uniform1f(tp.byName.uReprojValid.loc, useReproj ? 1.0 : 0.0);
+    if (tp.byName.uReprojMatrix && reprojMatrix) gl.uniformMatrix4fv(tp.byName.uReprojMatrix.loc, false, reprojMatrix);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // Swap history buffers so _taaA always holds the latest accumulated frame
@@ -712,14 +830,15 @@ export class GL2CompositorPass {
     h = 1,
     sharpness = 0.5,
     foveated = 0,
+    fastMode = false,
     temporal = false,
     temporalSample = 0,
+    reprojMatrix = null,
+    motionBlend = 0,
     isSrgb = true,
   } = {}) {
     const gl = backend.gl;
     if (!this._casColorTex) return false;
-    if (!this._casProg) this._casProg = new Program(gl, COMP_VERT, CAS_FRAG);
-    const cp = this._casProg;
     const sw = Math.max(1, (srcW || this._casW || w) | 0);
     const sh = Math.max(1, (srcH || this._casH || h) | 0);
     const isUpscaling = w > sw || h > sh;
@@ -736,23 +855,39 @@ export class GL2CompositorPass {
     let effSw = sw;
     let effSh = sh;
     if (temporal) {
-      inputTex = this._resolveTemporal(backend, inputTex, sw, sh, w, h, temporalSample);
+      inputTex = this._resolveTemporal(backend, inputTex, sw, sh, w, h, temporalSample, reprojMatrix, motionBlend);
       effSw = w;
       effSh = h;
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, w, h);
-    gl.useProgram(cp.program);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, inputTex);
-    if (cp.byName.uTex) gl.uniform1i(cp.byName.uTex.loc, 0);
-    if (cp.byName.uTexelSize) gl.uniform2f(cp.byName.uTexelSize.loc, 1 / effSw, 1 / effSh);
-    if (cp.byName.uSharpness) gl.uniform1f(cp.byName.uSharpness.loc, sharpness);
-    if (cp.byName.uUpscale) gl.uniform1f(cp.byName.uUpscale.loc, isUpscaling ? 1.0 : 0.0);
-    if (cp.byName.uFoveated) gl.uniform1f(cp.byName.uFoveated.loc, foveated);
-    if (cp.byName.uIsSrgb) gl.uniform1f(cp.byName.uIsSrgb.loc, isSrgb ? 1.0 : 0.0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    if (fastMode) {
+      if (!this._gsrProg) this._gsrProg = new Program(gl, COMP_VERT, GSR_FAST_FRAG);
+      const gp = this._gsrProg;
+      gl.useProgram(gp.program);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, inputTex);
+      if (gp.byName.uTex) gl.uniform1i(gp.byName.uTex.loc, 0);
+      if (gp.byName.uTexelSize) gl.uniform2f(gp.byName.uTexelSize.loc, 1 / effSw, 1 / effSh);
+      if (gp.byName.uSharpness) gl.uniform1f(gp.byName.uSharpness.loc, sharpness);
+      if (gp.byName.uFoveated) gl.uniform1f(gp.byName.uFoveated.loc, foveated);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    } else {
+      if (!this._casProg) this._casProg = new Program(gl, COMP_VERT, CAS_FRAG);
+      const cp = this._casProg;
+      gl.useProgram(cp.program);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, inputTex);
+      if (cp.byName.uTex) gl.uniform1i(cp.byName.uTex.loc, 0);
+      if (cp.byName.uTexelSize) gl.uniform2f(cp.byName.uTexelSize.loc, 1 / effSw, 1 / effSh);
+      if (cp.byName.uSharpness) gl.uniform1f(cp.byName.uSharpness.loc, sharpness);
+      if (cp.byName.uUpscale) gl.uniform1f(cp.byName.uUpscale.loc, isUpscaling ? 1.0 : 0.0);
+      if (cp.byName.uFoveated) gl.uniform1f(cp.byName.uFoveated.loc, foveated);
+      if (cp.byName.uIsSrgb) gl.uniform1f(cp.byName.uIsSrgb.loc, isSrgb ? 1.0 : 0.0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
 
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
@@ -982,7 +1117,9 @@ export class GL2CompositorPass {
   _disposeCasTarget(gl) {
     if (this._casFbo) { gl.deleteFramebuffer(this._casFbo); this._casFbo = null; }
     if (this._casColorTex) { gl.deleteTexture(this._casColorTex); this._casColorTex = null; }
+    if (this._casDepthTex) { gl.deleteTexture(this._casDepthTex); this._casDepthTex = null; }
     if (this._casDepthRb) { gl.deleteRenderbuffer(this._casDepthRb); this._casDepthRb = null; }
+    this._casHasDepthTex = false;
     this._casW = 0;
     this._casH = 0;
   }
@@ -1011,6 +1148,7 @@ export class GL2CompositorPass {
     if (this._blurProg) { gl.deleteProgram(this._blurProg.program); this._blurProg = null; }
     if (this._compProg) { gl.deleteProgram(this._compProg.program); this._compProg = null; }
     if (this._casProg) { gl.deleteProgram(this._casProg.program); this._casProg = null; }
+    if (this._gsrProg) { gl.deleteProgram(this._gsrProg.program); this._gsrProg = null; }
     if (this._taaProg) { gl.deleteProgram(this._taaProg.program); this._taaProg = null; }
   }
 }

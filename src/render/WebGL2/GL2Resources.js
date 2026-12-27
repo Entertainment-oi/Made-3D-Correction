@@ -504,6 +504,10 @@ export class GL2Resources {
   }
 
   // ───────── geometría e instancias ─────────
+  hasGeometry(g) {
+    return this._geo.has(g);
+  }
+
   getGeometry(g) {
     const gl = this.b.gl, r = this.b.renderer;
     let gg = this._geo.get(g);
@@ -598,7 +602,9 @@ export class GL2Resources {
       if (gg.indexAttr !== ia || gg.indexVersion !== ia.version) {
         anyChanged = true;
         const vCount = g.vertexCount || g.attributes.position?.count || 0;
-        const packedIdx = (r.gpuGeometryCompression && vCount <= 65535) ? packIndexUint16(ia.array, vCount) : null;
+        const packedIdx = (r.gpuGeometryCompression && govAllowsPack && vCount <= defaultVertCap && vCount <= 65535)
+          ? packIndexUint16(ia.array, vCount)
+          : null;
         const uploadIdx = packedIdx ? packedIdx.array : ia.array;
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, uploadIdx, gl.STATIC_DRAW);
         gg.indexAttr = ia;

@@ -1141,7 +1141,81 @@ async function handleModelFilesInternal(files, opts = {}) {
       modelName: mainModel.name,
     });
 
-    progress.update({ pct: 96, label: 'Añadiendo modelo a la escena…' });
+    progress.update({ pct: 95, label: 'Preparando render adaptativo…' });
+    const sceneStats = estimateSceneStats(root);
+    const importFileBytes = Number(mainModel?.size) || 0;
+    const megaActive = isMegaModel(sceneStats, importFileBytes);
+    if (viewport.renderer?.governor) {
+      viewport.renderer.governor.notifySceneLoad(sceneStats, importFileBytes);
+    }
+    if (megaActive && typeof viewport.renderer?.enableMegaModelMode === 'function') {
+      viewport.renderer.enableMegaModelMode(sceneStats);
+      root.userData = { ...(root.userData || {}), megaModelStats: sceneStats };
+    }
+    viewport.renderer?.resetTemporal?.();
+    viewport.renderer?._resize?.();
+
+    // Non-destructive scene optimizations for modest mobile GPUs:
+    // Collect any objects referenced by animation tracks so they remain untouched.
+    const animatedTargets = new Set();
+    for (let ci = 0; ci < clips.length; ci++) {
+      const tracks = clips[ci]?.tracks;
+      if (!Array.isArray(tracks)) continue;
+      for (let ti = 0; ti < tracks.length; ti++) {
+        const t = tracks[ti]?.target;
+        if (t) animatedTargets.add(t);
+      }
+    }
+
+    const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const isMobileLike = Boolean(viewport.renderer?.isMobile || viewport.renderer?.deviceTier === 'low' || viewport.renderer?.deviceTier === 'ultra-low');
+    const isUltraLow = viewport.renderer?.deviceTier === 'ultra-low';
+
+    // Yield once so progress UI paints before geometry folding passes
+    if (megaActive || (sceneStats.totalTriangles || 0) >= 80_000) {
+      await yieldFrame();
+    }
+
+    // 1) Auto-instancing: fold repeated static meshes sharing (parent, geometry, material) into 1 draw call
+    const instStats = autoInstanceScene(root, {
+      minInstances: 3,
+      excludeObjects: animatedTargets,
+    });
+
+    // 2) Auto-chunking: split giant static opaque meshes (skip huge synchronous TypedArray copies that freeze opening on low-end phones)
+    let chunkSummarySuffix = '';
+    const chunkThreshold = asMap ? (isMobileLike ? 12_000 : 18_000) : (isMobileLike ? 20_000 : 32_000);
+    const maxChunkable = isUltraLow ? 140_000 : (isMobileLike ? 220_000 : 360_000);
+    if ((sceneStats.maxMeshTriangles || 0) >= chunkThreshold && (sceneStats.maxMeshTriangles || 0) <= maxChunkable && !(isUltraLow && megaActive)) {
+      if ((sceneStats.totalTriangles || 0) >= 80_000) await yieldFrame();
+      const chunkStats = autoChunkScene(root, {
+        minTriangles: chunkThreshold,
+        maxChunksPerMesh: isMobileLike ? 16 : 24,
+        minTrianglesPerChunk: isMobileLike ? 2000 : 2800,
+        tagTerrainOccluders: true,
+      });
+      if (chunkStats.chunkedMeshes > 0) {
+        chunkSummarySuffix = ` · ${chunkStats.totalChunks} chunks activos`;
+      }
+    }
+
+    // 3) Static batching: only on imported maps (asMap) so user props stay individually editable
+    let batchSummarySuffix = '';
+    if (asMap) {
+      const batchStats = batchStaticScene(root, {
+        minBatchSize: 4,
+        maxMeshTriangles: isMobileLike ? 1500 : 1000,
+        excludeObjects: animatedTargets,
+      });
+      if (batchStats.batchedGroups > 0) {
+        batchSummarySuffix = ` · ${batchStats.mergedMeshes}→${batchStats.batchedGroups} lotes`;
+      }
+    }
+    const instSummarySuffix = instStats.instancedGroups > 0
+      ? ` · ${instStats.collapsedMeshes}→${instStats.instancedGroups} inst.`
+      : '';
+
+    progress.update({ pct: 97, label: 'Añadiendo modelo a la escena…' });
     const beforeSceneMeta = history.captureSceneMeta();
     const { cmd } = registerUserObject(root, mainModel.name, true);
     selectObject(root);
@@ -1174,67 +1248,6 @@ async function handleModelFilesInternal(files, opts = {}) {
       cmd.beforeSceneMeta = beforeSceneMeta;
       cmd.afterSceneMeta = history.captureSceneMeta();
     }
-
-    const sceneStats = estimateSceneStats(root);
-    const importFileBytes = Number(mainModel?.size) || 0;
-    const megaActive = isMegaModel(sceneStats, importFileBytes);
-    if (viewport.renderer?.governor) {
-      viewport.renderer.governor.notifySceneLoad(sceneStats, importFileBytes);
-    }
-    if (megaActive && typeof viewport.renderer?.enableMegaModelMode === 'function') {
-      viewport.renderer.enableMegaModelMode(sceneStats);
-      root.userData = { ...(root.userData || {}), megaModelStats: sceneStats };
-    }
-
-    // Non-destructive scene optimizations for modest mobile GPUs:
-    // Collect any objects referenced by animation tracks so they remain untouched.
-    const animatedTargets = new Set();
-    for (let ci = 0; ci < clips.length; ci++) {
-      const tracks = clips[ci]?.tracks;
-      if (!Array.isArray(tracks)) continue;
-      for (let ti = 0; ti < tracks.length; ti++) {
-        const t = tracks[ti]?.target;
-        if (t) animatedTargets.add(t);
-      }
-    }
-
-    // 1) Auto-instancing: fold repeated static meshes sharing (parent, geometry, material) into 1 draw call
-    const isMobileLike = Boolean(viewport.renderer?.isMobile || viewport.renderer?.deviceTier === 'low' || viewport.renderer?.deviceTier === 'ultra-low');
-    const instStats = autoInstanceScene(root, {
-      minInstances: 3,
-      excludeObjects: animatedTargets,
-    });
-
-    // 2) Auto-chunking: split giant static opaque meshes (2D XZ maps, 3D XYZ tall models)
-    let chunkSummarySuffix = '';
-    const chunkThreshold = asMap ? (isMobileLike ? 12_000 : 18_000) : (isMobileLike ? 20_000 : 32_000);
-    if ((sceneStats.maxMeshTriangles || 0) >= chunkThreshold) {
-      const chunkStats = autoChunkScene(root, {
-        minTriangles: chunkThreshold,
-        maxChunksPerMesh: isMobileLike ? 16 : 24,
-        minTrianglesPerChunk: isMobileLike ? 2000 : 2800,
-        tagTerrainOccluders: true,
-      });
-      if (chunkStats.chunkedMeshes > 0) {
-        chunkSummarySuffix = ` · ${chunkStats.totalChunks} chunks activos`;
-      }
-    }
-
-    // 3) Static batching: only on imported maps (asMap) so user props stay individually editable
-    let batchSummarySuffix = '';
-    if (asMap) {
-      const batchStats = batchStaticScene(root, {
-        minBatchSize: 4,
-        maxMeshTriangles: isMobileLike ? 1500 : 1000,
-        excludeObjects: animatedTargets,
-      });
-      if (batchStats.batchedGroups > 0) {
-        batchSummarySuffix = ` · ${batchStats.mergedMeshes}→${batchStats.batchedGroups} lotes`;
-      }
-    }
-    const instSummarySuffix = instStats.instancedGroups > 0
-      ? ` · ${instStats.collapsedMeshes}→${instStats.instancedGroups} inst.`
-      : '';
 
     const mapDimsLabel =
       asMap && mapBounds && !mapBounds.empty

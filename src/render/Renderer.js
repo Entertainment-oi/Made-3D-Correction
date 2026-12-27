@@ -99,7 +99,9 @@ export class Renderer {
     this.lowEndTextureCap = Number(opts.lowEndTextureCap) || 0;
     this.sharpUpscale = opts.sharpUpscale !== undefined ? Boolean(opts.sharpUpscale) : true;
     this.superResolution = opts.superResolution !== undefined ? Boolean(opts.superResolution) : true;
+    this.fastSpatialUpscale = opts.fastSpatialUpscale !== undefined ? Boolean(opts.fastSpatialUpscale) : true;
     this.temporalUpscale = opts.temporalUpscale !== undefined ? Boolean(opts.temporalUpscale) : true;
+    this.motionTemporalUpscale = opts.motionTemporalUpscale !== undefined ? Boolean(opts.motionTemporalUpscale) : true;
     this.foveatedRendering = opts.foveatedRendering !== undefined ? Boolean(opts.foveatedRendering) : null;
     this.foveatedStrength = typeof opts.foveatedStrength === 'number' ? opts.foveatedStrength : null;
     this.staticShadowCache = opts.staticShadowCache !== undefined ? Boolean(opts.staticShadowCache) : true;
@@ -108,9 +110,17 @@ export class Renderer {
     this._temporalSampleIdx = 0;
     this._temporalMaxSamples = 4;
     this._temporalActiveInFrame = false;
+    this._motionTemporalInFrame = false;
     this._lastTemporalCamSig = '';
     this._origProjBackup = new Float32Array(16);
     this._projJittered = false;
+    this._curUnjitteredVP = new Mat4();
+    this._curInvVP = new Mat4();
+    this._prevUnjitteredVP = new Mat4();
+    this._reprojMatrix = new Mat4();
+    this._hasPrevVP = false;
+    this._lastReprojScene = null;
+    this._lastReprojSizeSig = '';
     this._lastStaticShadowSig = '';
     this._internalW = 0;
     this._internalH = 0;
@@ -737,15 +747,22 @@ export class Renderer {
     this._temporalSampleIdx = 0;
     this._lastTemporalCamSig = '';
     this._temporalActiveInFrame = false;
+    this._motionTemporalInFrame = false;
+    this._hasPrevVP = false;
+    this._lastReprojScene = null;
+    this._lastReprojSizeSig = '';
   }
 
   needsTemporalFrames() {
+    const govAllowsIdle = !this.governor || this.governor.allowIdleTemporal !== false || this.governor.allowTemporalUpscale !== false;
     return Boolean(
-      this.temporalUpscale &&
-      this._upscaling &&
-      !this.interacting &&
-      !this._rt &&
-      this._temporalSampleIdx < this._temporalMaxSamples - 1
+      this._pendingGeoStream ||
+      (this.temporalUpscale &&
+        govAllowsIdle &&
+        this._upscaling &&
+        !this.interacting &&
+        !this._rt &&
+        this._temporalSampleIdx < this._temporalMaxSamples - 1)
     );
   }
 
@@ -845,23 +862,25 @@ export class Renderer {
     const activeRatio = Math.max(effRatio, floorScale);
     const rw = Math.max(1, Math.floor(this._w * activeRatio));
     const rh = Math.max(1, Math.floor(this._h * activeRatio));
-    const wantPixelated = Boolean(
-      this.interacting &&
-      this.pixelateOnRotate &&
-      !this._rt &&
-      effRatio < this.pixelRatio * 0.92
-    );
     const govAllowsCas = !this.governor || this.governor.allowCasPostPass !== false;
-    const canSuperRes = Boolean(
+    const govAllowsFastGsr = this.fastSpatialUpscale !== false && (!this.governor || this.governor.allowFastUpscale !== false);
+    const hasUpscaler = Boolean(
       this.superResolution &&
       this.sharpUpscale &&
-      govAllowsCas &&
-      !wantPixelated &&
       !this._rt &&
       this.isWebGL2 &&
       this.backend &&
-      this.backend.compositor
+      this.backend.compositor &&
+      (govAllowsCas || govAllowsFastGsr)
     );
+    const wantPixelated = Boolean(
+      this.interacting &&
+      this.pixelateOnRotate &&
+      !hasUpscaler &&
+      !this._rt &&
+      effRatio < this.pixelRatio * 0.92
+    );
+    const canSuperRes = Boolean(hasUpscaler && !wantPixelated);
     const displayRatio = canSuperRes ? Math.max(effRatio, this.getDisplayPixelRatio()) : effRatio;
     const dw = canSuperRes ? Math.max(rw, Math.floor(this._w * displayRatio)) : rw;
     const dh = canSuperRes ? Math.max(rh, Math.floor(this._h * displayRatio)) : rh;
@@ -1150,6 +1169,10 @@ export class Renderer {
     info.occluded = 0;
     info.instances = 0;
     this._frameUploads = 0;
+    if (isMainFrame) {
+      this._frameGeoUploads = 0;
+      this._pendingGeoStream = false;
+    }
     this._frame++;
     // Always reset megaManager upload budgets once per frame (previously only reset inside shadow pass!)
     if (isMainFrame && this.megaMode && this.megaManager) {
@@ -1164,17 +1187,20 @@ export class Renderer {
     this._frustum.setFromMatrix(this._viewProj);
     this._ve = camera.viewMatrix.elements;
 
-    // Temporal super-resolution jitter (only when settled on low-res internal target with WebGL2 compositor)
+    // Temporal super-resolution (idle 4-frame convergence + camera-reprojected motion upscaling)
     this._temporalActiveInFrame = false;
+    this._motionTemporalInFrame = false;
     this._projJittered = false;
     const isCapturing = Boolean(this._lockedCaptureSize || (this.backend && this.backend._glCapture));
-    const govAllowsTemporal = !this.governor || this.governor.allowTemporalUpscale !== false;
-    const canTemporal = Boolean(
+    const sizeSig = `${this._internalW}x${this._internalH}->${this._displayW}x${this._displayH}`;
+    if (isMainFrame && !this._rt && !isCapturing) {
+      this._curUnjitteredVP.copy(this._viewProj);
+    }
+    const govAllowsIdleTemporal = !this.governor || this.governor.allowIdleTemporal !== false || this.governor.allowTemporalUpscale !== false;
+    const govAllowsMotionTemporal = !this.governor || this.governor.allowMotionTemporal !== false;
+    const baseTemporalOk = Boolean(
       isMainFrame &&
-      this.temporalUpscale &&
-      govAllowsTemporal &&
       this._upscaling &&
-      !this.interacting &&
       !this._rt &&
       !isCapturing &&
       this.isWebGL2 &&
@@ -1182,15 +1208,39 @@ export class Renderer {
       shadingMode !== 'wireframe' &&
       !(this.compositorParams && this.compositorParams.enabled)
     );
-    if (canTemporal) {
-      const camSig = this._computeTemporalCamSig(camera, shadingMode);
-      if (camSig !== this._lastTemporalCamSig) {
-        this._lastTemporalCamSig = camSig;
-        this._temporalSampleIdx = 0;
-      } else if (this._temporalSampleIdx < this._temporalMaxSamples - 1) {
-        this._temporalSampleIdx++;
+    const canIdleTemporal = Boolean(baseTemporalOk && this.temporalUpscale && govAllowsIdleTemporal && !this.interacting);
+    const canMotionTemporal = Boolean(
+      baseTemporalOk &&
+      this.motionTemporalUpscale &&
+      govAllowsMotionTemporal &&
+      this.interacting
+    );
+    if (canIdleTemporal || canMotionTemporal) {
+      if (canMotionTemporal) {
+        const sameContext =
+          this._hasPrevVP &&
+          this._lastReprojScene === scene &&
+          this._lastReprojSizeSig === sizeSig;
+        if (sameContext) {
+          this._curInvVP.copyInverse(this._curUnjitteredVP);
+          this._reprojMatrix.multiplyMatrices(this._prevUnjitteredVP, this._curInvVP);
+          this._motionTemporalInFrame = true;
+          this._temporalSampleIdx = (this._temporalSampleIdx + 1) % 8;
+        } else {
+          this._temporalSampleIdx = 0;
+        }
+        this._temporalActiveInFrame = true;
+      } else {
+        const camSig = this._computeTemporalCamSig(camera, shadingMode);
+        if (camSig !== this._lastTemporalCamSig) {
+          this._lastTemporalCamSig = camSig;
+          this._temporalSampleIdx = 0;
+        } else if (this._temporalSampleIdx < this._temporalMaxSamples - 1) {
+          this._temporalSampleIdx++;
+        }
+        this._temporalActiveInFrame = true;
       }
-      const jPts = getSsaaJitterSamples(this._temporalMaxSamples);
+      const jPts = getSsaaJitterSamples(canMotionTemporal ? 8 : this._temporalMaxSamples);
       const jp = jPts[this._temporalSampleIdx % jPts.length];
       const pm = camera.projectionMatrix.elements;
       if (pm && this._internalW > 0 && this._internalH > 0) {
@@ -1198,15 +1248,21 @@ export class Renderer {
         pm[8] += (jp[0] * 2) / this._internalW;
         pm[9] += (jp[1] * 2) / this._internalH;
         this._projJittered = true;
+        this._viewProj.multiplyMatrices(camera.projectionMatrix, camera.viewMatrix);
+        this._frustum.setFromMatrix(this._viewProj);
       }
-      this._temporalActiveInFrame = true;
       if (this.info) this.info.temporalSample = this._temporalSampleIdx;
     } else if (isMainFrame) {
-      if (this.interacting || this._rt) {
+      if (this._rt) {
         this._temporalSampleIdx = 0;
         this._lastTemporalCamSig = '';
+        this._hasPrevVP = false;
       }
       if (this.info) this.info.temporalSample = 0;
+    }
+    if (isMainFrame && !this._rt && !isCapturing) {
+      this._lastReprojScene = scene;
+      this._lastReprojSizeSig = sizeSig;
     }
 
     const ce = camera.matrixWorld.elements;
@@ -1652,7 +1708,12 @@ export class Renderer {
       camera.projectionMatrix.elements.set(this._origProjBackup);
       this._projJittered = false;
     }
+    if (isMainFrame && !this._rt && !isCapturing) {
+      this._prevUnjitteredVP.copy(this._curUnjitteredVP);
+      this._hasPrevVP = true;
+    }
     this._temporalActiveInFrame = false;
+    this._motionTemporalInFrame = false;
 
     for (let i = 0; i < this._poolN; i++) {
       const it = this._pool[i];

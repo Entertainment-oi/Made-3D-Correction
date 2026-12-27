@@ -473,20 +473,37 @@ export class GL2Backend {
       ? r.getEffectiveSharpness()
       : 0;
     const govAllowsCas = !r.governor || r.governor.allowCasPostPass !== false;
-    const govAllowsTemporal = !r.governor || r.governor.allowTemporalUpscale !== false;
-    const useCasOnly = !isOffscreenOrCapture && !useLiveComp && govAllowsCas && (sizes.upscaling || casSharp >= 0.18);
+    const govAllowsFastGsr = r.fastSpatialUpscale !== false && (!r.governor || r.governor.allowFastUpscale !== false);
+    const govAllowsIdleTemporal = !r.governor || r.governor.allowIdleTemporal !== false || r.governor.allowTemporalUpscale !== false;
+    const govAllowsMotionTemporal = !r.governor || r.governor.allowMotionTemporal !== false;
+    const useFastGsr = Boolean(!isOffscreenOrCapture && !useLiveComp && !govAllowsCas && govAllowsFastGsr && sizes.upscaling);
+    const useCasOnly = Boolean(
+      !isOffscreenOrCapture &&
+      !useLiveComp &&
+      ((govAllowsCas && (sizes.upscaling || casSharp >= 0.18)) || useFastGsr)
+    );
+    const useMotionTemporal = Boolean(
+      !isOffscreenOrCapture &&
+      !useLiveComp &&
+      useCasOnly &&
+      !useFastGsr &&
+      govAllowsMotionTemporal &&
+      r._motionTemporalInFrame
+    );
     const useTemporal = Boolean(
       !isOffscreenOrCapture &&
       !useLiveComp &&
       useCasOnly &&
-      govAllowsTemporal &&
-      r._temporalActiveInFrame
+      r._temporalActiveInFrame &&
+      (useMotionTemporal || govAllowsIdleTemporal)
     );
     this._compActiveInPass = useLiveComp;
     this._casOnlyActiveInPass = useCasOnly;
+    this._fastGsrInPass = useFastGsr;
     this._casSharpnessInPass = casSharp;
     this._foveatedInPass = typeof r.getEffectiveFoveated === 'function' ? r.getEffectiveFoveated() : 0;
     this._temporalInPass = useTemporal;
+    this._motionTemporalInPass = useMotionTemporal;
     this._temporalSampleInPass = r._temporalSampleIdx || 0;
     this._srcWInPass = rw;
     this._srcHInPass = rh;
@@ -520,12 +537,15 @@ export class GL2Backend {
         gl.viewport(0, 0, dw, dh);
       }
     } else if (useCasOnly) {
-      const fbo = this.compositor.ensureCasTarget(gl, rw, rh);
+      const needDepthTex = Boolean(useMotionTemporal && r.motionTemporalUpscale !== false);
+      const fbo = this.compositor.ensureCasTarget(gl, rw, rh, needDepthTex);
       if (fbo) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         gl.viewport(0, 0, rw, rh);
       } else {
         this._casOnlyActiveInPass = false;
+        this._fastGsrInPass = false;
+        this._motionTemporalInPass = false;
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, dw, dh);
       }
@@ -655,6 +675,10 @@ export class GL2Backend {
     }
     if (this._casOnlyActiveInPass && !this._activeRt && (!gc || !gc.cap)) {
       this._casOnlyActiveInPass = false;
+      const fastMode = Boolean(this._fastGsrInPass);
+      const motionReproj = Boolean(this._motionTemporalInPass && r._reprojMatrix);
+      this._fastGsrInPass = false;
+      this._motionTemporalInPass = false;
       const dw = gl.drawingBufferWidth || r.domElement.width || 1;
       const dh = gl.drawingBufferHeight || r.domElement.height || 1;
       this.compositor.applyCasOnly(this, {
@@ -663,10 +687,13 @@ export class GL2Backend {
         srcH: this._srcHInPass || dh,
         w: dw,
         h: dh,
-        sharpness: this._casSharpnessInPass || 0,
+        sharpness: this._casSharpnessInPass || (fastMode ? 0.72 : 0),
         foveated: this._foveatedInPass || 0,
+        fastMode,
         temporal: Boolean(this._temporalInPass),
         temporalSample: this._temporalSampleInPass || 0,
+        reprojMatrix: motionReproj ? r._reprojMatrix.elements : null,
+        motionBlend: motionReproj ? 0.34 : 0,
         isSrgb: r._colorSpace === 'srgb',
       });
       return;
@@ -1116,6 +1143,27 @@ export class GL2Backend {
       mesh._cpuSkinFrame = r._frame;
     }
     const drawGeo = r.resolveRenderGeometry ? r.resolveRenderGeometry(mesh, item.screenPx) : mesh.geometry;
+    // Progressive first-frame geometry streaming on heavy/mega models:
+    // Spread brand-new mesh GPU uploads across a few frames so opening a 50–100 MB model never freezes for 1s.
+    const isLiveHeavy = Boolean(
+      !r._rt &&
+      !r._lockedCaptureSize &&
+      !this._glCapture &&
+      (r.megaMode || r.governor?.heavyScene) &&
+      !mesh.isGizmo && !mesh.isTransformGizmo && !mesh.isGridHelper &&
+      !mesh.isSkeletonHelper && !mesh.isCameraHelper &&
+      !(mesh.isHelper && mesh.isHelper()) &&
+      typeof res.hasGeometry === 'function' &&
+      !res.hasGeometry(drawGeo)
+    );
+    if (isLiveHeavy) {
+      const cap = Math.max(2, r.governor?.uploadCapPerFrame || 4);
+      if ((r._frameGeoUploads || 0) >= cap) {
+        r._pendingGeoStream = true;
+        return;
+      }
+      r._frameGeoUploads = (r._frameGeoUploads || 0) + 1;
+    }
     const gg = res.getGeometry(drawGeo);
     const alphaPass = item.alphaPass || 'all';
     const shMode = r._shadingMode || r.shadingMode || null;
