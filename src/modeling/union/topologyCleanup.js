@@ -717,41 +717,81 @@ export function pruneNonManifoldFlaps(editableMesh, faceOrigins = null, { sealPi
           existingTriSigs.add(f.slice().sort((x, y) => x - y).join(','));
         }
       }
-      const visitedTri = new Set();
+      const visitedLoop = new Set();
       let added = 0;
-      for (const [a, listA] of bAdj.entries()) {
-        if (listA.length !== 2) continue;
-        const b = listA[0].other;
-        const c = listA[1].other;
-        if (b === c || a === b || a === c) continue;
-        const listB = bAdj.get(b);
-        const listC = bAdj.get(c);
-        if (!listB || !listC || listB.length !== 2 || listC.length !== 2) continue;
-        if (!listB.some((x) => x.other === c)) continue;
+      const sealLoopWithFace = (loopVerts, refEdgeInfo) => {
+        const L = loopVerts.length;
+        if (L < 3 || L > 12) return false;
+        const uniq = new Set(loopVerts);
+        if (uniq.size !== L) return false;
+        const sig = loopVerts.slice().sort((x, y) => x - y).join(',');
+        if (existingTriSigs.has(sig)) return false;
 
-        const sig = [a, b, c].sort((x, y) => x - y).join(',');
-        if (visitedTri.has(sig) || existingTriSigs.has(sig)) continue;
-        visitedTri.add(sig);
-
-        // Determinar devanado opuesto a la cara adyacente sobre la arista (a, b)
-        const adjFace = editableMesh.faces[listA[0].fi];
+        // Orientar el bucle opuesto a la cara adyacente sobre (loopVerts[0], loopVerts[1])
+        const a = loopVerts[0];
+        const b = loopVerts[1];
+        const adjFace = editableMesh.faces[refEdgeInfo.fi];
         const idxA = adjFace.indexOf(a);
         const nextV = adjFace[(idxA + 1) % adjFace.length];
-        const newFace = nextV === b ? [b, a, c] : [a, b, c];
-        if (computeFaceAreaSq3D(newFace, verts) <= 1e-16) continue;
+        const oriented = nextV === b ? loopVerts.slice().reverse() : loopVerts.slice();
+        if (computeFaceAreaSq3D(oriented, verts) <= 1e-16) return false;
 
-        editableMesh.faces.push(newFace);
-        editableMesh.faceUvs.push([[0, 0], [0, 0], [0, 0]]);
-        if (faceOrigins) {
-          faceOrigins.push({
-            origFaceId: -1,
-            shell: faceOrigins[listA[0].fi]?.shell ?? -1,
-            wasTouched: true,
-          });
+        const shellId = faceOrigins?.[refEdgeInfo.fi]?.shell ?? -1;
+        // Para triángulos o polígonos pequeños planos, insertar la cara; si es >= 4, triangular limpiamente
+        if (L === 3) {
+          editableMesh.faces.push(oriented);
+          editableMesh.faceUvs.push([[0, 0], [0, 0], [0, 0]]);
+          if (faceOrigins) faceOrigins.push({ origFaceId: -1, shell: shellId, wasTouched: true });
+          existingTriSigs.add(sig);
+          added++;
+          sealedTotal++;
+          return true;
         }
+        // Polígono pequeño (4..12 aristas): verificar que sea aproximadamente coplanar antes de sellar
+        const nRef = computeFaceUnitNormal(oriented, verts);
+        if (!nRef) return false;
+        const p0 = verts[oriented[0]];
+        let maxEdgeLen = 0;
+        let maxPlaneErr = 0;
+        for (let i = 0; i < L; i++) {
+          const pa = verts[oriented[i]];
+          const pb = verts[oriented[(i + 1) % L]];
+          const el = Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
+          if (el > maxEdgeLen) maxEdgeLen = el;
+          const err = Math.abs((pa.x - p0.x) * nRef.x + (pa.y - p0.y) * nRef.y + (pa.z - p0.z) * nRef.z);
+          if (err > maxPlaneErr) maxPlaneErr = err;
+        }
+        if (maxPlaneErr > Math.max(1e-3, maxEdgeLen * 0.25)) return false;
+
+        editableMesh.faces.push(oriented);
+        editableMesh.faceUvs.push(oriented.map(() => [0, 0]));
+        if (faceOrigins) faceOrigins.push({ origFaceId: -1, shell: shellId, wasTouched: true });
         existingTriSigs.add(sig);
         added++;
         sealedTotal++;
+        return true;
+      };
+
+      for (const [startV, listStart] of bAdj.entries()) {
+        if (listStart.length !== 2 || visitedLoop.has(startV)) continue;
+        // Recorrer el componente conectado de borde y aceptar solo bucles simples cerrados (grado 2)
+        const loop = [startV];
+        let prev = startV;
+        let cur = listStart[0].other;
+        const refEdgeInfo = listStart[0];
+        let simple = true;
+        let guard = 0;
+        while (cur !== startV && guard++ < 16) {
+          const inc = bAdj.get(cur);
+          if (!inc || inc.length !== 2) { simple = false; break; }
+          loop.push(cur);
+          const nxt = inc[0].other === prev ? inc[1].other : inc[0].other;
+          prev = cur;
+          cur = nxt;
+        }
+        for (let i = 0; i < loop.length; i++) visitedLoop.add(loop[i]);
+        if (!simple || cur !== startV || loop.length < 3 || loop.length > 12) continue;
+        sealLoopWithFace(loop, refEdgeInfo);
       }
       if (added > 0) editableMesh.invalidateTopology();
     }

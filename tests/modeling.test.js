@@ -8,6 +8,7 @@ import {
   PyramidGeometry,
   ConeGeometry,
   TorusGeometry,
+  TorusKnotGeometry,
   StandardMaterial,
   Mesh,
   Scene,
@@ -1606,3 +1607,118 @@ test('Sculptor: normales por región sucia coinciden exactas, caída flat, suavi
   }
   assert.equal(crossed, 0, `Ningún vértice debe cruzar el plano de simetría X (crossed=${crossed})`);
 });
+
+test('mergeMeshes con TorusKnot + Box evita caras saddle no-manifold en unión orgánica y reduce ruido en costura aguda no orgánica', () => {
+  const I = new Mat4();
+  const tx = (x, y = 0, z = 0) => new Mat4().compose(new Vec3(x, y, z), new Quat(), new Vec3(1, 1, 1));
+
+  const minDihedralDot = (em) => {
+    const topo = em.getTopology();
+    const fNorm = (fi) => {
+      const f = em.faces[fi];
+      const p0 = em.verts[f[0]], p1 = em.verts[f[1]], p2 = em.verts[f[2]];
+      const e1x = p1.x - p0.x, e1y = p1.y - p0.y, e1z = p1.z - p0.z;
+      const e2x = p2.x - p0.x, e2y = p2.y - p0.y, e2z = p2.z - p0.z;
+      const nx = e1y * e2z - e1z * e2y;
+      const ny = e1z * e2x - e1x * e2z;
+      const nz = e1x * e2y - e1y * e2x;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      return [nx / l, ny / l, nz / l];
+    };
+    let minD = 1;
+    let sharpNeg = 0;
+    for (const e of topo.edges) {
+      if (e.faces.length !== 2) continue;
+      const a = fNorm(e.faces[0]);
+      const b = fNorm(e.faces[1]);
+      const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      if (d < minD) minD = d;
+      if (d < 0) sharpNeg++;
+    }
+    return { minD, sharpNeg };
+  };
+
+  // 1) Unión orgánica SDF (remeshOrganic=true): estrictamente 2-manifold (0 aristas no-manifold/abiertas) y sin pliegues severos
+  for (const ss of [0.5, 0.75, 1.0]) {
+    const org = EditableMesh.mergeMeshes([
+      { geometry: new TorusKnotGeometry(0.52, 0.16, 80, 14, 2, 3), matrixWorld: I },
+      { geometry: new BoxGeometry(0.546, 0.626, 0.691), matrixWorld: tx(-0.554, 0.384, -0.2345) },
+    ], { remeshOrganic: true, seamSmooth: ss, solidity: 0.8 });
+    assert.equal(countNonFlatEdges(org.mesh), 0, `TorusKnot+Box org=true ss=${ss} debe ser 2-manifold cerrada`);
+    const st = minDihedralDot(org.mesh);
+    assert.ok(st.minD > -0.35, `TorusKnot+Box org=true ss=${ss} no debe tener pliegues extremos (minDot=${st.minD})`);
+    assert.ok(st.sharpNeg <= 4, `TorusKnot+Box org=true ss=${ss} debe tener transición limpia (sharpNeg=${st.sharpNeg})`);
+  }
+
+  // 2) Unión orgánica sin QEM (solidity=0): 0 aristas no-manifold y 0 aristas con dot < 0
+  const orgDense = EditableMesh.mergeMeshes([
+    { geometry: new TorusKnotGeometry(0.52, 0.16, 80, 14, 2, 3), matrixWorld: I },
+    { geometry: new BoxGeometry(0.546, 0.626, 0.691), matrixWorld: tx(-0.554, 0.384, -0.2345) },
+  ], { remeshOrganic: true, seamSmooth: 0.5, solidity: 0 });
+  assert.equal(countNonFlatEdges(orgDense.mesh), 0, 'TorusKnot+Box Surface Nets debe resolver caras saddle sin aristas no-manifold');
+  assert.equal(minDihedralDot(orgDense.mesh).sharpNeg, 0, 'TorusKnot+Box Surface Nets no debe tener aristas plegadas (dot < 0)');
+
+  // 3) Unión no orgánica (remeshOrganic=false): malla cerrada y costura aguda más suave que el corte crudo
+  const hard = EditableMesh.mergeMeshes([
+    { geometry: new TorusKnotGeometry(0.52, 0.16, 80, 14, 2, 3), matrixWorld: I },
+    { geometry: new BoxGeometry(0.546, 0.626, 0.691), matrixWorld: tx(-0.554, 0.384, -0.2345) },
+  ], { remeshOrganic: false, seamSmooth: 0, solidity: 0.8 });
+  const smooth = EditableMesh.mergeMeshes([
+    { geometry: new TorusKnotGeometry(0.52, 0.16, 80, 14, 2, 3), matrixWorld: I },
+    { geometry: new BoxGeometry(0.546, 0.626, 0.691), matrixWorld: tx(-0.554, 0.384, -0.2345) },
+  ], { remeshOrganic: false, seamSmooth: 0.5, solidity: 0.8 });
+  assert.equal(countNonFlatEdges(smooth.mesh), 0, 'TorusKnot+Box org=false ss=0.5 debe ser 2-manifold cerrada');
+  const stHard = minDihedralDot(hard.mesh);
+  const stSmooth = minDihedralDot(smooth.mesh);
+  assert.ok(stSmooth.sharpNeg < stHard.sharpNeg * 0.5, `seamSmooth=0.5 debe reducir más del 50% las aristas plegadas (${stSmooth.sharpNeg} vs ${stHard.sharpNeg})`);
+  assert.ok(stSmooth.minD > stHard.minD, `seamSmooth=0.5 debe mejorar el peor ángulo diedral (${stSmooth.minD} vs ${stHard.minD})`);
+});
+
+test('mergeMeshes no orgánico sella poros de corte 4+ aristas y aplica fillet de quads en bucles multi-bucle de TorusKnot + Box', () => {
+  const mat = (sx, sy, sz, tx, ty, tz) =>
+    new Mat4().compose(new Vec3(tx, ty, tz), new Quat(), new Vec3(sx, sy, sz));
+  const box = new BoxGeometry(1.4, 1.4, 1.4);
+  const knot = new TorusKnotGeometry(0.65, 0.22, 64, 10);
+  const sph = new SphereGeometry(1.0, 24, 16);
+
+  // Casos donde antes quedaban poros abiertos (e1=4) o se rechazaban bucles hacia sopa de triángulos
+  for (const [label, sx, sy, sz, tx, ty, tz, expectQuadMajority] of [
+    ['centered', 1, 1, 1, 0, 0, 0, false],
+    ['scaled', 0.6, 0.53, 0.49, 0.4, 0.35, -0.2, true],
+    ['offset_hole', 0.9, 0.9, 0.9, 0.55, -0.2, -0.35, false],
+  ]) {
+    const res = EditableMesh.mergeMeshes([
+      { geometry: box, matrixWorld: mat(sx, sy, sz, 0, 0, 0) },
+      { geometry: knot, matrixWorld: mat(1, 1, 1, tx, ty, tz) },
+    ], { remeshOrganic: false, seamSmooth: 0.5, solidity: 0.8 });
+    assert.equal(
+      countNonFlatEdges(res.mesh),
+      0,
+      `TorusKnot+Box (${label}) no debe dejar aristas abiertas ni no-manifold`
+    );
+    if (expectQuadMajority) {
+      const tris = res.mesh.faces.filter((f) => f.length === 3).length;
+      const quads = res.mesh.faces.filter((f) => f.length === 4).length;
+      assert.ok(
+        quads > tris,
+        `TorusKnot+Box (${label}) debe construir fillet de quads limpio (quads=${quads}, tris=${tris})`
+      );
+    }
+  }
+
+  // Verificar que Box + Sphere se mantiene limpio y mayormente quads
+  const boxSph = EditableMesh.mergeMeshes([
+    { geometry: box, matrixWorld: mat(1, 1, 1, 0, 0, 0) },
+    { geometry: sph, matrixWorld: mat(1, 1, 1, 0, 0, -1) },
+  ], { remeshOrganic: false, seamSmooth: 0.5, solidity: 0.8 });
+  assert.equal(countNonFlatEdges(boxSph.mesh), 0, 'Box+Sphere debe mantenerse 2-manifold cerrada');
+  assert.ok(
+    boxSph.mesh.faces.filter((f) => f.length === 4).length > 400,
+    'Box+Sphere debe conservar el fillet limpio en quads'
+  );
+  assert.ok(
+    boxSph.mesh.faces.filter((f) => f.length === 3).length <= 12,
+    'Box+Sphere no debe introducir triángulos de ruido'
+  );
+});
+

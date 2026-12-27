@@ -82,6 +82,98 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
       const l = Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
       if (l > 1e-8) seamEdgeLens.push(l);
     }
+    if (requireConcave && seamEdges.length > 0) {
+      const seamKeySet = new Set(seamEdges.map((e) => e.key));
+      const deg = new Map();
+      for (let i = 0; i < seamEdges.length; i++) {
+        const e = seamEdges[i];
+        deg.set(e.a, (deg.get(e.a) || 0) + 1);
+        deg.set(e.b, (deg.get(e.b) || 0) + 1);
+      }
+      // Recolectar aristas multi-shell no coplanares descartadas únicamente por la prueba de concavidad
+      const fallbackAdj = new Map();
+      const addFb = (u, e) => {
+        let arr = fallbackAdj.get(u);
+        if (!arr) { arr = []; fallbackAdj.set(u, arr); }
+        arr.push(e);
+      };
+      for (let ei = 0; ei < topo.edges.length; ei++) {
+        const e = topo.edges[ei];
+        if (e.faces.length < 2 || seamKeySet.has(e.key)) continue;
+        let isBend = false;
+        for (let i = 0; i < e.faces.length && !isBend; i++) {
+          const origA = faceOrigins[e.faces[i]];
+          const shA = origA?.shell ?? -1;
+          const nA = fNormals[e.faces[i]];
+          if (!nA || shA < 0 || origA?.isFillet) continue;
+          for (let j = i + 1; j < e.faces.length; j++) {
+            const origB = faceOrigins[e.faces[j]];
+            const shB = origB?.shell ?? -1;
+            const nB = fNormals[e.faces[j]];
+            if (!nB || shB < 0 || shA === shB || origB?.isFillet) continue;
+            if (nA.x * nB.x + nA.y * nB.y + nA.z * nB.z < 0.985) { isBend = true; break; }
+          }
+        }
+        if (isBend) { addFb(e.a, e); addFb(e.b, e); }
+      }
+      // Conectar extremos abiertos de grado 1 a través de caminos cortos de aristas multi-shell
+      let bridged = true;
+      let guard = 0;
+      while (bridged && guard++ < 8) {
+        bridged = false;
+        const openEnds = new Set();
+        for (const [v, d] of deg.entries()) {
+          if (d === 1 && fallbackAdj.has(v)) openEnds.add(v);
+        }
+        if (openEnds.size < 2) break;
+        for (const startV of openEnds) {
+          if ((deg.get(startV) || 0) !== 1) continue;
+          const parentEdge = new Map();
+          const parentVert = new Map();
+          const visited = new Set([startV]);
+          const queue = [[startV, 0]];
+          let targetV = -1;
+          while (queue.length && targetV < 0) {
+            const [u, depth] = queue.shift();
+            if (depth >= 6) continue;
+            const inc = fallbackAdj.get(u) || [];
+            for (let k = 0; k < inc.length; k++) {
+              const e = inc[k];
+              if (seamKeySet.has(e.key)) continue;
+              const w = e.a === u ? e.b : e.a;
+              if (visited.has(w)) continue;
+              visited.add(w);
+              parentEdge.set(w, e);
+              parentVert.set(w, u);
+              if (openEnds.has(w) && (deg.get(w) || 0) === 1 && w !== startV) {
+                targetV = w;
+                break;
+              }
+              queue.push([w, depth + 1]);
+            }
+          }
+          if (targetV >= 0) {
+            let cur = targetV;
+            while (cur !== startV) {
+              const e = parentEdge.get(cur);
+              if (e && !seamKeySet.has(e.key)) {
+                seamKeySet.add(e.key);
+                seamVerts.add(e.a);
+                seamVerts.add(e.b);
+                seamEdges.push(e);
+                deg.set(e.a, (deg.get(e.a) || 0) + 1);
+                deg.set(e.b, (deg.get(e.b) || 0) + 1);
+                const pa = verts[e.a], pb = verts[e.b];
+                const l = Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
+                if (l > 1e-8) seamEdgeLens.push(l);
+              }
+              cur = parentVert.get(cur);
+            }
+            bridged = true;
+          }
+        }
+      }
+    }
     return { topo, seamVerts, seamEdgeLens, seamEdges, fNormals };
   };
 
@@ -181,8 +273,23 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
   }
   const isHardSurfaceFlatSeam = checkedAdj > 0 && smoothCurvedAdj <= Math.max(1, checkedAdj * 0.05) && medSeamLen > diag * 0.06;
 
+  // Detectar si la costura contiene pliegues cóncavos muy agudos (ej. tubo tangente / nudo contra cubo, dot < -0.45)
+  // Usar topo.edges actualizado con seamEdgeKeys porque splitNgons reindexa las caras.
+  let acuteSeamCount = 0;
+  for (let ei = 0; ei < topo.edges.length; ei++) {
+    const e = topo.edges[ei];
+    if (e.faces.length !== 2 || !seamEdgeKeys.has(e.key)) continue;
+    const n0 = initFNormals[e.faces[0]], n1 = initFNormals[e.faces[1]];
+    if (n0 && n1 && (n0.x * n1.x + n0.y * n1.y + n0.z * n1.z) < -0.45) {
+      acuteSeamCount++;
+    }
+  }
+  const hasAcuteCrease = acuteSeamCount > 0 && !isHardSurfaceFlatSeam;
+
   const filletRadius = isHardSurfaceFlatSeam
     ? Math.max(diag * 0.014, Math.min(diag * (0.022 + 0.022 * s), medSeamLen * 0.35))
+    : hasAcuteCrease
+    ? Math.max(diag * 0.024, Math.min(diag * 0.08, medSeamLen * (1.1 + 1.15 * s)))
     : Math.max(diag * 0.015, Math.min(diag * 0.062, medSeamLen * (0.6 + 0.9 * s)));
   const bandRadius = filletRadius * (isHardSurfaceFlatSeam ? 1.08 : 1.12);
 
@@ -930,10 +1037,12 @@ export function smoothUnionSeam(editableMesh, faceOrigins = null, seamSmooth = 0
     return Math.max(0.05, Math.min(8.0, dot / area2));
   };
 
-  const alpha = 0.2;
-  const beta = 0.6;
+  const alpha = hasAcuteCrease ? 0.06 : 0.2;
+  const beta = hasAcuteCrease ? 0.35 : 0.6;
   const stepScale = 0.65 * (0.45 + 0.55 * Math.min(1, s / 0.5));
-  const hcIters = Math.max(4, Math.round(5 + 12 * s));
+  const hcIters = hasAcuteCrease
+    ? Math.max(8, Math.round(9 + 16 * s))
+    : Math.max(4, Math.round(5 + 12 * s));
 
   for (let it = 0; it < hcIters; it++) {
     // Guardar normales inmediatas previas al paso (nunca permitir pliegue hacia atrás)

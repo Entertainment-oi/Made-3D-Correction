@@ -244,6 +244,49 @@ export function performOrganicSdfUnion(editableMesh, {
     [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1],
   ];
 
+  // Pre-muestrear las 8 esquinas de todas las celdas activas para poder detectar y romper
+  // caras en tablero de ajedrez (saddle/checkerboard) que generan aristas no-manifold de 4 caras.
+  for (let ci = 0; ci < activeFineCells.length; ci++) {
+    const [ix, iy, iz] = activeFineCells[ci];
+    for (let c = 0; c < 8; c++) {
+      const off = CORNER_OFF[c];
+      sampleCorner(ix + off[0], iy + off[1], iz + off[2]);
+    }
+  }
+
+  const nudgeEps = Math.max(1e-5, h * 0.002);
+  const tryBreakFace = (k0, k1, k2, k3) => {
+    const v0 = field.get(k0);
+    const v1 = field.get(k1);
+    const v2 = field.get(k2);
+    const v3 = field.get(k3);
+    if (v0 === undefined || v1 === undefined || v2 === undefined || v3 === undefined) return false;
+    const s0 = v0 <= 0, s1 = v1 <= 0, s2 = v2 <= 0, s3 = v3 <= 0;
+    if (s0 !== s2 || s1 !== s3 || s0 === s1) return false;
+    // Elegir la esquina con menor |v| y cruzarla suavemente al otro lado del cero para deshacer el saddle
+    let bestK = k0, bestV = v0, bestAbs = Math.abs(v0);
+    const a1 = Math.abs(v1); if (a1 < bestAbs) { bestAbs = a1; bestK = k1; bestV = v1; }
+    const a2 = Math.abs(v2); if (a2 < bestAbs) { bestAbs = a2; bestK = k2; bestV = v2; }
+    const a3 = Math.abs(v3); if (a3 < bestAbs) { bestK = k3; bestV = v3; }
+    field.set(bestK, bestV <= 0 ? nudgeEps : -nudgeEps);
+    return true;
+  };
+
+  for (let pass = 0; pass < 8; pass++) {
+    let brokeAny = false;
+    for (let ci = 0; ci < activeFineCells.length; ci++) {
+      const [ix, iy, iz] = activeFineCells[ci];
+      // 3 caras base de la celda y 3 caras opuestas (deduplicación innecesaria: las resueltas ya no son saddle)
+      if (tryBreakFace(cornerKey(ix, iy, iz), cornerKey(ix, iy + 1, iz), cornerKey(ix, iy + 1, iz + 1), cornerKey(ix, iy, iz + 1))) brokeAny = true;
+      if (tryBreakFace(cornerKey(ix + 1, iy, iz), cornerKey(ix + 1, iy + 1, iz), cornerKey(ix + 1, iy + 1, iz + 1), cornerKey(ix + 1, iy, iz + 1))) brokeAny = true;
+      if (tryBreakFace(cornerKey(ix, iy, iz), cornerKey(ix + 1, iy, iz), cornerKey(ix + 1, iy, iz + 1), cornerKey(ix, iy, iz + 1))) brokeAny = true;
+      if (tryBreakFace(cornerKey(ix, iy + 1, iz), cornerKey(ix + 1, iy + 1, iz), cornerKey(ix + 1, iy + 1, iz + 1), cornerKey(ix, iy + 1, iz + 1))) brokeAny = true;
+      if (tryBreakFace(cornerKey(ix, iy, iz), cornerKey(ix + 1, iy, iz), cornerKey(ix + 1, iy + 1, iz), cornerKey(ix, iy + 1, iz))) brokeAny = true;
+      if (tryBreakFace(cornerKey(ix, iy, iz + 1), cornerKey(ix + 1, iy, iz + 1), cornerKey(ix + 1, iy + 1, iz + 1), cornerKey(ix, iy + 1, iz + 1))) brokeAny = true;
+    }
+    if (!brokeAny) break;
+  }
+
   const outVerts = [];
   const cellVertMap = new Map();
   const surfaceCells = [];

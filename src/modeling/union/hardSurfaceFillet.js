@@ -432,7 +432,7 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
 
     const n0 = isPlanarSide(shell0Faces);
     const n1 = isPlanarSide(shell1Faces);
-    const isPlanarHostCase = Boolean(n0 || n1);
+    let isPlanarHostCase = Boolean(n0 || n1);
 
     let shellA = s0, shellB = s1;
     let hostNormal = n0;
@@ -452,7 +452,7 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
       edgeFacesA = shell1Faces; edgeFacesB = shell0Faces;
     }
 
-    // En caso plano huésped, verificar ángulo claro de levantamiento (> ~35°)
+    // En caso plano huésped, si algún borde tiene voladizo agudo usar la ruta general por vértice en vez de abortar el bucle
     if (isPlanarHostCase) {
       let sideBOk = true;
       for (let i = 0; i < K; i++) {
@@ -461,16 +461,19 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
         const dt = dot3(nB, hostNormal);
         if (dt > 0.82 || dt < -0.55) { sideBOk = false; break; }
       }
-      if (!sideBOk) continue;
-    } else {
-      // En caso general (curvo-curvo o multi-plano), verificar que ambas caras tengan diedro real
+      if (!sideBOk) {
+        isPlanarHostCase = false;
+      }
+    }
+    if (!isPlanarHostCase) {
+      // En caso general (curvo-curvo, multi-plano o tubo oblicuo/tangente), aceptar rangos diedros amplios
       let dihedralOk = true;
       for (let i = 0; i < K; i++) {
         const nA = fNormals[edgeFacesA[i]];
         const nB = fNormals[edgeFacesB[i]];
         if (!nA || !nB) { dihedralOk = false; break; }
         const dt = dot3(nA, nB);
-        if (dt > 0.90 || dt < -0.82) { dihedralOk = false; break; }
+        if (dt > 0.95 || dt < -0.92) { dihedralOk = false; break; }
       }
       if (!dihedralOk) continue;
     }
@@ -522,7 +525,6 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
       const fB = [];
       for (let k = 0; k < inc.length; k++) {
         const fi = inc[k];
-        if (usedFaces.has(fi)) { fanClean = false; break; }
         const sh = faceOrigins[fi]?.shell ?? -1;
         if (sh === shellA) { fA.push(fi); allFacesA.add(fi); }
         else if (sh === shellB) { fB.push(fi); allFacesB.add(fi); }
@@ -1406,7 +1408,17 @@ export function applyPlanarLoopQuadFillet(editableMesh, faceOrigins, seamEdges, 
     if (isPlanarHostCase) {
       for (const fi of allFacesA) planarHostProtected.add(fi);
       if (K >= 6 && sideARes.vertNormals[0]) {
-        planarCleanups.push({ allFacesA, innerRingSet: new Set(rings[0]), hostNormal: sideARes.vertNormals[0], shellA });
+        let exclusive = true;
+        for (let oi = 0; oi < planned.length && exclusive; oi++) {
+          if (oi === pi) continue;
+          const other = planned[oi];
+          for (const fi of allFacesA) {
+            if (other.allFacesA.has(fi) || other.allFacesB.has(fi)) { exclusive = false; break; }
+          }
+        }
+        if (exclusive) {
+          planarCleanups.push({ allFacesA, innerRingSet: new Set(rings[0]), hostNormal: sideARes.vertNormals[0], shellA });
+        }
       }
     }
 
