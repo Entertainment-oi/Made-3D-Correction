@@ -1105,12 +1105,26 @@ Qué cambió:
       * `src/gizmo/GizmoRenderer2D.js`: separa el renderizado y el área de
         *picking* de las puntas según `blenderStyle` para que ambos estilos se
         mantengan fieles y diferenciados.
-  - Huesos octaédricos estilo Blender (`src/objects/SkeletonHelper.js`):
-      * En `draw2D()`, los huesos se dibujan con doble faceta (lado iluminado y
-        lado sombreado), arista central sutil y contorno oscuro definido
-        (`#7dd3fc` normal, `#ffd60a` al pasar el cursor y `#ffaa40` activo),
-        usando únicamente primitivas estándar de Canvas 2D compatibles con el
-        entorno de pruebas.
+  - Controladores IK estilo Blender Rigify y huesos octaédricos (`src/objects/SkeletonHelper.js`):
+      * Se rediseñaron las formas 3D/2D de `buildIkControllerWidget3D` en
+        naranja ámbar estilo Rigify (`#fb923c`, `#ffd60a` al pasar el cursor y
+        `#ffaa40` activo) con contornos más finos y limpios:
+          · Controlador raíz en el suelo: gran anillo circular con **4 flechas
+            ensanchadas** (`+X, -X, +Z, -Z`) al ras de la base.
+          · Pelvis: jaula/bloque de cadera con flecha frontal.
+          · Espalda y pecho: cinturón redondeado, aro torácico ancho y contorno
+            superior pectoral con indicador frontal.
+          · Cabeza: halo craneal flotante sobre la coronilla + aro de base.
+          · Hombros y caderas: aros musculares con arco superior de hombrera.
+          · Muñecas y manos: caja compacta + aro de puño.
+          · Pies: caja envolvente sobre la bota, suela anatómica y aro de
+            tobillo orientado al piso.
+          · Polos (codos y rodillas): esfera de 3 aros ortogonales con mira
+            conectada mediante línea discontinua.
+      * En `draw2D()`, los huesos FK octaédricos se dibujan con doble faceta
+        (lado iluminado y lado sombreado), arista central sutil y contorno
+        oscuro definido, usando únicamente primitivas estándar de Canvas 2D
+        compatibles con el entorno de pruebas.
 
 Compatibilidad conservada:
   - El contrato completo del rig IK permanece intacto: 16 huesos,
@@ -1127,6 +1141,37 @@ Archivos clave:
   - src/gizmo/GizmoRenderer2D.js
   - src/objects/SkeletonHelper.js
   - index.html
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
+20. LIMPIEZA DE IMÁGENES Y ARCHIVOS SIN USO
+--------------------------------------------------------------------------------
+Qué cambió:
+  - Se eliminaron **17 imágenes sin referencia** dentro de
+    `public/assets/aistudio/` (~19.9 MB en capturas `C_mara_*.png`,
+    `IMG_*.jpg` y `Screenshot_20261224_*.jpg`), se reubicó el único recurso
+    activo (`Proyecto_2.made3d_05aeed93.json`, 1.1 MB) a
+    `public/assets/cinematic_026.made3d.json` y se eliminó por completo la
+    carpeta vacía `public/assets/aistudio/`.
+  - Se eliminó el archivo residual `bun.lock` (146 KB) en la raíz, ya que el
+    proyecto usa npm con Vite.
+  - Se conservaron todos los recursos activos en `public/`:
+      * `public/assets/cinematic_026.made3d.json` (referenciado por
+        `editor/ui/versionSplash.js` y `vite.config.js`).
+      * `public/assets/waterfall_bake.m3dfluid.gz` y
+        `public/assets/waterfall_loop.m3dfluid.gz`.
+      * Iconos PWA y `.well-known/assetlinks.json`.
+
+Compatibilidad conservada:
+  - Cinematográfica, compilación Vite, PWA y pruebas automáticas sin cambios ni
+    referencias rotas.
+
+Archivos clave:
+  - public/assets/cinematic_026.made3d.json (reubicado desde public/assets/aistudio/)
+  - public/assets/aistudio/ (carpeta eliminada)
+  - editor/ui/versionSplash.js
+  - vite.config.js
+  - bun.lock (eliminado)
   - 0.2.6-Documentacion.txt
 
 --------------------------------------------------------------------------------

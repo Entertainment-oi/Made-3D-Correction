@@ -58,7 +58,7 @@ import { bakeFluidSimulation, loadPrebakedFluid } from '../../src/physics/FluidB
 import { getVisibleViewportSize } from '../../src/core/viewportCoords.js';
 
 export const VERSION_SPLASH_SEEN_KEY = 'made3d_seen_version_v1';
-export const CINEMATIC_PROJECT_URL = './public/assets/aistudio/Proyecto_2.made3d_05aeed93.json';
+export const CINEMATIC_PROJECT_URL = './public/assets/cinematic_026.made3d.json';
 export const PREBAKED_WATERFALL_URL = './public/assets/waterfall_bake.m3dfluid.gz';
 export const PREBAKED_WATERFALL_LOOP_URL = './public/assets/waterfall_loop.m3dfluid.gz';
 const SPLASH_OVERLAY_ID = 'm3d-version-splash';
