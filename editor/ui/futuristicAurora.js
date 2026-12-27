@@ -6,7 +6,7 @@
  * zero shadowBlur, and zero upscaled low-res pixelation — crisp on 4K displays
  * and smooth on low-end mobile phones.
  *
- * Only mounts inside .hub-shell and .settings-shell; never overlays the 3D viewport.
+ * Mounts inside .hub-shell, .settings-shell, .app-shell, and #app-boot-loader; never overlays the 3D viewport.
  */
 
 const CANVAS_CLASS = 'm3d-aurora-canvas';
@@ -259,7 +259,7 @@ const LOW_BEAM_SPECS = [
  * Mount the smooth animated aurora background onto a shell element.
  * Returns a cleanup function.
  */
-export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell') {
+export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell, .app-shell') {
   if (typeof window === 'undefined' || typeof document === 'undefined' || typeof document.querySelector !== 'function') return () => {};
   const host = document.querySelector(hostSelector);
   if (!host) return () => {};
@@ -568,7 +568,9 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
   }
 
   function isHostVisible() {
-    return !host.hidden && host.style.display !== 'none';
+    if (host.hidden || host.style.display === 'none') return false;
+    if (host.id !== 'app-boot-loader' && docEl.classList?.contains?.('is-booting')) return false;
+    return true;
   }
 
   function tick(now) {
@@ -635,12 +637,16 @@ export function initFuturisticAurora(hostSelector = '.hub-shell, .settings-shell
         syncState();
         break;
       }
+      if (attr === 'class' && host.id !== 'app-boot-loader') {
+        syncState();
+        break;
+      }
     }
   });
 
   observer.observe(docEl, {
     attributes: true,
-    attributeFilter: ['data-interface-mode', 'data-motion-level'],
+    attributeFilter: ['data-interface-mode', 'data-motion-level', 'class'],
   });
 
   const hostObserver = new MutationObserver(() => syncState());

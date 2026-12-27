@@ -915,6 +915,9 @@ html[data-interface-mode='futuristic'] {
     transparent 100%
   );
   --ft-aurora-glow: rgba(217, 70, 239, 0.24);
+  --ft-aurora-panel-wash:
+    radial-gradient(ellipse 90% 60% at 18% 12%, rgba(59, 130, 246, 0.14) 0%, rgba(109, 40, 217, 0.08) 44%, transparent 76%),
+    radial-gradient(ellipse 84% 58% at 86% 88%, rgba(217, 70, 239, 0.12) 0%, rgba(212, 46, 86, 0.07) 48%, transparent 78%);
   --ft-modal-backdrop: rgba(3, 2, 7, 0.56);
   --ft-error-bg: rgba(239, 68, 68, 0.14);
   --ft-error-border: rgba(248, 113, 113, 0.45);
@@ -980,6 +983,9 @@ html[data-interface-mode='futuristic'] {
     --ft-aurora-magenta: rgba(217, 70, 239, 0.24);
     --ft-aurora-rose: rgba(244, 63, 94, 0.2);
     --ft-aurora-glow: rgba(192, 38, 211, 0.22);
+    --ft-aurora-panel-wash:
+      radial-gradient(ellipse 90% 60% at 18% 12%, rgba(59, 130, 246, 0.12) 0%, rgba(109, 40, 217, 0.07) 44%, transparent 76%),
+      radial-gradient(ellipse 84% 58% at 86% 88%, rgba(217, 70, 239, 0.1) 0%, rgba(212, 46, 86, 0.05) 48%, transparent 78%);
     --ft-modal-backdrop: rgba(8, 6, 18, 0.62);
     --ft-error-bg: rgba(239, 68, 68, 0.14);
     --ft-error-border: rgba(248, 113, 113, 0.45);
@@ -1074,7 +1080,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
 }
 
 /* Pure velvet black (or light pearl) canvas with real aurora curtains — zero heavy grid */
-html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell) {
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-shell) {
   position: relative;
   isolation: isolate;
   background-color: var(--ft-bg);
@@ -1095,14 +1101,14 @@ html[data-interface-mode='futuristic'][data-theme-preset] .m3d-aurora-canvas {
   contain: strict;
 }
 
-html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-boot-loader)[data-aurora-live='1']::before,
-html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-boot-loader)[data-aurora-live='1']::after {
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-shell, .app-boot-loader)[data-aurora-live='1']::before,
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-shell, .app-boot-loader)[data-aurora-live='1']::after {
   display: none !important;
   animation: none !important;
 }
 
-html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::before,
-html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::after,
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-shell)::before,
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-shell)::after,
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::before,
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::after {
   content: '';
@@ -1119,7 +1125,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::afte
 }
 
 /* Fallback soft organic aurora silk veil (pre-JS frame before live canvas mounts) */
-html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::before,
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-shell)::before,
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::before {
   top: -6%;
   height: 60%;
@@ -1129,7 +1135,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::befo
 }
 
 /* Fallback lower subdued rose-plum & magenta horizon veil */
-html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell)::after,
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-shell)::after,
 html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader::after {
   bottom: -6%;
   height: 52%;
@@ -1143,7 +1149,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-header, .sett
   z-index: 2;
 }
 
-html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-scroll, .settings-workspace) {
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-scroll, .settings-workspace, .app-shell .workspace) {
   position: relative;
   z-index: 1;
 }
@@ -1161,14 +1167,14 @@ html[data-interface-mode='futuristic'][data-theme-preset] .app-boot-loader .boot
 }
 
 /* Motion guards */
-html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='subtle'] :is(.hub-shell, .settings-shell, .app-boot-loader)::before {
+html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='subtle'] :is(.hub-shell, .settings-shell, .app-shell, .app-boot-loader)::before {
   animation-duration: 28s;
 }
-html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='subtle'] :is(.hub-shell, .settings-shell, .app-boot-loader)::after {
+html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='subtle'] :is(.hub-shell, .settings-shell, .app-shell, .app-boot-loader)::after {
   animation-duration: 34s;
 }
-html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='none'] :is(.hub-shell, .settings-shell, .app-boot-loader)::before,
-html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='none'] :is(.hub-shell, .settings-shell, .app-boot-loader)::after {
+html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='none'] :is(.hub-shell, .settings-shell, .app-shell, .app-boot-loader)::before,
+html[data-interface-mode='futuristic'][data-theme-preset][data-motion-level='none'] :is(.hub-shell, .settings-shell, .app-shell, .app-boot-loader)::after {
   animation: none !important;
   will-change: auto;
 }
@@ -1204,11 +1210,19 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   color: var(--text);
 }
 
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.topbar, .studio-subbar) {
+  background: rgba(8, 6, 18, 0.48);
+}
+
 html[data-interface-mode='futuristic'][data-theme-preset] .studio-right-dock {
-  background: var(--ft-glass-strong);
+  background: rgba(10, 7, 22, 0.56);
   border-left: 1px solid var(--ft-edge);
   box-shadow: -8px 0 24px rgba(0, 0, 0, 0.24), var(--ft-sheen);
   color: var(--text);
+}
+
+html[data-interface-mode='futuristic'][data-theme-preset] .studio-right-dock.is-overlay {
+  background: var(--ft-aurora-panel-wash), rgba(10, 7, 22, 0.78);
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.right-dock-head, .studio-right-dock .outliner-head) {
@@ -1217,7 +1231,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(.right-dock-head, 
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .right-dock-edge-btn {
-  background: var(--ft-glass-strong);
+  background: var(--ft-aurora-panel-wash), var(--ft-glass-strong);
   border: 1px solid var(--ft-edge);
   border-right: none;
   border-radius: 999px 0 0 999px;
@@ -1229,7 +1243,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(.studio-right-dock
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] #dock-rail {
-  background: var(--ft-sidebar);
+  background: rgba(8, 6, 18, 0.42);
   border-right: 1px solid var(--ft-edge);
 }
 
@@ -1262,10 +1276,10 @@ html[data-interface-mode='futuristic'][data-theme-preset] .object-item.selected 
 html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .bottom-dock, .undo-redo-bar, .edit-sel-bar, .float-bar, .cut-subbar,
   .vslider-group, .gizmo-xyz-panel, .gizmo-readout,
-  #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar,
+  #sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar, #rig-ik-bar,
   .anim-tl-collapsed-bar
 ) {
-  background: var(--ft-glass-strong);
+  background: var(--ft-aurora-panel-wash), var(--ft-glass-strong);
   border: 1px solid var(--ft-edge);
   border-radius: 16px;
   box-shadow: var(--ft-sheen), var(--ft-shadow);
@@ -1278,7 +1292,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] .gizmo-readout {
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .anim-timeline {
-  background: var(--ft-glass-strong);
+  background: var(--ft-aurora-panel-wash), var(--ft-glass-strong);
   border-top: 1px solid var(--ft-edge);
 }
 
@@ -1369,7 +1383,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .hub-add-submenu, .made-guide-card, .status-toast,
   .render-progress, .hub-toast
 ) {
-  background: var(--ft-glass-strong);
+  background: var(--ft-aurora-panel-wash), var(--ft-glass-strong);
   border: 1px solid var(--ft-edge);
   border-radius: 20px;
   box-shadow: var(--ft-sheen), var(--ft-shadow);
@@ -1510,12 +1524,14 @@ html[data-interface-mode='futuristic'][data-theme-preset] .dock-switch {
   border-color: var(--ft-edge);
 }
 
-/* Shader & UV Node Graph (minimal dark/light canvas, no heavy grid) */
+/* Shader, Compositor & UV Editors — let live shell aurora shine cleanly through */
+html[data-interface-mode='futuristic'][data-theme-preset] :is(.shader-editor-panel, .uv-editor-panel) {
+  background: transparent;
+}
+
 html[data-interface-mode='futuristic'][data-theme-preset] :is(.sn-stage, .uv-stage-wrap) {
-  background-color: var(--ft-bg);
-  background-image:
-    radial-gradient(circle at 24% 72%, rgba(217, 70, 239, 0.08), transparent 52%),
-    radial-gradient(circle at 76% 24%, rgba(59, 130, 246, 0.08), transparent 52%);
+  background-color: rgba(3, 2, 7, 0.34);
+  background-image: none;
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset] .sn-node {
@@ -1827,7 +1843,7 @@ html[data-interface-mode='intermediate'][data-theme-preset] :is(.sub-edit-btn.is
 /* --- MODE 3: FUTURISTA — Lightweight Aurora Glass Docks --- */
 html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left']:not([hidden]):not(.is-dock-empty),
 html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90.is-studio-horizontal:not(.is-layout-editor) .viewport-wrap:not(.is-camera-view) #bottom-dock[data-dock-pos='left']:not([hidden]):not(.is-dock-empty) {
-  background: var(--ft-glass-strong) !important;
+  background: var(--ft-aurora-panel-wash), var(--ft-glass-strong) !important;
   border: none !important;
   border-right: 1px solid var(--ft-edge) !important;
   border-radius: 0 !important;
@@ -1839,7 +1855,7 @@ html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90
 html[data-interface-mode='futuristic'][data-theme-preset] .viewport-wrap #bottom-dock[data-dock-pos^='bottom'],
 html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90 .viewport-wrap #bottom-dock[data-dock-pos^='bottom'],
 html[data-interface-mode='futuristic'][data-theme-preset].is-mobile-landscape-90 .bottom-dock {
-  background: var(--ft-glass-strong) !important;
+  background: var(--ft-aurora-panel-wash), var(--ft-glass-strong) !important;
   border: 1px solid var(--ft-edge) !important;
   border-radius: 18px !important;
   box-shadow: var(--ft-sheen), var(--ft-shadow) !important;
@@ -1893,10 +1909,10 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(.dock-sep, .dock-u
 }
 
 html[data-interface-mode='futuristic'][data-theme-preset].is-studio-horizontal:not(.is-layout-editor) .viewport-wrap .anim-timeline,
-html[data-interface-mode='futuristic'][data-theme-preset] body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar)[data-le-bar-orient='horizontal'][data-le-bar-pos='bottom-center'],
-html[data-interface-mode='futuristic'][data-theme-preset] body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar):not([data-le-bar-pos]),
+html[data-interface-mode='futuristic'][data-theme-preset] body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar, #rig-ik-bar)[data-le-bar-orient='horizontal'][data-le-bar-pos='bottom-center'],
+html[data-interface-mode='futuristic'][data-theme-preset] body :is(#sculpt-brush-bar, #paint-brush-bar, #edit-tool-bar, #rig-tool-bar, #rig-ik-bar):not([data-le-bar-pos]),
 html[data-interface-mode='futuristic'][data-theme-preset] .mode-dock-skeleton {
-  background: var(--ft-glass-strong) !important;
+  background: var(--ft-aurora-panel-wash), var(--ft-glass-strong) !important;
   border-top: 1px solid var(--ft-edge) !important;
   border-radius: 0 !important;
   box-shadow: var(--ft-sheen) !important;
@@ -1917,7 +1933,7 @@ html[data-interface-mode='futuristic'][data-theme-preset] :is(
   .vf-anim-bar,
   .render-progress
 ) {
-  background: var(--ft-glass-strong) !important;
+  background: var(--ft-aurora-panel-wash), var(--ft-glass-strong) !important;
   border: 1px solid var(--ft-edge) !important;
   border-radius: 14px !important;
   box-shadow: var(--ft-sheen), var(--ft-shadow) !important;
@@ -2708,8 +2724,8 @@ html[data-interface-mode='futuristic'][data-theme-preset] .m3d-ifmode-confirm {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
-  html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-boot-loader)::before,
-  html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-boot-loader)::after {
+  html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-shell, .app-boot-loader)::before,
+  html[data-interface-mode='futuristic'][data-theme-preset] :is(.hub-shell, .settings-shell, .app-shell, .app-boot-loader)::after {
     animation: none !important;
     will-change: auto;
   }

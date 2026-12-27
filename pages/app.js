@@ -115,6 +115,7 @@ import {
   syncInterfaceModeAcrossTabs,
   writeInterfaceModePreference,
 } from '../editor/ui/interfaceModePreferences.js';
+import { initFuturisticAurora } from '../editor/ui/futuristicAurora.js';
 import {
   STUDIO_PREFERENCES_STORAGE_KEY,
   readStudioPreferences,
@@ -183,6 +184,7 @@ const syncStudioInterfaceModeUI = (mode) => {
 const initialInterfaceMode = applyInterfaceModeToDocument();
 syncStudioInterfaceModeUI(initialInterfaceMode);
 syncInterfaceModeAcrossTabs((nextMode) => syncStudioInterfaceModeUI(nextMode));
+initFuturisticAurora('.app-shell');
 
 const studioIfModeSwitch = document.getElementById('studio-ifmode-switch');
 if (studioIfModeSwitch) {
