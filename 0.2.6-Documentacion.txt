@@ -1198,6 +1198,69 @@ Archivos clave:
   - 0.2.6-Documentacion.txt
 
 --------------------------------------------------------------------------------
+21. MEJORAS AL MODO DE MODELAR / ESCULPIDO
+--------------------------------------------------------------------------------
+Qué cambió:
+  - Normales incrementales por región sucia (`src/sculpt/sculptGeometry.js`):
+      * `prepareSculptGeometry` precalcula ahora `weldRep` y la lista CSR de
+        triángulos incidentes (`triOffsets`, `triList`), junto con búferes de
+        marcado rápido (`dirtyStamp`, `dirtyList`, `affectedStamp`,
+        `affectedList`).
+      * `computeWeldedNormals` actualiza únicamente los vértices y triángulos
+        vecinos afectados por el trazo (`beginDirtyWelds` / `markDirtyWeld`),
+        manteniendo paridad exacta con el cálculo completo pero acelerando
+        drásticamente el esculpido en mallas densas y dispositivos móviles.
+      * Se agregó el perfil de caída **`flat` (Plana)** con meseta suave
+        (`t <= 0.55` → `1.0`, transición cúbica hasta `1.0`), sincronizado
+        también en el shader de cómputo WebGPU (`src/shaders/WGSL/compute.js`).
+  - Calidad de pinceles, suavizado y protección de simetría
+    (`src/sculpt/sculptBrushes.js` y `src/sculpt/Sculptor.js`):
+      * **Suavizado Taubin que preserva volumen**: reemplaza el promedio
+        laplaciano puro (que encogía la malla) por un paso `λ` positivo seguido
+        de una recuperación suave `μ = -0.38·λ` en vecindades cerradas
+        (`>= 3` vecinos).
+      * **Interpolación de normales en trazos rápidos**: `stepStroke` interpola
+        la normal local entre pasos (`lastLocalN` → `localN`) con hasta
+        `8` subpasos (`maxStep = 0.25·r`), eliminando escalonamientos sobre
+        superficies curvas.
+      * **Estabilización de plano en `flatten` y `clay`**: `smoothLocalN`
+        amortigua la normal media entre fotogramas y `clay` limita el salto
+        por paso para formar franjas uniformes sin picos.
+      * **Protección de la costura de simetría**: los vértices que comienzan a
+        un lado del plano espejo se limitan para no cruzarlo ni rasgar el
+        centro; cuando el trazo cae sobre la línea media (`onSymPlane`), se
+        evita desviar el desplazamiento lateral.
+      * **Cursor de pincel de alto contraste**: añade un trazo oscuro de
+        respaldo para máxima visibilidad sobre sombras o brillos matcap, anillo
+        interno acorde al perfil de caída activo (`flat`, `sphere`, `smooth`,
+        `tip`), guionado en suavizado con `Shift` e indicador `-` al invertir
+        (`Alt`).
+      * **Atajos y coherencia de UI**: `{` y `}` ajustan la fuerza del pincel
+        junto a `[` y `]` para el radio (`editor/ui/shortcuts.js`); se
+        corrigió la lista de caída en la sub-barra (`tip`/`flat` en lugar de
+        `sharp`) y se alineó el valor inicial de fuerza a `0.55` en
+        `sculptModeTemplate.js`. Además, cambiar opciones desde el menú
+        flotante sincroniza de inmediato la sub-barra superior.
+
+Compatibilidad conservada:
+  - API pública de `Sculptor`, `prepareSculptGeometry`, `computeWeldedNormals`,
+    `SCULPT_TOOLS`, `SCULPT_SYMMETRIES`, undo/redo (`applyDiff`), subsurf y
+    todos los IDs DOM del modo esculpido intactos.
+  - `SCULPT_FALLOFFS` incorpora `'flat'` manteniendo los perfiles existentes
+    (`'smooth'`, `'sphere'`, `'tip'`).
+
+Archivos clave:
+  - src/sculpt/sculptGeometry.js
+  - src/sculpt/sculptBrushes.js
+  - src/sculpt/Sculptor.js
+  - src/shaders/WGSL/compute.js
+  - editor/ui/shortcuts.js
+  - editor/ui/modeSubbar.js
+  - editor/ui/templates/sculptModeTemplate.js
+  - tests/modeling.test.js
+  - 0.2.6-Documentacion.txt
+
+--------------------------------------------------------------------------------
 NOTAS
 --------------------------------------------------------------------------------
   - Este documento puede seguir ampliándose conforme se agreguen nuevos cambios

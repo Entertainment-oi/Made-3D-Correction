@@ -203,7 +203,7 @@ export const SCULPT_BRUSH_COMPUTE_WGSL = `
 struct SculptParams {
   center: vec4<f32>,    // xyz = centro local, w = radio
   normal: vec4<f32>,    // xyz = dirección de empuje, w = fuerza
-  meta: vec4<u32>,      // x = vertexCount, y = falloff (0 smooth, 1 sphere, 2 tip), z = tool, w = flags
+  meta: vec4<u32>,      // x = vertexCount, y = falloff (0 smooth, 1 sphere, 2 tip, 3 flat), z = tool, w = flags
 };
 
 @group(0) @binding(0) var<storage, read_write> positions: array<f32>;
@@ -215,6 +215,11 @@ fn evalFalloff(t: f32, kind: u32) -> f32 {
   if (t <= 0.0) { return 1.0; }
   if (kind == 1u) { return sqrt(max(0.0, 1.0 - t * t)); }
   if (kind == 2u) { let u = 1.0 - t; return u * u; }
+  if (kind == 3u) {
+    if (t <= 0.55) { return 1.0; }
+    let u = (1.0 - t) / 0.45;
+    return u * u * (3.0 - 2.0 * u);
+  }
   let u = 1.0 - t * t;
   return u * u;
 }

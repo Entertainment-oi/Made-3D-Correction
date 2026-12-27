@@ -427,6 +427,7 @@ export function initModeSubbar() {
         onClick: () => {
           if (!sculpt?.sculptor) return;
           sculpt.sculptor.symmetry = o.value;
+          sculpt.sculptor.hover = null;
           syncSculptUI();
         },
       })),
@@ -440,7 +441,7 @@ export function initModeSubbar() {
     const opts = readSelectOptions(dom.sculptFalloff, [
       { value: 'smooth', label: 'Suave' },
       { value: 'sphere', label: 'Esférica' },
-      { value: 'sharp', label: 'Punta' },
+      { value: 'tip', label: 'Punta fina' },
       { value: 'flat', label: 'Plana' },
     ]);
     openSubmenu(

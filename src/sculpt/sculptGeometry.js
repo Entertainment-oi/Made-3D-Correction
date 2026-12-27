@@ -23,13 +23,37 @@ export function evalFalloff(t, type) {
     const u = 1 - t;
     return u * u;
   }
+  if (type === 'flat') {
+    if (t <= 0.55) return 1;
+    const u = (1 - t) / 0.45;
+    return u * u * (3 - 2 * u);
+  }
   const u = 1 - t * t;
   return u * u;
 }
 
+export function beginDirtyWelds(topo) {
+  if (!topo || !topo.dirtyStamp) return;
+  topo.dirtyGen = (topo.dirtyGen + 1) | 0;
+  if (topo.dirtyGen <= 0 || topo.dirtyGen > 0x3fffffff) {
+    topo.dirtyStamp.fill(0);
+    topo.dirtyGen = 1;
+  }
+  topo.dirtyCount = 0;
+}
+
+export function markDirtyWeld(topo, w) {
+  if (!topo || !topo.dirtyStamp) return;
+  const g = topo.dirtyGen;
+  if (topo.dirtyStamp[w] !== g) {
+    topo.dirtyStamp[w] = g;
+    topo.dirtyList[topo.dirtyCount++] = w;
+  }
+}
+
 /**
- * Construye y cachea el mapa de vértices soldados (evita grietas en costuras UV o esquinas)
- * y la lista de adyacencia topológica para el pincel Suavizar y normales suaves.
+ * Construye y cachea el mapa de vértices soldados (evita grietas en costuras UV o esquinas),
+ * la lista de adyacencia topológica y los triángulos incidentes para normales por región sucia.
  */
 export function prepareSculptGeometry(geo) {
   if (!geo || !geo.attributes || !geo.attributes.position) return null;
@@ -89,10 +113,14 @@ export function prepareSculptGeometry(geo) {
     weldMembers[weldOffsets[w] + writeCursor[w]++] = i;
   }
 
+  const weldRep = new Int32Array(W);
+  for (let w = 0; w < W; w++) weldRep[w] = weldMembers[weldOffsets[w]] * 3;
+
   const idx = idxAttr ? idxAttr.array : null;
   const tris = idx ? (idx.length / 3) | 0 : (vCount / 3) | 0;
   const triWeld = new Int32Array(tris * 3);
   const adjSets = new Array(W);
+  const triCounts = new Int32Array(W);
   for (let w = 0; w < W; w++) adjSets[w] = new Set();
 
   for (let t = 0; t < tris; t++) {
@@ -106,9 +134,31 @@ export function prepareSculptGeometry(geo) {
     triWeld[t3] = wa;
     triWeld[t3 + 1] = wb;
     triWeld[t3 + 2] = wc;
+    triCounts[wa]++;
+    if (wb !== wa) triCounts[wb]++;
+    if (wc !== wa && wc !== wb) triCounts[wc]++;
     if (wa !== wb) { adjSets[wa].add(wb); adjSets[wb].add(wa); }
     if (wb !== wc) { adjSets[wb].add(wc); adjSets[wc].add(wb); }
     if (wc !== wa) { adjSets[wc].add(wa); adjSets[wa].add(wc); }
+  }
+
+  const triOffsets = new Int32Array(W + 1);
+  let totalTriRefs = 0;
+  for (let w = 0; w < W; w++) {
+    triOffsets[w] = totalTriRefs;
+    totalTriRefs += triCounts[w];
+  }
+  triOffsets[W] = totalTriRefs;
+  const triList = new Int32Array(totalTriRefs);
+  const triWrite = new Int32Array(W);
+  for (let t = 0; t < tris; t++) {
+    const t3 = t * 3;
+    const wa = triWeld[t3];
+    const wb = triWeld[t3 + 1];
+    const wc = triWeld[t3 + 2];
+    triList[triOffsets[wa] + triWrite[wa]++] = t;
+    if (wb !== wa) triList[triOffsets[wb] + triWrite[wb]++] = t;
+    if (wc !== wa && wc !== wb) triList[triOffsets[wc] + triWrite[wc]++] = t;
   }
 
   const adjOffsets = new Int32Array(W + 1);
@@ -134,7 +184,10 @@ export function prepareSculptGeometry(geo) {
     weldOf,
     weldOffsets,
     weldMembers,
+    weldRep,
     triWeld,
+    triOffsets,
+    triList,
     adjOffsets,
     adjNeighbors,
     weldNormals: new Float32Array(W * 3),
@@ -142,6 +195,13 @@ export function prepareSculptGeometry(geo) {
     activeWelds: new Int32Array(W),
     activeWeights: new Float32Array(W),
     activeCount: 0,
+    dirtyStamp: new Int32Array(W),
+    dirtyList: new Int32Array(W),
+    dirtyGen: 1,
+    dirtyCount: 0,
+    affectedStamp: new Int32Array(W),
+    affectedList: new Int32Array(W),
+    affectedGen: 1,
   };
   _topoCache.set(geo, topo);
   return topo;
@@ -149,8 +209,9 @@ export function prepareSculptGeometry(geo) {
 
 /**
  * Recalcula normales suaves respetando grupos soldados (sin costuras ni aristas rotas).
+ * Si se proveen `dirtyWelds` y `dirtyCount`, solo actualiza la vecindad afectada.
  */
-export function computeWeldedNormals(geo, topo = null) {
+export function computeWeldedNormals(geo, topo = null, dirtyWelds = null, dirtyCount = 0) {
   topo = topo || prepareSculptGeometry(geo);
   if (!topo) return;
   const posAttr = geo.attributes.position;
@@ -158,13 +219,86 @@ export function computeWeldedNormals(geo, topo = null) {
   const pos = posAttr.array;
 
   let norAttr = geo.attributes.normal;
+  let forceFull = false;
   if (!norAttr || norAttr.array.length !== pos.length) {
     norAttr = new BufferAttribute(new Float32Array(pos.length), 3);
     geo.attributes.normal = norAttr;
+    forceFull = true;
   }
   const nor = norAttr.array;
 
-  const { W, tris, triWeld, weldOffsets, weldMembers, weldNormals } = topo;
+  const { W, tris, triWeld, triOffsets, triList, weldOffsets, weldMembers, weldRep, weldNormals } = topo;
+
+  if (
+    !forceFull &&
+    dirtyWelds &&
+    dirtyCount > 0 &&
+    dirtyCount < W * 0.45 &&
+    triOffsets &&
+    triList &&
+    topo.affectedStamp
+  ) {
+    topo.affectedGen = (topo.affectedGen + 1) | 0;
+    if (topo.affectedGen <= 0 || topo.affectedGen > 0x3fffffff) {
+      topo.affectedStamp.fill(0);
+      topo.affectedGen = 1;
+    }
+    const ag = topo.affectedGen;
+    const affStamp = topo.affectedStamp;
+    const affList = topo.affectedList;
+    let affCount = 0;
+
+    for (let i = 0; i < dirtyCount; i++) {
+      const w = dirtyWelds[i];
+      if (affStamp[w] !== ag) {
+        affStamp[w] = ag;
+        affList[affCount++] = w;
+      }
+      const ts = triOffsets[w];
+      const te = triOffsets[w + 1];
+      for (let k = ts; k < te; k++) {
+        const t3 = triList[k] * 3;
+        const wa = triWeld[t3];
+        const wb = triWeld[t3 + 1];
+        const wc = triWeld[t3 + 2];
+        if (affStamp[wa] !== ag) { affStamp[wa] = ag; affList[affCount++] = wa; }
+        if (affStamp[wb] !== ag) { affStamp[wb] = ag; affList[affCount++] = wb; }
+        if (affStamp[wc] !== ag) { affStamp[wc] = ag; affList[affCount++] = wc; }
+      }
+    }
+
+    for (let i = 0; i < affCount; i++) {
+      const w = affList[i];
+      let nx = 0, ny = 0, nz = 0;
+      const ts = triOffsets[w];
+      const te = triOffsets[w + 1];
+      for (let k = ts; k < te; k++) {
+        const t3 = triList[k] * 3;
+        const ia = weldRep[triWeld[t3]];
+        const ib = weldRep[triWeld[t3 + 1]];
+        const ic = weldRep[triWeld[t3 + 2]];
+
+        const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
+        const e1x = pos[ib] - ax, e1y = pos[ib + 1] - ay, e1z = pos[ib + 2] - az;
+        const e2x = pos[ic] - ax, e2y = pos[ic + 1] - ay, e2z = pos[ic + 2] - az;
+        nx += e1y * e2z - e1z * e2y;
+        ny += e1z * e2x - e1x * e2z;
+        nz += e1x * e2y - e1y * e2x;
+      }
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+      const w3 = w * 3;
+      weldNormals[w3] = nx; weldNormals[w3 + 1] = ny; weldNormals[w3 + 2] = nz;
+      const start = weldOffsets[w], end = weldOffsets[w + 1];
+      for (let k = start; k < end; k++) {
+        const m3 = weldMembers[k] * 3;
+        nor[m3] = nx; nor[m3 + 1] = ny; nor[m3 + 2] = nz;
+      }
+    }
+    norAttr.needsUpdate = true;
+    return;
+  }
+
   weldNormals.fill(0);
 
   for (let t = 0; t < tris; t++) {
@@ -172,9 +306,9 @@ export function computeWeldedNormals(geo, topo = null) {
     const wa = triWeld[t3];
     const wb = triWeld[t3 + 1];
     const wc = triWeld[t3 + 2];
-    const ia = weldMembers[weldOffsets[wa]] * 3;
-    const ib = weldMembers[weldOffsets[wb]] * 3;
-    const ic = weldMembers[weldOffsets[wc]] * 3;
+    const ia = weldRep[wa];
+    const ib = weldRep[wb];
+    const ic = weldRep[wc];
 
     const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
     const e1x = pos[ib] - ax, e1y = pos[ib + 1] - ay, e1z = pos[ib + 2] - az;

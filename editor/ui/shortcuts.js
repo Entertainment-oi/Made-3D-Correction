@@ -504,7 +504,7 @@ function bindSculptModeDom() {
   if (_sculptDomBound || !dom.sculptBrushBar) return;
   _sculptDomBound = true;
 
-  const SCULPT_FALLOFF_LABELS = { smooth: 'Suave', sphere: 'Esférica', tip: 'Punta fina' };
+  const SCULPT_FALLOFF_LABELS = { smooth: 'Suave', sphere: 'Esférica', tip: 'Punta fina', flat: 'Plana' };
   const SCULPT_SYMMETRY_LABELS = { none: 'Ninguna', x: 'Eje X', y: 'Eje Y', z: 'Eje Z' };
 
   if (dom.sculptFalloff) {
@@ -562,13 +562,23 @@ function bindSculptModeDom() {
     const pct = Number(dom.sculptSimplifyRatio?.value ?? 50);
     simplifySelectedMesh(pct);
   });
-  dom.sculptFalloff?.addEventListener('change', (e) => { sculpt.sculptor.falloff = e.target.value; });
+  dom.sculptFalloff?.addEventListener('change', (e) => {
+    sculpt.sculptor.falloff = e.target.value;
+    syncSculptUI();
+  });
   dom.sculptSymmetry?.addEventListener('change', (e) => {
     sculpt.sculptor.symmetry = e.target.value;
     sculpt.sculptor.hover = null;
+    syncSculptUI();
   });
-  dom.sculptInvert?.addEventListener('change', (e) => { sculpt.sculptor.invert = e.target.checked; });
-  dom.sculptFrontOnly?.addEventListener('change', (e) => { sculpt.sculptor.frontFacesOnly = e.target.checked; });
+  dom.sculptInvert?.addEventListener('change', (e) => {
+    sculpt.sculptor.invert = e.target.checked;
+    syncSculptUI();
+  });
+  dom.sculptFrontOnly?.addEventListener('change', (e) => {
+    sculpt.sculptor.frontFacesOnly = e.target.checked;
+    syncSculptUI();
+  });
   dom.btnSculptClayMat?.addEventListener('click', applyClayMaterialToSelected);
   dom.sculptTargetMesh?.addEventListener('change', (e) => {
     const val = String(e.target.value || '');
@@ -795,6 +805,7 @@ export function bindShortcutsAndModes() {
       return;
     }
     if ((sculpt.active || paint.active) && (e.key === '[' || e.key === ']')) return;
+    if (sculpt.active && (e.key === '{' || e.key === '}')) return;
     if (rig.active && rig.rigger.weightPaint && (e.key === '[' || e.key === ']')) {
       e.preventDefault();
       const ctx = getRigContext();
@@ -922,6 +933,7 @@ export function bindShortcutsAndModes() {
     },
     onStrokeCancel: () => setStatus('Trazo cancelado.'),
     onRadiusChange: () => syncSculptUI(),
+    onStrengthChange: () => syncSculptUI(),
     onExit: () => setSculptMode(false),
   });
 }

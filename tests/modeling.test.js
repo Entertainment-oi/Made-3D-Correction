@@ -38,7 +38,8 @@ import {
   mergeObjectMeshes,
   weldObjectMesh,
 } from '../src/modules/modeling.js';
-import { Sculptor, SCULPT_TOOLS } from '../src/modules/sculpt.js';
+import { Sculptor, SCULPT_TOOLS, SCULPT_FALLOFFS, prepareSculptGeometry, computeWeldedNormals } from '../src/modules/sculpt.js';
+import { evalFalloff } from '../src/sculpt/sculptGeometry.js';
 import { drawLightsOverlay, SelectionOutline, GizmoBase, GizmoRenderer2D, beginDrag } from '../src/modules/gizmo.js';
 
 function countNonFlatEdges(em) {
@@ -1533,4 +1534,75 @@ test('GizmoBase soporta outlinerMode "gpu" y outlineWhenHidden manteniendo modo 
   gpuGizmo.dispose();
 });
 
+test('Sculptor: normales por región sucia coinciden exactas, caída flat, suavizado Taubin preserva volumen y simetría protege línea media', () => {
+  // 1) Perfil de caída 'flat' incluido y con meseta real
+  assert.ok(SCULPT_FALLOFFS.includes('flat'));
+  assert.equal(evalFalloff(0.3, 'flat'), 1);
+  assert.equal(evalFalloff(0.55, 'flat'), 1);
+  const midFlat = evalFalloff(0.775, 'flat');
+  assert.ok(midFlat > 0.45 && midFlat < 0.55, `flat midpoint esperado ~0.5, obtenido ${midFlat}`);
+  assert.equal(evalFalloff(1.0, 'flat'), 0);
 
+  // 2) Normales incrementales (dirty-region) exactas frente al recálculo completo
+  const cam = new PerspectiveCamera(50, 1, 0.1, 100);
+  cam.position.set(0, 0, 5);
+  cam.lookAt(0, 0, 0);
+  cam.updateMatrixWorld();
+
+  const mesh = new Mesh(new SphereGeometry(1, 24, 18), new StandardMaterial({ color: 0xffffff }));
+  mesh.updateMatrixWorld();
+  const topo = prepareSculptGeometry(mesh.geometry);
+  computeWeldedNormals(mesh.geometry, topo);
+
+  const sc = new Sculptor({ tool: 'draw', radius: 0.45, strength: 0.75, symmetry: 'none', frontFacesOnly: false });
+  const hit = sc.pickSurface(cam, 0, 0, mesh);
+  assert.ok(hit);
+  assert.equal(sc.beginStroke(mesh, hit, cam), true);
+  sc.stepStroke(cam, 0.08, 0.04);
+  sc.stepStroke(cam, 0.14, 0.09);
+  sc.endStroke();
+
+  const dirtyNormals = mesh.geometry.attributes.normal.array.slice();
+  computeWeldedNormals(mesh.geometry, topo); // recálculo completo de referencia
+  const fullNormals = mesh.geometry.attributes.normal.array;
+  let maxErr = 0;
+  for (let i = 0; i < dirtyNormals.length; i++) {
+    maxErr = Math.max(maxErr, Math.abs(dirtyNormals[i] - fullNormals[i]));
+  }
+  assert.ok(maxErr < 1e-5, `normales dirty deben coincidir con full (maxErr=${maxErr})`);
+
+  // 3) Suavizado Taubin evita colapso excesivo de la esfera tras varios trazos
+  const smMesh = new Mesh(new SphereGeometry(1, 24, 18), new StandardMaterial({ color: 0xffffff }));
+  smMesh.updateMatrixWorld();
+  const scSmooth = new Sculptor({ tool: 'smooth', radius: 0.75, strength: 0.85, symmetry: 'none', frontFacesOnly: false });
+  for (let i = 0; i < 6; i++) {
+    const h = scSmooth.pickSurface(cam, 0, 0, smMesh);
+    assert.ok(h);
+    assert.equal(scSmooth.beginStroke(smMesh, h, cam), true);
+    scSmooth.endStroke();
+  }
+  const sPos = smMesh.geometry.attributes.position.array;
+  let minFrontR = Infinity;
+  for (let i = 0; i < sPos.length; i += 3) {
+    if (sPos[i + 2] > 0.7) minFrontR = Math.min(minFrontR, Math.hypot(sPos[i], sPos[i + 1], sPos[i + 2]));
+  }
+  assert.ok(minFrontR > 0.90, `Taubin smooth debe preservar volumen en esfera (minFrontR=${minFrontR})`);
+
+  // 4) Protección de costura de simetría X: vértices a la derecha no cruzan hacia x < 0
+  const symMesh = new Mesh(new BoxGeometry(2, 2, 2, 6, 6, 6), new StandardMaterial({ color: 0xffffff }));
+  symMesh.updateMatrixWorld();
+  const beforeSym = symMesh.geometry.attributes.position.array.slice();
+  const scPinch = new Sculptor({ tool: 'pinch', radius: 0.9, strength: 0.95, symmetry: 'x', frontFacesOnly: false });
+  const hSym = scPinch.pickSurface(cam, 0.08, 0, symMesh);
+  assert.ok(hSym);
+  assert.equal(scPinch.beginStroke(symMesh, hSym, cam), true);
+  scPinch.stepStroke(cam, -0.05, 0);
+  scPinch.endStroke();
+  const afterSym = symMesh.geometry.attributes.position.array;
+  let crossed = 0;
+  for (let i = 0; i < afterSym.length; i += 3) {
+    if (beforeSym[i] > 1e-4 && afterSym[i] < -1e-5) crossed++;
+    if (beforeSym[i] < -1e-4 && afterSym[i] > 1e-5) crossed++;
+  }
+  assert.equal(crossed, 0, `Ningún vértice debe cruzar el plano de simetría X (crossed=${crossed})`);
+});

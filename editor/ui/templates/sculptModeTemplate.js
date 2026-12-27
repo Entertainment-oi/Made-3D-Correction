@@ -51,15 +51,15 @@ export const SCULPT_MODE_HTML = `
               <span class="vslider-title">Radio</span>
               <span id="sculpt-radius-val" class="vslider-num">0.45</span>
               <div class="vslider-wrap">
-                <input type="range" id="sculpt-radius" class="v-range" min="0.08" max="2.5" step="0.02" value="0.45" aria-label="Radio del pincel" />
+                <input type="range" id="sculpt-radius" class="v-range" min="0.08" max="2.5" step="0.02" value="0.45" title="Radio del pincel ([ / ])" aria-label="Radio del pincel" />
               </div>
             </div>
 
             <div class="vslider-group">
               <span class="vslider-title">Fuerza</span>
-              <span id="sculpt-strength-val" class="vslider-num">0.35</span>
+              <span id="sculpt-strength-val" class="vslider-num">0.55</span>
               <div class="vslider-wrap">
-                <input type="range" id="sculpt-strength" class="v-range" min="0.04" max="1" step="0.02" value="0.35" aria-label="Fuerza del pincel" />
+                <input type="range" id="sculpt-strength" class="v-range" min="0.04" max="1" step="0.02" value="0.55" title="Fuerza del pincel ({ / })" aria-label="Fuerza del pincel" />
               </div>
             </div>
 
